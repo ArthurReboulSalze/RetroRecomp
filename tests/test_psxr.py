@@ -166,7 +166,7 @@ class InABatch(unittest.TestCase):
 
     def test_a_core_that_reads_them_is_tried_without_them(self):
         self.assertTrue(machine_cores.reads_imported('psx', {}))
-        self.assertTrue(machine_cores.reads_imported('sms', {'sms_core': 'functions'}))
+        self.assertFalse(machine_cores.reads_imported('sms', {'sms_core': 'functions'}), 'convert_checked sets them aside')
         self.assertTrue(machine_cores.reads_imported('md', {}))
         with patch.dict(os.environ, {psxr_engine.CHECKOUT: str(self.checkout)}):
             self.assertFalse(machine_cores.reads_imported('psx', {'psx_core': 'psxrecomp'}))

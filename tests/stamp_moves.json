@@ -1702,6 +1702,18 @@
    ],
    "why": "A late frame of a locked game no longer waits for the screen, so the next ones win its time back (rrhk_main.c late_frame; the Saturn's own copy is gone), and the sound's reserve grows by 15 ms when two cuts are less than 5 s apart (audio_cushion.h). A machine that is never late presents as before.",
    "change": "docs/UPGRADES.md#sound-that-no-longer-cuts-when-a-few-frames-are-late-1200"
+  },
+  {
+   "release": "1.15.7",
+   "machines": [
+    "a1200",
+    "amiga"
+   ],
+   "roles": [
+    "game"
+   ],
+   "why": "RR-Chips reads the paths other players shared (amiga_conversion.shared_hints, own=False); it sends none, so it makes no record. A vAmiga conversion reads and makes the same.",
+   "change": "docs/UPGRADES.md#commodore-amiga-rr-chips-takes-the-paths-players-shared-1157"
   }
  ]
 }

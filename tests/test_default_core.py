@@ -138,8 +138,7 @@ class EdgeTests(unittest.TestCase):
             self.assertEqual(manifest_core('amiga', 'a' * 64, manifest, None).id, 'vamiga', 'beside a game made before the cores')
 
 
-class KeptTests(unittest.TestCase):
-    """What the batch converts a game with: its own core when there is a game already, unless the player chose one."""
+class BatchCase(unittest.TestCase):
 
     def setUp(self):
         self.machine = Machine(self)
@@ -166,6 +165,10 @@ class KeptTests(unittest.TestCase):
             made.resolve_settings()
         self.assertNotIn(UNCHOSEN, made.settings, 'no conversion sees it')
         return made
+
+
+class KeptTests(BatchCase):
+    """What the batch converts a game with: its own core when there is a game already, unless the player chose one."""
 
     def test_a_game_never_made_takes_the_default(self):
         made = self.conversion(run_options({}), exe=False)
@@ -210,6 +213,23 @@ class KeptTests(unittest.TestCase):
             for report, own_paths_only in ((None, True), ({'version': '1.15.6'}, False)):
                 self.conversion(run_options({}), report, exe=report is not None)
                 self.assertEqual(self.result.get('_own_paths_only', False), own_paths_only)
+
+
+class SharedPathsTests(BatchCase):
+    """A core that reads the paths other players shared is told what the batch received."""
+
+    def test_what_the_batch_received_reaches_it(self):
+        given = {'shared_paths': {f'amiga:{self.machine_identity()}': {'level': 'thorough', 'records': 2}}}
+        for core in ('chips', 'vamiga'):
+            made = self.conversion({'amiga_core': core, **given}, exe=False)
+            self.assertEqual(made.shared, {'level': 'thorough', 'records': 2})
+        from dataclasses import replace
+        with patch.dict(machine_cores.CORES, {'amiga': (machine_cores.AMIGA[0], replace(machine_cores.AMIGA[1], imported=False))}):
+            self.assertIsNone(self.conversion({'amiga_core': 'chips', **given}, exe=False).shared)
+
+    def machine_identity(self):
+        import hashlib
+        return hashlib.sha256(self.source.read_bytes()).hexdigest()
 
 
 class RepackedTests(unittest.TestCase):

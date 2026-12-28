@@ -616,7 +616,7 @@ neither a success nor a failure);
    (`machine_cores.HINTS`, in the eight languages). Each other core gives its `id` (lowercase), its `label` (its name, never translated), its `status`,
    `developer_only` with an `available` check (`'module:function'`, as a developer-only machine: offered only where the
    installation carries its files; the batch never publishes a game of it, whatever its converter returns, and its stamps are
-   in no release's table), `imported=False` when its converter reads no discovery other players shared (a failed game is then
+   in no release's table), `imported=False` when its converter reads no discovery other players shared (none is then part of its request, and a failed game is
    never converted a second time without them), the path `sections` it learns (some of the machine's `path_spec.sections`) and its
    `upstreams` (keys of the machine's entries in `upstreams.py`).
 2. **Give it its files**: a core that is a mode of the machine's own build names the converter's `backend` value it runs
@@ -641,7 +641,9 @@ neither a success nor a failure);
 5. **What the others see**: the report and the receipt name the core (`core`); the simulation identity of a core that is not
    the primary carries it (and leaves out the pins of upstreams only the other cores declare), so two players on two cores
    never match in a room, and a recipe tells the guest which core to convert with (a guest without that core refuses it).
-6. **Paths, and the day it takes over**: a core that is not the primary reads no shared or qualified path and sends none. When it is
+6. **Paths, and the day it takes over**: a core that is not the primary sends no path. It reads the ones other players shared when its converter does and
+   `Core.imported` says so (the default; the Amigas' RR-Chips, whose paths say nothing of the chips): they are then part of its request, as hints
+   checked again, never a quick check. When it is
    ready to be what players get, give it `default=True` (29 December 2026, the Amigas' RR-Chips) and **leave the order of `CORES` as it is**.
    A swap would be wrong: a game made before the machine had cores names none in its report, and everything that reads one takes the
    primary for it, so all those games would be judged as the new core's, with its stamps and without their matches. The default is

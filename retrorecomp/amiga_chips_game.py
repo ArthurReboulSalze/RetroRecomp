@@ -74,7 +74,7 @@ def _refusal(system: str, path: str, variant: str, _size: int, _changed: int) ->
 
 class Chips(VAmiga):
     """One game's conversion on our machine."""
-    shares = False      # a core that is not the primary reads no path of other players and sends none
+    shares = False      # it reads other players' paths, which say nothing of the chips, and sends none yet: the base takes one engine a machine
 
     def __init__(self, system: str):
         self.system = system

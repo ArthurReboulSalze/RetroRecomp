@@ -480,7 +480,8 @@ apart until the game waits for a frame. Some games do not take x4 from their sta
 **The sound** is compared by correlation only (0.979 to 0.999 a side with vAmiga, one gain, one delay): two mixers and two filters never give the same samples. Neither was compared with a recording of a real Amiga.
 
 **Apart from vAmiga's games**: its stamps are its own (`amiga/chips`, `a1200/chips`), so work on it moves no other game; what it learns stays in a folder of its own
-(`core-chips` in the machine's), the play record (F12) is `amiga-<game>.chips.rrfb` or `a1200-<game>.chips.rrfb`, and it reads and sends no shared path. Its quick states have their own file (`quick-rr-chips.rrstate`), and a state of
+(`core-chips` in the machine's), the play record (F12) is `amiga-<game>.chips.rrfb` or `a1200-<game>.chips.rrfb`, and it sends no shared path. It reads the ones other players shared, whichever core they were found with: a path names an instruction of the install, nothing of the chips. They are hints, rebuilt from the player's own
+archive and checked again like any other (`received_paths` in its report). Its quick states have their own file (`quick-rr-chips.rrstate`), and a state of
 one core is refused by the other. The game's own saves are the same files for both: they are the game's, not the machine's.
 A « last session » brings back a game that has the saves of its time in memory and may write them again, so before a run of one core can save anything, and once more when it closes, it moves the other core's
 aside (`amiga_two_cores.h`): `<state file>.last.<date it was left>.old`, none replaces another. The game says that it starts anew. The exe of an earlier version finds no session there either.

@@ -1,5 +1,6 @@
 """A finished game on the second core of the two Amigas, RR-Chips (retrorecomp/amiga_chips_game.py): what the core takes, what it keeps apart from
 vAmiga's games, and what its report says. No game and no ROM; one test builds a small C program."""
+import os
 from pathlib import Path
 import re
 import subprocess
@@ -85,10 +86,28 @@ class ApartTests(unittest.TestCase):
 
     def test_what_it_learns(self):
         self.assertFalse(self.chips.shares)
+        self.assertTrue(all(machine_cores.reads_imported(system, {f'{system}_core': 'chips'}) for system in ('amiga', 'a1200')))
         self.assertTrue(amiga_conversion.VAMIGA.shares)
         source = SimpleNamespace(game_key=IDENTITY, sha256=IDENTITY)
         theirs, ours = (amiga_conversion.game_entry(source, None, 'amiga', machine) for machine in (amiga_conversion.VAMIGA, self.chips))
         self.assertEqual(ours.relative_to(theirs.parent), Path('core-chips') / IDENTITY)
+
+    def test_the_shared_paths_it_reads_are_part_of_its_request(self):
+        """As vAmiga's: a path that comes or goes makes the game again. Without any the request is the one of before it read them; a core that
+        reads none never moves."""
+        from retrorecomp import freshness, knowledge
+        def request(system, core, record, qualified=None):
+            item = SimpleNamespace(system=system, path=Path('Game.lha'), sha256=IDENTITY, title='Game', cover=None)
+            with patch.object(knowledge, 'imported_game', return_value=record), patch.object(knowledge, 'qualified_game', return_value=qualified or {}), \
+                    patch.object(knowledge, 'imported_record', return_value=record), patch.object(knowledge, 'imported_observations', return_value=[]), \
+                    patch.dict(os.environ, {'RETRO_RECOMP_LIBRARY_DIR': '', 'SMSRECOMP_LIBRARY_DIR': '', 'RETRO_RECOMP_BUNDLED_KNOWLEDGE': ''}):
+                return freshness.request_parts(item, {'use_cover': False, machine_cores.option_name(system): core})['request']
+        for system in ('amiga', 'a1200'):
+            none, some, more = (request(system, 'chips', record) for record in ({}, {'game': 1}, {'game': 2}))
+            self.assertEqual(len({none, some, more, request(system, 'chips', {}, {'game': 1})}), 4)
+            with patch.object(machine_cores, 'reads_imported', return_value=False):
+                self.assertEqual(request(system, 'chips', {}), none)
+        self.assertEqual(request('sms', 'functions', {}), request('sms', 'functions', {'game': 1}))
 
     def test_the_player_s_record(self):
         names = {core_records.file_name('amiga', IDENTITY, core) for core in machine_cores.cores('amiga')}

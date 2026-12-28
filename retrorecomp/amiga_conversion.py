@@ -336,7 +336,7 @@ def reference_build(base: Path, core: Path, stamp: str, emit, model: Model = A50
 class VAmiga:
     """The machine a game is converted for: everything the conversion asks of it. This one is vAmiga's; the Amiga 500's second core
     (machine_cores.py) gives its own, `amiga_chips_game.Chips`, to the same conversion."""
-    shares = True       # whether its paths are shared with other players, and others' read
+    shares = True       # whether its paths go to other players; the qualified ones are then its own, and so is the record of the library. It reads others' either way
 
     def reference(self, base: Path, core: Path, stamp: str, emit, model: Model) -> tuple[Path, Path]:
         """The player of the reference runs (every instruction interpreted) and the opcode table of the model's CPU."""
@@ -926,21 +926,25 @@ def install_media(source) -> bytes | None:
         return None
 
 
-def shared_hints(source, media, kick_image, *, use_library=True, model: Model = A500, moved=None) -> tuple[set, set, dict]:
+def shared_hints(source, media, kick_image, *, use_library=True, model: Model = A500, moved=None, own=True) -> tuple[set, set, dict]:
     """(RAM rows, Kickstart addresses, info): the instructions the shared base, an imported file and this player's own record name for this
     install, rebuilt from the player's own install (and Kickstart), and what each gave or why it was ignored (`amiga_knowledge.shared_rows`).
 
     Build input only: the rows go to the generator and are never added to the observations the library keeps. They are read through the same
     checks as an observation file, so a record that names what the generator cannot take fails the conversion (and the batch then converts
     again without the imported discoveries; one that came from the player's own record is left out like the remembered observations).
-    `moved` (`moved_window`): addresses whose meaning changed since the records were made; their rows are left out (`info['moved']`)."""
+    `moved` (`moved_window`): addresses whose meaning changed since the records were made; their rows are left out (`info['moved']`).
+    `own`: False for a machine that is not the one these paths were qualified for (`VAmiga.shares`). A path names an instruction of the install, nothing of the
+    chips, so every shared one is then a hint like another player's, and the library's record, which is the other machine's, is not read."""
     from . import amiga_knowledge, knowledge
     if media is None:
         return set(), set(), {'qualified': 0, 'library': 0, 'imported': 0, 'ignored': {'install': 'unreadable'}}
-    rows, info = model.knowledge.shared_rows(source.game_key, media, kick_image,
-                                             qualified=knowledge.qualified_game(model.system, source.game_key),
-                                             imported=knowledge.imported_game(model.system, source.game_key),
-                                             library=amiga_knowledge.library_record(source.game_key, model.system) if use_library else None)
+    qualified, imported = knowledge.qualified_game(model.system, source.game_key), knowledge.imported_game(model.system, source.game_key)
+    rows, info = model.knowledge.shared_rows(source.game_key, media, kick_image, qualified=qualified if own else None, imported=imported,
+                                             library=amiga_knowledge.library_record(source.game_key, model.system) if own and use_library else None)
+    if not own and qualified:
+        more, said = model.knowledge.shared_rows(source.game_key, media, kick_image, imported=qualified)
+        rows, info = rows + more, {**info, 'imported': info['imported'] + said['imported'], 'ignored': {**said['ignored'], **info['ignored']}}
     if moved is not None:
         kept = outside(moved, rows)
         info['moved'] = len(rows) - len(kept)
@@ -1233,8 +1237,8 @@ def _convert_once(path, *, title=None, output=None, cover=None, use_cover=True, 
             trace['remembered_used'] = True
         if dropped_reason is not None:
             emit('Amiga: the remembered observations are left out of this conversion; its own replace them in the library.')
-        media = install_media(source) if machine.shares else None
-        received_ram, received_kick, hints_used = shared_hints(source, media, kick_image or None, use_library=use_remembered, model=model, moved=moved)
+        media = install_media(source)
+        received_ram, received_kick, hints_used = shared_hints(source, media, kick_image or None, use_library=use_remembered, model=model, moved=moved, own=machine.shares)
         received_all = set(received_ram)           # for `knowledge.received`
         received_ram -= exact_pairs(samples, model.isa)      # what this conversion observed itself is generated from its own window
         if hints_used.get('library') and trace is not None:
@@ -1377,7 +1381,7 @@ def _convert_once(path, *, title=None, output=None, cover=None, use_cover=True, 
         # The shared path record: numbers about this install's own media (and Kickstart), made from the fresh reference runs of this
         # conversion and from the player's own play record it made native (every check above passed). What cannot be tied to them stays
         # private and is counted; received paths never enter it.
-        record, promotion = promoted_record(source, media, kick_image or None, fresh_observed, fresh_kick, model, played_pairs(windows), moved)
+        record, promotion = promoted_record(source, media if machine.shares else None, kick_image or None, fresh_observed, fresh_kick, model, played_pairs(windows), moved)
         from .m68k_media_knowledge import received_use as _received_use
         received_use = _received_use(received_all | {('kickstart', pc) for pc in received_kick},
                                      exact_pairs(fresh_observed, model.isa) | {('kickstart', pc) for pc, _ in fresh_kick})
@@ -1450,7 +1454,8 @@ def _convert_once(path, *, title=None, output=None, cover=None, use_cover=True, 
                  'details': {'by': 'vAmiga', 'disk': ("an idle disk controller's events are caught up in one batch, at the last one's instant or earlier when something "
                                                       "could see the controller (its registers, the CIA-B drive select and motor): the same work (final_checks.agnus_denise)")}}],
             'final_checks': rows, **delivered.report_fields(), 'liveness': liveness, 'route_warnings': route_stops(source.sha256), 'scan_level': level,
-            **({'knowledge': knowledge_block(record, promotion, hints_used, received_use, model)} if record else {}),
+            **({'knowledge': knowledge_block(record, promotion, hints_used, received_use, model)} if record else
+               {'received_paths': {**received_use, 'use': dict(hints_used)}} if received_use['offered'] else {}),
             'advanced_scan': {'enabled': any(name.startswith('long-') for name, _, _ in routes), 'level': level, 'scenario_frames': {name: frames_ for name, frames_, _ in routes},
                               'full_game': False, 'long_routes': [{'scenario': name, 'frames': frames_, 'steps': len(events), 'script_sha256': file_sha256(scripts[name]),
                                                                    'seed': f'amiga-long:{source.sha256}:{int(name.split("-")[1]) - 1}',

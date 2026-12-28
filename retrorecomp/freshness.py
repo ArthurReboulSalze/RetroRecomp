@@ -137,14 +137,15 @@ def request_parts(item, options):
     # (`catalogue`), so a new board of the machine moves no other board's games. A file that is none of its sets is refused
     # here, as its conversion would refuse it.
     # A machine of several cores (machine_cores.py): the unit of the core the request names, '' for the primary core, which is
-    # the whole machine. A core that is not the primary reads no qualified or imported path: its knowledge part says so.
+    # the whole machine. The knowledge part of another core is its name, and what the bases hold of this game when it reads them (`Core.imported`).
     from .stamp_units import unit_of
     from . import machine_cores
     core_unit = machine_cores.unit(item.system, settings)
     unit = unit_of(item.system, settings.get('catalogue')) or core_unit
     stamps = role_stamps(item.system, unit) if unit else role_stamps(item.system)
-    settings['knowledge'] = (f'core:{core_unit}' if core_unit else
-                             knowledge_stamp(item.system, profile.knowledge_identity(item, settings)))
+    known = (knowledge_stamp(item.system, profile.knowledge_identity(item, settings), if_any=bool(core_unit))
+             if machine_cores.reads_imported(item.system, settings) else '')
+    settings['knowledge'] = f'core:{core_unit}{known and ":" + known}' if core_unit else known
     settings.update(engine=stamps['game'], host_inputs=stamps['host'], build_inputs=stamps.get('build', ''),
                     title=item.title, system=item.system, rom=item.sha256,
                     cover=digest(item.cover) if item.cover else None)

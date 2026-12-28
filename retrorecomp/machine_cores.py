@@ -20,9 +20,8 @@ is there already (`made_with`): its quick states, its last session and its match
 
 A request names a core only when it is not the primary (`resolve`), so a primary-core game keeps its request, its receipt
 and its simulation identity byte for byte; another core's games have stamps, an identity and knowledge of their own. A
-core that is not the primary reads no shared or qualified path and sends none: its paths stay in its own library folder
-(`library_root`). docs/NEW_MACHINE.md, « Adding a
-core », is the playbook.
+core that is not the primary sends no path, and reads the ones other players shared only when it says so (`Core.imported`); what
+it learns stays in its own library folder (`library_root`). docs/NEW_MACHINE.md, « Adding a core », is the playbook.
 
 **The command line needs no edit for a new core** (Arthur, 16 December 2026): declare it in `CORES` and nowhere else. The
 `--core` and `--<machine>-core` flags, their help and refusals, `games`, the request, the identity and the recipe options all
@@ -64,8 +63,8 @@ class Core:
     '' when the machine's converter makes this core's games too. A core that publishes no game yet ends its converter with an
     exception that has `nothing_published` true: the batch says its sentence and converts nothing again (batch.MEASURED). A game
     that the converter of a `developer_only` core returns all the same is never published (batch._Conversion.convert);
-    `imported`: whether its converter reads the discoveries other players shared: a core that does not is never converted a
-    second time without them; `refusal`: 'module:function', for a core that cannot run every game of its machine: it receives the
+    `imported`: whether its converter reads the discoveries other players shared: they are then part of its request (freshness), and a failed
+    conversion is made a second time without them; `refusal`: 'module:function', for a core that cannot run every game of its machine: it receives the
     machine's id, the game's file and its variant and answers why not, in words a player reads after « it » (« needs a Kickstart »), '' when it can.
     Such a game is converted with the primary core and its request is the primary's (`for_game`), so an export it already has stays
     as it is; `no_match`: why a game of this core plays no multiplayer match, '' when it does (compiled_games.no_session)."""
@@ -92,7 +91,8 @@ class Core:
 # The two modes of the Sega 8-bit build (Core.backend), as convert_sega8 takes them.
 BANKED_MODE, FUNCTIONS_MODE = 'banked', 'functions'
 SEGA8 = (Core('banked', 'RR-Banked', backend=BANKED_MODE),
-         Core('functions', 'Functions (smsggrecomp, mstan)', status='experimental', backend=FUNCTIONS_MODE, origin='smsggrecomp, mstan'))
+         Core('functions', 'Functions (smsggrecomp, mstan)', status='experimental', backend=FUNCTIONS_MODE, origin='smsggrecomp, mstan',
+              imported=False))          # systems.master_system.convert_checked sets them aside
 # The PlayStation (22 December 2026, Arthur's word: start on mstan's PSXRecomp beside Beetle PSX): Beetle PSX stays the primary core and
 # the only one offered. PSXRecomp is in development, developer only (psxr_engine.offered: a developer names a checkout), and publishes no
 # game yet. A game is built by one of the two: Beetle PSX is GPL, PSXRecomp noncommercial.
@@ -104,7 +104,7 @@ PLAYSTATION = (Core('beetle', 'Beetle PSX (libretro)', origin='libretro', upstre
 # (native/amiga_chips), offered as experimental since 27 December 2026 and the default since the 29th (Arthur, both). Its converter is the machine's own conversion on our chips
 # (amiga_chips_game), which compares each game with vAmiga: vAmiga is its upstream too. The games it cannot run stay vAmiga's (`refusal`).
 AMIGA = (Core('vamiga', 'vAmiga (Dirk W. Hoffmann)', origin='Dirk W. Hoffmann'),
-         Core('chips', 'RR-Chips', status='experimental', default=True, converter='retrorecomp.amiga_chips_game:convert', imported=False, refusal='retrorecomp.amiga_chips_game:refusal',
+         Core('chips', 'RR-Chips', status='experimental', default=True, converter='retrorecomp.amiga_chips_game:convert', refusal='retrorecomp.amiga_chips_game:refusal',
               no_match='the RR-Chips core has no multiplayer yet: convert the game with vAmiga to play a match'))
 # The Amiga 1200 has the same two: one machine of ours, with Alice, Lisa and a 68EC020 in the place of the first chips. A switch of its own:
 # `developer_only=True, available='retrorecomp.amiga_chips:offered'` here takes it from the players and leaves the Amiga 500's.
