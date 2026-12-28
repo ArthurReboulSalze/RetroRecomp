@@ -629,11 +629,14 @@ One call of the engine is also answered by an empty function of ours when it is 
 next picture sooner when a state was taken during a read, but the game then takes another way than the console that was saved (Resident Evil: Director's
 Cut, 26 December 2026: every part equal at the load but the drive, another RAM from the first frame; without it, 300 frames equal). Not offered upstream.
 
-One more row of `FIXES` corrects nothing, it is only quicker:
+What follows corrects nothing, it is only quicker. A game made with `RETRO_RECOMP_PSXR_REFERENCE=1` has the engine's own way of all of it, and
+`tools/psxr_speed_selftest.py` compares the two. To offer upstream; nothing is sent.
 
 - **The CPU's picture by rows** (`runtime/src/gpu_sw_renderer.c`, 26 December 2026). A few lines in the engine's loops hand a whole row to
-  `native/psxr_machine/psxr_rows.h`, which follows their arithmetic and is under the engine's terms. The engine's loops stay in the file: a game made with
-  `RETRO_RECOMP_PSXR_REFERENCE=1` draws with them, and `tools/psxr_rows_selftest.py` compares the two. To offer upstream; nothing is sent.
+  `native/psxr_machine/psxr_rows.h`, which follows their arithmetic and is under the engine's terms. The engine's loops stay in the file.
+- **The clock of translated code** (`native/psxr_machine/psxr_translated.h`, given before each file of it, 28 December 2026; no text of the engine
+  changes). Its `psx_cyc_charge` asks six questions at every charge. A translated function holds the clock back from its first line to its last, so there the
+  charge is an addition. A function without that guard keeps the engine's way, and the builds of a conversion's checks ask every question again.
 
 ## Commodore Amiga: a picture fix carried on vAmiga (1.7.7), merged upstream
 

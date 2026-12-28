@@ -710,7 +710,7 @@ class WholeTrial(unittest.TestCase):
                 build.mkdir(parents=True, exist_ok=True)
                 on = int(not (obeys and 'set(PSX_BUILD_MODE release ' in (source / 'CMakeLists.txt').read_text(encoding='utf-8')))
                 (build / 'build.ninja').write_text(f'  DEFINES = -DPSX_HAS_TCP_DEBUG={on} -DPSX_HAS_DIAGNOSTIC_RINGS={on}\n', encoding='ascii')
-                return '-- BIOS backends linked: OpenBIOS'
+                return '-- BIOS backends linked: OpenBIOS\n-- Retro-Recomp: 9 files of translated code'
             if '--build' in words:
                 build = Path(words[words.index('--build') + 1])
                 (build / 'RetroPsxr.exe').write_bytes(b'played' if 'played' in build.parts else b'checked')
@@ -861,17 +861,30 @@ class Corrections(unittest.TestCase):
             text = (psxr_engine.checkout() / name).read_bytes().decode('utf-8').replace('\r\n', '\n')
             self.assertEqual(hashlib.sha256(psxr_engine.corrected(name, text).encode('utf-8')).hexdigest(), digest)
 
-    def test_the_cpu_picture_by_rows_is_the_engines_own(self):
-        """Random primitives through both ways, the same video memory: tools/psxr_rows_selftest.py, shorter."""
-        spec = importlib.util.spec_from_file_location('psxr_rows_selftest', psxr_window.ASSETS / 'tools' / 'psxr_rows_selftest.py')
+    def test_what_is_quicker_gives_what_the_engine_gives(self):
+        """Random primitives and random instructions through both ways: tools/psxr_speed_selftest.py, shorter."""
+        spec = importlib.util.spec_from_file_location('psxr_speed_selftest', psxr_window.ASSETS / 'tools' / 'psxr_speed_selftest.py')
         selftest = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(selftest)
         reason = selftest.ready()
         if reason:
             self.skipTest(reason)
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
-            rows = selftest.check(Path(folder).resolve(), 8)
+            games = selftest.build(Path(folder).resolve())
+            rows, said = selftest.check(games, 8), selftest.clocks(games, 400)
         self.assertEqual([(row['digests'] >= 8, row['differ']) for row in rows], [(True, 0)] * 3)
+        self.assertTrue(selftest.clocks_agree(said), said)
+
+    def test_every_file_of_translated_code_and_no_other_has_our_clock(self):
+        texts = {checked: psxr_conversion.project_cmake(Path('C:/e'), Path('C:/p'), 'BOOT', Path('C:/sdl'), Path('C:/b'), {}, Path('C:/p/overlays/all.c'), checked=checked)
+                 for checked in (True, False)}
+        for checked, text in texts.items():
+            for folder in ('C:/p/generated', 'C:/b', 'C:/p/overlays'):
+                self.assertIn(f'rr_folder STREQUAL "{folder}"', text)
+            self.assertIn(psxr_engine.TRANSLATED, text)
+            self.assertEqual('RR_CLOCK_CHECKED' in text, checked)       # the checks' builds prove it at each charge; a player's does not pay for that
+        self.assertEqual(psxr_conversion.translated_files('-- Retro-Recomp: 188 files of translated code\n'), 188)
+        self.assertEqual(psxr_conversion.translated_files('nothing said'), 0)
 
     def test_a_reference_game_leaves_our_quicker_ways_out(self):
         def made():

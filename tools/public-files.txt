@@ -1238,6 +1238,7 @@ native/psxr_machine/psxr_main.c
 native/psxr_machine/psxr_pack.cpp
 native/psxr_machine/psxr_pack.hpp
 native/psxr_machine/psxr_rows.h
+native/psxr_machine/psxr_translated.h
 native/psxr_machine/psxr_video.c
 native/psxr_machine/psxr_video.h
 native/retro_console16.h
@@ -3312,8 +3313,9 @@ tools/psxr_controls/engine.h
 tools/psxr_controls_selftest.py
 tools/psxr_pack/check.cpp
 tools/psxr_pack_selftest.py
-tools/psxr_rows/check.c
-tools/psxr_rows_selftest.py
+tools/psxr_speed/clock.c
+tools/psxr_speed/picture.c
+tools/psxr_speed_selftest.py
 tools/public-files.txt
 tools/publishing_selftest.py
 tools/qualification_gauges.py

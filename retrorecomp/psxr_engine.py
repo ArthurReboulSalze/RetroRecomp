@@ -64,7 +64,7 @@ def _by_rows(draw: str, when: str = '1', first: str = '', y: str = 'y', end: str
 # SCPH-5501 and 5502 does that at 0x80047268 (`beq; lw ra; jal`), so its introduction lost 40 bytes of stack and stopped (22 December 2026).
 # GetlocP said track 1, index 1 wherever the drive was when it was not playing: Tomb Raider II seeks into the gap before a track of music and
 # waits for that track and index 0 before it plays it, so it stayed on a black screen (26 December 2026).
-# The CPU picture's rows (native/psxr_machine/psxr_rows.h, one of `OURS`): only quicker, the same points (tools/psxr_rows_selftest.py).
+# The CPU picture's rows (native/psxr_machine/psxr_rows.h, one of `OURS`): only quicker, the same points (tools/psxr_speed_selftest.py).
 FIXES = (
     ('runtime/src/dirty_ram_interp.c', '751324dc8c71a61008a04cb35009cd9d08ba296c8fafba118ec01beb1b44586e', (
         (422, 'static int ld_instruction_writes(uint32_t, uint32_t);\n'),
@@ -106,8 +106,9 @@ FIXES = (
         (1378, _by_rows('rr_rect_row(t, py, sx, ex, x, u, tv, clut_x, clut_y, texpage);', '!g_texture_filter && s == 1',
                         'int sx = max_i(x, t->cx1), ex = min_i(x + w, t->cx2 + 1);', 'py')))),
 )
-# Files of ours the engine's sources include, put beside them in the copy our builds read.
-OURS = {'runtime/src/psxr_rows.h': 'native/psxr_machine/psxr_rows.h'}
+# Files of ours put beside the engine's in the copy our builds read: one its sources include, one given before each file of translated code.
+TRANSLATED = 'runtime/include/psxr_translated.h'
+OURS = {'runtime/src/psxr_rows.h': 'native/psxr_machine/psxr_rows.h', TRANSLATED: 'native/psxr_machine/psxr_translated.h'}
 # A developer's switch: the game is made with the engine's own way of everything we made quicker (each such change is left out under RR_REFERENCE).
 REFERENCE = 'RETRO_RECOMP_PSXR_REFERENCE'
 
@@ -197,6 +198,7 @@ def source(engine: Path, emit=print) -> Path:
             text = (engine / name).read_bytes().decode('utf-8').replace('\r\n', '\n')
             (held / name).write_text(corrected(name, text), encoding='utf-8', newline='\n')
         for name, file in OURS.items():
+            (held / name).parent.mkdir(parents=True, exist_ok=True)
             (held / name).write_bytes(_ours(file))
         (held / 'rr-built.txt').write_text(revision() + '\n', encoding='ascii')
     return held

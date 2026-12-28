@@ -1,5 +1,5 @@
 /* check <thousands of primitives> <scale> <seed>: random primitives through the engine's gpu_sw_renderer.c. A digest of the video memory and of the rows
- * marked as written after every thousand, then one of the enlarged picture; on stderr, the seconds. tools/psxr_rows_selftest.py. */
+ * marked as written after every thousand, then one of the enlarged picture; on stderr, the seconds. tools/psxr_speed_selftest.py. */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>

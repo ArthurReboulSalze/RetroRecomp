@@ -261,6 +261,13 @@ def project_cmake(engine: Path, project: Path, boot: str, sdl: Path, bios: Path,
         *([f'    GAME_OVERLAY_STATIC_C "{overlays.as_posix()}"'] if overlays else []),
         '    PRELOADED_MODS_DIR NONE\n    PGXP' + ('\n    TCP_DEBUG_RELEASE DIAG_RINGS_RELEASE' if checked else '') + ')',
         f'set_property(SOURCE "${{PSXRECOMP_ROOT}}/runtime/src/gpu_gl_renderer.c" APPEND PROPERTY COMPILE_DEFINITIONS {names})',
+        # The clock of translated code (native/psxr_machine/psxr_translated.h); the checks' builds prove at each charge what it takes for granted.
+        f'get_target_property(rr_all {TARGET} SOURCES)', 'set(rr_translated 0)', 'foreach(rr_file IN LISTS rr_all)', '    get_filename_component(rr_folder "${rr_file}" DIRECTORY)',
+        '    if(rr_file MATCHES "\\\\.c$" AND (' + ' OR '.join(f'rr_folder STREQUAL "{folder.as_posix()}"' for folder in (
+            project / 'generated', bios, *([overlays.parent] if overlays else []))) + ' OR rr_file MATCHES "/psx_execution/"))',
+        f'        set_property(SOURCE "${{rr_file}}" APPEND PROPERTY COMPILE_OPTIONS -include "${{PSXRECOMP_ROOT}}/{psxr_engine.TRANSLATED}"' + (' -DRR_CLOCK_CHECKED=1' if checked else '') + ')',
+        '        math(EXPR rr_translated "${rr_translated} + 1")', '    endif()', 'endforeach()',
+        'message(STATUS "Retro-Recomp: ${rr_translated} files of translated code")',
         # The notices travel in the executable, where every machine's game keeps them.
         'if(WIN32)', '    enable_language(RC)', f'    target_sources({TARGET} PRIVATE "{(project / NOTICES_RC).as_posix()}")',
         *([] if checked else [f'    target_sources({TARGET} PRIVATE "{(project / BIOS_RC).as_posix()}")']), 'endif()', ''))
@@ -276,6 +283,12 @@ def state_build() -> str:
     settings = [project_cmake(here, here, 'BOOT', here, here, {}, checked=False),
                 *(line for line in psxr_window.cmake(here, here, TARGET, checked=False) if line.startswith('set_property'))]
     return hashlib.sha256('\n'.join((psxr_engine.revision(), *settings)).encode('utf-8')).hexdigest()[:16]
+
+
+def translated_files(said: str) -> int:
+    """How many files a configuration says it gives the clock of translated code to."""
+    found = re.search(r'Retro-Recomp: (\d+) files of translated code', said)
+    return int(found[1]) if found else 0
 
 
 def linked_bioses(said: str) -> set[str]:
@@ -796,6 +809,8 @@ def trial(path: Path, *, title=None, psx_bios=None, frames: int = 3600, scan_lev
             said = run([cmake, '-S', source, '-B', build, '-G', generator, *psxr_engine.cmake_values(psxr_engine.cache())], log=log, timeout=1200)
             if linked_bioses(said) != {psxr_engine.OPEN_BIOS, *images}:
                 raise ConversionError(f'PSXRecomp: the build left out the BIOS {name}.')
+            if translated_files(said) <= len(sources):      # the game's own, its dispatcher and the BIOS's at the least
+                raise ConversionError('PSXRecomp: the build does not find the files of translated code.')
             psxr_engine.check_link_inputs(build / 'build.ninja', made.name)
             if not checked:
                 psxr_engine.check_player_build(build / 'build.ninja')

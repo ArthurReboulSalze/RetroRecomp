@@ -5,7 +5,7 @@
  * row first, which the compiler does several at a time. Then the points are read and written one after the other, in the same order, so that a
  * texture lying under the picture being drawn gives the same points. Bilinear filtering keeps the engine's loops.
  *
- * Built with RR_REFERENCE, none of it is there and the engine's loops draw everything: tools/psxr_rows_selftest.py compares the two. */
+ * Built with RR_REFERENCE, none of it is there and the engine's loops draw everything: tools/psxr_speed_selftest.py compares the two. */
 #define RR_PIECE 256
 #define RR_ALWAYS static inline __attribute__((always_inline))
 typedef struct { int xa, span; float ua, ub, va, vb, qa, qb, uqa, uqb, vqa, vqb, ra, rb, ga, gb, ba, bb; } RowIn;
