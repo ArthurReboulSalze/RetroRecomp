@@ -200,6 +200,21 @@ static bool larger_picture(const GpuDisplayInfo *d) {
     return true;
 }
 
+#ifndef RR_REFERENCE
+/* A row of the console's own points, as the engine's gpu_display_pixel_argb gives them one by one: 5 bits of a colour filled to 8, and the video memory's
+ * row goes round. Its PSX_SCREEN colours are left out: the kit has the looks. */
+static void console_row(const uint16_t *memory, uint32_t from, uint32_t *to, uint32_t count) {
+    for (uint32_t done = 0, n; done < count; done += n, from += n) {
+        from &= 1023u;
+        n = count - done < 1024u - from ? count - done : 1024u - from;
+        for (uint32_t i = 0; i < n; ++i) {
+            const uint32_t c = memory[from + i], r = c & 31u, g = c >> 5 & 31u, b = c >> 10 & 31u;
+            to[done + i] = 0xFF000000u | (r << 3 | r >> 2) << 16 | (g << 3 | g >> 2) << 8 | (b << 3 | b >> 2);
+        }
+    }
+}
+#endif
+
 void video_frame(void) {
     GpuDisplayInfo d;
     gpu_get_display_info(&d);
@@ -214,8 +229,12 @@ void video_frame(void) {
     drawn = 1;
     if (d.depth24) { gpu_depth24_stage_scanout(&d, canvas, d.width, 0); return; }       /* a film: the console's own points, whatever the row */
     if ((context || scale > 1) && larger_picture(&d)) { drawn = scale; return; }
+#ifdef RR_REFERENCE      /* the engine's own way, a point at a time */
     for (uint32_t y = 0; y < rows; ++y)
         for (uint32_t x = 0; x < d.width; ++x) canvas[y * d.width + x] = gpu_display_pixel_argb(&d, x, y) | 0xFF000000u;
+#else
+    for (uint32_t y = 0; y < rows; ++y) console_row(gpu_get_vram() + (size_t)((d.display_y + y) & 511u) * 1024u, d.display_x, canvas + y * d.width, d.width);
+#endif
 }
 
 void video_close(void) { card_close(); }
