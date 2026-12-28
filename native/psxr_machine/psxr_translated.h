@@ -15,6 +15,8 @@
 #define PSXR_TRANSLATED_H
 #include "psx_runtime.h"
 #include "psx_cyc.h"
+#include "execution_counts.h"
+#include <stdatomic.h>
 #if !defined(RR_REFERENCE) && defined(PSX_ENABLE_BLOCK_CYCLES) && !defined(PSX_OVERLAY_DLL_BUILD) && !defined(PSX_COSIM) && !(defined(PSX_NATIVE_CPU_SPANS) && PSX_NATIVE_CPU_SPANS)
 #define RR_INLINE static inline __attribute__((always_inline, unused))
 enum { _psx_cyc_bb_guard = 0 };
@@ -100,5 +102,13 @@ static __attribute__((noinline, unused)) uint16_t rr_load_half(CPUState *cpu, ui
 
 /* The instruction cache: a fetch that finds its line costs nothing, and is asked about here; the rest is the engine's. */
 #define psx_icache_fetch(cpu, addr) psx_icache_fetch_interp((cpu), (addr))
+
+/* The count of the instructions that ran translated. The game's own thread alone adds to it, so it needs no locked addition; the engine adds it to its
+ * own when it is asked (execution_counts.c, psxr_engine.FIXES). */
+extern _Atomic(uint64_t) rr_native_instructions;
+RR_INLINE void rr_native_count(uint32_t count) {
+    atomic_store_explicit(&rr_native_instructions, atomic_load_explicit(&rr_native_instructions, memory_order_relaxed) + count, memory_order_relaxed);
+}
+#define psx_native_instruction_count_add rr_native_count
 #endif
 #endif

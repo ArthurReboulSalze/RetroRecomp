@@ -855,6 +855,7 @@ class Corrections(unittest.TestCase):
                  'runtime/src/cdrom.c': '4a80e6b8b52ee93f7553f70ec061a7a9a205536c92f4955ac83ea0ca81e72525',
                  'runtime/src/traps.c': 'b30b5ad63642fb84f2ff459e2d3134609ac5889a0890f1fbbd3762b2af72f3e8',
                  # the race of WipEout 2097 and a fight of Tekken 3 on the evening of the same day, RAM, sound and picture against the engine's own loops
+                 'runtime/src/execution_counts.c': '6573983c82710b2fd158b5c866e52cef23c054d3c058741d4c84fe0511861e4c',
                  'runtime/src/gpu_sw_renderer.c': '0e403360d65bd2f9082b4659961fb6ae0aa6bdc5841b1b2ac7910cd0be4d525a'}
         self.assertEqual({name for name, _, _ in psxr_engine.FIXES}, set(tried))
         for name, digest in tried.items():

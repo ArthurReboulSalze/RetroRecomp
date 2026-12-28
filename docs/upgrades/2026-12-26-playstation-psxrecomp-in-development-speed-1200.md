@@ -10,6 +10,7 @@ Nothing changes for a player: Beetle PSX stays the PlayStation's core and the on
   translated function the answer never changes. The builds of a conversion's checks still ask, and stop if it does.
 - With PGXP off, translated code no longer calls its functions to be told so.
 - An instruction found in the instruction cache is seen to be there without a call.
+- The count of translated instructions no longer needs a locked addition each time; the counts are the same.
 - The picture at the console's own size is handed to the window a row at a time (`psxr_video.c`), with the same colours.
 - With `RETRO_RECOMP_PSXR_REFERENCE=1`, a game is made with the engine's own way of everything made quicker here, to compare the two.
 

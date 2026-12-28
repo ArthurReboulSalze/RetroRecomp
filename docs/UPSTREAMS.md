@@ -641,6 +641,8 @@ What follows corrects nothing, it is only quicker. A game made with `RETRO_RECOM
   reads the switch the engine already shows it (`psx_pgxp_plain_enabled`) and calls only when it is on.
 - **The instruction cache** (the same file, the same day). The engine's `psx_icache_fetch_interp`, which sees a line that is there without a call, was kept
   for its interpreter; translated code uses it too.
+- **The count of translated instructions** (the same file and two lines in `runtime/src/execution_counts.c`, the same day). It was an addition locked against
+  other threads, by a call, at each piece of code, though only the game's own thread adds. That thread now keeps its sum, and the engine adds it when asked.
 
 ## Commodore Amiga: a picture fix carried on vAmiga (1.7.7), merged upstream
 
