@@ -637,6 +637,8 @@ What follows corrects nothing, it is only quicker. A game made with `RETRO_RECOM
 - **The clock of translated code** (`native/psxr_machine/psxr_translated.h`, given before each file of it, 28 December 2026; no text of the engine
   changes). Its `psx_cyc_charge` asks six questions at every charge. A translated function holds the clock back from its first line to its last, so there the
   charge is an addition. A function without that guard keeps the engine's way, and the builds of a conversion's checks ask every question again.
+- **PGXP switched off** (the same file, the same day). Translated code called one of its functions after nearly every instruction, to be told that it is off. It
+  reads the switch the engine already shows it (`psx_pgxp_plain_enabled`) and calls only when it is on.
 
 ## Commodore Amiga: a picture fix carried on vAmiga (1.7.7), merged upstream
 

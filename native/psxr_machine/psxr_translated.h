@@ -81,5 +81,21 @@ static __attribute__((noinline, unused)) uint16_t rr_load_half(CPUState *cpu, ui
 #define psx_cyc_step(cpu, registers) (_psx_cyc_bb_guard ? rr_clock_step((cpu), (registers)) : psx_cyc_step((cpu), (registers)))
 #define psx_cyc_load_word(cpu, addr, rt, registers) (_psx_cyc_bb_guard ? rr_load_word((cpu), (addr), (rt), (registers)) : psx_cyc_load_word((cpu), (addr), (rt), (registers)))
 #define psx_cyc_load_half(cpu, addr, rt, registers) (_psx_cyc_bb_guard ? rr_load_half((cpu), (addr), (rt), (registers)) : psx_cyc_load_half((cpu), (addr), (rt), (registers)))
+
+#if defined(PSX_PGXP) && PSX_PGXP
+/* PGXP switched off is asked about before the call, not inside it: the engine's functions begin with that question and do nothing else then.
+ * `psx_pgxp_plain_enabled` is the answer it shows to translated code, written with its own (pgxp.cpp, recompute_active). */
+#undef PGXP_LOAD
+#undef PGXP_STORE
+#undef PGXP_ALU
+#undef PGXP_MULDIV
+#undef PGXP_COP2
+#define RR_PGXP(call) do { if (__builtin_expect(psx_pgxp_plain_enabled, 0)) call; } while (0)
+#define PGXP_LOAD(instr, addr, val) RR_PGXP(psx_pgxp_load(cpu, (instr), (addr), (val)))
+#define PGXP_STORE(instr, addr, val) RR_PGXP(psx_pgxp_store(cpu, (instr), (addr), (val)))
+#define PGXP_ALU(instr, res, s1, s2) RR_PGXP(psx_pgxp_alu(cpu, (instr), (res), (s1), (s2)))
+#define PGXP_MULDIV(instr, hi, lo, s1, s2) RR_PGXP(psx_pgxp_muldiv(cpu, (instr), (hi), (lo), (s1), (s2)))
+#define PGXP_COP2(instr, val, addr) RR_PGXP(psx_pgxp_cop2(cpu, (instr), (val), (addr)))
+#endif
 #endif
 #endif

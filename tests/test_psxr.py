@@ -886,6 +886,16 @@ class Corrections(unittest.TestCase):
         self.assertEqual(psxr_conversion.translated_files('-- Retro-Recomp: 188 files of translated code\n'), 188)
         self.assertEqual(psxr_conversion.translated_files('nothing said'), 0)
 
+    @unittest.skipUnless(os.environ.get(psxr_engine.CHECKOUT), 'needs a checkout of PSXRecomp at the pin')
+    def test_the_switch_translated_code_reads_is_pgxps_own(self):
+        """psxr_translated.h asks `psx_pgxp_plain_enabled`; the engine must write it with its own switch, and its five functions must do nothing without that."""
+        text = (psxr_engine.checkout() / 'runtime/src/pgxp.cpp').read_text(encoding='utf-8')
+        self.assertEqual(re.findall(r'^.*\bg_pgxp_active\s*=[^=].*$', text, re.M)[1:], ['    g_pgxp_active = ((s_enabled || s_source_tracking) && s_suppress == 0) ? 1 : 0;'])
+        self.assertEqual(len(re.findall(r'\bpsx_pgxp_plain_enabled\s*=[^=]', text)), 2)       # where it is made, and:
+        self.assertIn('? 1 : 0;\n    psx_pgxp_plain_enabled = g_pgxp_active;\n', text.replace('\r\n', '\n'))
+        for name in ('load', 'store', 'alu', 'muldiv', 'cop2'):
+            self.assertRegex(text, rf'void psx_pgxp_{name}\(struct CPUState \*cpu,[^{{]*\{{\s*\(void\)cpu;\s*if \(!g_pgxp_active\) return;')
+
     def test_a_reference_game_leaves_our_quicker_ways_out(self):
         def made():
             text = psxr_conversion.project_cmake(Path('e'), Path('p'), 'BOOT', Path('sdl'), Path('b'), {}, checked=False)
