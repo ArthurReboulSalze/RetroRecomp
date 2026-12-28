@@ -110,13 +110,25 @@ def saved_change(choice: Choice, saved: dict, shown) -> dict:
     return {choice.option: shown} if shown in choice.values() and shown != used(choice, saved) else {}
 
 
+def made_with_own(system: str, report: dict | None, executables=()) -> bool:
+    """Whether a game was made with the player's own BIOS: what its report says, also when its exe is gone (its scores may be there
+    still), else the first of its `executables` that is there (`of_export`). A game that is there and whose BIOS cannot be told counts as
+    made with theirs: one made with the free BIOS always says so."""
+    said = of_report(system, report or {})
+    if said is None:
+        there = next((path for path in executables if path and Path(path).is_file()), None)
+        if there is None:
+            return False                    # never made
+        said = of_export(system, there)
+    return said != CHOICES[system].free
+
+
 def unagreed(system: str, options: dict, unasked: dict, report: dict | None, executables=()) -> bool:
-    """Whether the game of `report` was made with the player's own BIOS, and is given the free one with no answer.
-    `executables`: its exes, read when the report is missing or does not say (`of_export`)."""
+    """Whether a game `made_with_own` is given the free one with no answer."""
     choice = of(system) if system in unasked else None
     if choice is None or options.get(choice.path) != str(choice.source().archive()):
         return False
-    return (of_report(system, report or {}) or next(filter(None, (of_export(system, path) for path in executables)), None)) == OWN
+    return made_with_own(system, report, executables)
 
 
 def kept(system: str, options: dict, unasked: dict, report: dict | None, executables=()) -> dict:
@@ -187,7 +199,7 @@ def of_report(system: str, report: dict) -> str | None:
     return choice.free if bios.get('family') == choice.free or bios['sha256'] in choice.source().identities() else OWN
 
 
-def _report_of(game) -> dict:
+def game_report(game) -> dict:
     """The report of a compiled game (compiled_games.Game) of a machine with the choice; {} when it cannot be read."""
     from .compiled_games import read_json
     try:
@@ -199,12 +211,12 @@ def _report_of(game) -> dict:
 
 def of_game(game) -> str | None:
     """`of_report` of a compiled game, whose report is read; None when it cannot be."""
-    return of_report(game.system, _report_of(game))
+    return of_report(game.system, game_report(game))
 
 
 def scores_wait(game) -> bool:
     """Whether its scores of the player's own BIOS were left for later: its next conversion tries again."""
-    record = _report_of(game).get(SCORES)
+    record = game_report(game).get(SCORES)
     return isinstance(record, dict) and not record.get('final')
 
 

@@ -2,13 +2,14 @@
 import argparse
 import hashlib
 import json
+import os
 from pathlib import Path
 import tempfile
 from types import SimpleNamespace
 import unittest
 from unittest import mock
 
-from retrorecomp import batch, bios_choice, bios_tree, neogeo_neofree
+from retrorecomp import __version__, batch, bios_choice, bios_tree, neogeo_neofree
 from retrorecomp.gui_common import run_options
 from retrorecomp.ui_bridge_bios import BiosServices, console_mode, NO_QUESTION
 
@@ -127,7 +128,9 @@ class UnaskedTests(ChoiceCase):
         self.assertFalse(left({'bios': {'sha256': neogeo_neofree.IDENTITY}}))
         self.assertTrue(left(None, {'sha256': 'a' * 64}))               # an older export: the BIOS it holds
         self.assertFalse(left(None, {'sha256': 'b' * 64, 'family': FREE}))
-        self.assertFalse(left(None))                                    # nothing says it
+        self.assertTrue(left(None))                                     # nothing says it: when in doubt, never switched
+        exe.unlink()
+        self.assertFalse(left(None))                                    # nor is it there: never made
         self.assertFalse(bios_choice.waits('ng', run_options({'ng_firmware': FREE}), {}, None, [exe]))
 
     def test_the_command_line_can_name_the_free_one(self):
@@ -175,7 +178,8 @@ class UnaskedTests(ChoiceCase):
         saved = {'ng_bios': 'own.zip'}
         own, free = request({**saved, 'ng_firmware': 'own'}, self.OWN_REPORT), request({**saved, 'ng_firmware': FREE}, self.OWN_REPORT)
         self.assertEqual((own['ng_bios'], free['ng_bios']), ('own.zip', str(self.archive)))
-        self.assertEqual(request(saved, self.OWN_REPORT), free)                 # its exe is gone: a game never made
+        self.assertEqual(request(saved, self.OWN_REPORT), own)                  # its exe is gone: its scores may be there still
+        self.assertEqual(request(saved, {'bios': None}), free)                  # never made
         target.write_bytes(b'authored')
         self.assertEqual(request(saved, self.OWN_REPORT), own)
         self.assertEqual(request(saved, self.FREE_REPORT), free)
@@ -216,12 +220,207 @@ class UnaskedTests(ChoiceCase):
         one.settings = run_options({})
         one.bios_unasked = one.settings.pop(bios_choice.UNASKED)
         one.report_path = Path(self.report('conversion', {'sha256': 'a' * 64}).report)
-        self.assertFalse(one.left_for_choice())                 # its exe is gone: a game never made
+        one.report_path, kept = self.root / 'none.json', one.report_path
+        self.assertFalse(one.left_for_choice())                 # never made
+        one.report_path = kept
+        self.assertTrue(one.left_for_choice())                  # its exe is gone: its scores may be there still
+        said.clear()
         target.write_bytes(b'authored')
         self.assertTrue(one.left_for_choice())
         self.assertEqual(result['status'], 'skipped')
         self.assertIn('--ng-bios', said[0])
         self.assertEqual(target.read_bytes(), b'authored')
+
+
+class WholeRunTests(ChoiceCase):
+    """An authored cartridge through the whole of a run, with a converter that only notes the BIOS it was given. A BIOS set, no answer."""
+
+    def setUp(self):
+        super().setUp()
+        from retrorecomp.neogeo import validate_bios
+        self.used, self.own = [], self.root / 'own.zip'
+        self.own.write_bytes(b'authored')
+        self.games, self.cartridge = self.root / 'Games', self.root / 'game.neo'
+        self.write_cartridge()
+        records = {str(self.own): {'sha256': 'a' * 64}, str(self.archive): {'sha256': 'b' * 64, 'family': FREE}}
+        validate = lambda path: records[str(path)] if str(path) in records and Path(path).is_file() else validate_bios(path)
+        for patcher in (mock.patch('retrorecomp.neogeo.validate_bios', validate), mock.patch('retrorecomp.publishing.compact_executable'),
+                        mock.patch('retrorecomp.freshness._no_new_hints', return_value=True),
+                        mock.patch('retrorecomp.neogeo_takeover.take_over', return_value=None),
+                        mock.patch('retrorecomp.systems.neogeo.NeoGeoProfile.convert', self.converter(validate))):
+            patcher.start()
+            self.addCleanup(patcher.stop)
+        self.first = self.run_batch(ng_bios=str(self.own), ng_firmware='own')
+        self.assertEqual((self.first['status'], self.used), ('success', ['own']))
+        self.exe, self.report_file = Path(self.first['executable']), Path(self.first['report'])
+
+    def write_cartridge(self, music=0x100):
+        from tests.test_neogeo_homebrew import neo_container
+        self.cartridge.write_bytes(neo_container(lengths=(0x400, 0x20000, 0x10000, 0x1000, 0, music)))
+
+    def program(self):
+        from tests.test_batch import NATIVE_MAGIC
+        return NATIVE_MAGIC + b'[Retro-Recomp]\0' + batch.identify(self.cartridge).sha256.encode() + b'\0'
+
+    def converter(self, validate):
+        def convert(path, *, output, title, **options):
+            bios = validate(Path(options['ng_bios']))
+            self.used.append('free' if bios.get('family') else 'own')
+            output.mkdir(parents=True, exist_ok=True)
+            built = output / ('built' + batch_exe())
+            built.write_bytes(self.program())
+            (output / 'conversion-report.json').write_text(json.dumps(
+                {'version': __version__, 'runtime_feedback': {'identity': 'i', 'fingerprint': 'f'}, 'system': {'id': 'ng'}, 'executable': built.name, 'rom': {'name': path.name}, 'bios': bios, 'video_model': {'standard': 'mvs'},
+                 'final_checks': [{'interpreter_percent': 0}]}), encoding='utf-8')
+            return built
+        return staticmethod(convert)
+
+    def run_batch(self, output=None, force=True, **saved):
+        self.log = []
+        options = run_options({'online_cover': False, 'use_cover': False, **saved})
+        return batch.convert_batch([batch.identify(self.cartridge)], output or self.games, emit=self.log.append, **{**options, 'force': force})['games'][0]
+
+    def again(self, **more):
+        """The BIOS the game is made with the next time."""
+        self.used.clear()
+        self.run_batch(ng_bios=str(self.own), **more)
+        return self.used
+
+    def renamed(self, name):
+        self.exe.rename(self.exe.with_name(name.replace('T', self.exe.stem) + batch_exe()))
+
+    def test_a_game_made_with_the_own_bios_keeps_it(self):
+        self.assertEqual(self.again(), ['own'])
+        self.assertFalse([line for line in self.log if 'new games' in line])
+
+    def test_an_exe_the_player_renamed(self):
+        for name in ('T (mine)', 'T (mine) old', 'T (MVS) v1.0'):
+            with self.subTest(name=name):
+                self.renamed(name)
+                self.assertEqual(self.again(), ['own'])
+                self.assertEqual(json.loads(self.report_file.read_text(encoding='utf-8'))['bios'], {'sha256': 'a' * 64})
+                next(path for path in self.exe.parent.glob('*' + batch_exe()) if path != self.exe and path.is_file()).unlink()
+
+    def test_a_renamed_exe_whose_report_says_nothing(self):
+        """No report names it: it is one of the player's copies, and it answers for the game."""
+        self.renamed('T (mine) old')
+        self.report_file.write_text('{', encoding='utf-8')
+        item = batch.identify(self.cartridge)
+        names = batch._OutputNames(self.exe.parent, identities={item.sha256})
+        target, previous = names.reserve(item)
+        self.assertEqual((target, previous, len(names.copies(item, target, previous))), (self.exe, [], 1))
+        self.assertEqual(self.again(), ['own'])
+
+    def test_a_game_whose_title_changed_and_whose_report_does_not_say(self):
+        """The earlier exe is one a report names, not a copy."""
+        report = json.loads(self.report_file.read_text(encoding='utf-8'))
+        del report['bios']
+        former = self.exe.with_name('Another title' + batch_exe())
+        self.exe.rename(former)
+        self.report_file.write_text(json.dumps({**report, 'executable': former.name}), encoding='utf-8')
+        item, given = batch.identify(self.cartridge), {}
+        names = batch._OutputNames(self.exe.parent, identities={item.sha256})
+        target, previous = names.reserve(item)
+        self.assertEqual((target, previous, names.copies(item, target, previous)), (self.exe, [former], []))
+        options = {**run_options({'ng_bios': str(self.own)}), 'use_cover': False}
+        with mock.patch('retrorecomp.freshness.request_parts', side_effect=lambda item, settings: given.update(settings) or {'request': 'r'}):
+            batch._Conversion('1/1', item, batch.get_profile('ng'), self.exe.parent, self.report_file.parent, target, previous, print, options,
+                              {}).resolve_settings()
+        self.assertEqual(given['ng_bios'], str(self.own))
+
+    def test_a_game_that_does_not_say_its_bios_is_never_switched(self):
+        import shutil
+        shutil.rmtree(self.report_file.parent)
+        self.exe.write_bytes(self.program())
+        self.assertEqual(self.again(), ['own'])
+
+    def test_a_deleted_exe_whose_report_is_there(self):
+        self.exe.unlink()
+        self.assertEqual(self.again(), ['own'])
+        self.assertFalse([line for line in self.log if 'new games' in line])
+
+    def test_a_bios_set_whose_file_is_gone_fails_that_game_alone_and_leaves_it(self):
+        self.own.unlink()
+        before = self.exe.read_bytes(), self.report_file.read_bytes()
+        other = self.root / 'other.neo'
+        first = self.cartridge.read_bytes()
+        self.write_cartridge(0x200)
+        self.cartridge.rename(other)
+        self.cartridge.write_bytes(first)
+        self.used.clear()
+        options = run_options({'online_cover': False, 'use_cover': False, 'ng_bios': str(self.own)})
+        with mock.patch.object(self, 'cartridge', other):       # what the converter writes for the game never made
+            rows = batch.convert_batch([batch.identify(self.root / 'game.neo'), batch.identify(other)], self.games, emit=lambda text: None,
+                                       **{**options, 'force': True})['games']
+        self.assertEqual(([row['status'] for row in rows], self.used), (['error', 'success'], ['free']))
+        self.assertEqual((self.exe.read_bytes(), self.report_file.read_bytes()), before)
+
+    def test_another_folder_makes_a_new_game(self):
+        self.assertEqual(self.again(output=self.root / 'Elsewhere'), ['free'])
+        self.assertEqual(len([line for line in self.log if 'new games' in line]), 1)
+
+    def test_another_game_is_a_new_one(self):
+        self.write_cartridge(0x200)
+        self.assertEqual(self.again(), ['free'])
+
+    def test_what_each_answer_makes_again_of_a_game_that_is_up_to_date(self):
+        saved = {'ng_bios': str(self.own)}
+        for answer, status, used in ((None, 'current', []), ('own', 'current', []), (FREE, 'success', ['free'])):
+            self.used.clear()
+            row = self.run_batch(force=False, **saved, **({'ng_firmware': answer} if answer else {}))
+            self.assertEqual((row['status'], self.used), (status, used), answer)
+
+    def test_a_reconversion_from_compiled_games(self):
+        """The window's « Reconvert » hands the batch the player's own BIOS, or the game's own taken back from it."""
+        import queue
+        import threading
+        from retrorecomp import reconvert_run
+        from retrorecomp.compiled_games import Game
+        given = []
+        identity = batch.identify(self.cartridge).sha256
+        game = Game(str(self.exe), 'ng', identity, 'Authored', str(self.report_file))
+        window = SimpleNamespace(cancel=threading.Event(), messages=queue.Queue(), tr=lambda key, **values: key, tr_en=lambda key, **values: key,
+                                 saved={'write_gamelist': False}, compiled_inventory=SimpleNamespace(snapshot=list, remember=lambda game: None, save=lambda: None), shared_rom_keys=lambda rows, options: [],
+                                 prepare_shared_paths=lambda keys, use: {}, share_source=lambda *arguments: None)
+
+        def back(game, options, folder, *_):        # firmware_back.complete, for an export that holds its BIOS
+            path = options['ng_bios']
+            return SimpleNamespace(options={**options, 'ng_bios': path or 'taken back'}, taken=[], unproved=[])
+        for saved, expected in (({'ng_bios': str(self.own)}, str(self.own)), ({}, 'taken back'), ({'ng_firmware': FREE}, str(self.archive))):
+            options = reconvert_run.reconvert_options(saved)[0]
+            with mock.patch('retrorecomp.batch._convert_in_budget', side_effect=lambda *arguments, **_: given.append(arguments[10]['ng_bios']) or
+                            {'status': 'error', 'message': ''}), mock.patch('retrorecomp.firmware_back.complete', side_effect=back), \
+                    mock.patch('retrorecomp.game_details.Cards'):
+                for _, _, work in reconvert_run.ReconvertSide(window, None).tasks([(game, self.cartridge)], options, 1, {}, False):
+                    work()
+            self.assertTrue(given, list(window.messages.queue))
+            self.assertEqual(given.pop(), expected, (saved, list(window.messages.queue)))
+
+    def test_the_command_line_keeps_the_mark_of_the_run(self):
+        import contextlib
+        import io
+        import RetroRecomp
+        self.used.clear()
+        keys = []
+        for command in ('batch', 'convert'):
+            argv = ['RetroRecomp.py', command, str(self.cartridge), '--output', str(self.games), '--no-online-cover', '--no-cover'] + (
+                ['--force'] if command == 'batch' else [])
+            if command == 'convert':
+                self.report_file.unlink()           # not up to date: made again
+            with mock.patch('sys.argv', argv), mock.patch.object(RetroRecomp, 'load_preferences', return_value={'ng_bios': str(self.own)}), \
+                    mock.patch('retrorecomp.cli_commands.ensure_build_tools'), mock.patch('retrorecomp.batch._prepare_shared'), \
+                    mock.patch('retrorecomp.batch._prepare_sdl'), mock.patch('retrorecomp.conversion_counts.after_run'), \
+                    mock.patch('retrorecomp.cli_commands.place_folder_icons'), \
+                    mock.patch('retrorecomp.shared_batch.rom_keys', side_effect=lambda rows, *bioses: keys.append(bioses) or []), \
+                    mock.patch('retrorecomp.shared_batch.prepare', return_value={'paths': {}, 'summary': None, 'error': None, 'base': None}), \
+                    contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()) as said:
+                self.assertEqual(RetroRecomp.main(), 0, said.getvalue())
+        self.assertEqual(self.used, ['own', 'own'])
+        self.assertEqual(keys, [(str(self.archive), str(self.own))])
+
+
+def batch_exe() -> str:
+    return '.exe' if os.name == 'nt' else ''
 
 
 class SwitchTests(unittest.TestCase):
@@ -272,10 +471,12 @@ class QuestionTests(ChoiceCase):
         plain, console = self.report('plain', {'sha256': 'a' * 64}), self.report('console', {'sha256': 'a' * 64}, runtime_modes={'aes_available': True})
         self.assertFalse(console_mode(CHOICE, {}, [plain]))
         self.assertTrue(console_mode(CHOICE, {}, [plain, console]))             # no archive set any more: the game made tells
-        lost = SimpleNamespace(system='ng', identity='lost', report=str(self.root / 'gone.json'), executable='')
+        (self.root / 'lost.exe').write_bytes(b'authored')
+        lost = SimpleNamespace(system='ng', identity='lost', report=str(self.root / 'gone.json'), executable=str(self.root / 'lost.exe'))
         self.assertTrue(console_mode(CHOICE, {}, [lost]))                       # known by its exe alone: it cannot be told
         with mock.patch.object(bios_choice, 'of_export', return_value='own'):
             self.assertEqual(self.ask([lost], {}), {'ask': True, 'games': 1, 'saves': 'carried', 'console': True})
+        self.assertEqual(self.ask([lost], {})['games'], 1)                      # nor does its exe say it: when in doubt, asked
 
     def with_archive(self, made, found):
         with mock.patch('retrorecomp.neogeo.validate_bios', return_value={'sha256': 'a' * 64, **found}):

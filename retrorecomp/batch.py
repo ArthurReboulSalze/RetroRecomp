@@ -595,7 +595,7 @@ def _convert_one(index: int, item: BatchItem, count: int, system, game_output: P
     _recorder, clock_token = timings.start()
     try:
         _Conversion(f'{index+1}/{count}', item, system, game_output, reports, target, previous_executables, emit, options,
-                    result, replacing, in_use).run()
+                    result, replacing, in_use, copies).run()
     except StopRequested:
         # Killed by Stop: the earlier export, if any, is untouched.
         result.update(status="stopped", message="Conversion arrêtée ; l’export précédent est conservé.")
@@ -633,7 +633,8 @@ class _Conversion:
     """One game converted and published, in its steps (`run`); `result` is filled for the row."""
 
     def __init__(self, position, item, system, game_output, reports, target, previous_executables, emit, options, result,
-                 replacing=None, in_use=None):
+                 replacing=None, in_use=None, copies=()):
+        self.copies = copies                    # the player's own copies of the game (player_copies), a renamed exe among them: only looked at
         self.position, self.item, self.system, self.game_output = position, item, system, game_output
         # « Replace » (earlier_exports): the export of disc 1 whose name convert_batch gave this game, and the window's check that a
         # game is being played; `earlier_taken` is that export once it has made room (set_aside), then is gone (retire).
@@ -657,7 +658,7 @@ class _Conversion:
         self.keep_folder_choices()
         if self.up_to_date():
             return
-        if self.bios_unasked and not self.made_before()[1]:
+        if self.new_with_free:
             said = self.bios_unasked.free_for_new(self.system.id)
             if said:
                 self.emit(said)
@@ -689,8 +690,10 @@ class _Conversion:
         # Forcing from the queue rediscovers; Reconvert may still upgrade.
         self.rediscover = settings.pop('rediscover', self.force)
         self.bios_unasked = settings.pop(bios_choice.UNASKED, None) or bios_choice.Unasked()     # never part of the request: bios_choice.apply
+        self.new_with_free, given = False, settings
         if self.bios_unasked.get(system.id):                              # a game made with the player's own BIOS keeps it
             settings = self.settings = bios_choice.kept(system.id, settings, self.bios_unasked, *self.made_before())
+            self.new_with_free = settings is given and not any(path.is_file() for path in self.made_before()[1])
         # What the shared base gave this ROM before the batch (online.prepare_batch):
         # it may choose the quick plan below and is never part of the request.
         self.shared = (settings.pop('shared_paths', None) or {}).get(f'{system.id}:{item.sha256}')
@@ -1089,14 +1092,13 @@ class _Conversion:
             self.result[bios_choice.SCORES] = record                # for the window: the player closes the game and converts again
 
     def waits_for_choice(self) -> bool:
-        """The export there was made with the player's own BIOS, none is set any more and the player chose nothing: it is never made
+        """The game was made with the player's own BIOS, none is set any more and the player chose nothing: it is never made
         again with the free one unasked (bios_choice.py)."""
         return self.system.id in self.bios_unasked and bios_choice.waits(self.system.id, self.settings, self.bios_unasked, *self.made_before())
 
     def made_before(self) -> tuple:
-        """The report and the exes of the export there; (None, []) for a game never made, or whose exe is gone."""
-        exes = [path for path in (self.target, *self.previous_executables) if path.is_file()]
-        return (report_folders.read_report(self.report_path), exes) if exes else (None, [])
+        """The game's report, None without one, and every exe it may have: its own, the earlier ones, the player's copies."""
+        return report_folders.read_report(self.report_path), [self.target, *self.previous_executables, *self.copies]
 
     def left_for_choice(self) -> bool:
         if not self.waits_for_choice():

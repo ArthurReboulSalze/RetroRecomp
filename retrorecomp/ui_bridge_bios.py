@@ -47,7 +47,7 @@ class BiosServices:
                 entry = self.mp_entry(keys[0]) if keys else (self.mp_own_answer() or {}).get('entry')
                 keys, where = [entry.key] if entry is not None else [], 'games'
             made = [game for game in self.games_made(keys, where)
-                    if (bios_choice.of_game(game) or bios_choice.of_export(game.system, game.executable)) == bios_choice.OWN]
+                    if bios_choice.made_with_own(game.system, bios_choice.game_report(game), [game.executable])]
             if not made:
                 return dict(NO_QUESTION)
             console = console_mode(choice, self.saved, made)

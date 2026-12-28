@@ -121,17 +121,23 @@ by the exact content of its four system files (`retrorecomp/neogeo_neofree.py`).
   `--ng-bios neofree` names NeoFree BIOS. Changing the setting marks no
   game "to reconvert", but a game that is converted again takes the BIOS chosen. The report names the BIOS of the game, and so does its card in
   Compiled Games.
-- **The question.** A player who has games made with their own BIOS is asked once, before a conversion that would make one of them again
-  and start a line: Convert, Convert all, Reconvert in Compiled Games and in the front-end, and a room's Reconvert
+- **The question.** A player who has games made with their own BIOS is asked once, before a conversion that starts a line and whose rows hold
+  one of them, up to date or not: Convert, Convert all, Reconvert in Compiled Games and in the front-end, and a room's Reconvert
   (`gui/src/firmware_app.rs`, `retrorecomp/ui_bridge_bios.py`). Closed without an answer, the card converts nothing and comes back the next time.
-  Games added to a running line take that line's BIOS and are not asked about. A game never made
-  asks nothing. The answer is the setting: "Keep my BIOS" is "My own BIOS" for the next new games too. The card says that the console AES goes
-  away only to a player
+  Games added to a running line are not asked about: a new one takes that line's BIOS, one made with the player's keeps it. A game never made
+  asks nothing. The answer is the setting: "Keep my BIOS" is "My own BIOS" for the next new games too, and
+  "Switch to NeoFree" makes every game of these rows that was made with the player's BIOS again, those up to date included; the games that are
+  not in these rows stay as they are. The card says that the console AES goes away only to a player
   whose archive, or one of the games concerned, has it.
 - **A game made with the player's own BIOS is never made again with NeoFree BIOS unasked.** With nothing chosen, it is
   made again with the BIOS set, in a batch, on the command line and when it joins a running line, and its request is the same as before: it
   stays up to date. With no BIOS set any more, the window asks, and the command line leaves that game as it is (`skipped`) with a line that
-  says how to choose. "Reconvert" in Compiled Games takes the BIOS back from the game itself when none is set or its file is gone.
+  says how to choose. "Reconvert" in Compiled Games takes the BIOS back from the game itself when none is set or its file is gone; a batch
+  ends in an error for that game alone when the file is gone, and leaves it.
+  What counts as such a game: its report says so, also when its exe was deleted (its scores may be there still); else its exe says so, one the
+  player renamed included; and a game that is there but does not say its BIOS counts too. What counts as a new game: the same cartridge
+  converted into another folder (`--output`), and a set whose content changed, such as a ZIP packed again with one more file, which was
+  always another game for the converter: the earlier one stays beside it, untouched.
 - **Scores and memory card.** The games made with NeoFree BIOS have a save of their own, the same for each of its releases. When a game that was
   played with the player's BIOS is delivered with NeoFree BIOS, its scores and its card are carried over into it
   (`retrorecomp/neogeo_takeover.py`): the new game is started twice, hidden, on a copy, and they are kept only if it accepts them and leaves
