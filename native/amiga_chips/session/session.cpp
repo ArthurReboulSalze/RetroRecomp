@@ -421,6 +421,7 @@ extern "C" RrAmigaSession *rr_amiga_open(const RrAmigaGame *game, char *error, s
         // A save that another program holds is not an empty one: the game reads the install's own file, and what it saves there stays in memory.
         S->folder_gone = !rr_amiga_savefile::read_folder(S->save_dir, [&](const fs::path &file, std::vector<uint8_t> &&bytes, bool held) {
             const std::string key = lower(utf8(fs::relative(file, S->save_dir)));
+            if (held && rr_amiga_savefile::system_file(key)) return; // desktop.ini and its like: no save
             if (held) S->held_files.insert(key), S->held_refused = 1;
             else S->known.put(key, bytes), S->files[key] = std::move(bytes);
         });

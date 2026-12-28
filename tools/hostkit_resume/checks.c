@@ -807,6 +807,13 @@ int main(int argc, char **argv) {
         CHECK(!rr_exists(OLD[2]));
         for (int i = 0; i < 4; ++i) { CHECK(rr_exists(OTHERS[i])); rr_remove(OTHERS[i]); }
         CHECK(past_count(NULL, true) == 5);
+        /* a clock that went back: five sessions of days to come do not push out the one just set aside */
+        for (int i = 0; i < 5; ++i) { wchar_t name[128]; swprintf(name, 128, L"resume-test.rrstate.last.2099010%d-000000.old", i + 1); CHECK(write_state(name, 200u + i)); }
+        CHECK(run(&machine, "20") == 0);
+        {   const uint64_t waiting = file_value(LAST);
+            ++saves_mark;
+            uint64_t first = 0;
+            CHECK(run(&machine, "20") == 0 && loads == 0 && past_count(&first, true) == 5 && first == waiting); }
         machine.resume_save = NULL; machine.session_save = NULL; rr_remove(LAST); }
 
     fprintf(stderr, "== scenario 25\n"); fflush(stderr);

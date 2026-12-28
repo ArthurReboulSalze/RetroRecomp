@@ -43,13 +43,14 @@ static inline unsigned long long rr_last_session_when(const wchar_t *name, const
     if (*name == L'-') for (copy = 0, ++name; *name >= L'0' && *name <= L'9' && copy < 100; ++name) copy = copy * 10 + (unsigned)(*name - L'0');
     return wcscmp(name, L".old") == 0 ? when * 1000 + copy : 0;
 }
-/* The oldest sessions set aside for `last` leave until RR_SESSIONS_KEPT stay. Nothing but a file named by rr_last_session_aside is ever removed. */
-static inline void rr_last_session_trim(const wchar_t *last) {
+/* The oldest sessions set aside for `last` leave until RR_SESSIONS_KEPT stay. Nothing but a file named by rr_last_session_aside is ever removed,
+ * and never the one just set aside (`end`: what follows `last` in its name), whatever its date: a clock may have gone back. */
+static inline void rr_last_session_trim(const wchar_t *last, const wchar_t *end) {
     static wchar_t folder[32768], path[32768], oldest[1024];
-    wchar_t prefix[1024];
+    wchar_t prefix[1024], kept[1024];
     size_t cut = wcslen(last);
     while (cut && last[cut - 1] != L'/' && last[cut - 1] != L'\\') --cut;
-    if (rr_wide_copy(folder, 32768, last) != 0 || swprintf(prefix, 1024, L"%ls.", last + cut) < 0) return;
+    if (rr_wide_copy(folder, 32768, last) != 0 || swprintf(prefix, 1024, L"%ls.", last + cut) < 0 || swprintf(kept, 1024, L"%ls%ls", last + cut, end) < 0) return;
     folder[cut] = 0;
     for (int turn = 0; turn < 200; ++turn) {
         unsigned long long first = 0, when;
@@ -73,7 +74,7 @@ static inline void rr_last_session_trim(const wchar_t *last) {
 #endif
             if (!(when = rr_last_session_when(name, prefix))) continue;
             ++count;
-            if (!first || when < first) { first = when; rr_wide_copy(oldest, 1024, name); }
+            if (wcscmp(name, kept) != 0 && (!first || when < first)) { first = when; rr_wide_copy(oldest, 1024, name); }
 #ifdef _WIN32
         } while (FindNextFileW(list, &found));
         FindClose(list);
@@ -100,7 +101,7 @@ static inline bool rr_last_session_aside(const wchar_t *last) {
         if (rr_exists(to)) continue;
         if (!rr_replace(last, to)) return false;
         if (rr_wide_copy(to, 32768, last) == 0 && rr_wide_append(to, 32768, L".save") == 0) rr_remove(to);
-        rr_last_session_trim(last);
+        rr_last_session_trim(last, end);
         return true;
     }
     return false;
