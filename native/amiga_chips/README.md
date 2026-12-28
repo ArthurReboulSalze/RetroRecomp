@@ -14,7 +14,7 @@ These chips are emulated, clock by clock, in our own code: they are not a transl
 
 ## Try it
 
-- `python -B tools/amiga_chips_selftest.py --chips-only` (from Retro-Recomp's root): the chips' own tests, seventy-three short ones, with nothing but CMake and a compiler.
+- `python -B tools/amiga_chips_selftest.py --chips-only` (from Retro-Recomp's root): the chips' own tests, seventy-five short ones, with nothing but CMake and a compiler.
 - The same without `--chips-only`: an authored WHDLoad install, no game and no ROM, converted and played on both machines; `--a1200` for the Amiga 1200, `--ntsc` for 60 Hz.
 - `python -B check/run.py --rr <Retro-Recomp source folder>`: each chip and the whole machine against vAmiga (Retro-Recomp's pinned one) on random scenes and programs. It writes
   only in `--work`. `--scenes` and `--first` choose how many scenes, and which. The numbers name the same scenes with clang only: GCC works out a call's arguments in another order.
@@ -214,7 +214,7 @@ CIAs and keyboard:
 - `port_b_quirks`: vAmiga leaves port B's bit 6 high when CRA is written, for pulses, in the tick timer B runs out: it asks the other timer's pulse. The bit is then not compared.
 - Sending a second byte with timer A running out every other tick is left out: vAmiga is one turn of the clock short there.
 - A key nobody answers: here, as published, the keyboard says $F9 and sends it again. vAmiga starts anew ($FD, $FE) and loses it. More than ten keys waiting: $FA, vAmiga is silent. Caps Lock:
-  here the keyboard has its light and reports presses only.
+  here the keyboard has its light and reports presses only. An answer in the middle of a code: vAmiga takes it for the answer to that code, which is lost; here the code goes out again (what the keyboard's own program does then is not published).
 - An alarm that matches a number the counter never shows (the lower twelve bits are back to 0, the upper not yet moved) rings, as in vAmiga. How long a pulse takes to reach a reading (20 ticks in CIA A, 43 in CIA B)
   is vAmiga's too: we have no document for it.
 

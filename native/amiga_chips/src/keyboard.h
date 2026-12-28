@@ -11,6 +11,7 @@ class Keyboard {
 public:
     // A code nobody answered makes it start again, as in vAmiga, and the code is lost; and it remembers nine codes, and does not
     // tell when there were more: for comparisons with it only.
+    // An answer in the middle of a code loses that code there.
     bool like_vamiga = false;
 
     // `awake`: its start is long over and it waits for a key; otherwise it has just got power.

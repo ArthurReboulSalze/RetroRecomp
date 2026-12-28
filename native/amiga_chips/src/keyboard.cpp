@@ -63,6 +63,14 @@ int Keyboard::work(bool line_held) {
             return 0;
         break;
     case State::Sending:
+        if (answered) {
+            // After the last bit it is the answer. Before, the computer has lost what it had of the code: it goes out again from its first bit.
+            if (bits == 0 || like_vamiga)
+                next();
+            else
+                say(code);
+            break;
+        }
         if (wait == BIT - RISE) {
             bits--;
             // Bits 6 to 0, then 7; a one pulls the line down.
