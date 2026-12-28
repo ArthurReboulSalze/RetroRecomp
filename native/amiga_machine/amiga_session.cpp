@@ -1343,7 +1343,14 @@ extern "C" const char *rr_amiga_error(const RrAmigaSession *s) { return s->error
 extern "C" int rr_amiga_quit(const RrAmigaSession *s) { return s->quit; }
 
 extern "C" void rr_amiga_finish(RrAmigaSession *s) { if (s->floppy) keep_disk(s, true); }
-extern "C" uint64_t rr_amiga_saves_mark(RrAmigaSession *s) { rr_amiga_finish(s); return s->known.mark(); }
+extern "C" int rr_amiga_saves_mark(RrAmigaSession *s, uint64_t *mark) {
+    bool held = s->folder_gone || !s->held_files.empty();
+    for (const GameDisk &disk : s->disks) held |= disk.slot.held;
+    if (held) return 0;
+    rr_amiga_finish(s);
+    *mark = s->known.mark();
+    return 1;
+}
 
 extern "C" unsigned rr_amiga_saves_refused(const RrAmigaSession *s) {
     unsigned refused = s->held_refused;

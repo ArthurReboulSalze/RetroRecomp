@@ -98,7 +98,10 @@ by default. With it on:
   compared and the waiting session loads: a game that rewrote a great part of its disks (more than 64 KiB on the Atari ST, 2 MiB elsewhere).
 - **On the Amiga 500 and the Amiga 1200,** every last session goes with the `.last.save` of the saves it knew: a save written since by the game's other core, by another game
   of the same archive (they share one saves folder), by a run that never resumes or by hand sets it aside (1.15.7).
-- **A session set aside for a newer save is kept,** as `.last.<date it was left>.old`, and none replaces another (1.15.7). The converter never deletes them; you may.
+  A save that another program holds at that moment is not a newer one: the session waits, nothing is loaded in this run, and the next start compares. What Windows, a Mac or a Linux desktop
+  leaves in a folder (`desktop.ini`, `Thumbs.db`, `.DS_Store`) does not count.
+- **The five most recent sessions set aside for a newer save are kept,** as `.last.<date it was left>.old`; the oldest leaves when a sixth comes (1.15.7). On a game made on two cores, five for each core. One that
+  could not be moved because another program has it open is never loaded over the newer save: it is set aside at a later start.
 - **When another program holds the save** at the start of a game (« Save file in use elsewhere: nothing is saved »; the computers, the NES, the Game Boy, Game Boy Color and Game Boy Advance,
   the other cartridges and consoles that keep one save file, the arcade boards), closing writes no last session: it would bring back a game without the player's saves, and the next start
   would put them over the file. A run that did resume a session writes its

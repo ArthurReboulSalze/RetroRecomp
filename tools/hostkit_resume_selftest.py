@@ -64,6 +64,8 @@ def run_checks(out: Path, timeout: int = HANG_SECONDS) -> tuple[int, str, float]
         env.pop(name, None)
     executable = build_executable(out / 'build', 'resume')
     shutil.rmtree(executable.parent / 'datas', ignore_errors=True)   # the preferences beside the executable: fresh
+    for left in out.glob('resume-test*'):       # a run that failed or was stopped leaves its files, which would count in this one
+        shutil.rmtree(left) if left.is_dir() else left.unlink()
     started = time.perf_counter()
     result = subprocess.run([str(executable)], cwd=out, env=env, capture_output=True, text=True, timeout=timeout,
                             creationflags=subprocess.CREATE_NO_WINDOW if os.name == 'nt' else 0)

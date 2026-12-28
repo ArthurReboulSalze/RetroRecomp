@@ -119,6 +119,11 @@ inline uint64_t digest_of(const std::vector<uint8_t> &bytes) {
     for (const uint8_t b : bytes) h = (h ^ b) * 1099511628211ull;
     return h;
 }
+/* A file the player's system leaves in any folder it shows: no save of a game's. `key`: lower case, '/' between folders. */
+inline bool system_file(const std::string &key) {
+    const std::string name = key.substr(key.rfind('/') + 1);
+    return name == "desktop.ini" || name == "thumbs.db" || name == "ehthumbs.db" || name == ".ds_store" || name == ".directory" || name.rfind("._", 0) == 0;
+}
 struct Known {
     std::map<std::string, uint64_t> files;
     void put(const std::string &key, const std::vector<uint8_t> &bytes) { files[key] = digest_of(bytes); }
@@ -126,7 +131,7 @@ struct Known {
     uint64_t mark() const {
         std::vector<uint8_t> all;
         for (const auto &f : files) {
-            if (f.first.find(".damaged") != f.first.npos) continue;         // a disk's save set aside (amiga_disksave.h): of no game
+            if (f.first.find(".damaged") != f.first.npos || system_file(f.first)) continue;         // a disk's save set aside (amiga_disksave.h): of no game
             all.insert(all.end(), f.first.begin(), f.first.end());
             all.push_back(0);
             for (int b = 0; b < 8; b++) all.push_back(static_cast<uint8_t>(f.second >> (8 * b)));

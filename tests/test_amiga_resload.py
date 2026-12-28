@@ -454,7 +454,7 @@ int main(int, char **argv) {
     }
     {   // What a run knows of the save folder, in one number: the next start finds the same one unless something else saved meanwhile.
         const fs::path folder = root / "known";
-        const auto found = [&] { Known k; read_folder(folder, [&](const fs::path &p, std::vector<uint8_t> &&b, bool) { k.put(p.filename().string(), b); }); return k.mark(); };
+        const auto found = [&] { Known k; read_folder(folder, [&](const fs::path &p, std::vector<uint8_t> &&b, bool) { k.put(fs::relative(p, folder).generic_string(), b); }); return k.mark(); };
         const uint64_t empty = found();
         Known run;
         CHECK(run.mark() == empty);
@@ -465,6 +465,13 @@ int main(int, char **argv) {
         CHECK(run.mark() != found());
         run.put("score", bytes("200")); run.put("disk1.rrdisk.damaged2", bytes("x"));      // set aside: of no game
         CHECK(run.mark() == found());
+        for (const char *left : {"desktop.ini", "thumbs.db", ".ds_store", "sub/desktop.ini", "._score"}) {     // what a system leaves in a folder it shows
+            CHECK(replace_file(folder / left, bytes(left)));
+            CHECK(run.mark() == found());
+        }
+        CHECK(replace_file(folder / "desktop.ini.score", bytes("x")) && run.mark() != found());
+        fs::remove_all(folder, ec);
+        CHECK(replace_file(folder / "score", bytes("200")));
         CHECK(fs::remove(folder / "score", ec));
         run.drop("score");
         CHECK(run.mark() == empty && found() == empty);

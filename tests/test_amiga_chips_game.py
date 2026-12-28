@@ -372,6 +372,12 @@ class TwoCoreSavesTests(unittest.TestCase):
                 os.utime(last, (day + (number == 2),) * 2)
                 kept[f'quick.rrstate.last.{name}.old'] = b'session %d' % number
                 self.assertEqual((ask(), held()), (aside, kept))
+            for number in range(4):                                                         # five stay, the oldest leaves
+                last.write_bytes(b'later')
+                os.utime(last, (day + 60 + number,) * 2)
+                self.assertEqual(ask(), aside)
+            self.assertEqual(sorted(name.split('.')[3] for name in held()), ['20261227-223508', *(f'20261227-2236{second:02}' for second in range(7, 11))])
+            kept = held()
             if os.name == 'nt':                                                             # held by another program: marked, for the next start
                 last.write_bytes(b'session')
                 with last.open('rb'):
