@@ -930,6 +930,9 @@ static void sync_decide(RrhkRun *r) {
     else rrhk_sync.lock = true;
 }
 
+/* A menu or the pause: the machine waits. In a session a menu does not stop the frames (everyone pauses only when the session says so). */
+static bool waits(void) { return rrhk_session_on ? rrhk_session_paused() : rrhk.menu || rrhk.paused; }
+
 /* Each iteration, before the picture: the measurement when one is due, the vsync the mode wants now, the sound's factor.
  * true: this iteration is paced by the present. */
 static bool sync_frame(RrhkRun *r) {
@@ -963,8 +966,12 @@ static bool sync_frame(RrhkRun *r) {
 #else
     const bool usual = true;           /* before 1.7.7: the vsync hint on Linux */
 #endif
+    /* A locked game's menu never waits for the screen (28 December 2026; since 1.7.7 it did). A present that waits returns as a refresh
+     * begins, on Direct3D with a picture still queued: the keys and the pads were read right after it, and the picture that answers a
+     * press was shown one and a half to three refreshes later, up to 60 ms at 50 Hz, twice or three times what a free game's menu takes
+     * (Arthur: the menu late on a real 50 Hz full screen). end_frame's own wait paces the menu, as for a game that is not locked. */
     const bool vsync = rrhk_sync.mode == RRHK_SYNC_FREE || rrhk_sync.mode == RRHK_SYNC_VARIABLE ? false :
-                       rrhk_sync.lock ? !other_speed : usual && !r->fast;
+                       rrhk_sync.lock ? !other_speed && !waits() : usual && !r->fast;
     if (vsync != rrhk_sync.vsync && SDL_RenderSetVSync(r->ren, vsync ? 1 : 0) == 0) rrhk_sync.vsync = vsync;
     /* In a session the sound follows the worker's time sync instead (rrhk_session_audio_base: 1.0 at ppm 0). */
     rrhk_audio_set_base(r, rrhk_session_on ? rrhk_session_audio_base() :
@@ -1051,12 +1058,7 @@ static void end_frame(RrhkRun *r) {
     if (r->timing_enabled) r->cpu_worked = rrhk_thread_cpu();
     if (r->work_started && m->cost) m->cost(1000.0 * (now - r->work_started) / r->frequency,
                                            1000.0 * (now - present_started) / r->frequency);
-    /* In a session a menu does not stop the frames (everyone pauses only when the session says so). */
-    if (rrhk_session_on ? rrhk_session_paused() : (rrhk.menu || rrhk.paused)) {
-        /* 1.7.7: a locked game's menus keep vsync on: a present that waited for the refresh needs no other wait */
-        if (!(rrhk_sync.lock && rrhk_sync.vsync && r->presented && now - r->presented > r->frequency / 250)) SDL_Delay(16);
-        r->presented = now; r->next = now; return;
-    }
+    if (waits()) { SDL_Delay(16); r->presented = now; r->next = now; return; }
     if (paced && shown) {
         sync_paced(r, now);
         if (r->timing_enabled && r->ran_frame) {

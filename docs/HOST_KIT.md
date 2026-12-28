@@ -709,6 +709,9 @@ X68000 too, without asking again**.
     resampling step and keeps its own fill controller, without `rr_drc_ratio` on top; all through `RrhkMachine.audio_ratio`).
     A machine that opens its own sound device without that hook stays free and the row says why. The notice names the
     refresh, the game's rate and the speed difference ("Locked: 60.00 Hz, game 59.92 Hz (+0.13 %)").
+    A menu or the pause of a locked game does not wait for the screen (28 December 2026: until then it did, and answered a press
+    one and a half to three refreshes later); `tools/hostkit_menu_pace_selftest.py` checks it on a made-up clock and screen, key,
+    D-pad and stick alike.
   * Never locked: a hidden-window test run (the conversion's checks), `SDL_RENDER_VSYNC` set (a diagnostic: the kit then leaves
     vsync alone), the menus and pause (vsync stays on, their presents wait for the refresh), fast forward and every speed but
     100 % (vsync off meanwhile). A locked machine's rate change (PAL/NTSC, a computer's screen mode) is decided again.
