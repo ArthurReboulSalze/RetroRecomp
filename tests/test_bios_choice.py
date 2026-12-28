@@ -180,6 +180,34 @@ class UnaskedTests(ChoiceCase):
         self.assertEqual(request(saved, self.OWN_REPORT), own)
         self.assertEqual(request(saved, self.FREE_REPORT), free)
 
+    def test_the_log_says_once_per_run_that_new_games_take_the_free_one(self):
+        """The games of a run, in as many batches as the queue makes of it, share the run's options."""
+        from retrorecomp.systems import get_profile
+        class Stopped(Exception):
+            pass
+        def said(saved, names, exes=()):
+            lines, options = [], run_options(saved)
+            for name in names:
+                item, target = batch.BatchItem(path=self.root / 'game.zip', title=name, system='ng', sha256='a' * 64), self.root / (name + '.exe')
+                if name in exes:
+                    target.write_bytes(b'authored')
+                one = batch._Conversion('1/1', item, get_profile('ng'), self.root, self.root, target, [], lines.append, {**options}, {})
+                one.report_path = Path(self.report('conversion', {'sha256': 'b' * 64, 'family': FREE}).report)
+                with mock.patch('retrorecomp.freshness.request_parts', return_value={'request': 'r'}), \
+                        mock.patch.multiple(one, settle_cover=mock.DEFAULT, keep_folder_choices=mock.DEFAULT, up_to_date=lambda: name == 'Current',
+                                            choose_paths=mock.Mock(side_effect=Stopped)):
+                    try:
+                        one.run()
+                    except Stopped:
+                        pass
+            return [line for line in lines if 'new games' in line]
+        line = 'Neo Geo: new games are made with NeoFree BIOS; to use your own BIOS, choose it in Options.'
+        self.assertEqual(said({'ng_bios': 'own.zip', 'language': 'fr'}, ['One', 'Two']), [line])
+        self.assertEqual(said({'ng_bios': 'own.zip'}, ['One']), [line])                         # the next run says it again
+        self.assertEqual(said({'ng_bios': 'own.zip'}, ['Current', 'Made'], ('Made',)), [])      # no game never made
+        for saved in ({}, {'ng_bios': 'own.zip', 'ng_firmware': FREE}, {'ng_bios': 'own.zip', 'ng_firmware': 'own'}):
+            self.assertEqual(said(saved, ['One']), [], saved)
+
     def test_the_batch_leaves_the_game_and_says_how_to_choose(self):
         target = self.root / 'Game.exe'
         said, result = [], {}

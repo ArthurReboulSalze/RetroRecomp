@@ -641,7 +641,7 @@ class _Conversion:
         self.reports, self.target, self.previous_executables = reports, target, previous_executables
         self.emit, self.options, self.result = emit, options, result
         self.report_path = reports / report_folders.REPORT
-        self.pending, self.scores_record, self.bios_unasked = False, None, {}
+        self.pending, self.scores_record, self.bios_unasked = False, None, bios_choice.Unasked()
         self.core_instead = ''                  # why this game is not converted with the core the player chose (machine_cores.for_game)
         self.shown = set()                      # what the conversion said: the publication does not repeat it
         self.inherited = self.legacy = self.shared_used = self.known_used = None
@@ -657,6 +657,10 @@ class _Conversion:
         self.keep_folder_choices()
         if self.up_to_date():
             return
+        if self.bios_unasked and not self.made_before()[1]:
+            said = self.bios_unasked.free_for_new(self.system.id)
+            if said:
+                self.emit(said)
         self.scores_record = (report_folders.read_report(self.report_path) or {}).get(bios_choice.SCORES)     # the converter writes the report anew
         self.choose_paths()
         self.convert()
@@ -684,7 +688,7 @@ class _Conversion:
         self.force = settings.pop('force', False)
         # Forcing from the queue rediscovers; Reconvert may still upgrade.
         self.rediscover = settings.pop('rediscover', self.force)
-        self.bios_unasked = settings.pop(bios_choice.UNASKED, {})         # never part of the request: bios_choice.apply
+        self.bios_unasked = settings.pop(bios_choice.UNASKED, None) or bios_choice.Unasked()     # never part of the request: bios_choice.apply
         if self.bios_unasked.get(system.id):                              # a game made with the player's own BIOS keeps it
             settings = self.settings = bios_choice.kept(system.id, settings, self.bios_unasked, *self.made_before())
         # What the shared base gave this ROM before the batch (online.prepare_batch):

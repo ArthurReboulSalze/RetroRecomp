@@ -117,6 +117,7 @@ by the exact content of its four system files (`retrorecomp/neogeo_neofree.py`).
 
 - **Which BIOS a conversion takes** (`retrorecomp/bios_choice.py`): `--ng-bios` when given; else the answer saved for the machine; else
   NeoFree BIOS, also when a BIOS of the player's own is set, except for a game already made with that one, which keeps it (below).
+  The log then says once per run that new games take NeoFree BIOS and where to choose the other.
   `--ng-bios neofree` names NeoFree BIOS. Changing the setting marks no
   game "to reconvert", but a game that is converted again takes the BIOS chosen. The report names the BIOS of the game, and so does its card in
   Compiled Games.

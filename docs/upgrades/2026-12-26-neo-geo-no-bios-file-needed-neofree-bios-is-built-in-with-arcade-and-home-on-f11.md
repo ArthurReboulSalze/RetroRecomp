@@ -4,7 +4,8 @@
 is inside Retro-Recomp. Drop a game, press Convert.
 
 - **NeoFree BIOS is the BIOS of every new Neo Geo game**, even if you have set a BIOS of your own. Prefer yours? Choose **My own BIOS** in
-  **Options → Machines → Neo Geo**; your archive's field shows there with that choice only.
+  **Options → Machines → Neo Geo**; your archive's field shows there with that choice only. The log says so
+  once per run while a BIOS of yours is set and you chose nothing.
 - **The games you made with your own BIOS keep it.** Nothing you converted changes by itself. The first time you convert one of them again, a card asks you
   once, whatever starts it (Convert, Reconvert, the front-end, a multiplayer room): **Keep my BIOS** or **Switch to NeoFree**. Close it and nothing is
   converted; it asks again the next time. Your answer is the setting for your new games too, and you can change it in Options: no game is marked "to

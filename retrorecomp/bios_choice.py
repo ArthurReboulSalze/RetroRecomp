@@ -12,10 +12,30 @@ from __future__ import annotations
 from dataclasses import dataclass
 import importlib
 from pathlib import Path
+import threading
 
 OWN = 'own'
 SCORES = 'own_bios_scores'      # the report's record of what became of the scores made with the player's own BIOS
-UNASKED = 'bios_unasked'        # a run's option, no conversion sees it: {machine given the free BIOS with no answer: the player's own archive, '' = none set}
+UNASKED = 'bios_unasked'        # a run's option (`Unasked`): the machines given the free BIOS with no answer; no conversion sees it
+
+
+class Unasked(dict):
+    """{machine: the player's own archive, '' = none set}. One object for the whole run, shared by the options of all its games: it
+    remembers what the run has said."""
+
+    def __init__(self, *values):
+        super().__init__(*values)
+        self.told, self.lock = set(), threading.Lock()
+
+    def free_for_new(self, system: str) -> str:
+        """The log's line, always English, for a game never made: the free BIOS is used although one of the player's is set. Once per run."""
+        with self.lock:
+            if not self.get(system) or system in self.told:
+                return ''
+            self.told.add(system)
+        from .systems import get_profile
+        return (f'{get_profile(system).name}: new games are made with {CHOICES[system].source().LABEL}; to use your own BIOS, '
+                'choose it in Options.')
 
 
 @dataclass(frozen=True)
@@ -80,7 +100,7 @@ def apply(options: dict, saved: dict, given=()) -> dict:
         if used(choice, saved) == choice.free:
             options = {**options, choice.path: str(choice.source().archive())}
             if answer(choice, saved) is None:
-                options[UNASKED] = {**options.get(UNASKED, {}), system: own}
+                options[UNASKED] = Unasked({**options.get(UNASKED, {}), system: own})
     return options
 
 
