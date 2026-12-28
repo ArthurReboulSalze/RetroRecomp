@@ -600,7 +600,7 @@ and the native steps' hook, the Analog button, the CPU state of the trace). Two 
 `streams/data_transfer_file.c` and `streams/image_texture_file.c` (MIT) to the compiled files. A bump of the pin re-checks the
 anchors before anything else.
 
-## PlayStation, second core: three fixes carried on PSXRecomp (in development)
+## PlayStation, second core: four fixes carried on PSXRecomp (in development)
 
 `psxr_engine.FIXES` holds our corrections to PSXRecomp. Our builds read a copy of the checkout under `.build` with them applied; the checkout
 itself is never written. A correction holds our added lines and their place (a line number, the SHA-256 of the file at the pin), none of the
@@ -623,6 +623,12 @@ engine's text; at a pin where that file changed, the build stops.
   Gear Solid, saved in its waiting loop, came back two instructions and 13 clocks short, and its loop then turned another number of times. A game entry
   makes that check itself, so with the fix it is left to it; for any other code the check stays here, made at the depth of the run that was saved.
   With it 300 frames are equal, RAM and picture, at the two moments that failed. Not offered upstream yet.
+- **A veil drawn twice by the graphics card** (`runtime/src/gpu_gl_renderer.c`, `cpu_raster_required`, 28 December 2026). When the CPU and the card both
+  draw (`gl_renderer_set_cpu_auth_dual`, which the engine has for its network play), a picture sent by the game waits until the card's next draw. The CPU
+  had drawn that next veil in the console's memory by then, so the card received the picture already veiled and veiled it again: 6 where the console has 12,
+  and the same for lights and for a copy over itself. The picture is now given to the card before the CPU draws. Only what is shown was wrong, never the
+  console. Found by the review of our graphics rows. `tools/psxr_card_selftest.py` compares the card with the console's memory, point for point, on an
+  RTX 3090 so far. Not offered upstream yet.
 
 One call of the engine is also answered by an empty function of ours when it is compiled, with no change to its text (`psxr_window.STATE_HOOKS`):
 `cdrom_accelerate_after_savestate`, which cuts every wait of the disc drive to 4,096 cycles for 180 pictures after a quick state is loaded. It shows the

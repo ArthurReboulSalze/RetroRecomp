@@ -13,6 +13,7 @@
  *
  * Not here: supersampling (later), the engine's FXAA, its widescreen, its textures in high definition. */
 #include <SDL.h>
+#include <SDL_opengl.h>
 #include <stdlib.h>
 #include <string.h>
 #include "psxr_video.h"
@@ -47,6 +48,13 @@ static SDL_GLContext context;           /* not NULL: the card draws */
 static bool refused;                    /* it could not, or stopped: the CPU until the player asks for the card again */
 static int card_scale, scale = 1;       /* what the context was opened for; what is drawn */
 static int unread;                      /* pictures in a row the card did not give */
+/* A card that was lost (its driver started again, the PC changed cards) keeps answering: every call is accepted and does nothing, and the engine counts the
+ * points it asked for, not those it was given. OpenGL says it when it is asked, and only for a context that was opened to be told. */
+#ifndef RR_GL_ADDRESS                   /* the stand-in of tools/psxr_controls has a card that gets lost */
+#define RR_GL_ADDRESS SDL_GL_GetProcAddress
+#endif
+static GLenum (APIENTRY *card_status)(void);
+static bool card_lost(void) { return card_status && card_status() != 0; }
 
 /* SDL sends the end of a program when its last window closes, and the card's is one more. */
 static int SDLCALL closing(void *unused, SDL_Event *event) {
@@ -76,6 +84,7 @@ static bool card_open(int wanted) {
     SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_CORE);
     SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 3);
     SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 3);
+    SDL_GL_SetAttribute(SDL_GL_CONTEXT_RESET_NOTIFICATION, SDL_GL_CONTEXT_RESET_LOSE_CONTEXT);       /* SDL leaves it out where the driver has no such thing */
     hidden = SDL_CreateWindow("", 0, 0, 64, 64, SDL_WINDOW_HIDDEN | SDL_WINDOW_OPENGL);
     if (hidden) {
         SDL_AddEventWatch(closing, NULL);
@@ -83,6 +92,9 @@ static bool card_open(int wanted) {
         gl_renderer_set_cpu_auth_dual(1);
         gr_set_scale(wanted);
         if (gl_renderer_init_context(hidden)) context = SDL_GL_GetCurrentContext();
+        card_status = NULL;
+        if (context) *(void **)&card_status = RR_GL_ADDRESS("glGetGraphicsResetStatus");
+        if (context && !card_status) *(void **)&card_status = RR_GL_ADDRESS("glGetGraphicsResetStatusARB");
     }
     if (!context) fprintf(stderr, "[host] graphics card not used: %s\n", *SDL_GetError() ? SDL_GetError() : "its OpenGL is too old");
     SDL_GL_ResetAttributes();           /* the kit's renderer may be OpenGL too (Linux) */
@@ -154,8 +166,8 @@ static void draw_as_asked(void) {
 }
 
 void video_settle(void) {
-    if (context && (SDL_GL_MakeCurrent(hidden, context) || unread > 2)) {
-        fprintf(stderr, "[host] the graphics card stopped answering: %s\n", SDL_GetError());
+    if (context && (SDL_GL_MakeCurrent(hidden, context) || unread > 2 || card_lost())) {
+        fprintf(stderr, "[host] the graphics card stopped answering: %s\n", card_lost() ? "it was lost" : SDL_GetError());
         card_close();
         refused = changed = true;
         rrhk_notice(rrhk_tr("No usable graphics card: the CPU draws the picture", "Pas de carte graphique utilisable : le CPU dessine l'image"), 6000);

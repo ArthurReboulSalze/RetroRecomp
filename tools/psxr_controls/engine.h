@@ -57,6 +57,8 @@ void gr_set_scale(int scale);
 int gr_scale(void);
 void gr_set_texture_filter(int filter);
 int gl_renderer_init_context(struct SDL_Window *window);
+void *card_address(const char *name);
+#define RR_GL_ADDRESS card_address      /* psxr_video.c asks it for OpenGL's functions */
 void gl_renderer_shutdown(void);
 void gl_renderer_set_swap_interval(int interval);
 void gl_renderer_set_cpu_auth_dual(int on);

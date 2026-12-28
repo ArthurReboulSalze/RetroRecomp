@@ -3308,6 +3308,8 @@ tools/psx_routes/wipeout2097_save.inputs
 tools/psx_saves_check.py
 tools/psx_spirv_reflect_selftest.py
 tools/psx_vector_selftest.py
+tools/psxr_card/check.c
+tools/psxr_card_selftest.py
 tools/psxr_controls/engine.c
 tools/psxr_controls/engine.h
 tools/psxr_controls_selftest.py

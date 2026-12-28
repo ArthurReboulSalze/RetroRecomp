@@ -1,0 +1,11 @@
+## PlayStation: PSXRecomp in development, the graphics card's picture (1.20.0), no stamp moves
+
+Nothing changes for a player: Beetle PSX stays the PlayStation's core and the only one offered, and no game of PSXRecomp is published
+([PLAYSTATION.md](PLAYSTATION.md)). For a developer who names a checkout of it, when the graphics card draws:
+
+- A veil, a light or a scroll over a picture the game has just sent is no longer drawn twice. Only the picture shown was wrong, never the console
+  ([UPSTREAMS.md](UPSTREAMS.md)).
+- A graphics card that is lost while the game plays (its driver started again) is noticed: the CPU draws, and the game says so. The picture stopped before.
+- 8x on a card that cannot hold it is drawn at 4x by the card. The game said that there was no usable card.
+
+**What moves:** no stamp a player has; only `psx/psxrecomp`, which is in no release. Quick states of a PSXRecomp game made before this are refused.

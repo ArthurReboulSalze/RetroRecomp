@@ -497,7 +497,7 @@ class OurWindow(unittest.TestCase):
             self.assertIsInstance(answer[name], dict, answer[name])
             self.assertEqual([answer[name][part] for part in ('checked', 'with_a_key', 'skipped', 'focus_checked')], [34, 31, 0, False])
         # no graphics card, or one that stops giving pictures: the CPU draws and the game goes on to its last frame
-        for name in ('no card', 'card that stops'):
+        for name in ('no card', 'lost card'):
             self.assertEqual(answer[name], {'exit': 0, 'renderer': 'cpu', 'card_refused': True, 'scale': 4, 'drawn': 4, 'frames': 90}, name)
         # a pad that loses a button, and a pad whose mode never changes, are seen
         self.assertIn('player 1 Cross, player 1 Analog, player 2 Cross,', answer['broken'])
@@ -854,6 +854,7 @@ class Corrections(unittest.TestCase):
         tried = {'runtime/src/dirty_ram_interp.c': '262513ac32f6b0df437db47fe5d92e80d36346dbdaacfcb89e8a969c437077e8',
                  'runtime/src/cdrom.c': '4a80e6b8b52ee93f7553f70ec061a7a9a205536c92f4955ac83ea0ca81e72525',
                  'runtime/src/traps.c': 'b30b5ad63642fb84f2ff459e2d3134609ac5889a0890f1fbbd3762b2af72f3e8',
+                 'runtime/src/gpu_gl_renderer.c': '85f222c23865f30e2fc839c82af7af1b98ef0990fc18f6e3383f619522dcd014',      # tools/psxr_card_selftest.py, 28 December
                  # the race of WipEout 2097 and a fight of Tekken 3 on the evening of the same day, RAM, sound and picture against the engine's own loops
                  'runtime/src/execution_counts.c': '6573983c82710b2fd158b5c866e52cef23c054d3c058741d4c84fe0511861e4c',
                  'runtime/src/gpu_sw_renderer.c': '0e403360d65bd2f9082b4659961fb6ae0aa6bdc5841b1b2ac7910cd0be4d525a'}
@@ -910,6 +911,27 @@ class Corrections(unittest.TestCase):
             reference = made()
         self.assertEqual((usual[0], reference[0]), ((False, 'ON', 'ON'), (True, 'OFF', 'OFF')))
         self.assertNotEqual(usual[1], reference[1])       # a quick state of one is refused by the other
+
+    def test_the_card_shows_what_the_console_drew(self):
+        """A veil over a picture just sent, on a real card in a window that never shows: tools/psxr_card_selftest.py."""
+        spec = importlib.util.spec_from_file_location('psxr_card_selftest', psxr_window.ASSETS / 'tools' / 'psxr_card_selftest.py')
+        selftest = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(selftest)
+        reason = selftest.ready()
+        if reason:
+            self.skipTest(reason)
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
+            ways = selftest.build(Path(folder).resolve())
+            code, said = selftest.drawn(ways['corrected'], 4)
+            if code == 3:
+                self.skipTest('no card with OpenGL 3.3 here')
+            self.assertEqual({scene: what for scene, what in said.items() if what.endswith('apart') and not what.startswith('0 ')}, {})
+            self.assertEqual((code, said['scale']), (0, '4'))
+            self.assertEqual(selftest.drawn(ways['as_it_is'], 1)[0], 1)       # the check sees what it is for
+            code, said = selftest.drawn(ways['corrected'], 8, **selftest.SMALL)
+            self.assertEqual((code, said['scale']), (0, '4'))       # 8x on a smaller card
+        name, value = 'PSX_GL_HIRES_WINDOW', selftest.SMALL['PSX_GL_HIRES_WINDOW']
+        self.assertIn(f'_putenv("{name}={value}");', (psxr_engine.ROOT / 'native' / psxr_window.MAIN).read_text(encoding='utf-8'))
 
     def test_the_checkout_is_never_written(self):
         with tempfile.TemporaryDirectory() as folder, self.fixes():

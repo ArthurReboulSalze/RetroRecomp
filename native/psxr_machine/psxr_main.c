@@ -868,6 +868,7 @@ int main(int argc, char *argv[]) {
     controls_log(false);
     atexit(stopped);
     _putenv("PSX_INTERNAL_RESOLUTION=1x");      /* the console's; the player's is the graphics page's (psxr_video.c) */
+    _putenv("PSX_GL_HIRES_WINDOW=0");           /* a card too small for 8x draws at 4x: the engine's way of keeping 8x is for its own window */
     char *arguments[] = {argv[0], "--no-launcher", "--headless", "--game", description, "--bios", bios_file, "--renderer", "software", first_disc[0] ? "--disc" : NULL, first_disc, NULL};
     const int status = SDL_main((int)(sizeof arguments / sizeof *arguments) - (first_disc[0] ? 1 : 3), arguments);
     ended = true;
