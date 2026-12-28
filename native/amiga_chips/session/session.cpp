@@ -474,7 +474,7 @@ extern "C" void rr_amiga_port1_mode(RrAmigaSession *s, int mode) {
 }
 extern "C" int rr_amiga_port1_device(RrAmigaSession *s) { return s->port1_joystick; }
 extern "C" void rr_amiga_cd32_pad(RrAmigaSession *s, int on) { s->cd32_pad = on != 0, set_ports(); }
-extern "C" void rr_amiga_cpu_factor(RrAmigaSession *, int) {}   // the 68000's own speed only
+extern "C" void rr_amiga_cpu_factor(RrAmigaSession *s, int factor) { s->cpu->speed(factor); }
 extern "C" void rr_amiga_keys(RrAmigaSession *s, const uint8_t held[128]) {
     for (unsigned k = 0; k < 128; k++) {
         if (!held[k] == !s->keys[k]) continue;

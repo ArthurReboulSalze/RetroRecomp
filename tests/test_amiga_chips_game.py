@@ -120,6 +120,11 @@ class ApartTests(unittest.TestCase):
             self.assertEqual(build_cleanup.classify(folder.parts), ('amiga', folder.name))
         self.assertIsNone(build_cleanup.classify((base / 'core-0123456789ab').parts))
 
+    def test_the_player_chooses_the_cpu_s_speed_as_on_vamiga(self):
+        """The row and cpu.cfg are the shared player's: nothing of this build takes them away. The speeds themselves: test_amiga_chips_saves.py."""
+        self.assertNotIn('CPU_STOCK_ONLY', (ROOT / 'native/amiga_chips/session/CMakeLists.txt').read_text(encoding='utf-8'))
+        self.assertIn('rr_amiga_cpu_factor(RrAmigaSession *s, int factor) { s->cpu->speed(factor); }', (ROOT / 'native/amiga_chips/session/session.cpp').read_text(encoding='utf-8'))
+
     def test_the_quick_states(self):
         """Another magic, and another file beside the game: a state of one core is refused by the other and never written over by it."""
         ours = (ROOT / 'native/amiga_chips/session/session.cpp').read_text(encoding='utf-8')
@@ -177,6 +182,7 @@ class ReportTests(unittest.TestCase):
         from retrorecomp.compiled_games import no_session
         self.assertIn('vAmiga', no_session(done))
         self.assertEqual((done['status'], done['input_players']), ('experimental', 2))
+        self.assertNotIn('cpu_speed', done)         # it has the player's choice of speed, as vAmiga's games
 
     def test_the_notices_name_what_is_in_the_game(self):
         text = self.notices()
