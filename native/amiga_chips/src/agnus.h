@@ -43,7 +43,7 @@ public:
     uint16_t h = 0, v = 0;
     uint16_t dmacon = 0;
     // What vAmiga does and the hardware does not, for comparisons with it only: a Copper whose DMA comes on in an odd clock works in odd clocks
-    // until the end of the first line with an odd number of them, and a change of DMACON's master, sprite or disk bit lets sprites fetch in
+    // until it finds one taken or the first line with an odd number of them ends, and a change of DMACON's master, sprite or disk bit lets sprites fetch in
     // the rest of its line, but for the very next clock, even at the top of the frame.
     bool like_vamiga = false;
     // The CPU has waited long enough: the Blitter, unless it is told to be greedy, leaves it a slot.
