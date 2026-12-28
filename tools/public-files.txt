@@ -39,6 +39,17 @@ MEDIAS/RetroRecomp_logo.png
 MEDIAS/RetroRecomp_logo_black.png
 MEDIAS/RetroRecomp_logo_outlined.png
 MEDIAS/TAG_SHOOTING.png
+MEDIAS/table/advanced.svg
+MEDIAS/table/bar-84.svg
+MEDIAS/table/bar-90.svg
+MEDIAS/table/bar-91.svg
+MEDIAS/table/bar-93.svg
+MEDIAS/table/bar-94.svg
+MEDIAS/table/bar-96.svg
+MEDIAS/table/bar-97.svg
+MEDIAS/table/experimental.svg
+MEDIAS/table/standard.svg
+MEDIAS/table/supported.svg
 MEDIAS/trackers_chiploom/Pixel_Rush.mod
 MEDIAS/trackers_chiploom/night_vector.mod
 MEDIAS/trackers_chiploom/pocket_signals_v2.mod
@@ -280,6 +291,7 @@ docs/KONAMI_GX400.md
 docs/LANGUAGES.md
 docs/LIGHT_PHASER.md
 docs/LINUX.md
+docs/MACHINES.md
 docs/MASTER_SYSTEM.md
 docs/MEGACD.md
 docs/MEGADRIVE.md
@@ -3181,6 +3193,7 @@ tools/linux_sms_selftest.py
 tools/m68000_backend_selftest.py
 tools/m68000_boards_selftest.py
 tools/m68000_decode_rules_selftest.py
+tools/machine_table.py
 tools/mame_driver_parse.py
 tools/megacd_m68000_vectors.py
 tools/megacd_machine_selftest.py

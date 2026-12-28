@@ -11,11 +11,12 @@ the one source of truth; test_machine_registry reads it too. This tool writes, b
   gameplay validation, physical latency) and it never decides a status: leaving the experimental status is the owner's
   decision (gate G14);
 * the matrix with symbols, the console names and the short name of each gate (the third column of the "Gates" table);
-* in README.md, between two markers of its own, the short form: one line per console with its bar, its percentage and its status,
-  an asterisk on the machines that run on an emulator core with its explanation under the table, and a line without a bar for an
-  emulated category, which is outside the matrix. Both blocks come from the same matrix and the same `--check`, so the README cannot
-  drift from it. Its « CPU per frame » column is read from the table of docs/PERFORMANCE.md (the host's CPU time per frame on one
-  reference PC, never a latency), « not measured » for a machine without a row;
+* in README.md, between two markers of its own, the coloured table (tools/machine_table.py): one table per family, one line per machine
+  with its status, its bar and percentage, its multiplayer and its CPU time per frame, an asterisk on the machines that run on an
+  emulator core, and a line without a bar for an emulated category, which is outside the matrix; then a few lines of legend. The whole
+  of docs/MACHINES.md is the same table with the full explanations. All come from the same matrix and the same `--check`, so they
+  cannot drift from it. The times are read from the table of docs/PERFORMANCE.md (the host's CPU time per frame on one reference PC,
+  never a latency), « – » for a machine without a row;
 * the number of statically recompiled machines that README.md and a few pages give (COUNTED), from the registry.
 
     python tools/qualification_gauges.py --check    # exit 1 when the page differs from what the matrix says
@@ -30,8 +31,12 @@ import sys
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(REPO))
+from tools import machine_table  # noqa: E402
+
 PAGE = REPO / 'docs' / 'QUALIFICATION.md'
 README = REPO / 'README.md'
+MACHINES = REPO / 'docs' / 'MACHINES.md'
 BEGIN = '<!-- qualification-gauges:begin (written by tools/qualification_gauges.py: edit the matrix in letters, not this block) -->'
 END = '<!-- qualification-gauges:end -->'
 README_BEGIN = '<!-- qualification-gauges:begin (written by tools/qualification_gauges.py from docs/QUALIFICATION.md: edit the matrix there, not this block) -->'
@@ -43,14 +48,23 @@ PERFORMANCE_SYSTEMS = (('Windows', 'Win'), ('Linux', 'Linux'))
 SYMBOLS = {'Y': '✅', 'P': '🟡', 'N': '❌', '?': '❔', '-': '➖'}
 MEANING = {'Y': 'met', 'P': 'partial', 'N': 'no', '?': 'unknown', '-': 'not applicable'}
 CELLS = 10
-README_CELLS = 5     # the README's shorter bar, next to its Multiplayer column (Arthur, 20 Nov 2026: « cette case un peu moins large »)
 # The machines of the matrix whose game runs on a complete emulator core, marked with an asterisk in the README (docs/ARCHITECTURE.md).
 EMULATOR_CORE = ('amiga', 'a1200', 'atarist', 'n64', 'psx')
 EXPERIMENTAL_ON_CORE = ('cd32', 'cdtv')      # the same, for machines not supported yet: marked, and in no count
 EMULATOR_CORE_NOTE = (
     "\\* The PlayStation, the Nintendo 64, the Atari ST, the two Amigas, the Amiga CD32 and the Commodore CDTV are not fully recompiled systems: each game runs on a complete emulator core "
     "inside its executable, with native code for the main CPU only, so their native share is not comparable with the other machines' "
-    "([how to read it](docs/ARCHITECTURE.md#machines-that-run-on-an-emulator-core); detail on each machine's page).")
+    "([how to read it](docs/ARCHITECTURE.md#machines-that-run-on-an-emulator-core); detail on each machine's page). On the Amiga 500 and the Amiga 1200 a player can choose "
+    "RR-Chips, experimental: the chips are then our own, and the CPU is still that core's.")
+# The README's legend, short; docs/MACHINES.md has the full words.
+README_LEGEND = (
+    "\\* Runs on a complete emulator core, with native code for the main CPU only: it is not fully recompiled, and its native share is not comparable with the others' "
+    "([how to read it](docs/ARCHITECTURE.md#machines-that-run-on-an-emulator-core)). On the Amiga 500 and 1200, RR-Chips, an experimental choice, puts our own chips in the place of that core's.",
+    '',
+    '**Qualification**: how much of our own checklist is met; not a quality score. **Multiplayer**: Advanced predicts and corrects, Standard waits for every '
+    "player's buttons. **Windows, Linux**: computing time for one frame, out of 16.7 ms at 60 Hz; not latency. "
+    '[All the details, on the page of the table](docs/MACHINES.md#how-to-read-it).',
+)
 # The page of each emulated category (profile.emulated): these have no column in the matrix, so no entry in its table of pages.
 EMULATED_PAGES = {'scummvm': 'SCUMMVM.md'}
 # The two multiplayer modes, short (Arthur, 2 Dec 2026: « Advanced rollback », « Standard synchronised », no parentheses).
@@ -60,26 +74,6 @@ MULTIPLAYER_NOTE = (
     "**Multiplayer**: every supported machine but the ScummVM adventures plays with friends on a local network or over the Internet ([MULTIPLAYER.md](docs/MULTIPLAYER.md)). "
     "Advanced: the game does not wait for the other players' buttons, it predicts them and corrects itself when they arrive, so a "
     "far player does not slow it down. Standard: the game waits one or two frames for every player's buttons.")
-# The machines on the list that are not yet machines of the converter (no profile, no column in the matrix), in the owner's order
-# of 1 December 2026 (docs/ROADMAP.md, « Next machines »). The README lists them after the others with their status: no gauge, no
-# multiplayer, no figure. A machine leaves this list when its experimental profile joins the registry. The Saturn is
-# experimental from 1.15.7 (Arthur, 26 December 2026).
-# The Commodore 64 left it on 13 December 2026, when its profile joined the registry. Nothing is on the list now; the rows stay for the next machine that is only studied.
-COMING_MACHINES: dict[str, str] = {}
-# How far a machine in development is, as the maintainer judges it (Arthur, 14 December 2026): a rough figure, never a count of the gates.
-COMING_PROGRESS: dict[str, int] = {}          # the Saturn (60) left it when it opened, on 26 December 2026
-# In development and not judged yet: its row says « no figure yet ». It leaves this list with its first figure, or when it opens.
-WITHOUT_FIGURE: frozenset[str] = frozenset()
-COMING_PROGRESS_NOTE = '† A rough estimate of the way to a first public version, by the maintainer: not a count of the qualification gates.'
-COMING_ANCHOR = 'docs/ROADMAP.md#next-machines-order-of-1-december-2026'
-# What each status of COMING_MACHINES means, under the table; only the statuses a row uses are explained.
-COMING_LEGEND = {
-    'in development': (f'**In development**: a machine being worked on, in the order of the [roadmap]({COMING_ANCHOR}). It is not a '
-                       'machine of the converter yet: nothing of it can be converted, no installation offers it, and no date is promised.'),
-    'waiting': '**Waiting**: on the list, with no work under way.',
-    'studied': '**Studied**: the feasibility study is done, and the machine is not in the converter yet.',
-}
-
 # The number of machines the public pages give: the supported machines whose games are statically recompiled (Arthur, 4 December
 # 2026). The machines on an emulator core (the asterisk) are in the table and not in the number; an emulated category never is.
 # Written by --write and checked by --check from the registry, so that no page keeps a number of its own.
@@ -240,16 +234,11 @@ def performance_remarks(text: str | None = None) -> str:
     return ''.join(f' {remark}' for (console, version), remark in PERFORMANCE_REMARKS.items() if newest.get(console) == version)
 
 
-def performance_note(pairs: set[tuple[str, str]]) -> str:
-    """The legend under the README's table (Arthur, 20 Nov 2026)."""
-    versions = ''
-    if len(pairs) == 1:
-        new, old = next(iter(pairs))
-        versions = f' ({new} against {old} here)'
-    return ("**CPU per frame**: the host's computing time for one frame of a game in solo on the reference PC "
-            f"([PERFORMANCE.md]({PERFORMANCE_ANCHOR})), not latency. « Win » is Windows 11, « Linux » is WSL2 on the same PC. In "
-            f"parentheses, the change from the previous version timed the same day{versions}; a minus sign means faster. A 60 Hz frame lasts "
-            "16.7 ms, and other PCs differ.")
+def performance_note() -> str:
+    """What the two columns of times say (Arthur, 20 Nov 2026)."""
+    return ("**Windows, Linux**: the host's computing time for one frame of a game in solo on the reference PC "
+            "([PERFORMANCE.md](docs/PERFORMANCE.md#the-figures)), not latency. Windows is Windows 11, Linux is WSL2 on the same PC. "
+            "A 60 Hz frame lasts 16.7 ms, and other PCs differ. A dash: not measured. The changes from one version to the next are on that page.")
 
 
 # The README's heading row of each family (console_menu.FAMILIES).
@@ -317,67 +306,51 @@ def render(text: str) -> str:
     return '\n'.join(out)
 
 
-def short(text: str) -> str:
-    """The short form for the README: one line per machine (linked to its page), its status and its bar, by family (home consoles,
-    handhelds, arcade, computers, adventure: console_menu.FAMILIES, Arthur, 15 December 2026) each under its heading row, the
-    machines still in development last, then the notes."""
-    pages = read_pages(text)
-    multiplayer = multiplayer_facts()
-    cpu, compared = performance_facts()
-    lines = ['| System | Status | Qualification | Multiplayer | CPU per frame |', '| --- | --- | --- | --- | --- |']
+def table_rows(text: str) -> list[dict]:
+    """The machines of the coloured table (machine_table.tables), by family then by name, the experimental ones after the supported
+    ones (Arthur, 14 November and 15 December 2026); an emulated category is a family of its own (Adventure), last. A machine no
+    installation lists yet (SystemProfile.developer_only) is not in it."""
     from retrorecomp.console_menu import FAMILIES, FAMILY
-    rank = lambda machine: FAMILIES.index(FAMILY.get(machine, 'home'))
-    # By family, then by name, the experimental machines after the supported ones (Arthur, 14 Nov 2026); an emulated category is
-    # a family of its own (Adventure), last.
-    ordered = sorted(gauges(text), key=lambda row: (rank(row['id']), row['status'] == 'experimental', row['name'].casefold()))
-    # A machine no installation lists yet (SystemProfile.developer_only) is in development for the README's reader: nothing is offered.
     from retrorecomp.systems import ALL_PROFILES
+    pages, multiplayer, cpu = read_pages(text), multiplayer_facts(), performance_facts()[0]
     unlisted = {profile.id for profile in ALL_PROFILES if profile.developer_only and profile.status == 'experimental'}
-    def rough(name: str) -> str:
-        percent = COMING_PROGRESS.get(name)
-        if percent is None:
-            return 'no figure yet' if name in WITHOUT_FIGURE else 'not started'
-        filled = int(percent / 100 * README_CELLS + 0.5)
-        return f"`{'█' * filled}{'░' * (README_CELLS - filled)}` ~{percent} % †"
+    rank = lambda machine: FAMILIES.index(FAMILY.get(machine, 'home'))
+    found = [{'id': row['id'], 'name': row['name'], 'status': row['status'], 'percent': row['percent'], 'page': pages[row['id']], 'emulated': False}
+             for row in gauges(text) if row['id'] not in unlisted]
+    found += [{'id': console, 'name': name, 'status': status, 'percent': 0, 'page': EMULATED_PAGES[console], 'emulated': True}
+              for console, name, status in emulated_categories()]
+    for row in found:
+        row.update(family=rank(row['id']), starred=row['id'] in EMULATOR_CORE + EXPERIMENTAL_ON_CORE,
+                   multiplayer=multiplayer.get(row['id'], 'not offered'), cpu=cpu.get(row['id'], ''))
+    return sorted(found, key=lambda row: (row['family'], row['status'] == 'experimental', row['name'].casefold()))
 
-    coming = [row['name'] for row in ordered if row['id'] in unlisted]
-    shown = [(rank(row['id']), row) for row in ordered if row['id'] not in unlisted]
-    shown += [(rank(console), (console, name, status)) for console, name, status in emulated_categories()]
-    heading = None
-    for family, row in shown:
-        if family != heading:
-            heading = family
-            lines.append(f"| **{FAMILY_HEADINGS[FAMILIES[family]]}** | | | | |")
-        if isinstance(row, tuple):
-            console, name, status = row
-            lines.append(f"| **[{name}](docs/{EMULATED_PAGES[console]})** | {status} | outside this list: emulated, 0 % native code "
-                         f"| {multiplayer.get(console, 'not offered')} | {cpu.get(console, 'not measured')} |")
-            continue
-        mark = '\\*' if row['id'] in EMULATOR_CORE + EXPERIMENTAL_ON_CORE else ''
-        status = row['status']
-        filled = int(row['percent'] / 100 * README_CELLS + 0.5)
-        bar = '█' * filled + '░' * (README_CELLS - filled)
-        lines.append(f"| [{row['name']}](docs/{pages[row['id']]}){mark} | {status} | `{bar}` {row['percent']} % "
-                     f"| {multiplayer.get(row['id'], 'not offered')} | {cpu.get(row['id'], 'not measured')} |")
-    waiting = {**dict.fromkeys(coming, 'in development'), **COMING_MACHINES}
-    if waiting:
-        lines.append('| **In development** | | | | |')
-    for name, status in waiting.items():
-        lines.append(f"| [{name}]({COMING_ANCHOR}) | {status} | {rough(name)} | — | — |")
-    lines += ['',
-              EMULATOR_CORE_NOTE,
-              '',
-              MULTIPLAYER_NOTE,
-              '',
-              *(legend for status, legend in COMING_LEGEND.items() if status in waiting.values()),
-              *(['', COMING_PROGRESS_NOTE] if any(name in COMING_PROGRESS for name in waiting) else []),
-              '',
-              '**Qualification**, approximate: the share of the gates that apply to a machine that are met (half a point for a',
-              f'partial one), drawn from the matrix of [QUALIFICATION.md]({ANCHOR}). It is not a quality score, it mixes none of the five',
-              "measures, and it never decides a status: leaving the experimental status is the owner's own decision.",
-              '',
-              performance_note(compared) + performance_remarks()]
-    return '\n'.join(lines)
+
+def _tables(text: str, **where) -> str:
+    from retrorecomp.console_menu import FAMILIES
+    return machine_table.tables(table_rows(text), [FAMILY_HEADINGS[name] for name in FAMILIES], ADVANCED, **where)
+
+
+def short(text: str) -> str:
+    """The README's block: the coloured table, then its legend in a few lines, each with its way to the full explanation."""
+    return '\n'.join([_tables(text), '', *README_LEGEND])
+
+
+def machines_page(text: str) -> str:
+    """The whole of docs/MACHINES.md: the same table alone, then what each column says."""
+    here = lambda note: note.replace('](docs/', '](')
+    return '\n'.join([
+        '# Every machine', '',
+        '<!-- Written by tools/qualification_gauges.py --write from docs/QUALIFICATION.md, docs/PERFORMANCE.md and the profiles: edit those, not this page. -->', '',
+        _tables(text, up='../', docs='', level='##'), '',
+        '## How to read it', '',
+        here(EMULATOR_CORE_NOTE), '',
+        '**Status**: an experimental machine can be tried and is not accepted as supported yet.', '',
+        '**Qualification**, approximate: the share of the gates that apply to a machine that are met (half a point for a partial one), drawn from the',
+        f'matrix of [QUALIFICATION.md]({ANCHOR.removeprefix('docs/')}). It is not a quality score, it mixes none of the five measures (native code, CPU',
+        "fidelity, hardware fidelity, gameplay validation, physical latency), and it never decides a status: leaving the experimental status is the owner's",
+        'own decision.', '',
+        here(MULTIPLAYER_NOTE), '',
+        here(performance_note() + performance_remarks()), ''])
 
 
 def _split_block(text: str, begin: str = BEGIN, end: str = END) -> tuple[str, str, str]:
@@ -402,6 +375,10 @@ def readme_in_agreement(readme_text: str, matrix_text: str) -> bool:
     return current_block(readme_text, README_BEGIN, END) == short(matrix_text)
 
 
+def _machines_text() -> str:
+    return MACHINES.read_text(encoding='utf-8') if MACHINES.is_file() else ''
+
+
 def _counted_pages() -> list[tuple[str, str]]:
     """(name, text) of the pages that give the number of machines, the README apart (its block is rewritten with it)."""
     return [(name, (REPO / name).read_text(encoding='utf-8')) for name in sorted({name for name, _ in COUNTED} - {'README.md'})]
@@ -421,6 +398,7 @@ def main(argv=None) -> int:
         return 0
     if args.write:
         for path, old, new in ((PAGE, text, rewritten(text)), (README, readme_text, counted('README.md', rewritten(readme_text, True, text))),
+                               (MACHINES, _machines_text(), machines_page(text)),
                                *((REPO / name, page, counted(name, page)) for name, page in _counted_pages())):
             name = path.relative_to(REPO).as_posix()
             if new != old:
@@ -428,14 +406,19 @@ def main(argv=None) -> int:
                 print(f'{name}: rewritten')
             else:
                 print(f'{name}: already in agreement')
+        for name in machine_table.write_pictures(table_rows(text)):
+            print(f'{name}: rewritten')
         return 0
     bad = []
     if current_block(text) != render(text):
         bad.append('docs/QUALIFICATION.md')
     if not readme_in_agreement(readme_text, text):
         bad.append('README.md')
+    if _machines_text() != machines_page(text):
+        bad.append(machine_table.PAGE)
+    bad += machine_table.stale_pictures(table_rows(text))
     if bad:
-        print(f"{', '.join(bad)}: the block between the qualification-gauges markers does not match the matrix; "
+        print(f"{', '.join(bad)}: what the tool writes there does not match the matrix; "
               'run python tools/qualification_gauges.py --write')
         return 1
     stale = [name for name, page in (('README.md', readme_text), *_counted_pages()) if counted(name, page) != page]
@@ -443,7 +426,7 @@ def main(argv=None) -> int:
         print(f"{', '.join(stale)}: the number of recompiled machines is not the registry's ({recompiled_count()}); "
               'run python tools/qualification_gauges.py --write')
         return 1
-    print('docs/QUALIFICATION.md and README.md: the gauges match the matrix in letters')
+    print('docs/QUALIFICATION.md, README.md and docs/MACHINES.md: the gauges match the matrix in letters')
     return 0
 
 

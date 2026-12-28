@@ -11,7 +11,7 @@ the [table of the machines](../README.md#machines) names them all. Adventure (Sc
 | Question | Go to |
 | --- | --- |
 | What do players ask most? | [FAQ, short answers](FAQ.md#questions) |
-| Which machines are supported? | [Table of the machines](../README.md#machines) |
+| Which machines are supported? | [Table of the machines](MACHINES.md#every-machine) |
 | What does each machine take, and what are its limits? | [One page per machine](#machines) |
 | Which games fail? | [The list](KNOWN_FAILURES.md#the-list) |
 | Which file do I download? | [Table of the files](INSTALLING.md#which-file-do-i-download) · [Linux](INSTALLING.md#linux-x86-64) |

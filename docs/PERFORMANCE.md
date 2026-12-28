@@ -6,10 +6,9 @@ response time: it says nothing about how long a button takes to reach the pictur
 none of the other measures: native code, CPU fidelity, hardware fidelity and gameplay validation are on each machine's
 page and in [QUALIFICATION.md](QUALIFICATION.md).
 
-The README's machine table shows these figures in its « CPU per frame » column, written by `tools/qualification_gauges.py`
-from the table below: the newest figure on Windows (« Win ») and, where it was measured, on Linux, each with its change
-against the previous version timed the same day for that machine on that system, in parentheses (a minus sign means
-faster). A figure timed without its previous version has no change, and a machine without a row reads « not measured ». The older release-to-release comparisons are in
+The [table of the machines](MACHINES.md), in the README too, shows these figures in its « Windows » and « Linux » columns, written by
+`tools/qualification_gauges.py` from the table below: the newest figure on each system, a dash for a machine without a row. The change from
+one version to the next is read here, between figures timed the same day. The older release-to-release comparisons are in
 [RUNTIME_PERFORMANCE.md](RUNTIME_PERFORMANCE.md).
 
 ## How to read a figure
