@@ -986,10 +986,14 @@ static bool sync_frame(RrhkRun *r) {
  * waiting: the next frame starts at once, and the frames shorter than a refresh win the time back. Its place on the screen is the next
  * refresh, as before; a picture given before that refresh takes it.
  * `behind` is how late the game was as the last present returned, counted on the screen's rate: 0 for a machine that is never late, whose
- * presents all wait as before. Time is not won back once the sound was silent for it (its reserve is made again by then: more would only
- * be delay), nor beyond LATE_MOST refreshes (a load). RETRORECOMP_LATE_FRAMES=wait keeps the plain wait.
+ * presents all wait as before; below 0, down to AHEAD_MOST refreshes, the pictures it has given in advance. Some screens keep two or three
+ * waiting (OpenGL's drivers, Wayland gives one back at once): there a late frame takes one of these and loses nothing, and time won back
+ * then would be a game too fast, one more frame of sound waiting at each (the independent read of 28 December 2026).
+ * Time is not won back once the sound was silent for it (its reserve is made again by then: more would only be delay), nor beyond LATE_MOST
+ * refreshes (a load). RETRORECOMP_LATE_FRAMES=wait keeps the plain wait.
  * True: the picture in hand is late, and its present will not wait. */
 #define LATE_MOST 4
+#define AHEAD_MOST 3
 static bool late_frame(RrhkRun *r) {
     static int plain = -1;
     if (plain < 0) { const char *wait = getenv("RETRORECOMP_LATE_FRAMES"); plain = wait && !strcmp(wait, "wait"); }
@@ -999,8 +1003,15 @@ static bool late_frame(RrhkRun *r) {
     if (!r->presented) return false;
     const Sint64 refresh = (Sint64)((double)r->frequency / rrhk_sync.refresh_hz), spent = (Sint64)(now_ticks() - r->presented);
     const Sint64 late = r->behind + spent - refresh;
-    if (silent || late > LATE_MOST * refresh) r->behind = refresh - spent;      /* counted again from here */
-    return !plain && late > (Sint64)r->frequency / 1000 && SDL_RenderSetVSync(r->ren, 0) == 0;
+    /* counted again from here: what this frame is late for is forgotten. A frame that is on time (the device alone hiccuped) stays so. */
+    if (silent || late > LATE_MOST * refresh) r->behind = SDL_min(SDL_min(r->behind, refresh - spent), 0);
+    if (plain || late <= (Sint64)r->frequency / 1000) return false;
+    const Uint64 asked = now_ticks();
+    const bool given = SDL_RenderSetVSync(r->ren, 0) == 0;
+    /* A driver may first wait there for the pictures under way: the screen has held the game after all. Counted again from this present,
+     * else every frame that follows is late by that wait, for good. */
+    if (now_ticks() - asked > r->frequency / 1000) r->presented = 0;
+    return given;
 }
 
 /* After the present of a locked iteration: the present waited for the refresh, so the next frame starts now. A present that
@@ -1010,11 +1021,12 @@ static bool late_frame(RrhkRun *r) {
 static void sync_paced(RrhkRun *r, Uint64 started, Uint64 now, bool late) {
     const Uint64 period = (Uint64)(r->machine->frame_seconds * (double)r->frequency);
     const Uint64 refresh = (Uint64)((double)r->frequency / rrhk_sync.refresh_hz);
-    const Uint64 due = r->presented - (Uint64)r->behind;       /* when the last picture was due (presented itself, when nothing is late) */
+    const Uint64 due = r->presented - (Uint64)SDL_max(r->behind, 0);      /* when the last picture was due (presented itself, when nothing is late) */
     const bool waited = !late && now - started > r->frequency / 1000;
     if (late) {
         SDL_RenderSetVSync(r->ren, 1);
         ++rrhk_sync.late;
+        rrhk_sync.quick_presents = 0;      /* the next one may return at once for it: no sign that the screen is not waited for */
     } else if (r->presented && now - due < refresh / 2) {
         if (++rrhk_sync.quick_presents >= 30 && !getenv("RETRORECOMP_TEST_REFRESH_HZ")) {
             rrhk_sync.lock = false; rrhk_sync.why = "Free: the screen's refresh is unknown";
@@ -1031,9 +1043,11 @@ static void sync_paced(RrhkRun *r, Uint64 started, Uint64 now, bool late) {
     }
     /* A present that waited ends on a refresh, a whole number of them after the last picture was due: no clock's or measure's small
      * error adds up. */
-    Sint64 behind = r->presented ? (Sint64)(now - due) - (Sint64)refresh : 0;
-    if (waited && refresh) behind = (behind + (Sint64)refresh / 2) / (Sint64)refresh * (Sint64)refresh;
-    r->behind = behind > 0 ? behind : 0;
+    const Sint64 one = (Sint64)refresh, most = AHEAD_MOST * one;
+    Sint64 behind = r->presented ? r->behind + (Sint64)(now - r->presented) - one : 0;
+    if (behind < -most) behind = -most;
+    if (waited && one) behind = (behind + most + one / 2) / one * one - most;
+    r->behind = behind;
     r->presented = now;
     r->next = now;
 }

@@ -265,6 +265,14 @@ bool host_audio_init(uint32_t rate) {
  * runs at an output rate of device x rr_drc_ratio(base, fill, target), the target being the start reserve plus half a frame. */
 static double rr_audio_base = 1.0;
 void host_audio_ratio(double base) { rr_audio_base = base; }
+/* The kit's RrhkMachine.audio_gaps: it changes each time the ring ran dry in play. */
+unsigned host_audio_gaps(void) {
+    if (!audio_device) return 0;
+    SDL_LockAudioDevice(audio_device);
+    const unsigned gaps = (unsigned)rr_audio.underrun;
+    SDL_UnlockAudioDevice(audio_device);
+    return gaps;
+}
 
 /* Outputs [from, to) of the block: their sums from the current window, then rounded and clamped as always. */
 static void audio_fir_outputs(int16_t *output, uint32_t from, uint32_t to) {

@@ -510,6 +510,7 @@ const RrhkMachine *rrhk_adapter(void) {
 #endif
             .audio_reopen = host_audio_reopen, .audio_device_id = host_audio_device_id,
             .audio_ratio = host_audio_ratio,     /* 1.7.7 (HOST_KIT D30): Sync to display */
+            .audio_gaps = host_audio_gaps,
             .settings_loaded = settings_loaded, .option_rows = option_rows, .help_rows = help_rows,
             .key_event = key_event, .game_rect = game_rect, .pause_page = pause_page,
         };

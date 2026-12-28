@@ -24,7 +24,8 @@ void rrhk_audio_set_base(RrhkRun *run, double base) {
 }
 double rrhk_audio_base(void) { return audio_base; }
 unsigned rrhk_audio_gaps(const RrhkRun *run) {
-    return run->machine->own_audio ? 0 : run->machine->audio_model == RRHK_AUDIO_RING ? rrhk_ring_gaps() : run->queue_gaps;
+    const RrhkMachine *m = run->machine;
+    return m->own_audio ? m->audio_gaps ? m->audio_gaps() : 0 : m->audio_model == RRHK_AUDIO_RING ? rrhk_ring_gaps() : run->queue_gaps;
 }
 
 /* The queue device: the output the player asked for (rrhk_audio_device()), or the system default when there is none or it
@@ -66,6 +67,7 @@ void rrhk_audio_open(RrhkRun *run) {
 }
 
 void rrhk_audio_pause_output(RrhkRun *run) {
+    run->presented = 0;        /* the time it takes (a state loaded, a restart) is no late frame to win back over a fresh reserve */
     if (run->machine->audio_model == RRHK_AUDIO_RING) { rrhk_ring_clear(); return; }
     rrhk_options_audio_reset();
     if (!run->audio) return;

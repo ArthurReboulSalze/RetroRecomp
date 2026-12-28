@@ -165,6 +165,7 @@ const RrhkMachine *rrhk_adapter(void) {
       adapter.audio = s_no_audio; adapter.interpreted = s_interpreted; adapter.audio_interpreted = s_zero;
       adapter.audio_reopen = host_audio_reopen; adapter.audio_device_id = host_audio_device_id;
       adapter.audio_ratio = host_audio_ratio;   /* 1.7.7 (HOST_KIT D30): Sync to display */
+      adapter.audio_gaps = host_audio_gaps;
       adapter.state_ready = s_state_ready; adapter.state_file = s_state_file; adapter.resume = true; adapter.state_path = s_state_path;
       adapter.input_frame = s_input_frame;
       /* Multiplayer (hostkit.h): an in-process snapshot for rollback and the digest (the state's body without the picture, hashed). */
