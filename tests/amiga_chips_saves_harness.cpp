@@ -47,5 +47,6 @@ int main(int argc, char **argv) {
     for (int frame = std::atoi(argv[4]); frame > 0; frame--)
         if (rr_amiga_frame(session)) return fail(rr_amiga_error(session));
     mark("end");
+    rr_amiga_finish(session); // as the player when it closes, after it left the last session with its mark
     return 0;
 }

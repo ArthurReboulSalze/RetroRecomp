@@ -10,6 +10,7 @@ from unittest.mock import patch
 
 from retrorecomp import amiga_chips_game as game, amiga_conversion, build_cleanup, compilation_inputs, core_records, machine_cores, stamp_inputs
 from retrorecomp.amiga_conversion import A500
+from retrorecomp.core import ConversionError
 from retrorecomp.systems import get_profile
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -47,6 +48,21 @@ class RefusalTests(unittest.TestCase):
     def test_a_file_that_cannot_be_read_is_left_to_its_conversion(self):
         self.assertEqual(self.reason(error=ValueError('no slave')), '')
         self.assertEqual(game.refusal('amiga', 'nowhere/Game.lha'), '')
+
+    def test_a_file_held_for_a_moment_is_asked_again(self):
+        with TemporaryDirectory() as folder:
+            path = Path(folder) / 'Game.adf'
+            path.write_bytes(b'disk')
+            game._refusal.cache_clear()
+            self.addCleanup(game._refusal.cache_clear)
+            with patch('retrorecomp.amiga.read_input', side_effect=[PermissionError('held'), SimpleNamespace(floppy=True)]):
+                self.assertEqual([game.refusal('amiga', path), game.refusal('amiga', path)], ['', game.FLOPPY])
+
+    def test_a_floppy_game_that_was_not_refused_in_time_stops_its_conversion(self):
+        for system in ('amiga', 'a1200'):
+            with patch('retrorecomp.core_records.ingest') as ingest, self.assertRaisesRegex(ConversionError, 'on floppy disks'):
+                game.Chips(system).play_record(None, SimpleNamespace(floppy=True, sha256=IDENTITY), Path('out'), None)
+            ingest.assert_not_called()
 
     def test_such_a_game_is_vamiga_s_and_says_so(self):
         settings = {'amiga_core': 'chips', 'frames': 3000}
@@ -201,7 +217,6 @@ class ComparisonTests(unittest.TestCase):
         self.assertEqual((row['same'], row['stopped']), (False, dict.fromkeys(('RR-Chips', 'vAmiga'), 'the comparison ran out of time')))
 
     def test_one_that_stopped_is_a_figure(self):
-        from retrorecomp.core import ConversionError
         (row,) = self.compare(ConversionError('the install stopped'))
         self.assertEqual(row['stopped']['RR-Chips'], 'the install stopped')
 

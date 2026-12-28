@@ -50,9 +50,9 @@ def refusal(system: str, path, variant: str = '') -> str:
     path = Path(path)
     try:
         state = path.stat()
-    except OSError:
+        return _refusal(system, str(path), variant, state.st_size, state.st_mtime_ns)
+    except Exception:       # the readers raise what they meet: the conversion that follows meets the same, and says it. Not kept: another program may have held the file
         return ''
-    return _refusal(system, str(path), variant, state.st_size, state.st_mtime_ns)
 
 
 @lru_cache(maxsize=4096)
@@ -62,18 +62,13 @@ def _refusal(system: str, path: str, variant: str, _size: int, _changed: int) ->
     from .amiga_conversion import is_floppy
     from .amiga_kickstart import request_of_slave
     machine = MACHINES[system]
-    try:
-        source = read_input(path, variant)
-        if is_floppy(source):
-            return FLOPPY
-        blob = source.data()
-        chosen = amiga_whdload.install(blob, choose=source.slave_path).slave_path
-        slave = amiga_media.extract(blob, next(member for member in amiga_media.members(blob) if member.name == chosen))
-        if request_of_slave(slave).mode and not machine.kickstart:
-            return KICKSTART
-    except Exception:       # the readers raise what they meet: the conversion that follows meets the same, and says it
-        return ''
-    return ''
+    source = read_input(path, variant)
+    if is_floppy(source):
+        return FLOPPY
+    blob = source.data()
+    chosen = amiga_whdload.install(blob, choose=source.slave_path).slave_path
+    slave = amiga_media.extract(blob, next(member for member in amiga_media.members(blob) if member.name == chosen))
+    return KICKSTART if request_of_slave(slave).mode and not machine.kickstart else ''
 
 
 # ---- what it gives the conversion
@@ -114,7 +109,10 @@ class Chips(VAmiga):
 
     def play_record(self, model, source, output, emit):
         from . import core_records
-        from .amiga_conversion import FEEDBACK_KIND
+        from .amiga_conversion import FEEDBACK_KIND, is_floppy
+        from .core import ConversionError
+        if is_floppy(source):       # the first time the conversion shows the game it has read: `refusal` may not have been able to read it
+            raise ConversionError(f'{core(self.system).label} cannot run this game: it {FLOPPY}.')
         self.identity = source.sha256
         return (core_records.ingest(self.system, source.sha256, core(self.system), output, emit=emit),
                 core_records.records(self.system, source.sha256, core(self.system), FEEDBACK_KIND))

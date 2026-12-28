@@ -402,22 +402,25 @@ TEST(machine_of_the_amiga_1200_promises_nothing_past_the_end_of_a_short_line) {
     level_stays(boards[1], boards[0].machine.still());
 }
 
-// BEAMCON0 makes the line a short one behind the beam: it ends at once, and with it a promise made before.
-TEST(machine_of_the_amiga_1200_forgets_its_promise_when_the_line_gets_another_length) {
+// BEAMCON0, or HTOTAL when BEAMCON0 has it count already, makes the line a short one behind the beam: it ends at once, and with it a promise made before.
+static void a_line_cut_short(std::initializer_list<std::pair<uint32_t, uint16_t>> before, uint32_t reg, uint16_t value) {
     Board boards[2] = {Board::amiga_1200(), Board::amiga_1200()};
     boards[1].machine.by_clock = true;
     uint32_t told = 0;
     for (Board &board : boards) {
-        for (const auto &[reg, value] : {std::pair<uint32_t, uint16_t>{0x09a, 0xc020}, {0x09c, 0x3fff}, {0x1c0, 0x71}, {0x1c8, 100}}) board.write(0xdff000 + reg, value);
+        board.write(0xdff09a, 0xc020), board.write(0xdff09c, 0x3fff);
+        for (const auto &[at, what] : before) board.write(0xdff000 + at, what);
         board.beam_to(200, 0xb0);
         board.write(0xdff09c, 0x3fff);
         board.machine.run(board.memory(), 1);
-        RrAccess with{0xa0, 0};
-        board.machine.access(board.memory(), 0xdff1dc, 2, 2 | 8, with);
+        RrAccess with{value, 0};
+        board.machine.access(board.memory(), 0xdff000 + reg, 2, 2 | 8, with);
         if (!board.machine.by_clock) told = with.state == UINT32_MAX ? 0 : with.state >> 8;
     }
     level_stays(boards[1], told);
 }
+TEST(machine_of_the_amiga_1200_forgets_its_promise_when_the_line_gets_another_length) { a_line_cut_short({{0x1c0, 0x71}, {0x1c8, 100}}, 0x1dc, 0xa0); }
+TEST(machine_of_the_amiga_1200_forgets_its_promise_when_htotal_cuts_the_line) { a_line_cut_short({{0x1c0, 0xe2}, {0x1c8, 200}, {0x1dc, 0xa0}}, 0x1c0, 0x71); }
 
 // An access answered ahead, a CIA, an access: the last one waits for the bitplanes as it does clock by clock.
 TEST(machine_of_the_amiga_1200_waits_for_the_bus_after_a_cia_as_clock_by_clock) {
