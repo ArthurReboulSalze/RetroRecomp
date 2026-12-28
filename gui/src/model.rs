@@ -528,6 +528,10 @@ impl RowTexts<'_> {
                 return self.strings.t(refusal);
             }
         }
+        if row.status == "duplicate" && !row.result.get("same_game_as").is_null() {
+            // the same game converted from another file (same_game.py): another ROM, the same game
+            return self.strings.f("same_game", &[("title", row.result.get("duplicate_of").display().into())]);
+        }
         if row.status == "duplicate" && !row.result.get("duplicate_of").is_null() {
             return self.same_rom(row, rows);
         }
@@ -582,6 +586,8 @@ impl RowTexts<'_> {
         let mut text = row.error.clone().or_else(|| result.get("message").opt_str().filter(|t| !t.is_empty()).map(str::to_string))
             .unwrap_or_else(|| row.place().to_string());
         match result.get("status").str() {
+            "duplicate" if !result.get("same_game_as").is_null() =>
+                text = strings.f("same_game", &[("title", result.get("duplicate_of").display().into())]),
             "duplicate" if !result.get("duplicate_of").is_null() => text = self.same_rom(row, rows),
             "existing" => text = strings.t("existing"),
             _ => {}

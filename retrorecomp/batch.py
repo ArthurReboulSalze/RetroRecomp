@@ -452,6 +452,7 @@ class _OutputNames:
         # folder's name (a title up to 1.15.3).
         self.reports: dict[str, list] = {}
         read = _read_reports(output, cancel)            # once, for the owners below too
+        self.read = read                                # and for same_game, just before a game is built
         for path, report in read:
             try:
                 found = report_folders.entry(path, report)
@@ -550,6 +551,12 @@ def _replacing(item: BatchItem, game_output: Path, emit, in_use=None):
         emit(f'{item.title}: {first.executable.name} is kept ({reason}): the new game keeps its own name.')
         return None
     return first
+
+
+def _same_game(system, reading, game_output: Path, names, options: dict):
+    """The executable of the same game converted from another file (same_game.py: an Amiga install packed again), or None."""
+    from .same_game import same_game_export
+    return same_game_export(system, reading, game_output, names.read, options)
 
 
 def earlier_restore(taken) -> bool:
@@ -1394,6 +1401,13 @@ def convert_batch(items: list[BatchItem], output: Path, *, cancel: Event | None 
                             if previous_export and not names[system.id].same_source_name(item, previous_export):
                                 result.update(status='duplicate', duplicate_of=previous_export.stem,
                                     message=f"Contenu ROM identique à « {previous_export.stem} » malgré le nom différent.")
+                                emit(f"{item.title} : {result['message']}")
+                            elif previous_export is None and not item.replace_earlier and (same := _same_game(system, reading, game_output, names[system.id],
+                                                                                 options)) is not None:
+                                result.update(status='duplicate', duplicate_of=same.stem, same_game_as=same.name,
+                                              executable=str(same), message=tr('same_game', options.get('language') or 'en',
+                                                                               title=same.stem))
+                                seen[identity] = item.title
                                 emit(f"{item.title} : {result['message']}")
                             elif previous_export and not overwrite:
                                 result.update(status='existing', executable=str(previous_export),

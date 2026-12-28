@@ -1614,6 +1614,7 @@ retrorecomp/amiga_knowledge.py
 retrorecomp/amiga_lha.py
 retrorecomp/amiga_media.py
 retrorecomp/amiga_rows.py
+retrorecomp/amiga_same_game.py
 retrorecomp/amiga_translate.py
 retrorecomp/amiga_vamiga.py
 retrorecomp/amiga_vamiga_display.py
@@ -2096,6 +2097,7 @@ retrorecomp/s32x_build.py
 retrorecomp/s32x_conversion.py
 retrorecomp/s32x_patch.py
 retrorecomp/s32x_sh2.py
+retrorecomp/same_game.py
 retrorecomp/saturn.py
 retrorecomp/saturn_bios.py
 retrorecomp/saturn_build.py
@@ -2332,6 +2334,7 @@ tests/test_amiga_profile.py
 tests/test_amiga_resload.py
 tests/test_amiga_rollback.py
 tests/test_amiga_routes.py
+tests/test_amiga_same_game.py
 tests/test_amiga_translate.py
 tests/test_amiga_vamiga_display.py
 tests/test_amiga_vectors.py

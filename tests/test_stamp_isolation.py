@@ -714,7 +714,7 @@ class JudgeModuleTests(unittest.TestCase):
         # one_reading (28 December 2026): what a scan reads of one file serves all it asks of it, and goes with that file; a conversion
         # reads what it converts (tests/test_one_reading.py compares the rows with and without it).
         self.assertEqual(stamp_inputs.JUDGE_MODULES, {'one_reading', 'freshness', 'batch', 'scan_levels', 'random_routes', 'paths',
-                                                     'imported_store', 'route_verdict', 'format_routing', 'recovered', 'editions', 'amiga_edition',
+                                                     'imported_store', 'route_verdict', 'format_routing', 'recovered', 'editions', 'amiga_edition', 'same_game', 'amiga_same_game',
                                                      'machine_icon_pins', 'request_rows', 'disc_digests', 'neogeo_homebrew', 'neogeo_neofree',
                                                      'report_folders'})
         # The identity trailer is bytes of the published file: a host input of every machine, beside publishing.
