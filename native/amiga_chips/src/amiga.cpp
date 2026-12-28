@@ -243,6 +243,7 @@ uint32_t Machine::quiet_clocks(uint16_t raised) const {
     most = std::min(most, tick + E_CLOCK * std::min<uint32_t>(ticks, MOST_CLOCKS));
     most = static_cast<uint32_t>(std::min<uint64_t>({most, paulas, disk.next - agnus.now - 1}));
     const uint16_t h = agnus.h;
+    most = std::min<uint32_t>(most, agnus.clocks() - h - 1);
     const uint16_t pulse = agnus.v == FRAME_PULSE_LINE ? FRAME_PULSE : LINE_PULSE;
     for (const uint16_t place : {clocks_drawn != PAL_CLOCKS || agnus.v == 0 ? ROW_START : pulse, pulse, LINE_PULSE, WINDOW_NOTED, agnus.clocks()})
         if (place > h) return std::min<uint32_t>(most, place - h - 1);
@@ -341,6 +342,7 @@ uint32_t Machine::wait_for_bus(const RrMemory &memory) {
 uint32_t Machine::wait_for_cia(const RrMemory &memory) {
     const uint8_t answers = aga ? E_CLOCK - 3 : E_CLOCK - 2;
     uint32_t waited = 0;
+    went_ahead();
     settle();
     // From 0 the count goes on at 4.
     uint32_t clocks = 3;
@@ -677,6 +679,7 @@ void Machine::custom_write(const RrMemory &memory, uint16_t reg, uint16_t value)
         (aga ? paula.intreq : disk_news) |= disk.write_length(agnus.now, memory.disk, value, words_align());
         disk_requests();
     }
+    if (reg == 0x1c0 || reg == 0x1dc) settle();
     if (reg == 0x07e) disk.write_sync(value);
     if (reg == 0x034) follow_pads();
     if (reg == 0x036) preset(ports[0], value), preset(ports[1], value);
