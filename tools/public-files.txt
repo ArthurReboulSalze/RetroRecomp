@@ -1308,6 +1308,7 @@ native/saturn_machine/patches/40-loop-entries.patch
 native/saturn_machine/patches/41-callers-wait.patch
 native/saturn_machine/patches/42-switch-tables.patch
 native/saturn_machine/patches/43-put-sectors.patch
+native/saturn_machine/patches/44-two-rotations.patch
 native/saturn_machine/saturn_bands.c
 native/saturn_machine/saturn_disc.c
 native/saturn_machine/saturn_disc_checks.c
