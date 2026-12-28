@@ -624,7 +624,7 @@ engine's text; at a pin where that file changed, the build stops.
   makes that check itself, so with the fix it is left to it; for any other code the check stays here, made at the depth of the run that was saved.
   With it 300 frames are equal, RAM and picture, at the two moments that failed. Not offered upstream yet.
 - **MSAA** (`native/psxr_machine/psxr_card.h`, 28 December 2026): a few lines let our window give the engine's surface several samples a point, and have the part
-  that is read resolved first. Nothing of the engine's drawing changes without it.
+  that is read resolved first; a point that a triangle covers in part takes its texture from a covered place. Nothing of the engine's drawing changes without it.
 - **A branch in the card's shader** (`psxr_engine.THREE_POINT`, 28 December 2026): the 3-point texture filter, beside the engine's own filters. It corrects
   nothing; our own window alone asks for it.
 - **A veil drawn twice by the graphics card** (`runtime/src/gpu_gl_renderer.c`, `cpu_raster_required`, 28 December 2026). When the CPU and the card both

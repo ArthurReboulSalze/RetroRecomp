@@ -494,7 +494,8 @@ route without a press to compare with). Not there yet: multiplayer and light gun
 Its graphics rows (F2, Options, Graphics) are the other core's, with the same words and starting values (`native/psxr_machine/psxr_video.c`):
 Renderer (the graphics card, by the engine's OpenGL renderer, or the CPU), Internal resolution (1x to 8x; 4x at most on the CPU), Anti-aliasing (Supersampling: the
 card draws at twice the internal resolution and gives the picture reduced by two, each point the rounded mean of four; MSAA 2x, 4x or 8x: several samples a point at the internal
-resolution, which smooths the polygons' edges and leaves everything else as it is; a card without the memory for it gives fewer), Texture filtering
+resolution, which smooths the polygons' edges and leaves everything else as it is; a card without the memory for it gives fewer; at 1x a few dark points can stay where two
+polygons meet), Texture filtering
 (Off, Bilinear, 3-point), Geometry precision (PGXP) with Perspective-correct textures, Dithering, Aspect ratio and Overscan crop. The console is the same whatever they say: the engine's
 CPU renderer always draws the console's own video memory, at 1x and without any enhancement, and that is what the game reads back and what a quick
 state keeps. The rows add a second picture that is only shown. So they change between two frames without a restart, and a state saved with the CPU

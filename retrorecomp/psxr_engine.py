@@ -76,6 +76,16 @@ THREE_POINT = ''.join(f'    "{line}\\n"\n' for line in (
     '    stp = whole > 0.0 ? (dot(w, vec3(float((t0 >> 15) & 1), float((t1 >> 15) & 1), float((t2 >> 15) & 1))) * 2.0 >= whole ? 1 : 0) : (is >> 15) & 1;'))
 
 
+# With several samples a point (MSAA, psxr_card.h) the engine's half-point shift is gone. A whole point takes the texel of its corner, as the console does; one
+# that the triangle covers in part, the texel of a place that it covers: its middle may be outside, where the texture is another picture's.
+CORNER = ''.join(f'    "{line}\\n"\n' for line in (
+    '  if (u_corner != 0.0) {',
+    '    vec2 covered = v_persp != 0 ? v_uv_in_p : v_uv_in, apart = abs(covered - uv);',
+    '    if (any(greaterThan(apart, 0.02 * (abs(dx) + abs(dy)) + vec2(0.0001)))) uv = covered;',
+    '    else if (fmode == 0) uv -= (dx + dy) * u_corner;',
+    '  }'))
+
+
 # Our corrections to the engine: (its file, the SHA-256 of that file at the pin with LF line ends, ((a line number of it, our lines, which go
 # after that line), ...)), one row per file. Our lines only: nothing of the engine's text is here. A file that is not the pin's stops the build, so that a new
 # pin is looked at again. In order: the interpreter gave `ra` back to a load over the link of the `jal` that follows it. The shell of the
@@ -133,8 +143,11 @@ FIXES = (
     ('runtime/src/gpu_gl_renderer.c', '0299ec67d618f84765c6c9d18d7aaa6db2fb7b02ca37b77144a0829c9def3848', (
         (807, 'static int rr_card_samples;              /* more than 1: s_hr_fbo is ours, of that many samples, and s_hr_tex is what it gives (psxr_card.h) */\n'
               'static void rr_card_resolve(int x, int y, int w, int h);\nstatic void rr_card_line(int on);\n'),
+        (2101, '    "noperspective centroid out vec2 v_uv_in; smooth centroid out vec2 v_uv_in_p;\\n"\n'),
+        (2113, '    "  v_uv_in = a_uv; v_uv_in_p = a_uv;\\n"\n'),
+        (2154, '    "noperspective centroid in vec2 v_uv_in; smooth centroid in vec2 v_uv_in_p;\\n"\n'),
         (2179, '    "uniform float u_corner;\\n"\n'),
-        (2358, '    "  if (u_corner != 0.0 && fmode == 0) uv -= (dx + dy) * u_corner;     /* the console\'s own corner of the point, as without samples */\\n"\n'),
+        (2358, CORNER),
         (2408, THREE_POINT),
         (3423, '    if (rr_card_samples > 1) rr_card_resolve(x, y, w, h);\n'),
         (5092, '        if (rr_card_samples > 1 && draw_mode == GL_LINES) rr_card_line(1);\n'),

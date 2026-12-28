@@ -87,6 +87,25 @@ static void edge(int scale) {
     wrong += !right;
     printf("a slanted edge, points between: %d%s\n", between, right ? "" : " (wrong)");
 }
+/* A texture turned on its corner, black beside it in the memory, over its own colour: what is taken outside of it is dark.
+ * The console does it itself on the last points of a turned edge: the card may not do it more, for the same surface. */
+static void seams(int scale) {
+    static uint16_t texture[16 * 16];
+    for (int i = 0; i < 256; ++i) texture[i] = i % 16 < 8 && i < 128 ? grey(20) : grey(0) | 0x8000;
+    send(20);
+    glb_vram_transfer_in(0, 0, 16, 16, texture);
+    glb_set_color_modulation(128, 128, 128, 1);
+    glb_draw_textured_triangle(132, 101, 0, 0, 163, 131, 8, 0, 101, 133, 0, 8, 0, 0, 0x100);
+    glb_draw_textured_triangle(163, 131, 8, 0, 131, 163, 8, 8, 101, 133, 0, 8, 0, 0, 0x100);
+    glb_set_color_modulation(128, 128, 128, 0);
+    take(scale);
+    double card = 0, console = 0;
+    for (int i = 0; i < SIDE * scale * SIDE * scale; ++i) card += SDL_max(20 - (int)(shown[i] >> 19 & 31), 0);
+    for (int y = 0; y < SIDE; ++y) for (int x = 0; x < SIDE; ++x) console += SDL_max(20 - (image[(100 + y) * 1024 + 100 + x] & 31), 0);
+    card /= scale * scale;
+    wrong += card > 1.05 * console;
+    printf("a turned texture, dark outside of it: %.0f, on the console %.0f%s\n", card, console, card > 1.05 * console ? " (wrong)" : "");
+}
 static void filters(int scale) {
     static uint16_t texture[8 * 8];
     for (int i = 0; i < 64; ++i) texture[i] = grey((i + i / 8) % 2 ? 1 : 31);         /* a chessboard, no hole */
@@ -167,6 +186,7 @@ int main(int argc, char **argv) {
     if (samples == 1 && real % 2 == 0) given("our picture, reduced by two by the card", real, 2);
     send(24); veil(0, 0); compare("a veil after our picture was taken", real);
     edge(real);
+    seams(real);
     if (real >= 4) filters(real);
 #endif
     gl_renderer_shutdown();
