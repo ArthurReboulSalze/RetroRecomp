@@ -501,7 +501,8 @@ CPU draws the 1x picture beside the card's. The checks of a conversion use the C
 whatever the resolution. Without a usable card (no OpenGL 3.3), or when it is lost
 while the game plays (OpenGL is asked at each frame, where the driver can tell), the CPU draws, the game says so and goes on; `tools/psxr_controls_selftest.py` checks both with a
 stand-in for the card. A real loss, a driver that starts again, was not provoked. What the card shows is compared with the console's memory by
-`tools/psxr_card_selftest.py`. Texture filtering, PGXP and dithering act on the card's picture only, and the game says so. Not there: 3-point filtering, anti-aliasing, aspect ratio and overscan crop.
+`tools/psxr_card_selftest.py`. The choices are kept in `Retro-Recomp.ini` under the other core's names, on purpose: a player has one set of
+graphics choices for the PlayStation, so a game of each core in the same folder shares them. Texture filtering, PGXP and dithering act on the card's picture only, and the game says so. Not there: 3-point filtering, anti-aliasing, aspect ratio and overscan crop.
 
 F8 and F9 work, and Change disc (N) on a game of several discs. Restart keeps the disc that is in the drive, as on the other core: a second disc that
 is a game of its own starts by Change disc, then Restart. Change disc waits for the game: a lid that opens under the BIOS's introduction stops it for
