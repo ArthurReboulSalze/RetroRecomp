@@ -130,7 +130,7 @@ private:
     static constexpr int WRITES = 512;
     enum class Place : uint8_t { Chip, Slow, Fast, Rom, Cia, Custom, Nowhere };
 
-    bool aga = false;
+    RR_IS_1200(aga);
     bool has_sound;
     // The CIAs, the keyboard, Paula and the sound stand still, but for their counting, for `quiet` clocks; `late` of them are not counted yet.
     uint32_t quiet = 0, late = 0;

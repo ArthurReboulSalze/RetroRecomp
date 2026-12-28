@@ -373,6 +373,7 @@ Where it comes from. The chips run clock by clock only where something happens; 
 - **The CPU** tells the machine of its clocks only when it has to: `rr_machine_run` says how long the interrupt level cannot change, and `rr_machine_access` answers a read or a write on a predictable bus without running the machine up to it (`rr_machine_word_ahead` a 68000's word of RAM, the usual case). A CPU that waits for the bitplanes waits in one go.
 - **Lisa** does as Denise does, over any stretch of a line in which nothing but the planes' words is written, with 64 bits of each plane at a time.
 - **The Blitter** may owe the words of a copy or a fill: their slots pass, the RAM gets them in a row when somebody looks (the CPU in that RAM, another channel, a register write) or at the end of the run.
+- **A game's player** is built for one Amiga (`RR_CHIPS_MODEL`, 500 or 1200): what only the other does is left out. The tests, `check/` and the reference player are built for both.
 - **The Amiga 1200's CPU** has its accesses answered in the same way, over 32 bits; one that finds the Blitter in its way waits in one go with it.
 
 What each clock does is unchanged, and so is the way to ask for it: `rr_machine_clock` still runs one.

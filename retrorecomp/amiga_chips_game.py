@@ -140,7 +140,7 @@ class Chips(VAmiga):
         config = payload / 'runtime_feedback_config.h'
         if f'{self.identity}.{CORE}"' not in config.read_text(encoding='ascii'):
             core_records.tag(payload, self.system, self.identity, core(self.system))         # the player's record of this core, and of no other
-        return build_player(build, core_folder, generated, payload)
+        return build_player(build, core_folder, generated, payload, self.system)
 
     def checked(self, report, *, checks, game, install, scripts, ended, pad, emit, **_):
         import time
@@ -248,15 +248,17 @@ def completed(system: str, report: dict, compared: list[dict], seconds: float) -
             'cpu_speed': f"the {here.cpu}'s own only"}
 
 
-def build_player(build: Path, core_folder: Path, generated: Path | None = None, payload: Path | None = None) -> Path:
-    """Our machine's player: a game with its translated code and its install, or neither (the reference, which reads an install's folder)."""
+def build_player(build: Path, core_folder: Path, generated: Path | None = None, payload: Path | None = None, system: str = '') -> Path:
+    """Our machine's player: a game with its translated code and its install, for its one Amiga; or neither (the reference, which reads an
+    install's folder and is for both Amigas)."""
+    from .amiga_chips import one_model
     from . import __version__, core_budget
     from .core import run, toolchain
     from .paths import ASSETS
     from .platforms import build_executable, cmake_target_args, sdl_install
     cmake, generator = toolchain()
     run([cmake, '-S', ASSETS / 'native/amiga_chips/session', '-B', build, '-G', generator, *cmake_target_args(),
-         f'-DCMAKE_PREFIX_PATH={sdl_install().as_posix()}', f'-DRR_NATIVE={(ASSETS / "native").as_posix()}',
+         one_model(system) if system else '-DRR_CHIPS_MODEL=', f'-DCMAKE_PREFIX_PATH={sdl_install().as_posix()}', f'-DRR_NATIVE={(ASSETS / "native").as_posix()}',
          f'-DRR_MOIRA={(core_folder / "Components/CPU/Moira").as_posix()}', f'-DRR_RECOMP_VERSION={__version__}',
          f'-DRR_AMIGA_GENERATED={generated.as_posix() if generated else ""}',
          f'-DRR_AMIGA_PAYLOAD_DIR={payload.as_posix() if payload else ""}'], log=build / 'build.log')

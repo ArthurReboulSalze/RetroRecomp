@@ -363,6 +363,9 @@ static void switch_on(const RrAmigaGame *game) {
 extern "C" RrAmigaSession *rr_amiga_open(const RrAmigaGame *game, char *error, size_t error_size) {
     if (S) return fail(error, error_size, "One Amiga session per process."), nullptr;
     if (game->model != RR_AMIGA_MODEL_A500 && game->model != RR_AMIGA_MODEL_A1200) return fail(error, error_size, "This machine is an Amiga 500, with or without the ECS, or an Amiga 1200."), nullptr;
+#ifdef RR_CHIPS_MODEL
+    if ((game->model == RR_AMIGA_MODEL_A1200) != (RR_CHIPS_MODEL == 1200)) return fail(error, error_size, "This player was built for the other Amiga."), nullptr;
+#endif
     if (game->session) return fail(error, error_size, "This machine has no multiplayer yet."), nullptr;
     const bool floppy = game->disk_count != 0;
     if (const char *why = floppy ? rr_floppy_refused(game) : nullptr) return fail(error, error_size, why), nullptr;

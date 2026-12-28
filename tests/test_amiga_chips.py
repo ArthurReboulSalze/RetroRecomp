@@ -109,7 +109,7 @@ class WorkFolderTests(unittest.TestCase):
     def trial(self):
         from retrorecomp.library import entry_lock
 
-        def build(folder, moira, work):
+        def build(folder, moira, work, system):
             with self.assertRaises(TimeoutError), entry_lock(work / 'lock', timeout=0):
                 self.fail('another conversion could write while the game is built')
             (self.root / 'player').write_bytes(b'')

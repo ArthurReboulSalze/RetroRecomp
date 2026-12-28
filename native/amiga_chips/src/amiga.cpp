@@ -38,7 +38,10 @@ void Machine::model(bool ecs, bool ntsc) {
 }
 
 void Machine::make_1200() {
-    aga = paula.prompt = true;
+#ifndef RR_CHIPS_MODEL
+    aga = true;
+#endif
+    paula.prompt = true;
     sound = sound.without_fixed_filter();
     agnus.make_alice();
     clocks_drawn = PAL_CLOCKS;

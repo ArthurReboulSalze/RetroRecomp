@@ -6,8 +6,10 @@ project(RrChipsetPlayer LANGUAGES C CXX)
 #   RR_MOIRA              Moira as RR adapts it: .../vamiga/Core/Components/CPU/Moira of a conversion's build folder (required)
 #   RR_AMIGA_GENERATED    the generated steps of one game, or empty: everything on the interpreter
 #   RR_AMIGA_PAYLOAD_DIR  its embedded install, or empty: a development player (--install)
+#   RR_CHIPS_MODEL        500 or 1200: the chips are built for that Amiga alone, and are faster; empty: for both, the game says which
 #   RR_ECS                ON: an Amiga 500 Plus or 600 (ECS Denise) in place of an Amiga 500; the RR_ECS variable of the environment, 0 or 1, wins over it
 option(RR_ECS "The ECS Denise" OFF)
+set(RR_CHIPS_MODEL "" CACHE STRING "The one Amiga of this player, 500 or 1200; empty: chosen by the game, which costs more")
 foreach(RR_PATH RR_NATIVE RR_MOIRA)
     if(NOT EXISTS "${${RR_PATH}}")
         message(FATAL_ERROR "${RR_PATH} is missing")
@@ -23,6 +25,9 @@ set(RR_CPU_STUBS "${CMAKE_CURRENT_SOURCE_DIR}/../check/cpu68000")
 set(RR_WHDLOAD "${RR_NATIVE}/amiga_whdload")
 
 add_subdirectory("${CMAKE_CURRENT_SOURCE_DIR}/.." chips)
+if(RR_CHIPS_MODEL)
+    target_compile_definitions(amiga_chips PUBLIC RR_CHIPS_MODEL=${RR_CHIPS_MODEL})
+endif()
 add_library(session STATIC session.cpp floppy.cpp game_cpu.cpp "${RR_WHDLOAD}/rr_resload.c" "${RR_WHDLOAD}/rr_decrunch.c" "${RR_MOIRA}/Moira.cpp" "${RR_MOIRA}/MoiraCore68000.cpp"
     "${RR_MOIRA}/MoiraCore68010.cpp" "${RR_MOIRA}/MoiraCore68020.cpp" "${RR_MOIRA}/MoiraDebugger.cpp")
 target_include_directories(session BEFORE PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}" "${RR_CPU_STUBS}" "${CMAKE_CURRENT_SOURCE_DIR}/../include" "${RR_NATIVE}/amiga_machine"
@@ -42,7 +47,7 @@ if(RR_SESSION_CHECK)
 endif()
 
 # The quick-state key: a state is the bytes of the machine, so one of another build is refused, as with vAmiga's player. A changed file changes it at the next build.
-set(RR_STATE_INPUT "rr-chips-state|${CMAKE_SYSTEM_NAME}|${CMAKE_SYSTEM_PROCESSOR}|${CMAKE_SIZEOF_VOID_P}|${CMAKE_CXX_COMPILER_ID}|${CMAKE_CXX_COMPILER_VERSION}")
+set(RR_STATE_INPUT "rr-chips-state|${RR_CHIPS_MODEL}|${CMAKE_SYSTEM_NAME}|${CMAKE_SYSTEM_PROCESSOR}|${CMAKE_SIZEOF_VOID_P}|${CMAKE_CXX_COMPILER_ID}|${CMAKE_CXX_COMPILER_VERSION}")
 file(GLOB RR_STATE_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/*.cpp" "${CMAKE_CURRENT_SOURCE_DIR}/*.h" "${CMAKE_CURRENT_SOURCE_DIR}/../src/*.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/../src/*.h" "${CMAKE_CURRENT_SOURCE_DIR}/../include/*.h" "${RR_WHDLOAD}/*.c" "${RR_WHDLOAD}/*.h" "${RR_MOIRA}/*.cpp" "${RR_MOIRA}/*.h")
 if(RR_AMIGA_GENERATED)

@@ -20,12 +20,21 @@ struct Slot {
     uint16_t data;
 };
 
+// A game's player is built for one Amiga: RR_CHIPS_MODEL, 500 or 1200, makes the choice a constant, and the compiler leaves the other's branches
+// out. Without it (the tests, check/, a player for any game) the machine is chosen when it is switched on. The lines that read it are the same.
+#ifdef RR_CHIPS_MODEL
+static_assert(RR_CHIPS_MODEL == 500 || RR_CHIPS_MODEL == 1200);
+#define RR_IS_1200(name) static constexpr bool name = RR_CHIPS_MODEL == 1200
+#else
+#define RR_IS_1200(name) bool name = false
+#endif
+
 // The whole state of a blit under way: a plain value, so that a copy of it is a snapshot.
 class Blitter {
 public:
     RrBlitRegisters registers{};
     // Alice's: busy until the last word is written.
-    bool alice = false;
+    RR_IS_1200(alice);
 
     // Writes BLTBDAT: the shifter takes the word at once, with the shift BLTCON1 holds then.
     void write_b_data(uint16_t value);

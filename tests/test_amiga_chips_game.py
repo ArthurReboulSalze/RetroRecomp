@@ -82,10 +82,18 @@ class ApartTests(unittest.TestCase):
             config.write_text(f'#define RR_FEEDBACK_SYSTEM "amiga"\n#define RR_FEEDBACK_IDENTITY "{IDENTITY}"\n', encoding='ascii')
             chips = game.Chips('amiga')
             chips.identity = IDENTITY
-            with patch.object(game, 'build_player', return_value=Path('player')):
+            with patch.object(game, 'build_player', return_value=Path('player')) as build:
                 for _ in range(2):              # a second pass of the conversion builds again
                     chips.build(Path(folder), None, None, emit=None, generated=None, payload=Path(folder), stamp='')
+            self.assertEqual(build.call_args.args[-1], 'amiga')           # a game's player is for its Amiga alone
             self.assertIn(f'"{IDENTITY}.chips"', config.read_text(encoding='ascii'))
+
+    def test_a_game_s_player_is_built_for_one_amiga(self):
+        for system, model in (('amiga', '500'), ('a1200', '1200'), ('', '')):        # '': the reference, for both
+            with patch('retrorecomp.core.toolchain', return_value=('cmake', 'Ninja')), patch('retrorecomp.core.run') as run, \
+                    patch('retrorecomp.platforms.sdl_install', return_value=Path('sdl')), patch('retrorecomp.platforms.build_executable'):
+                game.build_player(Path('build'), Path('core'), system=system)
+            self.assertIn(f'-DRR_CHIPS_MODEL={model}', run.call_args_list[0].args[0])
 
     def test_the_work_folder(self):
         base, source = Path('amiga/win-llvm/0123456789ab'), SimpleNamespace(sha256=IDENTITY)

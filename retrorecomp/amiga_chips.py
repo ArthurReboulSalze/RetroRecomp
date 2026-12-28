@@ -67,14 +67,19 @@ def chips_tests(folder: Path) -> Path:
     return build_executable(folder, 'amiga_chips_tests')
 
 
-def build_player(build: Path, moira: Path, work: Path) -> Path:
+def one_model(system: str) -> str:
+    """The chips built for this Amiga alone, which costs less than a player for either (session/CMakeLists.txt); '' would be for either."""
+    return f'-DRR_CHIPS_MODEL={1200 if system == A1200 else 500}'
+
+
+def build_player(build: Path, moira: Path, work: Path, system: str) -> Path:
     """The game of one conversion's work folder on our machine: its translated code and its payload, as they are."""
     from .core import run, toolchain
     from .core_budget import compile_jobs
     from .platforms import build_executable, cmake_target_args, sdl_install
     cmake, generator = toolchain()
     run([cmake, '-S', CHIPS / 'session', '-B', build, '-G', generator, *cmake_target_args(), f'-DCMAKE_PREFIX_PATH={sdl_install().as_posix()}',
-         f'-DRR_NATIVE={(ASSETS / "native").as_posix()}', f'-DRR_MOIRA={moira.as_posix()}',
+         one_model(system), f'-DRR_NATIVE={(ASSETS / "native").as_posix()}', f'-DRR_MOIRA={moira.as_posix()}',
          f'-DRR_AMIGA_GENERATED={(work / "native").as_posix()}', f'-DRR_AMIGA_PAYLOAD_DIR={(work / "payload").as_posix()}'], log=build / 'build.log')
     run([cmake, '--build', build, '--config', 'Release', '--parallel', str(compile_jobs())], log=build / 'build.log', timeout=3600)
     return build_executable(build, 'player')
@@ -165,7 +170,7 @@ def trial(path: Path, *, emit=print, system='amiga', **options) -> dict:
             with entry_lock(work / 'lock', timeout=3600):
                 if still_there(checks):
                     emit('Amiga (RR-Chips): building the same game on our machine.')
-                    player = build_player(project / 'build', work.parent / 'vamiga' / 'Core/Components/CPU/Moira', work)
+                    player = build_player(project / 'build', work.parent / 'vamiga' / 'Core/Components/CPU/Moira', work, system)
                     inputs = project / 'inputs'
                     shutil.rmtree(inputs, ignore_errors=True)
                     inputs.mkdir()

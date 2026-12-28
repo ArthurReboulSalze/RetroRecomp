@@ -58,7 +58,12 @@ public:
     uint16_t line_held() const { return held_line; }
 
     // The Amiga 1200's Alice (8374), to be said before the first clock: eight planes, fetches of two or four words (FMODE), scan doubling.
-    void make_alice() { aga = blitter.alice = true, plan_fetches(); }
+    void make_alice() {
+#ifndef RR_CHIPS_MODEL
+        aga = blitter.alice = true;
+#endif
+        plan_fetches();
+    }
     // An NTSC Agnus, to be said before the first clock.
     void make_ntsc() { beamcon0 = 0, measure(); }
     // Moves the beam by one colour clock.
@@ -159,12 +164,18 @@ private:
     bool by_copper = false;                     // the write under way is the Copper's
     int waiting = 0;
     Pending pending[16]{};
-    bool aga = false;
+    RR_IS_1200(aga);
     uint16_t bplcon0 = 0;
     uint16_t held_line = 0;
     // Alice: FMODE, BPLCON0's resolution as her fetch units have it, and the words of a bitplane's fetch and of a sprite's.
-    uint16_t fmode = 0, resolution = 0;
+    uint16_t resolution = 0;
+#if RR_CHIPS_MODEL == 500
+    static constexpr uint16_t fmode = 0;
+    static constexpr uint8_t plane_words = 1, sprite_words = 1;
+#else
+    uint16_t fmode = 0;
     uint8_t plane_words = 1, sprite_words = 1;
+#endif
     // The ECS's beam control, HTOTAL and VTOTAL: the last clock of a line, the last line of a frame.
     uint16_t beamcon0 = 0x0020, htotal = 0xff, vtotal = 0x7ff, vbstop = 0;
     bool is_long_line = false, is_long = true, last_was_long = true;

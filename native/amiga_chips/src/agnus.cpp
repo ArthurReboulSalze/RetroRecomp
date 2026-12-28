@@ -71,7 +71,9 @@ void Agnus::plan_fetches() {
     int planes = bplcon0 >> 12 & 7;
     const uint8_t *order;
     if (aga) {
+#if RR_CHIPS_MODEL != 500
         plane_words = WORDS[fmode & 3], sprite_words = WORDS[fmode >> 2 & 3];
+#endif
         planes |= bplcon0 >> 1 & 8;
         const int period = (8 >> resolution_of(resolution)) * plane_words;
         // The planes that fit are the new resolution's at once.
@@ -781,9 +783,11 @@ void Agnus::apply(uint16_t reg, uint16_t value) {
         bplcon0 = value, measure(), plan_fetches();
         break;
     case NEW_RESOLUTION: resolution = value, plan_fetches(); break;
+#if RR_CHIPS_MODEL != 500
     case 0x1fc:
         if (aga) fmode = value, plan_fetches();
         break;
+#endif
     case 0x02a: is_long = value & 0x8000, measure(); break;
     case 0x108: modulo[0] = static_cast<int16_t>(value & 0xfffe); break;
     case 0x10a: modulo[1] = static_cast<int16_t>(value & 0xfffe); break;
