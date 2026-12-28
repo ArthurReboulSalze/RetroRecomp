@@ -50,7 +50,10 @@ arm64/.gitignore
 arm64/README.md
 arm64/android/android.sh
 arm64/android/app/AndroidManifest.xml
+arm64/android/app/check_link.py
 arm64/android/app/shared.py
+arm64/android/app/src/Bars.java
+arm64/android/app/src/Calls.java
 arm64/android/app/src/Console.java
 arm64/android/app/src/FromPc.java
 arm64/android/app/src/Games.java
@@ -66,6 +69,7 @@ arm64/android/build_app.sh
 arm64/android/build_game.sh
 arm64/android/build_sdl.sh
 arm64/android/build_start.sh
+arm64/android/fetch_kit.sh
 arm64/android/pack_kit.py
 arm64/android/start.c
 arm64/bench/apt.sh
@@ -229,6 +233,7 @@ docs/AMIGA.md
 docs/AMIGA_CD32.md
 docs/AMIGA_CDTV.md
 docs/AMSTRAD_CPC.md
+docs/ANDROID.md
 docs/ARCADE_PLAYER.md
 docs/ARCHITECTURE.md
 docs/ATARI_ST.md
@@ -258,6 +263,7 @@ docs/CPU_Z80.md
 docs/CREDITS.md
 docs/FAQ.md
 docs/FORMATS.md
+docs/FRONT_END_OTHER.md
 docs/GAME_BOY.md
 docs/GAME_BOY_ADVANCE.md
 docs/GAME_BOY_COLOR.md
@@ -306,6 +312,7 @@ docs/RUNTIME_PERFORMANCE.md
 docs/SCREENSHOTS.md
 docs/SCUMMVM.md
 docs/SEGA_32X.md
+docs/SEGA_SATURN.md
 docs/SEGA_SYSTEM16.md
 docs/SEGA_SYSTEM24.md
 docs/SEGA_XBOARD.md
@@ -379,6 +386,10 @@ gui/src/native_pick.rs
 gui/src/options.rs
 gui/src/options_app.rs
 gui/src/options_page.rs
+gui/src/other.rs
+gui/src/other_card.rs
+gui/src/other_scenes.rs
+gui/src/other_tests.rs
 gui/src/overlay.rs
 gui/src/paint.rs
 gui/src/pictures.rs
@@ -419,6 +430,7 @@ licenses/SingleStepTests-sm83.md
 licenses/SingleStepTests-z80.md
 licenses/UPX.md
 licenses/amstrad-cpc-roms.md
+licenses/android.md
 licenses/audio-decoders.md
 licenses/beetle-psx.md
 licenses/cbios.md
@@ -455,6 +467,7 @@ licenses/nesrecomp.md
 licenses/pcenginerecomp.md
 licenses/psxrecomp-game.md
 licenses/psxrecomp.md
+licenses/rr-chips.md
 licenses/s32x-machine.md
 licenses/saturn-engine.md
 licenses/scummvm.md
@@ -601,6 +614,7 @@ native/amiga_machine/amiga_rollback_checks.cpp
 native/amiga_machine/amiga_savefile.h
 native/amiga_machine/amiga_session.cpp
 native/amiga_machine/amiga_session.h
+native/amiga_machine/amiga_two_cores.h
 native/amiga_machine/amiga_vector_checks.cpp
 native/amiga_machine/m68020_vector_checks.cpp
 native/amiga_machine/moira_map.cpp
@@ -867,6 +881,7 @@ native/hostkit/shell/rrhk_flash.inc
 native/hostkit/shell/rrhk_help.inc
 native/hostkit/shell/rrhk_icon.inc
 native/hostkit/shell/rrhk_input.c
+native/hostkit/shell/rrhk_last_session.inc
 native/hostkit/shell/rrhk_lcd_gbc.inc
 native/hostkit/shell/rrhk_lcd_sameboy.inc
 native/hostkit/shell/rrhk_light.inc
@@ -902,6 +917,7 @@ native/hostkit/words/cpc.inc
 native/hostkit/words/msx.inc
 native/hostkit/words/ng.inc
 native/hostkit/words/psx.inc
+native/hostkit/words/saturn.inc
 native/icon.c
 native/icon.h
 native/icon_checks.c
@@ -1275,7 +1291,13 @@ native/saturn_machine/patches/35-cell-scroll-corrections.patch
 native/saturn_machine/patches/36-sh2-signals.patch
 native/saturn_machine/patches/37-vdp1-change-of-field.patch
 native/saturn_machine/patches/38-reserved-reads.patch
+native/saturn_machine/patches/39-external-media.patch
+native/saturn_machine/patches/40-loop-entries.patch
+native/saturn_machine/patches/41-callers-wait.patch
+native/saturn_machine/patches/42-switch-tables.patch
 native/saturn_machine/saturn_bands.c
+native/saturn_machine/saturn_disc.c
+native/saturn_machine/saturn_disc_checks.c
 native/saturn_machine/saturn_game.c
 native/saturn_machine/saturn_host.c
 native/saturn_machine/saturn_host.h
@@ -1588,6 +1610,7 @@ retrorecomp/amiga_cd32_disc.py
 retrorecomp/amiga_cd32_rom.py
 retrorecomp/amiga_cd32_vamiga.py
 retrorecomp/amiga_chips.py
+retrorecomp/amiga_chips_game.py
 retrorecomp/amiga_codegen.py
 retrorecomp/amiga_conversion.py
 retrorecomp/amiga_disk.py
@@ -1600,6 +1623,7 @@ retrorecomp/amiga_knowledge.py
 retrorecomp/amiga_lha.py
 retrorecomp/amiga_media.py
 retrorecomp/amiga_rows.py
+retrorecomp/amiga_same_game.py
 retrorecomp/amiga_translate.py
 retrorecomp/amiga_vamiga.py
 retrorecomp/amiga_vamiga_display.py
@@ -2004,6 +2028,7 @@ retrorecomp/netplay/worker_client.py
 retrorecomp/netplay_recipe.py
 retrorecomp/notices.py
 retrorecomp/object_store.py
+retrorecomp/one_reading.py
 retrorecomp/online.py
 retrorecomp/online_account.py
 retrorecomp/online_base.py
@@ -2012,6 +2037,10 @@ retrorecomp/online_link.py
 retrorecomp/online_reports.py
 retrorecomp/online_sharing.py
 retrorecomp/options_service.py
+retrorecomp/other_covers.py
+retrorecomp/other_programs.py
+retrorecomp/other_shortcuts.py
+retrorecomp/other_start.py
 retrorecomp/packing.py
 retrorecomp/path_profiles.py
 retrorecomp/path_records.py
@@ -2077,6 +2106,7 @@ retrorecomp/s32x_build.py
 retrorecomp/s32x_conversion.py
 retrorecomp/s32x_patch.py
 retrorecomp/s32x_sh2.py
+retrorecomp/same_game.py
 retrorecomp/saturn.py
 retrorecomp/saturn_bios.py
 retrorecomp/saturn_build.py
@@ -2215,6 +2245,7 @@ retrorecomp/ui_bridge_nearby.py
 retrorecomp/ui_bridge_online.py
 retrorecomp/ui_bridge_options.py
 retrorecomp/ui_bridge_phone.py
+retrorecomp/ui_bridge_programs.py
 retrorecomp/ui_bridge_roms.py
 retrorecomp/updater.py
 retrorecomp/upstreams.py
@@ -2296,6 +2327,7 @@ tests/test_amiga_cd32_disc.py
 tests/test_amiga_cd32_machine.py
 tests/test_amiga_cd32_pad.py
 tests/test_amiga_chips.py
+tests/test_amiga_chips_game.py
 tests/test_amiga_codegen.py
 tests/test_amiga_disk.py
 tests/test_amiga_display.py
@@ -2311,6 +2343,7 @@ tests/test_amiga_profile.py
 tests/test_amiga_resload.py
 tests/test_amiga_rollback.py
 tests/test_amiga_routes.py
+tests/test_amiga_same_game.py
 tests/test_amiga_translate.py
 tests/test_amiga_vamiga_display.py
 tests/test_amiga_vectors.py
@@ -2673,8 +2706,10 @@ tests/test_newer_exports.py
 tests/test_object_store.py
 tests/test_observed_index_contract.py
 tests/test_offered_hints.py
+tests/test_one_reading.py
 tests/test_online.py
 tests/test_options_restart.py
+tests/test_other_programs.py
 tests/test_packaging_excludes.py
 tests/test_packed_fallback.py
 tests/test_packing.py
@@ -3285,6 +3320,8 @@ tools/runtime_feedback_selftest.py
 tools/runtime_payload.py
 tools/s32x_board_selftest.py
 tools/s32x_join_selftest.py
+tools/saturn_disc_selftest.py
+tools/saturn_engine_selftest.py
 tools/sega16_selftest.py
 tools/sega8_pgo_profile.py
 tools/sega_bank_dispatch_check.py

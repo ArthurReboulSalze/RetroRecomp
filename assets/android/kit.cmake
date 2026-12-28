@@ -6,11 +6,12 @@ set(ANDROID TRUE)
 list(APPEND CMAKE_TRY_COMPILE_PLATFORM_VARIABLES RR_KIT RR_LLVM)
 set(CMAKE_TRY_COMPILE_TARGET_TYPE STATIC_LIBRARY)
 set(CMAKE_SYSROOT ${RR_KIT}/sysroot)
+set(CMAKE_POSITION_INDEPENDENT_CODE ON)      # an engine's own library too: it ends in the game's, which is a shared one
 if(CMAKE_HOST_WIN32)
   set(rr_exe .exe)
 endif()
 foreach(l C CXX ASM)
-  set(CMAKE_${l}_COMPILER_TARGET aarch64-linux-android30)
+  set(CMAKE_${l}_COMPILER_TARGET aarch64-linux-android29)
   set(CMAKE_${l}_FLAGS_INIT "--no-default-config -ffunction-sections -fdata-sections -funwind-tables -fstack-protector-strong -D_FORTIFY_SOURCE=2 -Wno-unused-command-line-argument")
   # the end of every link line: no library is looked for in the compiler's own folders, which are the computer's
   set(CMAKE_${l}_STANDARD_LIBRARIES "-lc++_static -lc++abi ${RR_KIT}/clang/libclang_rt.builtins-aarch64-android.a ${RR_KIT}/clang/libunwind.a -lm -ldl -lc")

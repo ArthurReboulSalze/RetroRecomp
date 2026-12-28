@@ -59,14 +59,14 @@ DECLINED = {
     # The Mega-CD (in development, 2 Dec 2026) waits with it: its routes come with the player.
     # The Philips CD-i (in development): its routes aim a pointer, in a script of its own (cdi_conversion.routes).
     # The Sega X Board (in development, 2 Dec 2026): nothing converts yet; its routes will drive a stick, a wheel or pedals, in a script of its own.
-    # The Sega Saturn (in development): its conversion checks the attract mode only; no pad script writer yet.
+    # The Sega Saturn (experimental): its conversion checks the attract mode only; no pad script writer yet.
     # The Commodore 64: its routes type the start command and play keyboard and joystick events in a script of its own (c64_routes), no pad layout.
     # Mitchell's board: the scripted routes of the Konami boards (konami_routes), its dials turned by left and right.
     # The Amiga CD32 and the Commodore CDTV: their routes walk the pad in a script of their own (amiga_cd32_conversion.play_rows).
     'random_routes': {'cd32', 'cdtv', 'x68', 'pce', 'pcecd', 'amiga', 'a1200', 'atarist', 'n64', 'psx', 'msx', 'msx2', 'msx2plus', 'zxs', 'sg1000', 'coleco', 'cpc', 'konami', 'gx400', 'cdi', 'megacd', 's32x', 'xboard', 'yboard', 'sys24', 'saturn', 'c64', 'mitchell'},
     # Libretro-thumbnails folders and the shared box-art provider tables (retrorecomp/artwork.py): every machine has one
-    # since 1.7.0 (the Capcom boards use the MAME thumbnails). The Sega Saturn (in development): its catalogue pages are
-    # not read yet, and nothing of it is published.
+    # since 1.7.0 (the Capcom boards use the MAME thumbnails). The Sega Saturn (experimental): its catalogue pages are
+    # not read yet (a converted game takes the covers the player adds).
     # The Commodore 64: no catalogue page is read for it yet (a converted game takes the covers the player adds).
     # The Amiga CD32 and the Commodore CDTV: their catalogue pages are not read yet.
     'artwork': {'saturn', 'c64', 'cd32', 'cdtv'},
@@ -137,7 +137,7 @@ DECLINED = {
     # 31, reserved together in 1.10.0 (a kind obliges no record: the MSX family records nothing under 26 and 27).
     # A kind number belongs to its machine's own file, so a new machine needs a record format, not a new number (docs/NEW_MACHINE.md): the eight boards of the
     # arcade player share one since 3 December 2026 (tests/test_system_profiles.py, FEEDBACK_FAMILIES).
-    # The Sega Saturn (in development): its engine keeps its own execution map; nothing is recorded yet.
+    # The Sega Saturn (experimental): its engine keeps its own execution map; nothing is recorded yet.
     'feedback_kind': {'saturn'},
 }
 # An emulated machine (SystemProfile.emulated) is not recompiled: its profile gives the reason in a sentence, and the registry

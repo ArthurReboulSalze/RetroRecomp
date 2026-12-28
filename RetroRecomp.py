@@ -68,7 +68,7 @@ _PATH_HELP = {
                          'development); never shipped.',
     'cd32_roms': 'Amiga CD32: your own Kickstart 3.1 (40.60) and extended ROM (40.60), in one folder or one file; checked by their hash, never shipped.',
     'cdtv_roms': 'Commodore CDTV: your own Kickstart 1.3 and extended ROM 1.0, in one folder or one file; checked by their hash, never shipped.',
-    'saturn_bios': 'Sega Saturn (in development): your own BIOS, MPR-17933 (North America, 1.01, a 512 KiB file) or a folder that holds it; '
+    'saturn_bios': 'Sega Saturn: your own BIOS (a 512 KiB file), MPR-17933 for North American discs, 1.00 or 1.01 for Japanese ones, or a folder that holds them; '
                    'checked by its hash, never shipped.',
     'msx_bios': 'MSX: your own MSX1 BIOS (a 32 KiB main ROM); without it C-BIOS 0.29a is used.',
     'msx2_bios': 'MSX2: your own MSX2 BIOS main ROM (with --msx2-subrom); without both C-BIOS 0.29a is used.',
@@ -690,7 +690,8 @@ def main() -> int:
                         raise ConversionError(rows[0].error)
                     emit_json(json.dumps({'system': system.id, 'games': [
                         {'title': row.title, 'sha256': row.sha256, 'variant': row.variant,
-                         'paths_record': library_record(row.sha256, system.id) is not None} for row in rows if not row.error],
+                         'paths_record': library_record(row.sha256, system.id) is not None,
+                         **({'cores': each} if (each := cli_commands.core_entries(system.id, row.sha256)) else {})} for row in rows if not row.error],
                         'runtime_learning': False}, indent=2, ensure_ascii=False))
                     return 0
                 if system.id == 'nes':

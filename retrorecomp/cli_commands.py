@@ -114,9 +114,32 @@ def core_games() -> list:
     """The games learned by the cores that are not their machine's primary one (the primary's are `memory`'s own list)."""
     from . import machine_cores
     from .library import list_games
-    return [{'system': system, 'core': core.id, **game} for system in machine_cores.CORES
+    return [{'system': system, 'core': core.id, **game, **_compiled(Path(game['directory']))} for system in machine_cores.CORES
             for core in machine_cores.offered(system)[1:]
             for game in list_games(machine_cores.library_root(system, core))]
+
+
+def _compiled(entry: Path) -> dict:
+    """A library entry of a machine that keeps its games by identity alone, the Amiga's: its title, and how many pieces of code its conversion saw.
+    {} for the other machines' entries, whose folder and `observations.log` say both."""
+    try:
+        record = json.loads((entry / 'compilation.json').read_text(encoding='utf-8'))
+        if record.get('rom_sha256') != entry.name:
+            return {}
+        with (entry / 'converter-observations.txt').open(encoding='ascii') as lines:
+            return {'title': str(record.get('title') or entry.name[:12]), 'observations': sum(1 for line in lines if line.strip())}
+    except (OSError, ValueError, AttributeError):
+        return {}
+
+
+def core_entries(system: str, identity: str) -> list:
+    """Each offered core of a machine that offers several, with what its library holds of one game kept by identity (the two Amigas)."""
+    from . import machine_cores
+    offered = machine_cores.offered(system)
+    if len(offered) < 2:
+        return []
+    return [{'core': core.id, 'core_name': core.label,
+             'observations': _compiled(machine_cores.library_root(system, core) / identity).get('observations', 0)} for core in offered]
 
 
 def game_row(game) -> dict:

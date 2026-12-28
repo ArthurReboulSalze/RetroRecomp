@@ -158,7 +158,7 @@ CDIPC = Upstream(
     'cartridge and MPEG decoders; fetched at the pin when a conversion needs them (no copy in the repository)',
     _py('retrorecomp/cdi_engine.py', 'ENGINE_REV'), checkout='cdipc')
 SATURN_ENGINE = Upstream(
-    'saturnllr', 'mstan/saturnllr', 'main', 'Sega Saturn machine (in development)', "PolyForm Noncommercial 1.0.0; used with its author's permission. "
+    'saturnllr', 'mstan/saturnllr', 'main', 'Sega Saturn machine (experimental)', "PolyForm Noncommercial 1.0.0; used with its author's permission. "
     "Its submodules keep their own terms (its LICENSING.md, in the game's notices): recomp-presentation-core (MIT) gives the PNG writer of the "
     "check run's pictures; recomp-audio-core (MIT) is configured, not built (only the engine's own window links it)",
     'the whole machine, staged per conversion with our patches (retrorecomp/saturn_engine.py); cloned at the pin when a conversion needs it',
@@ -363,6 +363,12 @@ LLVM_MINGW = Upstream(
     'Apache-2.0 with LLVM exceptions; MinGW-w64 and winpthreads permissive licences',
     'the release archive (clang, libc++, MinGW-w64 runtime), checked by SHA-256',
     _py('retrorecomp/toolchain.py', 'LLVM_MINGW_VERSION'), tag='{}', shared_by=('*',))
+ANDROID_NDK = Upstream(
+    'android-ndk', 'prebuilts/ndk', 'main', "Android's C and C++ libraries for the games of the Android app",
+    'BSD, MIT, ISC, Apache-2.0; Apache-2.0 with LLVM exceptions; kernel headers GPL-2.0 WITH Linux-syscall-note',
+    'headers, start files and libraries for 64-bit ARM, packed out of the public repositories at this tag',
+    _py('retrorecomp/android_kit.py', 'NDK_VERSION'), tag='ndk-r{}', shared_by=('sms', 'gg', 'sg1000', 'coleco', 'zxs', 'cpc', 'msx', 'msx2', 'gb', 'gbc', 'nes', 'pce'),
+    home='https://android.googlesource.com/platform/prebuilts/ndk')
 CMAKE = Upstream(
     'CMake', 'Kitware/CMake', 'master', 'build generator downloaded with the portable toolchain', 'BSD-3-Clause',
     'the Windows release archive, checked by SHA-256',
@@ -440,7 +446,7 @@ LIBMAD = Upstream(
     _py('retrorecomp/scummvm_build.py', 'LIBMAD_VERSION'), tag='{}',
     home='https://sourceforge.net/projects/mad/')
 
-COMMON: tuple[Upstream, ...] = (SDL, LLVM_MINGW, CMAKE, NINJA, CCACHE, UPX, SST_Z80, SST_SM83, SST_HUC6280, SST_M68000, SST_65816, SST_SPC700)
+COMMON: tuple[Upstream, ...] = (SDL, LLVM_MINGW, ANDROID_NDK, CMAKE, NINJA, CCACHE, UPX, SST_Z80, SST_SM83, SST_HUC6280, SST_M68000, SST_65816, SST_SPC700)
 
 # --- the machines ------------------------------------------------------------------------------------------------
 # A new machine adds its key here, in the same change as its profile (tests/test_upstreams.py fails otherwise),
@@ -473,7 +479,7 @@ MACHINE_UPSTREAMS: dict[str, tuple[Upstream, ...]] = {
     # The PC Engine CD is the PC Engine's machine with a disc: the same engine, and libchdr for the CHD.
     'pcecd': (PCENGINERECOMP, LIBCHDR),
     'cdi': (CDIPC, M68K_CORE_CDI, LIBCHDR),          # of libchdr, two decoders it bundles (disc_pack.stage_decoder)
-    'saturn': (SATURN_ENGINE,),
+    'saturn': (SATURN_ENGINE, LIBCHDR),              # of libchdr, two decoders it bundles (disc_pack.stage_decoder)
     'c64': (VIRTUALC64,),
     # Everything the Amiga's native code comes from is vAmiga's Moira: its handlers, and the instructions' lengths through its disassembler.
     'amiga': (VAMIGA,),

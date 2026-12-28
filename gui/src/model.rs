@@ -528,6 +528,10 @@ impl RowTexts<'_> {
                 return self.strings.t(refusal);
             }
         }
+        if row.status == "duplicate" && !row.result.get("same_game_as").is_null() {
+            // the same game converted from another file (same_game.py): another ROM, the same game
+            return self.strings.f("same_game", &[("title", row.result.get("duplicate_of").display().into())]);
+        }
         if row.status == "duplicate" && !row.result.get("duplicate_of").is_null() {
             return self.same_rom(row, rows);
         }
@@ -540,6 +544,12 @@ impl RowTexts<'_> {
         }
         let mut text = self.strings.t(&row.status);
         if matches!(row.status.as_str(), "created" | "created_look" | "created_experimental" | "pending_install" | "current" | "existing") {
+            // The core it runs on, where it could be taken for another: right after the first word, since the column is cut at its end.
+            match (row.result.get("core").str(), row.status.as_str()) {
+                ("", _) => {}
+                (core, "created_experimental") => text = format!("{} · {core} · {}", self.strings.t("created"), self.strings.t("option_core_experimental")),
+                (core, _) => text = format!("{text} · {core}"),
+            }
             for id in row.result.get("missing_hardware").arr() {
                 text = format!("{text} · {}", self.strings.t(&format!("missing_{}", id.str())));
             }
@@ -576,6 +586,8 @@ impl RowTexts<'_> {
         let mut text = row.error.clone().or_else(|| result.get("message").opt_str().filter(|t| !t.is_empty()).map(str::to_string))
             .unwrap_or_else(|| row.place().to_string());
         match result.get("status").str() {
+            "duplicate" if !result.get("same_game_as").is_null() =>
+                text = strings.f("same_game", &[("title", result.get("duplicate_of").display().into())]),
             "duplicate" if !result.get("duplicate_of").is_null() => text = self.same_rom(row, rows),
             "existing" => text = strings.t("existing"),
             _ => {}
@@ -794,6 +806,12 @@ mod tests {
             game.status = Row::status_of(&game.result);
             assert_eq!(texts.status(&game, &[]), format!("{key} · ng_scores_waiting"));
         }
+        game.result = Json::parse(r#"{"status":"success","core":"vAmiga"}"#).unwrap();
+        game.status = Row::status_of(&game.result);
+        assert_eq!(texts.status(&game, &[]), "created · vAmiga");
+        game.result = Json::parse(r#"{"status":"success","core":"RR-Chips","conversion_stage":"experimental"}"#).unwrap();
+        game.status = Row::status_of(&game.result);
+        assert_eq!(texts.status(&game, &[]), "created · RR-Chips · option_core_experimental");
         game.result = Json::parse(r#"{"status":"skipped","message":"Made with your own BIOS."}"#).unwrap();
         game.status = Row::status_of(&game.result);
         assert_eq!(texts.status(&game, &[]), "left_as_is: Made with your own BIOS.");

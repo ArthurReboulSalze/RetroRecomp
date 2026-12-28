@@ -22,6 +22,8 @@ class Sign {
             .setV1SigningEnabled(false).build().sign();
         ApkVerifier.Result result = new ApkVerifier.Builder(out).setMinCheckedPlatformVersion(26).build().verify();
         if (!result.isVerified()) throw new IllegalStateException("the signature does not verify: " + result.getErrors());
-        System.out.println("signed, verified");
+        StringBuilder who = new StringBuilder();
+        for (byte b : java.security.MessageDigest.getInstance("SHA-256").digest(store.getCertificate(alias).getEncoded())) who.append(String.format("%02x", b));
+        System.out.println("signed, verified; certificate sha256 " + who);
     }
 }

@@ -3,7 +3,6 @@
 // that both can be compared frame by frame. An Amiga 500, or an Amiga 500 Plus or 600 with the ECS Denise, without a Kickstart, or an Amiga 1200, at
 // 50 or 60 Hz; on the first two also a game on its floppy disks with a Kickstart (floppy.h). What it does not have yet is refused with its reason.
 #include "session.h"
-#include "amiga_savefile.h"
 #ifdef RR_AMIGA_LINKED
 #include "amiga_payload.h"
 #endif
@@ -134,6 +133,7 @@ static int save_cb(void *, const char *name, uint32_t offset, const uint8_t *dat
     }
     if (S->folder_gone || S->held_files.count(key)) S->held_refused++;
     else if (!rr_amiga_savefile::replace_file(S->save_dir / upath(key), next)) return RR_DOS_DISK_FULL;
+    else S->known.put(key, next);
     S->files[key] = std::move(next);
     return 0;
 }
@@ -142,7 +142,7 @@ static int remove_cb(void *, const char *name) {
     S->files.erase(key);
     std::error_code ec;
     if (S->folder_gone || S->held_files.count(key)) S->held_refused++;
-    else if (rr_amiga_savefile::inside_folder(key)) fs::remove(S->save_dir / upath(key), ec);
+    else if (rr_amiga_savefile::inside_folder(key) && (fs::remove(S->save_dir / upath(key), ec), !ec)) S->known.drop(key);
     return 0;
 }
 // The player's Kickstart 3.x, copied into ExpMem as WHDLoad does; the machine's ROM window shows the copy, with what the slave patches in it.
@@ -169,17 +169,17 @@ static FILE *open_file(const char *path, const char *mode) {
 }
 
 // ---- the CPU's instructions ----------------------------------------------------------------------------------------------------
-// The bytes at `pc` join the observations. A loop shows the same ones millions of times: those last seen at an address are kept aside.
-static void observe(std::set<std::pair<uint32_t, std::string>> &seen, uint32_t pc, uint32_t count) {
-    static std::vector<std::pair<uint32_t, std::array<uint8_t, 16>>> last;
-    std::array<uint8_t, 16> bytes{};
-    for (uint32_t i = 0; i < count; i++) bytes[i] = peek(nullptr, pc + i);
-    if (seen.empty()) last.assign(1u << 16, {1, {}});
-    auto &before = last[pc >> 1 & 0xffff];
-    if (before.first == pc && before.second == bytes) return;
-    before = {pc, bytes};
-    char hex[33] = "";
-    for (uint32_t i = 0; i < count; i++) snprintf(hex + 2 * i, 3, "%02x", bytes[i]);
+// The instruction at an address, for the conversion: `size` bytes hold it. What was last seen at an address is not looked up again: a loop runs
+// the same one millions of times.
+static void observe(std::set<std::pair<uint32_t, std::string>> &seen, uint32_t pc, uint32_t size) {
+    struct Window { uint32_t pc; uint8_t bytes[16]; };
+    static std::vector<Window> last(1u << 16, Window{0xFFFFFFFF, {}});
+    Window now{pc, {}}, &was = last[pc >> 1 & 0xFFFF];
+    for (uint32_t i = 0; i < size; i++) now.bytes[i] = peek(nullptr, pc + i);
+    if (!memcmp(&now, &was, sizeof now)) return;
+    was = now;
+    char hex[33];
+    for (uint32_t i = 0; i < size; i++) snprintf(hex + 2 * i, 3, "%02x", now.bytes[i]);
     seen.insert({pc, hex});
 }
 static bool instruction_hook(moira::Moira &m, u32 pc, u16 op) {
@@ -192,9 +192,8 @@ static bool instruction_hook(moira::Moira &m, u32 pc, u16 op) {
     S->interpreted++;
     const uint32_t bus = pc & 0xFFFFFF;
     if (S->kick_size && (bus >= 0xF80000 || bus - S->kick_base < S->kick_size)) {
-        S->kick_interpreted++;
-        if (S->observing && S->floppy) observe(S->kick_observed, bus, std::min<uint32_t>(S->a1200 ? 16 : 12, 0x1000000u - bus) & ~1u);
-        return false;
+        if (S->observing && bus >= 0xF80000) observe(S->kick_observed, bus, std::min(S->a1200 ? 16u : 12u, 0x1000000 - bus) & ~1u);
+        return S->kick_interpreted++, false;
     }
     if (!in_ram(pc)) return false;
     if (S->recorder && S->effects) {
@@ -384,12 +383,14 @@ extern "C" RrAmigaSession *rr_amiga_open(const RrAmigaGame *game, char *error, s
         S->saves = true;
         S->save_dir = upath(game->save_dir);
         // A save that another program holds is not an empty one: the game reads the install's own file, and what it saves there stays in memory.
-        if (!floppy) S->folder_gone = !rr_amiga_savefile::read_folder(S->save_dir, [&](const fs::path &file, std::vector<uint8_t> &&bytes, bool held) {
+        // A floppy game's saves are its disks' (floppy.cpp), which says when one is held: the folder is read here for its mark alone.
+        S->folder_gone = !rr_amiga_savefile::read_folder(S->save_dir, [&](const fs::path &file, std::vector<uint8_t> &&bytes, bool held) {
             const std::string key = lower(utf8(fs::relative(file, S->save_dir)));
-            if (held) S->held_files.insert(key), S->held_refused = 1;
-            else S->files[key] = std::move(bytes);
+            if (held && rr_amiga_savefile::system_file(key)) return; // desktop.ini and its like: no save
+            if (held) S->held_files.insert(key), S->held_refused = !floppy;
+            else if (S->known.put(key, bytes); !floppy) S->files[key] = std::move(bytes);
         });
-        if (S->folder_gone) S->held_refused = 1;
+        if (S->folder_gone) S->held_refused = !floppy;
     }
     S->chip.assign(S->a1200 || h.base_mem > 0x100000 ? 0x200000 : h.base_mem > 0x80000 ? 0x100000 : 0x80000, 0);
     S->slow.assign(!floppy ? SLOW_SIZE : S->a1200 ? 0 : FLOPPY_SLOW_SIZE, 0); // a stock Amiga 1200 has its chip RAM alone
@@ -648,6 +649,12 @@ extern "C" int rr_amiga_frame(RrAmigaSession *s) {
 }
 extern "C" int rr_amiga_quit(const RrAmigaSession *s) { return s->quit; }
 extern "C" unsigned rr_amiga_saves_refused(const RrAmigaSession *s) { return s->held_refused + (s->floppy ? rr_floppy_saves_refused(s) : 0); }
+extern "C" int rr_amiga_saves_mark(RrAmigaSession *s, uint64_t *mark) {
+    if (s->folder_gone || !s->held_files.empty() || (s->floppy && rr_floppy_held(s))) return 0;
+    rr_amiga_finish(s);
+    *mark = s->known.mark();
+    return 1;
+}
 extern "C" const char *rr_amiga_error(const RrAmigaSession *s) { return s->error.c_str(); }
 extern "C" const uint32_t *rr_amiga_picture(const RrAmigaSession *s, int *width, int *height) {
     *width = RR_AMIGA_PICTURE_WIDTH, *height = s->rows;

@@ -56,7 +56,8 @@ void put_together(RrFloppy &f, RrFloppy::Side &disk, const Tracks &changed) {
 // ---- the save files
 
 // disk1.rrdisk, disk2.rrdisk...
-fs::path save_file(const RrAmigaSession *s, size_t index) { return s->save_dir / ("disk" + std::to_string(index + 1) + ".rrdisk"); }
+std::string save_name(size_t index) { return "disk" + std::to_string(index + 1) + ".rrdisk"; }
+fs::path save_file(const RrAmigaSession *s, size_t index) { return s->save_dir / save_name(index); }
 
 // The changed tracks as the save file holds them: an AmigaDOS track as its sectors, left out when they are the image's own again.
 File to_save(const RrFloppy::Side &disk, const Tracks &tracks) {
@@ -94,7 +95,9 @@ Tracks from_save(const RrFloppy::Side &disk, const File &file) {
 // False when it is to be tried again (Slot::write).
 bool write_disk(RrAmigaSession *s, size_t index) {
     RrFloppy::Side &disk = s->floppy->disks[index];
-    return disk.slot.write(save_file(s, index), disk.digest, to_save(disk, changed_tracks(s, index)));
+    if (!disk.slot.write(save_file(s, index), disk.digest, to_save(disk, changed_tracks(s, index)))) return false;
+    if (!disk.slot.held) s->known.files[save_name(index)] = disk.slot.written;
+    return true;
 }
 
 // What the game wrote goes to the disk's save file once the drive's motor stops (its save is over), or after five seconds for a game that
@@ -377,7 +380,7 @@ void rr_floppy_open(RrAmigaSession *s, const RrAmigaGame *game) {
         switch (disk.slot.start(save_file(s, n), disk.digest, saved, tries)) {
         case Start::NONE: break;
         case Start::READ: disk.changed = from_save(disk, saved); break;
-        case Start::ASIDE: s->log += "a saved disk is damaged or another disk's: set aside\n"; break;
+        case Start::ASIDE: s->known.drop(save_name(n)), s->log += "a saved disk is damaged or another disk's: set aside\n"; break;
         case Start::HELD: s->log += "a saved disk is held by another program: the game starts from its original disk and saves nothing on it\n"; break;
         }
     }
@@ -417,6 +420,9 @@ void rr_floppy_leave(RrAmigaSession *s) {
     finish_swap(s);
     keep_disk(s, true);
     f.disks[f.at].changed = changed_tracks(s, f.at);
+}
+bool rr_floppy_held(const RrAmigaSession *s) {
+    return std::any_of(s->floppy->disks.begin(), s->floppy->disks.end(), [](const RrFloppy::Side &disk) { return disk.slot.held; });
 }
 unsigned rr_floppy_saves_refused(const RrAmigaSession *s) {
     unsigned refused = 0;

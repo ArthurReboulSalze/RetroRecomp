@@ -1,6 +1,6 @@
 # Noto font subsets
 
-Derived from Noto Sans CJK, for the converter's interface only.
+Derived from Noto Sans CJK, for the interface of the converter and of its Android app only.
 Noto Sans CJK source-font notice: © 2014-2021 Adobe (http://www.adobe.com/).
 The Debian Noto CJK source package also retains Copyright 2010-2012 Google Corporation.
 Source: https://github.com/notofonts/noto-cjk.

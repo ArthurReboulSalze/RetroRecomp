@@ -16,7 +16,7 @@ from .core import slug, executable_name, ConversionError, StopRequested, reset_s
 from .i18n import tr
 from .library import atomic_json, file_sha256
 from .build_cleanup import release_build
-from . import bios_choice, conversion_counts, core_budget, disc_digests, export_identity, report_folders
+from . import bios_choice, conversion_counts, core_budget, disc_digests, export_identity, one_reading, report_folders
 from . import __version__, timings
 from .publishing import publish_build, stage_build
 from .report_schema import fallback_summary, with_schema_v2
@@ -117,7 +117,11 @@ def identify_all(path: Path, selected_system: str | None = None) -> list[BatchIt
     """Every game of `path`: one item, or one per game of a file that holds several (`source_variants`), each with its own
     identity, title and export. Use it wherever a file becomes rows; `identify` with `identity` finds one of them again.
     The file is recognised once: its games are asked for only when the machine's reader refused it as several (`refusal`)."""
-    path = path.resolve()
+    with one_reading.one_file():
+        return _identify_all(path.resolve(), selected_system)
+
+
+def _identify_all(path: Path, selected_system: str | None) -> list[BatchItem]:
     first, system = _identified(path, selected_system, scan=True)
     if not first.refusal or system is None:
         return [first]
@@ -448,6 +452,7 @@ class _OutputNames:
         # folder's name (a title up to 1.15.3).
         self.reports: dict[str, list] = {}
         read = _read_reports(output, cancel)            # once, for the owners below too
+        self.read = read                                # and for same_game, just before a game is built
         for path, report in read:
             try:
                 found = report_folders.entry(path, report)
@@ -548,6 +553,12 @@ def _replacing(item: BatchItem, game_output: Path, emit, in_use=None):
     return first
 
 
+def _same_game(system, reading, game_output: Path, names, options: dict):
+    """The executable of the same game converted from another file (same_game.py: an Amiga install packed again), or None."""
+    from .same_game import same_game_export
+    return same_game_export(system, reading, game_output, names.read, options)
+
+
 def earlier_restore(taken) -> bool:
     from .earlier_exports import restore
     return restore(taken)
@@ -631,6 +642,7 @@ class _Conversion:
         self.emit, self.options, self.result = emit, options, result
         self.report_path = reports / report_folders.REPORT
         self.pending, self.scores_record, self.bios_unasked = False, None, ()
+        self.core_instead = ''                  # why this game is not converted with the core the player chose (machine_cores.for_game)
         self.shown = set()                      # what the conversion said: the publication does not repeat it
         self.inherited = self.legacy = self.shared_used = self.known_used = None
 
@@ -639,6 +651,9 @@ class _Conversion:
         self.resolve_settings()
         if self.left_for_choice():
             return
+        if self.core_instead:
+            self.emit(f'[{self.position} - {self.item.title}] {self.core_instead}')
+            self.result['core_instead'] = self.core_instead
         self.keep_folder_choices()
         if self.up_to_date():
             return
@@ -679,8 +694,9 @@ class _Conversion:
         drop_foreign_options(system.id, settings)
         # A machine of several cores (machine_cores.py): the request names its core only when it is not the primary one, and
         # every other machine's core preference is dropped. A core that is not the primary reads no shared or qualified path.
-        from .machine_cores import primary as primary_core, resolve as resolve_core
-        self.core = resolve_core(system.id, settings)
+        # A game the chosen core cannot run is the primary core's, request included, and `core_instead` says why.
+        from .machine_cores import for_game, primary as primary_core
+        self.core, self.core_instead = for_game(system.id, settings, item.path, item.variant)
         self.other_core = self.core is not None and self.core != primary_core(system.id)
         if self.other_core:
             self.shared = None
@@ -728,13 +744,35 @@ class _Conversion:
         if not self.is_current():
             return False
         self.report = json.loads(report_path.read_text(encoding='utf-8'))
+        self.keep_core_told()
         self.place_launcher(self.report)
         emit(f'{item.title}: up to date; same version/settings and no new fallback hints.')
         from .msu1_pack import place_for
         place_for(self.system.id, item.path, target, item.title, item.sha256, emit)
         self.other_bios_saves(made=False)
         self.result.update(status='current', executable=str(target), report=str(report_path), **_missing_hardware(report_path))
+        self.tell_core()
         return True
+
+    def keep_core_told(self):
+        """The export stays as it is, and its report says what this request found: the primary core in the place of the chosen one, or no longer.
+        The times in it stay those of its conversion."""
+        if (self.report.get('core_instead') or '') == self.core_instead:
+            return
+        self.report.pop('core_instead', None)
+        if self.core_instead:
+            self.report['core_instead'] = self.core_instead
+        try:
+            atomic_json(self.report_path, self.report)
+        except OSError as exc:                                  # a folder that refuses writes: the log has said the core
+            self.emit(f'{self.item.title}: its report could not be written ({exc}).')
+
+    def tell_core(self):
+        """The row names the core the game really runs on, where it could be taken for another (machine_cores.told_core)."""
+        from .machine_cores import told_core
+        name = told_core(self.system.id, self.report)
+        if name:
+            self.result['core'] = name
 
     def choose_paths(self):
         """The paths known before any discovery (`inherited`: the export there, `shared_used`, `known_used`), and the quick
@@ -875,6 +913,8 @@ class _Conversion:
         if self.core is not None and (self.other_core or len(offered_cores(self.system.id)) > 1):
             # only where there is a choice: a game of a machine with one core offered keeps the report it had
             report['core'] = self.core.id     # the core the game was converted with: its identity, its stamps, the lobby's check
+        if self.core_instead:
+            report['core_instead'] = self.core_instead
         report[simulation_identity.REPORT_KEY] = simulation_identity.for_conversion(self.system, self.item.sha256, self.settings, report)
 
     def publish(self):
@@ -1107,6 +1147,7 @@ class _Conversion:
             self.result['route_verdict'] = self.verdict
         if report.get('missing_hardware'):
             self.result['missing_hardware'] = report['missing_hardware']
+        self.tell_core()
         if self.shared_used:
             self.result['shared_paths'] = self.shared_used
         self.earlier_left()
@@ -1179,7 +1220,7 @@ def _convert_admitted(parallel_games, *args, **named):
             # Recipe mode (multiplayer): the paths are the host's record; without them it would be another game.
             return result
         from .machine_cores import reads_imported
-        if not reads_imported(item.system or '', args[9]):
+        if 'core_instead' not in result and not reads_imported(item.system or '', args[9]):
             return result           # its core reads none of them: without them it would fail the same way
         # Shared hints may come from another converter and be wrong: a failed
         # conversion that had some (hints or observations) is retried once
@@ -1360,6 +1401,13 @@ def convert_batch(items: list[BatchItem], output: Path, *, cancel: Event | None 
                             if previous_export and not names[system.id].same_source_name(item, previous_export):
                                 result.update(status='duplicate', duplicate_of=previous_export.stem,
                                     message=f"Contenu ROM identique à « {previous_export.stem} » malgré le nom différent.")
+                                emit(f"{item.title} : {result['message']}")
+                            elif previous_export is None and not item.replace_earlier and (same := _same_game(system, reading, game_output, names[system.id],
+                                                                                 options)) is not None:
+                                result.update(status='duplicate', duplicate_of=same.stem, same_game_as=same.name,
+                                              executable=str(same), message=tr('same_game', options.get('language') or 'en',
+                                                                               title=same.stem))
+                                seen[identity] = item.title
                                 emit(f"{item.title} : {result['message']}")
                             elif previous_export and not overwrite:
                                 result.update(status='existing', executable=str(previous_export),

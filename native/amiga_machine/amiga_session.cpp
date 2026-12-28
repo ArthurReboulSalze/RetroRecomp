@@ -89,6 +89,7 @@ struct RrAmigaSession {
     Amiga *amiga = nullptr;
     std::map<std::string, std::vector<uint8_t>> files;   // lower-case name -> bytes
     fs::path save_dir;
+    rr_amiga_savefile::Known known;                       // what the save folder holds, as this run knows it
     std::set<std::string> held_files;                     // an install's saved files that another program holds since the start (save_read.h)
     bool folder_gone = false;                            // the drive or the share of the install's saves did not answer at the start: every name is held
     unsigned held_refused = 0;                            // the times the player is to be told of them
@@ -457,7 +458,10 @@ static int save_cb(void *, const char *name, uint32_t offset, const uint8_t *dat
     }
     if (S->session) return overlay_put(key, next.data(), (uint32_t)next.size(), false) ? 0 : RR_DOS_DISK_FULL;
     if (S->saves && (S->folder_gone || S->held_files.count(key))) S->held_refused++;
-    else if (S->saves && !rr_amiga_savefile::replace_file(S->save_dir / upath(key), next)) return RR_DOS_DISK_FULL;
+    else if (S->saves) {
+        if (!rr_amiga_savefile::replace_file(S->save_dir / upath(key), next)) return RR_DOS_DISK_FULL;
+        S->known.put(key, next);
+    }
     S->files[key] = std::move(next);
     return 0;
 }
@@ -468,7 +472,7 @@ static int remove_cb(void *, const char *name) {
     if (S->session) { if (rr_amiga_savefile::inside_folder(key)) overlay_put(key, nullptr, 0, true); return 0; }
     S->files.erase(key);
     if (S->saves && (S->folder_gone || S->held_files.count(key))) S->held_refused++;
-    else if (S->saves && rr_amiga_savefile::inside_folder(key)) { std::error_code ec; fs::remove(S->save_dir / upath(key), ec); }
+    else if (S->saves && rr_amiga_savefile::inside_folder(key)) { std::error_code ec; fs::remove(S->save_dir / upath(key), ec); if (!ec) S->known.drop(key); }
     return 0;
 }
 
@@ -752,9 +756,8 @@ static std::vector<uint8_t> track_bytes(FloppyDisk &disk, isize t) {
 }
 
 // The save file of a disk: disk1.rrdisk, disk2.rrdisk...
-static fs::path disk_save(const RrAmigaSession *s, size_t index) {
-    return s->save_dir / ("disk" + std::to_string(index + 1) + ".rrdisk");
-}
+static std::string disk_file(size_t index) { return "disk" + std::to_string(index + 1) + ".rrdisk"; }
+static fs::path disk_save(const RrAmigaSession *s, size_t index) { return s->save_dir / disk_file(index); }
 
 // The tracks of a disk that are not its original's: read from the drive for the one in it, kept since it went out for the others.
 static rr_amiga_disksave::Tracks changed_tracks(const RrAmigaSession *s, size_t index) {
@@ -804,7 +807,9 @@ static rr_amiga_disksave::Tracks from_save(const GameDisk &game, const rr_amiga_
 // The save file of a disk, written with what the game changed on it; false when it is to be tried again (Slot::write).
 static bool write_disk(RrAmigaSession *s, size_t index) {
     GameDisk &disk = s->disks[index];
-    return disk.slot.write(disk_save(s, index), disk.digest, to_save(disk, changed_tracks(s, index)));
+    if (!disk.slot.write(disk_save(s, index), disk.digest, to_save(disk, changed_tracks(s, index)))) return false;
+    if (!disk.slot.held) s->known.files[disk_file(index)] = disk.slot.written;
+    return true;
 }
 
 // What the game wrote goes to the disk's save file once the drive's motor stops (its save is over), or after five seconds for a game that
@@ -876,7 +881,7 @@ static bool open_floppy(const RrAmigaGame *game, char *error, size_t error_size)
         switch (disk.slot.start(disk_save(S, n), disk.digest, tracks, tries)) {
         case rr_amiga_disksave::Start::NONE: break;
         case rr_amiga_disksave::Start::READ: disk.changed = from_save(disk, tracks); break;
-        case rr_amiga_disksave::Start::ASIDE: S->log += "a saved disk is damaged or another disk's: set aside\n"; break;
+        case rr_amiga_disksave::Start::ASIDE: S->known.drop(disk_file(n)); S->log += "a saved disk is damaged or another disk's: set aside\n"; break;
         case rr_amiga_disksave::Start::HELD:
             S->log += "a saved disk is held by another program: the game starts from its original disk and saves nothing on it\n";
             break;
@@ -948,8 +953,8 @@ extern "C" RrAmigaSession *rr_amiga_open(const RrAmigaGame *game, char *error, s
         // A held file is not an empty one: the game reads the install's own file (or none), and what it saves there stays in memory.
         S->folder_gone = !rr_amiga_savefile::read_folder(S->save_dir, [&](const fs::path &file, std::vector<uint8_t> &&bytes, bool held) {
             const std::string key = lower(utf8(fs::relative(file, S->save_dir)));
-            if (held) { S->held_files.insert(key); S->held_refused = 1; }
-            else S->files[key] = std::move(bytes);
+            if (held) { if (!rr_amiga_savefile::system_file(key)) { S->held_files.insert(key); S->held_refused = 1; } }
+            else { S->known.put(key, bytes); S->files[key] = std::move(bytes); }
         });
         if (S->folder_gone) S->held_refused = 1;
     }
@@ -1338,6 +1343,14 @@ extern "C" const char *rr_amiga_error(const RrAmigaSession *s) { return s->error
 extern "C" int rr_amiga_quit(const RrAmigaSession *s) { return s->quit; }
 
 extern "C" void rr_amiga_finish(RrAmigaSession *s) { if (s->floppy) keep_disk(s, true); }
+extern "C" int rr_amiga_saves_mark(RrAmigaSession *s, uint64_t *mark) {
+    bool held = s->folder_gone || !s->held_files.empty();
+    for (const GameDisk &disk : s->disks) held |= disk.slot.held;
+    if (held) return 0;
+    rr_amiga_finish(s);
+    *mark = s->known.mark();
+    return 1;
+}
 
 extern "C" unsigned rr_amiga_saves_refused(const RrAmigaSession *s) {
     unsigned refused = s->held_refused;

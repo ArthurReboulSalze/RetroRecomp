@@ -148,6 +148,8 @@ INTERFACE_MODULES = frozenset(('__init__', 'i18n', 'interface_strings',
                                'bundle', 'bundle_format',
                                # The bundles already made, in the window: found, renamed, deleted, and the bridge requests of their menus.
                                'bundle_files', 'ui_bridge_bundles',
+                               # « Other » in the front-end: the player's own programs, their shortcuts, covers and start. Never a game.
+                               'other_programs', 'other_shortcuts', 'other_covers', 'other_start', 'ui_bridge_programs',
                                # A PlayStation game whose discs were once converted one per exe: its new card made from theirs
                                # at its first delivery (never over a card; the old ones only read). A save, never a game.
                                'psx_cards',
@@ -271,12 +273,18 @@ JUDGE_MODULES = frozenset((
     # A disc's digest, computed by several threads and remembered between scans: the same value as psx_disc's own (a test compares
     # them). It says which disc a file is; it puts nothing into a game.
     'disc_digests',
+    # What a scan reads of one file, read once and forgotten with that file: the same answers, for a scan alone (outside it, it reads).
+    'one_reading',
     # The identity of a source rebuilt from a game's own export (rom_from_export), for this process only: it says which game
     # a rebuilt archive stands for, once its pieces are proved; it puts nothing into a game.
     'recovered',
     # The label that tells apart editions of one game in the queue and in their executables' names (« A-Train (De) »), and
     # the Amiga's reader of it (language, chipset, video): they name files; they put nothing into a game.
     'editions', 'amiga_edition',
+    # The same game in another file (an Amiga install packed again: another collection, another LHA tool, an .hdf of an .lha),
+    # asked by the batch just before a build, and the Amiga's reader of it (its reports' recovery records): they decide what is
+    # built; they put nothing into a game.
+    'same_game', 'amiga_same_game',
     # Where the converter keeps other players' paths, one file per game (Arthur's go of 1 December 2026), and the readers
     # it binds in knowledge.py's place: the same record and rows for the same paths, checked the same way (a test
     # compares them before and after the migration). It locates and records; it puts nothing into a game.
@@ -463,7 +471,7 @@ HOST_NATIVE = frozenset((
     'hostkit/shell/rrhk_pointer.c', 'hostkit/shell/rrhk_ring.c', 'hostkit/shell/rrhk_session.inc', 'hostkit/shell/rrhk_chat.inc',
     'hostkit/shell/rrhk_crt_shader.inc', 'hostkit/shell/rrhk_crts.inc', 'hostkit/shell/rrhk_lcd_sameboy.inc', 'hostkit/shell/rrhk_lcd_gbc.inc', 'hostkit/shell/rrhk_crt_hyllian.inc',
     'hostkit/shell/rrhk_mice.inc', 'hostkit/shell/rrhk_motion.inc',
-    'hostkit/shell/rrhk_resume.inc', 'hostkit/shell/rrhk_icon.inc', 'hostkit/shell/rrhk_script.inc', 'hostkit/shell/rrhk_wheel.inc', 'hostkit/shell/rrhk_light.inc', 'hostkit/shell/rrhk_flash.inc', 'hostkit/shell/rrhk_fit.inc', 'hostkit/shell/rrhk_help.inc', 'hostkit/shell/rrhk_padkeys.inc', 'hostkit/shell/rrhk_touch.inc', 'hostkit/shell/rrhk_profile_switch.inc', 'hostkit/shell/rrhk_refresh.inc', 'hostkit/shell/rrhk_rewind.inc', 'hostkit/shell/rrhk_shot.inc', 'hostkit/shell/rrhk_saves.inc', 'hostkit/shell/rrhk_pack.inc', 'hostkit/shell/rrhk_bundle.inc',
+    'hostkit/shell/rrhk_resume.inc', 'hostkit/shell/rrhk_last_session.inc', 'hostkit/shell/rrhk_icon.inc', 'hostkit/shell/rrhk_script.inc', 'hostkit/shell/rrhk_wheel.inc', 'hostkit/shell/rrhk_light.inc', 'hostkit/shell/rrhk_flash.inc', 'hostkit/shell/rrhk_fit.inc', 'hostkit/shell/rrhk_help.inc', 'hostkit/shell/rrhk_padkeys.inc', 'hostkit/shell/rrhk_touch.inc', 'hostkit/shell/rrhk_profile_switch.inc', 'hostkit/shell/rrhk_refresh.inc', 'hostkit/shell/rrhk_rewind.inc', 'hostkit/shell/rrhk_shot.inc', 'hostkit/shell/rrhk_saves.inc', 'hostkit/shell/rrhk_pack.inc', 'hostkit/shell/rrhk_bundle.inc',
     'hostkit/shell/rrhk_timing.c',
     'hostkit/shell/rrhk_video.c',
     # (the adapters of the machines on the kit are added from their profiles below)
@@ -494,7 +502,9 @@ BINARY_SUFFIXES = frozenset(('.gz', '.ico', '.otf', '.png', '.profdata', '.xz'))
 RAW_FILES = frozenset(('native/saturn_machine/patches/01-word-lanes.patch', 'native/saturn_machine/patches/02-sh2-dma.patch', 'native/saturn_machine/patches/03-machine-state.patch', 'native/saturn_machine/patches/04-converter.patch', 'native/saturn_machine/patches/05-sh2-core-word-lanes.patch', 'native/saturn_machine/patches/06-boot-video-state.patch', 'native/saturn_machine/patches/07-vdp1-list.patch', 'native/saturn_machine/patches/08-scu-bus-wait.patch', 'native/saturn_machine/patches/09-vdp1-late-change.patch', 'native/saturn_machine/patches/10-vdp1-time-and-manual-dma.patch', 'native/saturn_machine/patches/11-learn-programs.patch', 'native/saturn_machine/patches/12-picture-bands.patch', 'native/saturn_machine/patches/13-longer-evidence.patch', 'native/saturn_machine/patches/14-cheaper-episodes.patch', 'native/saturn_machine/patches/17-slice-at-event.patch', 'native/saturn_machine/patches/18-colour-coefficients.patch', 'native/saturn_machine/patches/19-native-check.patch', 'native/saturn_machine/patches/20-copies-in-a-row.patch', 'native/saturn_machine/patches/22-linux-fibers.patch', 'native/saturn_machine/patches/23-disc-start.patch', 'native/saturn_machine/patches/24-firmware-boot.patch', 'native/saturn_machine/patches/25-scsp-timers.patch', 'native/saturn_machine/patches/26-console-area.patch', 'native/saturn_machine/patches/27-dmac-device-refusal.patch', 'native/saturn_machine/patches/28-high-resolution.patch', 'native/saturn_machine/patches/29-scsp-zero-source.patch',
                        'native/saturn_machine/patches/30-dmac-16-byte-units.patch', 'native/saturn_machine/patches/31-standby-registers.patch', 'native/saturn_machine/patches/32-standby-end.patch',
                        'native/saturn_machine/patches/33-erase-area.patch', 'native/saturn_machine/patches/34-cell-scroll.patch', 'native/saturn_machine/patches/35-cell-scroll-corrections.patch', 'native/saturn_machine/patches/36-sh2-signals.patch',
-                       'native/saturn_machine/patches/37-vdp1-change-of-field.patch', 'native/saturn_machine/patches/38-reserved-reads.patch',
+                       'native/saturn_machine/patches/37-vdp1-change-of-field.patch', 'native/saturn_machine/patches/38-reserved-reads.patch', 'native/saturn_machine/patches/39-external-media.patch',
+                       'native/saturn_machine/patches/40-loop-entries.patch', 'native/saturn_machine/patches/41-callers-wait.patch',
+                       'native/saturn_machine/patches/42-switch-tables.patch',
                        'assets/neogeo-catalogue.json', 'assets/cps1-catalogue.json', 'assets/cps2-catalogue.json', 'assets/konami-catalogue.json', 'assets/gx400-catalogue.json', 'assets/mitchell-catalogue.json',
                        'assets/sys16-catalogue.json', 'assets/sys18-catalogue.json', 'assets/sys32-catalogue.json', 'assets/xboard-catalogue.json', 'assets/yboard-catalogue.json', 'assets/sys24-catalogue.json',
                        # The ScummVM patch is applied byte for byte (-text) and the GPL text is pinned LF (.gitattributes).
@@ -612,6 +622,7 @@ SHARED_INPUTS = {
         'native/hostkit/shell/rrhk_ring.c',
         'native/hostkit/shell/rrhk_session.inc',
         'native/hostkit/shell/rrhk_resume.inc',
+        'native/hostkit/shell/rrhk_last_session.inc',
         'native/hostkit/shell/rrhk_script.inc',
         'native/hostkit/shell/rrhk_wheel.inc',
         'native/hostkit/shell/rrhk_light.inc',
@@ -832,6 +843,7 @@ SHARED_INPUTS = {
         'native/amiga_machine/amiga_player.c',
         'native/amiga_machine/amiga_savefile.h',
         'native/amiga_machine/amiga_session.cpp',
+        'native/amiga_machine/amiga_two_cores.h',
         'native/amiga_machine/moira_map.cpp',
         'native/amiga_whdload/rr_decrunch.c',
         'native/amiga_whdload/rr_decrunch.h',
@@ -1095,7 +1107,9 @@ SHARED_INPUTS = {
     # What the Amiga CD32 shares with the other two: vAmiga as they adapt it, the pad's bits, the reading of a ROM file and the generator of native code.
     # RR-Chips, the second core of the Amiga 500 and the Amiga 1200 (machine_cores.py): its stamps only, never the primary core's.
     ('amiga/chips', 'a1200/chips'): (
+        'licenses/rr-chips.md',
         'retrorecomp.amiga_chips',
+        'retrorecomp.amiga_chips_game',
         'native/amiga_chips/CMakeLists.txt',
         'native/amiga_chips/check/cpu68000/SubComponent.h',
         'native/amiga_chips/check/cpu68000/utl/hints.h',
@@ -1183,7 +1197,7 @@ SHARED_INPUTS = {
     ),
     # A disc kept zipped (a CUE sheet and its BIN files in one ZIP): the one reader that unpacks it for every machine that takes
     # discs (retrorecomp/disc_zip.py). It decides which bytes a disc conversion reads. Game role.
-    ('psx', 'pcecd', 'cdi', 'megacd'): (
+    ('psx', 'pcecd', 'cdi', 'megacd', 'saturn'): (
         'retrorecomp.disc_zip',
     ),
     # The damaged copies of a quick state (« RR16ST1 ») a conversion shows its game. Game role.

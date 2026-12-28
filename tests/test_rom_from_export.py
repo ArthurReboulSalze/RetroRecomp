@@ -18,7 +18,7 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 from retrorecomp import (amiga, amiga_cd32, amiga_cd32_disc, amiga_conversion, atarist, batch, cdi, disc_pack, disc_unpack, megacd, msx_disk, pcecd_build, pcecd_conversion,
-                         pcecd_disc, psx, psx_disc, psx_pack, reconvert_run, recovered, rom_from_export as reader,
+                         pcecd_disc, psx, psx_disc, psx_pack, reconvert_run, recovered, rom_from_export as reader, saturn, saturn_disc,
                          scummvm_export, x68000, x68000_media)
 from test_amiga_lha import level0
 from test_amiga_whdload import hunk_file, slave_code
@@ -28,6 +28,7 @@ import test_megacd
 if os.name == 'nt':
     import _winapi
 import test_pcecd_disc
+import test_saturn_disc
 from test_psx_disc import SECTOR, raw_sector, user_sectors
 
 RSRC_RVA = 0x1000
@@ -475,6 +476,27 @@ class DiscAndDiskTests(unittest.TestCase):
         game = self.game('cdi', exe, identity, {'rom': {'name': 'Authored.chd'}})
         target = reader.write(game, self.scratch)
         self.assertEqual((target.name, cdi.read_input(target).sha256), ('Authored.cue', identity))
+
+    def test_a_saturn_disc_from_its_pack(self):
+        for number, layout in enumerate(('split', 'single')):
+            with self.subTest(layout):
+                path = test_saturn_disc.write_disc(self.folder, layout, test_saturn_disc.header(), layout)
+                identity = saturn.read_input(path).sha256
+                disc = saturn_disc.open_disc(path)
+                try:
+                    disc_pack.write([disc], self.folder / 'saturn.pack')
+                finally:
+                    disc.close()
+                program = self.folder / 'program'
+                program.write_bytes(pe_with_resources({101: authored(4096)}))
+                exe = self.folder / f'saturn-{number}.exe'
+                disc_pack.attach(program, self.folder / 'saturn.pack', exe)
+                game = self.game('saturn', exe, identity, {'rom': {'name': 'Authored.chd'}})
+                self.assertTrue(reader.available(game))
+                scratch = self.scratch / str(number)
+                scratch.mkdir()
+                target = reader.write(game, scratch)
+                self.assertEqual((target.name, saturn.read_input(target).sha256), ('Authored.cue', identity))
 
     def test_an_amiga_cd32_disc_from_its_pack(self):
         """A raw dump with its CD audio, and a dump of 2,048-byte sectors: the same digest comes back."""

@@ -38,6 +38,11 @@ def _tokens(stem: str) -> list[str]:
 _FLAGS: dict[tuple, frozenset] = {}
 
 
+def remember(path, variant: str, info: os.stat_result, flags) -> None:
+    """The slave's flags of a file just read by a scan (amiga.read_input), `info` taken before it: the label of an edition then opens nothing."""
+    _FLAGS[str(path), variant, info.st_size, info.st_mtime_ns] = frozenset(flags)
+
+
 def _slave_flags(path: Path, variant: str) -> frozenset:
     from . import amiga_whdload
     try:

@@ -1,7 +1,7 @@
-"""The second core of the Amiga 500 (OCS or ECS) and of the Amiga 1200 (AGA), 50 or 60 Hz, RR-Chips: a machine of our own (native/amiga_chips) in the place of vAmiga's. In development,
-offered nowhere and publishing nothing (machine_cores.py, docs/AMIGA.md « A second core in development »).
+"""The second core of the Amiga 500 (OCS or ECS) and of the Amiga 1200 (AGA), 50 or 60 Hz, RR-Chips: a machine of our own (native/amiga_chips) in the place of vAmiga's. A player's
+game on it is made by amiga_chips_game.py; this module measures the core for a developer and publishes nothing (docs/AMIGA.md « A second core: RR-Chips »).
 
-`convert` is the converter the batch calls for this core (machine_cores.Core.converter). It runs the machine's own conversion, unchanged, in a
+`convert` runs the machine's own conversion, unchanged, in a
 process of its own that writes in this core's work folder and keeps a library of its own there; then it builds that game a second time, the
 same translated 68000 code and the same install on our machine, plays the conversion's routes on it, hidden, and compares every frame with
 the conversion's fresh vAmiga reference run. It ends with its report's place and no game: the present export is untouched.

@@ -17,12 +17,15 @@ pub const SEARCH: &str = "search";
 /// Every console's games, and the games played with a light gun: shelves over every console, after the favourites.
 pub const ALL: &str = "all";
 pub const SHOOT: &str = "shoot";
+/// The player's own programs (other.rs), beside the favourites, and the tile that adds one, always the last of that shelf.
+pub const OTHER: &str = "other";
+pub const ADD: &str = "other:add";
 /// The prefix of a family's shelf (`family/arcade`): the games of every machine of that family.
 pub const FAMILY: &str = "family/";
 
 /// A machine's own shelf (its id is the machine's), not the favourites, the search, every machine, the light guns or a family.
 pub fn is_machine(id: &str) -> bool {
-    ![FAVORITES, SEARCH, ALL, SHOOT].contains(&id) && !id.starts_with(FAMILY)
+    ![FAVORITES, SEARCH, ALL, SHOOT, OTHER].contains(&id) && !id.starts_with(FAMILY)
 }
 pub const ORDERS: [&str; 3] = ["last_played", "title", "converted"];
 pub const DEFAULT_ASPECT: f32 = 0.72;
@@ -50,6 +53,16 @@ pub const KEYBOARD: [[&str; 10]; 4] = [
 /// How the front-end names a game in what it remembers: its console and ROM identity (a game moved keeps its date).
 pub fn played_key(game: &Game) -> String {
     format!("{}:{}", game.system, game.identity)
+}
+
+/// A program of the player's own (or the tile that adds one), not a game of Compiled Games.
+pub fn is_other(game: &Game) -> bool {
+    game.system == OTHER
+}
+
+/// Whose icon stands for a game without a cover: its machine's, a program's own.
+pub fn stand_in_of(game: &Game) -> &str {
+    if is_other(game) { &game.key } else { &game.system }
 }
 
 /// No case, no accents (the letters of the eight languages' Latin scripts), as the search compares a title and a query.
@@ -343,12 +356,19 @@ pub struct Memory {
     pub played: HashMap<String, f64>,
 }
 
-/// An entry of the strip: the search, the favourites or a console, with its games (indices in `Games::list`).
+/// An entry of the strip: the search, the favourites, « Other » or a console, with its games (indices in `FrontEnd::list`).
 #[derive(Clone, Debug)]
 pub struct Shelf {
     pub id: String,
     pub name: String,
     pub games: Vec<usize>,
+}
+
+impl Shelf {
+    /// How many games it says it has: not the tile that adds a program.
+    pub fn count(&self) -> usize {
+        self.games.len() - usize::from(self.id == OTHER && !self.games.is_empty())
+    }
 }
 
 /// What a row of the actions menu does.
@@ -389,6 +409,7 @@ pub enum WAct {
     Quit,
     QuitGo,
     Shelf(usize),
+    Other(crate::other::OAct),
     Nothing,
 }
 
@@ -619,7 +640,11 @@ pub struct FrontEnd {
     pub loaded: bool,
     pub shelves: Vec<Shelf>,
     pub shelf: usize,
-    /// The games of the shelf shown, in their order (indices in `Games::list`).
+    /// What the wall can show, as the shelves were built: the compiled games (`Games::list`), the player's own programs, the tile that adds one.
+    pub list: Vec<Game>,
+    /// The player's own programs (other.rs): here only, never among the compiled games.
+    pub other: crate::other::Programs,
+    /// The games of the shelf shown, in their order (indices in `list`).
     pub games: Vec<usize>,
     pub focus: usize,
     pub selected: HashSet<String>,
@@ -695,7 +720,7 @@ impl FrontEnd {
     /// Where the front-end opens: the shelf left last time when it is there with games (never « All machines »), else the
     /// first machine with games (Arthur, 17 Dec 2026), else the favourites.
     pub fn opening_index(&self, id: &str) -> usize {
-        self.shelves.iter().position(|shelf| shelf.id == id && id != ALL && id != SEARCH && !shelf.games.is_empty())
+        self.shelves.iter().position(|shelf| shelf.id == id && id != ALL && id != SEARCH && shelf.count() > 0)
             .or_else(|| self.shelves.iter().position(|shelf| is_machine(&shelf.id)))
             .unwrap_or_else(|| self.index_of(FAVORITES))
     }
@@ -703,7 +728,7 @@ impl FrontEnd {
     /// The machines of the shelf shown, for a refresh limited to them (the services scan only their folders; the search: the
     /// machines of the games it found): None, every machine, on « All machines » only (Arthur, 17 Dec 2026: « All » is
     /// refreshed only when the player is on it and asks).
-    pub fn shown_machines(&self, list: &[Game]) -> Option<Vec<String>> {
+    pub fn shown_machines(&self) -> Option<Vec<String>> {
         let shelf = self.shelves.get(self.shelf)?;
         if shelf.id == ALL {
             return None;
@@ -711,7 +736,7 @@ impl FrontEnd {
         if is_machine(&shelf.id) {
             return Some(vec![shelf.id.clone()]);
         }
-        let mut machines: Vec<String> = shelf.games.iter().filter_map(|&index| list.get(index)).map(|game| game.system.clone()).collect();
+        let mut machines: Vec<String> = shelf.games.iter().filter_map(|&index| self.list.get(index)).filter(|game| !is_other(game)).map(|game| game.system.clone()).collect();
         machines.sort();
         machines.dedup();
         Some(machines)
@@ -724,6 +749,9 @@ impl FrontEnd {
     pub fn build_shelves(&mut self, list: &[Game], order: &[String], names: &HashMap<String, String>, words: [&str; 4],
                          families: &[(String, String, Vec<String>)]) {
         let [favourites, searching, all, shoot] = words;
+        let list = self.other.beside(list);
+        let others: Vec<usize> = (0..list.len()).filter(|&index| is_other(&list[index])).collect();
+        let programs = || others.iter().copied().filter(|&index| list[index].key != ADD);
         let mut consoles: Vec<Shelf> = Vec::new();
         for system in order {
             let games: Vec<usize> = list.iter().enumerate().filter(|(_, game)| &game.system == system && !game.is_bundle())
@@ -733,10 +761,11 @@ impl FrontEnd {
             }
         }
         let shown: Vec<usize> = consoles.iter().flat_map(|shelf| shelf.games.iter().copied()).collect();
-        let found = search(shown.iter().map(|&index| (index, &list[index])), &self.query);
+        let found = search(shown.iter().copied().chain(programs()).map(|index| (index, &list[index])), &self.query);
         let mut shelves = vec![Shelf { id: SEARCH.into(), name: searching.into(), games: found }];
-        let favourite_games = shown.iter().copied().filter(|&index| list[index].favorite).collect();
+        let favourite_games = shown.iter().copied().chain(programs()).filter(|&index| list[index].favorite).collect();
         shelves.push(Shelf { id: FAVORITES.into(), name: favourites.into(), games: favourite_games });
+        shelves.push(Shelf { id: OTHER.into(), name: self.other.name.clone(), games: others });
         if !shown.is_empty() {
             let guns: Vec<usize> = shown.iter().copied().filter(|&index| list[index].gun).collect();
             shelves.push(Shelf { id: ALL.into(), name: all.into(), games: shown });
@@ -756,11 +785,12 @@ impl FrontEnd {
         }
         shelves.extend(consoles);
         self.shelves = shelves;
+        self.list = list;
     }
 
     /// The games of a shelf in the memory's order: the last played first, by title, or the newest export first.
-    pub fn sorted(&self, games: &[usize], list: &[Game]) -> Vec<usize> {
-        let mut games = games.to_vec();
+    pub fn sorted(&self, games: &[usize]) -> Vec<usize> {
+        let (mut games, list) = (games.to_vec(), &self.list);
         let title = |index: usize| (list[index].title.to_lowercase(), list[index].executable.clone());
         match self.memory.order.as_str() {
             "title" => games.sort_by_cached_key(|&index| title(index)),
@@ -770,6 +800,7 @@ impl FrontEnd {
                 games.sort_by(|&a, &b| played(b).total_cmp(&played(a)).then_with(|| title(a).cmp(&title(b))));
             }
         }
+        games.sort_by_key(|&index| list[index].key == ADD);     // always the last
         games
     }
 
@@ -778,23 +809,27 @@ impl FrontEnd {
         self.shelf_id() == SEARCH && !self.editing && (self.on_tab || self.games.is_empty())
     }
 
-    pub fn focused<'a>(&self, list: &'a [Game]) -> Option<&'a Game> {
-        self.games.get(self.focus).filter(|_| !self.on_magnifier()).and_then(|&index| list.get(index))
+    pub fn focused(&self) -> Option<&Game> {
+        self.games.get(self.focus).filter(|_| !self.on_magnifier()).and_then(|&index| self.list.get(index))
     }
 
     /// The games the menu acts on: the selection, else the focused game.
-    pub fn chosen(&self, list: &[Game]) -> Vec<String> {
+    pub fn chosen(&self) -> Vec<String> {
         if !self.selected.is_empty() {
-            return self.games.iter().filter_map(|&index| list.get(index)).filter(|game| self.selected.contains(&game.key))
+            return self.games.iter().filter_map(|&index| self.list.get(index)).filter(|game| self.selected.contains(&game.key))
                 .map(|game| game.key.clone()).collect();
         }
-        self.focused(list).map(|game| vec![game.key.clone()]).unwrap_or_default()
+        self.focused().map(|game| vec![game.key.clone()]).unwrap_or_default()
     }
 
     /// The shelf's games whose saved cover was looked for and is not there.
-    pub fn missing(&self, list: &[Game]) -> Vec<String> {
-        self.games.iter().filter_map(|&index| list.get(index))
-            .filter(|game| matches!(self.covers.paths.get(&game.key), Some(None)) && !self.covers.removed.contains(&game.key)).map(|game| game.key.clone()).collect()
+    pub fn missing(&self) -> Vec<String> {
+        self.games.iter().filter_map(|&index| self.list.get(index))
+            .filter(|game| !is_other(game) && matches!(self.covers.paths.get(&game.key), Some(None)) && !self.covers.removed.contains(&game.key)).map(|game| game.key.clone()).collect()
+    }
+
+    pub fn game(&self, key: &str) -> Option<&Game> {
+        self.list.iter().find(|game| game.key == key)
     }
 
     pub fn columns(&self) -> Option<usize> {
@@ -806,12 +841,12 @@ impl FrontEnd {
     }
 
     /// Once a dozen covers of the shelf are known, its slots take their shape (once per console; again for each search).
-    pub fn settle_aspect(&mut self, list: &[Game]) -> bool {
+    pub fn settle_aspect(&mut self) -> bool {
         let shelf = self.shelf_id().to_string();
         if shelf.is_empty() || self.aspects.contains_key(&shelf) {
             return false;
         }
-        let found: Vec<f32> = self.games.iter().filter_map(|&index| list.get(index))
+        let found: Vec<f32> = self.games.iter().filter_map(|&index| self.list.get(index))
             .filter_map(|game| self.covers.ratios.get(&game.key).copied()).collect();
         if found.is_empty() || found.len() < 12.min(self.games.len()) {
             return false;
@@ -888,7 +923,7 @@ mod tests {
         let start = Instant::now();
         for machine in &machines {
             let index = wall.index_of(machine);
-            wall.games = wall.sorted(&wall.shelves[index].games, &list);
+            wall.games = wall.sorted(&wall.shelves[index].games);
         }
         let each = start.elapsed() / machines.len() as u32;
         println!("6,000 games: shelves built in {built:?}, one machine shown in {each:?} (development timing)");
@@ -997,28 +1032,28 @@ mod tests {
         let mut wall = FrontEnd::default();
         let names = HashMap::from([("nes".to_string(), "NES".to_string()), ("sms".to_string(), "Master System".to_string())]);
         wall.build_shelves(&list, &["nes".into(), "sms".into()], &names, WORDS, &[]);
-        assert_eq!(wall.shelves.iter().map(|shelf| shelf.id.as_str()).collect::<Vec<_>>(), [SEARCH, FAVORITES, ALL, "nes", "sms"]);
+        assert_eq!(wall.shelves.iter().map(|shelf| shelf.id.as_str()).collect::<Vec<_>>(), [SEARCH, FAVORITES, OTHER, ALL, "nes", "sms"]);
         // a family's shelf comes when the games span two families, never for one alone
         let home = ("home".to_string(), "Home consoles".to_string(), vec!["nes".to_string()]);
         let arcade = ("arcade".to_string(), "Arcade".to_string(), vec!["cps1".to_string()]);
         let handheld = ("handheld".to_string(), "Handhelds".to_string(), vec!["sms".to_string()]);
         wall.build_shelves(&list, &["nes".into(), "sms".into()], &names, WORDS, &[home.clone(), arcade.clone()]);
-        assert_eq!(wall.shelves.len(), 5);
+        assert_eq!(wall.shelves.len(), 6);
         wall.build_shelves(&list, &["nes".into(), "sms".into()], &names, WORDS, &[home, handheld, arcade]);
         assert_eq!(wall.shelves.iter().map(|shelf| shelf.id.as_str()).collect::<Vec<_>>(),
-                   [SEARCH, FAVORITES, ALL, "family/home", "family/handheld", "nes", "sms"]);
-        assert_eq!((wall.shelves[3].games.clone(), wall.shelves[4].name.as_str()), (vec![0, 2], "Handhelds"));
+                   [SEARCH, FAVORITES, OTHER, ALL, "family/home", "family/handheld", "nes", "sms"]);
+        assert_eq!((wall.shelves[4].games.clone(), wall.shelves[5].name.as_str()), (vec![0, 2], "Handhelds"));
         assert!(wall.shelves[0].games.is_empty(), "nothing typed: nothing found");
         assert_eq!(wall.shelves[1].games, vec![0]);
-        assert_eq!(wall.shelves[2].games.len(), 3);
+        assert_eq!(wall.shelves[3].games.len(), 3);
         let mut gunned = list.clone();
         gunned[1].gun = true;
         wall.build_shelves(&gunned, &["nes".into(), "sms".into()], &names, WORDS, &[]);
-        assert_eq!(wall.shelves[3].id, SHOOT);
-        assert_eq!(wall.shelves[3].games, vec![1]);
+        assert_eq!(wall.shelves[4].id, SHOOT);
+        assert_eq!(wall.shelves[4].games, vec![1]);
         wall.build_shelves(&list, &["nes".into(), "sms".into()], &names, WORDS, &[]);
         wall.memory.order = "title".into();
-        assert_eq!(wall.sorted(&wall.shelves[3].games, &list), vec![2, 0]);
+        assert_eq!(wall.sorted(&wall.shelves[4].games), vec![2, 0]);
         wall.query = "kid".into();
         wall.build_shelves(&list, &["nes".into(), "sms".into()], &names, WORDS, &[]);
         assert_eq!(wall.shelves[0].id, SEARCH);
@@ -1036,12 +1071,12 @@ mod tests {
         assert_eq!(wall.opening_index("sms"), wall.shelves.iter().position(|shelf| shelf.id == "sms").unwrap());
         // the machines a refresh is limited to: the one shown, a family's or the favourites' machines; every one on « All »
         wall.shelf = first_machine;
-        assert_eq!(wall.shown_machines(&list), Some(vec!["nes".to_string()]));
+        assert_eq!(wall.shown_machines(), Some(vec!["nes".to_string()]));
         wall.shelf = wall.index_of(ALL);
-        assert_eq!(wall.shown_machines(&list), None);
+        assert_eq!(wall.shown_machines(), None);
         wall.shelf = wall.index_of(FAVORITES);
         let favourites: Vec<String> = wall.shelves[wall.shelf].games.iter().map(|&at| list[at].system.clone()).collect();
-        assert_eq!(wall.shown_machines(&list).unwrap().len(), { let mut f = favourites; f.sort(); f.dedup(); f.len() });
+        assert_eq!(wall.shown_machines().unwrap().len(), { let mut f = favourites; f.sort(); f.dedup(); f.len() });
     }
 
     #[test]
@@ -1052,7 +1087,8 @@ mod tests {
             wall.covers.paths.insert(list[at].key.clone(), path);
         }
         wall.covers.removed.insert(list[1].key.clone());
-        assert_eq!(wall.missing(&list), [list[0].key.clone()]);
+        wall.list = list.clone();
+        assert_eq!(wall.missing(), [list[0].key.clone()]);
         wall.covers.forget(&list[1].key);       // read again: the services say it anew
         assert!(wall.covers.removed.is_empty());
     }

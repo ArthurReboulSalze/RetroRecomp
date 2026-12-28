@@ -15,6 +15,12 @@
 /* Set by the game's main before it calls the runner: the window instead of the runner's own frame loop. */
 extern bool rr_saturn_host_mode;
 
+/* The name that stands for what the game holds itself (saturn_disc.c), given to the runner in place of a file: the BIOS, the disc. */
+#define RR_SATURN_HELD "?held"
+bool saturn_external_firmware(const char *path, uint8_t *bytes, size_t size);
+/* Why the game's own BIOS or disc could not be read, in English; NULL as long as all could. */
+const char *rr_saturn_media_fault(void);
+
 bool saturn_external_host_requested(void);
 int saturn_external_host(SaturnMachine *machine, const char *battery_path);
 

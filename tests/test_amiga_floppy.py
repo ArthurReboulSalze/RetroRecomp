@@ -463,6 +463,7 @@ static void saves(const std::filesystem::path &folder) {
     {   // the first run saves, the second one finds it
         Slot slot;
         CHECK(slot.start(file, 5, back, tries) == Start::NONE && slot.write(file, 5, first) && !slot.unsaved && !slot.refused);
+        CHECK(slot.written == rr_amiga_savefile::digest_of(*bytes(file)));      // what the next start finds in the folder (Known)
         Slot next;
         CHECK(next.start(file, 5, back, tries) == Start::READ && back == first && !next.held);
     }

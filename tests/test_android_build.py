@@ -38,6 +38,18 @@ class ProjectTests(Folder):
         self.assertEqual(sorted(android_build.resources(self.root)), [102, 110])
         self.assertEqual(android_build.resources(self.root / 'none'), {})
 
+    def test_a_project_of_windows_gets_the_bytes_of_linux_wherever_its_cmake_folder_is(self):
+        for inner in ('', 'source'):            # the PC Engine's CMake folder is not the project's own
+            with self.subTest(inner):
+                project = self.root / (inner or 'flat') / 'p'
+                source = project / inner
+                source.mkdir(parents=True)
+                (source / 'CMakeLists.txt').write_text('target_sources(game PRIVATE embedded_resources.c embedded_resources.S)', encoding='utf-8')
+                (source / 'rom.bin').write_bytes(b'rom')
+                (source / 'content.rc').write_text('102 RCDATA "rom.bin"\n', encoding='utf-8')
+                android_build.embed(project, source)
+                self.assertTrue((source / 'embedded_resources.c').is_file() and (source / 'embedded_resources.S').is_file())
+
     def test_the_name_on_the_phone_is_the_pcs(self):
         self.assertEqual([android_build.file_name(name) for name in ('/x/Dr. Mario.exe', '/x/Dr. Mario', '/x/A.EXE')], ['Dr. Mario', 'Dr. Mario', 'A'])
 
@@ -127,6 +139,28 @@ class MakeTests(Folder):
             self.make()
 
 
+class ProgressTests(unittest.TestCase):
+    def test_the_step_follows_the_conversion_and_each_line_is_said_once(self):
+        from retrorecomp import timings
+        progress = android_build.Progress()
+        self.assertEqual(progress.told(), {'step': 0, 'lines': []})
+        recorder, token = timings.start()
+        try:
+            with timings.phase('compile'):
+                progress.line('[1/1 - Sonic] Testing play: 3600 frames…\n\n' + 'x' * 500)
+                self.assertEqual(progress.told(), {'step': 0, 'lines': ['Testing play: 3600 frames…', 'x' * 160]})
+            with timings.phase('reference_runs'):
+                self.assertEqual(progress.told(), {'step': 1, 'lines': []})
+            with timings.phase('compile'):
+                self.assertEqual(progress.told()['step'], 1, 'never back')
+        finally:
+            timings.stop(token)
+        progress.building()
+        for n in range(30):
+            progress.line(str(n))
+        self.assertEqual(progress.told(), {'step': 2, 'lines': [str(n) for n in range(18, 30)]})
+
+
 class AlsoBuildTests(unittest.TestCase):
     def test_no_queue_keeps_the_hook(self):
         from dataclasses import asdict
@@ -161,6 +195,20 @@ class KitTests(Folder):
             android_kit.install()
 
 
+class MachinesTests(unittest.TestCase):
+    """A machine is offered once one of its games was made by the converter and seen on a real phone: docs/ANDROID.md says which one."""
+
+    def test_the_player_page_the_register_and_the_code_name_the_same_machines(self):
+        from retrorecomp import upstreams
+        from retrorecomp.systems import get_profile
+        page = (Path(__file__).resolve().parents[1] / 'docs/ANDROID.md').read_text(encoding='utf-8')
+        table = page.partition('| Machine | Tried on the phone |')[2].partition('\n\n')[0]
+        for machine in android_build.MACHINES:
+            with self.subTest(machine):
+                self.assertIn(get_profile(machine).name.removeprefix('Sega '), table)
+        self.assertEqual(set(upstreams.ANDROID_NDK.shared_by), set(android_build.MACHINES))
+
+
 class WithoutTheKitTests(Folder):
     """The kit is not published: on an installation without it the window is told so (`phone` of op_hello, op_phone), and no phone is looked for."""
 
@@ -187,12 +235,21 @@ class BridgeTests(unittest.TestCase):
 
     def test_the_number_and_the_address_asked_only_when_the_phone_is_not_found(self):
         owner, phone = self.host(), phone_link.Phone('p', 'Galaxy', '', '192.0.2.7')
+        stranger, twin = phone_link.Phone('p', 'Galaxy', '', '192.0.2.8'), phone_link.Phone('q', 'Galaxy', '', '198.51.100.7')
+        for found, code, address, said in (([stranger], '482915007', '', 'phone_not_found'), ([phone, twin], '482915007', '', 'phone_several'), ([], '482915007', '192.0.2.8', 'phone_wrong_number'), ([phone], '482915', '', 'phone_wrong_number')):
+            with self.subTest(code=code, found=found), patch.object(phone_link, 'search', return_value=found), patch.object(phone_link.Link, 'pair') as pair:
+                self.assertEqual(owner.op_phone_pair(code, address), {'said': said})
+                pair.assert_not_called()            # the six digits are said to nobody else
+        with patch.object(phone_link, 'search', return_value=[stranger, phone]), patch.object(phone_link, 'keep'), patch.object(phone_link.Link, '_call', autospec=True, return_value=(200, {'id': 'p', 'token': 'a' * 32})) as call:
+            self.assertEqual(owner.op_phone_pair('482 915 007'), {'paired': 'Galaxy'})
+        self.assertEqual([(one.args[0].phone.address, one.args[3]['code']) for one in call.call_args_list], [('192.0.2.7', '482915')])
+        owner.phone_watch.reset_mock()
         with patch.object(phone_link, 'search', return_value=[]):
-            self.assertEqual(owner.op_phone_pair('482915'), {'error': 'phone_not_found'})
+            self.assertEqual(owner.op_phone_pair('482915007'), {'said': 'phone_not_found'})
         with patch.object(phone_link, 'search', return_value=[phone]), patch.object(phone_link.Link, 'pair', side_effect=phone_link.Refused('code')):
-            self.assertEqual(owner.op_phone_pair('111111'), {'error': 'phone_wrong_number'})
+            self.assertEqual(owner.op_phone_pair('111 111 007'), {'said': 'phone_wrong_number'})
         with patch.object(phone_link, 'search', return_value=[]), patch.object(phone_link.Link, 'pair', return_value=phone), patch.object(phone_link, 'keep') as keep:
-            self.assertEqual(owner.op_phone_pair('482915', '192.0.2.7'), {'paired': 'Galaxy'})
+            self.assertEqual(owner.op_phone_pair('482915007', '192.0.2.7'), {'paired': 'Galaxy'})
         keep.assert_called_once_with(phone)
         owner.phone_watch.assert_called_once()
 

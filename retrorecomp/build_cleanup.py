@@ -104,7 +104,7 @@ _FLAT = (('cps1', _CPS1), ('cps2', _CPS1), ('sys16', _CPS1), ('sys18', _CPS1), (
          ('megacd', _PCE),   # the Mega-CD: megacd/<sha12>
          ('sg1000', _PCE),   # the SG-1000: <sha12>, no BIOS
          ('cdi', _PCE),      # the Philips CD-i (in development): cdi/<sha12>
-         ('saturn', _PCE),   # the Sega Saturn (in development): saturn/<sha12>
+         ('saturn', _PCE),   # the Sega Saturn: saturn/<sha12>
          ('cd32', _PCE),     # the Amiga CD32: cd32/<sha12>
          ('cdtv', _PCE),     # the Commodore CDTV: cdtv/<sha12>
          ('coleco', _MSX))   # the ColecoVision (in development): <sha12>-<BIOS8>, laid out as the MSX's
@@ -375,12 +375,25 @@ def _owner(path: Path, system: str) -> str | None:
     return None
 
 
+def _amiga_folders(sha256: str) -> tuple[str, ...]:
+    """The names one install's project has below an Amiga base: one archive may be converted for two machines and on two cores, each in a folder of
+    its own, which the machine of the conversion names (amiga_conversion.VAmiga.work)."""
+    from types import SimpleNamespace
+    from .amiga_chips_game import MACHINES, Chips
+    from .amiga_conversion import MODELS, VAMIGA
+    source = SimpleNamespace(sha256=sha256)
+    return tuple(machine.work(Path(), source, model).name for model in MODELS.values()
+                 for machine in (VAMIGA, *([Chips(model.system)] if model.system in MACHINES else [])))
+
+
 def _same_rom(system: str, key: str, sha256: str, path: Path, machine: str = '') -> bool:
     if system == 'x68':
         return bool(machine) and key == machine[:16]
     # what the layouts above say of each machine, so that a machine with a layout is never forgotten here
     if system in ('sms', 'gg', 'gb', 'gbc', 'gba', 'nes') or system in dict(_FLAT):
         return key == sha256[:12]
+    if system == 'amiga':
+        return key in _amiga_folders(sha256)
     if system in _BASED:
         return key == sha256[:16]
     if system == 'md':
@@ -449,7 +462,8 @@ def game_projects(system: str, sha256: str, report: dict, root: Path | None = No
         candidates = [build / name for name in _subfolders(build)]
     for path in candidates:
         found_key = classify(_relative(path, build))
-        if (path != project and found_key and found_key[0] == system and
+        # An Amiga archive's other projects are other games, the other machine's or the other core's: one of them may be converting now.
+        if (path != project and found_key and found_key[0] == system and (system != 'amiga' or found_key[1] == key) and
                 _same_rom(system, found_key[1], sha256, path, machine)):
             found.append(path)
     return found

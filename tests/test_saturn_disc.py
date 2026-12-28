@@ -222,9 +222,6 @@ class ClaimTests(unittest.TestCase):
     def setUp(self):
         self.folder = Path(tempfile.mkdtemp(prefix='saturn-claim-'))
         self.addCleanup(shutil.rmtree, self.folder, ignore_errors=True)
-        patcher = mock.patch.object(type(SEGA_SATURN), 'available', lambda self: True)
-        patcher.start()
-        self.addCleanup(patcher.stop)
 
     def claimants(self, path: Path) -> list[str]:
         found = []
@@ -249,12 +246,50 @@ class ClaimTests(unittest.TestCase):
             with self.subTest(path.name):
                 self.assertNotIn('saturn', self.claimants(path))
 
-    def test_while_unavailable_a_disc_is_claimed_only_when_the_saturn_is_chosen(self):
-        path = write_disc(self.folder, 'saturn', header())
-        with mock.patch.object(type(SEGA_SATURN), 'available', lambda self: False):
-            self.assertIsNone(SEGA_SATURN.identify_path(path, '.cue', None))
-            with self.assertRaises(UnsupportedConsoleError):
-                SEGA_SATURN.identify_path(path, '.cue', 'saturn')
+    def test_a_clonecd_control_file_is_found_whatever_its_letter_case(self):
+        """Where letter case counts (Linux), the common reader looks for the image's own name with `.ccd` only."""
+        image = self.folder / 'Game.img'
+        image.write_bytes(raw_sector(0, header()))
+        self.assertIsNone(saturn_disc.sheet_naming(image))
+        control = self.folder / 'GAME.CCD'
+        control.write_text('[CloneCD]\nVersion=3\n', encoding='ascii')
+        self.assertEqual(saturn_disc.sheet_naming(image), control)
+
+    def test_a_damaged_clonecd_control_file_gives_its_reason(self):
+        from retrorecomp import saturn
+        image = self.folder / 'Game.img'
+        image.write_bytes(raw_sector(0, header()) + b''.join(raw_sector(n, bytes(2048)) for n in range(1, 20)))
+        for name, text, reason in (('Game.ccd', 'nothing of it', 'not a CloneCD control file'), ('Game.ccd', '[CloneCD]\nVersion=3\n', 'no track'),
+                                   ('GAME.CCD', '[CloneCD]\nVersion=3\n[Entry 0]\nPoint=zz\nPLBA=0\n', '')):
+            control = self.folder / name
+            control.write_text(text, encoding='ascii')
+            for given in (image, control):
+                with self.subTest(name=name, text=text, given=given.name):
+                    said = saturn.recognise(given)
+                    self.assertIsInstance(said, str)
+                    self.assertTrue(said.casefold().startswith('game.ccd: ') and reason in said, said)
+            control.unlink()
+        playlist = self.folder / 'Discs.m3u'
+        playlist.write_text('Game.ccd\n', encoding='ascii')
+        control = self.folder / 'Game.ccd'
+        control.write_text('nothing of it', encoding='ascii')
+        self.assertRegex(saturn.recognise(playlist), r'^Game\.ccd: .*not a CloneCD control file')
+        cue = self.folder / 'Game.cue'                          # read before the control file: its own fault is the one told
+        cue.write_text('FILE "Game.img"\n', encoding='ascii')
+        self.assertRegex(saturn.recognise(image), r'^Game\.cue: (?!.*Game\.ccd)')
+        self.assertRegex(saturn.recognise(control), r'^Game\.ccd: (?!.*Game\.cue)')
+        cue.unlink()
+        control.unlink()
+        image.write_bytes(raw_sector(0, b'another machine'.ljust(2048, b'\0')))
+        control.write_text('[CloneCD]\n', encoding='ascii')
+        for given in (image, control, playlist):                # nothing says it is the Saturn's: left to the other machines
+            self.assertIsNone(saturn.recognise(given))
+
+    def test_a_european_disc_is_refused_with_its_reason(self):
+        path = write_disc(self.folder, 'europe', header(area='E'))
+        self.assertEqual(self.claimants(path), ['saturn (refused)'])
+        with self.assertRaisesRegex(UnsupportedConsoleError, 'North American and Japanese'):
+            SEGA_SATURN.identify_path(path, '.cue', None)
 
 
 if __name__ == '__main__':
