@@ -723,6 +723,8 @@ X68000 too, without asking again**.
     X11 without a compositor a late picture may tear.
   * **A menu or the pause never waits for the screen**, locked or not, on every system (28 December 2026: until then a locked
     game's did, and every game's on Linux, and a press was answered one and a half to three refreshes later).
+    Its own wait between two pictures (`rrhk_menu_wait`, 16 ms) ends on a key, a pad's button, a stick pushed or let go, a mouse button or
+    a finger; a key's repeats and a stick's noise do not end it.
     `tools/hostkit_menu_pace_selftest.py` checks it on a made-up clock and screen, key, D-pad and stick alike. The price, accepted:
     on X11 without a compositor a menu may tear. Wayland and Windows' Direct3D 11 never do.
   * Never locked: a hidden-window test run (the conversion's checks), `SDL_RENDER_VSYNC` set (a diagnostic: the kit then leaves
@@ -1631,6 +1633,12 @@ X68000 too, without asking again**.
     it. A lost focus stops it, and what is still held then waits to be let go. A diagonal keeps the direction first taken until the
     other axis is half as much again. (The self-test drives the repeat's clock itself, `rrhk_test_clock`.) As with a keyboard, the last direction pressed repeats and letting it go does not bring an
     earlier one back. Checked by the capabilities self-test's held-direction script.
+    The 110 ms count from the moment each repeat was due, so the pace is the same whatever a picture lasts (28 December 2026). Some
+    keyboards send a held key as a release and a press again, which the system does not mark as repeats: in a menu, an arrow that comes
+    back within 20 ms of the last reading that saw it down gets that mark (`keys_watch`), moves nothing, and the hold goes on. Never in
+    play, never another key, and never an event a program makes up. In a match a menu reads the keys once a frame, so some of these
+    pairs still pass there. `tools/hostkit_menu_held_selftest.py` holds each direction on each page by a key, such a keyboard, a D-pad and
+    a stick, on three screens.
     - **The Mega Drive** (with the 32X's Mega Drive half): the per-pixel picture and the sound CPU's immediate rendezvous, kept per
       game ([UPGRADES.md](UPGRADES.md#mega-drive-precision-mode-1150)).
     - **The row's note.** `RrhkMachine.precision_note`: a machine whose row leaves part of it on its shortcuts gives its own note,

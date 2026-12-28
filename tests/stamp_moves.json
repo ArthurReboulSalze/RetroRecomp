@@ -1645,7 +1645,7 @@
    "roles": [
     "host"
    ],
-   "why": "A menu or the pause no longer waits for the screen (rrhk_main.c sync_frame, end_frame): when the game is locked to it, and on Linux in every game. The keys and the pads are answered in about one refresh. The game's own frames are paced as before.",
+   "why": "A menu or the pause no longer waits for the screen (rrhk_main.c sync_frame, end_frame): when the game is locked to it, and on Linux in every game. The keys and the pads are answered in about one refresh: the menu's own wait ends on a press (rrhk_events.c rrhk_menu_wait), a held direction keeps its pace on every screen, and a keyboard that repeats by pairs no longer races. The game's own frames are paced as before.",
    "change": "docs/UPGRADES.md#in-game-menus-answer-at-once-on-a-screen-locked-to-the-game-1200"
   },
   {

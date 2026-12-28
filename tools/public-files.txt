@@ -2586,6 +2586,7 @@ tests/test_hostkit_fast.py
 tests/test_hostkit_guns.py
 tests/test_hostkit_keypad.py
 tests/test_hostkit_late_frames.py
+tests/test_hostkit_menu_held.py
 tests/test_hostkit_menu_pace.py
 tests/test_hostkit_padkeys.py
 tests/test_hostkit_players.py
@@ -3155,6 +3156,8 @@ tools/hostkit_keypad_selftest.py
 tools/hostkit_late_frames/checks.c
 tools/hostkit_late_frames_selftest.py
 tools/hostkit_made_up_pc.h
+tools/hostkit_menu_held/checks.c
+tools/hostkit_menu_held_selftest.py
 tools/hostkit_menu_pace/checks.c
 tools/hostkit_menu_pace_selftest.py
 tools/hostkit_padkeys/adapters.c
