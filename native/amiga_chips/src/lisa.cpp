@@ -370,6 +370,7 @@ void Lisa::apply_pending() {
 void Lisa::apply(uint16_t reg, uint64_t words) {
     const auto value = static_cast<uint16_t>(words >> 48);
     if (reg >= 0x180 && reg <= 0x1be) {
+        if (colours_are_read()) return;
         const uint32_t nibbles = (value & 0xf00u) << 8 | (value & 0x0f0u) << 4 | (value & 0x00fu);
         if (paints == std::size(paint)) repaint();
         const auto entry = static_cast<uint8_t>((bank >> 13) * 32 + (reg - 0x180) / 2);
@@ -418,6 +419,12 @@ void Lisa::apply(uint16_t reg, uint64_t words) {
     case NEW_WORDS: slow = slowness(value); break;
     default: break;
     }
+}
+
+uint16_t Lisa::colour_read(uint16_t reg) {
+    repaint();
+    const uint32_t entry = colour[(bank >> 13) * 32 + (reg - 0x180) / 2] >> (bank & LOW_NIBBLES ? 0 : 4);
+    return static_cast<uint16_t>((entry >> 8 & 0xf00) | (entry >> 4 & 0x0f0) | (entry & 0x00f));
 }
 
 void Lisa::repaint() {

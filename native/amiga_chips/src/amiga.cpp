@@ -598,6 +598,10 @@ uint16_t Machine::custom_read(const RrMemory &memory, uint16_t reg) {
     // A register that only takes writes gives what the last owner of the bus left on it, and takes that as a write: strobes such as
     // COPJMP1 are often read.
     default: {
+        if (aga && reg >= 0x180 && reg <= 0x1be) {
+            draw(memory);
+            if (lisa.colours_are_read()) return lisa.colour_read(reg);
+        }
         const uint16_t word = last_on_bus(memory);
         custom_write(memory, reg, word);
         return word;
