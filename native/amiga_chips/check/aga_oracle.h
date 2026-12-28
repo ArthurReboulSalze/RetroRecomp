@@ -40,6 +40,9 @@ struct RrBlitChecks {
         memcpy(rom.data() + sizeof head, code.data(), code.size());
         amiga->mem.loadRom(rom.data(), (isize)rom.size());
         amiga->powerOn();
+        // As in a game: what is in a port pulls its lines up.
+        amiga->controlPort1.setDevice(ControlPortDevice::MOUSE);
+        amiga->controlPort2.setDevice(ControlPortDevice::JOYSTICK);
         zero = amiga->takeSnapshot(utl::Compressor::NONE);
     }
     void restart() { amiga->loadSnapshot(*zero); }

@@ -20,12 +20,21 @@ struct Slot {
     uint16_t data;
 };
 
+// A game's player is built for one Amiga: RR_CHIPS_MODEL, 500 or 1200, makes the choice a constant, and the compiler leaves the other's branches
+// out. Without it (the tests, check/, a player for any game) the machine is chosen when it is switched on. The lines that read it are the same.
+#ifdef RR_CHIPS_MODEL
+static_assert(RR_CHIPS_MODEL == 500 || RR_CHIPS_MODEL == 1200);
+#define RR_IS_1200(name) static constexpr bool name = RR_CHIPS_MODEL == 1200
+#else
+#define RR_IS_1200(name) bool name = false
+#endif
+
 // The whole state of a blit under way: a plain value, so that a copy of it is a snapshot.
 class Blitter {
 public:
     RrBlitRegisters registers{};
     // Alice's: busy until the last word is written.
-    bool alice = false;
+    RR_IS_1200(alice);
 
     // Writes BLTBDAT: the shifter takes the word at once, with the shift BLTCON1 holds then.
     void write_b_data(uint16_t value);
@@ -64,7 +73,13 @@ public:
     // Slots of a copy it has had and not used yet. While nobody looks, only who has the bus matters: the words can move later, many at a time.
     // `can_owe`: that is so now, as long as nobody reads what it writes (`will_write`) or writes what it reads (`uses`), or asks for the zero
     // flag (`zero_waits`) or for the last word on the bus. `pay` does the work.
-    bool owes() const { return debt; }
+    // Off since it was measured (README, « Speed »): the slots the CPU leaves in a row are too few. RR_CHIPS_OWED_WORDS brings it back.
+#ifdef RR_CHIPS_OWED_WORDS
+    static constexpr bool OWING = true;
+#else
+    static constexpr bool OWING = false;
+#endif
+    bool owes() const { return OWING && debt; }
     bool can_owe(size_t size) {
         if (!is_busy || lead || (registers.con1 & 1) || (!d_full && uses(0x0100))) return false;
         if (area_known != size) find_area(size);

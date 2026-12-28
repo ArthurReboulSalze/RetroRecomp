@@ -19,7 +19,7 @@ from .amiga_conversion import VAmiga
 
 CORE = 'chips'
 KICKSTART = 'needs a Kickstart, which this core does not run yet'
-FLOPPY = 'is on floppy disks, and this core has no disk drive yet'
+FLOPPY = 'is on floppy disks, which this core does not offer yet'   # its drive works (amiga_chips.py measures it): no such game was played by hand
 NOTICE = 'licenses/rr-chips.md'             # in the place of vAmiga's page: of vAmiga, its games hold Moira alone
 
 
@@ -50,9 +50,9 @@ def refusal(system: str, path, variant: str = '') -> str:
     path = Path(path)
     try:
         state = path.stat()
-    except OSError:
+        return _refusal(system, str(path), variant, state.st_size, state.st_mtime_ns)
+    except Exception:       # the readers raise what they meet: the conversion that follows meets the same, and says it. Not kept: another program may have held the file
         return ''
-    return _refusal(system, str(path), variant, state.st_size, state.st_mtime_ns)
 
 
 @lru_cache(maxsize=4096)
@@ -62,18 +62,13 @@ def _refusal(system: str, path: str, variant: str, _size: int, _changed: int) ->
     from .amiga_conversion import is_floppy
     from .amiga_kickstart import request_of_slave
     machine = MACHINES[system]
-    try:
-        source = read_input(path, variant)
-        if is_floppy(source):
-            return FLOPPY
-        blob = source.data()
-        chosen = amiga_whdload.install(blob, choose=source.slave_path).slave_path
-        slave = amiga_media.extract(blob, next(member for member in amiga_media.members(blob) if member.name == chosen))
-        if request_of_slave(slave).mode and not machine.kickstart:
-            return KICKSTART
-    except Exception:       # the readers raise what they meet: the conversion that follows meets the same, and says it
-        return ''
-    return ''
+    source = read_input(path, variant)
+    if is_floppy(source):
+        return FLOPPY
+    blob = source.data()
+    chosen = amiga_whdload.install(blob, choose=source.slave_path).slave_path
+    slave = amiga_media.extract(blob, next(member for member in amiga_media.members(blob) if member.name == chosen))
+    return KICKSTART if request_of_slave(slave).mode and not machine.kickstart else ''
 
 
 # ---- what it gives the conversion
@@ -114,7 +109,10 @@ class Chips(VAmiga):
 
     def play_record(self, model, source, output, emit):
         from . import core_records
-        from .amiga_conversion import FEEDBACK_KIND
+        from .amiga_conversion import FEEDBACK_KIND, is_floppy
+        from .core import ConversionError
+        if is_floppy(source):       # the first time the conversion shows the game it has read: `refusal` may not have been able to read it
+            raise ConversionError(f'{core(self.system).label} cannot run this game: it {FLOPPY}.')
         self.identity = source.sha256
         return (core_records.ingest(self.system, source.sha256, core(self.system), output, emit=emit),
                 core_records.records(self.system, source.sha256, core(self.system), FEEDBACK_KIND))
@@ -140,7 +138,7 @@ class Chips(VAmiga):
         config = payload / 'runtime_feedback_config.h'
         if f'{self.identity}.{CORE}"' not in config.read_text(encoding='ascii'):
             core_records.tag(payload, self.system, self.identity, core(self.system))         # the player's record of this core, and of no other
-        return build_player(build, core_folder, generated, payload)
+        return build_player(build, core_folder, generated, payload, self.system)
 
     def checked(self, report, *, checks, game, install, scripts, ended, pad, emit, **_):
         import time
@@ -191,7 +189,8 @@ class Chips(VAmiga):
                 continue
             a, b = (checks / side / route['route'] for side in ('like-vamiga', 'vamiga'))
             row.update(amiga_chips.differences(a / 'trace.tsv', b / 'trace.tsv'),
-                       resload_match=(a / 'resload.log').read_bytes() == (b / 'resload.log').read_bytes())
+                       resload_match=(a / 'resload.log').read_bytes() == (b / 'resload.log').read_bytes(),
+                       disks_match=amiga_chips.drives_match(mine, theirs))
             rows.append({**row, 'same': amiga_chips.followed(row)})
         return rows
 
@@ -209,7 +208,8 @@ def told(rows: list[dict]) -> str:
             count = row['frames_that_differ']
             parts.append(f'{row["route"]}: of {row["frames"]} frames the picture differs in {count["picture"]}, the memory in {count["ram"]}, '
                          f'the registers in {count["cpu_registers"]}' + ('' if row['same_length'] else ', and one run is shorter')
-                         + ('' if row['resload_match'] else ', and the files are read otherwise'))
+                         + ('' if row['resload_match'] else ', and the files are read otherwise')
+                         + ('' if row['disks_match'] else ', and the disks are used otherwise'))
     return 'not the same as vAmiga everywhere (' + '; '.join(parts) + ').'
 
 
@@ -246,15 +246,17 @@ def completed(system: str, report: dict, compared: list[dict], seconds: float) -
             'cpu_speed': f"the {here.cpu}'s own only"}
 
 
-def build_player(build: Path, core_folder: Path, generated: Path | None = None, payload: Path | None = None) -> Path:
-    """Our machine's player: a game with its translated code and its install, or neither (the reference, which reads an install's folder)."""
+def build_player(build: Path, core_folder: Path, generated: Path | None = None, payload: Path | None = None, system: str = '') -> Path:
+    """Our machine's player: a game with its translated code and its install, for its one Amiga; or neither (the reference, which reads an
+    install's folder and is for both Amigas)."""
+    from .amiga_chips import one_model
     from . import __version__, core_budget
     from .core import run, toolchain
     from .paths import ASSETS
     from .platforms import build_executable, cmake_target_args, sdl_install
     cmake, generator = toolchain()
     run([cmake, '-S', ASSETS / 'native/amiga_chips/session', '-B', build, '-G', generator, *cmake_target_args(),
-         f'-DCMAKE_PREFIX_PATH={sdl_install().as_posix()}', f'-DRR_NATIVE={(ASSETS / "native").as_posix()}',
+         one_model(system) if system else '-DRR_CHIPS_MODEL=', f'-DCMAKE_PREFIX_PATH={sdl_install().as_posix()}', f'-DRR_NATIVE={(ASSETS / "native").as_posix()}',
          f'-DRR_MOIRA={(core_folder / "Components/CPU/Moira").as_posix()}', f'-DRR_RECOMP_VERSION={__version__}',
          f'-DRR_AMIGA_GENERATED={generated.as_posix() if generated else ""}',
          f'-DRR_AMIGA_PAYLOAD_DIR={payload.as_posix() if payload else ""}'], log=build / 'build.log')

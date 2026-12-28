@@ -31,7 +31,7 @@ class OfferedTests(unittest.TestCase):
 
 
 class ConverterTests(unittest.TestCase):
-    ROW = {'route': 'main', 'frames': 3, 'same_length': True, 'resload_match': True,
+    ROW = {'route': 'main', 'frames': 3, 'same_length': True, 'resload_match': True, 'disks_match': True,
            'frames_that_differ': {'picture': 0, 'sound': 3, 'ram': 0, 'cpu_registers': 0}}
 
     def test_a_conversion_ends_with_its_report_and_no_game(self):
@@ -45,7 +45,7 @@ class ConverterTests(unittest.TestCase):
 
     def test_the_sound_is_reported_and_not_judged(self):
         self.assertTrue(amiga_chips.followed(self.ROW))
-        for change in ({'same_length': False}, {'resload_match': False}, {'frames_that_differ': {**self.ROW['frames_that_differ'], 'ram': 1}}):
+        for change in ({'same_length': False}, {'resload_match': False}, {'disks_match': False}, {'frames_that_differ': {**self.ROW['frames_that_differ'], 'ram': 1}}):
             self.assertFalse(amiga_chips.followed({**self.ROW, **change}), change)
 
     def test_what_the_machine_cannot_run_is_refused_with_its_reason(self):
@@ -55,7 +55,16 @@ class ConverterTests(unittest.TestCase):
             self.assertIn('Kickstart', amiga_chips.refused(source, object()))
             self.assertEqual(amiga_chips.refused(source, object(), 'a1200'), '')
             floppy.return_value = True
-            self.assertIn('floppy', amiga_chips.refused(source, None))
+            self.assertEqual(amiga_chips.refused(source, None), '')
+            self.assertEqual(amiga_chips.refused(source, None, 'a1200'), '')
+
+    def test_the_drives_of_two_runs_are_compared(self):
+        def run(changed, tracks):
+            return {'drive': {'changed': changed, 'refused': [0, 0]}, 'disk': {'changed_tracks': tracks, 'digest': 'its own on each machine'}}
+        self.assertTrue(amiga_chips.drives_match({}, {}))
+        self.assertTrue(amiga_chips.drives_match(run([[504, 1, 0]], 2), run([[504, 1, 0]], 2)))
+        self.assertFalse(amiga_chips.drives_match(run([[504, 1, 0]], 2), run([[505, 1, 0]], 2)))
+        self.assertFalse(amiga_chips.drives_match(run([], 1), run([], 0)))
 
     def test_the_amiga_1200_has_its_own_kickstart_option(self):
         with patch.object(amiga_chips, 'trial', return_value={'routes': [self.ROW], 'followed_the_reference': True, 'report': 'r'}) as trial:
@@ -84,6 +93,7 @@ class WorkFolderTests(unittest.TestCase):
             (checks / 'reference-main').mkdir(parents=True)
             for name in ('trace.tsv', 'resload.log'):
                 (checks / 'reference-main' / name).write_text('\t'.join(COLUMNS) + '\n')
+            (checks / 'reference-main' / 'result.json').write_text('{}')
             os.utime(checks, ns=(number * 10 ** 9, number * 10 ** 9))
             (self.work / 'inputs-main.txt').write_text(who)
             return checks
@@ -99,7 +109,7 @@ class WorkFolderTests(unittest.TestCase):
     def trial(self):
         from retrorecomp.library import entry_lock
 
-        def build(folder, moira, work):
+        def build(folder, moira, work, system):
             with self.assertRaises(TimeoutError), entry_lock(work / 'lock', timeout=0):
                 self.fail('another conversion could write while the game is built')
             (self.root / 'player').write_bytes(b'')
@@ -110,7 +120,7 @@ class WorkFolderTests(unittest.TestCase):
             for name in ('trace.tsv', 'resload.log'):
                 (folder / name).write_text('\t'.join(COLUMNS) + '\n')
             return {'native': 1, 'interpreted': 0, 'nonblack_frames': 1}
-        source = SimpleNamespace(sha256='5' * 64, slave_path='')
+        source = SimpleNamespace(sha256='5' * 64, slave_path='', disks=())
         with patch.object(amiga_chips, 'ROOT', self.root), patch.object(amiga_chips, 'refused', return_value=''), \
                 patch('retrorecomp.amiga.read_input', return_value=source), patch('retrorecomp.amiga_conversion.is_floppy', return_value=True), \
                 patch('retrorecomp.amiga_conversion.ntsc_install', return_value=False), \

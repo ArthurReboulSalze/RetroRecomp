@@ -38,7 +38,10 @@ void Machine::model(bool ecs, bool ntsc) {
 }
 
 void Machine::make_1200() {
-    aga = paula.prompt = true;
+#ifndef RR_CHIPS_MODEL
+    aga = true;
+#endif
+    paula.prompt = true;
     sound = sound.without_fixed_filter();
     agnus.make_alice();
     clocks_drawn = PAL_CLOCKS;
@@ -167,9 +170,10 @@ RR_FLATTEN inline void Machine::step(const RrMemory &memory) {
     remember(memory);
     bus = agnus.clock({memory.chip, memory.chip_size});
     remembered = false;
-    if (bus.owner != OWNER_FREE) on_bus(bus.data), data_at = agnus.now;
+    // A refresh drives nothing: the bus keeps the last word.
+    if (bus.owner > OWNER_REFRESH && bus.owner != OWNER_BLOCKED) on_bus(bus.data), data_at = agnus.now;
     owners[agnus.h] = bus.owner;
-    if (late < quiet && agnus.h && !agnus.interrupts() && !Paula::hears(bus.reg))
+    if (late < quiet && agnus.h && !agnus.interrupts() && !Paula::hears(bus.reg) && bus.owner != OWNER_DISK)
         late++;
     else
         others(memory);
@@ -187,6 +191,7 @@ void Machine::others(const RrMemory &memory) {
         if (h == 0) frames++, frame_lines = undrawn_line + 1;
         if (h == FRAME_END) draw(memory), frame_over = true;
     }
+    const uint16_t from_disk = agnus.now >= disk.next || bus.owner == OWNER_DISK || disk_news ? disk_clock(memory) : uint16_t{0};
     if (tick == 0) {
         tick = E_CLOCK;
         cia[0].tick(), cia[1].tick();
@@ -201,7 +206,7 @@ void Machine::others(const RrMemory &memory) {
     if (h == LINE_PULSE) cia[1].count_event();
     if (const int bit = keyboard.clock(cia[0].holds_serial_line()); bit >= 0) cia[0].serial_bit(bit);
     const auto lines = static_cast<uint16_t>(cia[0].interrupts() << 3 | cia[1].interrupts() << 13);
-    sound_requests(paula.clock(h, bus.reg, bus.data, agnus.interrupts() | lines));
+    sound_requests(paula.clock(h, bus.reg, bus.data, agnus.interrupts() | from_disk | lines));
     if (bus.reg == 0x034) follow_pads();
     if (has_sound) {
         int16_t sample[2];
@@ -214,6 +219,24 @@ void Machine::others(const RrMemory &memory) {
         quiet = quiet_clocks(lines);
 }
 
+// The disk has something to do: a slot was its own, or a byte passes. Returns its interrupts.
+RR_APART uint16_t Machine::disk_clock(const RrMemory &memory) {
+    uint16_t interrupts = std::exchange(disk_news, uint16_t{0});
+    if (bus.owner == OWNER_DISK) interrupts |= disk.slot_done(agnus.now, memory.disk, bus.data);
+    if (agnus.now >= disk.next) {
+        const Disk::News news = disk.byte(memory.disk, words_align());
+        interrupts |= news.interrupts;
+        if (news.index) cia[1].flag();
+    }
+    disk_requests();
+    return interrupts;
+}
+
+void Machine::insert_disk(const RrMemory &memory, bool there, bool read_only) {
+    settle();
+    disk.insert(agnus.now, memory.disk, there, read_only);
+}
+
 // How many clocks can go by before `others` has something to do.
 uint32_t Machine::quiet_clocks(uint16_t raised) const {
     const uint64_t paulas = paula.quiet_clocks(raised);
@@ -221,8 +244,9 @@ uint32_t Machine::quiet_clocks(uint16_t raised) const {
     uint32_t most = keyboard.quiet_clocks(cia[0].holds_serial_line());
     const uint32_t ticks = std::min(cia[0].quiet_ticks(), cia[1].quiet_ticks());
     most = std::min(most, tick + E_CLOCK * std::min<uint32_t>(ticks, MOST_CLOCKS));
-    most = static_cast<uint32_t>(std::min<uint64_t>(most, paulas));
+    most = static_cast<uint32_t>(std::min<uint64_t>({most, paulas, disk.next - agnus.now - 1}));
     const uint16_t h = agnus.h;
+    most = std::min<uint32_t>(most, agnus.clocks() - h - 1);
     const uint16_t pulse = agnus.v == FRAME_PULSE_LINE ? FRAME_PULSE : LINE_PULSE;
     for (const uint16_t place : {clocks_drawn != PAL_CLOCKS || agnus.v == 0 ? ROW_START : pulse, pulse, LINE_PULSE, WINDOW_NOTED, agnus.clocks()})
         if (place > h) return std::min<uint32_t>(most, place - h - 1);
@@ -272,11 +296,15 @@ Machine::Place Machine::place(const RrMemory &memory, uint32_t address) const {
         const bool overlay = address < 0x100000 && memory.rom_size && !overlay_over && (cia[0].pins(0) & 1);
         return overlay ? Place::Rom : Place::Chip;
     }
-    if (address >= 0xf80000) return memory.rom_size ? Place::Rom : Place::Nowhere;
+    // The ROM's chip select leaves A19 and A20 out of it: the last 512 KiB are at $E00000 too.
+    if (address >= 0xf80000 || address >> 19 == 0xe00000 >> 19) return memory.rom_size ? Place::Rom : Place::Nowhere;
     if (address >= 0xa00000 && address < 0xc00000) return Place::Cia;
     if (address - FAST_BASE < memory.fast_size) return Place::Fast;
     if (address >= SLOW_BASE && address - SLOW_BASE < memory.slow_size) return Place::Slow;
-    if ((address >= 0xc00000 && address < 0xd80000 && !aga) || address >> 16 == 0xdf) return Place::Custom;
+    // The custom chips answer wherever no slow RAM does, but for the clock's place ($DC0000, no clock here) and $DD0000; an Amiga 1200's at $DF0000
+    // only. In vAmiga hers do from $C00000 to $DBFFFF too.
+    const uint32_t bank = address >> 16;
+    if (bank == 0xdf || (bank >= 0xc0 && bank < 0xe0 && (aga ? agnus.like_vamiga && bank < 0xdc : bank >> 1 != 0xdc >> 1))) return Place::Custom;
     return Place::Nowhere;
 }
 
@@ -317,6 +345,7 @@ uint32_t Machine::wait_for_bus(const RrMemory &memory) {
 uint32_t Machine::wait_for_cia(const RrMemory &memory) {
     const uint8_t answers = aga ? E_CLOCK - 3 : E_CLOCK - 2;
     uint32_t waited = 0;
+    went_ahead();
     settle();
     // From 0 the count goes on at 4.
     uint32_t clocks = 3;
@@ -353,7 +382,13 @@ uint16_t Machine::get(const RrMemory &memory, Place where, uint32_t address, boo
     case Place::Rom: word = from(memory.rom, address & (memory.rom_size - 1), memory.rom_size); break;
     case Place::Cia: word = cia_read(memory, odd, byte); break;
     case Place::Custom: word = custom_read(memory, address & 0x1fe), on_bus(word); break;
-    case Place::Nowhere: word = last_on_bus(memory); break;
+    case Place::Nowhere:
+        word = last_on_bus(memory);
+        // No expansion board to configure, and no Gayle to tell an Amiga 1200's Kickstart her number: all ones. No clock: $40 on its half of the
+        // bus, as an Amiga 500 without one gives.
+        if (address >> 16 == 0xe8 || (aga && address >> 16 == 0xde)) on_bus(word = 0xffff);
+        if (address >> 16 == 0xdc) on_bus(word = (word & 0xff00) | 0x40);
+        break;
     }
     return !byte ? word : odd & 1 ? word & 0xff : word >> 8;
 }
@@ -381,7 +416,7 @@ void Machine::put(const RrMemory &memory, Place where, uint32_t address, uint16_
     }
     case Place::Slow: to(memory.slow, address - SLOW_BASE, memory.slow_size), on_bus(value); break;
     case Place::Fast: to(memory.fast, address - FAST_BASE, memory.fast_size); break;
-    case Place::Cia: cia_write(address, value); break;
+    case Place::Cia: cia_write(memory, address, value); break;
     case Place::Custom: custom_write(memory, address & 0x1fe, value), on_bus(value); break;
     case Place::Rom: case Place::Nowhere: break;
     }
@@ -391,13 +426,16 @@ uint32_t Machine::read_long(const RrMemory &memory, uint32_t address, uint32_t &
     const uint32_t high = read(memory, address, false, waited);
     same_slot(memory, address);
     uint32_t none;
-    return high << 16 | read(memory, address + 2, false, none);
+    const uint32_t low = read(memory, address + 2, false, none);
+    if (place(memory, address & 0xffffff) == Place::Chip) on_bus(static_cast<uint16_t>(high));
+    return high << 16 | low;
 }
 
 uint32_t Machine::write_long(const RrMemory &memory, uint32_t address, uint32_t value) {
     const uint32_t waited = write(memory, address, static_cast<uint16_t>(value >> 16), false);
     same_slot(memory, address);
     write(memory, address + 2, static_cast<uint16_t>(value), false);
+    if (place(memory, address & 0xffffff) == Place::Chip) on_bus(static_cast<uint16_t>(value >> 16));
     return waited;
 }
 
@@ -515,17 +553,18 @@ RR_APART uint32_t Machine::access_now(const RrMemory &memory, uint32_t address, 
         const uint32_t high = bytes == 4 ? get(memory, where, address, false) : 0u;
         value = high << 16 | get(memory, where, bytes == 4 ? address + 2 : address, bytes == 1);
     }
+    if (bytes == 4 && where == Place::Chip) on_bus(static_cast<uint16_t>(value >> 16));
     if (aga) with.state = state() | still() << 8;
     return waited;
 }
 
-// A read or a write of RAM: 1, 2 or 4 bytes. Returns the last word on the bus.
+// A read or a write of RAM: 1, 2 or 4 bytes. Returns what stays on the bus: of a long, which has 32 lines, the word on the high ones.
 RR_INTO_CALLER uint16_t Machine::touch(uint8_t *ram, uint32_t address, uint32_t bytes, bool write, uint32_t &value) {
     if (write) {
         if (bytes == 1) return *ram = static_cast<uint8_t>(value), static_cast<uint16_t>((value & 0xff) * 0x101);
         if (bytes == 4) *ram++ = static_cast<uint8_t>(value >> 24), *ram++ = static_cast<uint8_t>(value >> 16);
         ram[0] = static_cast<uint8_t>(value >> 8), ram[1] = static_cast<uint8_t>(value);
-        return static_cast<uint16_t>(value);
+        return static_cast<uint16_t>(bytes == 4 ? value >> 16 : value);
     }
     if (bytes == 1) {
         value = *ram, ram -= address & 1;
@@ -533,8 +572,9 @@ RR_INTO_CALLER uint16_t Machine::touch(uint8_t *ram, uint32_t address, uint32_t 
     }
     const auto word = [](const uint8_t *at) { return static_cast<uint16_t>(at[0] << 8 | at[1]); };
     value = word(ram);
-    if (bytes == 4) value = value << 16 | word(ram + 2);
-    return static_cast<uint16_t>(value);
+    if (bytes == 2) return static_cast<uint16_t>(value);
+    value = value << 16 | word(ram + 2);
+    return static_cast<uint16_t>(value >> 16);
 }
 
 // CIA A sits on the low half of the bus and answers when A12 is 0, CIA B on the high half when A13 is 0.
@@ -542,18 +582,38 @@ uint16_t Machine::cia_read(const RrMemory &memory, uint32_t address, bool byte) 
     const auto reg = static_cast<uint8_t>(address >> 8 & 15);
     const bool low = !byte || (address & 1), high = !byte || !(address & 1);
     uint16_t word = last_on_bus(memory);
+    // The drive's answers come from the time, when somebody asks.
+    if (reg == 0) cia[0].outside[0] = static_cast<uint8_t>((cia[0].outside[0] & 0xc3) | (disk.status(agnus.now) & 0x3c));
     if (!(address & 0x1000) && low) word = static_cast<uint16_t>((word & 0xff00) | cia[0].read(reg));
     if (!(address & 0x2000) && high) word = static_cast<uint16_t>((word & 0x00ff) | cia[1].read(reg) << 8);
     return word;
 }
 
-void Machine::cia_write(uint32_t address, uint16_t value) {
+void Machine::cia_write(const RrMemory &memory, uint32_t address, uint16_t value) {
     const auto reg = static_cast<uint8_t>(address >> 8 & 15);
     if (!(address & 0x1000)) {
         cia[0].write(reg, static_cast<uint8_t>(value));
         if (!(reg & 1)) follow_pads();       // port A and its directions
     }
-    if (!(address & 0x2000)) cia[1].write(reg, static_cast<uint8_t>(value >> 8));
+    if (!(address & 0x2000)) {
+        cia[1].write(reg, static_cast<uint8_t>(value >> 8));
+        if (reg == 1 || reg == 3) disk.control(agnus.now, memory.disk, cia[1].pins(1));
+    }
+}
+
+// The RESET instruction pulls the line that starts every chip again. The beam, the keyboard and the drive go on as they were.
+void Machine::restart(const RrMemory &memory) {
+    settle();
+    for (const uint16_t reg : {0x09a, 0x09c, 0x096, 0x09e}) custom_write(memory, reg, 0x7fff);
+    for (const uint16_t reg : {0x024, 0x034, 0x100, 0x180}) custom_write(memory, reg, 0);
+    for (int n = 0; n < 2; n++) {
+        Cia fresh{n == 1};
+        std::copy_n(cia[n].outside, 2, fresh.outside);
+        fresh.like_vamiga = cia[n].like_vamiga;
+        cia[n] = fresh;
+    }
+    disk.control(agnus.now, memory.disk, cia[1].pins(1));
+    follow_pads();
 }
 
 void Machine::follow_pads() {
@@ -578,6 +638,7 @@ uint16_t Machine::beam_ahead(uint16_t reg, uint32_t clocks) const {
         h -= agnus.clocks();
         if (h >= 2) v = v + 1 < agnus.lines() ? v + 1 : 0;
     }
+    if (agnus.waits_for_genlock) v = agnus.line_held(), h = 0;
     return static_cast<uint16_t>(reg == 0x006 ? v << 8 | h : agnus.long_frame() << 15 | (aga ? 0x2300u : 0x2000u) | agnus.long_line() << 7 | v >> 8);
 }
 
@@ -590,14 +651,19 @@ uint16_t Machine::custom_read(const RrMemory &memory, uint16_t reg) {
     case 0x00a: return position(ports[0]);
     case 0x00c: return position(ports[1]);
     case 0x00e: draw(memory); return aga ? lisa.collisions() : denise.collisions();
-    case 0x010: case 0x016: case 0x01c: case 0x01e: settle(); return paula.read(reg);
+    case 0x010: case 0x012: case 0x014: case 0x016: case 0x01c: case 0x01e: settle(); return paula.read(reg);
     case 0x018: return paula.serial();
-    case 0x008: case 0x012: case 0x014: case 0x01a: return 0;
+    case 0x01a: return disk.read_byte(agnus.now, memory.disk, agnus.disk_dma());
+    case 0x008: return 0;
     // DENISEID, or LISAID: the first Denise has none.
     case 0x07c: return aga ? 0x00f8 : denise.ecs ? 0xfffc : 0xffff;
     // A register that only takes writes gives what the last owner of the bus left on it, and takes that as a write: strobes such as
     // COPJMP1 are often read.
     default: {
+        if (aga && reg >= 0x180 && reg <= 0x1be) {
+            draw(memory);
+            if (lisa.colours_are_read()) return lisa.colour_read(reg);
+        }
         const uint16_t word = last_on_bus(memory);
         custom_write(memory, reg, word);
         return word;
@@ -610,6 +676,14 @@ void Machine::custom_write(const RrMemory &memory, uint16_t reg, uint16_t value)
     agnus.write(reg, value);
     if (hears(reg)) hear(memory, {agnus.h, reg, value, false});
     if (Paula::hears(reg)) settle(), sound_requests(paula.write(reg, value));
+    if (reg == 0x024) {
+        settle();
+        // A transfer of no words is over at once: an Amiga 1200's CPU sees its interrupt in the same clock.
+        (aga ? paula.intreq : disk_news) |= disk.write_length(agnus.now, memory.disk, value, words_align());
+        disk_requests();
+    }
+    if (reg == 0x1c0 || reg == 0x1dc) settle();
+    if (reg == 0x07e) disk.write_sync(value);
     if (reg == 0x034) follow_pads();
     if (reg == 0x036) preset(ports[0], value), preset(ports[1], value);
 }

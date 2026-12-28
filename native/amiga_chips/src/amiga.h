@@ -1,4 +1,4 @@
-// The machine: Agnus or Alice, Denise or Lisa, Paula, the two CIAs, the keyboard and the ports on one clock, the memory map, and the bus the CPU sees.
+// The machine: Agnus or Alice, Denise or Lisa, Paula, the two CIAs, the disk drive, the keyboard and the ports on one clock, the memory map, and the bus the CPU sees.
 //
 // Original code (MIT). The CPU is the caller's: it gives the time of each of its bus accesses, and the machine answers with the data and
 // the colour clocks the CPU had to wait. Memory is the caller's too (RrMemory), so that a copy of `Machine` and of the RAM is a snapshot.
@@ -6,6 +6,7 @@
 #include "agnus.h"
 #include "cia.h"
 #include "denise.h"
+#include "disk.h"
 #include "keyboard.h"
 #include "lisa.h"
 #include "paula.h"
@@ -37,6 +38,7 @@ public:
     Paula paula;
     Cia cia[2]{Cia{false}, Cia{true}};
     Keyboard keyboard;
+    Disk disk;
     RrPort ports[2]{};
     Pad pads[2];
     // Samples written to RrMemory's `samples` since the caller last set it to 0.
@@ -87,6 +89,12 @@ public:
         if (heard < WRITES) writes[heard++] = {agnus.h, reg, value, false};
     }
 
+    // A disk goes into df0, whose tracks are RrMemory's `disk`, or the one there comes out.
+    void insert_disk(const RrMemory &memory, bool there, bool read_only);
+
+    // What the 68000's RESET instruction does to the chips.
+    void restart(const RrMemory &memory);
+
     // An access of the CPU `clocks` clocks from now: 1 or 2 bytes, or 4 where `read_long` may. Returns the clocks it waits. If the bus is that
     // predictable the machine does not run up to there: with `run` for those clocks and the ones waited before anything else but `access`.
     uint32_t access(const RrMemory &memory, uint32_t address, uint32_t clocks, uint32_t kind, RrAccess &with);
@@ -122,7 +130,7 @@ private:
     static constexpr int WRITES = 512;
     enum class Place : uint8_t { Chip, Slow, Fast, Rom, Cia, Custom, Nowhere };
 
-    bool aga = false;
+    RR_IS_1200(aga);
     bool has_sound;
     // The CIAs, the keyboard, Paula and the sound stand still, but for their counting, for `quiet` clocks; `late` of them are not counted yet.
     uint32_t quiet = 0, late = 0;
@@ -145,6 +153,7 @@ private:
     Word writes[WRITES];
     uint8_t window_news = 2;    // on how many lines more Denise has to be asked for her display window
     Sound sound;
+    uint16_t disk_news = 0;     // the disk's interrupts from a write, for the next clock
 
     // Pixels a colour clock has in the picture: high resolution, or super high with the ECS Denise or Lisa.
     uint32_t pixels() const { return aga ? Lisa::PIXELS : denise.ecs ? FINE_PIXELS : PIXELS; }
@@ -154,6 +163,9 @@ private:
     uint32_t advance(const RrMemory &memory, uint32_t most, bool cpu_waits = false, uint32_t before = 0);
     void step(const RrMemory &memory);
     void others(const RrMemory &memory);
+    uint16_t disk_clock(const RrMemory &memory);
+    void disk_requests() { agnus.disk_requests(disk.slots(), disk.to_ram(), disk.word()); }
+    bool words_align() const { return paula.adkcon & 0x0400; }
     uint32_t quiet_clocks(uint16_t raised) const;
     void pay_sound(const RrMemory &memory);
     void keep_sample(const RrMemory &memory, const int16_t sample[2]);
@@ -178,7 +190,7 @@ private:
     void same_slot(const RrMemory &memory, uint32_t address);
     static uint16_t touch(uint8_t *ram, uint32_t address, uint32_t bytes, bool write, uint32_t &value);
     uint16_t cia_read(const RrMemory &memory, uint32_t address, bool byte);
-    void cia_write(uint32_t address, uint16_t value);
+    void cia_write(const RrMemory &memory, uint32_t address, uint16_t value);
     uint16_t beam_ahead(uint16_t reg, uint32_t clocks) const;
     uint16_t custom_read(const RrMemory &memory, uint16_t reg);
     void custom_write(const RrMemory &memory, uint16_t reg, uint16_t value);

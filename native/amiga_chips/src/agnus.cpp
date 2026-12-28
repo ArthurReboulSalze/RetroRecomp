@@ -14,6 +14,7 @@ constexpr uint16_t PAL_LINES = 313, NTSC_LINES = 263;
 constexpr uint16_t FEWEST_CLOCKS = 16;
 // BEAMCON0 (ECS): PAL lines and frames; lines of the programmed length and frames of the programmed height; no long lines in NTSC;
 // the vertical blanking is the programmed one; bitplane fetches may begin and end anywhere in the line.
+constexpr uint16_t GENLOCK = 0x0002;       // BPLCON0
 constexpr uint16_t BEAM_PAL = 0x0020, VARBEAM = 0x0080, NO_LONG_LINES = 0x0800, VARVB = 0x1000, HARD_OFF = 0x4000;
 // BPLCON0: long frames and short ones in turn; super high and high resolution.
 constexpr uint16_t LACE = 0x0004, SUPER_FETCH = 0x0040, HIGH_FETCH = 0x8000;
@@ -46,6 +47,7 @@ void set_half(uint32_t &pointer, uint16_t reg, uint16_t value) { reg & 2 ? set_l
 bool Agnus::dma(uint16_t channel) const { return (dmacon & (DMAEN | channel)) == (DMAEN | channel); }
 bool Agnus::copper_dma() const { return dma(COPEN); }
 bool Agnus::bitplane_dma() const { return dma(BPLEN); }
+bool Agnus::disk_dma() const { return dma(DSKEN); }
 bool Agnus::interlaced() const { return bplcon0 & LACE; }
 
 void Agnus::measure() {
@@ -69,7 +71,9 @@ void Agnus::plan_fetches() {
     int planes = bplcon0 >> 12 & 7;
     const uint8_t *order;
     if (aga) {
+#if RR_CHIPS_MODEL != 500
         plane_words = WORDS[fmode & 3], sprite_words = WORDS[fmode >> 2 & 3];
+#endif
         planes |= bplcon0 >> 1 & 8;
         const int period = (8 >> resolution_of(resolution)) * plane_words;
         // The planes that fit are the new resolution's at once.
@@ -130,6 +134,8 @@ Bus Agnus::clock(ChipRam ram) {
             if (!sprites_barred) bus = sprite_slot(ram);
         } else if (h >= 0x0d) {
             bus = sound_slot(ram);
+        } else if (disk_wanted) {
+            bus = disk_slot(ram);
         }
     }
     if (copper.may_act(*this)) {
@@ -189,7 +195,8 @@ int Agnus::leap(ChipRam ram, int count, Leap &leap) {
             if (h >= waits_from) break;
             continue;
         }
-        leap.owners[h] = bus.owner, leap.data = bus.data, leap.data_h = h;
+        leap.owners[h] = bus.owner;
+        if (bus.owner != OWNER_REFRESH) leap.data = bus.data, leap.data_h = h;
         if (h == end)
             leap.last = bus;
         else if (bus.owner != OWNER_REFRESH)
@@ -285,7 +292,7 @@ int Agnus::leap_owing(ChipRam ram, int count, Leap &leap) {
 }
 
 int Agnus::leap_with_blitter(ChipRam ram, int count, Leap &leap) {
-    if (blitter.can_owe(ram.size) && planes_apart(ram)) return leap_owing(ram, count, leap);
+    if (Blitter::OWING && blitter.can_owe(ram.size) && planes_apart(ram)) return leap_owing(ram, count, leap);
     const uint16_t first = h;
     const bool on = dma(BLTEN);
     bool granted = on && !holds_blitter();
@@ -360,7 +367,8 @@ void Agnus::find_calm() {
     if (dmacon_before[0] != dmacon || dmacon_before[1] != dmacon) return;
     int end = clocks_now;
     if (sprite_next > h) end = std::min(end, int{sprite_next});
-    // The slots of the sound and of the sprites.
+    // The slots of the disk, of the sound and of the sprites.
+    if (disk_wanted && h < 0x0b) end = std::min(end, std::max(h + 1, 0x07));
     if (sound_wanted) end = std::min(end, next_sound_slot());
     if (h < 0x33) end = std::min(end, next_sprite_slot());
     end = std::min(end, copper.sleeps_until(*this));
@@ -528,6 +536,23 @@ Bus Agnus::sound_slot(ChipRam ram) {
     return bus;
 }
 
+// ---- the disk: three slots a line, each a word to or from RAM
+
+Bus Agnus::disk_slot(ChipRam ram) {
+    Bus bus;
+    // DMACON as it was two clocks ago, as for the sprites.
+    if ((dmacon_before[0] & (DMAEN | DSKEN)) != (DMAEN | DSKEN)) return bus;
+    // As with the bitplanes' pointers.
+    lose_pending(0x020, true);
+    disk_wanted--;
+    if (disk_to_ram) ram.write(disk, disk_word);
+    bus.owner = OWNER_DISK;
+    bus.address = disk, bus.data = disk_to_ram ? disk_word : ram.read(disk);
+    bus.reg = disk_to_ram ? 0x008 : 0x026;
+    disk = (disk + 2) & POINTER_MASK;
+    return bus;
+}
+
 // ---- sprites
 
 // The line the sprites' comparators look at: the next one from $E1 on.
@@ -643,6 +668,7 @@ void Agnus::write(uint16_t reg, uint16_t value) {
     } else {
         switch (reg) {
         case 0x100:
+            waits_for_genlock = value & GENLOCK;
             if (aga) later(NEW_RESOLUTION, value, 2);
             delay = aga ? 2 : 4;
             break;
@@ -650,7 +676,7 @@ void Agnus::write(uint16_t reg, uint16_t value) {
         case 0x092: later(NO_START, 0, 4), delay = 5; break;
         case 0x094: delay = 5; break;
         case 0x08e: case 0x090: case 0x1e4: delay = 3; break;
-        case 0x096: case 0x108: case 0x10a: delay = 2; break;
+        case 0x020: case 0x022: case 0x096: case 0x108: case 0x10a: delay = 2; break;
         default: break;
         }
     }
@@ -709,6 +735,7 @@ void Agnus::apply(uint16_t reg, uint16_t value) {
         return;
     }
     switch (reg) {
+    case 0x020: case 0x022: set_half(disk, reg, value); break;
     case START_BLIT: blitter.start_with_lead(); break;
     case 0x080: case 0x082: case 0x084: case 0x086: {
         const int number = reg >> 2 & 1;
@@ -751,11 +778,16 @@ void Agnus::apply(uint16_t reg, uint16_t value) {
         if ((dmacon ^ before) & (DMAEN | SPREN | DSKEN)) dmacon_changed = v, dmacon_changed_at = now;
         break;
     }
-    case 0x100: bplcon0 = value, measure(), plan_fetches(); break;
+    case 0x100:
+        if (value & ~bplcon0 & GENLOCK) held_line = v;
+        bplcon0 = value, measure(), plan_fetches();
+        break;
     case NEW_RESOLUTION: resolution = value, plan_fetches(); break;
+#if RR_CHIPS_MODEL != 500
     case 0x1fc:
         if (aga) fmode = value, plan_fetches();
         break;
+#endif
     case 0x02a: is_long = value & 0x8000, measure(); break;
     case 0x108: modulo[0] = static_cast<int16_t>(value & 0xfffe); break;
     case 0x10a: modulo[1] = static_cast<int16_t>(value & 0xfffe); break;

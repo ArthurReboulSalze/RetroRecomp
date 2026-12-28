@@ -25,6 +25,8 @@ public:
     uint16_t buttons = 0;
     // POTGO as last written: which of those lines a program drives, and how.
     uint16_t pot_pins() const { return potgo; }
+    // The paddles' counters, POT0DAT's low and high byte and POT1DAT's: with nothing on their pins they count lines for ever.
+    uint8_t pot[4]{};
     // The buttons' lines cannot be driven low, as vAmiga has it with a mouse or a stick there: for comparisons with it only.
     bool like_vamiga = false;
     // An Amiga 1200's, whose CPU acts on the level at once, without the 68000's delay; there its own write to INTENA counts from the next clock,
@@ -52,7 +54,7 @@ public:
     void pass(uint32_t clocks) { now += clocks; }
     // A CPU write, in the clock that has just passed.
     Requests write(uint16_t reg, uint16_t value);
-    // INTREQR, INTENAR, ADKCONR and POTGOR; 0 for what this Paula does not answer.
+    // INTREQR, INTENAR, ADKCONR, POTGOR, POT0DAT and POT1DAT; 0 for what this Paula does not answer.
     uint16_t read(uint16_t reg) const;
     // SERDATR: room for a word, and nothing on its way.
     uint16_t serial() const { return static_cast<uint16_t>(!(serial_next & 0x8000) << 13 | (serial_over == 0) << 12); }
@@ -105,6 +107,8 @@ private:
     // so nothing ever comes.
     uint16_t serial_period = 0, serial_next = 0;
     uint64_t serial_over = 0;
+    uint8_t pots_stopped = 0;   // the paddles' counters whose pin has come up since the last start, a bit each
+    uint8_t pots_begin = 0;     // the lines the start still takes to empty the capacitors
     uint32_t level_of = 0;      // INTREQ and INTENA when the level was last worked out, and what it was
     uint8_t level_now = 0;
     uint32_t levels = 0;        // the interrupt level of the last clocks, four bits each
@@ -118,6 +122,7 @@ private:
     void send();
     void later(uint64_t clocks, uint16_t reg, uint16_t value);
     void apply_pending();
+    void count_pots();
     void apply(uint16_t reg, uint16_t value);
     int level() const;
     bool is_on(int n) const { return on >> n & 1; }

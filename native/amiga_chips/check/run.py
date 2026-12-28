@@ -47,10 +47,11 @@ def main() -> int:
 
     groups = {
         'machine': models(['work in memory', 'and registers read on a screen', 'and the CIAs', 'and interrupts', 'and blits', 'everything',
-                            'and any register at any moment, STOP, MOVEM'], 0, 10, 20, 30)
+                            'and any register at any moment, STOP, MOVEM', 'and the disk'], 0, 10, 20, 30)
         + [('with the CIAs\' clock late on our side, to see that the check notices', ['5', '20', '0', 'fault']),
            ('with a few dots of the screen changed on our side, to see that the check notices', ['1', '20', '0', 'dots'])],
-        'aga_machine': models(['work in memory', 'and registers read on a screen', 'and the CIAs', 'and interrupts', 'and blits', 'everything', 'and any register at any moment, STOP, MOVEM'], 0, 10, ten_is='60 Hz: ')
+        'aga_machine': models(['work in memory', 'and registers read on a screen', 'and the CIAs', 'and interrupts', 'and blits', 'everything', 'and any register at any moment, STOP, MOVEM', 'and the disk'], 0, 10,
+                              ten_is='60 Hz: ')
         + [('with the CIAs\' clock late on our side, to see that the check notices', ['5', '20', '0', 'fault']),
            ('with a few dots of the screen changed on our side, to see that the check notices', ['1', '20', '0', 'dots'])],
         'aga_alice': models(['bitplanes', 'and sprites', 'and a Copper list', 'and Copper writes to the display registers', 'and blits', 'and CPU writes', 'bitplanes, and a program that goes to 50 or 60 Hz and back'], 0, 10, ten_is='60 Hz: ')

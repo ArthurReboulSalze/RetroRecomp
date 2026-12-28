@@ -10,6 +10,7 @@ from unittest.mock import patch
 
 from retrorecomp import amiga_chips_game as game, amiga_conversion, build_cleanup, compilation_inputs, core_records, machine_cores, stamp_inputs
 from retrorecomp.amiga_conversion import A500
+from retrorecomp.core import ConversionError
 from retrorecomp.systems import get_profile
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -48,6 +49,21 @@ class RefusalTests(unittest.TestCase):
         self.assertEqual(self.reason(error=ValueError('no slave')), '')
         self.assertEqual(game.refusal('amiga', 'nowhere/Game.lha'), '')
 
+    def test_a_file_held_for_a_moment_is_asked_again(self):
+        with TemporaryDirectory() as folder:
+            path = Path(folder) / 'Game.adf'
+            path.write_bytes(b'disk')
+            game._refusal.cache_clear()
+            self.addCleanup(game._refusal.cache_clear)
+            with patch('retrorecomp.amiga.read_input', side_effect=[PermissionError('held'), SimpleNamespace(floppy=True)]):
+                self.assertEqual([game.refusal('amiga', path), game.refusal('amiga', path)], ['', game.FLOPPY])
+
+    def test_a_floppy_game_that_was_not_refused_in_time_stops_its_conversion(self):
+        for system in ('amiga', 'a1200'):
+            with patch('retrorecomp.core_records.ingest') as ingest, self.assertRaisesRegex(ConversionError, 'on floppy disks'):
+                game.Chips(system).play_record(None, SimpleNamespace(floppy=True, sha256=IDENTITY), Path('out'), None)
+            ingest.assert_not_called()
+
     def test_such_a_game_is_vamiga_s_and_says_so(self):
         settings = {'amiga_core': 'chips', 'frames': 3000}
         with patch.object(game, 'refusal', return_value=game.KICKSTART):
@@ -82,10 +98,18 @@ class ApartTests(unittest.TestCase):
             config.write_text(f'#define RR_FEEDBACK_SYSTEM "amiga"\n#define RR_FEEDBACK_IDENTITY "{IDENTITY}"\n', encoding='ascii')
             chips = game.Chips('amiga')
             chips.identity = IDENTITY
-            with patch.object(game, 'build_player', return_value=Path('player')):
+            with patch.object(game, 'build_player', return_value=Path('player')) as build:
                 for _ in range(2):              # a second pass of the conversion builds again
                     chips.build(Path(folder), None, None, emit=None, generated=None, payload=Path(folder), stamp='')
+            self.assertEqual(build.call_args.args[-1], 'amiga')           # a game's player is for its Amiga alone
             self.assertIn(f'"{IDENTITY}.chips"', config.read_text(encoding='ascii'))
+
+    def test_a_game_s_player_is_built_for_one_amiga(self):
+        for system, model in (('amiga', '500'), ('a1200', '1200'), ('', '')):        # '': the reference, for both
+            with patch('retrorecomp.core.toolchain', return_value=('cmake', 'Ninja')), patch('retrorecomp.core.run') as run, \
+                    patch('retrorecomp.platforms.sdl_install', return_value=Path('sdl')), patch('retrorecomp.platforms.build_executable'):
+                game.build_player(Path('build'), Path('core'), system=system)
+            self.assertIn(f'-DRR_CHIPS_MODEL={model}', run.call_args_list[0].args[0])
 
     def test_the_work_folder(self):
         base, source = Path('amiga/win-llvm/0123456789ab'), SimpleNamespace(sha256=IDENTITY)
@@ -130,7 +154,7 @@ class StampTests(unittest.TestCase):
 
 
 class ReportTests(unittest.TestCase):
-    SAME = {'route': 'main', 'frames': 1200, 'same_length': True, 'resload_match': True, 'same': True,
+    SAME = {'route': 'main', 'frames': 1200, 'same_length': True, 'resload_match': True, 'disks_match': True, 'same': True,
             'frames_that_differ': {'picture': 0, 'sound': 900, 'ram': 0, 'cpu_registers': 0}}
     OTHER = {**SAME, 'route': 'explore', 'same': False, 'frames_that_differ': {'picture': 3, 'sound': 900, 'ram': 5, 'cpu_registers': 7}}
 
@@ -193,9 +217,16 @@ class ComparisonTests(unittest.TestCase):
         self.assertEqual((row['same'], row['stopped']), (False, dict.fromkeys(('RR-Chips', 'vAmiga'), 'the comparison ran out of time')))
 
     def test_one_that_stopped_is_a_figure(self):
-        from retrorecomp.core import ConversionError
         (row,) = self.compare(ConversionError('the install stopped'))
         self.assertEqual(row['stopped']['RR-Chips'], 'the install stopped')
+
+    def test_two_runs_that_end_are_compared_frame_by_frame(self):
+        def play(_game, folder, *_, **__):
+            (folder / 'trace.tsv').write_text('frame\tvideo\tpcm\tram\tpc\n1\ta\tb\tc\td\n', encoding='ascii')
+            (folder / 'resload.log').write_bytes(b'')
+            return {'frames': 1}
+        (row,) = self.compare(play)
+        self.assertEqual((row['same'], row['frames'], row['resload_match'], row['disks_match']), (True, 1, True, True))
 
     def test_stop_during_it_publishes_nothing(self):
         """Through the batch: the export there keeps its bytes and its report."""

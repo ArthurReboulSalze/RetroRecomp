@@ -4,6 +4,7 @@
 #include "aga_colours.h"
 #include "cpu68000/host1200.h"
 #include "programs.h"
+#include "disks.h"
 
 #include <utility>
 constexpr size_t RAM = 2048 * 1024, SLOW = 1536 * 1024;
@@ -60,7 +61,7 @@ static std::string picture_line(int line) {
     return s;
 }
 
-static std::string run(const Program &program, uint64_t length, bool pictures) {
+static std::string run(const Program &program, uint64_t length, bool pictures, bool floppy) {
     o.restart();
     memcpy(o.ram(), program.chip.data(), RAM), chip = program.chip;
     memcpy(o.amiga->mem.slow, program.slow.data(), SLOW), slow = program.slow;
@@ -68,13 +69,14 @@ static std::string run(const Program &program, uint64_t length, bool pictures) {
         for (int n = 0; n < 12; n++) chip[SCREEN + 0x2000 * n + 0x800] ^= 0x18;
     static RrMachine *machine = (RrMachine *)calloc(1, rr_machine_size());
     static RrMemory held;
-    held = {chip.data(), slow.data(), nullptr, o.rom.data(), RAM, SLOW, 0, (uint32_t)o.rom.size(), nullptr, nullptr, 0, 1, picture.data()};
+    held = {chip.data(), slow.data(), nullptr, o.rom.data(), RAM, SLOW, 0, (uint32_t)o.rom.size(), nullptr, nullptr, 0, 1, nullptr, picture.data()};
     static RrCpu1200 *cpu = rr_cpu_1200_new(machine, &held);
     rr_machine_init_1200(machine, (uint16_t)o.agnus->pos.v, (uint16_t)o.agnus->pos.h, fault ? TICK + 1 : TICK, 0);
     rr_machine_model(machine, o.ntsc << 1); // at 60 Hz the picture's rows start at clock $12
     width = rr_machine_picture_width(machine);
     rr_machine_like_vamiga(machine, 1, 1);
     rr_lisa_habits(rr_machine_lisa(machine), 0xff);
+    if (const int bad = floppy ? put_disk(o, machine, held) : -1; bad >= 0) return "track " + std::to_string(bad) + " of the new disk";
     RrCpu1200Registers was = theirs();
     rr_cpu_1200_set(cpu, Look::of(o.amiga->cpu));
     rr_cpu_1200_trace(cpu, verbose ? traced : nullptr, verbose ? traced_level : nullptr);
@@ -91,6 +93,9 @@ static std::string run(const Program &program, uint64_t length, bool pictures) {
         const RrCpu1200Registers a = theirs();
         RrCpu1200Registers b;
         rr_cpu_1200_get(cpu, b);
+        // DSKBYTR's bit 13, as in machine.cpp.
+        for (int i = 0; floppy && i < 8; i++)
+            if ((a.r[i] ^ b.r[i]) == 0x2000 || (a.r[i] ^ b.r[i]) == 0x20000000) b.r[i] = a.r[i], b.sr = a.sr, rr_cpu_1200_set(cpu, Look::of(o.amiga->cpu));
         const char *bad = nullptr;
         for (int i = 0; i < 16; i++)
             if (a.r[i] != b.r[i]) bad = "register";
@@ -142,6 +147,7 @@ static std::string run(const Program &program, uint64_t length, bool pictures) {
         if (!wrong.empty()) return wrong;
     }
     colour_clocks += (was.clock - start) / 4;
+    if (const int bad = floppy ? other_track(o) : -1; bad >= 0) return "track " + std::to_string(bad);
     if (memcmp(chip.data(), o.ram(), RAM)) return "chip RAM";
     if (memcmp(slow.data(), o.amiga->mem.slow, SLOW)) return "slow RAM";
     return "";
@@ -152,7 +158,7 @@ int main(int argc, char **argv) {
     const uint64_t n = argc > 2 ? strtoull(argv[2], 0, 10) : 50, first = argc > 3 ? strtoull(argv[3], 0, 10) : 0;
     verbose = getenv("V") != nullptr;
     amiga_1200 = true;
-    o.ntsc = kind >= 10; // kinds 10 to 16: the same at 60 Hz
+    o.ntsc = kind >= 10; // kinds 10 to 17: the same at 60 Hz
     o.start(boot_code(), 1536);
     o.emu.set(Opt::CIA_IDLE_SLEEP, false);
     o.zero = o.amiga->takeSnapshot(utl::Compressor::NONE);
@@ -162,7 +168,7 @@ int main(int argc, char **argv) {
         Rnd r{(i + 1) * 0x9e3779b97f4a7c15ull + (uint64_t)kind};
         for (int k = 0; k < 4; k++) r();
         const Program program = make_program(kind % 10, r, RAM, SLOW);
-        const std::string bad = run(program, 100000, kind % 10 != 6 && !getenv("BLIND"));
+        const std::string bad = run(program, kind % 10 == 7 ? 800000 : 100000, kind % 10 < 6 && !getenv("BLIND"), kind % 10 == 7);
         if (!bad.empty() && differ++ < 6) printf("%llu: %s\n", (unsigned long long)i, bad.c_str());
     }
     printf("{\"kind\":%d,\"programs\":%llu,\"differ\":%llu,\"instructions\":%llu,\"clocks\":%llu,\"interrupts\":%llu,\"picture_lines\":%llu,\"pixels\":%llu,\"lines_past_the_end\":%llu,\"stopped_outside_window\":%llu,\"stopped_odd_copper\":%llu}\n", kind, (unsigned long long)n, (unsigned long long)differ,

@@ -35,7 +35,7 @@ struct Board {
     void end_overlay() { write(0xbfe201, 3, true), write(0xbfe001, 2, true); }
     RrMemory memory() {
         return {chip.data(), slow.data(), fast.data(), rom.data(), CHIP, 0x80000, 0x100000, 0x40000, picture.data(),
-                sound.empty() ? nullptr : reinterpret_cast<int16_t(*)[2]>(sound.data()), static_cast<uint32_t>(sound.size() / 2), 1, wide};
+                sound.empty() ? nullptr : reinterpret_cast<int16_t(*)[2]>(sound.data()), static_cast<uint32_t>(sound.size() / 2), 1, nullptr, wide};
     }
     uint16_t read(uint32_t address) {
         uint32_t waited;
@@ -76,6 +76,48 @@ TEST(machine_overlay_that_is_over_never_comes_back) {
     board.write(0xbfe201, 0, true);
     SAME(board.read(0), 0);
     SAME(board.read(0xfc0002), 0x4ef9);
+}
+
+TEST(machine_custom_chips_and_rom_answer_at_their_other_places_too) {
+    Board board;
+    board.custom(0x09a, 0xc008);
+    for (const uint32_t base : {0xc80000u, 0xd80000u, 0xde1000u, 0xdff000u}) SAME(board.read(base + 0x01c), 0x4008);
+    SAME(board.read(0xe00002), 0x4ef9);
+    SAME(board.read(0xe80000), 0xffff);         // no board to configure
+    SAME(board.read(0xdc0000) & 0xff, 0x40);    // no clock
+}
+
+TEST(machine_bus_keeps_its_last_word_through_a_refresh) {
+    Board board;
+    board.beam_to(40, 226);
+    board.write(0x1000, 0x4afc);
+    board.beam_to(41, 20);
+    SAME(board.read(0xf00000), 0x4afc);
+}
+
+TEST(machine_reset_instruction_starts_the_chips_again) {
+    Board board;
+    board.write(0x0, 0x2222);
+    board.custom(0x09a, 0xc008), board.custom(0x096, 0x83ff), board.custom(0x09c, 0x8008), board.clocks(8);
+    SAME(board.machine.interrupt_level(), 2);
+    board.beam_to(50, 10);
+    board.machine.restart(board.memory());
+    board.clocks(8);
+    SAME(board.machine.interrupt_level(), 0);
+    SAME(board.read(0xdff01c), 0);
+    SAME(board.read(0xdff002) & 0x3ff, 0);
+    SAME(board.read(0), 0x1111);                // the ROM again
+    SAME(board.machine.agnus.v, 50);
+}
+
+TEST(machine_beam_stands_still_for_a_genlock_that_is_not_there) {
+    Board board;
+    board.beam_to(100, 50);
+    board.custom(0x100, 0x0002);
+    board.clocks(1000);
+    SAME(board.read(0xdff006), 100 << 8);
+    board.custom(0x100, 0);
+    CHECK(board.read(0xdff006) != 100 << 8);
 }
 
 TEST(machine_every_memory_keeps_its_words_and_bytes) {
@@ -334,6 +376,75 @@ TEST(machine_told_to_go_clock_by_clock_owes_nothing) {
     SAME(board.machine.agnus.now, before + 2 + waited);
 }
 
+// The Amiga 1200's promise that nothing changes for so many clocks, where it once said too many: for the `told` clocks from here on, the interrupt
+// level of the same machine told to go clock by clock stays.
+static void level_stays(Board &by_clock, uint32_t told) {
+    const int before = by_clock.machine.interrupt_level();
+    uint32_t calm = 0;
+    for (; calm < told; calm++) {
+        by_clock.machine.run(by_clock.memory(), 1);
+        if (by_clock.machine.interrupt_level() != before) break;
+    }
+    SAME(calm, told);
+}
+
+// A line of 72 clocks, shorter than the places the promise looks at: the Copper's interrupt comes after its end.
+TEST(machine_of_the_amiga_1200_promises_nothing_past_the_end_of_a_short_line) {
+    Board boards[2] = {Board::amiga_1200(), Board::amiga_1200()};
+    boards[1].machine.by_clock = true;
+    for (Board &board : boards) {
+        put(board.chip, 0x1000, {60 << 8 | 0xe1, 0xfffe, 0x9c, 0x8010, 0xffff, 0xfffe});
+        for (const auto &[reg, value] : {std::pair<uint32_t, uint16_t>{0x080, 0}, {0x082, 0x1000}, {0x088, 0}, {0x096, 0x8280}, {0x09a, 0xc010}, {0x1c0, 0x47}, {0x1dc, 0xa0}})
+            board.write(0xdff000 + reg, value);
+        board.beam_to(60, 0x20);
+        board.machine.run(board.memory(), 1);
+    }
+    level_stays(boards[1], boards[0].machine.still());
+}
+
+// BEAMCON0, or HTOTAL when BEAMCON0 has it count already, makes the line a short one behind the beam: it ends at once, and with it a promise made before.
+static void a_line_cut_short(std::initializer_list<std::pair<uint32_t, uint16_t>> before, uint32_t reg, uint16_t value) {
+    Board boards[2] = {Board::amiga_1200(), Board::amiga_1200()};
+    boards[1].machine.by_clock = true;
+    uint32_t told = 0;
+    for (Board &board : boards) {
+        board.write(0xdff09a, 0xc020), board.write(0xdff09c, 0x3fff);
+        for (const auto &[at, what] : before) board.write(0xdff000 + at, what);
+        board.beam_to(200, 0xb0);
+        board.write(0xdff09c, 0x3fff);
+        board.machine.run(board.memory(), 1);
+        RrAccess with{value, 0};
+        board.machine.access(board.memory(), 0xdff000 + reg, 2, 2 | 8, with);
+        if (!board.machine.by_clock) told = with.state == UINT32_MAX ? 0 : with.state >> 8;
+    }
+    level_stays(boards[1], told);
+}
+TEST(machine_of_the_amiga_1200_forgets_its_promise_when_the_line_gets_another_length) { a_line_cut_short({{0x1c0, 0x71}, {0x1c8, 100}}, 0x1dc, 0xa0); }
+TEST(machine_of_the_amiga_1200_forgets_its_promise_when_htotal_cuts_the_line) { a_line_cut_short({{0x1c0, 0xe2}, {0x1c8, 200}, {0x1dc, 0xa0}}, 0x1c0, 0x71); }
+
+// An access answered ahead, a CIA, an access: the last one waits for the bitplanes as it does clock by clock.
+TEST(machine_of_the_amiga_1200_waits_for_the_bus_after_a_cia_as_clock_by_clock) {
+    for (uint32_t clocks = 0; clocks < 200; clocks++) {
+        uint32_t waited[2];
+        for (int n = 0; n < 2; n++) {
+            Board board = Board::amiga_1200();
+            const RrMemory memory = board.memory();
+            Machine &machine = board.machine;
+            machine.by_clock = n == 0;
+            for (const auto &[reg, value] : {std::pair<uint32_t, uint16_t>{0x08e, 0x2c81}, {0x090, 0x2cc1}, {0x092, 0x18}, {0x094, 0xd8}, {0x100, 0x6201}, {0x096, 0x8300}})
+                board.write(0xdff000 + reg, value);
+            board.beam_to(100, 0);
+            machine.run(memory, clocks);
+            RrAccess with{0, 0};
+            const uint32_t first = machine.access(memory, 0x30000, 0, 2, with);
+            if (first && with.state == UINT32_MAX) machine.run(memory, first);
+            machine.wait_for_cia(memory);
+            waited[n] = machine.access(memory, 0x30000, 0, 2, with);
+        }
+        SAME(waited[1], waited[0]);
+    }
+}
+
 TEST(machine_reading_a_register_that_only_takes_writes_writes_it) {
     Board board;
     board.custom(0x180, 0x0fff);
@@ -420,6 +531,28 @@ TEST(machine_alice_is_busy_from_the_write_that_starts_the_blit) {
     CHECK(board.read(0xdff002) & 0x4000);
 }
 
+// BPLCON2's RDRAM. Death Mask knows an Amiga 1200 by it: it writes four colours and reads them back.
+TEST(machine_of_the_amiga_1200_reads_its_colours_back) {
+    Board board = Board::amiga_1200();
+    // Colour 33: the high halves of its red, green and blue, then the low ones.
+    board.custom(0x106, 0x2000), board.custom(0x182, 0x0d4e);
+    board.custom(0x106, 0x2200), board.custom(0x182, 0x0123);
+    board.custom(0x106, 0x0000), board.custom(0x182, 0x0fff);
+    board.custom(0x104, 0x0100);
+    SAME(board.read(0xdff182), 0x0fff);
+    // They are not written then.
+    board.custom(0x106, 0x2000), board.custom(0x182, 0x0777);
+    SAME(board.read(0xdff182), 0x0d4e);
+    board.custom(0x106, 0x2200);
+    SAME(board.read(0xdff182), 0x0123);
+    // Without RDRAM, and on an Amiga 500, the bus answers.
+    board.custom(0x104, 0x0000);
+    CHECK(board.read(0xdff182) != 0x0123);
+    Board other;
+    other.custom(0x182, 0x0d4e), other.custom(0x104, 0x0100);
+    CHECK(other.read(0xdff182) != 0x0d4e);
+}
+
 TEST(machine_reads_and_writes_32_bits_in_one_slot_of_the_1200) {
     Board board = Board::amiga_1200();
     for (const uint32_t address : {0x1000u, 0x201000u}) {
@@ -428,6 +561,35 @@ TEST(machine_reads_and_writes_32_bits_in_one_slot_of_the_1200) {
         SAME(board.machine.read_long(board.memory(), address, waited), 0x12345678);
         SAME(board.read(address + 1), 0x3456);
     }
+}
+
+TEST(machine_of_the_1200_keeps_the_high_word_of_a_long_on_its_bus) {
+    Board board = Board::amiga_1200();
+    constexpr uint32_t NOBODY = 0xf0ff60;
+    uint32_t waited;
+    board.machine.write_long(board.memory(), 0x1000, 0x12345678);
+    SAME(board.read(NOBODY), 0x1234);
+    board.write(0x1008, 0xabcd);
+    SAME(board.read(NOBODY), 0xabcd);
+    board.machine.read_long(board.memory(), 0x1000, waited);
+    SAME(board.read(NOBODY), 0x1234);
+    // The same for an access some clocks ahead.
+    for (const uint32_t clocks : {0u, 4u}) {
+        RrAccess with{};
+        board.write(0x1008, 0xabcd);
+        board.machine.access(board.memory(), 0x1000, clocks, 4, with);
+        SAME(with.value, 0x12345678);
+        board.clocks(1);
+        with = {};
+        board.machine.access(board.memory(), NOBODY, 0, 2, with);
+        SAME(with.value, 0x1234);
+    }
+}
+
+TEST(machine_of_the_1200_tells_what_is_not_there) {
+    Board board = Board::amiga_1200();
+    // No expansion board, no Gayle, no clock.
+    SAME(board.read(0xe80000), 0xffff), SAME(board.read(0xde1000), 0xffff), SAME(board.read(0xdc0000) & 0xff, 0x40);
 }
 
 TEST(machine_diwhigh_widens_the_window_noted) {

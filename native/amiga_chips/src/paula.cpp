@@ -8,6 +8,8 @@
 namespace rr_chips {
 namespace {
 
+// The lines a start of the paddles' counters empties their capacitors for.
+constexpr uint8_t POT_DISCHARGE = 8;
 // INTENA's master switch, the first of the four sound interrupts, the CIAs' interrupts (PORTS and EXTER).
 constexpr uint16_t TBE = 0x0001;       // the serial port has room for a word
 constexpr uint16_t INTEN = 0x4000, AUD0 = 0x0080, CIA_LINES = 0x2008;
@@ -26,8 +28,10 @@ uint16_t volume_of(uint16_t value) { return value & 0x40 ? uint16_t{64} : value 
 Requests Paula::work(uint16_t h, uint16_t reg, uint16_t value, uint16_t raised) {
     now++;
     Requests out;
-    if (h == 0)
+    if (h == 0) {
         for (int n = 0; n < 4; n++) out.words |= channel[n].wants << n, channel[n].wants = false;
+        count_pots();
+    }
     if (waiting > 0) apply_pending();
     intreq |= raised;
     held = raised & CIA_LINES;
@@ -71,7 +75,15 @@ void Paula::write_as(uint16_t reg, uint16_t value, bool by_bus, Requests &out) {
     switch (reg) {
     case 0x030: serial_next = value | 0x8000, send(); break;
     case 0x032: serial_period = value & 0x7fff; break;
-    case 0x034: potgo = value; break;
+    case 0x034:
+        potgo = value;
+        if (value & 1) {
+            pots_begin = POT_DISCHARGE, pots_stopped = 0;
+            std::fill(std::begin(pot), std::end(pot), uint8_t{0});
+        }
+        for (int n = 0; n < 4; n++)
+            if ((value >> (8 + 2 * n) & 3) == 3) pots_stopped |= 1 << n;
+        break;
     case 0x096: later(2, reg, value); break;
     case 0x09a: case 0x09c:
         if (prompt ? reg == 0x09a : by_bus)
@@ -91,6 +103,20 @@ void Paula::send() {
     serial_over = now + static_cast<uint64_t>(bits) * (serial_period + 1u);
     serial_next = 0;
     intreq |= TBE;
+}
+
+// A start empties the capacitors for some lines, and from there on each counter counts lines until its pin is up. An output driven high
+// brings it up at once. With a stick or a mouse on it, whose pins are buttons, a counter never stops by itself.
+void Paula::count_pots() {
+    if (pots_begin) pots_stopped = 0;
+    const bool begins = pots_begin && !--pots_begin;
+    for (int n = 0; n < 4; n++) {
+        if ((potgo >> (8 + 2 * n) & 3) == 3) pots_stopped |= 1 << n;
+        if (begins)
+            pot[n] = 0;
+        else if (!(pots_stopped >> n & 1))
+            pot[n]++;
+    }
 }
 
 void Paula::later(uint64_t clocks, uint16_t reg, uint16_t value) {
@@ -129,8 +155,11 @@ void Paula::apply(uint16_t reg, uint16_t value) {
 uint16_t Paula::read(uint16_t reg) const {
     switch (reg) {
     case 0x010: return adkcon;
+    case 0x012: return static_cast<uint16_t>(pot[1] << 8 | pot[0]);
+    case 0x014: return static_cast<uint16_t>(pot[3] << 8 | pot[2]);
     case 0x016: {
-        // A line that is not driven is pulled up; a button held pulls it down, driven or not.
+        // A line that is not driven is pulled up, as a mouse or a stick in the port has it in vAmiga, a start of the paddles' counters or not;
+        // a button held pulls it down, driven or not.
         const int driven = like_vamiga ? 0 : (potgo & 0xaa00) >> 1;
         return static_cast<uint16_t>(((potgo & driven) | (0x5500 & ~driven)) & ~buttons);
     }

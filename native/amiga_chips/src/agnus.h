@@ -53,8 +53,17 @@ public:
 
     Agnus() { measure(); }
 
+    // BPLCON0 asks for the beam of a genlock. There is none: programs read the line it was asked in, and its first clock, until they ask no more.
+    bool waits_for_genlock = false;
+    uint16_t line_held() const { return held_line; }
+
     // The Amiga 1200's Alice (8374), to be said before the first clock: eight planes, fetches of two or four words (FMODE), scan doubling.
-    void make_alice() { aga = blitter.alice = true, plan_fetches(); }
+    void make_alice() {
+#ifndef RR_CHIPS_MODEL
+        aga = blitter.alice = true;
+#endif
+        plan_fetches();
+    }
     // An NTSC Agnus, to be said before the first clock.
     void make_ntsc() { beamcon0 = 0, measure(); }
     // Moves the beam by one colour clock.
@@ -78,6 +87,8 @@ public:
         int most = copper.sleeps_until(*this) - h - 1;
         // The first word of a sound can.
         if (sound_wanted) most = std::min(most, next_sound_slot() - h - 1);
+        // And so can the last word of a transfer of the disk.
+        if (disk_wanted && h < 0x0b) most = std::min(most, std::max(h + 1, 0x07) - h - 1);
         // A write to DMACON may be among those that wait.
         if (waiting) most = copper_dma() ? std::min(most, 2) : 0;
         if (blitter.running()) most = std::min(most, blitter.clocks_left() + 2);
@@ -102,6 +113,11 @@ public:
     void write(uint16_t reg, uint16_t value);
     // What Paula asks for after its own clock: words, and channels that begin their sample again (a bit per channel).
     void sound_requests(uint8_t words, uint8_t restarts);
+    // The slots the disk controller wants, and the word for the first of them where they are writes to RAM. She gives them as they come.
+    void disk_requests(uint8_t slots, bool to_ram, uint16_t word) {
+        if (slots != disk_wanted) restless();
+        disk_wanted = slots, disk_to_ram = to_ram, disk_word = word;
+    }
     // The interrupts Agnus raised in the clock that has just passed, as INTREQ bits.
     uint16_t interrupts() const { return raised; }
 
@@ -117,6 +133,7 @@ public:
     bool was_long() const { return last_was_long; }     // and the frame before
     bool window_is_open() const { return window_open; }
     bool interlaced() const;
+    bool disk_dma() const;
     bool bitplane_dma() const;
     bool copper_dma() const;
     // What a WAIT of the Copper sees. Observed on vAmiga: while the Blitter is held for the CPU with its last write to do, it is not done.
@@ -147,11 +164,18 @@ private:
     bool by_copper = false;                     // the write under way is the Copper's
     int waiting = 0;
     Pending pending[16]{};
-    bool aga = false;
+    RR_IS_1200(aga);
     uint16_t bplcon0 = 0;
+    uint16_t held_line = 0;
     // Alice: FMODE, BPLCON0's resolution as her fetch units have it, and the words of a bitplane's fetch and of a sprite's.
-    uint16_t fmode = 0, resolution = 0;
+    uint16_t resolution = 0;
+#if RR_CHIPS_MODEL == 500
+    static constexpr uint16_t fmode = 0;
+    static constexpr uint8_t plane_words = 1, sprite_words = 1;
+#else
+    uint16_t fmode = 0;
     uint8_t plane_words = 1, sprite_words = 1;
+#endif
     // The ECS's beam control, HTOTAL and VTOTAL: the last clock of a line, the last line of a frame.
     uint16_t beamcon0 = 0x0020, htotal = 0xff, vtotal = 0x7ff, vbstop = 0;
     bool is_long_line = false, is_long = true, last_was_long = true;
@@ -192,6 +216,11 @@ private:
     // The sound channels' pointers, AUDxLC, and the channels that wait for a word.
     uint32_t sound[4]{}, sound_start[4]{};
     uint8_t sound_wanted = 0;
+    // The disk's pointer, DSKPT, and what its controller wants.
+    uint32_t disk = 0;
+    uint8_t disk_wanted = 0;
+    bool disk_to_ram = false;
+    uint16_t disk_word = 0;
     uint16_t raised = 0;                        // interrupts for Paula, from this clock
     uint16_t raised_next[2]{};
 
@@ -241,6 +270,7 @@ private:
         return bus;
     }
     Bus sound_slot(ChipRam ram);
+    Bus disk_slot(ChipRam ram);
     uint16_t sprite_line() const;
     void sprite_edges();
     Bus sprite_slot(ChipRam ram);

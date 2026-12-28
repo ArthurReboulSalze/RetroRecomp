@@ -25,10 +25,10 @@ void Moira::sync(int cycles) {
 }
 
 // ROM and fast RAM are the 68EC020's alone; the chips and slow RAM, or the CIAs, are met at the start of a colour clock.
-enum Place : u8 { ALONE, CHIPS, CIAS };
+enum Place : u8 { ALONE, CHIPS, CIAS, CLOCK };
 static constexpr auto PLACES = [] {
     std::array<Place, 256> of{};        // by the address's bits 16 to 23
-    for (int n = 0; n < 256; n++) of[n] = n >= 0xa0 && n < 0xc0 ? CIAS : n < 0x20 || (n >= 0xc0 && n < 0xe0) ? CHIPS : ALONE;
+    for (int n = 0; n < 256; n++) of[n] = n >= 0xa0 && n < 0xc0 ? CIAS : n == 0xdc ? CLOCK : n == 0xdd || n == 0xde ? ALONE : n < 0x20 || (n >= 0xc0 && n < 0xe0) ? CHIPS : ALONE;
     return of;
 }();
 static Place place(u32 address) { return PLACES[address >> 16 & 0xff]; }
@@ -36,7 +36,8 @@ static Place place(u32 address) { return PLACES[address >> 16 & 0xff]; }
 enum { WRITE = 8 };
 template <u32 kind> static u32 access(Moira *cpu, i64 &clock, Amiga &amiga, u32 address, u32 value) {
     const bool quick = amiga.pace == 2; // the 68EC020, which waits for the start of a colour clock
-    const Place where = place(address);
+    Place where = place(address);
+    if (where == CLOCK) where = kind & WRITE ? CHIPS : ALONE;
     i64 now = clock;
     if (quick && where != ALONE) now += -now & 3;
     const u32 owed = amiga.owed(now);
@@ -91,7 +92,12 @@ u16 Moira::readIrqUserVector(u8) const { return 0; }
 void Moira::cpuDidReset() {}
 void Moira::cpuDidHalt() {}
 void Moira::willExecute(const char *, Instr, Mode, Size, u16) {}
-void Moira::didExecute(const char *, Instr, Mode, Size, u16) {}
+void Moira::didExecute(const char *, Instr instruction, Mode, Size, u16) {
+    if (instruction != Instr::RESET) return;
+    if (const u32 owed = amiga.owed(clock)) run(this, amiga, owed);
+    rr_machine_restart(amiga.machine, amiga.memory), amiga.allow(0);
+    look(this, amiga, rr_machine_state(amiga.machine));
+}
 void Moira::willExecute(M68kException, u16) {}
 void Moira::didExecute(M68kException, u16) {}
 void Moira::willInterrupt(u8 level) {
@@ -123,6 +129,12 @@ void RrGameCpu::start(int64_t at, int cycles) {
     clock = (at << pace) + cycles, clocks = at, held = false, allow(0);
     flags = 0, exception = 0, fcl = 2;
     ipl = (vamiga::u8)rr_machine_interrupt_level(machine), reg.ipl = ipl;
+}
+void RrGameCpu::switch_on() {
+    // The chips are awake a moment before it, as observed from outside in vAmiga.
+    const int64_t LATER = pace == 1 ? 30 : 56;
+    clock = LATER, clocks = 0, held = false, pending = 0, allow(0);
+    reset();
 }
 void RrGameCpu::save(State &s) const {
     s = {clock, clocks, reg, queue, exception, loopModeDelay, flags, readBuffer, writeBuffer, ipl, fcl, fcSource, held, pending, iCache, budget};
