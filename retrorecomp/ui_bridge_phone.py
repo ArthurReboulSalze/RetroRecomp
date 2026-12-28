@@ -402,10 +402,10 @@ class PhoneServices:
         self.phone_turn(True)                       # who types the number wants its games
         return {'paired': paired.name}
 
-    def op_phone_forget(self, id):
+    def op_phone_forget(self, phone):
         with self.phone_lock:
-            phone_link.forget(str(id))
-        served = self.phone_served.get(str(id))
+            phone_link.forget(str(phone))
+        served = self.phone_served.get(str(phone))
         if served is not None:
             served.set()                            # what is being sent to it ends too
         self.phone_changed()
