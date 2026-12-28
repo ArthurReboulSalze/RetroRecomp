@@ -499,6 +499,7 @@ class OurWindow(unittest.TestCase):
         # no graphics card, or one that stops giving pictures: the CPU draws and the game goes on to its last frame
         for name in ('no card', 'lost card'):
             self.assertEqual(answer[name], {'exit': 0, 'renderer': 'cpu', 'card_refused': True, 'scale': 4, 'drawn': 4, 'frames': 90}, name)
+        self.assertEqual(answer['heavy'], {'resolution=0': 0, 'resolution=1': 1})        # a resolution too heavy for the PC is said, once
         # a pad that loses a button, and a pad whose mode never changes, are seen
         self.assertIn('player 1 Cross, player 1 Analog, player 2 Cross,', answer['broken'])
         # what a player's own run says of itself; a hidden window is never in front

@@ -183,6 +183,7 @@ static size_t room = VIDEO_WIDTH * VIDEO_HEIGHT;
 static int width = 320, height = 240, drawn = 1;        /* the console's own picture, and how much larger `canvas` holds it */
 bool video_dark;
 const uint32_t *video_pixels(void) { return canvas; }
+int video_scale(void) { return scale; }
 int video_pitch(void) { return width * drawn; }
 int video_width(void) { return width * drawn; }
 int video_height(void) { return height * drawn; }

@@ -636,6 +636,7 @@ void rrhk_main_settings_reload(void) {
 #endif
 #include "rrhk_rewind.inc"        /* D53: rewind */
 #include "rrhk_refresh.inc"       /* D54: the screen's rate in full screen */
+#include "rrhk_heavy.inc"         /* D72: a resolution too heavy for this PC, said once */
 #ifdef __clang__
 #pragma clang attribute push(__attribute__((minsize)), apply_to = function)
 #endif
@@ -878,6 +879,7 @@ static bool begin_frame(RrhkRun *r) {
         if (!silent) {
             ++r->frame;
             r->ran_frame = true;
+            watch_load(m);
             if (!rewound && speed == 100 && !session) rewind_keep(r);     /* D53: a copy every few live frames */
         }
     }

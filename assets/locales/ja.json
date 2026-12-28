@@ -586,6 +586,7 @@
     "Reserved button or config unavailable": "予約ボタンまたは設定にアクセス不可",
     "Reserved key or config unavailable": "予約キーまたは設定にアクセス不可",
     "Reset": "リセット",
+    "Resolution too heavy for this PC: lower it with F2": "このPCには解像度が重すぎます: F2で下げてください",
     "Restart": "再起動",
     "Restart the game": "ゲームを再起動",
     "Restart: gamepad": "再起動：コントローラー",

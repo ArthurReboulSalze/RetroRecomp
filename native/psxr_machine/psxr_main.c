@@ -607,7 +607,7 @@ const RrhkMachine *rrhk_adapter(void) {
             .reset = reset, .run_frame = run_frame, .pause = pause_machine,
             .pixels = video_pixels, .pixel_pitch = video_pitch, .visible_width = video_width, .visible_height = video_height,
             .raster_height = video_raster_height, .display_width = video_display_width,
-            .gfx_options = video_options, .gfx_option_count = video_option_count, .gfx_apply = video_apply,
+            .gfx_options = video_options, .gfx_option_count = video_option_count, .gfx_apply = video_apply, .drawn_scale = video_scale,
             .audio = audio, .interpreted = interpreted, .audio_interpreted = no_sound_cpu,
             .input_frame = input_frame, .event = event, .state_path = state_path, .state_ready = state_ready, .state_file = state_file,
             .analog_sticks = 2, .digital_pad = digital_pad, .rumble = true, .combo_actions = 1u << ANALOG,

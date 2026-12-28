@@ -35,6 +35,7 @@ SHELL_INCLUDED = ('shell/rrhk_session.inc', 'shell/rrhk_chat.inc',   # rrhk_sess
                   'shell/rrhk_touch.inc',   # rrhk_events.c: the menus by finger and with the mouse (26 December 2026)
                   'shell/rrhk_padkeys.inc',   # rrhk_menu.c: a machine's key on a control of the pad (D48, 3 December 2026)
                   'shell/rrhk_bundle.inc',   # rrhk_menu.c: « Switch game » of a bundle's game (docs/BUNDLES.md)
+                  'shell/rrhk_heavy.inc',   # rrhk_main.c: a resolution too heavy for this PC, said once (D72, 28 December 2026)
                   'shell/rrhk_refresh.inc',   # rrhk_main.c: the screen's rate in full screen (D54, 6 December 2026)
                   'shell/rrhk_shot.inc',   # rrhk_main.c: screenshots (D43, 3 December 2026)
                   'shell/rrhk_saves.inc',   # rrhk_main.c: the save menu, slots with their pictures (the first F2 tile)

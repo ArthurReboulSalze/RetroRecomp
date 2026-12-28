@@ -878,6 +878,7 @@ native/hostkit/shell/rrhk_crts.inc
 native/hostkit/shell/rrhk_events.c
 native/hostkit/shell/rrhk_fit.inc
 native/hostkit/shell/rrhk_flash.inc
+native/hostkit/shell/rrhk_heavy.inc
 native/hostkit/shell/rrhk_help.inc
 native/hostkit/shell/rrhk_icon.inc
 native/hostkit/shell/rrhk_input.c
