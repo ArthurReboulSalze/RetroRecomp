@@ -78,9 +78,9 @@ def build(out: Path) -> dict[str, Path]:
     return {way: build_executable(out / 'build', way) for way in WAYS}
 
 
-def drawn(program: Path, scale: int, **environment) -> tuple[int, dict[str, str]]:
+def drawn(program: Path, scale: int, samples: int = 0, **environment) -> tuple[int, dict[str, str]]:
     """How a check ended (0 every point right, 1 not, 3 no card) and what it said of each scene."""
-    done = subprocess.run([str(program), str(scale)], capture_output=True, text=True, timeout=300, creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0),
+    done = subprocess.run([str(program), str(scale), *([str(samples)] if samples else [])], capture_output=True, text=True, timeout=300, creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0),
                           env={**{name: value for name, value in os.environ.items() if name != 'SDL_VIDEODRIVER' and not name.startswith('PSX_')}, **environment})
     return done.returncode, dict(line.split(': ', 1) for line in done.stdout.splitlines() if ': ' in line)
 
@@ -104,6 +104,10 @@ def main() -> int:
                 return 0
             print(f'{way}, {scale}x: exit {code}\n  ' + '\n  '.join(f'{scene}: {what}' for scene, what in said.items()))
             right &= code == (0 if way == 'corrected' else 1)
+    for scale, samples in ((1, 4), (2, 8), (4, 2), (4, 8)):
+        code, said = drawn(ways['corrected'], scale, samples)
+        print(f'corrected, {scale}x, {samples} samples: exit {code}\n  ' + '\n  '.join(f'{scene}: {what}' for scene, what in said.items()))
+        right &= code == 0
     code, said = drawn(ways['corrected'], 8, **SMALL)
     print(f'corrected, 8x on a card of 4,096 points: exit {code}, drawn at {said["scale"]}x')
     return 0 if right and (code, said['scale']) == (0, '4') else 1

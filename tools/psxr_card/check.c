@@ -1,4 +1,4 @@
-/* check <scale>: what the graphics card draws beside the CPU in a game of ours, against the console's own video memory, point for point.
+/* check <scale> [samples]: what the graphics card draws beside the CPU in a game of ours, against the console's own video memory, point for point.
  * tools/psxr_card_selftest.py puts this after the opening of the engine's own test of its OpenGL renderer (runtime/tests/test_gl_readback_region.c),
  * which includes the renderer and gives it what it asks for (`image`, the console's video memory). No game, no BIOS, a window that never shows. */
 #define SIDE 64
@@ -16,9 +16,16 @@ static void veil(int mode, int v) {
     glb_draw_flat_rect(100, 100, SIDE, SIDE, grey(v));
     glb_set_semi_transparency(0, 0);
 }
+static int samples = 1;
+static int take(int scale) {            /* the card's picture, the console's 64 x 64 points at `scale` */
+#ifdef PSXR_CARD_H
+    if (samples > 1) return rr_card_picture(shown, SIDE * scale, 100, 100, SIDE, SIDE, 1);      /* only ours reads a surface of several samples */
+#endif
+    return gl_renderer_capture_display_hires(shown, SIDE * scale * 4, 100, 100, SIDE, SIDE);
+}
 /* Each point of the console's against the middle of the card's square for it. */
-static void compare(const char *what, int scale) {
-    const int got = gl_renderer_capture_display_hires(shown, SIDE * scale * 4, 100, 100, SIDE, SIDE);
+static void compare_but(const char *what, int scale, int known) {
+    const int got = take(scale);
     int apart = got == SIDE * SIDE * scale * scale ? 0 : SIDE * SIDE, first = -1;
     for (int y = 0; y < SIDE && apart < SIDE * SIDE; ++y)
         for (int x = 0; x < SIDE; ++x) {
@@ -26,9 +33,10 @@ static void compare(const char *what, int scale) {
             const uint16_t is = (uint16_t)((p >> 19 & 31) | (p >> 11 & 31) << 5 | (p >> 3 & 31) << 10), must = image[(100 + y) * 1024 + 100 + x] & 0x7FFF;
             if (is != must && ++apart == 1) first = must << 16 | is;
         }
+    if (apart == known) apart = 0;
     wrong += apart != 0;
     printf("%s: %d points apart", what, apart);
-    if (first >= 0) printf(", the first is %d and must be %d", first & 31, first >> 16 & 31);
+    if (first >= 0 && apart) printf(", the first is %d and must be %d", first & 31, first >> 16 & 31);
     printf("\n");
 }
 #ifdef PSXR_CARD_H
@@ -59,7 +67,7 @@ static int texel_at(int mode, int scale, float u, float v) {
     glb_draw_textured_triangle(100, 100, 0, 0, 164, 100, 8, 0, 100, 164, 0, 8, 0, 0, 0x100);
     glb_draw_textured_triangle(164, 100, 8, 0, 164, 164, 8, 8, 100, 164, 0, 8, 0, 0, 0x100);
     rr_card_texture_filter(0);
-    gl_renderer_capture_display_hires(shown, SIDE * scale * 4, 100, 100, SIDE, SIDE);
+    take(scale);
     return (int)(shown[(int)(v * 8 * scale) * SIDE * scale + (int)(u * 8 * scale)] >> 19 & 31);
 }
 /* The engine samples a little beside the place asked (half a point of the console, less at a higher scale): hence the width of what is allowed. */
@@ -67,6 +75,17 @@ static void expect(const char *what, int is, int low, int high) {
     wrong += is < low || is > high;
     printf("%s: %s\n", what, is < low || is > high ? "wrong" : "0 points apart");
     if (is < low || is > high) printf("(it is): %d\n", is);
+}
+/* A slanted edge between black and white: how many points of the card are neither. */
+static void edge(int scale) {
+    send(0);
+    glb_draw_flat_triangle(100, 100, 160, 100, 100, 143, grey(31));
+    take(scale);
+    int between = 0;
+    for (int i = 0; i < SIDE * scale * SIDE * scale; ++i) { const int v = shown[i] >> 19 & 31; between += v > 0 && v < 31; }
+    const int right = samples > 1 ? between > 40 * scale : between == 0;
+    wrong += !right;
+    printf("a slanted edge, points between: %d%s\n", between, right ? "" : " (wrong)");
 }
 static void filters(int scale) {
     static uint16_t texture[8 * 8];
@@ -88,6 +107,7 @@ static void filters(int scale) {
     glb_set_color_modulation(128, 128, 128, 0);
 }
 #endif
+static void compare(const char *what, int scale) { compare_but(what, scale, 0); }
 int main(int argc, char **argv) {
     const int scale = argc > 1 ? atoi(argv[1]) : 1;
     if (SDL_Init(SDL_INIT_VIDEO)) return 3;
@@ -104,6 +124,13 @@ int main(int argc, char **argv) {
     if (!window || !gl_renderer_init_context(window)) { printf("no card: %s\n", SDL_GetError()); return 3; }
     printf("card: %s\n", (const char *)glGetString(GL_RENDERER));
     const int real = glb_scale();
+#ifdef PSXR_CARD_H
+    if (argc > 2) {
+        rr_card_opened();
+        samples = rr_card_multisample(atoi(argv[2]));
+        printf("samples: %d\n", samples);
+    }
+#endif
     printf("scale: %d\n", real);
     glb_set_draw_area(0, 0, 1023, 511);
     glb_set_mask_bits(0, 0);
@@ -120,6 +147,15 @@ int main(int argc, char **argv) {
     send(24); veil(0, 0); for (int i = 0; i < 64; ++i) sent[i] = grey(30);
     glb_vram_transfer_in(140, 140, 8, 8, sent); veil(0, 8); compare("a small picture over a drawn one, then a veil", real);
     glb_draw_flat_rect(110, 110, 20, 20, grey(9)); veil(1, 5); compare("a rectangle, then a light", real);
+    /* the mask bit: a picture that is protected, and one that is not, under a rectangle that asks */
+    glb_set_mask_bits(1, 0); glb_draw_flat_rect(100, 100, 32, SIDE, grey(7)); glb_set_mask_bits(0, 0); glb_draw_flat_rect(132, 100, 32, SIDE, grey(12));
+    glb_set_mask_bits(0, 1); glb_draw_flat_rect(104, 104, 56, 56, grey(25)); veil(0, 2); glb_set_mask_bits(0, 0); compare("what the mask bit protects", real);
+    /* a texture that was just drawn, as games do for a mirror or a screen in the scene */
+    glb_draw_flat_rect(200, 100, SIDE, SIDE, grey(5)); glb_draw_flat_rect(216, 116, 32, 32, grey(28)); glb_set_color_modulation(128, 128, 128, 1);
+    glb_draw_textured_rect(100, 100, SIDE, SIDE, 200, 100, 0, 0, 0x100); compare("a texture that was just drawn", real);
+    glb_draw_line(102, 110, 160, 110, grey(20)); glb_draw_line(110, 102, 110, 160, grey(14)); 
+    compare_but("two lines", real, real == 1 ? 2 : 0);          /* at 1x the engine's OpenGL lines lack their last point, with samples or without */
+    glb_set_color_modulation(128, 128, 128, 0);
     /* the card is opened in the middle of a game: it takes the whole memory, then a veil */
     gl_renderer_restage_vram_after_savestate(); veil(0, 4); compare("the whole memory sent again, then a veil", real);
 #ifdef PSXR_CARD_H
@@ -127,9 +163,10 @@ int main(int argc, char **argv) {
     for (int i = 0; i < SIDE * SIDE; ++i) sent[i] = (uint16_t)(i * 7919 & 0x7FFF);
     glb_vram_transfer_in(100, 100, SIDE, SIDE, sent);
     glb_draw_gouraud_triangle(102, 103, 0x2040F0, 160, 110, 0xF0A010, 120, 161, 0x10F080);
-    given("our picture, filled by the card", real, 1);
-    if (real % 2 == 0) given("our picture, reduced by two by the card", real, 2);
+    if (samples == 1) given("our picture, filled by the card", real, 1);
+    if (samples == 1 && real % 2 == 0) given("our picture, reduced by two by the card", real, 2);
     send(24); veil(0, 0); compare("a veil after our picture was taken", real);
+    edge(real);
     if (real >= 4) filters(real);
 #endif
     gl_renderer_shutdown();

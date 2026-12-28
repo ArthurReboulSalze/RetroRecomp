@@ -10,8 +10,93 @@ static GLuint rr_card_program, rr_card_vao, rr_card_fbo, rr_card_texture;
 static GLint rr_card_from, rr_card_by;
 static int rr_card_width, rr_card_height;
 
+static GLuint rr_card_single;           /* MSAA: the engine's own surface, given one colour a point when somebody reads it */
+static GLint rr_card_corner = -1;
+
 /* A context was opened: what the last one held went with it. */
-void rr_card_opened(void) { rr_card_program = rr_card_vao = rr_card_fbo = rr_card_texture = 0; rr_card_width = rr_card_height = 0; }
+void rr_card_opened(void) {
+    rr_card_program = rr_card_vao = rr_card_fbo = rr_card_texture = rr_card_single = 0;
+    rr_card_width = rr_card_height = 0;
+    rr_card_samples = 0;
+}
+
+/* MSAA, asked right after the context was opened. The surface the engine draws in (s_hr_fbo) is given several samples a point, colour, mask bit and stencil:
+ * every draw, blending and mask test of its own then happens sample by sample, with nothing changed in it. Two things alone read a drawn surface through its
+ * texture, the copy the console's textures are taken from (pack_flush) and our picture, and both have the part they need resolved first; the engine's copies
+ * between surfaces are resolved by OpenGL itself. The engine moves everything by half a point so that a point's middle tells whether it is drawn; with
+ * samples that would leave half a column at each side of a sprite, so the shift goes, and the shader keeps taking the texel of the point's corner.
+ * How many samples it got: fewer than asked when the card has not the memory, 1 when none. */
+int rr_card_multisample(int samples) {
+    void (APIENTRY *storage)(GLenum, GLsizei, GLenum, GLsizei, GLsizei) = NULL;
+    *(void **)&storage = SDL_GL_GetProcAddress("glRenderbufferStorageMultisample");
+    GLint most = 0;
+    glGetIntegerv(0x8D57 /* MAX_SAMPLES */, &most);
+    if (samples > most) samples = most;
+    if (!s_raster_ok || s_hiw || !storage) samples = 1;
+    flush_flat_batch();
+    flush_tex_batch();
+    for (; samples > 1; samples /= 2) {
+        GLuint fbo = 0, part[2] = {0, 0};
+        const int width = VRAM_W * s_hr_scale, height = VRAM_H * s_hr_scale;
+        while (glGetError() != GL_NO_ERROR) {}
+        p_glGenRenderbuffers(2, part);
+        p_glBindRenderbuffer(PSXGL_RENDERBUFFER, part[0]);
+        storage(PSXGL_RENDERBUFFER, samples, GL_RGBA8, width, height);
+        p_glBindRenderbuffer(PSXGL_RENDERBUFFER, part[1]);
+        storage(PSXGL_RENDERBUFFER, samples, PSXGL_DEPTH24_STENCIL8, width, height);
+        p_glBindRenderbuffer(PSXGL_RENDERBUFFER, 0);
+        const int stored = glGetError() == GL_NO_ERROR;
+        p_glGenFramebuffers(1, &fbo);
+        p_glBindFramebuffer(PSXGL_FRAMEBUFFER, fbo);
+        p_glFramebufferRenderbuffer(PSXGL_FRAMEBUFFER, PSXGL_COLOR_ATTACHMENT0, PSXGL_RENDERBUFFER, part[0]);
+        p_glFramebufferRenderbuffer(PSXGL_FRAMEBUFFER, PSXGL_DEPTH_STENCIL_ATTACHMENT, PSXGL_RENDERBUFFER, part[1]);
+        if (stored && p_glCheckFramebufferStatus(PSXGL_FRAMEBUFFER) == PSXGL_FRAMEBUFFER_COMPLETE) {
+            glDisable(GL_SCISSOR_TEST);
+            glClearColor(0, 0, 0, 0);
+            glClearStencil(0);
+            glStencilMask(0xFF);
+            glClear(GL_COLOR_BUFFER_BIT | GL_STENCIL_BUFFER_BIT);       /* as the engine cleared its own: the whole memory is waiting to be sent */
+            p_glBindFramebuffer(PSXGL_FRAMEBUFFER, 0);
+            rr_card_single = s_hr_fbo;
+            s_hr_fbo = fbo;
+            break;
+        }
+        p_glBindFramebuffer(PSXGL_FRAMEBUFFER, 0);
+        p_glDeleteFramebuffers(1, &fbo);
+        p_glDeleteRenderbuffers(2, part);
+    }
+    if (samples < 1) samples = 1;
+    rr_card_samples = samples;
+    if (samples > 1) {
+        const float corner = 0.5f - (float)s_hr_scale / 64.0f;         /* the engine's shift, in the card's points */
+        s_shift_hr = 0.0f;
+        p_glUseProgram(s_geo_prog);
+        p_glUniform1f(s_geo_uShift, 0.0f);
+        p_glUseProgram(s_blit_prog);
+        p_glUniform1f(p_glGetUniformLocation(s_blit_prog, "u_shift"), 0.0f);
+        p_glUseProgram(s_tex_prog);
+        p_glUniform1f(s_tex_uShift, 0.0f);
+        rr_card_corner = p_glGetUniformLocation(s_tex_prog, "u_corner");
+        p_glUniform1f(rr_card_corner, corner);
+        p_glUseProgram(0);
+    }
+    return samples;
+}
+
+/* One colour a point, the mean of its samples, for a rectangle of the console's. */
+static void rr_card_resolve(int x, int y, int w, int h) {
+    const int s = s_hr_scale;
+    p_glBindFramebuffer(PSXGL_READ_FRAMEBUFFER, s_hr_fbo);
+    p_glBindFramebuffer(PSXGL_DRAW_FRAMEBUFFER, rr_card_single);
+    glDisable(GL_SCISSOR_TEST);
+    p_glBlitFramebuffer(x * s, y * s, (x + w) * s, (y + h) * s, x * s, y * s, (x + w) * s, (y + h) * s, GL_COLOR_BUFFER_BIT, GL_NEAREST);
+}
+
+/* At the console's own size the engine draws a line as OpenGL's line: as without samples, else it is half as bright and twice as wide. */
+static void rr_card_line(int on) {
+    if (on) glDisable(0x809D /* MULTISAMPLE */); else glEnable(0x809D);
+    p_glUniform1f(s_geo_uShift, on ? 0.5f - 1.0f / 64.0f : 0.0f);
+}
 
 /* 0 the console's nearest texel, 1 the engine's bilinear, 2 the 3-point filter: the branch we add to the engine's shader (psxr_engine.THREE_POINT). */
 void rr_card_texture_filter(int mode) {
@@ -80,6 +165,7 @@ int rr_card_picture(uint32_t *out, int pitch, int x, int y, int w, int h, int by
     glGetIntegerv(PSXGL_PACK_ROW_LENGTH, &row);
     glGetIntegerv(GL_PACK_ALIGNMENT, &align);
     for (size_t i = 0; i < sizeof switches / sizeof *switches; ++i) if ((on[i] = glIsEnabled(switches[i]))) glDisable(switches[i]);
+    if (rr_card_samples > 1) rr_card_resolve(x, y, w, h);
     p_glActiveTexture(PSXGL_TEXTURE0);
     glGetIntegerv(GL_TEXTURE_BINDING_2D, &texture);
     const int ready = rr_card_ready(width, height);

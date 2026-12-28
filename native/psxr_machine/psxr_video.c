@@ -11,7 +11,7 @@
  * The card draws in a window of its own that never shows, and its picture is read back for the kit, which shows it as any other. Without a
  * card, without OpenGL 3.3, or when it stops answering, the CPU draws and the game says so: it goes on.
  *
- * Not here: MSAA (later), the engine's FXAA, its widescreen, its textures in high definition. */
+ * Not here: the engine's FXAA, its widescreen, its textures in high definition. */
 #include <SDL.h>
 #include <SDL_opengl.h>
 #include <stdlib.h>
@@ -27,12 +27,14 @@
 /* native/psxr_machine/psxr_card.h, a part of the engine's OpenGL renderer */
 void rr_display_place(int place[7]);     /* psxr_display.h, a part of its display chip */
 void rr_card_opened(void);
+int rr_card_multisample(int samples);
 void rr_card_texture_filter(int mode);
 int rr_card_picture(uint32_t *out, int pitch, int x, int y, int w, int h, int by);
 
 static const char *const renderers[] = {"Graphics card (OpenGL)", "CPU"};
 static const char *const resolutions[] = {"1x (native)", "2x", "4x", "8x (graphics card)"};
-/* One row for both, as on the other core: Supersampling draws at twice the internal resolution and shows it reduced by two (psxr_card.h). MSAA waits. */
+/* One row for both, as on the other core: Supersampling draws at twice the internal resolution and shows it reduced by two, MSAA gives the
+ * edges several samples a point at the internal resolution (psxr_card.h). */
 static const char *const antialiasing[] = {"Off", "MSAA 2x", "MSAA 4x", "MSAA 8x", "Supersampling"};
 enum { SUPERSAMPLING = 4 };
 static const char *const texture_filters[] = {"Off", "Bilinear", "3-point"};
@@ -60,7 +62,7 @@ static bool settled;            /* the rows were read once: a change is now the 
 static SDL_Window *hidden;
 static SDL_GLContext context;           /* not NULL: the card draws */
 static bool refused;                    /* it could not, or stopped: the CPU until the player asks for the card again */
-static int card_scale, scale = 1;       /* what the context was opened for; the size of the picture shown */
+static int card_scale, card_samples, scale = 1;        /* what the context was opened for (two); the size of the picture shown */
 static int reduced = 1;                 /* 2: the card draws at twice that, and its picture is shown reduced by two */
 static int unread;                      /* pictures in a row the card did not give */
 /* A card that was lost (its driver started again, the PC changed cards) keeps answering: every call is accepted and does nothing, and the engine counts the
@@ -93,7 +95,7 @@ static void card_close(void) {
     hidden = NULL;
 }
 
-static bool card_open(int wanted) {
+static bool card_open(int wanted, int samples) {
     card_close();
     SDL_GL_ResetAttributes();
     SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_CORE);
@@ -108,6 +110,8 @@ static bool card_open(int wanted) {
         gr_set_scale(wanted);
         if (gl_renderer_init_context(hidden)) context = SDL_GL_GetCurrentContext();
         rr_card_opened();
+        const int given = context && samples > 1 ? rr_card_multisample(samples) : 1;
+        if (context && given < samples) fprintf(stderr, "[host] MSAA: the graphics card gives %d samples of %d at this resolution\n", given, samples);
         card_status = NULL;
         if (context) *(void **)&card_status = RR_GL_ADDRESS("glGetGraphicsResetStatus");
         if (context && !card_status) *(void **)&card_status = RR_GL_ADDRESS("glGetGraphicsResetStatusARB");
@@ -116,6 +120,7 @@ static bool card_open(int wanted) {
     SDL_GL_ResetAttributes();           /* the kit's renderer may be OpenGL too (Linux) */
     if (!context) card_close();
     card_scale = wanted;
+    card_samples = samples;
     unread = 0;
     return context != NULL;
 }
@@ -151,8 +156,6 @@ void video_apply(int option, int value) {
     const bool cpu = chosen[RENDERER] == 1 || refused;
     if (cpu && option <= RESOLUTION && chosen[RESOLUTION] == 3)
         rrhk_notice(rrhk_tr("8x needs the graphics card: 4x on the CPU", "8x demande la carte graphique : 4x sur le CPU"), 4000);
-    else if (!cpu && option == ANTIALIASING && value && value != SUPERSAMPLING)
-        rrhk_notice(rrhk_tr("MSAA: not on this core yet", "MSAA : pas encore sur ce coeur"), 4000);
     else if (!cpu && (option == ANTIALIASING || option == RESOLUTION) && chosen[ANTIALIASING] == SUPERSAMPLING && chosen[RESOLUTION] == 3)
         rrhk_notice(rrhk_tr("Supersampling: nothing larger than 8x to draw", "Surechantillonnage : rien de plus grand que 8x a dessiner"), 4000);
     else if (option == PGXP_TEXTURE && value && !chosen[PGXP])
@@ -167,7 +170,8 @@ static void draw_as_asked(void) {
         while (wanted > 1 && ((widest && VIDEO_WIDTH * wanted > widest) || (highest && VIDEO_HEIGHT * wanted > highest))) wanted /= 2;
     if (chosen[RENDERER] == 0 && !refused) {
         const int drawn_at = chosen[ANTIALIASING] == SUPERSAMPLING && wanted < 8 ? 2 * wanted : wanted;
-        if ((!context || card_scale != drawn_at) && !card_open(drawn_at)) refused = true;
+        const int samples = chosen[ANTIALIASING] && chosen[ANTIALIASING] < SUPERSAMPLING ? 1 << chosen[ANTIALIASING] : 1;
+        if ((!context || card_scale != drawn_at || card_samples != samples) && !card_open(drawn_at, samples)) refused = true;
         if (refused) rrhk_notice(rrhk_tr("No usable graphics card: the CPU draws the picture", "Pas de carte graphique utilisable : le CPU dessine l'image"), 6000);
     } else if (context) card_close();
     if (!context && wanted > SW_MAX_INTERNAL_SCALE) wanted = SW_MAX_INTERNAL_SCALE;

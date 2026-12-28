@@ -857,7 +857,7 @@ class Corrections(unittest.TestCase):
                  'runtime/src/cdrom.c': '4a80e6b8b52ee93f7553f70ec061a7a9a205536c92f4955ac83ea0ca81e72525',
                  'runtime/src/traps.c': 'b30b5ad63642fb84f2ff459e2d3134609ac5889a0890f1fbbd3762b2af72f3e8',
                  'runtime/src/gpu.c': '17abccfa1b7e794db76538f81162a0bebe1421c12d5b3455c7fdc90f70c874e3',       # one line, after its last: psxr_display.h
-                 'runtime/src/gpu_gl_renderer.c': '5d660d03c12f783062452b729c7097bbf652ab09c3d5c7d3c52c52635262f908',      # tools/psxr_card_selftest.py, 28 December
+                 'runtime/src/gpu_gl_renderer.c': 'a0c2fbd953a17fce240d48dec7d90de6f9675332ea23215de7ff4a1935e7a36b',      # tools/psxr_card_selftest.py, 28 December
                  # the race of WipEout 2097 and a fight of Tekken 3 on the evening of the same day, RAM, sound and picture against the engine's own loops
                  'runtime/src/execution_counts.c': '6573983c82710b2fd158b5c866e52cef23c054d3c058741d4c84fe0511861e4c',
                  'runtime/src/gpu_sw_renderer.c': '0e403360d65bd2f9082b4659961fb6ae0aa6bdc5841b1b2ac7910cd0be4d525a'}
@@ -931,6 +931,9 @@ class Corrections(unittest.TestCase):
             self.assertEqual({scene: what for scene, what in said.items() if what.endswith('apart') and not what.startswith('0 ')}, {})
             self.assertEqual((code, said['scale']), (0, '4'))
             self.assertEqual(selftest.drawn(ways['as_it_is'], 1)[0], 1)       # the check sees what it is for
+            code, said = selftest.drawn(ways['corrected'], 2, 4)       # MSAA: the same points, but on slanted edges
+            self.assertEqual({scene: what for scene, what in said.items() if what.endswith('apart') and not what.startswith('0 ')}, {})
+            self.assertEqual(code, 0, said)
             code, said = selftest.drawn(ways['corrected'], 8, **selftest.SMALL)
             self.assertEqual((code, said['scale']), (0, '4'))       # 8x on a smaller card
         name, value = 'PSX_GL_HIRES_WINDOW', selftest.SMALL['PSX_GL_HIRES_WINDOW']

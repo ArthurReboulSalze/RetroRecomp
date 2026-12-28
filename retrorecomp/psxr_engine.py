@@ -131,7 +131,14 @@ FIXES = (
         (6, '_Atomic(uint64_t) rr_native_instructions;       /* what translated code counted itself (psxr_translated.h) */\n'),
         (28, '    if (native_count) *native_count += atomic_load_explicit(&rr_native_instructions, memory_order_relaxed);\n'))),
     ('runtime/src/gpu_gl_renderer.c', '0299ec67d618f84765c6c9d18d7aaa6db2fb7b02ca37b77144a0829c9def3848', (
+        (807, 'static int rr_card_samples;              /* more than 1: s_hr_fbo is ours, of that many samples, and s_hr_tex is what it gives (psxr_card.h) */\n'
+              'static void rr_card_resolve(int x, int y, int w, int h);\nstatic void rr_card_line(int on);\n'),
+        (2179, '    "uniform float u_corner;\\n"\n'),
+        (2358, '    "  if (u_corner != 0.0 && fmode == 0) uv -= (dx + dy) * u_corner;     /* the console\'s own corner of the point, as without samples */\\n"\n'),
         (2408, THREE_POINT),
+        (3423, '    if (rr_card_samples > 1) rr_card_resolve(x, y, w, h);\n'),
+        (5092, '        if (rr_card_samples > 1 && draw_mode == GL_LINES) rr_card_line(1);\n'),
+        (5097, '        if (rr_card_samples > 1) rr_card_line(0);\n'),
         (5745, '    if (s_cpu_auth_dual) flush_cpu_upload();       /* the card is given a picture sent before this draw as it was before it */\n'),
         (12773, '#include "psxr_card.h"\n'))),
     ('runtime/src/gpu.c', 'e24353b6200c2069ad11e5ec275852cc378ea1134777749e95d91714e94ed3d9', ((9508, '#include "psxr_display.h"\n'),)),
