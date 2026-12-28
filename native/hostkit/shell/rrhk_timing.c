@@ -130,6 +130,7 @@ static void timing_write(const RrhkMachine *machine, FILE *file, const RrhkTimin
                          Uint64 frequency) {
     SDL_RendererInfo info = {0}; SDL_GetRendererInfo(renderer, &info);
     const char *names[] = {"events_and_audio_room", "engine_and_delivery", "audio_queue", "drawing", "present", "pacing"};
+    /* "vsync": the renderer as the game closed, so false when it was left from a menu; "sync" below says whether play was locked */
     fprintf(file, "{\"frames\":%llu,\"guest_seconds\":%.9f,\"main_thread_cpu_seconds\":%.9f,\"renderer\":\"%s\",\"vsync\":%s,\"sections\":{",
         (unsigned long long)timing->frames, timing->frames * machine->frame_seconds, timing_thread_seconds(timing, frequency),
         info.name ? info.name : "unknown", info.flags & SDL_RENDERER_PRESENTVSYNC ? "true" : "false");

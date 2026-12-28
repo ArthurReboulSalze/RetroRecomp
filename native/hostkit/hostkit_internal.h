@@ -120,8 +120,8 @@ void rrhk_hub_frame_note(char *out, size_t size);     /* menu.c: the Display til
  * both systems. Variable refresh: free, vsync off, and on Windows the Direct3D 12 renderer, whose presents allow tearing so a
  * FreeSync / G-Sync screen follows the game (DXGI cannot tell whether the screen and the driver do: the player's choice).
  * Locked, the present paces the game (the machine runs at the refresh) and every sound path follows by its rate
- * (audio_cushion.h rr_drc_ratio). Never locked: a hidden-window test run, SDL_RENDER_VSYNC set, the menus and pause (vsync stays
- * on), fast forward and any speed but 100 % (vsync off meanwhile). */
+ * (audio_cushion.h rr_drc_ratio). Never locked: a hidden-window test run, SDL_RENDER_VSYNC set, the menus and pause, fast forward
+ * and any speed but 100 % (vsync off meanwhile). A menu and the pause never wait for the screen, locked or not, on every system. */
 enum { RRHK_SYNC_AUTO, RRHK_SYNC_LOCKED, RRHK_SYNC_FREE, RRHK_SYNC_VARIABLE, RRHK_SYNC_MODES };
 #define RRHK_SYNC_AUTO_GAP 0.01
 typedef struct {
