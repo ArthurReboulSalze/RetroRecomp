@@ -5,12 +5,14 @@ published yet.
 
 - **Made on the computer, kept there.** Asked for with a right-click on a game or on a ROM of the queue, or ticked on the phone. A ROM gives both games
   from one conversion, and the queue keeps that choice. The Android version stays in `datas/android`, about 3 MB a game.
-- **Sent by itself.** The app listens as soon as it is open, never while a game is played: what was asked for on the computer comes without a tick, and a
-  newer version takes the place of the older, its save kept. A game deleted on the phone does not come back by itself; an Android version removed on the
-  computer leaves the phone's game alone. After an update of the converter nothing is made again by itself.
+- **Fetched by the phone.** Its page lists the computer's games, those that are ready first; the others are made when they are ticked. A newer version that is
+  ready is ticked, takes the place of the older one, and the save stays. What is deleted on one side stays on the other, and after an update of the converter
+  nothing is made again by itself.
+- **A switch on the computer:** off, no phone is looked for. Off at first, turned on by the number.
 - **A number, once.** The phone shows it, the player types it in « My phone ». It serves once and ends with the phone's address, the only place the
   computer says it to. A computer that was not paired sends nothing to the phone and gets nothing from it; a known phone proves that it is the same
-  before anything is said to it. Nothing is encrypted. Read by two people who did not write it; `arm64/android/app/check_link.py` runs the app's own
+  before anything is said to it. The word the two share is said once, then
+  proved in every call, never repeated. Nothing is encrypted. Read by people who did not write it; `arm64/android/app/check_link.py` runs the app's own
   network code against the converter's.
 - **The Android kit** is packed from Android's public source repositories, with the terms of each part ([THIRD_PARTY_NOTICES](../THIRD_PARTY_NOTICES.md)).
 - **The app is a beta,** a download of its own: [ANDROID.md](ANDROID.md).

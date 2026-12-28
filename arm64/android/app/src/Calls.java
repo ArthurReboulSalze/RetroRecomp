@@ -19,12 +19,10 @@ import java.security.MessageDigest;
 import java.security.SecureRandom;
 import java.util.ArrayList;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import javax.crypto.Mac;
@@ -33,28 +31,29 @@ import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
 
-/** The phone's side of the transfer (retrorecomp/phone_link.py has the requests): it listens while the app is on the screen, never while a game is played, and the computer calls. A game is
- *  written beside its place, read back by its digest, then takes it: the one before stays whole until then, and the saves are in no request.
+/** The phone's side of the transfer (retrorecomp/phone_link.py has the requests): it listens while its page or a transfer is on the screen, the computer calls. A game is written beside
+ *  its place, read back by its digest, then takes it: the one before stays whole until then, and the saves are in no request.
  *  Nothing is encrypted, but a computer that was not paired sends nothing here and gets nothing: a number serves once and only while it is on the screen, a file is taken only from the
- *  computer that is served and only when it said that it sends it (it was asked for there) or when it was ticked here, and the phone proves which one it is before a computer says its word (`proofs`).
+ *  computer this page is about and only when it was ticked here. The word both keep is said once, when they are paired: afterwards the phone proves that it has it when it is looked for
+ *  (`proofs`), and the computer in every call (`known`), so nobody can say again what he overheard.
  *  Nothing of Android in this file: check_link.py runs it on a computer, against the real phone_link.py. */
 class Calls {
     static final int PORT = 24613;
     static final int VERSION = 3;                                       // of the requests (phone_link.VERSION)
     static final Pattern ASK = Pattern.compile("RETRO-RECOMP PHONE \\d{1,4}\\? ([0-9a-f]{32})");         // a computer of any version is answered: one of the two can then say which is to be updated
     private static final long MB = 1 << 20;
-    /** What the computer has that this phone can take: `state` new, update or same; `send`: it comes by itself; `tick`: ticked until the player says otherwise. */
-    static final class Offer { String system, identity, console, file, title, state; boolean ready, send, tick; String key() { return console + "/" + file; } }
+    /** What the computer has that this phone can take: `state` new, update or same; `here`: its Android version is made already; `tick`: ticked at first. `place`: its file on this phone. */
+    static final class Offer { String system, identity, console, file, title, state, place; boolean ready, here, tick; String key() { return console + "/" + file; } }
     /** What the app keeps, and what it knows of its phone. */
     interface Keeper {
         String phone();
         String phoneName();
         List<String> tokens();
         void know(String token, String computer);
-        String app();                                                   // this app's version, for the computer's log
+        String app();                                                   // this app's version
         int contract();                                                 // the games it can start (android_build.CONTRACT)
-        JSONArray games() throws JSONException;                         // those that are here, each with system, identity, console, file, made, sha256, converted
-        List<String> without();                                         // machine:dump of those deleted here: no computer sends them by itself
+        JSONObject card(String console, String file);                   // what a computer said of a game that is here; empty for one put here by hand, null when there is none
+        List<String> files(String console);                             // the games of a console that are here
         List<String> addresses();                                       // this phone's own, on a local network
         void changed();
         void note(String what, Throwable why);
@@ -77,12 +76,10 @@ class Calls {
     private long last, done, size;
     private final List<Offer> offers = new ArrayList<>();
     private final Map<String, Offer> wanted = new LinkedHashMap<>();
-    private final Set<String> later = new HashSet<>();                  // stopped here: they come at the next visit
-    private final Set<String> served = new HashSet<>();                 // the computers that had their turn since the app was opened
-    private boolean page;                                               // « My PC » is on the screen: its computer does not change under it
-    private int lists;
     private final List<String> failed = new ArrayList<>();
-    private int count, received, pairs, arrived;
+    private int count, received, pairs, arrived, lists;
+    private String nonce = "";                                          // another one each time the phone listens
+    private final Map<String, Long> numbers = new HashMap<>();          // the last call of each computer: none is taken twice
     private String owner = "";                                          // the computer this page is about: the first that called, or the one just paired
     private boolean listed;                                             // its games came
     private int step;                                                   // of the game that is made: 0 converted, 1 checked, 2 built for Android; 3 is the sending
@@ -96,7 +93,7 @@ class Calls {
         try {
             ServerSocket s = new ServerSocket(); s.setReuseAddress(true); s.bind(new InetSocketAddress(PORT), 16);
             calls = s;
-            synchronized (this) { later.clear(); served.clear(); listed = false; if (wanted.isEmpty()) owner = ""; }
+            synchronized (this) { byte[] fresh = new byte[16]; new SecureRandom().nextBytes(fresh); nonce = hex(fresh); numbers.clear(); listed = false; }
             if (!swept) { swept = true; sweep(); }                      // once: a page that comes back may be in the middle of a game, whose card is here already
             DatagramSocket d = new DatagramSocket(null); d.setReuseAddress(true); d.bind(new InetSocketAddress(PORT));
             asks = d;
@@ -129,7 +126,6 @@ class Calls {
     synchronized String number() { return code; }
     private void draw() { code = String.format(Locale.ROOT, "%06d", new SecureRandom().nextInt(1000000)); tries.clear(); tried = 0; wrong = 0; }
     synchronized String computer() { return computer; }
-    synchronized void page(boolean on) { page = on; }
     /** Grows with each list the computer sent. */
     synchronized int lists() { return lists; }
     synchronized boolean here() { return !computer.isEmpty() && System.currentTimeMillis() - last < 12000; }
@@ -145,11 +141,8 @@ class Calls {
     synchronized int step() { return state.equals("sending") ? 3 : step; }
     synchronized List<String> lines() { return new ArrayList<>(lines); }
     synchronized float share() { return size > 0 ? (float)done / size : 0; }
-    /** Ticked here. What comes by itself goes on. */
-    synchronized void want(List<Offer> chosen) { code = null; begin(); for (Offer o : chosen) add(o); }
-    private void begin() { if (wanted.isEmpty()) { failed.clear(); count = received = 0; now = state = ""; done = size = 0; step = 0; lines.clear(); } }
-    private void add(Offer o) { if (wanted.put(o.key(), o) == null) ++count; failed.remove(o.title); }
-    synchronized void stop() { later.addAll(wanted.keySet()); wanted.clear(); now = state = ""; }
+    synchronized void want(List<Offer> chosen) { code = null; wanted.clear(); failed.clear(); for (Offer o : chosen) wanted.put(o.key(), o); count = wanted.size(); received = 0; now = state = ""; done = size = 0; step = 0; lines.clear(); }
+    synchronized void stop() { wanted.clear(); now = state = ""; }
     /** The computers were forgotten: this page is about none. */
     synchronized void nobody() { wanted.clear(); offers.clear(); owner = computer = now = state = ""; listed = false; }
 
@@ -170,12 +163,29 @@ class Calls {
     /** For each computer known and each address of this phone: only a phone that has the word can say it, and only for its own address, so nobody can pass it on as his. */
     private List<String> proofs(String asked) throws GeneralSecurityException {
         List<String> out = new ArrayList<>();
-        for (String token : keeper.tokens()) for (String address : keeper.addresses()) {
-            Mac mac = Mac.getInstance("HmacSHA256"); mac.init(new SecretKeySpec(token.getBytes(StandardCharsets.US_ASCII), "HmacSHA256"));
-            out.add(hex(mac.doFinal((asked + "|" + address).getBytes(StandardCharsets.US_ASCII))));
-        }
+        for (String token : keeper.tokens()) for (String address : keeper.addresses()) out.add(proof(token, asked + "|" + address));
         return out;
     }
+    private static String proof(String word, String of) throws GeneralSecurityException {
+        Mac mac = Mac.getInstance("HmacSHA256"); mac.init(new SecretKeySpec(word.getBytes(StandardCharsets.US_ASCII), "HmacSHA256"));
+        return hex(mac.doFinal(of.getBytes(StandardCharsets.UTF_8)));
+    }
+    private static String digest(byte[] of) throws GeneralSecurityException { return hex(MessageDigest.getInstance("SHA-256").digest(of)); }
+    /** The word of the computer that says it is `pc` (phone_link.pc_of); empty for one this phone does not know. */
+    private String word(String pc) throws GeneralSecurityException {
+        for (String token : keeper.tokens()) if (digest(token.getBytes(StandardCharsets.US_ASCII)).substring(0, 16).equals(pc)) return token;
+        return "";
+    }
+    /** That the computer has the word, for this very call: the number it gives is its own and higher than the last one. */
+    private synchronized boolean proven(String word, String said, String call) throws GeneralSecurityException {
+        Matcher m = PROOF.matcher(said);
+        if (!m.matches()) return false;
+        long number = Long.parseLong(m.group(1));
+        if (number <= numbers.getOrDefault(word, 0L) || !MessageDigest.isEqual(proof(word, nonce + "|" + number + "|" + call).getBytes(StandardCharsets.US_ASCII), m.group(2).getBytes(StandardCharsets.US_ASCII))) return false;
+        numbers.put(word, number);
+        return true;
+    }
+    private static final Pattern PROOF = Pattern.compile("(\\d{1,15}) ([0-9a-f]{64})");
     private static String hex(byte[] of) { StringBuilder s = new StringBuilder(); for (byte b : of) s.append(String.format(Locale.ROOT, "%02x", b)); return s.toString(); }
 
     // ---- the computer's calls
@@ -229,10 +239,10 @@ class Calls {
             say(status, new JSONObject());
         }
 
-        /** The computer that calls, by the word it says; empty for one nobody knows. The only place that knows how it is said (phone_link.Link._word). */
-        private String known(Map<String, String> heads) { String token = heads.getOrDefault("x-token", ""); return token.isEmpty() || !keeper.tokens().contains(token) ? "" : token; }
+        /** A call that proves nothing: the nonce to prove with, the last number taken, and whether its word is known here at all. */
+        private void prove(String word, long left) throws IOException, JSONException { drain(left); JSONObject what; synchronized (Calls.this) { what = new JSONObject().put("nonce", nonce).put("last", numbers.getOrDefault(word, 0L)).put("known", !word.isEmpty()); } say(401, what); }
 
-        void run() throws IOException, JSONException {
+        void run() throws IOException, JSONException, GeneralSecurityException {
             String[] asked = line().split(" ");
             Map<String, String> heads = new HashMap<>();
             int lines = 0;
@@ -240,45 +250,43 @@ class Calls {
             if (asked.length < 2) return;
             long length = Long.parseLong(heads.getOrDefault("content-length", "0"));
             if (length < 0 || length > 2048 * MB) return;
-            String path = asked[1], token = known(heads);
-            if (path.equals("/pair")) { if (length > 1024) return; pair(body((int)length)); return; }
-            if (token.isEmpty()) { if (length <= 8 * MB) no(401, length); return; }
-            end = 0; socket.setSoTimeout(20000);
+            String path = asked[1];
+            if (path.equals("/pair")) { if (length > 1024) return; byte[] body = bytes((int)length); pair(length == 0 ? new JSONObject() : new JSONObject(new String(body, StandardCharsets.UTF_8))); return; }
+            String token = word(heads.getOrDefault("x-pc", "")), said = heads.getOrDefault("x-proof", ""), call = asked[0] + "|" + path + "|";
+            if (token.isEmpty()) { if (length <= 8 * MB) prove("", length); return; }
             if (asked[0].equals("PUT")) {
+                if (!proven(token, said, call + heads.getOrDefault("x-sha256", ""))) { if (length <= 8 * MB) prove(token, length); return; }
+                end = 0; socket.setSoTimeout(20000);
                 String[] p = path.split("/");                           // "", file, console, file, part
                 if (p.length != 5) no(404, length); else put(token, URLDecoder.decode(p[2], "UTF-8"), URLDecoder.decode(p[3], "UTF-8"), p[4], length, heads.getOrDefault("x-sha256", ""));
                 return;
             }
             if (length > 8 * MB) { no(413, length); return; }
-            JSONObject told = body((int)length);
+            byte[] body = bytes((int)length);
+            if (!proven(token, said, call + digest(body))) { prove(token, 0); return; }
+            end = 0; socket.setSoTimeout(20000);
+            JSONObject told = length == 0 ? new JSONObject() : new JSONObject(new String(body, StandardCharsets.UTF_8));
             JSONArray list = new JSONArray();
             boolean mine;
             synchronized (Calls.this) {
-                // another computer is served once the one before went away, or has nothing left while this one has something: each has its turn, and none under the page
-                boolean gone = System.currentTimeMillis() - last > 12000, waits = heads.containsKey("x-waits");
-                if (owner.isEmpty() || !owner.equals(token) && wanted.isEmpty() && (gone || waits && served.contains(owner) && !page)) { owner = token; computer = ""; offers.clear(); listed = false; }
+                if (owner.isEmpty() || !owner.equals(token) && wanted.isEmpty() && System.currentTimeMillis() - last > 12000) { owner = token; computer = ""; offers.clear(); listed = false; }            // the one before went away
                 mine = owner.equals(token);
             }
-            if (!mine) { say(200, new JSONObject().put("turn", false)); return; }
-            if (path.equals("/have")) {
-                synchronized (Calls.this) { last = System.currentTimeMillis(); }
-                say(200, new JSONObject().put("games", keeper.games()).put("without", new JSONArray(keeper.without())).put("room", root.getUsableSpace()).put("contract", keeper.contract()).put("app", keeper.app()));
-                return;
-            }
-            if (path.equals("/games")) games(told, token);
+            if (!mine) { say(200, new JSONObject().put("wanted", list).put("listed", true)); return; }                 // another computer: this page is not about it
+            if (path.equals("/games")) games(told);
             if (path.equals("/told")) told(told);
-            boolean has, open;
+            boolean has;
             synchronized (Calls.this) {
-                last = System.currentTimeMillis(); has = listed; open = page;
+                last = System.currentTimeMillis(); has = listed;
                 for (Offer o : wanted.values()) list.put(new JSONObject().put("console", o.console).put("file", o.file));
             }
-            say(200, new JSONObject().put("wanted", list).put("listed", has).put("page", open));
+            say(200, new JSONObject().put("wanted", list).put("listed", has).put("contract", keeper.contract()));
             keeper.changed();
         }
-        private JSONObject body(int length) throws IOException, JSONException {
+        private byte[] bytes(int length) throws IOException {
             byte[] body = new byte[length];
             for (int at = 0; at < length; ) at += read(body, at, length - at);
-            return length == 0 ? new JSONObject() : new JSONObject(new String(body, StandardCharsets.UTF_8));
+            return body;
         }
 
         private void pair(JSONObject told) throws IOException, JSONException {
@@ -295,27 +303,37 @@ class Calls {
             if (good) say(200, new JSONObject().put("id", keeper.phone()).put("name", keeper.phoneName()).put("token", token).put("rr", VERSION).put("app", keeper.app())); else say(403, new JSONObject());
             if (good || another) keeper.changed();
         }
-        private void games(JSONObject told, String token) {
+        private void games(JSONObject told) {
             List<Offer> found = new ArrayList<>();
+            Map<String, Map<String, String>> held = new HashMap<>();            // by console: the files that are here, and the dump of each
             JSONArray all = told.optJSONArray("games");
             for (int i = 0; all != null && i < all.length(); ++i) {
                 JSONObject one = all.optJSONObject(i);
                 if (one == null) continue;
                 Offer o = new Offer();
                 o.system = one.optString("system"); o.identity = one.optString("identity"); o.console = one.optString("console"); o.file = one.optString("file"); o.title = one.optString("title", o.file);
-                o.ready = one.optBoolean("ready"); o.send = o.ready && one.optBoolean("send"); o.tick = one.optBoolean("tick"); o.state = one.optString("state", "new");
+                o.here = one.optLong("size") > 0; o.ready = one.optBoolean("ready") && one.optInt("contract") <= keeper.contract();
                 if (!plain(o.console) || !plain(o.file)) continue;
+                Map<String, String> there = held.get(o.console);
+                if (there == null) { held.put(o.console, there = new LinkedHashMap<>()); for (String file : keeper.files(o.console)) there.put(file, keeper.card(o.console, file).optString("identity")); }
+                state(o, one, there);
                 found.add(o);
             }
             String name = told.optString("pc", "PC");
-            synchronized (Calls.this) { computer = name.substring(0, Math.min(60, name.length())); offers.clear(); offers.addAll(found); listed = true; ++lists; served.add(token);
-                Map<String, Offer> sent = new LinkedHashMap<>();
-                for (Offer o : found) if (o.send && !later.contains(o.key())) sent.put(o.key(), o);
-                if (wanted.values().removeIf(o -> o.send && !sent.containsKey(o.key()))) count = received + failed.size() + wanted.size();     // taken off there meanwhile
-                sent.keySet().removeAll(wanted.keySet());
-                if (!sent.isEmpty()) begin();
-                for (Offer o : sent.values()) add(o);
-            }
+            synchronized (Calls.this) { computer = name.substring(0, Math.min(60, name.length())); offers.clear(); offers.addAll(found); listed = true; ++lists; }
+        }
+        /** Where a game of the list goes on this phone, and what it is to it: known by its dump, whatever its file is called on the computer, and never in the place of another game. What is
+         *  ready there and later than what is here is ticked; a game that would have to be made again never is. */
+        private void state(Offer o, JSONObject one, Map<String, String> there) {
+            o.place = null;
+            if (!o.identity.isEmpty()) for (Map.Entry<String, String> e : there.entrySet()) if (e.getValue().equals(o.identity)) { o.place = e.getKey(); break; }
+            boolean mine = o.place != null || there.containsKey(o.file) && there.get(o.file).isEmpty();           // or put here by hand under this name: it says nothing of its dump
+            if (o.place == null) { o.place = o.file; for (int n = 2; !mine && there.containsKey(o.place); ++n) o.place = o.file + " (" + n + ")"; there.put(o.place, o.identity.isEmpty() ? "?" : o.identity); }
+            if (!mine) { o.state = "new"; return; }
+            JSONObject card = keeper.card(o.console, o.place);
+            boolean same = o.here ? one.optString("sha256").equals(card == null ? "" : card.optString("sha256")) : card != null && one.optString("made").equals(card.optString("made"));
+            o.state = same ? "same" : "update";
+            o.tick = !same && o.here && (card == null || one.optLong("converted") > card.optLong("converted"));
         }
         private void told(JSONObject told) {
             String key = told.optString("console") + "/" + told.optString("file");
@@ -343,9 +361,10 @@ class Calls {
             if (!plain(console) || !plain(file) || !game && !part.equals("card") && !part.equals("cover")) { no(404, length); return; }
             Offer o;
             synchronized (Calls.this) { o = wanted.get(key); asked = o != null && owner.equals(token); }
-            File games = new File(root, "Games/" + console), card = new File(root, "Cards/" + console + "/" + file);
+            String place = o != null ? o.place : place(key);
+            File games = new File(root, "Games/" + console), card = new File(root, "Cards/" + console + "/" + place);
             if (!asked) {                                               // not ticked here: nothing is written. The game that is here already came whole, and its « yes » was lost on the way
-                if (game && digest.length() == 64 && digest.equals(held(card)) && new File(games, file).isFile()) { drain(length); say(201, new JSONObject().put("sha256", digest)); } else no(404, length);
+                if (game && digest.length() == 64 && digest.equals(held(card)) && new File(games, place).isFile()) { drain(length); say(201, new JSONObject().put("sha256", digest)); } else no(404, length);
                 return;
             }
             if (!game && length > (part.equals("card") ? MB / 4 : 8 * MB)) { no(413, length); return; }
@@ -379,7 +398,7 @@ class Calls {
             } else {                                                    // whole: it takes its place, then its cover, then its card, which says which one it is
                 try { saves(card, o, new File(games, "datas")); } catch (JSONException | IOException e) { keeper.note("the saves of " + key, e); }
                 synchronized (Calls.this) {
-                    if (wanted.get(key) != o || !made.renameTo(new File(games, file))) { made.delete(); o = null; }
+                    if (wanted.get(key) != o || !made.renameTo(new File(games, place))) { made.delete(); o = null; }
                     else { ++arrived; ++received; wanted.remove(key); state = ""; last = System.currentTimeMillis(); }
                 }
                 if (o == null) { no(500, 0); return; }
@@ -392,6 +411,8 @@ class Calls {
             say(201, new JSONObject().put("sha256", got));
             keeper.changed();
         }
+        /** Where the game of this row was put, when it is not wanted any more. */
+        private String place(String key) { synchronized (Calls.this) { for (Offer o : offers) if (o.key().equals(key)) return o.place; } return key.substring(key.indexOf('/') + 1); }
         /** A game names its saves by the title it was converted under, then its dump. The same game under another title: they take the name the new one looks for. None is ever written over. */
         private void saves(File card, Offer o, File datas) throws IOException, JSONException {
             if (o.identity.length() < 12) return;

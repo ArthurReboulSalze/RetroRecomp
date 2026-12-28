@@ -16,7 +16,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 
-/** The transfer (Calls) on a real phone: its networks, its library, its screen. One for the time the app is on it. */
+/** The transfer (Calls) on a real phone: its networks, its library, its screen. */
 final class Link extends Calls {
     interface Heard { void changed(); }
     private final Library library;
@@ -32,8 +32,8 @@ final class Link extends Calls {
             @Override public void know(String token, String computer) { library.know(token, computer); }
             @Override public String app() { return library.app; }
             @Override public int contract() { return Games.CONTRACT; }
-            @Override public org.json.JSONArray games() throws org.json.JSONException { return library.held(); }
-            @Override public List<String> without() { return library.without(); }
+            @Override public org.json.JSONObject card(String console, String file) { return library.card(console, file); }
+            @Override public List<String> files(String console) { return library.files(console); }
             @Override public List<String> addresses() { return Link.addresses(); }
             @Override public void changed() { screen.post(heard::changed); }
             @Override public void note(String what, Throwable why) { Log.w("Retro-Recomp", why == null ? what : what + ": " + why); }

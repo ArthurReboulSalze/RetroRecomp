@@ -1,7 +1,8 @@
 """« My phone » and « Convert for Android » for the window (phone_link.py has the transfer, android_build.py the making, android_copies.py the versions
-that stay here): the number typed once, the games asked for here or ticked on the phone, and one state the window draws, told by the event `phone`.
-While a phone is known, a quiet question every few seconds asks whether the app is on its screen; nothing leaves before it is. A game is made on the
-window's own line of conversions, so that Pause, Stop and the sharing of the computer hold for it as for any other."""
+that stay here): the number typed once, the switch that serves this computer's games to the phones it knows, the Android versions made ahead of time, and
+one state the window draws, told by the event `phone`. The phone fetches: its page « My PC » is open and its player ticks, or nothing leaves. While the switch
+is on, a quiet question every few seconds asks whether that page is open. A game is made on the window's own line of conversions, so that Pause, Stop and the
+sharing of the computer hold for it as for any other."""
 from __future__ import annotations
 
 import contextlib
@@ -17,14 +18,7 @@ EVERY = 3.0
 TELL_EVERY = 0.25
 LOOK_EVERY = 30.0
 PENDING = ('waiting', 'making')
-COUNTED = (*PENDING, 'ready', 'sending', 'no_room', 'app_old')
-
-
-class Visit:
-    """A phone whose app is open: what ends its transfer, and the games the player took off the card meanwhile."""
-
-    def __init__(self):
-        self.stop, self.transfer, self.dropped = threading.Event(), None, set()
+SERVING = 'phone_serving'                   # the preference: absent, off
 
 
 class PhoneServices:
@@ -32,17 +26,18 @@ class PhoneServices:
 
     phone_thread = None
     phone_halted = False                            # Stop was chosen while a phone's game was made: the ones after it are not
-    phone_served: dict = {}                         # {phone: Visit}, each with a thread of its own
+    phone_served: dict = {}                         # the phones whose page is open, each with a thread of its own and what stops it
     phone_copies = None                             # android_copies.Copies, from phone_setup on
     phone_progress = android_build.Progress()       # of the game that is made for a phone's tick now
     phone_notice = ''                               # which side is to be updated: phone_app_old, phone_pc_old
     phone_timer = None
+    phone_asks: dict = {}                           # {game: what happens to it now}, in the order of the card
+    phone_state_lock = threading.RLock()            # phone_asks and the timer; nothing else is taken under it
 
     def phone_setup(self):
         self.phone_stop = threading.Event()
         self.phone_lock = threading.Lock()
-        self.phone_state_lock = threading.RLock()   # phone_asks, phone_held and the timer; nothing else is taken under it
-        self.phone_served, self.phone_asks, self.phone_held = {}, {}, {}
+        self.phone_served, self.phone_asks = {}, {}
         self.phone_copies = android_copies.Copies()
         if self.phone_available():
             android_build.clean()                   # before any line opens
@@ -53,7 +48,7 @@ class PhoneServices:
         if stop is not None:
             stop.set()
             for one in list(self.phone_served.values()):
-                one.stop.set()
+                one.set()
 
     @staticmethod
     def phone_available() -> bool:
@@ -66,19 +61,31 @@ class PhoneServices:
         return {'available': self.phone_available(), **self.phone_state()}
 
     def phone_state(self) -> dict:
-        """The whole of it: the phones, the last one used first; the games asked for here that are not on that one yet, those that arrived since, and
-        how many wait."""
-        known = phone_link.known()
-        if self.phone_copies is None:
-            return {'known': [{'id': one.id, 'name': one.name, 'connected': False} for one in known], 'waiting': 0, 'notice': '', 'games': []}
+        """The switch, the phones (the last one used first), how much is kept here, and what happens now: asked for, made, on its way, arrived, failed."""
+        copies = {} if self.phone_copies is None else self.phone_copies.all()
         with self.phone_state_lock:
-            asks = {key: dict(ask) for key, ask in self.phone_asks.items()}
-            held = dict(self.phone_held.get(known[0].id, {})) if known else {}
-        rows = [{'key': key, 'title': ask['title'], 'system': ask['system'], 'state': ask['state'], 'share': round(ask.get('share', 0), 3), 'why': ask.get('why', '')} for key, ask in asks.items()]
-        rows += [{'key': copy.key, 'title': copy.title, 'system': copy.system, 'state': held.get(copy.key, 'ready'), 'share': 0, 'why': ''}
-                 for copy in self.phone_copies.goes(known[0].id if known else '') if copy.key not in asks]
-        return {'known': [{'id': one.id, 'name': one.name, 'connected': one.id in self.phone_served} for one in known],
-                'waiting': sum(row['state'] in COUNTED for row in rows), 'notice': self.phone_notice, 'games': rows}
+            rows = [{'key': key, 'title': ask['title'], 'system': ask['system'], 'state': ask['state'], 'share': round(ask.get('share', 0), 3), 'why': ask.get('why', '')} for key, ask in self.phone_asks.items()]
+        return {'serving': self.phone_serving(), 'known': [{'id': one.id, 'name': one.name, 'connected': one.id in self.phone_served} for one in phone_link.known()],
+                'ready': len(copies), 'size': sum(copy.size for copy in copies.values()), 'notice': self.phone_notice, 'games': rows}
+
+    def phone_serving(self) -> bool:
+        return self.saved.get(SERVING) is True
+
+    def op_phone_serve(self, on):
+        """The switch. Off: no phone is looked for, and what is on its way ends."""
+        self.phone_turn(bool(on))
+        return self.op_phone()
+
+    def phone_turn(self, on: bool):
+        if on != self.phone_serving():
+            self.set_preferences({SERVING: on})
+        if on:
+            self.phone_watch()
+        else:
+            for one in list(self.phone_served.values()):
+                one.set()
+            self.phone_notice = ''
+        self.phone_changed()
 
     def phone_changed(self):
         """The window is told, a few times a second at most."""
@@ -113,14 +120,14 @@ class PhoneServices:
 
     @background
     def op_phone_convert(self, keys):
-        """Games of the collection: each is made on the line and kept, then goes to the phone; one whose version here is up to date only goes."""
+        """Games of the collection: each is made on the line and kept here; one whose version is up to date is left alone."""
         games = self.chosen_games(keys)
         good = [game for game in games if android_build.supported(game) and not android_build.other_target(game) and Path(game.executable).is_file()]
-        self.phone_ask(good)
-        return {'asked': len(good), 'skipped': len(games) - len(good)}
+        asked = self.phone_ask(good)
+        return {'asked': asked, 'ready': len(good) - asked, 'skipped': len(games) - len(good)}
 
-    def phone_ask(self, games):
-        """Asked for on this computer. What is to be made joins the line from a thread of its own: a line that ends holds nobody."""
+    def phone_ask(self, games) -> int:
+        """Asked for on this computer; how many are to be made. What is to be made joins the line from a thread of its own: a line that ends holds nobody."""
         marks, entries = {}, []
         for game in games:
             key = android_copies.key_of(game.system, game.identity)
@@ -128,11 +135,6 @@ class PhoneServices:
                 if self.phone_asks.get(key, {}).get('state') in PENDING:
                     continue
                 self.phone_asks.pop(key, None)
-            for visit in list(self.phone_served.values()):
-                visit.dropped.discard(key)
-                if visit.transfer is not None:
-                    visit.transfer.refused.discard(key)
-            self.phone_copies.ask(key)
             if self.phone_fresh(game, marks):
                 continue
             self.phone_ask_set(key, game.title, game.system, 'waiting')
@@ -155,6 +157,7 @@ class PhoneServices:
         keys = [f'{system}:{identity[0][2]}' for system, identity, _ in entries]
         if entries:
             threading.Thread(target=join, daemon=True, name='retro-recomp-phone-line').start()
+        return len(entries)
 
     def phone_fresh(self, game, marks=None) -> bool:
         """Whether the version kept here is the one this converter would make now."""
@@ -193,18 +196,15 @@ class PhoneServices:
             self.log_tr('phone_ready', title=title)
 
     def op_phone_drop(self, key):
-        """The cross of a line: not made if it has not begun, and it goes to no phone by itself any more. A finished version stays here."""
+        """The cross of a line: a game that has not begun is not made, for its row of the queue neither; one that failed or arrived just leaves the card. One
+        that is being made or sent stays: Stop is the line's, or the phone's."""
         key = str(key)
-        for visit in list(self.phone_served.values()):
-            visit.dropped.add(key)
-        self.phone_copies.drop(key)
-        for item in list(self.items.values()):
-            if item.also_for and android_copies.key_of(item.system, item.sha256) == key:
-                item.also_for = ()
-                self.queue_changed()
-        self.phone_ask_end(key)
-        self.phone_changed()
-        return self.phone_state()
+        if self.phone_ask_end(key, 'waiting', 'failed', 'there'):
+            for item in list(self.items.values()):
+                if item.also_for and android_copies.key_of(item.system, item.sha256) == key:
+                    item.also_for = ()
+                    self.queue_changed()
+        return self.op_phone()
 
     def phone_line_over(self, line):
         """A line ended: what was asked for the phone and waits on it will not be made (Stop)."""
@@ -254,7 +254,6 @@ class PhoneServices:
             if item is None or 'android' not in item.also_for:
                 continue
             game = android_copies.key_of(item.system, item.sha256)
-            self.phone_copies.ask(game)
             with self.phone_state_lock:
                 if self.phone_asks.get(game, {}).get('state') in PENDING:
                     continue
@@ -291,8 +290,6 @@ class PhoneServices:
             game = game_from_report(path, Path(report['published_directory']), source=str(item.path))
             self.phone_kit()
             made = android_build.make_beside(game, report, item.title, gun=is_gun_game(report), language=self.language, emit=self.log)
-            if 'android' in item.also_for:
-                self.phone_copies.ask(key)
             self.phone_copies.put(made.folder)
         self.phone_ask_set(key, item.title, item.system, 'making', line=self.line)
         self.phone_made(key, item.title, item.system, make)
@@ -350,10 +347,9 @@ class PhoneServices:
         with self.phone_lock:
             phone_link.keep(paired)
         if (served := self.phone_served.get(paired.id)) is not None:
-            served.stop.set()                       # it goes on under the word just given
-        self.phone_changed()
+            served.set()                            # it goes on under the word just given
         self.log_tr('phone_paired', name=paired.name)
-        self.phone_watch()
+        self.phone_turn(True)                       # who types the number wants its games
         return {'paired': paired.name}
 
     def op_phone_forget(self, id):
@@ -361,10 +357,8 @@ class PhoneServices:
             phone_link.forget(str(id))
         served = self.phone_served.get(str(id))
         if served is not None:
-            served.stop.set()                       # what is being sent to it ends too
-        if self.phone_copies is not None:
-            self.phone_copies.forget(str(id))
-            self.phone_changed()
+            served.set()                            # what is being sent to it ends too
+        self.phone_changed()
         return self.op_phone()
 
     @staticmethod
@@ -375,9 +369,9 @@ class PhoneServices:
     # --- the thread
 
     def phone_watch(self):
-        """Started once a phone is known: no phone, no question on the network."""
+        """Started once a phone is known and the switch is on: otherwise no question on the network."""
         with self.phone_lock:
-            if self.phone_thread is None and not self.phone_stop.is_set() and android_kit.available() and phone_link.known():
+            if self.phone_thread is None and not self.phone_stop.is_set() and self.phone_serving() and self.phone_available() and phone_link.known():
                 self.phone_thread = threading.Thread(target=self.phone_wait, daemon=True, name='retro-recomp-phone')
                 self.phone_thread.start()
 
@@ -388,7 +382,7 @@ class PhoneServices:
             while not self.phone_stop.wait(EVERY):
                 try:
                     known = {one.id: one for one in phone_link.known()}
-                    if not known:
+                    if not known or not self.phone_serving():
                         return
                     for phone in phone_link.search(known.values()):
                         if not phone.token or phone.id in self.phone_served or self.phone_stop.is_set():
@@ -396,11 +390,11 @@ class PhoneServices:
                         if self.phone_told_older(phone):
                             continue
                         with self.phone_lock:
-                            if not any((one.id, one.token) == (phone.id, phone.token) for one in phone_link.known()):
-                                continue                # forgotten here since
+                            if not self.phone_serving() or not any((one.id, one.token) == (phone.id, phone.token) for one in phone_link.known()):
+                                continue                # forgotten here since, or the switch was turned off
                             if known[phone.id] != phone or next(iter(known)) != phone.id:
                                 phone_link.keep(phone)          # its new address, and the last one used first
-                            self.phone_served[phone.id] = Visit()
+                            self.phone_served[phone.id] = threading.Event()
                         threading.Thread(target=self.phone_serve, args=(phone,), daemon=True, name='retro-recomp-phone-games').start()
                 except Exception as error:          # a network or a file that is busy for a moment: the next time will do
                     if str(error) != told:
@@ -409,20 +403,25 @@ class PhoneServices:
         except Exception as error:                  # never the window's trouble
             swallowed('the phone', error)
         finally:
-            self.phone_thread = None
+            with self.phone_lock:
+                self.phone_thread = None
+            self.phone_watch()                      # the switch was turned on again while this one ended
 
     def phone_told_older(self, phone) -> bool:
         """An app this converter cannot speak with, or the reverse: said once, and nothing is asked of it."""
         old = self.phone_older(phone.version)
+        self.phone_say_older(old, phone)
+        return bool(old)
+
+    def phone_say_older(self, old, phone):
         if old != self.phone_notice:
             self.phone_notice = old
             if old:
                 self.log_tr(old, name=phone.name)
             self.phone_changed()
-        return bool(old)
 
     def phone_serve(self, phone):
-        """The app is on the phone's screen: one visit, to its end."""
+        """The phone's page is open: one visit, to its end."""
         try:
             self.phone_visit(phone, self.phone_served[phone.id])
         except Exception as error:                  # never the window's trouble
@@ -430,32 +429,25 @@ class PhoneServices:
             swallowed('the phone', error)
         finally:
             self.phone_served.pop(phone.id, None)
-            with self.phone_state_lock:             # what was on its way waits again
+            with self.phone_state_lock:             # what was on its way when the phone went
                 for key in [key for key, ask in self.phone_asks.items() if ask['state'] == 'sending' and ask.get('phone') == phone.id]:
                     del self.phone_asks[key]
             self.phone_changed()
             self.channel.event('transfer', kind='phone', name='', done=0, total=0, on=False)         # a transfer cut in the middle leaves no bar
 
-    def phone_visit(self, phone, visit):
-        games, looked, copies = {}, [], self.phone_copies
+    def phone_visit(self, phone, stop):
+        games, offered, looked, copies = {}, [], [], self.phone_copies
         self.phone_halted = False                   # a Stop of another day says nothing of these games
 
-        def rows(have, refused):
-            if not isinstance(have.get('games'), list) or type(have.get('room')) is not int or type(have.get('contract')) is not int:
-                raise phone_link.Lost('it did not say what it holds')
-            copies.heard(phone.id, have)
-            if not looked or time.monotonic() - looked[0] > LOOK_EVERY:         # every file is asked whether it is there: not at each game that arrives
+        def rows():
+            if not looked or time.monotonic() - looked[0] > LOOK_EVERY:         # every file is asked whether it is there, and its report read: not each time a version is ready here
                 looked[:] = [time.monotonic()]
                 games.clear()
                 for game in sorted(self.compiled_inventory.snapshot(), key=lambda game: str(game.executable)):
                     if Path(game.executable).is_file() and not android_build.other_target(game):
                         games.setdefault(android_copies.key_of(game.system, game.identity), game)
-            judged = copies.on(phone.id).keys() - copies.all().keys()
-            found, held = copies.rows(phone.id, phone_link.offered(games.values(), self.phone_report, judged), have['room'], have['contract'], refused)
-            with self.phone_state_lock:
-                self.phone_held[phone.id] = held
-            self.phone_changed()
-            return found
+                offered[:] = phone_link.offered(games.values(), self.phone_report)
+            return copies.rows(offered)
 
         def copy(row):
             return self.phone_reading(row['key'])
@@ -463,14 +455,11 @@ class PhoneServices:
         def told(state, row=None, **values):
             key = row and row['key']
             if state == 'sending':
-                if key in visit.dropped:
-                    raise phone_link.Unwanted(row['file'])
                 self.phone_ask_set(key, row['title'], row['system'], 'sending', share=values['done'] / max(1, values['size']), phone=phone.id)
                 self.channel.event('transfer', kind='phone', name=row['title'], done=values['done'], total=values['size'], on=values['done'] < values['size'])
             elif state == 'making':
                 self.phone_ask_set(key, row['title'], row['system'], 'making')
             elif state == 'received':
-                copies.received(phone.id, copies.get(key), row['console'], row['file'])
                 self.phone_ask_set(key, row['title'], row['system'], 'there')
                 self.log_tr('phone_received', title=row['title'], name=phone.name)
             elif state == 'failed':
@@ -483,21 +472,21 @@ class PhoneServices:
                         del self.phone_asks[old]
                 self.phone_changed()
                 self.log_tr('phone_connected', name=phone.name)
+                if isinstance(values.get('contract'), int) and values['contract'] < android_build.CONTRACT:
+                    self.phone_say_older('phone_app_old', phone)            # it lists the games it can start; the others need a newer app
 
         def make(row):
             try:
                 self.phone_make(games[row['key']])
             finally:
                 self.phone_ask_end(row['key'], 'making')
-        visit.transfer = phone_link.Transfer(phone_link.Link(phone), rows, copy, make, told, visit.stop, progress=lambda: self.phone_progress.told(), version=lambda: copies.version)
         try:
-            visit.transfer.run()
+            phone_link.Transfer(phone_link.Link(phone), rows, copy, make, told, stop, progress=lambda: self.phone_progress.told(), version=lambda: copies.version).run()
         except phone_link.Refused:                  # the app was installed again, or its data erased: the number is asked again
             with self.phone_lock:
                 if not any((one.id, one.token) == (phone.id, phone.token) for one in phone_link.known()):
                     return                          # paired again meanwhile: this word is an old one
                 phone_link.forget(phone.id)
-            copies.forget(phone.id)
             self.log_tr('phone_forgotten', name=phone.name)
 
     @contextlib.contextmanager

@@ -98,18 +98,15 @@ final class FromPc extends LinearLayout {
         t.setFocusable(true); t.setBackground(Sheet.states(getContext(), 0, false)); t.setOnClickListener(v -> { act.run(); waiting(); }); all.addView(t);
     }
 
-    /** Its games are known, and none is to be ticked. */
-    boolean nothing() { return listed && rows.isEmpty(); }
-
     private void games() {
         Context c = getContext();
         number = link.number(false);
-        android.os.Parcelable place = body.getChildCount() == 1 && body.getChildAt(0) instanceof ListView ? ((ListView)body.getChildAt(0)).onSaveInstanceState() : null;       // a new list, under the same finger
+        android.os.Parcelable place = listed && body.getChildAt(0) instanceof ListView ? ((ListView)body.getChildAt(0)).onSaveInstanceState() : null;          // a new list, under the same finger
         listed = true; lists = link.lists(); body.removeAllViews(); rows.clear();
         int same = 0, later = 0;
-        for (String state : new String[] {"update", "new"}) for (Link.Offer o : link.offers()) if (o.ready && !o.send && o.state.equals(state)) rows.add(o);
+        for (boolean made : new boolean[] {true, false}) for (String state : new String[] {"update", "new"}) for (Link.Offer o : link.offers()) if (o.ready && o.here == made && o.state.equals(state)) rows.add(o);         // what comes at once is first
         for (Link.Offer o : link.offers()) if (!o.ready) ++later; else if (o.state.equals("same")) ++same;
-        for (Link.Offer o : rows) if (seen.add(o.key()) && o.tick) ticked.add(o.key());          // ready on the computer, and this phone was just paired
+        for (Link.Offer o : rows) if (seen.add(o.key()) && o.tick) ticked.add(o.key());          // what is here already is brought up to date unless told otherwise
         String rest = (same > 0 ? Shared.say("pc_same", "count", same) : "") + (same > 0 && later > 0 ? " · " : "") + (later > 0 ? Shared.say("pc_later", "count", later) : "");
         TextView note = words(c, rest, 13, Shared.muted); note.setPadding(dp(c, 20), dp(c, 14), dp(c, 20), dp(c, 18));
         if (rows.isEmpty()) {
@@ -168,7 +165,7 @@ final class FromPc extends LinearLayout {
             Shared.Machine m = o == null ? null : Shared.machine(o.console);
             title.setText(o == null ? Shared.say("pc_all", "count", rows.size()) : o.title);
             console.setText(m == null ? "" : Shared.label(m)); console.setVisibility(o == null ? GONE : VISIBLE);
-            state.setText(o == null ? "" : Shared.say(o.state.equals("update") ? "pc_update" : "pc_new")); state.setTextColor(o != null && o.state.equals("update") ? Shared.gold : Shared.muted);
+            state.setText(o == null ? "" : Shared.say(o.state.equals("update") ? "pc_update" : "pc_new") + (o.here ? " · " + Shared.say("pc_ready") : "")); state.setTextColor(o != null && (o.here || o.state.equals("update")) ? Shared.gold : Shared.muted);
             setSelected(on);
         }
     }

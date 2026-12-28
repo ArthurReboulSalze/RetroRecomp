@@ -60,7 +60,7 @@ public class Games extends Activity {
     private Shelves middle;
     private Wall wall;
     private Sheet sheet;
-    private Link link;                                               // listens while this screen is there, once a computer is known (Arthur, 28 December 2026), and on « My PC »
+    private Link link;                                               // there while games may come from the computer
     private FromPc page;
     private Flow flow;
     private ImageView sync;
@@ -84,7 +84,7 @@ public class Games extends Activity {
         build();
     }
     @Override protected void onSaveInstanceState(Bundle state) { super.onSaveInstanceState(state); state.putString("picture", pictureFor); state.putString("shelf", launched || !shelf.equals("all") ? shelf : ""); }
-    @Override protected void onResume() { super.onResume(); launched = false; look(); listen(); }
+    @Override protected void onResume() { super.onResume(); launched = false; look(); }
     @Override public void onConfigurationChanged(android.content.res.Configuration now) { super.onConfigurationChanged(now); if (library.kept("language").isEmpty()) Shared.choose("", library.kept("theme")); Runnable panel = sheet == null ? null : reopen; boolean had = page != null; java.util.Set<String> ticked = had ? page.ticked() : null; build(); fill(false); if (panel != null) panel.run(); if (had) fromPc(ticked); }
 
     /** Reads the folder again, away from the screen: a game may have come or gone. */
@@ -131,7 +131,7 @@ public class Games extends Activity {
         all.addView(middle, new LinearLayout.LayoutParams(-1, 0, 1));
         all.addView(hints());
         page = null; flow = null;
-        if (link != null && link.count() > 0) all.addView(flow = new Flow(this, link, this::heard, this::unflow), new LinearLayout.LayoutParams(-1, -2));
+        if (link != null && link.count() > 0) { flow = new Flow(this, link, this::heard, this::unlink); all.addView(flow, new LinearLayout.LayoutParams(-1, -2)); }
         root.addView(all, new FrameLayout.LayoutParams(-1, -1));
         root.setOnApplyWindowInsetsListener((v, in) -> { edges = Bars.edges(in); fit(); return Bars.taken(in); });
         root.setKeepScreenOn(link != null && link.going());
@@ -526,27 +526,13 @@ public class Games extends Activity {
 
     // ---- games that come from the computer
 
-    /** A computer that is known finds the phone as soon as the app is on the screen; it is left alone while a game is played, or another app is in front. */
-    private void listen() {
-        if (launched || link == null && library.computers().isEmpty()) return;
-        if (!reach()) return;                                        // refused by the phone: said when « My PC » is asked for
-        root.removeCallbacks(tick); root.postDelayed(tick, 1000);
-    }
-    private boolean reach() {
-        if (link == null) { heard = 0; link = new Link(this, library, getFilesDir(), this::heard); }
-        if (link.open()) return true;
-        if (link.count() == 0) link = null;
-        return false;
-    }
-    /** The page « My PC »: the number of a computer that is not known yet, then its games to tick. `ticked`: the same page on a screen turned. */
+    /** The page « My PC »: the phone listens from here on, and only then (Arthur, 27 December 2026: started by hand each time, even with a computer it knows). */
     private void fromPc(java.util.Set<String> ticked) {
         keyboard(false);
-        if (page == null && link != null && link.going()) return;    // games are coming: their bar says it
-        if (!reach()) { refused(); return; }
-        if (ticked == null) { link.another = false; unflow(); }
-        link.page(true);
+        if (page == null && link != null) { if (link.going()) return; if (ticked == null) unlink(); }        // games are coming: their bar says it; `ticked`: the same page on a screen turned
+        if (link == null) { heard = 0; link = new Link(this, library, getFilesDir(), this::heard); if (!link.open()) { link = null; refused(); return; } }
         root.setKeepScreenOn(true);
-        page = new FromPc(this, link, ticked, this::leavePage, this::leavePage);
+        page = new FromPc(this, link, ticked, this::leavePage, () -> { leavePage(false); build(); fill(false); });
         cover(true);
         root.addView(page, new FrameLayout.LayoutParams(-1, -1)); page.clear(edges);
         root.removeCallbacks(tick); root.postDelayed(tick, 1000);
@@ -567,27 +553,20 @@ public class Games extends Activity {
         ((LinearLayout)all).setDescendantFocusability(on ? LinearLayout.FOCUS_BLOCK_DESCENDANTS : LinearLayout.FOCUS_AFTER_DESCENDANTS);
         if (on) all.clearFocus();
     }
-    private void leavePage() {
-        if (page == null) return;
-        root.removeView(page); page = null; cover(false);
-        if (link != null) { link.page(false); link.number(false); link.another = false; if (!link.known()) { link.close(); link = null; } }        // no computer is known: nobody is awaited
-        root.setKeepScreenOn(false);
-        heard();
-        if (pad) choose();
-    }
-    /** The bar of the games that came goes; while some still come, that stops them until the app is opened again. */
-    private void unflow() {
-        if (link != null && link.going()) link.stop();
+    private void leavePage() { leavePage(true); }
+    private void leavePage(boolean over) { if (page == null) return; root.removeView(page); page = null; cover(false); if (over) unlink(); if (pad) choose(); }
+    /** Nothing more is awaited: the phone listens no more. */
+    private void unlink() {
+        if (link != null) { link.stop(); link.close(); link = null; }
+        root.setKeepScreenOn(false); root.removeCallbacks(tick);
         if (flow != null) { ((LinearLayout)root.getChildAt(0)).removeView(flow); flow = null; fit(); }
-        root.setKeepScreenOn(page != null);
         turn();
     }
     /** The computer said something, or a second went by. */
     private void heard() {
         if (link == null || isDestroyed()) return;
-        if (page != null) { page.changed(); if (link.going() && page.nothing()) { leavePage(); return; } }         // everything comes by itself: the bar says more than an empty page
-        if (page == null && flow == null && link.going()) { ((LinearLayout)root.getChildAt(0)).addView(flow = new Flow(this, link, this::heard, this::unflow), new LinearLayout.LayoutParams(-1, -2)); fit(); }
-        if (flow != null) root.setKeepScreenOn(flow.changed() || page != null);          // all came: its bar stays until it is closed
+        if (page != null) page.changed();
+        if (flow != null && !flow.changed()) { link.close(); root.setKeepScreenOn(false); }        // all came: its bar stays until it is closed
         if (link.arrived() != heard) { heard = link.arrived(); look(); }
         turn();
     }
@@ -600,7 +579,8 @@ public class Games extends Activity {
         if (!moves) { sync.animate().cancel(); sync.setRotation(0); }
         else sync.animate().rotationBy(360).setDuration(1000).setInterpolator(new android.view.animation.LinearInterpolator());
     }
-    @Override protected void onStop() { super.onStop(); if (link != null) link.close(); if (root != null) root.removeCallbacks(tick); }
+    @Override protected void onStop() { super.onStop(); if (link != null) link.close(); }
+    @Override protected void onStart() { super.onStart(); if (link != null && (page != null || link.going())) link.open(); }
 
     // ---- a game
 
@@ -617,7 +597,6 @@ public class Games extends Activity {
         starting = false;
         if (closing()) { say("busy"); return; }                      // still there after three seconds: it is no game that closes, and two cannot share it
         launched = true;
-        if (link != null) link.close();                              // never while a game is played: what was coming goes on afterwards
         startActivityForResult(new Intent(this, Play.class).putExtra("game", game).putExtra("args", args), GAME);
     }
     private boolean closing() {

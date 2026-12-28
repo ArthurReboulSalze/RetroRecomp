@@ -25,31 +25,27 @@ HARNESS = r'''
 package com.retrorecomp.app;
 import java.io.*; import java.util.*; import java.nio.file.*; import org.json.*;
 class Harness {
-    static final Set<String> without = Collections.synchronizedSet(new LinkedHashSet<>());
     static final Map<String, String> known = Collections.synchronizedMap(new LinkedHashMap<>());
     public static void main(String[] a) throws Exception {
         File root = new File(a[0]);
         Calls c = new Calls(new Calls.Keeper() {
             public String phone() { return "phone-1"; } public String phoneName() { return "Galaxy"; } public List<String> tokens() { synchronized (known) { return new ArrayList<>(known.keySet()); } }
             public void know(String t, String n) { known.put(t, n); } public List<String> addresses() { return List.of(System.getenv().getOrDefault("RR_ADDRESS", "127.0.0.1")); } public void changed() { } public void note(String w, Throwable e) { System.err.println(w + ": " + e); }
-            public String app() { return "1.20.0-beta.3"; } public int contract() { return 1; } public List<String> without() { return new ArrayList<>(without); }
-            public JSONArray games() throws JSONException {
-                JSONArray out = new JSONArray(); File[] all = new File(root, "Games").listFiles();
-                if (all != null) for (File console : all) for (File one : console.listFiles(File::isFile)) try {
-                    JSONObject card = new JSONObject(new String(Files.readAllBytes(new File(root, "Cards/" + console.getName() + "/" + one.getName() + "/card.json").toPath()), "UTF-8"));
-                    out.put(card.put("console", console.getName()).put("file", one.getName()));
-                } catch (IOException e) { }
-                return out;
+            public String app() { return "1.20.0-beta.3"; } public int contract() { return 1; }
+            public JSONObject card(String console, String file) {
+                if (!new File(root, "Games/" + console + "/" + file).isFile()) return null;
+                try { return new JSONObject(new String(Files.readAllBytes(new File(root, "Cards/" + console + "/" + file + "/card.json").toPath()), "UTF-8")); } catch (Exception e) { return new JSONObject(); }
             }
+            public List<String> files(String console) { File[] all = new File(root, "Games/" + console).listFiles(File::isFile); List<String> out = new ArrayList<>(); if (all != null) for (File one : all) out.add(one.getName()); return out; }
         }, root);
         BufferedReader in = new BufferedReader(new InputStreamReader(System.in, "UTF-8"));
         PrintStream out = new PrintStream(System.out, true, "UTF-8");
         for (String l; (l = in.readLine()) != null; ) {
             String[] w = l.split("\t"); Object said = "ok";
-            if (w[0].equals("open")) said = c.open(); if (w[0].equals("close")) c.close(); if (w[0].equals("stop")) c.stop(); if (w[0].equals("page")) c.page(w[1].equals("on")); if (w[0].equals("without")) without.add(w[1]); if (w[0].equals("pause")) Calls.pause = Long.parseLong(w[1]); if (w[0].equals("shown")) said = c.number(true); if (w[0].equals("hidden")) c.number(false);
+            if (w[0].equals("open")) said = c.open(); if (w[0].equals("close")) c.close(); if (w[0].equals("stop")) c.stop(); if (w[0].equals("pause")) Calls.pause = Long.parseLong(w[1]); if (w[0].equals("shown")) said = c.number(true); if (w[0].equals("hidden")) c.number(false);
             if (w[0].equals("number")) said = String.valueOf(c.number()); if (w[0].equals("forget")) { known.clear(); c.nobody(); }
             if (w[0].equals("want")) { List<Calls.Offer> take = new ArrayList<>(); for (Calls.Offer o : c.offers()) if (Arrays.asList(w).contains(o.key())) take.add(o); c.want(take); said = take.size(); }
-            if (w[0].equals("state")) said = new JSONObject().put("pairs", c.pairs()).put("received", c.received()).put("going", c.going()).put("known", known.size()).put("failed", new JSONArray(c.failed())).put("step", c.step()).put("lines", new JSONArray(c.lines())).put("count", c.count()).put("lists", c.lists()).put("states", new JSONArray(c.offers().stream().map(o -> o.file + ":" + o.state).toList()));
+            if (w[0].equals("state")) said = new JSONObject().put("pairs", c.pairs()).put("received", c.received()).put("going", c.going()).put("known", known.size()).put("failed", new JSONArray(c.failed())).put("step", c.step()).put("lines", new JSONArray(c.lines())).put("count", c.count()).put("lists", c.lists()).put("states", new JSONArray(c.offers().stream().map(o -> o.file + ":" + o.state + (o.tick ? ":ticked" : "") + (o.ready ? "" : ":no") + (o.place.equals(o.file) ? "" : ":" + o.place)).toList()));
             out.println(said);
         }
         System.exit(0);
@@ -57,6 +53,14 @@ class Harness {
 }
 '''
 CONSOLE = 'Nintendo NES'
+
+
+def dump(name):
+    return hashlib.sha256(name.encode()).hexdigest()
+
+
+def card(file, data=b'\x7fELF', made='m1', converted=5, **more):
+    return json.dumps({'identity': dump(file), 'made': made, 'sha256': hashlib.sha256(data).hexdigest(), 'converted': converted, **more}).encode()
 
 
 class LinkTests(unittest.TestCase):
@@ -108,7 +112,7 @@ class LinkTests(unittest.TestCase):
         return link
 
     def row(self, file='Duck Hunt', console=CONSOLE, **more):
-        return {'key': 'nes:' + file, 'system': 'nes', 'identity': 'x', 'console': console, 'file': file, 'title': file, 'ready': True, 'state': 'new', **more}
+        return {'key': 'nes:' + file, 'system': 'nes', 'identity': dump(file), 'console': console, 'file': file, 'title': file, 'ready': True, 'made': 'm1', 'size': 0, 'sha256': '', 'converted': 0, 'contract': 1, **more}
 
     def put(self, link, file='Duck Hunt', part='game', data=b'\x7fELF', digest=None, console=CONSOLE, **heads):
         status = link._call('PUT', f'/file/{phone_link.quote(console, safe="")}/{phone_link.quote(file, safe="")}/{part}', data, {'X-SHA256': digest or hashlib.sha256(data).hexdigest(), **heads})
@@ -179,7 +183,7 @@ class LinkTests(unittest.TestCase):
         link.offer([self.row()])
         self.assertEqual((self.put(link), self.files()), (404, ['player.json']))
         self.asked(link, 'Duck Hunt')
-        self.assertEqual((self.put(first), first.wanted(), self.files()), (404, {'turn': False}, ['player.json']))
+        self.assertEqual((self.put(first), first.wanted(), self.files()), (404, {'wanted': [], 'listed': True}, ['player.json']))
         self.assertEqual((self.put(link, 'Zelda'), self.put(link)), (404, 201))
         self.assertEqual(self.files(), [f'Games/{CONSOLE}/Duck Hunt', 'player.json'])
 
@@ -216,13 +220,13 @@ class LinkTests(unittest.TestCase):
     def test_the_card_and_the_cover_follow_their_game(self):
         link = self.paired()
         self.asked(link, 'Duck Hunt')
-        card = json.dumps({'made': 'm1', 'sha256': hashlib.sha256(b'\x7fELF').hexdigest()}).encode()
-        self.assertEqual([self.put(link, part='card', data=card), self.put(link, part='cover', data=b'png')], [201, 201])
+        self.assertEqual([self.put(link, part='card', data=card('Duck Hunt')), self.put(link, part='cover', data=b'png')], [201, 201])
         self.assertNotIn(f'Cards/{CONSOLE}/Duck Hunt/card.json', self.files())
         self.assertEqual(self.put(link), 201)
         self.assertEqual(self.files(), [f'Cards/{CONSOLE}/Duck Hunt/card.json', f'Cards/{CONSOLE}/Duck Hunt/cover.png', f'Games/{CONSOLE}/Duck Hunt', 'player.json'])
         self.assertEqual((self.put(link), self.put(link, data=b'other')), (201, 404))        # its « yes » was lost: said again; anything else was not asked for
-        self.assertEqual([(one['file'], one['made']) for one in link.have()['games']], [('Duck Hunt', 'm1')])
+        link.offer([self.row(), self.row('Zelda')])
+        self.assertEqual(self.state()['states'], ['Duck Hunt:same', 'Zelda:new'])
 
     def test_the_computer_says_where_the_game_stands(self):
         link = self.paired()
@@ -329,7 +333,7 @@ class LinkTests(unittest.TestCase):
             yield folder
         stop, rows = threading.Event(), [self.row('Duck Hunt'), self.row('Pokémon – été'), self.row('Not ticked')]
         with patch.object(phone_link, '_targets', return_value=[('127.0.0.1', '127.0.0.1')]):
-            transfer = phone_link.Transfer(link, lambda have, refused: rows, copy, make, stop=stop, pause=0.1)
+            transfer = phone_link.Transfer(link, lambda: rows, copy, make, stop=stop, pause=0.1)
             out = []
             thread = threading.Thread(target=lambda: out.append(transfer.run()), daemon=True)
             thread.start()
@@ -348,69 +352,96 @@ class LinkTests(unittest.TestCase):
         self.assertEqual((out, self.state()['received'], self.state()['failed'], made), ([2], 2, [], ['Duck Hunt', 'Pokémon – été']))
         self.assertEqual([file for file in self.files() if file.startswith('Games')], [f'Games/{CONSOLE}/Duck Hunt', f'Games/{CONSOLE}/Pokémon – été'])
 
-    # --- what comes without a tick
+    # --- what a list says of the games that are here
 
-    def test_what_the_computer_sends_is_wanted_without_a_tick_and_stop_leaves_it_for_the_next_visit(self):
+    def here(self, link, file, **said):
+        """A game that came from the computer."""
+        self.asked(link, file)
+        self.assertEqual((self.put(link, file, 'card', card(file, **said)), self.put(link, file)), (201, 201))
+
+    def test_what_is_new_what_is_newer_and_what_is_the_same(self):
+        link, sha = self.paired(), hashlib.sha256(b'\x7fELF').hexdigest()
+        self.here(link, 'Duck Hunt')
+        for row, said in (({'made': 'm1'}, 'same'), ({'made': 'm2'}, 'update'),                                                     # it would have to be made again: never ticked by itself
+                          ({'size': 9, 'sha256': sha, 'made': 'm2'}, 'same'), ({'size': 9, 'sha256': 'n', 'converted': 9}, 'update:ticked'), ({'size': 9, 'sha256': 'n', 'converted': 1}, 'update'),
+                          ({'contract': 2, 'made': 'm1'}, 'same:no')):
+            with self.subTest(row):
+                link.offer([self.row(**row)])
+                self.assertEqual(self.state()['states'], ['Duck Hunt:' + said])
+
+    def test_a_game_is_known_by_its_dump_and_never_takes_the_place_of_another(self):
         link = self.paired()
-        answer = link.offer([self.row(send=True), self.row('Zelda', tick=True), self.row('Later', ready=False, send=True)])
-        self.assertEqual(([one['file'] for one in answer['wanted']], self.state()['count']), (['Duck Hunt'], 1))
-        self.do('stop')
-        self.assertEqual(link.offer([self.row(send=True)])['wanted'], [])
+        self.here(link, 'Duck Hunt')
+        link.offer([self.row('Duck Hunt (World)', identity=dump('Duck Hunt'), size=9, sha256='n', converted=9), self.row(identity=dump('a hack')), self.row('Zelda')])
+        self.assertEqual(self.state()['states'], ['Duck Hunt (World):update:ticked:Duck Hunt', 'Duck Hunt:new:Duck Hunt (2)', 'Zelda:new'])
+        self.do('want', f'{CONSOLE}/Duck Hunt', f'{CONSOLE}/Zelda')
+        self.assertEqual((self.put(link, data=b'\x7fELF hack'), self.put(link, 'Zelda')), (201, 201))
+        self.assertEqual([(self.root / f'Games/{CONSOLE}' / name).read_bytes() for name in ('Duck Hunt', 'Duck Hunt (2)')], [b'\x7fELF', b'\x7fELF hack'])
+
+    def test_a_new_list_comes_while_the_page_is_open_and_takes_nothing_back(self):
+        link = self.paired()
+        self.asked(link, 'Zelda')
+        self.assertEqual([one['file'] for one in link.offer([self.row(size=9), self.row('Zelda')])['wanted']], ['Zelda'])
+        self.assertEqual((self.state()['lists'], self.state()['count'], self.put(link, 'Zelda')), (2, 1, 201))
+
+    # --- the word both keep
+
+    def test_the_word_is_never_said_and_a_call_overheard_cannot_be_said_again(self):
+        link, heard = self.paired(), []
+        call = http.client.HTTPConnection.putheader
+
+        def listen(connection, name, *values):
+            heard.append((name, *values))
+            return call(connection, name, *values)
+        with patch.object(http.client.HTTPConnection, 'putheader', listen):
+            self.asked(link, 'Duck Hunt')
+            link.wanted()
+        self.assertNotIn(link.phone.token, repr(heard))
+        proof = [values for name, values in heard if name == 'X-Proof'][-1]
+        for path, heads in (('/wanted', {'X-Proof': proof}), ('/wanted', {'X-Proof': f"{int(proof.split()[0]) + 1} {proof.split()[1]}"}), ('/wanted', {})):
+            connection = http.client.HTTPConnection('127.0.0.1', phone_link.PORT, timeout=5)
+            connection.request('GET', path, headers={'X-Pc': phone_link.pc_of(link.phone.token), **heads})
+            answer = connection.getresponse()
+            self.assertEqual((answer.status, json.loads(answer.read())['known']), (401, True))
+            connection.close()
+        self.assertEqual(self.put(link), 201)
+
+    def test_a_proof_holds_for_its_own_call_only(self):
+        link = self.paired()
+        self.asked(link, 'Duck Hunt')
+        real = link._proof
+        for change in (lambda method, path, digest: real(method, path + '/', digest), lambda method, path, digest: real('GET', path, digest), lambda method, path, digest: real(method, path, '0' * 64)):
+            with patch.object(link, '_proof', change), self.assertRaises(phone_link.Lost):
+                self.put(link)
+        self.assertEqual((self.files(), self.put(link)), (['player.json'], 201))
+
+    def test_the_page_opened_again_asks_for_new_proofs(self):
+        link = self.paired()
+        self.asked(link, 'Duck Hunt')
+        before = link.nonce
         self.do('close')
         self.do('open')
         self.assertFalse(link.wanted()['listed'])
-        self.assertEqual([one['file'] for one in link.offer([self.row(send=True)])['wanted']], ['Duck Hunt'])
-        self.assertEqual(self.put(link), 201)
-
-    def test_a_new_list_adds_and_takes_back_what_is_sent_and_never_what_was_ticked(self):
-        link = self.paired()
-        self.asked(link, 'Zelda')
-        self.assertEqual([one['file'] for one in link.offer([self.row(send=True), self.row('Zelda')])['wanted']], ['Zelda', 'Duck Hunt'])
-        self.assertEqual([one['file'] for one in link.offer([self.row('Mario', send=True), self.row('Zelda')])['wanted']], ['Zelda', 'Mario'])
-        self.assertEqual((self.state()['count'], self.state()['lists']), (2, 3))
-        self.assertEqual((self.put(link), self.put(link, 'Mario'), self.put(link, 'Zelda')), (404, 201, 201))
-        self.assertEqual((self.state()['received'], self.state()['going']), (2, False))
-        link.offer([self.row('Zelda'), self.row('Mario')])
-        self.assertEqual(self.state()['received'], 2, 'nothing new comes: the bar still says what came')
-
-    def test_two_computers_have_their_turn_and_none_under_the_page(self):
-        first, second = self.paired(), self.paired()            # the last one paired is the one of the page
-        first.waits = second.waits = True
-        self.assertEqual(first.have(), {'turn': False})
-        second.offer([self.row(send=True)])
-        self.assertEqual(first.have(), {'turn': False}, 'a game comes')
-        self.assertEqual(self.put(second), 201)
-        self.do('page', 'on')
-        self.assertEqual(first.have(), {'turn': False}, 'its games are on the page')
-        self.do('page', 'off')
-        self.assertEqual(first.have()['room'] > 0, True)
-        second.waits = False
-        first.offer([])
-        self.assertEqual(second.wanted(), {'turn': False})
-        first.waits = False
-        self.assertIn('wanted', first.wanted())
-
-    def test_the_phone_says_what_it_holds_and_what_was_deleted_there(self):
-        link = self.paired()
-        self.do('without', 'nes:abc')
-        have = link.have()
-        self.assertEqual((have['games'], have['without'], have['contract'], have['app']), ([], ['nes:abc'], 1, '1.20.0-beta.3'))
+        self.assertNotEqual(link.nonce, before)
+        again = self.link(link.phone.token)             # the converter was started again, the page stayed
+        self.assertTrue(again.wanted() and again.nonce == link.nonce and again.number > link.number)
 
     def test_the_saves_take_the_name_the_new_version_looks_for(self):
-        link, dump = self.paired(), 'a1b2c3d4e5f6' + '0' * 52
+        link, start = self.paired(), dump('Duck Hunt')[:12]
         datas = self.root / f'Games/{CONSOLE}/datas'
-        for path, text in ((f'games/Sonic-{dump[:12]}/Sonic.srm', 'one'), (f'games/Sonic-{dump[:12]}.sav', 'two'), (f'saves/Sonic!-{dump[:12]}.rrsram', 'three'), ('games/Sonic-ffffffffffff.sav', 'another dump'), (f'states/Sonic-{dump[:12]}.rrstate', 'old'), (f'states/Sonic_the_Hedgehog-{dump[:12]}.rrstate', 'there')):
+        for path, text in ((f'games/Sonic-{start}/Sonic.srm', 'one'), (f'games/Sonic-{start}.sav', 'two'), (f'saves/Sonic!-{start}.rrsram', 'three'), ('games/Sonic-ffffffffffff.sav', 'another dump'), (f'states/Sonic-{start}.rrstate', 'old'), (f'states/Sonic_the_Hedgehog-{start}.rrstate', 'there')):
             (datas / path).parent.mkdir(parents=True, exist_ok=True)
             (datas / path).write_text(text)
         for number, names in enumerate((['Sonic', 'Sonic!'], ['Sonic_the_Hedgehog', 'Sonic the Hedgehog'])):
             data = b'\x7fELF' + bytes([number])
-            link.offer([self.row(identity=dump, send=True)])
-            self.put(link, part='card', data=json.dumps({'saves': names}).encode())
+            link.offer([self.row(size=9, sha256=str(number), converted=number)])
+            self.do('want', f'{CONSOLE}/Duck Hunt')
+            self.put(link, part='card', data=card('Duck Hunt', saves=names))
             (self.root / f'Games/{CONSOLE}/Duck Hunt').unlink(missing_ok=True)       # Java on Windows renames over no file; a phone does
             self.assertEqual(self.put(link, data=data), 201)
         self.assertEqual({path.relative_to(datas).as_posix(): path.read_text() for path in datas.rglob('*') if path.is_file()}, {
-            f'games/Sonic_the_Hedgehog-{dump[:12]}/Sonic_the_Hedgehog.srm': 'one', f'games/Sonic_the_Hedgehog-{dump[:12]}.sav': 'two', f'saves/Sonic the Hedgehog-{dump[:12]}.rrsram': 'three',
-            'games/Sonic-ffffffffffff.sav': 'another dump', f'states/Sonic-{dump[:12]}.rrstate': 'old', f'states/Sonic_the_Hedgehog-{dump[:12]}.rrstate': 'there'})
+            f'games/Sonic_the_Hedgehog-{start}/Sonic_the_Hedgehog.srm': 'one', f'games/Sonic_the_Hedgehog-{start}.sav': 'two', f'saves/Sonic the Hedgehog-{start}.rrsram': 'three',
+            'games/Sonic-ffffffffffff.sav': 'another dump', f'states/Sonic-{start}.rrstate': 'old', f'states/Sonic_the_Hedgehog-{start}.rrstate': 'there'})
 
     def test_a_computer_of_another_version_is_answered(self):
         with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as one:
@@ -422,7 +453,7 @@ class LinkTests(unittest.TestCase):
     def test_a_phone_that_is_gone_is_told_nothing(self):
         """Its address may be another's now: no word is said there before a new proof."""
         link = self.paired()
-        transfer = phone_link.Transfer(link, lambda have, refused: [], None, None, find=lambda: None, pause=0.05, lost_seconds=0.5)
+        transfer = phone_link.Transfer(link, lambda: [], None, None, find=lambda: None, pause=0.05, lost_seconds=0.5)
         self.do('close')
         with self.assertRaises(phone_link.Lost):
             transfer._patiently(link.wanted)

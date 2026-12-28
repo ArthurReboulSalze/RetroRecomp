@@ -87,14 +87,14 @@ buttons: L1 and R1 change the machine, Y opens the actions, Select searches, B g
 |---|---|
 | `Games/<console's folder of the PC>/<game>`, `datas` beside it | the game, one file; its settings and saves. Deleting a game leaves its saves |
 | `Cards/<console>/<game>/card.json`, `cover.png` | what the PC knows of it, all optional: `system`, `identity` (the dump's SHA-256), `title`, `year`, `developer`, `gun`, `converted` (milliseconds), `made`, `sha256`, `saves` (how its saves begin); its cover |
-| `player.json` | the player's own choices, and the games deleted there, which no computer sends by itself; a game is known there by its machine and its dump's digest, never by a path |
+| `player.json` | the player's own choices; a game is known there by its machine and its dump's digest, never by a path |
 
-**From the computer to the phone.** The app listens while it is on the screen, never while a game is played, on the player's own network; the computer calls it while its
-window is open. The first time the phone shows a number, typed once in the window (« My phone »). A phone's version of a game is made on the computer, with the PC's game from
-one conversion (`also_build`) or alone (`retrorecomp/android_build.py`: the ordinary conversion again, from the dump, in a folder of its own, then built for Android), and kept
-there (`retrorecomp/android_copies.py`, which has the rules: what goes by itself, to which phone, under which name). The phone says what it holds and what was deleted there;
-what was asked for on the computer comes by itself, the rest is ticked on « My PC ». Each file is checked by its SHA-256 and put in place of the one before. The computer's own
-game is never touched. A game names its saves by the title it was converted under: the same game under another title has them renamed first (`Calls.java`, `saves`). Nothing is encrypted. The twelve machines tried so far are in `android_build.MACHINES`.
+**From the computer to the phone.** The phone fetches. The sync sign of the app opens « My PC » and only then does the phone listen, on the player's own network; the computer
+calls it while its window is open and its switch is on. The first time the phone shows a number, typed once in the window (« My phone »); the word the two then share is
+said that one time, and proved in every later call (`phone_link.py` has the requests). A phone's version of a game is made on the computer, with the PC's game from one
+conversion (`also_build`) or alone (`retrorecomp/android_build.py`: the ordinary conversion again, from the dump, in a folder of its own, then built for Android), and kept
+there (`retrorecomp/android_copies.py`): ahead of time, or when it is ticked. Each file is checked by its SHA-256 and put in place of the one before; a game is known by its
+dump, so one of the same name goes beside it. The computer's own game is never touched. A game names its saves by the title it was converted under: the same game under another title has them renamed first (`Calls.java`, `saves`). Nothing is encrypted. The twelve machines tried so far are in `android_build.MACHINES`.
 Some phones keep a new app from the network until its owner allows it (LineageOS): the app says so.
 
 **The floating stick** (options, « Touch pad », kept for each machine; the cross is the default). It comes where the thumb lands on the left half of

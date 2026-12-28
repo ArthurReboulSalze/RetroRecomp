@@ -1,23 +1,24 @@
 """The transfer of games to the Android app, from the computer's side (Arthur, 27 and 28 December 2026).
 
-The phone's version of a game is made here (android_build) and kept (android_copies). The phone gets by itself those that were asked for here, newer ones
-in the place of the older; for anything else its player ticks it on the page « My PC », and it is made then. Each file is checked at its arrival.
+The phone fetches: its page « My PC » lists the computer's games, first those whose Android version is kept here (android_copies), and its player ticks what
+he wants. One that is not here is made then (android_build), and kept. An update takes the place of the one on the phone.
 
-The phone listens while the app is on its screen, never while a game is played, and the computer calls it: a computer that listened would
+The phone listens, only while its « My PC » page or a transfer is on its screen, and the computer calls it: a computer that listened would
 need a rule in its firewall. The first time the phone shows a number, typed here once; it answers with a word both keep. Plain HTTP on the
-player's own network, nothing encrypted (his choice): what is said can be overheard there. A stranger that only speaks gets nothing: the phone
-takes a number once, and files only from a computer it knows; this computer says its word, and sends, only to a phone that has just proved
-that it holds the same word at that very address, and the number, whose three last digits are the end of the phone's address, to that address only. The saves are in no request.
+player's own network, nothing encrypted (his choice): what is said can be overheard there. But the word is said that one time only: afterwards each side proves
+that it has it, the phone when it is looked for, the computer in every call (`Link._proof`), so that what was overheard cannot be said again. A stranger that
+speaks gets nothing: the phone takes a number once, and files only from a computer it knows; the number, whose three last digits are the end of the phone's
+address, is said to that address only. The saves are in no request.
 
 UDP PORT  computer: ASK with its own version, 32 hexadecimal digits      phone, to any version: {"rr": its version, "app", "id", "name", "proofs": [HMAC-SHA256(word, digits|address)...]}
 TCP PORT  POST /pair {code, pc, rr}    {id, name, token, rr, app}, or 403
-          GET  /have                   {games: [{system, identity, console, file, made, sha256, converted}], without: [machine:dump deleted there], room, contract, app}
-          POST /games {pc, games}      {wanted, listed, page}: what the computer has; what comes: the rows with `send`, and what the player ticked (`tick`: ticked at first)
-          GET  /wanted                 the same answer, asked every second or two; not `listed`: the app was opened since, and asks for the games again
+          every other call says who calls, X-Pc, and X-Proof: `<n> <HMAC-SHA256(word, nonce|n|method|path|SHA-256 of what is sent)>`; n grows with each call.
+          401 {nonce, last, known}     the phone's nonce, another one each time it listens, and the last n it took: the call is made again with them. Not `known`: the word was forgotten there
+          POST /games {pc, games}      {wanted, listed, contract}: what the computer has (Copies.rows); what the player ticked; the games the app can start
+          GET  /wanted                 the same answer, asked every second; not `listed`: a page opened since, which asks for the games again
           POST /told {console, file, state, why, step, lines}      `making`, `failed`; while it is made: 0 converted, 1 checked, 2 built for Android, and the log's new lines
           PUT  /file/<console>/<file>/<card|cover|game>      X-SHA256; 201 once the file is whole. The game comes last and puts the three in place.
-                                       404: not wanted there (any more), 507: no room
-Every answer but /pair's may be {"turn": false}: another computer is served now. `X-Waits: 1` in a call: this one has something for the phone.
+                                       404: not ticked there (any more), 507: no room
 """
 from __future__ import annotations
 
@@ -154,25 +155,47 @@ def search(phones=(), seconds: float = SEARCH_SECONDS, port: int = PORT, targets
 
 # ---- one phone
 
+def pc_of(word: str) -> str:
+    """Which computer calls, for the phone to know which word to check: says nothing of the word itself."""
+    return hashlib.sha256(word.encode()).hexdigest()[:16]
+
+
 class Link:
     """What is said to one phone. Every call opens its own connection: the phone's page may close at any time."""
 
     def __init__(self, phone: Phone, port: int = PORT, timeout: float = TIMEOUT):
         self.phone, self.port, self.timeout = phone, port, timeout
-        self.waits = False              # this computer has something for the phone: said while another one is served
+        self.nonce, self.number = '', 0
+        self.speaks = threading.Lock()  # one call at a time: the phone takes each number once, and in order
 
-    def _word(self) -> dict:
-        """How this computer says who it is, in every call but the first: the only place that knows (Calls.java, `known`)."""
-        return {'X-Token': self.phone.token, **({'X-Waits': '1'} if self.waits else {})}
+    def _proof(self, method: str, path: str, digest: str) -> dict:
+        """That this computer holds the word, for this very call and no other (Calls.java, `known`). The word itself is not said."""
+        self.number += 1
+        proof = hmac.new(self.phone.token.encode(), f'{self.nonce}|{self.number}|{method}|{path}|{digest}'.encode(), hashlib.sha256).hexdigest()
+        return {'X-Pc': pc_of(self.phone.token), 'X-Proof': f'{self.number} {proof}'}
 
     def _call(self, method: str, path: str, body=None, headers=None, sent=None):
+        data = body if isinstance(body, bytes) or body is None or hasattr(body, 'read') else json.dumps(body, ensure_ascii=False).encode()
+        with self.speaks:
+            for _ in range(3):
+                status, told = self._once(method, path, data, headers or {}, sent)
+                if status != 401:
+                    return status, told
+                if told.get('known') is not True or not isinstance(told.get('nonce'), str) or type(told.get('last')) is not int:
+                    raise Refused('unknown')
+                self.nonce, self.number = told['nonce'], told['last']       # the page was opened again since, or this converter was
+                if hasattr(data, 'seek'):
+                    data.seek(0)
+        raise Lost('the phone does not take the proof')
+
+    def _once(self, method: str, path: str, data, headers: dict, sent):
+        digest = headers.get('X-SHA256') or hashlib.sha256(data if isinstance(data, bytes) else b'').hexdigest()
         connection = http.client.HTTPConnection(self.phone.address, self.port, timeout=min(self.timeout, REACH_SECONDS))
         try:
-            data = body if isinstance(body, bytes) or body is None or hasattr(body, 'read') else json.dumps(body, ensure_ascii=False).encode()
             connection.connect()
             connection.sock.settimeout(self.timeout)
             connection.putrequest(method, path, skip_accept_encoding=True)
-            told = {**self._word(), 'Connection': 'close', **({} if data is None else {'Content-Length': str(len(data) if isinstance(data, bytes) else 0)}), **(headers or {})}
+            told = {**(self._proof(method, path, digest) if self.phone.token else {}), 'Connection': 'close', **({} if data is None else {'Content-Length': str(len(data) if isinstance(data, bytes) else 0)}), **headers}
             for name, value in told.items():
                 connection.putheader(name, value)
             connection.endheaders()
@@ -200,12 +223,11 @@ class Link:
             raise Lost(str(error) or type(error).__name__) from error
         finally:
             connection.close()
-        if answer.status == 401:
-            raise Refused('unknown')
         try:
-            return answer.status, json.loads(text) if text else {}
+            told = json.loads(text) if text else {}
         except ValueError:
-            return answer.status, {}
+            told = {}
+        return answer.status, told if isinstance(told, dict) else {}
 
     def pair(self, code: str) -> Phone:
         status, told = self._call('POST', '/pair', {'code': ''.join(c for c in code if c.isdigit()), 'pc': this_computer(), 'rr': VERSION})
@@ -215,9 +237,6 @@ class Link:
             raise Refused('code')
         self.phone = Phone(one, str(told.get('name') or self.phone.name)[:60], token, self.phone.address, told['rr'] if type(told.get('rr')) is int else 0)
         return self.phone
-
-    def have(self) -> dict:
-        return self._call('GET', '/have')[1]
 
     def offer(self, games: list[dict]) -> dict:
         return self._call('POST', '/games', {'pc': this_computer(), 'games': games})[1]
@@ -243,18 +262,17 @@ class Link:
 
 
 class Transfer:
-    """The computer's part while the app is on a phone's screen: hears what it has, says what is here, sends what goes by itself and what was ticked.
+    """The computer's part while a phone's page is open: says what it has, makes what is ticked and not here, sends it.
 
-    `rows(have, refused)` gives the list offered after the phone's own word (android_copies.Copies.rows); `copy(row)` a context that gives the folder with the
-    game, card.json and cover.png, or None; `make(row)` makes it first when there is none; `told(state, row, **values)` follows: connected, making, sending,
-    received, failed, ended. `version()` changes when the list does. `progress()`: what the phone is told while a game is made (android_build.Progress.told)."""
+    `rows()` gives the list offered (android_copies.Copies.rows); `copy(row)` a context that gives the folder with the game, card.json and cover.png, or None;
+    `make(row)` makes it first when there is none; `told(state, row, **values)` follows: connected, making, sending, received, failed, ended. `version()` changes
+    when the list does. `progress()`: what the phone is told while a game is made (android_build.Progress.told)."""
 
     def __init__(self, link: Link, rows, copy, make, told=lambda state, row=None, **values: None, stop: threading.Event | None = None,
                  find=None, pause: float = 1.0, lost_seconds: float = LOST_SECONDS, progress=lambda: {}, version=lambda: 0):
         self.link, self.rows, self.copy, self.make, self.told, self.progress, self.version = link, rows, copy, make, told, progress, version
         self.stop, self.pause, self.lost_seconds = stop or threading.Event(), pause, lost_seconds
         self.find = find or (lambda: next((one.address for one in search([link.phone]) if one.id == link.phone.id and one.token), None))
-        self.refused: set[str] = set()  # the games whose sending failed during this visit: not sent again by themselves
         self.gone = False               # it went silent: nothing is said to its address before it has proved again that it is there
 
     def _ask(self, call):
@@ -305,47 +323,35 @@ class Transfer:
             thread.join(self.link.timeout)
 
     def run(self) -> int:
-        """Until the app is left, or `stop`. The number of games the phone received."""
+        """Until the phone's page closes, or `stop`. The number of games it received."""
         received, failed, rows, answer, seen = 0, set(), {}, {}, None
-        self.link.waits = True
         try:
             while not self.stop.is_set():
                 now = self.version()
-                if not answer.get('listed') or now != seen:             # the first time, for an app opened again since, and when a game is ready or asked for here
-                    self.link.waits = now != seen                       # one that had its turn, with nothing new, asks for no other
-                    have = self._patiently(self.link.have)
-                    if have.get('turn') is False:                       # another computer is served: this one waits for its turn
-                        answer = {}
-                        self.stop.wait(self.pause * 2)
-                        continue
-                    if not answer.get('listed'):
-                        self.refused.clear()
-                        self.told('connected')
-                    rows, seen, failed = {(row['console'], row['file']): row for row in self.rows(have, set(self.refused))}, now, set()
-                    answer = self._patiently(lambda: self.link.offer(list(rows.values())))
-                    if answer.get('turn') is False:
-                        answer = {}
-                        continue
-                    self.link.waits = False
+                if not answer.get('listed') or now != seen:             # the first time, for a page opened again since, and when an Android version is ready or gone here
+                    opened = not answer.get('listed')
+                    rows, seen = {(row['console'], row['file']): row for row in self.rows()}, now
+                    answer = {**self._patiently(lambda: self.link.offer(list(rows.values()))), 'listed': True}
+                    if opened:
+                        failed = set()
+                        self.told('connected', contract=answer.get('contract'))
                 asked = [rows[key] for one in answer.get('wanted') or () if (key := (one.get('console'), one.get('file'))) in rows and key not in failed]
-                row = next((row for row in asked if row.get('size')), asked[0] if asked else None)      # what is ready goes before what is still to be made
+                row = next((row for row in asked if row.get('size')), asked[0] if asked else None)      # what is here goes before what is still to be made
                 if row is None:
-                    self.stop.wait(self.pause if answer.get('page') else self.pause * 2)
-                else:
-                    try:
-                        received += self._one(row, failed)
-                    except Stopped as error:
-                        self.refused.add(row['key'])
-                        for one in self._patiently(self.link.wanted).get('wanted') or ():
-                            failed.add((one.get('console'), one.get('file')))
-                            self._patiently(lambda: self.link.tell(one.get('console'), one.get('file'), 'failed', str(error)))
-                        self.told('failed', row, why=str(error))
-                if not self.stop.is_set():
-                    answer = self._patiently(self.link.wanted)
-                    if answer.get('turn') is False:
-                        answer = {}
+                    self.stop.wait(self.pause)
+                    if not self.stop.is_set():
+                        answer = self._patiently(self.link.wanted)
+                    continue
+                try:
+                    received += self._one(row, failed)
+                except Stopped as error:
+                    for one in self._patiently(self.link.wanted).get('wanted') or ():
+                        failed.add((one.get('console'), one.get('file')))
+                        self._patiently(lambda: self.link.tell(one.get('console'), one.get('file'), 'failed', str(error)))
+                    self.told('failed', row, why=str(error))
+                answer = self._patiently(self.link.wanted)
         except Lost:
-            self.told('ended')           # the app was left, or the phone went away
+            self.told('ended')           # the page was closed, or the phone went away
         return received
 
     def _one(self, row: dict, failed: set) -> bool:
@@ -357,21 +363,20 @@ class Transfer:
                 with self._heard(row):
                     self.make(row)
                 if not any((one.get('console'), one.get('file')) == (console, file) for one in self._patiently(self.link.wanted).get('wanted') or ()):
-                    return False                # taken back on the phone while it was made: the copy stays here
+                    return False                # taken back on the phone while it was made: its Android version stays here
             if self.stop.is_set():
-                return False                    # the phone was forgotten here, or the converter closes
+                return False                    # the phone was forgotten here, the switch turned off, or the converter closes
             with self.copy(row) as folder:
                 if folder is None:
                     raise RuntimeError('its Android version is not here any more')
                 self._send(row, folder)
             return True
-        except Unwanted:                        # taken back while it was sent, here or there
+        except Unwanted:                        # taken back while it was sent
             return False
         except (Lost, Refused, Stopped):
             raise
         except Exception as error:              # this game's trouble is not the next one's
             failed.add((console, file))
-            self.refused.add(row['key'])
             self.told('failed', row, why=str(error))
             self._patiently(lambda: self.link.tell(console, file, 'failed', str(error)))
             return False
@@ -393,9 +398,8 @@ class Transfer:
         self.told('received', row)
 
 
-def offered(games, report_of, judged) -> list[dict]:
-    """The collection's games for android_copies.Copies.rows: what the phone lists and asks for. One dump converted twice here is one game there. `judged`: the
-    games whose mark is asked for, on the phone and with no version kept here: their reports are read, no other."""
+def offered(games, report_of) -> list[dict]:
+    """The collection's games for android_copies.Copies.rows: what the phone lists, compares and asks for. One dump converted twice here is one game there."""
     from . import android_build, android_copies
     rows, marks = {}, {}
     for game in games:
@@ -406,5 +410,5 @@ def offered(games, report_of, judged) -> list[dict]:
         key, ready = android_copies.key_of(game.system, game.identity), android_build.supported(game)
         if key not in rows:
             rows[key] = {'key': key, 'system': game.system, 'identity': game.identity, 'console': console, 'file': android_build.file_name(game.executable), 'title': game.title,
-                         'ready': ready, 'made': android_build.made(game.system, report_of(game), marks) if key in judged else ''}
+                         'ready': ready, 'made': android_build.made(game.system, report_of(game), marks) if ready else ''}
     return list(rows.values())
