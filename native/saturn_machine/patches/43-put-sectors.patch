@@ -1,0 +1,645 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index d347ffc..4a98ec4 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -466,6 +466,15 @@ if(BUILD_TESTING AND SATURNLLR_CPU STREQUAL "function")
+         add_test(NAME saturn_callee COMMAND saturn-callee-test)
+     endif()
+ endif()
++if(BUILD_TESTING)
++    add_executable(saturn-cd-put-test tests/cd_put.c)
++    target_include_directories(saturn-cd-put-test PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/engine")
++    target_link_libraries(saturn-cd-put-test PRIVATE saturnllr::machine)
++    if(SATURNLLR_BOOT STREQUAL "firmware")
++        target_compile_definitions(saturn-cd-put-test PRIVATE SATURNLLR_TEST_FIRMWARE_BOOT)
++    endif()
++    add_test(NAME saturn_cd_put COMMAND saturn-cd-put-test)
++endif()
+ if(BUILD_TESTING AND SATURNLLR_CPU STREQUAL "catalog" AND SATURNLLR_VIDEO STREQUAL "software")
+     add_executable(saturn-reset-test tests/reset.c)
+     target_link_libraries(saturn-reset-test PRIVATE saturnllr::machine)
+diff --git a/engine/cd_block.c b/engine/cd_block.c
+index 0e3c1b7..aaab785 100644
+--- a/engine/cd_block.c
++++ b/engine/cd_block.c
+@@ -21,6 +21,7 @@ enum {
+     CD_GET_FILTER_CONN = 0x47, CD_RESET_SEL = 0x48,
+     CD_GET_BUFSIZE = 0x50, CD_GET_SECNUM = 0x51, CD_CALCULATE_SIZE = 0x52, CD_GET_SIZE = 0x53,
+     CD_SET_LENGTH = 0x60, CD_GET_SECTORS = 0x61, CD_DELETE_SECTORS = 0x62, CD_GET_DELETE = 0x63,
++    CD_PUT_SECTORS = 0x64,
+     CD_GET_COPY_ERROR = 0x67, CD_CHANGE_DIRECTORY = 0x70, CD_READ_DIRECTORY = 0x71,
+     CD_FILE_SCOPE = 0x72, CD_FILE_INFO = 0x73, CD_READ_FILE = 0x74, CD_ABORT_FILE = 0x75,
+     CD_AUTH = 0xe0, CD_GET_AUTH = 0xe1,
+@@ -48,15 +49,15 @@ static void reset_selectors(SaturnCdBlock *cd)
+ 
+ void saturn_cd_reset(SaturnCdBlock *cd, const SaturnDiscSource *source)
+ {
+-    *cd = (SaturnCdBlock){
+-        .source = source,
+-        .response = {0x0043, 0x4442, 0x4c4f, 0x434b}, // CDBLOCK
+-        .interrupt = CD_CMOK | CD_DCHG | CD_ESEL | CD_EHST | CD_ECPY | CD_EFLS | CD_MPED,
+-        .report_deadline = CD_REPORT_INTERVAL,
+-        .clock_hz = SATURN_NTSC_320_HZ,
+-        .status = source ? CD_STATUS_PAUSE : CD_STATUS_NODISC,
+-        .fad = source ? source->layout.start_fad[0] : SATURN_CD_FAD_OFFSET
+-    };
++    static const uint16_t identity[] = {0x0043, 0x4442, 0x4c4f, 0x434b}; // CDBLOCK
++    memset(cd, 0, sizeof(*cd)); /* Large: never by way of the stack. */
++    cd->source = source;
++    memcpy(cd->response, identity, sizeof(identity));
++    cd->interrupt = CD_CMOK | CD_DCHG | CD_ESEL | CD_EHST | CD_ECPY | CD_EFLS | CD_MPED;
++    cd->report_deadline = CD_REPORT_INTERVAL;
++    cd->clock_hz = SATURN_NTSC_320_HZ;
++    cd->status = source ? CD_STATUS_PAUSE : CD_STATUS_NODISC;
++    cd->fad = source ? source->layout.start_fad[0] : SATURN_CD_FAD_OFFSET;
+     reset_selectors(cd);
+ }
+ 
+@@ -125,12 +126,15 @@ static uint32_t toc_entry(const SaturnDiscLayout *disc, unsigned index)
+     }
+ }
+ 
++static const unsigned sector_offsets[] = {16, 16, 12, 0};
++static const unsigned sector_lengths[] = {2048, 2336, 2340, 2352};
++
++/* Only a mode 1 sector has its user data right after the header (CD Communication Interface, 5.4): a sector the program wrote as user data
++   has a header of zeros and is laid out as mode 2 form 1. */
+ static void sector_view(const SaturnCdSector *sector, unsigned format, unsigned *offset, unsigned *length)
+ {
+-    static const unsigned offsets[] = {16, 16, 12, 0};
+-    static const unsigned lengths[] = {2048, 2336, 2340, 2352};
+-    *offset = offsets[format] + (format == 0 && sector->raw[15] == 2 ? 8 : 0);
+-    *length = lengths[format] + (format == 0 && sector->raw[15] == 2 && (sector->raw[18] & 0x20) ? 276 : 0);
++    *offset = sector_offsets[format] + (format == 0 && sector->raw[15] != 1 ? 8 : 0);
++    *length = sector_lengths[format] + (format == 0 && sector->raw[15] == 2 && (sector->raw[18] & 0x20) ? 276 : 0);
+ }
+ 
+ static bool read_transfer(SaturnCdBlock *cd, uint16_t *word)
+@@ -198,9 +202,64 @@ bool saturn_cd_read(SaturnCdBlock *cd, uint32_t address, unsigned size, uint32_t
+     return true;
+ }
+ 
++static uint8_t *host_sector(SaturnCdBlock *cd, unsigned slot)
++{
++#ifdef SATURNLLR_DIRECT_DISC
++    return cd->host_sectors[slot];
++#else
++    return cd->sectors[slot].raw;
++#endif
++}
++
++/* One word of Put Sector Data. Words past the last sector are taken and dropped (CDC_DataEnd, « excess transfer »). */
++static void write_transfer(SaturnCdBlock *cd, uint16_t word)
++{
++    SaturnCdTransfer *transfer = &cd->transfer;
++    if (transfer->sector == transfer->count)
++        return;
++    const unsigned offset = sector_offsets[cd->put_format] + (cd->put_format == 0 ? 8 : 0);
++    uint8_t *bytes = host_sector(cd, cd->put_slots[transfer->sector]) + offset + transfer->byte;
++    bytes[0] = (uint8_t)(word >> 8);
++    bytes[1] = (uint8_t)word;
++    ++transfer->word;
++    transfer->byte += 2;
++    if (transfer->byte == sector_lengths[cd->put_format]) {
++        transfer->byte = 0;
++        ++transfer->sector;
++    }
++}
++
++/* What Sega's text leaves open about written sectors stops the run instead of a guess: no sector at all, sectors that begin at a subheader
++   (what is their mode?), and a filter that asks for a frame address (a written sector has none). */
++static bool put_is_known(const SaturnCdBlock *cd, uint32_t count)
++{
++    return count && cd->put_format != 1;
++}
++
++static bool put_end_is_known(const SaturnCdBlock *cd)
++{
++    unsigned index = cd->transfer.partition;
++    for (unsigned i = 0; i < SATURN_CD_SELECTORS && index < SATURN_CD_SELECTORS; ++i) {
++        const SaturnCdFilter *f = &cd->filters[index];
++        if (f->mode & 0x40)
++            return false;
++        if (!(f->mode & 0x0f))
++            break; /* It takes every sector. */
++        index = f->mismatch;
++    }
++    return true;
++}
++
+ bool saturn_cd_write(SaturnCdBlock *cd, uint32_t address, unsigned size, uint32_t value,
+                      uint64_t clocks)
+ {
++    if (cd->transfer.kind == SATURN_CD_TRANSFER_PUT &&
++        ((address == CD_DATA_PORT && (size == 2 || size == 4)) || (address == (CD_DATA_PORT | CD_CS2_ALIAS) && size == 2))) {
++        if (size == 4)
++            write_transfer(cd, (uint16_t)(value >> 16));
++        write_transfer(cd, (uint16_t)value);
++        return true;
++    }
+     const uint32_t offset = (address | CD_CS2_ALIAS) - CD_COMMAND_BASE;
+     if (size != 2 || (offset & 3))
+         return false;
+@@ -221,7 +280,6 @@ bool saturn_cd_write(SaturnCdBlock *cd, uint32_t address, unsigned size, uint32_
+         case CD_HARDWARE:
+         case CD_TOC:
+         case CD_SESSION:
+-        case CD_END_TRANSFER:
+         case CD_GET_COPY_ERROR:
+         case CD_CHANGE_DIRECTORY:
+         case CD_READ_DIRECTORY:
+@@ -255,6 +313,14 @@ bool saturn_cd_write(SaturnCdBlock *cd, uint32_t address, unsigned size, uint32_
+         case CD_AUTH:
+         case CD_GET_AUTH:
+             break;
++        case CD_END_TRANSFER:
++            if (cd->transfer.kind == SATURN_CD_TRANSFER_PUT && !put_end_is_known(cd))
++                return false;
++            break;
++        case CD_PUT_SECTORS:
++            if (!put_is_known(cd, value))
++                return false;
++            break;
+         default:
+             return false;
+         }
+@@ -310,21 +376,31 @@ static void reject(SaturnCdBlock *cd)
+         cd->response[i] = UINT16_MAX;
+ }
+ 
+-static void delete_sectors(SaturnCdBlock *cd, unsigned partition, unsigned first, unsigned count)
++/* Buffers have been given back (`count` of them): a drive that waits for one goes on. */
++static void buffers_freed(SaturnCdBlock *cd, unsigned count)
+ {
+-    SaturnCdPartition *buffer = &cd->partitions[partition];
+-    for (unsigned i = first; i < first + count; ++i)
+-        cd->free_slots[cd->free_count++] = buffer->slots[i];
+-    buffer->count -= count;
+-    memmove(buffer->slots + first, buffer->slots + first + count, buffer->count - first);
+     if (cd->free_count)
+         cd->interrupt &= (uint16_t)~CD_BFUL;
+ #ifdef SATURNLLR_DIRECT_DISC
+     if (count && cd->playing && !cd->drive_deadline)
+         cd->drive_deadline = 1;
++#else
++    (void)count;
+ #endif
+ }
+ 
++static void delete_sectors(SaturnCdBlock *cd, unsigned partition, unsigned first, unsigned count)
++{
++    SaturnCdPartition *buffer = &cd->partitions[partition];
++    for (unsigned i = first; i < first + count; ++i)
++        cd->free_slots[cd->free_count++] = buffer->slots[i];
++    buffer->count -= count;
++    memmove(buffer->slots + first, buffer->slots + first + count, buffer->count - first);
++    buffers_freed(cd, count);
++}
++
++static void finish_put(SaturnCdBlock *cd);
++
+ static void end_transfer(SaturnCdBlock *cd)
+ {
+     const SaturnCdTransfer *transfer = &cd->transfer;
+@@ -334,6 +410,9 @@ static void end_transfer(SaturnCdBlock *cd)
+         if (transfer->delete_on_finish)
+             delete_sectors(cd, transfer->partition, transfer->first, transfer->count);
+         cd->interrupt |= CD_EHST;
++    } else if (transfer->kind == SATURN_CD_TRANSFER_PUT) {
++        finish_put(cd);
++        cd->interrupt |= CD_EHST;
+     }
+     cd->transfer = (SaturnCdTransfer){0};
+ }
+@@ -354,9 +433,8 @@ static bool matches_filter(const SaturnCdFilter *f, uint32_t fad, const uint8_t
+     return matches != ((f->mode & 0x10) && (f->mode & 0x0f));
+ }
+ 
+-static unsigned sector_destination(const SaturnCdBlock *cd, const SaturnCdSector *sector)
++static unsigned sector_destination(const SaturnCdBlock *cd, const SaturnCdSector *sector, unsigned index)
+ {
+-    unsigned index = cd->data_connection;
+     for (unsigned i = 0; i < SATURN_CD_SELECTORS && index < SATURN_CD_SELECTORS; ++i) {
+         const SaturnCdFilter *f = &cd->filters[index];
+         if (matches_filter(f, sector->fad, sector->raw))
+@@ -366,6 +444,55 @@ static unsigned sector_destination(const SaturnCdBlock *cd, const SaturnCdSector
+     return CD_DISCONNECTED;
+ }
+ 
++static void put_command(SaturnCdBlock *cd)
++{
++    const unsigned filter = cd->command[2] >> 8, count = cd->command[3];
++    if (filter >= SATURN_CD_SELECTORS) {
++        reject(cd);
++        return;
++    }
++    if (cd->transfer.kind != SATURN_CD_TRANSFER_IDLE) {
++        status_report(cd, CD_STATUS_WAIT);
++        return;
++    }
++    status_report(cd, CD_STATUS_TRANSFER);
++    if (count > cd->free_count) {
++        cd->interrupt |= CD_EHST; /* No room: EHST without DRDY (3.4, table 3.3). */
++        return;
++    }
++    cd->transfer = (SaturnCdTransfer){.kind = SATURN_CD_TRANSFER_PUT, .partition = filter, .count = count};
++    for (unsigned i = 0; i < count; ++i) {
++        const unsigned slot = cd->free_slots[--cd->free_count];
++        uint8_t *raw = host_sector(cd, slot);
++        cd->put_slots[i] = (uint8_t)slot;
++        memset(raw, 0, SATURN_CD_RAW_BYTES);
++        cd->sectors[slot].fad = 0;
++        cd->sectors[slot].from_host = true;
++#ifdef SATURNLLR_DIRECT_DISC
++        cd->sectors[slot].raw = raw;
++#endif
++    }
++    cd->interrupt |= CD_DRDY;
++}
++
++/* Every sector asked for goes to the filter, even when the program sent less (CDC_PutSctData). */
++static void finish_put(SaturnCdBlock *cd)
++{
++    unsigned dropped = 0;
++    for (unsigned i = 0; i < cd->transfer.count; ++i) {
++        const uint8_t slot = cd->put_slots[i];
++        const unsigned destination = sector_destination(cd, &cd->sectors[slot], cd->transfer.partition);
++        if (destination < SATURN_CD_SELECTORS) {
++            SaturnCdPartition *p = &cd->partitions[destination];
++            p->slots[p->count++] = slot;
++        } else {
++            cd->free_slots[cd->free_count++] = slot;
++            ++dropped;
++        }
++    }
++    buffers_freed(cd, dropped);
++}
++
+ static void schedule_sector(SaturnCdBlock *cd, bool double_speed)
+ {
+     const unsigned periods = double_speed ? 1 : 2; /* Units of 150 sector periods. */
+@@ -442,6 +569,7 @@ static void advance_drive(SaturnCdBlock *cd, uint64_t clocks)
+         const unsigned slot = cd->free_slots[cd->free_count - 1];
+         sector = &cd->sectors[slot];
+         sector->fad = cd->fad;
++        sector->from_host = false;
+ #ifdef SATURNLLR_DIRECT_DISC
+         sector->raw = view_host_sector(cd, cd->fad);
+         medium_ok = sector->raw != NULL;
+@@ -470,7 +598,7 @@ static void advance_drive(SaturnCdBlock *cd, uint64_t clocks)
+         return;
+     }
+     if (sector) {
+-        const unsigned destination = sector_destination(cd, sector);
++        const unsigned destination = sector_destination(cd, sector, cd->data_connection);
+         cd->last_partition = destination;
+         if (destination < SATURN_CD_SELECTORS) {
+             SaturnCdPartition *p = &cd->partitions[destination];
+@@ -1001,6 +1129,9 @@ void saturn_cd_advance(SaturnCdBlock *cd, uint64_t clocks)
+     case CD_GET_DELETE:
+         sector_command(cd, command);
+         break;
++    case CD_PUT_SECTORS:
++        put_command(cd);
++        break;
+     case CD_AUTH:
+         if (!disc || (cd->command[2] >> 8) >= SATURN_CD_SELECTORS) {
+             reject(cd);
+diff --git a/engine/cd_block.h b/engine/cd_block.h
+index 34396e5..3d9d13c 100644
+--- a/engine/cd_block.h
++++ b/engine/cd_block.h
+@@ -22,10 +22,12 @@ typedef struct {
+ #else
+     uint8_t raw[SATURN_CD_RAW_BYTES];
+ #endif
++    bool from_host; /* Written by the program (Put Sector Data): no place on the disc. */
+ } SaturnCdSector;
+ 
+ typedef enum {
+-    SATURN_CD_TRANSFER_IDLE, SATURN_CD_TRANSFER_TOC, SATURN_CD_TRANSFER_SECTORS, SATURN_CD_TRANSFER_FILE_INFO
++    SATURN_CD_TRANSFER_IDLE, SATURN_CD_TRANSFER_TOC, SATURN_CD_TRANSFER_SECTORS, SATURN_CD_TRANSFER_FILE_INFO,
++    SATURN_CD_TRANSFER_PUT
+ } SaturnCdTransferKind;
+ 
+ typedef struct {
+@@ -55,7 +57,9 @@ typedef struct {
+     SaturnCdPartition partitions[SATURN_CD_SELECTORS];
+     SaturnCdSector sectors[SATURN_CD_BUFFERS];
+     uint8_t free_slots[SATURN_CD_BUFFERS];
++    uint8_t put_slots[SATURN_CD_BUFFERS]; /* The buffers a running put has reserved, transfer.count of them. */
+ #ifdef SATURNLLR_DIRECT_DISC
++    uint8_t host_sectors[SATURN_CD_BUFFERS][SATURN_CD_RAW_BYTES]; /* A disc sector is viewed in the disc; a written one is kept here. */
+     const uint8_t *audio[SATURN_CD_AUDIO_SECTORS];
+     uint32_t audio_fad[SATURN_CD_AUDIO_SECTORS]; /* The FAD each audio slot views, to view it again after a state file. */
+ #else
+diff --git a/engine/machine.c b/engine/machine.c
+index 7ab7e80..b9f92db 100644
+--- a/engine/machine.c
++++ b/engine/machine.c
+@@ -3629,11 +3629,25 @@ static const char *relocate_state(SaturnMachine *image, const SaturnMachine *liv
+             const unsigned slot = partition->slots[k];
+             if (slot >= SATURN_CD_BUFFERS || !disc || !disc->view_sector)
+                 return "damaged state file";
++            if (cd->sectors[slot].from_host) {
++                cd->sectors[slot].raw = live->cd.host_sectors[slot];
++                continue;
++            }
+             cd->sectors[slot].raw = disc->view_sector(disc->user, cd->sectors[slot].fad);
+             if (!cd->sectors[slot].raw)
+                 return "the disc does not hold this state's sectors";
+         }
+     }
++    if (cd->transfer.kind == SATURN_CD_TRANSFER_PUT) {
++        if (cd->transfer.count > SATURN_CD_BUFFERS || cd->transfer.sector > cd->transfer.count)
++            return "damaged state file";
++        for (unsigned i = 0; i < cd->transfer.count; ++i) {
++            const unsigned slot = cd->put_slots[i];
++            if (slot >= SATURN_CD_BUFFERS)
++                return "damaged state file";
++            cd->sectors[slot].raw = live->cd.host_sectors[slot];
++        }
++    }
+     for (unsigned i = 0; i < SATURN_CD_AUDIO_SECTORS; ++i)
+         cd->audio[i] = NULL;
+     if (cd->audio_head >= SATURN_CD_AUDIO_SECTORS || cd->audio_count > SATURN_CD_AUDIO_SECTORS)
+diff --git a/tests/cd_put.c b/tests/cd_put.c
+new file mode 100644
+index 0000000..e9cca5d
+--- /dev/null
++++ b/tests/cd_put.c
+@@ -0,0 +1,274 @@
++/* Put Sector Data (command 0x64): the program writes sectors into the CD block's buffer and reads them back. Rules from Sega's
++   « CD Communication Interface User's Manual » (ST-162): table 3.3, 5.4, 6.2.3, CDC_DataReady, CDC_DataEnd, CDC_SetSctLen, CDC_PutSctData. */
++#include "cd_block.h"
++#include "saturnllr/machine.h"
++#include "saturnllr/mods.h"
++
++#include <stdio.h>
++#include <string.h>
++
++#define CHECK(condition) do { if (!(condition)) { fprintf(stderr, "%s:%d: %s\n", __FILE__, __LINE__, #condition); return 1; } } while (0)
++
++enum { CR1 = 0x05890018, HIRQ = 0x05890008, PORT = 0x05818000, DRDY = 2, EHST = 0x80 };
++
++static uint8_t disc_sector[SATURN_CD_RAW_BYTES];
++#ifdef SATURNLLR_DIRECT_DISC
++static const uint8_t *view(void *user, uint32_t fad) { (void)user; (void)fad; return disc_sector; }
++#endif
++static bool read_disc(void *user, uint32_t fad, uint8_t *raw)
++{
++    (void)user; (void)fad;
++    memcpy(raw, disc_sector, sizeof(disc_sector));
++    return true;
++}
++
++static const SaturnDiscSource source = {
++    .layout = {.track_count = 1, .start_fad = {150}, .leadout_fad = 10000, .data_track = {true}},
++    .read_sector = read_disc,
++#ifdef SATURNLLR_DIRECT_DISC
++    .view_sector = view,
++#endif
++};
++
++static uint64_t now;
++static bool try_command(SaturnCdBlock *cd, unsigned a, unsigned b, unsigned c, unsigned d)
++{
++    const unsigned words[] = {a, b, c, d};
++    for (unsigned i = 0; i < 4; ++i)
++        if (!saturn_cd_write(cd, CR1 + 4 * i, 2, words[i], now))
++            return false;
++    now += 1024;
++    saturn_cd_advance(cd, now);
++    return true;
++}
++static unsigned answer(SaturnCdBlock *cd, unsigned index)
++{
++    uint32_t value = 0;
++    saturn_cd_read(cd, CR1 + 4 * index, 2, &value);
++    return value;
++}
++static unsigned flags(SaturnCdBlock *cd)
++{
++    uint32_t value = 0;
++    saturn_cd_read(cd, HIRQ, 2, &value);
++    return value;
++}
++static void clear_flags(SaturnCdBlock *cd) { saturn_cd_write(cd, HIRQ, 2, 0, now); }
++static unsigned free_buffers(SaturnCdBlock *cd) { return try_command(cd, 0x5000, 0, 0, 0) ? answer(cd, 1) : 999; }
++static unsigned sectors_in(SaturnCdBlock *cd, unsigned partition)
++{
++    return try_command(cd, 0x5100, 0, partition << 8, 0) ? answer(cd, 3) : 999;
++}
++static bool send(SaturnCdBlock *cd, unsigned words, unsigned first)
++{
++    for (unsigned i = 0; i < words; ++i)
++        if (!saturn_cd_write(cd, PORT, 2, (first + i) & 0xffff, now))
++            return false;
++    return true;
++}
++static bool receive(SaturnCdBlock *cd, unsigned words, unsigned first)
++{
++    uint32_t value;
++    for (unsigned i = 0; i < words; ++i)
++        if (!saturn_cd_read(cd, PORT, 2, &value) || value != ((first + i) & 0xffff))
++            return false;
++    return true;
++}
++
++static int test_user_data(SaturnCdBlock *cd)
++{
++    uint32_t value;
++    saturn_cd_reset(cd, &source);
++    CHECK(!saturn_cd_write(cd, PORT, 2, 0, now)); /* Nothing asked for a write. */
++    clear_flags(cd);
++    CHECK(try_command(cd, 0x6400, 0, 0x0500, 2));
++    CHECK(answer(cd, 0) >> 8 == 0x41 && (flags(cd) & (DRDY | EHST)) == DRDY);
++    CHECK(sectors_in(cd, 5) == 0 && free_buffers(cd) == 198); /* Reserved, not stored yet. */
++    CHECK(try_command(cd, 0x6400, 0, 0x0500, 1) && answer(cd, 0) >> 8 == 0x81); /* One transfer at a time: WAIT. */
++    CHECK(try_command(cd, 0x6100, 0, 0x0500, 1) && answer(cd, 0) >> 8 == 0x81);
++    CHECK(saturn_cd_write(cd, PORT, 4, 0x10001001, now) && send(cd, 2046, 0x1002)); /* A long is two words. */
++    CHECK(send(cd, 3, 0xdead)); /* Too many: taken and dropped. */
++    CHECK(try_command(cd, 0x0600, 0, 0, 0));
++    CHECK((answer(cd, 0) & 0xff) == 0 && answer(cd, 1) == 2048 && (flags(cd) & EHST));
++    CHECK(sectors_in(cd, 5) == 2 && free_buffers(cd) == 198);
++
++    /* The length of user data in a sector with a header of zeros, and where it lies in a whole sector. */
++    CHECK(try_command(cd, 0x5200, 0, 0x0500, 2) && try_command(cd, 0x5300, 0, 0, 0) && answer(cd, 1) == 2048);
++    CHECK(try_command(cd, 0x6100, 0, 0x0500, 2) && receive(cd, 2048, 0x1000) && try_command(cd, 0x0600, 0, 0, 0));
++    CHECK(try_command(cd, 0x6003, 0xff00, 0, 0) && try_command(cd, 0x6100, 1, 0x0500, 1));
++    for (unsigned i = 0; i < 12; ++i)
++        CHECK(saturn_cd_read(cd, PORT, 2, &value) && value == 0);
++    CHECK(receive(cd, 1024, 0x1400) && try_command(cd, 0x0600, 0, 0, 0));
++
++    /* Stopped early: every sector asked for is stored all the same, and the count is the program's own. */
++    CHECK(try_command(cd, 0x6000, 0, 0, 0) && try_command(cd, 0x6400, 0, 0x0500, 3) && send(cd, 5, 0x2000));
++    CHECK(try_command(cd, 0x0600, 0, 0, 0) && answer(cd, 1) == 5 && sectors_in(cd, 5) == 5);
++    CHECK(try_command(cd, 0x6300, 2, 0x0500, 1) && receive(cd, 5, 0x2000) && try_command(cd, 0x0600, 0, 0, 0));
++    CHECK(sectors_in(cd, 5) == 4 && free_buffers(cd) == 196);
++    return 0;
++}
++
++static int test_filters(SaturnCdBlock *cd)
++{
++    saturn_cd_reset(cd, &source);
++    /* Whole sectors, mode 2: filter 5 takes file 3 for partition 7 and hands the others to filter 6, which takes channel 9 only. */
++    CHECK(try_command(cd, 0x60ff, 0x0300, 0, 0));
++    CHECK(try_command(cd, 0x4401, 0, 0x0500, 0) && try_command(cd, 0x4200, 0, 0x0503, 0) && try_command(cd, 0x4603, 0x0706, 0x0500, 0));
++    CHECK(try_command(cd, 0x4402, 0, 0x0600, 0) && try_command(cd, 0x4209, 0, 0x0600, 0));
++    CHECK(try_command(cd, 0x6400, 0, 0x0500, 3));
++    for (unsigned sector = 0; sector < 3; ++sector)
++        for (unsigned word = 0; word < SATURN_CD_RAW_BYTES / 2; ++word)
++            CHECK(saturn_cd_write(cd, PORT, 2, word == 7 ? 2 : word == 8 ? (sector == 0 ? 0x0300 : sector == 1 ? 0x0409 : 0x0408) : 0, now));
++    CHECK(try_command(cd, 0x0600, 0, 0, 0) && answer(cd, 1) == 3 * SATURN_CD_RAW_BYTES / 2);
++    CHECK(sectors_in(cd, 7) == 1 && sectors_in(cd, 6) == 1 && sectors_in(cd, 5) == 0 && free_buffers(cd) == 198); /* The third is dropped. */
++
++    /* What the manual leaves open stops the run. */
++    CHECK(!try_command(cd, 0x6400, 0, 0x0500, 0));
++    saturn_cd_reset(cd, &source);
++    CHECK(try_command(cd, 0x60ff, 0x0100, 0, 0) && !try_command(cd, 0x6400, 0, 0x0500, 1));
++    saturn_cd_reset(cd, &source);
++    CHECK(try_command(cd, 0x4440, 0, 0x0500, 0) && try_command(cd, 0x6400, 0, 0x0500, 1) && !try_command(cd, 0x0600, 0, 0, 0));
++    saturn_cd_reset(cd, &source);
++    CHECK(try_command(cd, 0x6400, 0, 0x1800, 1) && answer(cd, 0) == 0xffff); /* No filter 24: REJECT. */
++    return 0;
++}
++
++static int test_full_buffer(SaturnCdBlock *cd)
++{
++    saturn_cd_reset(cd, &source);
++    CHECK(try_command(cd, 0x6400, 0, 0x0100, 200) && try_command(cd, 0x0600, 0, 0, 0) && free_buffers(cd) == 0);
++    clear_flags(cd);
++    CHECK(try_command(cd, 0x6400, 0, 0x0100, 1));
++    CHECK(answer(cd, 0) >> 8 == 0x41 && (flags(cd) & (DRDY | EHST)) == EHST);
++    CHECK(try_command(cd, 0x0600, 0, 0, 0) && (answer(cd, 0) & 0xff) == 0xff && answer(cd, 1) == 0xffff && sectors_in(cd, 1) == 200);
++
++    /* A disc sector takes the buffer of a written one, and the reverse: each shows its own bytes. */
++    CHECK(try_command(cd, 0x4804, 0, 0, 0) && free_buffers(cd) == 200);
++    disc_sector[15] = 1;
++    disc_sector[16] = 0xab;
++    disc_sector[17] = 0xcd;
++    CHECK(try_command(cd, 0x3000, 0, 0x0200, 0) && try_command(cd, 0x1080, 200, 0x0080, 1));
++    for (unsigned i = 0; i < 40 && !sectors_in(cd, 2); ++i)
++        saturn_cd_advance(cd, now += 100000);
++    CHECK(sectors_in(cd, 2) == 1 && try_command(cd, 0x6300, 0, 0x0200, 1) && receive(cd, 1, 0xabcd) && try_command(cd, 0x0600, 0, 0, 0));
++    CHECK(try_command(cd, 0x6400, 0, 0x0200, 1) && send(cd, 1024, 0x3000) && try_command(cd, 0x0600, 0, 0, 0));
++    CHECK(try_command(cd, 0x6300, 0, 0x0200, 1) && receive(cd, 1024, 0x3000) && disc_sector[16] == 0xab);
++    return 0;
++}
++
++#ifdef SATURNLLR_TEST_FIRMWARE_BOOT
++/* On the whole machine: a small program writes two sectors, one ended and one half sent; its state goes to a file, and another machine takes
++   it, sends the rest and reads both back. */
++static uint8_t bios[SATURN_BIOS_SIZE];
++static void put32(unsigned at, uint32_t value)
++{
++    for (unsigned i = 0; i < 4; ++i)
++        bios[at + i] = (uint8_t)(value >> (24 - 8 * i));
++}
++static unsigned table = 0x1000;
++static void store(uint32_t address, uint16_t value) { put32(table, address); put32(table + 4, value); table += 8; }
++static void idle(void) { for (unsigned i = 0; i < 200; ++i) store(0x2589000c, 0); }
++static void order(unsigned a, unsigned b, unsigned c, unsigned d)
++{
++    store(0x25890018, (uint16_t)a); store(0x2589001c, (uint16_t)b); store(0x25890020, (uint16_t)c); store(0x25890024, (uint16_t)d);
++    idle();
++}
++static void words(unsigned from, unsigned to) { for (unsigned i = from; i < to; ++i) store(0x25818000, (uint16_t)(0x4000 + i)); }
++
++static bool run_until(SaturnMachine *machine, uint8_t mark)
++{
++    for (unsigned frame = 0; frame < 60; ++frame) {
++        uint8_t seen[2] = {0};
++        if (saturn_machine_run_frame(machine) != SH2_STEP_OK)
++            return false;
++        if (saturn_machine_mod_read(machine, 0x06001000, seen, 2) && seen[1] == mark)
++            return true;
++    }
++    return false;
++}
++
++static int test_state_file(void)
++{
++    static const uint16_t program[] = {
++        0xd10d,                                                         /* 200: mov.l table, r1 */
++        0x6216, 0x6316, 0x2228, 0x8901, 0xaffa, 0x2231,                 /* loop: r2 = address, r3 = value; 0 ends; store */
++        0xd40a,                                                         /* mark: mov.l 0x26001000, r4 */
++        0xe001, 0x2401,                                                 /* the first part is over */
++        0x6541, 0x3500, 0x8dfc, 0x0009,                                 /* wait while it is still 1 */
++        0x6216, 0x6316, 0x2228, 0x8901, 0xaffa, 0x2231,                 /* the second table */
++        0xd604, 0xd705, 0xd803,                                         /* r6 = port, r7 = words, r8 = work RAM */
++    };
++    static const uint16_t read_back[] = {
++        0x6561, 0x2851, 0x7802, 0x4710, 0x8bfa, 0xe003, 0x2401, 0xaffe, 0x0009 /* copy; mark 3; stay */
++    };
++    memset(bios, 0, sizeof(bios));
++    put32(0, 0x20000200);
++    put32(4, 0x06002000);
++    unsigned at = 0x200;
++    for (unsigned i = 0; i < sizeof(program) / sizeof(*program); ++i, at += 2) {
++        bios[at] = (uint8_t)(program[i] >> 8);
++        bios[at + 1] = (uint8_t)program[i];
++    }
++    /* The three last loads and the first two take their long words from here on. */
++    at = 0x260;
++    const unsigned pool[][2] = {{0x200, 0x20001000}, {0x20e, 0x26001000}, {0x228, 0x25818000}, {0x22a, 2048}, {0x22c, 0x26004000}};
++    for (unsigned i = 0; i < sizeof(pool) / sizeof(*pool); ++i, at += 4) {
++        put32(at, pool[i][1]);
++        bios[pool[i][0] + 1] = (uint8_t)((at - ((pool[i][0] + 4) & ~3u)) / 4);
++    }
++    at = 0x22e;
++    for (unsigned i = 0; i < sizeof(read_back) / sizeof(*read_back); ++i, at += 2) {
++        bios[at] = (uint8_t)(read_back[i] >> 8);
++        bios[at + 1] = (uint8_t)read_back[i];
++    }
++    table = 0x1000;
++    idle();
++    order(0x6400, 0, 0x0500, 1); words(0, 1024); order(0x0600, 0, 0, 0);
++    order(0x6400, 0, 0x0500, 1); words(1024, 1500);
++    store(0, 0);
++    words(1500, 2048); order(0x0600, 0, 0, 0); order(0x6100, 0, 0x0500, 2);
++    store(0, 0);
++
++    static const Sh2Catalog none = {NULL, 0};
++    const SaturnStateIdentity identity = {"put", "state", "test"};
++    const char *reason = NULL;
++    SaturnMachine *first = saturn_machine_create(bios, sizeof(bios), &none, NULL, 0);
++    SaturnMachine *second = saturn_machine_create(bios, sizeof(bios), &none, NULL, 0);
++    CHECK(first && second && saturn_machine_set_disc(first, &source) && saturn_machine_set_disc(second, &source));
++    CHECK(saturn_machine_power_on(first) == SH2_STEP_OK && saturn_machine_power_on(second) == SH2_STEP_OK);
++    CHECK(run_until(first, 1));
++    SaturnMachineState *state = saturn_machine_save_state(first);
++    FILE *file = tmpfile();
++    CHECK(state && file && saturn_machine_write_state_file(first, state, &identity, file));
++    saturn_machine_free_state(state);
++    saturn_machine_destroy(first); /* Its memory is gone, as in another process. */
++    rewind(file);
++    state = saturn_machine_read_state_file(second, &identity, file, &reason);
++    CHECK(state && saturn_machine_load_state(second, state));
++    const uint8_t go[2] = {0, 2};
++    CHECK(saturn_machine_mod_begin(second) && saturn_machine_mod_write(second, 0x06001000, go, 2));
++    saturn_machine_mod_finish(second, true);
++    CHECK(run_until(second, 3));
++    static uint8_t back[4096];
++    CHECK(saturn_machine_mod_read(second, 0x06004000, back, sizeof(back)));
++    for (unsigned i = 0; i < 2048; ++i)
++        CHECK((back[2 * i] << 8 | back[2 * i + 1]) == 0x4000 + i);
++    saturn_machine_free_state(state);
++    saturn_machine_destroy(second);
++    fclose(file);
++    return 0;
++}
++#endif
++
++int main(void)
++{
++    static SaturnCdBlock cd;
++    if (test_user_data(&cd) || test_filters(&cd) || test_full_buffer(&cd))
++        return 1;
++#ifdef SATURNLLR_TEST_FIRMWARE_BOOT
++    if (test_state_file())
++        return 1;
++#endif
++    puts("written sectors: right");
++    return 0;
++}
