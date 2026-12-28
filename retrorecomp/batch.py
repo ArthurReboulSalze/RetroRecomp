@@ -71,7 +71,9 @@ class BatchItem:
     earlier: tuple = ()
     replace_earlier: bool = False
 
-    # Not a field (no queue keeps it): what else is built from this game's project, given its report before the project goes (android_build).
+    # Not a field (no queue keeps it): the player asked for this very game, not for all of them or a folder (bios_choice.STAYS).
+    picked = False
+    # Not a field either: what else is built from this game's project, given its report before the project goes (android_build).
     also_build = None
 
     def __post_init__(self):
@@ -690,7 +692,8 @@ class _Conversion:
         # Forcing from the queue rediscovers; Reconvert may still upgrade.
         self.rediscover = settings.pop('rediscover', self.force)
         self.bios_unasked = settings.pop(bios_choice.UNASKED, None) or bios_choice.Unasked()     # never part of the request: bios_choice.apply
-        self.new_with_free, given = False, settings
+        stays = settings.pop(bios_choice.STAYS, {}).get(system.id)        # nor this one
+        self.new_with_free, self.stays, given = False, False, settings
         if self.bios_unasked.get(system.id):                              # a game made with the player's own BIOS keeps it
             settings = self.settings = bios_choice.kept(system.id, settings, self.bios_unasked, *self.made_before())
             self.new_with_free = settings is given and not any(path.is_file() for path in self.made_before()[1])
@@ -730,7 +733,18 @@ class _Conversion:
         if system.converter_publishes:
             settings['publish_result'] = False
         from .freshness import request_parts
-        self.parts = request_parts(item, settings)
+        if stays and not self.force and not item.picked and bios_choice.made_with_own(system.id, *self.made_before()):
+            self.settings = {**settings, bios_choice.CHOICES[system.id].path: stays}
+            try:
+                self.parts = request_parts(item, self.settings)
+                self.stays = self.is_current()
+            except (OSError, ValueError):                       # their archive is gone: it cannot be told, so the choice is followed
+                pass
+        if self.stays:
+            settings = self.settings
+        else:
+            self.settings = settings
+            self.parts = request_parts(item, settings)
         self.run_settings = settings
         # the report of the export of another core being replaced, read before it is rewritten
         self.replaced = (report_folders.read_report(self.report_path) or {}) if self.other_core else {}
@@ -744,7 +758,7 @@ class _Conversion:
 
     def is_current(self) -> bool:
         from .freshness import current
-        return not self.force and self.target.is_file() and bool(current(
+        return self.stays or not self.force and self.target.is_file() and bool(current(
             self.item, self.target, self.report_path, self.parts['request'], self.emit, self.parts.get('former_requests', ())))
 
     def up_to_date(self) -> bool:
@@ -756,6 +770,8 @@ class _Conversion:
         self.keep_core_told()
         self.place_launcher(self.report)
         emit(f'{item.title}: up to date; same version/settings and no new fallback hints.')
+        if self.stays:
+            emit(bios_choice.stays_line(self.system.id, item.title))
         from .msu1_pack import place_for
         place_for(self.system.id, item.path, target, item.title, item.sha256, emit)
         self.other_bios_saves(made=False)

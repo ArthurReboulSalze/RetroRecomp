@@ -1242,23 +1242,27 @@ class Bridge(RunHost, SharedBaseRun, OptionsServices, GamesServices, OnlineServi
         return {'options': options, 'output': output, 'per_console': per_console, 'jobs': shared_jobs,
                 'use_shared': use_shared, 'pad_light': pad_light_choice(self.saved)}
 
-    def op_convert(self, keys, new_only=False, copies=None, remove_copies=False):
+    def op_convert(self, keys, new_only=False, copies=None, remove_copies=False, picked=False):
         """Convert these rows (the window's order): a new line, or the rows join the running one. `new_only` (« Convert all »
         during a run): a running line takes only the rows it does not hold yet, or that failed in it. `copies`: the question asked
-        before (op_copies), `remove_copies`: it was answered « Remove them »."""
+        before (op_copies), `remove_copies`: it was answered « Remove them ». `picked`: these are the rows the player selected
+        (batch.BatchItem.picked)."""
         asked = self.copies_answered(copies, remove_copies)
         try:
-            return self.convert_rows(keys, new_only, asked)
+            return self.convert_rows(keys, new_only, asked, picked is True)
         finally:
             asked.rest(self.log)            # nothing left in it when a line took the rows
 
-    def convert_rows(self, keys, new_only, asked):
+    def convert_rows(self, keys, new_only, asked, picked=False):
         keys = [key for key in dict.fromkeys(keys) if key in self.items]
         if not keys:
             raise ValueError(self.tr('need_rom'))
         if self.cleaning:
             raise ValueError(self.tr('object_store_busy'))
         with LINE_LOCK:
+            if picked or self.line is None:             # « Convert all » during a run takes nothing back from the rows picked before
+                for key in keys:
+                    self.items[key].picked = picked
             if self.line is not None:
                 if new_only:
                     again = {key for key, result in self.results.items() if result.get('status') in ('error', 'stopped')}

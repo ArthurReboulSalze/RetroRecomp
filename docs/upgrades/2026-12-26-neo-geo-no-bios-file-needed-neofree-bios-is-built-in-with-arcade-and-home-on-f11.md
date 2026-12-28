@@ -10,8 +10,10 @@ is inside Retro-Recomp. Drop a game, press Convert.
 - **The games you made with your own BIOS keep it.** Nothing you converted changes by itself. The first time you convert one of them again, a card asks you
   once, whatever starts it (Convert, Reconvert, the front-end, a multiplayer room): **Keep my BIOS** or **Switch to NeoFree**. Close it and nothing is
   converted; it asks again the next time. Your answer is the setting for your new games too, and you can change it in Options: no game is marked "to
-  reconvert" because of it, and a game you convert again takes the BIOS chosen. The card of a game in
-  Compiled Games names its BIOS. The command line never asks; `--ng-bios` still takes your archive, or `neofree`.
+  reconvert" because of it.
+- **Switching never starts a long run by surprise.** With NeoFree BIOS chosen, "Convert all" leaves the games that are up to date with your own BIOS as
+  they are. To switch one, select it and press Convert, or use Reconvert in Compiled Games. A game that has to be made again anyway takes the BIOS
+  chosen. If your BIOS is no longer set, every game of the run made with it is converted again. The card of a game in Compiled Games names its BIOS. The command line never asks; `--ng-bios` still takes your archive, or `neofree`.
 - **A game made with your BIOS is never made again with NeoFree BIOS unasked.** If you chose nothing, the command line makes it again with the BIOS
   you have set; if none is set any more, it leaves that game as it is and says how to choose. This holds for a game whose exe you
   renamed, or deleted by hand with its report still there. The same cartridge converted into another folder is a new game.

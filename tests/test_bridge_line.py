@@ -90,6 +90,18 @@ class Line(unittest.TestCase):
         self.done()
         self.assertEqual(self.results(), {'a': 'success', 'b': 'success', 'c': 'success'})
 
+    def test_the_rows_the_player_selected_are_marked_and_convert_all_takes_the_mark_off_at_the_next_line_only(self):
+        picked = lambda: ''.join(key for key, item in self.bridge.items.items() if item.picked)
+        self.bridge.op_convert(['a', 'b'], picked=True)
+        self.assertTrue(self.converter.started.wait(WAIT))
+        self.assertEqual(picked(), 'ab')
+        self.bridge.op_convert(['a', 'b', 'c'], new_only=True)
+        self.assertEqual(picked(), 'ab', 'during a run it takes nothing back')
+        self.done()
+        self.bridge.op_convert(['a', 'b', 'c'])
+        self.assertEqual(picked(), '')
+        self.done()
+
     def test_compiled_games_are_scanned_during_a_run_without_rebuilding_a_report(self):
         self.bridge.op_convert(['a'])
         self.assertTrue(self.converter.started.wait(WAIT))

@@ -1685,8 +1685,10 @@ impl App {
             self.ui.set_status("starting", vec![("count", keys.len().into())]);
         }
         let pending = Pending::Convert { before, new_line, keys: keys.clone() };
+        // the rows the player selected, not « Convert all »: `all` is not known any more after the look for the build tools
+        let picked = !all && keys.len() == self.ui.queue.selected.len() && keys.iter().all(|key| self.ui.queue.selected.contains(key));
         let [copies, remove] = crate::copies::reply_fields(reply);
-        self.request("convert", obj([("keys", keys.into()), ("new_only", Json::Bool(all && !new_line)), copies, remove]), pending);
+        self.request("convert", obj([("keys", keys.into()), ("new_only", Json::Bool(all && !new_line)), ("picked", Json::Bool(picked)), copies, remove]), pending);
     }
 
     pub(crate) fn reload_queue(&mut self) {

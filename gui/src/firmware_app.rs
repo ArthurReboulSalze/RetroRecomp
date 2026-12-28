@@ -341,6 +341,20 @@ mod tests {
         }
     }
 
+    /// The converter is told that these rows are the ones selected, never for « Convert all », also when the look for the build tools
+    /// comes between.
+    #[test]
+    fn the_rows_selected_are_told_from_all_of_them() {
+        for (keys, selected, all, picked) in [(vec!["n"], vec!["n"], false, true), (vec!["n", "m"], vec!["m", "n"], false, true),
+                                              (vec!["n", "m"], vec!["n"], false, false), (vec!["n", "m"], vec![], false, false),
+                                              (vec!["n", "m"], vec!["n", "m"], true, false)] {
+            let Some(mut app) = window() else { return };
+            app.ui.queue.selected = selected.iter().map(|key| key.to_string()).collect();
+            app.convert_now(keys.iter().map(|key| key.to_string()).collect(), all, None);
+            assert_eq!(app.sent.last().map(|(name, fields)| (name.as_str(), fields.get("picked").bool())), Some(("convert", picked)), "{keys:?} {selected:?} {all}");
+        }
+    }
+
     #[test]
     fn an_answer_that_is_not_kept_starts_nothing_and_says_so() {
         let Some(mut app) = window() else { return };

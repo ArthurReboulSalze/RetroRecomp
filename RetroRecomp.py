@@ -784,6 +784,9 @@ def main() -> int:
                     print(sentence, file=sys.stderr)
                 # A file that holds several games (an Amiga archive of two installs) gives one item per game.
                 items = [item for p in paths for item in identify_all(p, None if args.system == 'auto' else args.system)]
+                named = {source.resolve() for source in args.roms}      # these very games, not what a folder holds
+                for item in items:
+                    item.picked = item.path.resolve() in named
                 machine = {**machine_keywords(args), **asked_cores(args, items, parser)}
                 tell_unavailable_cores(args, items)
                 # After the games and the options are checked (a wrong one stops first). Whether a game is already up to date
@@ -868,6 +871,7 @@ def main() -> int:
                     if args.title and len(items) == 1:
                         item.title = args.title
                     item.cover = args.cover
+                    item.picked = True
                 asked = asked_cores(args, items, parser)
                 tell_unavailable_cores(args, items)
                 cli_commands.ensure_build_tools(args, items=items)      # after the game and its options are checked

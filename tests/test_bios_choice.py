@@ -363,12 +363,62 @@ class WholeRunTests(ChoiceCase):
         self.write_cartridge(0x200)
         self.assertEqual(self.again(), ['free'])
 
-    def test_what_each_answer_makes_again_of_a_game_that_is_up_to_date(self):
-        saved = {'ng_bios': str(self.own)}
-        for answer, status, used in ((None, 'current', []), ('own', 'current', []), (FREE, 'success', ['free'])):
-            self.used.clear()
-            row = self.run_batch(force=False, **saved, **({'ng_firmware': answer} if answer else {}))
-            self.assertEqual((row['status'], self.used), (status, used), answer)
+    def switched(self, force=False, picked=False, **saved):
+        """The status of the game the player's choice of the free BIOS finds, the BIOS it was made with then, and what the log says."""
+        self.used.clear()
+        with mock.patch.object(batch.BatchItem, 'picked', picked):
+            row = self.run_batch(force=force, **{'ng_bios': str(self.own), 'ng_firmware': FREE, **saved})
+        said = [line for line in self.log if 'to switch it to' in line]
+        return row['status'], [*self.used], len(said)
+
+    def test_no_answer_and_keep_leave_a_game_that_is_up_to_date(self):
+        for saved in ({'ng_firmware': ''}, {'ng_firmware': 'own'}):
+            self.assertEqual(self.switched(picked=True, **saved), ('current', [], 0))
+
+    def test_all_the_games_the_ones_up_to_date_stay_and_the_log_says_how_to_switch(self):
+        before = self.exe.read_bytes(), self.report_file.read_bytes()
+        self.assertEqual(self.switched(), ('current', [], 1))
+        self.assertEqual((self.exe.read_bytes(), self.report_file.read_bytes()), before)
+        self.assertIn(self.exe.stem + ': up to date with your own BIOS; to switch it to NeoFree BIOS, Reconvert it in Compiled Games (--force).', self.log)
+        self.assertEqual(self.switched(), ('current', [], 1), 'and the next time')
+
+    def test_a_game_the_player_picked_switches(self):
+        self.assertEqual(self.switched(picked=True), ('success', ['free'], 0))
+        self.assertEqual(self.switched(), ('current', [], 0), 'made with the free one now')
+
+    def test_a_forced_game_switches(self):
+        self.assertEqual(self.switched(force=True), ('success', ['free'], 0))
+
+    def test_a_game_that_must_be_made_again_anyway_switches(self):
+        report = json.loads(self.report_file.read_text(encoding='utf-8'))
+        report['export_receipt']['request'] = 'another version'
+        self.report_file.write_text(json.dumps(report), encoding='utf-8')
+        self.assertEqual(self.switched(), ('success', ['free'], 0))
+
+    def test_with_no_bios_set_or_its_file_gone_the_choice_is_followed(self):
+        self.assertEqual(self.switched(ng_bios=''), ('success', ['free'], 0))
+        self.assertEqual(self.run_batch(ng_bios=str(self.own), ng_firmware='own')['status'], 'success')
+        self.own.unlink()
+        self.assertEqual(self.switched(), ('success', ['free'], 0))
+
+    def test_the_command_line_picks_the_games_it_names_not_those_of_a_folder(self):
+        import contextlib
+        import io
+        import RetroRecomp
+        for arguments, picked in ((('batch', str(self.cartridge)), True), (('convert', str(self.cartridge)), True),
+                                  (('batch', str(self.root / 'roms')), False), (('batch', '--rom-dir', str(self.root / 'roms')), False)):
+            (self.root / 'roms').mkdir(exist_ok=True)
+            (self.root / 'roms/other.neo').write_bytes(self.cartridge.read_bytes())
+            given = []
+            record = {'games': [], 'succeeded': 0, 'requested': 1, 'failed': 0, 'current': 1, 'existing': 0, 'pending': 0}
+            with mock.patch('sys.argv', ['RetroRecomp.py', *arguments, '--output', str(self.games)]), \
+                    mock.patch('retrorecomp.cli_commands.ensure_build_tools'), mock.patch('retrorecomp.conversion_counts.after_run'), \
+                    mock.patch('retrorecomp.cli_commands.place_folder_icons'), \
+                    mock.patch('RetroRecomp.convert_batch', side_effect=lambda items, *_, **__: given.extend(items) or record), \
+                    mock.patch('retrorecomp.shared_batch.prepare', return_value={'paths': {}, 'summary': None, 'error': None, 'base': None}), \
+                    contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()) as said:
+                self.assertEqual(RetroRecomp.main(), 0, said.getvalue())
+            self.assertEqual([item.picked for item in given], [picked], arguments)
 
     def test_a_reconversion_from_compiled_games(self):
         """The window's « Reconvert » hands the batch the player's own BIOS, or the game's own taken back from it."""

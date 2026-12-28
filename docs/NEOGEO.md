@@ -125,10 +125,13 @@ by the exact content of its four system files (`retrorecomp/neogeo_neofree.py`).
   one of them, up to date or not: Convert, Convert all, Reconvert in Compiled Games and in the front-end, and a room's Reconvert
   (`gui/src/firmware_app.rs`, `retrorecomp/ui_bridge_bios.py`). Closed without an answer, the card converts nothing and comes back the next time.
   Games added to a running line are not asked about: a new one takes that line's BIOS, one made with the player's keeps it. A game never made
-  asks nothing. The answer is the setting: "Keep my BIOS" is "My own BIOS" for the next new games too, and
-  "Switch to NeoFree" makes every game of these rows that was made with the player's BIOS again, those up to date included; the games that are
-  not in these rows stay as they are. The card says that the console AES goes away only to a player
-  whose archive, or one of the games concerned, has it.
+  asks nothing. The answer is the setting: "Keep my BIOS" is "My own BIOS" for the next new games too.
+  The card says that the console AES goes away only to a player whose archive, or one of the games concerned, has it.
+- **What the choice of NeoFree BIOS makes again**, on the card or in Options. A game made with the player's own BIOS that is up to date with it
+  stays as it is when everything is converted ("Convert all", a folder on the command line), and the log says how to switch it. It is made again with
+  NeoFree BIOS when the player selected its row, named its file on the command line, or forces it ("Reconvert" in Compiled Games, "Force
+  regeneration", `--force`), and when it had to be made again anyway. With no BIOS set any more, or its file gone, nothing tells that the
+  game is up to date with it: it is made again with NeoFree BIOS.
 - **A game made with the player's own BIOS is never made again with NeoFree BIOS unasked.** With nothing chosen, it is
   made again with the BIOS set, in a batch, on the command line and when it joins a running line, and its request is the same as before: it
   stays up to date. With no BIOS set any more, the window asks, and the command line leaves that game as it is (`skipped`) with a line that

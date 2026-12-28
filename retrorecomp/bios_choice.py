@@ -5,7 +5,8 @@ changing the setting marks no game « to reconvert », and a game that is conver
 No answer saved: the free one, also when the player has a BIOS set (its field, or our BIOS folder; Arthur, 27 December 2026). A game
 already made with the player's own BIOS is never made again with the free one without their agreement: it takes the BIOS set (`kept`);
 with none set it is left as it is (`waits`), and the command line says how to choose. The window asks once, before such a game is made
-again (ui_bridge_bios.py); the command line never asks.
+again (ui_bridge_bios.py); the command line never asks. The free one chosen, a game made with theirs that is up to date with it stays
+(`STAYS`), unless the player picked it (batch.BatchItem.picked) or forces it.
 Original work: MIT."""
 from __future__ import annotations
 
@@ -17,6 +18,9 @@ import threading
 OWN = 'own'
 SCORES = 'own_bios_scores'      # the report's record of what became of the scores made with the player's own BIOS
 UNASKED = 'bios_unasked'        # a run's option (`Unasked`): the machines given the free BIOS with no answer; no conversion sees it
+
+
+STAYS = 'bios_stays'            # another: {machine whose player chose the free BIOS: their own archive}, for the games that are up to date with it
 
 
 class Unasked(dict):
@@ -101,6 +105,8 @@ def apply(options: dict, saved: dict, given=()) -> dict:
             options = {**options, choice.path: str(choice.source().archive())}
             if answer(choice, saved) is None:
                 options[UNASKED] = Unasked({**options.get(UNASKED, {}), system: own})
+            elif own:
+                options[STAYS] = {**options.get(STAYS, {}), system: own}
     return options
 
 
@@ -145,6 +151,12 @@ def waits(system: str, options: dict, unasked: dict, report: dict | None, execut
 def needed(system: str) -> str:
     """The text (i18n) said of a game left by `waits`: how to choose."""
     return CHOICES[system].option + '_needed'
+
+
+def stays_line(system: str, title: str) -> str:
+    """The log's line, always English, for a game left as it is by `STAYS`."""
+    return (f'{title}: up to date with your own BIOS; to switch it to {CHOICES[system].source().LABEL}, Reconvert it in Compiled Games '
+            '(--force).')
 
 
 def own_of_export(game, options: dict) -> dict:

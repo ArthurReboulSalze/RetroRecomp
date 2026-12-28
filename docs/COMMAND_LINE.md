@@ -52,7 +52,8 @@ unchecked one is named after the file it is for (« 36.11f.ips »); the new set 
 **The Neo Geo's BIOS.** `--ng-bios FILE` takes your own archive, `--ng-bios neofree` the NeoFree BIOS that comes with Retro-Recomp (a file of
 that name in the folder wins). Without it: the choice saved in Options, else NeoFree BIOS, even when a BIOS of your own is set. A game already
 made with your own BIOS keeps it: with nothing chosen, it is made again with the BIOS set, and when none is set any more it is left as
-it is ([below](#a-game-left-as-it-is)).
+it is ([below](#a-game-left-as-it-is)). With NeoFree BIOS chosen in Options, a folder leaves the games that are up to date with your own BIOS;
+name a game's file, or add `--force`, to switch it.
 
 **Cores.** Some machines can be converted with more than one core (the Master System and the Game Gear: `banked`, shown
 as RR-Banked and recommended, and `functions`, shown as « Functions (smsggrecomp, mstan) », experimental; the Amiga 500 and the Amiga 1200:
