@@ -122,7 +122,6 @@ static int pauses(Sint64 ms, int pairs) {
 static void reading_starts(void) {
     SDL_AtomicLock(&keys_lock);
     reading_before = reading; reading = repeat_clock();
-    for (int i = 0; i < SDL_NUM_SCANCODES; ++i) keys[i].same = false;
     SDL_AtomicUnlock(&keys_lock);
 }
 static void reading_ends(void) {
@@ -144,6 +143,8 @@ static void reading_ends(void) {
         keys[code].found = 0;
     }
     found_count = 0;
+    for (int i = 0; i < SDL_NUM_SCANCODES; ++i) keys[i].same = false;
+    reading_before = reading;       /* what comes from now on is after this reading: a machine that looks at the keys in the middle of a frame */
     SDL_AtomicUnlock(&keys_lock);
 }
 /* A press as the loop reads it: the one of a held key gets the mark of a repeat. True for one in play of a key held since a menu: the
@@ -748,10 +749,14 @@ void rrhk_toggle_menu(int kind) {
 bool rrhk_touched = RRHK_NO_WINDOW, rrhk_drawn_pad = RRHK_NO_WINDOW;
 #include "rrhk_touch.inc"
 
-/* SDL_PollEvent asks the system only when nothing waits in its queue. */
+/* SDL_PollEvent asks the system at the first call after one that gave nothing, whatever waits in its queue (SDL's end mark of a poll,
+ * SDL_events.c). Only then is a reading noted: one noted although nobody looked would make a key seem up for less time than it was, and a
+ * hand's press be lost after a press that took long to handle; one missed only lets more presses through. */
 static bool next_event(SDL_Event *event) {
-    if (!SDL_HasEvents(SDL_FIRSTEVENT, SDL_LASTEVENT)) reading_starts();
+    static bool poll_over;
+    if (poll_over) reading_starts();
     const bool got = SDL_PollEvent(event) != 0;
+    poll_over = !got;
     reading_ends();
     return got;
 }

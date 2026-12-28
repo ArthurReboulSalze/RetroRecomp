@@ -759,7 +759,7 @@ int main(int argc, char **argv) {
         if (motion_two || lone) { machine.pointer = RRHK_POINTER_JUSTIFIER; machine.pointer_players = 2; }
         if (motion_optional) machine.pointer_optional = true;
         if (mouse_case) { machine.pointer = RRHK_POINTER_NONE; machine.page = NULL; machine.session_mouse = fake_session_mouse; }
-        rrhk_motion_device = (RrhkMotionDevice){fake_has_gyro, fake_has_touchpad, fake_simple_mode, fake_enable, fake_pressed, fake_focused};
+        rrhk_motion_device = (RrhkMotionDevice){fake_has_gyro, fake_has_touchpad, fake_simple_mode, fake_enable, fake_gyro_on, fake_pressed, fake_focused};
     }
     lightphaser_reset(!two && !reload && !choice && !three && !motion_case, PHASER_OFFSET);
     SDL_SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, "1");     /* a hidden window has no focus */
@@ -769,7 +769,7 @@ int main(int argc, char **argv) {
     if (light_case) CHECK(step == 6);
     else if (geometry_case) CHECK(step == 1);
     else if (flash_case) flash_checks();
-    else if (motion_case) CHECK(step == (lone ? 4 : motion_two ? 13 : motion_optional ? 4 : bluetooth ? 4 : mouse_case ? 10 : pictures ? 15 : 38));
+    else if (motion_case) CHECK(step == (lone ? 4 : motion_two ? (CLOSES_SEEN ? 20 : 13) : motion_optional ? 4 : bluetooth ? 4 : mouse_case ? 10 : pictures ? 15 : 38));
     else if (choice) CHECK(step >= 5);
     else if (three) CHECK(step >= 10);
     else if (absolute) CHECK(step == 18);

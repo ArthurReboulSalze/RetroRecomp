@@ -2,6 +2,7 @@
 pairs too (tools/hostkit_menu_held_selftest.py, when a C compiler and the pinned SDL2 build are available). No ROM, no visible window, no
 sound."""
 from pathlib import Path
+import re
 import unittest
 
 from tools import hostkit_menu_held_selftest as selftest
@@ -16,7 +17,9 @@ class MenuHeld(unittest.TestCase):
             self.skipTest(reason)
         code, output = selftest.run_checks(ROOT / '.build/hostkit-menu-held-selftest')
         self.assertEqual(code, 0, output)
-        self.assertEqual((output.count('513 checks, 0 failures'), output.count('435 checks, 0 failures')), (3, 2), output)      # two very slow screens
+        done = [int(count) for count in re.findall(r'^(\d+) checks, 0 failures$', output, re.M)]
+        self.assertEqual(len(done), selftest.SCREENS, output)
+        self.assertGreater(min(done), 440, output)
 
 
 if __name__ == '__main__':

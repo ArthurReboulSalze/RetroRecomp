@@ -453,6 +453,7 @@ typedef struct {
     bool (*has_touchpad)(SDL_GameController *pad);
     bool (*simple_mode)(SDL_GameController *pad);
     int (*gyro_enable)(SDL_GameController *pad, bool on);
+    bool (*gyro_on)(SDL_GameController *pad);
     bool (*pressed)(SDL_GameController *pad);
     bool (*focused)(void);
 } RrhkMotionDevice;

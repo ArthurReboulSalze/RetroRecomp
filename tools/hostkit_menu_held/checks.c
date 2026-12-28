@@ -7,8 +7,9 @@
  *           MasterKeys L, counted on 28 December 2026): none moves anything more, nor turns the menu's loop more often, and nothing moves
  *           once the key is let go. With a picture that takes 25 or 33 ms to draw, the 300 pairs too; not the 30 (HOST_KIT.md says why).
  *   others  Enter, Tab, Escape and F2 held in a menu, an arrow in a pause: one press, whatever the keyboard. The machine gets, once the
- *           menu is closed, every press as it came.
+ *           menu is closed, every press as it came, a machine that looks at the keys in the middle of its frame too.
  *   taps    a hand's quick presses stay as many, on both keyboards, on every screen.
+ *   hand    a hand's presses at the times they are made, whatever the kit does meanwhile: a press that takes long to handle loses none.
  *   noise   a stick that shakes at rest, or held, by hundreds of reports a second: the menu's loop turns no more often.
  *   play    a key and a pad's button pressed together are in the same frame, the first that starts after them; a keyboard's pairs reach
  *           the game as they come.
@@ -51,7 +52,30 @@ static void hold(bool down) {
     else if (input == STICK) SDL_JoystickSetVirtualAxis(stick, way < UP ? SDL_CONTROLLER_AXIS_LEFTX : SDL_CONTROLLER_AXIS_LEFTY, !down ? 0 : way == LEFT || way == UP ? -30000 : 30000);
     else SDL_SendKeyboardKey(down ? SDL_PRESSED : SDL_RELEASED, hand_key());
 }
+/* A hand that keeps its own time: what it did while the kit was busy is found, in order, the next time SDL looks. */
+static struct { bool on, down, up; int left; unsigned hold, rest; Uint64 next, pair; } finger;     /* hold, rest: 0 at random */
+static unsigned seed = 1, handling_us;      /* what the machine's next press takes to handle */
+static unsigned dice(unsigned below) { seed = seed * 1103515245u + 12345u; return (seed >> 16) % below; }
+static void finger_pairs(Uint64 until) {
+    while (input == FAST && finger.down && finger.pair < until) {
+        finger.up = !finger.up;
+        SDL_SendKeyboardKey(finger.up ? SDL_RELEASED : SDL_PRESSED, hand_key());
+        finger.pair += finger.up ? FAST_UP_US : FAST_EVERY_US - FAST_UP_US;
+    }
+}
+static void finger_moves(void) {
+    while (finger.on && clock_us >= finger.next) {
+        const Uint64 at = finger.next;
+        finger_pairs(at);
+        finger.down = !finger.down;
+        SDL_SendKeyboardKey(finger.down ? SDL_PRESSED : SDL_RELEASED, hand_key());
+        if (finger.down) { finger.next = at + (finger.hold ? finger.hold : 25000 + dice(60000)); finger.pair = at + FAST_UP_US; finger.up = false; }
+        else { finger.next = at + (finger.rest ? finger.rest : 27000 + dice(60000)); if (--finger.left == 0) finger.on = false; }
+    }
+    if (finger.on) finger_pairs(clock_us);
+}
 static void hands(void) {
+    finger_moves();
     if (held && input == KEY) while (clock_us >= next_system) { SDL_SendKeyboardKey(SDL_PRESSED, hand_key()); next_system += SYSTEM_EVERY_US; }
     if (held && (input == PAIRS || input == FAST)) while (clock_us >= next_system) {
         system_up = !system_up;
@@ -101,7 +125,7 @@ static void open_page(int page) {
 }
 
 /* ---- the scenes, one after the other, each started from play ---- */
-enum { S_HELD, S_OTHERS, S_TAPS, S_NOISE, S_PLAY, S_PLAY_PAIRS, S_END };
+enum { S_HELD, S_OTHERS, S_TAPS, S_HAND, S_NOISE, S_PLAY, S_PLAY_PAIRS, S_END };
 static int scene, step, screen_at, page, count[INPUTS], after[INPUTS];
 static unsigned turns[INPUTS];
 static double wait_ms[INPUTS], worst_gap[INPUTS], late_gap[INPUTS];     /* between two repeats: the longest, and the longest after the ninth */
@@ -165,11 +189,13 @@ static void held_scene(void) {
     }
 }
 /* Keys that are no direction, three seconds each: what they do once, they do once on every keyboard. */
-static const struct { int page; SDL_Scancode key; const char *name; } others[] = {{PICTURE, SDL_SCANCODE_RETURN, "Enter, Graphics"}, {OPTIONS, SDL_SCANCODE_TAB, "Tab, Options"},
+static const struct { int page; SDL_Scancode key; const char *name; bool mid_frame; } others[] = {{PICTURE, SDL_SCANCODE_RETURN, "Enter, Graphics"}, {OPTIONS, SDL_SCANCODE_TAB, "Tab, Options"},
     {OPTIONS, SDL_SCANCODE_ESCAPE, "Escape, Options"}, {TILES, SDL_SCANCODE_F2, "F2, tiles"}, {PAGES, SDL_SCANCODE_DOWN, "Down, a pause"},
-    {PAGES + 1, SDL_SCANCODE_F2, "F2, the game"}};
+    {PAGES + 1, SDL_SCANCODE_F2, "F2, the game"},
+    {OPTIONS, SDL_SCANCODE_ESCAPE, "Escape, read mid-frame", true}, {TILES, SDL_SCANCODE_F2, "F2, read mid-frame", true}};      /* the last ones: not on a very slow screen */
 #define OTHERS (int)(sizeof others / sizeof others[0])
 static unsigned seen[INPUTS];
+static bool mid_frame;                  /* the machine looks at the keys itself, each millisecond of its frame (Game Boy, Master System, Game Gear) */
 static void others_scene(void) {
     static int at;
     char what[160];
@@ -177,7 +203,7 @@ static void others_scene(void) {
     /* 30 pairs a second need readings closer than half a finger's pause: not a very slow picture, nor the game once the menu is closed */
     if (input == PAIRS && (VERY_SLOW || others[at].key == SDL_SCANCODE_ESCAPE || others[at].key == SDL_SCANCODE_F2)) ++input;
     if (step == 0) {
-        other = others[at].key;
+        other = others[at].key; mid_frame = others[at].mid_frame;
         if (others[at].page == PAGES) ui->paused = true; else if (others[at].page < PAGES) open_page(others[at].page);
         rest(300000); step = 1;
     } else if (step == 1) { last = shown_now(); moves = 0; key_events = 0; with_pad = true; loops_from = loops; hold(true); rest(HOLD_US); step = 2; }
@@ -193,8 +219,8 @@ static void others_scene(void) {
         step = 0; rest(300000);
         if (++input <= FAST) return;
         input = 0;
-        if (++at < OTHERS) return;
-        other = 0; at = 0; ++scene;
+        if (++at < OTHERS && !(others[at].mid_frame && VERY_SLOW)) return;
+        other = 0; at = 0; mid_frame = false; ++scene;
     }
 }
 /* A hand's presses, 30 ms up between two: as fast as a finger goes, and each moves. Then the same key let go for good: nothing more moves. */
@@ -212,6 +238,29 @@ static void taps_scene(void) {
         check(moves == 5, what);
         rrhk_ui()->menu = 0; step = 0; rest(200000);
         if (++round == 20) ++scene;
+    }
+}
+/* No press of a hand is ever lost. First the same key let go 50 ms after its press and pressed again 45 ms later, while that press takes
+ * 100 ms to handle (a look applied from the Graphics page); then 200 presses at random, 27 ms up at least, some of them slow to handle. */
+static void hand_scene(void) {
+    static int round;
+    const bool fixed = round < 20;
+    if (step == 0) {
+        open_page(OPTIONS); input = round % 2 ? FAST : KEY; way = DOWN;
+        rest(300000 + (Uint64)round * 7919 % 34000); step = 1;
+    } else if (step == 1) {
+        key_events = 0; with_pad = true; handling_us = fixed ? 100000 : 0; seed = (unsigned)round + 1;
+        finger.on = true; finger.down = false; finger.left = fixed ? 2 : 200; finger.hold = fixed ? 50000 : 0; finger.rest = fixed ? 45000 : 0; finger.next = clock_us;
+        step = 2;
+    } else if (step == 2) { if (!finger.on) { rest(300000); step = 3; } }
+    else {
+        const unsigned made = fixed ? 2 : 200;
+        char what[160];
+        snprintf(what, sizeof what, "no press of a hand is lost%s (%s: %u of %u)", fixed ? " after one that took long to handle" : "", input_name[input], key_events, made);
+        if (!fixed) printf("a hand's %u presses, %s: %u\n", made, input_name[input], key_events);
+        check(input == KEY ? key_events == made : key_events >= made, what);
+        with_pad = false; handling_us = 0; rrhk_ui()->menu = 0; step = 0; rest(200000);
+        if (++round == 24) ++scene;
     }
 }
 static void noise_scene(void) {
@@ -263,13 +312,19 @@ static void player(void) {
     if (scene == S_HELD) held_scene();
     else if (scene == S_OTHERS) others_scene();
     else if (scene == S_TAPS) taps_scene();
+    else if (scene == S_HAND) hand_scene();
     else if (scene == S_NOISE) noise_scene();
     else if (scene == S_PLAY) play_scene();
     else if (scene == S_PLAY_PAIRS) play_pairs_scene();
 }
 int __real_SDL_PollEvent(SDL_Event *event);
-/* as SDL: it asks the system only when its queue is empty */
-int __wrap_SDL_PollEvent(SDL_Event *event) { if (!SDL_HasEvents(SDL_FIRSTEVENT, SDL_LASTEVENT)) player(); return __real_SDL_PollEvent(event); }
+/* as SDL (SDL_events.c, SDL_WaitEventTimeout): it asks the system at the first call after one that gave nothing, whatever waits in its queue */
+int __wrap_SDL_PollEvent(SDL_Event *event) {
+    static bool under_way;
+    if (!under_way) player();
+    under_way = __real_SDL_PollEvent(event) != 0;
+    return under_way;
+}
 void __real_SDL_PumpEvents(void);
 void __wrap_SDL_PumpEvents(void) { player(); __real_SDL_PumpEvents(); }
 static void presented(Uint64 shown) { (void)shown; ++loops; }
@@ -277,7 +332,10 @@ static void played_period(const int16_t *pcm, unsigned count_, double at) { (voi
 static size_t audio(int16_t *pcm, size_t capacity) { (void)pcm; (void)capacity; return 0; }
 static bool machine_event(const SDL_Event *event, bool *running) {
     (void)running;
-    if (with_pad && event->type == SDL_KEYDOWN && !event->key.repeat && event->key.keysym.scancode == hand_key()) ++key_events;
+    if (with_pad && event->type == SDL_KEYDOWN && !event->key.repeat && event->key.keysym.scancode == hand_key()) {
+        ++key_events;
+        if (scene == S_HAND) { pass(finger.hold ? handling_us : dice(4) ? 0 : dice(120000)); handling_us = 0; }
+    }
     return false;
 }
 static unsigned played;
@@ -293,7 +351,8 @@ static bool run_frame(uint16_t p1, uint16_t p2) {
         play_key = (p1 & 8) != 0; play_pad = (p1 & 16) != 0;
         if (play_key || play_pad) { ++answers; if (play_key && play_pad && frames == 1) ++together; }
     }
-    pass(3000);
+    if (mid_frame) for (int i = 0; i < 12; ++i) { pass(1000); SDL_PumpEvents(); }
+    else pass(3000);
     return true;
 }
 int main(int argc, char **argv) {
