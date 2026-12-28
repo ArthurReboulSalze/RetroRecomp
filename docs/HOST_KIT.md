@@ -1400,8 +1400,9 @@ X68000 too, without asking again**.
   * **The gyro:** SDL's sensor events, integrated on the pad's own clock; turning left and right (yaw) or tilting to a side (roll) moves x, tilting up and down (pitch) moves
     y. The roll since 7 December 2026: Arthur tilted the pad left and right and the crosshair hardly moved across, only the yaw being read; up and down was right.
     SDL's axes: counter-clockwise around each axis seen from its positive end (y up, z toward the player), so a turn or a tilt to the left is positive and across is
-    `-(yaw + roll)`. The average while the pad has been still for half a second is taken off the next readings (the page: « Set the pad down a second to calibrate it »). On only while its row is on, a gun this pad aims
-    or the game's mouse reads it, the window has the focus and no menu or pause is up. A pad changed or plugged back starts again and calibrates again.
+    `-(yaw + roll)`. The average while the pad has been still for half a second is taken off the next readings (the page: « Set the pad down a second to calibrate it »). Used only while its row is on, a gun this pad aims
+    or the game's mouse reads it, the window has the focus and no menu or pause is up. Since 1.20.0 a menu or a pause leaves it on, unused: turned on again, SDL
+    asks the pad for its calibration on the game's own thread, a wait over Bluetooth at each return to the game. A pad changed or plugged back starts again and calibrates again.
   * **The touchpad** (DualShock 4, DualSense): a finger's movement moves the pointer, as a laptop's does; a finger put down moves nothing. Pressing it clicks: one finger the
     left button (a gun's trigger), two fingers the right one (a gun's second button). A touchpad button bound to one of the game's controls stays that control. No tap.
   * **Rows** (the end of the gun page; a mouse game's « Pointer » page, which joins the page ring and the tiles when player 1's pad has a gyro or a touchpad), kept in the
