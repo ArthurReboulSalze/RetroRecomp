@@ -709,6 +709,15 @@ X68000 too, without asking again**.
     resampling step and keeps its own fill controller, without `rr_drc_ratio` on top; all through `RrhkMachine.audio_ratio`).
     A machine that opens its own sound device without that hook stays free and the row says why. The notice names the
     refresh, the game's rate and the speed difference ("Locked: 60.00 Hz, game 59.92 Hz (+0.13 %)").
+  * **A late frame does not wait for the screen** (28 December 2026, `late_frame` in `rrhk_main.c`; the Saturn's adapter had it alone).
+    Locked, a frame ready just after its refresh waited for the whole of the next one and nothing won that refresh back, so the game ran
+    below its speed and the sound it makes ran out. Its present is now given without waiting: the next frame starts at once and the short
+    frames win the time back. Its picture is shown at the next refresh as before, unless the one after is ready by then and takes its
+    place. Time is not won back once the sound was silent for it, nor beyond four refreshes. A machine that is never late presents
+    exactly as before. A game whose average frame is longer than a refresh runs at its own speed and its sound still cuts: no reserve can
+    help it. `RETRORECOMP_LATE_FRAMES=wait` keeps the plain wait; the timing report and stderr count the late frames.
+    `tools/hostkit_late_frames_selftest.py` counts the silences on a made-up clock, screen and sound device (no latency is measured). On
+    X11 without a compositor a late picture may tear.
   * **A menu or the pause never waits for the screen**, locked or not, on every system (28 December 2026: until then a locked
     game's did, and every game's on Linux, and a press was answered one and a half to three refreshes later).
     `tools/hostkit_menu_pace_selftest.py` checks it on a made-up clock and screen, key, D-pad and stick alike. The price, accepted:

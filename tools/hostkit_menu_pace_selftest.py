@@ -3,7 +3,7 @@
 
     python -B tools/hostkit_menu_pace_selftest.py [--output DIR]
 
-The clock and the screen are made up by the check, through the linker's --wrap (so not with MSVC): the figures are the same on any PC.
+The clock and the screen are made up (tools/hostkit_made_up_pc.h): the figures are the same on any PC.
 SDL's dummy drivers: a hidden window, no sound. Needs the C toolchain and the pinned static SDL2 of `.deps`; nothing is written
 outside DIR (default .build/hostkit-menu-pace-selftest).
 """
@@ -18,24 +18,12 @@ sys.path.insert(0, str(ROOT))
 
 from tools import hostkit_fast_selftest as shared  # noqa: E402
 
-WRAPPED = ('SDL_GetPerformanceFrequency', 'SDL_GetPerformanceCounter', 'SDL_GetTicks64', 'SDL_GetTicks', 'SDL_Delay',
-           'SDL_RenderSetVSync', 'SDL_RenderPresent', 'SDL_PollEvent')
-
-
-def ready() -> str | None:
-    """Why the check cannot run here, or None."""
-    reason = shared.ready()
-    if reason is None:
-        from retrorecomp import toolchain
-        if toolchain.active() == toolchain.MSVC:
-            return 'the linker has no --wrap (MSVC)'
-    return reason
+ready = shared.ready_made_up_pc
 
 
 def run_checks(out: Path) -> tuple[int, str]:
     """Build in `out`, run once, return (exit code, output)."""
-    wrap = ' '.join(f'-Wl,--wrap={name}' for name in WRAPPED)
-    return shared.run_checks(out, name='menu_pace', options=f'target_link_options(menu_pace PRIVATE {wrap})',
+    return shared.run_checks(out, name='menu_pace', options=shared.wrapped('menu_pace', 'PollEvent'),
                              RETRORECOMP_HOST_TEST_FRAMES='100000', RETRORECOMP_HOST_TEST_NO_AUDIO='1',
                              SDL_JOYSTICK_ALLOW_BACKGROUND_EVENTS='1')
 

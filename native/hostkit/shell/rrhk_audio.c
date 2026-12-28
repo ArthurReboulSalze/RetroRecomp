@@ -23,6 +23,9 @@ void rrhk_audio_set_base(RrhkRun *run, double base) {
     if (run->machine->audio_ratio) run->machine->audio_ratio(base);
 }
 double rrhk_audio_base(void) { return audio_base; }
+unsigned rrhk_audio_gaps(const RrhkRun *run) {
+    return run->machine->own_audio ? 0 : run->machine->audio_model == RRHK_AUDIO_RING ? rrhk_ring_gaps() : run->queue_gaps;
+}
 
 /* The queue device: the output the player asked for (rrhk_audio_device()), or the system default when there is none or it
  * cannot be opened. */
@@ -175,6 +178,7 @@ void rrhk_audio_push(RrhkRun *run, int16_t *pcm, size_t samples) {
     /* Only our pushes refill the queue: empty now means the device
      * ran dry since the last frame. Re-prime with a larger reserve. */
     if (run->audio_playing && !SDL_GetQueuedAudioSize(run->audio)) {
+        ++run->queue_gaps;
         if (rr_cushion_gap(&run->cushion))
             run->audio_target = run->audio_preroll + rr_cushion_frames(&run->cushion, (Uint32)run->have.freq) * 4;
         SDL_PauseAudioDevice(run->audio, 1); run->audio_playing = false;

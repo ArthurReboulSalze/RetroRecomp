@@ -944,7 +944,7 @@ static bool sync_frame(RrhkRun *r) {
         if (wants_refresh) {
             rrhk_audio_pause_output(r);
             rrhk_sync.refresh_hz = measure_refresh(r);
-            r->next = now_ticks();
+            r->next = now_ticks(); r->presented = 0;      /* the measurement is no frame held long, nor late */
         }
         rrhk_sync.machine_hz = -1.0;
     }
@@ -979,19 +979,49 @@ static bool sync_frame(RrhkRun *r) {
     return paced;
 }
 
+/* A late frame of a locked game (28 December 2026; the Saturn's adapter had it alone since 14 December). The present paces the game: a
+ * frame ready just after its refresh waited for the whole of the next one, and nothing won that refresh back. The picture looks even, the
+ * game runs below its speed, and the sound, which the game makes, runs out: on a screen whose presents wait for their own refresh, one
+ * frame of 25 ms in thirty cut it twenty times a minute whatever the reserve. So a picture that comes after its moment is given without
+ * waiting: the next frame starts at once, and the frames shorter than a refresh win the time back. Its place on the screen is the next
+ * refresh, as before; a picture given before that refresh takes it.
+ * `behind` is how late the game was as the last present returned, counted on the screen's rate: 0 for a machine that is never late, whose
+ * presents all wait as before. Time is not won back once the sound was silent for it (its reserve is made again by then: more would only
+ * be delay), nor beyond LATE_MOST refreshes (a load). RETRORECOMP_LATE_FRAMES=wait keeps the plain wait.
+ * True: the picture in hand is late, and its present will not wait. */
+#define LATE_MOST 4
+static bool late_frame(RrhkRun *r) {
+    static int plain = -1;
+    if (plain < 0) { const char *wait = getenv("RETRORECOMP_LATE_FRAMES"); plain = wait && !strcmp(wait, "wait"); }
+    const unsigned gaps = rrhk_audio_gaps(r);
+    const bool silent = gaps != r->gaps;
+    r->gaps = gaps;
+    if (!r->presented) return false;
+    const Sint64 refresh = (Sint64)((double)r->frequency / rrhk_sync.refresh_hz), spent = (Sint64)(now_ticks() - r->presented);
+    const Sint64 late = r->behind + spent - refresh;
+    if (silent || late > LATE_MOST * refresh) r->behind = refresh - spent;      /* counted again from here */
+    return !plain && late > (Sint64)r->frequency / 1000 && SDL_RenderSetVSync(r->ren, 0) == 0;
+}
+
 /* After the present of a locked iteration: the present waited for the refresh, so the next frame starts now. A present that
  * did not wait is held to 105 % of the machine's speed; thirty in a row (a minimized window, a driver forcing vsync off) end
- * the lock. The refreshes each frame was held are counted (the cadence, never a latency). */
-static void sync_paced(RrhkRun *r, Uint64 now) {
+ * the lock. The refreshes each frame was held are counted (the cadence, never a latency). `started`: when the present began;
+ * `late`: it did not wait on purpose (late_frame). */
+static void sync_paced(RrhkRun *r, Uint64 started, Uint64 now, bool late) {
     const Uint64 period = (Uint64)(r->machine->frame_seconds * (double)r->frequency);
     const Uint64 refresh = (Uint64)((double)r->frequency / rrhk_sync.refresh_hz);
-    if (r->presented && now - r->presented < refresh / 2) {
+    const Uint64 due = r->presented - (Uint64)r->behind;       /* when the last picture was due (presented itself, when nothing is late) */
+    const bool waited = !late && now - started > r->frequency / 1000;
+    if (late) {
+        SDL_RenderSetVSync(r->ren, 1);
+        ++rrhk_sync.late;
+    } else if (r->presented && now - due < refresh / 2) {
         if (++rrhk_sync.quick_presents >= 30 && !getenv("RETRORECOMP_TEST_REFRESH_HZ")) {
             rrhk_sync.lock = false; rrhk_sync.why = "Free: the screen's refresh is unknown";
             fprintf(stderr, "[host] sync to display: the presents do not wait for the refresh, free from now on\n");
             rrhk_audio_set_base(r, 1.0);
         }
-        const Uint64 floor = r->presented + period * 95 / 100;
+        const Uint64 floor = due + period * 95 / 100;
         while (now_ticks() < floor) { if (floor - now_ticks() > r->frequency / 500) SDL_Delay(1); }
         now = now_ticks();
     } else if (r->presented) {
@@ -999,6 +1029,11 @@ static void sync_paced(RrhkRun *r, Uint64 now) {
         const Uint64 held = (now - r->presented + refresh / 2) / (refresh ? refresh : 1);
         ++rrhk_sync.held[held < 1 ? 0 : held > 4 ? 3 : held - 1];
     }
+    /* A present that waited ends on a refresh, a whole number of them after the last picture was due: no clock's or measure's small
+     * error adds up. */
+    Sint64 behind = r->presented ? (Sint64)(now - due) - (Sint64)refresh : 0;
+    if (waited && refresh) behind = (behind + (Sint64)refresh / 2) / (Sint64)refresh * (Sint64)refresh;
+    r->behind = behind > 0 ? behind : 0;
     r->presented = now;
     r->next = now;
 }
@@ -1044,7 +1079,8 @@ static void end_frame(RrhkRun *r) {
     if (shown) rrhk_refresh_draw(r->ren);
     if (shown) rrhk_test_capture(r, r->ren);      /* a test run's before/after picture (D62), nothing in play */
     if (m->before_present) m->before_present(r->ren);
-    Uint64 present_started = r->work_started ? now_ticks() : 0;
+    const bool late = paced && shown && late_frame(r);
+    Uint64 present_started = r->work_started || paced ? now_ticks() : 0;
     if (r->timing_enabled) r->ticks[4] = now_ticks();
     if (shown) {
         SDL_RenderPresent(r->ren);
@@ -1061,14 +1097,14 @@ static void end_frame(RrhkRun *r) {
     /* presented 0, « unknown »: the first frame of play after a menu is held from no earlier picture (the cadence of sync_paced) */
     if (waits()) { SDL_Delay(16); r->presented = 0; r->next = now; return; }
     if (paced && shown) {
-        sync_paced(r, now);
+        sync_paced(r, present_started, now, late);
         if (r->timing_enabled && r->ran_frame) {
             r->ticks[6] = now_ticks();
             rrhk_timing_frame(r);
         }
         return;
     }
-    r->presented = now;
+    r->presented = now; r->behind = 0;
     if (r->fast || r->unpaced_test) { r->next = now; return; }
     Uint64 period = (Uint64)(m->frame_seconds * r->frequency);
     if (r->speed != 100) period = period * 100 / (Uint64)r->speed;
@@ -1108,9 +1144,9 @@ static void close_run(RrhkRun *r) {
     free(r->timing.work_ms); r->timing.work_ms = NULL;
     if (r->test_frames) rrhk_script_close();
     if (rrhk_sync.held[0] + rrhk_sync.held[1] + rrhk_sync.held[2] + rrhk_sync.held[3])
-        fprintf(stderr, "[host] sync to display: locked frames held 1 refresh %llu, 2 %llu, 3 %llu, 4+ %llu (the cadence, not a latency)\n",
+        fprintf(stderr, "[host] sync to display: locked frames held 1 refresh %llu, 2 %llu, 3 %llu, 4+ %llu; late, not waited for %llu (the cadence, not a latency)\n",
                 (unsigned long long)rrhk_sync.held[0], (unsigned long long)rrhk_sync.held[1],
-                (unsigned long long)rrhk_sync.held[2], (unsigned long long)rrhk_sync.held[3]);
+                (unsigned long long)rrhk_sync.held[2], (unsigned long long)rrhk_sync.held[3], (unsigned long long)rrhk_sync.late);
     rrhk_audio_set_base(r, 1.0);
     rr_feedback_close_screen(r->ren);
     remember_window();

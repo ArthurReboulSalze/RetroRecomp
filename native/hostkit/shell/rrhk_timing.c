@@ -146,10 +146,10 @@ static void timing_write(const RrhkMachine *machine, FILE *file, const RrhkTimin
     }
     /* 1.7.7 (D30): Sync to display: the mode, the measured refresh, the decision and the cadence of the locked frames (how many
      * refreshes each was held: evenness of the picture, never a latency) */
-    fprintf(file, ",\"sync\":{\"mode\":%d,\"active\":%s,\"refresh_hz\":%.6f,\"machine_hz\":%.6f,\"locked\":%s,\"held\":[%llu,%llu,%llu,%llu]}",
+    fprintf(file, ",\"sync\":{\"mode\":%d,\"active\":%s,\"refresh_hz\":%.6f,\"machine_hz\":%.6f,\"locked\":%s,\"held\":[%llu,%llu,%llu,%llu],\"late\":%llu}",
         rrhk_sync.mode, rrhk_sync.active ? "true" : "false", rrhk_sync.refresh_hz, rrhk_sync.machine_hz, rrhk_sync.lock ? "true" : "false",
         (unsigned long long)rrhk_sync.held[0], (unsigned long long)rrhk_sync.held[1], (unsigned long long)rrhk_sync.held[2],
-        (unsigned long long)rrhk_sync.held[3]);
+        (unsigned long long)rrhk_sync.held[3], (unsigned long long)rrhk_sync.late);
     if (machine->timing_report) machine->timing_report(file, frequency);
     timing_work(file, timing);
     fprintf(file, "}\n");

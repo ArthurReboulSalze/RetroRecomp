@@ -164,9 +164,11 @@ a machine with headroom keeps the latency above. When a device period finds no
 PCM while the guest is still producing (the last block arrived less than
 100 ms earlier, so menus, loads and pauses do not count), or when a backlog
 must be trimmed during playback because the device stalled, the start/re-prime
-delay and the trim thresholds gain 5 ms, up to +60 ms. One step comes back
+delay and the trim thresholds gain 5 ms, or 15 ms when the last gap was less
+than 5 s ago (28 December 2026), up to +60 ms. One step of 5 ms comes back
 after a clean wait of twice the interval between the last two gaps: 4 s at
-least, two minutes at most. A machine without gaps returns to +0 ms within
+least, two minutes at most; a gap close to the last one does not shorten the
+interval already learned. A machine without gaps returns to +0 ms within
 seconds; recurring scheduler hitches or a borderline machine keep the reserve
 they need instead of re-priming in a loop. The cost is a few integer
 operations per callback and one counter read per block.

@@ -102,6 +102,9 @@ typedef struct RrhkRun {
     int refused_w, refused_h;      /* the last picture size the store could not grow to: not tried again until the size changes */
     bool double_refused;           /* Scale2x's buffer could not be made for this store: the picture is shown without it */
     Uint64 presented;              /* 1.7.7: when the last present returned */
+    Sint64 behind;                 /* a locked game: how late it was then on the screen's own rate (late_frame) */
+    unsigned gaps;                 /* the sound's silences as last seen there, and the queue's own count of them */
+    unsigned queue_gaps;
     bool software_notice;          /* 1.9.0: SDL's software renderer on a real screen: said once, when no other notice shows */
 } RrhkRun;
 /* G7 (rrhk_shot.inc): the game's area of the frame just drawn, read back when a screenshot was asked for (rrhk_present_picture). */
@@ -136,6 +139,7 @@ typedef struct {
     double machine_hz;             /* the machine's rate the decision was made for */
     int quick_presents;            /* locked presents in a row that did not wait for a refresh */
     uint64_t held[4];              /* locked frames held 1, 2, 3, 4 or more refreshes (the cadence; not a latency) */
+    uint64_t late;                 /* locked frames that were late and did not wait for the screen (late_frame) */
 } RrhkSync;
 extern RrhkSync rrhk_sync;
 bool rrhk_sync_decide(int mode, double refresh_hz, double machine_hz);   /* pure: lock or not */
@@ -677,6 +681,7 @@ void rrhk_audio_pace(RrhkRun *run, Uint64 now);
 void rrhk_audio_close(RrhkRun *run);
 void rrhk_audio_set_base(RrhkRun *run, double base);   /* 1.7.7 (D30): machine_hz / refresh_hz while locked, else 1.0 */
 double rrhk_audio_base(void);
+unsigned rrhk_audio_gaps(const RrhkRun *run);          /* the sound's silences since it opened; always 0 for a machine with its own device */
 
 /* ring.c: the callback-ring output (RRHK_AUDIO_RING). */
 bool rrhk_ring_open(unsigned rate, unsigned channels, unsigned margin_ms);
@@ -686,6 +691,7 @@ void rrhk_ring_submit(const int16_t *pcm, uint32_t count);
 void rrhk_ring_clear(void);
 void rrhk_ring_close(void);
 SDL_AudioDeviceID rrhk_ring_device(void);
+unsigned rrhk_ring_gaps(void);
 void rrhk_ring_set_base(double base);   /* 1.7.7 (D30) */
 
 /* events.c */
