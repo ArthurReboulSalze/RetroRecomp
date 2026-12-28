@@ -6,7 +6,6 @@ use crate::i18n::Arg;
 use crate::json::{obj, Json};
 use crate::overlay::Overlay;
 use crate::phone::BOTH_KEY;
-use crate::phone_card::Card;
 use crate::prompt::{Button, Field, Prompt};
 
 #[derive(Clone, PartialEq, Debug)]
@@ -85,7 +84,7 @@ impl App {
             PAct::Another => self.ui.overlay = Some(Overlay::Prompt(number_card(&self.ui, None))),
             PAct::Go => self.phone_go(),
             PAct::Close => self.ui.overlay = None,
-            PAct::Forget(id) => self.phone_request("phone_forget", obj([("id", id.into())]), PPending::Open),
+            PAct::Forget(id) => self.phone_request("phone_forget", obj([("phone", id.into())]), PPending::Open),
             PAct::Convert(keys) => {
                 let title = keys.first().and_then(|key| self.ui.games.game(key)).map(|game| game.title.clone()).unwrap_or_default();
                 self.phone_request("phone_convert", obj([("keys", keys.into())]), PPending::Convert(title));
@@ -265,7 +264,7 @@ impl App {
 
 /// The card on the screen, for the tests.
 #[cfg(test)]
-pub(crate) fn card(app: &mut App) -> &mut Card {
+pub(crate) fn card(app: &mut App) -> &mut crate::phone_card::Card {
     match &mut app.ui.overlay {
         Some(Overlay::Phone(card)) => card,
         _ => panic!("no card"),

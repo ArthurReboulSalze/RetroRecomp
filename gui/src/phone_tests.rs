@@ -202,6 +202,9 @@ fn the_card_lists_what_is_ready_and_a_cross_removes_it() {
     assert!(sent(&app, "phone_copies").is_empty());
     say(&mut app, &ON.replace("\"ready\":3", "\"ready\":2"));
     assert_eq!(sent(&app, "phone_copies").len(), 1);
+    // the last one forgotten here: the number is offered again. (`id` is the request's own number: the phone's goes by `phone`.)
+    app.phone_act(PAct::Forget("a".into()));
+    assert!(sent(&app, "phone_forget")[0].get("phone").str() == "a" && sent(&app, "phone_forget")[0].get("id").is_null());
     // Escape closes; a click beside it too
     assert!(matches!(card(&mut app).key(&Key::Named(NamedKey::Escape)), Outcome::Close));
     assert!(matches!(card(&mut app).click(5, 5), Outcome::Close));
