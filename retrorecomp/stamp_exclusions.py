@@ -20,12 +20,14 @@ NOT_INPUTS = (
     # A game built once more for the Android app (retrorecomp/android_build.py): no game of the PC reads them, so no stamp of theirs moves.
     # A phone's game has a mark of its own, which hashes them (android_build.made).
     'assets/android/',
+    'licenses/android.md',                          # shown by the app and packed in its kit
     # The bundle's launcher (retrorecomp/bundle.py builds it with the converter's toolchain, docs/BUNDLES.md): it is put in front of
     # the games of a bundle, never compiled into a game, and a bundle records its own stamp (bundle.launcher_stamp).
     'native/bundle/bundle_launcher.c',
     # The same for a whole disc at once, by several threads (retrorecomp/disc_digests.py): the same digest, in the converter only.
     'native/disc_stream/disc_stream.c',
     'native/disc_pack_checks.c',                    # tools/disc_pack_selftest.py: prints what the pack reader reads, never in a game
+    'native/saturn_machine/saturn_disc_checks.c',   # tools/saturn_disc_selftest.py: the disc a game holds against the engine's reader, never in a game
     # The converter's helper that writes a game's disc out again, to take an original back from its export (retrorecomp/disc_unpack.py):
     # it runs in the converter only, around the reader the game already has; no game compiles it.
     'native/disc_pack_unpack.c',

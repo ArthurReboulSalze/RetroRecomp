@@ -101,7 +101,7 @@ class PageTests(unittest.TestCase):
         # Mitchell's board was one on 22 December 2026 and opened the next day.
         unlisted = [profile.name for profile in ALL_PROFILES if profile.developer_only and profile.status == 'experimental']
         waiting = {**dict.fromkeys(unlisted, 'in development'), **qg.COMING_MACHINES}
-        self.assertEqual(waiting, {'Sega Saturn': 'in development'})
+        self.assertEqual(waiting, {})                                 # the Saturn was the last one; it opened on 26 December 2026
         for name, status in waiting.items():
             line = next(row for row in text.splitlines() if row.startswith(f'| [{name}]('))
             self.assertIn(f' | {status} | ', line)
@@ -112,7 +112,7 @@ class PageTests(unittest.TestCase):
         self.assertLessEqual(qg.WITHOUT_FIGURE, set(waiting) - set(qg.COMING_PROGRESS))
         for name in qg.COMING_MACHINES:
             self.assertNotIn(name.casefold(), names, 'a machine with a profile leaves COMING_MACHINES')
-        self.assertIn(qg.COMING_PROGRESS_NOTE, text)
+        self.assertEqual(qg.COMING_PROGRESS_NOTE in text, any(name in qg.COMING_PROGRESS for name in waiting))
         # Each status a row uses is explained under the table, and only those.
         for status, legend in qg.COMING_LEGEND.items():
             self.assertEqual(legend in text, status in waiting.values(), status)

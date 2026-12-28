@@ -20,7 +20,7 @@ import zlib
 from pathlib import Path
 from typing import Callable
 
-from . import psx_disc, saturn_bios, saturn_disc, saturn_engine, saturn_limits, saturn_script, saturn_title
+from . import disc_pack, psx_disc, saturn_bios, saturn_disc, saturn_engine, saturn_limits, saturn_script, saturn_title
 from .conversion_common import write_if_changed
 from .core import ConversionError
 from .paths import ASSETS, data_directory
@@ -28,11 +28,12 @@ from .paths import ASSETS, data_directory
 SECTOR = 2352
 BUILD_TIMEOUT = 4 * 3600
 DISC_MARKER = 'disc.json'
+HELD = '?held'                       # what the game itself holds, its BIOS or its disc, in place of a file (native/saturn_machine/saturn_host.h)
 PRESENTED = 'presented.json'         # what stage_host put in the game of its cover and its properties, for the report
 # The player shell's files of native/ beside the host kit (stage_host), and those of them the game compiles itself.
-HOST_SOURCES = ('saturn_game.c', 'saturn_host.c', 'saturn_bands.c', 'retro_menu.c', 'runtime_feedback.c')
-HOST_FILES = ('saturn_machine/saturn_game.c', 'saturn_machine/saturn_host.c', 'saturn_machine/saturn_bands.c',
-              'saturn_machine/saturn_host.h', 'platform_io.h', 'platform_io.c', 'embedded_resources.h', 'retro_menu.c', 'retro_menu.h', 'font6x10.h', 'font10x20.h', 'runtime_i18n.h',
+HOST_SOURCES = ('saturn_game.c', 'saturn_host.c', 'saturn_bands.c', 'saturn_disc.c', *disc_pack.SOURCES, 'retro_menu.c', 'runtime_feedback.c')
+HOST_FILES = ('saturn_machine/saturn_game.c', 'saturn_machine/saturn_host.c', 'saturn_machine/saturn_bands.c', 'saturn_machine/saturn_disc.c',
+              'saturn_machine/saturn_host.h', *disc_pack.FILES, 'platform_io.h', 'platform_io.c', 'embedded_resources.h', 'retro_menu.c', 'retro_menu.h', 'font6x10.h', 'font10x20.h', 'runtime_i18n.h',
               'runtime_catalog.inc', 'retro_keyboard.h', 'display_settings.h', 'autofire.h', 'game_options.h', 'audio_filter.h',
               'audio_cushion.h', 'scanline_sdl.h', 'scanlines.h', 'xbr_sdl.h', 'xbr_filter.h', 'scale2x.h', 'console16_video.h')
 
@@ -48,9 +49,10 @@ def _png_1x1() -> bytes:
             chunk(b'IDAT', zlib.compress(b'\x00\x00\x00\x00')) + chunk(b'IEND', b''))
 
 
-def stage_host(project: Path, digest: str, engine: Path, name: str = 'saturn', presentation: dict | None = None) -> Path:
+def stage_host(project: Path, digest: str, engine: Path, bios: Path, name: str = 'saturn', presentation: dict | None = None) -> Path:
     """The player shell of the game, below `host/`: our game entry and host (native/saturn_machine), the host kit with the Saturn
-    adapter, the shared menu and the exit-only recorder, the notices, the export marker, the icon and the game's properties as resources.
+    adapter, the reader of the disc the game holds, the shared menu and the exit-only recorder; the player's BIOS, the notices, the export marker, the icon
+    and the game's properties as resources.
     `presentation`: the title and what the player chose for the cover (None: no cover looked for). Unchanged files keep their timestamps."""
     from . import feedback, hostkit
     from .conversion_common import export_identity_marker
@@ -59,8 +61,10 @@ def stage_host(project: Path, digest: str, engine: Path, name: str = 'saturn', p
     host = project / 'host'
     for file in HOST_FILES:
         write_if_changed(host / Path(file).name, (ASSETS / 'native' / file).read_bytes())
+    disc_pack.stage_decoder(host)
     hostkit.stage(host, 'saturn')
     feedback.stage(host, 'saturn', digest, cmake=False)
+    write_if_changed(host / 'bios.bin', Path(bios).read_bytes())
     # The full terms of the engine's parts, read from the staged engine (saturn_engine.LICENCE_FILES).
     write_if_changed(host / 'notices.txt', notice_text('saturn', extra=saturn_engine.licence_texts(engine)).encode('utf-8'))
     write_if_changed(host / 'export-identity.bin', export_identity_marker(digest))
@@ -79,9 +83,9 @@ def stage_host(project: Path, digest: str, engine: Path, name: str = 'saturn', p
                                cache_directory=boxart_cache_directory('saturn'), system_id='saturn', emit=presentation.get('emit', print))
     metadata = write_game_metadata(host, title, executable_name(title), light_phaser=False, icon=artwork['embedded'], standard='ntsc', system_id='saturn')
     write_if_changed(host / PRESENTED, json.dumps({'artwork': artwork, 'windows_metadata': metadata}, indent=2).encode('utf-8'))
-    write_if_changed(host / 'content.rc', b'#pragma code_page(65001)\n203 RCDATA "notices.txt"\n205 RCDATA "export-identity.bin"\n'
+    write_if_changed(host / 'content.rc', b'#pragma code_page(65001)\n103 RCDATA "bios.bin"\n203 RCDATA "notices.txt"\n205 RCDATA "export-identity.bin"\n'
                                           b'#include "game_resources.rc"\n')
-    embed_resources(host, {203: host / 'notices.txt', 205: host / 'export-identity.bin'})      # Linux: content.rc's files as linked bytes
+    embed_resources(host, {103: host / 'bios.bin', 203: host / 'notices.txt', 205: host / 'export-identity.bin'})      # Linux: content.rc's files as linked bytes
     return host
 
 
@@ -102,11 +106,24 @@ def host_cmake(host: Path) -> str:
         '    target_link_libraries(saturn-bios PRIVATE shell32 user32 gdi32)',
         '    target_link_options(saturn-bios PRIVATE -Wl,--subsystem,windows -Wl,--entry,mainCRTStartup)',
         '  else()', '    target_sources(saturn-bios PRIVATE "${RR_HOST}/platform_io.c" "${RR_HOST}/embedded_resources.c" "${RR_HOST}/embedded_resources.S")', '  endif()',
+        '  set_source_files_properties("${RR_HOST}/zstddeclib.c" "${RR_HOST}/disc_pack_sound.c" PROPERTIES COMPILE_OPTIONS "-O2;-w")',
         '  target_include_directories(saturn-bios PRIVATE "${RR_HOST}")',
         '  target_link_libraries(saturn-bios PRIVATE SDL2::SDL2-static)',
-        '  target_compile_definitions(saturn-bios PRIVATE SATURNLLR_RUNNER_ENTRY=saturn_runner_main SATURNLLR_EXTERNAL_HOST=1',
+        '  target_compile_definitions(saturn-bios PRIVATE SATURNLLR_RUNNER_ENTRY=saturn_runner_main SATURNLLR_EXTERNAL_HOST=1 SATURNLLR_EXTERNAL_MEDIA=1',
         f'                             SDL_MAIN_HANDLED [[RR_RECOMP_VERSION="{__version__}"]])',
         'endif()', ''))
+
+
+# The preparation run's program (SATURNLLR_PREPARE) is a Debug build of the engine: without optimisation, playing its 6,400 fields
+# took 21 of Power Slave's 25 minutes on Windows, and 80 of 84 with Retro-Anvil on Linux. With -O2 it records the same thing (execution map,
+# memories, sound, DSP program: the same bytes). The BIOS catalogue stays unoptimised: hardly any instruction runs there (0.08 %) and it
+# alone took three more minutes to compile. Zig adds its undefined-behaviour checks to what it compiles without optimisation, and a
+# program linked with -O2 lacks their run time: they are off for that file.
+PREPARATION_FLAGS = (
+    'if(SATURNLLR_PREPARE)\n  set(CMAKE_C_FLAGS_DEBUG "-O2")\n  set(CMAKE_CXX_FLAGS_DEBUG "-O2")\nendif()\n')
+PREPARATION_CATALOGUE = (
+    'if(SATURNLLR_PREPARE)\n  set_source_files_properties("${CMAKE_BINARY_DIR}/saturnllr/private/saturn_firmware.c"\n'
+    '                              TARGET_DIRECTORY saturn-bios PROPERTIES COMPILE_OPTIONS "-O0;-fno-sanitize=undefined")\nendif()\n')
 
 
 def write_title(project: Path, identity: saturn_disc.DiscIdentity, engine: Path, host: Path | None = None, *,
@@ -124,7 +141,9 @@ def write_title(project: Path, identity: saturn_disc.DiscIdentity, engine: Path,
         'project(RetroRecompSaturn LANGUAGES C CXX)\n'
         'if(NOT WIN32)\n  enable_language(ASM)\nendif()\n'          # embedded_resources.S; before the engine's folder, which holds the game's target
         f'include("{(engine / "cmake" / "SaturnTitle.cmake").as_posix()}")\n'
+        + PREPARATION_FLAGS +
         'saturnllr_add_title(MANIFEST "${CMAKE_CURRENT_SOURCE_DIR}/title.json")\n'
+        + PREPARATION_CATALOGUE
         + (host_cmake(host) if host else '')).encode('utf-8'))
     write_if_changed(title / 'src' / 'empty.c', b'/* A Retro-Recomp Saturn title adds no source of its own. */\n')
     write_if_changed(title / 'assets' / 'cover.png', _png_1x1())
@@ -136,7 +155,8 @@ def _msf(sectors: int) -> str:
 
 
 def write_disc(source: Path, project: Path, digest: str) -> Path:
-    """A working copy of the disc with one file per track, each starting at its index 00 (an unstored pregap is written as silence)."""
+    """A working copy of the disc with one file per track, each starting at its index 00 (an unstored pregap is written as silence), for the
+    engine's build; the game itself reads the player's dump (saturn_disc.c), numbered the same way (`disc_pack.shift_of`)."""
     folder = project / 'disc'
     cue = folder / 'disc.cue'
     marker = folder / DISC_MARKER
@@ -147,16 +167,18 @@ def write_disc(source: Path, project: Path, digest: str) -> Path:
     lines = []
     try:
         for track in disc.tracks:
+            if not track.raw:
+                raise ConversionError(f'{source.name}: track {track.number} leaves out a part of its sectors: use a whole dump of the disc.')
             name = f'track{track.number:02d}.bin'
+            pregap = track.pregap if track.number > 1 else track.stored_pregap % disc_pack.LEAD_IN     # exactly the lead-in: before 00:02:00
             with open(folder / name, 'wb') as out:
-                for lba in range(track.start - track.pregap, track.start + track.length):
+                for lba in range(track.start - pregap, track.start + track.length):
                     stored = lba >= track.start - track.stored_pregap
-                    raw = disc.raw(lba) if stored else None
-                    out.write(raw if raw is not None else bytes(SECTOR))
+                    out.write(disc.raw(lba) if stored else bytes(SECTOR))
             mode = track.mode if track.mode in ('MODE1/2352', 'MODE2/2352', 'AUDIO') else 'MODE1/2352'
             lines += [f'FILE "{name}" BINARY', f'  TRACK {track.number:02d} {mode}']
-            if track.pregap:
-                lines += ['    INDEX 00 00:00:00', f'    INDEX 01 {_msf(track.pregap)}']
+            if pregap:
+                lines += ['    INDEX 00 00:00:00', f'    INDEX 01 {_msf(pregap)}']
             else:
                 lines.append('    INDEX 01 00:00:00')
     except (psx_disc.DiscError, OSError) as error:
@@ -187,7 +209,7 @@ def build(project: Path, identity: saturn_disc.DiscIdentity, disc: Path, digest:
         engine = saturn_engine.stage(engine_cache())
     except saturn_engine.EngineError as error:
         raise ConversionError(str(error)) from None
-    host = stage_host(project, digest, engine, name, presentation)
+    host = stage_host(project, digest, engine, bios, name, presentation)
     found = saturn_bios.identify(bios)
     bios_sha256 = found[1] if found else saturn_bios.MPR_17933
     title = write_title(project, identity, engine, host, roots=roots, overlays=overlays, files=files, entries=entries,
@@ -284,7 +306,7 @@ def liveness(drawn: Path, first_field: int, frames: int) -> dict:
             'from_field': first_field, 'one_picture_in': PICTURE_PERIOD}
 
 
-def probe(exe: Path, bios: Path, cue: Path, frames: int, *, log: Path, first_field: int = 0) -> dict:
+def probe(exe: Path, bios: Path | str, cue: Path | str, frames: int, *, log: Path, first_field: int = 0) -> dict:
     """A headless release run of the built game on the preparation's own route (`saturn_title.play_route`; the runner's own options): each
     CPU's native and interpreted counts, the restarts that found no native entry (`saturn_title.discovered_roots`), and the native code held
     against the interpreter on many stretches of the run: one that differs refuses the conversion. One picture in `PICTURE_PERIOD` is drawn,

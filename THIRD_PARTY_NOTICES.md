@@ -78,6 +78,8 @@ shipped; you supply your own IPL and font ROM.
 | Portable compiler runtime (llvm-mingw 20261006: libc++, libc++abi, libunwind, compiler-rt, MinGW-w64 runtime, winpthreads) | Apache-2.0 with LLVM exceptions; MinGW-w64 and winpthreads permissive licences; statically linked into games built with the portable build tools | [Full text](licenses/llvm-mingw.md) |
 | Retro-Anvil for Linux, the converter's build kit (`retro-anvil-1-linux-x86_64.tar.xz`, an asset of the release `anvil-1` of github.com/ArthurReboulSalze/RetroRecomp-anvil, not part of the converter or of any game): Zig 0.17.1 with its clang, lld, libc++, libc++abi, libunwind, compiler-rt and the glibc, musl and kernel headers it carries; LLVM compiler-rt 22.1.8's builtins and profile runtime and llvm-profdata 22.1.8, compiled by the kit; CMake 4.4.4; Ninja 1.13.2; the kit's own scripts; the X11 protocol and library headers (xorgproto, libX11, libXi, libXext, libXfixes); SDL2 as above | Zig MIT; LLVM parts Apache-2.0 with LLVM exceptions; glibc headers LGPL-2.1-or-later (headers and symbol lists only, no compiled glibc); CMake BSD-3-Clause; Ninja Apache-2.0; the kit's scripts MIT; X11 headers MIT/X11 terms | Each component's own licence text in the archive's `licenses/` folder, indexed in its `licenses/README.md` ([BUILDING.md](docs/BUILDING.md#retro-anvil)) |
 | C++ runtime in Linux games built with Retro-Anvil (Zig's libc++, libc++abi, libunwind and LLVM's compiler-rt builtins, linked statically; glibc linked dynamically from the player's system) | Apache-2.0 with LLVM exceptions: the exception lifts the attribution duties for these parts when they are embedded in a compiled program; glibc LGPL-2.1-or-later, not distributed | Not required in the games; named here |
+| Retro-Anvil's Android kit (`retro-anvil-android-1.zip`, fetched when a phone asks for its first game; not part of the converter): the headers and libraries of Android's C library and the C++ library of the NDK r28c for 64-bit ARM, taken from Android's public source repositories, with the kernel headers they read; SDL2 for Android | BSD, MIT, ISC, Apache-2.0 (Android); Apache-2.0 with LLVM exceptions (C++ library, compiler runtime); GPL-2.0 with the Linux-syscall-note, which leaves programs free (kernel headers); zlib, BSD-3-Clause (SDL2 and yuv2rgb in it) | In the archive, `licences/` |
+| Android's start files and the C++ runtime in games made for the Android app | BSD-2-Clause; Apache-2.0 with LLVM exceptions | [Full text](licenses/android.md), shown by the app |
 | ccache 4.14.3, the compiled-code cache's program (Windows and, with Retro-Anvil, Linux) | GPL-3.0-or-later; a separate program the converter starts, downloaded from ccache's own release, never linked into a game or redistributed by Retro-Recomp | Its licence file is kept beside it in `datas/tools/ccache` |
 | xBR-lv2 pixel-art filter | MIT; copyright Hyllian; CPU/SDL adaptation by RetroRecomp | [Full text and pinned source](licenses/xbr.md) |
 | CRTS (crt-lottes-fast) CRT shader, the CRT looks' graphics-card pass in every game on the host kit and in the Adventure (ScummVM) executables; ported to HLSL and GLSL by Retro-Recomp | Unlicense (public domain); Timothy Lottes, RetroArch adaptation by hunterk; why no GPL shader, and why not crt-geom-mini, on the page | [Text, pinned source and rationale](licenses/crt-lottes.md) |
@@ -98,6 +100,7 @@ shipped; you supply your own IPL and font ROM.
 | Sharp X68000 machine (hissorii/px68k `74ddbb3`; fetched at its pinned revision on first conversion) | Kenjo's noncommercial terms; BSD-2-Clause, NONAKA Kimihiro; hissorii's port used on the lineage's noncommercial terms | [Notices and original text](licenses/x68000-machine.md) |
 | Capcom CPS-1 and CPS-2 board catalogues, DIP switches, opcode decryption and machine runtime (adapted from MAME's CPS-1 and CPS-2 drivers, `cps2crypt.cpp` and OKI MSM6295 at `61a2229`; the CPS-2 keys are read from the player's own romset and never supplied) | BSD-3-Clause; Paul Leaman, Mirko Buffoni, Aaron Giles, Andrew Gardner, Andreas Naive, Nicola Salmoria, Charles MacDonald and MAME contributors | [Full text](licenses/cps1-machine.md) |
 | segacdrecomp and the Genesis engine it pins (Mega-CD) | PolyForm Noncommercial 1.0.0; parts of ares under ISC; Z80 interpreter MIT | [Notices](licenses/segacdrecomp.md) |
+| mstan/saturnllr at `25be3b46c9a4` (Sega Saturn machine, with its sh2-recomp-core, m68k-recomp-core, Musashi and shared cores; fetched at its pinned revision on first conversion, staged with our patches (`retrorecomp/saturn_engine.py`) and compiled into each Saturn game) | PolyForm Noncommercial 1.0.0, copyright Matthew Stanley, used with its author's permission; its SH-2 core, Musashi and some shared cores MIT; two SCSP tables from MAME BSD-3-Clause | [Notices](licenses/saturn-engine.md) |
 | Konami 68000 board catalogue and board model, adapted from MAME's `tmnt.cpp`, `tmnt2.cpp`, `xmen.cpp`, `rungun.cpp` and `konamipt.h` at `61a2229` | BSD-3-Clause; Nicola Salmoria, R. Belmont, Manuel Abadia | [Notices](licenses/konami-machine.md) |
 | Konami GX400 board catalogue, derived from MAME's `nemesis.cpp` and `konamipt.h` at `61a2229`, and its board, its picture and its sound chips adapted from the same revision | BSD-3-Clause; Bryan McPhail, Manuel Abadia, AJR, Derrick Renaud, Tatsuyuki Satoh, Frank Palazzolo, Couriersud, Jonathan Gevaryahu, Nicola Salmoria, Aaron Giles | [Full text](licenses/konami-gx400.md) |
 | Mitchell Kabuki board catalogue and board model, adapted from MAME's `mitchell.cpp` and `kabuki.cpp` at `61a2229`, and the YM2413 over ymfm `81aec25` | BSD-3-Clause; Nicola Salmoria, Aaron Giles, Mirko Buffoni, Andrew Gardner | [Full text](licenses/mitchell.md) |
@@ -110,7 +113,7 @@ shipped; you supply your own IPL and font ROM.
 | ymfm at `81aec25` in the arcade boards' games: YM2151 (OPM), YM3812 (OPL2) and, on Mitchell's Kabuki board, YM2413 (OPLL) | BSD-3-Clause; Aaron Giles | [Full text](licenses/cps1-ymfm.md) |
 | rages4calm/pcenginerecomp at `14098c985384` (PC Engine analysis, emitter and runtime; fetched at its pinned revision on first conversion and compiled into each PC Engine and PC Engine CD game) | MIT; copyright Carl Prewitt Jr. and PC Engine Recomp contributors, with the BSD terms of the MAME HuC6280 opcode table and the MIT notice of David Shadoff's PCECD_seek | [Notices](licenses/pcenginerecomp.md) |
 | rtissera/libchdr at `47d794151b2b` (CHD disc image reader of the PC Engine CD, fetched at its pinned revision on first conversion and linked statically into each PC Engine CD game; it bundles the LZMA SDK, miniz, Zstandard and dr_flac) | BSD-3-Clause; copyright Romain Tisserand; LZMA SDK public domain, miniz MIT, Zstandard under its BSD licence, dr_flac public domain or MIT-0 | [Notices](licenses/libchdr.md) |
-| Zstandard 1.5.7 decoder (`zstddeclib.c`) and dr_flac (`dr_flac.h`), the single files bundled by the pinned libchdr; compiled into each CD-i and Mega-CD game, whose disc is held in compressed blocks | Zstandard: BSD-3-Clause, chosen from BSD or GPL-2.0, copyright Meta Platforms, Inc. and affiliates; dr_flac: public domain or MIT-0, copyright David Reid | [Full text](licenses/disc-decoders.md) |
+| Zstandard 1.5.7 decoder (`zstddeclib.c`) and dr_flac (`dr_flac.h`), the single files bundled by the pinned libchdr; compiled into each CD-i, Mega-CD and Saturn game, whose disc is held in compressed blocks | Zstandard: BSD-3-Clause, chosen from BSD or GPL-2.0, copyright Meta Platforms, Inc. and affiliates; dr_flac: public domain or MIT-0, copyright David Reid | [Full text](licenses/disc-decoders.md) |
 | vs-sr-dev/cdipc at `e1f57c9d40fa` (Philips CD-i machine; fetched at its pinned revision, adapted by `retrorecomp/cdi_engine.py` and compiled into each CD-i game; its disc decoders, window and Digital Video cartridge are not) | MIT; copyright Samuele Voltan | [Notices](licenses/cdipc.md) |
 | mstan/m68k-recomp-core at `e6673d7c1ae8`, four rules of its scc68070 profile written again in the CD-i converter (`retrorecomp/cdi_static.py`); nothing fetched, nothing in a game | MIT; copyright Matthew Stanley | [Notice](licenses/m68k-recomp-core-scc68070.md) |
 | mstan/sh2-recomp-core at `2b2c7f9e3fe5` (SH-2 of the Sega 32X; fetched at its pinned revision and adapted by `retrorecomp/sh2_core.py`) | MIT; copyright Matthew Stanley | [Full text](licenses/sh2-recomp-core.md) |
@@ -206,6 +209,14 @@ A game with no cover takes its machine's icon from
 [retro-machines-icons](https://github.com/ArthurReboulSalze/retro-machines-icons), by Arthur Reboul Salze, MIT licence.
 No file of the set is in this repository, the converter or its installers: the player's converter fetches the one it
 needs from a pinned commit, checks it and keeps it in its cache ([BOXART.md](docs/BOXART.md#the-machines-icon-when-there-is-no-cover)).
+The Android app carries the set.
+
+## The Android app
+
+A download of its own, beside the converter: Retro-Recomp's code (MIT), SDL2 and its Java classes (zlib; the parts of others inside it are in
+[licenses/android.md](licenses/android.md)), Android's start files (BSD-2-Clause), the machines' icons (MIT) and the font of the interface in Japanese
+(SIL OFL 1.1). It holds no engine of a machine and no game. About › Licences shows these texts on the phone. A game made for it embeds the notices of
+the PC's game, whose engine it shares.
 
 ## Linux menu bitmap font
 
@@ -222,7 +233,7 @@ and https://sources.debian.org/src/xfonts-base/1%3A1.0.5%2Bnmu1/font-misc-misc/6
 
 ## Multilingual menu fonts
 
-The interface uses renamed subsets of Noto Sans CJK; generated games contain
+The interface and the Android app use renamed subsets of Noto Sans CJK; generated games contain
 no Noto-derived glyphs. Copyright Adobe and Google;
 SIL Open Font License 1.1. The complete notice is retained in
 [licenses/Noto.md](licenses/Noto.md). Full source fonts are not bundled.

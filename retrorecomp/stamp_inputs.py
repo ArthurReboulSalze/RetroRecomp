@@ -148,6 +148,8 @@ INTERFACE_MODULES = frozenset(('__init__', 'i18n', 'interface_strings',
                                'bundle', 'bundle_format',
                                # The bundles already made, in the window: found, renamed, deleted, and the bridge requests of their menus.
                                'bundle_files', 'ui_bridge_bundles',
+                               # « Other » in the front-end: the player's own programs, their shortcuts, covers and start. Never a game.
+                               'other_programs', 'other_shortcuts', 'other_covers', 'other_start', 'ui_bridge_programs',
                                # A PlayStation game whose discs were once converted one per exe: its new card made from theirs
                                # at its first delivery (never over a card; the old ones only read). A save, never a game.
                                'psx_cards',
@@ -494,7 +496,9 @@ BINARY_SUFFIXES = frozenset(('.gz', '.ico', '.otf', '.png', '.profdata', '.xz'))
 RAW_FILES = frozenset(('native/saturn_machine/patches/01-word-lanes.patch', 'native/saturn_machine/patches/02-sh2-dma.patch', 'native/saturn_machine/patches/03-machine-state.patch', 'native/saturn_machine/patches/04-converter.patch', 'native/saturn_machine/patches/05-sh2-core-word-lanes.patch', 'native/saturn_machine/patches/06-boot-video-state.patch', 'native/saturn_machine/patches/07-vdp1-list.patch', 'native/saturn_machine/patches/08-scu-bus-wait.patch', 'native/saturn_machine/patches/09-vdp1-late-change.patch', 'native/saturn_machine/patches/10-vdp1-time-and-manual-dma.patch', 'native/saturn_machine/patches/11-learn-programs.patch', 'native/saturn_machine/patches/12-picture-bands.patch', 'native/saturn_machine/patches/13-longer-evidence.patch', 'native/saturn_machine/patches/14-cheaper-episodes.patch', 'native/saturn_machine/patches/17-slice-at-event.patch', 'native/saturn_machine/patches/18-colour-coefficients.patch', 'native/saturn_machine/patches/19-native-check.patch', 'native/saturn_machine/patches/20-copies-in-a-row.patch', 'native/saturn_machine/patches/22-linux-fibers.patch', 'native/saturn_machine/patches/23-disc-start.patch', 'native/saturn_machine/patches/24-firmware-boot.patch', 'native/saturn_machine/patches/25-scsp-timers.patch', 'native/saturn_machine/patches/26-console-area.patch', 'native/saturn_machine/patches/27-dmac-device-refusal.patch', 'native/saturn_machine/patches/28-high-resolution.patch', 'native/saturn_machine/patches/29-scsp-zero-source.patch',
                        'native/saturn_machine/patches/30-dmac-16-byte-units.patch', 'native/saturn_machine/patches/31-standby-registers.patch', 'native/saturn_machine/patches/32-standby-end.patch',
                        'native/saturn_machine/patches/33-erase-area.patch', 'native/saturn_machine/patches/34-cell-scroll.patch', 'native/saturn_machine/patches/35-cell-scroll-corrections.patch', 'native/saturn_machine/patches/36-sh2-signals.patch',
-                       'native/saturn_machine/patches/37-vdp1-change-of-field.patch', 'native/saturn_machine/patches/38-reserved-reads.patch',
+                       'native/saturn_machine/patches/37-vdp1-change-of-field.patch', 'native/saturn_machine/patches/38-reserved-reads.patch', 'native/saturn_machine/patches/39-external-media.patch',
+                       'native/saturn_machine/patches/40-loop-entries.patch', 'native/saturn_machine/patches/41-callers-wait.patch',
+                       'native/saturn_machine/patches/42-switch-tables.patch',
                        'assets/neogeo-catalogue.json', 'assets/cps1-catalogue.json', 'assets/cps2-catalogue.json', 'assets/konami-catalogue.json', 'assets/gx400-catalogue.json', 'assets/mitchell-catalogue.json',
                        'assets/sys16-catalogue.json', 'assets/sys18-catalogue.json', 'assets/sys32-catalogue.json', 'assets/xboard-catalogue.json', 'assets/yboard-catalogue.json', 'assets/sys24-catalogue.json',
                        # The ScummVM patch is applied byte for byte (-text) and the GPL text is pinned LF (.gitattributes).
@@ -1183,7 +1187,7 @@ SHARED_INPUTS = {
     ),
     # A disc kept zipped (a CUE sheet and its BIN files in one ZIP): the one reader that unpacks it for every machine that takes
     # discs (retrorecomp/disc_zip.py). It decides which bytes a disc conversion reads. Game role.
-    ('psx', 'pcecd', 'cdi', 'megacd'): (
+    ('psx', 'pcecd', 'cdi', 'megacd', 'saturn'): (
         'retrorecomp.disc_zip',
     ),
     # The damaged copies of a quick state (« RR16ST1 ») a conversion shows its game. Game role.

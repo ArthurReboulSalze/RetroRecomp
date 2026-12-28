@@ -4,11 +4,14 @@ from __future__ import annotations
 
 import json
 import shutil
+import subprocess
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from retrorecomp import saturn, saturn_build, saturn_conversion, saturn_title
+from retrorecomp.core import ConversionError
 from retrorecomp.report_schema import read_report, with_schema_v2
 from tests.test_saturn_disc import header, write_disc
 
@@ -30,6 +33,79 @@ native_miss processor=slave-sh2 target=0600f250 source=0600f250 reason=code-writ
 """
 
 
+class HeldDiscTests(unittest.TestCase):
+    """The game to deliver holds the player's disc, and is refused when it does not run the same from it."""
+
+    def test_the_disc_follows_the_program_and_is_never_compressed_again(self):
+        from retrorecomp import disc_pack, packing
+        from retrorecomp.library import file_sha256
+        folder = Path(tempfile.mkdtemp(prefix='saturn-held-'))
+        self.addCleanup(shutil.rmtree, folder, ignore_errors=True)
+        program = folder / 'game.exe'
+        program.write_bytes(b'the program' * 100)
+        said = []
+        with mock.patch.object(disc_pack, 'write_for_game', lambda discs, output, emit: disc_pack.write(discs, output)):
+            game, held = saturn_conversion.hold_disc(program, write_disc(folder, 'disc', header(), 'split'), folder, said.append)
+        self.assertTrue(game.read_bytes().startswith(program.read_bytes()))
+        self.assertEqual([track.number for track in disc_pack.find(game).discs[0][0]], [1, 2])
+        self.assertEqual(held.metadata()['format'], 'RRDISCP1')
+        self.assertFalse((folder / 'disc.pack').exists())
+        self.assertIn(file_sha256(game), packing._REPLAY_REFUSED)
+
+    def test_another_count_from_the_held_disc_is_refused(self):
+        run = {'shares': {'master-sh2': {'native': 5, 'interpreted': 0, 'active': True}}, 'misses': [1]}
+        saturn_conversion.same_from_its_disc(run, json.loads(json.dumps(run)))
+        for other in ({**run, 'misses': []}, {**run, 'shares': {'master-sh2': {'native': 4, 'interpreted': 1, 'active': True}}}):
+            with self.assertRaises(ConversionError):
+                saturn_conversion.same_from_its_disc(run, other)
+
+
+class WindowCheckTests(unittest.TestCase):
+    """The delivered file's own run, then a second process that takes up the quick state the first one left."""
+
+    def check(self, second: dict, code: int = 0):
+        folder = Path(tempfile.mkdtemp(prefix='saturn-window-'))
+        self.addCleanup(shutil.rmtree, folder, ignore_errors=True)
+        exe = folder / 'game.exe'
+        exe.write_bytes(b'authored')
+        first = {'saturn_check': 1, 'picture': '320x224', 'saved': 1, 'loaded': 1, 'same_after_load': 1, 'after': 'aa'}
+        said = lambda found: (json.dumps(found, separators=(',', ':')) + '\n{"host_frames":900}\n').encode()
+        runs = [subprocess.CompletedProcess([], 0, b'', said(first)), subprocess.CompletedProcess([], code, b'', said({**first, **second}))]
+        with mock.patch.object(saturn_conversion.subprocess, 'run', side_effect=runs) as run:
+            found = saturn_conversion.window_check(exe, folder / 'window')
+        self.assertNotIn('RR_SATURN_TEST_RESUME', run.call_args_list[0].kwargs['env'])
+        self.assertEqual(run.call_args_list[1].kwargs['env']['RR_SATURN_TEST_RESUME'], '1')
+        return found
+
+    def test_a_state_taken_up_by_a_second_process_gives_the_same_picture(self):
+        self.assertTrue(self.check({})['state_in_a_second_process'])
+
+    def test_a_game_that_cannot_start_shows_no_box_and_its_reason_is_given(self):
+        said = b'native_fallback pc=1\nThe disc of this game is damaged.\n{"other":1}\n'
+        with tempfile.TemporaryDirectory(prefix='saturn-window-') as name:
+            exe = Path(name) / 'game.exe'
+            exe.write_bytes(b'authored')
+            with mock.patch.object(saturn_conversion.subprocess, 'run', return_value=subprocess.CompletedProcess([], 1, b'', said)):
+                with self.assertRaisesRegex(ConversionError, r'\(exit 1\)\. It said: The disc of this game is damaged\.$'):
+                    saturn_conversion.window_check(exe, Path(name) / 'window')
+        source = (Path(__file__).resolve().parents[1] / 'native/saturn_machine/saturn_game.c').read_text(encoding='utf-8')
+        self.assertRegex(source, r'if \(!getenv\("RETRORECOMP_HOST_TEST_FRAMES"\)\)[^\n]*\n\s*SDL_ShowSimpleMessageBox')
+        self.assertEqual(source.count('SDL_ShowSimpleMessageBox'), 1)
+
+    def test_another_picture_a_refused_state_or_a_stop_there_refuses_the_game(self):
+        for second, code in (({'after': 'bb'}, 0), ({'loaded': 0}, 0), ({}, 1)):
+            with self.subTest(second, code=code), self.assertRaisesRegex(ConversionError, 'second process'):
+                self.check(second, code)
+
+
+class RouteTests(unittest.TestCase):
+    def test_a_check_plays_at_least_the_whole_route_of_the_preparation(self):
+        self.assertEqual([saturn_conversion.route_frames(asked) for asked in (None, 600, 3600, 6400, 9000, 90000)], [6400, 6400, 6400, 6400, 9000, 20000])
+
+    def test_a_processor_the_route_never_starts_is_not_shown_as_interpreted(self):
+        self.assertEqual((saturn_conversion._percent(3, 1), saturn_conversion._percent(0, 0)), ('75.00 %', 'not used (0 instructions)'))
+
+
 class PassesTests(unittest.TestCase):
     @staticmethod
     def _row(native, interpreted, sub_native=0, sub_interpreted=0):
@@ -40,10 +116,24 @@ class PassesTests(unittest.TestCase):
         self.assertTrue(more([poor], 3))
         self.assertTrue(more([good], 3))                                    # the usual passes are always made
         self.assertFalse(more([poor, poor, good], 3))
-        self.assertTrue(more([poor, poor, poor], 3))
-        self.assertTrue(more([good, good, self._row(995, 5, 30, 70)], 3))   # the slave SH-2 counts as well
+        self.assertTrue(more([poor, poor, self._row(85, 15)], 3))
+        self.assertTrue(more([good, self._row(995, 5, 20, 80), self._row(995, 5, 30, 70)], 3))      # the slave SH-2 counts as well
         self.assertFalse(more([poor] * saturn_conversion.MORE_PASSES, 3))
         self.assertFalse(more([poor], 1))                                   # a caller that asks for one pass gets one
+
+    def test_a_pass_that_brings_nothing_is_the_last_but_never_before_the_usual_ones(self):
+        def passes(*shares):                                                # how many are made of a game whose passes give these shares
+            rows = [self._row(round(100 * master), round(10000 - 100 * master), round(100 * slave), round(10000 - 100 * slave)) for master, slave in shares]
+            return next(count for count in range(1, len(rows) + 1) if count == len(rows) or not saturn_conversion.another_pass(rows[:count], 3))
+        flat = (85.54, 100)
+        self.assertEqual(passes((72.76, 11.12), (85.48, 98.77), flat, flat, flat, flat, flat), 4)       # Radiant Silvergun: seven before
+        self.assertEqual(passes((59.06, 100), (72.39, 29.70), (79.73, 99.99), (99.94, 100), (99.94, 100)), 4)       # Sonic R needs its fourth
+        # The first SH-2 gained nothing in passes 2 and 3 but the second one did, and pass 4 gave the first one its share.
+        self.assertEqual(passes((88.52, 1.86), (88.22, 2.90), (88.06, 100), (93.45, 100), (93.45, 100)), 5)
+        self.assertEqual(passes((80, 100), (80, 100), (80, 100), (99, 100)), 3)
+        # Whoever asks for more passes (`--passes 7`, the Options) gets them all, whatever they bring.
+        self.assertTrue(all(saturn_conversion.another_pass([self._row(80, 20)] * made, 7) for made in range(1, 7)))
+        self.assertFalse(saturn_conversion.another_pass([self._row(80, 20)] * 7, 7))
 
 
 class LearningTests(unittest.TestCase):

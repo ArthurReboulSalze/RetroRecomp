@@ -1,6 +1,6 @@
 """The firmware a game needs, taken back from its own exported game when the player's file is not on the PC (1.15.7, « comme pour les ROM »).
 
-A converted game carries the firmware it was converted with, whole and as it was (the PlayStation, Mega-CD, PC Engine CD and CD-i BIOS, the Game Boy
+A converted game carries the firmware it was converted with, whole and as it was (the PlayStation, Mega-CD, Saturn, PC Engine CD and CD-i BIOS, the Game Boy
 Advance, ColecoVision, MSX and X68000 ROMs, the Commodore 64's four ROMs, the Amiga Kickstart, the two ROMs of an Amiga CD32 or of a CDTV, a player's TOS, the Neo Geo BIOS members; the QSound DSP's
 whole dump is kept beside a game from 1.15.7 on, kept_original). At a reconversion, a firmware option that is empty, or names a file that is gone, is
 given those bytes, written in the reconversion's scratch folder and used for that conversion only; nothing is written into the player's BIOS folder.
@@ -9,7 +9,7 @@ Each blob of the export is proved before it is used: the converter's own recogni
 Neo Geo members, the Kickstart's CRC-32...) must say it is that firmware, or, for a firmware nothing recognises by its digest (the MSX2+ kanji ROM, a
 player's TOS), the game's report must have recorded its SHA-256. An option the player emptied on purpose (the free replacement, `bios_free`) is left
 empty. A firmware the export holds but that cannot be proved is said: the game is then converted with the free replacement, and the queue says so.
-No byte of a firmware is printed or logged. The Saturn keeps its BIOS beside the game, not in it: not here. An interface module: no stamp hashes it.
+No byte of a firmware is printed or logged. An interface module: no stamp hashes it.
 """
 from __future__ import annotations
 
@@ -19,8 +19,8 @@ from pathlib import Path
 
 from .paths import selected_bios_path
 
-# The machines whose firmware the converter fetches by itself (pinned images): nothing to take back. The Saturn's BIOS is not in its exe.
-SKIPPED = frozenset(('zxs', 'cpc', 'saturn'))
+# The machines whose firmware the converter fetches by itself (pinned images): nothing to take back.
+SKIPPED = frozenset(('zxs', 'cpc'))
 # Options whose recogniser cannot tell the firmware by its digest: taken back only when the report recorded the SHA-256 of those very bytes.
 WEAK = frozenset(('msx2plus_kanji', 'atarist_tos'))
 # Options that name a folder (the machine picks its image there).

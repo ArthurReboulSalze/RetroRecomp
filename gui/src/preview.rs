@@ -320,6 +320,7 @@ fn preview() {
              ("copies-40", 1120, 940, 1.0, false), ("copies-least", 1060, 530, 1.0, false),
              ("ngbios-options", 1120, 940, 1.0, false), ("ngbios-options-own", 1120, 940, 1.0, false), ("ngbios-options-list", 1120, 940, 1.0, false), ("ngbios-options-tip", 1120, 940, 1.0, false), ("ngbios-options-least", 1060, 530, 1.0, false), ("ngbios-options-own-least", 1060, 530, 1.0, false),
              ("ngbios-card", 1120, 940, 1.0, false), ("ngbios-card-new", 1120, 940, 1.0, false), ("ngbios-card-least", 1060, 530, 1.0, false), ("ngbios-card-hidpi", 2240, 1880, 2.0, false),
+             ("wall-other", 1120, 940, 1.0, false), ("wall-other-tv", 1920, 1080, 1.0, false), ("wall-other-add", 1120, 940, 1.0, false), ("wall-other-menu", 1120, 940, 1.0, false), ("wall-other-missing", 1120, 940, 1.0, false), ("wall-other-find", 1120, 940, 1.0, false), ("wall-other-remove", 1120, 940, 1.0, false), ("wall-other-empty", 1120, 940, 1.0, false), ("wall-other-favorites", 1120, 940, 1.0, false), ("wall-other-card", 1120, 940, 1.0, false), ("wall-other-card-tip", 1120, 940, 1.0, false), ("wall-other-card-error", 1120, 940, 1.0, false), ("wall-other-edit", 1120, 940, 1.0, false), ("wall-other-edit-least", 1060, 530, 1.0, false),
              // the last: the chosen game becomes a Neo Geo one
              ("games-ngbios", 1120, 940, 1.0, false)];
     if language != "en" && std::env::var("RETRO_RECOMP_PREVIEW_ONLY").is_err() {
@@ -550,7 +551,16 @@ fn preview() {
         ui.wall.open = name.starts_with("wall");
         ui.games.working = name == "wall-scanning";          // a Refresh under way: « Searching… » beside its button
         if ui.wall.open {
+            if name.starts_with("wall-other") {
+                ui.games.list.truncate(6);
+                ui.wall.covers.clear();
+            }
             front_end(&mut ui, &root, name);
+            if let Some(mut app) = name.starts_with("wall-other").then(crate::app::App::for_tests).flatten() {
+                std::mem::swap(&mut app.ui, &mut ui);
+                crate::other_scenes::scene(&mut app, &root, name);
+                std::mem::swap(&mut app.ui, &mut ui);
+            }
         }
         ui.options_open = name.starts_with("options") || name.starts_with("ngbios-options");
         ui.games.open = name.starts_with("games") || name.starts_with("pane") || name == "signed-play";
@@ -1066,7 +1076,7 @@ fn front_end(ui: &mut Ui, root: &std::path::Path, name: &str) {
     wall.query = if search && name != "wall-magnifier" { "alex".into() } else { String::new() };
     wall.build_shelves(&ui.games.list, &order, &names, words.each_ref().map(String::as_str), &[]);
     wall.shelf = wall.index_of(if search { crate::wall::SEARCH } else if name == "wall-icons" { crate::wall::ALL } else { "sms" });
-    wall.games = wall.sorted(&wall.shelves[wall.shelf].games.clone(), &ui.games.list);
+    wall.games = wall.sorted(&wall.shelves[wall.shelf].games.clone());
     wall.focus = if name == "wall-away" { 0 } else { 1.min(wall.games.len().saturating_sub(1)) };
     wall.pad = name != "wall";
     if let Some(&at) = wall.games.get(wall.focus) {

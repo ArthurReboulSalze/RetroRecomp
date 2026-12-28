@@ -638,6 +638,8 @@ pub struct Picker {
     pub places: Vec<String>,
     pub patterns: Vec<String>,
     pub only_roms: bool,
+    /// A shortcut chosen is wanted as itself, not as what it points to (other.rs).
+    pub shortcuts: bool,
     selected: Vec<usize>,
     anchor: Option<usize>,
     pub(crate) first: usize,
@@ -686,7 +688,7 @@ enum PickerHit {
 impl Picker {
     pub fn new(folders_only: bool, words: PickerWords, start: String, patterns: Vec<String>) -> Picker {
         Picker { folders_only, words, path: start, parent: String::new(), entries: Vec::new(), places: Vec::new(), patterns,
-                 only_roms: true, selected: Vec::new(), anchor: None, first: 0, hover: None, last_click: None, shown: Vec::new(),
+                 only_roms: true, shortcuts: false, selected: Vec::new(), anchor: None, first: 0, hover: None, last_click: None, shown: Vec::new(),
                  frame: Rect::default(), list: Rect::default(), row: 0, rows: 0, places_rects: Vec::new(), places_area: Rect::default(),
                  places_first: 0, places_fit: usize::MAX, track: Rect::default(), places_track: Rect::default(), pointer: (-1, -1), up: Rect::default(),
                  filter: Rect::default(), choose: Rect::default(), cancel: Rect::default(), bar: Rect::default(), editing: None,
@@ -713,6 +715,11 @@ impl Picker {
         self.error = None;
         self.editing = None;
         self.refilter();
+    }
+
+    /// The one entry chosen is a folder: what the gamepad's right goes into.
+    pub fn on_folder(&self) -> bool {
+        matches!(self.selected[..], [position] if self.shown.get(position).is_some_and(|&index| self.entries[index].dir))
     }
 
     fn matches(&self, entry: &Entry) -> bool {
@@ -1044,6 +1051,12 @@ impl Picker {
         match key {
             Key::Named(NamedKey::Escape) => Outcome::Close,
             Key::Named(NamedKey::Backspace) => Outcome::Navigate(self.parent.clone()),
+            // the next of the places in the left column (a drive, the home folder): the gamepad's way to them
+            Key::Named(NamedKey::Tab) if !self.places.is_empty() => {
+                let here = |place: &String| self.path.to_lowercase().starts_with(&place.to_lowercase());
+                let now = (0..self.places.len()).filter(|&at| here(&self.places[at])).max_by_key(|&at| self.places[at].len());
+                Outcome::Navigate(self.places[now.map_or(0, |at| (at + 1) % self.places.len())].clone())
+            }
             Key::Named(NamedKey::Enter) => {
                 if let [position] = self.selected[..] {
                     let entry = &self.entries[self.shown[position]];
@@ -1108,6 +1121,7 @@ pub enum Overlay {
     Sheet(crate::sheet::Sheet),
     Prompt(crate::prompt::Prompt),
     Bundle(Box<crate::bundle::Card>),
+    Program(Box<crate::other_card::Card>),
 }
 
 /// How long a card that asks for a decision is on the screen before it takes one.
@@ -1119,6 +1133,7 @@ impl Overlay {
         match self {
             Overlay::Dialog(dialog) if dialog.choices.len() > 1 => Some(&mut dialog.since),
             Overlay::Sheet(sheet) if sheet.buttons.len() > 1 => Some(&mut sheet.since),
+            Overlay::Program(card) => Some(&mut card.since),
             _ => None,
         }
     }
