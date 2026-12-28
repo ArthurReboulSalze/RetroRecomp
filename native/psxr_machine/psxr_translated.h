@@ -97,5 +97,8 @@ static __attribute__((noinline, unused)) uint16_t rr_load_half(CPUState *cpu, ui
 #define PGXP_MULDIV(instr, hi, lo, s1, s2) RR_PGXP(psx_pgxp_muldiv(cpu, (instr), (hi), (lo), (s1), (s2)))
 #define PGXP_COP2(instr, val, addr) RR_PGXP(psx_pgxp_cop2(cpu, (instr), (val), (addr)))
 #endif
+
+/* The instruction cache: a fetch that finds its line costs nothing, and is asked about here; the rest is the engine's. */
+#define psx_icache_fetch(cpu, addr) psx_icache_fetch_interp((cpu), (addr))
 #endif
 #endif
