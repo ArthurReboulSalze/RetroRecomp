@@ -1064,7 +1064,7 @@ class Bridge(RunHost, SharedBaseRun, OptionsServices, GamesServices, OnlineServi
         row = {name: getattr(item, name, None) for name in ITEM_FIELDS}
         row.update(key=key, path=str(item.path), status=prepared['status'], result=prepared.get('result'),
                    cover=bool(item.cover), set_aside=prepared.get('set_aside'), reported=self.reported(item),
-                   **({'android': True} if 'android' in item.also_for else {}),
+                   **self.phone_row(item),
                    files=grouped_files(item.path))         # the discs of a set grouped here: where the game is, for the player
         return row
 

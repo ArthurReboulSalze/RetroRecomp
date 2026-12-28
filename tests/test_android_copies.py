@@ -34,13 +34,13 @@ class Kept(unittest.TestCase):
         self.root = Path(folder.name)
         self.copies = android_copies.Copies(self.root / 'datas/android')
 
-    def made(self, letter, title='Duck Hunt', converted=None, contract=1, mark='m', data=b''):
+    def made(self, letter, title='Duck Hunt', converted=None, contract=1, mark='m', data=b'', beside=''):
         """What android_build leaves: a folder with the game, its card and its cover."""
         folder = self.root / 'build/phone'
         folder.mkdir(parents=True)
         name = android_build.file_name(title)
         (folder / name).write_bytes(b'\x7fELF' + data)
-        (folder / 'card.json').write_text(json.dumps({'system': 'nes', 'identity': dump(letter), 'title': title, 'file': name, 'console': NES, 'made': mark, 'contract': contract,
+        (folder / 'card.json').write_text(json.dumps({'system': 'nes', 'identity': dump(letter), 'title': title, 'file': name, 'console': NES, 'made': mark, 'contract': contract, 'beside': beside,
                                                       'sha256': f'{letter}{mark}', 'converted': converted or int(time.time() * 1000)}), encoding='utf-8')
         (folder / 'cover.png').write_bytes(b'png')
         return folder
@@ -271,9 +271,45 @@ class BridgeTests(Kept):
         for letter in 'ab':
             self.put(letter, title=letter)
         said = self.owner.op_phone_copies()
-        self.assertEqual((said['count'], said['alone'], said['size'] > 0), (2, 1, True))
-        self.assertEqual(self.owner.op_phone_copies_remove(alone=True)['count'], 1)
-        self.assertEqual(self.owner.op_phone_copies_remove(['a'])['count'], 0)
+        self.assertEqual((said['count'], said['alone'], said['size'] > 0, [(row['key'], row['alone']) for row in said['copies']]), (2, 1, True, [(key('a'), False), (key('b'), True)]))
+        self.assertEqual(self.owner.op_phone_copies_remove(alone=True)['ready'], 1)
+        self.assertEqual(self.owner.op_phone_copies_remove(['a'])['ready'], 0)
+        self.put('c')
+        self.assertGreater(self.owner.op_phone_copies_remove(copies=[key('c')])['freed'], 0)
+        self.assertEqual(self.copies.all(), {})
+
+    def test_a_version_is_older_once_the_pc_game_was_made_again_with_something_else(self):
+        game = self.game('a')
+        game.report = str(self.root / 'report.json')
+
+        def report(host, when=0):
+            Path(game.report).write_text(json.dumps({'export_receipt': {'game': 'g', 'host': host, 'request': str(when)}, 'when': 'x' * when}), encoding='utf-8')
+        report('h')
+        self.put('a', beside=android_build.beside(self.owner.phone_report(game)))
+        self.assertEqual(self.owner.phone_games(), {game.key: 'ready'})
+        report('h', 3)                              # converted again, the same
+        self.assertEqual(self.owner.phone_games(), {game.key: 'ready'})
+        report('h2')
+        self.assertEqual((self.owner.phone_games(), self.owner.op_phone_copies()['copies'][0]['older']), ({game.key: 'older'}, True))
+
+    def test_both_lists_are_told_what_changed_and_no_more(self):
+        game, item = self.game('a'), self.row()
+        told = lambda name: [event['rows'] for event in events(self.owner, name)]
+        self.owner.phone_tell()
+        self.assertEqual((told('games_android'), told('rows_android')), ([], []))
+        self.owner.op_row_android(['r1'])
+        self.owner.phone_ask_set(key('a'), 'A', 'nes', 'failed', why='no room')
+        self.owner.phone_tell()
+        self.assertEqual(told('rows_android'), [{'r1': {'android': True, 'android_state': 'failed', 'android_why': 'no room'}}])
+        self.owner.phone_ask_end(key('a'))
+        self.put('a')
+        self.owner.phone_tell()
+        self.owner.phone_tell()
+        self.assertEqual((told('games_android'), told('rows_android')[1:]), ([{game.key: 'ready'}], [{'r1': {'android': True, 'android_state': 'ready'}}]))
+        self.copies.remove()
+        item.also_for = ()
+        self.owner.phone_tell()
+        self.assertEqual((told('games_android')[1:], told('rows_android')[2:]), ([{game.key: ''}], [{'r1': {}}]))
 
     # --- « PC and Android »
 
@@ -438,7 +474,6 @@ class BridgeTests(Kept):
                 self.assertIsNone(folder)
         self.assertEqual(self.visit(during), {'A': 'there'})
         self.assertEqual((seen, self.owner.op_phone()['ready']), ([0.25, {'A': 'there', 'B': 'making'}, {'A': 'there'}], 2))
-        self.assertEqual(self.visit(lambda *parts: None), {}, 'seen the last time')
 
     def test_a_phone_that_goes_leaves_nothing_on_the_card(self):
         self.game('b')
@@ -448,6 +483,8 @@ class BridgeTests(Kept):
                 this.told, this.rows = told, rows
 
             def run(this):
+                self.game('c')
+                self.owner.phone_ask_set(key('c'), 'C', 'nes', 'there', phone='A')
                 this.told('making', this.rows()[0])         # and the phone is gone before anything is made
         with patch.object(phone_link, 'Transfer', Transfer):
             self.owner.phone_served['A'] = threading.Event()

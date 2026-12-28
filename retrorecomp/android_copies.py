@@ -33,6 +33,7 @@ class Copy:
     sha256: str
     converted: int              # milliseconds
     contract: int               # what it asks of the app
+    beside: str                 # android_build.beside: the PC game it goes with
     size: int                   # the three files
     folder: Path
 
@@ -46,7 +47,7 @@ def read(folder: Path) -> Copy | None:
             return None
         size = sum(path.stat().st_size for path in folder.iterdir())
         return Copy(key_of(card['system'], card['identity']), card['system'], card['identity'], console, file, card['title'], card['made'], card['sha256'],
-                    int(card.get('converted') or 0), int(card.get('contract') or 0), size, folder)
+                    int(card.get('converted') or 0), int(card.get('contract') or 0), str(card.get('beside') or ''), size, folder)
     except (OSError, ValueError, KeyError, TypeError):
         return None
 

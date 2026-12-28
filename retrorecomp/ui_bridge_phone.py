@@ -31,13 +31,17 @@ class PhoneServices:
     phone_progress = android_build.Progress()       # of the game that is made for a phone's tick now
     phone_notice = ''                               # which side is to be updated: phone_app_old, phone_pc_old
     phone_timer = None
+    phone_judged: dict = {}                         # {game: (what was read, whether its version here is older)}
+    phone_rows_told: dict = {}                      # what the rows of both lists were last told
+    phone_rows_lock = threading.Lock()
     phone_asks: dict = {}                           # {game: what happens to it now}, in the order of the card
     phone_state_lock = threading.RLock()            # phone_asks and the timer; nothing else is taken under it
 
     def phone_setup(self):
         self.phone_stop = threading.Event()
         self.phone_lock = threading.Lock()
-        self.phone_served, self.phone_asks = {}, {}
+        self.phone_served, self.phone_asks, self.phone_judged, self.phone_rows_told = {}, {}, {}, {}
+        self.phone_rows_lock = threading.Lock()
         self.phone_copies = android_copies.Copies()
         self.phone_watch()
 
@@ -97,6 +101,43 @@ class PhoneServices:
         with self.phone_state_lock:
             self.phone_timer = None
         self.channel.event('phone', **self.phone_state())
+        with self.phone_rows_lock:                  # one comparison at a time: a row is told what it is now, last
+            for name, now in (('games_android', self.phone_games()), ('rows_android', {key: self.phone_row(item) for key, item in list(self.items.items())})):
+                before, self.phone_rows_told[name] = self.phone_rows_told.get(name, {}), now
+                if changed := {key: value for key, value in now.items() if value != before.get(key, type(value)())}:
+                    self.channel.event(name, rows=changed)
+
+    def phone_older(self, copy, game) -> bool:
+        """Whether the PC's game was made again since this version, with something that changes it (android_build.beside)."""
+        if not game.report:
+            return False
+        try:
+            stat = Path(game.report).stat()
+        except (OSError, ValueError):
+            return False
+        mark, kept = (copy.sha256, game.report, stat.st_mtime_ns, stat.st_size), self.phone_judged.get(copy.key)
+        if kept is None or kept[0] != mark:         # a report is read once
+            kept = self.phone_judged[copy.key] = mark, copy.beside != android_build.beside(self.phone_report(game))
+        return kept[1]
+
+    def phone_games(self) -> dict:
+        """{a game of the collection: its Android version here, `ready` or `older` than the PC's game, '' none}."""
+        copies = {} if self.phone_copies is None else self.phone_copies.all()
+        out = {}
+        for game in self.compiled_inventory.snapshot():
+            copy = copies.get(android_copies.key_of(game.system, game.identity))
+            out[game.key] = '' if copy is None else 'older' if self.phone_older(copy, game) else 'ready'
+        return out
+
+    def phone_row(self, item) -> dict:
+        """What a row of the queue says of its phone's version: `android`, asked for with it; `android_state` and `android_why`."""
+        if not item.system or item.system not in android_build.MACHINES:
+            return {}
+        key = android_copies.key_of(item.system, item.sha256)
+        with self.phone_state_lock:
+            ask = self.phone_asks.get(key, {})
+        state = ask['state'] if ask.get('state') in (*PENDING, 'failed') else 'ready' if self.phone_copies is not None and self.phone_copies.get(key) is not None else ''
+        return {**({'android': True} if 'android' in item.also_for else {}), **({'android_state': state} if state else {}), **({'android_why': ask.get('why', '')} if state == 'failed' else {})}
 
     def phone_ask_set(self, key, title, system, state, **values):
         """One line of the card; `line`: the line of conversions it waits on."""
@@ -216,22 +257,28 @@ class PhoneServices:
             self.phone_changed()
 
     def op_phone_copies(self):
-        """The Android versions kept here; `alone`: those whose PC game is not in the collection any more."""
-        copies = self.phone_copies.all()
-        here = {android_copies.key_of(game.system, game.identity) for game in self.compiled_inventory.snapshot()}
-        return {'count': len(copies), 'size': sum(copy.size for copy in copies.values()), 'alone': sum(key not in here for key in copies)}
+        """The Android versions kept here, by title; `alone`: its PC game is not in the collection any more; `older`: that game was made again since."""
+        here = {}
+        for game in self.compiled_inventory.snapshot():
+            here.setdefault(android_copies.key_of(game.system, game.identity), game)
+        rows = [{'key': copy.key, 'title': copy.title, 'system': copy.system, 'size': copy.size, 'alone': copy.key not in here, 'older': copy.key in here and self.phone_older(copy, here[copy.key])}
+                for copy in sorted(self.phone_copies.all().values(), key=lambda copy: (copy.title.casefold(), copy.key))]
+        return {'count': len(rows), 'size': sum(row['size'] for row in rows), 'alone': sum(row['alone'] for row in rows), 'copies': rows}
 
     @background
-    def op_phone_copies_remove(self, keys=None, alone=False):
-        """They leave this computer (`keys`: games of the collection; none: all, or those without their PC game); the phones keep theirs."""
+    def op_phone_copies_remove(self, keys=None, alone=False, copies=None):
+        """They leave this computer (`copies`: by machine and dump; `keys`: games of the collection; `alone`: those without their PC game; none: all); the
+        phones keep theirs."""
         chosen = None
-        if keys is not None:
+        if copies is not None:
+            chosen = {str(one) for one in copies}
+        elif keys is not None:
             chosen = {android_copies.key_of(game.system, game.identity) for game in self.chosen_games(keys)}
         elif alone:
             chosen = set(self.phone_copies.all()) - {android_copies.key_of(game.system, game.identity) for game in self.compiled_inventory.snapshot()}
         freed = self.phone_copies.remove(chosen)
         self.phone_changed()
-        return {'freed': freed, **self.op_phone_copies()}
+        return {'freed': freed, **self.op_phone()}
 
     # --- « PC and Android »: the queue's rows, and a game converted again
 
@@ -337,7 +384,7 @@ class PhoneServices:
             return {'said': 'phone_wrong_number'}
         if len(found) != 1:
             return {'said': 'phone_several' if found else 'phone_not_found'}
-        if (old := self.phone_older(found[0].version)):
+        if (old := self.phone_behind(found[0].version)):
             return {'said': old}
         try:
             paired = phone_link.Link(found[0]).pair(digits[:6])
@@ -345,7 +392,7 @@ class PhoneServices:
             return {'said': 'phone_wrong_number'}
         except phone_link.Lost:
             return {'said': 'phone_not_found'}
-        if (old := self.phone_older(paired.version)):           # found by its address: only now it says its version
+        if (old := self.phone_behind(paired.version)):           # found by its address: only now it says its version
             return {'said': old}
         with self.phone_lock:
             phone_link.keep(paired)
@@ -365,7 +412,7 @@ class PhoneServices:
         return self.op_phone()
 
     @staticmethod
-    def phone_older(version: int) -> str:
+    def phone_behind(version: int) -> str:
         """Which side is behind, when the app and this converter do not speak the same way."""
         return '' if version == phone_link.VERSION else 'phone_app_old' if version < phone_link.VERSION else 'phone_pc_old'
 
@@ -412,7 +459,7 @@ class PhoneServices:
 
     def phone_told_older(self, phone) -> bool:
         """An app this converter cannot speak with, or the reverse: said once, and nothing is asked of it."""
-        old = self.phone_older(phone.version)
+        old = self.phone_behind(phone.version)
         self.phone_say_older(old, phone)
         return bool(old)
 
@@ -432,8 +479,8 @@ class PhoneServices:
             swallowed('the phone', error)
         finally:
             self.phone_served.pop(phone.id, None)
-            with self.phone_state_lock:             # what was on its way when the phone went
-                for key in [key for key, ask in self.phone_asks.items() if ask['state'] in ('making', 'sending') and ask.get('phone') == phone.id]:
+            with self.phone_state_lock:             # what arrived, or was on its way, when the phone went
+                for key in [key for key, ask in self.phone_asks.items() if ask['state'] in ('making', 'sending', 'there') and ask.get('phone') == phone.id]:
                     del self.phone_asks[key]
             self.phone_changed()
             self.channel.event('transfer', kind='phone', name='', done=0, total=0, on=False)         # a transfer cut in the middle leaves no bar
@@ -476,9 +523,6 @@ class PhoneServices:
                 self.channel.event('transfer', kind='phone', name=row['title'], done=0, total=0, on=False)
                 self.log_tr('phone_failed', title=row['title'], reason=values.get('why', ''))
             elif state == 'connected':
-                with self.phone_state_lock:         # what arrived the last time was seen
-                    for old in [old for old, ask in self.phone_asks.items() if ask['state'] == 'there']:
-                        del self.phone_asks[old]
                 self.phone_changed()
                 self.log_tr('phone_connected', name=phone.name)
                 if isinstance(values.get('contract'), int) and values['contract'] < android_build.CONTRACT:

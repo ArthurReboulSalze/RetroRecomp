@@ -81,6 +81,14 @@ def made(system: str, report: dict, kept: dict | None = None) -> str:
     return hashlib.sha256(f"{kept[system, unit]}:{(report.get(REPORT_KEY) or {}).get('identity')}".encode()).hexdigest()[:32]
 
 
+def beside(report: dict) -> str:
+    """Which PC game a phone's version was made beside: what that game was made with (its receipt's game and host parts) and what it computes. Another value
+    once the PC's game was made again with something that changes the phone's version; an update of the converter alone, or a newer date, changes nothing."""
+    from .simulation_identity import REPORT_KEY
+    receipt = report.get('export_receipt') if isinstance(report.get('export_receipt'), dict) else {}
+    return hashlib.sha256(json.dumps([receipt.get('game'), receipt.get('host'), (report.get(REPORT_KEY) or {}).get('identity')]).encode()).hexdigest()[:32]
+
+
 # ---- the project of a conversion, built for Android
 
 def resources(project: Path, name: str = 'content.rc') -> dict[int, Path]:
@@ -243,7 +251,7 @@ def _delivered(game, made_so: Path, finished: dict, title: str, gun: bool, langu
     shutil.move(made_so, out / name)
     with (out / name).open('rb') as stream:
         digest = hashlib.file_digest(stream, 'sha256').hexdigest()
-    told = {**card(game, ours or finished, gun, language), 'simulation': finished.get('simulation_identity'), 'file': name, 'console': console(game), 'saves': save_names(title), 'converted': int(time.time() * 1000), 'sha256': digest}
+    told = {**card(game, ours or finished, gun, language), 'simulation': finished.get('simulation_identity'), 'file': name, 'console': console(game), 'saves': save_names(title), 'beside': beside(ours or finished), 'converted': int(time.time() * 1000), 'sha256': digest}
     (out / 'card.json').write_text(json.dumps(told, ensure_ascii=False), encoding='utf-8', newline='\n')
     if picture := cover(game):
         (out / 'cover.png').write_bytes(picture)
