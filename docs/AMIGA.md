@@ -476,6 +476,7 @@ It has no multiplayer (the report says so and the window offers no match) and no
 one core is refused by the other. The game's own saves are the same files for both: they are the game's, not the machine's.
 A « last session » brings back a game that has the saves of its time in memory and may write them again, so before a run of one core can save anything, and once more when it closes, it moves the other core's
 aside (`amiga_two_cores.h`): `<state file>.last.<date it was left>.old`, none replaces another. The game says that it starts anew. The exe of an earlier version finds no session there either.
+Every last session also goes with the saves it knew, in one number (`rr_amiga_saves_mark`): a save written since by the other core, by another game of the archive or by a headless run sets it aside.
 
 For developers, `retrorecomp/amiga_chips.py` measures the core on a vAmiga conversion and publishes nothing: `tools/amiga_chips_selftest.py` does it with an authored install, without a game or a ROM (`--a1200` for the Amiga 1200),
 and `RR_ECS=1` gives the machine the ECS Denise.

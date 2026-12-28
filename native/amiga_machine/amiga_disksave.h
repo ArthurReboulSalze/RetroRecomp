@@ -165,6 +165,7 @@ inline Start start_from(const std::filesystem::path &file, uint64_t original, Fi
 struct Slot {
     bool held = false;           // HELD at the start: this run plays from the original disk, so its saves would lose what the file holds
     bool unsaved = false;        // the last write was refused: to be tried again, even once the disk is out of the drive
+    uint64_t written = 0;        // the digest of the file written last
     unsigned refused = 0;        // the times the player is to be told: one for a file held at the start, one more for each save since
 
     Start start(const std::filesystem::path &file, uint64_t original, File &tracks, unsigned &tries) {
@@ -176,7 +177,9 @@ struct Slot {
     /* False when the write is to be tried again. A held file is never written, whatever became of it since. */
     bool write(const std::filesystem::path &file, uint64_t original, const File &tracks) {
         if (held) { refused++; return true; }
-        unsaved = !rr_amiga_savefile::replace_file(file, pack(original, tracks));
+        const std::vector<uint8_t> bytes = pack(original, tracks);
+        unsaved = !rr_amiga_savefile::replace_file(file, bytes);
+        if (!unsaved) written = rr_amiga_savefile::digest_of(bytes);
         return !unsaved;
     }
 };

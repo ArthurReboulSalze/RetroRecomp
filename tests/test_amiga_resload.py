@@ -452,6 +452,24 @@ int main(int, char **argv) {
         CHECK(!commit_folder(root / "many", root / "many.bak", last));
         CHECK(std::chrono::steady_clock::now() - from < std::chrono::seconds(8));
     }
+    {   // What a run knows of the save folder, in one number: the next start finds the same one unless something else saved meanwhile.
+        const fs::path folder = root / "known";
+        const auto found = [&] { Known k; read_folder(folder, [&](const fs::path &p, std::vector<uint8_t> &&b, bool) { k.put(p.filename().string(), b); }); return k.mark(); };
+        const uint64_t empty = found();
+        Known run;
+        CHECK(run.mark() == empty);
+        CHECK(replace_file(folder / "score", bytes("100")));
+        run.put("score", bytes("100"));
+        CHECK(run.mark() == found() && run.mark() != empty);
+        CHECK(replace_file(folder / "score", bytes("200")));                               // another program's
+        CHECK(run.mark() != found());
+        run.put("score", bytes("200")); run.put("disk1.rrdisk.damaged2", bytes("x"));      // set aside: of no game
+        CHECK(run.mark() == found());
+        CHECK(fs::remove(folder / "score", ec));
+        run.drop("score");
+        CHECK(run.mark() == empty && found() == empty);
+        CHECK(replace_file(folder / "scor", bytes("e")) && found() != empty);              // a name and its bytes are told apart
+    }
     const auto nothing = [&](const fs::path &, std::vector<uint8_t> &&, bool) { CHECK(false); };
     CHECK(read_folder(root / "no such folder/saves", nothing));                            // a first start: nothing saved yet, and everything may be written
 #ifdef _WIN32

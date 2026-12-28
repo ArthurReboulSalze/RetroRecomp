@@ -72,6 +72,7 @@ struct RrAmigaSession {
     std::map<std::string, std::string> display;        // lower-case name -> the name as the install spells it
     std::vector<std::pair<std::string, uint32_t>> listing;
     fs::path save_dir;
+    rr_amiga_savefile::Known known;          // what the save folder holds, as this run knows it
     bool saves = false, folder_gone = false; // the saves' drive did not answer at the start: every name is held
     std::set<std::string> held_files;       // saves another program held at the start, never written over in this run
     unsigned held_refused = 0;              // the times the player is to be told of them
@@ -191,6 +192,7 @@ static int save_cb(void *, const char *name, uint32_t offset, const uint8_t *dat
     }
     if (S->folder_gone || S->held_files.count(key)) S->held_refused++;
     else if (!rr_amiga_savefile::replace_file(S->save_dir / upath(key), next)) return RR_DOS_DISK_FULL;
+    else S->known.put(key, next);
     S->files[key] = std::move(next);
     return 0;
 }
@@ -199,7 +201,7 @@ static int remove_cb(void *, const char *name) {
     S->files.erase(key);
     std::error_code ec;
     if (S->folder_gone || S->held_files.count(key)) S->held_refused++;
-    else if (rr_amiga_savefile::inside_folder(key)) fs::remove(S->save_dir / upath(key), ec);
+    else if (rr_amiga_savefile::inside_folder(key) && (fs::remove(S->save_dir / upath(key), ec), !ec)) S->known.drop(key);
     return 0;
 }
 // The player's Kickstart 3.x, copied into ExpMem as WHDLoad does; the machine's ROM window shows the copy, with what the slave patches in it.
@@ -420,7 +422,7 @@ extern "C" RrAmigaSession *rr_amiga_open(const RrAmigaGame *game, char *error, s
         S->folder_gone = !rr_amiga_savefile::read_folder(S->save_dir, [&](const fs::path &file, std::vector<uint8_t> &&bytes, bool held) {
             const std::string key = lower(utf8(fs::relative(file, S->save_dir)));
             if (held) S->held_files.insert(key), S->held_refused = 1;
-            else S->files[key] = std::move(bytes);
+            else S->known.put(key, bytes), S->files[key] = std::move(bytes);
         });
         if (S->folder_gone) S->held_refused = 1;
     }
@@ -673,6 +675,7 @@ extern "C" int rr_amiga_frame(RrAmigaSession *s) {
 }
 extern "C" int rr_amiga_quit(const RrAmigaSession *s) { return s->quit; }
 extern "C" unsigned rr_amiga_saves_refused(const RrAmigaSession *s) { return s->held_refused; }
+extern "C" uint64_t rr_amiga_saves_mark(RrAmigaSession *s) { return s->known.mark(); }
 // No floppy drive: what the player asks of one has nothing to answer.
 extern "C" void rr_amiga_finish(RrAmigaSession *) {}
 extern "C" int rr_amiga_insert_disk(RrAmigaSession *, unsigned) { return -1; }

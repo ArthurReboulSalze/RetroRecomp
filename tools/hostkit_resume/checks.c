@@ -36,6 +36,8 @@
  *  19. a close that comes before the first frame, where a machine says that its save is held, writes no last session,
  *  20. a machine that keeps one save file (RrhkMachine.save_notice) says what became of it, and the kit alone does the rest: the same rules, one notice,
  *      said after a last session's own, and none for a run whose save is free.
+ *  21. a machine that says what its saves are in one number (RrhkMachine.resume_save): its session goes with that mark, a newer save written by anyone, with or
+ *      without a run that never resumes in between, sets it aside with its date, the player is told, and none set aside before is replaced.
  * No ROM, no visible window, no sound device. Original RetroRecomp code: MIT. */
 #define SDL_MAIN_HANDLED
 #include <SDL.h>
@@ -51,6 +53,7 @@
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 #else
+#include <glob.h>
 #include <sys/stat.h>
 #include <unistd.h>
 #endif
@@ -99,6 +102,7 @@ static char start_notice[128];        /* the kit's notice at the tenth frame */
 static int stop_after;               /* a run the kit does not stop (nothing offered): the machine ends it */
 static int crash_at, restart_at, fresh_child_at;   /* the machine stops by itself (a crash), resets (rrhk_stop), restarts its process */
 
+static uint64_t saves_mark, mark_at_frame_1;   /* 21: the saves in one number; what the game saves at its first frame (0: nothing) */
 static const wchar_t *const STATE = L"resume-test.rrstate";
 static const wchar_t *const LAST = L"resume-test.rrstate.last";
 static const wchar_t *const ASIDE = L"resume-test.rrstate.last.old";
@@ -114,6 +118,31 @@ static size_t audio(int16_t *pcm, size_t capacity) { (void)pcm; (void)capacity; 
 static uint64_t zero(void) { return 0; }
 static uint64_t input_frame(void) { return counter; }
 static uint64_t digest(void) { return counter * 0x9e3779b97f4a7c15ull; }
+
+/* The sessions a newer save set aside: resume-test.rrstate.last.<date>.old. The value of the first one, their number; `clear` removes them. */
+static uint64_t file_value(const wchar_t *path);
+static int past_count(uint64_t *value, bool clear) {
+    int n = 0;
+#ifdef _WIN32
+    WIN32_FIND_DATAW found;
+    HANDLE h = FindFirstFileW(L"resume-test.rrstate.last.2*.old", &found);
+    if (h == INVALID_HANDLE_VALUE) return 0;
+    do { if (!n++ && value) *value = file_value(found.cFileName); if (clear) rr_remove(found.cFileName); } while (FindNextFileW(h, &found));
+    FindClose(h);
+#else
+    glob_t g;
+    if (glob("resume-test.rrstate.last.2*.old", 0, NULL, &g) == 0) {
+        for (size_t i = 0; i < g.gl_pathc; ++i) {
+            wchar_t name[256];
+            rr_from_utf8(g.gl_pathv[i], name, 256);
+            if (!n++ && value) *value = file_value(name);
+            if (clear) rr_remove(name); }
+        globfree(&g); }
+#endif
+    return n;
+}
+/* One session was set aside for a newer save, and it is `value`; it is taken away. */
+static bool past_is(uint64_t value) { uint64_t found = 0; return past_count(&found, true) == 1 && found == value; }
 
 static bool write_state(const wchar_t *path, uint64_t value) {
     FILE *f = rr_fopen(path, L"wb");
@@ -175,6 +204,7 @@ static void frame_start(void *win, void *ren) {
     close_at_once = false;
     SDL_Event quit; SDL_zero(quit); quit.type = SDL_QUIT; SDL_PushEvent(&quit);
 }
+static uint64_t resume_save(void) { return saves_mark; }
 static size_t no_image(void *data, size_t size) { (void)data; (void)size; return 0; }       /* the Amiga's outside a match */
 static bool resume_allowed(const wchar_t *last) { (void)last; return allow_resume; }
 static bool unattended(void) { return unattended_now; }
@@ -188,6 +218,7 @@ static bool run_frame(uint16_t p1, uint16_t p2) {
     if (restart_at && frames == restart_at) rrhk_stop();                     /* the Master System's reset: the kit reopens */
     if (fresh_child_at && frames == fresh_child_at) { rrhk_resume_fresh_child(); return false; }   /* the Amiga's restart */
     if (frames == 1 && toggle_at_frame_1) rrhk_toggle_resume();
+    if (frames == 1 && mark_at_frame_1) saves_mark = mark_at_frame_1;
     if (frames == 1 && skip_at_frame_1) rrhk_resume_skip();
     if (held_save) rrhk_save_held(held_save == 1);      /* at every frame, as the adapters do */
     if (press_at && frames == press_at) {
@@ -513,7 +544,7 @@ int main(int argc, char **argv) {
             CHECK(run(&machine, "") == 0 && file_value(LAST) == older);     /* another one: the first mark stands */
             set_env("RETRORECOMP_NO_RESUME", "");
             stop_after = 0;
-            CHECK(run(&machine, "20") == 0 && loads == 0 && file_value(ASIDE) == older && !rr_exists(MARK));
+            CHECK(run(&machine, "20") == 0 && loads == 0 && past_is(older) && !rr_exists(MARK) && !strcmp(start_notice, "Saved since the last session: new start"));
             CHECK(file_value(LAST) == counter);                          /* this session's own, at its close */
             battery[3] ^= 0x55;                                          /* a player's own runs compare nothing: their saves move */
             CHECK(run(&machine, "20") == 0 && loads == 1);
@@ -524,7 +555,7 @@ int main(int argc, char **argv) {
             stop_after = 0;
             const uint64_t unread = file_value(LAST);
             if (mark_shut(MARK, true)) {
-                CHECK(run(&machine, "20") == 0 && loads == 0 && file_value(ASIDE) == unread);
+                CHECK(run(&machine, "20") == 0 && loads == 0 && past_is(unread));
                 mark_shut(MARK, false); }
             else printf("  (root reads every file: the unreadable mark is not checked)\n");
             rr_remove(MARK); }
@@ -543,7 +574,7 @@ int main(int argc, char **argv) {
         CHECK(run(&machine, "1") == 0 && loads == 0 && rr_exists(LAST));      /* closed before the load: the waiting one stays */
         CHECK(write_state(LAST, 1) && rr_exists(LAST));
         {   FILE *f = rr_fopen(LAST, L"wb"); if (f) { fputs("another build's state", f); fclose(f); } }
-        CHECK(run(&machine, "20") == 0 && loads == 0 && rr_exists(ASIDE) && !rr_exists(LAST));     /* refused: nothing was resumed */
+        CHECK(run(&machine, "20") == 0 && loads == 0 && past_count(NULL, true) == 1 && !rr_exists(LAST));     /* marked by the held run before: nothing was resumed */
         held_save = 0;
         CHECK(run(&machine, "20") == 0 && rr_exists(LAST));
         held_save = 2;
@@ -569,11 +600,11 @@ int main(int argc, char **argv) {
             if (moved) save_file = 2;                                    /* what the other program was bringing */
             run_with_save(false, "20");
             CHECK(save_file == (moved ? 2u : 1u) && !rr_exists(MARK));
-            CHECK(moved ? loads == 0 && file_value(ASIDE) == waiting : loads == 1 && loaded_from == waiting && !rr_exists(ASIDE)); }
+            CHECK(moved ? loads == 0 && past_is(waiting) : loads == 1 && loaded_from == waiting && !past_count(NULL, false)); }
         run_with_save(true, "20");                                       /* two held runs in a row: the second cannot tell, its session goes aside */
         CHECK(loads == 1 && rr_exists(MARK));
         run_with_save(true, "20");
-        CHECK(loads == 0 && rr_exists(ASIDE) && !rr_exists(LAST) && save_file == 2);
+        CHECK(loads == 0 && past_count(NULL, true) == 1 && !rr_exists(LAST) && save_file == 2);
         rr_remove(LAST); rr_remove(ASIDE);                               /* closed before the game ever saved... */
         save_file = 0;
         run_with_save(false, "20");
@@ -596,7 +627,7 @@ int main(int argc, char **argv) {
             stop_after = 0;
             save_file = 5 + closed;
             run_with_save(false, "20");
-            CHECK(save_file == 5u + closed && loads == 0 && rr_exists(ASIDE)); }
+            CHECK(save_file == 5u + closed && loads == 0 && past_count(NULL, true) == 1); }
         for (int kind = 0; kind < 5; ++kind) {                           /* the same where no image of the save tells anything: none is given, the */
             const bool closed = kind & 1;                                /* machine has none, or it names its state file late (and loads at once) */
             machine.session_save = kind < 2 ? no_image : kind < 4 ? NULL : one_save;
@@ -612,7 +643,7 @@ int main(int argc, char **argv) {
             stop_after = 0;
             save_file = 7;
             run_with_save(false, "20");
-            CHECK(save_file == 7 && loads == 0 && rr_exists(ASIDE));
+            CHECK(save_file == 7 && loads == 0 && past_count(NULL, true) == 1);
             named_at = 0; }
         machine.session_save = NULL; rr_remove(MARK); }
 
@@ -638,7 +669,7 @@ int main(int argc, char **argv) {
         CHECK(run(&machine, "20") == 0 && loads == 1 && rr_exists(LAST) && rr_exists(MARK) && !strcmp(start_notice, "Save file in use elsewhere: nothing is saved"));
         notice_now = 0; save_file = 2;                                   /* ... and a save brought meanwhile wins */
         run_with_save(false, "20");
-        CHECK(save_file == 2 && loads == 0 && rr_exists(ASIDE));
+        CHECK(save_file == 2 && loads == 0 && past_count(NULL, true) == 1);
         rr_remove(LAST); rr_remove(ASIDE); rr_remove(MARK);
         notice_now = RRHK_SAVE_ASIDE;                                    /* set aside: told, the game started blank and saves, the session is kept as ever */
         run_with_save(false, "20");
@@ -661,8 +692,37 @@ int main(int argc, char **argv) {
             CHECK(loads == 1 && rr_exists(LAST) && rr_exists(MARK)); }
         notice_now = 0; save_file = 6;                                   /* ... and set aside once it has changed */
         run_with_save(false, "20");
-        CHECK(save_file == 6 && loads == 0 && rr_exists(ASIDE));
+        CHECK(save_file == 6 && loads == 0 && past_count(NULL, true) == 1);
         notice_now = 0; machine.session_save = NULL; machine.save_notice = NULL; rr_remove(MARK); }
+
+    fprintf(stderr, "== scenario 21\n"); fflush(stderr);
+    /* 21. The saves in one number, which other programs of ours write too. */
+    {   static const wchar_t *const MARK = L"resume-test.rrstate.last.save";
+        rr_remove(LAST); rr_remove(ASIDE); rr_remove(MARK);
+        machine.resume_save = resume_save; machine.session_save = no_image;      /* the Amiga: no image of its save out of a match */
+        saves_mark = 1;
+        CHECK(run(&machine, "20") == 0 && rr_exists(LAST) && rr_exists(MARK));
+        CHECK(run(&machine, "20") == 0 && loads == 1 && rr_exists(LAST) && rr_exists(MARK));             /* the saves as they were */
+        mark_at_frame_1 = 2;                                             /* this run saves: its session goes with what it wrote */
+        CHECK(run(&machine, "20") == 0 && loads == 1 && saves_mark == 2);
+        mark_at_frame_1 = 0;
+        CHECK(run(&machine, "20") == 0 && loads == 1);
+        for (int kept = 1; kept <= 2; ++kept) {                          /* another program saved: no run in between to mark anything */
+            const uint64_t waiting = file_value(LAST);
+            uint64_t aside = 0;
+            saves_mark = 10u + kept;
+            CHECK(run(&machine, "20") == 0 && loads == 0 && !strcmp(start_notice, "Saved since the last session: new start"));
+            CHECK(past_count(&aside, false) == kept && (kept == 2 || aside == waiting) && rr_exists(LAST) && !rr_exists(ASIDE)); }
+        past_count(NULL, true);
+        set_env("RETRORECOMP_NO_RESUME", "1"); stop_after = 15;          /* a run that never resumes: nothing saved, then a save */
+        CHECK(run(&machine, "") == 0 && rr_exists(LAST) && rr_exists(MARK));
+        set_env("RETRORECOMP_NO_RESUME", ""); stop_after = 0;
+        CHECK(run(&machine, "20") == 0 && loads == 1);
+        set_env("RETRORECOMP_NO_RESUME", "1"); stop_after = 15; mark_at_frame_1 = 20;
+        CHECK(run(&machine, "") == 0 && saves_mark == 20);
+        set_env("RETRORECOMP_NO_RESUME", ""); stop_after = 0; mark_at_frame_1 = 0;
+        CHECK(run(&machine, "20") == 0 && loads == 0 && past_count(NULL, true) == 1);
+        machine.resume_save = NULL; machine.session_save = NULL; rr_remove(MARK); }
     set_env("RETRORECOMP_HOST_RESUME_QUIT", "");
     rr_remove(STATE); rr_remove(LAST); rr_remove(ASIDE); rr_remove(TMP);
     printf("%d checks, %d failures\n", checks, failures);
