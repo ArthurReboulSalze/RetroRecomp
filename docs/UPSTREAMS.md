@@ -644,11 +644,15 @@ What follows corrects nothing, it is only quicker. A game made with `RETRO_RECOM
 
 - **The CPU's picture by rows** (`runtime/src/gpu_sw_renderer.c`, 26 December 2026). A few lines in the engine's loops hand a whole row to
   `native/psxr_machine/psxr_rows.h`, which follows their arithmetic and is under the engine's terms. The engine's loops stay in the file.
+  Since 29 December 2026 a textured triangle is drawn whole there, eight points at a time.
 - **The clock of translated code** (`native/psxr_machine/psxr_translated.h`, given before each file of it, 28 December 2026; no text of the engine
   changes). Its `psx_cyc_charge` asks six questions at every charge. A translated function holds the clock back from its first line to its last, so there the
   charge is an addition. A function without that guard keeps the engine's way, and the builds of a conversion's checks ask every question again.
 - **PGXP switched off** (the same file, the same day). Translated code called one of its functions after nearly every instruction, to be told that it is off. It
   reads the switch the engine already shows it (`psx_pgxp_plain_enabled`) and calls only when it is on.
+- **PGXP switched on** (`native/psxr_machine/psxr_precision.h`, included by the same file and, for what it shows of its own, by `runtime/src/pgxp.cpp`, 29 December 2026).
+  Nearly every value a game moves stands for no place on the screen, before and after, and the engine's function was called to write that again. Translated code sees it
+  first and calls the function only where a place is at stake. Only in the engine's plain mode (no arithmetic mode, no source followed, no render pass).
 - **The instruction cache** (the same file, the same day). The engine's `psx_icache_fetch_interp`, which sees a line that is there without a call, was kept
   for its interpreter; translated code uses it too.
 - **The count of translated instructions** (the same file and two lines in `runtime/src/execution_counts.c`, the same day). It was an addition locked against

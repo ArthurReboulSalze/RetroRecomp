@@ -104,6 +104,38 @@ CORNER = ''.join(f'    "{line}\\n"\n' for line in (
 # With the CPU and the card both drawing, a veil over a picture just sent was drawn twice by the card: it was given that picture after the CPU had
 # drawn the veil in it (the review of 28 December 2026; tools/psxr_card_selftest.py). The last line of that file takes in ours, which gives our window the
 # picture the card drew (native/psxr_machine/psxr_card.h); so does the last of gpu.c, for where the picture stands on the screen (psxr_display.h).
+# PGXP asked inside translated code (native/psxr_machine/psxr_precision.h): only quicker, the same places (tools/psxr_speed/precision.c). The engine's file
+# shows it its slots and says when it may; a number kept since the time before the arithmetic mode is forgotten when that mode comes back.
+PRECISION_MODE = '''#ifndef RR_REFERENCE
+#undef pgxp_set_cpu_mode
+extern "C" void pgxp_set_cpu_mode(int enabled) {
+    const int before = s_cpu_mode;
+    rr_engine_cpu_mode(enabled);
+    if (s_cpu_mode && !before) {
+        std::memset(s_gpr_s, 0, sizeof s_gpr_s);
+        std::memset(s_gte_s, 0, sizeof s_gte_s);
+        std::memset(s_gtc_s, 0, sizeof s_gtc_s);
+    }
+    rr_pgxp_follow();
+}
+#endif
+'''
+PRECISION_END = '''#ifndef RR_REFERENCE
+#include <cstddef>
+static_assert(sizeof(RrPlace) == sizeof(PGXPValue) && offsetof(RrPlace, y16) == offsetof(PGXPValue, y16) && offsetof(RrPlace, z) == offsetof(PGXPValue, z) &&
+              offsetof(RrPlace, flags) == offsetof(PGXPValue, flags) && offsetof(RrPlace, value) == offsetof(PGXPValue, value) &&
+              offsetof(RrPlace, gen) == offsetof(PGXPValue, gen) && PGXP_F_VX == 1 && PGXP_F_VY == 2, "psxr_precision.h");
+extern "C" {
+RrPgxp rr_pgxp;
+RrPlace *const rr_places = (RrPlace *)s_gpr, *const rr_gte_places = (RrPlace *)s_gte, *const rr_control_places = (RrPlace *)s_gtc, *const rr_scratch_places = (RrPlace *)s_scratch;
+}
+static void rr_pgxp_follow(void) {
+    rr_pgxp.gen = s_gen;
+    rr_pgxp.ram = (RrPlace *)s_ram;
+    rr_pgxp.quick = g_pgxp_active && s_ram && !s_cpu_mode && !s_source_tracking && !s_ck_depth;
+}
+#endif
+'''
 FIXES = (
     ('runtime/src/dirty_ram_interp.c', '751324dc8c71a61008a04cb35009cd9d08ba296c8fafba118ec01beb1b44586e', (
         (422, 'static int ld_instruction_writes(uint32_t, uint32_t);\n'),
@@ -163,12 +195,21 @@ FIXES = (
         (5097, '        if (rr_card_samples > 1) rr_card_line(0);\n'),
         (5745, '    if (s_cpu_auth_dual) flush_cpu_upload();       /* the card is given a picture sent before this draw as it was before it */\n'),
         (12773, '#include "psxr_card.h"\n'))),
+    ('runtime/src/pgxp.cpp', '0fe37a86aab67f19beb06191d5565f3f142a1d012bf68a4372b872d8fb950a30', (
+        (142, '#ifndef RR_REFERENCE\n#include "psxr_precision.h"\nstatic void rr_pgxp_follow(void);\n#else\n#define rr_pgxp_follow() ((void)0)\n#endif\n'),
+        (214, '    rr_pgxp_follow();\n'),
+        (244, '    rr_pgxp_follow();\n'),
+        (269, '#ifndef RR_REFERENCE\n#define pgxp_set_cpu_mode rr_engine_cpu_mode\n#endif\n'),
+        (270, PRECISION_MODE),
+        (621, '#ifndef RR_REFERENCE\n    rr_pgxp.quick = 0;                         /* a pass notes what it changes: the engine\'s own way */\n#endif\n'),
+        (2630, PRECISION_END))),
     ('runtime/src/gpu.c', 'e24353b6200c2069ad11e5ec275852cc378ea1134777749e95d91714e94ed3d9', ((9508, '#include "psxr_display.h"\n'),)),
 )
 # Files of ours put beside the engine's in the copy our builds read: three its sources include, one given before each file of translated code.
 TRANSLATED = 'runtime/include/psxr_translated.h'
 OURS = {'runtime/src/psxr_rows.h': 'native/psxr_machine/psxr_rows.h', 'runtime/src/psxr_card.h': 'native/psxr_machine/psxr_card.h',
-        'runtime/src/psxr_display.h': 'native/psxr_machine/psxr_display.h', TRANSLATED: 'native/psxr_machine/psxr_translated.h'}
+        'runtime/src/psxr_display.h': 'native/psxr_machine/psxr_display.h',
+        'runtime/include/psxr_precision.h': 'native/psxr_machine/psxr_precision.h', TRANSLATED: 'native/psxr_machine/psxr_translated.h'}
 # A developer's switch: the game is made with the engine's own way of everything we made quicker (each such change is left out under RR_REFERENCE).
 REFERENCE = 'RETRO_RECOMP_PSXR_REFERENCE'
 

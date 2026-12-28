@@ -43,6 +43,7 @@ INPUTS = {
         'native/psxr_machine/psxr_card.h',      # the card's picture, filled and reduced by the card (the same)
         'native/psxr_machine/psxr_display.h',       # where the picture stands on a television's screen (the same)
         'native/psxr_machine/psxr_translated.h',        # the clock inside translated code (the same)
+        'native/psxr_machine/psxr_precision.h',         # PGXP inside translated code (the same)
         'native/psxr_machine/psxr_pack.cpp', 'native/psxr_machine/psxr_pack.hpp',      # its discs, read out of the game's own file
         'licenses/psxrecomp-game.md',           # the page its games open their notices with
     ),
