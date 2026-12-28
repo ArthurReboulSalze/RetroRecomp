@@ -31,7 +31,7 @@ class Harness {
         File root = new File(a[0]);
         Calls c = new Calls(new Calls.Keeper() {
             public String phone() { return "phone-1"; } public String phoneName() { return "Galaxy"; } public List<String> tokens() { synchronized (known) { return new ArrayList<>(known.keySet()); } }
-            public void know(String t, String n) { known.put(t, n); } public List<String> addresses() { return List.of("127.0.0.1"); } public void changed() { } public void note(String w, Throwable e) { System.err.println(w + ": " + e); }
+            public void know(String t, String n) { known.put(t, n); } public List<String> addresses() { return List.of(System.getenv().getOrDefault("RR_ADDRESS", "127.0.0.1")); } public void changed() { } public void note(String w, Throwable e) { System.err.println(w + ": " + e); }
             public String app() { return "1.20.0-beta.3"; } public int contract() { return 1; } public List<String> without() { return new ArrayList<>(without); }
             public JSONArray games() throws JSONException {
                 JSONArray out = new JSONArray(); File[] all = new File(root, "Games").listFiles();
