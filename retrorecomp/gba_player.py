@@ -16,6 +16,7 @@ from typing import Callable
 from . import gba_link, hostkit
 from .conversion_common import write_if_changed
 from .core import ConversionError, run
+from .gba_build import NO_SYSTEM_SDL
 from .paths import ASSETS
 from .platforms import build_executable, build_jobs, cmake_target_args
 
@@ -37,7 +38,7 @@ endif()
 set(CMAKE_C_STANDARD 11)
 set(GBARECOMP_COMPILER_CACHE OFF CACHE STRING "")
 set(GBARECOMP_GENERATED_BIOS_DIR "@BIOS@" CACHE PATH "")
-add_subdirectory("@ENGINE@" engine EXCLUDE_FROM_ALL)
+@NO_SYSTEM_SDL@add_subdirectory("@ENGINE@" engine EXCLUDE_FROM_ALL)
 include("${CMAKE_CURRENT_BINARY_DIR}/engine/runtime.cmake")
 gbarecomp_add_runtime_target(game GAME_GENERATED_DIR "@GAME@")
 if(NOT WIN32 AND NOT APPLE)
@@ -126,7 +127,7 @@ def prepare(player: Path, stage: Path, game: Path, bios_code: Path, rom_file: Pa
     write_if_changed(player / 'content.rc', (rc + '#include "game_resources.rc"\n').encode('utf-8'))
     from .resources import embed_resources
     embed_resources(player, resources)
-    cmake = (CMAKE.replace('@ENGINE@', (stage / 'engine').as_posix()).replace('@GAME@', game.as_posix())
+    cmake = (CMAKE.replace('@NO_SYSTEM_SDL@', NO_SYSTEM_SDL).replace('@ENGINE@', (stage / 'engine').as_posix()).replace('@GAME@', game.as_posix())
              .replace('@BIOS@', bios_code.as_posix()).replace('@VERSION@', version).replace('@KIT@', ' '.join(kit)))
     write_if_changed(player / 'CMakeLists.txt', cmake.encode('utf-8'))
     return artwork

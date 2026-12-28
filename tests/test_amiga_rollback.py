@@ -6,7 +6,7 @@ import unittest
 from pathlib import Path
 
 from retrorecomp import amiga_whdload as W
-from retrorecomp import amiga_knowledge, amiga_vamiga, amiga_vamiga_session
+from retrorecomp import amiga_cd32_vamiga, amiga_knowledge, amiga_vamiga, amiga_vamiga_display, amiga_vamiga_ports, amiga_vamiga_session
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'tools'))
@@ -33,6 +33,29 @@ class AuthoredSlaveTests(unittest.TestCase):
         body = selftest.program()
         self.assertEqual(body.count(bytes.fromhex('4ead000c')), 1)     # jsr resload_SaveFile(a5)
         self.assertEqual(body.count(bytes.fromhex('4ead0008')), 2)     # jsr resload_LoadFile(a5)
+
+
+class SidesTests(unittest.TestCase):
+    """Paula's channels 0 and 3 are heard on the left, 1 and 2 on the right (docs/AMIGA.md, « Left and right »). What is heard is the self-test's
+    (sides_check); this reads that the finished sides are exchanged once, at the one place every machine's sound passes."""
+
+    def test_the_two_sides_are_exchanged_once_for_the_four_machines(self):
+        changed = [(old, new) for rel, old, new in amiga_vamiga.REPLACEMENTS if rel == 'Ports/AudioPort.cpp']
+        self.assertEqual(len(changed), 1)
+        self.assertIn('SamplePair { float(l), float(r) }', changed[0][0])
+        self.assertIn('SamplePair { float(r), float(l) }', changed[0][1])
+        # The CD32 and the CDTV build on the same adapted Core, and no layer after it touches the file again.
+        for layer in (amiga_vamiga_display, amiga_vamiga_ports, amiga_vamiga_session, amiga_cd32_vamiga):
+            self.assertNotIn('Ports/AudioPort.cpp', {rel for rel, *_ in layer.REPLACEMENTS}, layer.__name__)
+        # The pan options are saved in vAmiga's snapshots: a machine that set them would take the sides of an older quick state.
+        for source in ('amiga_machine/amiga_session.cpp', 'amiga_cd32/cd32_machine.cpp'):
+            self.assertNotIn('AUD_PAN', (ROOT / 'native' / source).read_text(encoding='utf-8'), source)
+
+    def test_the_program_plays_each_channel_alone(self):
+        body = selftest.sides_program()
+        for channel in range(4):
+            self.assertEqual(body.count(bytes.fromhex(f'33fc{0x8200 | 1 << channel:04x}00dff096')), 1)
+        self.assertEqual(body.count(bytes.fromhex('33fc000f00dff096')), 4)      # the four of them off before each
 
 
 class ImageChecksTests(unittest.TestCase):

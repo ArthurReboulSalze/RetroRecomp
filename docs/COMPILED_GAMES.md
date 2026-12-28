@@ -91,7 +91,7 @@ game's file too, and no search brings the old image back by itself ([BOXART.md](
 the game and says what goes: its executable and its report, to the Recycle Bin where there is one; the saves and the ROM stay. (In Compiled Games, the same choice of
 the right-click menu can take the saves too, when you tick it.) **Options › General** can start Retro-Recomp straight in
 the front-end, and then in full screen (the second box is available once the first is ticked). Nothing is converted again: the
-front-end is another view of this list.
+front-end is another view of this list. Beside Favorites, **Other** holds any program of your own ([FRONT_END_OTHER.md](FRONT_END_OTHER.md)).
 
 ## What the status says
 

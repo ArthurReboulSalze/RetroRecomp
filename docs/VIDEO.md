@@ -58,6 +58,9 @@ Each look has a **style**, chosen on the options page (F2, then Options) and kep
   light, a slighter curve) or **Light** (1.15.0: shallow gaps, a faint mask, hardly any darkening toward the edges and almost
   the brightness of the plain picture) or **Hyllian** (1.15.2: Hyllian's CRT shader, MIT: a
   sharp cubic filter, a soft scanline and a magenta and green mask; drawn by the graphics card, simpler without it). The arcade boards (CPS-1, CPS-1.5, CPS-2, Neo Geo, and Sega's and Konami's of 1.15.0) start in the arcade style, the others in soft.
+- **CRT mask** (1.15.7), shown while a CRT look is on: the size of the tube's red, green and blue stripes. **Screen pixels** (the default on a
+  PC) is the finest the screen can draw. **Game pixels** makes a red, a green and a blue stripe for each pixel of the game, so they grow with the picture:
+  for a phone or a very sharp screen, whose own pixels are too small to be seen. An Android game starts on Game pixels.
 - **LCD style**, on the handhelds: **Soft screen**, **Real screen** (the default), **Grid** (the cells above), **SameBoy** or
   **Authentic GBC** (1.15.2, drawn by the graphics card: below). The soft
   screen keeps about a third of the real screen's effect and the colours of the picture (1.15.0). The real screen imitates

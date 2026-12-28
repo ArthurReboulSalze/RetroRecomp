@@ -83,10 +83,29 @@ class MegaDriveMemoryTests(unittest.TestCase):
         megadrive.write_profile(self.root, self.root, self.rom, set())
         self.assertIn('output_prefix="game"', (self.root / 'game.toml').read_text())
 
-    def test_invalid_stack_and_odd_interrupt_vectors_rejected(self):
-        self.rom.data[0:4] = (0x80000).to_bytes(4, 'big')
-        with self.assertRaises(ConversionError):
-            megadrive.vectors(self.rom)
+    def test_what_the_console_only_loads_is_no_reason_to_refuse(self):
+        # Released cartridges: a stack outside the RAM (Home Alone), every interrupt vector at $FFFFFFFF (Snake Rattle n Roll) or
+        # behind the end of the ROM (Fun 'n Games, Pigskin Footbrawl). None of those values becomes native code.
+        for name, offset, value in (('stack', 0, 0x4e75cb92), ('stack', 0, 0x80000), ('hblank', 0x70, 0x9c001c), ('hblank', 0x70, 0x200336),
+                                    ('hblank', 0x70, 0x241), ('vblank', 0x78, 0xffffffff), ('vblank', 0x78, 0x241), ('vblank', 0x78, 0x500000)):
+            with self.subTest(name=name, value=hex(value)):
+                kept = bytes(self.rom.data[offset:offset + 4])
+                self.rom.data[offset:offset + 4] = value.to_bytes(4, 'big')
+                found = megadrive.vectors(self.rom)
+                self.assertEqual(found['ssp' if name == 'stack' else name], value if name == 'stack' else value & 0xffffff)
+                self.assertNotIn(value & 0xffffff, found['roots'])
+                self.rom.data[offset:offset + 4] = kept
+
+    def test_a_program_that_starts_in_the_unused_end_of_the_header(self):
+        for entry in (0x156, 0x1c8):
+            self.rom.data[4:8] = entry.to_bytes(4, 'big')
+            found = megadrive.vectors(self.rom)
+            self.assertEqual(found['entry'], entry)
+            self.assertIn(entry, found['roots'])
+        for entry in (0, 2, 6, 0x1c9, len(self.rom.data), 0xff0000):
+            self.rom.data[4:8] = entry.to_bytes(4, 'big')
+            with self.subTest(entry=hex(entry)), self.assertRaisesRegex(ConversionError, 'not a valid ROM entry'):
+                megadrive.vectors(self.rom)
 
     def test_known_eeprom_board_support_without_save_header_or_known_rom(self):
         self.rom.data[0x180:0x18e] = b'GM T-81406 -00'.ljust(14, b' ')
@@ -132,10 +151,6 @@ class MegaDriveMemoryTests(unittest.TestCase):
         self.assertIsNone(device['wiring'])
         self.assertFalse(device['implemented'])
         self.assertIn('EEPROM', megadrive.profile_for(self.rom)['limitations'][0])
-        self.rom.data[0:4] = (0xffc000).to_bytes(4, 'big')
-        self.rom.data[0x78:0x7c] = (0x241).to_bytes(4, 'big')
-        with self.assertRaises(ConversionError):
-            megadrive.vectors(self.rom)
 
     def test_all_work_ram_aliases_accept_stack_irq_and_guarded_observations(self):
         for base in range(0xe00000, 0x1000000, 0x10000):
@@ -162,7 +177,7 @@ class MegaDriveMemoryTests(unittest.TestCase):
             with self.subTest(stack=stack):
                 self.rom.data[:4] = stack.to_bytes(4, 'big')
                 self.assertEqual(megadrive.vectors(self.rom)['ssp'], stack)
-        for stack in (1, 2, 0x1000001, 0xffff0001):
+        for stack in (1, 0x1000001, 0xffff0001):
             with self.subTest(invalid_stack=stack):
                 self.rom.data[:4] = stack.to_bytes(4, 'big')
                 with self.assertRaises(ConversionError):
@@ -179,10 +194,6 @@ class MegaDriveMemoryTests(unittest.TestCase):
                 megadrive.write_spec(self.root, self.rom, 'Authored test')
                 self.assertIn(f'#define RR_MD_HBLANK 0x{vector & 0xffffff:06x}u',
                               (self.root / 'retro_md_game.h').read_text())
-        # The required vertical interrupt keeps its normal validity checks.
-        self.rom.data[0x78:0x7c] = (0xffffffff).to_bytes(4, 'big')
-        with self.assertRaises(ConversionError):
-            megadrive.vectors(self.rom)
 
     def test_console_region_uses_header_and_not_game_title(self):
         self.rom.crc32 = 0x12345678

@@ -113,6 +113,33 @@ template <typename Take> inline bool read_folder(const std::filesystem::path &fo
     return true;
 }
 
+/* The save folder as a run knows it: each file by the digest of its bytes (FNV-1a), read at the start or written since. */
+inline uint64_t digest_of(const std::vector<uint8_t> &bytes) {
+    uint64_t h = 14695981039346656037ull;
+    for (const uint8_t b : bytes) h = (h ^ b) * 1099511628211ull;
+    return h;
+}
+/* A file the player's system leaves in any folder it shows: no save of a game's. `key`: lower case, '/' between folders. */
+inline bool system_file(const std::string &key) {
+    const std::string name = key.substr(key.rfind('/') + 1);
+    return name == "desktop.ini" || name == "thumbs.db" || name == "ehthumbs.db" || name == ".ds_store" || name == ".directory" || name.rfind("._", 0) == 0;
+}
+struct Known {
+    std::map<std::string, uint64_t> files;
+    void put(const std::string &key, const std::vector<uint8_t> &bytes) { files[key] = digest_of(bytes); }
+    void drop(const std::string &key) { files.erase(key); }
+    uint64_t mark() const {
+        std::vector<uint8_t> all;
+        for (const auto &f : files) {
+            if (f.first.find(".damaged") != f.first.npos || system_file(f.first)) continue;         // a disk's save set aside (amiga_disksave.h): of no game
+            all.insert(all.end(), f.first.begin(), f.first.end());
+            all.push_back(0);
+            for (int b = 0; b < 8; b++) all.push_back(static_cast<uint8_t>(f.second >> (8 * b)));
+        }
+        return digest_of(all);
+    }
+};
+
 /* The host's saves at the clean end of a match (RrhkMachine.session_save_commit): `last` holds each name the match saved (key as
  * inside_folder takes it) with its final bytes, or nothing for a file the game removed. A name whose file below `folder` already
  * holds those bytes (or, removed, has no file) is left alone. Otherwise the file there now is copied below `backup` under a temporary

@@ -55,6 +55,12 @@ for 1,500 frames exactly as the reference that loaded the disk (`floppy.start.em
 `--power-on` starts with the load instead: it then runs as fast as the PC can, without sound, and says so. Nothing the player does
 changes that, and no key or pad reaches the C64 until the program runs.
 
+**What « starts » means** (`native/c64_machine/c64_start.h`). When BASIC waits for a line again, `RUN` is typed and the program has started. Many original disks start
+by themselves instead. In machine code, a frame that ends in the program's RAM tells it, the RAM under the ROMs included. In BASIC (many menus), the processor stays
+in the ROMs: it has started once BASIC runs a line of a program and the drive has been stopped for half a second. A program's own `INPUT` is left to the player. The
+conversion waits 14,900 frames (five minutes) at most, for a small program that loads a whole game through the KERNAL, and stops waiting as soon as the program starts. A
+disk that starts nothing is refused with the place where the processor, the drive and the picture were.
+
 The loads that a game does later are sped up by themselves (1.15.7) while the drive sends to the machine and the picture has stood still and silent for a second
 (`native/disk_loading.h`, shared with the Amiga and the Atari ST; `rr_c64_loading`): the same frames, only without a wait between them and
 without sound. A page that stays still and silent for longer than a second meanwhile cannot be told from a loading: it is on screen for a shorter
@@ -157,4 +163,5 @@ game with its reference run on the same core: it proves neither the core nor the
 | Core staging | `retrorecomp/c64_core.py` (`tests/test_c64_core_stage.py`), `native/c64_machine/core/` |
 | Generated processors, table of shapes | `retrorecomp/c64_cpu_forms.py` (6510), `c64_drive_forms.py` (the drive's 6502), `c64_shapes.py`; `tools/c64_cpu_selftest.py`, `tools/c64_core/bus_test.py` (the two processors together, no ROM), and `tools/c64_core/fast_loader.py`, an authored program with a fast loader of its own |
 | Conversion, build, routes | `retrorecomp/c64_conversion.py`, `c64_build.py`, `c64_routes.py` |
+| Where a disk's program starts | `native/c64_machine/c64_start.h`, `tests/test_c64_start.py`; `tools/c64_start_selftest.py`: the rule alone, then authored disks with the player's own ROMs (`--roms`) |
 | Player and session | `native/c64_machine/`, host-kit adapter `native/hostkit/adapters/rrhk_c64.inc` |

@@ -17,9 +17,13 @@ Compiled into the game:
 | The 68000 step core (m68k-recomp-core) | PolyForm Noncommercial 1.0.0 |
 | The disc image core (recomp-image-core) | PolyForm Noncommercial 1.0.0 |
 | The input, persistence, diagnostics and mod cores | MIT |
+| The PNG writer (recomp-presentation-core) | MIT |
 | Musashi (the 68000 reference) | MIT |
 | The SCSP envelope and oscillator tables (from MAME) | BSD-3-Clause |
 | Our patches (`retrorecomp/saturn_engine.py`) | MIT |
+
+The game also holds its disc in compressed blocks, as a CD-i or a Mega-CD game does, and decodes them with Zstandard (BSD-3-Clause) and dr_flac
+(public domain or MIT-0): [their texts](disc-decoders.md).
 
 The full terms of each part are its own licence file at the pinned revision. A game built with this engine holds noncommercial code: no
 GPL part is ever linked into the same executable.

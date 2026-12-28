@@ -45,10 +45,10 @@ fn shelf(ui: &mut Ui, data: &Json, shelf: &str, title: &str, columns: usize) {
     wall.memory.columns.insert(shelf.into(), columns);
     wall.build_shelves(&ui.games.list, &order, &names, words.each_ref().map(String::as_str), &[]);
     wall.shelf = wall.index_of(shelf);
-    wall.games = wall.sorted(&wall.shelves[wall.shelf].games.clone(), &ui.games.list);
-    wall.focus = wall.games.iter().position(|&at| ui.games.list[at].title == title).expect("the chosen game is on the shelf");
+    wall.games = wall.sorted(&wall.shelves[wall.shelf].games.clone());
+    wall.focus = wall.games.iter().position(|&at| wall.list[at].title == title).expect("the chosen game is on the shelf");
     for &at in &wall.games {
-        let key = ui.games.list[at].key.clone();
+        let key = wall.list[at].key.clone();
         let cover = file(data.get("covers").get(&key));
         wall.covers.paths.insert(key.clone(), cover.as_ref().map(|_| String::new()));
         if let Some(cover) = cover {
@@ -61,7 +61,7 @@ fn shelf(ui: &mut Ui, data: &Json, shelf: &str, title: &str, columns: usize) {
         wall.covers.paths.insert(key.clone(), Some(String::new()));
         wall.covers.keep(key, Cover { normal: icon.clone(), grown: icon, bound: (-1, -1) });
     }
-    wall.settle_aspect(&ui.games.list);
+    wall.settle_aspect();
 }
 
 /// The Actions menu of the chosen game, as the window builds it for a game with nothing particular.
@@ -75,7 +75,7 @@ fn actions(ui: &mut Ui) {
                        ui.strings.f("front_end_find_missing", &[("count", 4usize.into())]), t("front_end_refresh_cover"), t("cover_remove")],
                   vec![t("delete_game")], vec![t("front_end_leave"), t("front_end_quit")]];
     let groups = groups.into_iter().map(|group| group.into_iter().map(|label| MenuRow { label, enabled: true, act: WAct::Nothing, note: None }).collect()).collect();
-    let title = ui.wall.focused(&ui.games.list).map_or(String::new(), |game| game.title.clone());
+    let title = ui.wall.focused().map_or(String::new(), |game| game.title.clone());
     ui.wall.menu = Some(WallMenu::grouped(title, groups, 0, false));
 }
 

@@ -116,7 +116,7 @@ More to watch: [under the hood](https://retro-recomp.com/#video-architecture) an
    Windows may say *unknown publisher*, because the installer has no paid certificate:
    **More info → Run anyway** ([why](docs/INSTALLING.md#windows-security-warnings)).
 2. **Add your games.** Drop files, ZIPs or whole folders on the window and leave the list on **Machine: auto**.
-   No ROM and no box art comes with RetroRecomp.
+   No game and no box art comes with RetroRecomp.
 3. **Press Convert.** The first time, it offers to install the build tools it needs. Say yes. Your games land in
    **Games**, one folder per machine.
 
@@ -140,7 +140,7 @@ and Adventure (ScummVM) comes beside them: point-and-click games, emulated, [a c
 New in 1.15.6: a library that agrees with itself and scans twice as fast; 1.15.5 brought big queues back at once; 1.15.4 brought one identity per game across the queue, the front-end and the scans, a queue that stays between starts, and batches that start
 at once. Mitchell's arcade board, Pang and its family, comes with 1.15.7. The Commodore 64 came with 1.15.2; the Philips CD-i, the Mega-CD, the 32X, Sega's System 16, 18, 24, 32, X Board and Y Board, and Konami's
 68000 and GX400 boards with 1.15.0 ([what each version brought](docs/RELEASE_NOTES.md)).
-A line marked « experimental » can be tried and is not accepted as supported yet ([Amiga CD32](docs/AMIGA_CD32.md) and [Commodore CDTV](docs/AMIGA_CDTV.md), new in 1.15.7); one « in development » is still to come, and no installation offers it ([what is planned](docs/ROADMAP.md#next-machines-order-of-1-december-2026)).
+A line marked « experimental » can be tried and is not accepted as supported yet ([Sega Saturn](docs/SEGA_SATURN.md), [Amiga CD32](docs/AMIGA_CD32.md) and [Commodore CDTV](docs/AMIGA_CDTV.md), new in 1.15.7). [What is planned](docs/ROADMAP.md#next-machines-order-of-1-december-2026).
 
 <!-- qualification-gauges:begin (written by tools/qualification_gauges.py from docs/QUALIFICATION.md: edit the matrix there, not this block) -->
 
@@ -162,6 +162,7 @@ A line marked « experimental » can be tried and is not accepted as supported y
 | [Super Nintendo](docs/SNES.md) | supported | `█████` 94 % | Advanced rollback | [Win 4.08 ms (+2 %) · Linux 4.70 ms (±0 %)](docs/PERFORMANCE.md#the-figures) |
 | [Amiga CD32](docs/AMIGA_CD32.md)\* | experimental | `░░░░░` 0 % | not offered | not measured |
 | [Commodore CDTV](docs/AMIGA_CDTV.md)\* | experimental | `░░░░░` 0 % | not offered | not measured |
+| [Sega Saturn](docs/SEGA_SATURN.md) | experimental | `░░░░░` 0 % | not offered | not measured |
 | **Handhelds** | | | | |
 | [Game Boy](docs/GAME_BOY.md) | supported | `█████` 97 % | Advanced rollback · link cable | [Win 0.26 ms (+2 %)](docs/PERFORMANCE.md#the-figures) |
 | [Game Boy Advance](docs/GAME_BOY_ADVANCE.md) | supported | `█████` 91 % | Standard synchronised · link cable | [Win 1.50 ms (+2 %)](docs/PERFORMANCE.md#the-figures) |
@@ -193,16 +194,11 @@ A line marked « experimental » can be tried and is not accepted as supported y
 | [ZX Spectrum](docs/ZX_SPECTRUM.md) | supported | `█████` 96 % | Advanced rollback | [Win 0.44 ms (±0 %) · Linux 0.40 ms](docs/PERFORMANCE.md#the-figures) |
 | **Adventure** | | | | |
 | **[Adventure (ScummVM)](docs/SCUMMVM.md)** | supported | outside this list: emulated, 0 % native code | not offered | not measured |
-| **In development** | | | | |
-| [Sega Saturn](docs/ROADMAP.md#next-machines-order-of-1-december-2026) | in development | `███░░` ~60 % † | — | — |
 
 \* The PlayStation, the Nintendo 64, the Atari ST, the two Amigas, the Amiga CD32 and the Commodore CDTV are not fully recompiled systems: each game runs on a complete emulator core inside its executable, with native code for the main CPU only, so their native share is not comparable with the other machines' ([how to read it](docs/ARCHITECTURE.md#machines-that-run-on-an-emulator-core); detail on each machine's page).
 
 **Multiplayer**: every supported machine but the ScummVM adventures plays with friends on a local network or over the Internet ([MULTIPLAYER.md](docs/MULTIPLAYER.md)). Advanced: the game does not wait for the other players' buttons, it predicts them and corrects itself when they arrive, so a far player does not slow it down. Standard: the game waits one or two frames for every player's buttons.
 
-**In development**: a machine being worked on, in the order of the [roadmap](docs/ROADMAP.md#next-machines-order-of-1-december-2026). It is not a machine of the converter yet: nothing of it can be converted, no installation offers it, and no date is promised.
-
-† A rough estimate of the way to a first public version, by the maintainer: not a count of the qualification gates.
 
 **Qualification**, approximate: the share of the gates that apply to a machine that are met (half a point for a
 partial one), drawn from the matrix of [QUALIFICATION.md](docs/QUALIFICATION.md#progress-through-the-qualification-list). It is not a quality score, it mixes none of the five

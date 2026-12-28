@@ -105,7 +105,8 @@ class TheBuildTests(HomeCase):
         self.assertEqual([item.name for item in self.root.glob('bios*')], ['bios.zip'])
         self.project(program(features=0))                       # no mark: F11 has the console, its BIOS stays
         add_console()
-        neogeo_home.staged(self.root)
+        with mock.patch('retrorecomp.neogeo.validate_bios', return_value=FIRMWARE):
+            neogeo_home.staged(self.root)
         with ZipFile(path) as archive:
             self.assertIn('neo-epo.bin', archive.namelist())
 

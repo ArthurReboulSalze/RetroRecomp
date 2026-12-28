@@ -76,6 +76,28 @@ def _nes_size(low: int, high: int, unit: int) -> int:
     return ((high << 8) | low) * unit
 
 
+def board_header(data: bytes) -> bytes:
+    """The 16 header bytes as the board is read from them: a dumper's text in bytes 7 to 15 (« DiskDude! » and others) reads as
+    zero, so byte 6 alone names the mapper. The one rule, for the reader below and for the image the engine is given
+    (`engine_image`); the file and its SHA-256 keep every byte.
+
+    iNES first defined bytes 4 to 6 only, and old tools signed the rest. A NES 2.0 header is never touched. In the others it is text
+    when byte 7 has bit 2 or 3 set (no iNES header has them), when byte 8 counts more than 128 KiB of work RAM (no board has it,
+    the engine refuses it), or when byte 7 names a cabinet (Vs., PlayChoice) and bytes 12 to 15, unused, are not zero. Text that
+    starts further on (« Ni03 » at byte 10) leaves byte 7 its mapper, so bytes 12 to 15 alone say nothing."""
+    header = data[:16]
+    seven = header[7]
+    if seven & 12 == 8 or not (seven & 12 or header[8] > 16 or (seven & 3 and any(header[12:16]))):
+        return header
+    return header[:7] + bytes(9)
+
+
+def engine_image(data: bytes) -> bytes:
+    """The cartridge image the engine compiles and the game holds: the file, with the header as `board_header` reads it."""
+    header = board_header(data)
+    return data if header == data[:16] else header + data[16:]
+
+
 def read_nes_rom(path: Path) -> NesRom:
     path = path.resolve()
     suffix = path.suffix.casefold()
@@ -90,7 +112,7 @@ def read_nes_rom(path: Path) -> NesRom:
         raise ConversionError('Choose a NES .nes, .bin, .rom or single-ROM ZIP.')
     if len(data) < 16 or len(data) > MAX_ROM_BYTES or data[:4] != b'NES\x1a':
         raise ConversionError('Not a valid iNES/NES 2.0 cartridge header or ROM too large.')
-    header = data[:16]
+    header = board_header(data)
     nes2 = (header[7] & 12) == 8
     if nes2:
         prg = _nes_size(header[4], header[9] & 15, 16384)
@@ -106,7 +128,7 @@ def read_nes_rom(path: Path) -> NesRom:
     if nes2:
         standard = {0: 'ntsc', 1: 'pal', 2: 'multi', 3: 'dendy'}[header[12] & 3]
         timing_source = 'nes2_header'
-    elif header[9] == 1 and not any(header[10:16]):
+    elif data[9] == 1 and not any(data[10:16]):        # the file's own byte: a 1 with nothing behind it is no text
         standard, timing_source = 'pal', 'ines_header'
     else:
         # A zero in an old iNES timing byte often means unspecified. Region
@@ -540,6 +562,10 @@ def convert_nes(rom_path: Path, *, title: str | None = None, output: Path | None
     gameplay_feedback = ingest('nes', rom.sha256, destination, emit=emit)
     feedback_rom, feedback_ram = nes_sites(rom)
     emit(f'NES ROM: {title}, {len(rom.data) // 1024} KB, mapper {rom.mapper}, CRC32 {rom.crc32:08X}.')
+    image = engine_image(rom.data)
+    if image is not rom.data:
+        emit(f'NES header: bytes 7 to 15 hold the text of an old dumping tool, ignored (with it, mapper '
+             f'{(rom.data[6] >> 4) | (rom.data[7] & 0xF0)}).')
     emit(f'NES video timing: {standard.upper()} ({"manual" if standard_override else rom.timing_source}).')
     if gun:
         emit('NES Zapper enabled: mouse aim and trigger on controller port 2.')
@@ -552,7 +578,7 @@ def convert_nes(rom_path: Path, *, title: str | None = None, output: Path | None
         online=online_cover, enabled=use_cover, cache_directory=boxart_cache_directory('nes'),
         tags=('shooting',) if gun and icon_tags else (), system_id='nes', emit=emit)
     engine, compiler, sdl, cmake, generator = _dependencies(emit)
-    write_if_changed(project / 'rom.nes', rom.data)
+    write_if_changed(project / 'rom.nes', image)
     with preserve_inputs(project):
         prepare_host(project, engine, rom.sha256, title, standard=standard, zapper=gun, mapper=rom.mapper, four_score=four,
                      zapper_optional=gun_optional, exact=exact)
@@ -620,7 +646,7 @@ def convert_nes(rom_path: Path, *, title: str | None = None, output: Path | None
                 cache = prepare_native(project, compiler, rom, prior, prior_ram)
             except ConversionError as refusal:
                 # The engine's own refusal of a board, told as a sentence with the header's numbers (nes_refusal.py).
-                sentence = explain_refusal(str(refusal), rom.data)
+                sentence = explain_refusal(str(refusal), image)
                 if sentence is None:
                     raise
                 raise ConversionError(sentence) from refusal

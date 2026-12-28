@@ -89,6 +89,7 @@ struct RrAmigaSession {
     Amiga *amiga = nullptr;
     std::map<std::string, std::vector<uint8_t>> files;   // lower-case name -> bytes
     fs::path save_dir;
+    rr_amiga_savefile::Known known;                       // what the save folder holds, as this run knows it
     std::set<std::string> held_files;                     // an install's saved files that another program holds since the start (save_read.h)
     bool folder_gone = false;                            // the drive or the share of the install's saves did not answer at the start: every name is held
     unsigned held_refused = 0;                            // the times the player is to be told of them
@@ -457,7 +458,10 @@ static int save_cb(void *, const char *name, uint32_t offset, const uint8_t *dat
     }
     if (S->session) return overlay_put(key, next.data(), (uint32_t)next.size(), false) ? 0 : RR_DOS_DISK_FULL;
     if (S->saves && (S->folder_gone || S->held_files.count(key))) S->held_refused++;
-    else if (S->saves && !rr_amiga_savefile::replace_file(S->save_dir / upath(key), next)) return RR_DOS_DISK_FULL;
+    else if (S->saves) {
+        if (!rr_amiga_savefile::replace_file(S->save_dir / upath(key), next)) return RR_DOS_DISK_FULL;
+        S->known.put(key, next);
+    }
     S->files[key] = std::move(next);
     return 0;
 }
@@ -468,7 +472,7 @@ static int remove_cb(void *, const char *name) {
     if (S->session) { if (rr_amiga_savefile::inside_folder(key)) overlay_put(key, nullptr, 0, true); return 0; }
     S->files.erase(key);
     if (S->saves && (S->folder_gone || S->held_files.count(key))) S->held_refused++;
-    else if (S->saves && rr_amiga_savefile::inside_folder(key)) { std::error_code ec; fs::remove(S->save_dir / upath(key), ec); }
+    else if (S->saves && rr_amiga_savefile::inside_folder(key)) { std::error_code ec; fs::remove(S->save_dir / upath(key), ec); if (!ec) S->known.drop(key); }
     return 0;
 }
 
@@ -737,6 +741,8 @@ static bool enter_slave(const RrAmigaGame *game, char *error, size_t error_size)
 }
 
 static std::vector<uint8_t> idle_settled(RrAmigaSession *s);
+static int rows_drawn(const RrAmigaSession *s);
+static void mark_all_undrawn(const RrAmigaSession *s, int drawn);
 
 // ---- a floppy game ---------------------------------------------------------------------------------------------------------
 static constexpr uint32_t CYLINDER_BYTES = 2 * 11 * 512;
@@ -750,9 +756,8 @@ static std::vector<uint8_t> track_bytes(FloppyDisk &disk, isize t) {
 }
 
 // The save file of a disk: disk1.rrdisk, disk2.rrdisk...
-static fs::path disk_save(const RrAmigaSession *s, size_t index) {
-    return s->save_dir / ("disk" + std::to_string(index + 1) + ".rrdisk");
-}
+static std::string disk_file(size_t index) { return "disk" + std::to_string(index + 1) + ".rrdisk"; }
+static fs::path disk_save(const RrAmigaSession *s, size_t index) { return s->save_dir / disk_file(index); }
 
 // The tracks of a disk that are not its original's: read from the drive for the one in it, kept since it went out for the others.
 static rr_amiga_disksave::Tracks changed_tracks(const RrAmigaSession *s, size_t index) {
@@ -802,7 +807,9 @@ static rr_amiga_disksave::Tracks from_save(const GameDisk &game, const rr_amiga_
 // The save file of a disk, written with what the game changed on it; false when it is to be tried again (Slot::write).
 static bool write_disk(RrAmigaSession *s, size_t index) {
     GameDisk &disk = s->disks[index];
-    return disk.slot.write(disk_save(s, index), disk.digest, to_save(disk, changed_tracks(s, index)));
+    if (!disk.slot.write(disk_save(s, index), disk.digest, to_save(disk, changed_tracks(s, index)))) return false;
+    if (!disk.slot.held) s->known.files[disk_file(index)] = disk.slot.written;
+    return true;
 }
 
 // What the game wrote goes to the disk's save file once the drive's motor stops (its save is over), or after five seconds for a game that
@@ -874,7 +881,7 @@ static bool open_floppy(const RrAmigaGame *game, char *error, size_t error_size)
         switch (disk.slot.start(disk_save(S, n), disk.digest, tracks, tries)) {
         case rr_amiga_disksave::Start::NONE: break;
         case rr_amiga_disksave::Start::READ: disk.changed = from_save(disk, tracks); break;
-        case rr_amiga_disksave::Start::ASIDE: S->log += "a saved disk is damaged or another disk's: set aside\n"; break;
+        case rr_amiga_disksave::Start::ASIDE: S->known.drop(disk_file(n)); S->log += "a saved disk is damaged or another disk's: set aside\n"; break;
         case rr_amiga_disksave::Start::HELD:
             S->log += "a saved disk is held by another program: the game starts from its original disk and saves nothing on it\n";
             break;
@@ -946,8 +953,8 @@ extern "C" RrAmigaSession *rr_amiga_open(const RrAmigaGame *game, char *error, s
         // A held file is not an empty one: the game reads the install's own file (or none), and what it saves there stays in memory.
         S->folder_gone = !rr_amiga_savefile::read_folder(S->save_dir, [&](const fs::path &file, std::vector<uint8_t> &&bytes, bool held) {
             const std::string key = lower(utf8(fs::relative(file, S->save_dir)));
-            if (held) { S->held_files.insert(key); S->held_refused = 1; }
-            else S->files[key] = std::move(bytes);
+            if (held) { if (!rr_amiga_savefile::system_file(key)) { S->held_files.insert(key); S->held_refused = 1; } }
+            else { S->known.put(key, bytes); S->files[key] = std::move(bytes); }
         });
         if (S->folder_gone) S->held_refused = 1;
     }
@@ -1037,6 +1044,7 @@ extern "C" RrAmigaSession *rr_amiga_open(const RrAmigaGame *game, char *error, s
     S->lines = S->ntsc ? RR_AMIGA_PICTURE_LINES_NTSC : RR_AMIGA_PICTURE_LINES_PAL;
     S->rows = S->lines;
     S->picture.assign((size_t)RR_AMIGA_PICTURE_WIDTH * RR_AMIGA_PICTURE_MAX_ROWS, 0xFF000000u);
+    mark_all_undrawn(S, rows_drawn(S));
     S->idle = idle_settled(S);
     // A session's machine starts as a snapshot's load leaves it (vAmiga's empty hard drives describe themselves again after a load,
     // which changes the bytes of their state): the same state whether a seat has rolled back yet or not.
@@ -1207,6 +1215,20 @@ static void note_loading(RrAmigaSession *s) {
 extern "C" int rr_amiga_loading(const RrAmigaSession *s) { return s->loading.now; }
 extern "C" unsigned long long rr_amiga_loading_frames(const RrAmigaSession *s) { return s->loading.count; }
 
+// The lines a frame does not draw. A screen of 262 or 263 lines (60 Hz, chosen by the game through BEAMCON0) ends above our 280th row, and vAmiga leaves
+// the rest of its texture as it was: its empty checkerboard, or the line of an older frame (it draws in eight textures in turn), which a quick
+// state does not bring back (Fury of the Furries, 27 December 2026: another picture one frame in eight after F9). So each row the picture reads
+// is marked once read, by a first pixel no drawn line has (a drawn one is opaque); a row still marked at the next reading was not drawn: black.
+static constexpr uint32_t UNDRAWN = 0;
+static void mark_undrawn(const RrAmigaSession *s, const Texture &tex, int from = 0) {
+    uint32_t *px = (uint32_t *)tex.pixels.ptr + (size_t)(s->ntsc ? FIRST_LINE_NTSC : FIRST_LINE_PAL) * Tex::width + FIRST_TEXEL;
+    for (int y = from; y < s->lines; y++) px[(size_t)y * Tex::width] = UNDRAWN;
+}
+static void mark_all_undrawn(const RrAmigaSession *s, int drawn) {      // the next picture's first `drawn` rows apart
+    for (isize n = 1; n < RUN_BEHIND_FRAMES + 2; n++) mark_undrawn(s, s->amiga->denise.pixelEngine.getStableBuffer(1 - n));
+    mark_undrawn(s, s->amiga->denise.pixelEngine.getWorkingBuffer(), drawn);
+}
+
 extern "C" int rr_amiga_frame(RrAmigaSession *s) {
     if (!s->error.empty()) return -1;
     if (s->press_at && s->frame >= s->press_at) {          // the answer to a request that waits for fire
@@ -1263,6 +1285,7 @@ extern "C" int rr_amiga_frame(RrAmigaSession *s) {
         Message m; std::exception_ptr e;
         while (amiga.msgQueue.get(m, e)) {}
         amiga.audioPort.stream.clear();
+        mark_undrawn(s, amiga.denise.pixelEngine.getStableBuffer());
         return 0;
     }
     // The display window of the frames just run: vAmiga's viewport tracking posts the widest DIWSTRT/DIWSTOP of a frame when it
@@ -1296,8 +1319,10 @@ extern "C" int rr_amiga_frame(RrAmigaSession *s) {
         const uint32_t *row = px + (size_t)(first + y) * Tex::width + FIRST_TEXEL;
         uint32_t *out = (lace ? field.data() : s->picture.data()) + (size_t)y * RR_AMIGA_PICTURE_WIDTH;
         // One hires pixel per Texel (its first half); the texture is ARGB already (HOST_TEX_FORMAT above), the alpha is opaque.
-        for (int x = 0; x < RR_AMIGA_PICTURE_WIDTH; x++) out[x] = 0xFF000000u | row[2 * x];
+        if (row[0] == UNDRAWN) std::fill_n(out, RR_AMIGA_PICTURE_WIDTH, 0xFF000000u);
+        else for (int x = 0; x < RR_AMIGA_PICTURE_WIDTH; x++) out[x] = 0xFF000000u | row[2 * x];
     }
+    mark_undrawn(s, tex);
     if (!lace) {
         s->rows = s->lines;
         s->held_lof = -1;              // a screen without LACE ends what was held: no stale field joins a later interlaced one
@@ -1318,6 +1343,14 @@ extern "C" const char *rr_amiga_error(const RrAmigaSession *s) { return s->error
 extern "C" int rr_amiga_quit(const RrAmigaSession *s) { return s->quit; }
 
 extern "C" void rr_amiga_finish(RrAmigaSession *s) { if (s->floppy) keep_disk(s, true); }
+extern "C" int rr_amiga_saves_mark(RrAmigaSession *s, uint64_t *mark) {
+    bool held = s->folder_gone || !s->held_files.empty();
+    for (const GameDisk &disk : s->disks) held |= disk.slot.held;
+    if (held) return 0;
+    rr_amiga_finish(s);
+    *mark = s->known.mark();
+    return 1;
+}
 
 extern "C" unsigned rr_amiga_saves_refused(const RrAmigaSession *s) {
     unsigned refused = s->held_refused;
@@ -1594,6 +1627,7 @@ static void rows_load(RrAmigaSession *s, const void *in, uint32_t next) {
     memcpy(s->amiga->denise.dBuffer, p, LINE_BYTES); p += LINE_BYTES;
     memcpy(s->amiga->denise.bBuffer, p, BORDER_BYTES); p += BORDER_BYTES;
     s->amiga->denise.pixelEngine.getWorkingBuffer().lof = (next & NEXT_LOF) != 0;
+    mark_all_undrawn(s, 0);                // the load cleared every texture
     for (int y = 0; y < (int)(next & NEXT_ROWS); y++) {
         uint32_t *row = working_row(s, y);
         for (int x = 0; x < RR_AMIGA_PICTURE_WIDTH; x++, p += 4) { memcpy(&row[2 * x], p, 4); row[2 * x + 1] = row[2 * x]; }

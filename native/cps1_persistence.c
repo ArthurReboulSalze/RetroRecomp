@@ -230,6 +230,7 @@ void rr_cps1_save_frame(void)
 bool rr_cps1_save_commit(void)
 {
     if (!active || flag_load(&blocked)) return false;
+    if (worker_started && effects_allowed) return true;     /* not a match: the worker writes each change by itself, and one writer is enough */
     const size_t size = cps1_eeprom_size();
     if (!size || size > PAYLOAD_MAX) return false;
     if (!write_atomic(cps1_eeprom_data(), size, true)) return false;

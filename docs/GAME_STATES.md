@@ -94,15 +94,19 @@ by default. With it on:
   leaves nothing to resume: the next start begins from the game's saves as they are, battery saves and disks included.
 - **A run that never resumes** (`play --headless`, a hidden test run) keeps a waiting last session and leaves a small
   `.last.save` beside it, which says what the game's save was. If the game's save has changed by the next start, the last
-  session is set aside as `.last.old` and the game starts from the newer save; only the log says so (1.15.7). Two cases where nothing can be
-  compared and the waiting session loads: an Amiga game on floppy disks goes back to the disk in the drive as the session held it, without what that run wrote
-  on it, and so does a game that rewrote a great part of its disks (more than 64 KiB on the Atari ST, 2 MiB elsewhere). An Amiga game from a WHDLoad install
-  keeps its save files, which are in no session.
+  session is set aside and the game starts from the newer save, with « Saved since the last session: new start » (1.15.7). One case where nothing can be
+  compared and the waiting session loads: a game that rewrote a great part of its disks (more than 64 KiB on the Atari ST, 2 MiB elsewhere).
+- **On the Amiga 500 and the Amiga 1200,** every last session goes with the `.last.save` of the saves it knew: a save written since by the game's other core, by another game
+  of the same archive (they share one saves folder), by a run that never resumes or by hand sets it aside (1.15.7).
+  A save that another program holds at that moment is not a newer one: the session waits, nothing is loaded in this run, and the next start compares. What Windows, a Mac or a Linux desktop
+  leaves in a folder (`desktop.ini`, `Thumbs.db`, `.DS_Store`) does not count.
+- **The five most recent sessions set aside for a newer save are kept,** as `.last.<date it was left>.old`; the oldest leaves when a sixth comes (1.15.7). On a game made on two cores, five for each core. One that
+  could not be moved because another program has it open is never loaded over the newer save: it is set aside at a later start.
 - **When another program holds the save** at the start of a game (« Save file in use elsewhere: nothing is saved »; the computers, the NES, the Game Boy, Game Boy Color and Game Boy Advance,
   the other cartridges and consoles that keep one save file, the arcade boards), closing writes no last session: it would bring back a game without the player's saves, and the next start
   would put them over the file. A run that did resume a session writes its
   own, since the saves came with it, and the next start uses it only when the save file still holds what the session before left: another save, brought by
-  that program meanwhile, wins, and the session is set aside as `.last.old`. Never written on the Amiga, nor on the MSX2+ for a game of several disks, whose
+  that program meanwhile, wins, and the session is set aside. Never written on the Amiga, nor on the MSX2+ for a game of several disks, whose
   states hold the disk in the drive only, nor for a Game Boy cartridge with a clock. A held run that never resumes, or two held runs one after the other, set the waiting session aside too: a last session is
   worth less than a save. A quick state (F8, or a slot) made in such a run is without the player's saves as well: loaded later, it replaces them, as any older quick state does (1.15.7).
 - **A restart** (the Restart combination or tile, a computer's restart, a Neo Geo changing mode) starts fresh.

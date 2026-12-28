@@ -32,7 +32,7 @@ guessed: from 1.15.0 each of its slaves is a game of its own, one row each, with
 « archive SHA-256:slave member name »), report, library folder and export, titled with the slave's own name
 ([variants](ARCHITECTURE.md#variants-one-file-several-games)); before, it was refused (« Unknown console »). A machine is chosen per
 archive: the Amiga 1200 when it sits in an Amiga 1200 folder, or when one of its games asks for a 68020 or AGA, accepts only a Kickstart made for a 68020, or is one of three installs
-that need one without saying so (BMX Simulator, Suspicious Cargo, Raider). The install's folder is found wherever it sits in the archive (1.15.0): inside
+that need one without saying so (BMX Simulator, Fusion, Raider, Steel, Suspicious Cargo). The install's folder is found wherever it sits in the archive (1.15.0): inside
 another folder or with its release in its name (`3DPool_v1.2_0621/`). The archive's file name never decides: several slaves at the
 archive's root are several games, whatever the archive is called. Known limit (plausible, none in the maintainer's library): a
 collection whose games sit in sub-folders, where exactly one slave bears its sub-folder's name, is read as that one game.
@@ -128,6 +128,8 @@ and shares none. The player supplies the install; Retro-Recomp publishes no game
    standard window is shown (320 x 256 PAL, 320 x 200 NTSC). In the window and the first fullscreen mode the picture grows in whole
    steps of one lores pixel per line (320 x 256 PAL: 2x at 640 x 512, 3x at 960 x 768), as the other machines do; the second
    fullscreen mode fills the screen with the 4:3 aspect. The window opens at 3x.
+   A game that goes to 60 Hz itself (Fury of the Furries) draws 262 or 263 lines: the rows below them are black (1.15.7). Such a game runs at its own speed on a
+   screen that is not at 50 Hz; on a 50 Hz screen it is locked to 50 frames a second, about 16 % slow, with gaps in the sound (measured on a stand-in screen, open).
 8. **The CPU's speed (1.7.6), a player's option.** The row « CPU speed » of the options (Ctrl+F2) sets Normal (the model's own clock: the
    68000's 7 MHz, the A1200's 68EC020 at 14 MHz), x2 or x4, as an accelerator card gave; it is kept per game (`cpu.cfg` beside its quick
    state). vAmiga runs the CPU's own cycles faster, while chip-bus and CIA accesses keep the chipset's pace. The conversion never uses
@@ -320,6 +322,14 @@ validation routes are longer (9,000 frames at least; 12,000 for a game of severa
   at x2 was not listened to. The slow RAM holds only the slave and its stack. The newer slaves (2.0 to 2.3, 2021-2024, JOTD) say that
   they cure « the long-standing slowdown » by running the game in fast RAM and ask for 1,280 KiB of ExpMem, which our Amiga 500 puts on
   its fast RAM board; that install was not at hand and is not tested here.
+<a id="left-and-right"></a>
+- **Left and right** (1.15.7): Paula's channels 0 and 3 are heard on the left and 1 and 2 on the right; before, they were the other way round. vAmiga's pan defaults give the opposite, as Commodore's
+  Hardware Reference Manual does in its [third edition](http://amigadev.elowar.com/read/ADCD_2.1/Hardware_Manual_guide/node00D9.html) (the first edition, 1986, says left for 0 and 3 according to a reader who has both). What decided:
+  a [study of the chip itself](http://forum.6502.org/viewtopic.php?f=4&t=7681) has channels 0 and 3 on its left pin; the [schematics](https://www.amigawiki.org/doku.php?id=en:service:schematics)
+  of the Amiga 500 (rev. 6A/7, sheet 4), the Amiga 1200 (rev. 2, sheet 5) and the CD32 (rev. 4, sheets 5 and 7) lead that pin to the jack marked LEFT; owners who tried an A500 and an A1200
+  [hear them so](https://forum.amiga.org/index.php?topic=7862); MAME 0.289 gives the same sides, measured one channel at a time on its A500, A1200 and CD32. No real Amiga was recorded here, no schematic of the
+  CDTV was found (it has the same chip and takes the same path), and the Amiga 2000 is reported to be wired the other way. The finished samples are exchanged as they are stored (`AudioPort.cpp`), not the pan options, which vAmiga
+  keeps in its snapshots. On five games, 6,000 frames each, every sample of one side is the other's of before, with the same pictures, RAM and registers.
 - The chipset's collision detection (CLXCON/CLXDAT: sprite-sprite, sprite-playfield, playfield-playfield) is on since 1.7.1; vAmiga ships
   it off for speed (`DENISE_CLX_SPR_SPR`, `DENISE_CLX_SPR_PLF`, `DENISE_CLX_PLF_PLF`), which would have hidden every collision from a game
   that reads CLXDAT. Apidya reads it never (0 reads in 1,700 frames); Blood Money does (36 reads over the 2,500 frames of the standard
@@ -443,6 +453,35 @@ validation routes are longer (9,000 frames at least; 12,000 for a game of severa
 
 **In play**: **Ctrl+F5 held is fast loading** (a floppy game does it by itself, 2d): no pacing, no sound, a few pictures a second; not in a multiplayer match. A pad button can press a key of the machine, for a game played at the keyboard ([how](CONTROLS.md#a-key-of-the-computer-on-the-pad)).
 
+### A second core: RR-Chips (experimental, since 27 December 2026)
+
+vAmiga is the Amiga's core and the one used when nothing is chosen. A second one is offered as experimental on the machine's Options page and by `--amiga-core chips` (Amiga 500) or `--a1200-core chips`
+(Amiga 1200): the chips of the Amiga 500 (OCS) and of the Amiga 1200 (AGA), written by us in C++, MIT ([native/amiga_chips](../native/amiga_chips/README.md)), contributed by Lorenzo Castelletta: Agnus or
+Alice with their Copper and their Blitter, Denise or Lisa, Paula, the two CIAs, the floppy drive, the keyboard and the control ports. Every clock is worked out in our own code, many at once where nothing happens; they are
+emulated, not a translated program. The CPU's code is translated as for vAmiga, with the same counted interpreter. Each machine has its own switch (`machine_cores.AMIGA`, `AMIGA_1200`).
+
+**A game made with it is a finished game**, made by the same conversion (`amiga_conversion`), which asks its machine for what differs (`VAmiga`; `amiga_chips_game.Chips` for this core).
+Its reference is our own machine with every instruction interpreted; picture, sound, RAM and registers of every frame, the compressed copy and the quick state are held to it.
+Then the delivered game plays the same routes once more with the chips « like vAmiga », against vAmiga itself. The report's `vamiga_comparison` counts the frames that differ. This says how near two
+emulated machines are, not how near the real one. The game itself runs without that mode: in the five places its README lists the chips follow the published hardware where vAmiga does not.
+
+**What a player cannot choose it for yet** is converted with vAmiga, said before the conversion, on the row and in the report (`core_instead`): games on floppy disks, Amiga 500 installs that need a Kickstart.
+The chips have a floppy drive, on both machines, which only the developer measure below uses for now: no floppy game has been played by hand on it.
+An Amiga 1200 install that needs a Kickstart 3.1 runs with the player's own.
+It has no multiplayer (the report says so and the window offers no match) and no CPU speed (its menu has no such row).
+
+**The sound** is compared by correlation only (0.979 to 0.999 a side with vAmiga, one gain, one delay): two mixers and two filters never give the same samples. Neither was compared with a recording of a real Amiga.
+
+**Apart from vAmiga's games**: its stamps are its own (`amiga/chips`, `a1200/chips`), so work on it moves no other game; what it learns stays in a folder of its own
+(`core-chips` in the machine's), the play record (F12) is `amiga-<game>.chips.rrfb` or `a1200-<game>.chips.rrfb`, and it reads and sends no shared path. Its quick states have their own file (`quick-rr-chips.rrstate`), and a state of
+one core is refused by the other. The game's own saves are the same files for both: they are the game's, not the machine's.
+A « last session » brings back a game that has the saves of its time in memory and may write them again, so before a run of one core can save anything, and once more when it closes, it moves the other core's
+aside (`amiga_two_cores.h`): `<state file>.last.<date it was left>.old`, none replaces another. The game says that it starts anew. The exe of an earlier version finds no session there either.
+Every last session also goes with the saves it knew, in one number (`rr_amiga_saves_mark`): a save written since by the other core, by another game of the archive or by a headless run sets it aside.
+
+For developers, `retrorecomp/amiga_chips.py` measures the core on a vAmiga conversion and publishes nothing: `tools/amiga_chips_selftest.py` does it with an authored install, without a game or a ROM (`--a1200` for the Amiga 1200),
+and `RR_ECS=1` gives the machine the ECS Denise.
+
 ## 5. Licences
 
 - Retro-Recomp's Amiga files (the converter modules, `native/amiga_whdload/`, `native/amiga_machine/`, the host-kit adapter) are MIT.
@@ -451,7 +490,7 @@ validation routes are longer (9,000 frames at least; 12,000 for a game of severa
 - Nothing of the PolyForm Noncommercial engines (segagenesisrecomp, m68k-recomp-core) is used since 1.7.2: the instructions' lengths come from Moira's
   disassembler. So an exported Amiga game is MIT and MPL-2.0; no GPL code joins it
   (searched on 8 November 2026 in the adapted Core, the Amiga's native files and the notices of SDL and xBR: no GPL notice).
-- Each exported game carries its notices as resource 203, like the other machines: Retro-Recomp's licence, vAmiga and Moira, SDL and the
+- Each exported game carries its notices as resource 203, like the other machines: Retro-Recomp's licence, vAmiga and Moira (Moira alone with RR-Chips), SDL and the
   host kit's parts
   (`amiga_conversion.NOTICE_FILES`).
 - WHDLoad is freeware with all rights reserved and is not distributed or run. The JST resload emulation (MIT) was read as a
@@ -500,7 +539,8 @@ not changed by it.
   `resload_SetCPU`, `resload_SetCACR` and `resload_FlushCache` drive the instruction cache. The Blitter is busy from the write that starts it. Gayle, IDE, PCMCIA and the CD32's Akiko are not modelled (vAmiga
   has none): WHDLoad installs do not need them.
 - **Which installs.** An `.lha` chosen as Amiga 1200, kept in a folder named `amiga1200` (or `a1200`, `aga`), or whose slave asks for a
-  68020 or for AGA (`WHDLF_Req68020`, `WHDLF_ReqAGA`). Any other install stays the Amiga 500's.
+  68020 or for AGA (`WHDLF_Req68020`, `WHDLF_ReqAGA`), or is named as an AGA game's (« Body Blows AGA », `TrollsAGA.Slave`): the slaves of
+  WHDLoad's first years never set the flag. Any other install stays the Amiga 500's, a name that says « ECS/AGA » included.
 - **Native code.** The 68EC020 instructions seen running become Moira's 68020 code specialised per opcode, with the same one-comparison
   guard as on the Amiga 500. A 68020 instruction's length depends on its extension words (up to 22 bytes): `retrorecomp/m68020_lengths.py`
   holds Moira's own table of where they sit, and the conversion checks it against the Moira it builds. The observation window is 16 bytes: a MOVE between two full-extension

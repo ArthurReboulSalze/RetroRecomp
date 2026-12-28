@@ -10,8 +10,10 @@ import subprocess
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
-from retrorecomp import saturn, saturn_build, saturn_engine
+from retrorecomp import disc_pack, saturn, saturn_build, saturn_engine
+from retrorecomp.core import ConversionError
 from retrorecomp.saturn_split import split_functions
 from tests.test_saturn_disc import AUDIO_SECTORS, DATA_SECTORS, SECTOR, header, write_disc
 
@@ -134,6 +136,37 @@ class SplitTests(unittest.TestCase):
         self.assertEqual(files[1].stat().st_mtime_ns, kept)                   # unchanged: not compiled again
 
 
+class SwitchTableTests(unittest.TestCase):
+    """The reader of the compilers' switches that patch 42 adds to the engine, run on a program written here."""
+    BASE = 0x06004000
+
+    def setUp(self):
+        patch = (saturn_engine.PATCHES / '42-switch-tables.patch').read_text(encoding='utf-8')
+        added = '\n'.join(line[1:] for line in patch.splitlines() if line.startswith('+') and not line.startswith('+++'))
+        scope: dict = {}
+        exec(added[added.index('def found_tables('):added.index('    return edges\n') + len('    return edges\n')], scope)
+        self.found = scope['found_tables']
+
+    def image(self, *words):
+        return b''.join((word & 0xFFFF).to_bytes(2, 'big') for word in words)
+
+    def test_both_compilers_forms_are_read_whole(self):
+        # mov #2,r1; cmp/hi r1,r4; bf/s; mov r4,r1; add r1,r1; mova table,r0; mov.w @(r0,r1),r1; add r1,r0; jmp @r0; nop; table; three cases
+        words = [0xE102, 0x3416, 0x8F02, 0x6143, 0x311C, 0xC702, 0x011D, 0x301C, 0x402B, 0x0009, 6, 8, 10, 0x000B, 0x0009, 0x000B, 0x0009]
+        at = self.BASE + 16
+        self.assertEqual(self.found(self.image(*words), self.BASE), {(at, self.BASE + 26), (at, self.BASE + 28), (at, self.BASE + 30)})
+        # mov #2,r1; cmp/hs r1,r0; bf; shll r0; mov r0,r1; mova table,r0; mov.w @(r0,r1),r0; braf r0; nop: from the branch's own address
+        words = [0xE102, 0x3012, 0x8B00, 0x4000, 0x6103, 0xC702, 0x001D, 0x0023, 0x0009, 0x0009, 6, 8, 0x000B, 0x0009, 0x0009]
+        at = self.BASE + 14
+        self.assertEqual(self.found(self.image(*words), self.BASE), {(at, self.BASE + 24), (at, self.BASE + 26)})
+
+    def test_a_switch_without_a_bound_or_with_an_impossible_case_is_left_out(self):
+        words = [0xE102, 0x3416, 0x8F02, 0x6143, 0x311C, 0xC702, 0x011D, 0x301C, 0x402B, 0x0009, 6, 8, 10, 0x000B, 0x0009, 0x000B, 0x0009]
+        self.assertEqual(self.found(self.image(0x0009, 0x0009, *words[2:]), self.BASE), set())
+        for wrong in (7, 0x7000, 2):                   # odd, outside the image, in the table itself
+            self.assertEqual(self.found(self.image(*words[:11], wrong, *words[12:]), self.BASE), set())
+
+
 class ProjectTests(unittest.TestCase):
     def setUp(self):
         self.root = Path(tempfile.mkdtemp(prefix='saturn-project-'))
@@ -147,6 +180,13 @@ class ProjectTests(unittest.TestCase):
         self.assertIn('include("C:/engine/cmake/SaturnTitle.cmake")', (title / 'CMakeLists.txt').read_text(encoding='ascii'))
         self.assertEqual((title / 'assets' / 'cover.png').read_bytes()[:8], b'\x89PNG\r\n\x1a\n')
 
+    def _host(self, digest: str, engine: Path, *more) -> Path:
+        """The shell staged with an authored BIOS; the pack's decoders, from the pinned libchdr, are not needed here."""
+        bios = self.root / 'player.bin'
+        bios.write_bytes(b'authored firmware')
+        with mock.patch.object(disc_pack, 'stage_decoder'):
+            return saturn_build.stage_host(self.root / 'project', digest, engine, bios, *more)
+
     def _licensed_engine(self) -> Path:
         engine = self.root / 'engine'
         for name in ('LICENSE', 'LICENSING.md', 'THIRD_PARTY_NOTICES.md', 'external/sh2-recomp-core/LICENSE', 'external/sh2-recomp-core/LICENSE-SCOPE.md',
@@ -159,7 +199,7 @@ class ProjectTests(unittest.TestCase):
 
     def test_the_engine_licences_go_whole_into_the_notices_and_a_missing_one_is_an_error(self):
         engine = self._licensed_engine()
-        host = saturn_build.stage_host(self.root / 'project', 'cd' * 32, engine, 'GAME')
+        host = self._host('cd' * 32, engine, 'GAME')
         notices = (host / 'notices.txt').read_text(encoding='utf-8')
         for name in ('LICENSE', 'LICENSING.md', 'external/m68k-recomp-core/LICENSES/a.txt', 'external/shared-cores/x/licenses/b', 'external/musashi/readme.txt'):
             self.assertIn(f'terms of {name}', notices)
@@ -172,20 +212,27 @@ class ProjectTests(unittest.TestCase):
 
     def test_the_player_shell_is_staged_and_joins_the_game_only(self):
         digest = 'ab' * 32
-        host = saturn_build.stage_host(self.root / 'project', digest, self._licensed_engine())
-        for name in (*saturn_build.HOST_SOURCES, 'saturn_host.h', 'hostkit/hostkit.h', 'hostkit/adapters/rrhk_saturn.c',
+        host = self._host(digest, self._licensed_engine())
+        for name in (*(name for name in saturn_build.HOST_SOURCES if name != 'zstddeclib.c'), 'disc_pack.h', 'saturn_host.h', 'hostkit/hostkit.h', 'hostkit/adapters/rrhk_saturn.c',
                      'runtime_feedback_config.h', 'notices.txt', 'content.rc'):
             self.assertTrue((host / name).is_file(), name)
         self.assertIn(digest.encode(), (host / 'export-identity.bin').read_bytes())
+        self.assertEqual((host / 'bios.bin').read_bytes(), b'authored firmware')
+        self.assertIn('103 RCDATA "bios.bin"', (host / 'content.rc').read_text(encoding='utf-8'))
         before = (host / 'saturn_host.c').stat().st_mtime_ns
-        saturn_build.stage_host(self.root / 'project', digest, self.root / 'engine')
+        self._host(digest, self.root / 'engine')
         self.assertEqual((host / 'saturn_host.c').stat().st_mtime_ns, before, 'an unchanged file keeps its time')
         disc = write_disc(self.root, 'disc', header())
         title = saturn_build.write_title(self.root / 'project', saturn.read_input(disc).identity, Path('C:/engine'), host)
         cmake = (title / 'CMakeLists.txt').read_text(encoding='utf-8')
+        # The preparation run alone is optimised here, before the title takes the flags; the game keeps the engine's own Release flags.
+        self.assertLess(cmake.index('if(SATURNLLR_PREPARE)\n  set(CMAKE_C_FLAGS_DEBUG "-O2")'), cmake.index('saturnllr_add_title('))
+        self.assertGreater(cmake.index('saturn_firmware.c'), cmake.index('saturnllr_add_title('))
+        self.assertIn('COMPILE_OPTIONS "-O0;-fno-sanitize=undefined"', cmake)      # Zig's checks have no run time in a program linked with -O2
+        self.assertNotIn('FLAGS_RELEASE', cmake)
         # After the title (the engine's target exists then), and only on the game's own configure.
         self.assertLess(cmake.index('saturnllr_add_title('), cmake.index('if(RR_SATURN_HOST)'))
-        for line in ('SATURNLLR_RUNNER_ENTRY=saturn_runner_main', 'SATURNLLR_EXTERNAL_HOST=1', 'SDL2::SDL2-static',
+        for line in ('SATURNLLR_RUNNER_ENTRY=saturn_runner_main', 'SATURNLLR_EXTERNAL_HOST=1', 'SATURNLLR_EXTERNAL_MEDIA=1', '"${RR_HOST}/saturn_disc.c"', 'SDL2::SDL2-static',
                      '"${RR_HOST}/hostkit/adapters/rrhk_saturn.c"', '"${RR_HOST}/saturn_game.c"'):
             self.assertIn(line, cmake)
         # The preparation configure turns it off, the game's turns it on (saturn_engine.ADAPTATIONS).
@@ -206,6 +253,25 @@ class ProjectTests(unittest.TestCase):
         before = (cue.parent / 'track01.bin').stat().st_mtime_ns
         saturn_build.write_disc(disc, self.root / 'project', game.sha256)
         self.assertEqual((cue.parent / 'track01.bin').stat().st_mtime_ns, before, 'the same disc is not copied twice')
+
+    def test_a_dump_of_the_data_alone_is_refused_not_filled_with_silence(self):
+        with self.assertRaisesRegex(ConversionError, 'whole dump'):
+            saturn_build.write_disc(write_disc(self.root, 'disc', header(), 'iso'), self.root / 'project', 'x')
+
+    def test_no_patch_carries_windows_line_ends(self):
+        for patch in sorted(saturn_engine.PATCHES.glob('*.patch')):
+            self.assertNotIn(b'\r', patch.read_bytes(), patch.name)
+
+    def test_the_patches_apply_below_a_git_repository_too(self):
+        """git takes a patch's paths for those of the repository around the folder, and skips them all without a word."""
+        subprocess.run(['git', 'init', '-q', str(self.root)], check=True, capture_output=True)
+        target = self.root / 'data' / 'engine'
+        target.mkdir(parents=True)
+        (target / 'a.txt').write_text('one\n', encoding='ascii', newline='\n')
+        patch = self.root / 'one.patch'
+        patch.write_text('--- a/a.txt\n+++ b/a.txt\n@@ -1 +1 @@\n-one\n+two\n', encoding='ascii', newline='\n')
+        saturn_engine._apply(target, patch, '')
+        self.assertEqual((target / 'a.txt').read_text(encoding='ascii'), 'two\n')
 
 
 if __name__ == '__main__':

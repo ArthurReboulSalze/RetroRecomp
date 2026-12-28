@@ -103,6 +103,26 @@ BEAM = [0x3039, 0x00c0, 0x0008, 0x0240, 0x00ff, 0x0c40, 0x0076, 0x6df0, 0x0c40, 
         0x3039, 0x00c0, 0x0008, 0x0240, 0x00ff, 0x0c40, 0x0040, 0x6cf0, 0x60d2]
 
 
+# The Z80's bus asked for while the Z80 is held in reset: not granted (bit 8 of $A11100 stays 1). Once the reset is released it is, and an access nothing answers says so.
+GRANTED = [0x3039, 0x00a1, 0x1100, 0x0800, 0x0008, 0x6606, *read(0xa12040)]
+BUS_IN_RESET = [*w(0xa11200, 0x0000), *w(0xa11100, 0x0100), *GRANTED]
+BUS_RUNNING = [*BUS_IN_RESET, *w(0xa11200, 0x0100), *GRANTED]
+
+
+def from_counter(top: int) -> list[int]:
+    """A routine at $FF8100 that takes three addresses from the program counter (LEA, LEA with an index, the return address of BSR), each followed by an access
+    nothing answers when its upper byte is not `top`'s: a program called at $FFFF8100 sees $FFFF there, called at $00FF8100 it sees $00FF."""
+    at, code = 0x8100, [0x7200]                              # moveq #0,d1
+    for words, compare, address in (([0x41fa, 0x0000], 0xb1fc, 2), ([0x43fb, 0x1000], 0xb3fc, 2), ([0x6100, 0x0002, 0x245f], 0xb5fc, 4)):
+        code += [*words, compare, top, at + 2 * len(code) + address, 0x6706, *read(0xa12040)]
+    return longs(0xff8100, [*code, 0x4e75])
+
+
+HIGH_CALL, LOW_CALL = [0x4eb8, 0x8100], [0x4eb9, 0x00ff, 0x8100]    # jsr ($FFFF8100).w; jsr ($00FF8100).l
+# An instruction whose second word is past the last address (ORI.B at $FFFFFE takes the word at 0), then an illegal one at 0: vector 4.
+LAST_ADDRESS = [*w(0xfffffe, 0x0000), 0x4ef8, 0xfffe]
+
+
 def bios(ending: list[int]) -> bytes:
     main = [*w(0xa12000, 0x0002),                            # the CD unit's 68000 off the bus: its program RAM is seen through the window
             *longs(0x020000, [0, 0x7000, 0, 0x0100, 0, 0x0180, 0, 0x0180]),
@@ -188,7 +208,7 @@ def main() -> int:
         work.mkdir(parents=True, exist_ok=True)
         reference, generator = megacd_build.reference(engine, work / 'reference', 'ntsc', geolith=options.geolith)
         observed = work / 'observed.bin'
-        program = bios([*MAIN_TAS, *read(0xff0001), *LOOP])
+        program = bios([*MAIN_TAS, *from_counter(0xffff), *HIGH_CALL, *read(0xff0001), *LOOP])
         pack = ('--disc', str(disc(work)))
         code, report, trace = probe(reference, work, program, *pack, '--observe', str(observed), '--observe-z80', str(work / 'z80.json'))
         check('the program runs to its end', (code, report['frames'], report['fault']), (0, 20, ''))
@@ -213,6 +233,18 @@ def main() -> int:
         for pads, wanted in (('6', 3), ('3', 2)):
             _code, pad, _trace = probe(reference, work, bios([*PAD, *LOOP]), '--input', str(script), '--pads', pads)
             check(f'X held on a {pads}-button pad is ' + ('read' if pads == '6' else 'not there (positive control)'), pad['open_bus'][0], wanted)
+        for what, ending, wanted in (('an address taken from the program counter has its upper byte', [*from_counter(0xffff), *HIGH_CALL], 2),
+                                     ('and only that of the address it was called at (positive control)', [*from_counter(0xffff), *LOW_CALL], 5),
+                                     ("the Z80's bus is not granted while the Z80 is held in reset", BUS_IN_RESET, 2),
+                                     ('and is once it runs (positive control)', BUS_RUNNING, 3)):
+            _code, seen, _trace = probe(reference, work, bios([*ending, *LOOP]))
+            check(what, seen['open_bus'][0], wanted)
+        wrapped = bios(LAST_ADDRESS)
+        _code, report, trace = probe(reference, work, wrapped, '--observe', str(observed))
+        edge, counted = megacd_build.native(engine, work / 'edge', 'ntsc', generator, observed, megacd_build.merge_z80([sound]), geolith=options.geolith)
+        code, fast, same = probe(edge, work, wrapped)
+        check('an instruction past the last address stays with the interpreter (like the illegal one after it), and the native machine still starts',
+              (code, fast['hash'], same == trace, counted['interpreter'], fast['interpreted'][0]), (0, report['hash'], True, 2, 2))
         late, frames, timer = late_machine(engine, work / 'late', options.geolith), ('--frames', '1200'), bios(TIMER)
         _code, zero, begun = probe(reference, work, timer, *pack, *frames)
         for origin, what in (('0', 'from zero, the copy is the same machine'), ('1', "the master clock's 32 bits turn over at frame 1,032"), ('1885', "the CD unit's 32 bits turn over at frame 11")):

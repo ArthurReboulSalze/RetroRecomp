@@ -454,6 +454,22 @@ static bool state_path_known(RrhkRun *r) {
     return r->state_path[0] != 0;
 }
 
+#ifdef __ANDROID__
+/* A phone may end a game left in the background without a word: the game's own save is written when its player leaves it. SDL says it from
+ * the pump, between two frames, then waits there for the return. In a match nobody's file is written before its end. */
+extern bool rr_save_no_backup;           /* save_read.h */
+static int SDLCALL left_screen(void *unused, SDL_Event *event) {
+    (void)unused;
+    if (event->type == SDL_APP_WILLENTERBACKGROUND && rrhk.machine && rrhk.machine->session_save_commit && !rrhk_session_active() && !rrhk_rewinding()) {
+        rr_save_no_backup = true;            /* « .bak » is the save before a match (save_read.h): not this one's to replace */
+        const bool ok = rrhk.machine->session_save_commit();
+        rr_save_no_backup = false;
+        fprintf(stderr, "[host] left for another app: the game's save %s\n", ok ? "is written" : "was not written now (the game keeps none, or writes it itself)");
+    }
+    return 0;
+}
+#endif
+
 static bool open_run(const RrhkMachine *m, const char *title, int scale) {
     RrhkRun *r = &run;
     memset(r, 0, sizeof *r);
@@ -565,6 +581,9 @@ static bool open_run(const RrhkMachine *m, const char *title, int scale) {
     const char *crt_picture = r->test_frames ? getenv("RETRORECOMP_HOST_TEST_CRT_PICTURE") : NULL;
     if (crt_picture && crt_picture[0] >= '0' && crt_picture[0] < '0' + RRHK_CRT_PICTURES && !crt_picture[1])
         rrhk.crt_picture = crt_picture[0] - '0';
+    /* D35, « CRT mask » of a test run: 0 the screen's pixels, 1 the game's */
+    const char *crt_mask = r->test_frames ? getenv("RETRORECOMP_HOST_TEST_CRT_MASK") : NULL;
+    if (crt_mask && crt_mask[0] >= '0' && crt_mask[0] < '0' + RR_CRT_MASKS && !crt_mask[1]) rrhk.crt_mask = crt_mask[0] - '0';
     const char *crt_pass = r->test_frames ? getenv("RETRORECOMP_HOST_TEST_CRT_PASS") : NULL;   /* "0": stage 1 on the card too */
     r->crt_pass_off = crt_pass && !strcmp(crt_pass, "0");
     /* D35: a run opening on a CRT look or an LCD style on the card compiles the graphics card's pass now rather than in its first frame */
@@ -582,6 +601,9 @@ static bool open_run(const RrhkMachine *m, const char *title, int scale) {
     if (!pads || !rrhk_session_open(r)) { close_run(r); return false; }
     resume_open(r);           /* after the session: never in a match */
     rrhk_bundle_open_start(); /* a bundle's start: the screen of covers, on the last game played (D70) */
+#ifdef __ANDROID__
+    SDL_AddEventWatch(left_screen, NULL);
+#endif
     return true;
 }
 
@@ -669,7 +691,7 @@ static void draw_notices(RrhkRun *r) {
     if (!start_until && !r->fast && !(rrhk.status[0] && now < rrhk.status_until)) return;
     int ox, oy, unit, y = rrhk_chat_notice_line();
     rr_menu_layout(r->ren, &ox, &oy, &unit);
-    if (start_until && !rrhk.paused) {
+    if (start_until && !rrhk.paused && !(RRHK_NO_WINDOW && rrhk_touched)) {      /* keys and buttons a player by finger does not have */
         char line[200], quit[48], restart[48];
         const bool computer = m->keyboard_pad != NULL, guest_keyboard = computer && !m->keyboard_pad();
         const bool own_f1 = guest_keyboard || !rrhk_options_host_fkey(SDL_SCANCODE_F1, KMOD_NONE, false);
@@ -870,6 +892,12 @@ static bool begin_frame(RrhkRun *r) {
 static double measure_refresh(RrhkRun *r) {
     const char *test = getenv("RETRORECOMP_TEST_REFRESH_HZ");
     if (test && *test) return atof(test);
+#ifdef __ANDROID__
+    /* The app read it from the system. Measured while the app opens it came out between 58.1 and 60.5 for one 60 Hz phone: more
+     * often than not too far from the machine's rate to lock. */
+    const char *told = getenv("RR_ANDROID_REFRESH_HZ");
+    if (told && atof(told) > 0.0) return atof(told);
+#endif
     enum { PRESENTS = 26, SKIP = 6 };
     Uint64 at[PRESENTS], gaps[PRESENTS - SKIP];
     if (!rrhk_sync.vsync) SDL_RenderSetVSync(r->ren, 1);
@@ -1059,6 +1087,9 @@ static void close_run(RrhkRun *r) {
     const RrhkMachine *m = r->machine;
     rrhk_session_close(r, r->running ? RRHK_EXIT_FAILED : RRHK_EXIT_CLOSED);
     rewind_close(r);                   /* D53: side effects back before the exit save; the ring goes; the next run decides again */
+#ifdef __ANDROID__
+    SDL_DelEventWatch(left_screen, NULL);
+#endif
     double elapsed = (double)(SDL_GetPerformanceCounter() - r->test_started) / r->frequency;
     if (m->finished) m->finished(elapsed);
     if (r->test_frames) {
@@ -1092,6 +1123,7 @@ static void close_run(RrhkRun *r) {
     rr_scanlines_destroy(&r->scanlines);
     rr_look_destroy(&r->look);
     SDL_free(r->ghost); r->ghost = NULL; r->ghost_size = 0; r->ghost_valid = false;
+    SDL_free(r->lit); r->lit = NULL; r->lit_size = 0;
     rrhk_crt_pass_release();
     SDL_ShowCursor(SDL_ENABLE);
     refresh_close();          /* D54: SDL_DestroyWindow gives the desktop's mode back */
@@ -1152,6 +1184,7 @@ bool rrhk_picture_limit(int *width, int *height) {
 /* F4 and the computers' own display shortcut. Window, then integer-scale fullscreen, then fit fullscreen, then the window
  * again at the position and size it had (divergence 8). Going from one fullscreen mode to the other keeps the window as it is. */
 static void display_mode(int wanted) {
+    if (RRHK_NO_WINDOW && !wanted) wanted = RRHK_FIRST_DISPLAY;
     bool leaving_window = rrhk.fullscreen == 0, entering_window = wanted == 0;
     if (leaving_window) remember_window();
     if (leaving_window || entering_window) rrhk_window_kit_resize(false);     /* D63: the kit's own resize, never reshaped */
@@ -1174,7 +1207,7 @@ static void display_mode(int wanted) {
 }
 /* D36's F2 switch: the mode the settings now in use give, applied as F4 applies it (the window or the full screen). */
 void rrhk_display_set(int wanted) { if (wanted >= 0 && wanted < RR_DISPLAY_MODES && wanted != rrhk.fullscreen) display_mode(wanted); }
-void rrhk_cycle_display(void) { display_mode((rrhk.fullscreen + 1) % RR_DISPLAY_MODES); }      /* window, pixel-perfect, fit, stretched (1.7.4) */
+void rrhk_cycle_display(void) { display_mode(RRHK_NO_WINDOW ? 1 + rrhk.fullscreen % (RR_DISPLAY_MODES - 1) : (rrhk.fullscreen + 1) % RR_DISPLAY_MODES); }      /* window, pixel-perfect, fit, stretched (1.7.4) */
 void rrhk_toggle_fullscreen(void) { display_mode(rrhk.fullscreen ? 0 : rrhk.fullscreen_last); }      /* Alt+Enter (D45) */
 
 void rrhk_notice(const char *text, Uint64 milliseconds) {

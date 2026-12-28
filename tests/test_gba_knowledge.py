@@ -18,9 +18,14 @@ from tests.test_gba_profile import synthetic_cartridge
 # When it fails you changed, added or removed such a patch. Decide in the same change whether a path could notice it (does the generator accept other roots,
 # are RAM copies read differently, does the decoder decode a function entry otherwise?): if so raise `gba_knowledge.PATH_REVISION` (every qualified row
 # of the base then goes back to pending until a conversion of the new revision reaches it), and in both cases write the new digest here.
-PINNED_PATCHES_SHA256 = '4d1c8853377e42a9f736ae7428b8500917279a003e00a1489f7ec3a4e0ddf9db'    # 30 Nov 2026: +4 (interrupts at the return of an exception, src/armv4t/runtime_arm.cpp): interrupt timing of the runtime, no code generation, root or decoding change: PATH_REVISION stays
+PINNED_PATCHES_SHA256 = '13babf5a82252831c57a68570e21821a15659daf726810e05b395b743716ae48'
+# 27 Dec 2026: +24. The jumps to ARM code are aligned to a word (10): a valid ARM root was already a multiple of 4 (`root_valid`, so no other ever travelled)
+# and means what it did; the finder finds more targets by itself. The full call-return stack unwinds (6 of its 9), a thread switch in an interrupt
+# runs the new thread (6 of its 9), bit 4 of the CPSR stays 1 (2): execution only, no root, copy or decoding is concerned.
+# PATH_REVISION stays.
+# (before: 30 Nov 2026, +4, interrupts at the return of an exception, src/armv4t/runtime_arm.cpp: interrupt timing of the runtime, no code generation)
 # (before: 20 Nov 2026, +3 for the session fallback, a match only)
-PINNED_PATCH_COUNT = 31         # the recompiler's and the core's patches, and the four of the probe that hold a recorder
+PINNED_PATCH_COUNT = 55         # the recompiler's and the core's patches, and the four of the probe that hold a recorder
 
 ROM = random.Random(1).randbytes(0x4000)
 IDENTITY = hashlib.sha256(ROM).hexdigest()

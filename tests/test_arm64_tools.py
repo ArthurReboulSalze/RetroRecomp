@@ -1,8 +1,13 @@
 """arm64/ (the ARM64 bench and the phone's tools) is a development folder: in no stamp, read by no converter module, and nothing of one computer, one phone
 or one game comes in."""
 import ast
+import contextlib
+import io
+import json
 import re
+import runpy
 import subprocess
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -10,7 +15,7 @@ from retrorecomp import stamp_inputs
 
 REPO = Path(__file__).resolve().parents[1]
 FOLDER = REPO / 'arm64'
-TEXT = {'.sh', '.py', '.c', '.inc', '.java', '.xml', '.txt', '.md', ''}                     # '' : .gitignore, .gitattributes
+TEXT = {'.sh', '.py', '.c', '.h', '.inc', '.java', '.xml', '.txt', '.md', '.cmake', '.map', ''}                     # '' : .gitignore, .gitattributes
 # What must stay in the untracked arm64/local.sh: an address, an account's folder, a drive of one PC, a key, a hardware address.
 PERSONAL = {
     'an address': re.compile(r'\b(?:10|192\.168|172\.(?:1[6-9]|2\d|3[01]))(?:\.\d{1,3}){2,3}\b'),
@@ -39,7 +44,7 @@ class Arm64ToolsTests(unittest.TestCase):
     def test_no_stamp_and_no_converter_module_names_them(self):
         listed = {name for names in stamp_inputs.INPUTS.values() for name in names} | set(stamp_inputs.SLICED_FILES)
         self.assertEqual([name for name in listed if name.startswith('arm64')], [])
-        readers = [path.name for path in (REPO / 'retrorecomp').rglob('*.py') if re.search(r'''arm64/(?:bench|phone)|['"]arm64['"]\s*/''', path.read_text(encoding='utf-8'))]
+        readers = [path.name for path in (REPO / 'retrorecomp').rglob('*.py') if re.search(r'''arm64/(?:bench|phone|android)|['"]arm64['"]\s*/''', path.read_text(encoding='utf-8'))]
         self.assertEqual(readers, [], 'a development folder: what a conversion needs goes in the common code')
 
     def test_only_readable_sources(self):
@@ -79,6 +84,40 @@ class Arm64ToolsTests(unittest.TestCase):
             if name.endswith('.py'):
                 with self.subTest(name):
                     ast.parse((REPO / name).read_text(encoding='utf-8'))
+
+
+class AndroidSharedTests(unittest.TestCase):
+    """The Android app takes its machines, words and themes from the converter: a word renamed there must not leave a hole in the app."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.source = '\n'.join(path.read_text(encoding='utf-8') for path in sorted((FOLDER / 'android/app/src').glob('*.java')))
+        with tempfile.TemporaryDirectory() as folder, contextlib.redirect_stdout(io.StringIO()):
+            shared = runpy.run_path(str(FOLDER / 'android/app/shared.py'))
+            shared['main'](Path(folder), None)
+            cls.words, cls.machines, cls.themes = (json.loads((Path(folder) / f'assets/{name}.json').read_text(encoding='utf-8')) for name in ('words', 'machines', 'themes'))
+            cls.icons = {path.stem for path in (Path(folder) / 'res/drawable').glob('*.xml')}
+
+    def test_every_word_in_every_language_with_the_same_places(self):
+        places = lambda text: sorted(re.findall(r'\{\w+\}', text))
+        self.assertEqual(len(self.words['languages']), 8)
+        for code, words in self.words['words'].items():
+            for name, english in self.words['words']['en'].items():
+                with self.subTest(code, word=name):
+                    self.assertTrue(words[name].strip())
+                    self.assertEqual(places(words[name]), places(english))
+
+    def test_the_app_asks_for_words_and_icons_that_exist(self):
+        asked = set(re.findall(r'\bsay\("(\w+)"', self.source)) - {'theme_'}
+        self.assertGreater(len(asked), 25)
+        self.assertEqual(asked - set(self.words['words']['en']), set())
+        self.assertEqual(set(re.findall(r'R\.drawable\.(\w+)', self.source)) - self.icons, set())
+
+    def test_the_machines_have_a_folder_of_their_own(self):
+        folders = [one['folder'] for one in self.machines]
+        self.assertGreaterEqual(len(folders), 34)
+        self.assertEqual(len(folders), len(set(folders)))
+        self.assertIn('retro', [one['name'] for one in self.themes])
 
 
 if __name__ == '__main__':

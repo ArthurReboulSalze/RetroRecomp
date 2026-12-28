@@ -25,7 +25,8 @@ Thank you for helping! Here is what happens once you open a pull request:
 - numbers that were measured, each with its method: the path, the number of frames and the PC.
 
 **What never goes in:** ROMs, BIOS files, keys of any kind (decryption keys included), box art and converted games. Numbers
-about a ROM (addresses, positions, masks) are fine.
+about a ROM (addresses, positions, masks) are fine. The one ROM here is our own: [NeoFree BIOS](licenses/neofree-bios.md), MIT,
+pinned by its checksum.
 
 **Written with an AI?** That's fine, as long as you tested it and say so in the pull request.
 

@@ -76,6 +76,12 @@ class PlacementTests(unittest.TestCase):
         only = program(0x06060000, 10)[:0x10] + bytes(0x100)                  # the function alone, its calls cut off
         self.assertEqual(saturn_files.entries([(0x06004000, caller), (0x06060000, only)])[1], [0x06060000])
 
+    def test_a_function_that_saves_r8_first_is_one_the_program_points_to(self):
+        # Power Slave's compiler saves r8 first where another saves r14: a pot's explosion was called through a pointer to such a function.
+        code = bytes.fromhex('000b0009' '2f862f962fa62fb62fc62fd64f22' '6a53000b0009')
+        table = b'\x06\x06\x00\x04' + b'\x06\x06\x00\x08' + b'\x06\x06\x00\x10'      # the function, then two places inside its saves
+        self.assertEqual(saturn_files.entries([(0x06004000, table), (0x06060000, code)])[1], [0x06060004])
+
 
 class TitleTests(unittest.TestCase):
     def setUp(self):

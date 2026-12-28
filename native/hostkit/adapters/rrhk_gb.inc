@@ -614,6 +614,15 @@ static bool rr_gb_session_save_put(const void *in, size_t size) {
  * program holds one of the game's files, now or at the start, or when the file is not of this game's size (rr_gb_match_may_write). The clock is the session's
  * and is not written. */
 static bool write_persistence_transaction(const char* filename, const void* data, size_t size, GBPersistenceTestTarget target);
+/* A player alone who leaves the screen of a phone: the cartridge's clock is written as at the exit (the engine writes it with the
+ * save, by its own transactions), never in a match. */
+static void rr_gb_clock_commit(GBContext *ctx) {
+    if (!ctx->rtc_dirty) return;
+    const bool before = g_rr_effects;
+    g_rr_effects = true;
+    gb_context_save_ram(ctx);
+    g_rr_effects = before;
+}
 static bool rr_gb_session_save_commit(void) {
     GBContext *ctx = g_registered_ctx;
     if (!ctx || !ctx->eram || !rr_gb_save_size_valid(ctx->eram_size) || g_persistence_dir.empty()) return false;
@@ -633,6 +642,7 @@ static bool rr_gb_session_save_commit(void) {
     g_rr_effects = before;
     rr_save_kept(&keep, written, &tries);
     if (written) ctx->eram_dirty = false;
+    if (written && !rrhk_session_active()) rr_gb_clock_commit(ctx);            /* alone: the game may never reach its exit */
     uint64_t hash = 0xcbf29ce484222325ull;                          /* FNV-1a of the image written: the file can be checked against it */
     for (size_t i = 0; i < ctx->eram_size; ++i) hash = (hash ^ ctx->eram[i]) * 0x100000001b3ull;
     fprintf(stderr, "[session] the host's save %s (%zu bytes, fnv1a %016llx)\n", written ? "written" : "not written", ctx->eram_size,

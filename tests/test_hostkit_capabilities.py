@@ -80,7 +80,7 @@ class DefaultsOffTests(unittest.TestCase):
         line = {name: int(value) for name, value in re.findall(r'#define RR_MENU_(FIRST_LINE|LINE|HINT_LINE|LAST_LINE) (\d+)',
                                                               (ROOT / 'native/retro_menu.h').read_text(encoding='utf-8'))}
         self.assertLessEqual(line['FIRST_LINE'] + 14 * line['LINE'], line['HINT_LINE'])
-        self.assertIn('if (rows <= PAGE_ROWS) return page_first = 0;', menu)
+        self.assertIn('return rr_menu_window(&page_first, rrhk.row, rows, PAGE_ROWS);', menu)
         self.assertIn('if (button != RRHK_PAD_LEFT_TRIGGER && button != RRHK_PAD_RIGHT_TRIGGER) return false;', input_c)
         self.assertIn('bool rrhk_trigger_bound(int side) {', input_c)
         self.assertIn('value == RRHK_PAD_LEFT_TRIGGER || value == RRHK_PAD_RIGHT_TRIGGER || RRHK_PAD_IS_STICK(value)))', input_c)

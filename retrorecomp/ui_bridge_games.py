@@ -112,6 +112,8 @@ def game_record(game, shared=frozenset(), guns=frozenset(), shown=None) -> dict:
         record['missing_hardware'] = game.missing_hardware
     if game.no_session:
         record['no_session'] = True
+    if game.core:
+        record['core'] = game.core
     if game.key in guns:
         record['gun'] = True
     if game.system in shared:
@@ -266,6 +268,7 @@ class GamesServices(BundleServices, CoverApplier):
         disks of this PC alone (`local`), every few seconds while one shows. Answers at once: the folders are read by a thread
         for each drive (game_presence.py), and `games_changed` follows when something did."""
         self.presence.ask([*self.compiled_inventory.snapshot(), *self.bundles.values()], only_local=bool(local))
+        self.programs_present(local=bool(local))        # « Other »'s files with them (ui_bridge_programs.py)
         if not local:
             self.bundles_look()             # one made or copied there meanwhile
         return {}
@@ -441,8 +444,8 @@ class GamesServices(BundleServices, CoverApplier):
         """Start one compiled game or one bundle (one at a time); `played` when it ends, a game's discoveries then read again."""
         bundle = self.bundles.get(key)
         game = bundle or self.game(key)
-        if self.game_process is not None and self.game_process.poll() is None:
-            return {'started': False}
+        if self.game_process is not None and self.game_process.poll() is None or getattr(self, 'program_running', None) is not None:
+            return {'started': False}           # one at a time, a program of « Other » included (ui_bridge_programs.py)
         if game.target != target_id():
             raise ValueError(self.tr('game_other_platform'))
         if game.status == 'missing':            # its drive is away: said without waiting for it, and asked again
@@ -564,7 +567,7 @@ class GamesServices(BundleServices, CoverApplier):
             if cover is None:           # its machine's icon, as in the front-end
                 from .cover_apply import stand_in
                 cover = stand_in(game.system, bool(self.saved.get('online_cover', True)))
-            return {'cover': thumbnail(cover), 'metadata': cards.metadata(game, language)}
+            return {'cover': thumbnail(cover), 'metadata': cards.metadata(game, language), **self.firmware_of(game)}
         self.card_worker('card', key, work)
         return {}
 

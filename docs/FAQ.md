@@ -106,8 +106,8 @@ contains the game, so keep it for yourself.
 34 machines are statically recompiled, five more are supported on an emulator core, and the ScummVM adventures come on top: the
 [table](../README.md#machines) has them all. New in 1.15.0: the Philips CD-i, the Mega-CD, the 32X, Sega's System 16, 18, 24, 32, X Board and Y Board, and Konami's 68000 and GX400 boards.
 
-The Saturn has started (a first game runs in my tests; it isn't in 1.15.0), and the Commodore 64 (disks and programs, with your own ROMs)
-comes with 1.15.2. Mitchell's arcade board (Pang and its family) comes with 1.15.7 ([roadmap](ROADMAP.md#next-machines-order-of-1-december-2026)).
+The Commodore 64 (disks and programs, with your own ROMs) comes with 1.15.2. The [Saturn](SEGA_SATURN.md) can be tried from 1.15.7, as an experimental machine: North American and
+Japanese discs, few of them tried so far. Mitchell's arcade board (Pang and its family) comes with 1.15.7 ([roadmap](ROADMAP.md#next-machines-order-of-1-december-2026)).
 
 ### A game is taken for another machine. What can I do?
 

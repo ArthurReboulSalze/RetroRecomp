@@ -47,7 +47,7 @@ PROFILES = available_profiles()
 # builds one flag per option from the profiles; these texts keep the words of the existing flags, and a
 # machine added later gets a generic line until it has its own here.
 _PATH_HELP = {
-    'ng_bios': 'User-supplied Neo Geo BIOS ZIP; otherwise use the path saved in Options.',
+    'ng_bios': 'Neo Geo: your own BIOS ZIP, or "neofree" for NeoFree BIOS, which comes with Retro-Recomp; otherwise what Options says.',
     'qsound_rom': 'Capcom CPS-1.5 and CPS-2 (QSound sets): your own DSP ROM, dl-1425.bin or the qsound.zip that holds it; otherwise use the path saved in Options.',
     'amiga_kickstart': 'Commodore Amiga: your own Kickstart, one image or a folder of images (needed only by the installs that ask for one); otherwise use the path saved in Options.',
     'a1200_kickstart': 'Commodore Amiga 1200: your own Kickstart, one image or a folder of images (needed only by the installs that ask for one); otherwise use the path saved in Options.',
@@ -68,7 +68,7 @@ _PATH_HELP = {
                          'development); never shipped.',
     'cd32_roms': 'Amiga CD32: your own Kickstart 3.1 (40.60) and extended ROM (40.60), in one folder or one file; checked by their hash, never shipped.',
     'cdtv_roms': 'Commodore CDTV: your own Kickstart 1.3 and extended ROM 1.0, in one folder or one file; checked by their hash, never shipped.',
-    'saturn_bios': 'Sega Saturn (in development): your own BIOS, MPR-17933 (North America, 1.01, a 512 KiB file) or a folder that holds it; '
+    'saturn_bios': 'Sega Saturn: your own BIOS (a 512 KiB file), MPR-17933 for North American discs, 1.00 or 1.01 for Japanese ones, or a folder that holds them; '
                    'checked by its hash, never shipped.',
     'msx_bios': 'MSX: your own MSX1 BIOS (a 32 KiB main ROM); without it C-BIOS 0.29a is used.',
     'msx2_bios': 'MSX2: your own MSX2 BIOS main ROM (with --msx2-subrom); without both C-BIOS 0.29a is used.',
@@ -207,7 +207,9 @@ def machine_keywords(args) -> dict:
             values[key.name] = given or saved.get(key.name, key.default)
     # a firmware path that says nothing: the converter's own BIOS folder is looked at, as the window does (bios_tree.py)
     from retrorecomp.bios_tree import fill_options
-    return fill_options(values, free=saved.get('bios_free'))
+    from retrorecomp.bios_choice import apply       # and the setting that chooses between it and a free BIOS we ship
+    given = {key.name for _, key in console_options('path') if getattr(args, key.name)}
+    return apply(fill_options(values, free=saved.get('bios_free')), saved, given)
 
 
 def former_backend(args) -> str:
@@ -688,7 +690,8 @@ def main() -> int:
                         raise ConversionError(rows[0].error)
                     emit_json(json.dumps({'system': system.id, 'games': [
                         {'title': row.title, 'sha256': row.sha256, 'variant': row.variant,
-                         'paths_record': library_record(row.sha256, system.id) is not None} for row in rows if not row.error],
+                         'paths_record': library_record(row.sha256, system.id) is not None,
+                         **({'cores': each} if (each := cli_commands.core_entries(system.id, row.sha256)) else {})} for row in rows if not row.error],
                         'runtime_learning': False}, indent=2, ensure_ascii=False))
                     return 0
                 if system.id == 'nes':

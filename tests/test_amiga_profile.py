@@ -13,10 +13,10 @@ from tests.test_amiga_lha import level0, level1, level2
 from tests.test_amiga_whdload import hunk_file, slave_code
 
 
-def install(*slaves, data=(('Game/data/Disk.1', b'\x01' * 64),), kick=None):
+def install(*slaves, data=(('Game/data/Disk.1', b'\x01' * 64),), kick=None, name=b'Synthetic Game'):
     """An archive of an install: each slave is a hunk file with a `WHDLOADS` header, then the data files."""
-    blob = b''.join(level1(name, hunk_file(slave_code(kick=kick))) for name in slaves)
-    return blob + b''.join(level1(name, content) for name, content in data) + b'\x00'
+    blob = b''.join(level1(member, hunk_file(slave_code(kick=kick, name=name))) for member in slaves)
+    return blob + b''.join(level1(member, content) for member, content in data) + b'\x00'
 
 
 class ProfileTests(unittest.TestCase):
@@ -82,6 +82,22 @@ class ProfileTests(unittest.TestCase):
         for digest, reason in amiga.SLAVES_FOR_A_68020.items():
             self.assertRegex(digest, r'^[0-9a-f]{64}$')
             self.assertTrue(reason)
+
+    def test_a_slave_named_as_an_aga_games_is_the_amiga_1200s(self):
+        # The slaves of WHDLoad's first years never set the AGA flag: the Amiga 500 took them (two players' reports, 1.15.1).
+        for name, member, machine in (
+                ('Body Blows AGA', 'Game/Game.Slave', 'a1200'), ('Primal Rage (AGA)', 'Game/Game.Slave', 'a1200'),
+                ('Robocod (James Pond 2) Aga', 'Game/Game.Slave', 'a1200'), ('Skidmarks (AGA enhanced)', 'Game/Game.Slave', 'a1200'),
+                ('Trolls', 'TrollsAGA/TrollsAGA.Slave', 'a1200'), ('', 'SurfAGA/SurfAGA.slave', 'a1200'),
+                ('Ace Ball', 'AceBallAGAPl/AceBallAGAPl.Slave', 'a1200'), ('Tower Assault', 'TowerTAAGA/TowerTAAGA.slave', 'a1200'),
+                ('World Champion ECS/AGA', 'ChampAGA/ChampAGA.slave', 'a1200'), ('World Champion ECS/AGA', 'Champ/Champ.slave', 'amiga'),
+                ('Deluxe Galaga (ECS) v2.6', 'DeluxeGalaga/DeluxeGalaga.Slave', 'amiga'), ("Puffy's Saga", 'PuffysSaga/PuffysSaga.Slave', 'amiga'),
+                ('Hilt - Against The Hoardes', 'HILTAGAINST/HILTAGAINST.SLAVE', 'amiga'), ('The Saga', 'TheSAGA/TheSAGA.slave', 'amiga'),
+                ('Body Blows\nAGA machines too', 'Game/Game.Slave', 'amiga')):
+            with self.subTest(name, member=member):
+                path = self.write(install(member, name=name.encode('latin-1')))
+                self.assertIs(profile_for_path(path), get_profile(machine))
+                self.assertIs(profile_for_path(path, 'amiga'), get_profile('amiga'))      # the console menu still decides
 
     def test_another_header_level_and_the_extension_case_do_not_matter(self):
         for name, blob in (('level0.LHA', level0('Game.Slave', hunk_file(slave_code())) + b'\x00'),
@@ -296,9 +312,9 @@ class SeveralGamesTests(unittest.TestCase):
         with self.assertRaisesRegex(ConversionError, 'no game'):
             amiga.read_input(self.path, 'Pack/Other.Slave')
 
-    def test_a_file_is_recognised_once_and_read_no_more_than_before(self):
+    def test_a_file_is_recognised_once_and_read_once(self):
         # Review H1 (6 Dec 2026): identify_all recognised every file twice. One recognition per file, for every machine; an
-        # archive of one game is read 4 times, as by lead/wave3 3f9cffac (the two Amiga detections, then the reader).
+        # archive of one game of several too, is read once (28 December 2026: one_reading.py; it was 4 times).
         import pathlib
         from retrorecomp import batch
         cartridge = self.folder / 'Game.sms'
@@ -316,14 +332,13 @@ class SeveralGamesTests(unittest.TestCase):
             detections.append(args[0])
             return recognise(*args, **kwargs)
         with patch.object(pathlib.Path, 'read_bytes', counted), patch.object(batch, 'profile_for_path', detect):
-            for path, rows, most in ((cartridge, 1, 1), (one, 1, 4), (self.path, 2, None)):
+            for path, rows, most in ((cartridge, 1, 1), (one, 1, 1), (self.path, 2, 1)):
                 with self.subTest(path.name):
                     reads.clear()
                     detections.clear()
                     self.assertEqual(len(batch.identify_all(path)), rows)
                     self.assertEqual(len(detections), 1)
-                    if most is not None:
-                        self.assertLessEqual(reads.count(path.resolve()), most)
+                    self.assertLessEqual(reads.count(path.resolve()), most)
 
     def test_each_game_of_an_archive_has_a_box_of_its_own(self):
         # Review M1: the saved box is keyed by the SHA-256 of the file the search reads; the games of one archive shared it.

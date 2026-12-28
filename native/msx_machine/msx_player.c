@@ -101,7 +101,8 @@ static int disks_write(int (*write)(RrDiskCopies *))
     return ok;
 }
 static void disks_save(void) { disks_write(rr_disk_copies_save); }
-static int disks_commit(void) { return disks_write(rr_disk_copies_commit); }     /* the host, when a match ends cleanly */
+/* The host, when a match ends cleanly; alone (a phone's player leaves the screen), a copy that could not be written stays due. */
+static int disks_commit(void) { return disks_write(rrhk_session_active() ? rr_disk_copies_commit : rr_disk_copies_save); }
 
 static void disks_at_exit(void) { if (msx_effects_allowed) disks_save(); }
 

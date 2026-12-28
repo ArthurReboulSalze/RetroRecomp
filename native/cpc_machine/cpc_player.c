@@ -211,7 +211,7 @@ static void cpc_session_begin(uint64_t clock)
 static bool cpc_session_save_commit(void)
 {
     disk_take_written();
-    const bool ok = rr_disk_copies_commit(&copies);
+    const bool ok = rrhk_session_active() ? rr_disk_copies_commit(&copies) : rr_disk_copies_save(&copies);      /* alone (a phone's player leaves the screen), a copy that could not be written stays due */
     fprintf(stderr, "[cpc] match end: disk A %s\n", ok ? "written" : "not written");
     return ok;
 }

@@ -43,9 +43,12 @@ from .ui_bridge_front_end import FrontEndServices
 from .ui_bridge_games import LINE_LOCK, GamesServices, background
 from .ui_bridge_multiplayer import MultiplayerServices
 from .ui_bridge_nearby import NearbyServices
+from .ui_bridge_phone import PhoneServices
+from .ui_bridge_programs import ProgramServices
 from .ui_bridge_online import OnlineServices
 from .ui_bridge_options import OptionsServices
 from .ui_bridge_roms import RomFolderServices
+from .ui_bridge_bios import BiosServices
 from .ui_bridge_copies import CopiesServices
 from .ui_bridge_earlier import EarlierServices
 
@@ -505,7 +508,8 @@ class EnglishView:
 
 
 class Bridge(RunHost, SharedBaseRun, OptionsServices, GamesServices, OnlineServices, FrontEndServices, MultiplayerServices,
-             NearbyServices, ExtrasServices, RomFolderServices, EarlierServices, CopiesServices):
+             NearbyServices, PhoneServices, ExtrasServices, RomFolderServices, EarlierServices, CopiesServices, BiosServices,
+             ProgramServices):
     """The converter's side of the Rust interface: the queue's items by key, the preferences, and the running line."""
 
     # set in __init__; here too for a bridge a test builds without it (always replaced, never changed in place)
@@ -555,8 +559,10 @@ class Bridge(RunHost, SharedBaseRun, OptionsServices, GamesServices, OnlineServi
         self.games_setup()
         self.online_setup()
         self.front_end_setup()
+        self.programs_setup()
         self.multiplayer_setup()
         self.extras_setup()
+        self.phone_setup()
 
     # --- what the run's code asks of its host -----------------------------------------------------------------------------
     def tr(self, key, **values):
@@ -655,7 +661,7 @@ class Bridge(RunHost, SharedBaseRun, OptionsServices, GamesServices, OnlineServi
                 'multi_open': self.saved.get('multi_open') is True,
                 'queue_columns': columns(self.saved.get('queue_columns')), 'games_columns': columns(self.saved.get('games_columns')),
                 'roms': str(ROOT / 'ROMS'), 'home': str(Path.home()), 'assets': str(ASSETS / 'assets'),
-                'rom_patterns': rom_patterns().split(), 'sending_available': SENDING_AVAILABLE,
+                'rom_patterns': rom_patterns().split(), 'sending_available': SENDING_AVAILABLE, 'phone': self.op_phone()['available'],
                 'max_jobs': core_budget.max_conversions(), 'target': target_id(), 'boxart': str(ROOT / 'BoxArt'),
                 'cover_patterns': ['*' + suffix for suffix in COVER_EXTENSIONS],
                 'ready_en': tr('ready', 'en'), 'start_front_end': self.saved.get('start_front_end') is True,
@@ -1486,6 +1492,7 @@ class Bridge(RunHost, SharedBaseRun, OptionsServices, GamesServices, OnlineServi
         self.online_close()
         self.front_end_close()
         self.multiplayer_stop()
+        self.phone_close()
         self.extras_close()
         server = getattr(self, 'instance_server', None)
         if server is not None:
