@@ -130,6 +130,7 @@ static void timing_write(const RrhkMachine *machine, FILE *file, const RrhkTimin
                          Uint64 frequency) {
     SDL_RendererInfo info = {0}; SDL_GetRendererInfo(renderer, &info);
     const char *names[] = {"events_and_audio_room", "engine_and_delivery", "audio_queue", "drawing", "present", "pacing"};
+    /* "vsync": the renderer as the game closed, so false when it was left from a menu; "sync" below says whether play was locked */
     fprintf(file, "{\"frames\":%llu,\"guest_seconds\":%.9f,\"main_thread_cpu_seconds\":%.9f,\"renderer\":\"%s\",\"vsync\":%s,\"sections\":{",
         (unsigned long long)timing->frames, timing->frames * machine->frame_seconds, timing_thread_seconds(timing, frequency),
         info.name ? info.name : "unknown", info.flags & SDL_RENDERER_PRESENTVSYNC ? "true" : "false");
@@ -145,10 +146,10 @@ static void timing_write(const RrhkMachine *machine, FILE *file, const RrhkTimin
     }
     /* 1.7.7 (D30): Sync to display: the mode, the measured refresh, the decision and the cadence of the locked frames (how many
      * refreshes each was held: evenness of the picture, never a latency) */
-    fprintf(file, ",\"sync\":{\"mode\":%d,\"active\":%s,\"refresh_hz\":%.6f,\"machine_hz\":%.6f,\"locked\":%s,\"held\":[%llu,%llu,%llu,%llu]}",
+    fprintf(file, ",\"sync\":{\"mode\":%d,\"active\":%s,\"refresh_hz\":%.6f,\"machine_hz\":%.6f,\"locked\":%s,\"held\":[%llu,%llu,%llu,%llu],\"late\":%llu}",
         rrhk_sync.mode, rrhk_sync.active ? "true" : "false", rrhk_sync.refresh_hz, rrhk_sync.machine_hz, rrhk_sync.lock ? "true" : "false",
         (unsigned long long)rrhk_sync.held[0], (unsigned long long)rrhk_sync.held[1], (unsigned long long)rrhk_sync.held[2],
-        (unsigned long long)rrhk_sync.held[3]);
+        (unsigned long long)rrhk_sync.held[3], (unsigned long long)rrhk_sync.late);
     if (machine->timing_report) machine->timing_report(file, frequency);
     timing_work(file, timing);
     fprintf(file, "}\n");

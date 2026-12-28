@@ -4136,14 +4136,14 @@ static void sync_script(void) {
         break;
     case 3:
         CHECK(rrhk_sync.lock && SDL_fabs(rrhk_sync.refresh_hz - 60.06) < 1e-9 && SDL_fabs(rrhk_audio_base() - 60.0 / 60.06) < 1e-12);
-        ui->menu = RRHK_MENU_OPTIONS;          /* a menu: free, the factor 1, vsync kept */
+        ui->menu = RRHK_MENU_OPTIONS;          /* a menu: free, the factor 1, and no present waits (hostkit_menu_pace) */
         break;
     case 5:
-        CHECK(rrhk_sync.lock && rrhk_audio_base() == 1.0);
+        CHECK(rrhk_sync.lock && rrhk_audio_base() == 1.0 && !rrhk_sync.vsync);
         ui->menu = 0;
         break;
     case 7:
-        CHECK(rrhk_audio_base() != 1.0);
+        CHECK(rrhk_audio_base() != 1.0 && rrhk_sync.vsync);
         ui->max_speed = 1;                     /* max speed: free */
         break;
     case 9:
@@ -4152,9 +4152,11 @@ static void sync_script(void) {
         quick_seen = false; quick_waits = 0;
         break;
     case 11:
-        /* The dummy driver never waits: held to 105 %. A frame drawn slower than half a refresh (a loaded PC: suite 34 on
+        /* A present that does not wait is held to 105 %. SDL's software renderer sleeps 16 ms once the kit has asked for vsync again (the
+         * menu and max speed above turned it off): its own wait is turned off here behind the kit's back. A frame drawn slower than half a refresh (a loaded PC: suite 34 on
          * 4 December 2026 ran beside other jobs) counts as a present that waited, so the script waits up to two seconds for one
          * present that did not, since the lock came back. */
+        SDL_RenderSetVSync(SDL_GetRenderer(rrhk_window()), 0);
         if (!quick_seen && ++quick_waits < 120) { --step; break; }
         CHECK(rrhk_audio_base() != 1.0 && quick_seen);
         refresh("144");                        /* another display, 144 Hz: Auto is free, and says why */
