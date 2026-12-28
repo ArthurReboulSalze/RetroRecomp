@@ -9,5 +9,6 @@ Nothing changes for a player: Beetle PSX stays the PlayStation's core and the on
 - 8x on a card that cannot hold it is drawn at 4x by the card. The game said that there was no usable card.
 - Supersampling, in the other core's Anti-aliasing row: the card draws at twice the internal resolution and gives the picture already reduced by two. The card
   also fills the colours itself now, which the CPU did point by point after reading the picture. MSAA is not there yet: the row says so.
+- The 3-point texture filter, beside Bilinear, as in the other core's row.
 
 **What moves:** no stamp a player has; only `psx/psxrecomp`, which is in no release. Quick states of a PSXRecomp game made before this are refused.

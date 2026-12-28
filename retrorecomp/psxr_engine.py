@@ -58,6 +58,24 @@ def _by_rows(draw: str, when: str = '1', first: str = '', y: str = 'y', end: str
             + f'            if (rr_row_limits(t, {y}, &sx, &{end})) {draw}\n            continue;\n        }}\n#endif\n')
 
 
+# A branch of the card's shader beside the engine's nearest and bilinear: the 3-point filter of the other core's row, from its public description (the
+# Nintendo 64's: the three texels of the triangle the point is in, weighed by its place in it). tools/psxr_card_selftest.py.
+THREE_POINT = ''.join(f'    "{line}\\n"\n' for line in (
+    '  } else if (fmode == 4) {      /* 3-point: the triangle of texels the point is in, not their square */',
+    '    uv += vec2(u_shift);',
+    '    ivec2 own = ivec2(floor(uv));',
+    '    int is = fetch_texel(own.x, own.y);',
+    '    if (is == 0) discard;',
+    '    vec2 q = uv - vec2(0.5), f = fract(q); ivec2 a = ivec2(floor(q));',
+    '    bool upper = f.x + f.y > 1.0;',
+    '    int t0 = neighbour_texel(own, upper ? a + ivec2(1, 1) : a), t1 = neighbour_texel(own, a + ivec2(1, 0)), t2 = neighbour_texel(own, a + ivec2(0, 1));',
+    '    vec3 w = upper ? vec3(f.x + f.y - 1.0, 1.0 - f.y, 1.0 - f.x) : vec3(1.0 - f.x - f.y, f.x, f.y);',
+    "    w *= vec3(t0 != 0 ? 1.0 : 0.0, t1 != 0 ? 1.0 : 0.0, t2 != 0 ? 1.0 : 0.0);        /* a hole gives no colour, as in the engine's bilinear */",
+    '    float whole = w.x + w.y + w.z;',
+    '    rgb = whole > 0.0 ? (col5(t0) * w.x + col5(t1) * w.y + col5(t2) * w.z) / whole : col5(is);',
+    '    stp = whole > 0.0 ? (dot(w, vec3(float((t0 >> 15) & 1), float((t1 >> 15) & 1), float((t2 >> 15) & 1))) * 2.0 >= whole ? 1 : 0) : (is >> 15) & 1;'))
+
+
 # Our corrections to the engine: (its file, the SHA-256 of that file at the pin with LF line ends, ((a line number of it, our lines, which go
 # after that line), ...)), one row per file. Our lines only: nothing of the engine's text is here. A file that is not the pin's stops the build, so that a new
 # pin is looked at again. In order: the interpreter gave `ra` back to a load over the link of the `jal` that follows it. The shell of the
@@ -113,6 +131,7 @@ FIXES = (
         (6, '_Atomic(uint64_t) rr_native_instructions;       /* what translated code counted itself (psxr_translated.h) */\n'),
         (28, '    if (native_count) *native_count += atomic_load_explicit(&rr_native_instructions, memory_order_relaxed);\n'))),
     ('runtime/src/gpu_gl_renderer.c', '0299ec67d618f84765c6c9d18d7aaa6db2fb7b02ca37b77144a0829c9def3848', (
+        (2408, THREE_POINT),
         (5745, '    if (s_cpu_auth_dual) flush_cpu_upload();       /* the card is given a picture sent before this draw as it was before it */\n'),
         (12773, '#include "psxr_card.h"\n'))),
 )

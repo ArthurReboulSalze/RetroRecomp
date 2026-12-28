@@ -26,6 +26,7 @@
 
 /* native/psxr_machine/psxr_card.h, a part of the engine's OpenGL renderer */
 void rr_card_opened(void);
+void rr_card_texture_filter(int mode);
 int rr_card_picture(uint32_t *out, int pitch, int x, int y, int w, int h, int by);
 
 static const char *const renderers[] = {"Graphics card (OpenGL)", "CPU"};
@@ -33,7 +34,7 @@ static const char *const resolutions[] = {"1x (native)", "2x", "4x", "8x (graphi
 /* One row for both, as on the other core: Supersampling draws at twice the internal resolution and shows it reduced by two (psxr_card.h). MSAA waits. */
 static const char *const antialiasing[] = {"Off", "MSAA 2x", "MSAA 4x", "MSAA 8x", "Supersampling"};
 enum { SUPERSAMPLING = 4 };
-static const char *const texture_filters[] = {"Off", "Bilinear"};
+static const char *const texture_filters[] = {"Off", "Bilinear", "3-point"};
 static const char *const switches[] = {"Off", "On"};
 static const char *const dithering[] = {"Native", "At the internal resolution", "Off"};
 enum { RENDERER, RESOLUTION, ANTIALIASING, TEXTURE_FILTER, PGXP, PGXP_TEXTURE, DITHERING, ROWS };
@@ -41,7 +42,7 @@ const RrhkGfxOption video_options[ROWS] = {
     {"Renderer", L"renderer", renderers, 2, 0},
     {"Internal resolution", L"resolution", resolutions, 4, 0},
     {"Anti-aliasing (GPU)", L"antialiasing", antialiasing, 5, 0},
-    {"Texture filtering (GPU)", L"texture_filter", texture_filters, 2, 0},
+    {"Texture filtering (GPU)", L"texture_filter", texture_filters, 3, 0},
     {"Geometry precision (PGXP)", L"pgxp", switches, 2, 1},
     {"Perspective-correct textures", L"pgxp_texture", switches, 2, 1},
     {"Dithering", L"dithering", dithering, 3, 0}};
@@ -174,7 +175,7 @@ static void draw_as_asked(void) {
         sw_vram_transfer_in(0, 0, 1024, 512, gpu_get_vram());
     }
     if (!context && sw_renderer_scale() != wanted) scale = sw_renderer_scale();         /* no memory for it */
-    gr_set_texture_filter(context ? chosen[TEXTURE_FILTER] : 0);
+    rr_card_texture_filter(context ? chosen[TEXTURE_FILTER] : 0);
     gl_renderer_set_dithering(chosen[DITHERING] == 2 ? 0 : 1 + chosen[DITHERING]);
     static int precise = -1, textures = -1;
     const int geometry = context && chosen[PGXP], perspective = geometry && chosen[PGXP_TEXTURE];

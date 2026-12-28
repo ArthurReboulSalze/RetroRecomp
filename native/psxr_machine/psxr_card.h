@@ -13,6 +13,12 @@ static int rr_card_width, rr_card_height;
 /* A context was opened: what the last one held went with it. */
 void rr_card_opened(void) { rr_card_program = rr_card_vao = rr_card_fbo = rr_card_texture = 0; rr_card_width = rr_card_height = 0; }
 
+/* 0 the console's nearest texel, 1 the engine's bilinear, 2 the 3-point filter: the branch we add to the engine's shader (psxr_engine.THREE_POINT). */
+void rr_card_texture_filter(int mode) {
+    glb_set_texture_filter(mode != 0);
+    if (mode == 2) s_tex_filter = 4;
+}
+
 static int rr_card_ready(int width, int height) {
     if (!rr_card_program) {
         rr_card_program = build_program(

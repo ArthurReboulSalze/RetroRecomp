@@ -854,7 +854,7 @@ class Corrections(unittest.TestCase):
         tried = {'runtime/src/dirty_ram_interp.c': '262513ac32f6b0df437db47fe5d92e80d36346dbdaacfcb89e8a969c437077e8',
                  'runtime/src/cdrom.c': '4a80e6b8b52ee93f7553f70ec061a7a9a205536c92f4955ac83ea0ca81e72525',
                  'runtime/src/traps.c': 'b30b5ad63642fb84f2ff459e2d3134609ac5889a0890f1fbbd3762b2af72f3e8',
-                 'runtime/src/gpu_gl_renderer.c': '872c180a97e7d757eab609df160054f513c38da6fbcbe45c7c36a08d61b1256b',      # tools/psxr_card_selftest.py, 28 December
+                 'runtime/src/gpu_gl_renderer.c': '5d660d03c12f783062452b729c7097bbf652ab09c3d5c7d3c52c52635262f908',      # tools/psxr_card_selftest.py, 28 December
                  # the race of WipEout 2097 and a fight of Tekken 3 on the evening of the same day, RAM, sound and picture against the engine's own loops
                  'runtime/src/execution_counts.c': '6573983c82710b2fd158b5c866e52cef23c054d3c058741d4c84fe0511861e4c',
                  'runtime/src/gpu_sw_renderer.c': '0e403360d65bd2f9082b4659961fb6ae0aa6bdc5841b1b2ac7910cd0be4d525a'}

@@ -494,7 +494,7 @@ route without a press to compare with). Not there yet: multiplayer and light gun
 Its graphics rows (F2, Options, Graphics) are the other core's, with the same words and starting values (`native/psxr_machine/psxr_video.c`):
 Renderer (the graphics card, by the engine's OpenGL renderer, or the CPU), Internal resolution (1x to 8x; 4x at most on the CPU), Anti-aliasing (Supersampling: the
 card draws at twice the internal resolution and gives the picture reduced by two, each point the rounded mean of four; the MSAA values are named but do nothing yet, and say so), Texture filtering
-(Off, Bilinear), Geometry precision (PGXP) with Perspective-correct textures, and Dithering. The console is the same whatever they say: the engine's
+(Off, Bilinear, 3-point), Geometry precision (PGXP) with Perspective-correct textures, and Dithering. The console is the same whatever they say: the engine's
 CPU renderer always draws the console's own video memory, at 1x and without any enhancement, and that is what the game reads back and what a quick
 state keeps. The rows add a second picture that is only shown. So they change between two frames without a restart, and a state saved with the CPU
 loads with the card at 4x. That is unlike the other core, where a raised resolution on the CPU and PGXP change the run a little; the price is that the
@@ -503,7 +503,7 @@ whatever the resolution. Without a usable card (no OpenGL 3.3), or when it is lo
 while the game plays (OpenGL is asked at each frame, where the driver can tell), the CPU draws, the game says so and goes on; `tools/psxr_controls_selftest.py` checks both with a
 stand-in for the card. A real loss, a driver that starts again, was not provoked. What the card shows is compared with the console's memory by
 `tools/psxr_card_selftest.py`. The choices are kept in `Retro-Recomp.ini` under the other core's names, on purpose: a player has one set of
-graphics choices for the PlayStation, so a game of each core in the same folder shares them. Texture filtering, PGXP and dithering act on the card's picture only, and the game says so. Not there: 3-point filtering, anti-aliasing, aspect ratio and overscan crop.
+graphics choices for the PlayStation, so a game of each core in the same folder shares them. Texture filtering, PGXP and dithering act on the card's picture only, and the game says so. Not there: MSAA, aspect ratio and overscan crop.
 
 F8 and F9 work, and Change disc (N) on a game of several discs. Restart keeps the disc that is in the drive, as on the other core: a second disc that
 is a game of its own starts by Change disc, then Restart. Change disc waits for the game: a lid that opens under the BIOS's introduction stops it for

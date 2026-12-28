@@ -623,6 +623,8 @@ engine's text; at a pin where that file changed, the build stops.
   Gear Solid, saved in its waiting loop, came back two instructions and 13 clocks short, and its loop then turned another number of times. A game entry
   makes that check itself, so with the fix it is left to it; for any other code the check stays here, made at the depth of the run that was saved.
   With it 300 frames are equal, RAM and picture, at the two moments that failed. Not offered upstream yet.
+- **A branch in the card's shader** (`psxr_engine.THREE_POINT`, 28 December 2026): the 3-point texture filter, beside the engine's own filters. It corrects
+  nothing; our own window alone asks for it.
 - **A veil drawn twice by the graphics card** (`runtime/src/gpu_gl_renderer.c`, `cpu_raster_required`, 28 December 2026). When the CPU and the card both
   draw (`gl_renderer_set_cpu_auth_dual`, which the engine has for its network play), a picture sent by the game waits until the card's next draw. The CPU
   had drawn that next veil in the console's memory by then, so the card received the picture already veiled and veiled it again: 6 where the console has 12,

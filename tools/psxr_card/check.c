@@ -53,6 +53,40 @@ static void given(const char *what, int scale, int by) {
     wrong += apart != 0;
     printf("%s: %d points apart\n", what, apart);
 }
+/* A texture of eight texels drawn over the square: each texel is eight points of the console wide. The colour (red, 0 to 31) of a place in it. */
+static int texel_at(int mode, int scale, float u, float v) {
+    rr_card_texture_filter(mode);
+    glb_draw_textured_triangle(100, 100, 0, 0, 164, 100, 8, 0, 100, 164, 0, 8, 0, 0, 0x100);
+    glb_draw_textured_triangle(164, 100, 8, 0, 164, 164, 8, 8, 100, 164, 0, 8, 0, 0, 0x100);
+    rr_card_texture_filter(0);
+    gl_renderer_capture_display_hires(shown, SIDE * scale * 4, 100, 100, SIDE, SIDE);
+    return (int)(shown[(int)(v * 8 * scale) * SIDE * scale + (int)(u * 8 * scale)] >> 19 & 31);
+}
+/* The engine samples a little beside the place asked (half a point of the console, less at a higher scale): hence the width of what is allowed. */
+static void expect(const char *what, int is, int low, int high) {
+    wrong += is < low || is > high;
+    printf("%s: %s\n", what, is < low || is > high ? "wrong" : "0 points apart");
+    if (is < low || is > high) printf("(it is): %d\n", is);
+}
+static void filters(int scale) {
+    static uint16_t texture[8 * 8];
+    for (int i = 0; i < 64; ++i) texture[i] = grey((i + i / 8) % 2 ? 1 : 31);         /* a chessboard, no hole */
+    glb_vram_transfer_in(0, 0, 8, 8, texture);
+    glb_set_color_modulation(128, 128, 128, 1);
+    expect("filter off, a texel is flat", texel_at(0, scale, 2.9f, 2.9f), 31, 31);
+    expect("bilinear, the middle of its own texel", texel_at(1, scale, 2.5f, 2.5f), 22, 31);
+    expect("3-point, the middle of its own texel", texel_at(2, scale, 2.5f, 2.5f), 22, 31);
+    expect("bilinear, where four texels meet, their mean", texel_at(1, scale, 3.0f, 3.0f), 14, 18);
+    expect("3-point, where four texels meet, two of them alone", texel_at(2, scale, 3.0f, 3.0f), 1, 9);
+    expect("3-point, between two texels of a row", texel_at(2, scale, 3.0f, 2.5f), 8, 22);
+    for (int i = 0; i < 64; ++i) texture[i] = i % 8 < 4 ? grey(20) : 0;           /* a hole beside a colour: the edge keeps its colour */
+    glb_vram_transfer_in(0, 0, 8, 8, texture);
+    glb_draw_flat_rect(100, 100, SIDE, SIDE, grey(3));
+    expect("3-point, beside a hole", texel_at(2, scale, 3.9f, 2.5f), 20, 20);
+    glb_draw_flat_rect(100, 100, SIDE, SIDE, grey(3));
+    expect("3-point, in the hole", texel_at(2, scale, 4.1f, 2.5f), 3, 3);
+    glb_set_color_modulation(128, 128, 128, 0);
+}
 #endif
 int main(int argc, char **argv) {
     const int scale = argc > 1 ? atoi(argv[1]) : 1;
@@ -96,6 +130,7 @@ int main(int argc, char **argv) {
     given("our picture, filled by the card", real, 1);
     if (real % 2 == 0) given("our picture, reduced by two by the card", real, 2);
     send(24); veil(0, 0); compare("a veil after our picture was taken", real);
+    if (real >= 4) filters(real);
 #endif
     gl_renderer_shutdown();
     SDL_DestroyWindow(window);
