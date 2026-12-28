@@ -35,7 +35,7 @@ static Place place(u32 address) { return PLACES[address >> 16 & 0xff]; }
 // One function for each size, to read and to write: `kind` is rr_machine_access's.
 enum { WRITE = 8 };
 template <u32 kind> static u32 access(Moira *cpu, i64 &clock, Amiga &amiga, u32 address, u32 value) {
-    const bool quick = amiga.pace > 1; // the 68EC020, or a faster 68000, which waits for the start of a colour clock
+    const bool quick = amiga.wide || amiga.pace > 1; // the 68EC020, or a faster 68000, which waits for the start of a colour clock
     Place where = place(address);
     if (where == CLOCK) where = kind & WRITE ? CHIPS : ALONE;
     i64 now = clock;
