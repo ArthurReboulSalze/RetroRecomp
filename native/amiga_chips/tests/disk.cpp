@@ -136,6 +136,19 @@ TEST(disk_every_sync_word_moves_the_words_when_they_follow_it) {
     }
 }
 
+// The game Overkill asks for its second disk and waits for a drive that is ready.
+TEST(disk_drive_with_no_disk_in_is_never_ready) {
+    Drive drive;
+    drive.motor_on(), drive.wait(1400000);
+    SAME(drive.answers() & 8, 8);
+    drive.machine.insert_disk(drive.memory, false, false);
+    SAME(drive.answers() & 8, 0);
+    drive.wait(1400000);
+    SAME(drive.answers() & 8, 0);
+    drive.machine.insert_disk(drive.memory, true, false);
+    SAME(drive.answers() & 8, 8);
+}
+
 TEST(disk_is_written_unless_it_is_protected) {
     for (const bool read_only : {false, true}) {
         Drive drive(true, read_only);

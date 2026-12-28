@@ -76,8 +76,8 @@ void Disk::step(uint64_t now, bool outwards) {
 
 uint8_t Disk::status(uint64_t now) const {
     if (!selected) return 0xff;
-    // With its motor off a drive tells what it is through READY; an internal one says nothing.
-    const bool is_ready = motor == (now >= motor_done);
+    // With its motor off a drive tells what it is through READY; an internal one says nothing. With no disk in it is never ready.
+    const bool is_ready = in && motor == (now >= motor_done);
     return static_cast<uint8_t>(~((changed ? CHANGED : 0) | (!in || is_protected ? PROTECTED : 0) | (cylinder ? 0 : TRACK_0) | (is_ready ? READY : 0)));
 }
 
