@@ -1152,7 +1152,8 @@ X68000 too, without asking again**.
     states) keeps the waiting file, which is the player's, and since 1.15.7 leaves `<last>.save` beside it: the hash of the game's
     save as that start found it (`session_save`, the image a match carries; the first such run's stays). The next start that would
     resume compares it with the save it finds: the same, the session loads; written since, `.last` is set aside as `.last.<date it was left>.old`
-    (`rrhk_last_session.inc`: none replaces another) and the game starts from the newer save, with one notice; a mark that cannot be read counts as a save that moved. Nothing is
+    (`rrhk_last_session.inc`: the five most recent stay) and the game starts from the newer save, with one notice (none after an empty mark: nothing says that the game was saved). A `.last` that another
+    program has open can be neither moved nor removed: it is not loaded, keeps the empty mark, and is set aside once it is free; a mark that cannot be read counts as a save that moved. Nothing is
     compared when no such run came between, nor when the machine gives no image on both sides: a game without a save,
     or a save too large for a match (disks rewritten beyond 64 KiB on the Atari ST, 2 MiB elsewhere): the session then loads, and brings an older disk back
     when that run wrote on it (GAME_STATES.md says it to the player). A game whose image
@@ -1162,6 +1163,7 @@ X68000 too, without asking again**.
     two cores, each with quick states of its own: « the start that comes just after » says nothing there. Such a machine gives its saves in one number, as this run knows them (read at its
     start, written since: not as the folder is when it closes, or a save made by another program meanwhile would pass for known). The session always goes with that number as its
     `<last>.save`, and a start that finds another one sets it aside. It never reads the image of a match.
+    When a save is held by another program the number is not known (false): the session and its mark stay, nothing is loaded in this run and a later start compares.
   * **A run without the game's save writes none** (1.15.7). Another program held the save file at the start (`native/save_read.h`): the game plays from
     its own disks, so its session holds none of the player's saves and the next start would put it over the file. The adapter says so
     (`rrhk_save_held`, called by `rrc_save_held_notice` on the computers, the X68000 and the NES), and the close writes nothing. Exception: the run resumed a last

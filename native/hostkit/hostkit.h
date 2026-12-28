@@ -353,9 +353,9 @@ typedef struct RrhkMachine {
     bool (*resume_allowed)(const wchar_t *last_path);
     /* D38, optional: the game's saves as this run knows them (read at the start, written since), in one number, for a machine whose save files another
      * program of ours may write (another core, another game of the archive). With it a last session always goes with its saves, and a start that finds
-     * others sets it aside. Asked at the start and when the session is saved, which first puts what waits in memory in its file. NULL: `session_save`,
-     * compared only after a run that never resumes. */
-    uint64_t (*resume_save)(void);
+     * others sets it aside. Asked at the start and when the session is saved, which first puts what waits in memory in its file. False: not known, a save
+     * is held by another program (rrhk_save_held); the session then waits for a start that can read it. NULL: `session_save`, compared only after a run that never resumes. */
+    bool (*resume_save)(uint64_t *saves);
     /* D38, optional: true in a run of the converter's own that has no hidden-window frame limit of the kit (a computer's
      * --frames, a script): such a run never resumes and never writes a last session. */
     bool (*unattended)(void);

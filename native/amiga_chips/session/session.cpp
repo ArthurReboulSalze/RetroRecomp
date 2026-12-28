@@ -675,7 +675,11 @@ extern "C" int rr_amiga_frame(RrAmigaSession *s) {
 }
 extern "C" int rr_amiga_quit(const RrAmigaSession *s) { return s->quit; }
 extern "C" unsigned rr_amiga_saves_refused(const RrAmigaSession *s) { return s->held_refused; }
-extern "C" uint64_t rr_amiga_saves_mark(RrAmigaSession *s) { return s->known.mark(); }
+extern "C" int rr_amiga_saves_mark(RrAmigaSession *s, uint64_t *mark) {
+    if (s->folder_gone || !s->held_files.empty()) return 0;
+    *mark = s->known.mark();
+    return 1;
+}
 // No floppy drive: what the player asks of one has nothing to answer.
 extern "C" void rr_amiga_finish(RrAmigaSession *) {}
 extern "C" int rr_amiga_insert_disk(RrAmigaSession *, unsigned) { return -1; }
