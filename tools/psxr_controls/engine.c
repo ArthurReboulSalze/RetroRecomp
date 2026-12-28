@@ -64,8 +64,11 @@ void freeze_heartbeat_start(const char *name) { (void)name; }
 void debug_server_set_shutdown_callback(void (*callback)(void)) { (void)callback; }
 uint8_t *memory_get_ram_ptr(void) { static uint8_t ram[1 << 21]; return ram; }
 const uint16_t *gpu_get_vram(void) { static uint16_t vram[1 << 19]; return vram; }
-/* RR_CARD=stops: a graphics card that gives twenty pictures, then none. Without it, no card. */
+/* RR_CARD=lost: a graphics card that is lost after twenty pictures. As the engine does then, it goes on saying that it gave every point; OpenGL alone
+ * says that it is lost, to who asks. Without RR_CARD, no card. */
 static int card_scale = 1, cpu_scale = 1, card_pictures;
+static unsigned __stdcall card_is_lost(void) { return card_pictures > 20 ? 0x8253u : 0; }        /* GL_GUILTY_CONTEXT_RESET */
+void *card_address(const char *name) { return strcmp(name, "glGetGraphicsResetStatus") ? NULL : (void *)card_is_lost; }
 void gr_set_backend(int backend) { (void)backend; }
 void gr_init(uint16_t *vram) { (void)vram; }
 void gr_set_scale(int scale) { card_scale = scale; cpu_scale = 1; }
@@ -76,7 +79,7 @@ void gl_renderer_shutdown(void) { SDL_GL_DeleteContext(SDL_GL_GetCurrentContext(
 void gl_renderer_set_swap_interval(int interval) { (void)interval; }
 void gl_renderer_set_cpu_auth_dual(int on) { (void)on; }
 void gl_renderer_set_dithering(int mode) { (void)mode; }
-int gl_renderer_capture_display_hires(uint32_t *out, int pitch, int x, int y, int w, int h) { (void)out; (void)pitch; (void)x; (void)y; return ++card_pictures > 20 ? 0 : w * h * card_scale * card_scale; }
+int gl_renderer_capture_display_hires(uint32_t *out, int pitch, int x, int y, int w, int h) { (void)out; (void)pitch; (void)x; (void)y; ++card_pictures; return w * h * card_scale * card_scale; }
 void sw_set_faithful_authority(int on) { (void)on; }
 void sw_renderer_set_scale(int scale) { cpu_scale = scale; }
 int sw_renderer_scale(void) { return cpu_scale; }

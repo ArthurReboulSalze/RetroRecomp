@@ -6,7 +6,7 @@ The game's own main (native/psxr_machine/psxr_main.c) and the host kit, built as
 does nothing (tools/psxr_controls/engine.c), and linked as the game is. Its --input-check posts the key of each control of both pads to the hidden window, as Windows
 gives a key to a window, and reads the word the engine was handed. Built again with an engine that loses Cross and never changes a pad's mode,
 which the check must see, and with a keyboard whose letters are not Latin, which it must not stop at. The focus is not checked: a posted key
-needs none. The same game asked to draw with a graphics card that is not there, or that stops, must go on with the CPU (psxr_video.c). Windows only, as this core is."""
+needs none. The same game asked to draw with a graphics card that is not there, or that is lost while it plays, must go on with the CPU (psxr_video.c). Windows only, as this core is."""
 from __future__ import annotations
 
 import argparse
@@ -80,8 +80,8 @@ def check(out: Path) -> dict:
             answer[name] = psxr_conversion.input_check(game, out / f'run-{name}', files)
         except ConversionError as error:
             answer[name] = str(error)
-    # A graphics card that is not there, and one that stops giving pictures: the CPU draws, at the largest it can, and the game goes on to its last frame.
-    for name, card in (('no card', {}), ('card that stops', {'RR_CARD': 'stops'})):
+    # A graphics card that is not there, and one that is lost and answers all the same, as the engine does: the CPU draws, at the largest it can, and the game goes on to its last frame.
+    for name, card in (('no card', {}), ('lost card', {'RR_CARD': 'lost'})):
         folder = out / f'run-{name.replace(" ", "-")}'
         shutil.rmtree(folder, ignore_errors=True)
         folder.mkdir()
@@ -101,7 +101,7 @@ def main() -> int:
     answer = check(out)
     print('\n'.join(f'{name}: {said}' for name, said in answer.items()))
     cpu = {'exit': 0, 'renderer': 'cpu', 'card_refused': True, 'scale': 4, 'drawn': 4, 'frames': 90}
-    return 0 if answer['no card'] == answer['card that stops'] == cpu and isinstance(answer['whole'], dict) and isinstance(answer['russian'], dict) and 'Cross' in answer['broken'] else 1
+    return 0 if answer['no card'] == answer['lost card'] == cpu and isinstance(answer['whole'], dict) and isinstance(answer['russian'], dict) and 'Cross' in answer['broken'] else 1
 
 
 if __name__ == '__main__':

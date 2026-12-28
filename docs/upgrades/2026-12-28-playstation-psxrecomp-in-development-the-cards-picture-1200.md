@@ -5,5 +5,6 @@ Nothing changes for a player: Beetle PSX stays the PlayStation's core and the on
 
 - A veil, a light or a scroll over a picture the game has just sent is no longer drawn twice. Only the picture shown was wrong, never the console
   ([UPSTREAMS.md](UPSTREAMS.md)).
+- A graphics card that is lost while the game plays (its driver started again) is noticed: the CPU draws, and the game says so. The picture stopped before.
 
 **What moves:** no stamp a player has; only `psx/psxrecomp`, which is in no release. Quick states of a PSXRecomp game made before this are refused.
