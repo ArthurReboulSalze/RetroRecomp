@@ -35,6 +35,18 @@
 </p>
 <p align="center"><sub><em>RetroRecomp in under two minutes: how your own game dumps become native Windows and Linux programs.</em><br>Watch on the website: <a href="https://retro-recomp.com/#video-explainer">English</a> · <a href="https://retro-recomp.com/fr/#video-explainer">Français</a> · <a href="https://retro-recomp.com/de/#video-explainer">Deutsch</a> · <a href="https://retro-recomp.com/es/#video-explainer">Español</a> · <a href="https://retro-recomp.com/it/#video-explainer">Italiano</a> · <a href="https://retro-recomp.com/ja/#video-explainer">日本語</a> · <a href="https://retro-recomp.com/zh/#video-explainer">中文</a> · <a href="https://retro-recomp.com/ru/#video-explainer">Русский</a></sub></p>
 
+## How it started
+
+It started with a bit of curiosity. I came across [smsggrecomp](https://github.com/mstan/smsggrecomp), mstan's Master System
+recompiler, and tried it on Alex Kidd in Miracle World. That one was my childhood game: I spent hours on it on the original
+console and knew it by heart. The result was so good that I couldn't stop there: if it worked this well on the Master System, why not the Game Gear? Then the NES, then the Mega Drive… One machine at a time, it grew
+into what you see here: a single tool that turns your own dumps into native games, for more than thirty machines.
+
+It's still a passion project, built step by step, and it owes a lot to the people whose work it stands on.
+
+**How it's built:** one human and a team of specialised AI agents, with written rules, reviews and tests at every step
+([the agent team](docs/AGENT_TEAM.md)).
+
 ## What it does
 
 You drop your ROMs, arcade romsets or disc images on the window and press Convert. Each game becomes a program that
@@ -184,18 +196,6 @@ not been measured.
 Play with friends on every supported machine except ScummVM. One player hosts a room, the others join with an invitation, on a local network or over the Internet.
 [Up to four players](docs/MULTIPLAYER.md#machines) on the machines that had four, two on the others. The Game Boy, Game Boy Color, Game Gear and Game Boy Advance have their link cable.
 Only the controllers travel between the PCs. [How to host and join](docs/MULTIPLAYER.md#hosting-and-joining).
-
-## How it started
-
-It started with a bit of curiosity. I came across [smsggrecomp](https://github.com/mstan/smsggrecomp), mstan's Master System
-recompiler, and tried it on Alex Kidd in Miracle World. That one was my childhood game: I spent hours on it on the original
-console and knew it by heart. The result was so good that I couldn't stop there: if it worked this well on the Master System, why not the Game Gear? Then the NES, then the Mega Drive… One machine at a time, it grew
-into what you see here: a single tool that turns your own dumps into native games, for more than thirty machines.
-
-It's still a passion project, built step by step, and it owes a lot to the people whose work it stands on.
-
-**How it's built:** one human and a team of specialised AI agents, with written rules, reviews and tests at every step
-([the agent team](docs/AGENT_TEAM.md)).
 
 ## Find it fast
 
