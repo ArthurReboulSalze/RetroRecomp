@@ -3198,8 +3198,9 @@ impl App {
         }
         if !self.dropped.is_empty() && self.ui.ready {
             let paths = std::mem::take(&mut self.dropped);
-            // dropped on a path field of Options, a file or folder fills it; anywhere else, it joins the queue
-            if !self.covers_drop(&paths) && !self.option_drop(&paths) {
+            // dropped on the card of « Other », an image is its picture; on a path field of Options, a file or folder fills it; anywhere else,
+            // it joins the queue
+            if !self.other_drop(&paths) && !self.covers_drop(&paths) && !self.option_drop(&paths) {
                 if self.ui.games.open && !self.ui.options_open {
                     self.ui.games.open = false; // ROMs dropped on Compiled Games join the queue, shown again
                 }

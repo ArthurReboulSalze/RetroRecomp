@@ -166,7 +166,7 @@ class FileTests(Case):
         """A path to run comes from the player's own choice: no bundle, shared file, match, report or request knows this list."""
         root = Path(other_programs.__file__).parent
         named = {path.name for path in root.rglob('*.py') if 'other_programs' in path.read_text(encoding='utf-8') or 'front-end-other' in path.read_text(encoding='utf-8')}
-        self.assertEqual(named - {'stamp_inputs.py'}, {'other_programs.py', 'other_shortcuts.py', 'other_start.py', 'other_covers.py', 'ui_bridge_programs.py', 'ui_bridge_front_end.py'})
+        self.assertEqual(named - {'stamp_inputs.py'}, {'other_programs.py', 'other_shortcuts.py', 'other_start.py', 'ui_bridge_programs.py', 'ui_bridge_front_end.py'})
         saves = {path.name for path in root.rglob('*.py') if '.save(' in path.read_text(encoding='utf-8') and 'other_shortcuts.read' in path.read_text(encoding='utf-8')}
         self.assertEqual(saves, {'ui_bridge_programs.py'})
 
@@ -406,7 +406,7 @@ class StartTests(Case):
                               capture_output=True, creationflags=0x08000000 if WINDOWS else 0)
         self.assertEqual(said.stdout.strip(), 'RuntimeError', said.stderr)
         # and every way out of these modules passes by that guard
-        text = ''.join((root / 'retrorecomp' / f'{name}.py').read_text(encoding='utf-8') for name in ('other_programs', 'other_shortcuts', 'other_start', 'other_covers', 'ui_bridge_programs'))
+        text = ''.join((root / 'retrorecomp' / f'{name}.py').read_text(encoding='utf-8') for name in ('other_programs', 'other_shortcuts', 'other_start', 'ui_bridge_programs'))
         self.assertEqual([word for word in ('startfile', 'webbrowser', 'xdg-open', 'ShellExecuteW', 'os.system') if word in text], [])
         self.assertEqual((text.count('ShellExecuteExW('), text.count('FileProtocolHandler'), text.count("outside('")), (1, 1, 2))
 
@@ -492,17 +492,28 @@ class ServiceTests(Case):
         self.bridge.op_program_remove(key)
         self.assertEqual((self.bridge.op_programs()['programs'], self.program.exists()), ([], True), 'the program itself stays')
 
-    def test_nothing_goes_online_but_the_name_and_only_when_asked(self):
-        with mock.patch('retrorecomp.other_covers.find', return_value=PIXEL) as asked:
+    def test_a_dropped_picture_stays_when_the_player_deletes_its_file(self):
+        """Arthur, 28 December 2026: the player drops an image of the desktop on the card, then deletes it."""
+        dropped = self.root / 'desktop' / 'box.png'
+        dropped.parent.mkdir()
+        dropped.write_bytes(PIXEL)
+        draft = self.bridge.op_program_read(str(self.program))['draft']
+        self.bridge.op_program_picture(draft, str(dropped))
+        dropped.unlink()                                        # even before « Add »
+        key = self.bridge.op_program_save(draft, 'My game')['key']
+        again = Bridge(self.root)                               # the window opened again: only what is on the disk
+        self.assertEqual([row['key'] for row in again.op_programs()['programs']], [key])
+        self.assertEqual(again.program_picture(key), PIXEL)
+        self.assertTrue(Path(again.op_program_edit(key)['picture']).is_file())
+        kept = json.loads((self.root / 'front-end-other.json').read_text(encoding='utf-8'))['programs'][0]
+        self.assertNotIn(str(dropped.parent), json.dumps(kept), 'never a path to the player\'s own picture')
+
+    def test_nothing_goes_online_for_a_program(self):
+        with mock.patch('urllib.request.urlopen', side_effect=AssertionError('online')), mock.patch('socket.create_connection', side_effect=AssertionError('online')):
             key = self.add()
-            card = self.bridge.op_program_edit(key)
+            self.bridge.op_program_edit(key)
             self.bridge.op_programs()
-            asked.assert_not_called()
-            self.bridge.op_program_cover(card['draft'], 'Game One')
-            asked.assert_called_once_with('Game One')
-            asked.return_value = None
-            with self.assertRaisesRegex(ValueError, 'other_no_cover'):
-                self.bridge.op_program_cover(card['draft'], 'Unknown')
+        self.assertFalse(hasattr(self.bridge, 'op_program_cover'))
 
     def test_one_that_is_gone_stays_and_can_be_found_again(self):
         key = self.add()
