@@ -2286,6 +2286,7 @@ retrorecomp/zxs_tzx.py
 site/404.html
 site/index.html
 site/styles.css
+tests/amiga_chips_saves_harness.cpp
 tests/amiga_generator_pins.json
 tests/amiga_menu_harness.c
 tests/amiga_resload_harness.c
@@ -2328,6 +2329,7 @@ tests/test_amiga_cd32_machine.py
 tests/test_amiga_cd32_pad.py
 tests/test_amiga_chips.py
 tests/test_amiga_chips_game.py
+tests/test_amiga_chips_saves.py
 tests/test_amiga_codegen.py
 tests/test_amiga_disk.py
 tests/test_amiga_display.py

@@ -34,6 +34,12 @@ if(RR_ECS)
     target_compile_definitions(session PRIVATE RR_AMIGA_ECS=1)
 endif()
 target_link_libraries(session PUBLIC amiga_chips)
+# The session alone, with a program that checks it (tests/test_amiga_chips_saves.py): no player, no SDL.
+if(RR_SESSION_CHECK)
+    add_executable(session_check "${RR_SESSION_CHECK}")
+    target_link_libraries(session_check PRIVATE session)
+    return()
+endif()
 
 # The quick-state key: a state is the bytes of the machine, so one of another build is refused, as with vAmiga's player. A changed file changes it at the next build.
 set(RR_STATE_INPUT "rr-chips-state|${CMAKE_SYSTEM_NAME}|${CMAKE_SYSTEM_PROCESSOR}|${CMAKE_SIZEOF_VOID_P}|${CMAKE_CXX_COMPILER_ID}|${CMAKE_CXX_COMPILER_VERSION}")
