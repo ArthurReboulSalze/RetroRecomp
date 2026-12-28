@@ -160,6 +160,7 @@ struct RrAmigaSession {
     std::vector<GameDisk> disks;
     size_t disk_at = 0;
     int disk_wait = 0;
+    unsigned disks_late = 0;                     // rr_amiga_saves_late
     uint64_t disk_dirty = 0;
     // The change of disk without the player (disk_auto): the watch of df0, the requests the conversion saw, the next trial, whether a
     // trial runs (its frames are taken back), and the frame a fire press answers the game's request.
@@ -819,12 +820,18 @@ static void keep_disk(RrAmigaSession *s, bool now) {
     if (s->saves && (now || s->frame % 250 == 0))               // a disk that went out while its file refused the write
         for (size_t n = 0; n < s->disks.size(); n++)
             if (s->disks[n].slot.unsaved && (n != s->disk_at || !drive.disk || !drive.disk->isModified())) write_disk(s, n);
+    if (s->saves && !now && s->frame % 250 == 0)
+        for (GameDisk &disk : s->disks) s->disks_late += disk.slot.late();
     if (!drive.disk || !drive.disk->isModified()) { s->disk_dirty = 0; return; }
     if (!s->disk_dirty) s->disk_dirty = s->frame;
     if (!now && (drive.isWriting() || (drive.getMotor() && s->frame - s->disk_dirty < 250))) return;
     if (s->saves && !write_disk(s, s->disk_at)) { s->disk_dirty = s->frame; return; }     // tried again later
     drive.disk->setModified(false);
     s->disk_dirty = 0;
+}
+
+static bool disks_wait(const RrAmigaSession *s) {
+    return s->saves && std::any_of(s->disks.begin(), s->disks.end(), [](const GameDisk &disk) { return disk.slot.unsaved; });
 }
 
 // The disk `index` as it is now, ready for the drive: its image with what the game wrote on it.
@@ -1342,12 +1349,18 @@ extern "C" int rr_amiga_frame(RrAmigaSession *s) {
 extern "C" const char *rr_amiga_error(const RrAmigaSession *s) { return s->error.c_str(); }
 extern "C" int rr_amiga_quit(const RrAmigaSession *s) { return s->quit; }
 
-extern "C" void rr_amiga_finish(RrAmigaSession *s) { if (s->floppy) keep_disk(s, true); }
+extern "C" void rr_amiga_finish(RrAmigaSession *s) {
+    if (!s->floppy) return;
+    unsigned tries = RR_SAVE_TRIES;
+    do keep_disk(s, true); while (disks_wait(s) && rr_save_again(&tries));
+    if (disks_wait(s)) fprintf(stderr, "What the game wrote on a disk could not be saved: another program holds its file.\n");
+}
+extern "C" unsigned rr_amiga_saves_late(const RrAmigaSession *s) { return s->disks_late; }
 extern "C" int rr_amiga_saves_mark(RrAmigaSession *s, uint64_t *mark) {
     bool held = s->folder_gone || !s->held_files.empty();
     for (const GameDisk &disk : s->disks) held |= disk.slot.held;
     if (held) return 0;
-    rr_amiga_finish(s);
+    if (s->floppy) keep_disk(s, true);
     *mark = s->known.mark();
     return 1;
 }

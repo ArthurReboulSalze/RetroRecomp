@@ -182,6 +182,17 @@ struct Slot {
         if (!unsaved) written = rr_amiga_savefile::digest_of(bytes);
         return !unsaved;
     }
+    /* Asked every five seconds of the game: true once when writes have been refused from one time to the next, for the player to be told. What a scan of
+     * the file holds up for a moment says nothing. */
+    bool late() {
+        const bool tell = unsaved && waits && !told;
+        waits = unsaved;
+        told = unsaved && (told || tell);
+        return tell;
+    }
+
+private:
+    bool waits = false, told = false;
 };
 
 }  // namespace rr_amiga_disksave
