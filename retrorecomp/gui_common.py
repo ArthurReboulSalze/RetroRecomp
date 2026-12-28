@@ -135,7 +135,8 @@ def run_options(preferences: dict) -> dict:
     # a firmware field that says nothing: the converter's own BIOS folder is looked at (bios_tree.py)
     from .bios_tree import fill_options
     from .bios_choice import apply
-    return apply(fill_options(chosen, free=preferences.get('bios_free')), preferences)
+    from .machine_cores import apply_default
+    return apply_default(apply(fill_options(chosen, free=preferences.get('bios_free')), preferences))
 
 
 # The options that show only once Retro-Recomp starts again: each is a key of `preferences()` and the window's Tk variable of

@@ -457,8 +457,9 @@ validation routes are longer (9,000 frames at least; 12,000 for a game of severa
 
 ### A second core: RR-Chips (experimental, since 27 December 2026)
 
-vAmiga is the Amiga's core and the one used when nothing is chosen. A second one is offered as experimental on the machine's Options page and by `--amiga-core chips` (Amiga 500) or `--a1200-core chips`
-(Amiga 1200): the chips of the Amiga 500 (OCS) and of the Amiga 1200 (AGA), written by us in C++, MIT ([native/amiga_chips](../native/amiga_chips/README.md)), contributed by Lorenzo Castelletta: Agnus or
+vAmiga is the Amiga's first core, and the one of every game made before there were two. A second one, still experimental, is **what a new game gets when nothing is chosen** (since 29 December 2026); either is
+chosen on the machine's Options page, or by `--amiga-core chips|vamiga` (Amiga 500) and `--a1200-core chips|vamiga` (Amiga 1200). **A game already made keeps its core** when it is converted again without a choice:
+its quick states, its last session and its matches are that core's. The same game in another archive is not made a second time either, whichever core the first has. The second core is the chips of the Amiga 500 (OCS) and of the Amiga 1200 (AGA), written by us in C++, MIT ([native/amiga_chips](../native/amiga_chips/README.md)), contributed by Lorenzo Castelletta: Agnus or
 Alice with their Copper and their Blitter, Denise or Lisa, Paula, the two CIAs, the floppy drive, the keyboard and the control ports. Every clock is worked out in our own code, many at once where nothing happens; they are
 emulated, not a translated program. The CPU's code is translated as for vAmiga, with the same counted interpreter. Each machine has its own switch (`machine_cores.AMIGA`, `AMIGA_1200`).
 
@@ -467,7 +468,7 @@ Its reference is our own machine with every instruction interpreted; picture, so
 Then the delivered game plays the same routes once more with the chips « like vAmiga », against vAmiga itself. The report's `vamiga_comparison` counts the frames that differ. This says how near two
 emulated machines are, not how near the real one. The game itself runs without that mode: in the five places its README lists the chips follow the published hardware where vAmiga does not.
 
-**What a player cannot choose it for yet** is converted with vAmiga, said before the conversion, on the row and in the report (`core_instead`): games on floppy disks, Amiga 500 installs that need a Kickstart.
+**What it cannot run yet** is converted with vAmiga, said before the conversion, on the row and in the report (`core_instead`): games on floppy disks, Amiga 500 installs that need a Kickstart.
 The chips have a floppy drive, on both machines, which only the developer measure below uses for now: no floppy game has been played by hand on it.
 An Amiga 1200 install that needs a Kickstart 3.1 runs with the player's own.
 It has no multiplayer (the report says so and the window offers no match).

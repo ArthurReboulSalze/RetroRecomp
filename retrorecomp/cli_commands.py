@@ -107,7 +107,7 @@ def manifest_core(system: str, rom_sha256: str, manifest: Path, asked: str | Non
         print('Retro-Recomp: ' + tr('core_unavailable', 'en', machines=machines, core=used), file=sys.stderr)
     saved = machine_cores.usable(saved)
     name = machine_cores.option_name(system)
-    return machine_cores.chosen(system, {name: saved.get(name), 'backend': machine_cores.former_backend(saved)})
+    return machine_cores.chosen(system, machine_cores.apply_default({name: saved.get(name), 'backend': machine_cores.former_backend(saved)}))
 
 
 def core_games() -> list:

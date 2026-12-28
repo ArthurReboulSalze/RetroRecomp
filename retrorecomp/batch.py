@@ -575,6 +575,10 @@ def _missing_hardware(report_path) -> dict:
 MEASURED = 'measured'
 
 
+# A row's mark, for `_convert_admitted` alone: the core this game is converted with reads no discovery other players shared.
+OWN_PATHS = '_own_paths_only'
+
+
 class NotPublished(ConversionError):
     """A converter made a game of a core that is developer only (`_Conversion.convert`)."""
     nothing_published = True
@@ -695,8 +699,19 @@ class _Conversion:
         # A machine of several cores (machine_cores.py): the request names its core only when it is not the primary one, and
         # every other machine's core preference is dropped. A core that is not the primary reads no shared or qualified path.
         # A game the chosen core cannot run is the primary core's, request included, and `core_instead` says why.
-        from .machine_cores import for_game, primary as primary_core
+        from .machine_cores import UNCHOSEN, for_game, made_with, option_name, primary as primary_core, reads_imported
+        # A player who chose no core (`UNCHOSEN`) keeps the one of the game that is there; the default is for a game never made.
+        kept, said = None, {}
+        if system.id in settings.pop(UNCHOSEN, ()):
+            said = report_folders.read_report(self.report_path) or {}
+            kept = made_with(system.id, said, (self.target, *self.previous_executables))
+            if kept is not None:
+                settings[option_name(system.id)] = kept.id
         self.core, self.core_instead = for_game(system.id, settings, item.path, item.variant)
+        if kept is not None and kept == self.core == primary_core(system.id):
+            self.core_instead = said.get('core_instead') or ''
+        if not reads_imported(system.id, settings):
+            self.result[OWN_PATHS] = True
         self.other_core = self.core is not None and self.core != primary_core(system.id)
         if self.other_core:
             self.shared = None
@@ -1210,17 +1225,18 @@ def _convert_admitted(parallel_games, *args, **named):
     with core_budget.admission(item.system or '', stop_requested), compilation_budget(parallel_games):
         paused_before = core_budget.paused_seconds()
         result = _convert_one(*args, **named)
+        own_paths = result.pop(OWN_PATHS, False)
         # U13, the lead's R4 (7 December 2026): a conversion that failed after the window's Pause held it may have failed for the
         # pause alone (a server that closed a transfer frozen mid-way): converted again once, unchanged (same inputs, imported
         # discoveries kept). Only a second failure goes on to the retry below.
         if result['status'] == 'error' and core_budget.paused_seconds() > paused_before and not stop_requested():
             emit(f'{item.title}: failed after a pause; converting it again once, unchanged.')
             result = _convert_one(*args, **named)
+            result.pop(OWN_PATHS, None)
         if recipe_directory() is not None:
             # Recipe mode (multiplayer): the paths are the host's record; without them it would be another game.
             return result
-        from .machine_cores import reads_imported
-        if 'core_instead' not in result and not reads_imported(item.system or '', args[9]):
+        if own_paths:
             return result           # its core reads none of them: without them it would fail the same way
         # Shared hints may come from another converter and be wrong: a failed
         # conversion that had some (hints or observations) is retried once
@@ -1234,6 +1250,7 @@ def _convert_admitted(parallel_games, *args, **named):
         emit(f'{item.title}: failed with imported discoveries; converting again without them.')
         with imported_set_aside(item.system, item.sha256):
             retry = _convert_one(*args, **named)
+            retry.pop(OWN_PATHS, None)
         if retry['status'] in ('success', 'current') and result.get('timed_out'):
             emit(f'{item.title}: converted without the imported discoveries after a step ran out of time; they are kept '
                  'for the next conversion.')

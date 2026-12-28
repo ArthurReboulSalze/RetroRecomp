@@ -2489,6 +2489,7 @@ tests/test_credits.py
 tests/test_crt_looks.py
 tests/test_damaged_inputs.py
 tests/test_data_directory_guard.py
+tests/test_default_core.py
 tests/test_delivery_evidence.py
 tests/test_dense_tables.py
 tests/test_dependency_pins.py

@@ -608,11 +608,11 @@ neither a success nor a failure);
 
 1. **Declare the cores** in `retrorecomp/machine_cores.py` (`CORES`), never in the machine's profile: the profile module is a
    code input of the machine, so a core written there would move the working core's stamp at every edit of the new one (the
-   reason `stamp_units.py` holds the boards). The **first core is the primary one**: today's engine, `status` the machine's,
-   offered everywhere. **Names** (Arthur, 15 December 2026): a core of our own is « RR-<name> » (for Retro-Recomp: « RR-Banked »);
+   reason `stamp_units.py` holds the boards). The **first core is the primary one**: the engine the machine had before it declared
+   cores, `status` the machine's, offered everywhere, and **it stays the first for good** (step 6). **Names** (Arthur, 15 December 2026): a core of our own is « RR-<name> » (for Retro-Recomp: « RR-Banked »);
    a core from another project keeps its own name and says whose it is, with `origin` set to the same words (« Functions
-   (smsggrecomp, mstan) », `origin='smsggrecomp, mstan'`). The choice shows « recommended » after the primary core and
-   « experimental » after an experimental one; a machine whose cores differ in a way one line can say gets its own tooltip
+   (smsggrecomp, mstan) », `origin='smsggrecomp, mstan'`). The choice shows « experimental » after an experimental core and « recommended »
+   after the default one (step 6), never both; a machine whose cores differ in a way one line can say gets its own tooltip
    (`machine_cores.HINTS`, in the eight languages). Each other core gives its `id` (lowercase), its `label` (its name, never translated), its `status`,
    `developer_only` with an `available` check (`'module:function'`, as a developer-only machine: offered only where the
    installation carries its files; the batch never publishes a game of it, whatever its converter returns, and its stamps are
@@ -641,10 +641,15 @@ neither a success nor a failure);
 5. **What the others see**: the report and the receipt name the core (`core`); the simulation identity of a core that is not
    the primary carries it (and leaves out the pins of upstreams only the other cores declare), so two players on two cores
    never match in a room, and a recipe tells the guest which core to convert with (a guest without that core refuses it).
-6. **Paths**: a core that is not the primary reads no shared or qualified path and sends none. The day it becomes the
-   primary (moved first in `CORES`: its games keep their stamps, the former primary's games are converted again), the base's
-   records of the former engine lapse to pending and are qualified again on the new engine revision
-   ([COMPILATION_LIBRARY.md](COMPILATION_LIBRARY.md), « Qualified »).
+6. **Paths, and the day it takes over**: a core that is not the primary reads no shared or qualified path and sends none. When it is
+   ready to be what players get, give it `default=True` (29 December 2026, the Amigas' RR-Chips) and **leave the order of `CORES` as it is**.
+   A swap would be wrong: a game made before the machine had cores names none in its report, and everything that reads one takes the
+   primary for it, so all those games would be judged as the new core's, with its stamps and without their matches. The default is
+   only what a game never made is converted with when the player chose nothing; it enters a run at its edges
+   (`machine_cores.apply_default`), marked as not chosen, and the batch keeps the core of a game that is there already
+   (`made_with`), whose quick states and last session are that core's. A core the player chose wins, and saving the
+   Options page unchanged is no choice (`saved_change`). Nothing moves: no stamp, no request, no identity, no path
+   (`tests/test_default_core.py`).
 7. **Registry**: `tests/test_machine_registry.py` (`core_problems`) reports a core without files of its own, an unknown
    upstream or path section, a developer-only core without its availability check, a primary core that is not the machine's
    status, a label that breaks the naming rule (« RR- » for our own, « (origin) » for another project's), and the interface

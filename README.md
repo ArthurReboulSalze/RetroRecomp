@@ -175,7 +175,7 @@ See too [what each version brought](docs/RELEASE_NOTES.md) and [what is planned]
 <tr><td><a href="docs/SCUMMVM.md">Adventure (ScummVM)</a></td><td><img src="MEDIAS/table/supported.svg" alt="supported"></td><td>emulated, 0&nbsp;% native&nbsp;code</td><td>–</td><td align="right">–</td><td align="right">–</td></tr>
 </table>
 
-\* Runs on a complete emulator core, with native code for the main CPU only: it is not fully recompiled, and its native share is not comparable with the others' ([how to read it](docs/ARCHITECTURE.md#machines-that-run-on-an-emulator-core)). On the Amiga 500 and 1200, RR-Chips, an experimental choice, puts our own chips in the place of that core's.
+\* Runs on a complete emulator core, with native code for the main CPU only: it is not fully recompiled, and its native share is not comparable with the others' ([how to read it](docs/ARCHITECTURE.md#machines-that-run-on-an-emulator-core)). On the Amiga 500 and 1200, a new game gets RR-Chips, still experimental: our own chips in the place of that core's.
 
 **Qualification**: how much of our own checklist is met; not a quality score. **Multiplayer**: Advanced predicts and corrects, Standard waits for every player's buttons. **Windows, Linux**: computing time for one frame, out of 16.7 ms at 60 Hz; not latency. [All the details, on the page of the table](docs/MACHINES.md#how-to-read-it).
 

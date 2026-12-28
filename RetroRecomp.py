@@ -218,6 +218,12 @@ def former_backend(args) -> str:
     return args.backend or machine_cores.former_backend(load_preferences())
 
 
+def with_default_cores(keywords: dict) -> dict:
+    """The machines' options of a command, once --core has said its word: each machine's default core where nothing names one."""
+    from retrorecomp.machine_cores import apply_default
+    return apply_default(keywords)
+
+
 def tell_unavailable_cores(args, items) -> None:
     """One stderr line per core used instead of a saved one that is gone, for the machines of the games to convert whose core
     no option of this command names."""
@@ -784,7 +790,7 @@ def main() -> int:
                     print(sentence, file=sys.stderr)
                 # A file that holds several games (an Amiga archive of two installs) gives one item per game.
                 items = [item for p in paths for item in identify_all(p, None if args.system == 'auto' else args.system)]
-                machine = {**machine_keywords(args), **asked_cores(args, items, parser)}
+                machine = with_default_cores({**machine_keywords(args), **asked_cores(args, items, parser)})
                 tell_unavailable_cores(args, items)
                 # After the games and the options are checked (a wrong one stops first). Whether a game is already up to date
                 # is decided inside the batch, by its judge, as the shared pieces are: a batch of current games still installs.
@@ -881,7 +887,7 @@ def main() -> int:
                         use_cover=not args.no_cover, icon_tags=not args.no_icon_tags,
                         **switch_keywords(args),
                         scan_level=args.scan_level, console_scan=load_preferences().get('console_scan'),
-                        **{**machine_keywords(args), **asked},
+                        **with_default_cores({**machine_keywords(args), **asked}),
                         standard_override=None if args.video_standard == 'auto' else args.video_standard)
                 finally:
                     for game_output, language in kept.items():

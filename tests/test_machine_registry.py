@@ -210,6 +210,8 @@ def core_problems(profile: SystemProfile) -> list[str]:
     first = declared[0]
     if first.developer_only or first.status != ('experimental' if profile.status == 'experimental' else 'supported'):
         add('cores: the primary core (the first) is offered everywhere and has the machine\'s status')
+    if first.default or sum(core.default for core in declared) > 1:
+        add('cores: one core at most is the default apart from the primary, which is it when none says so')
     for core in declared:
         if core.status not in machine_cores.STATUSES or not core.label:
             add(f'cores: {core.id} needs a label and a status among {machine_cores.STATUSES}')
@@ -633,6 +635,7 @@ class DetectionOfGapsTests(unittest.TestCase):
             'two cores or none': (good[:1], owned),
             'unique, lowercase': ((good[0], Core('Beta', 'RR-Beta')), owned),
             'the primary core (the first)': ((Core('alpha', 'RR-Alpha', status='experimental'), good[1]), owned),
+            'one core at most is the default': ((Core('alpha', 'RR-Alpha', default=True), good[1]), owned),
             'names no availability check': ((good[0], Core('beta', 'RR-Beta', developer_only=True)), owned),
             'upstreams.MACHINE_UPSTREAMS': ((good[0], Core('beta', 'RR-Beta', upstreams=('no-such-upstream',))), owned),
             'path sections': ((good[0], Core('beta', 'RR-Beta', sections=(('mips', 'nowhere'),))), owned),

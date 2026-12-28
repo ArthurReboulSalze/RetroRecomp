@@ -507,10 +507,10 @@ class EveryCoreOnTheCommandLineTests(unittest.TestCase):
             offered = machine_cores.offered(system)
             if len(offered) < 2:
                 continue
-            profile, first = get_profile(system), machine_cores.primary(system)
+            profile = get_profile(system)
             for command in ('convert', 'batch'):
                 self.assertIn('--%s-core {%s}' % (system, ','.join(core.id for core in offered)), helps[command])
-                self.assertEqual(self.taken(system, [command, 'game']), first.id, 'nothing chosen: the primary')
+                self.assertEqual(self.taken(system, [command, 'game']), machine_cores.default(system).id, 'nothing chosen: the default')
             for core in offered:
                 with self.subTest(system=system, core=core.id):
                     reached.append(f'{system}/{core.id}')

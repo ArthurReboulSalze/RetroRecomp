@@ -91,8 +91,8 @@ class OptionsServices:
             elif key.kind == 'choice':
                 values[key.name] = _text(saved.get(key.name, key.default))
                 if key.name in core_options and not values[key.name]:
-                    # no core chosen yet: the one of the former switch (machine_cores.chosen reads the same `backend`)
-                    legacy = {'backend': machine_cores.former_backend(saved)}
+                    # no core chosen yet: the one of the former switch (machine_cores.chosen reads the same `backend`), or the machine's default
+                    legacy = machine_cores.apply_default({'backend': machine_cores.former_backend(saved)})
                     values[key.name] = machine_cores.chosen(profile.id, legacy).id
             elif key.label:
                 if key.name == 'gb_deep_validation':
@@ -263,11 +263,14 @@ class OptionsServices:
             if jobs:
                 console_jobs[console] = jobs
         prefs['console_scan'], prefs['console_jobs'] = scan, console_jobs
-        for _, key in console_options('path', 'choice', 'flag'):
+        for profile, key in console_options('path', 'choice', 'flag'):
             if key.kind == 'path':
                 prefs[key.name] = _text(values.get(key.name)).strip()
             elif key.kind == 'choice':
                 shown = _text(values.get(key.name))
+                if key.name == machine_cores.option_name(profile.id):
+                    prefs.update(machine_cores.saved_change(profile.id, saved, shown))
+                    continue
                 prefs[key.name] = next((value for value in key.choices if str(value) == shown), key.default)
             elif key.label:
                 prefs[key.name] = flag(key.name, key.default)
