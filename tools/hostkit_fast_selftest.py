@@ -26,28 +26,29 @@ from tools.hostkit_capabilities_selftest import REAL_PADS_OFF, ready  # noqa: E4
 HANG_SECONDS = 180
 
 
-def cmake_text() -> str:
+def cmake_text(name: str, options: str = '') -> str:
+    """The kit's shell around tools/hostkit_<name>/checks.c (tools/hostkit_menu_pace_selftest.py too); `options`: more CMake lines."""
     from retrorecomp import hostkit
     native = (ROOT / 'native').as_posix()
     shell = ' '.join(f'"{native}/hostkit/{name}"' for name in hostkit.SHELL)
     return '\n'.join([
-        'cmake_minimum_required(VERSION 3.21)', 'project(HostkitFast C)', 'set(CMAKE_C_STANDARD 11)',
+        'cmake_minimum_required(VERSION 3.21)', 'project(HostkitChecks C)', 'set(CMAKE_C_STANDARD 11)',
         'set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")',
         'find_package(SDL2 CONFIG REQUIRED)',
-        f'add_executable(fast "{(ROOT / "tools/hostkit_fast/checks.c").as_posix()}" {shell} '
+        f'add_executable({name} "{(ROOT / f"tools/hostkit_{name}/checks.c").as_posix()}" {shell} '
         f'"{native}/platform_io.c" "{native}/retro_menu.c")',
-        f'target_include_directories(fast PRIVATE "{native}")',
-        'target_compile_definitions(fast PRIVATE _CRT_SECURE_NO_WARNINGS)',
-        'target_link_libraries(fast PRIVATE SDL2::SDL2-static)',
-        'if(NOT MSVC)\n  target_link_libraries(fast PRIVATE m)\nendif()']) + '\n'
+        f'target_include_directories({name} PRIVATE "{native}")',
+        f'target_compile_definitions({name} PRIVATE _CRT_SECURE_NO_WARNINGS)',
+        f'target_link_libraries({name} PRIVATE SDL2::SDL2-static)',
+        f'if(NOT MSVC)\n  target_link_libraries({name} PRIVATE m)\nendif()', options]) + '\n'
 
 
-def run_checks(out: Path, timeout: int = HANG_SECONDS) -> tuple[int, str]:
+def run_checks(out: Path, timeout: int = HANG_SECONDS, name: str = 'fast', options: str = '', **variables: str) -> tuple[int, str]:
     """Build in `out`, run once, return (exit code, output)."""
     from retrorecomp.core import run, toolchain
     from retrorecomp.platforms import build_executable, cmake_target_args, sdl_install
     out.mkdir(parents=True, exist_ok=True)
-    (out / 'CMakeLists.txt').write_text(cmake_text(), encoding='utf-8')
+    (out / 'CMakeLists.txt').write_text(cmake_text(name, options), encoding='utf-8')
     cmake, generator = toolchain()
     log = out / 'build.log'
     run([cmake, '-S', out, '-B', out / 'build', '-G', generator, *cmake_target_args(),
@@ -55,10 +56,11 @@ def run_checks(out: Path, timeout: int = HANG_SECONDS) -> tuple[int, str]:
     run([cmake, '--build', out / 'build', '--config', 'Release', '--parallel', '4'], log=log)
     env = dict(os.environ, SDL_VIDEODRIVER='dummy', SDL_AUDIODRIVER='dummy', SDL_RENDER_VSYNC='0',
                RETRORECOMP_HOST_TEST_FRAMES='750', **REAL_PADS_OFF)
-    for name in ('RETRORECOMP_HOST_TEST_UNPACED', 'RETRORECOMP_HOST_TEST_NO_AUDIO', 'RETRORECOMP_TIMING_REPORT',
-                 'RETRORECOMP_HOST_TEST_FILTER', 'RETRORECOMP_NETPLAY_PIPE', 'RETRO_RECOMP_SETTINGS'):
-        env.pop(name, None)
-    executable = build_executable(out / 'build', 'fast')
+    for variable in ('RETRORECOMP_HOST_TEST_UNPACED', 'RETRORECOMP_HOST_TEST_NO_AUDIO', 'RETRORECOMP_TIMING_REPORT',
+                 'RETRORECOMP_HOST_TEST_FILTER', 'RETRORECOMP_NETPLAY_PIPE', 'RETRO_RECOMP_SETTINGS', 'RETRORECOMP_TEST_REFRESH_HZ'):
+        env.pop(variable, None)
+    env.update(variables)
+    executable = build_executable(out / 'build', name)
     shutil.rmtree(executable.parent / 'datas', ignore_errors=True)   # the preferences beside the executable: fresh
     result = subprocess.run([str(executable)], cwd=out, env=env, capture_output=True, text=True, timeout=timeout,
                             creationflags=subprocess.CREATE_NO_WINDOW if os.name == 'nt' else 0)

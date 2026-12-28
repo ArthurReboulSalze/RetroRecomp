@@ -4136,14 +4136,14 @@ static void sync_script(void) {
         break;
     case 3:
         CHECK(rrhk_sync.lock && SDL_fabs(rrhk_sync.refresh_hz - 60.06) < 1e-9 && SDL_fabs(rrhk_audio_base() - 60.0 / 60.06) < 1e-12);
-        ui->menu = RRHK_MENU_OPTIONS;          /* a menu: free, the factor 1, vsync kept */
+        ui->menu = RRHK_MENU_OPTIONS;          /* a menu: free, the factor 1, and no present waits (hostkit_menu_pace) */
         break;
     case 5:
-        CHECK(rrhk_sync.lock && rrhk_audio_base() == 1.0);
+        CHECK(rrhk_sync.lock && rrhk_audio_base() == 1.0 && !rrhk_sync.vsync);
         ui->menu = 0;
         break;
     case 7:
-        CHECK(rrhk_audio_base() != 1.0);
+        CHECK(rrhk_audio_base() != 1.0 && rrhk_sync.vsync);
         ui->max_speed = 1;                     /* max speed: free */
         break;
     case 9:
