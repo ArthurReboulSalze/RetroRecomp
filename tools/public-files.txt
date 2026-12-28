@@ -2037,7 +2037,6 @@ retrorecomp/online_link.py
 retrorecomp/online_reports.py
 retrorecomp/online_sharing.py
 retrorecomp/options_service.py
-retrorecomp/other_covers.py
 retrorecomp/other_programs.py
 retrorecomp/other_shortcuts.py
 retrorecomp/other_start.py

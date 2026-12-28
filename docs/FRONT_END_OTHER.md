@@ -5,17 +5,16 @@ Retro-Recomp: they are not in Compiled Games, the queue or the statistics. This 
 the file it is kept in, which the PC and the Android front end share.
 
 Code: `retrorecomp/other_programs.py` (the file and its rules), `other_shortcuts.py` (what the player chose: a program or its shortcut, and its icon),
-`other_start.py` (the start and the end), `other_covers.py` (a cover by its name), `ui_bridge_programs.py` (the window's requests); `gui/src/other.rs` and
+`other_start.py` (the start and the end), `ui_bridge_programs.py` (the window's requests); `gui/src/other.rs` and
 `other_card.rs` (the category and its card). Tests: `tests/test_other_programs.py`, `gui/src/other_tests.rs`.
 
 ## What the player sees
 
 - « Other » stands beside Favorites, always there. Its last tile adds a program; empty, it is the only one.
 - Its programs are found by the front-end's search, and a favorite one shows in Favorites among the games. They are not in « All machines ».
-- **Add**: a file window opens at once, then the card is filled: the program, its name, its own icon. Under the picture: choose a file, find a cover online.
-  Edit is the same card.
-- **Remove from the list** takes the tile and the two pictures kept for it. The program itself is never changed or deleted. A cover found online also stays
-  among the covers downloaded (`BoxArt/other`), as every game's does.
+- **Add**: a file window opens at once, then the card is filled: the program, its name, its own icon. For a picture of your own: choose a file, or
+  drop an image on the card (where files can be dropped: not on a Wayland desktop without XWayland). It is copied: yours can be deleted. Edit is the same card.
+- **Remove from the list** takes the tile and the two pictures kept for it. The program itself is never changed or deleted.
 - **Gone or moved**: the tile stays, « Not found », and offers to find it again or to remove it. Its drive is asked from a thread: one that sleeps
   keeps nobody waiting.
 - With the gamepad, files are chosen in the window's own picker (up and down, right to enter a folder, left for the one above, LB and RB for another
@@ -51,7 +50,7 @@ For `flatpak run …` the program is flatpak itself: « Not found » cannot tell
 ## Safety
 
 - A path to run comes from one place: the file the player chose in a file window of this device. The window never sends the converter a path to save.
-- Nothing is sent. The name alone goes to the box-art services, when the player asks for a cover.
+- Nothing is sent, and no cover is looked for online.
 - No downloaded or shared file, bundle, report or match is read for a program.
 - The file is refused as a whole when it is damaged, and put aside at the next change under a name of its own (`front-end-other.unreadable-<date>.json`), never
   over an earlier one. One that another program holds is not damaged: nothing is written, and it is read again. It is read before each change, so that

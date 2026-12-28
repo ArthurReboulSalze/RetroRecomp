@@ -15,7 +15,6 @@ from .cover_requests import image_bytes
 from .game_logs import swallowed
 from .game_presence import THERE, Presence
 from .other_programs import LINK, SYSTEM, Refused
-from .transfers import transfer
 from .ui_bridge_bundles import background
 
 PICTURE_SIDE = 1024
@@ -170,29 +169,12 @@ class ProgramServices:
 
     @background
     def op_program_picture(self, draft, path):
-        """A picture the player chose for it."""
+        """A picture the player chose for it, or dropped on the card: read here and now, so the player's own file may go at once."""
         now = self.draft(draft)
         payload = image_bytes(path)
         picture = other_shortcuts.image_png(payload, PICTURE_SIDE) if payload else None
         if picture is None:
             raise ValueError(self.tr('cover_ask_refused_image'))
-        now.picture, now.new_picture = picture, True
-        return self.draft_shown()
-
-    @background
-    def op_program_cover(self, draft, name):
-        """« Find a cover online »: the name on the card, asked of the box-art services (other_covers.py). Only on the player's press."""
-        now = self.draft(draft)
-        from . import other_covers
-        try:
-            with transfer('covers'):
-                payload = other_covers.find(str(name or '')[:120])
-        except Exception as error:
-            swallowed('cover of a program', error, ValueError, OSError)
-            payload = None
-        picture = other_shortcuts.image_png(payload, PICTURE_SIDE) if payload else None
-        if picture is None:
-            raise ValueError(self.tr('other_no_cover'))
         now.picture, now.new_picture = picture, True
         return self.draft_shown()
 
