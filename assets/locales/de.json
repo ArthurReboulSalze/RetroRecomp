@@ -2234,7 +2234,7 @@
     "option_core": "Kern",
     "option_core_experimental": "experimentell",
     "option_core_hint": "Der Kern, der die Spiele dieser Maschine umwandelt. Ein Wechsel wandelt sie neu um.",
-    "option_core_hint_amiga": "vAmiga: alle Spiele. RR-Chips: unsere eigenen Chips, von Lorenzo Castelletta. Kein Mehrspieler, kein CPU-Takt. Spiele, die es nicht ausführen kann, bleiben auf vAmiga. Ein Wechsel wandelt die Spiele neu um.",
+    "option_core_hint_amiga": "vAmiga: alle Spiele. RR-Chips: unsere eigenen Chips, von Lorenzo Castelletta. Kein Mehrspieler. Spiele, die es nicht ausführen kann, bleiben auf vAmiga. Ein Wechsel wandelt die Spiele neu um.",
     "option_core_hint_sega8": "RR-Banked: Code aus allen ROM-Bänken, Schnellspeicherstände. Functions: mstans ursprüngliche Engine, als Referenz behalten. Ein Wechsel wandelt die Spiele neu um.",
     "option_core_recommended": "empfohlen",
     "options": "Optionen",

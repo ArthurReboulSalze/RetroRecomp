@@ -6,6 +6,7 @@ CIAs, the floppy drive with its controller, the keyboard and the control ports, 
 
 One call moves the machine by one colour clock; another is a word or byte the CPU reads or writes, which answers with the data and the clocks the CPU had to wait. The states are plain
 values: a copy is a snapshot. The CPU is the caller's: a random program's in `check`, a game that Retro-Recomp has translated in `session`.
+There the player may have it run at twice or four times its speed (`session/game_cpu`, `rr_amiga_cpu_factor`): only the CPU's cycles are shorter, and it meets the bus as the 68EC020 does, on a whole colour clock each time. The chips are not told of it.
 
 `session/session.cpp` takes the place of `native/amiga_machine/amiga_session.cpp` behind the same `amiga_session.h`. Retro-Recomp's player, its resload layer and the routines it
 generated for the game are compiled unchanged. `session/floppy.cpp` is its part for a game on floppy disks. No file of vAmiga is compiled, apart from Moira (MIT): the translated routines call its bus functions, and its interpreter is the counted fallback.

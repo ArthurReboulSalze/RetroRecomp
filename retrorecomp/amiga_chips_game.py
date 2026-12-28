@@ -25,15 +25,14 @@ NOTICE = 'licenses/rr-chips.md'             # in the place of vAmiga's page: of 
 
 @dataclass(frozen=True)
 class Machine:
-    """What one of the two machines is on this core: the name its report gives it, its CPU, and what it runs."""
+    """What one of the two machines is on this core: the name its report gives it, and what it runs."""
     name: str
-    cpu: str
     video: str                  # the chip that draws
     kickstart: bool = False
 
 
-MACHINES = {'amiga': Machine('Amiga 500 (OCS, 68000)', '68000', 'Denise'),
-            'a1200': Machine('Amiga 1200 (AGA, 68EC020)', '68EC020', 'Lisa', kickstart=True)}
+MACHINES = {'amiga': Machine('Amiga 500 (OCS, 68000)', 'Denise'),
+            'a1200': Machine('Amiga 1200 (AGA, 68EC020)', 'Lisa', kickstart=True)}
 
 
 def core(system: str):
@@ -242,8 +241,7 @@ def completed(system: str, report: dict, compared: list[dict], seconds: float) -
                                   'sound': 'counted, never the same sample for sample: two mixers, two filters',
                                   'means': 'how near two emulated machines are, not how near the real one'},
             'game_states': {**states, 'schema': state_schema(), 'machine': states.get('machine', '') + '-rr-chips'},
-            'multiplayer': {'session': False, 'reason': core(system).no_match},
-            'cpu_speed': f"the {here.cpu}'s own only"}
+            'multiplayer': {'session': False, 'reason': core(system).no_match}}
 
 
 def build_player(build: Path, core_folder: Path, generated: Path | None = None, payload: Path | None = None, system: str = '') -> Path:
