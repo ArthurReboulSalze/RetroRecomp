@@ -71,7 +71,7 @@ static Uint64 repeat_clock(void) { return rrhk_test_clock ? rrhk_test_clock : SD
  * key pressed in a menu and not let go since: the menu that Escape closes is not opened again by the same finger.
  *
  * What tells such a hold from a hand is how long the key can have been up. SDL says in what order things happened, not when: only that they
- * are after the reading before (`reading_before`) and before now. UP_MS is our choice of the shortest time a finger lets a key go between
+ * are after the reading before (`reading_before`) and before they were found (`seen`). UP_MS is our choice of the shortest time a finger lets a key go between
  * two presses; nobody measured it. A press whose key cannot have been up that long is the same hold. With a slow picture between two
  * readings the time alone no longer says so, but the presses found together do: each took its share of that time, PAIR_US at least (also
  * our choice: a keyboard of more than 333 pairs a second would need a finger's pause a little longer there), and what is left has to hold
@@ -84,6 +84,7 @@ static Uint64 reading, reading_before;      /* when SDL was last asked for what 
 static struct {
     Uint64 up_from;                         /* the earliest moment of its last release; 0: none seen */
     Uint64 gap_from;                        /* the same, for the first press of this reading */
+    Uint64 seen;                            /* when its last press was found: it was made before */
     int found, before;                      /* the presses of this reading; those of the reading of that release, before it */
     int carried;                            /* `before`, for the first press of this reading */
     bool same;                              /* that release was in this reading */
@@ -107,7 +108,7 @@ static int SDLCALL keys_watch(void *unused, SDL_Event *event) {
             found_keys[found_count++] = code;
             keys[code].gap_from = keys[code].up_from; keys[code].carried = keys[code].same ? 0 : keys[code].before;
         }
-        ++keys[code].found;
+        ++keys[code].found; keys[code].seen = repeat_clock();
         event->key.padding2 = JUDGED;
     }
     SDL_AtomicUnlock(&keys_lock);
@@ -126,18 +127,17 @@ static void reading_starts(void) {
     SDL_AtomicUnlock(&keys_lock);
 }
 static void reading_ends(void) {
-    const Uint64 now = repeat_clock();
     SDL_AtomicLock(&keys_lock);
     for (int i = 0; i < found_count; ++i) {
         const SDL_Scancode code = found_keys[i];
         const int found = keys[code].found;
-        const Sint64 here = (Sint64)(now - reading_before);
+        const Sint64 here = (Sint64)(keys[code].seen - reading_before);
         /* the first press: after a release of an earlier reading, or none; then those whose release is in this one */
         const bool first_here = keys[code].gap_from && keys[code].carried == 0 && keys[code].gap_from >= reading_before;
         int real;
         if (first_here) real = pauses(here, found - 1);
         else {
-            const bool first = !keys[code].gap_from || pauses((Sint64)(now - keys[code].gap_from), keys[code].carried + found - 1) > 0;
+            const bool first = !keys[code].gap_from || pauses((Sint64)(keys[code].seen - keys[code].gap_from), keys[code].carried + found - 1) > 0;
             real = (first ? 1 : 0) + (found > 1 ? pauses(here, found - 2) : 0);
         }
         keys[code].real += SDL_min(real, found);

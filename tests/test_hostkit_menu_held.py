@@ -19,7 +19,8 @@ class MenuHeld(unittest.TestCase):
         self.assertEqual(code, 0, output)
         done = [int(count) for count in re.findall(r'^(\d+) checks, 0 failures$', output, re.M)]
         self.assertEqual(len(done), selftest.SCREENS, output)
-        self.assertGreater(min(done), 440, output)
+        self.assertGreater(min(done[:3]), 540, output)      # the two others are very slow: some scenes are not for them
+        self.assertGreater(min(done), 450, output)
 
 
 if __name__ == '__main__':

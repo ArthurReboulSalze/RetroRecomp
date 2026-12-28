@@ -1645,9 +1645,11 @@ X68000 too, without asking again**.
     together say it (3 ms at least for each pair, our choice too), and a press that may be a hand's always passes. One case is left: a
     system that itself gives a release late, together with the next press, makes the pause look shorter than it was.
     **The limit:** the fewer pairs a second, the closer the readings must be. At 300 a second the hold is recognised across about 40 ms
-    without a reading, whatever takes them (checked to 33, a menu's picture): a slower picture, a look being applied, the screen's
-    refresh being measured, or a game below its speed as the key is let go, lets one or more presses of a key held down through. At 30 a second (no such keyboard is known to us), only while
-    a menu's picture takes less than about 12 ms to draw, and neither in a match nor in play, where the keys are read once a frame: beyond,
+    without a reading, whatever takes them (checked to 33, a menu's picture): a slower picture, a look being applied or the screen's
+    refresh being measured lets one or more presses of a key held down through. A key that closed the menu and is let go in play can act once
+    more on a machine that reads the keys once a frame: two frames of 50 Hz are too long to tell (4 times in 200 in the self-test, from 280 to
+    330 pairs a second), at 60 Hz about 2 ms are left, so a frame late can do it; read in the middle of the frame, 9 ms are left.
+    At 30 a second (no such keyboard is known to us), only while a menu's picture takes less than about 12 ms to draw, and neither in a match nor in play, where the keys are read once a frame: beyond,
     some or all of its pairs act as presses.
     `tools/hostkit_menu_held_selftest.py` holds each direction on each page by a key, such a keyboard, a D-pad and a stick, then Enter,
     Tab, Escape, F2 (from the game too) and an arrow in a pause, and gives quick presses by hand, on five screens, two of them very slow to draw;

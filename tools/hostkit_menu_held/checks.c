@@ -37,7 +37,7 @@ static const struct { int hz, screen, mode; unsigned drawing_us; } screens[] = {
 #define SYSTEM_DELAY_US 500000u         /* Windows' own repeats: 30 a second after half a second */
 #define SYSTEM_EVERY_US 33000u
 #define PAIR_US 8000u                   /* a keyboard's report later, the key is down again */
-#define FAST_EVERY_US 3300u
+static unsigned fast_every_us = 3300;   /* close_scene: 280 to 330 pairs a second */
 #define FAST_UP_US 1700u
 static SDL_Joystick *stick;
 static int input, way;
@@ -60,7 +60,7 @@ static void finger_pairs(Uint64 until) {
     while (input == FAST && finger.down && finger.pair < until) {
         finger.up = !finger.up;
         SDL_SendKeyboardKey(finger.up ? SDL_RELEASED : SDL_PRESSED, hand_key());
-        finger.pair += finger.up ? FAST_UP_US : FAST_EVERY_US - FAST_UP_US;
+        finger.pair += finger.up ? FAST_UP_US : fast_every_us - FAST_UP_US;
     }
 }
 static void finger_moves(void) {
@@ -80,7 +80,7 @@ static void hands(void) {
     if (held && (input == PAIRS || input == FAST)) while (clock_us >= next_system) {
         system_up = !system_up;
         SDL_SendKeyboardKey(system_up ? SDL_RELEASED : SDL_PRESSED, hand_key());
-        if (input == FAST) next_system += system_up ? FAST_UP_US : FAST_EVERY_US - FAST_UP_US;
+        if (input == FAST) next_system += system_up ? FAST_UP_US : fast_every_us - FAST_UP_US;
         else next_system += system_up ? PAIR_US : SYSTEM_EVERY_US - PAIR_US;
     }
     if (noisy && clock_us >= noise_at) {        /* a report every millisecond, each a little elsewhere */
@@ -265,20 +265,23 @@ static void hand_scene(void) {
 }
 /* F2 closes the menu and is let go a little later, at any moment of a frame of play, on the keyboard that repeats by pairs: the menu stays closed. */
 static void close_scene(void) {
-    static int round, again;
+    static int round, again[2];
     if (VERY_SLOW) { ++scene; return; }
-    if (step == 0) { open_page(OPTIONS); input = FAST; other = SDL_SCANCODE_F2; mid_frame = round % 2; rest(200000); step = 1; }
+    if (step == 0) { open_page(OPTIONS); input = FAST; other = SDL_SCANCODE_F2; mid_frame = round % 2; fast_every_us = 3030 + (unsigned)round % 23 * 24; rest(200000); step = 1; }
     else if (step == 1) {
-        finger.on = true; finger.down = false; finger.left = 1; finger.hold = 90000 + (unsigned)round * 1237; finger.rest = 1000; finger.next = clock_us;
+        finger.on = true; finger.down = false; finger.left = 1; finger.hold = 90000 + (unsigned)round * 1237 % 60000; finger.rest = 1000; finger.next = clock_us;
         rest(400000); step = 2;
     } else {
-        if (rrhk_ui()->menu) ++again;
+        if (rrhk_ui()->menu) ++again[mid_frame];
         rrhk_ui()->menu = 0; rrhk_ui()->parent_menu = 0; step = 0; rest(100000);
-        if (++round < 60) return;
+        if (++round < 400) return;
         char what[120];
-        snprintf(what, sizeof what, "F2 closes the menu and does not open it again (%d of %d did)", again, round);
-        check(again == 0, what);
-        other = 0; mid_frame = false; ++scene;
+        printf("F2 let go after it closed the menu: opened again %d times of %d, %d where the keys are read mid-frame\n", again[0], round / 2, again[1]);
+        snprintf(what, sizeof what, "F2 closes the menu and does not open it again, the keys read mid-frame (%d of %d did)", again[1], round / 2);
+        check(again[1] == 0, what);
+        /* read once a frame, two frames of 50 Hz leave too little (HOST_KIT.md, the limit): counted above, not promised */
+        if (screens[screen_at].hz != 50) { snprintf(what, sizeof what, "nor read once a frame (%d of %d did)", again[0], round / 2); check(again[0] == 0, what); }
+        other = 0; mid_frame = false; fast_every_us = 3300; ++scene;
     }
 }
 static void noise_scene(void) {
