@@ -709,16 +709,27 @@ X68000 too, without asking again**.
     resampling step and keeps its own fill controller, without `rr_drc_ratio` on top; all through `RrhkMachine.audio_ratio`).
     A machine that opens its own sound device without that hook stays free and the row says why. The notice names the
     refresh, the game's rate and the speed difference ("Locked: 60.00 Hz, game 59.92 Hz (+0.13 %)").
-    A menu or the pause of a locked game does not wait for the screen (28 December 2026: until then it did, and answered a press
-    one and a half to three refreshes later); `tools/hostkit_menu_pace_selftest.py` checks it on a made-up clock and screen, key,
-    D-pad and stick alike.
+  * **A late frame does not wait for the screen** (28 December 2026, `late_frame` in `rrhk_main.c`; the Saturn's adapter had it alone).
+    Locked, a frame ready just after its refresh waited for the whole of the next one and nothing won that refresh back, so the game ran
+    below its speed and the sound it makes ran out. Its present is now given without waiting: the next frame starts at once and the short
+    frames win the time back. Its picture is shown at the next refresh as before, unless the one after is ready by then and takes its
+    place. Time is not won back once the sound was silent for it, nor beyond four refreshes. A machine that is never late presents
+    exactly as before. A game whose average frame is longer than a refresh runs at its own speed and its sound still cuts: no reserve can
+    help it. `RETRORECOMP_LATE_FRAMES=wait` keeps the plain wait; the timing report and stderr count the late frames.
+    `tools/hostkit_late_frames_selftest.py` counts the silences on a made-up clock, screen and sound device (no latency is measured). On
+    X11 without a compositor a late picture may tear.
+  * **A menu or the pause never waits for the screen**, locked or not, on every system (28 December 2026: until then a locked
+    game's did, and every game's on Linux, and a press was answered one and a half to three refreshes later).
+    `tools/hostkit_menu_pace_selftest.py` checks it on a made-up clock and screen, key, D-pad and stick alike. The price, accepted:
+    on X11 without a compositor a menu may tear. Wayland and Windows' Direct3D 11 never do.
   * Never locked: a hidden-window test run (the conversion's checks), `SDL_RENDER_VSYNC` set (a diagnostic: the kit then leaves
-    vsync alone), the menus and pause (vsync stays on, their presents wait for the refresh), fast forward and every speed but
-    100 % (vsync off meanwhile). A locked machine's rate change (PAL/NTSC, a computer's screen mode) is decided again.
+    vsync alone), the menus and pause, fast forward and every speed but 100 % (vsync off
+    meanwhile). A locked machine's rate change (PAL/NTSC, a computer's screen mode) is decided again.
   * What this is not: no latency figure. Locked adds no wait over Windows' composed present (it aligns the frame to the refresh
     instead of letting it land anywhere in it); physical latency stays unmeasured, and the five measures stay separate. The
     timing report (`RETRORECOMP_TIMING_REPORT`) and stderr give the mode, the measured refresh, the decision and the cadence of
-    the locked frames (how many refreshes each was held), never a latency. A 2:1 lock for 120 Hz screens, frame delay and
+    the locked frames (how many refreshes each was held), never a latency. The report's `vsync` is the renderer's as the game
+    closed: false when it was left from a menu, whatever play used (`sync.locked` says it). A 2:1 lock for 120 Hz screens, frame delay and
     run-ahead are not part of 1.7.7 (`vsync-study-177`, sections 5 to 7).
   * 1.9.0: the kit's ring no longer bypasses at a base of 1.0; it is always regulated ([D33](#d33)).
 
