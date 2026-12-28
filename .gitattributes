@@ -99,3 +99,4 @@ native/saturn_machine/patches/42-switch-tables.patch -text
 native/saturn_machine/patches/43-put-sectors.patch -text
 native/saturn_machine/patches/44-two-rotations.patch -text
 native/saturn_machine/patches/45-fine-picture.patch -text
+native/saturn_machine/patches/46-pass-sectors.patch -text
