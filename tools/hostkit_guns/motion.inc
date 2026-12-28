@@ -10,7 +10,7 @@
  * mouse game (rrhk_motion_mouse, the « Pointer » page). It does not prove that SDL turns a real sensor on, nor the signs of a real
  * pad's axes or how it feels: that is a hand's.
  *   - "gyro": one gun (a GunCon), pad 1.
- *   - "gyro2": two guns, a pad each.
+ *   - "gyro2": two guns, a pad each, then exchanged from a menu: their gyros stay on, asked nothing, and go off with the row.
  *   - "optional": a gun that is an option: the gyro row turns the pad's aim on and gives Off back.
  *   - "bluetooth": a Sony pad still in Bluetooth's simple mode.
  *   - "pointer": a game with a mouse and no gun.
@@ -265,7 +265,20 @@ static void gyro2_script(void) {
     case 4:
         if (!wait_frames(2)) break;
         CHECK(ui->gun[0].x - sx >= 60); CHECK(ui->gun[1].x == sy);
-        ++step; break;
+        ui->menu = RRHK_MENU_CONTROLS; ++step; break;
+    /* 5 and 6: a menu is up, no frame runs: motion_present goes on */
+    case 7:   /* back in the game: neither pad was asked anything, each turns the other gun */
+        if (!wait_frames(2)) break;
+        CHECK(enabled_on[0] == 1 && enabled_on[1] == 1 && enables[0] == 1 && enables[1] == 1);
+        rest(0, 150); rest(1, 150); ++step; break;
+    case 8:
+        if (!wait_frames(2)) break;
+        sx = ui->gun[0].x; sy = ui->gun[1].x; gyro(0, BIAS_PITCH, BIAS_YAW + 1.0f, BIAS_ROLL, 22); ++step; break;
+    case 9:
+        if (!wait_frames(2)) break;
+        CHECK(ui->gun[0].x == sx); CHECK(sy - ui->gun[1].x >= 60);
+        ui->menu = RRHK_MENU_CONTROLS; ++step; break;
+    /* 10 and 11: a menu again */
     default: break;
     }
 }
@@ -387,6 +400,20 @@ static void motion_present(void) {
     if (mouse_case && step == 9) {
         if (!wait_frames(2)) return;
         CHECK(enabled_on[0] == 1 && enables[0] == enables_before_menu && !rrhk_motion_mouse(0, &dx, &dy, &buttons));
+        ui->menu = 0; ++step;
+    } else if (motion_two && (step == 5 || step == 10)) {       /* the Gamepad row gives each player the other's pad */
+        SDL_GameController *first = ui->pads[0];
+        ui->pads[0] = ui->pads[1]; ui->pads[1] = first; ++step;
+    } else if (motion_two && step == 6) {
+        if (!wait_frames(2)) return;
+        ui->menu = 0; ++step;
+    } else if (motion_two && step == 11) {      /* the row turned off in the same menu: both go off, whoever has them now */
+        if (!wait_frames(2)) return;
+        CHECK(enabled_on[0] == 1 && enabled_on[1] == 1);
+        ui->gyro = 0; ++step;
+    } else if (motion_two && step == 12) {
+        if (!wait_frames(2)) return;
+        CHECK(enabled_on[0] == 0 && enabled_on[1] == 0 && enables[0] == 2 && enables[1] == 2);
         ui->menu = 0; ++step;
     } else if (!mouse_case && !motion_two && !motion_optional && !bluetooth && step == 22) {
         if (!wait_frames(2)) return;

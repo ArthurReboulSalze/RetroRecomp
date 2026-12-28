@@ -4,7 +4,7 @@ In a game locked to the screen (« Sync to display »: always so for a 50 Hz gam
 
 A direction held in a menu now goes at the pace of the converter's front-end, from the keyboard, the D-pad and the stick alike: one move at once, the next after 0.35 s, then ten a second, then twenty once it is held for a second (it was nine a second after 0.4 s). Left and Right on a value (graphics, wheel, the picture's size) stay at ten a second, to stop on the one you want. The pace is the same on every screen.
 
-A keyboard that sends a held arrow as a release and a press again, up to 300 times a second, no longer races through the pages. An ordinary keyboard and quick presses are as before, and nothing of this acts in play.
+Some keyboards send a held key as a release and a press again, up to 300 times a second. In a menu or a pause, such a key now counts as one press, whatever the key: a held arrow no longer races through the pages, Enter no longer changes a setting hundreds of times, and Escape or F2 no longer opens again the menu it has just closed. An ordinary keyboard and quick presses are as before, and in play the game gets every key as it came.
 
 The game itself is paced as before; on Linux, an X11 desktop without a compositor may show a torn line in a menu.
 

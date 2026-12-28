@@ -5,7 +5,10 @@
  *           front-end (350 ms, then 100 ms, then 50 ms after the eighth; 100 ms all along for a value), on a fast screen as on a slow one. The key has the system's own repeats on top, as SDL marks them, or comes as a
  *           keyboard that repeats by letting go and pressing again, 30 times a second or 300 from the first instant (a Cooler Master
  *           MasterKeys L, counted on 28 December 2026): none moves anything more, nor turns the menu's loop more often, and nothing moves
- *           once the key is let go. A hand's two presses stay two.
+ *           once the key is let go. With a picture that takes 25 or 33 ms to draw, the 300 pairs too; not the 30 (HOST_KIT.md says why).
+ *   others  Enter, Tab, Escape and F2 held in a menu, an arrow in a pause: one press, whatever the keyboard. The machine gets, once the
+ *           menu is closed, every press as it came.
+ *   taps    a hand's quick presses stay as many, on both keyboards, on every screen.
  *   noise   a stick that shakes at rest, or held, by hundreds of reports a second: the menu's loop turns no more often.
  *   play    a key and a pad's button pressed together are in the same frame, the first that starts after them; a keyboard's pairs reach
  *           the game as they come.
@@ -23,7 +26,9 @@ static const int way_button[DIRS] = {SDL_CONTROLLER_BUTTON_DPAD_LEFT, SDL_CONTRO
 enum { TILES, CONTROLS, OPTIONS, PICTURE, HELP, FIT, QUIT, PAGES };
 static const char *const page_name[PAGES] = {"F2 tiles", "Controls", "Options", "Graphics", "Help", "Fit the picture", "Quit?"};
 static const struct { int hz, screen, mode; unsigned drawing_us; } screens[] = {{144, 1, RRHK_SYNC_FREE, 2500}, {50, 0, RRHK_SYNC_LOCKED, 2500},
-                                                                                 {60, 1, RRHK_SYNC_LOCKED, 10000}};      /* the last: a picture slow to draw */
+                                                                                 {60, 1, RRHK_SYNC_LOCKED, 10000},      /* pictures slow to draw, and very slow */
+                                                                                 {60, 1, RRHK_SYNC_FREE, 25000}, {60, 1, RRHK_SYNC_LOCKED, 33000}};
+#define VERY_SLOW (drawing_us > 12000)
 #define SCREENS (int)(sizeof screens / sizeof screens[0])
 
 /* ---- the hands: each acts whenever SDL looks ---- */
@@ -35,6 +40,8 @@ static const struct { int hz, screen, mode; unsigned drawing_us; } screens[] = {
 #define FAST_UP_US 1700u
 static SDL_Joystick *stick;
 static int input, way;
+static SDL_Scancode other;              /* the key held, 0: the direction's */
+static SDL_Scancode hand_key(void) { return other ? other : way_key[way]; }
 static bool held, system_up, noisy;
 static Uint64 began, next_system, noise_at;
 static unsigned noise;
@@ -42,13 +49,13 @@ static void hold(bool down) {
     held = down; began = clock_us; next_system = began + (input == FAST ? FAST_UP_US : SYSTEM_DELAY_US); system_up = false;
     if (input == PAD) SDL_JoystickSetVirtualButton(stick, way_button[way], down);
     else if (input == STICK) SDL_JoystickSetVirtualAxis(stick, way < UP ? SDL_CONTROLLER_AXIS_LEFTX : SDL_CONTROLLER_AXIS_LEFTY, !down ? 0 : way == LEFT || way == UP ? -30000 : 30000);
-    else SDL_SendKeyboardKey(down ? SDL_PRESSED : SDL_RELEASED, way_key[way]);
+    else SDL_SendKeyboardKey(down ? SDL_PRESSED : SDL_RELEASED, hand_key());
 }
 static void hands(void) {
-    if (held && input == KEY) while (clock_us >= next_system) { SDL_SendKeyboardKey(SDL_PRESSED, way_key[way]); next_system += SYSTEM_EVERY_US; }
+    if (held && input == KEY) while (clock_us >= next_system) { SDL_SendKeyboardKey(SDL_PRESSED, hand_key()); next_system += SYSTEM_EVERY_US; }
     if (held && (input == PAIRS || input == FAST)) while (clock_us >= next_system) {
         system_up = !system_up;
-        SDL_SendKeyboardKey(system_up ? SDL_RELEASED : SDL_PRESSED, way_key[way]);
+        SDL_SendKeyboardKey(system_up ? SDL_RELEASED : SDL_PRESSED, hand_key());
         if (input == FAST) next_system += system_up ? FAST_UP_US : FAST_EVERY_US - FAST_UP_US;
         else next_system += system_up ? PAIR_US : SYSTEM_EVERY_US - PAIR_US;
     }
@@ -66,7 +73,7 @@ static Shown shown_now(void) {
     Shown s; RrhkUi *ui = rrhk_ui();
     int height = 0, first = 0, room = 0;
     memset(&s, 0, sizeof s);
-    if (ui->menu == RRHK_MENU_HELP) rrhk_help_layout(&height, &first, &room);
+    if (ui->menu == RRHK_MENU_HELP && !other) rrhk_help_layout(&height, &first, &room);
     s.at[0] = ui->menu; s.at[1] = rrhk_hub_selected(); s.at[2] = rrhk_option_selected(); s.at[3] = ui->row; s.at[4] = ui->gamepad_page; s.at[5] = ui->gfx_row;
     s.at[6] = first; s.at[7] = ui->fit_w[0]; s.at[8] = ui->fit_h[0]; s.at[9] = ui->filter * 100 + ui->crt_style;
     return s;
@@ -94,7 +101,7 @@ static void open_page(int page) {
 }
 
 /* ---- the scenes, one after the other, each started from play ---- */
-enum { S_HELD, S_TAPS, S_NOISE, S_PLAY, S_PLAY_PAIRS, S_END };
+enum { S_HELD, S_OTHERS, S_TAPS, S_NOISE, S_PLAY, S_PLAY_PAIRS, S_END };
 static int scene, step, screen_at, page, count[INPUTS], after[INPUTS];
 static unsigned turns[INPUTS];
 static double wait_ms[INPUTS], worst_gap[INPUTS], late_gap[INPUTS];     /* between two repeats: the longest, and the longest after the ninth */
@@ -106,9 +113,11 @@ static void rest(Uint64 us) { due = clock_us + us; }
 static void judge(void) {
     char what[160];
     const bool still = count[KEY] <= 1;
+    const double slow = VERY_SLOW ? drawing_us / 1000.0 : 0;       /* a repeat waits for the picture being drawn */
     printf("%3d Hz %-16s %-5s:", screens[screen_at].hz, page_name[page], way_name[way]);
     for (int i = 0; i < INPUTS; ++i) printf(" %s %d (first repeat %.0f ms, %u loops)%s", input_name[i], count[i], wait_ms[i], turns[i], i + 1 < INPUTS ? "," : "\n");
     for (int i = 1; i < INPUTS; ++i) {
+        if (i == PAIRS && VERY_SLOW) continue;
         snprintf(what, sizeof what, "%s, %s: %s moves as the key does (%d, %d)", page_name[page], way_name[way], input_name[i], count[i], count[KEY]);
         check(SDL_abs(count[i] - count[KEY]) <= 1, what);
         snprintf(what, sizeof what, "%s, %s: %s turns the menu's loop no more often (%u, %u)", page_name[page], way_name[way], input_name[i], turns[i], turns[KEY]);
@@ -124,8 +133,10 @@ static void judge(void) {
         const int due_moves = way < UP ? 28 : 48;
         snprintf(what, sizeof what, "%s, %s: the front-end's pace on every screen (%d, %d)", page_name[page], way_name[way], count[KEY], due_moves);
         check(SDL_abs(count[KEY] - due_moves) <= 1, what);
-        for (int i = 0; i < INPUTS; ++i) check(wait_ms[i] >= 349.0 && wait_ms[i] <= 368.0, "the first repeat comes after its delay");
-        for (int i = 0; i < INPUTS; ++i) check(worst_gap[i] <= 118.0 && late_gap[i] <= (way < UP ? 118.0 : 68.0), "and the others one by one, none late");
+        for (int i = 0; i < INPUTS; ++i) if (i != PAIRS || !VERY_SLOW) {
+            check(wait_ms[i] >= 349.0 - slow && wait_ms[i] <= 368.0 + 2 * slow, "the first repeat comes after its delay");
+            check(worst_gap[i] <= 118.0 + slow && late_gap[i] <= (way < UP ? 118.0 : 68.0) + slow, "and the others one by one, none late");
+        }
     }
     if (page == QUIT) check(still, "an answer to « Quit? » never repeats");
 }
@@ -153,15 +164,55 @@ static void held_scene(void) {
         page = 0; ++scene;
     }
 }
+/* Keys that are no direction, three seconds each: what they do once, they do once on every keyboard. */
+static const struct { int page; SDL_Scancode key; const char *name; } others[] = {{PICTURE, SDL_SCANCODE_RETURN, "Enter, Graphics"}, {OPTIONS, SDL_SCANCODE_TAB, "Tab, Options"},
+    {OPTIONS, SDL_SCANCODE_ESCAPE, "Escape, Options"}, {TILES, SDL_SCANCODE_F2, "F2, tiles"}, {PAGES, SDL_SCANCODE_DOWN, "Down, a pause"},
+    {PAGES + 1, SDL_SCANCODE_F2, "F2, the game"}};
+#define OTHERS (int)(sizeof others / sizeof others[0])
+static unsigned seen[INPUTS];
+static void others_scene(void) {
+    static int at;
+    char what[160];
+    RrhkUi *ui = rrhk_ui();
+    /* 30 pairs a second need readings closer than half a finger's pause: not a very slow picture, nor the game once the menu is closed */
+    if (input == PAIRS && (VERY_SLOW || others[at].key == SDL_SCANCODE_ESCAPE || others[at].key == SDL_SCANCODE_F2)) ++input;
+    if (step == 0) {
+        other = others[at].key;
+        if (others[at].page == PAGES) ui->paused = true; else if (others[at].page < PAGES) open_page(others[at].page);
+        rest(300000); step = 1;
+    } else if (step == 1) { last = shown_now(); moves = 0; key_events = 0; with_pad = true; loops_from = loops; hold(true); rest(HOLD_US); step = 2; }
+    else if (step == 2) { hold(false); count[input] = moves; turns[input] = loops - loops_from; seen[input] = key_events; with_pad = false; rest(700000); step = 3; }
+    else {
+        printf("%-16s %s: %d moves, %u loops, %u presses given to the machine\n", others[at].name, input_name[input], moves, turns[input], seen[input]);
+        snprintf(what, sizeof what, "%s: %s does it once (%d)", others[at].name, input_name[input], moves);
+        check(moves == (others[at].page != PAGES), what);
+        snprintf(what, sizeof what, "%s: %s turns the loop no more often (%u, %u)", others[at].name, input_name[input], turns[input], turns[KEY]);
+        check(turns[input] <= turns[KEY] + 3, what);
+        if (other == SDL_SCANCODE_ESCAPE && input != KEY) check(seen[input] >= 880u, "the menu closed, the machine gets every press of the key as it came");
+        ui->menu = 0; ui->parent_menu = 0; ui->paused = false;
+        step = 0; rest(300000);
+        if (++input <= FAST) return;
+        input = 0;
+        if (++at < OTHERS) return;
+        other = 0; at = 0; ++scene;
+    }
+}
 /* A hand's presses, 30 ms up between two: as fast as a finger goes, and each moves. Then the same key let go for good: nothing more moves. */
 static void taps_scene(void) {
-    if (step == 0) { open_page(OPTIONS); input = KEY; way = DOWN; rest(300000); step = 1; }
+    static int round;
+    if (step == 0) { open_page(OPTIONS); input = round % 2 ? FAST : KEY; way = DOWN; rest(300000 + (Uint64)round * 7919 % 34000); step = 1; }
     else if (step <= 10) {
         if (step == 1) { last = shown_now(); moves = 0; }
-        if (step % 2) { SDL_SendKeyboardKey(SDL_PRESSED, way_key[way]); rest(40000); } else { SDL_SendKeyboardKey(SDL_RELEASED, way_key[way]); rest(30000); }
+        hold(step % 2); rest(step % 2 ? 40000 : 30000);
         ++step;
     } else if (step == 11) { rest(1000000); step = 12; }
-    else { check(moves == 5, "five quick presses of a hand are five moves"); rrhk_ui()->menu = 0; step = 0; rest(200000); ++scene; }
+    else {
+        char what[120];
+        snprintf(what, sizeof what, "five quick presses of a hand are five moves (%s: %d)", input_name[input], moves);
+        check(moves == 5, what);
+        rrhk_ui()->menu = 0; step = 0; rest(200000);
+        if (++round == 20) ++scene;
+    }
 }
 static void noise_scene(void) {
     if (step == 0) { open_page(OPTIONS); input = STICK; way = DOWN; rest(500000); step = 1; }
@@ -210,13 +261,15 @@ static void player(void) {
     watch();
     if (clock_us < due || !due) return;
     if (scene == S_HELD) held_scene();
+    else if (scene == S_OTHERS) others_scene();
     else if (scene == S_TAPS) taps_scene();
     else if (scene == S_NOISE) noise_scene();
     else if (scene == S_PLAY) play_scene();
     else if (scene == S_PLAY_PAIRS) play_pairs_scene();
 }
 int __real_SDL_PollEvent(SDL_Event *event);
-int __wrap_SDL_PollEvent(SDL_Event *event) { player(); return __real_SDL_PollEvent(event); }
+/* as SDL: it asks the system only when its queue is empty */
+int __wrap_SDL_PollEvent(SDL_Event *event) { if (!SDL_HasEvents(SDL_FIRSTEVENT, SDL_LASTEVENT)) player(); return __real_SDL_PollEvent(event); }
 void __real_SDL_PumpEvents(void);
 void __wrap_SDL_PumpEvents(void) { player(); __real_SDL_PumpEvents(); }
 static void presented(Uint64 shown) { (void)shown; ++loops; }
@@ -224,7 +277,7 @@ static void played_period(const int16_t *pcm, unsigned count_, double at) { (voi
 static size_t audio(int16_t *pcm, size_t capacity) { (void)pcm; (void)capacity; return 0; }
 static bool machine_event(const SDL_Event *event, bool *running) {
     (void)running;
-    if (with_pad && event->type == SDL_KEYDOWN && !event->key.repeat && event->key.keysym.scancode == SDL_SCANCODE_LEFT) ++key_events;
+    if (with_pad && event->type == SDL_KEYDOWN && !event->key.repeat && event->key.keysym.scancode == hand_key()) ++key_events;
     return false;
 }
 static unsigned played;

@@ -169,6 +169,10 @@ void rrhk_motion_sync(void) {
         }
         fprintf(stderr, "[host] Bluetooth full mode %s\n", hint ? "asked" : "no longer asked");
     }
+    /* the pads whose gyro is on, by their number: one given to another player from the menu keeps it on, and its new place has to know, to
+     * turn it off with the row or to use it without asking the pad again */
+    SDL_JoystickID turned_on[RRHK_MAX_PLAYERS];
+    for (int p = 0; p < RRHK_MAX_PLAYERS; ++p) turned_on[p] = motion[p].known && motion[p].sensor ? motion[p].id : -1;
     const bool live = rrhk_motion_device.focused() && !rrhk.menu && !rrhk.paused;
     for (int p = 0; p < RRHK_MAX_PLAYERS; ++p) {
         Motion *s = &motion[p];
@@ -176,6 +180,7 @@ void rrhk_motion_sync(void) {
         const SDL_JoystickID id = pad ? SDL_JoystickInstanceID(SDL_GameControllerGetJoystick(pad)) : -1;
         if (!s->known || id != s->id) {          /* another pad, or none: everything starts again, its gyro calibrates again */
             *s = (Motion){.known = true, .id = id};
+            for (int q = 0; pad && q < RRHK_MAX_PLAYERS; ++q) if (turned_on[q] == id) s->sensor = true;
             if (pad) fprintf(stderr, "[host] pad %d: gyro %s, touchpad %s\n", p + 1, rrhk_motion_device.has_gyro(pad) ? "yes" : "no",
                              rrhk_motion_device.has_touchpad(pad) ? "yes" : "no");
         }

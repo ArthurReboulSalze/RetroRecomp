@@ -769,7 +769,7 @@ int main(int argc, char **argv) {
     if (light_case) CHECK(step == 6);
     else if (geometry_case) CHECK(step == 1);
     else if (flash_case) flash_checks();
-    else if (motion_case) CHECK(step == (lone ? 4 : motion_two ? 5 : motion_optional ? 4 : bluetooth ? 4 : mouse_case ? 10 : pictures ? 15 : 38));
+    else if (motion_case) CHECK(step == (lone ? 4 : motion_two ? 13 : motion_optional ? 4 : bluetooth ? 4 : mouse_case ? 10 : pictures ? 15 : 38));
     else if (choice) CHECK(step >= 5);
     else if (three) CHECK(step >= 10);
     else if (absolute) CHECK(step == 18);
