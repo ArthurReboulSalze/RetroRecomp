@@ -119,13 +119,11 @@ int rrhk_main(const RrhkMachine *machine, const char *title, int flags) {
         CHECK(machine->run_frame(0, 0));
     }
     CHECK(files_written == (seat == ALONE));
-#ifdef _WIN32       /* the wide names of a file are platform_io.c's elsewhere, which is not in this program */
     if (seat == HOST) {
         char backup[4096];
         snprintf(backup, sizeof(backup), "%s.bak", save_path);
         CHECK(machine->session_save_commit() && file_byte(save_path) == 9 && file_byte(backup) == 3);
     }
-#endif
     return 0;
 }
 
