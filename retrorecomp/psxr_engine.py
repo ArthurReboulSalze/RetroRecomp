@@ -141,13 +141,16 @@ static void rr_pgxp_follow(void) {
 # Before the line where the end of a seek forgets the place that was asked for (cdrom.c). With our rule for second answers (clean/psxr_drive.h) that end is still told when a Setloc
 # came meanwhile, and that Setloc is for the next command.
 KEPT_SETLOC = '        if (s_setloc_lba == drive_head_lba)         /* a Setloc sent during the seek stays, for the next command (Retro-Recomp) */\n'
-# The drive's answer to a command and its interrupt come together, as on the console (cdrom.c). The engine fills the flags and holds the interrupt for CDROM_IRQ_PRESENT_DELAY: what a
-# game read or acknowledged in between never had its interrupt. Resident Evil 2 empties the drive (PsyQ's CdFlush) at that moment and stayed black, its library waiting for the answer it
-# had thrown away. Until the interrupt is due, the flags, the response and the bit that says there is one show nothing, and an acknowledge leaves them. No interrupt moves.
+# An answer of the drive is seen when its interrupt comes, and not before (cdrom.c). The engine fills the flags and holds the interrupt for CDROM_IRQ_PRESENT_DELAY: what a game read or
+# acknowledged in between never had its interrupt. Resident Evil 2 empties the drive (PsyQ's CdFlush) at that moment and stayed black, its library waiting for the answer it had thrown away.
+# On a console the flags are the interrupt's; of the rest PSX-SPX (cdromdrive.md) says: the response is there first, the busy bit ends, « the response can be read immediately », and the
+# interrupt comes « 1000-6000 cycles later ». Ours is the careful choice, not the console's order: until the interrupt is due the flags, the response and the bit that says there is one
+# show nothing, the command of a first answer is still busy, and an acknowledge leaves it all. Whatever a game waits for, it then finds the answer whole. No interrupt moves.
 TOLD_TOGETHER = (
     (3180, '/* Retro-Recomp: an answer whose interrupt is not due yet: the game cannot see it. */\n'
            'static int rr_not_told(void) { return irq_flag && psx_cycle_count < cdrom_irq_present_due; }\n\n'),
     (3194, '        if (rr_not_told()) s &= (uint8_t)~(1 << 5);         /* seen with its interrupt, not before (Retro-Recomp) */\n'),
+    (3199, '        if (rr_not_told() && (irq_flag == CDIRQ_ACK || irq_flag == CDIRQ_ERROR)) s |= (1 << 7);      /* busy until then: a game may read the response as soon as it is not (Retro-Recomp) */\n'),
     (3204, '        if (rr_not_told()) break;\n'),
     (3216, '        if (rr_not_told() && (index_reg & 1)) { ret = 0xE0; break; }\n'),
     (3287, '            if (rr_not_told()) val &= (uint8_t)~0x1Fu;      /* what was not seen is not acknowledged (Retro-Recomp) */\n'))

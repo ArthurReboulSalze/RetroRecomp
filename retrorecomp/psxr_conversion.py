@@ -257,10 +257,10 @@ def refuse_nothing_shown(disc: int, played: dict[str, dict]) -> None:
                              + ': the game does not start on PSXRecomp. Convert it with Beetle PSX.')
 
 
-def boot_program(path: Path) -> tuple[str, bytes]:
-    """(the boot program's name on the disc, its bytes), as the disc reader identifies it."""
+def boot_program(path: Path, index: int = 0) -> tuple[str, bytes]:
+    """(the boot program's name on disc `index` of the file, its bytes), as the disc reader identifies it."""
     from . import psx_disc
-    disc = psx_disc.open_disc(path, 0)
+    disc = psx_disc.open_disc(path, index)
     try:
         boot = psx_disc.identity(disc).boot
         iso = psx_disc.Iso9660(disc)
@@ -1101,9 +1101,27 @@ HARDWARE_DIFFERENCES = (
 
 LARGEST = 1 << 32               # Windows starts no program of 4 GiB
 LIGHT_GUN = 'is played with a light gun, which this core does not read yet'
-# The build translates the first disc's program. Another one, at the same place in RAM, is interpreted: 93 % of the instructions of Resident Evil 2's second disc, at 51 frames a second on
-# the reference PC where a console gives 60 (29 December 2026). To translate it too is for later.
-OTHER_PROGRAM = 'has another program on its disc {disc}, which this core would interpret, below full speed'
+# The build translates the first disc's program. Of another disc's, the engine interprets the pages of 4 KB that are not the same (text_source_guard.h). Resident Evil 2's second disc: 91 % of
+# the instructions interpreted, 51.5 frames a second where a console gives 60 (29 December 2026, one hidden run at low priority on the reference PC). To translate it too is for later.
+OTHER_PROGRAM = 'has another program on its disc {disc} ({share} % of its pages differ from disc 1), which this core would interpret, likely below full speed'
+PROGRAM_PAGE = 4096
+# Of the four sets known whose programs are not the same, Abe's Exoddus differs by one page of 144 (0.7 %, one word), Resident Evil 2 by 70 %, Driver 2 by 99 %, Grand Theft Auto by all.
+# Nothing lies between, so the limit is near the small one: a single page may hold the loop a game spends its time in. What is let through is counted on the disc's own route.
+OTHER_PROGRAM_SHARE = 0.05
+
+
+def pages_that_differ(first: bytes, other: bytes) -> float:
+    """The share of the pages of `other`, a PS-X EXE, that are not in RAM what `first` puts there: what the engine would interpret of it. A page that `first` does not fill whole counts."""
+    from .psx_disc import PsExe
+
+    def pages(data):
+        head = PsExe.parse(data)
+        base, text = head.load & 0x1FFFFFFF, data[0x800:0x800 + head.size]
+        lead = base % PROGRAM_PAGE
+        padded = bytes(lead) + text
+        return {(base - lead) + at: (padded[at:at + PROGRAM_PAGE], max(at, lead), min(at + PROGRAM_PAGE, len(padded))) for at in range(0, len(padded), PROGRAM_PAGE)}
+    there, wanted = pages(first), pages(other)
+    return sum(there.get(at) != page for at, page in wanted.items()) / len(wanted)
 
 
 def refusal(system: str, path, variant: str = '') -> str:
@@ -1113,12 +1131,14 @@ def refusal(system: str, path, variant: str = '') -> str:
     from .disc_zip import disc_path
     from .psx import playable
     try:
-        discs = list(psx_disc.describe(playable(disc_path(Path(path)))))
+        opened = playable(disc_path(Path(path)))
+        discs = list(psx_disc.describe(opened))
+        shares = {n: pages_that_differ(boot_program(opened)[1], boot_program(opened, n - 1)[1]) for n, disc in enumerate(discs[1:], 2) if disc.exe_sha256 != discs[0].exe_sha256}
     except Exception:           # the readers raise what they meet, and the conversion that follows meets the same
         return ''
     if any(psx_guns.gun_port(disc.serial) and not psx_guns.choice(disc.serial) for disc in discs):
         return LIGHT_GUN
-    return next((OTHER_PROGRAM.format(disc=n) for n, disc in enumerate(discs[1:], 2) if disc.exe_sha256 != discs[0].exe_sha256), '')
+    return next((OTHER_PROGRAM.format(disc=n, share=round(100 * share)) for n, share in shares.items() if share > OTHER_PROGRAM_SHARE), '')
 
 
 def bars() -> list[str]:

@@ -144,31 +144,60 @@ static bool flushed_and_lost(uint8_t code, uint32_t at) {
     }
     return taken && !heard;
 }
-/* A game that uses no interrupt: it looks at the flags (`by` 0), or at the bit that says a response is there (1), reads the response and acknowledges once, every `pace` cycles.
- * How many of these commands it saw the end of; each is sent when the one before has given all its answers. */
-static const struct { uint8_t code, answers; } POLLED[] = {{0x01, 1}, {0x1A, 2}, {0x01, 1}, {0x0A, 2}, {0x11, 1}, {0x09, 2}, {0x13, 1}, {0x01, 1}};
+/* A game that uses no interrupt: every `pace` cycles it looks at the flags (`by` 0), at the bit that says a response is there (1) or at the busy bit (2, which tells of first answers only), reads
+ * the response and acknowledges once. How many of these commands it saw the end of, with an answer that was one; each is sent when the one before has given all its answers. */
+typedef struct { uint8_t code, answers; } Polled;
+static const Polled POLLED[] = {{0x01, 1}, {0x1A, 2}, {0x01, 1}, {0x0A, 2}, {0x11, 1}, {0x09, 2}, {0x13, 1}, {0x01, 1}};
+static const Polled FIRST_ONLY[] = {{0x01, 1}, {0x11, 1}, {0x01, 1}, {0x13, 1}, {0x01, 1}, {0x11, 1}, {0x13, 1}, {0x01, 1}};
+static const char *const BY[] = {"flags", "response bit", "busy bit"};
+enum { COMMANDS = 8, LONGEST = 16 };        /* a response has at most sixteen bytes: a bound, so that a wrong drive is named and not waited for */
 static unsigned polled(int by, uint8_t enabled, uint32_t pace) {
     begin(enabled);
-    for (unsigned n = 0; n < sizeof POLLED / sizeof *POLLED; ++n) {
-        command(POLLED[n].code, 0);
-        for (unsigned got = 0; got < POLLED[n].answers; ++got) {
-            uint32_t waited_for = 0;
-            for (;; waited_for += pace) {
-                if (waited_for > PATIENT) return n;
+    for (unsigned n = 0; n < COMMANDS; ++n) {
+        const Polled one = by == 2 ? FIRST_ONLY[n] : POLLED[n];
+        command(one.code, 0);
+        for (unsigned got = 0; got < one.answers; ++got) {
+            unsigned read = 0, first;
+            for (uint32_t waited_for = 0;; waited_for += pace) {
+                if (waited_for > PATIENT / 8) return n;
                 run(pace);
                 bank(1);
-                if (by ? cdrom_read(STATUS) & 0x20 : cdrom_read(STATUS + 3) & 7) break;
+                if (by == 2 ? !(cdrom_read(STATUS) & 0x80) : by ? cdrom_read(STATUS) & 0x20 : cdrom_read(STATUS + 3) & 7) break;
             }
-            while (cdrom_read(STATUS) & 0x20) (void)cdrom_read(STATUS + 1);
+            first = cdrom_read(STATUS + 1);             /* the drive's state or a track: never 0 here */
+            while (cdrom_read(STATUS) & 0x20 && ++read < LONGEST) (void)cdrom_read(STATUS + 1);
+            if (!first || read == LONGEST) return n;
             acknowledge();
         }
     }
-    return sizeof POLLED / sizeof *POLLED;
+    return COMMANDS;
 }
+/* A GetStat whose answer is filled and whose interrupt is not due yet, `into` cycles after it was. false: that time is over. */
+static bool in_the_gap(uint32_t into) {
+    begin(0x1F);
+    command(0x01, 0);
+    for (uint32_t n = 0; !irq_flag && n < BRIEF; n += STEP) run(STEP);
+    run(into);
+    return irq_flag && !i_stat && into < BRIEF;
+}
+/* The interrupt: how long it took to come, the flags and the bytes of its answer. */
+typedef struct { uint32_t after; int flags; unsigned bytes; uint8_t byte[LONGEST]; } Told;
+static Told heard(void) {
+    Told now = {0};
+    while (!i_stat && now.after < BRIEF) { run(STEP); now.after += STEP; }
+    if (!i_stat) return now;
+    i_stat = 0;
+    now.flags = interrupt();
+    while (cdrom_read(STATUS) & 0x20 && now.bytes < LONGEST) now.byte[now.bytes++] = (uint8_t)cdrom_read(STATUS + 1);
+    acknowledge();
+    return now;
+}
+static bool right(const Told *now, unsigned bytes) { return now->flags == 3 && now->bytes == bytes && now->byte[0]; }
 static unsigned told_together(unsigned *tried) {
     static const uint8_t CODES[] = {0x01, 0x0A, 0x11, 0x13, 0x1A};
     static const uint32_t PACES[] = {64, 192, 1024, 4992, 5056, 20032};
-    unsigned failed = 0;
+    static uint8_t state[1 << 20];
+    unsigned failed = 0, looked = 0, blind = 0, sent = 0, saved = 0, moments = 0;
     for (size_t n = 0; n < sizeof CODES; ++n) {
         unsigned lost = 0;
         uint32_t first = 0, last = 0;
@@ -176,19 +205,51 @@ static unsigned told_together(unsigned *tried) {
         ++*tried;
         if (lost) { ++failed; printf("BAD  %02X: its answer is thrown away without its interrupt at %u moments (%u to %u cycles after the command)\n", CODES[n], lost, first, last); }
     }
-    for (int by = 0; by < 2; ++by) for (int enabled = 0; enabled < 2; ++enabled) for (size_t n = 0; n < sizeof PACES / sizeof *PACES; ++n) {
+    for (int by = 0; by < 3; ++by) for (int enabled = 0; enabled < 2; ++enabled) for (size_t n = 0; n < sizeof PACES / sizeof *PACES; ++n) {
         const unsigned ended = polled(by, enabled ? 0x1F : 0, PACES[n]);
         ++*tried;
-        if (ended != sizeof POLLED / sizeof *POLLED) {
-            ++failed;
-            printf("BAD  no interrupt used, the %s looked at every %u cycles, interrupts %s: command %u never ends\n", by ? "response bit" : "flags", PACES[n], enabled ? "on" : "off", ended);
-        }
+        if (ended != COMMANDS) { ++failed; printf("BAD  no interrupt used, the %s looked at every %u cycles, interrupts %s: command %u has no answer\n", BY[by], PACES[n], enabled ? "on" : "off", ended); }
     }
+    for (uint32_t into = 0; in_the_gap(into); into += STEP, ++moments) {
+        /* the response read without a look at anything first: nothing is there yet, and nothing is taken from the answer */
+        const uint8_t early = (uint8_t)cdrom_read(STATUS + 1);
+        Told now = heard(), next;
+        looked += early || !right(&now, 1);
+        /* an acknowledge written without a look: it takes nothing away */
+        in_the_gap(into);
+        acknowledge();
+        now = heard();
+        blind += !right(&now, 1);
+        /* a new command written in that time: the answer it follows, then its own */
+        in_the_gap(into);
+        command(0x11, 0);
+        now = heard(); next = heard();
+        sent += !right(&now, 1) || !right(&next, 8);
+        /* a quick state taken in that time and loaded on another clock: the same answer at the same moment, and still not seen before */
+        in_the_gap(into);
+        if (cdrom_snapshot_bytes() > sizeof state) { ++saved; continue; }
+        cdrom_snapshot_write(state);
+        now = heard();
+        begin(0x1F);
+        psx_cycle_count = 777000000;
+        const bool taken = cdrom_snapshot_read(state, cdrom_snapshot_bytes());
+        const bool shown = interrupt() || cdrom_read(STATUS) & 0x20;
+        i_stat = 0;
+        next = heard();
+        saved += !taken || shown || !right(&now, 1) || memcmp(&now, &next, sizeof now);
+    }
+    *tried += 4;
+    if (!moments) { ++failed; printf("BAD  no moment between an answer and its interrupt was found\n"); }
+    if (looked) { ++failed; printf("BAD  the response read before its interrupt: wrong at %u moments of %u\n", looked, moments); }
+    if (blind) { ++failed; printf("BAD  an acknowledge written before the interrupt: the answer is gone at %u moments of %u\n", blind, moments); }
+    if (sent) { ++failed; printf("BAD  a command written before the interrupt of the one before: wrong at %u moments of %u\n", sent, moments); }
+    if (saved) { ++failed; printf("BAD  a quick state taken before the interrupt: wrong at %u moments of %u\n", saved, moments); }
     return failed;
 }
 
-int main(void) {
+int main(int count, char **words) {
     unsigned tried = 0, failed = told_together(&tried);
+    if (count > 1 && !strcmp(words[1], "answers")) { printf("%u of %u wrong\n", failed, tried); return failed != 0; }      /* this part alone, for the drives spoiled there */
     for (size_t n = 0; n < sizeof SUITES / sizeof *SUITES; ++n) for (uint32_t busy = 2 * SECTOR + STEP; busy < 3 * SECTOR; busy += SUITES[n].reads ? SECTOR : 640) {
         char line[256], reads[256] = "";
         psx_cycle_count = 1000000;

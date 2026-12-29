@@ -447,9 +447,11 @@ Its licence is noncommercial and Beetle PSX's is the GPL, so one game is made by
 its authors say; they are replacing it ([licenses/psxrecomp.md](../licenses/psxrecomp.md)). What they say follows DuckStation is not in our games: it is taken out when a game is built, and six small pieces were written
 again from the public hardware documentation ([UPSTREAMS.md](UPSTREAMS.md#playstation-second-core-what-is-taken-out-of-psxrecomp-and-written-again)).
 
-What it cannot make is said before anything is built: a game played with a light gun goes to Beetle PSX, with the reason in the log, and so does a set of discs whose second one has another program
-(Resident Evil 2, Driver 2, Grand Theft Auto, Abe's Exoddus: that program would be interpreted, 93 % of Resident Evil 2's second disc, below full speed); a BIOS that is not a version 3.0
-stops the conversion with the three it knows. A game that uses the processor's BREAK instruction for itself is refused when a route comes to it (F1 2000 does, by the engine's own notes; not tried), and so is a game that shows no picture and plays no sound on any route of a disc: Beetle PSX is named. The engine is fetched at the first conversion (about 100 MB), at the pinned revision.
+What it cannot make is said before anything is built: a game played with a light gun goes to Beetle PSX, with the reason in the log, and so does a set of discs where another one than the first has a program of its own
+(more than 5 % of its 4 KB pages differ), because this core would interpret those pages. Measured on Resident Evil 2 (70 % of the pages): its second disc runs 91 % interpreted, at 51.5 frames a second where a console gives 60
+(29 December 2026, one hidden run at low priority, not an official timing). Driver 2 (99 %) and Grand Theft Auto (100 %) are refused by the same rule, not by a measure. Abe's Exoddus, one page of 144, is taken; a BIOS that is not a version 3.0
+stops the conversion with the three it knows. A game that uses the processor's BREAK instruction for itself is refused when a route comes to it (F1 2000 does, by the engine's own notes; not tried), and so is a game that shows no picture and plays no sound on any route that starts on one of its discs: Beetle PSX is named.
+A further disc has one route, 26 seconds long: a set may be refused for it although its first disc plays, for Beetle PSX makes the game and a player stopped at disc 2 is worse. The engine is fetched at the first conversion (about 100 MB), at the pinned revision.
 
 What it reads: every container of this machine, zipped or not, but a CloneCD image (our reader writes each disc as BIN/CUE for it), one disc or
 several,

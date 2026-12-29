@@ -131,11 +131,25 @@ class CoreDeclaration(unittest.TestCase):
                 self.assertEqual(psxr_conversion.refusal('psx', 'game.cue'), '')
 
     def test_a_set_whose_disc_has_another_program_is_the_other_core_s(self):
-        """Resident Evil 2, Driver 2, Grand Theft Auto: the second disc's program would be interpreted. Final Fantasy VII's three discs hold the same one."""
+        """Resident Evil 2, Driver 2, Grand Theft Auto: the second disc's program would be interpreted. Final Fantasy VII's three discs hold the same one, Abe's Exoddus one word of another."""
+        def program(pages, load=0x80010000):
+            text = b''.join(bytes([page]) * 4096 for page in pages)
+            return b'PS-X EXE'.ljust(16, b'\0') + struct.pack('<4I', load, 0, load, len(text)).ljust(0x800 - 16, b'\0') + text
+        base = bytes(range(1, 101))
+        same = psxr_conversion.pages_that_differ
+        self.assertEqual(same(program(base), program(base)), 0)
+        self.assertEqual(same(program(base), program(b'\xFF' + base[1:])), 0.01)                  # one page of a hundred
+        self.assertEqual(same(program(base), program(base[:50])), 0)                                # shorter, the same as far as it goes
+        self.assertEqual(same(program(base[:50]), program(base)), 0.5)
+        self.assertEqual(same(program(base), program(base, 0x80110000)), 1)                         # elsewhere in RAM
+        self.assertEqual(same(program(b'\1' * 8, 0x80010800), program(b'\1' * 8, 0x80010800)), 0)    # pages are the RAM's, not the file's
+        self.assertAlmostEqual(same(program(b'\1' * 8, 0x80010800), program(b'\1' * 8, 0x80010000)), 1 / 8)
         with patch('retrorecomp.disc_zip.disc_path', side_effect=lambda path: path), patch('retrorecomp.psx.playable', side_effect=lambda path: path):
-            for programs, disc in (('a', None), ('aa', None), ('aaa', None), ('ab', 2), ('aab', 3)):
-                with patch('retrorecomp.psx_disc.describe', return_value=[SimpleNamespace(serial='SLUS-00001', exe_sha256=program) for program in programs]):
-                    self.assertEqual(psxr_conversion.refusal('psx', 'game.pbp'), psxr_conversion.OTHER_PROGRAM.format(disc=disc) if disc else '', programs)
+            held = {'a': program(base), 'b': program(bytes(100)), 'c': program(b'\xFF' + base[1:])}
+            for programs, disc in (('a', None), ('aa', None), ('aaa', None), ('ab', 2), ('aab', 3), ('ac', None), ('acb', 3)):
+                with (patch('retrorecomp.psx_disc.describe', return_value=[SimpleNamespace(serial='SLUS-00001', exe_sha256=name) for name in programs]),
+                      patch.object(psxr_conversion, 'boot_program', side_effect=lambda path, index=0, programs=programs: ('X', held[programs[index]]))):
+                    self.assertEqual(psxr_conversion.refusal('psx', 'game.pbp'), psxr_conversion.OTHER_PROGRAM.format(disc=disc, share=100) if disc else '', programs)
 
     def test_a_game_that_shows_nothing_and_says_nothing_is_refused_by_name(self):
         def row(lit, heard):
@@ -1249,7 +1263,7 @@ class Corrections(unittest.TestCase):
         tried = {'recompiler/src/code_generator.cpp': '46278f37627a1c663a2fbf70675f45d5fe35b36071733e8e763fbc716cfa3eca',
                  'runtime/include/display_scanout.h': '8ca047e1e943225a8d039767bb2e1bb90fddd01ffad080d2f435f7d28581a904',
                  'runtime/include/psx_cyc.h': 'ee2e1e15acb2983a76559a27ee10062e250336d8ba4d850e6f451526f752a678',
-                 'runtime/src/cdrom.c': 'fb21c92197c3180a3bd53d952de4191e1e0366907b7118483814e55a426b6b45',
+                 'runtime/src/cdrom.c': 'fb65284f7ab480a276324ca91e65cce89f171122e1c2f7a9d996750f7ec8d516',
                  'runtime/src/debug_server.c': '068367637117d085fd155d7cd1cd0b0350d699ce29a928a15477d2837c4eca6d',
                  'runtime/src/dirty_ram_interp.c': 'e91aba0cca9c470057e0845a69e37f9254acbf967ef83e5262e9a53ceb5af655',
                  'runtime/src/execution_counts.c': '6573983c82710b2fd158b5c866e52cef23c054d3c058741d4c84fe0511861e4c',
@@ -1278,7 +1292,7 @@ class Corrections(unittest.TestCase):
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
             found = selftest.check(selftest.build(Path(folder).resolve()))
         self.assertTrue(found['passed'], found['said']['drive'])
-        self.assertTrue(found['sees_the_fault'], found['said']['drive-spoiled'])
+        self.assertEqual(found['not_seen'], [], {name: found['said'][name][:600] for name in found['not_seen']})
 
     def test_what_the_translator_writes_compiles_and_gives_a_load_after_the_next_instruction(self):
         """Random programs, translated and interpreted: tools/psxr_translator_selftest.py, shorter. Its first two did not compile for an hour on 29 December 2026."""
