@@ -255,9 +255,12 @@ class ManifestTests(unittest.TestCase):
         tracked = tracked_files()
         if tracked is None:
             self.skipTest('not a git checkout')
-        listing = subprocess.run(['git', 'ls-files', '--eol', '-z', *[n for n in tracked if n in set(inputs.manifest_names())]],
-                                 cwd=ROOT, capture_output=True, check=True).stdout.decode('utf-8')
-        for entry in filter(None, listing.split('\0')):
+        # Every tracked file is listed and ours are kept here: their names together are longer than a Windows command line may be (32,767 characters).
+        listing = subprocess.run(['git', 'ls-files', '--eol', '-z'], cwd=ROOT, capture_output=True, check=True).stdout.decode('utf-8')
+        listed = set(tracked) & set(inputs.manifest_names())
+        entries = [entry for entry in filter(None, listing.split('\0')) if entry.split('\t', 1)[1] in listed]
+        self.assertEqual(len(entries), len(listed))
+        for entry in entries:
             info, name = entry.split('\t', 1)
             if inputs._file_kind(name) == 'text' and name not in stamp_inputs.RAW_FILES:
                 self.assertTrue(info.startswith('i/lf') or info.startswith('i/none'), entry)
