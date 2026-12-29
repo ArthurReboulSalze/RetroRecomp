@@ -199,7 +199,7 @@ class ReportTests(unittest.TestCase):
         self.assertEqual((done['vamiga_comparison']['same'], done['vamiga_comparison']['seconds']), (False, 6.5))
         self.assertEqual(done['game_states']['schema'], game.state_schema())
         from retrorecomp.compiled_games import no_session
-        self.assertIn('vAmiga', no_session(done))
+        self.assertEqual((no_session(done), 'multiplayer' in done), ('', False))      # it plays a match, as vAmiga's games
         self.assertEqual((done['status'], done['input_players']), ('experimental', 2))
         self.assertNotIn('cpu_speed', done)         # it has the player's choice of speed, as vAmiga's games
 
@@ -279,24 +279,34 @@ class AloneTests(unittest.TestCase):
         raw.pop('core', None)
         return {**raw, 'rebuilt': {'from': 'executable+trailer'}}
 
-    def test_its_core_its_row_and_no_match(self):
+    def test_its_core_its_row_and_its_match(self):
         from retrorecomp.compiled_games import no_session
         from retrorecomp.netplay import lobby_check
         alone, usual = self.rebuilt('chips'), self.rebuilt()
         self.assertEqual([machine_cores.core_of_report('amiga', raw).id for raw in (alone, usual)], ['chips', 'vamiga'])
         self.assertEqual([machine_cores.told_core('amiga', raw) for raw in (alone, usual)], ['RR-Chips', ''])
-        self.assertIn('vAmiga', no_session(alone))
-        self.assertEqual(no_session(usual), '')
-        self.assertIsNone(lobby_check.game_from_report(alone, 'G').game)
-        self.assertIsNotNone(lobby_check.game_from_report(usual, 'G').game)
+        self.assertEqual([no_session(raw) for raw in (alone, usual)], ['', ''])
+        self.assertTrue(all(lobby_check.game_from_report(raw, 'G').game for raw in (alone, usual)))
         self.assertTrue(machine_cores.unknown_core('amiga', self.rebuilt('gone')))
         self.assertEqual(machine_cores.core_of_report('sms', {'simulation_identity': {'options': {'sms_core': 'functions'}}}).id, 'functions')
 
-    def test_it_is_never_picked_as_the_host(self):
+    def test_it_can_be_the_host_s(self):
         from tests.test_netplay_lobby import Scratch
         mine = Scratch(self)
-        mine.add(self.rebuilt('chips'), machine='amiga', rom=IDENTITY)
-        self.assertEqual(mine.library().hostable(), [])
+        mine.add({**self.rebuilt('chips'), 'core': 'chips'}, machine='amiga', rom=IDENTITY)
+        self.assertEqual(len(mine.library().hostable()), 1)
+
+    def test_a_core_that_says_why_it_plays_no_match_is_never_picked(self):
+        """`Core.no_match`: for a core still without its session, known from the executable alone."""
+        from dataclasses import replace
+        from unittest import mock
+        from retrorecomp.compiled_games import no_session
+        from tests.test_netplay_lobby import Scratch
+        cores = (machine_cores.AMIGA[0], replace(machine_cores.AMIGA[1], no_match='authored'))
+        with mock.patch.dict(machine_cores.CORES, amiga=cores):
+            mine = Scratch(self)
+            mine.add(self.rebuilt('chips'), machine='amiga', rom=IDENTITY)
+            self.assertEqual((no_session(self.rebuilt('chips')), mine.library().hostable()), ('authored', []))
 
     def test_a_guest_is_told_the_core_the_host_has(self):
         """« Reconvert » alone would never end: the guest's Options choose this core again."""

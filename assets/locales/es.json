@@ -2234,7 +2234,7 @@
     "option_core": "Núcleo",
     "option_core_experimental": "experimental",
     "option_core_hint": "El núcleo que convierte los juegos de esta máquina. Cambiarlo los vuelve a convertir.",
-    "option_core_hint_amiga": "vAmiga: todos los juegos. RR-Chips: nuestros propios chips, por Lorenzo Castelletta. Sin multijugador. Los juegos que no puede ejecutar siguen en vAmiga. Cambiarlo vuelve a convertir los juegos.",
+    "option_core_hint_amiga": "vAmiga: todos los juegos. RR-Chips: nuestros propios chips, por Lorenzo Castelletta. Los juegos que no puede ejecutar siguen en vAmiga. Cambiarlo vuelve a convertir los juegos.",
     "option_core_hint_sega8": "RR-Banked: código de todos los bancos ROM, guardado rápido. Functions: el motor original de mstan, conservado como referencia. Cambiarlo vuelve a convertir los juegos.",
     "option_core_recommended": "recomendado",
     "options": "Opciones",

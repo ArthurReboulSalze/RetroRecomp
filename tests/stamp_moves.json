@@ -1714,6 +1714,18 @@
    ],
    "why": "RR-Chips reads the paths other players shared (amiga_conversion.shared_hints, own=False); it sends none, so it makes no record. A vAmiga conversion reads and makes the same.",
    "change": "docs/UPGRADES.md#commodore-amiga-rr-chips-takes-the-paths-players-shared-1157"
+  },
+  {
+   "release": "1.15.7",
+   "machines": [
+    "a1200",
+    "amiga"
+   ],
+   "roles": [
+    "game"
+   ],
+   "why": "RR-Chips plays multiplayer matches, so its games drop the report's refusal (amiga_chips_game.completed), and the vAmiga session shares its match saves and image checks with it (amiga_match_saves.h, amiga_image_fits.h): a vAmiga game plays the same.",
+   "change": "docs/UPGRADES.md#commodore-amiga-rr-chips-plays-multiplayer-matches-1157"
   }
  ]
 }

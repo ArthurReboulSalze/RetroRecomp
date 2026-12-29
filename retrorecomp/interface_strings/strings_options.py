@@ -12,9 +12,9 @@ STRINGS = {
                                'reference. Changing it converts the games again.',
                                "RR-Banked : le code de toutes les banques ROM, sauvegardes rapides. Functions : le moteur d'origine de "
                                'mstan, gardé comme référence. En changer reconvertit les jeux.'),
-    'option_core_hint_amiga': ('vAmiga: every game. RR-Chips: our own chips, by Lorenzo Castelletta. No multiplayer. Games it cannot '
+    'option_core_hint_amiga': ('vAmiga: every game. RR-Chips: our own chips, by Lorenzo Castelletta. Games it cannot '
                                'run stay on vAmiga. Changing it converts the games again.',
-                               'vAmiga : tous les jeux. RR-Chips : nos propres puces, par Lorenzo Castelletta. Pas de multijoueur. '
+                               'vAmiga : tous les jeux. RR-Chips : nos propres puces, par Lorenzo Castelletta. '
                                "Les jeux qu'il ne sait pas lancer restent sur vAmiga. En changer reconvertit les jeux."),
     'option_core_recommended': ('recommended', 'recommandé'),
     'option_core_experimental': ('experimental', 'expérimental'),

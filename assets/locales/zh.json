@@ -2234,7 +2234,7 @@
     "option_core": "核心",
     "option_core_experimental": "实验性",
     "option_core_hint": "转换此机器游戏的核心。更改后将重新转换。",
-    "option_core_hint_amiga": "vAmiga：支持所有游戏。RR-Chips：我们自己的芯片，由Lorenzo Castelletta编写。不支持多人游戏。无法运行的游戏仍使用vAmiga。更改后将重新转换游戏。",
+    "option_core_hint_amiga": "vAmiga：支持所有游戏。RR-Chips：我们自己的芯片，由Lorenzo Castelletta编写。无法运行的游戏仍使用vAmiga。更改后将重新转换游戏。",
     "option_core_hint_sega8": "RR-Banked：转换所有ROM存储体的代码，支持快速存档。Functions：mstan的原始引擎，保留作参考。更改后将重新转换游戏。",
     "option_core_recommended": "建议",
     "options": "选项",

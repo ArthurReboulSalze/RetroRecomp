@@ -471,7 +471,7 @@ emulated machines are, not how near the real one. The game itself runs without t
 **What it cannot run yet** is converted with vAmiga, said before the conversion, on the row and in the report (`core_instead`): games on floppy disks, Amiga 500 installs that need a Kickstart.
 The chips have a floppy drive, on both machines, which only the developer measure below uses for now: no floppy game has been played by hand on it.
 An Amiga 1200 install that needs a Kickstart 3.1 runs with the player's own.
-It has no multiplayer (the report says so and the window offers no match).
+It plays multiplayer matches (section 8). Both players need the same core.
 **The CPU's speed** (section 2, point 8) is the same row with the same values, kept in the same `cpu.cfg`, so a game keeps its choice from one core to the other. It is counted as on vAmiga: the CPU's own cycles are two or four
 times shorter, its memory and the ROM answer at that pace, and an access to chip RAM, slow RAM, the chips or the CIAs begins with a colour clock, waits for its slot and holds the CPU until that clock is over. The timers, the sound and the
 picture keep their rate. Compared with vAmiga at x2 and x4 (« like vAmiga », random play): the same pictures, memory, registers and number of instructions in every frame of the games tried, but for the start at x4 on the Amiga 500, two colour clocks
@@ -702,3 +702,6 @@ Both Amigas play in a multiplayer session at the NES's level: the rollback tier 
   code), and two copies of Lotus 2 on the rollback tier with the host's save, load and restart (`tools/netplay_game_smoke.py`); the
   same on All New World of Lemmings for the Amiga 1200; details
   in [UPGRADES.md](UPGRADES.md#commodore-amiga-500-and-1200-multiplayer-on-the-rollback-tier-190). Physical latency is not measured.
+- **With RR-Chips (1.15.7)** a match works the same way. Its snapshot is the chips' own state, the memory, the CPU, the resload state and the rows of the picture that were drawn; what is compared between the PCs leaves the picture out, which is
+  drawn from the rest. `tools/amiga_rollback_selftest.py --chips` holds it to the same checks and damages an image byte by byte (`native/amiga_chips/check/images.cpp`): each damaged one is refused whole, or runs without leaving its memory.
+  Joining a match under way stays closed for the Amiga, with either core.
