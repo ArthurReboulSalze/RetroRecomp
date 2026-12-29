@@ -832,7 +832,8 @@ impl App {
         items.push(Item::Separator);
         let reconvert = !games.working && self.can_reconvert();
         items.push(command(ui.tr("reconvert"), reconvert, GAct::Reconvert));
-        if let (true, Some((key, info))) = (one, &single) {
+        // the answer can come late (a drive that sleeps): never another game's than the one chosen now
+        if let Some((key, info)) = single.as_ref().filter(|(key, _)| one && chosen[0].key == *key) {
             items.extend(crate::core_card::rows(ui, key, info, reconvert));
         }
         items.push(command(ui.tr("rescan"), !games.working, GAct::Rescan));

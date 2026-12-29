@@ -1164,6 +1164,7 @@
     "core_change_made": "El juego se vuelve a crear con {core}.",
     "core_change_made_of": "El juego se vuelve a crear con {core}, {about}.",
     "core_change_match": "Para una partida en red, los dos jugadores necesitan el mismo núcleo.",
+    "core_change_measured": "{core} está en desarrollo: el juego se mide, no se crea ninguno y el tuyo se queda como está.",
     "core_change_no_states": "{core} no tiene guardado rápido.",
     "core_change_own_all": "Cada núcleo conserva sus propias partidas guardadas y guardados rápidos.",
     "core_change_own_saves": "Cada núcleo conserva sus propias partidas guardadas.",
@@ -2964,7 +2965,6 @@
     "zxs_refused_paged": "Guardado con otra ROM activa · no convertido",
     "zxs_refused_recording": "La cinta contiene una grabación de sonido · no convertida",
     "zxs_rom128_label": "ZX Spectrum: tu propia ROM 128K (32 KiB, o sus dos mitades de 16 KiB juntas, opcional)",
-    "zxs_rom48_label": "ZX Spectrum: tu propia ROM 48K (16 KiB, opcional)",
-    "core_change_measured": "{core} está en desarrollo: el juego se mide, no se crea ninguno y el tuyo se queda como está."
+    "zxs_rom48_label": "ZX Spectrum: tu propia ROM 48K (16 KiB, opcional)"
   }
 }

@@ -1164,6 +1164,7 @@
     "core_change_made": "ゲームは{core}で作り直されます。",
     "core_change_made_of": "ゲームは{core}（{about}）で作り直されます。",
     "core_change_match": "ネットワークプレイには、2人とも同じコアが必要です。",
+    "core_change_measured": "{core}は開発中です。ゲームは測定のみで作成されず、今のゲームはそのままです。",
     "core_change_no_states": "{core}はクイックセーブに対応していません。",
     "core_change_own_all": "セーブデータとクイックセーブはコアごとに分かれています。",
     "core_change_own_saves": "セーブデータはコアごとに分かれています。",
@@ -2964,7 +2965,6 @@
     "zxs_refused_paged": "別の ROM を使った状態で保存 · 変換しません",
     "zxs_refused_recording": "カセットに音声録音があります · 変換しません",
     "zxs_rom128_label": "ZX Spectrum：あなた自身の 128K ROM（32 KiB、または同じフォルダーにある 16 KiB の二つのファイル、任意）",
-    "zxs_rom48_label": "ZX Spectrum：あなた自身の 48K ROM（16 KiB、任意）",
-    "core_change_measured": "{core}は開発中です。ゲームは測定のみで作成されず、今のゲームはそのままです。"
+    "zxs_rom48_label": "ZX Spectrum：あなた自身の 48K ROM（16 KiB、任意）"
   }
 }

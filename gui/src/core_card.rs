@@ -86,8 +86,8 @@ mod tests {
         let said = labels(&app);
         let at = said.iter().position(|label| label == "Reconvert").unwrap();
         assert_eq!(said[at + 1..at + 4], ["Reconvert with One…", "Reconvert with Two · experimental…", "Rescan"]);
-        // no answer yet, a game of one core, several games chosen: nothing of it
-        for info in [None, Some(("/g/s".to_string(), Json::parse(r#"{"cores":[]}"#).unwrap())), Some(("/g/s".to_string(), Json::Null))] {
+        // no answer yet, a game of one core, the answer for a game that is no longer the chosen one: nothing of it
+        for info in [None, Some(("/g/other".to_string(), Json::parse(INFO).unwrap())), Some(("/g/s".to_string(), Json::parse(r#"{"cores":[]}"#).unwrap())), Some(("/g/s".to_string(), Json::Null))] {
             app.open_games_menu((0, 0), info);
             assert!(!labels(&app).iter().any(|label| label.starts_with("Reconvert with")));
         }

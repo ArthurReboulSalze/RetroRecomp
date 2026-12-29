@@ -1164,6 +1164,7 @@
     "core_change_made": "Il gioco viene rifatto con {core}.",
     "core_change_made_of": "Il gioco viene rifatto con {core}, {about}.",
     "core_change_match": "Per una partita in rete, i due giocatori devono avere lo stesso core.",
+    "core_change_measured": "{core} è in sviluppo: il gioco viene misurato, non ne viene creato nessuno e il tuo resta com’è.",
     "core_change_no_states": "{core} non ha salvataggi rapidi.",
     "core_change_own_all": "Ogni core mantiene i propri salvataggi, anche quelli rapidi.",
     "core_change_own_saves": "Ogni core mantiene i propri salvataggi.",
@@ -2964,7 +2965,6 @@
     "zxs_refused_paged": "Salvato con un’altra ROM attiva · non convertito",
     "zxs_refused_recording": "La cassetta contiene una registrazione audio · non convertita",
     "zxs_rom128_label": "ZX Spectrum: la tua ROM 128K (32 KiB, o le sue due metà da 16 KiB affiancate, facoltativa)",
-    "zxs_rom48_label": "ZX Spectrum: la tua ROM 48K (16 KiB, facoltativa)",
-    "core_change_measured": "{core} è in sviluppo: il gioco viene misurato, non ne viene creato nessuno e il tuo resta com’è."
+    "zxs_rom48_label": "ZX Spectrum: la tua ROM 48K (16 KiB, facoltativa)"
   }
 }

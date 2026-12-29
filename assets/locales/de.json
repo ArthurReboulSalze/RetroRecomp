@@ -1164,6 +1164,7 @@
     "core_change_made": "Das Spiel wird mit {core} neu erstellt.",
     "core_change_made_of": "Das Spiel wird mit {core}, {about}, neu erstellt.",
     "core_change_match": "Für eine Partie über das Netzwerk brauchen beide Spieler denselben Kern.",
+    "core_change_measured": "{core} ist in Entwicklung: Das Spiel wird gemessen, keines wird erstellt, und deines bleibt, wie es ist.",
     "core_change_no_states": "{core} hat keine Schnellspeicherstände.",
     "core_change_own_all": "Jeder Kern behält seine eigenen Spielstände und Schnellspeicherstände.",
     "core_change_own_saves": "Jeder Kern behält seine eigenen Spielstände.",
@@ -2964,7 +2965,6 @@
     "zxs_refused_paged": "Mit anderem ROM gespeichert · nicht konvertiert",
     "zxs_refused_recording": "Kassette enthält eine Tonaufnahme · nicht konvertiert",
     "zxs_rom128_label": "ZX Spectrum: dein eigenes 128K-ROM (32 KiB oder seine beiden 16-KiB-Hälften nebeneinander, optional)",
-    "zxs_rom48_label": "ZX Spectrum: dein eigenes 48K-ROM (16 KiB, optional)",
-    "core_change_measured": "{core} ist in Entwicklung: Das Spiel wird gemessen, keines wird erstellt, und deines bleibt, wie es ist."
+    "zxs_rom48_label": "ZX Spectrum: dein eigenes 48K-ROM (16 KiB, optional)"
   }
 }
