@@ -199,22 +199,19 @@ class ChoiceTests(unittest.TestCase):
         with patch.dict(machine_cores.CORES, {'gb': TWO}):
             key = machine_cores.option_key(get_profile('gb'))
             self.assertEqual((key.name, key.kind, key.choices, key.default, key.changes_run, key.label),
-                             ('gb_core', 'choice', ('alpha', 'beta'), None, True, 'option_core'))
+                             ('gb_core', 'choice', ('automatic', 'alpha', 'beta'), None, True, 'option_core'))
             self.assertIn(('gb', 'gb_core'), {(profile.id, key.name) for profile, key in console_options('choice')})
             from retrorecomp.ui_bridge_options import OptionsServices
-            page = OptionsServices.machine_page(SimpleNamespace(tr=str.upper, language='en'), get_profile('gb'), {}, ())
+            page = OptionsServices.machine_page(SimpleNamespace(tr=lambda key, **_: key.upper(), language='en'), get_profile('gb'), {}, ())
             entry = next(entry for entry in page['options'] if entry['name'] == 'gb_core')
-            self.assertEqual(entry['choices'], [{'value': 'alpha', 'key': None, 'text': 'Alpha · OPTION_CORE_RECOMMENDED'},
+            self.assertEqual(entry['choices'], [{'value': 'automatic', 'key': None, 'text': 'OPTION_CORE_AUTOMATIC · OPTION_CORE_RECOMMENDED'},
+                                                {'value': 'alpha', 'key': None, 'text': 'Alpha'},
                                                 {'value': 'beta', 'key': None, 'text': 'Beta · OPTION_CORE_EXPERIMENTAL'}])
             self.assertTrue(entry['label_key'])
 
     def test_the_master_system_s_cores_by_arthur_s_names(self):
-        from retrorecomp.systems import get_profile
         self.assertEqual([(core.label, core.status) for core in machine_cores.cores('sms')],
                          [('RR-Banked', 'supported'), ('Functions (smsggrecomp, mstan)', 'experimental')])
-        self.assertEqual(machine_cores.option_key(get_profile('gg')).hint, 'option_core_hint_sega8')
-        for machine in ('amiga', 'a1200'):          # what RR-Chips lacks is said where it is chosen
-            self.assertEqual(machine_cores.option_key(get_profile(machine)).hint, 'option_core_hint_amiga')
 
 
 class RequestTests(unittest.TestCase):
@@ -509,7 +506,7 @@ class EveryCoreOnTheCommandLineTests(unittest.TestCase):
                 continue
             profile = get_profile(system)
             for command in ('convert', 'batch'):
-                self.assertIn('--%s-core {%s}' % (system, ','.join(core.id for core in offered)), helps[command])
+                self.assertIn('--%s-core {%s}' % (system, ','.join(['automatic', *(core.id for core in offered)])), helps[command])
                 self.assertEqual(self.taken(system, [command, 'game']), machine_cores.default(system).id, 'nothing chosen: the default')
             for core in offered:
                 with self.subTest(system=system, core=core.id):
@@ -522,6 +519,8 @@ class EveryCoreOnTheCommandLineTests(unittest.TestCase):
                             for name in (core.id, core.label):
                                 argv = [command, 'game', flag, name]
                                 self.assertEqual(self.taken(system, argv, {f'{system}_core': other.id}), core.id, argv)
+                            self.assertEqual(self.taken(system, [command, 'game', flag, 'automatic'], {f'{system}_core': core.id}),
+                                             machine_cores.default(system).id, 'whatever Options say')
                     with tempfile.TemporaryDirectory() as folder:
                         report = Path(folder) / 'conversion-report.json'
                         report.write_text(json.dumps({'core': core.id}), encoding='utf-8')

@@ -1,0 +1,323 @@
+"""« Automatic », the first row of a machine's « Core », and « Reconvert with… » on one game (Arthur, 29 December 2026): the same rules for every machine
+with several cores (machine_cores), the PlayStation's core in development included once it is offered. No ROM, no window, no sound, no conversion."""
+from dataclasses import replace
+import json
+from pathlib import Path
+import tempfile
+from types import SimpleNamespace
+import unittest
+from unittest.mock import patch
+
+from retrorecomp import machine_cores, reconvert_run
+from retrorecomp.compiled_games import Game
+from retrorecomp.gui_common import run_options
+from retrorecomp.i18n import tr
+from retrorecomp.machine_cores import AUTOMATIC, REVISION, UNCHOSEN
+from tests import test_take_back_safety as safety
+from tests.test_default_core import BatchCase
+from tests.test_machine_cores import command_line
+
+
+def english(key, **values):
+    return tr(key, 'en', **values)
+
+
+def core(system, name):
+    return next(core for core in machine_cores.cores(system) if core.id == name)
+
+
+def everything_offered():
+    """The installation of a developer: the PlayStation's second core too."""
+    return patch('retrorecomp.psxr_engine.offered', return_value=True)
+
+
+class SavedTests(unittest.TestCase):
+    """What the options a player already has mean: a core named stays named, the one every save wrote becomes « Automatic »."""
+
+    def shown(self, system, saved):
+        return machine_cores.shown_choice(system, saved)
+
+    def test_an_older_file(self):
+        rev = {'coverage_default_revision': 2}
+        for saved, sms in (({}, AUTOMATIC), ({'sms_core': 'banked'}, AUTOMATIC), ({'sms_core': 'functions'}, 'functions'), ({'sms_core': 'gone'}, AUTOMATIC),
+                           ({**rev, 'backend': 'banked', 'sms_core': 'banked'}, AUTOMATIC),
+                           ({**rev, 'backend': 'functions'}, 'functions'),                              # the box of before 1.15.2, unticked
+                           ({**rev, 'backend': 'functions', 'sms_core': 'banked'}, 'banked')):          # and RR-Banked named since
+            with self.subTest(saved=saved):
+                self.assertEqual(self.shown('sms', saved), sms)
+        with everything_offered():
+            self.assertEqual(self.shown('psx', {'psx_core': 'beetle'}), AUTOMATIC)
+            self.assertEqual(self.shown('psx', {'psx_core': 'psxrecomp'}), 'psxrecomp')
+        for system in ('amiga', 'a1200'):
+            for name in ('vamiga', 'chips'):
+                self.assertEqual(self.shown(system, {f'{system}_core': name}), name, 'named by the player: kept')
+
+    def test_a_file_saved_since(self):
+        for system, name in (('sms', 'banked'), ('sms', 'functions'), ('amiga', 'vamiga'), ('amiga', 'chips')):
+            self.assertEqual(self.shown(system, {REVISION: 1, f'{system}_core': name}), name, 'whichever it is, it was named')
+        saved = {REVISION: 1, 'coverage_default_revision': 2, 'backend': 'functions', 'sms_core': None}
+        self.assertEqual(self.shown('sms', saved), AUTOMATIC, 'the former box says nothing any more')
+        self.assertEqual(machine_cores.former_backend(saved), 'banked')
+
+    def test_reading_twice_changes_nothing(self):
+        for saved in ({'sms_core': 'banked'}, {'sms_core': 'gone', 'amiga_core': 'gone'}, {'coverage_default_revision': 2, 'backend': 'functions', 'gg_core': 'banked'}):
+            once = machine_cores.usable(saved)
+            self.assertIs(machine_cores.usable(once), once)
+
+    def test_a_run(self):
+        """Every machine left on « Automatic » says so to the batch, with its default core; a machine whose core was named does not."""
+        with everything_offered():
+            options = run_options({'psx_core': None, 'sms_core': 'functions'})
+            self.assertEqual({system: options[f'{system}_core'] for system in machine_cores.CORES},
+                             {'sms': 'functions', 'gg': 'banked', 'psx': 'beetle', 'amiga': 'chips', 'a1200': 'chips'})
+            self.assertEqual(options[UNCHOSEN], ('gg', 'psx', 'amiga', 'a1200'))
+        self.assertNotIn('psx_core', run_options({}), 'one core offered here')
+        self.assertIsNone(machine_cores.apply_default({'psx_core': AUTOMATIC})['psx_core'])
+
+    def test_the_request_of_a_new_game_is_the_one_of_before(self):
+        for system in ('sms', 'gg', 'psx'):
+            with everything_offered():
+                automatic, named = dict(run_options({})), {}
+                automatic.pop(UNCHOSEN)
+                self.assertEqual(machine_cores.resolve(system, automatic), machine_cores.resolve(system, named))
+                self.assertNotIn(f'{system}_core', automatic)
+
+
+class KeptTests(BatchCase):
+    """« Convert all » under « Automatic » never switches a game's core (the Amiga's own cases: test_default_core.py)."""
+
+    def test_a_game_asked_with_another_core_keeps_it_afterwards(self):
+        for saved, made_with, expected in (({}, 'vamiga', 'vamiga'), ({}, 'chips', 'chips'), ({'amiga_core': 'chips'}, 'vamiga', 'chips')):
+            self.assertEqual(self.conversion(run_options(saved), {'core': made_with}).core.id, expected)
+
+    def test_every_machine(self):
+        with everything_offered():
+            for system in machine_cores.CORES:
+                for each in machine_cores.offered(system):
+                    self.assertEqual(machine_cores.made_with(system, {'core': each.id}), each)
+                    options = machine_cores.choose(run_options({}), system, each.id)
+                    self.assertNotIn(system, options[UNCHOSEN])
+                    self.assertEqual(machine_cores.resolve(system, dict(options)), each)
+
+
+class OfferTests(unittest.TestCase):
+    def test_the_other_cores_that_can_make_the_game(self):
+        chips, vamiga = core('amiga', 'chips'), core('amiga', 'vamiga')
+        self.assertEqual(machine_cores.offers('amiga', vamiga, lambda core: ''), (chips,))
+        self.assertEqual(machine_cores.offers('amiga', chips, lambda core: ''), (vamiga,))
+        self.assertEqual(machine_cores.offers('amiga', vamiga, lambda core: 'needs a Kickstart' if core == chips else ''), ())
+        self.assertEqual(machine_cores.offers('amiga', None, lambda core: ''), (), 'made with a core that is gone')
+        self.assertEqual(machine_cores.offers('md', None, lambda core: ''), ())
+
+    def test_one_row_each_with_more_than_two(self):
+        third = machine_cores.Core('third', 'RR-Third')
+        with patch.dict(machine_cores.CORES, {'sms': machine_cores.SEGA8 + (third,)}):
+            self.assertEqual([core.id for core in machine_cores.offers('sms', third, lambda core: '')], ['banked', 'functions'])
+
+    def test_a_core_in_development_is_nothing_to_a_player_and_opens_with_its_flag(self):
+        beetle, second = machine_cores.PLAYSTATION
+        with patch('retrorecomp.psxr_engine.offered', return_value=False):
+            self.assertEqual(machine_cores.offers('psx', beetle, lambda core: ''), ())
+        opened = replace(second, developer_only=False, available='')
+        with patch.dict(machine_cores.CORES, {'psx': (beetle, opened)}):
+            self.assertEqual(machine_cores.offers('psx', beetle, lambda core: ''), (opened,))
+            self.assertEqual(run_options({})['psx_core'], 'beetle')
+            self.assertIn('psx', run_options({})[UNCHOSEN])
+
+    def test_a_core_some_systems_do_not_have_is_not_offered_there(self):
+        here = replace(machine_cores.AMIGA[1], available=f'{__name__}:never')
+        with patch.dict(machine_cores.CORES, {'amiga': (machine_cores.AMIGA[0], here)}):
+            self.assertEqual(machine_cores.offered('amiga'), machine_cores.AMIGA[:1])
+            self.assertEqual(machine_cores.default('amiga').id, 'vamiga')
+            self.assertIsNone(machine_cores.usable({'amiga_core': 'chips'})['amiga_core'])
+
+
+def never():
+    return False
+
+
+class WordsTests(unittest.TestCase):
+    """The approved words (Human exanges/machine/rr-chips/6-core-by-default-texts.png), each said only where it is true."""
+
+    def test_the_tooltip(self):
+        amiga = ('Automatic: a new game gets RR-Chips, a game you have keeps its core. RR-Chips: our own chips, by Lorenzo Castelletta. '
+                 'vAmiga: every game. If you choose one, your games are made again with it.')
+        self.assertEqual({machine_cores.hint_words(system, english) for system in ('amiga', 'a1200')}, {amiga})
+        self.assertEqual(machine_cores.hint_words('psx', english), 'Automatic: a new game gets Beetle PSX, a game you have keeps its core. '
+                                                                   'If you choose one, your games are made again with it.')
+        self.assertIn("gets RR-Banked, a game you have keeps its core. RR-Banked: code from every ROM bank, quick states. Functions: mstan's original",
+                      machine_cores.hint_words('gg', english))
+        self.assertNotIn('。 ', machine_cores.hint_words('sms', lambda key, **values: tr(key, 'ja', **values)))
+
+    def test_the_card(self):
+        said = lambda system, now, to, **more: machine_cores.change_words(core(system, now), core(system, to), english, **more)
+        match = 'For a match over the network, both players need the same core.'
+        for system in ('amiga', 'a1200'):       # amiga_two_cores.h: the same saves, quick states apart, each sets the other's session aside
+            kept = '\n\nYour saves stay. Each core keeps its own quick states. The last session starts anew.'
+            self.assertEqual(said(system, 'chips', 'vamiga'), f'The game is made again with vAmiga. {match}{kept}')
+            self.assertEqual(said(system, 'vamiga', 'chips'), f'The game is made again with RR-Chips, our own chips. {match}{kept}')
+        for system in ('sms', 'gg'):            # one save file; the banked engine alone has quick states
+            self.assertEqual(said(system, 'banked', 'functions'), f'The game is made again with Functions. {match}\n\nYour saves stay. Functions has no quick states.')
+            self.assertEqual(said(system, 'functions', 'banked'), f'The game is made again with RR-Banked. {match}\n\nYour saves stay.')
+        # the PlayStation's second core makes no game while it is developer only; the day it does: a memory card each
+        self.assertEqual(said('psx', 'beetle', 'psxrecomp'), 'PSXRecomp is in development: the game is measured, none is made, and yours stays as it is.')
+        beetle, second = machine_cores.PLAYSTATION
+        with patch.dict(machine_cores.CORES, {'psx': (beetle, replace(second, developer_only=False))}):
+            for now, to, name in (('beetle', 'psxrecomp', 'PSXRecomp'), ('psxrecomp', 'beetle', 'Beetle PSX')):
+                self.assertEqual(said('psx', now, to), f'The game is made again with {name}. {match}\n\nEach core keeps its own saves and quick states.')
+        self.assertNotIn('match', said('amiga', 'chips', 'vamiga', match=False))
+
+    def test_what_the_card_says_is_what_the_games_do(self):
+        root = Path(__file__).resolve().parents[1]
+        text = lambda path: (root / path).read_text(encoding='utf-8')
+        self.assertIn('"psxrecomp\\\\saves"', text('native/psxr_machine/psxr_main.c'), 'its card is apart: Core.own_saves')
+        self.assertIn('4096, "saves"', text('native/psx_machine/psx_main.c'))
+        self.assertIn('"supported": banked', text('retrorecomp/sega8_conversion.py'), 'Core.quick_states')
+        self.assertIn('RR_AMIGA_OTHER_STATE_FILE="quick.rrstate"', text('native/amiga_chips/session/CMakeLists.txt'), 'Core.own_session')
+
+    def test_no_string_names_a_core(self):
+        from retrorecomp.interface_strings.strings_options import STRINGS
+        names = {machine_cores.short_name(each) for cores in machine_cores.CORES.values() for each in cores}
+        ours = {key: words for key, words in STRINGS.items() if key.startswith(('option_core', 'core_')) or key == 'reconvert_with'}
+        self.assertGreater(len(ours), 20)
+        self.assertEqual([key for key, words in ours.items() if any(name in text for name in names for text in words)], [])
+
+
+class MenuTests(unittest.TestCase):
+    """What the right click of a game brings (ui_bridge_games.other_cores)."""
+
+    def setUp(self):
+        from retrorecomp import ui_bridge_games
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.root, self.games = Path(folder.name), ui_bridge_games
+        self.source = self.root / 'Game.lha'
+        self.source.write_bytes(b'x')
+        ui_bridge_games._refusals.clear()
+        self.addCleanup(ui_bridge_games._refusals.clear)
+
+    def cores(self, system, report, refusal='', **more):
+        path = self.root / 'conversion-report.json'
+        path.write_text(json.dumps(report), encoding='utf-8')
+        (self.root / 'Game.exe').write_bytes(b'MZ')
+        game = Game(str(self.root / 'Game.exe'), system, 'a' * 64, 'Game', str(path), source=str(self.source), **more)
+        item = SimpleNamespace(error='', sha256='a' * 64, variant='')
+        with patch('retrorecomp.batch.identify', return_value=item), patch('retrorecomp.amiga_chips_game.refusal', return_value=refusal) as self.asked:
+            return self.games.GamesServices.other_cores(SimpleNamespace(tr=english), game)
+
+    def test_the_rows(self):
+        row, = self.cores('amiga', {'core': 'chips'})
+        self.assertEqual((row['id'], row['name'], row['experimental']), ('vamiga', 'vAmiga', False))
+        self.assertTrue(row['words'].startswith('The game is made again with vAmiga. For a match'))
+        row, = self.cores('amiga', {'version': '1.15.6'})             # a game of before the cores
+        self.assertEqual((row['id'], row['experimental']), ('chips', False))
+        self.assertEqual(self.cores('sms', {'core': 'banked'})[0]['experimental'], True)
+        self.assertEqual(self.cores('md', {}), [])
+        self.assertEqual(self.cores('psx', {}), [], 'one core for a player')
+        with everything_offered():
+            self.assertEqual([(row['name'], row['experimental']) for row in self.cores('psx', {})], [('PSXRecomp', True)])
+        self.assertEqual(self.cores('amiga', {'core': 'gone'}), [])
+        self.assertEqual(self.cores('amiga', {'core': 'chips'}, target='android-arm64'), [], 'not converted here')
+
+    def test_a_game_the_core_refuses_has_no_row_and_is_asked_once(self):
+        self.assertEqual(self.cores('amiga', {'core': 'vamiga'}, refusal='needs a Kickstart'), [])
+        self.assertEqual(self.asked.call_count, 1)
+        self.assertEqual(self.cores('amiga', {'core': 'vamiga'}), [])
+        self.assertEqual(self.asked.call_count, 0)
+
+    def test_an_original_that_cannot_be_read_holds_nothing(self):
+        """The row is there, and the reconversion asks again once it has the original."""
+        self.source.unlink()
+        self.assertEqual(len(self.cores('amiga', {'core': 'vamiga'})), 1)
+        self.source.write_bytes(b'x')
+        import threading
+        import time
+        free = threading.Event()
+        self.addCleanup(free.set)
+        with patch.object(self.games, 'REFUSAL_WAIT', 0.05), patch.object(Path, 'is_file', lambda path: free.wait(20) if path == self.source else True):
+            began = time.monotonic()
+            game = Game(str(self.root / 'Game.exe'), 'amiga', 'b' * 64, 'Game', source=str(self.source))
+            self.assertEqual(self.games.refused_in_time(core('amiga', 'chips'), game), '')
+            self.assertLess(time.monotonic() - began, 10)
+            free.set()
+
+
+class ReconvertTests(safety.Failures):
+    """« Reconvert with… » on one game: its core whatever Options say, and nothing at all when that core cannot make it."""
+    CORES = (machine_cores.Core('one', 'RR-One'), machine_cores.Core('two', 'RR-Two', refusal=f'{__name__}:refused'))
+
+    def go(self, source, options, name='two', no=''):
+        got = []
+
+        def convert(*arguments, **_):
+            got.append(arguments[-1])
+            return {'status': 'measured', 'message': ''}
+        side = reconvert_run.ReconvertSide(self.window, None)
+        item = SimpleNamespace(error='', sha256=safety.IDENTITY, key='alpha', title='Alpha', system='sys16', standard_override=None, cover=None, variant='')
+        with patch.dict(machine_cores.CORES, {'sys16': self.CORES}), patch.object(reconvert_run, 'identify', return_value=item), \
+                patch(f'{__name__}.why', no), patch('retrorecomp.batch._convert_in_budget', side_effect=convert), patch('retrorecomp.game_details.Cards'), \
+                patch('retrorecomp.rom_from_export.write', return_value=self.root / 'taken.zip'):
+            (self.root / 'taken.zip').write_bytes(b'rebuilt')
+            for _, _, work in side.tasks([(self.game(), source)], options, 1, {}, False, name):
+                work()
+        return side, got
+
+    def test_it_wins_over_options_and_automatic(self):
+        for options in ({'sys16_core': 'one'}, {'sys16_core': 'one', UNCHOSEN: ('sms', 'sys16')}):
+            _, (given,) = self.go(self.root / 'x.zip', options)
+            self.assertEqual((given['sys16_core'], 'sys16' in given.get(UNCHOSEN, ())), ('two', False))
+        _, (given,) = self.go(self.root / 'x.zip', {'sys16_core': 'one', UNCHOSEN: ('sys16',)}, name=None)
+        self.assertEqual((given['sys16_core'], given[UNCHOSEN]), ('one', ('sys16',)))
+
+    def test_a_game_the_core_cannot_make_stays_as_it_is(self):
+        from retrorecomp import rom_from_export, take_back_marks
+        for source in (self.root / 'x.zip', rom_from_export.Embedded()):
+            side, got = self.go(source, {}, no='needs a disk drive')
+            self.assertEqual((got, side.counts['failed'], side.errors), ([], 1, ['Alpha : RR-Two ne peut pas faire ce jeu, il reste comme il est.']))
+            self.assertEqual((self.exe.read_bytes(), self.report.read_bytes()), self.before)
+            self.assertEqual((self.asked, take_back_marks.marked('sys16', safety.IDENTITY)), ([], False), 'its original is good')
+
+
+# the inherited cases are test_take_back_safety's own
+for _name in [name for name in dir(safety.Failures) if name.startswith('test_')]:
+    setattr(ReconvertTests, _name, None)
+
+why = ''
+
+
+def refused(system, path, variant):
+    return why
+
+
+class CommandLineTests(unittest.TestCase):
+    def test_automatic(self):
+        for flag, system in (('--core', 'amiga'), ('--amiga-core', 'amiga'), ('--core', 'sms'), ('--sms-core', 'sms')):
+            for command in ('convert', 'batch'):
+                for word in ('automatic', 'Automatic'):
+                    saved = {REVISION: 1, 'amiga_core': 'vamiga', 'sms_core': 'functions'}
+                    code, err, options = command_line([command, 'game', flag, word], saved, (system,))
+                    self.assertEqual((code, options[f'{system}_core'], system in options[UNCHOSEN]), (0, machine_cores.default(system).id, True), err)
+        code, err, options = command_line(['batch', 'game', '--core', 'automatic'], {'amiga_core': 'vamiga'}, ('md', 'amiga'))
+        self.assertEqual((code, options['amiga_core']), (0, 'chips'), err)
+        self.assertIn('left aside for Mega Drive', err)
+
+    def test_where_it_says_nothing(self):
+        for argv, systems in ((['convert', 'game', '--core', 'automatic'], ('md',)), (['convert', 'game', '--core', 'automatic'], ('psx',)),
+                              (['convert', 'game', '--core', 'automatic', '--backend', 'banked'], ('sms',))):
+            code, err, options = command_line(argv, systems=systems)
+            self.assertEqual((code, options), (2, None), err)
+
+    def test_a_mode_names_its_machines_core_only(self):
+        code, err, options = command_line(['batch', 'game', '--backend', 'banked'], {'amiga_core': 'vamiga'}, ('sms', 'amiga'))
+        self.assertEqual((code, options['sms_core'], options['amiga_core']), (0, 'banked', 'vamiga'), err)
+        self.assertFalse({'sms', 'amiga'} & set(options.get(UNCHOSEN, ())))
+
+    def test_the_former_box_still_speaks_before_the_new_page_is_saved(self):
+        saved = {'coverage_default_revision': 2, 'backend': 'functions'}
+        for more, name, chosen in (({}, 'functions', True), ({REVISION: 1}, 'banked', False)):
+            code, err, options = command_line(['convert', 'game'], {**saved, **more}, ('sms',))
+            self.assertEqual((code, machine_cores.resolve('sms', dict(options)).id, 'sms' not in options.get(UNCHOSEN, ())), (0, name, chosen), err)
+
+
+if __name__ == '__main__':
+    unittest.main()

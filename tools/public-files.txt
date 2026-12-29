@@ -360,6 +360,8 @@ gui/src/bundle_app.rs
 gui/src/bundle_tests.rs
 gui/src/columns.rs
 gui/src/copies.rs
+gui/src/core_card.rs
+gui/src/core_scenes.rs
 gui/src/cover_cache.rs
 gui/src/covers.rs
 gui/src/credits.rs
@@ -2463,6 +2465,7 @@ tests/test_conversion_gates.py
 tests/test_conversion_pause.py
 tests/test_conversion_rewards.py
 tests/test_core_budget.py
+tests/test_core_choice.py
 tests/test_core_records.py
 tests/test_corner_strength.py
 tests/test_cover_apply.py

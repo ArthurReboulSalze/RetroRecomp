@@ -556,18 +556,20 @@ class BridgeTest(unittest.TestCase):
         from retrorecomp.paths import load_preferences, save_preferences
         self.window.close()
         self.addCleanup(save_preferences, load_preferences())         # the other tests share this scratch folder
-        save_preferences({**load_preferences(), 'sms_core': 'gone', 'backend': 'functions', 'coverage_default_revision': 2})
+        save_preferences({**load_preferences(), 'sms_core': 'gone', 'backend': 'functions', 'coverage_default_revision': 2,
+                          'core_choice_revision': 1})
         self.window = Conversation()
         self.window.ask('hello')
         notices = [event['text'] for event in self.window.events if event.get('ev') == 'notice']
         self.assertEqual(len(notices), 1, notices)
         self.assertIn('RR-Banked', notices[0])
-        self.assertEqual(ui_bridge.conversion_preferences(load_preferences())['sms_core'], 'banked')     # never refused
+        read = ui_bridge.conversion_preferences(load_preferences())                                      # never refused
+        self.assertEqual((read['sms_core'], read['backend']), (None, 'banked'))
         values = self.window.ask('options')['values']
-        self.assertEqual(values['sms_core'], 'banked')
+        self.assertEqual(values['sms_core'], 'automatic')
         self.assertEqual(load_preferences()['sms_core'], 'gone')                                          # until a save
         self.assertNotIn('error', self.window.ask('save_options', values=values))
-        self.assertEqual(load_preferences()['sms_core'], 'banked')
+        self.assertIsNone(load_preferences()['sms_core'])
 
     def test_options_are_saved_with_the_window_checks(self):
         from retrorecomp.paths import load_preferences
@@ -584,11 +586,11 @@ class BridgeTest(unittest.TestCase):
         self.assertEqual(saved['console_scan']['nes'], {'level': 'thorough', 'passes': 2})
         self.assertEqual({k: Path(v) for k, v in saved['rom_paths'].items()}, {'nes': Path('/somewhere/roms').absolute()})
         # The « extended » box is gone (1.15.2): a value sent for it changes nothing; the saved backend is kept, and the Master
-        # System's and the Game Gear's engines are their Core choice, read once from it.
-        self.assertEqual(saved['backend'], 'banked')
-        self.assertEqual((saved['sms_core'], saved['gg_core']), ('banked', 'banked'))
+        # System's and the Game Gear's engines are their Core choice, read once from it: before the page of « Automatic » was saved.
+        self.assertEqual((saved['backend'], saved['core_choice_revision']), ('banked', 1))
+        self.assertEqual((saved['sms_core'], saved['gg_core']), (None, None), 'nothing was chosen')
         from retrorecomp.paths import save_preferences
-        unchecked = {key: value for key, value in saved.items() if key not in ('sms_core', 'gg_core')}
+        unchecked = {key: value for key, value in saved.items() if key not in ('sms_core', 'gg_core', 'core_choice_revision')}
         save_preferences({**unchecked, 'backend': 'functions'})        # a player who had unchecked the box before 1.15.2
         carried = self.window.ask('options')['values']
         self.assertEqual((carried['sms_core'], carried['gg_core']), ('functions', 'functions'))

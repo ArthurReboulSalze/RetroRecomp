@@ -37,6 +37,9 @@ pub enum GAct {
     UndoCover,
     RemoveCover,
     Reconvert,
+    /// « Reconvert with… » (core_card.rs): the card for one game and one core, then its button.
+    ReconvertWith(String, crate::core_card::OtherCore),
+    ReconvertWithGo(String, String),
     Rescan,
     Further(String),
     OpenFolder,
@@ -725,22 +728,28 @@ impl App {
     }
 
     pub(crate) fn reconvert(&mut self, keys: Vec<String>, level: Option<String>, skip_missing: bool) {
+        self.reconvert_core(keys, level, skip_missing, None);
+    }
+
+    /// `core`: the one these games are made again with; None, theirs or the one chosen in Options.
+    pub(crate) fn reconvert_core(&mut self, keys: Vec<String>, level: Option<String>, skip_missing: bool, core: Option<String>) {
         if keys.is_empty() || !self.can_reconvert() {
             return;
         }
         if self.ui.converting {
-            self.reconvert_now(keys, level, skip_missing, None);        // joins the line: not asked about
+            self.reconvert_now(keys, level, skip_missing, core, None);        // joins the line: not asked about
         } else {
-            self.ask_firmware(crate::firmware_app::Start::Line(crate::copies::Waiting::Games { keys, level, skip_missing }));
+            self.ask_firmware(crate::firmware_app::Start::Line(crate::copies::Waiting::Games { keys, level, skip_missing, core }));
         }
     }
 
     /// These games go to the converter. `reply`: the answer to the question about the player's copies (copies.rs).
-    pub(crate) fn reconvert_now(&mut self, keys: Vec<String>, level: Option<String>, skip_missing: bool, reply: Option<crate::copies::Reply>) {
+    pub(crate) fn reconvert_now(&mut self, keys: Vec<String>, level: Option<String>, skip_missing: bool, core: Option<String>,
+                                reply: Option<crate::copies::Reply>) {
         self.ui.games.looking_up = true;
         self.ui.games.note = Some(self.ui.tr("rom_searching"));
         let [copies, remove] = crate::copies::reply_fields(reply);
-        let fields = obj([("keys", keys.into()), ("level", level.into()), ("skip_missing", skip_missing.into()), copies, remove]);
+        let fields = obj([("keys", keys.into()), ("level", level.into()), ("skip_missing", skip_missing.into()), ("core", core.into()), copies, remove]);
         self.games_request("reconvert", fields, GPending::Reconvert);
     }
 
@@ -823,6 +832,9 @@ impl App {
         items.push(Item::Separator);
         let reconvert = !games.working && self.can_reconvert();
         items.push(command(ui.tr("reconvert"), reconvert, GAct::Reconvert));
+        if let (true, Some((key, info))) = (one, &single) {
+            items.extend(crate::core_card::rows(ui, key, info, reconvert));
+        }
         items.push(command(ui.tr("rescan"), !games.working, GAct::Rescan));
         for (level, stars) in [("extended", 2), ("thorough", 3)] {
             let deeper: Vec<&&Game> = chosen.iter().filter(|game| game.stars().max(1) < stars).collect();
@@ -920,6 +932,8 @@ impl App {
                 self.games_request("cover_remove", fields, GPending::CoverRemove(keys));
             }
             GAct::Reconvert => self.reconvert(keys, None, false),
+            GAct::ReconvertWith(key, core) => self.ask_core(&key, &core),
+            GAct::ReconvertWithGo(key, core) => self.reconvert_core(vec![key], None, false, Some(core)),
             GAct::Further(level) => {
                 let stars = crate::games::level_stars(&level);
                 let deeper = self.ui.games.chosen().iter().filter(|game| !game.is_bundle() && game.stars().max(1) < stars).map(|game| game.key.clone()).collect();

@@ -457,8 +457,9 @@ validation routes are longer (9,000 frames at least; 12,000 for a game of severa
 
 ### A second core: RR-Chips (experimental, since 27 December 2026)
 
-vAmiga is the Amiga's first core, and the one of every game made before there were two. A second one, still experimental, is **what a new game gets when nothing is chosen** (since 29 December 2026); either is
-chosen on the machine's Options page, or by `--amiga-core chips|vamiga` (Amiga 500) and `--a1200-core chips|vamiga` (Amiga 1200). **A game already made keeps its core** when it is converted again without a choice:
+vAmiga is the Amiga's first core, and the one of every game made before there were two. A second one, still experimental, is **what a new game gets on « Automatic »**, the Options page's first choice (since 29 December 2026); either is
+named on that page, or by `--amiga-core chips|vamiga|automatic` (Amiga 500) and `--a1200-core chips|vamiga|automatic` (Amiga 1200): the games are then made again with it. For one game, right-click it in Compiled Games: « Reconvert with vAmiga… » or
+« Reconvert with RR-Chips… ». **A game already made keeps its core** on Automatic:
 its quick states, its last session and its matches are that core's. The same game in another archive is not made a second time either, whichever core the first has. The second core is the chips of the Amiga 500 (OCS) and of the Amiga 1200 (AGA), written by us in C++, MIT ([native/amiga_chips](../native/amiga_chips/README.md)), contributed by Lorenzo Castelletta: Agnus or
 Alice with their Copper and their Blitter, Denise or Lisa, Paula, the two CIAs, the floppy drive, the keyboard and the control ports. Every clock is worked out in our own code, many at once where nothing happens; they are
 emulated, not a translated program. The CPU's code is translated as for vAmiga, with the same counted interpreter. Each machine has its own switch (`machine_cores.AMIGA`, `AMIGA_1200`).

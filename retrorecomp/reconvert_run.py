@@ -101,6 +101,10 @@ class Untouched:
                 pass
 
 
+class CoreRefused(SaidError):
+    """« Reconvert with… » asked for a core that cannot make this game: nothing of it is read again nor touched."""
+
+
 class ReconvertSide:
     """The reconversions of a running line: one task per game (the conversion of 1.10.0's begin_reconvert, unchanged),
     their counts, results and shared paths. The shared base is asked once per reconversion asked, by its first task."""
@@ -112,9 +116,14 @@ class ReconvertSide:
         self.copies = player_copies.Asked()     # the player's copies its cards showed, and the answers
         self.lock = threading.Lock()
 
-    def tasks(self, chosen, options, jobs, per_console, use_shared):
-        """(console, keys, work) for the line: one cartridge never converts twice at once (its identity is the key)."""
+    def tasks(self, chosen, options, jobs, per_console, use_shared, core=None):
+        """(console, keys, work) for the line: one cartridge never converts twice at once (its identity is the key). `core`: « Reconvert with… »,
+        the id of the core these games are made with, whatever the options say."""
         window = self.window
+        if core is not None:
+            from .machine_cores import choose
+            for system in dict.fromkeys(game.system for game, _ in chosen):
+                options = choose(options, system, core)
         copies, copies_once = {}, threading.Lock()
 
         def copies_of(game):
@@ -218,6 +227,8 @@ class ReconvertSide:
                         return None
                     window.messages.put(('log', window.tr_en('rom_from_export', title=game.title)))
                     result = convert_from(game, taken, scratch=folder, firmware_options=firmware_options)
+                except CoreRefused:
+                    raise                   # its original is good: nothing to ask for
                 except Exception:
                     if not window.cancel.is_set():
                         ask_for_the_original()
@@ -239,6 +250,13 @@ class ReconvertSide:
             item = identify(source,game.system,identity=game.identity)
             if item.error or item.sha256 != game.identity:
                 raise ValueError(window.tr('source_mismatch',title=game.title))
+            if core is not None:
+                # asked for this core: another one in its place would make the game again for nothing (machine_cores.for_game)
+                from .machine_cores import named, refusal, short_name
+                asked_core = named(game.system, core)
+                if refusal(asked_core, game.system, source, item.variant):
+                    words = {'title': game.title, 'core': short_name(asked_core)}
+                    raise CoreRefused(window.tr('core_change_refused', **words), window.tr_en('core_change_refused', **words))
             # An original read back from the export lives only for this conversion: the game keeps its own source.
             kept_source = game.source if scratch else str(source.resolve())
             game.source = kept_source

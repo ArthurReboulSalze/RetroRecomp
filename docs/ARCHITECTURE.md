@@ -149,8 +149,8 @@ five measures stay separate: native code, CPU fidelity, hardware fidelity, gamep
 ## Selectable cores
 
 A machine may declare several **cores** (engines) in `retrorecomp/machine_cores.py`, an interface module no stamp hashes: the
-first is its primary core, the others are being developed beside it, and the player chooses one per machine on its Options page
-(« Core », shown once two are offered; a developer-only core only where its files are). The primary core is the whole machine
+first is its primary core, the others are being developed beside it, and the player leaves the choice on « Automatic » or names one per machine on its Options page
+(« Core », shown once two are offered; a developer-only core only where its files are), or one for a single game (« Reconvert with… » in Compiled Games). The primary core is the whole machine
 for the stamps, the request and the simulation identity, exactly as before the machine declared cores; every other core is a
 stamp unit `machine/<core>` (`stamp_units.units`) with its own files, request, knowledge part, report field (`core`) and
 identity, so work on a new core never moves the games of the working one, and two players on two cores never share a room.

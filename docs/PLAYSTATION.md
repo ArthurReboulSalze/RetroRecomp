@@ -440,7 +440,7 @@ images were here until 1.10.0: section 1.)
 
 Beetle PSX is the PlayStation's core and the only one offered. A second one is being tried beside it, on Arthur's word: PSXRecomp
 (RetroPortingToolKit, mstan), which translates a disc's boot program and the BIOS to C ahead of time. It is declared in `machine_cores.py`,
-appears only where a developer names a checkout of it (`RETRO_RECOMP_PSXRECOMP`), has stamps of its own (`psx/psxrecomp`) and
+appears only where a developer names a checkout of it (`RETRO_RECOMP_PSXRECOMP`; the Options page then has « Core », whose « Automatic » is Beetle PSX), has stamps of its own (`psx/psxrecomp`) and
 publishes no game. Its licence is noncommercial and Beetle PSX's is the GPL, so one game is made by one core; and the engine's authors say
 that parts of its runtime still follow Beetle PSX's and DuckStation's source, which bars publication
 ([licenses/psxrecomp.md](../licenses/psxrecomp.md)).

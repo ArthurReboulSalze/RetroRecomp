@@ -611,12 +611,14 @@ neither a success nor a failure);
    reason `stamp_units.py` holds the boards). The **first core is the primary one**: the engine the machine had before it declared
    cores, `status` the machine's, offered everywhere, and **it stays the first for good** (step 6). **Names** (Arthur, 15 December 2026): a core of our own is « RR-<name> » (for Retro-Recomp: « RR-Banked »);
    a core from another project keeps its own name and says whose it is, with `origin` set to the same words (« Functions
-   (smsggrecomp, mstan) », `origin='smsggrecomp, mstan'`). The choice shows « experimental » after an experimental core and « recommended »
-   after the default one (step 6), never both; a machine whose cores differ in a way one line can say gets its own tooltip
-   (`machine_cores.HINTS`, in the eight languages). Each other core gives its `id` (lowercase), its `label` (its name, never translated), its `status`,
+   (smsggrecomp, mstan) », `origin='smsggrecomp, mstan'`). The choice starts with « Automatic · recommended » (step 4), and
+   shows « experimental » after an experimental core that is not the default (step 6), never both. What a core is in a few words is on its own record, an interface key in the
+   eight languages: `about` for the tooltip, `made_of` for the card of « Reconvert with… »; no string names a core. The record also says what a game keeps when its core changes,
+   which that card tells: `quick_states`, `own_saves`, `own_session` (`machine_cores.change_words`; look at the games before you fill them in). Each other core gives its `id` (lowercase), its `label` (its name, never translated), its `status`,
    `developer_only` with an `available` check (`'module:function'`, as a developer-only machine: offered only where the
    installation carries its files; the batch never publishes a game of it, whatever its converter returns, and its stamps are
-   in no release's table), `imported=False` when its converter reads no discovery other players shared (none is then part of its request, and a failed game is
+   in no release's table; `available` alone is for a core some systems do not have, one built on Windows only: it is not offered where the
+   function says no), `imported=False` when its converter reads no discovery other players shared (none is then part of its request, and a failed game is
    never converted a second time without them), the path `sections` it learns (some of the machine's `path_spec.sections`) and its
    `upstreams` (keys of the machine's entries in `upstreams.py`).
 2. **Give it its files**: a core that is a mode of the machine's own build names the converter's `backend` value it runs
@@ -636,8 +638,10 @@ neither a success nor a failure);
    (`machine_cores.option_key`, a choice that changes the run). **The command line needs no edit** (Arthur, 16 December
    2026): `--core` and `--<machine>-core`, their help and refusals, `games` and the recipe options are built from
    `machine_cores` alone, and `tests/test_machine_cores.py` reaches every declared core from there; never name a machine, a
-   core or a `backend` value in the command line's code. Changing the core
-   converts the machine's games again with the chosen core.
+   core or a `backend` value in the command line's code. The first row is **« Automatic »** (Arthur, 29 December 2026), what a player who chose
+   nothing has: a new game gets the default core, a game already made keeps its own. Naming a core
+   converts the machine's games again with it, the default included. For one game, the right click of Compiled Games has « Reconvert with <core>… », one row for
+   each other core offered here that can make it (`machine_cores.offers`, `Core.refusal`), with a card first.
 5. **What the others see**: the report and the receipt name the core (`core`); the simulation identity of a core that is not
    the primary carries it (and leaves out the pins of upstreams only the other cores declare), so two players on two cores
    never match in a room, and a recipe tells the guest which core to convert with (a guest without that core refuses it).
@@ -649,8 +653,8 @@ neither a success nor a failure);
    primary for it, so all those games would be judged as the new core's, with its stamps and without their matches. The default is
    only what a game never made is converted with when the player chose nothing; it enters a run at its edges
    (`machine_cores.apply_default`), marked as not chosen, and the batch keeps the core of a game that is there already
-   (`made_with`), whose quick states and last session are that core's. A core the player chose wins, and saving the
-   Options page unchanged is no choice (`saved_change`). Nothing moves: no stamp, no request, no identity, no path
+   (`made_with`), whose quick states and last session are that core's. A core the player named wins. Until the page of « Automatic » was saved once
+   (`machine_cores.REVISION`), a saved core that is the primary and still the default is read as Automatic: every save wrote it, chosen or not (`usable`). Nothing moves: no stamp, no request, no identity, no path
    (`tests/test_default_core.py`).
 7. **Registry**: `tests/test_machine_registry.py` (`core_problems`) reports a core without files of its own, an unknown
    upstream or path section, a developer-only core without its availability check, a primary core that is not the machine's

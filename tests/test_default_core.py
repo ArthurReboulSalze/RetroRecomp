@@ -14,6 +14,7 @@ from tests.test_amiga_same_game import Machine, archive
 from tests.test_machine_cores import command_line
 
 AMIGAS = ('amiga', 'a1200')
+EVERY = ('sms', 'gg', *AMIGAS)           # the machines with several cores for a player
 UNCHOSEN = 'cores_unchosen'
 
 
@@ -53,7 +54,7 @@ class OldGamesTests(unittest.TestCase):
         from dataclasses import replace
         with patch.dict(machine_cores.CORES, {'amiga': (first, replace(second, developer_only=True))}):
             self.assertEqual(machine_cores.default('amiga').id, 'vamiga')
-            self.assertEqual(machine_cores.apply_default({})[UNCHOSEN], ('a1200',))
+            self.assertEqual(machine_cores.apply_default({})[UNCHOSEN], ('sms', 'gg', 'a1200'), 'one core here: nothing to choose')
 
 
 class OptionsTests(unittest.TestCase):
@@ -67,31 +68,31 @@ class OptionsTests(unittest.TestCase):
             self.addCleanup(lambda: window.ask('preferences', values={**dict.fromkeys(names, ''), 'output': '', 'custom_output': False}))
             window.ask('preferences', values={'output': games, 'custom_output': True, **dict.fromkeys(names, '')})
             values = window.ask('options')['values']
-            self.assertEqual([values[name] for name in names], ['chips', 'chips'], 'the page shows what a new game gets')
+            self.assertEqual([values[name] for name in names], ['automatic', 'automatic'])
             self.assertNotIn('error', window.ask('save_options', values=values))
             self.assertEqual([load_preferences().get(name) or '' for name in names], ['', ''])
-            self.assertEqual(run_options(load_preferences())[UNCHOSEN], AMIGAS)
+            self.assertEqual(run_options(load_preferences())[UNCHOSEN], EVERY)
             self.assertNotIn('error', window.ask('save_options', values={**values, 'amiga_core': 'vamiga'}))
             self.assertEqual(load_preferences()['amiga_core'], 'vamiga')
-            self.assertEqual(run_options(load_preferences())[UNCHOSEN], ('a1200',))
-            # once chosen, a choice stays one, whichever it is
-            self.assertNotIn('error', window.ask('save_options', values={**values, 'amiga_core': 'chips'}))
-            self.assertEqual(load_preferences()['amiga_core'], 'chips')
+            self.assertEqual(run_options(load_preferences())[UNCHOSEN], tuple(system for system in EVERY if system != 'amiga'))
+            # the default named is a choice, for the games one has; « Automatic » takes any choice back
+            for value, kept in (('chips', 'chips'), ('automatic', None)):
+                self.assertNotIn('error', window.ask('save_options', values={**values, 'amiga_core': value}))
+                self.assertEqual(load_preferences()['amiga_core'], kept)
+                self.assertEqual(window.ask('options')['values']['amiga_core'], value)
 
-    def test_the_other_machines_save_as_before(self):
-        self.assertEqual(machine_cores.saved_change('sms', {}, 'banked'), {'sms_core': 'banked'})
-        self.assertEqual(machine_cores.saved_change('amiga', {}, 'chips'), {})
-        self.assertEqual(machine_cores.saved_change('amiga', {'amiga_core': 'gone'}, 'chips'), {'amiga_core': None})
-        self.assertEqual(machine_cores.saved_change('amiga', {'amiga_core': 'chips'}, 'chips'), {'amiga_core': 'chips'})
+    def test_what_a_save_writes(self):
+        for shown, kept in (('automatic', None), ('banked', 'banked'), ('functions', 'functions'), ('gone', None)):
+            self.assertEqual(machine_cores.saved_change('sms', shown), {'sms_core': kept})
 
     def test_the_window_never_says_recommended_beside_experimental(self):
-        words = {'option_core_recommended': 'recommended', 'option_core_experimental': 'experimental'}.get
+        words = {'option_core_automatic': 'Automatic', 'option_core_recommended': 'recommended', 'option_core_experimental': 'experimental'}.get
         for system in machine_cores.CORES:
-            said = [machine_cores.label(system, core.id, words) for core in machine_cores.cores(system)]
-            for core, text in zip(machine_cores.cores(system), said):
-                self.assertFalse('recommended' in text and core.status == 'experimental', text)
-            self.assertLessEqual(sum('recommended' in text for text in said), 1)
-        self.assertEqual(machine_cores.label('amiga', 'vamiga', words), 'vAmiga (Dirk W. Hoffmann)', 'not recommended while another is the default')
+            self.assertEqual(machine_cores.label(system, 'automatic', words), 'Automatic · recommended')
+            self.assertFalse([core.label for core in machine_cores.cores(system) if 'recommended' in machine_cores.label(system, core.id, words)])
+        said = {core.id: machine_cores.label(system, core.id, words) for system in machine_cores.CORES for core in machine_cores.cores(system)}
+        self.assertEqual({core for core, text in said.items() if 'experimental' in text}, {'functions', 'psxrecomp'})
+        self.assertEqual((said['chips'], said['vamiga']), ('RR-Chips', 'vAmiga (Dirk W. Hoffmann)'))
 
 
 class EdgeTests(unittest.TestCase):
@@ -103,14 +104,13 @@ class EdgeTests(unittest.TestCase):
         for read in (run_options, lambda saved: run_options(conversion_preferences(saved)),
                      lambda saved: reconvert_options(conversion_preferences(saved))[0]):
             new, asked = read({}), read({'amiga_core': 'vamiga', 'a1200_core': 'chips'})
-            self.assertEqual((new['amiga_core'], new['a1200_core'], new[UNCHOSEN]), ('chips', 'chips', AMIGAS))
-            self.assertEqual((asked['amiga_core'], asked['a1200_core']), ('vamiga', 'chips'))
-            self.assertNotIn(UNCHOSEN, asked)
-            self.assertFalse(new.get('sms_core'), 'a machine whose default is its primary is left alone')
+            self.assertEqual((new['amiga_core'], new['a1200_core'], new['sms_core'], new[UNCHOSEN]), ('chips', 'chips', 'banked', EVERY))
+            self.assertEqual((asked['amiga_core'], asked['a1200_core'], asked[UNCHOSEN]), ('vamiga', 'chips', ('sms', 'gg')))
+            self.assertNotIn('psx_core', new, 'one core offered: nothing to choose')
 
     def test_a_saved_core_that_is_gone_is_no_choice(self):
         saved = {'amiga_core': 'gone'}
-        self.assertEqual(run_options(machine_cores.usable(saved))[UNCHOSEN], AMIGAS)
+        self.assertEqual(run_options(machine_cores.usable(saved))[UNCHOSEN], EVERY)
         self.assertEqual(list(machine_cores.fallbacks(saved)), ['RR-Chips'])
 
     def test_the_command_line(self):

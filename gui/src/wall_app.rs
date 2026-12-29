@@ -733,7 +733,7 @@ impl App {
             WAct::Reconvert(keys) => {
                 if !keys.is_empty() && self.can_reconvert() {
                     if self.ui.converting {
-                        self.reconvert_now(keys, None, false, None);        // joins the line: not asked about
+                        self.reconvert_now(keys, None, false, None, None);        // joins the line: not asked about
                     } else {
                         self.ask_firmware(crate::firmware_app::Start::FrontEnd(keys));
                     }

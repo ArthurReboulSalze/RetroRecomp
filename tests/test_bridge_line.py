@@ -194,7 +194,7 @@ class Line(unittest.TestCase):
         self.bridge.cancel.clear()
         with patch.object(self.bridge, 'begin_reconvert') as begin:
             self.bridge.run_line(line)
-        begin.assert_called_once_with(['game'], None, kept)
+        begin.assert_called_once_with(['game'], None, kept, None)
         self.assertEqual(self.bridge.deferred_reconversions, [])
 
     def test_a_reconversion_joins_the_running_line(self):

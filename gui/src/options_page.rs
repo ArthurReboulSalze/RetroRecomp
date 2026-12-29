@@ -620,7 +620,7 @@ fn machine_page(ui: &Ui, f: &mut Flow) {
         let words: Vec<String> = option.choices.iter()
             .map(|(value, key, text)| key.as_ref().map_or_else(|| text.clone().unwrap_or_else(|| value.clone()), |key| t(key))).collect();
         let chosen = values.iter().position(|value| value == o.text(&option.name)).unwrap_or(0);
-        f.line(vec![Piece::Choice(Pick::Value(option.name.clone(), values), words, chosen, free, tip(&ui.strings, &option.hint))]);
+        f.line(vec![Piece::Choice(Pick::Value(option.name.clone(), values), words, chosen, free, option.tip.clone().or_else(|| tip(&ui.strings, &option.hint)))]);
     };
     let path = |f: &mut Flow, option: &Opt| {
         f.paragraph(&label(option), false);

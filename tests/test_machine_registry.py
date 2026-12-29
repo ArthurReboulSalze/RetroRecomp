@@ -245,8 +245,10 @@ def core_problems(profile: SystemProfile) -> list[str]:
     backends = [core.backend for core in declared]
     if any(backends) and (not all(backends) or len(set(backends)) != len(backends)):
         add('cores: the cores of one build each name their own backend, all of them or none')
-    for key in (machine_cores.LABEL_KEY, machine_cores.HINT_KEY, machine_cores.RECOMMENDED_KEY, machine_cores.EXPERIMENTAL_KEY,
-                *([machine_cores.HINTS[profile.id]] if profile.id in machine_cores.HINTS else [])):
+    if any(core.id == machine_cores.AUTOMATIC for core in declared):
+        add(f'cores: « {machine_cores.AUTOMATIC} » is no core\'s id: it is the choice of none')
+    for key in (machine_cores.LABEL_KEY, machine_cores.HINT_KEY, machine_cores.HINT_CORE_KEY, machine_cores.HINT_NAMED_KEY, machine_cores.AUTOMATIC_KEY,
+                machine_cores.RECOMMENDED_KEY, machine_cores.EXPERIMENTAL_KEY, *(key for core in declared for key in (core.about, core.made_of) if key)):
         if key not in STRINGS or any(key not in catalog(language).get('ui', {}) for language in LANGUAGES if language not in ('en', 'fr')):
             add(f'cores: i18n has no {key!r} in every language')
     return problems
@@ -634,6 +636,8 @@ class DetectionOfGapsTests(unittest.TestCase):
             'ends with « (betarecomp, someone) »': ((good[0], Core('beta', 'Beta', origin='betarecomp, someone')), owned),
             'two cores or none': (good[:1], owned),
             'unique, lowercase': ((good[0], Core('Beta', 'RR-Beta')), owned),
+            'the choice of none': ((good[0], Core('automatic', 'RR-Beta')), owned),
+            "i18n has no 'core_about_nobody'": ((good[0], Core('beta', 'RR-Beta', about='core_about_nobody')), owned),
             'the primary core (the first)': ((Core('alpha', 'RR-Alpha', status='experimental'), good[1]), owned),
             'one core at most is the default': ((Core('alpha', 'RR-Alpha', default=True), good[1]), owned),
             'names no availability check': ((good[0], Core('beta', 'RR-Beta', developer_only=True)), owned),
