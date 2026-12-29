@@ -21,7 +21,7 @@
 <tr><td><a href="SNES.md">Super Nintendo</a></td><td><img src="../MEDIAS/table/supported.svg" alt="supported"></td><td><img src="../MEDIAS/table/bar-94.svg" alt="">&nbsp;&nbsp;<b>94&nbsp;%</b></td><td><img src="../MEDIAS/table/advanced.svg" alt="">&nbsp;Advanced</td><td align="right">4.08&nbsp;ms</td><td align="right">4.70&nbsp;ms</td></tr>
 <tr><td><a href="AMIGA_CD32.md">Amiga CD32</a>&nbsp;*</td><td><img src="../MEDIAS/table/experimental.svg" alt="experimental"></td><td>to come</td><td>–</td><td align="right">–</td><td align="right">–</td></tr>
 <tr><td><a href="AMIGA_CDTV.md">Commodore CDTV</a>&nbsp;*</td><td><img src="../MEDIAS/table/experimental.svg" alt="experimental"></td><td>to come</td><td>–</td><td align="right">–</td><td align="right">–</td></tr>
-<tr><td><a href="SEGA_SATURN.md">Sega Saturn</a></td><td><img src="../MEDIAS/table/experimental.svg" alt="experimental"></td><td>to come</td><td>–</td><td align="right">–</td><td align="right">–</td></tr>
+<tr><td><a href="SEGA_SATURN.md">Sega Saturn</a></td><td><img src="../MEDIAS/table/experimental.svg" alt="experimental"></td><td>to come</td><td><img src="../MEDIAS/table/standard.svg" alt="">&nbsp;Standard</td><td align="right">–</td><td align="right">–</td></tr>
 </table>
 
 ## Handhelds

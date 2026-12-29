@@ -60,7 +60,7 @@ The region is read in the disc's header, not in its name: a disc made for severa
 
 ### Left out
 
-The cartridges (RAM, ROM) and the games that ask for one; the 3D Control Pad, the light gun, the wheel and the multitap; games on several discs. No multiplayer, no path sharing, no internal resolution above 2x, no finer picture in high resolution. They have no date ([ROADMAP.md](ROADMAP.md#next-machines-order-of-1-december-2026)).
+The cartridges (RAM, ROM) and the games that ask for one; the 3D Control Pad, the light gun, the wheel and the multitap; games on several discs. No path sharing, no internal resolution above 2x, no finer picture in high resolution. They have no date ([ROADMAP.md](ROADMAP.md#next-machines-order-of-1-december-2026)).
 
 ## 3. The game you get
 
@@ -86,6 +86,16 @@ Every control can be changed in the game (F2); the other keys are [those of ever
   What is shown dot for dot (menus, gauges, most 2D games) stays sharp whatever the choice; a 2D figure that the game enlarges is smoothed too. The outline of a cut-out texture keeps its steps, and a mesh stays a mesh. A picture in
   high resolution (640 or 704 dots: Virtua Fighter Remix's fights, some menus) or interlaced is shown as the console makes it.
 - **Speed.** The games tried held full speed on the development PC in short runs. No official figure exists yet, and a slow PC may not hold it.
+
+### Two players over the network
+
+A game converted with this version can be played by two people, each on their own PC, as on the other machines ([MULTIPLAYER.md](MULTIPLAYER.md)). It is the **standard mode**: every PC waits for both players' buttons. The mode that runs a guess again is out of
+reach, since one frame of a 3D game takes most of the time a frame has. The two games are compared once a second.
+
+- **The host's save is the match's**, with the console's clock and language, which change how a game runs. It is written back once, when the match ends well, and the file before it is kept beside it as `.bak`. Your friend's own save is neither read nor written.
+- **Both need the same disc and the same BIOS**, and a game converted by the same version. The picture settings (F3) are each player's own.
+- A friend who arrives during a match plays from the next start. F8 and F9 are off during a match.
+- **Tried so far** by scripts, on one PC: fights in Virtua Fighter Remix and a two-player race in Sega Rally Championship, 7,800 frames each, a slow line imitated for the second. No match between two PCs yet, and nobody has played one.
 
 ## 4. The engine
 

@@ -2180,7 +2180,7 @@ Fighter Alpha 2 and Radiant Silvergun from an older one (25 December: their disc
 | G15 Honesty | P | The page and the report claim no hardware fidelity, no whole game and no latency; two independent readings before the opening (27 December) | What was written since (the finer picture, Virtual On, this table) is not read by anyone else yet |
 | G16 Shared hints | ? | Nothing is shared and nothing recorded. What a received path could bring: on play its conversion never saw (the owner's save, 4,900 fields), PowerSlave interprets 0.05 % of the main SH-2 and nothing of the second; and time: the passes after the first, one to six a game, 2 to 31 minutes each on the busy PC | The owner's decision, to share or not |
 
-**Multiplayer** is not one of the gates ([STANDARDS.md](STANDARDS.md#supported-checklist)). The Saturn has none, and its page and [MULTIPLAYER.md](MULTIPLAYER.md) say so; two players share one PC. It would be the first recompiled machine to be supported without it.
+**Multiplayer** is not one of the gates ([STANDARDS.md](STANDARDS.md#supported-checklist)). The Saturn has the standard mode for two players since 29 December 2026: Virtua Fighter Remix and Sega Rally Championship, two copies on one PC, 7,800 frames of a recorded two-player route each, the same state at every check. No match between two PCs yet.
 
 ## Spot check across machines: 21 games converted from main (29 November 2026)
 

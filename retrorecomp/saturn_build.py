@@ -33,7 +33,7 @@ PRESENTED = 'presented.json'         # what stage_host put in the game of its co
 # The player shell's files of native/ beside the host kit (stage_host), and those of them the game compiles itself.
 HOST_SOURCES = ('saturn_game.c', 'saturn_host.c', 'saturn_bands.c', 'saturn_disc.c', *disc_pack.SOURCES, 'retro_menu.c', 'runtime_feedback.c')
 HOST_FILES = ('saturn_machine/saturn_game.c', 'saturn_machine/saturn_host.c', 'saturn_machine/saturn_bands.c', 'saturn_machine/saturn_disc.c',
-              'saturn_machine/saturn_host.h', *disc_pack.FILES, 'platform_io.h', 'platform_io.c', 'embedded_resources.h', 'retro_menu.c', 'retro_menu.h', 'font6x10.h', 'font10x20.h', 'runtime_i18n.h',
+              'saturn_machine/saturn_host.h', *disc_pack.FILES, 'platform_io.h', 'platform_io.c', 'save_read.h', 'save_set_aside.h', 'embedded_resources.h', 'retro_menu.c', 'retro_menu.h', 'font6x10.h', 'font10x20.h', 'runtime_i18n.h',
               'runtime_catalog.inc', 'retro_keyboard.h', 'display_settings.h', 'autofire.h', 'game_options.h', 'audio_filter.h',
               'audio_cushion.h', 'scanline_sdl.h', 'scanlines.h', 'xbr_sdl.h', 'xbr_filter.h', 'scale2x.h', 'console16_video.h')
 

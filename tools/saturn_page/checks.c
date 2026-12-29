@@ -66,7 +66,78 @@ static int row(const char *name) {
     exit(1);
 }
 
-int main(void) {
+/* ---- a match: the battery memory of the engine that is not there is one byte repeated ---- */
+enum { ALONE, GUEST, HOST };
+static uint8_t memory_byte = 1;
+static unsigned files_written;
+static bool has_run;
+static int seat;
+
+void saturn_machine_get_battery(const SaturnMachine *machine, SaturnBattery *battery) { (void)machine; memset(battery, memory_byte, sizeof(*battery)); }
+size_t saturn_battery_image(SaturnMachine *machine, uint8_t *image) { (void)machine; memset(image, memory_byte, SATURN_BATTERY_IMAGE_BYTES); return SATURN_BATTERY_IMAGE_BYTES; }
+bool saturn_battery_put(SaturnMachine *machine, const uint8_t *image, size_t size) {
+    (void)machine;
+    if (has_run || size != SATURN_BATTERY_IMAGE_BYTES) return false;
+    memory_byte = image[0];
+    return true;
+}
+bool saturn_battery_write(const char *path, SaturnMachine *machine) { (void)path; (void)machine; ++files_written; return true; }
+
+static int file_byte(const char *path) {
+    FILE *file = fopen(path, "rb");
+    const int byte = file ? fgetc(file) : -1;
+    if (file) fclose(file);
+    return byte;
+}
+static const char *save_path;
+
+/* The kit, for a game of 200 frames in which the console's memory changes once: alone, as a guest given the host's record, as the host. */
+int rrhk_main(const RrhkMachine *machine, const char *title, int flags) {
+    (void)title; (void)flags;
+    uint8_t record[SATURN_BATTERY_IMAGE_BYTES];
+    const size_t size = machine->session_save(NULL, 0);
+    CHECK(size == sizeof(record) && !machine->session_save(record, size - 1) && machine->session_save(record, size) == size && record[0] == memory_byte);
+    if (seat != ALONE) machine->side_effects(false);
+    if (seat == GUEST) {
+        memset(record, 7, sizeof(record));
+        CHECK(!machine->session_save_put(record, size - 1) && machine->session_save_put(record, size) && memory_byte == 7);
+    }
+    has_run = true;
+    CHECK(!machine->session_save_put(record, size));
+    for (int i = 0; i < 200; ++i) {
+        if (i == 20) memory_byte = 9;
+        CHECK(machine->run_frame(0, 0));
+    }
+    CHECK(files_written == (seat == ALONE));
+#ifdef _WIN32       /* the wide names of a file are platform_io.c's elsewhere, which is not in this program */
+    if (seat == HOST) {
+        char backup[4096];
+        snprintf(backup, sizeof(backup), "%s.bak", save_path);
+        CHECK(machine->session_save_commit() && file_byte(save_path) == 9 && file_byte(backup) == 3);
+    }
+#endif
+    return 0;
+}
+
+static void matches(const char *path) {
+    save_path = path;
+    for (seat = ALONE; seat <= HOST; ++seat) {
+        uint8_t old[SATURN_BATTERY_IMAGE_BYTES];
+        memset(old, 3, sizeof(old));
+        FILE *file = fopen(path, "wb");
+        CHECK(file && fwrite(old, 1, sizeof(old), file) == sizeof(old) && !fclose(file));
+        memory_byte = 1;
+        files_written = 0;
+        has_run = false;
+        rr_saturn_saves_allowed(true);
+        saturn_external_host(NULL, path);
+        CHECK(files_written == (seat == ALONE ? 2u : 0u));                /* alone: after the change, and at the end */
+        CHECK(seat == HOST || file_byte(path) == 3);
+    }
+}
+
+int main(int argc, char **argv) {
+    CHECK(argc == 2);
     page = rrhk_adapter();
     CHECK(page->gfx_apply && page->gfx_option_count == 3);
     const int resolution = row("Internal resolution"), supersampling = row("Supersampling"), filter = row("Texture filtering");
@@ -111,6 +182,7 @@ int main(void) {
     page->gfx_apply(supersampling, 0);
     page->gfx_apply(filter, 0);
     frame(1, WIDTH, OWN);
-    puts("the page reaches the picture: right");
+    matches(argv[1]);
+    puts("the page reaches the picture, a match leaves the saves alone: right");
     return 0;
 }

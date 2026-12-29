@@ -35,6 +35,12 @@ size_t rr_saturn_take_audio(int16_t *pcm, size_t capacity);
 uint64_t rr_saturn_interpreted(void);
 uint64_t rr_saturn_audio_interpreted(void);
 void rr_saturn_restart(void);
+/* A match: the machine's state in one number; this seat's battery record, the host's put on it, written once at a clean end. */
+uint64_t rr_saturn_digest(void);
+void rr_saturn_saves_allowed(bool allowed);
+size_t rr_saturn_battery_image(void *out, size_t capacity);
+bool rr_saturn_battery_put(const void *in, size_t size);
+bool rr_saturn_battery_commit(void);
 bool rr_saturn_state_path(wchar_t *path, size_t capacity);
 bool rr_saturn_state_file(const wchar_t *path, bool load);
 int rr_saturn_sdl_main(const char *title);

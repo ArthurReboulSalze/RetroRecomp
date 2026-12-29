@@ -61,7 +61,8 @@ SERIES = (('01-word-lanes.patch', ''), ('02-sh2-dma.patch', ''), ('03-machine-st
           ('42-switch-tables.patch', ''), ('43-put-sectors.patch', ''),
           ('44-two-rotations.patch', ''), ('45-fine-picture.patch', ''),
           ('46-pass-sectors.patch', ''), ('47-vertex-range.patch', ''), ('48-data-seek.patch', ''),
-          ('49-old-cache-line.patch', ''), ('50-high-resolution-rules.patch', ''))
+          ('49-old-cache-line.patch', ''), ('50-high-resolution-rules.patch', ''),
+          ('51-match-digest.patch', ''))
 # The patches that change only how a finished picture is made or shown, or the released game's native code (the preparation runs the engine's
 # other processor model): what a preparation run captures does not depend on them.
 PRESENTATION = ('12-picture-bands.patch', '14-cheaper-episodes.patch', '17-slice-at-event.patch', '18-colour-coefficients.patch',

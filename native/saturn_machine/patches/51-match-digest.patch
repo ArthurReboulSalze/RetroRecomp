@@ -1,0 +1,516 @@
+Two copies of a game can be compared, and a battery record handed from one to the other (multiplayer).
+
+saturn_machine_digest folds the machine's state between two frames into one number: named fields in a fixed order, reading only. The bytes
+of a battery file can be taken from a machine and put on one that has not run. Asking for the battery no longer moves the console's clock
+in the machine itself. The runner's --digest-every prints the number, for a check without a window.
+
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index ed991e72291703de5993a7d8aa5c7bf5b58eeffa..cb6181c2fa818ea5b37d2638e20ae8bb104df343 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -473,6 +473,9 @@ if(BUILD_TESTING AND SATURNLLR_CPU STREQUAL "function")
+         add_executable(saturn-callee-test tests/callee.c "${CMAKE_CURRENT_BINARY_DIR}/callee_code.c")
+         target_link_libraries(saturn-callee-test PRIVATE saturnllr::machine)
+         add_test(NAME saturn_callee COMMAND saturn-callee-test)
++        add_executable(saturn-digest-test tests/digest.c)
++        target_link_libraries(saturn-digest-test PRIVATE saturnllr::machine)
++        add_test(NAME saturn_digest COMMAND saturn-digest-test)
+     endif()
+ endif()
+ if(BUILD_TESTING)
+diff --git a/engine/digest.inc b/engine/digest.inc
+new file mode 100644
+index 0000000000000000000000000000000000000000..37e1beaf4d50f2e344b4b5c46aebf39f739c8577
+--- /dev/null
++++ b/engine/digest.inc
+@@ -0,0 +1,196 @@
++/* One number for the machine's state between two frames, to compare two copies of a game that play the same inputs (multiplayer). It only
++   reads. Every field is named and taken in a fixed order, never a whole struct: padding, pointers and the host's own counters say nothing of
++   the console. Left out, because they follow from the rest or change nothing of the run: the SH-2's cache lines and break unit, the sound
++   chip's tables, the finer picture, the statistics, the disc's sectors (their places are taken; a sector the program wrote is taken whole). */
++typedef struct { uint64_t lane[4]; } Digest;
++
++static void take(Digest *digest, uint64_t value)
++{
++    digest->lane[0] = (digest->lane[0] ^ value) * UINT64_C(0x9e3779b97f4a7c15);
++    digest->lane[0] ^= digest->lane[0] >> 32;
++}
++
++static void take_bytes(Digest *digest, const void *from, size_t bytes)
++{
++    const uint8_t *at = from;
++    uint64_t words[4];
++    take(digest, bytes);
++    for (; bytes >= sizeof(words); bytes -= sizeof(words), at += sizeof(words)) {
++        memcpy(words, at, sizeof(words));
++        for (unsigned i = 0; i < 4; ++i) {
++            digest->lane[i] = (digest->lane[i] ^ words[i]) * UINT64_C(0x9e3779b97f4a7c15);
++            digest->lane[i] ^= digest->lane[i] >> 29;
++        }
++    }
++    for (; bytes; --bytes)
++        take(digest, *at++);
++}
++
++/* One value after the other, whatever its type: `take_array` for the arrays of numbers. */
++#define TAKE_ARRAY(digest, array) do { for (size_t at_ = 0; at_ < sizeof(array) / sizeof((array)[0]); ++at_) take(digest, (uint64_t)(array)[at_]); } while (0)
++
++static void take_cpu(Digest *digest, const SaturnCpu *cpu)
++{
++    Sh2State state = cpu->context.state;
++#ifdef SATURNLLR_FUNCTION_CPU
++    if (cpu->fiber && !cpu->interpreter_fallback)
++        publish_function(cpu, &state);
++    take(digest, cpu->hold_until);
++    take(digest, cpu->held | cpu->answered << 1);
++#endif
++    TAKE_ARRAY(digest, state.r);
++    const uint64_t fields[] = {state.pc, state.pr, state.sr, state.gbr, state.vbr, state.mach, state.macl, state.sleeping,
++        cpu->stats.elapsed_clocks, cpu->system.standby_control, cpu->system.cache_control, cpu->system.interrupt_control,
++        cpu->system.interrupt_priority_a, cpu->system.interrupt_priority_b, cpu->system.serial_mode, cpu->system.serial_baud,
++        cpu->system.serial_control, cpu->system.watchdog_deadline, cpu->system.watchdog_control, cpu->system.watchdog_count,
++        cpu->frt.cycles, cpu->frt.counter, cpu->frt.compare[0], cpu->frt.compare[1], cpu->frt.capture, cpu->frt.enable, cpu->frt.status,
++        cpu->frt.control, cpu->frt.output, cpu->frt.observed_flags,
++        cpu->divu.divisor, cpu->divu.dividend_high, cpu->divu.dividend_low, cpu->divu.quotient, cpu->divu.remainder, cpu->divu.control,
++        cpu->divu.vector, cpu->dmac.operation, cpu->dmac.last_channel};
++    TAKE_ARRAY(digest, fields);
++    TAKE_ARRAY(digest, cpu->system.interrupt_vectors);
++    for (unsigned i = 0; i < SH7604_DMAC_CHANNELS; ++i) {
++        const Sh7604DmaChannel *channel = &cpu->dmac.channels[i];
++        take(digest, (uint64_t)channel->source << 32 | channel->destination);
++        take(digest, (uint64_t)channel->count << 32 | (uint32_t)channel->control << 16 | (uint32_t)channel->vector << 8 | channel->request_source);
++    }
++}
++
++static void take_scu(Digest *digest, const SaturnScu *scu)
++{
++    for (unsigned i = 0; i < 3; ++i) {
++        TAKE_ARRAY(digest, scu->dma_config[i]);
++        const SaturnScuDma *dma = &scu->dma[i];
++        const uint64_t fields[] = {dma->source, dma->destination, dma->bytes, dma->descriptor, dma->active, dma->final_descriptor};
++        TAKE_ARRAY(digest, fields);
++    }
++    const SaturnScuDsp *dsp = &scu->dsp;
++    const uint64_t fields[] = {scu->dma_deadline, scu->timer_deadline, scu->irq_mask, scu->irq_pending, scu->abus_setup[0], scu->abus_setup[1],
++        scu->timer_compare, scu->timer_reload, scu->timer_mode, scu->refresh, scu->sdram_select, scu->dma_start_factors,
++        dsp->flags, dsp->rx, dsp->ry, dsp->read_address, dsp->write_address, dsp->accumulator, dsp->product, dsp->result, dsp->multiply,
++        dsp->loops, dsp->pc, dsp->data_port, dsp->top, dsp->delay_pc, dsp->delayed, dsp->paused, dsp->deadline, dsp->dma_deadline,
++        dsp->dma_address, dsp->dma_count, dsp->dma_add};
++    TAKE_ARRAY(digest, fields);
++    TAKE_ARRAY(digest, dsp->counters);
++    TAKE_ARRAY(digest, dsp->program);
++    TAKE_ARRAY(digest, dsp->data);
++}
++
++static void take_smpc(Digest *digest, const SaturnSmpc *smpc)
++{
++    const uint64_t fields[] = {smpc->completion_clock, smpc->rtc_clock, smpc->clock_hz, smpc->command, smpc->pending_command, smpc->status,
++        smpc->port_modes, smpc->rtc_set, smpc->slave_on, smpc->clock_reset_pending, smpc->clock_wakeup, smpc->busy, smpc->reset_disabled,
++        smpc->want_peripherals, smpc->peripheral_packet, smpc->awaiting_continue};
++    TAKE_ARRAY(digest, fields);
++    TAKE_ARRAY(digest, smpc->input);
++    TAKE_ARRAY(digest, smpc->output);
++    TAKE_ARRAY(digest, smpc->rtc);
++    TAKE_ARRAY(digest, smpc->memory);
++    TAKE_ARRAY(digest, smpc->setting);
++}
++
++static void take_cd(Digest *digest, const SaturnCdBlock *cd)
++{
++    TAKE_ARRAY(digest, cd->command);
++    TAKE_ARRAY(digest, cd->response);
++    const SaturnCdTransfer *transfer = &cd->transfer;
++    const uint64_t fields[] = {cd->interrupt, cd->mask, cd->command_deadline, cd->report_deadline, cd->drive_deadline, cd->auth_deadline,
++        cd->directory_deadline, cd->fad, cd->play_start, cd->play_end, cd->actual_words, cd->search_partition, cd->search_position,
++        cd->search_fad, cd->data_connection, cd->last_partition, cd->status, cd->repeats, cd->sector_format, cd->put_format, cd->auth_type,
++        cd->sector_remainder, cd->audio_head, cd->audio_count, cd->audio_byte, cd->playing, cd->initialized, cd->response_read,
++        cd->reading_file, cd->directory_valid, cd->directory_more, cd->directory_root, cd->directory_count, cd->directory_first,
++        cd->free_count, transfer->kind, transfer->word, transfer->sector, transfer->byte, transfer->partition, transfer->first,
++        transfer->count, transfer->delete_on_finish};
++    TAKE_ARRAY(digest, fields);
++    for (unsigned i = 0; i < SATURN_CD_SELECTORS; ++i) {
++        const SaturnCdFilter *filter = &cd->filters[i];
++        const uint64_t rules[] = {filter->fad, filter->range, filter->mode, filter->match, filter->mismatch, filter->file, filter->channel,
++            filter->submode, filter->submode_mask, filter->coding, filter->coding_mask};
++        TAKE_ARRAY(digest, rules);
++        const SaturnCdPartition *partition = &cd->partitions[i];
++        take(digest, partition->count);
++        for (unsigned n = 0; n < partition->count && n < SATURN_CD_BUFFERS; ++n) {
++            const SaturnCdSector *sector = &cd->sectors[partition->slots[n] % SATURN_CD_BUFFERS];
++            take(digest, (uint64_t)partition->slots[n] << 32 | sector->fad);
++            if (sector->from_host && sector->raw)
++                take_bytes(digest, sector->raw, SATURN_CD_RAW_BYTES);
++        }
++    }
++}
++
++static void take_vdp1(Digest *digest, const SaturnVdp1 *video)
++{
++    const uint64_t fields[] = {video->display_mode, video->frame_control, video->plot_trigger, video->erase_data, video->erase_upper_left,
++        video->erase_lower_right, video->end_status, video->last_command, video->current_command, video->draw_clock, video->change_deadline,
++        video->return_command, video->draw_buffer, video->manual_request, video->erase_after_field, video->drawing, video->in_call,
++        video->early_draw, video->draw_held, (uint32_t)video->local_x, (uint32_t)video->local_y, (uint32_t)video->system_right,
++        (uint32_t)video->system_bottom, (uint32_t)video->user_left, (uint32_t)video->user_top, (uint32_t)video->user_right,
++        (uint32_t)video->user_bottom};
++    TAKE_ARRAY(digest, fields);
++    take_bytes(digest, video->vram, sizeof(video->vram));
++#ifndef SATURNLLR_GPU_VIDEO
++    take_bytes(digest, video->framebuffer, sizeof(video->framebuffer));
++#endif
++}
++
++static void take_vdp2(Digest *digest, const SaturnVdp2 *video)
++{
++    const uint64_t fields[] = {video->tvmd, video->ram_control, video->external_enable, video->horizontal_latch, video->vertical_latch,
++        video->raster_deadline, video->scan_clock, video->line_start, video->line, video->line_blank_clocks, video->hblank, video->wide_clock,
++        video->even_field};
++    TAKE_ARRAY(digest, fields);
++    TAKE_ARRAY(digest, video->registers);
++    take_bytes(digest, video->vram, sizeof(video->vram));
++    take_bytes(digest, video->cram, sizeof(video->cram));
++}
++
++static void take_sound(Digest *digest, const SaturnScsp *sound)
++{
++    take_bytes(digest, sound->ram, sizeof(sound->ram));
++    for (unsigned i = 0; i < 32; ++i) {
++        const SaturnScspVoice *voice = &sound->voices[i];
++        TAKE_ARRAY(digest, sound->slots[i]);
++        const uint64_t fields[] = {voice->phase, (uint32_t)voice->envelope, voice->stage, voice->backwards, sound->lfos[i].sample, sound->lfos[i].phase};
++        TAKE_ARRAY(digest, fields);
++    }
++    TAKE_ARRAY(digest, sound->fm_stack);
++    TAKE_ARRAY(digest, sound->dsp_coefficients);
++    TAKE_ARRAY(digest, sound->dsp_addresses);
++    TAKE_ARRAY(digest, sound->dsp_program);
++    TAKE_ARRAY(digest, sound->dsp_data);
++    for (unsigned i = 0; i < 3; ++i) {
++        const uint64_t fields[] = {sound->timers[i].value, sound->timers[i].prescaler_ticks, sound->timers[i].running, sound->dma[i],
++            sound->irq_level_bits[i]};
++        TAKE_ARRAY(digest, fields);
++    }
++    const M68kStepState *cpu = &sound->cpu.state;
++    TAKE_ARRAY(digest, cpu->regs.D);
++    TAKE_ARRAY(digest, cpu->regs.A);
++    const uint64_t fields[] = {cpu->regs.SR, cpu->regs.PC, cpu->regs.USP, cpu->ssp, cpu->cycles, cpu->stopped, cpu->irq_pins,
++        sound->control, sound->dsp_ring, sound->monitor_slot, sound->fm_position, sound->dsp.counter, sound->dsp.accumulator,
++        sound->sound_irq.enabled, sound->sound_irq.pending, sound->main_irq.enabled, sound->main_irq.pending, sound->running,
++        sound->last_clock, sound->target_cycles, sound->clock_fraction, sound->cpu_origin, sound->next_sample, sound->clock_hz};
++    TAKE_ARRAY(digest, fields);
++}
++
++uint64_t saturn_machine_digest(const SaturnMachine *machine)
++{
++    Digest digest = {{UINT64_C(0x53415455524e0001), 2, 3, 4}};
++    const uint64_t fields[] = {machine->frames, machine->sdram_mode, machine->sound_irq_line, machine->slave_running, machine->vblank,
++        machine->master_nmi, machine->last_cpu};
++    TAKE_ARRAY(&digest, fields);
++    take_bytes(&digest, machine->low_ram, sizeof(machine->low_ram));
++    take_bytes(&digest, machine->high_ram, sizeof(machine->high_ram));
++    take_bytes(&digest, machine->backup, sizeof(machine->backup));
++    take_cpu(&digest, &machine->cpu[SATURN_MASTER]);
++    take_cpu(&digest, &machine->cpu[SATURN_SLAVE]);
++    take_scu(&digest, &machine->scu);
++    take_smpc(&digest, &machine->smpc);
++    take_cd(&digest, &machine->cd);
++    take_vdp1(&digest, &machine->vdp1);
++    take_vdp2(&digest, &machine->vdp2);
++    take_sound(&digest, &machine->sound);
++    for (unsigned i = 1; i < 4; ++i)
++        take(&digest, digest.lane[i]);
++    return digest.lane[0];
++}
+diff --git a/engine/machine.c b/engine/machine.c
+index 8a01e037fb8c0981f54b39f2d63143e2cc3be0d1..4d6a9d6518d12d7bde7dd2eacf826295ca108f47 100644
+--- a/engine/machine.c
++++ b/engine/machine.c
+@@ -2818,6 +2818,8 @@ const SaturnBusFault *saturn_machine_bus_fault(const SaturnMachine *machine)
+     return &machine->fault;
+ }
+ 
++#include "digest.inc"
++
+ SaturnHeldDraws saturn_machine_held_draws(const SaturnMachine *machine)
+ {
+     return machine->held_draws;
+@@ -2893,7 +2895,8 @@ void saturn_machine_get_battery(SaturnMachine *machine, SaturnBattery *battery)
+     const uint64_t slave = machine->cpu[SATURN_SLAVE].stats.elapsed_clocks;
+     const uint64_t clocks = slave_scheduled(machine) && slave < master ? slave : master;
+     memcpy(battery->backup_ram, machine->backup, sizeof(machine->backup));
+-    battery->rtc_set = saturn_smpc_get_battery(&machine->smpc, clocks, battery->rtc, battery->settings);
++    SaturnSmpc now = machine->smpc;        /* its clock is brought up to date in the copy: the machine stays as it is */
++    battery->rtc_set = saturn_smpc_get_battery(&now, clocks, battery->rtc, battery->settings);
+ }
+ 
+ const M68kStepState *saturn_machine_sound_state(const SaturnMachine *machine)
+diff --git a/include/saturnllr/machine.h b/include/saturnllr/machine.h
+index 1f9c3a43372fd5cfaaea6efe4e87b9842d4c4d98..b5ab278473940a8daa8c13a7e0c6c84d511a782e 100644
+--- a/include/saturnllr/machine.h
++++ b/include/saturnllr/machine.h
+@@ -157,6 +157,8 @@ void saturn_machine_get_battery(SaturnMachine *machine, SaturnBattery *battery);
+  * one that loads continue the same way. With GPU video the snapshot holds the shared video interface's VDP1
+  * frames and hands them back to it on a load. */
+ typedef struct SaturnMachineState SaturnMachineState;
++/* One number for the machine's state between two frames: two copies that run the same have the same. It only reads. */
++uint64_t saturn_machine_digest(const SaturnMachine *machine);
+ SaturnMachineState *saturn_machine_save_state(SaturnMachine *machine);
+ bool saturn_machine_load_state(SaturnMachine *machine, const SaturnMachineState *state);
+ void saturn_machine_free_state(SaturnMachineState *state);
+diff --git a/runner/battery.c b/runner/battery.c
+index b4a3439440725ee372cf4d8ca866cf899577a932..6678fe32541bb32430cc9e9f18cea1663df2b4a5 100644
+--- a/runner/battery.c
++++ b/runner/battery.c
+@@ -8,6 +8,38 @@
+ 
+ static const uint8_t battery_id[] = {'S', 'A', 'T', 'U', 'R', 'N', 'B', 1};
+ 
++/* The record, in the native SATURNB1 byte format; never the struct's own bytes. */
++size_t saturn_battery_image(SaturnMachine *machine, uint8_t image[SATURN_BATTERY_IMAGE_BYTES])
++{
++    SaturnBattery battery;
++    saturn_machine_get_battery(machine, &battery);
++    size_t offset = 0;
++    memcpy(image, battery_id, sizeof(battery_id));
++    offset += sizeof(battery_id);
++    image[offset++] = battery.rtc_set ? 1 : 0;
++    memcpy(image + offset, battery.rtc, sizeof(battery.rtc));
++    offset += sizeof(battery.rtc);
++    memcpy(image + offset, battery.settings, sizeof(battery.settings));
++    offset += sizeof(battery.settings);
++    memcpy(image + offset, battery.backup_ram, sizeof(battery.backup_ram));
++    return offset + sizeof(battery.backup_ram);
++}
++
++bool saturn_battery_put(SaturnMachine *machine, const uint8_t *image, size_t size)
++{
++    if (!image || size != SATURN_BATTERY_IMAGE_BYTES || memcmp(image, battery_id, sizeof(battery_id)) != 0 || image[sizeof(battery_id)] > 1)
++        return false;
++    SaturnBattery battery;
++    const uint8_t *from = image + sizeof(battery_id);
++    battery.rtc_set = *from++ != 0;
++    memcpy(battery.rtc, from, sizeof(battery.rtc));
++    from += sizeof(battery.rtc);
++    memcpy(battery.settings, from, sizeof(battery.settings));
++    from += sizeof(battery.settings);
++    memcpy(battery.backup_ram, from, sizeof(battery.backup_ram));
++    return saturn_machine_load_battery(machine, &battery);
++}
++
+ static bool read_battery(const char *path, SaturnMachine *machine, bool allow_missing)
+ {
+     FILE *file = fopen(path, "rb");
+@@ -17,19 +49,11 @@ static bool read_battery(const char *path, SaturnMachine *machine, bool allow_mi
+         perror(path);
+         return false;
+     }
+-    SaturnBattery battery;
+-    uint8_t header[sizeof(battery_id)];
+-    int rtc_set;
+-    const bool read = fread(header, 1, sizeof(header), file) == sizeof(header) &&
+-                      memcmp(header, battery_id, sizeof(header)) == 0 &&
+-                      (rtc_set = fgetc(file)) >= 0 && rtc_set <= 1 &&
+-                      fread(battery.rtc, 1, sizeof(battery.rtc), file) == sizeof(battery.rtc) &&
+-                      fread(battery.settings, 1, sizeof(battery.settings), file) == sizeof(battery.settings) &&
+-                      fread(battery.backup_ram, 1, sizeof(battery.backup_ram), file) == sizeof(battery.backup_ram) &&
+-                      fgetc(file) == EOF && !ferror(file);
++    uint8_t image[SATURN_BATTERY_IMAGE_BYTES];
++    const size_t size = fread(image, 1, sizeof(image), file);
++    const bool whole = fgetc(file) == EOF && !ferror(file);
+     fclose(file);
+-    battery.rtc_set = read && rtc_set != 0;
+-    if (read && saturn_machine_load_battery(machine, &battery))
++    if (whole && saturn_battery_put(machine, image, size))
+         return true;
+     fprintf(stderr, "Invalid Saturn battery file %s\n", path);
+     return false;
+@@ -98,43 +122,20 @@ bool saturn_battery_first_setup(SaturnMachine *machine)
+     return saturn_machine_load_battery(machine, &battery);
+ }
+ 
+-static bool write_battery(FILE *file, SaturnMachine *machine)
+-{
+-    SaturnBattery battery;
+-    saturn_machine_get_battery(machine, &battery);
+-    return fwrite(battery_id, 1, sizeof(battery_id), file) == sizeof(battery_id) &&
+-           fputc(battery.rtc_set, file) != EOF &&
+-           fwrite(battery.rtc, 1, sizeof(battery.rtc), file) == sizeof(battery.rtc) &&
+-           fwrite(battery.settings, 1, sizeof(battery.settings), file) == sizeof(battery.settings) &&
+-           fwrite(battery.backup_ram, 1, sizeof(battery.backup_ram), file) == sizeof(battery.backup_ram);
+-}
+-
+ bool saturn_battery_snapshot(const char *path, SaturnMachine *machine)
+ {
+     FILE *file = recomp_file_open_exclusive(path,1);
+     if (!file)
+         return false;
+-    const bool written = write_battery(file, machine);
++    uint8_t image[SATURN_BATTERY_IMAGE_BYTES];
++    const bool written = fwrite(image, 1, saturn_battery_image(machine, image), file) == sizeof(image);
+     return fclose(file) == 0 && written;
+ }
+ 
+ bool saturn_battery_write(const char *path, SaturnMachine *machine)
+ {
+-    SaturnBattery battery;
+-    saturn_machine_get_battery(machine, &battery);
+-    /* Keep the native SATURNB1 byte format; never serialize struct padding. */
+-    uint8_t bytes[sizeof(battery_id) + 1 + sizeof(battery.rtc) +
+-                  sizeof(battery.settings) + sizeof(battery.backup_ram)];
+-    size_t offset = 0;
+-    memcpy(bytes, battery_id, sizeof(battery_id));
+-    offset += sizeof(battery_id);
+-    bytes[offset++] = battery.rtc_set ? 1 : 0;
+-    memcpy(bytes + offset, battery.rtc, sizeof(battery.rtc));
+-    offset += sizeof(battery.rtc);
+-    memcpy(bytes + offset, battery.settings, sizeof(battery.settings));
+-    offset += sizeof(battery.settings);
+-    memcpy(bytes + offset, battery.backup_ram, sizeof(battery.backup_ram));
+-    if (recomp_atomic_file_store(path, bytes, sizeof(bytes)))
++    uint8_t image[SATURN_BATTERY_IMAGE_BYTES];
++    if (recomp_atomic_file_store(path, image, saturn_battery_image(machine, image)))
+         return true;
+     fprintf(stderr, "Could not save the Saturn battery file %s\n", path);
+     return false;
+diff --git a/runner/battery.h b/runner/battery.h
+index 7e778e4156b5822be69e3514fac8df2e1724d923..2dff8965cec0e47b843adb3055bdd5453b83da4c 100644
+--- a/runner/battery.h
++++ b/runner/battery.h
+@@ -3,6 +3,11 @@
+ 
+ #include "saturnllr/machine.h"
+ 
++/* The bytes of a battery file: "SATURNB1", whether the clock was set, the clock, the console's settings, the 32 KiB. Reading them changes
++   nothing. Put back: false when they are no such record, or once the machine has run (its clock would be wrong). */
++enum { SATURN_BATTERY_IMAGE_BYTES = 8 + 1 + 7 + 4 + SATURN_BACKUP_RAM_SIZE };
++size_t saturn_battery_image(SaturnMachine *machine, uint8_t image[SATURN_BATTERY_IMAGE_BYTES]);
++bool saturn_battery_put(SaturnMachine *machine, const uint8_t *image, size_t size);
+ bool saturn_battery_read(const char *path, SaturnMachine *machine);
+ bool saturn_battery_read_required(const char *path, SaturnMachine *machine);
+ bool saturn_battery_seed_host_clock(SaturnMachine *machine);
+diff --git a/runner/bios.c b/runner/bios.c
+index 65360711a15a75b13784e42571a794b86e4b65ce..efc5935fead5314ba60626f19f8da7b365c5d667 100644
+--- a/runner/bios.c
++++ b/runner/bios.c
+@@ -587,7 +587,7 @@ int SATURNLLR_RUNNER_ENTRY(int argc, char **argv)
+     const char *miss_path = NULL;
+ #endif
+     uint64_t capture_period = 0, capture_first = 0;
+-    uint64_t state_check_at = 0, state_check_frames = 0, save_at = 0, share_every = 0;
++    uint64_t state_check_at = 0, state_check_frames = 0, save_at = 0, share_every = 0, digest_every = 0;
+     uint64_t save_file_at = 0, load_file_at = 0;
+     const char *save_file_path = NULL, *load_file_path = NULL;
+     bool state_check_save = true;
+@@ -714,8 +714,8 @@ int SATURNLLR_RUNNER_ENTRY(int argc, char **argv)
+             *(saving ? &save_file_at : &load_file_at) = at;
+             *(saving ? &save_file_path : &load_file_path) = argv[++i];
+         }
+-        else if ((strcmp(argv[i], "--save-at") == 0 || strcmp(argv[i], "--share-every") == 0) && frame_mode && i + 1 < argc) {
+-            uint64_t *target = strcmp(argv[i], "--save-at") == 0 ? &save_at : &share_every;
++        else if ((strcmp(argv[i], "--save-at") == 0 || strcmp(argv[i], "--share-every") == 0 || strcmp(argv[i], "--digest-every") == 0) && frame_mode && i + 1 < argc) {
++            uint64_t *target = strcmp(argv[i], "--save-at") == 0 ? &save_at : strcmp(argv[i], "--share-every") == 0 ? &share_every : &digest_every;
+             errno = 0;
+             *target = strtoull(argv[++i], &end, 10);
+             if (!*target || errno || *end) {
+@@ -1450,6 +1450,8 @@ int SATURNLLR_RUNNER_ENTRY(int argc, char **argv)
+             if (file)
+                 fclose(file);
+         }
++        if (digest_every && (i + 1) % digest_every == 0)
++            printf("digest frame=%" PRIu64 " value=%016" PRIx64 "\n", saturn_machine_frame_count(machine), saturn_machine_digest(machine));
+         if (share_every && (i + 1) % share_every == 0) {
+             const SaturnCpuStats master = saturn_machine_cpu_stats(machine, 0), slave = saturn_machine_cpu_stats(machine, 1);
+             printf("share frame=%" PRIu64 " master_native=%" PRIu64 " master_interpreted=%" PRIu64
+diff --git a/tests/digest.c b/tests/digest.c
+new file mode 100644
+index 0000000000000000000000000000000000000000..14ceffdb207505a873d0eacf22bd8e77cbb8cd4b
+--- /dev/null
++++ b/tests/digest.c
+@@ -0,0 +1,88 @@
++#include "callee_program.h"
++#include "saturnllr/machine.h"
++#include "saturnllr/mods.h"
++
++#include <stdio.h>
++#include <stdlib.h>
++#include <string.h>
++
++/* The number two copies of a game are compared by: the same run gives the same, a change anywhere gives another, and asking for it, or for the
++   battery memory, changes nothing. */
++#define CHECK(test) do { if (!(test)) { fprintf(stderr, "digest: line %d: %s\n", __LINE__, #test); return 1; } } while (0)
++
++enum { FIELDS = 40 };
++
++static SaturnMachine *make(void)
++{
++    static uint8_t bios[SATURN_BIOS_SIZE], known[CALLEE_KNOWN_SIZE];
++    static const Sh2Catalog none = {0};
++    memset(bios, 0, sizeof(bios));
++    if (!callee_program(bios, known, CALLEE_PLAIN, true))
++        return NULL;
++    SaturnMachine *machine = saturn_machine_create(bios, sizeof(bios), &none, NULL, 0);
++    return machine && saturn_machine_power_on(machine) == SH2_STEP_OK ? machine : NULL;
++}
++
++static bool play(SaturnMachine *machine, bool looked_at)
++{
++    static SaturnBattery battery;
++    if (saturn_machine_run_frame(machine) != SH2_STEP_OK)
++        return false;
++    if (looked_at)
++        for (unsigned i = 0; i < 3; ++i) {
++            saturn_machine_digest(machine);
++            saturn_machine_get_battery(machine, &battery);
++        }
++    return true;
++}
++
++static bool poke(SaturnMachine *machine, uint32_t address, uint8_t bits)
++{
++    uint8_t byte;
++    if (!saturn_machine_mod_begin(machine) || !saturn_machine_mod_read(machine, address, &byte, 1))
++        return false;
++    byte ^= bits;
++    const bool written = saturn_machine_mod_write(machine, address, &byte, 1);
++    saturn_machine_mod_finish(machine, written);
++    return written;
++}
++
++int main(void)
++{
++    SaturnMachine *one = make(), *two = make();
++    CHECK(one && two && saturn_machine_digest(one) == saturn_machine_digest(two));
++    uint64_t before = saturn_machine_digest(one);
++    for (unsigned field = 0; field < FIELDS; ++field) {
++        CHECK(play(one, true) && play(two, false));
++        const uint64_t now = saturn_machine_digest(one);
++        CHECK(now == saturn_machine_digest(two) && now != before);
++        before = now;
++    }
++    /* One bit at the first, a middle and the last byte of each work RAM. */
++    static const uint32_t places[] = {0x00200000, 0x00212345, 0x002fffff, 0x06000000, 0x06054321, 0x060fffff};
++    for (unsigned i = 0; i < sizeof(places) / sizeof(*places); ++i) {
++        CHECK(poke(two, places[i], 1u << (i % 8)) && saturn_machine_digest(two) != before);
++        CHECK(poke(two, places[i], 1u << (i % 8)) && saturn_machine_digest(two) == before);
++    }
++    /* A pad held down is seen once the game's console has read it, or stays unseen: this program reads none. The battery memory and the clock
++       are part of the state from the start. */
++    SaturnMachine *third = make();
++    static SaturnBattery battery;
++    CHECK(third);
++    before = saturn_machine_digest(third);
++    saturn_machine_get_battery(third, &battery);
++    battery.backup_ram[sizeof(battery.backup_ram) - 1] ^= 0x10;
++    CHECK(saturn_machine_load_battery(third, &battery) && saturn_machine_digest(third) != before);
++    battery.backup_ram[sizeof(battery.backup_ram) - 1] ^= 0x10;
++    CHECK(saturn_machine_load_battery(third, &battery));
++    before = saturn_machine_digest(third);
++    battery.rtc_set = true;
++    battery.rtc[5] = 0x31;
++    CHECK(saturn_machine_load_battery(third, &battery) && saturn_machine_digest(third) != before);
++    CHECK(!saturn_machine_load_battery(one, &battery));              /* it has run */
++    saturn_machine_destroy(one);
++    saturn_machine_destroy(two);
++    saturn_machine_destroy(third);
++    puts("the machine's digest: right");
++    return 0;
++}

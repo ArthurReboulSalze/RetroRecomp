@@ -63,7 +63,9 @@ class PageToPictureTests(unittest.TestCase):
             build = kit.Build(folder, ROOT / '.deps')
             (folder / 'saturn_title_build.h').write_text('#define SATURN_TITLE_ENGINE_COMMIT "x"\n#define SATURN_TITLE_SOURCE_COMMIT "x"\n', encoding='utf-8')
             (folder / 'saturn_game_config.h').write_text('#define RR_SATURN_GAME_NAME "x"\n#define RR_SATURN_DISC_SHA "x"\n', encoding='utf-8')
-            (folder / 'battery.h').write_text('#pragma once\n#include "saturnllr/machine.h"\nbool saturn_battery_write(const char *, SaturnMachine *);\n', encoding='utf-8')
+            (folder / 'battery.h').write_text('#pragma once\n#include "saturnllr/machine.h"\nenum { SATURN_BATTERY_IMAGE_BYTES = 64 };\n'
+                                             'size_t saturn_battery_image(SaturnMachine *, uint8_t *);\nbool saturn_battery_put(SaturnMachine *, const uint8_t *, size_t);\n'
+                                             'bool saturn_battery_write(const char *, SaturnMachine *);\n', encoding='utf-8')
             includes = ['-I', folder, '-I', ROOT / 'tools/saturn_page/engine', '-I', ROOT / 'native/saturn_machine']
             objects, called = [], set()
             for source in (ROOT / 'native/hostkit/adapters/rrhk_saturn.c', ROOT / 'native/saturn_machine/saturn_host.c', ROOT / 'tools/saturn_page/checks.c'):
@@ -87,13 +89,22 @@ class PageToPictureTests(unittest.TestCase):
                                               '-lshell32', '-ldinput8'] if sys.platform == 'win32' else ['-ldl', '-lpthread'])
             linked = build.run([build.compiler, '-o', program, *objects, folder / 'absent.o', '-L', build.sdl / 'lib', *libraries])
             self.assertEqual(linked.returncode, 0, linked.stderr[:900])
-            result = build.run([program], timeout=60)
+            result = build.run([program, folder / 'game.sav'], timeout=60)
             return result.returncode, result.stdout + result.stderr
 
     def test_every_choice_of_the_page_reaches_the_engine_and_the_picture(self):
         code, said = self.run_checks()
         self.assertEqual(code, 0, said)
         self.assertIn('right', said)
+
+    def test_a_match_that_writes_a_save_or_goes_on_without_the_hosts_is_seen(self):
+        for change in (('saturn_host.c', "|| !saves_allowed || ++battery_frames", '|| ++battery_frames'),
+                       ('saturn_host.c', 'if (battery_path && saves_allowed && !saturn', 'if (battery_path && !saturn'),
+                       ('saturn_host.c', 'if (!saturn_battery_put(machine, in, size))\n        return false;', 'saturn_battery_put(machine, in, size);'),
+                       ('saturn_host.c', 'return SATURN_BATTERY_IMAGE_BYTES;', 'return 0;'),
+                       ('rrhk_saturn.c', '.side_effects = rr_saturn_saves_allowed,', '')):
+            with self.subTest(change[2]):
+                self.assertNotEqual(self.run_checks(change)[0], 0)
 
     def test_a_dead_option_is_seen(self):
         for change in (('saturn_host.c', 'fine_scale = set && !off ?', 'fine_scale = 0 && set && !off ?'),

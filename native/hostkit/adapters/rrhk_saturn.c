@@ -105,6 +105,8 @@ const RrhkMachine *rrhk_adapter(void) {
             .gfx_options = gfx_options, .gfx_option_count = GFX_COUNT, .gfx_apply = gfx_apply,
             .audio = audio, .interpreted = rr_saturn_interpreted, .audio_interpreted = rr_saturn_audio_interpreted,
             .state_path = rr_saturn_state_path, .state_ready = state_ready, .state_file = rr_saturn_state_file,
+            .digest = rr_saturn_digest, .side_effects = rr_saturn_saves_allowed,       /* the delay tier: no snapshot in memory */
+            .session_save = rr_saturn_battery_image, .session_save_put = rr_saturn_battery_put, .session_save_commit = rr_saturn_battery_commit,
             .native_caption = RRHK_CORE_CAPTION,
             .words = RR_WORDS_SATURN_ROWS, .word_count = RR_WORDS_SATURN_COUNT,
         };

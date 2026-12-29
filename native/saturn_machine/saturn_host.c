@@ -9,6 +9,7 @@
 #include <SDL.h>
 
 #include "platform_io.h"
+#include "save_read.h"
 #include "saturn_title_build.h"
 #include "saturn_game_config.h"
 #include "battery.h"
@@ -43,6 +44,8 @@ static void audio_sink(void *user, int16_t left, int16_t right) {
  * that does, loses nothing saved more than two seconds before. Looked at once a second; a save still under way waits for the next look. */
 enum { BATTERY_LOOK = 60 };
 static const char *battery_file;
+static bool saves_allowed = true;    /* false from a match's start: no seat writes its file, the host once at a clean end (rr_saturn_battery_commit) */
+static const char *battery_path_kept; /* the same, also for the write of a match's end */
 static SaturnBattery battery_kept, battery_seen;
 static unsigned battery_frames;
 
@@ -51,7 +54,7 @@ static bool battery_same(const SaturnBattery *a, const SaturnBattery *b) {
 }
 
 static void battery_frame(void) {
-    if (!battery_file || ++battery_frames < BATTERY_LOOK)
+    if (!battery_file || !saves_allowed || ++battery_frames < BATTERY_LOOK)
         return;
     battery_frames = 0;
     static SaturnBattery now;
@@ -143,6 +146,37 @@ void rr_saturn_restart(void) {
             fprintf(stderr, "[saturn] restart: the battery memory was not put back\n");
     }
     audio_count = 0;
+}
+
+/* A match (docs/SEGA_SATURN.md, « Two players over the network »): the state compared, and the battery memory with the console's clock and settings,
+ * the host's on every seat. */
+uint64_t rr_saturn_digest(void) { return saturn_machine_digest(machine); }
+void rr_saturn_saves_allowed(bool allowed) { saves_allowed = allowed; }
+
+/* Always a record, with or without a save file: the clock in it was set from this PC's when the game started, and two seats that each kept
+ * their own would not play the same game. */
+size_t rr_saturn_battery_image(void *out, size_t capacity) {
+    if (!out)
+        return SATURN_BATTERY_IMAGE_BYTES;
+    return capacity < SATURN_BATTERY_IMAGE_BYTES ? 0 : saturn_battery_image(machine, out);
+}
+
+/* false: not such a record, or the machine has already run; the match then does not start. */
+bool rr_saturn_battery_put(const void *in, size_t size) {
+    if (!saturn_battery_put(machine, in, size))
+        return false;
+    saturn_machine_get_battery(machine, &battery_kept);
+    battery_seen = battery_kept;
+    return true;
+}
+
+bool rr_saturn_battery_commit(void) {
+    static uint8_t image[SATURN_BATTERY_IMAGE_BYTES];
+    wchar_t path[4096];
+    unsigned tries = RR_SAVE_TRIES;
+    if (!battery_path_kept || !rr_from_utf8(battery_path_kept, path, sizeof(path) / sizeof(*path)) || !rr_save_replaceable(path, sizeof(image), &tries, NULL))
+        return false;
+    return rr_save_write_kept(path, image, saturn_battery_image(machine, image), &tries);
 }
 
 static const SaturnStateIdentity identity = {SATURN_TITLE_ENGINE_COMMIT, SATURN_TITLE_SOURCE_COMMIT, "retrorecomp-saturn-shell-1"};
@@ -244,13 +278,13 @@ int saturn_external_host(SaturnMachine *handed, const char *battery_path) {
     machine = handed;
     saturn_machine_set_audio_sink(machine, audio_sink, NULL);
     power_on = saturn_machine_save_state(machine);
-    battery_file = battery_path && battery_path[0] ? battery_path : NULL;
+    battery_file = battery_path_kept = battery_path && battery_path[0] ? battery_path : NULL;
     saturn_machine_get_battery(machine, &battery_kept);
     battery_seen = battery_kept;
     const int code = rr_saturn_sdl_main(SATURNLLR_TITLE_NAME);
     battery_file = NULL;                                   /* the last write is below, after the checks of a test run */
     test_check();
-    if (battery_path && !saturn_battery_write(battery_path, machine))
+    if (battery_path && saves_allowed && !saturn_battery_write(battery_path, machine))
         fprintf(stderr, "The Saturn battery could not be written to %s\n", battery_path);
     saturn_machine_free_state(power_on);
     power_on = NULL;

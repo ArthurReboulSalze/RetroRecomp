@@ -25,6 +25,7 @@ SaturnCpuStats saturn_machine_cpu_stats(const SaturnMachine *, int);
 void saturn_machine_sound_cpu_coverage(const SaturnMachine *, uint64_t *, uint64_t *);
 void saturn_machine_get_battery(const SaturnMachine *, SaturnBattery *);
 bool saturn_machine_load_battery(SaturnMachine *, const SaturnBattery *);
+uint64_t saturn_machine_digest(const SaturnMachine *);
 SaturnMachineState *saturn_machine_save_state(const SaturnMachine *);
 bool saturn_machine_load_state(SaturnMachine *, const SaturnMachineState *);
 void saturn_machine_free_state(SaturnMachineState *);

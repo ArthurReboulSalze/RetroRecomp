@@ -309,6 +309,8 @@ def convert(path, *, title=None, output=None, cover=None, use_cover=True, online
         'rom': item.metadata(), 'converted': True, 'title': title, 'scan_level': level,
         'disc': {'product': header.product, 'title': header.title, 'tracks': len(item.identity.geometry['tracks']), 'track_list': listed,
                  'carried': 'appended to the executable and read in place (disc_pack)', 'pack': held.metadata()},
+        # Where a match looks for it (export_identity.FIRMWARE_KEYS): two seats need the same BIOS.
+        'bios': {'name': bios_name, 'sha256': bios_sha},
         'firmware': {'bios': {'name': bios_name, 'sha256': bios_sha, 'carried': 'the player\'s own file, embedded in the executable '
                                                                                '(resource 103); never shipped by Retro-Recomp'}},
         'compiler': {'engine': 'saturnllr, a whole-machine Saturn engine by mstan (licences in the game\'s notices)',
