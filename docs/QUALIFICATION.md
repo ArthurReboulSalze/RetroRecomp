@@ -1427,7 +1427,7 @@ PSXRecomp ([PLAYSTATION.md](PLAYSTATION.md)). Its own state, which counts for no
 | G8 | P | The picture's changes and the sound counted by the finished game, and the common verdict | The panel |
 | G9 | P | Tekken 3, WipEout 2097, Tomba! and Metal Gear Solid reach play | The panel, its pictures read |
 | G10 | P | 29 December 2026, `tools/psxr_vector_selftest.py`: the 55,000 R3000A vectors of the other core's check, one instruction at a time, on the translated code and on the interpreter (54,450 on each: 550 are a branch inside a branch's delay slot), and 252 cases of our own of a load in a branch's slot read by the next branch or jump. Registers, HI, LO, the next place, the bytes read and written: **every vector is given but those of eight known causes**, each counted in the report. On both ways: no exception for an overflow (484 vectors). In translated code: none for an address that is not aligned (2,984; the interpreter raises it), nothing for BREAK (1,000), and the stack pointer loaded just before what opens a function (`addiu sp,sp`) is read too early, since the translator starts another function there (one vector of eight). In the interpreter: a branch no assembler writes is refused (810), a jump to an address that is not aligned stops one step early (1,335), a load that is lost when the next one, into the same register, raises an exception (11), and one vector of LWL. The vectors are another program's model of the processor, not a console | The clock; COP0; the GTE's vectors through this core (`gte/test-all`, with G11) |
-| G11 | ? | Nothing | The 31 test programs, converted with it |
+| G11 | P | 29 December 2026: the 31 hardware test programs of 4 December (ps1-tests build-158 and AmiDog's, private runs), all translated into one checked build, each started from a disc of its own by the SCPH-5501 BIOS, then again with the interpreter alone. **Where a program runs to its end, 25 of 31, translated code and interpreter leave the same video memory, and print the same text but for one line** (a 32-bit read of an address that is not aligned, a known cause of G10). Against the console: the GTE's 1,150 checks of 1,150; SPU memory transfer 9 of 9, mask bit 5 of 5, DPCR 15 lines of 15; in the area the picture tests draw in, eight of 13 to the pixel (clipping, quad, rectangles, texture overflow, transparency, copies inside the video memory, and both MDEC pictures). Six programs end the whole console: see below | The six programs that stop; the picture tests that differ; all timing (access times, timers, DMA chopping); no other emulator was compared |
 | G12 | ? | Eight discs, on several versions of the core | A panel with its reasons, on one version |
 | G13 | ? | Nothing: Windows only | Linux |
 | G14 | ? | The owner tried three games | His decision |
@@ -1444,6 +1444,18 @@ PSXRecomp ([PLAYSTATION.md](PLAYSTATION.md)). Its own state, which counts for no
 | Translated code: the stack pointer loaded, then a function's opening | The old value | Not one place, on the whole data track of the eleven discs (compressed code excepted) |
 | Interpreter: a branch no assembler writes is refused | It runs as one of the four known ones | Found in data only |
 | Interpreter: a jump to an address that is not aligned stops one step early; a load lost when the next one, into the same register, raises an exception; LWL and LWR on the register just loaded | One step later; the load lands; the old address | The first two freeze a console too. For the last, one place looks like it, in data |
+
+**What the hardware test programs showed on PSXRecomp (G11, 29 December 2026).** The engine ends the console, in a player's game too, on four things a console lives with. Beetle PSX does not:
+
+| What the program does | A console | Here |
+|---|---|---|
+| Runs its own BREAK (AmiDog's processor tests, two programs) | Enters the program's handler | Known: the conversion refuses such a game and says that it needs Beetle PSX |
+| GPU command GP0(1Fh), the GPU's own interrupt (AmiDog's GPU test) | Raises interrupt 1 | The console ends |
+| GPU command GP1(09h), texture disable (`gpu/gp0-e1`) | Sets or refuses a mode, by the GPU's version | The console ends |
+| An invalid COP0 operation (`cpu/cop`), or a jump into the I/O ports (`cpu/code-in-io`) | Goes on, or raises an exception | The console ends |
+
+No game is known here that does the last three; a route of a conversion that meets one is refused, with the engine's words. A game that does it later closes. Pictures that differ from the console's, all from the engine's CPU renderer, whose rows of ours give the same points: a shaded triangle, one
+step of 31 on 9 % of the area; a texture read from right to left, one column off; a triangle whose texture is stretched a lot, its border elsewhere (18 % of the area); the ends of lines; the palette kept from before (`gpu/clut-cache`).
 
 ## Commodore Amiga: evidence behind its column (8 November 2026)
 
