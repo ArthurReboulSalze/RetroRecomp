@@ -101,16 +101,17 @@ after the vertical blank waits for the change of picture, and a processor that r
    runs less than 99 % native, and each one only if the last pass gained at least 0.1 point on one of the two SH-2
    (on Radiant Silvergun the three passes this leaves out took about six minutes each and gained nothing). **Passes** set to 7 in Options, or `--passes 7`, asks for all of them.
 5. A run in a hidden window checks that there is a picture, and that a quick state kept and loaded gives the same picture back.
-6. The disc is put at the end of the game, and the finished file plays the route once more from it. It is refused when a processor counts another number of instructions than before.
+6. The disc is put at the end of the game, and the finished file plays the route once more from it. It is refused when a processor counts another number of instructions than before, or when the pictures looked at (one in 16) or the sound are not the same.
 
 What the route never reached is interpreted during play, and counted, and the native functions that called it wait for it (patch 41). The game comes back to native code at the next function it knows, at the head of a loop
 that lasts (patch 40), or when the unknown code returns. The cases of a `switch` are compiled whole, also those the route never took, where the program's table has a bound the converter can read (patch 42).
 
-**Interpreted instructions on that route**, by processor. Conversions of 25 to 28 December 2026; two of them, not marked « all 6,400 fields », by a version that checked the first 3,600 only:
+**Interpreted instructions on that route**, by processor. Conversions of 25 to 29 December 2026; two of them, not marked « all 6,400 fields », by a version that checked the first 3,600 only:
 
 | Game | Main SH-2 | Second SH-2 | Sound 68000 |
 |---|---|---|---|
 | Guardian Heroes (all 6,400 fields) | 0.04 % | 6 instructions | 0.23 % |
+| Panzer Dragoon II Zwei (all 6,400 fields) | 0.03 % | 4 instructions | 0.02 % |
 | PowerSlave (all 6,400 fields) | 0.06 % | 0 | all of it: 342,280 instructions |
 | Quake (all 6,400 fields) | 0.02 % | 0 | 0: an idle loop (below) |
 | Radiant Silvergun | 14.5 % | 152 instructions | 0.27 % |
