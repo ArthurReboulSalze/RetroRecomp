@@ -309,6 +309,13 @@ class HiddenRun(unittest.TestCase):
                 self.assertEqual(registered, [True, False])
                 self.assertIsNotNone(game.poll(), 'the hidden game is still there')
 
+    def test_a_scripted_cross_pushes_no_stick(self):
+        """The engine's scripted pad pushes its left stick with the cross: in Legend of Mana the checked run then parted from the played game, which has a console's pad."""
+        main = (psxr_window.ASSETS / 'native' / psxr_window.MAIN).read_text(encoding='utf-8')
+        hidden = main[main.index('static void end_frame(void) {'):]
+        hidden = hidden[hidden.index('    if (!windowed) {'):hidden.index('        return;')]
+        self.assertLess(hidden.index('engine_frame();'), hidden.index('sio_set_pad_sticks(0, 0x80, 0x80, 0x80, 0x80);'))
+
     def test_a_break_met_only_in_a_longer_check_of_the_finished_game_refuses_it_too(self):
         """psxr_main.c's own words (rr_own_break): every hidden run of the finished game passes by there."""
         words = re.search(r'"(The game came to a BREAK[^"]*)\\n"', (psxr_window.ASSETS / 'native' / psxr_window.MAIN).read_text(encoding='utf-8'))[1]
