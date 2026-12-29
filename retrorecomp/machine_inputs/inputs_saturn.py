@@ -61,6 +61,8 @@ INPUTS = {
         'native/saturn_machine/patches/44-two-rotations.patch',
         'native/saturn_machine/patches/45-fine-picture.patch',
         'native/saturn_machine/patches/46-pass-sectors.patch',
+        'native/saturn_machine/patches/47-vertex-range.patch',
+        'native/saturn_machine/patches/48-data-seek.patch',
         'native/saturn_machine/saturn_disc.c',
         'native/saturn_machine/saturn_game.c',
         'native/saturn_machine/saturn_host.c',

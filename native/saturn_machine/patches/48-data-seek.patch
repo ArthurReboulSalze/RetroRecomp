@@ -1,0 +1,60 @@
+A data read takes the drive the time to get to its place, whatever the disc is read from.
+
+With the disc read from a file, the first sector of a data read arrived one tick after the command: only the reads of a real drive's
+timing build waited. A game that starts a read and then prepares its memory while the head moves (Virtua Fighter Remix clears its screen)
+had its data overwritten. The wait is the one the engine already gives the CD audio and its other build (CD_SEEK_CLOCKS), not a measured
+one.
+
+diff --git a/engine/cd_block.c b/engine/cd_block.c
+index db19927fa5f88ea521969c008b09450d195a7e26..d0ab3c9151ac41b78f7fb759a6c060d607efa40d 100644
+--- a/engine/cd_block.c
++++ b/engine/cd_block.c
+@@ -105,8 +105,9 @@ uint64_t saturn_cd_drive_event(const SaturnCdBlock *cd)
+ static void queue_seek(SaturnCdBlock *cd, uint64_t clocks)
+ {
+ #ifdef SATURNLLR_DIRECT_DISC
+-    const SaturnDiscLayout *disc = &cd->source->layout;
+-    if (!cd->playing || disc->data_track[track_at(disc, cd->fad)]) {
++    /* The sectors of a data read then come at once, but not before the drive has had the time to get there: Virtua Fighter Remix asks for its
++       title, clears the screen, and fills it when the data comes. */
++    if (!cd->playing) {
+         cd->drive_deadline = clocks + 1;
+         return;
+     }
+diff --git a/tests/cd_pass.c b/tests/cd_pass.c
+index 3cfe8e749c6568ce1ec14084d3354c3f3757b385..92efe6a96a3c55a1892a5998c556c92bdd4dbe7d 100644
+--- a/tests/cd_pass.c
++++ b/tests/cd_pass.c
+@@ -194,6 +194,23 @@ static int test_written_sectors(SaturnCdBlock *cd)
+     return 0;
+ }
+ 
++/* A data read is not answered before the drive has had the time to get to its place, whatever the disc is read from; its sectors follow. */
++static int test_time_to_get_there(SaturnCdBlock *cd)
++{
++    saturn_cd_reset(cd, &source);
++    CHECK(try_command(cd, 0x3000, 0, 0x0200, 0));
++    const uint64_t asked = now;
++    CHECK(try_command(cd, 0x1080, FIRST, 0x0080, 4));
++    for (unsigned i = 1; i < 10; ++i) {
++        saturn_cd_advance(cd, asked + i * 50000);
++        CHECK(cd->partitions[2].count == 0);
++    }
++    for (unsigned i = 0; i < 4000 && cd->playing; ++i)
++        saturn_cd_advance(cd, now += 100000);
++    CHECK(cd->partitions[2].count == 4 && now < asked + 40000000);
++    return 0;
++}
++
+ int main(void)
+ {
+     static SaturnCdBlock cd;
+@@ -205,7 +222,7 @@ int main(void)
+         disc[n][24] = 0xa0;
+         disc[n][25] = (uint8_t)n;
+     }
+-    if (test_copy_and_move(&cd) || test_filters(&cd) || test_refusals(&cd) || test_information(&cd) || test_search(&cd) || test_written_sectors(&cd))
++    if (test_copy_and_move(&cd) || test_filters(&cd) || test_refusals(&cd) || test_information(&cd) || test_search(&cd) || test_written_sectors(&cd) || test_time_to_get_there(&cd))
+         return 1;
+     puts("sectors copied, moved, described and found: right");
+     return 0;

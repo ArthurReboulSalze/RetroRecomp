@@ -1311,6 +1311,8 @@ native/saturn_machine/patches/43-put-sectors.patch
 native/saturn_machine/patches/44-two-rotations.patch
 native/saturn_machine/patches/45-fine-picture.patch
 native/saturn_machine/patches/46-pass-sectors.patch
+native/saturn_machine/patches/47-vertex-range.patch
+native/saturn_machine/patches/48-data-seek.patch
 native/saturn_machine/saturn_bands.c
 native/saturn_machine/saturn_disc.c
 native/saturn_machine/saturn_disc_checks.c
