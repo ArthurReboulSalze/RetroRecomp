@@ -74,7 +74,7 @@ BASE_PROBLEM_KEYS = {'offline': 'online_unreachable', 'host': 'online_unreachabl
 
 def room_sentence(needed, free, tr) -> str:
     """A disk without the room a base needs, with both figures (bytes)."""
-    return tr('base_error_room', needed=byte_size(needed), free=byte_size(free))
+    return tr('base_error_room', needed=byte_size(needed, tr), free=byte_size(free, tr))
 
 
 def update_problem(result, tr) -> str | None:
@@ -84,8 +84,8 @@ def update_problem(result, tr) -> str | None:
     if code == 'room' and result.get('needed_bytes') is not None:
         return room_sentence(result['needed_bytes'], result['free_bytes'], tr)
     if code in ('host', 'offline') and result.get('host'):
-        figures = {'done': byte_size(result['received_bytes']) if result.get('received_bytes') else '0',
-                   'total': byte_size(result['file_bytes'])} if result.get('file_bytes') else {}
+        figures = {'done': byte_size(result['received_bytes'], tr) if result.get('received_bytes') else '0',
+                   'total': byte_size(result['file_bytes'], tr)} if result.get('file_bytes') else {}
         key = 'base_error_host' if code == 'host' else 'base_error_service_cut' if figures else 'base_error_service'
         return tr(key, host=result['host'], **figures)
     return base_problem(code, tr)
@@ -102,9 +102,12 @@ def base_problem(error, tr) -> str | None:
     return tr(key) if key else None
 
 
-def byte_size(count) -> str:
-    """A download size in words: '312 KiB', '4.7 MiB'."""
-    return f'{count / 1048576:.1f} MiB' if count >= 1048576 else f'{max(1, round(count / 1024))} KiB'
+def byte_size(count, tr) -> str:
+    """A download's size in words: '312 KB', '4.7 MB' (« Mo » in French). Decimal, like the size of every download the window names (the
+    question before the first conversion, the toolbar's bar)."""
+    if count >= 1_000_000:
+        return tr('size_megabytes', value=f'{count / 1_000_000:.1f}')
+    return tr('size', value=max(1, round(count / 1000)))
 
 
 # The steps of an update of the base (online.update_base `progress`), said by the window and the command line alike with the
@@ -113,10 +116,10 @@ BASE_BYTES = ('base_delta', 'base_full', 'base_follow')
 BASE_STEPS = ('base_ask', *BASE_BYTES, 'base_check', 'base_install')
 
 
-def step_figures(stage, done, total) -> dict:
+def step_figures(stage, done, total, tr) -> dict:
     """A step's figures as its sentence shows them: sizes for a download, else the counts."""
     if stage in BASE_BYTES:
-        return {'done': byte_size(done) if done else '0', 'total': byte_size(total)}
+        return {'done': byte_size(done, tr) if done else '0', 'total': byte_size(total, tr)}
     return {'done': done, 'total': total}
 
 
@@ -124,7 +127,7 @@ def plan_line(previous, plan, tr) -> str:
     """The sentence of 'base_plan': from which version to which, and how much it downloads; or that the local
     base was incomplete and the complete one is fetched instead."""
     key = 'base_update_repair' if plan.get('repair') else 'base_update_start' if previous is not None else 'base_update_first'
-    return tr(key, previous=previous, version=plan['version'], size=byte_size(plan['bytes']))
+    return tr(key, previous=previous, version=plan['version'], size=byte_size(plan['bytes'], tr))
 
 
 def base_lines(base, summary, error, tr, problem, quiet=False) -> list[tuple[str, str]]:
@@ -140,7 +143,7 @@ def base_lines(base, summary, error, tr, problem, quiet=False) -> list[tuple[str
     update = base.get('update') or {}
     if update.get('source'):
         lines.append(('log', tr('base_updated', version=update['version'],
-                                size=byte_size(update.get('downloaded_bytes', 0)))))
+                                size=byte_size(update.get('downloaded_bytes', 0), tr))))
     if base.get('offline') and not quiet:
         if base.get('version') is None:
             lines += [('log', tr('base_none')), ('notice', tr('base_none'))]

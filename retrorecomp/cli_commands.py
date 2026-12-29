@@ -450,7 +450,7 @@ def base_steps(say, language: str = 'en'):
         elif stage in BASE_STEPS:
             if not every.due(stage, final=lambda: done >= total):
                 return
-            say(words('prep_' + stage, **step_figures(stage, done, total)))
+            say(words('prep_' + stage, **step_figures(stage, done, total, words)))
     return progress
 
 

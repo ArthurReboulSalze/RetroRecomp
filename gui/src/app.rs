@@ -615,12 +615,12 @@ impl Ui {
             // at any time but during a conversion (or a clean-up): a scan or the start's restore is cancelled by it (bridge op_clear)
             Btn::Clear => !self.converting && !self.options.cleaning && !self.knowledge.busy && !self.options_open,
             // while a line runs, « Convert all » adds to it the rows it does not hold yet
-            Btn::ConvertAll => self.may_add() && !self.options_open,
+            Btn::ConvertAll => self.may_add() && !self.options_open && !self.extras.tools_checking,
             // Options open only while nothing runs (gui_options.show_options); open, the button closes them
             Btn::Options => self.options_open || !self.busy(),
-            Btn::Convert => !self.queue.selected.is_empty() && self.scanning.is_none() && !self.stopping,
+            Btn::Convert => !self.queue.selected.is_empty() && self.scanning.is_none() && !self.stopping && !self.extras.tools_checking,
             Btn::Pause | Btn::Stop => self.converting && !self.stopping,
-            Btn::Retry => self.may_add() && !self.queue.failed_keys().is_empty(),
+            Btn::Retry => self.may_add() && !self.extras.tools_checking && !self.queue.failed_keys().is_empty(),
             Btn::Knowledge => !self.busy() && !self.options_open,
             Btn::Board => self.player.available,
             Btn::FrontEnd => true,
@@ -987,6 +987,7 @@ impl App {
             }
             Incoming::Closed(why) => {
                 self.bridge = None;
+                self.ui.extras.tools_checking = false;          // its answer will not come
                 if self.close_when_idle {
                     event_loop.exit();
                     return;
@@ -2775,7 +2776,7 @@ impl App {
 
     /// The next moment something must move on its own: the spinner's next frame, a hint to show.
     fn next_wake(&mut self) -> Option<Instant> {
-        if self.lookup_again() || self.restart_due() {
+        if self.lookup_again() || self.tools_question_due() || self.restart_due() {
             self.redraw();
         }
         if self.geometry_due.is_some_and(|due| Instant::now() >= due) {

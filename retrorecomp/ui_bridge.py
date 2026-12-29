@@ -237,16 +237,16 @@ class Messages:
             if now - started >= bridge.PREP_LOGGED:
                 # a step of the base's update ends with its own last count: one that failed says how far it went
                 reached = step_done if name in shared_batch.BASE_STEPS else step_total
-                figures = shared_batch.step_figures(name, reached, step_total)
+                figures = shared_batch.step_figures(name, reached, step_total, bridge.tr_en)
                 bridge.log_tr('prep_took', step=bridge.tr_en('prep_' + name, **figures), seconds=round(now - started))
         figures, counts = {}, {}
         if stage == 'base_plan':
             bridge.log(shared_batch.plan_line(done, total, bridge.tr_en))
             counts = {'done': 0, 'total': total['bytes']}           # the toolbar's strip: what it downloads
         elif stage == 'base_done':
-            figures = {'version': done, 'size': shared_batch.byte_size(total)}
+            figures = {'version': done, 'size': shared_batch.byte_size(total, bridge.tr)}
         elif stage is not None:
-            figures = shared_batch.step_figures(stage, done, total)
+            figures = shared_batch.step_figures(stage, done, total, bridge.tr)
             if stage in bridge.PREP_STEPS:
                 self.step = (stage, self.step[1] if self.step else now, done, total)
         if stage in shared_batch.BASE_STEPS and isinstance(done, int) and isinstance(total, int):
