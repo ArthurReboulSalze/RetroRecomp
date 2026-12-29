@@ -22,6 +22,7 @@ from pathlib import Path
 import re
 import threading
 
+from . import data_places
 from .paths import data_directory
 
 FILE = 'game-names.json'
@@ -33,7 +34,7 @@ _discs: dict[tuple[str, int], tuple] = {}       # a report's `rom.disc_games`, b
 
 
 def _path() -> Path:
-    return data_directory() / FILE
+    return data_places.file(FILE, data_directory())
 
 
 def _aside(path: Path) -> Path:

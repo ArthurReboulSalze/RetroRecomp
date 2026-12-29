@@ -3,14 +3,14 @@ grouped send leaves out.
 
 Two sources, both about the signed-in account: what this PC sent (`note`, by the game's identity and with the converter's version),
 and the account's own reports as the site lists them (`merge`, by machine and title: the site gives no identity there). Kept in
-datas/reports-sent.json, removed at a sign-out with what waits to leave (report_queue.clear). Interface module: no game reads it."""
+datas/online/reports-sent.json, removed at a sign-out with what waits to leave (report_queue.clear). Interface module: no game reads it."""
 from __future__ import annotations
 
 import json
 import re
 import threading
 
-from . import __version__
+from . import __version__, data_places
 from .online_link import _write_bytes
 from .paths import data_directory
 
@@ -26,7 +26,7 @@ def unsupported(message) -> bool:
 
 
 def _path():
-    return data_directory() / NAME
+    return data_places.file(NAME, data_directory())
 
 
 def _load() -> dict:
@@ -74,7 +74,7 @@ def merge(reports) -> None:
 def clear() -> None:
     with _LOCK:
         try:
-            _path().unlink(missing_ok=True)
+            data_places.remove(NAME, data_directory())
         except OSError:
             pass
 

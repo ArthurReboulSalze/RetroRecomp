@@ -74,11 +74,12 @@ def this_computer() -> str:
     return (platform.node() or 'PC').split('.')[0][:40]
 
 
-# ---- the phones this computer knows (datas/phones.json)
+# ---- the phones this computer knows (datas/settings/phones.json)
 
 def _file() -> Path:
+    from . import data_places
     from .paths import data_directory
-    return data_directory() / 'phones.json'
+    return data_places.file('phones.json', data_directory())
 
 
 def known(path: Path | None = None) -> list[Phone]:

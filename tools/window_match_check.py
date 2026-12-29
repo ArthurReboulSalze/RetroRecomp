@@ -55,7 +55,8 @@ def side(name: str, export: Path, out: Path) -> tuple[subprocess.Popen, Path]:
     data.mkdir()
     converter.mkdir()
     (converter / 'RetroRecomp.py').write_text(CONVERTER.format(root=str(ROOT), script=str(ROOT / 'RetroRecomp.py')), encoding='utf-8')
-    (data / 'Retro-Recomp.json').write_text(json.dumps({'output': str(games), 'custom_output': True, 'language': 'fr', 'startup_update_check': False}), encoding='utf-8')
+    (data / 'settings').mkdir(exist_ok=True)
+    (data / 'settings' / 'Retro-Recomp.json').write_text(json.dumps({'output': str(games), 'custom_output': True, 'language': 'fr', 'startup_update_check': False}), encoding='utf-8')
     environment = {**os.environ, **QUIET, 'RETRO_RECOMP_DATA_DIR': str(data), 'RETRO_RECOMP_SINGLE_INSTANCE': '0', 'RETRO_RECOMP_TESTING': '1',
                    'RETRO_RECOMP_ROOT': str(converter), 'RETRO_RECOMP_ASSETS': str(ROOT / 'assets'), 'RETRO_RECOMP_PYTHON': sys.executable,
                    'RETRO_RECOMP_LIBRARY_DIR': str(home / 'library'), 'RETRO_RECOMP_MATCH': name, 'RETRO_RECOMP_MATCH_DIR': str(out), 'RUST_BACKTRACE': '0'}

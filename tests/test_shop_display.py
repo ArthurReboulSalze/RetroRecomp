@@ -147,7 +147,7 @@ class ShopService(unittest.TestCase):
         # The catalog stale too: fetched again, the frame picture is not.
         online.player(now=1000 + online.SHOP_REFRESH + 1)
         self.assertEqual((self.calls('/api/v1/shop'), self.calls(FRAME_URL)), (2, 1))
-        self.assertTrue(any(path.name.startswith(online.FRAME_PREFIX) for path in self.data.iterdir()))
+        self.assertTrue(any(path.name.startswith(online.FRAME_PREFIX) for path in (self.data / 'online/frames').iterdir()))
         # Signing out forgets the player, not the public catalog.
         online._save_account(None)
         self.assertIsNone(online.cached_player())
@@ -173,7 +173,7 @@ class ShopService(unittest.TestCase):
         online.shop(now=10)
         with patch.object(online_board, '_call', side_effect=online.ServiceConnectionError()):
             self.assertIn('frame_diamond', online.shop(now=10 + online.SHOP_REFRESH + 5))
-            (self.data / online.SHOP_NAME).unlink()
+            (self.data / 'online' / online.SHOP_NAME).unlink()
             self.assertEqual(online.shop(force=True), {})
         with patch.dict(os.environ, {'RETRO_RECOMP_SERVICE': ''}):
             self.assertEqual(online.shop(force=True), {}, 'service turned off')

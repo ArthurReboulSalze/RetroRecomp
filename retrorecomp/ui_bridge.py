@@ -19,7 +19,7 @@ import threading
 import time
 import types
 
-from . import core_budget, run_priority, version_text
+from . import core_budget, data_places, run_priority, version_text
 from .batch import BatchItem
 from .conversion_run import BatchSide, RunHost, check_firmware
 from .cover_requests import COVER_EXTENSIONS
@@ -31,7 +31,7 @@ from .languages import LANGUAGE_NAMES, LANGUAGES, language_code
 from .packing import compression_from_preferences, set_compression
 from .paths import (
     ROOT, ASSETS, PreferencesUnreadable, console_options, data_directory, feedback_search_paths, load_preferences, pad_light_choice,
-    preferred_games_root, preferences_set, read_preferences, selected_bios_path, update_preferences,
+    preferences_file, preferred_games_root, preferences_set, read_preferences, selected_bios_path, update_preferences,
 )
 from .platforms import open_local
 from .queue_import import (
@@ -529,6 +529,7 @@ class Bridge(RunHost, SharedBaseRun, OptionsServices, GamesServices, OnlineServi
     queue_taken = False
     queue_told = ''
     waiting_told = 0
+    tidied = data_places.Report()       # what this start moved in the data folder (serve), said once in the log
 
     def __init__(self, channel: Channel):
         from .compiled_games import Inventory
@@ -682,6 +683,9 @@ class Bridge(RunHost, SharedBaseRun, OptionsServices, GamesServices, OnlineServi
         except PreferencesUnreadable as error:
             self.preferences_refused(error)
         self.unavailable_cores_told()
+        lines, self.tidied = self.tidied.lines(), data_places.Report()
+        for line in lines:
+            self.log(line)
         return answer
 
     def unavailable_cores_told(self):
@@ -696,7 +700,9 @@ class Bridge(RunHost, SharedBaseRun, OptionsServices, GamesServices, OnlineServi
         from .library import atomic_json
         self.start_values = {key: value for key, value in values.items() if key not in START_SKIPPED}
         try:
-            atomic_json(data_directory() / START_FILE, self.start_values)
+            path = data_places.file(START_FILE, data_directory())
+            path.parent.mkdir(parents=True, exist_ok=True)
+            atomic_json(path, self.start_values)
         except OSError:
             pass
 
@@ -741,7 +747,7 @@ class Bridge(RunHost, SharedBaseRun, OptionsServices, GamesServices, OnlineServi
         """The language the window last showed (its start file), for a start whose preferences name none: a settings file that
         cannot be read is told in the player's language, not the default one."""
         try:
-            language = json.loads((data_directory() / START_FILE).read_text(encoding='utf-8')).get('language')
+            language = json.loads(data_places.file(START_FILE, data_directory()).read_text(encoding='utf-8')).get('language')
         except (OSError, ValueError, AttributeError):
             return None
         return language if isinstance(language, str) else None
@@ -750,7 +756,7 @@ class Bridge(RunHost, SharedBaseRun, OptionsServices, GamesServices, OnlineServi
         """Why the settings were not written: the file cannot be read (left as it is), or it cannot be written."""
         if isinstance(error, PreferencesUnreadable):
             return self.tr('preferences_unreadable', path=str(error.path))
-        return self.tr('preferences_unwritable', path=str(data_directory() / 'Retro-Recomp.json'))
+        return self.tr('preferences_unwritable', path=str(preferences_file()))
 
     def preferences_refused(self, error: OSError):
         """Tell the player, once a run, that the settings file cannot be read and so is left as it is (Arthur, 16 December 2026:
@@ -816,7 +822,7 @@ class Bridge(RunHost, SharedBaseRun, OptionsServices, GamesServices, OnlineServi
     # --- the queue kept between starts (F-V12) -------------------------------------------------------------------------------
     def queue_file(self) -> Path:
         from .queue_state import QUEUE_FILE
-        return data_directory() / QUEUE_FILE
+        return data_places.file(QUEUE_FILE, data_directory())
 
     def take_saved_queue(self) -> bool:
         """Read the saved queue, once: every row of it that the queue does not hold waits in `restore_choices` (its choices) until its
@@ -1606,6 +1612,7 @@ def serve(reader=None, writer=None) -> int:
     """`RetroRecomp.py bridge`: answer the window until its input closes. Requests run one at a time in order; long work
     (a scan, a run) goes to workers and answers at once. stdout carries the protocol alone: anything else printed goes to
     stderr."""
+    tidied = data_places.at_start()         # before anything here reads or writes the data folder
     start_bridge_log()
     if writer is None:
         err = quiet_stderr()
@@ -1621,6 +1628,7 @@ def serve(reader=None, writer=None) -> int:
     transfers.follow()                     # every download and every sending in the toolbar's bar
     transfers.listen(lambda kind, name, done, total, on: channel.event('transfer', kind=kind, name=name, done=done, total=total, on=on))
     bridge = Bridge(channel)
+    bridge.tidied = tidied
     try:
         for request in channel.requests():
             number = request.get('id')

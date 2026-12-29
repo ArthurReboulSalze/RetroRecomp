@@ -11,6 +11,7 @@ from threading import Event
 
 from .compiled_games import read_json, linked, MAX_GAMES, SKIP
 from .library import atomic_json
+from . import data_places
 from .paths import data_directory, export_directory
 from .systems import UnsupportedConsoleError, get_profile, profile_for_path
 from .x68000_media import DISK_EXTENSIONS
@@ -518,7 +519,8 @@ def search_folders(preferences, system) -> list:
 
 class RomSources:
     def __init__(self, directory=None):
-        self.path = (directory or data_directory())/'rom-index.json'
+        self.directory = Path(directory or data_directory())
+        self.path = data_places.file('rom-index.json', self.directory)
         try:self.records = read_json(self.path).get('files', {})
         except (OSError, ValueError):self.records = {}
         if not isinstance(self.records, dict):self.records = {}
@@ -570,7 +572,7 @@ class RomSources:
             files.extend(path for path in walk_files(folder, extensions, cancel) if keep is None or keep(path))
         if system == 'x68':
             # A multi-disk set has its own identity, never one disk's.
-            files = disk_sets(files, self.path.parent / 'x68000-sets').paths
+            files = disk_sets(files, self.directory / 'x68000-sets').paths
         return files[:MAX_GAMES]
 
     def resolve(self, games, preferences, *, known=(), cancel=None, progress=lambda title:None):

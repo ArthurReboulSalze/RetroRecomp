@@ -24,7 +24,7 @@ import time
 
 from .game_logs import record_exception
 from .library import entry_lock
-from .online_account import _account_path, _save_account, account
+from .online_account import _data, _save_account, account
 from .online_link import DEFAULT_SERVICE, ServiceConnectionError, ServiceError, _call, _write_bytes, service_url
 from .transfers import transfer
 
@@ -83,7 +83,7 @@ def may_send() -> bool:
 
 # --- What this PC keeps ----------------------------------------------------------------------------------------------
 def _path():
-    return _account_path().with_name(FOLDER) / NAME
+    return _data() / FOLDER / NAME
 
 
 @contextlib.contextmanager

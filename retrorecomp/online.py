@@ -3,7 +3,7 @@
 Only what `knowledge_exchange.write_knowledge` writes is sent: the same
 ROM-free `.rrknowledge` file as a manual export (numbers and short titles, no
 ROM byte, path, image or code). The account is an e-mail address proven by a
-one-time code; the converter keeps a revocable token in `datas/account.json`,
+one-time code; the converter keeps a revocable token in `datas/online/account.json`,
 which is never exported. A game is marked as shared only once the server has
 accepted it, so a failed or offline upload is simply retried next time. The
 server holds uploads as pending paths; they become qualified in the shared base

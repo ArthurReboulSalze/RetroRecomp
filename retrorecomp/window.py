@@ -53,6 +53,17 @@ def claim_instance():
     return False
 
 
+def another_open() -> bool:
+    """Whether something already listens where a converter of this installation does. Its window is not asked to come to the front."""
+    server = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    with server:
+        try:
+            server.bind(('127.0.0.1', instance_token()[1]))
+        except OSError:
+            return True
+    return False
+
+
 def serve_instance(server, raise_window):
     """Answer later starts: the token proves it is Retro-Recomp; `raise_window()` brings the window to the front."""
     token, _ = instance_token()

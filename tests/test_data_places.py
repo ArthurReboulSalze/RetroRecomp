@@ -1,0 +1,401 @@
+"""Where the converter keeps its own files, and the move from the root of `datas` (data_places.py, 1.20.0). A player's settings, account,
+queue and list of games go through it whole, whatever stops it."""
+import ast
+import json
+import os
+from pathlib import Path
+import re
+import socket
+import subprocess
+import sys
+import tempfile
+import unittest
+from unittest.mock import patch
+
+from retrorecomp import data_places, online_account, online_board, paths, queue_state
+from retrorecomp.compiled_games import Inventory
+from retrorecomp.data_places import FRAMES, ONLINE, PLACES, PORTRAITS, ROOT, SETTINGS
+
+SOURCES = Path(__file__).resolve().parents[1]
+SHA = 'ab' * 32
+
+
+def tree(folder) -> dict:
+    return {path.relative_to(folder).as_posix(): path.read_bytes() for path in Path(folder).rglob('*') if path.is_file()}
+
+
+class PlacesCase(unittest.TestCase):
+    def setUp(self):
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.data = Path(temporary.name).resolve() / 'datas'
+        self.data.mkdir()
+        switch = patch.dict(os.environ, {paths.DATA_DIRECTORY_VARIABLE: str(self.data)})
+        switch.start()
+        self.addCleanup(switch.stop)
+
+    def put(self, name, text='{}'):
+        path = self.data / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding='utf-8')
+        return path
+
+    def old_folder(self) -> dict:
+        """A data folder as 1.15.6 leaves it, with what is not ours in it: what each file must be found as afterwards."""
+        self.put('BoxArt/nes/a.png', 'cover')
+        self.put('front-end-other/ab.png', 'a picture that stays')
+        for name in ('compiled-games.avant-20261120-2006.json', 'account-levels.json', 'notes.txt', 'cover-sources.json', 'cdi-video.json'):
+            self.put(name, f'stays: {name}')
+        after = tree(self.data)
+        for name, folder in {**PLACES, 'board-portrait-g-15a73aae.png': PORTRAITS, 'board-portrait-one': PORTRAITS, 'shop-frame-0c.webp': FRAMES,
+                             'shared-board-all.json': ONLINE, 'shared-board-month.json': ONLINE, 'game-names.json.bad2': SETTINGS,
+                             'queue-20261220-101112.unread': SETTINGS, 'front-end-other.unreadable-20261220-101112.json': SETTINGS}.items():
+            if folder:
+                self.put(name, f'moves: {name}')
+                after[f'{folder}/{name}'] = f'moves: {name}'.encode()
+        return after
+
+
+class MoveTests(PlacesCase):
+    def test_every_file_goes_to_its_place_once_and_nothing_else_moves(self):
+        after = self.old_folder()
+        portrait = self.data / 'board-portrait-one'
+        os.utime(portrait, (1_000_000, 1_000_000))
+        report = data_places.settle(self.data)
+        self.assertEqual(tree(self.data), after)
+        self.assertEqual((report.held, report.double), ([], []))
+        self.assertEqual((self.data / PORTRAITS / 'board-portrait-one').stat().st_mtime, 1_000_000, 'the oldest pictures are still the oldest')
+        self.assertIn('moved into settings and online', report.lines()[0])
+        self.assertEqual(data_places.settle(self.data).lines(), [], 'the next start has nothing to do nor to say')
+        self.assertEqual(data_places.loose(self.data), [])
+
+    def test_an_empty_or_missing_folder_gets_nothing(self):
+        data_places.settle(self.data)
+        data_places.settle(self.data / 'none')
+        self.assertEqual(list(self.data.iterdir()), [])
+
+    def test_a_file_that_will_not_move_is_read_and_written_where_it_is(self):
+        self.put('Retro-Recomp.json', '{"language": "fr", "jobs": 3}')
+        self.put('queue.json', 'q')
+        rename = os.rename
+
+        def refuses(old, new):
+            if Path(old).name == 'Retro-Recomp.json':
+                raise PermissionError(13, 'Accès refusé')
+            rename(old, new)
+        with patch.object(data_places.os, 'rename', refuses):
+            report = data_places.settle(self.data)
+        self.assertEqual((report.moved, [name for name, _ in report.held]), (['queue.json'], ['Retro-Recomp.json']))
+        self.assertIn('access refused', report.lines()[1])
+        self.assertEqual(paths.load_preferences(), {'language': 'fr', 'jobs': 3})
+        paths.update_preferences(paths.preferences_set({'jobs': 5}))
+        self.assertEqual(json.loads((self.data / 'Retro-Recomp.json').read_text(encoding='utf-8')), {'language': 'fr', 'jobs': 5})
+        self.assertFalse((self.data / SETTINGS / 'Retro-Recomp.json').exists(), 'never a second living file')
+        data_places.settle(self.data)                   # the next start
+        self.assertFalse((self.data / 'Retro-Recomp.json').exists())
+        self.assertEqual(paths.load_preferences(), {'language': 'fr', 'jobs': 5})
+        paths.update_preferences(paths.preferences_set({'jobs': 6}))
+        self.assertEqual([path for path in self.data.iterdir() if path.is_file()], [])
+
+    @unittest.skipUnless(os.name == 'nt', "Windows' own locks")
+    def test_a_file_another_program_holds_stays_whole(self):
+        import ctypes
+        from ctypes import wintypes
+        path = self.put('compiled-games.json', '{"schema": 1, "games": []}')
+        kernel = ctypes.WinDLL('kernel32', use_last_error=True)
+        kernel.CreateFileW.restype = wintypes.HANDLE
+        kernel.CreateFileW.argtypes = [ctypes.c_wchar_p, wintypes.DWORD, wintypes.DWORD, ctypes.c_void_p, wintypes.DWORD, wintypes.DWORD, wintypes.HANDLE]
+        kernel.CloseHandle.argtypes = [wintypes.HANDLE]
+        held = kernel.CreateFileW(str(path), 0x80000000, 1, None, 3, 0, None)       # shared for reading: an antivirus, a backup
+        self.assertNotIn(held, (None, wintypes.HANDLE(-1).value))
+        try:
+            report = data_places.settle(self.data)
+            self.assertEqual(report.held, [('compiled-games.json', 'another program holds it')])
+            self.assertEqual(data_places.file('compiled-games.json'), path)
+        finally:
+            kernel.CloseHandle(held)
+        self.assertEqual(data_places.settle(self.data).moved, ['compiled-games.json'])
+
+    @unittest.skipIf(os.name == 'nt' or getattr(os, 'geteuid', lambda: 0)() == 0, 'folder rights of POSIX, not for root')
+    def test_a_read_only_folder_is_read_as_it_is(self):
+        self.put('Retro-Recomp.json', '{"jobs": 3}')
+        self.data.chmod(0o500)
+        self.addCleanup(self.data.chmod, 0o700)
+        report = data_places.settle(self.data)
+        self.assertEqual(report.held, [('Retro-Recomp.json', 'access refused')])
+        self.assertEqual(paths.load_preferences(), {'jobs': 3})
+
+    def test_nothing_is_written_over(self):
+        self.put('queue.json', 'older')
+        self.put(f'{SETTINGS}/queue.json', 'newer')
+        report = data_places.settle(self.data)
+        self.assertEqual(report.double, ['queue.json'])
+        self.assertIn('twice', report.lines()[0])
+        self.assertEqual(tree(self.data), {'queue.json': b'older', f'{SETTINGS}/queue.json': b'newer'})
+        self.assertEqual(data_places.file('queue.json').read_text(encoding='utf-8'), 'newer')
+
+    def test_a_stop_in_the_middle_goes_on_at_the_next_start(self):
+        after = self.old_folder()
+        rename, left = os.rename, [5]
+
+        def stops(old, new):
+            if not left[0]:
+                raise KeyboardInterrupt
+            left[0] -= 1
+            rename(old, new)
+        with patch.object(data_places.os, 'rename', stops), self.assertRaises(KeyboardInterrupt):
+            data_places.settle(self.data)
+        for place in after:                             # each file is found meanwhile, wherever it is
+            name = place.rsplit('/', 1)[-1]
+            if data_places.place(name):
+                self.assertEqual(data_places.file(name).read_bytes(), after[place])
+        data_places.settle(self.data)
+        self.assertEqual(tree(self.data), after)
+
+    def test_two_starts_at_the_same_moment_share_the_work(self):
+        after = self.old_folder()
+        code = 'import sys; from retrorecomp import data_places; sys.stdin.read(1); r = data_places.settle(sys.argv[1]); print(len(r.moved), r.held, r.double)'
+        starts = [subprocess.Popen([sys.executable, '-B', '-c', code, str(self.data)], cwd=SOURCES, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                   text=True, creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0)) for _ in range(3)]
+        for start in starts:
+            start.stdin.write('g')
+            start.stdin.flush()
+        said = [start.communicate(timeout=60)[0].split(maxsplit=1) for start in starts]
+        self.assertEqual(tree(self.data), after)
+        self.assertEqual([rest.strip() for _, rest in said], ['[] []'] * 3)
+        self.assertEqual(sum(int(count) for count, _ in said), sum('moves' in text.decode() for text in after.values()))
+
+    def test_a_link_stays_where_it_is(self):
+        elsewhere = self.data.parent / 'elsewhere'
+        elsewhere.mkdir()
+        (elsewhere / 'kept.json').write_text('{"jobs": 4}', encoding='utf-8')
+        try:
+            (self.data / 'Retro-Recomp.json').symlink_to(Path('..') / 'elsewhere' / 'kept.json')
+        except OSError:
+            self.skipTest('no right to make a link')
+        self.assertEqual(data_places.settle(self.data).held, [('Retro-Recomp.json', 'a link')])
+        self.assertEqual(paths.load_preferences(), {'jobs': 4})
+
+    def test_a_data_folder_that_is_a_link_is_tidied_where_it_really_is(self):
+        after = self.old_folder()
+        link = self.data.parent / 'linked'
+        if os.name == 'nt':
+            import _winapi
+            _winapi.CreateJunction(str(self.data), str(link))
+            self.addCleanup(os.rmdir, link)
+        else:
+            link.symlink_to(self.data, target_is_directory=True)
+        self.assertEqual(data_places.settle(link).held, [])
+        self.assertEqual(tree(self.data), after)
+
+    def test_a_place_on_another_disk_leaves_the_files_at_the_root(self):
+        import errno
+        self.put('account.json', 'a')
+        with patch.object(data_places.os, 'rename', side_effect=OSError(errno.EXDEV, 'x')):
+            self.assertEqual(data_places.settle(self.data).held, [('account.json', 'another disk')])
+        self.assertEqual(data_places.file('account.json'), self.data / 'account.json')
+
+    def test_a_file_named_as_the_folder_costs_nothing(self):
+        self.put(SETTINGS, 'mine')
+        self.put('queue.json', 'q')
+        report = data_places.settle(self.data)
+        self.assertEqual([name for name, _ in report.held], ['queue.json'])
+        self.assertEqual(data_places.file('queue.json'), self.data / 'queue.json')
+
+    def test_a_damaged_file_moves_as_it_is_and_is_still_refused(self):
+        self.put('Retro-Recomp.json', '{"language": ')
+        self.put('queue.json', '{"rows": ')
+        data_places.settle(self.data)
+        with self.assertRaises(paths.PreferencesUnreadable) as caught:
+            paths.save_preferences({'language': 'de'})
+        self.assertEqual(caught.exception.path, self.data / SETTINGS / 'Retro-Recomp.json')
+        self.assertEqual(caught.exception.path.read_text(encoding='utf-8'), '{"language": ')
+        self.assertTrue(queue_state.read_queue(data_places.file('queue.json')).damaged)
+
+    def test_preferences_moved_between_the_look_and_the_read_are_not_taken_for_none(self):
+        self.put('Retro-Recomp.json', '{"jobs": 3}')
+        read, moved = Path.read_text, []
+
+        def late(path, *args, **kwargs):
+            if not moved:
+                moved.append(data_places.settle(self.data))
+            return read(path, *args, **kwargs)
+        with patch.object(Path, 'read_text', late):
+            self.assertEqual(paths.read_preferences(), {'jobs': 3})
+
+
+class StartTests(PlacesCase):
+    def test_nothing_moves_under_an_open_converter(self):
+        """An older version open on the same folder knows the root only."""
+        self.put('queue.json', 'q')
+        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as other:
+            other.bind(('127.0.0.1', 0))
+            other.listen(1)
+            with patch.object(paths, 'real_data_directory', return_value=self.data), \
+                    patch('retrorecomp.window.instance_token', return_value=('t', other.getsockname()[1])):
+                self.assertTrue(data_places.at_start().waiting)
+                self.assertTrue((self.data / 'queue.json').is_file())
+                other.close()
+                self.assertEqual(data_places.at_start().moved, ['queue.json'])
+
+    def test_an_older_version_that_writes_again_at_the_root_hides_nothing(self):
+        self.put('Retro-Recomp.json', '{"language": "fr"}')
+        data_places.at_start()
+        self.put('Retro-Recomp.json', '{"jobs": 1}')            # it found no settings and wrote its own
+        self.assertEqual(data_places.at_start().double, ['Retro-Recomp.json'])
+        self.assertEqual(paths.load_preferences(), {'language': 'fr'})
+
+    def run_converter(self, *arguments, text=''):
+        environment = {**os.environ, 'RETRO_RECOMP_SINGLE_INSTANCE': '0', 'PYTHONIOENCODING': 'utf-8', 'RETRO_RECOMP_TESTING': '1'}
+        return subprocess.run([sys.executable, '-B', 'RetroRecomp.py', *arguments], cwd=SOURCES, env=environment, input=text, capture_output=True,
+                              text=True, encoding='utf-8', timeout=180, creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
+
+    def test_the_window_s_services_move_them_before_they_read(self):
+        self.put('Retro-Recomp.json', '{"language": "de", "look_reset": 1}')
+        self.put('window-start.json', '{"language": "de"}')
+        done = self.run_converter('_bridge', text='{"id": 1, "op": "hello"}\n{"id": 2, "op": "quit"}\n')
+        lines = [json.loads(line) for line in done.stdout.splitlines()]
+        self.assertEqual(next(line for line in lines if line.get('re') == 1)['language'], 'de')
+        self.assertTrue([line for line in lines if line.get('ev') == 'log' and 'Data folder tidied: 2 files' in line['lines'][0]], done.stderr[-2000:])
+        self.assertEqual(data_places.loose(self.data), [])
+        self.assertEqual([path.name for path in self.data.iterdir() if path.is_file()], [])
+
+    def test_a_command_moves_them_and_the_doctor_only_says_so(self):
+        self.put('Retro-Recomp.json', '{"language": "de"}')
+        from retrorecomp import cli_doctor
+        self.assertEqual(cli_doctor.loose_files(), ['Retro-Recomp.json'])
+        done = self.run_converter('games', '--json')
+        self.assertEqual(json.loads(done.stdout)['command'], 'games')           # stdout stays the command's own
+        self.assertIn('Data folder tidied', done.stderr)
+        self.assertEqual(cli_doctor.loose_files(), [])
+
+
+class KeptTests(PlacesCase):
+    """What the player has, before and after."""
+
+    def test_the_list_of_games_keeps_its_games_and_their_folders(self):
+        exe = self.data.parent / 'Games' / 'NES' / 'One.exe'
+        row = {'title': 'One', 'system': 'nes', 'identity': SHA, 'executable': str(exe), 'report': '', 'favorite': True}
+        self.put('compiled-games.json', json.dumps({'schema': 1, 'base': str(self.data.parent), 'roots': [str(exe.parent)], 'games': [row]}))
+        before = Inventory()
+        self.assertEqual(len(before.games), 1)
+        data_places.settle(self.data)
+        after = Inventory()
+        self.assertEqual((after.base, after.roots, after.snapshot()), (before.base, before.roots, before.snapshot()))
+        self.assertFalse(after.relocation_pending, 'the list did not move with a converter folder')
+        self.assertEqual(after.path, self.data / SETTINGS / 'compiled-games.json')
+        after.gun_games(after.snapshot())
+        self.assertTrue((self.data / SETTINGS / 'gun-games.json').is_file())
+        after.save()
+        self.assertEqual(Inventory().snapshot(), before.snapshot())
+
+    def test_a_converter_folder_moved_whole_still_gives_its_games(self):
+        old, new = self.data.parent / 'old', self.data.parent / 'new'
+        exe = old / 'Games' / 'NES' / 'One.exe'
+        listed = {'schema': 1, 'base': str(old), 'games': [{'title': 'One', 'system': 'nes', 'identity': SHA, 'executable': str(exe), 'report': ''}]}
+        path = new / 'datas' / SETTINGS / 'compiled-games.json'
+        path.parent.mkdir(parents=True)
+        path.write_text(json.dumps(listed), encoding='utf-8')
+        self.assertEqual([game.executable for game in Inventory(path).snapshot()], [str(new / 'Games' / 'NES' / 'One.exe')])
+
+    def test_the_pictures_of_the_podium_are_not_asked_for_again_and_their_number_stays_bounded(self):
+        for number in range(6):
+            os.utime(self.put(f'board-portrait-p{number}.webp', 'x'), (1_000_000 + number,) * 2)
+        data_places.settle(self.data)
+        for number in range(6, 10):
+            os.utime(self.put(f'board-portrait-p{number}.webp', 'x'), (1_000_000 + number,) * 2)        # as if these had not moved
+        online_board._prune_board_portraits(keep=6)
+        left = data_places.family('board-portrait-', self.data)
+        self.assertEqual(sorted(path.name for path in left), [f'board-portrait-p{number}.webp' for number in range(4, 10)])
+        self.assertEqual(online_board._board_portrait_path(online_account.service_url() + '/avatars/p5.webp')[1], self.data / PORTRAITS / 'board-portrait-p5.webp')
+
+    def test_a_sign_out_leaves_no_account_behind(self):
+        for folder in ('', ONLINE + '/'):
+            self.put(folder + 'account.json', '{"token": "rr1_x"}')
+            self.put(folder + 'account-player.json')
+        self.put('account-avatar.webp')
+        online_account._save_account(None)
+        self.assertEqual(tree(self.data), {})
+        self.assertIsNone(online_account.account())
+
+
+class TableTests(unittest.TestCase):
+    def test_a_name_without_a_place_is_refused(self):
+        with self.assertRaises(KeyError):
+            data_places.file('new-thing.json', Path('x'))
+
+    def test_the_window_follows_the_same_table(self):
+        source = (SOURCES / 'gui' / 'src' / 'local.rs').read_text(encoding='utf-8')
+        named = dict(re.findall(r'pub const (\w+): &str = "([^"]+)";', source))
+        self.assertEqual(named['SETTINGS_FOLDER'], SETTINGS)
+        self.assertEqual({PLACES[named['START_FILE']], PLACES[named['PREFERENCES_FILE']]}, {SETTINGS})
+        from retrorecomp import ui_bridge
+        self.assertEqual(named['START_FILE'], ui_bridge.START_FILE)
+        # no other file of the table is read there by its name
+        for path in (SOURCES / 'gui' / 'src').rglob('*.rs'):
+            text = re.sub(r'//.*', '', path.read_text(encoding='utf-8'))
+            for name in PLACES:
+                if name not in (named['START_FILE'], named['PREFERENCES_FILE']):
+                    self.assertNotIn(f'"{name}"', text, path.name)
+
+    def test_no_module_writes_at_the_root(self):
+        """Every `<the data folder> / 'a file'` of the converter goes through data_places.file. A name with a suffix is a file here."""
+        found = {}
+        for path in [SOURCES / 'RetroRecomp.py', *(SOURCES / 'retrorecomp').rglob('*.py')]:
+            text = path.read_text(encoding='utf-8')
+            if 'data_directory' in text and path.name != 'paths.py' or path.name == 'data_places.py':
+                for name in root_files(ast.parse(text)):
+                    found.setdefault(name, set()).add(path.stem)
+        allowed = {name for name, folder in PLACES.items() if folder == ROOT}
+        self.assertEqual({name for name in found if name not in allowed}, set(), found)
+        self.assertEqual(set(found), allowed, 'a file of the root that no module writes any more leaves the table')
+
+    def test_the_check_above_sees_each_way_to_write_it(self):
+        for text in ("data_directory() / 'a.json'", "N = 'a.json'\ndef f(d=None):\n return (d or data_directory()) / N", "def f():\n d = data_directory()\n return d / 'a.json'",
+                     "def f(d=None):\n d = d or data_directory()\n return d / 'a.json'", "data_directory().joinpath('a.json')", "Path(data_directory(), 'a.json')",
+                     "os.path.join(data_directory(), 'a.json')", "paths.data_directory() / f'{x}.json'"):
+            self.assertTrue(root_files(ast.parse(text)), text)
+        self.assertFalse(root_files(ast.parse("data_directory() / 'logs'\ndata_directory(output) / 'Retro-Recomp.ini'\ndata_directory() / 'logs' / 'a.json'")))
+
+
+def root_files(module: ast.Module) -> set:
+    """The names of files a module makes from the converter's data folder (never from a games folder's: `data_directory(output)`)."""
+    constants = {target.id: node.value.value for node in module.body if isinstance(node, ast.Assign) and isinstance(node.value, ast.Constant)
+                 for target in node.targets if isinstance(target, ast.Name)}
+
+    def is_call(node):
+        return (isinstance(node, ast.Call) and not node.args and not node.keywords
+                and getattr(node.func, 'id', getattr(node.func, 'attr', '')) in ('data_directory', 'real_data_directory'))
+
+    def holds(node, known):
+        if is_call(node) or isinstance(node, ast.Name) and node.id in known:
+            return True
+        if isinstance(node, ast.BoolOp):
+            return any(holds(value, known) for value in node.values)
+        if isinstance(node, ast.IfExp):
+            return holds(node.body, known) or holds(node.orelse, known)
+        return isinstance(node, ast.Call) and getattr(node.func, 'id', '') == 'Path' and len(node.args) == 1 and holds(node.args[0], known)
+
+    def name(node):
+        text = constants.get(node.id) if isinstance(node, ast.Name) else node.value if isinstance(node, ast.Constant) else None
+        if isinstance(node, ast.JoinedStr) and isinstance(node.values[-1], ast.Constant):
+            text = '*' + node.values[-1].value
+        return text if isinstance(text, str) and re.search(r'\.[a-z]{2,5}$', text) else None
+    found = set()
+    for scope in [module, *(node for node in ast.walk(module) if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)))]:
+        known = {target.id for node in ast.walk(scope) if isinstance(node, ast.Assign) and holds(node.value, set()) for target in node.targets
+                 if isinstance(target, ast.Name)} if scope is not module else set()
+        for node in ast.walk(scope):
+            if isinstance(node, ast.BinOp) and isinstance(node.op, ast.Div) and holds(node.left, known):
+                found.add(name(node.right))
+            elif isinstance(node, ast.Call):
+                called, args = getattr(node.func, 'attr', getattr(node.func, 'id', '')), node.args
+                if called == 'joinpath' and args and holds(node.func.value, known):
+                    found.add(name(args[0]))
+                elif called in ('join', 'Path') and len(args) == 2 and holds(args[0], known):
+                    found.add(name(args[1]))
+    return found - {None}
+
+
+if __name__ == '__main__':
+    unittest.main()

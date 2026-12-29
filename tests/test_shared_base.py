@@ -544,14 +544,14 @@ class PublishedBaseTests(BaseHarness):
     # --- Outcomes: what the base became for a converted game ---------------------------
 
     def noted(self):
-        return json.loads((self.folder.parent / 'account-converted.json').read_text(encoding='utf-8'))
+        return json.loads((self.folder.parent / 'online/account-converted.json').read_text(encoding='utf-8'))
 
     def test_the_outcome_of_the_base_is_noted_with_the_conversion_and_replaced_by_a_later_one(self):
         built = entry(part(47, 'extended', (0x100,)), part(52, 'quick', (0x180,)))
         self.publish(3, {KEY: (built[0], [47, 52])}, entries=[built])
         online.sync_base([KEY])
         self.assertFalse(online.note_conversion('sms', IDENTITY), 'no account: nothing is noted')
-        self.assertFalse((self.folder.parent / 'account-converted.json').exists())
+        self.assertFalse((self.folder.parent / 'online/account-converted.json').exists())
         self.assertEqual(online.converted_outcomes(), {})
         self.sign_in()
         self.assertTrue(online.note_conversion('sms', OTHER_KEY[4:]), 'a game the base gave nothing')
@@ -634,7 +634,7 @@ class PublishedBaseTests(BaseHarness):
     def test_note_files_written_before_the_outcomes_still_load(self):
         self.sign_in()
         current = online.account()
-        path = self.folder.parent / 'account-converted.json'
+        path = self.folder.parent / 'online/account-converted.json'
         path.write_text(json.dumps({'service': current['service'], 'email': current.get('email'),
                                     'games': [KEY, OTHER_KEY]}, indent=1), encoding='utf-8')
         self.assertEqual(online.noted_conversions(), [KEY, OTHER_KEY])

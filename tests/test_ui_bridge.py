@@ -12,7 +12,7 @@ import threading
 import unittest
 from pathlib import Path
 
-from retrorecomp import ui_bridge
+from retrorecomp import data_places, ui_bridge
 from retrorecomp.i18n import STRINGS, tr
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -161,8 +161,8 @@ class BridgeTest(unittest.TestCase):
     def test_the_look_reset_never_wipes_the_preferences_nor_stops_the_start(self):
         # review of 16 December 2026: load_preferences gives {} on any read error, and the look reset wrote over it
         from unittest import mock
-        from retrorecomp.paths import data_directory, load_preferences
-        file = data_directory() / 'Retro-Recomp.json'
+        from retrorecomp.paths import load_preferences
+        file = data_places.file('Retro-Recomp.json')
         self.window.close()
         kept = {'language': 'en', 'theme': 'ocean', 'theme_saved': {'version': 1, 'themes': []}, 'passes': 4}
         # a file that is there but not JSON (half written): left as it is
@@ -213,8 +213,8 @@ class BridgeTest(unittest.TestCase):
         # Arthur, 16 December 2026: a settings file that is there but cannot be read is never written over: every writer is
         # refused (paths.save_preferences), the file is kept byte for byte, and the player is told
         from unittest import mock
-        from retrorecomp.paths import PreferencesUnreadable, data_directory, load_preferences, save_preferences
-        file = data_directory() / 'Retro-Recomp.json'
+        from retrorecomp.paths import PreferencesUnreadable, load_preferences, save_preferences
+        file = data_places.file('Retro-Recomp.json')
         self.window.close()
         good = {**load_preferences(), 'theme_last': 'ocean'}
         for broken in (b'{"theme": "ocean", ', b'[1, 2]', b'\xff\xfe not text'):
@@ -256,12 +256,12 @@ class BridgeTest(unittest.TestCase):
         # notice in the window's language; a write that fails (read-only folder, lock) told the same way, not raised
         from unittest import mock
         from retrorecomp.i18n import tr
-        from retrorecomp.paths import data_directory, load_preferences
-        file = data_directory() / 'Retro-Recomp.json'
+        from retrorecomp.paths import load_preferences
+        file = data_places.file('Retro-Recomp.json')
         self.window.close()
         good = load_preferences()
         # an unreadable file, the window last shown in French: the notice is French
-        (data_directory() / 'window-start.json').write_text(json.dumps({'language': 'fr'}), encoding='utf-8')
+        data_places.file('window-start.json').write_text(json.dumps({'language': 'fr'}), encoding='utf-8')
         file.write_bytes(b'{"half": ')
         self.window = Conversation()
         self.window.ask('hello')
@@ -431,15 +431,14 @@ class BridgeTest(unittest.TestCase):
 
     def test_hello_is_kept_for_the_next_start(self):
         # what the window draws with before the bridge answers, next time (gui/src/local.rs reads it)
-        from retrorecomp.paths import data_directory
         from retrorecomp.ui_bridge import START_FILE
         hello = self.window.ask('hello')
-        kept = json.loads((data_directory() / START_FILE).read_text(encoding='utf-8'))
+        kept = json.loads(data_places.file(START_FILE).read_text(encoding='utf-8'))
         self.assertEqual(kept['protocol'], hello['protocol'])
         self.assertEqual(kept['strings'], hello['strings'])
         self.assertNotIn('update_error', kept)
         self.window.ask('strings', language='de')
-        kept = json.loads((data_directory() / START_FILE).read_text(encoding='utf-8'))
+        kept = json.loads(data_places.file(START_FILE).read_text(encoding='utf-8'))
         self.assertEqual(kept['language'], 'de')
         self.assertEqual(kept['strings']['ready'], self.window.ask('strings', language='de')['strings']['ready'])
 

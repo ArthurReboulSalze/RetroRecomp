@@ -9,7 +9,7 @@ import os
 import re
 import tempfile
 
-from . import __version__
+from . import __version__, data_places
 from .online_link import API_PATH, ServiceConnectionError, ServiceError, _call, _owner_only, _picture, service_url
 
 
@@ -18,7 +18,12 @@ ACCOUNT_NAME = 'account.json'
 
 def _account_path() -> Path:
     from .paths import data_directory
-    return data_directory() / ACCOUNT_NAME
+    return data_places.file(ACCOUNT_NAME, data_directory())
+
+
+def _data() -> Path:
+    """The data folder the account is in: the files that go with it are found from there (data_places.py)."""
+    return data_places.data_of(_account_path())
 
 
 def account() -> dict | None:
@@ -36,7 +41,7 @@ def account() -> dict | None:
 def _save_account(data: dict | None) -> None:
     path = _account_path()
     if data is None:
-        path.unlink(missing_ok=True)
+        data_places.remove(ACCOUNT_NAME, _data())
         _forget_player()
         return
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -92,16 +97,16 @@ AVATAR_NAME = 'account-avatar.webp'
 
 
 def _player_path() -> Path:
-    return _account_path().with_name(PLAYER_NAME)
+    return data_places.file(PLAYER_NAME, _data())
 
 
 def _avatar_path() -> Path:
-    return _account_path().with_name(AVATAR_NAME)
+    return data_places.file(AVATAR_NAME, _data())
 
 
 def _forget_player() -> None:
-    _player_path().unlink(missing_ok=True)
-    _avatar_path().unlink(missing_ok=True)
+    data_places.remove(PLAYER_NAME, _data())
+    data_places.remove(AVATAR_NAME, _data())
 
 
 def pseudonym_chosen(profile) -> bool:

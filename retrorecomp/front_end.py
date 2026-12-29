@@ -17,6 +17,7 @@ from threading import Lock
 
 from .compiled_games import SHA, read_json
 from .library import atomic_json
+from . import data_places
 from .paths import data_directory
 
 ORDERS = ('last_played', 'title', 'converted')
@@ -420,13 +421,13 @@ class GridPad:
 
 
 class Memory:
-    """What the front-end keeps between two sessions, in datas/front-end.json: the console shown, the order, the covers
+    """What the front-end keeps between two sessions, in datas/settings/front-end.json: the console shown, the order, the covers
     per row of each console, and when each game was last played (from the front-end or from Compiled Games). Never a
     ROM path or a title."""
     SCHEMA = 1
 
     def __init__(self, path=None):
-        self.path = Path(path) if path else data_directory() / 'front-end.json'
+        self.path = Path(path) if path else data_places.file('front-end.json', data_directory())
         self.lock = Lock()
         self.console, self.order = '', ORDERS[0]
         self.columns, self.played = {}, {}

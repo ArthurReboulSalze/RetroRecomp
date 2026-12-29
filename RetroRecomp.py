@@ -31,7 +31,9 @@ if sys.argv[1:2] == ['_anvil-git'] and __name__ == '__main__':
     sys.exit(_anvil_git(sys.argv[2:]))
 if sys.argv[1:2] == ['_netplay-room']:
     # The command line of the two-PC test (retrorecomp/netplay/room_cli.py): hosts or joins a room with no window.
+    from retrorecomp.data_places import at_start as _tidy
     from retrorecomp.netplay.room_cli import main as _netplay_room
+    _tidy()
     sys.exit(_netplay_room(sys.argv[2:]))
 from retrorecomp.core import ConversionError, convert, dependencies, read_rom
 from retrorecomp.library import GameMemory, list_games, library_root
@@ -297,6 +299,14 @@ def game_languages(folders) -> dict:
     return found
 
 
+def tidy_data_folder() -> None:
+    """The loose files of the converter's data folder go to their places, before a command reads or writes one (data_places.py). Said on
+    stderr: several commands print an answer of their own on stdout."""
+    from retrorecomp import data_places
+    for line in data_places.at_start().done():
+        print(line, file=sys.stderr)
+
+
 def main() -> int:
     if len(sys.argv)==3 and sys.argv[1] in ('_compilation-stamps','_compilation-inputs'):
         # Package qualification only: no ROM access, GUI or compiler launch.
@@ -553,6 +563,8 @@ def main() -> int:
     args = parser.parse_args()
     if args.low_priority:
         cli.lower_priority()
+    if args.command not in (None, 'gui', 'doctor'):     # the window's services do it and say it in their log; the doctor changes nothing
+        tidy_data_folder()
     from retrorecomp import cli_commands, cli_doctor
 
     def emit_json(text):

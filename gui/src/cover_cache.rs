@@ -41,7 +41,7 @@ pub fn limit(mb: u64) -> u64 {
 
 /// The size chosen in the preferences beside this folder (read on the decoder's thread).
 pub fn chosen_mb(folder: &Path) -> u64 {
-    let saved = folder.parent().and_then(|data| std::fs::read_to_string(data.join(crate::local::PREFERENCES_FILE)).ok())
+    let saved = folder.parent().and_then(|data| crate::local::settings_text(data, crate::local::PREFERENCES_FILE))
         .and_then(|text| crate::json::Json::parse(&text));
     chosen(saved.and_then(|saved| saved.get(PREFERENCE).opt_num()))
 }

@@ -10,8 +10,8 @@ import os
 import re
 import time
 
-from . import __version__
-from .online_account import _account_path, _avatar_path, _cached_avatar_url, _player_path, account, avatar, profile
+from . import __version__, data_places
+from .online_account import AVATAR_NAME, _data, _avatar_path, _cached_avatar_url, _player_path, account, avatar, profile
 from .online_link import (ANSWER_LIMIT, ServiceConnectionError, ServiceError, _ROM_KEY, _call, _picture, _write_bytes,
                           service_url)
 
@@ -38,7 +38,7 @@ BOARD_KEPT_LIMIT = 4 * ANSWER_LIMIT
 
 
 def _board_path(period: str) -> Path:
-    return _account_path().with_name(f'shared-board-{period}.json')
+    return data_places.file(f'shared-board-{period}.json', _data())
 
 
 def kept_board(period: str = 'all') -> tuple[dict, int] | None:
@@ -105,7 +105,7 @@ def player(force: bool = False, now: float | None = None) -> dict | None:
         if picture:
             _write_bytes(_avatar_path(), picture)
     if not url:
-        _avatar_path().unlink(missing_ok=True)
+        data_places.remove(AVATAR_NAME, _data())
     record = {'service': current['service'], 'email': current.get('email'), 'fetched': now,
               'profile': details, 'board': {'you': you}, 'avatar_url': url if picture else None}
     _write_bytes(_player_path(), json.dumps(record, indent=1, sort_keys=True).encode('utf-8'))
@@ -136,7 +136,7 @@ _MEDIA_PATH = re.compile(r'/[A-Za-z0-9._~-]+(?:/[A-Za-z0-9._~-]+)*')
 
 
 def _shop_path() -> Path:
-    return _account_path().with_name(SHOP_NAME)
+    return data_places.file(SHOP_NAME, _data())
 
 
 def _catalog(items) -> dict:
@@ -224,7 +224,7 @@ def explored(force: bool = False, now: float | None = None) -> dict:
     offline, the last answer; a server without it, nothing explored."""
     import time
     now = time.time() if now is None else now
-    path = _account_path().with_name(EXPLORED_NAME)
+    path = data_places.file(EXPLORED_NAME, _data())
     try:
         record = json.loads(path.read_text(encoding='utf-8'))
         record = record if isinstance(record, dict) and record.get('service') == service_url() else None
@@ -320,7 +320,7 @@ def _media_url(value) -> str | None:
 def _frame_path(url: str) -> Path:
     import hashlib
     suffix = '.png' if url.lower().endswith('.png') else '.webp'
-    return _account_path().with_name(FRAME_PREFIX + hashlib.sha256(url.encode('utf-8')).hexdigest()[:20] + suffix)
+    return data_places.file(FRAME_PREFIX + hashlib.sha256(url.encode('utf-8')).hexdigest()[:20] + suffix, _data())
 
 
 def _prune_frames(catalog: dict) -> None:
@@ -328,7 +328,7 @@ def _prune_frames(catalog: dict) -> None:
     kept = {_frame_path(url).name for url in (_media_url((item.get('data') or {}).get('image'))
                                               for item in catalog.values() if item.get('slot') == 'frame') if url}
     try:
-        stale = [path for path in _account_path().parent.glob(FRAME_PREFIX + '*') if path.name not in kept]
+        stale = [path for path in data_places.family(FRAME_PREFIX, _data()) if path.name not in kept]
     except OSError:
         return
     for path in stale:
@@ -384,7 +384,7 @@ def _board_portrait_path(value) -> tuple[str, Path] | None:
     url = _media_url(value)
     if not url or not url.startswith(service_url() + '/avatars/') or url.count('/') != service_url().count('/') + 2:
         return None
-    return url, _account_path().with_name(BOARD_PORTRAIT_PREFIX + url.rsplit('/', 1)[1])
+    return url, data_places.file(BOARD_PORTRAIT_PREFIX + url.rsplit('/', 1)[1], _data())
 
 
 def board_portrait(value, download: bool = True) -> bytes | None:
@@ -424,7 +424,7 @@ def board_portrait(value, download: bool = True) -> bytes | None:
 def _prune_board_portraits(keep: int = BOARD_PORTRAIT_KEEP) -> None:
     """Only the `keep` most recently used podium portraits stay in `datas/`."""
     try:
-        files = sorted(_account_path().parent.glob(BOARD_PORTRAIT_PREFIX + '*'), key=lambda p: p.stat().st_mtime,
+        files = sorted(data_places.family(BOARD_PORTRAIT_PREFIX, _data()), key=lambda p: p.stat().st_mtime,
                        reverse=True)
     except OSError:
         return

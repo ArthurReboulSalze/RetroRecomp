@@ -713,7 +713,9 @@ class JudgeModuleTests(unittest.TestCase):
         # (tests/test_report_folders.py, an export of 1.15.3 stays current).
         # one_reading (28 December 2026): what a scan reads of one file serves all it asks of it, and goes with that file; a conversion
         # reads what it converts (tests/test_one_reading.py compares the rows with and without it).
-        self.assertEqual(stamp_inputs.JUDGE_MODULES, {'one_reading', 'freshness', 'batch', 'scan_levels', 'random_routes', 'paths',
+        # data_places (29 December 2026): the place of each loose file of the converter's own data folder; it moves whole files and reads none
+        # (tests/test_data_places.py).
+        self.assertEqual(stamp_inputs.JUDGE_MODULES, {'one_reading', 'freshness', 'batch', 'scan_levels', 'random_routes', 'paths', 'data_places',
                                                      'imported_store', 'route_verdict', 'format_routing', 'recovered', 'editions', 'amiga_edition', 'same_game', 'amiga_same_game',
                                                      'machine_icon_pins', 'request_rows', 'disc_digests', 'neogeo_homebrew', 'neogeo_neofree',
                                                      'report_folders'})

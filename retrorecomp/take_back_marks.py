@@ -18,8 +18,9 @@ _LOCK = threading.Lock()
 
 
 def _path():
+    from . import data_places
     from .paths import data_directory
-    return data_directory() / FILE
+    return data_places.file(FILE, data_directory())
 
 
 def _read() -> set[str]:

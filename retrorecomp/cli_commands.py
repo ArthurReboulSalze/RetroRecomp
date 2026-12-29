@@ -33,7 +33,7 @@ HEADLESS_ENVIRONMENT = {'SDL_VIDEODRIVER': 'offscreen', 'SDL_AUDIODRIVER': 'dumm
 # ---- the collection ----------------------------------------------------------------------------------------------------
 
 def load_inventory(scan: bool = False):
-    """The games list's inventory (datas/compiled-games.json). `scan` runs the list's own scan first (the « Scan games »
+    """The games list's inventory (datas/settings/compiled-games.json). `scan` runs the list's own scan first (the « Scan games »
     button: the default folders, the folders added in the window, the saved ROM and feedback folders); an empty inventory is
     scanned once, so a first call on a fresh install still finds the games. Returns (inventory, preferences)."""
     from .compiled_games import Inventory, default_roots, refresh_changed, scan as scan_games

@@ -7,9 +7,9 @@ reader took ten seconds a disc, on one core, again each time the same file was a
 
 - `fast_digest` gives the same digest from `native/disc_stream`: several threads decode, one stream comes back in order. Anything it
   cannot do (another container, no build tools, a damaged file) is left to the first reader, which says what is wrong in its own words.
-- `remembered` keeps the digests of a scan in datas/disc-digests.json, by the disc's files with their sizes and dates. Only a scan
+- `remembered` keeps the digests of a scan in datas/settings/disc-digests.json, by the disc's files with their sizes and dates. Only a scan
   reads them (batch._identified); a conversion computes the digest of what it converts.
-- `known_identity` and `remember_identity` keep, in datas/disc-identities.json, what a scan learned of a whole disc file (its machine,
+- `known_identity` and `remember_identity` keep, in datas/settings/disc-identities.json, what a scan learned of a whole disc file (its machine,
   digest, size and video hint), by the files it is read from with their sizes and dates, and by the converter's code: a scan of the
   same files again (the window opened again, its ROMS folder, the same drop) names the disc without opening it (a player's 12 CD-i
   discs, 16 December 2026: reopening took as long as the import). Only a scan asks (batch.identify_all); a conversion reads.
@@ -206,8 +206,9 @@ def _files(disc) -> list | None:
 
 
 def _store(name: str = NAME) -> Path:
+    from . import data_places
     from .paths import data_directory
-    return data_directory() / name
+    return data_places.file(name, data_directory())
 
 
 def revision() -> str | None:
