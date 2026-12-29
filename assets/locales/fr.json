@@ -896,6 +896,7 @@
   },
   "runtime:saturn": {
     "Texture filtering": "Filtrage des textures",
-    "The disc in this game file is damaged: convert it again.": "Le disque de ce fichier de jeu est abîmé : reconvertissez-le."
+    "The disc in this game file is damaged: convert it again.": "Le disque de ce fichier de jeu est abîmé : reconvertissez-le.",
+    "This game's save is damaged or in use by another program. Move it away to start without it:": "La sauvegarde de ce jeu est abîmée ou utilisée par un autre programme. Déplacez-la pour démarrer sans elle :"
   }
 }

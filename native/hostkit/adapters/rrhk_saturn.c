@@ -6,6 +6,7 @@
 #include <wchar.h>
 
 #include "platform_io.h"
+#include "runtime_i18n.h"
 #include "saturn_host.h"
 #include "hostkit/hostkit.h"
 #include "hostkit/words/saturn.inc"   /* its own game-menu words (rr_words_add) */
@@ -57,6 +58,12 @@ static void gfx_apply(int option, int value) {
 
 static int players(void) { return 2; }
 static void reset(void) { rr_saturn_restart(); rrhk_autofire_reset(); }
+/* A start that the save stopped (saturn_game.c): its words are this adapter's, also when the kit never started. */
+const char *rr_saturn_save_sentence(void) {
+    rr_words_add(RR_WORDS_SATURN_ROWS, RR_WORDS_SATURN_COUNT);
+    return rr_tr("This game's save is damaged or in use by another program. Move it away to start without it:");
+}
+
 static void pause_machine(bool paused) { (void)paused; }
 
 #define FRAME_SECONDS (1.0 / 59.8261)              /* NTSC fields (the first BIOS supported is North America's) */

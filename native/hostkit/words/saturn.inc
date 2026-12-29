@@ -2,6 +2,7 @@
 static const char *const rr_words_saturn[][5] = {
     {"Texture filtering","Filtrage des textures","Filtro texture","Filtrado de texturas","Texturfilterung"},
     {"The disc in this game file is damaged: convert it again.","Le disque de ce fichier de jeu est abime : reconvertissez-le.","Il disco in questo file di gioco e danneggiato: convertilo di nuovo.","El disco de este archivo de juego esta danado: conviertelo de nuevo.","Die Disc in dieser Spieldatei ist beschaedigt: neu konvertieren."},
+    {"This game's save is damaged or in use by another program. Move it away to start without it:","La sauvegarde de ce jeu est abimee ou utilisee par un autre programme. Deplacez-la pour demarrer sans elle :","Il salvataggio di questo gioco e danneggiato o usato da un altro programma. Spostalo per iniziare senza:","La partida guardada de este juego esta danada o la usa otro programa. Muevela para empezar sin ella:","Der Spielstand dieses Spiels ist beschaedigt oder wird von einem anderen Programm benutzt. Datei verschieben, um ohne ihn zu starten:"},
 };
 #define RR_WORDS_SATURN_ROWS (&rr_words_saturn[0][0])
 #define RR_WORDS_SATURN_COUNT (sizeof(rr_words_saturn)/sizeof(rr_words_saturn[0]))

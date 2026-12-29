@@ -18,6 +18,9 @@
 extern bool rr_saturn_host_mode;
 /* In a game started for a match: this seat's save file, which the engine's runner is not given (it would stop on a damaged one). NULL otherwise. */
 extern const char *rr_saturn_session_battery;
+/* How far the start went: the machine was handed over (the disc, the BIOS and, alone, the save were read); a match then stopped on this seat's save. */
+const char *rr_saturn_save_sentence(void);                 /* rrhk_saturn.c: what the player reads then, in the language set */
+extern bool rr_saturn_handed_over, rr_saturn_save_stopped;
 
 /* The name that stands for what the game holds itself (saturn_disc.c), given to the runner in place of a file: the BIOS, the disc. */
 #define RR_SATURN_HELD "?held"

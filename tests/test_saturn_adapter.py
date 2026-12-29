@@ -41,6 +41,10 @@ class GraphicsPageTests(unittest.TestCase):
         self.assertIn('visible_height() / rr_saturn_picture_scale()', ADAPTER)
 
 
+LIBRARIES = ['-lSDL2', '-lm'] + (['-lkernel32', '-luser32', '-lgdi32', '-lwinmm', '-limm32', '-lole32', '-loleaut32', '-lversion', '-luuid', '-ladvapi32', '-lsetupapi',
+                                  '-lshell32', '-ldinput8'] if sys.platform == 'win32' else ['-ldl', '-lpthread'])
+
+
 def _selftest():
     """The kit of tools/hostkit_f1_selftest.py: its compiler, its pinned SDL2, and what it does for functions that are not there."""
     sys.path.insert(0, str(ROOT / 'tools'))
@@ -86,9 +90,7 @@ class PageToPictureTests(unittest.TestCase):
             (folder / 'absent.c').write_text(''.join(f'unsigned long long {name}(void) {{ return 0; }}\n' for name in absent), encoding='utf-8')
             self.assertEqual(build.compile(folder / 'absent.c', folder / 'absent.o'), '')
             program = folder / 'checks.exe'
-            libraries = ['-lSDL2', '-lm'] + (['-lkernel32', '-luser32', '-lgdi32', '-lwinmm', '-limm32', '-lole32', '-loleaut32', '-lversion', '-luuid', '-ladvapi32', '-lsetupapi',
-                                              '-lshell32', '-ldinput8'] if sys.platform == 'win32' else ['-ldl', '-lpthread'])
-            linked = build.run([build.compiler, '-o', program, *objects, folder / 'absent.o', '-L', build.sdl / 'lib', *libraries])
+            linked = build.run([build.compiler, '-o', program, *objects, folder / 'absent.o', '-L', build.sdl / 'lib', *LIBRARIES])
             self.assertEqual(linked.returncode, 0, linked.stderr[:900])
             result = build.run([program, folder / 'game.sav'], timeout=60)
             return result.returncode, result.stdout + result.stderr
@@ -103,7 +105,7 @@ class PageToPictureTests(unittest.TestCase):
                        ('saturn_host.c', 'if (battery_path && saves_allowed && !saturn', 'if (battery_path && !saturn'),
                        ('saturn_host.c', 'if (!saturn_battery_put(machine, in, size))\n        return false;', 'saturn_battery_put(machine, in, size);'),
                        ('saturn_host.c', 'if (session && session[0])', 'if (0)'),
-                       ('saturn_host.c', '    if (own_save_refused)\n        return false;', ''), ('saturn_host.c', '    own_save_refused = false;\n    return true;', '    return true;'),
+                       ('saturn_host.c', '    if (own_save_refused) {  ', '    if (0) {  '), ('saturn_host.c', '    own_save_refused = false;\n    return true;', '    return true;'),
                        ('saturn_host.c', 'if (own_save_refused || !battery_path_kept', 'if (!battery_path_kept'),
                        ('saturn_host.c', 'return SATURN_BATTERY_IMAGE_BYTES;', 'return 0;'),
                        ('rrhk_saturn.c', '.side_effects = rr_saturn_saves_allowed,', '')):
@@ -123,33 +125,39 @@ class PageToPictureTests(unittest.TestCase):
             (folder / 'saturn_game_config.h').write_text('#define RR_SATURN_GAME_NAME "x"\n#define RR_SATURN_DISC_SHA "x"\n', encoding='utf-8')
             source = ROOT / 'native/saturn_machine/saturn_game.c'
             (folder / 'around.c').write_text("""#include <stdio.h>
+#include <stdlib.h>
 #include "platform_io.h"
 #include "saturn_host.h"
 bool rr_saturn_host_mode;
 const char *rr_saturn_session_battery;
-int SDL_ShowSimpleMessageBox(void) { return 0; }
-int saturn_runner_main(int argc, char **argv) { for (int i = 1; i < argc; ++i) puts(argv[i]); if (rr_saturn_session_battery) puts("held-back"); return argv[argc] != NULL; }
-const char *rr_saturn_media_fault(void) { return NULL; }
+bool rr_saturn_handed_over, rr_saturn_save_stopped;
+@SENTENCE@
+int told_box(unsigned flags, const char *title, const char *said, void *window) { (void)flags; (void)title; (void)window; printf("box: %s\\n", said); return 0; }
+int saturn_runner_main(int argc, char **argv) {
+    const char *end = getenv("END");                /* how the engine's runner ends */
+    if (end) { rr_saturn_handed_over = *end != 'r'; rr_saturn_save_stopped = *end == 's'; return 2; }
+    for (int i = 1; i < argc; ++i) puts(argv[i]); if (rr_saturn_session_battery) puts("held-back"); return argv[argc] != NULL; }
+const char *rr_saturn_media_fault(void) { return getenv("DISC"); }
 bool rr_saturn_gfx_assign(const char *text) { (void)text; return true; }
 void rr_saturn_bands_start(void) {}
 void rr_saturn_fine_threads(void) {}
-""", encoding='utf-8')
-            includes = ['-DSDL_MAIN_HANDLED', '-I', folder, '-I', ROOT / 'tools/saturn_page/engine', '-I', ROOT / 'native/saturn_machine']
-            for name, path in (('game', source), ('around', folder / 'around.c')):
+""".replace('@SENTENCE@', '#include "runtime_i18n.h"\n#include "hostkit/words/saturn.inc"\n' +
+                                                          re.search(r'const char \*rr_saturn_save_sentence\(void\) \{.*?\n\}', ADAPTER, re.S).group(0)), encoding='utf-8')
+            includes = ['-DSDL_MAIN_HANDLED', '-DSDL_ShowSimpleMessageBox=told_box', '-I', folder, '-I', ROOT / 'tools/saturn_page/engine', '-I', ROOT / 'native/saturn_machine']
+            parts = [('game', source), ('around', folder / 'around.c'), ('menu', ROOT / 'native/retro_menu.c')]
+            parts += [] if sys.platform == 'win32' else [('io', ROOT / 'native/platform_io.c')]
+            for name, path in parts:
                 self.assertEqual(build.compile(path, folder / f'{name}.o', includes), '')
             program = folder / 'start.exe'
-            absent = sorted(name for name in build.functions(source, includes) if name in ('rr_game_data_file', 'rr_mkdir', 'rr_wide_copy', 'rr_to_utf8'))
-            (folder / 'absent.c').write_text(''.join(f'int {name}(void) {{ return 0; }}\n' for name in absent), encoding='utf-8')
-            self.assertEqual(build.compile(folder / 'absent.c', folder / 'absent.o'), '')
-            linked = build.run([build.compiler, '-o', program, folder / 'game.o', folder / 'around.o', folder / 'absent.o', '-lm'])
+            linked = build.run([build.compiler, '-o', program, *(folder / f'{name}.o' for name, _ in parts), '-L', build.sdl / 'lib', *LIBRARIES])
             self.assertEqual(linked.returncode, 0, linked.stderr[:900])
 
-            def asked(*options, **more):
+            def asked(*options, code=0, words=True, **more):
                 environment = {key: value for key, value in os.environ.items() if key not in ('RETRORECOMP_HOST_TEST_FRAMES', 'RETRORECOMP_NETPLAY_PIPE')}
                 run = subprocess.run([str(program), *options], capture_output=True, text=True, timeout=60, env={**environment, **more},
                                      creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
-                self.assertEqual(run.returncode, 0, run.stderr)
-                return run.stdout.split()
+                self.assertEqual(run.returncode, code, run.stderr)
+                return run.stdout.split() if words else run.stdout
             self.assertIn('--host-clock', asked('--bios', 'b'))
             self.assertIn('--battery', asked('--battery', 'mine.sav'))
             # Started for a match, the runner never opens this seat's file: a damaged one would stop a guest who does not need it.
@@ -157,6 +165,23 @@ void rr_saturn_fine_threads(void) {}
             self.assertEqual(('--battery' in match, 'mine.sav' in match, 'held-back' in match), (False, False, True))
             self.assertNotIn('--host-clock', asked('--bios', 'b', RETRORECOMP_HOST_TEST_FRAMES='60'))
             self.assertNotIn('--host-clock', asked('--headless', 'b', '--frames', '60'))
+
+            # A start that the save stopped names the file, in the player's language; any other failure says its own words.
+            def box(**more):
+                return asked(code=2, words=False, **more)
+            save = folder / 'datas/saves/x-x.sav'
+            self.assertIn('box: Unable to start this Sega Saturn game.', box(END='runner'))       # no save: not its fault
+            save.write_bytes(b'damaged')
+            said = box(END='runner')
+            self.assertIn("box: This game's save is damaged or in use by another program. Move it away to start without it:", said)
+            self.assertIn(save.name, said)
+            self.assertIn("This game's save is damaged", box(END='stopped in a match'))
+            self.assertIn('box: Unable to start this Sega Saturn game.', box(END='later'))        # the machine was handed over: another reason
+            self.assertIn('box: The disc', box(END='runner', DISC='The disc'))
+            (folder / 'datas/Retro-Recomp.ini').write_text('[Interface]\nlanguage=fr\n', encoding='utf-8')
+            self.assertIn('La sauvegarde de ce jeu est abimee', box(END='runner'))
+            self.assertNotIn('box:', box(END='runner', RETRORECOMP_HOST_TEST_FRAMES='60'))
+            self.assertEqual(save.read_bytes(), b'damaged')
 
     def test_a_dead_option_is_seen(self):
         for change in (('saturn_host.c', 'fine_scale = set && !off ?', 'fine_scale = 0 && set && !off ?'),

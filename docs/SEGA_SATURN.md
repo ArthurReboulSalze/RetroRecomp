@@ -87,14 +87,14 @@ Every control can be changed in the game (F2); the other keys are [those of ever
   high resolution (640 or 704 dots: Virtua Fighter Remix's fights, some menus) or interlaced is shown as the console makes it.
 - **Speed.** The games tried held full speed on the development PC in short runs. No official figure exists yet, and a slow PC may not hold it.
 
-**The console's clock.** While neither the BIOS nor a game has set it, it takes your PC's date and time each time the game starts; once set, it is kept with the save, and stands still while the game is closed. In a match, everyone plays with the host's.
+**The console's clock.** While neither the BIOS nor a game has set it, it takes your PC's date and time each time the game starts; once set, it is kept with the save, and stands still while the game is closed. A game started through the console's own firmware (Radiant Silvergun) has it set at its first start. In a match, everyone plays with the host's.
 
 ### Two players over the network
 
 A game converted with this version can be played by two people, each on their own PC, as on the other machines ([MULTIPLAYER.md](MULTIPLAYER.md)). It is the **standard mode**: every PC waits for both players' buttons. The mode that runs a guess again is out of
 reach, since one frame of a 3D game takes most of the time a frame has. The two games are compared once a second.
 
-- **The host's save is the match's**, with the console's clock and language, which change how a game runs. It is written back once, when the match ends well, and the file before it is kept beside it as `.bak`. Your friend's own save is not used and never written; even a damaged one does not stop them. A damaged save on the host's side stops the host's game, and the file is left as it is.
+- **The host's save is the match's**, with the console's clock and language, which change how a game runs. It is written back once, when the match ends well, and the file before it is kept beside it as `.bak`. Your friend's own save is not used and never written; even a damaged one does not stop them. A damaged save on the host's side stops the host's game, as when they play alone: a message names the file to move away, and the game leaves it as it is.
 - **Both need the same disc and the same BIOS**, and a game converted by the same version. The picture settings (F3) are each player's own.
 - A friend who arrives during a match plays from the next start. F8 and F9 are off during a match.
 - **Tried so far** by scripts, on one PC: fights in Virtua Fighter Remix and a two-player race in Sega Rally Championship, 7,800 frames each, a slow line imitated for the second. **Both were kept games linked again by hand with this engine, not conversions**, so the room's own check (same disc, same BIOS, same build) was never run on them. No match between two PCs yet, and nobody has played one.

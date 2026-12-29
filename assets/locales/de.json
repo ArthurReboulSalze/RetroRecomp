@@ -896,7 +896,8 @@
   },
   "runtime:saturn": {
     "Texture filtering": "Texturfilterung",
-    "The disc in this game file is damaged: convert it again.": "Die Disc in dieser Spieldatei ist beschädigt: neu konvertieren."
+    "The disc in this game file is damaged: convert it again.": "Die Disc in dieser Spieldatei ist beschädigt: neu konvertieren.",
+    "This game's save is damaged or in use by another program. Move it away to start without it:": "Der Spielstand dieses Spiels ist beschädigt oder wird von einem anderen Programm benutzt. Datei verschieben, um ohne ihn zu starten:"
   },
   "ui": {
     "a1200_kickstart_check": "Kickstart prüfen",

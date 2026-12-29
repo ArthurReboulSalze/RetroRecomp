@@ -21,6 +21,7 @@
 
 bool rr_saturn_host_mode;
 const char *rr_saturn_session_battery;
+bool rr_saturn_handed_over, rr_saturn_save_stopped;
 
 static SaturnMachine *machine;
 static SaturnMachineState *power_on;
@@ -72,8 +73,10 @@ static void battery_frame(void) {
 bool saturn_external_host_requested(void) { return rr_saturn_host_mode; }
 
 bool rr_saturn_frame(uint16_t pad1, uint16_t pad2) {
-    if (own_save_refused)
-        return false;                                      /* the host: no match on an empty memory, and its file stays as it is */
+    if (own_save_refused) {                                /* the host: no match on an empty memory, and its file stays as it is */
+        rr_saturn_save_stopped = true;
+        return false;
+    }
     saturn_machine_set_digital_pad(machine, 1, true, pad1);
     saturn_machine_set_digital_pad(machine, 2, true, pad2);
     if (saturn_machine_run_frame(machine) != SH2_STEP_OK)
@@ -282,6 +285,7 @@ static void test_check(void) {
 
 int saturn_external_host(SaturnMachine *handed, const char *battery_path) {
     machine = handed;
+    rr_saturn_handed_over = true;
     if (rr_saturn_session_battery && rr_saturn_session_battery[0]) {
         /* The engine's runner stops on a file it cannot read. A guest needs none: the host's record comes before the first frame. */
         battery_path = rr_saturn_session_battery;
@@ -304,5 +308,5 @@ int saturn_external_host(SaturnMachine *handed, const char *battery_path) {
         fprintf(stderr, "The Saturn battery could not be written to %s\n", battery_path);
     saturn_machine_free_state(power_on);
     power_on = NULL;
-    return own_save_refused ? 2 : code;
+    return rr_saturn_save_stopped ? 2 : code;
 }
