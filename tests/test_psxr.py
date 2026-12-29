@@ -207,7 +207,7 @@ class InABatch(unittest.TestCase):
         self.assertTrue(machine_cores.reads_imported('psx', {}))
         self.assertTrue(machine_cores.reads_imported('sms', {'sms_core': 'functions'}))
         self.assertTrue(machine_cores.reads_imported('md', {}))
-        with patch.dict(os.environ, {psxr_engine.CHECKOUT: str(self.checkout)}):
+        with patch.dict(os.environ, {psxr_engine.CHECKOUT: str(self.checkout)}), patch.object(psxr_engine, 'unavailable', return_value=''):       # on Linux too
             self.assertFalse(machine_cores.reads_imported('psx', {'psx_core': 'psxrecomp'}))
 
     def test_the_batch_publishes_no_game_of_it_whatever_its_converter_returns(self):
