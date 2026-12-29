@@ -13,14 +13,6 @@
 #include "ports.h"
 #include "sound.h"
 
-// Everything a colour clock calls becomes one function, but for what it does once a line: it is run 3.5 million times a second.
-#if defined(__GNUC__)
-#define RR_FLATTEN __attribute__((flatten))
-#define RR_APART __attribute__((noinline))
-#else
-#define RR_FLATTEN
-#define RR_APART
-#endif
 // With clang's link time optimisation this one becomes a part of its caller in another file, whatever its size.
 #ifdef __clang__
 #define RR_INTO_CALLER __attribute__((always_inline))

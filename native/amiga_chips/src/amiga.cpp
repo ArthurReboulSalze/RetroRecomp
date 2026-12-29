@@ -145,7 +145,7 @@ void Machine::went_ahead() {
 }
 
 // Some of the next `most` clocks, one at least. Returns how many. `cpu_waits`: none after a free one, from the one that is number `before` on.
-RR_FLATTEN uint32_t Machine::advance(const RrMemory &memory, uint32_t most, bool cpu_waits, uint32_t before) {
+RR_WHOLE_1200 uint32_t Machine::advance(const RrMemory &memory, uint32_t most, bool cpu_waits, uint32_t before) {
     most = std::min(most, quiet - late);
     // A Blitter at work goes no further than the bitplanes' pattern is known.
     const int steady = most == 0 ? 0 : agnus.blitter.running() ? agnus.steady(static_cast<int>(most)) : agnus.calm(static_cast<int>(most));
@@ -166,7 +166,7 @@ RR_FLATTEN uint32_t Machine::advance(const RrMemory &memory, uint32_t most, bool
     return static_cast<uint32_t>(done);
 }
 
-RR_FLATTEN inline void Machine::step(const RrMemory &memory) {
+RR_APART_500 RR_FLATTEN void Machine::step(const RrMemory &memory) {
     remember(memory);
     bus = agnus.clock({memory.chip, memory.chip_size});
     remembered = false;
@@ -526,7 +526,7 @@ RR_INTO_CALLER int32_t Machine::word_ahead(const RrMemory &memory, uint32_t addr
         return -1;
     const int certain = std::min(agnus.steady_left(), static_cast<int>(quiet - late));
     const uint32_t waited = agnus.planes_in_a_row(clocks), at = clocks + waited;
-    if (clocks == 0 || static_cast<int>(at) > certain || agnus.blitter.running() || agnus.blitter.lingers()) return -1;
+    if (clocks == 0 || static_cast<int>(at) > certain || agnus.blitter.running()) return -1;
     data_ahead = static_cast<uint16_t>(word[0] << 8 | word[1]);
     owners[agnus.h + at] = OWNER_CPU;
     ahead_at = agnus.now + at;
