@@ -137,29 +137,47 @@ static void rr_pgxp_follow(void) {
 # Before the line where the end of a seek forgets the place that was asked for (cdrom.c). With our rule for second answers (clean/psxr_drive.h) that end is still told when a Setloc
 # came meanwhile, and that Setloc is for the next command.
 KEPT_SETLOC = '        if (s_setloc_lba == drive_head_lba)         /* a Setloc sent during the seek stays, for the next command (Retro-Recomp) */\n'
-# A branch or a jump right after the load of the register it reads (recompiler/src/code_generator.cpp): the console, and the engine's interpreter, give it the old value. The
-# translator did it for every other instruction. Tekken 3's drawing tests a value of the GTE that way, from the slot of the branch before (0x800374FC, 0x80037728).
+# The instruction right after a load still has the old value of the register, on the console and in the engine's interpreter (recompiler/src/code_generator.cpp). The translator holds
+# back the loads it finds simple, and wrote the others at once: before a branch or a jump, before a second load of the same register, two such pairs in a row, LWL and LWR, the
+# stack pointer. Tekken 3's drawing tests a value of the GTE that way, from the slot of the branch before (0x800374FC, 0x80037728). Here those of a block are held as well: the new
+# value waits in rr_new_0 or rr_new_1 (two can wait at once, never two of one kind of address) while the next instruction runs.
 AFTER_A_LOAD = (
     (77, '/* Retro-Recomp: LWL or LWR that completes the register just loaded: the console gives it the new value. */\n'
          'static bool rr_forwarded(uint32_t w, uint32_t r) { const uint32_t op = w >> 26; return (op == 0x22u || op == 0x26u) && ((w >> 16) & 31u) == r && ((w >> 21) & 31u) != r; }\n'
-         'static thread_local std::string rr_early;       /* the loads of the function in a branch\'s slot that its next instruction reads too early */\n'),
-    (2881, '    uint32_t rr_held = 0u, rr_held_dest = 0u;       /* Retro-Recomp: a load whose next instruction is the branch that ends the block, and reads it */\n'),
-    (3083, '            if (!is_cf) {\n'
-           '                const uint32_t rr_op = instr >> 26;\n'
-           '                const int rr_dest = rr_op == 0x22u || rr_op == 0x26u ? static_cast<int>((instr >> 16) & 31u) : delayed_gpr_dest(instr);\n'
+         '/* The register a load writes, LWL and LWR too; -1: no load. */\n'
+         'static int rr_loaded(uint32_t w) { const uint32_t op = w >> 26, rt = (w >> 16) & 31u; return op == 0x22u || op == 0x26u ? (rt ? static_cast<int>(rt) : -1) : delayed_gpr_dest(w); }\n'
+         '/* Whether the instruction after a load of r would see, or hand on, the difference. */\n'
+         'static bool rr_minds(uint32_t w, uint32_t r) { return !rr_forwarded(w, r) && (insn_reads_gpr_cg(w, r) || rr_loaded(w) == static_cast<int>(r)); }\n'
+         'static thread_local std::string rr_early;       /* the loads in a branch\'s slot that stay read too early */\n'),
+    (2881, '    uint32_t rr_held = 0u, rr_held_dest = 0u;       /* Retro-Recomp: the load just before, whose value waits */\n'
+           '    uint32_t rr_half = 0u;                          /* the first of LWL and LWR, just before: the register as it was is kept */\n'),
+    (3083, '            const uint32_t rr_before = rr_held, rr_before_dest = rr_held_dest;\n'
+           '            const bool rr_second = rr_half != 0u && rr_half + 4u == addr;\n'
+           '            rr_held = 0u; rr_half = 0u;\n'
+           '            {\n'
+           '                const int rr_dest = rr_loaded(instr);\n'
            '                const auto rr_next = exe_.read_word(addr + 4u);\n'
-           '                if (addr + 4u == exit_branch_addr && rr_dest > 0 && rr_next.has_value() && ControlFlowAnalyzer::is_control_flow(*rr_next) &&\n'
-           '                    insn_reads_gpr_cg(*rr_next, static_cast<uint32_t>(rr_dest))) {\n'
-           '                    rr_held = addr; rr_held_dest = static_cast<uint32_t>(rr_dest);\n'
-           '                    if (precision_region_body_) ss << region_flush();\n'
-           '                    emitted = fmt::format("    const uint32_t rr_was_{0:08X} = cpu->gpr[{1}];\\n", addr, rr_dest) + emitted +\n'
-           '                        fmt::format("\\n    const uint32_t rr_new_{0:08X} = cpu->gpr[{1}]; cpu->gpr[{1}] = rr_was_{0:08X};  /* the branch below reads the old one */", addr, rr_dest);\n'
+           '                if (rr_dest > 0 && rr_next.has_value() && !(delayed_load_active && delayed_load_addr == addr) && rr_minds(*rr_next, static_cast<uint32_t>(rr_dest))) {\n'
+           '                    if ((addr + 4u == exit_branch_addr || addr + 4u <= block.end_addr) && !extra_labels_.count(addr + 4u)) {\n'
+           '                        rr_held = addr; rr_held_dest = static_cast<uint32_t>(rr_dest);\n'
+           '                        if (precision_region_body_) ss << region_flush();\n'
+           '                        precision_span.barrier();\n'
+           '                        emitted = fmt::format("    {{ const uint32_t rr_was = cpu->gpr[{}];     /* a load the next instruction does not see yet */\\n", rr_dest) + emitted +\n'
+           '                            fmt::format("\\n    rr_new_{} = cpu->gpr[{}]; cpu->gpr[{}] = {}; }}", (addr >> 2) & 1u, rr_dest, rr_dest,\n'
+           '                                rr_second ? fmt::format("rr_new_{}", ((addr >> 2) & 1u) ^ 1u) : std::string("rr_was"));\n'
+           '                    } else if (insn_reads_gpr_cg(*rr_next, static_cast<uint32_t>(rr_dest)) || insn_reads_gpr_cg(exe_.read_word(addr + 8u).value_or(0u), static_cast<uint32_t>(rr_dest))) {\n'
+           '                        /* a label between the two: written in the C, where the conversion counts it (a second load of the register counts when it is read at once) */\n'
+           '                        emitted += fmt::format("  /* Retro-Recomp: read too early: 0x{:08X} */", addr);\n'
+           '                    }\n'
+           '                } else if (rr_dest > 0 && rr_next.has_value() && !(delayed_load_active && delayed_load_addr == addr) && rr_forwarded(*rr_next, static_cast<uint32_t>(rr_dest)) &&\n'
+           '                           addr + 4u <= block.end_addr && !extra_labels_.count(addr + 4u)) {\n'
+           '                    rr_half = addr;\n'
+           '                    emitted = fmt::format("    rr_new_{} = {};     /* the register before the first half of an unaligned load */\\n", (addr >> 2) & 1u,\n'
+           '                        rr_second ? fmt::format("rr_new_{}", ((addr >> 2) & 1u) ^ 1u) : fmt::format("cpu->gpr[{}]", rr_dest)) + emitted;\n'
            '                }\n'
-           '                /* What stays read too early is written in the C, where the conversion counts it: the pairs the translator does not hold back (a label between the two, the stack pointer). */\n'
-           '                if (rr_dest > 0 && rr_held != addr && !(delayed_load_active && delayed_load_addr == addr) && rr_next.has_value() &&\n'
-           '                    insn_reads_gpr_cg(*rr_next, static_cast<uint32_t>(rr_dest)) && !rr_forwarded(*rr_next, static_cast<uint32_t>(rr_dest)))\n'
-           '                    emitted += fmt::format("  /* Retro-Recomp: read too early: 0x{:08X} */", addr);\n'
            '            }\n'),
+    (3084, '            if (rr_before != 0u && rr_before + 4u == addr && !writes_gpr(instr, rr_before_dest))\n'
+           '                ss << config_.indent << fmt::format("cpu->gpr[{}] = rr_new_{};  /* load-delay writeback */\\n", rr_before_dest, (rr_before >> 2) & 1u);\n'),
     (3182, '                const bool rr_slot_load = addr == block.start_addr && dsl_flush_at_.count(addr) != 0;      /* Retro-Recomp: a load in the slot of the branch before */\n'
            '                if (rr_slot_load) {\n'
            '                    if (precision_region_body_) ss << region_flush();\n'
@@ -167,16 +185,22 @@ AFTER_A_LOAD = (
            '                }\n'),
     (3228, '                if (rr_slot_load)\n'
            '                    ss << config_.indent << fmt::format("dirty_ram_ld_delay_end(cpu, psx_dsl_cookie, 0x{:08X}u);\\n", instr);\n'
-           '                if (rr_held != 0u && rr_held + 4u == addr) {\n'
-           '                    if (!writes_gpr(instr, rr_held_dest))\n'
-           '                        ss << config_.indent << fmt::format("cpu->gpr[{}] = rr_new_{:08X};  /* load-delay writeback */\\n", rr_held_dest, rr_held);\n'
-           '                    else ss << config_.indent << fmt::format("(void)rr_new_{:08X};  /* the link wins */\\n", rr_held);\n'
-           '                    rr_held = 0u;\n'
-           '                }\n'),
+           '                if (rr_held != 0u && rr_held + 4u == addr && !writes_gpr(instr, rr_held_dest))      /* the link of a call wins */\n'
+           '                    ss << config_.indent << fmt::format("cpu->gpr[{}] = rr_new_{};  /* load-delay writeback */\\n", rr_held_dest, (rr_held >> 2) & 1u);\n'
+           '                rr_held = 0u;\n'),
     (4263, '    rr_early.clear();\n'),
-    (4290, '                if (!rr_forwarded(*sw, site.rt)) rr_early += fmt::format("    /* Retro-Recomp: read too early: 0x{:08X} */\\n", ds);\n'),
-    (4307, '    out += rr_early;\n'),
-    *psxr_parts.lines(((4283, 4283, '                !(sop >= 0x14u && sop <= 0x17u) &&       /* a branch too: see rr_slot_load */\n'),)))
+    (4266, '        if (ex.type == ControlFlowType::JumpLink) {      /* the function called begins by reading what the slot loads: named, not held back */\n'
+           '            const auto rr_slot = exe_.read_word(ex.address + 4u), rr_first = exe_.read_word(ex.target);\n'
+           '            const int rr_dest = rr_slot.has_value() ? rr_loaded(*rr_slot) : -1;\n'
+           '            if (rr_dest > 0 && rr_first.has_value() && insn_reads_gpr_cg(*rr_first, static_cast<uint32_t>(rr_dest)) && !rr_forwarded(*rr_first, static_cast<uint32_t>(rr_dest)))\n'
+           '                rr_early += fmt::format("    /* Retro-Recomp: read too early: 0x{:08X} */\\n", ex.address + 4u);\n'
+           '        }\n'),
+    (4290, '                if (!rr_forwarded(*sw, site.rt) && (insn_reads_gpr_cg(*sw, site.rt) || insn_reads_gpr_cg(exe_.read_word(succ + 4u).value_or(0u), site.rt))) rr_early += fmt::format("    /* Retro-Recomp: read too early: 0x{:08X} */\\n", ds);\n'),
+    (4307, '    out += rr_early;\n'
+           '    out += "    uint32_t rr_new_0 = 0, rr_new_1 = 0; (void)rr_new_0; (void)rr_new_1;\\n";\n'),
+    # a load in a branch's slot: LWL and LWR too, and a next instruction that is a branch or loads the same register
+    *psxr_parts.lines(((4271, 4271, '        const int rt = rr_loaded(*dw);\n'), (4280, 4280, '            if (!sw.has_value() || !rr_minds(*sw, site.rt)) continue;\n'),
+                       (4283, 4284, '                !(sop >= 0x14u && sop <= 0x17u) &&       /* a branch too: see rr_slot_load */\n'))))
 # What AFTER_A_LOAD writes in the C where a load is still read too early (its address).
 READ_TOO_EARLY = re.compile(r'/\* Retro-Recomp: read too early: 0x([0-9A-F]{8}) \*/')
 FIXES = (

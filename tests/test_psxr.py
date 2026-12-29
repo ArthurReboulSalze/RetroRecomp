@@ -309,6 +309,23 @@ class HiddenRun(unittest.TestCase):
                 self.assertEqual(registered, [True, False])
                 self.assertIsNotNone(game.poll(), 'the hidden game is still there')
 
+    def test_a_break_met_only_in_a_longer_check_of_the_finished_game_refuses_it_too(self):
+        """psxr_main.c's own words (rr_own_break): every hidden run of the finished game passes by there."""
+        words = re.search(r'"(The game came to a BREAK[^"]*)\\n"', (psxr_window.ASSETS / 'native' / psxr_window.MAIN).read_text(encoding='utf-8'))[1]
+        said = words.replace('%08X', '80012340').replace('%05X', '0FB42')
+
+        def game(command, *, cwd, stdout, **more):
+            stdout.write(said.encode() + b'\n')
+            (Path(cwd) / 'answer').write_text('{}', encoding='utf-8')
+            return SimpleNamespace(returncode=0)
+        with tempfile.TemporaryDirectory() as folder, patch('retrorecomp.core.run_process', side_effect=game):
+            executable = Path(folder) / 'made' / 'game.exe'
+            executable.parent.mkdir()
+            executable.write_bytes(b'MZ')
+            with self.assertRaises(psxr_conversion.NeedsOtherCore) as refused:
+                psxr_conversion.hidden_game(executable, Path(folder), '--state-check', 'answer', 10, 5)
+        self.assertIn('at 0x80012340, code 0x0FB42', refused.exception.detail)
+
     def test_a_game_that_uses_break_for_itself_is_refused_by_name(self):
         """In code translated, the checks' build stops at it (the engine's own words in the log); interpreted, the game's handler was entered (the engine's own report)."""
         for code, words in ((0xFB42, 'needs Beetle PSX.*BREAK'), (7 << 10, 'stopped during its route')):       # a division by zero: a console stops too
@@ -1169,10 +1186,10 @@ class Corrections(unittest.TestCase):
     @unittest.skipUnless(os.environ.get(psxr_engine.CHECKOUT), 'needs a checkout of PSXRecomp at the pin')
     def test_the_pin_is_corrected_as_it_was_tested(self):
         """The engine of 29 December 2026 with our corrections, and without what follows DuckStation: the files the drive's check and the panel are made from."""
-        tried = {'recompiler/src/code_generator.cpp': 'abc34c95833bf731df8036ee5eb48e2d8352049fec7ac1dcb0ccc638593561d2',
+        tried = {'recompiler/src/code_generator.cpp': '46278f37627a1c663a2fbf70675f45d5fe35b36071733e8e763fbc716cfa3eca',
                  'runtime/include/display_scanout.h': '8ca047e1e943225a8d039767bb2e1bb90fddd01ffad080d2f435f7d28581a904',
                  'runtime/include/psx_cyc.h': 'ee2e1e15acb2983a76559a27ee10062e250336d8ba4d850e6f451526f752a678',
-                 'runtime/src/cdrom.c': '702edd1cdab52288c1efc9d870b94300434bdcab77cb456b2a6b52622e3f072c',
+                 'runtime/src/cdrom.c': 'ba66714ed387b67292e00fe15b150b003368dd7c545bec39af952c851338d486',
                  'runtime/src/debug_server.c': '068367637117d085fd155d7cd1cd0b0350d699ce29a928a15477d2837c4eca6d',
                  'runtime/src/dirty_ram_interp.c': 'e91aba0cca9c470057e0845a69e37f9254acbf967ef83e5262e9a53ceb5af655',
                  'runtime/src/execution_counts.c': '6573983c82710b2fd158b5c866e52cef23c054d3c058741d4c84fe0511861e4c',
@@ -1202,6 +1219,19 @@ class Corrections(unittest.TestCase):
             found = selftest.check(selftest.build(Path(folder).resolve()))
         self.assertTrue(found['passed'], found['said']['drive'])
         self.assertTrue(found['sees_the_fault'], found['said']['drive-spoiled'])
+
+    def test_what_the_translator_writes_compiles_and_gives_a_load_after_the_next_instruction(self):
+        """Random programs, translated and interpreted: tools/psxr_translator_selftest.py, shorter. Its first two did not compile for an hour on 29 December 2026."""
+        spec = importlib.util.spec_from_file_location('psxr_translator_selftest', psxr_window.ASSETS / 'tools' / 'psxr_translator_selftest.py')
+        selftest = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(selftest)
+        reason = selftest.ready()
+        if reason:
+            self.skipTest(reason)
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
+            found = selftest.check(Path(folder).resolve(), 7, 60)
+        self.assertEqual((found['runs'], found['unexplained']), (720, []))
+        self.assertTrue(found['named'], 'the programs are not hard enough')
 
     def test_what_is_quicker_gives_what_the_engine_gives(self):
         """Random primitives and random instructions through both ways: tools/psxr_speed_selftest.py, shorter."""

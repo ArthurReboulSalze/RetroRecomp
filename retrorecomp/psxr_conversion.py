@@ -231,13 +231,14 @@ def keep_own_breaks(sources) -> int:
 
 
 def refuse_own_break(folder: Path, report: dict) -> None:
-    """After a route: it stopped at a BREAK, or the engine's interpreter gave one to the game's own handler, which translated code would not."""
+    """After a route: it stopped at a BREAK, or the engine's interpreter gave one to the game's own handler, which translated code would not. After any check of the finished game,
+    which goes on (psxr_main.c, rr_own_break): it said it. Those that go through the BIOS's introduction play further than some routes."""
     entered = report.get('break_guest_vector') or {}
     if entered.get('count'):
         pc, code = entered['first_pc'], entered['first_code']
     else:
         said = (folder / 'run.log').read_text(encoding='utf-8', errors='replace') if (folder / 'run.log').is_file() else ''
-        if not (stop := re.search(r'^BREAK @ PC=(0x[0-9A-F]{8}), code=(0x[0-9A-F]{5})', said, re.M)):
+        if not (stop := re.search(r'^(?:BREAK @ PC=|The game came to a BREAK instruction of its own \(at )(0x[0-9A-F]{8}), code[= ](0x[0-9A-F]{5})', said, re.M)):
             return
         pc, code = stop.groups()
         if int(code, 16) in DIVISION_CHECKS:            # a division by zero, where a console stops too: nothing the other core would do better
@@ -691,6 +692,7 @@ def hidden_game(executable: Path, folder: Path, option: str, answer: str, frames
             done = run_process([str(own), option, str(folder / answer), *more], cwd=folder, timeout=timeout, stdout=log, stderr=log, creationflags=HIDDEN,
                         env={**quiet, CONVERTER: str(os.getpid()), 'RETRORECOMP_HOST_TEST_FRAMES': str(frames - 1), 'RETRORECOMP_HOST_TEST_UNPACED': '1',
                              'RETRORECOMP_NO_RESUME': '1', **environment})
+        refuse_own_break(folder, {})
         return done, (folder / answer).read_text(encoding='utf-8')
     except (OSError, ValueError, subprocess.TimeoutExpired) as error:
         raise ConversionError(f'PSXRecomp: the game did not play in our window ({error}).') from None
@@ -964,7 +966,7 @@ def trial(path: Path, *, title=None, psx_bios=None, frames: int = 3600, scan_lev
         lap('observation')
         overlays, seen = overlay_code(engine, tools, project, captures, {pc for row in observed for pc in row['interpreted_entries']}, log,
                                       shell_record(bios.path.read_bytes()) if images else None)
-        if early := [*generated.get('loads_read_too_early', ()), *seen.get('loads_read_too_early', ())]:
+        if early := sorted({*generated.get('loads_read_too_early', ()), *seen.get('loads_read_too_early', ())}):
             emit(f'PlayStation (PSXRecomp): in {len(early)} places the translated code, or data that looks like code, gives the next instruction a value the console would give it later: '
                  f'{", ".join(early[:12])}{"..." if len(early) > 12 else ""}.')
         if left := seen.get('images_left_to_the_interpreter'):

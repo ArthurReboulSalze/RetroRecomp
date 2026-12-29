@@ -35,7 +35,7 @@ TAKEN_OUT = (
         (1627, 1627, '#include "psxr_drive.h"\n#include "psxr_notice.h"\n#define CDROM_PEND_PRESENT_DELAY rr_drive_next_sector_delay()\n'),
         (1666, 1669, '    if (!rr_drive_read_goes_on(reading, setloc_pending, s_setloc_lba, msf_to_lba(read_min, read_sec, read_sect) - (pending_dataready != 0))) return 0;       /* a sector still to be told comes first */\n'),
         (2317, 2320, '    if (pending.pending && rr_drive_drops_answer((uint8_t)pending.cmd, cmd)) pending.pending = 0;\n'),
-        (3304, 3305, '            rr_notice_acknowledged(&pending_present_due, psx_cycle_count, CDROM_PEND_PRESENT_DELAY, 1, irq_flag != 0);       /* also for a sector that comes meanwhile */\n'),
+        (3304, 3305, '            if (had_active_irq) rr_notice_acknowledged(&pending_present_due, psx_cycle_count, CDROM_PEND_PRESENT_DELAY, 1, irq_flag != 0);       /* a write that acknowledges nothing leaves the delay as it is; also for a sector that comes meanwhile */\n'),
         (3351, 3354, '    { const uint32_t d = rr_notice_wait(pending_present_due, psx_cycle_count); if (d < best) best = d; }\n'),
         (3376, 3380, '    { const uint32_t d = rr_notice_wait(pending_present_due, psx_cycle_count); if (d < best) best = d ? d : 1u; }\n'),
         (3419, 3423, '    if (psx_cycle_count >= pending_present_due && rr_notice_due(&pending_present_due, psx_cycle_count, pending_dataready, irq_flag != 0)) present_pending_dataready();\n'))),

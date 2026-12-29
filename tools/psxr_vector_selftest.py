@@ -33,7 +33,7 @@ BRANCHES, JUMPS = {'BCondZ', 'BEQ', 'BGTZ', 'BLEZ', 'BNE'}, {'J', 'JAL', 'JR', '
 # Where the engine is not the console, by its authors' choice or not seen by them: (cause, does it hold for this way). Read in its code at the pin.
 KNOWN = {'overflow': 'an overflow (ADD, SUB): no exception, on both ways', 'aligned': 'an address that is not aligned: an exception by the interpreter only',
          'break': 'BREAK: nothing in translated code',
-         'stack': 'the stack pointer loaded, then read at once: the new value in translated code', 'encoding': 'a branch no assembler writes (REGIMM, rt not 0, 1, 16, 17): refused by the interpreter',
+         'stack': 'the stack pointer loaded just before what opens a function (ADDIU sp, sp): the new value in translated code, which starts another function there', 'encoding': 'a branch no assembler writes (REGIMM, rt not 0, 1, 16, 17): refused by the interpreter',
          'lost': 'an address that is not aligned, read into the register loaded just before: the interpreter raises the exception and loses that load',
          'merge': 'LWL or LWR whose address and result are the register loaded just before: the new address in the interpreter',
          'target': 'a jump to an address that is not aligned: the exception comes at the jump, not at the place'}

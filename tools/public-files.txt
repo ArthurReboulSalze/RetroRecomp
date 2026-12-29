@@ -3378,9 +3378,11 @@ tools/psxr_speed/clock.c
 tools/psxr_speed/picture.c
 tools/psxr_speed/precision.c
 tools/psxr_speed_selftest.py
+tools/psxr_translator_selftest.py
 tools/psxr_vector_selftest.py
 tools/psxr_vectors/around.c
 tools/psxr_vectors/cpu.c
+tools/psxr_vectors/programs.c
 tools/public-files.txt
 tools/publishing_selftest.py
 tools/qualification_gauges.py

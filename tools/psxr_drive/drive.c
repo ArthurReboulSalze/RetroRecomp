@@ -149,6 +149,26 @@ int main(void) {
         printf("%s %s: read %s;%s\n", ok ? "ok  " : "BAD ", SUITES[n].suite, reads, told);
         failed += !ok;
     }
+    /* a game that writes the acknowledge register at a steady pace, whatever is there: every sector is told all the same */
+    static const uint32_t PACES[] = {256, 1000, 2000, 3000, 4000, 8000, 50000};
+    for (size_t n = 0; n < 2 * (sizeof PACES / sizeof *PACES); ++n) {
+        const uint32_t pace = PACES[n / 2];
+        const uint8_t written = n & 1 ? 0x47 : 0x07;        /* with the parameters emptied, or not */
+        unsigned got = 0;
+        psx_cycle_count = 1000000;
+        cdrom_init("authored");
+        bank(1); cdrom_write(STATUS + 2, 0x1F); bank(0);
+        command(0x0A, 0);
+        while (answer(PATIENT)) ;
+        send("mode"); send("@1000"); send("06"); answer(PATIENT);
+        for (uint32_t cycles = 0; cycles < 40 * SECTOR; cycles += pace) {
+            run(pace);
+            got += interrupt() == 1;
+            bank(1); cdrom_write(STATUS + 3, written); bank(0);
+        }
+        ++tried;
+        if (got < 38 || got > 41) { ++failed; printf("BAD  acknowledged every %u cycles (%02X): %u sectors told in the time of 40\n", pace, written, got); }
+    }
     printf("%u of %u wrong\n", failed, tried);
     return failed != 0;
 }
