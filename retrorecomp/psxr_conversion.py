@@ -187,7 +187,8 @@ def translated(said: str, sources) -> dict:
     import re
     functions = max((int(number) for number in re.findall(r'Generated (\d+) functions', said)), default=None)
     stops = sum(len(re.findall(r'\{\s*psx_unknown_dispatch\(cpu, 0x', source.read_text(encoding='utf-8', errors='replace'))) for source in sources)
-    return {'functions': functions, 'functions_left_as_a_stop': stops}
+    return {'functions': functions, 'functions_left_as_a_stop': stops,
+            'loads_read_too_early': len(re.findall(r'\[load-delay\] UNMODELED', said))}       # the next instruction reads the new value, where the console gives it the old one
 
 
 # The checks compilers write after a division: `break 7` for a divisor of zero, `break 6` for a result too large. A console freezes there, and no finished game gets there.

@@ -7,6 +7,7 @@
 #include "psx_runtime.h"
 typedef struct { uint32_t address; void (*code)(CPUState *); } Entry;
 extern const Entry rr_entries[]; extern const unsigned rr_entry_count;
+void dirty_ram_ld_delay_discard(void);
 #endif
 #include <stdio.h>
 #include <stdlib.h>
@@ -58,13 +59,11 @@ static uint32_t run(CPUState *cpu, const Case *c) {
     return where;
 }
 #else
-uint32_t g_debug_last_store_pc;
-volatile uint32_t g_psx_last_fn_entry;
-void psx_check_interrupts_at(CPUState *cpu, uint32_t pc) { (void)cpu; (void)pc; }
 static uint32_t run(CPUState *cpu, const Case *c) {
     unsigned low = 0, high = rr_entry_count;
     while (low < high) { const unsigned middle = (low + high) / 2; if (rr_entries[middle].address < c->pc) low = middle + 1; else high = middle; }
     if (low == rr_entry_count || rr_entries[low].address != c->pc) return 1;
+    dirty_ram_ld_delay_discard();                                           /* the load on its way of the case before (runtime/src/dirty_ram_interp.c keeps it for translated code too) */
     cpu->pc = 0;
     rr_entries[low].code(cpu);
     return cpu->pc;
