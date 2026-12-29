@@ -17,8 +17,11 @@ bytes are refused with the machine where it was, and a real one still loads and 
 going to 60 Hz (263 lines): the lines the frame does not draw are black, and a quick state shows the same pictures (sixty_check). Then a
 program that plays Paula's channels one at a time: 0 and 3 on the left, 1 and 2 on the right, before and after a quick state (sides_check). --sanitize builds it all with the
 toolchain's AddressSanitizer (slower; use it when a loader changes); --mutations N also loads N real images with bytes changed at random and runs
-three frames of each, a campaign that counts and proves nothing. --chips: RR-Chips' session in place of vAmiga's, and its own check of the images (each byte of the
-machine and of the head changed in turn; --mutations N: N times as many again, by chance; --bent N: N machines with many fields changed together). `digests` (before the first frame, after the last) are the same on Windows and Linux with --chips. Exit status 0 only when both models pass. A developer check, never
+three frames of each, a campaign that counts and proves nothing. --chips: RR-Chips' session in place of vAmiga's, and its own check of the images (amiga_chips/check/images.cpp), always with the
+sanitizers, without which a bent image that reads outside the picture goes unseen: the real ones are taken, the crafted ones refused, --bent machines with many
+fields changed together run inside their memory; a few seconds, always the same ones. --all-images: each byte of the machine and of the head in turn too, most
+of an hour; --mutations N then adds N times as many by chance. Where the toolchain has no sanitizer they are « not checked », and the answer says so.
+`digests` (before the first frame, after the last) are the same on Windows and Linux with --chips. Exit status 0 only when both models pass. A developer check, never
 part of a conversion.
 """
 import argparse
@@ -353,16 +356,22 @@ def main() -> int:
     parser.add_argument('--frames', type=int, default=200)
     parser.add_argument('--sanitize', action='store_true', help="build with the toolchain's AddressSanitizer")
     parser.add_argument('--mutations', type=int, default=0, help='real images with bytes changed at random, loaded after the checks')
-    parser.add_argument('--bent', type=int, default=6000, help='--chips: machines bent field by field after the damaged images, for each model')
-    parser.add_argument('--skip-images', action='store_true', help='--chips without its damaged images, which take most of an hour')
+    parser.add_argument('--bent', type=int, default=300, help='--chips: machines bent field by field, for each model')
+    parser.add_argument('--all-images', action='store_true', help='--chips: each byte of an image damaged in turn too, most of an hour')
     args = parser.parse_args()
     from retrorecomp import amiga_vamiga, amiga_vamiga_session
     work = (args.work or ROOT / '.build' / ('amiga-rollback-selftest' + '-chips' * args.chips)).resolve()
     work.mkdir(parents=True, exist_ok=True)
     core = amiga_vamiga_session.adapt(args.vamiga or amiga_vamiga.source(), work / 'vamiga')
     checks = (build_chips if args.chips else build)(work, core, args.sanitize)
-    images = build_chips(work, core, args.sanitize, 'amiga_chips/check/images.cpp', 'images') if args.chips and not args.skip_images else None
-    if args.sanitize and sys.platform == 'win32':
+    images, not_checked = None, []
+    if args.chips:
+        from retrorecomp.core import ConversionError
+        try:
+            images = build_chips(work, core, True, 'amiga_chips/check/images.cpp', 'images')
+        except ConversionError:
+            not_checked = ['images: this toolchain has no sanitizer']
+    if (args.sanitize or images is not None) and sys.platform == 'win32':
         from retrorecomp.toolchain import tools_directory                # the sanitizer's runtime is a DLL beside the compiler
         os.environ['PATH'] = str(tools_directory() / 'llvm-mingw' / 'bin') + os.pathsep + os.environ['PATH']
     (work / 'rollback.slave').write_bytes(slave(program()))
@@ -410,19 +419,15 @@ def main() -> int:
             result = json.loads(line) if line else {'model': model, 'role': role, 'passed': False, 'error': done.stderr[-4000:]}
             result['exit'] = done.returncode
             results.append(result)
-        if images is not None:          # each byte of an image in turn, --mutations more passes of a few by chance, then --bent machines bent field by field
-            at, endless = 0, 0
-            while True:
-                done = subprocess.run([str(images), str(work / 'rollback.slave'), str(work / 'score'), str(model), str(work / f'image-{model}'), str(at), str(2 + args.mutations), '1',
-                                       str(args.bent)], capture_output=True, text=True, timeout=4 * 7200, creationflags=flags)
-                if done.returncode != 3 or endless >= 50:
-                    break
-                endless, at = endless + 1, int((work / f'image-{model}').read_text()) + 1       # a frame that does not end: a program's own doing (fits.cpp), counted
+        if images is not None:
+            done = subprocess.run([str(images), str(work / 'rollback.slave'), str(work / 'score'), str(model), str(work / f'image-{model}'), '0',
+                                   str(2 + args.mutations if args.all_images else 0), '1', str(args.bent)], capture_output=True, text=True, timeout=4 * 7200, creationflags=flags)
             line = next((line for line in done.stdout.splitlines() if line.startswith('{')), None)
-            results.append({'model': model, 'role': 'images', 'exit': done.returncode, 'endless': endless, **(json.loads(line) if line else {
-                'passed': False, 'at': (work / f'image-{model}').read_text(), 'error': done.stderr[-4000:]})})
+            at = work / f'image-{model}'
+            results.append({'model': model, 'role': 'images', 'exit': done.returncode, **(json.loads(line) if line else {
+                'passed': False, 'at': at.read_text() if at.is_file() else '', 'error': done.stderr[-4000:]})})
     passed = all(r.get('passed') and r['exit'] == 0 for r in results)
-    print(json.dumps({'passed': passed, 'models': results}, indent=1))
+    print(json.dumps({'passed': passed, **({'not_checked': not_checked} if not_checked else {}), 'models': results}, indent=1))
     return 0 if passed else 1
 
 

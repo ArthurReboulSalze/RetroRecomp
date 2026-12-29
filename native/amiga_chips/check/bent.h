@@ -96,4 +96,40 @@ static void change(Machine &m, bool aga) {
     for (auto &c : m.cia) if (one_in(4)) junk(c.port), junk(c.direction), junk(c.mask), junk(c.pending), junk(c.coming), junk(c.sent), junk(c.turns), junk(c.waits);
 }
 
+// The seven images the read of 29 December 2026 got past the check of that day, each from a real one: a name, or nullptr where it is the other Amiga's.
+// All are to be refused.
+constexpr int CRAFTED = 7;
+static const char *craft(Machine &m, int which, bool aga) {
+    const auto beam = [&](int v, int h, int from) {
+        m.agnus.v = (uint16_t)v, m.agnus.h = (uint16_t)h, m.agnus.steady_end = m.agnus.calm_end = 0, m.window_news = 0;
+        m.undrawn_from = (uint16_t)from, m.undrawn = (uint16_t)(h + 1 - from), m.undrawn_line = (uint16_t)v, m.remembered = true, m.heard = 0;
+    };
+    Denise &d = m.denise;
+    Lisa &l = m.lisa;
+    if (aga != (which > 3)) return nullptr;
+    switch (which) {
+    case 0:                     // `soonest` says never, though a word waits: it would be found in the past
+        beam(100, 0x60, 0x14);
+        m.writes[0] = {0x25, 0x180, 0x0f0, true, false, 0}, m.writes[1] = {0x26, 0x110, 0xffff, true, true, ~0ull}, m.heard = 2;
+        d.planes_seen = true, d.waiting = 1, d.soonest = UINT64_MAX, d.pending[0] = {d.now + 3, 0x110, 0};
+        return "Denise: a write nobody looks for";
+    case 1:                     // a write of the present clock with nothing left to draw: one clock too many, on the last row there is
+        beam(312, 0x40, 0x40);
+        m.frames |= 1, m.undrawn = 0, m.heard = 1, m.writes[0] = {0x40, 0x180, 0x0f0, false, false, 0}, m.agnus.window_open = false;
+        return "a write and nothing to draw";
+    case 2:                     // the clock of a word for the planes is drawn with it, and here is something else in it
+        beam(312, 0x40, 0x30);
+        m.frames |= 1, m.heard = 2, m.writes[0] = {0x38, 0x110, 0xffff, true, true, ~0ull}, m.writes[1] = {0x38, 0x180, 0x0f0, false, false, 0};
+        return "two words in one clock";
+    case 3: d.lane[0] |= 0x8000000000000000ull; return "a fourth bit of a pixel";
+    case 4:
+        beam(100, 0x60, 2);
+        m.writes[0] = {0x13, 0x180, 0x0f0, true, false, 0}, m.heard = 1;
+        l.waiting = 1, l.soonest = UINT64_MAX, l.pending[0] = {l.now + 3, 0, 0x110};
+        return "Lisa: a write nobody looks for";
+    case 5: l.sub = 1, l.waiting = 1, l.pending[0] = {l.now + 3, 0, 0x110}, l.soonest = l.now + 3; return "Lisa: in the middle of a clock";
+    default: l.waiting = 1, l.pending[0] = {l.now + 3, 0, 0x102}, l.soonest = l.now + (1ull << 62); return "Lisa: a write for the end of time";
+    }
+}
+
 }  // namespace bent

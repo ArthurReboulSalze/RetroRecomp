@@ -5,11 +5,11 @@
 //
 // A real image is taken in the middle of a frame's worth of things to do, at three moments of a program that uses every chip. Pass 0 and 1 change each byte
 // of the machine and of the head in turn, to all ones and by its lowest bit; the passes after them change a few bytes anywhere, by chance. BENT images
-// more have many fields of the machine changed together, each to a value of its kind (bent.h). Before them the image of each of 170 frames in a row has
-// to be taken: what the program really does is never refused. Each image is
+// more have many fields of the machine changed together, each to a value of its kind (bent.h). Each image is
 // refused, and the machine is then where it was, or taken, and then the machine runs three frames. PROGRESS holds the number of the image being tried: a
 // program that stopped there says which one it was, and goes on from FROM. One JSON line; exit status 0 when no image changed a machine that refused it,
-// 3 when a frame did not end in 20 seconds, which a program can bring about by itself (fits.cpp): counted, not a fault of the check.
+// 3 when a frame did not end in 20 seconds. It begins with the images that have to be right each time: the real ones of 170 frames in a row are taken, the
+// crafted ones of bent.h are refused, and one of lines too short to end a frame (Machine::frame_ends_by) runs on.
 #include <algorithm>
 #include <array>
 #include <atomic>
@@ -85,23 +85,21 @@ int main(int argc, char **argv) {
     uint64_t random = 0x9E3779B97F4A7C15ull ^ (argc > 7 ? strtoull(argv[7], nullptr, 10) << 8 : 0);
     const long bents = argc > 8 ? atol(argv[8]) : 0;
     const auto next = [&] { random ^= random << 13, random ^= random >> 7, random ^= random << 17; return random; };
-    // The picture is a place of the program's too: every frame of it in turn, on a machine that then goes on from the first of the three again.
-    long refused_real = 0;
-    for (long k = 0; bents && from == 0 && k < 170; k++) {
+    for (long k = 0; k < 170; k++) {
         if (!frame(now++)) return fprintf(stderr, "real: %s\n", rr_amiga_error(s)), 2;
         std::vector<uint8_t> own(rr_amiga_snap_bound(s));
         own.resize(rr_amiga_snap_save(s, own.data(), own.size()));
-        if (!rr_amiga_snap_load(s, own.data(), own.size())) refused_real++;
+        if (!rr_amiga_snap_load(s, own.data(), own.size())) return fprintf(stderr, "the real image of frame %ld is refused\n", now), 1;
     }
     // Where the machine is in an image: its own bytes, found once.
     const size_t machine_at = [&] {
-        if (!bents || !rr_amiga_snap_load(s, real[2].data(), real[2].size())) return (size_t)0;
+        if (!rr_amiga_snap_load(s, real[2].data(), real[2].size())) return (size_t)0;
         size_t n = 0;
         while (n + sizeof(rr_chips::Machine) < real[2].size() && memcmp(real[2].data() + n, s->machine, sizeof(rr_chips::Machine))) n++;
         return n;
     }();
     std::vector<max_align_t> room(sizeof(rr_chips::Machine) / sizeof(max_align_t) + 1);
-    std::atomic<long> beats{0};
+    std::atomic<long> beats{1};
     std::thread([&beats] {
         for (long last = -1; ;) {
             std::this_thread::sleep_for(std::chrono::seconds(20));
@@ -110,6 +108,25 @@ int main(int argc, char **argv) {
             last = now_at;
         }
     }).detach();
+    const bool a1200 = game.model == RR_AMIGA_MODEL_A1200;
+    const auto with = [&](auto &&change) {
+        std::vector<uint8_t> image = real[2];
+        auto &m = *reinterpret_cast<rr_chips::Machine *>(room.data());
+        memcpy((void *)&m, image.data() + machine_at, sizeof m);
+        change(m);
+        memcpy(image.data() + machine_at, (const void *)&m, sizeof m);
+        beats++;
+        return rr_amiga_snap_load(s, image.data(), image.size()) != 0;
+    };
+    int crafted = 0;
+    for (int n = 0; n < bent::CRAFTED; n++) {
+        const char *name = nullptr;
+        const bool loaded = with([&](rr_chips::Machine &m) { name = bent::craft(m, n, a1200); });
+        if (name && loaded) return fprintf(stderr, "taken: %s\n", name), 1;
+        crafted += name != nullptr;
+    }
+    if (!with([](rr_chips::Machine &m) { m.agnus.beamcon0 = 0x0080, m.agnus.htotal = 15; })) return fprintf(stderr, "short lines are refused\n"), 1;
+    for (int n = 0; n < 3; n++) if (!frame(n)) return fprintf(stderr, "short lines: %s\n", rr_amiga_error(s)), 1;
     long tried = 0, taken = 0, stopped = 0, wrong = 0, slowest = 0;
     const long total = passes * (long)before + bents;
     std::vector<uint8_t> image;
@@ -139,7 +156,7 @@ int main(int argc, char **argv) {
             auto &m = *reinterpret_cast<rr_chips::Machine *>(room.data());
             memcpy((void *)&m, image.data() + machine_at, sizeof m);
             bent::R = ((uint64_t)n + (argc > 7 ? strtoull(argv[7], nullptr, 10) << 32 : 0)) * 0x9E3779B97F4A7C15ull | 1, bent::rnd();
-            bent::change(m, game.model == RR_AMIGA_MODEL_A1200);
+            bent::change(m, a1200);
             memcpy(image.data() + machine_at, (const void *)&m, sizeof m);
         } else
             for (size_t k = 0; k < count; k++) image[at[k]] = value[k];
@@ -160,8 +177,8 @@ int main(int argc, char **argv) {
         if (took > slowest) slowest = took;
         if (took > 2000) fprintf(stderr, "image %ld (byte %zu to %02x, %zu bytes changed) took %ld ms\n", n, at[0], value[0], count, took);
     }
-    printf("{\"images\": %ld, \"taken\": %ld, \"stopped\": %ld, \"slowest_ms\": %ld, \"refused_and_changed\": %ld, \"real_refused\": %ld, \"passed\": %s}\n", tried, taken, stopped, slowest, wrong, refused_real,
-           wrong || refused_real ? "false" : "true");
+    printf("{\"images\": %ld, \"taken\": %ld, \"stopped\": %ld, \"slowest_ms\": %ld, \"refused_and_changed\": %ld, \"crafted_refused\": %d, \"passed\": %s}\n", tried, taken, stopped, slowest, wrong, crafted,
+           wrong ? "false" : "true");
     fflush(stdout);
-    _Exit(wrong || refused_real ? 1 : 0);
+    _Exit(wrong ? 1 : 0);
 }
