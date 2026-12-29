@@ -1516,7 +1516,7 @@
     "first_use_engine": "机型引擎",
     "first_use_note": "第一次转换需要更长时间：共用组件只编译一次（在参考电脑 {reference} 上约 {time}），每个机型第一次使用时会下载自己的引擎源码。之后的转换会跳过这些。在此期间请保持窗口打开。",
     "first_use_packages": "系统软件包",
-    "first_use_sdl": "SDL2 源码",
+    "first_use_sdl": "SDL2",
     "first_use_size": "第一个游戏之前需要下载至少 {size}：{parts}。",
     "first_use_tools": "编译工具",
     "fmt_amiga_disk": "Amiga 磁盘的播放列表只包含 .adf、.adz 和 .dms 文件。",

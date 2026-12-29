@@ -1516,7 +1516,7 @@
     "first_use_engine": "motor de la máquina",
     "first_use_note": "La primera conversión tarda más: las piezas comunes se compilan una vez (unos {time} en el PC de referencia, un {reference}) y cada máquina descarga las fuentes de su motor la primera vez que se usa. Las conversiones siguientes se saltan esto. Deja la ventana abierta mientras tanto.",
     "first_use_packages": "paquetes del sistema",
-    "first_use_sdl": "fuentes de SDL2",
+    "first_use_sdl": "SDL2",
     "first_use_size": "Antes del primer juego hay que descargar al menos {size}: {parts}.",
     "first_use_tools": "herramientas de compilación",
     "fmt_amiga_disk": "Una lista de discos de Amiga solo contiene archivos .adf, .adz y .dms.",

@@ -1516,7 +1516,7 @@
     "first_use_engine": "機種のエンジン",
     "first_use_note": "最初の変換は時間がかかります。共通部品を一度だけビルドし（基準PC {reference} で約 {time}）、各機種は初めて使うときにエンジンのソースをダウンロードします。2回目以降は不要です。その間ウィンドウは開いたままにしてください。",
     "first_use_packages": "システムのパッケージ",
-    "first_use_sdl": "SDL2 のソース",
+    "first_use_sdl": "SDL2",
     "first_use_size": "最初のゲームの前に {size} 以上をダウンロードします（{parts}）。",
     "first_use_tools": "ビルドツール",
     "fmt_amiga_disk": "Amiga のディスクのプレイリストに入れられるのは .adf、.adz、.dms ファイルだけです。",

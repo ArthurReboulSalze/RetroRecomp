@@ -240,7 +240,7 @@ STRINGS = {
     'first_use_tools': ('build tools', 'outils de compilation'),
     'first_use_base': ('shared base', 'base commune'),
     'first_use_packages': ('system packages', 'paquets du système'),
-    'first_use_sdl': ("SDL2's sources", 'sources de SDL2'),
+    'first_use_sdl': ('SDL2', 'SDL2'),
     'first_use_engine': ("the machine's engine", 'moteur de la machine'),
     'first_use_note': ('The first conversion takes longer: the shared pieces are built once (about {time} on the reference PC, a {reference}), and each machine downloads its own engine sources the first time it is used. Later conversions skip this. Leave the window open while it works.', 'La première conversion prend plus de temps : les éléments communs sont compilés une fois (environ {time} sur le PC de référence, un {reference}), et chaque machine télécharge les sources de son moteur la première fois qu’elle sert. Les conversions suivantes sautent cette étape. Laisse la fenêtre ouverte pendant ce temps.'),
     'batch_finished': ('RECOMPILATION FINISHED: {succeeded}/{total} games ready, {failed} errors, in {minutes} min {seconds} s. You can close Retro-Recomp or play.',
