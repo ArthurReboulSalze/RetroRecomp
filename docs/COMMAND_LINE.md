@@ -58,7 +58,7 @@ a folder leaves every game made with it.
 
 **Cores.** Some machines can be converted with more than one core (the Master System and the Game Gear: `banked`, shown
 as RR-Banked and recommended, and `functions`, shown as « Functions (smsggrecomp, mstan) », experimental; the Amiga 500 and the Amiga 1200:
-`vamiga`, and `chips`, shown as RR-Chips, experimental and the default of a new game, [AMIGA.md](AMIGA.md)). `convert` and `batch`
+`vamiga`, and `chips`, shown as RR-Chips, the default of a new game, [AMIGA.md](AMIGA.md#a-second-core-rr-chips)). `convert` and `batch`
 use the core chosen in Options, as the window does. When none was chosen, a game that is already there keeps its core, and a game never
 made takes the machine's default. `--core NAME` asks for another, by its id or its name; in a mixed batch it
 applies to the machines that have it, and a command none of whose games has it is refused (exit code 2). `--sms-core`,
