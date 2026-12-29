@@ -49,17 +49,22 @@ def build(out: Path) -> dict[str, Path]:
     from retrorecomp.core import run, toolchain
     from retrorecomp.platforms import build_executable, cmake_target_args
     engine = psxr_engine.checkout()
+    # Every header we correct or write, found before the engine's own: what a game is built with (psxr_engine.source).
+    (out / 'corrected').mkdir(exist_ok=True)
+    for name in {name for name, _, _ in psxr_engine.FIXES if name.endswith('.h')}:
+        text = (engine / name).read_bytes().decode('utf-8').replace('\r\n', '\n')
+        (out / 'corrected' / Path(name).name).write_text(psxr_engine.corrected(name, text), encoding='utf-8', newline='\n')
+    for name, ours in psxr_engine.OURS.items():
+        if name.endswith('.h'):
+            (out / 'corrected' / Path(name).name).write_bytes((ROOT / ours).read_bytes())
     text = (engine / FILE).read_bytes().decode('utf-8').replace('\r\n', '\n')
     (out / 'picture.c').write_text(psxr_engine.corrected(FILE, text), encoding='utf-8', newline='\n')
     lines = ['cmake_minimum_required(VERSION 3.24)', 'project(PsxrRows C CXX)', 'set(CMAKE_C_STANDARD 11)', 'set(CMAKE_CXX_STANDARD 20)', 'add_compile_options(-ffp-contract=off)']
     for name, define in WAYS.items():
         lines += [f'add_executable({name} picture.c "{(ROOT / "tools/psxr_speed/picture.c").as_posix()}")',
-                  f'target_include_directories({name} PRIVATE "{(engine / "runtime/include").as_posix()}" "{(engine / "runtime/src").as_posix()}" "{(ROOT / "native/psxr_machine").as_posix()}")',
+                  f'target_include_directories({name} PRIVATE "{(out / "corrected").as_posix()}" "{(engine / "runtime/include").as_posix()}" "{(engine / "runtime/src").as_posix()}" "{(ROOT / "native/psxr_machine").as_posix()}")',
                   *([f'target_compile_definitions({name} PRIVATE {define})'] if define else [])]
     core = engine / psxr_engine.SUBMODULES / 'mips-recomp-core/include'
-    text = (engine / CLOCK).read_bytes().decode('utf-8').replace('\r\n', '\n')          # with our line in it, before the engine's own folder
-    (out / 'corrected').mkdir(exist_ok=True)
-    (out / 'corrected' / 'psx_cyc.h').write_text(psxr_engine.corrected(CLOCK, text), encoding='utf-8', newline='\n')
     for name, define in CLOCKS.items():
         lines += [f'add_executable({name} "{(ROOT / "tools/psxr_speed/clock.c").as_posix()}")',
                   f'target_include_directories({name} PRIVATE "{(out / "corrected").as_posix()}" "{(engine / "runtime/include").as_posix()}" "{core.as_posix()}" "{(ROOT / "native/psxr_machine").as_posix()}")',

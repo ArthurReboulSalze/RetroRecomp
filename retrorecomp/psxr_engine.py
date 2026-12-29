@@ -27,10 +27,11 @@ import re
 import sys
 from pathlib import Path
 
+from . import psxr_parts
 from .core import ConversionError
 from .paths import ROOT
 
-PSXRECOMP_REV = '30537de6b07401a9a3b5b39c84edda30a01068d4'
+PSXRECOMP_REV = 'a7a8041eb18f6962dadd0dc36c76561c0d74777d'
 PSXRECOMP_URL = 'https://github.com/RetroPortingToolKit/psxrecomp.git'
 CHECKOUT = 'RETRO_RECOMP_PSXRECOMP'
 # The revision at which the engine's runtime was found free of code that follows Beetle PSX or DuckStation, on Arthur's word: none yet. A game
@@ -138,7 +139,7 @@ static void rr_pgxp_follow(void) {
 '''
 # In a match the memory card is the host's, in memory: the engine wrote its file after every save and made one where there was none.
 FIXES = (
-    ('runtime/src/dirty_ram_interp.c', '751324dc8c71a61008a04cb35009cd9d08ba296c8fafba118ec01beb1b44586e', (
+    ('runtime/src/dirty_ram_interp.c', '420fe7994c9942f385abebb3b905376319c0f7e38eaeec8795c50a8760a4d6d8', (
         (422, 'static int ld_instruction_writes(uint32_t, uint32_t);\n'),
         (472, '        /* A call that links into rt: its write comes after the load and wins. The load lands when the call\'s own delay slot\n'
               '         * starts, so it lands the link. */\n'
@@ -166,8 +167,8 @@ FIXES = (
                '                g_psx_dispatch_depth = 1;\n'
                '                if (!psx_game_text_native_ok(run_pc))\n'),
         (1055, '                g_psx_dispatch_depth = 0;\n'))),
-    ('runtime/src/debug_server.c', 'b3a06c93479027b7704914e320c86353d57f4ae71df4d28328b833b896637367', (      # a hidden run waits at its first frame, however fast the PC
-        (10602, '        s_paused = s_pause_enabled && e[1] == \'h\';\n'),)),
+    ('runtime/src/debug_server.c', '2f40155a4a69f37c04be08f031684030e0ade1bcf86ace716856260f218c709a', (      # a hidden run waits at its first frame, however fast the PC
+        (10609, '        s_paused = s_pause_enabled && e[1] == \'h\';\n'),)),
     ('runtime/src/gpu_sw_renderer.c', 'e382ff0fbc0e9f27aedff576bdb3a7ce71fcf48b079d5a0ae2ac587c4483a799', (
         (777, '#ifndef RR_REFERENCE\n#include "psxr_rows.h"\n#endif\n'),
         (803, _by_rows('rr_plain_row(t, y, sx, ex, NULL, color);')),
@@ -181,33 +182,33 @@ FIXES = (
         (1322, _by_rows('rr_plain_row(t, py, sx, end, NULL, color);', '1', 'int end = ex + 1;', 'py', 'end')),
         (1378, _by_rows('rr_rect_row(t, py, sx, ex, x, u, tv, clut_x, clut_y, texpage);', '!g_texture_filter && s == 1',
                         'int sx = max_i(x, t->cx1), ex = min_i(x + w, t->cx2 + 1);', 'py')))),
-    ('runtime/src/memcard.c', 'fa31637626f813e86959f1e50e6098336b3dfdded4abceba071ae227e527dde1', (
-        (52, 'int rr_card_held;                        /* a match: the card stays in memory, its file is neither made nor written (psxr_match.inc) */\n'),
-        (248, '            if (rr_card_held) { cards[i].present = 1; continue; }\n'),
-        (350, '    if (rr_card_held) return;\n'))),
+    ('runtime/src/memcard.c', '53c51c4d7a08021c190e0f6ef1a602fd709c9417e942b53d0682d8d3d0480991', (
+        (55, 'int rr_card_held;                        /* a match: the card stays in memory, its file is neither made nor written (psxr_match.inc) */\n'),
+        (290, '            if (rr_card_held) { cards[i].present = 1; continue; }\n'),
+        (383, '    if (rr_card_held) return;\n'))),
     ('runtime/include/psx_cyc.h', 'b39c927ad788d425d1e051ea2d40a3fdd401efaec5621b1de2f4cc9a15826566', (
         (95, '#ifdef RR_HELD_CHARGE                    /* read a second time by psxr_translated.h, for code that holds its sum back */\n#define RR_HELD_CHARGED\n'
                '    RR_HELD_CHARGE(cycles);\n    return;\n#endif\n'),)),
     ('runtime/src/execution_counts.c', 'b52783c66155a6c8598b59db56c7365fc58b2f5c3008abf580ee7ef599989301', (
         (6, '_Atomic(uint64_t) rr_native_instructions;       /* what translated code counted itself (psxr_translated.h) */\n'),
         (28, '    if (native_count) *native_count += atomic_load_explicit(&rr_native_instructions, memory_order_relaxed);\n'))),
-    ('runtime/src/gpu_gl_renderer.c', '0299ec67d618f84765c6c9d18d7aaa6db2fb7b02ca37b77144a0829c9def3848', (
+    ('runtime/src/gpu_gl_renderer.c', 'b0fbd60bd045bd60d00d0380dfa373d62392b5059f424b2e5af7d444a12796a1', (
         (807, 'static int rr_card_samples;              /* more than 1: s_hr_fbo is ours, of that many samples, and s_hr_tex is what it gives (psxr_card.h) */\n'
               'static void rr_card_resolve(int x, int y, int w, int h);\nstatic void rr_card_line(int on);\n'),
         (2101, '    "noperspective centroid out vec2 v_uv_in; smooth centroid out vec2 v_uv_in_p; noperspective out vec3 v_part;\\n"\n'),
         (2113, '    "  v_uv_in = a_uv; v_uv_in_p = a_uv; int own = gl_VertexID % 3; v_part = vec3(own == 0, own == 1, own == 2);\\n"\n'),
         (2154, '    "noperspective centroid in vec2 v_uv_in; smooth centroid in vec2 v_uv_in_p; noperspective in vec3 v_part;\\n"\n'),
         (2179, '    "uniform float u_corner;\\n"\n'),
-        (2358, CORNER),
-        (2408, THREE_POINT),
-        (3423, '    if (rr_card_samples > 1) rr_card_resolve(x, y, w, h);\n'),
-        (5092, '        if (rr_card_samples > 1 && draw_mode == GL_LINES) rr_card_line(1);\n'),
-        (5097, '        if (rr_card_samples > 1) rr_card_line(0);\n'),
-        (5743, 'static int rr_cpu_drawn;                    /* triangles to come whose points the CPU has already drawn (rr_quad_for_cpu, psxr_card.h) */\n'),
-        (5745, '    if (s_cpu_auth_dual) flush_cpu_upload();       /* the card is given a picture sent before this draw as it was before it */\n'
+        (2370, CORNER),
+        (2426, THREE_POINT),
+        (3441, '    if (rr_card_samples > 1) rr_card_resolve(x, y, w, h);\n'),
+        (5110, '        if (rr_card_samples > 1 && draw_mode == GL_LINES) rr_card_line(1);\n'),
+        (5115, '        if (rr_card_samples > 1) rr_card_line(0);\n'),
+        (5764, 'static int rr_cpu_drawn;                    /* triangles to come whose points the CPU has already drawn (rr_quad_for_cpu, psxr_card.h) */\n'),
+        (5766, '    if (s_cpu_auth_dual) flush_cpu_upload();       /* the card is given a picture sent before this draw as it was before it */\n'
                '    if (rr_cpu_drawn) return 0;\n'),
-        (5878, '    if (rr_cpu_drawn) --rr_cpu_drawn;\n'),
-        (12773, '#include "psxr_card.h"\n'))),
+        (5899, '    if (rr_cpu_drawn) --rr_cpu_drawn;\n'),
+        (12805, '#include "psxr_card.h"\n'))),
     ('runtime/src/pgxp.cpp', '0fe37a86aab67f19beb06191d5565f3f142a1d012bf68a4372b872d8fb950a30', (
         (142, '#ifndef RR_REFERENCE\n#include "psxr_precision.h"\nstatic void rr_pgxp_follow(void);\n#else\n#define rr_pgxp_follow() ((void)0)\n#endif\n'),
         (214, '    rr_pgxp_follow();\n'),
@@ -216,17 +217,18 @@ FIXES = (
         (270, PRECISION_MODE),
         (621, '#ifndef RR_REFERENCE\n    rr_pgxp.quick = 0;                         /* a pass notes what it changes: the engine\'s own way */\n#endif\n'),
         (2630, PRECISION_END))),
-    ('runtime/src/gpu.c', 'e24353b6200c2069ad11e5ec275852cc378ea1134777749e95d91714e94ed3d9', (
-        (6401, '            {   /* the CPU draws the rectangle that it draws without PGXP: the console\'s memory follows no option (psxr_card.h) */\n'
+    ('runtime/src/gpu.c', '8d2a37b00917d536366c694836e0eded90525edb0482348fdb527af69d154404', (
+        (6529, '            {   /* the CPU draws the rectangle that it draws without PGXP: the console\'s memory follows no option (psxr_card.h) */\n'
                '                extern void rr_quad_for_cpu(const int32_t vx[4], const int32_t vy[4], const int u[4], const int v[4], uint16_t cx, uint16_t cy, uint16_t page, int triangles);\n'
                '                rr_quad_for_cpu(vx, vy, u, v, clut_x, clut_y, tpage, !rej_a + !rej_b);\n            }\n'),
-        (9508, '#include "psxr_display.h"\n'))),
+        (9641, '#include "psxr_display.h"\n'))),
 )
+FIXES = psxr_parts.joined(FIXES)                  # and what is taken out or written again
 # Files of ours put beside the engine's in the copy our builds read: three its sources include, one given before each file of translated code.
 TRANSLATED = 'runtime/include/psxr_translated.h'
 OURS = {'runtime/src/psxr_rows.h': 'native/psxr_machine/psxr_rows.h', 'runtime/src/psxr_card.h': 'native/psxr_machine/psxr_card.h',
         'runtime/src/psxr_display.h': 'native/psxr_machine/psxr_display.h',
-        'runtime/include/psxr_precision.h': 'native/psxr_machine/psxr_precision.h', TRANSLATED: 'native/psxr_machine/psxr_translated.h'}
+        'runtime/include/psxr_precision.h': 'native/psxr_machine/psxr_precision.h', TRANSLATED: 'native/psxr_machine/psxr_translated.h', **psxr_parts.CLEAN}
 # A developer's switch: the game is made with the engine's own way of everything we made quicker (each such change is left out under RR_REFERENCE).
 REFERENCE = 'RETRO_RECOMP_PSXR_REFERENCE'
 
@@ -236,11 +238,23 @@ def checkout() -> Path:
     return Path(os.environ.get(CHECKOUT) or ROOT / '.deps' / 'psxrecomp')
 
 
+def unavailable() -> str:
+    """Why this installation cannot make a game of this core, a sentence for the player; '' when it can."""
+    import platform
+    from .paths import ASSETS
+    if os.name != 'nt' or platform.machine().upper() not in ('AMD64', 'X86_64'):
+        return 'PSXRecomp makes games on Windows (64-bit Intel or AMD) only for now: here, PlayStation games use Beetle PSX.'
+    if not (ASSETS / 'native' / 'psxr_machine' / 'psxr_main.c').is_file():
+        return "PSXRecomp's files are missing from this installation: PlayStation games use Beetle PSX."
+    return ''
+
+
 def offered() -> bool:
-    """Whether this installation may show the core: a developer names a checkout of the engine that holds its runtime."""
-    named = os.environ.get(CHECKOUT)
-    # not in the packaged converter: a step of the engine is a Python program, and `sys.executable` is the converter there
-    return bool(named) and not getattr(sys, 'frozen', False) and (Path(named) / 'runtime' / 'runtime.cmake').is_file()
+    """Whether this installation may show the core. While machine_cores.py declares it developer only, a developer has to name a checkout of the engine."""
+    from .machine_cores import cores
+    if next(core for core in cores('psx') if core.available == f'{__name__}:offered').developer_only and not (Path(os.environ.get(CHECKOUT) or '-') / 'runtime' / 'runtime.cmake').is_file():
+        return False
+    return not unavailable()
 
 
 def fetch(emit=print) -> Path:

@@ -1,9 +1,9 @@
 # PSXRecomp, the PlayStation's second core
 
-In development, developer only: no installation offers it and no game of it is published.
+Experimental, offered on Windows from 1.20.0. Beetle PSX stays the PlayStation's first core; a game is made by one of the two.
 
 The core is built from [PSXRecomp](https://github.com/RetroPortingToolKit/psxrecomp) (RetroPortingToolKit, mstan) at the revision pinned in
-`retrorecomp/psxr_engine.py` (`PSXRECOMP_REV`), read from a checkout: none of its files is in this repository. Copyright (c) 2026
+`retrorecomp/psxr_engine.py` (`PSXRECOMP_REV`), fetched when a conversion needs it: none of its files is in this repository. Copyright (c) 2026
 Matthew Stanley. Our corrections to it (`FIXES`) name their place by a line number and the SHA-256 of the file. The corrections
 are Retro-Recomp's own lines, under Retro-Recomp's licence (MIT), applied to PSXRecomp when the game is built; the program that results is
 under PSXRecomp's terms.
@@ -32,16 +32,27 @@ their updates and their content must be free. A copy carries both texts or their
 condition above. A game is made by one core: our Beetle PSX core is not built into a game of this one, and the build refuses a file or a
 folder named after an emulator the engine's authors compare it with (`psxr_engine.check_link_inputs`, which reads names only).
 
-**What bars publication.** The engine's own `docs/PROVENANCE.md`, at the pinned revision, says that code of its runtime follows the source of
-Beetle PSX (GPL v2: a routine of `spu.c` « ported verbatim », the cycle and instruction-cache model, `mdec.c`, `cdrom.c`) and of DuckStation
-(CC BY-NC-ND 4.0, which allows no modified copy: `gpu.c`, `cdrom.c`). Its authors are replacing these parts (their issue 443). They are in
-every game of this core, so none is published: `psxr_engine.PROVENANCE_CLEARED` names the revision found free of them, none today.
+**Code of the engine that follows others.** The engine's own `docs/PROVENANCE.md`, at the pinned revision, names passages of its runtime that follow the source of two emulators.
+
+| What | Follows | In our games |
+|---|---|---|
+| the sound's envelopes (`spu.c`), the instruction cache and the clock (`psx_icache.c`, `psx_cyc.h`, `psx_cycles.c`, `memory.c`...), the film decoder (`mdec.c`), times of the disc drive and its notifications (`cdrom.c`), the places of texture points (`gpu_uv.h`), the cost of a sound copy (`dma.c`) | Beetle PSX (GPL v2) | **yes, as the engine's authors made them.** They are replacing them (their issue 443) |
+| the edges of a triangle (`gpu_sw_edges.h`, which the page does not name, and a copy in `gpu.c` that nothing calls), the lines a television shows (`display_scanout.h`), three rules of the disc drive (`cdrom.c`), where a voice starts (`spu.c`) | DuckStation (CC BY-NC-ND 4.0, which allows no modified copy) | **no:** taken out when a game is built, and written again by us |
+| in PGXP, the cache by position and the culling by the precise place (`gte.cpp`, `pgxp.cpp`), the depth buffer with its seams (`gpu_gl_renderer.c`) | DuckStation, or the engine's authors after reading it | **no:** taken out; our games never used them |
+
+`retrorecomp/psxr_parts.py` has the place of each passage taken out, by line number and SHA-256, and nothing of its text. What we wrote again is in `native/psxr_machine/clean/`, under
+Retro-Recomp's licence (MIT). Each piece was written from a contract and PSX-SPX, the public hardware documentation, by a writer who had seen neither the old passage nor an emulator's source, and has a test of its own
+(`tools/psxr_clean_selftest.py`). The person who wrote the contracts had read the old passages. PGXP itself, the following of each point from the GTE to the screen (`pgxp.cpp`), is described by its
+authors as written without porting code; the page above also says that two of their texts on it need to be reconciled. It is in our games as they made it.
+
+None of these files is in this repository or in the converter: the engine is fetched from its authors' repository, at the pinned revision, by the player's own PC.
+`psxr_engine.PROVENANCE_CLEARED` names the revision whose games may be made for players, on the maintainer's word.
 
 Compiled into a game of this core:
 
 | Part | Licence |
 |---|---|
-| The PlayStation runtime (GPU, SPU, CD-ROM, MDEC, GTE, timers, pads, cards) and the C it generates from the disc and the BIOS | PolyForm Noncommercial 1.0.0, except the parts named above, whose terms are not settled |
+| The PlayStation runtime (GPU, SPU, CD-ROM, MDEC, GTE, timers, pads, cards) and the C it generates from the disc and the BIOS | PolyForm Noncommercial 1.0.0; the parts named above that follow Beetle PSX come from a GPL v2 source |
 | The shared cores of the same author (image, audio, input, persistence, presentation, diagnostics, mod, MIPS, compression) | their own licence files at the pinned revision |
 | OpenBIOS (PCSX-Redux), used when the player gives no BIOS | MIT |
 | libchdr, with its zstd (BSD option), LZMA and miniz | BSD-3-Clause, public domain, MIT |
