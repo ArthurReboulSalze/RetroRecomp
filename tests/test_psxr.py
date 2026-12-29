@@ -983,6 +983,42 @@ class CardsBetweenCores(unittest.TestCase):
                 self.assertIn('not a whole card', psxr_cards.carry(games, title, identity, core))
                 self.assertFalse(here.exists())
 
+    def test_a_copy_that_does_not_end_is_no_card_and_one_that_appeared_is_kept(self):
+        """As Windows does it (a rename refuses a file that is there), as Linux does (a link does), and on a disk without links."""
+        from retrorecomp import psx_cards, psxr_cards
+
+        def windows(source, target):
+            if Path(target).exists():
+                raise FileExistsError(target)
+            os.replace(source, target)
+
+        def without_links(source, target):
+            raise PermissionError(source)
+        name = psx_cards.card_file(Path(), 'Game', 'ab' * 32).name
+        other, newer = bytes([*psx_cards.blank()[:-1], 7]), psx_cards.blank()
+        for ways in ({'name': 'nt', 'rename': windows}, {'name': 'posix', 'link': os.link, 'rename': os.replace}, {'name': 'posix', 'link': without_links, 'rename': os.replace}):
+            system = SimpleNamespace(path=os.path, **ways)
+            for happens in ('nothing', 'a card appears', 'the disk is full'):
+                with self.subTest(ways=ways, happens=happens), tempfile.TemporaryDirectory() as folder, patch.object(psxr_cards, 'os', system):
+                    games = Path(folder)
+                    there, here = games / psxr_cards.PLACES['beetle'] / name, games / psxr_cards.PLACES['psxrecomp'] / name
+                    there.parent.mkdir(parents=True)
+                    there.write_bytes(other)
+
+                    def meanwhile(source, target):
+                        if happens == 'a card appears':
+                            here.write_bytes(newer)
+                        elif happens == 'the disk is full':
+                            raise OSError(28, 'No space left on device')
+                    with patch.object(psxr_cards.shutil, 'copystat', side_effect=meanwhile):
+                        if happens == 'the disk is full':
+                            self.assertRaises(OSError, psxr_cards.carry, games, 'Game', 'ab' * 32, 'psxrecomp')
+                        else:
+                            self.assertEqual('was copied' in psxr_cards.carry(games, 'Game', 'ab' * 32, 'psxrecomp'), happens == 'nothing')
+                    self.assertEqual({file.name: file.read_bytes() for file in here.parent.iterdir()},
+                                     {'nothing': {name: other}, 'a card appears': {name: newer}, 'the disk is full': {}}[happens])
+                    self.assertEqual(there.read_bytes(), other)
+
     def test_the_folders_are_the_ones_the_games_use(self):
         from retrorecomp import psxr_cards
         for core, source, said in (('beetle', 'psx_machine/psx_main.c', '"saves"'), ('psxrecomp', 'psxr_machine/psxr_main.c', '"psxrecomp\\\\saves"')):
