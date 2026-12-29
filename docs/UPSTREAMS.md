@@ -630,8 +630,8 @@ first: that it used no memory of an emulator's source is its own word, in its no
   first answer leaves it. The end of a seek is then told after a Setloc sent meanwhile, and one line of ours keeps that Setloc for the next command (`psxr_engine.KEPT_SETLOC`): the engine, which dropped that
   answer, had no need of it. Two things stay the engine's: a command it refuses drops the earlier answer too, and it holds one late answer, so after a Pause and a Stop the Stop's alone is given.
 
-What stays the engine's own: PGXP itself (`pgxp.cpp`), which its authors describe as written without porting code; their page says that two of their texts on it need to be reconciled, and their list of its
-features was read from DuckStation's source, « behaviour only » (`docs/ENHANCEMENTS.md`, G1.14).
+What stays the engine's own: PGXP itself, the following of each point from the GTE to the screen (`pgxp.cpp`), is mstan's own part of the engine, and is in our games as it is made there. Its author says it was written without copying any code, after reading how two other emulators do it
+(`docs/ENHANCEMENTS.md`, G1.2, G1.10 and G1.14, which `docs/PROVENANCE.md` says are to be reconciled). It stays as it is, credited, on the owner's decision of 29 December 2026; one of our own can come later.
 
 ## PlayStation, second core: the fixes carried on PSXRecomp
 

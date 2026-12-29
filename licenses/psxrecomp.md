@@ -41,9 +41,9 @@ folder named after an emulator the engine's authors compare it with (`psxr_engin
 | in PGXP, the cache by position and the culling by the precise place (`gte.cpp`, `pgxp.cpp`), the depth buffer with its seams (`gpu_gl_renderer.c`) | DuckStation, or the engine's authors after reading it | **no:** taken out; our games never used them |
 
 `retrorecomp/psxr_parts.py` has the place of each passage taken out, by line number and SHA-256, and nothing of its text. What we wrote again is in `native/psxr_machine/clean/`, under
-Retro-Recomp's licence (MIT). Each piece was written from a contract and PSX-SPX, the public hardware documentation, by a writer who had seen neither the old passage nor an emulator's source, and has a test of its own
-(`tools/psxr_clean_selftest.py`). The person who wrote the contracts had read the old passages. PGXP itself, the following of each point from the GTE to the screen (`pgxp.cpp`), is described by its
-authors as written without porting code; the page above also says that two of their texts on it need to be reconciled. It is in our games as they made it.
+Retro-Recomp's licence (MIT). Each piece was written from a contract and PSX-SPX, the public hardware documentation, by an agent which had been given neither the old passage nor an emulator's source, and has a test of its own
+(`tools/psxr_clean_selftest.py`). The agent which wrote the contracts had read the old passages. PGXP itself, the following of each point from the GTE to the screen (`pgxp.cpp`), is mstan's own part of the engine, and is in our games as it is made there. Its author says it was written without copying any
+code, after reading how two other emulators do it (`docs/ENHANCEMENTS.md` in PSXRecomp, G1.2, G1.10 and G1.14; `docs/PROVENANCE.md` says these texts are to be reconciled).
 
 None of these files is in this repository or in the converter: the engine is fetched from its authors' repository, at the pinned revision, by the player's own PC.
 `retrorecomp/psxr_gate.py` names the revision whose games may be made for players, on the maintainer's word.
