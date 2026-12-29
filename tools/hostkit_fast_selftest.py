@@ -46,11 +46,15 @@ def wrapped(name: str, *more: str) -> str:
     return f'target_link_options({name} PRIVATE ' + ' '.join(f'-Wl,--wrap=SDL_{function}' for function in (*MADE_UP_PC, *more)) + ')'
 
 
-def cmake_text(name: str, options: str = '') -> str:
-    """The kit's shell around tools/hostkit_<name>/checks.c (tools/hostkit_menu_pace_selftest.py too); `options`: more CMake lines."""
+def cmake_text(name: str, options: str = '', instead: dict | None = None) -> str:
+    """The kit's shell around tools/hostkit_<name>/checks.c (tools/hostkit_menu_pace_selftest.py too); `options`: more CMake lines; `instead`: a check's own copy of a
+    file of the shell, by the name hostkit.SHELL gives it."""
     from retrorecomp import hostkit
     native = (ROOT / 'native').as_posix()
-    shell = ' '.join(f'"{native}/hostkit/{name}"' for name in hostkit.SHELL)
+    own = {name: path.as_posix() for name, path in (instead or {}).items()}
+    if not own.keys() <= set(hostkit.SHELL):
+        raise ValueError(f'not files of the shell: {sorted(own.keys() - set(hostkit.SHELL))}')
+    shell = ' '.join(f'"{own.get(name, f"{native}/hostkit/{name}")}"' for name in hostkit.SHELL)
     return '\n'.join([
         'cmake_minimum_required(VERSION 3.21)', 'project(HostkitChecks C)', 'set(CMAKE_C_STANDARD 11)',
         'set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")',
@@ -63,12 +67,12 @@ def cmake_text(name: str, options: str = '') -> str:
         f'if(NOT MSVC)\n  target_link_libraries({name} PRIVATE m)\nendif()', options]) + '\n'
 
 
-def build(out: Path, name: str = 'fast', options: str = '') -> Path:
+def build(out: Path, name: str = 'fast', options: str = '', instead: dict | None = None) -> Path:
     """tools/hostkit_<name>/checks.c and the kit's shell, built in `out`: the executable."""
     from retrorecomp.core import run, toolchain
     from retrorecomp.platforms import build_executable, cmake_target_args, sdl_install
     out.mkdir(parents=True, exist_ok=True)
-    (out / 'CMakeLists.txt').write_text(cmake_text(name, options), encoding='utf-8')
+    (out / 'CMakeLists.txt').write_text(cmake_text(name, options, instead), encoding='utf-8')
     cmake, generator = toolchain()
     log = out / 'build.log'
     run([cmake, '-S', out, '-B', out / 'build', '-G', generator, *cmake_target_args(),
