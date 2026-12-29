@@ -1,10 +1,10 @@
 diff --git a/include/sh2_recomp/sh7604_dmac.h b/include/sh2_recomp/sh7604_dmac.h
-index cc408e5..d735f49 100644
+index 5f7ede8b5fe6f566c723ad5fe667496e99a0aa7f..f64549565f3846be0766511c706cfc4539d3d9b5 100644
 --- a/include/sh2_recomp/sh7604_dmac.h
 +++ b/include/sh2_recomp/sh7604_dmac.h
 @@ -30,6 +30,9 @@ unsigned sh7604_dmac_next(const Sh7604Dmac *dma, unsigned requests);
-  * long reads then four long writes, counted in longs. A waiting access retains
-  * the unit for retry. The board owns bus ordering and timing. */
+  * waits, the accesses already made and their data are kept, and the next
+  * call goes on from there. The board owns bus ordering and timing. */
  Sh2BusResult sh7604_dmac_step(Sh7604Dmac *dma, unsigned channel, const Sh2Bus *bus, void *user);
 +/* Standby initializes both channel control registers and the operation
 + * register and keeps the others (SH7604 manual, table 14.3). */
@@ -13,7 +13,7 @@ index cc408e5..d735f49 100644
  }
  #endif
 diff --git a/include/sh2_recomp/sh7604_frt.h b/include/sh2_recomp/sh7604_frt.h
-index 048964a..873cfc3 100644
+index 048964a2050e5ec3bdca4545842dd42e7a5fbf4f..873cfc36c738d6b8e091213d80263c6c076dd951 100644
 --- a/include/sh2_recomp/sh7604_frt.h
 +++ b/include/sh2_recomp/sh7604_frt.h
 @@ -18,6 +18,9 @@ extern "C" {
@@ -27,7 +27,7 @@ index 048964a..873cfc3 100644
  unsigned sh7604_frt_interrupt_flags(Sh7604Frt *timer, uint64_t cycles);
  bool sh7604_frt_read(Sh7604Frt *timer, uint32_t address, unsigned size,
 diff --git a/include/sh2_recomp/sh7604_system.h b/include/sh2_recomp/sh7604_system.h
-index 3836bd3..b0b7462 100644
+index 3836bd30e774e6aec7a98877a82d7630e62e1b90..b0b74626659ff2ab42c898b3e205a336c43889b5 100644
 --- a/include/sh2_recomp/sh7604_system.h
 +++ b/include/sh2_recomp/sh7604_system.h
 @@ -53,6 +53,9 @@ extern "C" {
@@ -41,19 +41,19 @@ index 3836bd3..b0b7462 100644
  Sh7604WatchdogEvent sh7604_system_advance_watchdog(Sh7604System *system, uint64_t clocks);
  bool sh7604_system_read_watchdog(Sh7604System *system, uint32_t address, unsigned size, uint32_t *value);
 diff --git a/src/sh7604_dmac.c b/src/sh7604_dmac.c
-index da4325a..86f08cc 100644
+index b0e74f40aef9d8e850ffafd6228304ebad876eaa..0398ed05f76a65585a7ed7eff340f6ce8ef5d171 100644
 --- a/src/sh7604_dmac.c
 +++ b/src/sh7604_dmac.c
-@@ -17,6 +17,16 @@ static void drop_unit(Sh7604DmaChannel *channel)
-     channel->reads = channel->writes = 0;
- }
+@@ -11,6 +11,16 @@ enum {
+     MASTER_ENABLE = 1, NMI_FLAG = 2, ADDRESS_ERROR = 4, ROUND_ROBIN = 8
+ };
  
 +void sh7604_dmac_standby(Sh7604Dmac *dma)
 +{
 +    for (unsigned i = 0; i < SH7604_DMAC_CHANNELS; ++i) {
 +        dma->channels[i].control = 0;
 +        dma->channels[i].end_read = false;
-+        drop_unit(&dma->channels[i]);
++        dma->channels[i].accesses_done = 0;
 +    }
 +    dma->operation = dma->operation_read = 0;
 +}
@@ -62,7 +62,7 @@ index da4325a..86f08cc 100644
  {
      const uint32_t request = address - DRCR_BASE;
 diff --git a/src/sh7604_frt.c b/src/sh7604_frt.c
-index f3ae8e2..9bb8655 100644
+index f3ae8e24d84f7fb984cef587fef5cd3b9e6ed027..9bb8655a1c0df850e9aaf81532344c2abda9a8e1 100644
 --- a/src/sh7604_frt.c
 +++ b/src/sh7604_frt.c
 @@ -7,6 +7,12 @@ void sh7604_frt_power_on(Sh7604Frt *timer)
@@ -79,7 +79,7 @@ index f3ae8e2..9bb8655 100644
  static unsigned next_match(uint16_t counter, uint16_t compare)
  {
 diff --git a/src/sh7604_system.c b/src/sh7604_system.c
-index 257bf75..36ecfb2 100644
+index 257bf75f6f42d6dd00918a4d4dfd060257b6c6e8..36ecfb29fe594faa018b4e1748d3a853e75c2b8b 100644
 --- a/src/sh7604_system.c
 +++ b/src/sh7604_system.c
 @@ -92,6 +92,17 @@ static void watchdog_reschedule(Sh7604System *system)
@@ -101,7 +101,7 @@ index 257bf75..36ecfb2 100644
  {
      Sh7604WatchdogEvent event = SH7604_WATCHDOG_NONE;
 diff --git a/tests/sh7604_frt_test.c b/tests/sh7604_frt_test.c
-index 2e70bc6..d2689d0 100644
+index 2e70bc6b80013b37b855fc1be9d3f428e95683d2..d2689d09aeb6a01e7855b2a3a02ba8497507eba9 100644
 --- a/tests/sh7604_frt_test.c
 +++ b/tests/sh7604_frt_test.c
 @@ -17,8 +17,27 @@ static void write_register(Sh7604Frt *timer, unsigned offset, uint64_t cycles, u

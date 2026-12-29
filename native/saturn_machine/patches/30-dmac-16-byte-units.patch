@@ -1,5 +1,11 @@
+The SH-2's DMA controller moves 16-byte units: four longword reads, then the writes.
+
+Written on 29 December 2026 from the SH7604 Hardware Manual alone (rev. 4.0: 9.2.3, 9.2.4, 9.3.8, table 4.6) by an agent that had opened no emulator's
+source nor the patch that stood here before; offered to sh2-recomp-core. The manual leaves some points open: a fixed destination takes the four longwords
+at one address, a destination that goes down is filled upwards inside a unit, and a longword boundary is enough. Radiant Silvergun copies this way.
+
 diff --git a/include/sh2_recomp/sh7604_dmac.h b/include/sh2_recomp/sh7604_dmac.h
-index e76d85c..cc408e5 100644
+index e76d85c03ef13bb7207a922c593f966cf4eef635..5f7ede8b5fe6f566c723ad5fe667496e99a0aa7f 100644
 --- a/include/sh2_recomp/sh7604_dmac.h
 +++ b/include/sh2_recomp/sh7604_dmac.h
 @@ -6,10 +6,11 @@
@@ -11,8 +17,8 @@ index e76d85c..cc408e5 100644
      uint16_t control;
      uint8_t vector, request_source;
 -    bool end_read, write_pending;
-+    uint8_t reads, writes; /* Accesses done of the unit under way: one each, four in a 16-byte unit. */
-+    bool end_read, unit_pending;
++    uint8_t accesses_done; /* Bus accesses made in the unit under way. */
++    bool end_read;
  } Sh7604DmaChannel;
  
  typedef struct {
@@ -22,77 +28,69 @@ index e76d85c..cc408e5 100644
  unsigned sh7604_dmac_next(const Sh7604Dmac *dma, unsigned requests);
 -/* Transfer one dual-address byte, word or long. A waiting write retains
 - * its source latch for retry. The board owns bus ordering and timing. */
-+/* Transfer one dual-address unit: a byte, a word, a long, or 16 bytes as four
-+ * long reads then four long writes, counted in longs. A waiting access retains
-+ * the unit for retry. The board owns bus ordering and timing. */
++/* Transfer one dual-address byte, word, long or 16-byte unit. When the bus
++ * waits, the accesses already made and their data are kept, and the next
++ * call goes on from there. The board owns bus ordering and timing. */
  Sh2BusResult sh7604_dmac_step(Sh7604Dmac *dma, unsigned channel, const Sh2Bus *bus, void *user);
  #ifdef __cplusplus
  }
 diff --git a/src/sh7604_dmac.c b/src/sh7604_dmac.c
-index 0b9a2e7..da4325a 100644
+index 0b9a2e70416284c3c534a071394b6282e576fd5f..b0e74f40aef9d8e850ffafd6228304ebad876eaa 100644
 --- a/src/sh7604_dmac.c
 +++ b/src/sh7604_dmac.c
-@@ -11,6 +11,12 @@ enum {
-     MASTER_ENABLE = 1, NMI_FLAG = 2, ADDRESS_ERROR = 4, ROUND_ROBIN = 8
- };
- 
-+static void drop_unit(Sh7604DmaChannel *channel)
-+{
-+    channel->unit_pending = false;
-+    channel->reads = channel->writes = 0;
-+}
-+
- bool sh7604_dmac_read(Sh7604Dmac *dma, uint32_t address, unsigned size, uint32_t *value)
- {
-     const uint32_t request = address - DRCR_BASE;
-@@ -74,7 +80,7 @@ bool sh7604_dmac_write(Sh7604Dmac *dma, uint32_t address, unsigned size, uint32_
+@@ -74,7 +74,7 @@ bool sh7604_dmac_write(Sh7604Dmac *dma, uint32_t address, unsigned size, uint32_
              }
              channel->control = (uint16_t)((value & ~(uint32_t)TRANSFER_END) | end);
              if (!(channel->control & CHANNEL_ENABLE))
 -                channel->write_pending = false;
-+                drop_unit(channel);
++                channel->accesses_done = 0;
              break;
          }
          }
-@@ -91,7 +97,7 @@ bool sh7604_dmac_write(Sh7604Dmac *dma, uint32_t address, unsigned size, uint32_
+@@ -91,7 +91,7 @@ bool sh7604_dmac_write(Sh7604Dmac *dma, uint32_t address, unsigned size, uint32_
          dma->operation_read &= dma->operation;
          if (!(dma->operation & MASTER_ENABLE))
              for (unsigned i = 0; i < SH7604_DMAC_CHANNELS; ++i)
 -                dma->channels[i].write_pending = false;
-+                drop_unit(&dma->channels[i]);
++                dma->channels[i].accesses_done = 0;
          return true;
      }
      if (address == DMAOR + 8)
-@@ -108,7 +114,7 @@ unsigned sh7604_dmac_next(const Sh7604Dmac *dma, unsigned requests)
+@@ -108,7 +108,7 @@ unsigned sh7604_dmac_next(const Sh7604Dmac *dma, unsigned requests)
          unsigned index = first ^ i;
          const Sh7604DmaChannel *channel = &dma->channels[index];
          if ((channel->control & (TRANSFER_END | CHANNEL_ENABLE)) == CHANNEL_ENABLE &&
 -            (channel->write_pending || (channel->control & AUTO_REQUEST) || (requests & (1u << index))))
-+            (channel->unit_pending || (channel->control & AUTO_REQUEST) || (requests & (1u << index))))
++            (channel->accesses_done || (channel->control & AUTO_REQUEST) || (requests & (1u << index))))
              return index;
      }
      return SH7604_DMAC_NONE;
-@@ -126,7 +132,7 @@ static Sh2BusResult report_fault(Sh7604Dmac *dma, Sh7604DmaChannel *channel, Sh2
+@@ -126,7 +126,7 @@ static Sh2BusResult report_fault(Sh7604Dmac *dma, Sh7604DmaChannel *channel, Sh2
  {
      if (result == SH2_BUS_FAULT) {
          dma->operation |= ADDRESS_ERROR;
 -        channel->write_pending = false;
-+        drop_unit(channel);
++        channel->accesses_done = 0;
      }
      return result;
  }
-@@ -136,28 +142,42 @@ Sh2BusResult sh7604_dmac_step(Sh7604Dmac *dma, unsigned index, const Sh2Bus *bus
+@@ -136,28 +136,44 @@ Sh2BusResult sh7604_dmac_step(Sh7604Dmac *dma, unsigned index, const Sh2Bus *bus
      if (index >= SH7604_DMAC_CHANNELS)
          return SH2_BUS_FAULT;
      Sh7604DmaChannel *channel = &dma->channels[index];
 -    const unsigned size = 1u << ((channel->control >> 10) & 3u);
-+    const unsigned unit = (channel->control >> 10) & 3u;
-+    const bool block = unit == 3;
-+    const unsigned size = block ? 16 : 1u << unit;
-+    const unsigned width = block ? 4 : size;
++    const unsigned size_bits = (channel->control >> 10) & 3u;
      const unsigned source_mode = (channel->control >> 12) & 3u;
      const unsigned destination_mode = (channel->control >> 14) & 3u;
 -    if (size > 4 || source_mode == 3 || destination_mode == 3 ||
++    /* A 16-byte unit is four longword reads, then four longword writes, and
++     * needs the alignment of a longword (table 4.6, note 2). */
++    const bool block = size_bits == 3;
++    const unsigned size = block ? 4u : 1u << size_bits;
++    const unsigned reads = block ? 4u : 1u;
++    /* TCR then counts longwords. A last unit with 1 to 3 left still reads
++     * four, but writes only those (9.3.8). Zero is the largest count. */
++    const unsigned writes = channel->count && channel->count < reads ? channel->count : reads;
 +    if (source_mode == 3 || destination_mode == 3 ||
          (channel->control & SINGLE_ADDRESS) ||
          ((channel->source | channel->destination) & (size - 1)))
@@ -100,25 +98,22 @@ index 0b9a2e7..da4325a 100644
  
 -    if (!channel->write_pending) {
 -        Sh2BusResult result = bus->read(user, channel->source, size, &channel->read_latch);
-+    const unsigned accesses = block ? 4 : 1;
-+    /* A last 16-byte unit with fewer than four longs left reads all four and
-+     * writes only those (SH7604 manual, figure 9.52). */
-+    const unsigned moved = channel->count && channel->count < accesses ? channel->count : accesses;
-+    while (channel->reads < accesses) {
-+        const Sh2BusResult result = bus->read(user, channel->source + channel->reads * width, width,
-+                                              &channel->read_latch[channel->reads]);
-+        if (result != SH2_BUS_OK)
-+            return report_fault(dma, channel, result);
-+        ++channel->reads;
-+        channel->unit_pending = true;
-+    }
-+    while (channel->writes < moved) {
-+        const Sh2BusResult result = bus->write(user, channel->destination + channel->writes * width, width,
-+                                               channel->read_latch[channel->writes]);
++    while (channel->accesses_done < reads + writes) {
++        const unsigned done = channel->accesses_done;
++        Sh2BusResult result;
++        if (done < reads) {
++            result = bus->read(user, channel->source + done * size, size, &channel->read_latch[done]);
++        } else {
++            /* A fixed destination takes every longword at the same address;
++             * otherwise a unit is laid out upwards, even when DAR goes down. */
++            const unsigned item = done - reads;
++            const uint32_t offset = destination_mode ? item * size : 0;
++            result = bus->write(user, channel->destination + offset, size, channel->read_latch[item]);
++        }
          if (result != SH2_BUS_OK)
              return report_fault(dma, channel, result);
 -        channel->write_pending = true;
-+        ++channel->writes;
++        ++channel->accesses_done;
      }
 -    Sh2BusResult result = bus->write(user, channel->destination, size, channel->read_latch);
 -    if (result != SH2_BUS_OK)
@@ -126,96 +121,258 @@ index 0b9a2e7..da4325a 100644
  
 -    channel->write_pending = false;
 -    advance_address(&channel->source, source_mode, size);
-+    drop_unit(channel);
-+    /* In 16-byte units the source goes up whatever its mode says (SH7604 manual, 9.2.4). */
-+    advance_address(&channel->source, block ? 1 : source_mode, size);
-     advance_address(&channel->destination, destination_mode, size);
+-    advance_address(&channel->destination, destination_mode, size);
 -    channel->count = (channel->count - 1) & COUNT_MASK;
-+    channel->count = (channel->count - moved) & COUNT_MASK;
++    channel->accesses_done = 0;
++    /* The source of a 16-byte unit goes up whatever SM says (9.2.4). */
++    advance_address(&channel->source, block ? 1 : source_mode, reads * size);
++    advance_address(&channel->destination, destination_mode, reads * size);
++    channel->count = (channel->count - writes) & COUNT_MASK;
      if (!channel->count)
          channel->control |= TRANSFER_END;
      dma->last_channel = (uint8_t)index;
 diff --git a/tests/sh7604_dmac_test.c b/tests/sh7604_dmac_test.c
-index 5acebea..b347ea9 100644
+index 5acebea4455b103d57400b455c7c8dee9169a81e..f68bc693da08b65123f7aebd067cf632aaf36096 100644
 --- a/tests/sh7604_dmac_test.c
 +++ b/tests/sh7604_dmac_test.c
-@@ -29,8 +29,79 @@ static Sh2BusResult write_word(void *opaque, uint32_t address, unsigned size, ui
+@@ -29,6 +29,228 @@ static Sh2BusResult write_word(void *opaque, uint32_t address, unsigned size, ui
      return SH2_BUS_OK;
  }
  
++enum { MAX_ACCESSES = 16, NO_STALL = MAX_ACCESSES };
++
 +typedef struct {
-+    uint32_t longs[16];
-+    unsigned order[24], accesses, stall_at;
++    struct { uint32_t address, value; bool write; } log[MAX_ACCESSES];
++    unsigned accesses, stall_at, fault_at;
 +} BlockMemory;
 +
-+static Sh2BusResult block_access(BlockMemory *memory, uint32_t address, unsigned size)
++static Sh2BusResult block_access(BlockMemory *memory, uint32_t address, unsigned size,
++                                 uint32_t value, bool write)
 +{
-+    assert(size == 4 && address < sizeof(memory->longs) && !(address & 3));
-+    if (memory->accesses == memory->stall_at) {
-+        memory->stall_at = ~0u;
++    assert(size == 4 && !(address & 3) && memory->accesses < MAX_ACCESSES);
++    if (memory->accesses == memory->fault_at)
++        return SH2_BUS_FAULT;
++    if (memory->accesses == memory->stall_at)
 +        return SH2_BUS_WAIT;
-+    }
-+    assert(memory->accesses < 24);
-+    memory->order[memory->accesses++] = address;
++    memory->log[memory->accesses].address = address;
++    memory->log[memory->accesses].value = value;
++    memory->log[memory->accesses++].write = write;
 +    return SH2_BUS_OK;
 +}
 +
-+static Sh2BusResult block_read(void *opaque, uint32_t address, unsigned size, uint32_t *value)
++static uint32_t block_value(uint32_t address)
 +{
-+    BlockMemory *memory = opaque;
-+    const Sh2BusResult result = block_access(memory, address, size);
++    return address ^ UINT32_C(0xa5000000);
++}
++
++static Sh2BusResult read_block(void *opaque, uint32_t address, unsigned size, uint32_t *value)
++{
++    Sh2BusResult result = block_access(opaque, address, size, block_value(address), false);
 +    if (result == SH2_BUS_OK)
-+        *value = memory->longs[address / 4];
++        *value = block_value(address);
 +    return result;
 +}
 +
-+static Sh2BusResult block_write(void *opaque, uint32_t address, unsigned size, uint32_t value)
++static Sh2BusResult write_block(void *opaque, uint32_t address, unsigned size, uint32_t value)
 +{
-+    BlockMemory *memory = opaque;
-+    const Sh2BusResult result = block_access(memory, address, size);
-+    if (result == SH2_BUS_OK)
-+        memory->longs[address / 4] = value;
-+    return result;
++    return block_access(opaque, address, size, value, true);
 +}
 +
-+/* 16-byte units (CHCR TS 3): four long reads, then four long writes, TCR in
-+ * longs, the source going up in any mode; a wait at any access is retried. */
-+static void test_block_units(void)
++static const Sh2Bus block_bus = {.read = read_block, .write = write_block};
++
++/* Channel 0, as a program sets it up: DE and TS = 11 are always added. */
++static Sh7604Dmac start_block(uint32_t source, uint32_t destination, uint32_t count, uint32_t control)
 +{
-+    static const uint32_t controls[] = {0x5e01, 0x4e01, 0x6e01}; /* Source mode up, fixed, down. */
-+    const Sh2Bus bus = {.read = block_read, .write = block_write};
-+    for (unsigned c = 0; c < 3; ++c) {
-+        for (unsigned stall = 0; stall <= 14; ++stall) {
-+            Sh7604Dmac dma = {0};
-+            BlockMemory memory = {.stall_at = stall};
-+            uint32_t value;
-+            for (unsigned i = 0; i < 8; ++i)
-+                memory.longs[i] = 0x1000 + i;
-+            assert(sh7604_dmac_write(&dma, UINT32_C(0xffffff80), 4, 0));
-+            assert(sh7604_dmac_write(&dma, UINT32_C(0xffffff84), 4, 0x20));
-+            assert(sh7604_dmac_write(&dma, UINT32_C(0xffffff88), 4, 6)); /* One whole unit, then two longs of the next. */
-+            assert(sh7604_dmac_write(&dma, UINT32_C(0xffffff8c), 4, controls[c]));
-+            assert(sh7604_dmac_write(&dma, UINT32_C(0xffffffb0), 4, 1));
-+            for (unsigned steps = 0; sh7604_dmac_next(&dma, 0) == 0; ++steps) {
-+                assert(steps < 4);
-+                assert(sh7604_dmac_step(&dma, 0, &bus, &memory) != SH2_BUS_FAULT);
-+            }
-+            assert(memory.accesses == 4 + 4 + 4 + 2);
-+            for (unsigned i = 0; i < 4; ++i)
-+                assert(memory.order[i] == i * 4 && memory.order[4 + i] == 0x20 + i * 4 && memory.order[8 + i] == 0x10 + i * 4);
-+            for (unsigned i = 0; i < 8; ++i)
-+                assert(memory.longs[8 + i] == (i < 6 ? 0x1000 + i : 0));
-+            assert(sh7604_dmac_read(&dma, UINT32_C(0xffffff80), 4, &value) && value == 0x20);
-+            assert(sh7604_dmac_read(&dma, UINT32_C(0xffffff88), 4, &value) && value == 0);
-+            assert(sh7604_dmac_read(&dma, UINT32_C(0xffffff8c), 4, &value) && value == (controls[c] | 2));
-+            assert(sh7604_dmac_read(&dma, UINT32_C(0xffffffb0), 4, &value) && value == 1);
-+        }
++    Sh7604Dmac dma = {0};
++    assert(sh7604_dmac_write(&dma, UINT32_C(0xffffff80), 4, source));
++    assert(sh7604_dmac_write(&dma, UINT32_C(0xffffff84), 4, destination));
++    assert(sh7604_dmac_write(&dma, UINT32_C(0xffffff88), 4, count));
++    assert(sh7604_dmac_write(&dma, UINT32_C(0xffffff8c), 4, control | 0x0c01));
++    assert(sh7604_dmac_write(&dma, UINT32_C(0xffffffb0), 4, 1));
++    return dma;
++}
++
++static void check_registers(Sh7604Dmac *dma, uint32_t source, uint32_t destination, uint32_t count)
++{
++    uint32_t value;
++    assert(sh7604_dmac_read(dma, UINT32_C(0xffffff80), 4, &value) && value == source);
++    assert(sh7604_dmac_read(dma, UINT32_C(0xffffff84), 4, &value) && value == destination);
++    assert(sh7604_dmac_read(dma, UINT32_C(0xffffff88), 4, &value) && value == count);
++}
++
++/* Four reads going up, then the given writes, with nothing done twice. */
++static void check_unit(const BlockMemory *memory, unsigned first, uint32_t source,
++                       uint32_t destination, unsigned step, unsigned writes)
++{
++    assert(memory->accesses == first + 4 + writes);
++    for (unsigned i = 0; i < 4 + writes; ++i) {
++        const bool write = i >= 4;
++        const uint32_t address = write ? destination + (i - 4) * step : source + i * 4;
++        assert(memory->log[first + i].write == write);
++        assert(memory->log[first + i].address == address);
++        assert(memory->log[first + i].value == block_value(source + (i & 3) * 4));
 +    }
++}
++
++static void test_block_addresses(void)
++{
++    /* DM fixed, up and down, each with SM fixed, up and down. */
++    static const uint32_t next[] = {0x8020, 0x8030, 0x8010};
++    for (unsigned dm = 0; dm < 3; ++dm)
++        for (unsigned sm = 0; sm < 3; ++sm) {
++            BlockMemory memory = {.stall_at = NO_STALL, .fault_at = NO_STALL};
++            Sh7604Dmac dma = start_block(0x4010, 0x8020, 8, dm << 14 | sm << 12 | 0x200);
++            const unsigned step = dm ? 4 : 0;
++            assert(sh7604_dmac_step(&dma, 0, &block_bus, &memory) == SH2_BUS_OK);
++            check_unit(&memory, 0, 0x4010, 0x8020, step, 4);
++            check_registers(&dma, 0x4020, next[dm], 4);
++            assert(sh7604_dmac_next(&dma, 0) == 0);
++            assert(sh7604_dmac_step(&dma, 0, &block_bus, &memory) == SH2_BUS_OK);
++            check_unit(&memory, 8, 0x4020, next[dm], step, 4);
++            assert(sh7604_dmac_next(&dma, 0) == SH7604_DMAC_NONE);
++        }
++}
++
++static void test_block_waits(void)
++{
++    /* A wait at each of the eight accesses, asked twice. */
++    for (unsigned stall = 0; stall < 8; ++stall) {
++        BlockMemory memory = {.stall_at = stall, .fault_at = NO_STALL};
++        Sh7604Dmac dma = start_block(0x4010, 0x8020, 8, 0x5000);
++        for (unsigned i = 0; i < 2; ++i) {
++            assert(sh7604_dmac_step(&dma, 0, &block_bus, &memory) == SH2_BUS_WAIT);
++            assert(memory.accesses == stall);
++            check_registers(&dma, 0x4010, 0x8020, 8);
++        }
++        /* Once begun, the unit needs no new request. */
++        assert(sh7604_dmac_next(&dma, 0) == (stall ? 0u : SH7604_DMAC_NONE));
++        memory.stall_at = NO_STALL;
++        assert(sh7604_dmac_step(&dma, 0, &block_bus, &memory) == SH2_BUS_OK);
++        check_unit(&memory, 0, 0x4010, 0x8020, 4, 4);
++        check_registers(&dma, 0x4020, 0x8030, 4);
++        assert(sh7604_dmac_next(&dma, 0) == SH7604_DMAC_NONE);
++    }
++}
++
++static void test_block_end(void)
++{
++    /* The end sets TE and keeps IE, from which the board raises DEI. */
++    for (uint32_t count = 1; count <= 5; ++count) {
++        BlockMemory memory = {.stall_at = NO_STALL, .fault_at = NO_STALL};
++        Sh7604Dmac dma = start_block(0x4010, 0x8020, count, 0x5204);
++        uint32_t value;
++        assert(sh7604_dmac_step(&dma, 0, &block_bus, &memory) == SH2_BUS_OK);
++        check_unit(&memory, 0, 0x4010, 0x8020, 4, count < 4 ? count : 4);
++        if (count == 5) {
++            assert(sh7604_dmac_read(&dma, UINT32_C(0xffffff8c), 4, &value) && value == 0x5e05);
++            assert(sh7604_dmac_step(&dma, 0, &block_bus, &memory) == SH2_BUS_OK);
++            check_unit(&memory, 8, 0x4020, 0x8030, 4, 1);
++        }
++        assert(sh7604_dmac_read(&dma, UINT32_C(0xffffff88), 4, &value) && value == 0);
++        assert(sh7604_dmac_read(&dma, UINT32_C(0xffffff8c), 4, &value) && value == 0x5e07);
++        assert(sh7604_dmac_next(&dma, 1) == SH7604_DMAC_NONE);
++    }
++
++    /* Zero stands for 16,777,216, not for an empty last unit. */
++    BlockMemory memory = {.stall_at = NO_STALL, .fault_at = NO_STALL};
++    Sh7604Dmac dma = start_block(0x4010, 0x8020, 0, 0x5200);
++    assert(sh7604_dmac_step(&dma, 0, &block_bus, &memory) == SH2_BUS_OK);
++    check_unit(&memory, 0, 0x4010, 0x8020, 4, 4);
++    check_registers(&dma, 0x4020, 0x8030, UINT32_C(0xfffffc));
++    assert(sh7604_dmac_next(&dma, 0) == 0);
++}
++
++static void test_block_stops(void)
++{
++    uint32_t value;
++    /* Clearing DME or DE drops a unit under way. */
++    for (unsigned i = 0; i < 2; ++i) {
++        BlockMemory memory = {.stall_at = 6, .fault_at = NO_STALL};
++        Sh7604Dmac dma = start_block(0x4010, 0x8020, 4, 0x5000);
++        const uint32_t address = i ? UINT32_C(0xffffff8c) : UINT32_C(0xffffffb0);
++        const uint32_t off = i ? 0x5c00 : 0;
++        assert(sh7604_dmac_step(&dma, 0, &block_bus, &memory) == SH2_BUS_WAIT);
++        assert(sh7604_dmac_write(&dma, address, 4, off));
++        assert(sh7604_dmac_write(&dma, address, 4, off | 1));
++        assert(sh7604_dmac_next(&dma, 0) == SH7604_DMAC_NONE);
++        assert(sh7604_dmac_next(&dma, 1) == 0);
++        memory.stall_at = NO_STALL;
++        assert(sh7604_dmac_step(&dma, 0, &block_bus, &memory) == SH2_BUS_OK);
++        check_unit(&memory, 6, 0x4010, 0x8020, 4, 4);
++    }
++
++    /* A fault of the bus, in the reads and in the writes. */
++    for (unsigned fault = 2; fault < 8; fault += 4) {
++        BlockMemory memory = {.stall_at = NO_STALL, .fault_at = fault};
++        Sh7604Dmac dma = start_block(0x4010, 0x8020, 4, 0x5200);
++        assert(sh7604_dmac_step(&dma, 0, &block_bus, &memory) == SH2_BUS_FAULT);
++        assert(memory.accesses == fault);
++        assert(sh7604_dmac_read(&dma, UINT32_C(0xffffffb0), 4, &value) && value == 5);
++        assert(sh7604_dmac_read(&dma, UINT32_C(0xffffff8c), 4, &value) && value == 0x5e01);
++        assert(sh7604_dmac_next(&dma, 1) == SH7604_DMAC_NONE);
++    }
++
++    /* A destination on a longword boundary is enough; off it, or in single
++     * address mode, nothing is accessed. */
++    BlockMemory memory = {.stall_at = NO_STALL, .fault_at = NO_STALL};
++    Sh7604Dmac dma = start_block(0x4010, 0x8024, 4, 0x5200);
++    assert(sh7604_dmac_step(&dma, 0, &block_bus, &memory) == SH2_BUS_OK);
++    check_unit(&memory, 0, 0x4010, 0x8024, 4, 4);
++    dma = start_block(0x4010, 0x8022, 4, 0x5200);
++    assert(sh7604_dmac_step(&dma, 0, &block_bus, &memory) == SH2_BUS_FAULT);
++    dma = start_block(0x4012, 0x8020, 4, 0x5200);
++    assert(sh7604_dmac_step(&dma, 0, &block_bus, &memory) == SH2_BUS_FAULT);
++    dma = start_block(0x4010, 0x8020, 4, 0x5208);
++    assert(sh7604_dmac_step(&dma, 0, &block_bus, &memory) == SH2_BUS_FAULT);
++    assert(memory.accesses == 8);
++}
++
++/* Byte, word and longword units: one read, one write, count down by one. */
++static Sh2BusResult read_single(void *opaque, uint32_t address, unsigned size, uint32_t *value)
++{
++    unsigned *accesses = opaque;
++    assert(address == 0x4010 && (*accesses)++ == 0);
++    *value = size;
++    return SH2_BUS_OK;
++}
++
++static Sh2BusResult write_single(void *opaque, uint32_t address, unsigned size, uint32_t value)
++{
++    unsigned *accesses = opaque;
++    assert(address == 0x8020 && value == size && (*accesses)++ == 1);
++    return SH2_BUS_OK;
++}
++
++static void test_single_sizes(void)
++{
++    const Sh2Bus bus = {.read = read_single, .write = write_single};
++    for (unsigned bits = 0; bits < 3; ++bits)
++        for (unsigned dm = 0; dm < 3; ++dm)
++            for (unsigned sm = 0; sm < 3; ++sm) {
++                const uint32_t size = 1u << bits;
++                unsigned accesses = 0;
++                Sh7604Dmac dma = start_block(0x4010, 0x8020, 2, 0);
++                assert(sh7604_dmac_write(&dma, UINT32_C(0xffffff8c), 4,
++                                         dm << 14 | sm << 12 | bits << 10 | 0x201));
++                assert(sh7604_dmac_step(&dma, 0, &bus, &accesses) == SH2_BUS_OK);
++                assert(accesses == 2);
++                check_registers(&dma, sm == 0 ? 0x4010 : sm == 1 ? 0x4010 + size : 0x4010 - size,
++                                dm == 0 ? 0x8020 : dm == 1 ? 0x8020 + size : 0x8020 - size, 1);
++            }
 +}
 +
  int main(void)
  {
-+    test_block_units();
      const uint32_t sar0 = UINT32_C(0xffffff80), dar0 = sar0 + 4, tcr0 = sar0 + 8;
-     const uint32_t chcr0 = sar0 + 12, dmaor = UINT32_C(0xffffffb0);
-     Sh7604Dmac dma = {0};
+@@ -75,5 +297,11 @@ int main(void)
+     assert(sh7604_dmac_read(&dma, dmaor, 4, &value) && value == 1);
+     assert(sh7604_dmac_write(&dma, dmaor + 8, 4, 0));
+     assert(sh7604_dmac_read(&dma, dmaor, 4, &value) && value == 1);
++
++    test_single_sizes();
++    test_block_addresses();
++    test_block_waits();
++    test_block_end();
++    test_block_stops();
+     return 0;
+ }
