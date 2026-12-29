@@ -846,7 +846,9 @@ static bool begin_frame(RrhkRun *r) {
      * one silent frame, then calls rrhk_frame_done, which ends it without a picture). */
     int session = 0;
     if (rrhk_session_on) {
+        const Uint64 asked = now_ticks();
         session = rrhk_session_frame(r, m->input_frame ? m->input_frame() : r->frame);
+        load.start += now_ticks() - asked;     /* D72: the other PC's time, not this one's */
         if (session < 0) { r->running = false; return false; }
         idle = session == 0;
     }

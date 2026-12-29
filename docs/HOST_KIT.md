@@ -1849,7 +1849,8 @@ X68000 too, without asking again**.
   review of its graphics rows). A machine that draws above the console's resolution, by the player's choice, says how much in `RrhkMachine.drawn_scale`. The kit
   (`native/hostkit/shell/rrhk_heavy.inc`) counts five seconds of play: 8 % behind the console's rate, and one notice, until the resolution changes, asks to lower it, with F2 (the
   player's own key), where the rows are since 1.15 (the old words said F3). Only play without a halt counts: a turn that runs no live frame (a menu, a pause, a match
-  that waits for another player), a loaded state, a restart, a speed change or a window that is not seen starts the count again. It reads the clock, never the machine.
+  that waits for another player), a loaded state, a restart, a speed change or a window that is not seen starts the count again, and the wait for
+  another player's frame is taken off. It reads the clock, never the machine.
   Beetle PSX and PSXRecomp say theirs; the other machines are not watched. Self-tests: `tools/hostkit_heavy_selftest.py` (a made-up clock: a slow PC is told once,
   each of these halts never brings the notice) and `tools/psxr_controls_selftest.py`, a game made too slow on purpose.
 * <a id="d70"></a>**D70 — A bundle's game: the screen of covers, its window, and where its files live** (Arthur, 6 December 2026,

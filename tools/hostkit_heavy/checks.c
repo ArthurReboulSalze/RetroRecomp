@@ -9,7 +9,7 @@
 
 static const char *what;
 static int scale;
-static unsigned frames, turns, halts;
+static unsigned frames, turns, halts, pause;
 static bool is(const char *name) { return !strcmp(what, name); }
 static int drawn_scale(void) { return scale; }
 
@@ -25,9 +25,9 @@ static bool run_frame(uint16_t p1, uint16_t p2) {
     ++frames;
     const bool slow = is("slow") || is("slow match") || is("unseen");
     pass(slow ? 22000 : 8000);
-    if (is("rate")) vsync = false;                        /* a rate the screen does not have: the kit's own wait paces it */
+    if (is("rate") || rrhk_session_on) vsync = false;     /* a rate the screen does not have, or a match on Windows: the kit's own wait paces it */
     if (is("restarts") && frames % 100 == 0) press(SDL_SCANCODE_F1, KMOD_LSHIFT);
-    if (is("menus") && frames % 100 == 0) { rrhk.paused = 1; halts = 12; }
+    if (is("menus") && frames % 100 == 0) { rrhk.paused = 1; pause = 12; ++halts; }
     if (is("rate") && frames == 420) machine.frame_seconds = 1.0 / 59.8261;       /* a PAL game that goes to 60 Hz: 420, not a multiple of the 300 counted */
     if (clock_us > 21000000) leave();
     return true;
@@ -40,14 +40,17 @@ static size_t audio(int16_t *pcm, size_t capacity) {          /* a frame's sound
 }
 static void presented(Uint64 shown) {
     (void)shown;
-    if (is("menus") && rrhk.paused && !--halts) rrhk.paused = 0;                  /* a pause of 200 ms, under the quarter of a second */
+    if (is("menus") && rrhk.paused && !--pause) rrhk.paused = 0;                  /* a pause of 200 ms, under the quarter of a second */
 }
 static void played_period(const int16_t *pcm, unsigned count, double at) { (void)pcm; (void)count; (void)at; }
 
-/* A match, of which this check is the other side: one turn in eleven the frame is not there yet (0), as when the other player's PC or the network is late. */
+/* A match, of which this check is the other side. « match »: one turn in eleven the frame is not there yet (0), as when the network is late. « late match »: it
+ * comes within the turn, 10 ms after it was asked for, as when the other PC is a little slower than this one: the wait is not this PC's work. */
 int __wrap_rrhk_session_frame(RrhkRun *run, uint64_t input_frame) {
     (void)run; (void)input_frame;
-    if (++turns % 11 || is("slow match")) return 1;
+    ++turns;
+    if (is("late match")) pass(10000);
+    if (turns % 11 || !is("match")) return 1;
     pass(12000);
     return 0;
 }
@@ -64,7 +67,7 @@ int main(int argc, char **argv) {
     machine.audio_model = RRHK_AUDIO_QUEUE; machine.audio_rate = 48000; machine.audio_channels = 2;
     machine.frame_seconds = 1.0 / (is("rate") ? 49.7459 : 60.0);
     screen_is("direct");
-    rrhk_session_on = is("match") || is("slow match");
+    rrhk_session_on = strstr(what, "match") != NULL;
     const int code = rrhk_main(&machine, "Heavy", 1);
     printf("{\"code\":%d,\"frames\":%u,\"turns\":%u,\"halts\":%u,\"seconds\":%.1f}\n", code, frames, turns, halts, (double)clock_us / 1e6);
     return code;
