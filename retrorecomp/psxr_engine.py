@@ -9,7 +9,8 @@ one, and `check_link_inputs` refuses the comparison front ends the engine carrie
 of Beetle PSX (one routine of spu.c « ported verbatim », the cycle and instruction-cache model, mdec.c, cdrom.c) and of DuckStation
 (CC BY-NC-ND: gpu.c, cdrom.c). Every game of this core holds that code; no check of ours can take it out. `PROVENANCE_CLEARED` is the bar.
 
-The engine is a git checkout at the pin, never written: nothing of it is copied into this repository. Our builds read a copy of it under
+The engine is a git checkout at the pin, never written: none of its files is in this repository. Two files of ours follow its text and are under its
+terms, with its author's permission: psxr_rows.h and psxr_precision.h (licenses/psxrecomp.md says what each follows). Our builds read a copy of it under
 .build with `FIXES` applied, corrections to its code that are ours until upstream has them (docs/UPSTREAMS.md). What our portable tools need
 besides is given from outside: the C++ standard headers it takes through others (`STD_HEADERS`, libc++ is stricter), two
 SDL2 names (`SDL2_NAMES`), our static SDL2 and a static zlib. Its own dependencies (libchdr in its tree; libwebp's decoder) are fetched by
@@ -105,17 +106,14 @@ CORNER = ''.join(f'    "{line}\\n"\n' for line in (
 # drawn the veil in it (the review of 28 December 2026; tools/psxr_card_selftest.py). The last line of that file takes in ours, which gives our window the
 # picture the card drew (native/psxr_machine/psxr_card.h); so does the last of gpu.c, for where the picture stands on the screen (psxr_display.h).
 # PGXP asked inside translated code (native/psxr_machine/psxr_precision.h): only quicker, the same places (tools/psxr_speed/precision.c). The engine's file
-# shows it its slots and says when it may; a number kept since the time before the arithmetic mode is forgotten when that mode comes back.
+# shows it its slots and says when it may. When its arithmetic mode comes on, all that was noted before is forgotten: that mode tells a slot without a place from
+# a dead one, which ours do not. No game of ours turns it on.
 PRECISION_MODE = '''#ifndef RR_REFERENCE
 #undef pgxp_set_cpu_mode
 extern "C" void pgxp_set_cpu_mode(int enabled) {
     const int before = s_cpu_mode;
     rr_engine_cpu_mode(enabled);
-    if (s_cpu_mode && !before) {
-        std::memset(s_gpr_s, 0, sizeof s_gpr_s);
-        std::memset(s_gte_s, 0, sizeof s_gte_s);
-        std::memset(s_gtc_s, 0, sizeof s_gtc_s);
-    }
+    if (s_cpu_mode && !before) pgxp_invalidate_all();
     rr_pgxp_follow();
 }
 #endif
@@ -178,6 +176,9 @@ FIXES = (
         (1322, _by_rows('rr_plain_row(t, py, sx, end, NULL, color);', '1', 'int end = ex + 1;', 'py', 'end')),
         (1378, _by_rows('rr_rect_row(t, py, sx, ex, x, u, tv, clut_x, clut_y, texpage);', '!g_texture_filter && s == 1',
                         'int sx = max_i(x, t->cx1), ex = min_i(x + w, t->cx2 + 1);', 'py')))),
+    ('runtime/include/psx_cyc.h', 'b39c927ad788d425d1e051ea2d40a3fdd401efaec5621b1de2f4cc9a15826566', (
+        (95, '#ifdef RR_HELD_CHARGE                    /* read a second time by psxr_translated.h, for code that holds its sum back */\n#define RR_HELD_CHARGED\n'
+               '    RR_HELD_CHARGE(cycles);\n    return;\n#endif\n'),)),
     ('runtime/src/execution_counts.c', 'b52783c66155a6c8598b59db56c7365fc58b2f5c3008abf580ee7ef599989301', (
         (6, '_Atomic(uint64_t) rr_native_instructions;       /* what translated code counted itself (psxr_translated.h) */\n'),
         (28, '    if (native_count) *native_count += atomic_load_explicit(&rr_native_instructions, memory_order_relaxed);\n'))),

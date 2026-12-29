@@ -3,10 +3,23 @@
 In development, developer only: no installation offers it and no game of it is published.
 
 The core is built from [PSXRecomp](https://github.com/RetroPortingToolKit/psxrecomp) (RetroPortingToolKit, mstan) at the revision pinned in
-`retrorecomp/psxr_engine.py` (`PSXRECOMP_REV`), read from a checkout: nothing of it is copied into this repository. Copyright (c) 2026
+`retrorecomp/psxr_engine.py` (`PSXRECOMP_REV`), read from a checkout: none of its files is in this repository. Copyright (c) 2026
 Matthew Stanley. Our corrections to it (`FIXES`) name their place by a line number and the SHA-256 of the file. The corrections
 are Retro-Recomp's own lines, under Retro-Recomp's licence (MIT), applied to PSXRecomp when the game is built; the program that results is
 under PSXRecomp's terms.
+
+**What follows its text here.** Two files of this repository do again, quicker, what routines of the engine do, and follow them operation for operation:
+
+| File | Follows |
+|---|---|
+| `native/psxr_machine/psxr_rows.h` | the drawing loops of `runtime/src/gpu_sw_renderer.c`: the rows of a triangle and of a rectangle, a texel's address, its light and its blending |
+| `native/psxr_machine/psxr_precision.h` | the rules of `runtime/src/pgxp.cpp` for a load, a store, an operation and a move to the GTE, and the layout of its slot |
+
+They are under PSXRecomp's terms, not under the MIT licence of this repository, and are here with the permission of its author (mstan, RetroPortingToolKit), as the
+owner of Retro-Recomp received it. That is a permission given to this project, not a licence for others beyond the one below.
+
+Everything else in `native/psxr_machine` is Retro-Recomp's own, under MIT: it calls the engine or is called by it. `psxr_card.h` and `psxr_display.h` are compiled as a part of
+an engine's file, and are under its terms in the program that results. The console's clock is not here: `psxr_translated.h` has the engine's own `psx_cyc.h` read when a game is built.
 
 A game of this core carries its notices in the executable (resource 203, where every machine's game keeps them): the page a player reads first
 is [psxrecomp-game.md](psxrecomp-game.md), then come both texts below and the licence of each part (`psxr_engine.notices`).

@@ -64,8 +64,8 @@ class SoloPathTests(unittest.TestCase):
         self.assertIn('if (rrhk_session_on) rrhk_session_restart();\n            else { m->reset(); rrhk_audio_pause_output(run); rrhk_rewind_forget(); }',
                       events)
         main = (KIT / 'shell/rrhk_main.c').read_text(encoding='utf-8')
-        # D53: alone, the restart also forgets the rewind ring (a copy from before the reset is never loaded after it)
-        self.assertIn('if (!rrhk_session_on) { m->reset(); rrhk_audio_pause_output(r); rrhk.menu = 0; rewind_forget(); }', main)
+        # D53: alone, the restart also forgets the rewind ring (a copy from before the reset is never loaded after it); D72: it is a halt, not slowness
+        self.assertIn('if (!rrhk_session_on) { m->reset(); rrhk_audio_pause_output(r); rrhk.menu = 0; rewind_forget(); load_restart(); }', main)
         session = (KIT / 'shell/rrhk_session.inc').read_text(encoding='utf-8')
         self.assertIn('bool rrhk_session_restart(void) {\n    if (!rrhk_session_on) return false;', session)
 

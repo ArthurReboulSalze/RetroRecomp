@@ -1,10 +1,10 @@
 /* The console's clock inside translated code, for the games of PSXRecomp. Given to the compiler before each file of translated code (the game's, its
- * overlays', the BIOS's: retrorecomp/psxr_conversion.py), never to the engine's own files. It follows the engine's psx_cyc.h, so it is under the
- * engine's terms (licenses/psxrecomp.md).
+ * overlays', the BIOS's: retrorecomp/psxr_conversion.py), never to the engine's own files. Original RetroRecomp code: MIT. The engine's clock itself is not
+ * here: its psx_cyc.h is read from the engine when a game is built, once as it is and once more under other names, with one line of ours in the second.
  *
  * The engine asks at every charge who is to have it: a scaled clock, a replay, a debugger that goes one cycle at a time, a device at work, a sum
  * local to one function, a sum held back until the end of the block. In a translated function the last is always the answer. It holds the sum
- * back from its first line to its last (`psx_cyc_bb_defer_begin`), and our games have none of the others. So the charge is an addition there.
+ * back from its first line to its last (`psx_cyc_bb_defer_begin`), and our games have none of the others. So the charge is an addition there: that is the line.
  *
  * A function shows that it holds the sum back by the variable the engine's translator declares beside that call, `_psx_cyc_bb_guard`. Where there is
  * none, the constant below is found instead and the engine's own way is taken: nothing is assumed of a function.
@@ -37,50 +37,51 @@ RR_INLINE void rr_clock_charge(uint32_t cycles) {
 RR_INLINE void rr_clock_charge(uint32_t cycles) { g_psx_cyc_batch += cycles; }
 #endif
 
-RR_INLINE void rr_clock_base(CPUState *cpu) {
-    const uint8_t which = cpu->read_absorb_which;
-    if (cpu->read_absorb[which]) --cpu->read_absorb[which];
-    else rr_clock_charge(1u);
-}
-RR_INLINE void rr_clock_step(CPUState *cpu, uint32_t registers) {
-    rr_clock_base(cpu);
-    psx_cyc_deps(cpu, registers);
-    psx_cyc_lds(cpu);
-}
-/* The five cycles of a load from the main memory, in the engine's order. */
-RR_INLINE void rr_clock_load(CPUState *cpu, uint32_t rt, uint32_t registers) {
-    if (g_psx_load_delay < 0) (void)psx_load_delay_enabled();
-    if (!g_psx_load_delay) return;
-    rr_clock_base(cpu);
-    psx_cyc_deps(cpu, registers);
-    if (cpu->ld_which_t == rt) cpu->ld_which_t = 0u;
-    psx_cyc_lds(cpu);
-    cpu->read_absorb[cpu->read_absorb_which] = 0u;
-    cpu->read_absorb_which = 0u;
-    cpu->ld_absorb = 5u;
-    rr_clock_charge(((cpu->read_fudge >> 4) & 2u) + 5u);
-    cpu->ld_which_t = (uint8_t)rt;
-}
+/* The engine's file again (its guard is taken off): what counts there is given a name of its own, and its charge is the one above
+ * (psxr_engine.FIXES puts `RR_HELD_CHARGE` in it). What a file of translated code has already been given keeps its name and its way. */
+#define PSX_CYC_BATCH_SOFT rr_held_soft
+#define psx_cyc_bb_defer_begin rr_held_defer_begin
+#define psx_cyc_bb_defer_end rr_held_defer_end
+#define psx_cyc_bb_defer_flush rr_held_defer_flush
+#define psx_cyc_bb_defer_cleanup rr_held_defer_cleanup
+#define psx_cyc_local_begin rr_held_local_begin
+#define psx_cyc_local_end rr_held_local_end
+#define psx_cyc_local_cleanup rr_held_local_cleanup
+#define psx_cyc_charge rr_held_charge
+#define psx_cyc_base rr_held_base
+#define psx_cyc_deps rr_held_deps
+#define psx_cyc_lds rr_held_lds
+#define psx_cyc_step rr_held_step
+#define psx_cyc_load_word rr_held_load_word
+#define psx_cyc_load_half rr_held_load_half
+#define RR_HELD_CHARGE rr_clock_charge
+#define inline __inline__ __attribute__((always_inline, unused))
+#undef PSX_CYC_H
+#include "psx_cyc.h"
+#ifndef RR_HELD_CHARGED
+#error "psx_cyc.h is not the engine's with our line in it (psxr_engine.FIXES)"
+#endif
+#undef inline
+#undef PSX_CYC_BATCH_SOFT
+#undef psx_cyc_bb_defer_begin
+#undef psx_cyc_bb_defer_end
+#undef psx_cyc_bb_defer_flush
+#undef psx_cyc_bb_defer_cleanup
+#undef psx_cyc_local_begin
+#undef psx_cyc_local_end
+#undef psx_cyc_local_cleanup
+#undef psx_cyc_charge
+#undef psx_cyc_base
+#undef psx_cyc_deps
+#undef psx_cyc_lds
+#undef psx_cyc_step
+#undef psx_cyc_load_word
+#undef psx_cyc_load_half
+#undef RR_HELD_CHARGE
 /* One of each in a file: written out at every load, they make the game half as large again. */
-static __attribute__((noinline, unused)) uint32_t rr_load_word(CPUState *cpu, uint32_t addr, uint32_t rt, uint32_t registers) {
-    if (addr >= 0xC0000000u || g_ls_mode != 0 || g_ds_recording || !PSX_CYC_NOT_READ_WATCHED || (addr & 0x1F800003u))
-        return psx_cyc_load_word_slow(cpu, addr, rt, registers);
-    rr_clock_load(cpu, rt, registers);
-    PSX_HR_RUNTIME_FAST_LOAD(2);
-    uint32_t value;
-    memcpy(&value, g_psx_ram + (addr & 0x1FFFFFFFu & g_psx_ram_mask), sizeof value);
-    return value;
-}
-static __attribute__((noinline, unused)) uint16_t rr_load_half(CPUState *cpu, uint32_t addr, uint32_t rt, uint32_t registers) {
-    if (addr >= 0xC0000000u || g_ls_mode != 0 || g_ds_recording || !PSX_CYC_NOT_READ_WATCHED || (addr & 0x1F800001u))
-        return psx_cyc_load_half_slow(cpu, addr, rt, registers);
-    rr_clock_load(cpu, rt, registers);
-    PSX_HR_RUNTIME_FAST_LOAD(1);
-    uint16_t value;
-    memcpy(&value, g_psx_ram + (addr & 0x1FFFFFFFu & g_psx_ram_mask), sizeof value);
-    return value;
-}
-#define psx_cyc_step(cpu, registers) (_psx_cyc_bb_guard ? rr_clock_step((cpu), (registers)) : psx_cyc_step((cpu), (registers)))
+static __attribute__((noinline, unused)) uint32_t rr_load_word(CPUState *cpu, uint32_t addr, uint32_t rt, uint32_t registers) { return rr_held_load_word(cpu, addr, rt, registers); }
+static __attribute__((noinline, unused)) uint16_t rr_load_half(CPUState *cpu, uint32_t addr, uint32_t rt, uint32_t registers) { return rr_held_load_half(cpu, addr, rt, registers); }
+#define psx_cyc_step(cpu, registers) (_psx_cyc_bb_guard ? rr_held_step((cpu), (registers)) : psx_cyc_step((cpu), (registers)))
 #define psx_cyc_load_word(cpu, addr, rt, registers) (_psx_cyc_bb_guard ? rr_load_word((cpu), (addr), (rt), (registers)) : psx_cyc_load_word((cpu), (addr), (rt), (registers)))
 #define psx_cyc_load_half(cpu, addr, rt, registers) (_psx_cyc_bb_guard ? rr_load_half((cpu), (addr), (rt), (registers)) : psx_cyc_load_half((cpu), (addr), (rt), (registers)))
 

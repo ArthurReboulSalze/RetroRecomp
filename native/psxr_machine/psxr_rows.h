@@ -1,5 +1,6 @@
 /* PSXRecomp's CPU picture drawn a row at a time. Included by the engine's gpu_sw_renderer.c (retrorecomp/psxr_engine.py, FIXES), after its
- * `blend_pixels` and its targets. It follows the arithmetic of that file's own loops, so it is under the engine's terms (licenses/psxrecomp.md).
+ * `blend_pixels` and its targets. It follows that file's own loops operation for operation: it is under the engine's terms (PSXRecomp, Copyright (c) 2026
+ * Matthew Stanley), not under MIT, and is here with its author's permission (licenses/psxrecomp.md).
  *
  * Every point gets the same float arithmetic as in the engine's loops (`put_opaque`, `put_textured`, `texel_fetch`), worked out for a piece of the
  * row first, which the compiler does several at a time. Then the points are read and written one after the other, in the same order, so that a
