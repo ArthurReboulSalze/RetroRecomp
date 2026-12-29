@@ -105,11 +105,15 @@ void rr_amiga_cpu_factor(RrAmigaSession *s, int factor);
 int rr_amiga_frame(RrAmigaSession *s);
 /* 1 when the install stopped because it ended itself normally (resload_Abort with TDREASON_OK), 0 for any other stop. */
 int rr_amiga_quit(const RrAmigaSession *s);
-/* The end of a run: what a floppy game wrote on its disk and is not in its save folder yet is written there. Nothing for an install. */
+/* The end of a run: what a floppy game wrote on its disks and is not in its save folder yet is written there, two seconds being left to a program that
+ * holds a file. Nothing for an install. */
 void rr_amiga_finish(RrAmigaSession *s);
 /* How many times a save (a floppy game's disk, an install's file) was refused because its file was held by another program when the game started (one at the start, one more
  * for each save since): the file is never written over in that run, and the player is told. */
 unsigned rr_amiga_saves_refused(const RrAmigaSession *s);
+/* How many times what a floppy game wrote on a disk could not reach its save file for five seconds or more, another program holding it since the start: it is
+ * tried again until the end, and only the disk in the drive goes into a state. Told apart from the above, which sets a last session aside. */
+unsigned rr_amiga_saves_late(const RrAmigaSession *s);
 /* What the save folder holds as this run knows it (read at the start, written since; what a floppy game wrote on its disks goes to their files first), in one
  * number: another one at the next start says that something else saved meanwhile. 0: not known, since another program holds one of them. */
 int rr_amiga_saves_mark(RrAmigaSession *s, uint64_t *mark);

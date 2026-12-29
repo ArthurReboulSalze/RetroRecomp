@@ -34,6 +34,7 @@ struct RrFloppy {
     std::unique_ptr<RrDisk> drive = std::make_unique<RrDisk>(); // the disk in df0
     size_t at = 0;                                              // which one that is, or the one going in
     int wait = 0;                                               // the frames before it does; 0: it is in
+    unsigned late = 0;                                          // rr_amiga_saves_late
     uint64_t dirty = 0;                                         // since when it holds what its save file does not
     RrDiskLoading loading{};                                    // of the host alone: in no snapshot
     // The changes without the player: the watch of the drive, the requests the conversion saw, the next trial, a press to come.
@@ -53,6 +54,7 @@ void rr_floppy_before(RrAmigaSession *s);                               // befor
 bool rr_floppy_after(RrAmigaSession *s);                                // after it; false: it is one of a trial, nobody sees it or hears it
 void rr_floppy_shown(RrAmigaSession *s);                                // its picture and its sound are there
 void rr_floppy_leave(RrAmigaSession *s);                                // another disk is about to be the one in the drive: what is there is kept
+void rr_floppy_keep(RrAmigaSession *s);                                 // what the game wrote goes to the save files now, as far as they take it
 bool rr_floppy_held(const RrAmigaSession *s);                           // whether another program held a disk's save at the start
 unsigned rr_floppy_saves_refused(const RrAmigaSession *s);
 // The disk in the drive, at the end of a snapshot: its tracks that differ from the original's, and what is waited for.

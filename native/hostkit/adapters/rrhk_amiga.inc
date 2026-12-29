@@ -227,9 +227,7 @@ static const char *a_cpu_value(void) {
 
 static void a_option_rows(int slot, RrhkOptionRows *rows) {
    x_option_rows(slot, rows);
-#ifndef RR_AMIGA_NO_CPU_ROW          /* a machine with one speed only: the Amiga 500's second core (native/amiga_chips/session) */
    if (slot == 1) rrhk_option_row_run(rows, A_ROW_CPU, RR_ICON_ROW_SPEED, "CPU speed: %s", a_cpu_value());
-#endif
 }
 
 /* The row cycles Normal, x2, x4; a plate says the new speed (or, for a game listed as needing it, that it stays at Normal). */
@@ -442,6 +440,12 @@ static void a_disks(void) {
       rrc_start_told = true;
    }
    other_core_left = false;
+   {  /* a disk's file taken by another program in the middle of the game: told, and the last session stays, which has what was written on the disk in the drive */
+      static unsigned told;
+      const unsigned late = rr_amiga_saves_late(session);
+      if (late != told && ca.windowed) rrhk_notice(rr_tr("Save file in use elsewhere: nothing is saved"), 12000);
+      told = late;
+   }
    if (rrhk_session_active() || count < 2) { want_eject = want_swap = false; return; }
    /* The game's own « insert disk » screen asks the player to act: say that the disk changes by itself, and the keys for a request that stays (a game that
     * writes on the disk it asks for: disk_trial), or, when the drive is left to the player (amiga_player.c), the keys alone. Never for a game of one disk

@@ -1,5 +1,5 @@
-//! The card that adds a program to the front-end's « Other » or changes one (other.rs): its place on the wall as it will be, with the two ways to give it
-//! a picture, the program chosen, its name. It draws itself and says what is asked (`OAct`); it works on a draft the converter keeps, and never holds a
+//! The card that adds a program to the front-end's « Other » or changes one (other.rs): its place on the wall as it will be, whose picture is chosen or
+//! dropped on the card, the program chosen, its name. It draws itself and says what is asked (`OAct`); it works on a draft the converter keeps, and never holds a
 //! path to save. Keys, mouse and gamepad (its directions are the arrows, A is Enter, B is Escape) move one frame from field to field.
 
 use crate::app::Action;
@@ -20,7 +20,6 @@ use winit::keyboard::{Key, NamedKey};
 pub enum Doing {
     Nothing,
     Reading,
-    Searching,
     Saving,
 }
 
@@ -29,13 +28,12 @@ pub enum Place {
     Program,
     Name,
     Picture,
-    Cover,
     Cancel,
     Go,
 }
 
 /// The rows the frame goes through, up and down; left and right inside one.
-const ROWS: [&[Place]; 4] = [&[Place::Program], &[Place::Name], &[Place::Picture, Place::Cover], &[Place::Cancel, Place::Go]];
+const ROWS: [&[Place]; 4] = [&[Place::Program], &[Place::Name], &[Place::Picture], &[Place::Cancel, Place::Go]];
 
 /// What a card holds that is not in the converter's draft: enough to show it again when something else took its place on the screen.
 #[derive(Clone)]
@@ -119,7 +117,7 @@ impl Card {
     fn usable(&self, place: Place) -> bool {
         match place {
             Place::Cancel => self.doing != Doing::Saving,
-            Place::Go | Place::Cover => self.ready(),
+            Place::Go => self.ready(),
             _ => self.doing == Doing::Nothing,
         }
     }
@@ -131,7 +129,6 @@ impl Card {
         act(match place {
             Place::Program => OAct::Program,
             Place::Picture => OAct::Picture,
-            Place::Cover => OAct::Cover,
             Place::Cancel => OAct::Close,
             Place::Go | Place::Name => OAct::Save,
         })
@@ -237,12 +234,8 @@ impl Card {
         let control = line + p.px(12.0);
         let slot = (p.px(150.0), p.px(208.0));
         let tools = p.px(34.0);
-        // under the card: what went wrong, what goes on, else what it is
-        let (foot, foot_ink) = match self.doing {
-            _ if !self.error.is_empty() => (self.error.clone(), pal.error),
-            Doing::Searching => (strings.t("other_searching"), pal.gold),
-            _ => (strings.t("other_card_note"), pal.muted),
-        };
+        // under the card: what went wrong, else what it is
+        let (foot, foot_ink) = if self.error.is_empty() { (strings.t("other_card_note"), pal.muted) } else { (self.error.clone(), pal.error) };
         let mut foot = p.text.wrap(&foot, inner, small);
         let least = foot.len().max(2);
         foot.truncate(4);
@@ -258,32 +251,36 @@ impl Card {
 
         // its place on the wall, as it will be
         let place = Rect::new(x, y, slot.0, slot.1);
+        let mut free = place.h;                 // the icon keeps clear of the words under it
         if self.own_icon {
             p.c.fill(place, pal.subtle_border);
             p.c.fill(place.inset(1, 1), pal.background);
+            // an image dropped anywhere on the card becomes the picture: said where it goes, and only where files can be dropped
+            if !crate::display::drops_off() {
+                p.c.dashed_frame(place.inset(p.px(5.0), p.px(5.0)), pal.gold, p.px(4.0).max(2));
+                let words = p.text.wrap(&strings.t("cover_ask_drop_here"), place.w - p.px(24.0), small);
+                let mut wy = place.bottom() - p.px(12.0) - words.len() as i32 * small_line;
+                free = wy - place.y + p.px(5.0);
+                for words in &words {
+                    p.text_centred(Rect::new(place.x, wy, place.w, small_line), words, small, pal.muted);
+                    wy += small_line;
+                }
+            }
         }
         let share = if self.own_icon { crate::wall_decode::ICON_SHARE } else { 1.0 };
         let bound = ((slot.0 as f32 * share) as i32, (slot.1 as f32 * share) as i32);
         if let Some(image) = self.picture.within(bound) {
-            p.c.image(image, place.x + (place.w - image.width as i32) / 2, place.y + (place.h - image.height as i32) / 2);
+            p.c.image(image, place.x + (place.w - image.width as i32) / 2, place.y + (free - image.height as i32) / 2);
         } else {
-            p.icon(Icon::Picture, pal.disabled, p.px(40.0), false, place.centre());
+            p.icon(Icon::Picture, pal.disabled, p.px(40.0), false, (place.centre().0, place.y + free / 2));
         }
         let gap = p.px(6.0);
-        let wide = (place.w - gap) / 2;
-        let mut tip = None;
-        for (index, (which, icon, words)) in [(Place::Picture, Icon::Picture, "other_picture"), (Place::Cover, Icon::Loupe, "other_cover")].into_iter().enumerate() {
-            let rect = Rect::new(place.x + index as i32 * (wide + gap), place.bottom() + p.px(8.0), wide, tools);
-            let off = !self.usable(which);
-            let lit = !off && (self.hover == Some(which) || self.focus == which);
-            p.button_face(rect, Look::Plain, State { hover: lit, disabled: off, ..State::default() });
-            p.icon(icon, if off { pal.disabled } else if lit { pal.gold } else { pal.text }, p.px(if icon == Icon::Loupe { 16.0 } else { 20.0 }), false, rect.centre());
-            self.rects.push((which, rect));
-            // its words: under the pointer, else where the frame is
-            if self.hover == Some(which) || self.hover.is_none() && self.focus == which {
-                tip = Some((strings.t(words), rect));
-            }
-        }
+        let rect = Rect::new(place.x, place.bottom() + p.px(8.0), place.w, tools);
+        let off = !self.usable(Place::Picture);
+        let lit = !off && (self.hover == Some(Place::Picture) || self.focus == Place::Picture);
+        p.button_face(rect, Look::Plain, State { hover: lit, disabled: off, ..State::default() });
+        p.text_centred(rect, &strings.t("other_picture"), body, if off { pal.disabled } else if lit { pal.gold } else { pal.text });
+        self.rects.push((Place::Picture, rect));
 
         let tx = place.right() + p.px(22.0);
         let tw = x + inner - tx;
@@ -325,13 +322,6 @@ impl Card {
             p.text_centred(rect, &label, body, if off { pal.disabled } else if main { pal.gold_text } else { pal.text });
             self.rects.push((which, rect));
             right -= bw + p.px(8.0);
-        }
-        if let Some((words, rect)) = tip {
-            let w = p.text.width(&words, body) + p.px(24.0);
-            let left = (rect.centre().0 - p.px(20.0)).min(window.0 - w - p.px(4.0));
-            let bubble = Rect::new(left, rect.bottom() + p.px(6.0), w, line + p.px(14.0));
-            p.card(bubble, pal.gold, pal.header);
-            p.text_centred(bubble, &words, body, pal.text);
         }
     }
 }

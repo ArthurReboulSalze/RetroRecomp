@@ -29,15 +29,20 @@ bool rrhk_fkeys_guest(void) {
     return m && m->machine_fkeys > 0 && (!rrhk_options_host_fkey(SDL_SCANCODE_F1, KMOD_NONE, false) || (m->keyboard_pad && !m->keyboard_pad()));
 }
 
-/* 1.15.0 (Arthur, 13 December 2026): a direction held in a menu moves once, then again every REPEAT_MS after REPEAT_DELAY_MS. A
+/* 1.15.0 (Arthur, 13 December 2026): a direction held in a menu moves once, then again after REPEAT_DELAY_MS, at the pace of the converter's
+ * front-end, which he finds right (28 December 2026; retrorecomp/front_end.py, GamepadReader): every REPEAT_MS, then, after REPEAT_SLOW of
+ * them, every REPEAT_FAST_MS. Left and Right on a value (graphics, wheel, fit) keep the first pace: it has to stop on the one wanted. A
  * held arrow key, D-pad button or left stick: the stick, which moved nothing in the menus before, presses the D-pad's button here.
  * What repeats is the press itself, given to the loop like a real one, so no menu changes. Never in play (no menu), never A, B or
  * Start, never while a key or button is being captured, a wheel is set up or the chat is open. Left and Right repeat only where they
  * move within a page (graphics, wheel, the F2 tiles, the saves, Give): elsewhere they turn the F2 pages. A press of ours is the menus'
  * alone: the machine, the combinations and what keeps the held buttons never see it (a stick's has no release to give them), and it
- * answers no question. A window that loses the focus stops it; what is still held then does nothing until it is let go. */
-#define REPEAT_DELAY_MS 400
-#define REPEAT_MS 110
+ * answers no question. A window that loses the focus stops it; what is still held then does nothing until it is let go.
+ * The repeats are counted from the moment each was due, so their pace is the same on every screen (28 December 2026). */
+#define REPEAT_DELAY_MS 350
+#define REPEAT_MS 100
+#define REPEAT_SLOW 8
+#define REPEAT_FAST_MS 50
 #define STICK_ENGAGE 16000          /* about half way: a stick at rest, or drifting, presses nothing */
 #define STICK_RELEASE 10000
 static struct {
@@ -46,13 +51,48 @@ static struct {
     SDL_JoystickID which;
     int menu;                       /* the page the press was on: a new page forgets it */
     Uint64 at;                      /* the next repeat */
+    int repeats;                    /* those given */
+    Uint64 up;                      /* a keyboard that repeats by pairs has just let it go; 0: it is down */
+    bool pairs;                     /* it did so in this hold */
 } held;
 static struct { bool seen; SDL_JoystickID which; Sint16 x, y; int button; } sticks[RRHK_MAX_PLAYERS];
+static struct { int code, repeats; Uint64 at; } let_go;      /* the key just let go, and where its repeats were: the same hold when it comes back at once (keys_watch) */
 static int stick_press = -1;        /* a stick's press to give to the loop: its slot */
 static bool repeat_mine;            /* the event in hand is one of ours */
 static bool repeat_away;            /* another window has the focus (the pads' events still come: player_gamepad.c) */
 Uint64 rrhk_test_clock;
 static Uint64 repeat_clock(void) { return rrhk_test_clock ? rrhk_test_clock : SDL_GetTicks64(); }
+
+/* Some keyboards send a held key as a release and a press again, for as long as it is held: the system sees new presses, does not mark them as
+ * its repeats, and a held arrow raced through the menus at the keyboard's own pace, 300 presses a second on a Cooler Master MasterKeys L
+ * (28 December 2026). Such a press gets the mark it lacks,
+ * as SDL puts it in its queue: every menu then drops it as any repeat, and our own repeat goes on (repeat_observe). In a menu only, on an
+ * arrow only, and only when the two are surely closer than a hand can make them: PAIR_MS counts from the last reading that found the key
+ * still down, so a slow picture between two readings never turns two presses of a hand into one. A finger lets a key go for 25 ms at the
+ * very least; these keyboards for one or two of their reports, 1 to 8 ms each. */
+#define PAIR_MS 24
+static Uint64 reading, reading_before;      /* when SDL was last asked for what happened, and the time before */
+void rrhk_events_read(void) { reading_before = reading; reading = repeat_clock(); }
+static int arrow_of(SDL_Scancode key) {
+    return key == SDL_SCANCODE_LEFT ? 0 : key == SDL_SCANCODE_RIGHT ? 1 : key == SDL_SCANCODE_UP ? 2 : key == SDL_SCANCODE_DOWN ? 3 : -1;
+}
+static int SDLCALL keys_watch(void *unused, SDL_Event *event) {
+    static Uint64 down_until[4];            /* the last moment each arrow was seen held; 0: it was not let go */
+    (void)unused;
+    if (event->type != SDL_KEYDOWN && event->type != SDL_KEYUP) return 1;
+    const int arrow = arrow_of(event->key.keysym.scancode);
+    if (arrow < 0) return 1;
+    if (event->type == SDL_KEYUP) { down_until[arrow] = reading_before; return 1; }
+    /* an event a program makes up (SDL_PushEvent) is not in SDL's own state of the keys: never taken for one of these */
+    if (!event->key.repeat && rrhk.menu && !rrhk.capturing && down_until[arrow] && repeat_clock() - down_until[arrow] <= PAIR_MS &&
+        SDL_GetKeyboardState(NULL)[event->key.keysym.scancode]) event->key.repeat = 1;
+    down_until[arrow] = 0;
+    return 1;
+}
+void rrhk_events_watch(bool on) {
+    SDL_DelEventWatch(keys_watch, NULL);
+    if (on) SDL_AddEventWatch(keys_watch, NULL);
+}
 /* D68: the key of « Frame on this screen »: Ctrl+F4; on a computer whose F1 to F10 are its own, Ctrl+F4 is already F4 (R26), so Ctrl+
  * Shift+F4 there; on a machine whose keyboard uses Ctrl itself (`kit_keys_alt`: the Spectrum's SYMBOL SHIFT, its Fire on Right Ctrl), Ctrl+
  * Alt+C, as its other kit chords (Ctrl+Alt+F4 would close the window). Never with Alt otherwise (Alt+F4 closes the window). A computer's
@@ -91,8 +131,14 @@ static bool repeat_direction(int code, bool key) {
                                           rrhk.menu == RRHK_MENU_HUB || rrhk.menu == RRHK_MENU_SAVES || rrhk.menu == RRHK_MENU_GIVE || rrhk.menu == RRHK_MENU_FIT ||
                                           rrhk.menu == RRHK_MENU_BUNDLE);
 }
+/* A direction that changes a value rather than moving to another line. */
+static bool repeat_value(int code, bool key) {
+    const bool sideways = key ? code == SDL_SCANCODE_LEFT || code == SDL_SCANCODE_RIGHT : code == SDL_CONTROLLER_BUTTON_DPAD_LEFT || code == SDL_CONTROLLER_BUTTON_DPAD_RIGHT;
+    return sideways && (rrhk.menu == RRHK_MENU_GRAPHICS || rrhk.menu == RRHK_MENU_WHEEL || rrhk.menu == RRHK_MENU_FIT);
+}
 static void repeat_hold(int kind, int code, SDL_JoystickID which) {
     held.kind = kind; held.code = code; held.which = which; held.menu = rrhk.menu; held.at = repeat_clock() + REPEAT_DELAY_MS;
+    held.repeats = 0; held.up = 0; held.pairs = false;
 }
 /* The left stick's direction from its two axes, a D-pad button, or -1. The direction in hand keeps its axis while it is pushed past
  * STICK_RELEASE and the other axis is not half as much again: a diagonal that shakes around 45 degrees is one direction. */
@@ -112,11 +158,24 @@ static void repeat_observe(const SDL_Event *event) {
         repeat_away = true; held.kind = 0; stick_press = -1;       /* the sticks' positions are still followed below: one held through it presses nothing */
     } else if (event->type == SDL_WINDOWEVENT && event->window.event == SDL_WINDOWEVENT_FOCUS_GAINED) {
         repeat_away = false;
-    } else if (event->type == SDL_KEYDOWN && !event->key.repeat) {
+    } else if (event->type == SDL_KEYDOWN && event->key.repeat) {
+        /* let go and back at once: the hold goes on, its next repeat when it was due */
+        if (held.kind == 1 && held.code == (int)event->key.keysym.scancode) held.up = 0;
+        if (!held.kind && let_go.code == (int)event->key.keysym.scancode && let_go.code && repeat_allowed() && repeat_direction(let_go.code, true)) {
+            repeat_hold(1, let_go.code, 0);
+            held.at = let_go.at; held.repeats = let_go.repeats; held.pairs = true;
+        }
+        let_go.code = 0;
+    } else if (event->type == SDL_KEYDOWN) {
         const int code = event->key.keysym.scancode;
+        let_go.code = 0;
         if (repeat_allowed() && repeat_direction(code, true)) repeat_hold(1, code, 0);
     } else if (event->type == SDL_KEYUP) {
-        if (held.kind == 1 && event->key.keysym.scancode == held.code) held.kind = 0;
+        if (held.kind == 1 && event->key.keysym.scancode == held.code) {
+            /* such a keyboard, known in this hold: up is how it is found half of the time, so the hold lasts until it stays up (repeat_next) */
+            if (held.pairs) held.up = repeat_clock();
+            else { let_go.code = held.code; let_go.at = held.at; let_go.repeats = held.repeats; held.kind = 0; }
+        }
     } else if (event->type == SDL_CONTROLLERBUTTONDOWN) {
         if (repeat_allowed() && repeat_direction(event->cbutton.button, false)) repeat_hold(2, event->cbutton.button, event->cbutton.which);
     } else if (event->type == SDL_CONTROLLERBUTTONUP) {
@@ -141,6 +200,40 @@ static void repeat_observe(const SDL_Event *event) {
         if (now >= 0 && repeat_allowed()) stick_press = p;
     }
 }
+/* A left stick pushed, let go or turned since the menus last read it, by the same rule: its noise is not. */
+static bool stick_moved(void) {
+    for (int p = 0; p < rrhk.machine->table_players; ++p) {
+        SDL_GameController *pad = rrhk.pads[p];
+        if (!pad) continue;
+        const bool known = sticks[p].seen && sticks[p].which == SDL_JoystickInstanceID(SDL_GameControllerGetJoystick(pad));
+        const int was = known ? sticks[p].button : -1;
+        if (stick_button(SDL_GameControllerGetAxis(pad, SDL_CONTROLLER_AXIS_LEFTX), SDL_GameControllerGetAxis(pad, SDL_CONTROLLER_AXIS_LEFTY), was) != was) return true;
+    }
+    return false;
+}
+static bool key_pressed(void) {
+    SDL_Event found[16];
+    const int count = SDL_PeepEvents(found, SDL_arraysize(found), SDL_PEEKEVENT, SDL_KEYDOWN, SDL_KEYDOWN);
+    for (int i = 0; i < count; ++i) if (!found[i].key.repeat) return true;
+    return false;
+}
+/* Between two pictures of a menu: `ms`, or until the player does something, which the loop then reads at once. The press used to wait for
+ * the end of the sleep it fell into, 8 ms on average and 16 at worst, a key and a pad alike (28 December 2026). It looks every
+ * millisecond. What ends it is taken by the next reading, so that a key held down, a pad's sensors or a stick that shakes never shorten the
+ * wait again and again: a stick counts only with its event still to be read. The next repeat of a held direction ends it too: its pace is
+ * then even, whatever a picture lasts. */
+void rrhk_menu_wait(unsigned ms) {
+    static const Uint32 hands[] = {SDL_CONTROLLERBUTTONDOWN, SDL_CONTROLLERBUTTONUP, SDL_MOUSEBUTTONDOWN, SDL_MOUSEBUTTONUP, SDL_FINGERDOWN, SDL_FINGERUP, SDL_QUIT};
+    const Uint64 until = SDL_GetTicks64() + ms;
+    for (;;) {
+        rrhk_events_read();
+        SDL_PumpEvents();
+        for (unsigned i = 0; i < SDL_arraysize(hands); ++i) if (SDL_HasEvent(hands[i])) return;
+        if (key_pressed() || (SDL_HasEvent(SDL_CONTROLLERAXISMOTION) && stick_moved())) return;
+        if (SDL_GetTicks64() >= until || (held.kind && repeat_clock() >= held.at)) return;
+        SDL_Delay(1);
+    }
+}
 /* The next press of ours, as an event: the stick's first press at once, then the held direction's repeats. */
 static bool repeat_next(SDL_Event *event) {
     int kind = held.kind, code = held.code;
@@ -152,9 +245,12 @@ static bool repeat_next(SDL_Event *event) {
         repeat_hold(3, sticks[p].button, sticks[p].which);
         kind = 3; code = sticks[p].button; which = sticks[p].which;
     } else {
+        if (kind && held.up && repeat_clock() - held.up > PAIR_MS) held.kind = kind = 0;
         if (!kind || repeat_clock() < held.at) return false;
         if (!repeat_allowed() || held.menu != rrhk.menu || !repeat_direction(code, kind == 1)) { held.kind = 0; return false; }
-        held.at = repeat_clock() + REPEAT_MS;
+        const Uint64 pace = ++held.repeats < REPEAT_SLOW || repeat_value(code, kind == 1) ? REPEAT_MS : REPEAT_FAST_MS;
+        held.at += pace;            /* from when it was due, not from the picture that saw it */
+        if (held.at <= repeat_clock()) held.at = repeat_clock() + pace;      /* after a stall: no burst to catch up */
     }
     SDL_zerop(event);
     if (kind == 1) {
@@ -583,6 +679,7 @@ bool rrhk_touched = RRHK_NO_WINDOW, rrhk_drawn_pad = RRHK_NO_WINDOW;
 void rrhk_poll_events(RrhkRun *run) {
     const RrhkMachine *m = run->machine;
     SDL_Event event;
+    rrhk_events_read();
     for (host_press_step(); SDL_PollEvent(&event) || host_press_next(&event) || repeat_next(&event); host_press_step()) {
         const bool ours = repeat_mine;
         repeat_mine = false;

@@ -86,10 +86,10 @@ def sentence_status(sentence: str) -> str | None:
 
 
 def iter_sentences(text: str):
-    """Sentence-like segments; a Markdown table row stays one unit."""
+    """Sentence-like segments; a table row, in Markdown or in HTML (tools/machine_table.py), stays one unit."""
     for block in re.split(r"\n\s*\n", text):
         lines = [line.strip() for line in block.splitlines() if line.strip()]
-        units = lines if lines and all(line.startswith("|") for line in lines) else [" ".join(lines)]
+        units = lines if lines and all(line.startswith(("|", "<")) for line in lines) else [" ".join(lines)]
         for unit in units:
             for sentence in _SENTENCE_SPLIT.split(unit):
                 if sentence:

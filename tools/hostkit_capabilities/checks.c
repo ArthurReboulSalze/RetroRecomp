@@ -4473,12 +4473,17 @@ static void look_order_script(void) {
  * not while a binding is being captured, and a stick at rest (or drifting) presses nothing. Times are waited for real. */
 static int held_part, held_wait, held_row, held_style, held_menu;
 static Uint64 held_from;
-/* the rows moved by a press held since held_from: one at once, then one every 110 ms after 400 ms, read every 25 ms: 125 ms apart.
- * The script drives the repeat's clock (rrhk_test_clock), so the PC's speed is nowhere in it. */
-static bool held_paced(int rows) {
-    const long long ms = (long long)(rrhk_test_clock - held_from), past = ms > 400 ? ms - 400 : 0;
-    return rows >= 1 + past / 130 && rows <= 2 + past / 110;
+/* the rows moved by a press held since held_from: one at once, one after 350 ms, then every 100 ms, and every 50 ms after the eighth (never
+ * for a value), read every 25 ms. The script drives the repeat's clock (rrhk_test_clock), so the PC's speed is nowhere in it. */
+static int held_moves(long long ms, bool value) {
+    if (ms < 350) return 1;
+    return ms <= 1050 || value ? 2 + (int)((ms - 350) / 100) : 9 + (int)((ms - 1050) / 50);
 }
+static bool held_paced_as(int rows, bool value) {
+    const long long ms = (long long)(rrhk_test_clock - held_from);
+    return rows >= held_moves(ms - 75, value) && rows <= held_moves(ms + 25, value);
+}
+static bool held_paced(int rows) { return held_paced_as(rows, false); }
 static int held_shake;
 /* D65: the size where the script is (the window's pair, or the full screen's) */
 #define FIT_W (ui->fit_w[ui->fullscreen != 0])
@@ -4654,7 +4659,7 @@ static void held_script(void) {
         held_style = ini(L"Test3D.Video", FIT_KEY_W);
         button(SDL_CONTROLLER_BUTTON_DPAD_RIGHT, true); held_wait = 40; return;
     case 46:    /* ... and is written once, let go */
-        CHECK(held_paced(FIT_W - held_row) && FIT_W - held_row >= 5 && rrhk_fit_held());
+        CHECK(held_paced_as(FIT_W - held_row, true) && FIT_W - held_row >= 5 && rrhk_fit_held());
         CHECK(ini(L"Test3D.Video", FIT_KEY_W) == held_style);
         button(SDL_CONTROLLER_BUTTON_DPAD_RIGHT, false); held_wait = 2; return;
     case 47:

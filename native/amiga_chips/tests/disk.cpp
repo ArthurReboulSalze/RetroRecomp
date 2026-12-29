@@ -165,6 +165,18 @@ TEST(disk_is_written_unless_it_is_protected) {
     }
 }
 
+// A disk that goes out takes with it that it was written on: the next one was not.
+TEST(disk_that_goes_in_was_not_written_on) {
+    Drive drive;
+    drive.motor_on(), drive.wait(100000);
+    drive.transfer(0xc000 | 100);
+    CHECK(drive.done());
+    CHECK(drive.machine.disk.written);
+    drive.machine.insert_disk(drive.memory, false, false);
+    drive.machine.insert_disk(drive.memory, true, false);
+    CHECK(!drive.machine.disk.written);
+}
+
 TEST(disk_drive_answers_only_when_it_is_selected) {
     Drive drive;
     SAME(drive.answers(), 0);
