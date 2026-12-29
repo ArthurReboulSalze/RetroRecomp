@@ -9,6 +9,6 @@ over the network, both players need the same core. While Options name a core for
 **What you had chosen stays.** A core you named keeps its meaning. On the Master System and the Game Gear, Options wrote « RR-Banked » each time they were saved, chosen or not: it becomes « Automatic », so new games are still made with RR-Banked, and a game
 made with « Functions » is no longer made again.
 
-« experimental » is no longer written after RR-Chips, the core a new Amiga game gets; [its page](AMIGA.md#a-second-core-rr-chips-experimental-since-27-december-2026) says what it does not run yet. On the command line, `--core automatic` (or `--amiga-core automatic`) asks for the same ([COMMAND_LINE.md](COMMAND_LINE.md)).
+« experimental » is no longer written after RR-Chips, which is supported now ([its page](AMIGA.md#a-second-core-rr-chips)). On the command line, `--core automatic` (or `--amiga-core automatic`) asks for the same ([COMMAND_LINE.md](COMMAND_LINE.md)).
 
 **What moves:** nothing. A new game's request is the one it was.

@@ -200,7 +200,7 @@ class ReportTests(unittest.TestCase):
         self.assertEqual(done['game_states']['schema'], game.state_schema())
         from retrorecomp.compiled_games import no_session
         self.assertEqual((no_session(done), 'multiplayer' in done), ('', False))      # it plays a match, as vAmiga's games
-        self.assertEqual((done['status'], done['input_players']), ('experimental', 2))
+        self.assertEqual((done['status'], done['input_players']), ('supported', 2))
         self.assertNotIn('cpu_speed', done)         # it has the player's choice of speed, as vAmiga's games
 
     def test_the_notices_name_what_is_in_the_game(self):

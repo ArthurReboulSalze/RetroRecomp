@@ -123,10 +123,10 @@ PLAYSTATION = (Core('beetle', 'Beetle PSX (libretro)', origin='libretro', upstre
                     converter='retrorecomp.psxr_conversion:convert', imported=False, own_saves=True,       # datas/psxrecomp/saves (psxr_main.c)
                     identity_labels=(('psx_disc_records', 'Disc protection files (.sbi)'),)))
 # The Amiga 500 (25 December 2026, proposed by Lorenzo Castelletta): vAmiga stays the primary core. RR-Chips is a machine of our own
-# (native/amiga_chips), offered as experimental since 27 December 2026 and the default since the 29th (Arthur, both). Its converter is the machine's own conversion on our chips
+# (native/amiga_chips), offered since 27 December 2026, the default and supported since the 29th (Arthur). Its converter is the machine's own conversion on our chips
 # (amiga_chips_game), which compares each game with vAmiga: vAmiga is its upstream too. The games it cannot run stay vAmiga's (`refusal`).
 AMIGA = (Core('vamiga', 'vAmiga (Dirk W. Hoffmann)', origin='Dirk W. Hoffmann', about='core_about_vamiga'),
-         Core('chips', 'RR-Chips', status='experimental', default=True, about='core_about_chips', made_of='core_made_of_chips',
+         Core('chips', 'RR-Chips', default=True, about='core_about_chips', made_of='core_made_of_chips',
               own_session=True,         # amiga_two_cores.h
               converter='retrorecomp.amiga_chips_game:convert', refusal='retrorecomp.amiga_chips_game:refusal'))
 # The Amiga 1200 has the same two: one machine of ours, with Alice, Lisa and a 68EC020 in the place of the first chips. A switch of its own:
