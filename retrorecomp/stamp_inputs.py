@@ -124,6 +124,9 @@ INTERFACE_MODULES = frozenset(('__init__', 'i18n', 'interface_strings',
                                # « At most every N seconds, always the first and the last »: the progress throttle the window's
                                # services, the command line and the updater share; it decides when a line is shown only.
                                'throttle',
+                               # SDL's switches that keep the PC's real pads out of a game started with no window: how a run is watched, never
+                               # what a game is.
+                               'hidden_runs',
                                # Every sending and download told to the window's bar: it says what happens, and changes nothing of it.
                                'transfers', 'game_presence',
                                # The conversion line that takes new games while it runs (the window's runs and

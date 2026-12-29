@@ -21,11 +21,13 @@ import time
 from . import cli_support as cli
 from .compiled_games import STATUSES
 from .cli_support import Ambiguous
+from .hidden_runs import REAL_PADS_OFF
 from .throttle import Throttle
 
 PLAY_TIMEOUT_CODE = 124       # the code of `play --timeout` when the game had to be stopped (the one of coreutils' timeout)
 # A headless play (an agent's) never loads or writes the game's last session: it marks the save beside a waiting one (docs/HOST_KIT.md D38).
-HEADLESS_ENVIRONMENT = {'SDL_VIDEODRIVER': 'offscreen', 'SDL_AUDIODRIVER': 'dummy', 'RETRORECOMP_NO_RESUME': '1'}
+# Nor does it hear the PC's pads: someone may be playing another game with them.
+HEADLESS_ENVIRONMENT = {'SDL_VIDEODRIVER': 'offscreen', 'SDL_AUDIODRIVER': 'dummy', 'RETRORECOMP_NO_RESUME': '1', **REAL_PADS_OFF}
 
 
 # ---- the collection ----------------------------------------------------------------------------------------------------

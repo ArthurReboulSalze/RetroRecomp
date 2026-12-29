@@ -41,8 +41,8 @@ import sys
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-REAL_PADS_OFF = {name: '0' for name in ('SDL_JOYSTICK_HIDAPI', 'SDL_JOYSTICK_RAWINPUT', 'SDL_XINPUT_ENABLED',
-                                        'SDL_JOYSTICK_WGI', 'SDL_DIRECTINPUT_ENABLED')}
+from retrorecomp.hidden_runs import REAL_PADS_OFF   # noqa: E402
+
 HANG_SECONDS = 120
 FRAMES = {'phaser': 400, 'two': 360, 'reload': 80, 'absolute': 160, 'border': 100, 'choice': 60, 'three': 100,
           'gyro': 160, 'gyro2': 100, 'optional': 30, 'bluetooth': 30, 'pointer': 60, 'pictures': 30, 'lone': 20, 'light': 60, 'geometry': 10, 'flash': 200}

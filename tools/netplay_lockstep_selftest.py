@@ -40,6 +40,7 @@ import time
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
+from retrorecomp.hidden_runs import REAL_PADS_OFF                                                # noqa: E402
 from retrorecomp.netplay import LinkSimulator, SessionGame, Settings, WorkerProcess, driver_for      # noqa: E402
 from retrorecomp.netplay import input_records as wire                                                # noqa: E402
 from retrorecomp.netplay import scripted_inputs, session_pipe as pipe                               # noqa: E402
@@ -51,8 +52,7 @@ _spec.loader.exec_module(fake)
 
 NAMES = ('Arthur', 'Nadia', 'Hélène', 'Karl')
 # A hidden game reads no pad of the PC it runs on (a stray gamepad would open its menu on every copy at once).
-HIDDEN = {'SDL_VIDEODRIVER': 'dummy', 'SDL_AUDIODRIVER': 'dummy', 'SDL_RENDER_VSYNC': '0',
-          'SDL_GAMECONTROLLER_IGNORE_DEVICES_EXCEPT': '0x0000/0x0000'}
+HIDDEN = {'SDL_VIDEODRIVER': 'dummy', 'SDL_AUDIODRIVER': 'dummy', 'SDL_RENDER_VSYNC': '0', **REAL_PADS_OFF}
 INPROC = False          # --inproc: drivers as threads of this process, not worker processes
 
 

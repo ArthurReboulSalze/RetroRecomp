@@ -23,8 +23,8 @@ import sys
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-REAL_PADS_OFF = {name: '0' for name in ('SDL_JOYSTICK_HIDAPI', 'SDL_JOYSTICK_RAWINPUT', 'SDL_XINPUT_ENABLED',
-                                        'SDL_JOYSTICK_WGI', 'SDL_DIRECTINPUT_ENABLED')}
+from retrorecomp.hidden_runs import REAL_PADS_OFF   # noqa: E402
+
 HANG_SECONDS = 120
 FRAMES = {'digital': 1200, 'damaged': 60, 'again': 120, 'combined': 600, 'sticks': 700, 'trigger': 520, 'script': 60}      # frames a case may run
 KEPT = ('damaged', 'again')      # start with the preferences of the case « digital »
