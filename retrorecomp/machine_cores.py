@@ -129,8 +129,11 @@ SEGA8 = (Core('banked', 'RR-Banked', backend=BANKED_MODE, about='core_about_bank
 # game yet. A game is built by one of the two: Beetle PSX is GPL, PSXRecomp noncommercial.
 PLAYSTATION = (Core('beetle', 'Beetle PSX (libretro)', origin='libretro', upstreams=('beetle-psx-libretro', 'Vulkan-Headers')),
                Core('psxrecomp', 'PSXRecomp (RetroPortingToolKit, mstan)', status='experimental', developer_only=True,
-                    available='retrorecomp.psxr_engine:offered', upstreams=('psxrecomp',), origin='RetroPortingToolKit, mstan',
+                    available='retrorecomp.psxr_engine:offered', unavailable='retrorecomp.psxr_engine:unavailable',
+                    refusal='retrorecomp.psxr_conversion:refusal',         # the games played with a light gun alone
+                    upstreams=('psxrecomp',), origin='RetroPortingToolKit, mstan',
                     converter='retrorecomp.psxr_conversion:convert', imported=False, own_saves=True,       # datas/psxrecomp/saves (psxr_main.c)
+                    carry_saves='retrorecomp.psxr_cards:carry',
                     identity_labels=(('psx_disc_records', 'Disc protection files (.sbi)'),)))
 # The Amiga 500 (25 December 2026, proposed by Lorenzo Castelletta): vAmiga stays the primary core. RR-Chips is a machine of our own
 # (native/amiga_chips), offered since 27 December 2026, the default and supported since the 29th (Arthur). Its converter is the machine's own conversion on our chips
