@@ -126,7 +126,9 @@ int main(int argc, char **argv) {
         if (pass > 1 && !bend) {
             count = 1 + next() % 4;
             for (size_t k = 0; k < count; k++) {
-                at[k] = next() % 16 ? next() % before : next() % whole.size();
+                // Behind the memory: the rows of the picture, each after its number.
+                const size_t rows = before + s->chip.size() + s->slow.size() + s->fast.size(), kind = next() % 16;
+                at[k] = kind == 0 ? next() % whole.size() : kind == 1 ? rows + next() % 4 : next() % before;
                 const uint64_t how = next();
                 value[k] = how % 3 == 0 ? (uint8_t)(how >> 8) : how % 3 == 1 ? (uint8_t)(whole[at[k]] ^ 1 << (how >> 8 & 7)) : (uint8_t)(how >> 8 & 15);
             }

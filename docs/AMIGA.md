@@ -702,6 +702,6 @@ Both Amigas play in a multiplayer session at the NES's level: the rollback tier 
   code), and two copies of Lotus 2 on the rollback tier with the host's save, load and restart (`tools/netplay_game_smoke.py`); the
   same on All New World of Lemmings for the Amiga 1200; details
   in [UPGRADES.md](UPGRADES.md#commodore-amiga-500-and-1200-multiplayer-on-the-rollback-tier-190). Physical latency is not measured.
-- **With RR-Chips (1.15.7)** a match works the same way. Its snapshot is the chips' own state, the memory, the CPU, the resload state and the rows of the picture that were drawn; what is compared between the PCs leaves the picture out, which is
+- **With RR-Chips (1.15.7)** a match works the same way. Its snapshot is the chips' own state, the memory, the CPU, the resload state and the rows of the picture that were drawn (all of them, also when a long blit ends a frame late); what is compared between the PCs leaves the picture out, which is
   drawn from the rest. `tools/amiga_rollback_selftest.py --chips` holds it to the same checks and damages an image byte by byte, then bends many fields of the machine at once (`native/amiga_chips/check/images.cpp`): each damaged one is refused whole, or runs without leaving its memory.
   Joining a match under way stays closed for the Amiga, with either core.

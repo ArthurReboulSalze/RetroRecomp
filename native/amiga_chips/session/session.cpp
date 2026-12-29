@@ -818,9 +818,10 @@ template <class S1, class F> static void snap_parts(S1 *s, F &&f) {
 }
 
 // The rows of the machine's two pictures. One that was shown has the mark of a row nobody has drawn on (`rr_amiga_frame`), and is black for whoever
-// shows it next, whatever it holds. The frame ends at the top of the screen, so few have been drawn since; a CPU kept off the bus can make them more, and
-// beyond SNAP_ROWS they are left out: they are black for one frame after a load.
-static constexpr uint32_t SNAP_ROWS = 64;
+// shows it next, whatever it holds. The frame ends at the top of the screen, so few have been drawn since; but a CPU kept off the bus by a long blit
+// ends it late, with most of the next picture there. So all of them are kept, and of a row the beam has left only the pixels that are shown (on the
+// Amiga 1200 one of two). Two whole frames in one, which no blit but the longest makes, would pass `rows_room`: those rows are black once after a load.
+static constexpr uint32_t WHOLE_ROW = 1u << 31;     // in the number of a row: all its pixels follow, not those shown
 static size_t row_bytes(const RrAmigaSession *s) { return s->line * (s->a1200 ? 4 : 2); }
 static uint8_t *row_at(RrAmigaSession *s, uint32_t row) { return (s->a1200 ? (uint8_t *)s->wide.data() : (uint8_t *)s->raster.data()) + row * row_bytes(s); }
 static void mark_undrawn(RrAmigaSession *s, uint32_t row) {
@@ -830,19 +831,36 @@ static void mark_undrawn(RrAmigaSession *s, uint32_t row) {
 static bool is_undrawn(const RrAmigaSession *s, uint32_t row) {
     return s->a1200 ? s->wide[row * s->line + first_pixel(s)] == UNDRAWN_WIDE : s->raster[row * s->line + first_pixel(s)] == UNDRAWN;
 }
-// Each row a snapshot keeps: one that is shown and drawn on, and the ones around the beam, which may have come no further than their first pixels.
+static size_t shown_bytes(const RrAmigaSession *s) { return (size_t)RR_AMIGA_PICTURE_WIDTH * (s->a1200 || s->model & ECS ? 4 : 2); }
+static uint32_t rows_room(const RrAmigaSession *s) { return (uint32_t)s->lines + 8; }
+// Each row a snapshot keeps: one that is shown and drawn on, and whole the ones around the beam, which may have come no further than their first pixels,
+// and the one below the picture, whose first pixels end the last row shown.
 template <class F> static void drawn_rows(RrAmigaSession *s, F &&f) {
     const int beam = (int)(rr_agnus_beam(rr_machine_agnus(s->machine)) >> 16), first = s->model & NTSC ? FIRST_LINE_NTSC : FIRST_LINE;
     uint32_t kept = 0;
     for (int picture = 0; picture < 2; picture++)
         for (int y = first; y <= first + s->lines && y < LINES; y++)
-            if (const uint32_t row = (uint32_t)(picture * LINES + y); (std::abs(y - beam) <= 1 || !is_undrawn(s, row)) && kept < SNAP_ROWS) kept++, f(row);
+            if (const uint32_t row = (uint32_t)(picture * LINES + y); (std::abs(y - beam) <= 1 || !is_undrawn(s, row)) && kept < rows_room(s))
+                kept++, f(std::abs(y - beam) <= 1 || y == first + s->lines ? row | WHOLE_ROW : row);
+}
+static size_t row_size(const RrAmigaSession *s, uint32_t row) { return row & WHOLE_ROW ? row_bytes(s) : shown_bytes(s); }
+static void put_row(RrAmigaSession *s, uint32_t row, uint8_t *out) {
+    uint8_t *const at = row_at(s, row & ~WHOLE_ROW);
+    if (row & WHOLE_ROW) memcpy(out, at, row_bytes(s));
+    else if (!s->a1200) memcpy(out, at + first_pixel(s) * 2, shown_bytes(s));
+    else for (size_t x = 0; x < RR_AMIGA_PICTURE_WIDTH; x++) memcpy(out + 4 * x, at + 4 * (first_pixel(s) + 2 * x), 4);
+}
+static void take_row(RrAmigaSession *s, uint32_t row, const uint8_t *in) {
+    uint8_t *const at = row_at(s, row & ~WHOLE_ROW);
+    if (row & WHOLE_ROW) memcpy(at, in, row_bytes(s));
+    else if (!s->a1200) memcpy(at + first_pixel(s) * 2, in, shown_bytes(s));
+    else for (size_t x = 0; x < RR_AMIGA_PICTURE_WIDTH; x++) memcpy(at + 4 * (first_pixel(s) + 2 * x), in + 4 * x, 4);
 }
 static size_t fields_bytes(const RrAmigaSession *s, const RrFields &fields) { return fields.held < 0 && fields.prior < 0 ? 0 : (s->held.size() + s->prior.size()) * 4; }
 static size_t snap_fixed(const RrAmigaSession *s) { return sizeof(SnapHead) + sizeof(RrResload) + rr_machine_size() + s->chip.size() + s->slow.size() + s->fast.size(); }
 
 extern "C" size_t rr_amiga_snap_bound(RrAmigaSession *s) {
-    return snap_fixed(s) + SNAP_ROWS * (4 + row_bytes(s)) + (s->held.size() + s->prior.size()) * 4 + (s->floppy ? rr_floppy_snap_bound(s) : s->match.bytes.size());
+    return snap_fixed(s) + 7 * (4 + row_bytes(s)) + rows_room(s) * (4 + shown_bytes(s)) + (s->held.size() + s->prior.size()) * 4 + (s->floppy ? rr_floppy_snap_bound(s) : s->match.bytes.size());
 }
 extern "C" size_t rr_amiga_snap_save(RrAmigaSession *s, void *buffer, size_t capacity) {
     if (capacity < rr_amiga_snap_bound(s) || rr_amiga_disk_changing(s)) return 0;
@@ -853,7 +871,7 @@ extern "C" size_t rr_amiga_snap_save(RrAmigaSession *s, void *buffer, size_t cap
     put(&rl, sizeof rl);
     rr_machine_no_padding(s->machine);
     snap_parts(s, put);
-    drawn_rows(s, [&](uint32_t row) { put(&row, 4), put(row_at(s, row), row_bytes(s)), head.rows++; });
+    drawn_rows(s, [&](uint32_t row) { put(&row, 4), put_row(s, row, out), out += row_size(s, row), head.rows++; });
     if (fields_bytes(s, s->fields)) put(s->held.data(), s->held.size() * 4), put(s->prior.data(), s->prior.size() * 4);
     if (s->floppy) out += rr_floppy_snap_save(s, out);
     else put(s->match.bytes.data(), s->match.used);
@@ -879,13 +897,18 @@ static bool snap_fits(RrAmigaSession *s, const SnapHead &head, const uint8_t *im
     if (!rr_machine_fits(machine, s->machine, &s->memory)) return false;
     // Then the parts whose size the image says.
     size_t at = snap_fixed(s);
-    const size_t each = 4 + row_bytes(s), fields = fields_bytes(s, head.fields);
-    if (head.rows > SNAP_ROWS || size - at < head.rows * each + fields) return false;
-    for (uint32_t n = 0; n < head.rows; n++, at += each) {
+    if (head.rows > rows_room(s)) return false;
+    for (uint32_t n = 0; n < head.rows; n++) {
         uint32_t row;
-        memcpy(&row, image + at, 4);
-        if (row >= 2 * LINES) return false;
+        if (size - at < 4) return false;
+        memcpy(&row, image + at, 4), at += 4;
+        // The pixels shown of a row go on into the next one of its picture: it has to have one.
+        const uint32_t place = row & ~WHOLE_ROW;
+        if (place >= 2 * LINES || (!(row & WHOLE_ROW) && place % LINES == LINES - 1) || size - at < row_size(s, row)) return false;
+        at += row_size(s, row);
     }
+    const size_t fields = fields_bytes(s, head.fields);
+    if (size - at < fields) return false;
     at += fields;
     return s->floppy ? rr_floppy_snap_fits(s, image + at, size - at) : size - at == head.match && s->match.valid(image + at, head.match);
 }
@@ -903,7 +926,7 @@ extern "C" int rr_amiga_snap_load(RrAmigaSession *s, const void *buffer, size_t 
     s->rl.host = host;
     snap_parts(s, take);
     for (uint32_t row = 0; row < 2 * LINES; row++) mark_undrawn(s, row);
-    for (uint32_t n = 0, row; n < head.rows; n++) take(&row, 4), take(row_at(s, row), row_bytes(s));
+    for (uint32_t n = 0, row; n < head.rows; n++) take(&row, 4), take_row(s, row, in), in += row_size(s, row);
     if (fields_bytes(s, head.fields)) take(s->held.data(), s->held.size() * 4), take(s->prior.data(), s->prior.size() * 4);
     s->frame = head.frame, s->joy = head.joy, s->joy2 = head.joy2, s->mouse_left = head.mouse_left, s->mouse_right = head.mouse_right, s->port1_joystick = head.port1_joystick;
     memcpy(s->keys, head.keys, sizeof s->keys);

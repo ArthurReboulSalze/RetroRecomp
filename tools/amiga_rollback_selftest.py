@@ -91,8 +91,9 @@ class Program(Assembler):
         self.w(0x4EAD, offset)
 
 
-def program(sixty: bool = False) -> bytes:
-    """`sixty`: the program goes to 60 Hz (263 lines) at its VBL SIXTY_AT, by a write to BEAMCON0, and counts its VBLs as before."""
+def program(sixty: bool = False, late: bool = False) -> bytes:
+    """`sixty`: the program goes to 60 Hz (263 lines) at its VBL SIXTY_AT, by a write to BEAMCON0, and counts its VBLs as before. `late`: at the bottom of
+    each picture it starts a blit of some 200 lines that leaves the CPU no slot, so the frame ends with most of the next picture drawn."""
     code = Program(PROGRAM)
     code.w(0x6000, 0)                                       # bra.w main (patched below)
     # Level 3: VBL counted; VBL, copper and blitter acknowledged.
@@ -167,6 +168,22 @@ def program(sixty: bool = False) -> bytes:
         code.l(source)
         code.l(at)
     code.wait_blitter()
+    if late:
+        code.wait_v8(True)
+        code.wait_line(0x20)
+        code.move_w_imm_abs(0x8400, CUSTOM + 0x096)         # BLTPRI
+        code.move_w_imm_abs(0x0FF0, CUSTOM + 0x040)         # four channels
+        code.move_w_imm_abs(0, CUSTOM + 0x042)
+        code.move_l_imm_abs(0xFFFFFFFF, CUSTOM + 0x044)
+        for channel in (0x048, 0x04C, 0x050):
+            code.move_l_imm_abs(PLANE, CUSTOM + channel)
+        code.move_l_imm_abs(BLIT_TO, CUSTOM + 0x054)
+        for modulo in (0x060, 0x062, 0x064):
+            code.move_w_imm_abs(0, CUSTOM + modulo)
+        code.move_w_imm_abs(-128 & 0xFFFF, CUSTOM + 0x066)  # the same 64 words again and again
+        code.move_w_imm_abs(200 << 6, CUSTOM + 0x058)       # BLTSIZE: 64 words, 200 lines
+        code.wait_blitter()
+        code.move_w_imm_abs(0x0400, CUSTOM + 0x096)
     code.move_w_imm_abs(0x09F0, CUSTOM + 0x040)
     code.move_w_imm_abs(0, CUSTOM + 0x042)
     code.move_l_imm_abs(0xFFFFFFFF, CUSTOM + 0x044)
@@ -350,19 +367,23 @@ def main() -> int:
         os.environ['PATH'] = str(tools_directory() / 'llvm-mingw' / 'bin') + os.pathsep + os.environ['PATH']
     (work / 'rollback.slave').write_bytes(slave(program()))
     (work / 'sixty.slave').write_bytes(slave(program(sixty=True)))
+    (work / 'late.slave').write_bytes(slave(program(late=True)))
     (work / 'sides.slave').write_bytes(slave(sides_program()))
     (work / 'score').write_bytes(bytes(range(64)))
     flags = subprocess.CREATE_NO_WINDOW if sys.platform == 'win32' else 0
     results = []
     for model in (0, 1):
-        done = subprocess.run([str(checks), str(work / 'rollback.slave'), str(work / 'score'), str(model), str(args.warm), str(args.frames)],
-                              capture_output=True, text=True, timeout=1800, creationflags=flags)
-        line = next((line for line in done.stdout.splitlines() if line.startswith('{')), None)
-        result = json.loads(line) if line else {'model': model, 'passed': False, 'error': done.stderr[-1500:]}
-        result['exit'] = done.returncode
-        if line and done.stderr.strip():
-            result['notes'] = done.stderr.strip()[-1500:]
-        results.append(result)
+        # The program, then the same one with a blit that ends each frame late, most of the next picture drawn: a snapshot holds that too. (Not with vAmiga
+        # yet: its frames are the same again, its digest is not.)
+        for played in ('rollback', *(('late',) if args.chips else ())):
+            done = subprocess.run([str(checks), str(work / f'{played}.slave'), str(work / 'score'), str(model), str(args.warm), str(args.frames)],
+                                  capture_output=True, text=True, timeout=1800, creationflags=flags)
+            line = next((line for line in done.stdout.splitlines() if line.startswith('{')), None)
+            result = json.loads(line) if line else {'model': model, 'passed': False, 'error': done.stderr[-1500:]}
+            result.update({'exit': done.returncode, **({'program': played} if played != 'rollback' else {})})
+            if line and done.stderr.strip():
+                result['notes'] = done.stderr.strip()[-1500:]
+            results.append(result)
         for role in ('host', 'guest'):
             folder = work / f'commit-{model}-{role}'
             shutil.rmtree(folder, ignore_errors=True)
