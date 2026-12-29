@@ -46,10 +46,6 @@ UNCHOSEN = 'cores_unchosen'
 # A machine whose cores differ in a way one line can say has a tooltip of its own instead of HINT_KEY.
 HINTS = {'sms': 'option_core_hint_sega8', 'gg': 'option_core_hint_sega8', 'amiga': 'option_core_hint_amiga', 'a1200': 'option_core_hint_amiga'}
 
-# What a core's simulation identity holds that is no choice of the player's, and the words the room names it with when two games differ by it (ui_bridge_multiplayer.mp_differs);
-# nothing there reads « 0 ».
-IDENTITY_LABELS = {'psx_disc_records': 'Disc protection files (.sbi)'}
-
 
 @dataclass(frozen=True)
 class Core:
@@ -71,7 +67,9 @@ class Core:
     conversion is made a second time without them; `refusal`: 'module:function', for a core that cannot run every game of its machine: it receives the
     machine's id, the game's file and its variant and answers why not, in words a player reads after « it » (« needs a Kickstart »), '' when it can.
     Such a game is converted with the primary core and its request is the primary's (`for_game`), so an export it already has stays
-    as it is; `no_match`: why a game of this core plays no multiplayer match, '' when it does (compiled_games.no_session)."""
+    as it is; `no_match`: why a game of this core plays no multiplayer match, '' when it does (compiled_games.no_session);
+    `identity_labels`: ((name, words), ...), what its games' simulation identity holds that is no choice of the player's, and the words
+    the room names it with when two games of this core differ by it (`identity_label`)."""
     id: str
     label: str
     status: str = 'supported'
@@ -86,6 +84,7 @@ class Core:
     refusal: str = ''
     no_match: str = ''
     default: bool = False       # what a game never made is converted with when nothing is chosen (`default`); one core at most, never the primary
+    identity_labels: tuple[tuple[str, str], ...] = ()
 
 
 # The Master System and the Game Gear (1.15.2, Arthur's decision of 15 December 2026): their two engines, built from one generator
@@ -103,7 +102,8 @@ SEGA8 = (Core('banked', 'RR-Banked', backend=BANKED_MODE),
 PLAYSTATION = (Core('beetle', 'Beetle PSX (libretro)', origin='libretro', upstreams=('beetle-psx-libretro', 'Vulkan-Headers')),
                Core('psxrecomp', 'PSXRecomp (RetroPortingToolKit, mstan)', status='experimental', developer_only=True,
                     available='retrorecomp.psxr_engine:offered', upstreams=('psxrecomp',), origin='RetroPortingToolKit, mstan',
-                    converter='retrorecomp.psxr_conversion:convert', imported=False))
+                    converter='retrorecomp.psxr_conversion:convert', imported=False,
+                    identity_labels=(('psx_disc_records', 'Disc protection files (.sbi)'),)))
 # The Amiga 500 (25 December 2026, proposed by Lorenzo Castelletta): vAmiga stays the primary core. RR-Chips is a machine of our own
 # (native/amiga_chips), offered as experimental since 27 December 2026 and the default since the 29th (Arthur, both). Its converter is the machine's own conversion on our chips
 # (amiga_chips_game), which compares each game with vAmiga: vAmiga is its upstream too. The games it cannot run stay vAmiga's (`refusal`).
@@ -217,6 +217,11 @@ def option_name(system: str) -> str:
 def option_names() -> frozenset:
     """Every machine's core preference."""
     return frozenset(option_name(system) for system in CORES)
+
+
+def identity_label(name: str) -> str | None:
+    """The words of what a core adds to its games' identity (`Core.identity_labels`), None for anything else."""
+    return next((words for declared in CORES.values() for core in declared for held, words in core.identity_labels if held == name), None)
 
 
 def option_key(profile):

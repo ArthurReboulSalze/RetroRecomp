@@ -308,7 +308,7 @@ def what_it_runs(description: str) -> str:
 
 def disc_records(discs: Path) -> str | None:
     """How many of the discs have the record of a protection (.sbi) beside them, and which: '1 (3fa91c2b)', None when none has. With it and without it the game does not
-    go the same way, and the disc's own digest does not tell. An option of the identity, so that the room names it (machine_cores.IDENTITY_LABELS)."""
+    go the same way, and the disc's own digest does not tell. An option of the identity, so that the room names it (its core's `identity_labels`, machine_cores)."""
     records = [(path.name, hashlib.sha256(path.read_bytes()).hexdigest()) for path in sorted(discs.glob('*.sbi'))]
     return f'{len(records)} ({hashlib.sha256(json.dumps(records).encode("ascii")).hexdigest()[:8]})' if records else None
 
