@@ -104,6 +104,9 @@ public:
     // The interrupt level and the rest, as rr_machine_state has them.
     uint32_t state() const { return static_cast<uint32_t>(interrupt_level()) | frame_over << 3 | whole_picture() << 4; }
 
+    // Whether this one, which comes from outside, may be run in the place of `now`: fits.cpp.
+    bool fits(const Machine &now, const RrMemory &memory) const;
+
     // The lines of the pads after a change of their buttons, or of a pin a program drives.
     void follow_pads();
 

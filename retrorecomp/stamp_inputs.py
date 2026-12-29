@@ -1142,6 +1142,7 @@ SHARED_INPUTS = {
         'native/amiga_chips/src/denise.h',
         'native/amiga_chips/src/disk.cpp',
         'native/amiga_chips/src/disk.h',
+        'native/amiga_chips/src/fits.cpp',
         'native/amiga_chips/src/keyboard.cpp',
         'native/amiga_chips/src/keyboard.h',
         'native/amiga_chips/src/lisa.cpp',

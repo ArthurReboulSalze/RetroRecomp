@@ -23,6 +23,7 @@ constexpr uint32_t NO_ADDRESS = UINT32_MAX;
 // Nothing for the other chips on the register bus.
 constexpr uint16_t NO_REGISTER = 0x1fe;
 
+
 struct Bus {
     uint32_t address = 0;
     uint16_t data = 0;

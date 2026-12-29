@@ -50,6 +50,8 @@ public:
     void flag() { coming[1] |= 0x10; }
     // The CNT line rises with a bit on the serial line (the keyboard's clock and data).
     void serial_bit(bool bit);
+    // Whether this one, which comes from outside, may be run in the place of `now`: fits.cpp.
+    bool fits(const Cia &now) const;
 
 private:
     struct Timer {
@@ -105,5 +107,6 @@ private:
     void send(bool turn);
     void check_alarm();
 };
+
 
 }  // namespace rr_chips

@@ -69,6 +69,8 @@ public:
     int sound(int n) const { return channel[n].byte * channel[n].loudness; }
     // The channel plays nothing and waits for nothing.
     bool channel_is_idle(int n) const { return channel[n].state == State::Idle; }
+    // Whether this one, which comes from outside, may be run in the place of `now`: fits.cpp.
+    bool fits(const Paula &now) const;
 
 private:
     static constexpr int LEVEL_DELAY = 3;

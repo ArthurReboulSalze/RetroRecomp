@@ -48,6 +48,8 @@ public:
         else
             wait -= clocks;
     }
+    // Whether this one, which comes from outside, may be run in the place of `now`: fits.cpp.
+    bool fits(const Keyboard &now) const;
 
 private:
     static constexpr uint32_t SELF_TEST = 3499966;

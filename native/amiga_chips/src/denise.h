@@ -43,6 +43,8 @@ public:
     // The columns DIWSTRT, DIWSTOP and DIWHIGH name: the first inside the display window, and the first after it.
     uint16_t window_start() const { return window[0]; }
     uint16_t window_stop() const { return window[1]; }
+    // Whether this one, which comes from outside, may be run in the place of `now`: fits.cpp.
+    bool fits(const Denise &now) const;
 
 private:
     // How fast a converter shifts, and how often the scroll comparators may load it: a word lasts 16, 8 or 4 low resolution pixels.

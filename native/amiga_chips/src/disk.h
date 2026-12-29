@@ -60,6 +60,8 @@ public:
     bool is_written() const { return state == State::Write; }
     int head_at() const { return cylinder; }
     int head_side() const { return side; }
+    // Whether this one, which comes from outside, may be run in the place of `now`, with these tracks and as many slots of the bus asked for: fits.cpp.
+    bool fits(const Disk &now, const RrDisk *disk, uint8_t wanted) const;
 
 private:
     enum class State : uint8_t { Off, Wait, Read, Write };

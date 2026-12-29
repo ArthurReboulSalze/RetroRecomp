@@ -33,6 +33,7 @@ public:
     Bus slot(const Agnus &agnus, ChipRam ram);
     // A clock somebody else took. The word nobody uses does not wait for a free one, and neither does the comparator.
     void passed_over(const Agnus &agnus, uint16_t h);
+    bool fits() const;          // fits.cpp
 
 private:
     // What it does in the next clock it may use.

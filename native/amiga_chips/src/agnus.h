@@ -121,6 +121,10 @@ public:
     // The interrupts Agnus raised in the clock that has just passed, as INTREQ bits.
     uint16_t interrupts() const { return raised; }
 
+    // Whether this one, which comes from outside, may be run in the place of `now`: fits.cpp.
+    bool fits(const Agnus &now) const;
+    uint8_t disk_wants() const { return disk_wanted; }
+
     // Lines of this frame, colour clocks of this line.
     uint16_t lines() const { return lines_now; }
     uint16_t clocks() const { return clocks_now; }

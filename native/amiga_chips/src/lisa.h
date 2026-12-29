@@ -48,6 +48,8 @@ public:
     // The first pixel inside the display window and the first after it, in super high resolution, as DIWSTRT, DIWSTOP and DIWHIGH name them.
     uint16_t window_start() const { return window[0]; }
     uint16_t window_stop() const { return window[1]; }
+    // Whether this one, which comes from outside, may be run in the place of `now`: fits.cpp.
+    bool fits(const Lisa &now) const;
 
 private:
     // One sprite's registers and serial converters. The words are left aligned.

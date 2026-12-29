@@ -28,6 +28,8 @@ public:
     void pass(uint32_t count) { owed += count; }
     bool owes() const { return owed; }
     bool next_sample(int16_t out[2]);
+    // Whether this one, which comes from outside, may be run in the place of `now`: fits.cpp.
+    bool fits(const Sound &now) const;
 
 private:
     // The state of the filters on one side: the fixed filter, the two of the power light, the output's capacitor, and what has come out of
