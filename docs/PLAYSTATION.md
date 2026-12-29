@@ -682,4 +682,7 @@ The same tier and the same kit; the engine's own network play is not in the buil
 - **Two conversions of one game are one version.** Until 29 December 2026 the code that comes from the disc was written down at moments of the PC's clock: 16 pictures of it one time, 17 the next, so
   other sources and a refusal by the room. Tekken 3 converted twice since, from two folders, the second with nothing made before: every generated file, every trace and the identity the same, and the
   same 42 digests. Two players who convert with other routes (another scan level) still have two versions.
-- **Not shown yet:** two PCs, a graphics card in a match, two conversions made on two PCs, Linux (this core is built on Windows only), and other games.
+- **A slower PC sees the same code.** The checked build played 1,980 frames with the program interpreted: as usual (61 s), on one core (60 s) and on one core with two busy loops beside it (175 s).
+  The 27 pictures of code, every trace and the counts are the same. The translation of the disc's code gives the same C with 3 and with 6 jobs.
+- **A graphics card on one side:** the host on the card at 4x with MSAA 4x, 3-point and PGXP, the guest on the CPU: 4,900 frames, 82 digests equal (one PC, an RTX 3090).
+- **Not shown yet:** two PCs, conversions made on two PCs, Linux (this core is built on Windows only), and other games.
