@@ -895,7 +895,11 @@ impl App {
         if self.ui.extras.tools_question.is_none() || self.ui.converting || !self.quiet() {
             return false;
         }
-        self.ui.overlay = self.ui.extras.tools_question.take().map(Overlay::Dialog);
+        let question = self.ui.extras.tools_question.take();
+        if question.as_ref().is_some_and(|card| !card.choices.iter().any(|choice| matches!(choice.action, Action::ToolsInstall(..)))) {
+            self.ui.extras.tools_waiting.clear();           // tools the player installs by hand: nothing asked meanwhile starts later by itself
+        }
+        self.ui.overlay = question.map(Overlay::Dialog);
         self.ui.set_status("ready", Vec::new());            // a press meanwhile said « Preparing… »
         true
     }

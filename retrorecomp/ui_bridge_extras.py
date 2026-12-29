@@ -719,7 +719,7 @@ class ExtrasServices:
     def first_use_sizes(self, missing) -> dict:
         """What is downloaded before the first game on this PC, in MB, by the words that name it: the tools that are missing, and the
         shared base when there is none and the option uses it. None for what is downloaded too and whose size is not known here: the
-        base when the service does not say in SIZE_WAIT, the system's packages, the sources of SDL2 when it is built from them, the
+        base when the service does not say in SIZE_WAIT, the system's packages, SDL2 (prebuilt, or its sources to build it), the
         machine's engine. {} when no size is known at all."""
         from . import online, updater
         answer = []

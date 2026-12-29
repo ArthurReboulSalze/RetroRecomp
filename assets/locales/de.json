@@ -1518,7 +1518,7 @@
     "first_use_engine": "Kern der Maschine",
     "first_use_note": "Die erste Konvertierung dauert länger: Die gemeinsamen Teile werden einmal kompiliert (etwa {time} auf dem Referenz-PC, einem {reference}), und jede Maschine lädt beim ersten Einsatz die Quellen ihres Kerns herunter. Spätere Konvertierungen überspringen das. Lass das Fenster währenddessen offen.",
     "first_use_packages": "Systempakete",
-    "first_use_sdl": "Quellen von SDL2",
+    "first_use_sdl": "SDL2",
     "first_use_size": "Vor dem ersten Spiel sind mindestens {size} herunterzuladen: {parts}.",
     "first_use_tools": "Build-Werkzeuge",
     "fmt_amiga_disk": "Eine Playlist mit Amiga-Disketten enthält nur .adf-, .adz- und .dms-Dateien.",

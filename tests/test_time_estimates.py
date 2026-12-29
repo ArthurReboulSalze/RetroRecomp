@@ -187,10 +187,12 @@ class TextTests(unittest.TestCase):
         self.assertEqual(said(windows, base, 'fr')[0], 'Avant le premier jeu, au moins 723 Mo à télécharger : outils de compilation 289 Mo, base commune 434 Mo, moteur de la machine.')
         self.assertEqual(said({'git': True}, 0, sdl=True)[0], "Before the first game, at least 40 MB to download: build tools 40 MB, the machine's engine.")
         self.assertEqual(said({'anvil': True}, 0)[0], "Before the first game, at least 69 MB to download: build tools 69 MB, the machine's engine.")
-        # what is downloaded too and has no known size is named (E5): the packages, SDL2 built from its sources, a base the service is silent on
+        # what is downloaded too and has no known size is named (E5): the packages, SDL2 (prebuilt on Windows, its sources elsewhere), a base the service is silent on
         self.assertEqual(said({'packages': ['cmake']}, base)[0], 'Before the first game, at least 434 MB to download: shared base 434 MB, '
-                         "system packages, SDL2's sources, the machine's engine.")
-        self.assertEqual(said({}, base)[0], "Before the first game, at least 434 MB to download: shared base 434 MB, SDL2's sources, the machine's engine.")
+                         "system packages, SDL2, the machine's engine.")
+        self.assertEqual(said({}, base)[0], "Before the first game, at least 434 MB to download: shared base 434 MB, SDL2, the machine's engine.")
+        for language in ('en', 'fr', 'de', 'es', 'it', 'ja', 'ru', 'zh'):          # the name alone: never « its sources », which Windows does not fetch
+            self.assertIn(' SDL2,', said({}, base, language)[0].replace('、', ','), language)
         self.assertEqual(said(windows, None)[0], "Before the first game, at least 289 MB to download: build tools 289 MB, shared base, the machine's engine.")
         # no size known at all: no figure is made up
         self.assertEqual(said({'packages': ['cmake']}, None)[0], '')

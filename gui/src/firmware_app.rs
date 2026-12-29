@@ -418,6 +418,32 @@ mod tests {
         assert_eq!(count(&app, "tools_check"), 2, "the next press looks again");
     }
 
+    /// A Linux whose tools are installed by hand gets a notice, not a question: rows pressed while it waits behind another card do not join
+    /// the next press.
+    #[test]
+    fn a_notice_about_the_build_tools_keeps_no_row_for_later() {
+        use crate::extras_app::XPending;
+        use crate::overlay::{Dialog, Overlay};
+        let by_hand = Json::parse(r#"{"ready":false,"missing":{"commands":["cmake"]},"windows":false,"note":""}"#).unwrap();
+        let Some(mut app) = window() else { return };
+        app.ui.extras.tools_ready = false;
+        app.convert_rows(vec!["m".into()], true, Rows::Picked);
+        app.ui.overlay = Some(Overlay::Dialog(Dialog::notice("T".into(), "a card".into(), "OK".into()).unwrap()));
+        app.extra_answer(XPending::ToolsCheck(vec!["m".into()], Rows::Picked), &by_hand, None);
+        app.convert_rows(vec!["k".into()], true, Rows::Picked);
+        assert_eq!(app.ui.extras.tools_waiting.len(), 1);
+        app.ui.overlay = None;
+        assert!(app.tools_question_due() && app.ui.overlay.is_some());
+        assert!(app.ui.extras.tools_waiting.is_empty() && app.ui.status.0 == "ready");
+        // the tools are there now: the next press converts its own row, and only that one
+        app.ui.overlay = None;
+        app.convert_rows(vec!["o".into()], true, Rows::Picked);
+        app.extra_answer(XPending::ToolsCheck(vec!["o".into()], Rows::Picked), &Json::parse(r#"{"ready":true}"#).unwrap(), None);
+        no_copies(&mut app);
+        let keys = app.sent.iter().rfind(|(op, _)| op == "convert").map(|(_, fields)| fields.get("keys").arr().iter().map(|key| key.str().to_string()).collect::<Vec<_>>());
+        assert_eq!(keys.as_deref(), Some(["o".to_string()].as_slice()));
+    }
+
     /// The look for the build tools, or their install, comes between the press and the conversion: the first ones of a session.
     #[test]
     fn the_look_for_the_build_tools_forgets_nothing_of_the_press() {
