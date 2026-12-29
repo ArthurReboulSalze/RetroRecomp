@@ -606,6 +606,10 @@ ends with an exception whose `nothing_published` is true while it publishes no g
 neither a success nor a failure);
 `tests/test_machine_cores.py` proves the mechanism on a machine of its own as well.
 
+**The rule for the player's choice** (Arthur, 29 December 2026): every machine with several cores, today's and later ones, has « Automatic · recommended » first in its « Core » list, « Reconvert with <core>… » on the right click of a
+game, and the card that says what stays. All three come from the core's record in `machine_cores.CORES`, with no window code: write the record, and look at the games to fill in what the card says.
+`tests/test_core_choice.py` (`RecordAloneTests`) gives an invented second core to every machine that has one and reads the three.
+
 1. **Declare the cores** in `retrorecomp/machine_cores.py` (`CORES`), never in the machine's profile: the profile module is a
    code input of the machine, so a core written there would move the working core's stamp at every edit of the new one (the
    reason `stamp_units.py` holds the boards). The **first core is the primary one**: the engine the machine had before it declared

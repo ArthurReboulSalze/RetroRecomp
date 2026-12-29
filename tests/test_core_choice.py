@@ -242,6 +242,85 @@ class MenuTests(unittest.TestCase):
             free.set()
 
 
+class RecordAloneTests(unittest.TestCase):
+    """The standing rule (Arthur, 29 December 2026): a machine that gains a second core has « Automatic », « Reconvert with… » and the card from its
+    record in `machine_cores.CORES`, with no code of its own, in the window or anywhere."""
+    PAIR = (machine_cores.Core('first', 'RR-First'),
+            machine_cores.Core('second', 'Second (someone)', status='experimental', origin='someone', own_saves=True, quick_states=False))
+    TIP = ('Automatic: a new game gets RR-First, a game you have keeps its core. If you choose one, your games are made again with it.')
+    CARD = ('The game is made again with Second. For a match over the network, both players need the same core.\n\n'
+            'Each core keeps its own saves. Second has no quick states.')
+
+    def test_every_machine_of_one_core(self):
+        """Each machine there is today, as if it gained the pair: what the converter hands the window."""
+        from retrorecomp.gui_common import PROFILES
+        from retrorecomp.ui_bridge_games import GamesServices
+        from retrorecomp.ui_bridge_options import OptionsServices
+        alone = [profile for profile in PROFILES if not machine_cores.cores(profile.id)]
+        self.assertGreater(len(alone), 30)
+        with tempfile.TemporaryDirectory() as folder:
+            report = Path(folder) / 'conversion-report.json'
+            report.write_text('{"version": "1.15.6"}', encoding='utf-8')      # a game of before the second core
+            for profile in alone:
+                name, game = f'{profile.id}_core', Game(str(Path(folder) / 'Game.exe'), profile.id, 'a' * 64, 'Game', str(report))
+                with self.subTest(profile.id), patch.dict(machine_cores.CORES, {profile.id: self.PAIR}):
+                    page = OptionsServices.machine_page(SimpleNamespace(tr=english, language='en'), profile, {}, ())
+                    entry, = [entry for entry in page['options'] if entry['name'] == name]
+                    self.assertEqual([(choice['value'], choice['text']) for choice in entry['choices']],
+                                     [('automatic', 'Automatic · recommended'), ('first', 'RR-First'), ('second', 'Second (someone) · experimental')])
+                    self.assertEqual((entry['tip'], entry['top'], entry['label']), (self.TIP, True, 'option_core'))
+                    self.assertEqual(machine_cores.shown_choice(profile.id, {}), AUTOMATIC)
+                    options = run_options({})
+                    self.assertEqual((options[name], profile.id in options[UNCHOSEN]), ('first', True))
+                    row, = GamesServices.other_cores(SimpleNamespace(tr=english), game)
+                    words = self.CARD if profile.netplay_session else self.CARD.replace(' For a match over the network, both players need the same core.', '')
+                    self.assertEqual(row, {'id': 'second', 'name': 'Second', 'experimental': True, 'words': words})
+
+    def test_through_the_window_s_requests(self):
+        """The same as the window asks it: the page, a core named, « Automatic » again, and the core a reconversion is given."""
+        from retrorecomp import ui_bridge_games
+        from retrorecomp.paths import load_preferences, save_preferences
+        from tests.test_ui_bridge import Conversation
+        self.addCleanup(save_preferences, load_preferences())
+        with tempfile.TemporaryDirectory() as games, patch.dict(machine_cores.CORES, {'nes': self.PAIR}):
+            window = Conversation()
+            self.addCleanup(window.close)
+            window.ask('preferences', values={'output': games, 'custom_output': True, 'language': 'en'})
+            answer = window.ask('options')
+            page, = [machine for machine in answer['machines'] if machine['id'] == 'nes']
+            self.assertIn('nes_core', [entry['name'] for entry in page['options']])
+            self.assertEqual(answer['values']['nes_core'], 'automatic')
+            for shown, kept in (('second', 'second'), ('first', 'first'), ('automatic', None)):
+                self.assertNotIn('error', window.ask('save_options', values={**answer['values'], 'nes_core': shown}))
+                self.assertEqual((load_preferences()['nes_core'], window.ask('options')['values']['nes_core']), (kept, shown))
+            game = Game(str(Path(games) / 'Game.exe'), 'nes', 'a' * 64, 'Game')
+            with patch.object(ui_bridge_games.GamesServices, 'chosen_games', return_value=[game]), \
+                    patch.object(ui_bridge_games.GamesServices, 'lookup_thread') as looked:
+                self.assertTrue(window.ask('reconvert', keys=['x'], core='second')['started'])
+                self.assertEqual(looked.call_args.args[1]['core'], 'second')
+                window.ask('lookup_cancel')
+                self.assertIn('error', window.ask('reconvert', keys=['x'], core='third'))
+
+    def test_the_command_line(self):
+        with patch.dict(machine_cores.CORES, {'nes': self.PAIR}):
+            for argv, name, unchosen in (((), 'first', True), (('--core', 'Second'), 'second', False), (('--nes-core', 'automatic'), 'first', True)):
+                code, err, options = command_line(['convert', 'game', *argv], systems=('nes',))
+                self.assertEqual((code, options['nes_core'], 'nes' in options[UNCHOSEN]), (0, name, unchosen), err)
+
+    def test_the_window_names_no_core(self):
+        """Its sources, the tests and the pictures left out: a core named there would be a case the next one does not have."""
+        import re
+        names = {word for cores in machine_cores.CORES.values() for core in cores for word in (core.id, machine_cores.short_name(core))}
+        found = []
+        for path in sorted((Path(__file__).resolve().parents[1] / 'gui/src').glob('*.rs')):
+            if path.name in ('core_scenes.rs', 'credits.rs') or path.name.endswith('_tests.rs'):
+                continue
+            code = path.read_text(encoding='utf-8').split('#[cfg(test)]\nmod tests')[0]
+            code = re.sub(r'^\s*//.*$', '', code, flags=re.M)
+            found += [(path.name, text) for text in re.findall(r'"([^"\\\n]*)"', code) if text in names]
+        self.assertEqual(found, [])
+
+
 class ReconvertTests(safety.Failures):
     """« Reconvert with… » on one game: its core whatever Options say, and nothing at all when that core cannot make it."""
     CORES = (machine_cores.Core('one', 'RR-One'), machine_cores.Core('two', 'RR-Two', refusal=f'{__name__}:refused'))
