@@ -100,7 +100,7 @@ class CoreDeclaration(unittest.TestCase):
                 psxr_conversion.convert('disc.zip', title='Game', cover=None)
             playable.assert_called_once_with(Path('inside.bin'))         # opened as the machine's own converter opens it
             self.assertEqual(trial.call_args.args, (Path('disc.cue'),))
-            unknown = SimpleNamespace(free=False, sha256='0' * 64, model='SCPH-7001', version='4.1')
+            unknown = SimpleNamespace(free=False, sha256='0' * 64, model='SCPH-7001', version='4.1', path=Path('my bios.bin'))
             with patch('retrorecomp.psx.bios_for', return_value=unknown), self.assertRaisesRegex(ConversionError, 'SCPH-7001 v4.1.*SCPH-5501'):       # before anything is built
                 psxr_conversion.convert('disc.zip', title='Game', cover=None, psx_bios='folder')
             for refused in ({'standard_override': 'pal'}, {'profile': 'x.toml'}):       # asked for and not done: never silently
@@ -950,11 +950,37 @@ class Origin(unittest.TestCase):
     def test_the_engine_is_fetched_from_its_authors_at_the_pin(self):
         self.assertEqual(psxr_engine.PSXRECOMP_URL, 'https://github.com/RetroPortingToolKit/psxrecomp.git')
         with tempfile.TemporaryDirectory() as folder, patch.object(psxr_engine, 'ROOT', Path(folder)), patch.dict(os.environ, {psxr_engine.CHECKOUT: ''}), \
-                patch('retrorecomp.core.follow_pin') as follow, patch('retrorecomp.core.run'), patch('retrorecomp.core.serialized_setup', side_effect=lambda work: work):
+                patch('retrorecomp.core.follow_pin') as follow, patch('retrorecomp.core.run'), patch.object(psxr_engine, 'download') as download, patch('retrorecomp.core.serialized_setup', side_effect=lambda work: work):
             self.assertEqual(psxr_engine.fetch(), Path(folder) / '.deps' / 'psxrecomp')
         self.assertEqual(follow.call_args.args[1:3], (psxr_engine.PSXRECOMP_URL, psxr_engine.PSXRECOMP_REV))
+        download.assert_called_once()
         sources = json.loads((psxr_engine.ROOT / 'assets/anvil-sources.json').read_text(encoding='utf-8'))['sources']        # what serves a player without git
         self.assertEqual([name for name in sources if 'psxrecomp' in name], [f'RetroPortingToolKit/psxrecomp@{psxr_engine.PSXRECOMP_REV}'])
+
+    def test_the_engine_comes_whole_or_not_at_all(self):
+        """Without its history, and beside its place until all of it is there: a line cut in the middle leaves nothing that the next start would take for the engine."""
+        from retrorecomp import core
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
+            folder, said = Path(folder).resolve(), []
+            origin, path, log = folder / 'origin', folder / 'psxrecomp', folder / 'log'
+            git = lambda *words: core.run(['git', '-C', origin, '-c', 'user.name=t', '-c', 'user.email=t@t.invalid', *words], log=log)
+            core.run(['git', 'init', '-q', origin], log=log)
+            git('config', 'uploadpack.allowAnySHA1InWant', 'true')
+            for words in ('one', 'two'):
+                (origin / 'engine.c').write_text(words, encoding='utf-8')
+                git('add', '.')
+                git('commit', '-q', '--no-gpg-sign', '-m', words)
+            pin = git('rev-parse', 'HEAD').strip()
+            with patch.object(psxr_engine, 'PSXRECOMP_URL', origin.as_uri()), patch.object(psxr_engine, 'SUBMODULE_UPDATE', ('status',)):
+                with patch.object(psxr_engine, 'PSXRECOMP_REV', '0' * 40), self.assertRaises(ConversionError):
+                    psxr_engine.download(path, log, said.append)
+                self.assertFalse(path.exists())
+                with patch.object(psxr_engine, 'PSXRECOMP_REV', pin):
+                    psxr_engine.download(path, log, said.append)
+            self.assertEqual((path / 'engine.c').read_text(encoding='utf-8'), 'two')
+            self.assertEqual(core.run(['git', '-C', path, 'rev-list', '--count', 'HEAD']).strip(), '1')
+            self.assertEqual([item.name for item in folder.iterdir() if item.name.startswith('psxrecomp')], ['psxrecomp'])
+            self.assertEqual(said[-1], f'PlayStation (PSXRecomp): downloading its engine, once: about {psxr_engine.DOWNLOAD_MB} MB.')
 
     def test_no_file_of_the_engine_is_in_the_list_of_what_we_publish(self):
         """The public list is what the repository shows and what the packaged converter is made from."""
@@ -1449,8 +1475,8 @@ class Bioses(unittest.TestCase):
         known = SimpleNamespace(free=False, sha256=next(iter(psxr_engine.BIOS_PROFILES)), model='', version='')
         self.assertEqual(psxr_engine.bios_profile(known), 'SCPH5500')
         with self.assertRaises(ConversionError) as refused:
-            psxr_engine.bios_profile(SimpleNamespace(free=False, sha256='0' * 64, model='SCPH-7001', version='4.1'))
-        self.assertIn('SCPH-7001', str(refused.exception))
+            psxr_engine.bios_profile(SimpleNamespace(free=False, sha256='0' * 64, model='DTL-H1001', version='2.0', path=Path('scph1001.bin')))
+        self.assertIn('the BIOS scph1001.bin (DTL-H1001 v2.0)', str(refused.exception))        # the name on the player's file, and the image it is
 
 
 class Routes(unittest.TestCase):
