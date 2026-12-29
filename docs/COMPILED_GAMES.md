@@ -29,7 +29,7 @@ It uses the same small SDL2 controller bridge on Windows and Linux. This
 requires no additional Python package or controller remapping in the
 converter.
 
-The collection is restored from `datas/compiled-games.json` beside Retro-Recomp.
+The collection is restored from `datas/settings/compiled-games.json` beside Retro-Recomp.
 It keeps export paths, exact machine/cartridge identities, source paths and
 favorites. No executable or ROM scan is needed at startup. An explicit scan
 updates the collection and removes entries whose files are confirmed missing.
@@ -51,7 +51,7 @@ Two existing exports in separate folders remain separate collection entries.
 
 **Rename…** (the right-click menu of a game, here and in the front-end) gives a game the name the list shows: in the list,
 the card, the front-end and the search (which still finds the game's own title). **Original name** takes it back. The name is
-kept on this PC in `datas/game-names.json`, by machine and dump identity, never by path, so a Windows and a Linux export of one
+kept on this PC in `datas/settings/game-names.json`, by machine and dump identity, never by path, so a Windows and a Linux export of one
 dump share it. When two games of the library show the same title, the list adds what their arcade catalogue tells apart: the
 players count, then the set's region or version, as MAME's Turtles in Time in « (2P) » and « (4P) »; a given name replaces
 the title and the difference follows it, unless the name already holds it. A damaged `game-names.json` is kept aside as
@@ -194,7 +194,7 @@ Reconvert tries remembered paths, other known copies and then that folder and
 its subfolders. ZIPs use the same machine reader as conversion; names only order
 the search. The exact normalized cartridge identity must match. Neo Geo sets
 are revalidated with their parent-set context. The search runs in a worker and
-does not write beside ROMs. `datas/rom-index.json` caches unchanged candidates;
+does not write beside ROMs. `datas/settings/rom-index.json` caches unchanged candidates;
 conversion independently checks the selected source before using it.
 
 When no source is found, Reconvert takes the original back from the converted game itself, on nearly every machine

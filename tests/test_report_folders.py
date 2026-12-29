@@ -260,7 +260,7 @@ class FolderCache(Scratch):
         inventory = Inventory(self.root / 'datas/compiled-games.json', base=self.root)
         with patch.object(compiled_games, 'merge_reports', return_value=set()):        # as 1.15.3 scans
             self.assertEqual(scan(inventory, [self.root], {}), 1)
-        cache = self.root / 'datas' / compiled_games.FOLDERS_FILE
+        cache = self.root / 'datas/settings' / compiled_games.FOLDERS_FILE
         data = json.loads(cache.read_text(encoding='utf-8'))
         for entry in data['folders'].values():
             entry.pop('layout')

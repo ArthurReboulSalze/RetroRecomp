@@ -31,7 +31,7 @@ key moves it by hand before it glides on.
 The three supplied ChipLoom compositions are original four-channel `M.K.` MOD
 files under `MEDIAS/trackers_chiploom`. A random selection excludes the previous
 track, including across application restarts. The sound button's state and the last selection
-use a small `datas/credits-player.json`; no updates are written during playback.
+use a small `datas/settings/credits-player.json`; no updates are written during playback.
 The footer shows the track's title and the level of its four channels. The author's name links to the author's GitHub,
 and the music's line, near the end, to [ChipLoom](https://github.com/ArthurReboulSalze/ChipLoom).
 

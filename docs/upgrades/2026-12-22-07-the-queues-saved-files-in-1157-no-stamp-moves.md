@@ -2,7 +2,7 @@
 
 What 1.15.6 left is read as it is; nothing is asked of the player.
 
-- `datas/queue.json` stays at schema 2, written compact (a full set of 30,000 games comes back: past 16 MB it was saved, then refused at the next
+- `datas/settings/queue.json` stays at schema 2, written compact (a full set of 30,000 games comes back: past 16 MB it was saved, then refused at the next
   start). It also keeps why a file is no game, so that it is not read again at each start. An error whose reason may lie outside the file (a drive,
   a missing tool, a set beside it) is read again. Its `reading` number says which recognition code made the readings
   (`queue_state.READING_REVISION`): they now survive an update. The number is raised when recognising the same file can give

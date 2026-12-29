@@ -76,7 +76,7 @@ class SavedQueue(unittest.TestCase):
 
     def test_the_queue_left_comes_back_with_its_choices_when_the_folder_option_is_off(self):
         self.closed_with(self.items())
-        self.assertEqual(len(queue_state.saved_queue(self.root / 'datas' / queue_state.QUEUE_FILE)), 3)
+        self.assertEqual(len(queue_state.saved_queue(self.root / 'datas/settings' / queue_state.QUEUE_FILE)), 3)
         host = self.host(load_roms_at_start=False)
         paths = host.op_start_roms()['paths']
         self.assertEqual(paths, [str(self.one), str(self.archive)], 'each file once')
@@ -88,7 +88,7 @@ class SavedQueue(unittest.TestCase):
         self.assertEqual(host.restore_choices, {})
 
     def saved(self):
-        return queue_state.saved_queue(self.root / 'datas' / queue_state.QUEUE_FILE)
+        return queue_state.saved_queue(self.root / 'datas/settings' / queue_state.QUEUE_FILE)
 
     def test_discs_saved_beside_their_players_playlist_leave_the_saved_queue(self):
         """Review F1 (21 December 2026): a 1.15.6 queue held a player's own M3U and its discs as rows; the M3U keeps them now, so their
@@ -219,22 +219,22 @@ class SavedQueue(unittest.TestCase):
         host.op_start_roms()
         host.items = {'r0': self.items()[0]}
         host.save_queue()
-        self.assertEqual(len(queue_state.saved_queue(self.root / 'datas' / queue_state.QUEUE_FILE)), 3)
+        self.assertEqual(len(queue_state.saved_queue(self.root / 'datas/settings' / queue_state.QUEUE_FILE)), 3)
 
     def test_removing_a_row_or_changing_its_choices_is_kept(self):
         host = self.host()
         items = self.items()
         host.items = {f'r{number}': item for number, item in enumerate(items)}
         host.op_remove(['r1'])
-        saved = queue_state.saved_queue(self.root / 'datas' / queue_state.QUEUE_FILE)
+        saved = queue_state.saved_queue(self.root / 'datas/settings' / queue_state.QUEUE_FILE)
         self.assertEqual([row['variant'] for row in saved], ['', 'a/Second.slave'])
         host.op_set_cover('r0', None)
-        self.assertIsNone(queue_state.saved_queue(self.root / 'datas' / queue_state.QUEUE_FILE)[0]['cover'])
+        self.assertIsNone(queue_state.saved_queue(self.root / 'datas/settings' / queue_state.QUEUE_FILE)[0]['cover'])
         host.op_remove(['r0'], reload=True)            # read again at once: saved when the reload's scan ends
-        self.assertEqual(len(queue_state.saved_queue(self.root / 'datas' / queue_state.QUEUE_FILE)), 2)
+        self.assertEqual(len(queue_state.saved_queue(self.root / 'datas/settings' / queue_state.QUEUE_FILE)), 2)
 
     def test_a_damaged_or_foreign_file_is_an_empty_queue(self):
-        path = self.root / 'datas' / queue_state.QUEUE_FILE
+        path = self.root / 'datas/settings' / queue_state.QUEUE_FILE
         path.parent.mkdir(parents=True)
         for text in ('{', '[]', '{"schema": 3, "rows": [{"path": "/x"}]}', '{"schema": 1, "rows": [{"path": "relative.sms"}]}'):
             path.write_text(text, encoding='utf-8')
@@ -376,7 +376,7 @@ class FastRestore(SavedQueue):
         self.assertEqual(host.op_start_roms()['paths'], [str(self.root / 'ROMS')])
 
     def test_a_schema_1_file_still_loads_and_its_files_are_read(self):
-        path = self.root / 'datas' / queue_state.QUEUE_FILE
+        path = self.root / 'datas/settings' / queue_state.QUEUE_FILE
         path.parent.mkdir(parents=True)
         path.write_text(json.dumps({'schema': 1, 'rows': [{'path': str(self.one), 'variant': '', 'system': 'sms', 'video': 'pal', 'cover': None}]}),
                         encoding='utf-8')
@@ -397,7 +397,7 @@ class FastRestore(SavedQueue):
         host = self.host()
         host.items = {f'r{number}': item for number, item in enumerate(items)}
         host.save_queue()
-        path = self.root / 'datas' / queue_state.QUEUE_FILE
+        path = self.root / 'datas/settings' / queue_state.QUEUE_FILE
         data = json.loads(path.read_text(encoding='utf-8'))
         data['reading'] = queue_state.READING_REVISION + 1
         path.write_text(json.dumps(data), encoding='utf-8')

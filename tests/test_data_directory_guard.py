@@ -129,8 +129,8 @@ class LaunchersAndChildren(unittest.TestCase):
                 journal.close()
                 queue_state.recover(paths.data_directory() / 'pending-batches')
         paths.update_preferences(lambda latest: dict(latest, output=str(paths.data_directory() / 'Games')))
-        self.assertTrue((paths.data_directory() / 'Retro-Recomp.json').is_file())
-        self.assertFalse(reaches_real_data(paths.data_directory() / 'Retro-Recomp.json'))
+        self.assertTrue((paths.data_directory() / 'settings' / 'Retro-Recomp.json').is_file())
+        self.assertFalse(reaches_real_data(paths.data_directory() / 'settings' / 'Retro-Recomp.json'))
 
 
 if __name__ == '__main__':

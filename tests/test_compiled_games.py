@@ -461,7 +461,7 @@ class PerMachineScan(TestCase):
     def test_a_lost_or_damaged_cache_or_inventory_means_one_full_read(self):
         from retrorecomp.compiled_games import FOLDERS_FILE
         self.assertEqual(self.scanned()[0], 6)
-        cache = self.root / 'datas' / FOLDERS_FILE
+        cache = self.root / 'datas/settings' / FOLDERS_FILE
         self.assertEqual(json.loads(cache.read_text(encoding='utf8'))['schema'], 1)
         for damage in (b'{not json', b'{"schema": 99, "folders": {}}', b'[]'):
             cache.write_bytes(damage)

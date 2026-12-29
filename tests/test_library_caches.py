@@ -27,7 +27,7 @@ class Library(unittest.TestCase):
         self.machine = self.root / 'Games/Master System'
         self.alpha, self.beta = self.exe('Alpha.exe', A), self.exe('Beta.exe', B)
         self.report(A, 'Alpha.exe')
-        self.list, self.folders = self.root / 'datas/compiled-games.json', self.root / 'datas' / FOLDERS_FILE
+        self.list, self.folders = self.root / 'datas/settings/compiled-games.json', self.root / 'datas/settings' / FOLDERS_FILE
         self.index = self.machine / 'datas' / INDEX_NAME
 
     def exe(self, name, identity):

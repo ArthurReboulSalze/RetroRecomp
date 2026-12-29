@@ -30,12 +30,21 @@ def instance_token():
     return digest[:16], 49152 + int(digest[:4], 16) % 16000
 
 
+def _listener():
+    """A socket for the port of `instance_token`. Linux keeps a port for a minute after the program that listened on it closed: asked to,
+    it gives it back at once, and still refuses one that is listened on. Never on Windows, where the same option takes a port in use."""
+    server = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    if os.name != 'nt':
+        server.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+    return server
+
+
 def claim_instance():
     """The first converter of an installation listens on a local port; a later start finds it, asks it to come to the front,
     and leaves. Returns the listening socket, None when another converter answered, or False when the port belongs to
     something else (then both run)."""
     token, port = instance_token()
-    server = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    server = _listener()
     try:
         server.bind(('127.0.0.1', port))
         server.listen(2)
@@ -51,6 +60,25 @@ def claim_instance():
     except OSError:
         pass
     return False
+
+
+def another_open() -> bool:
+    """Whether something listens where a converter of this installation does, or may (no answer). Its window is not asked to come to the
+    front: a connection that says nothing is dropped, by every version."""
+    place = ('127.0.0.1', instance_token()[1])
+    with _listener() as server:
+        try:
+            server.bind(place)
+            return False
+        except OSError:
+            pass                    # taken, or one of the ports Windows keeps for itself (Hyper-V, WSL): only the first answers
+    try:
+        with socket.create_connection(place, timeout=3):        # Windows takes two seconds to say that nobody listens
+            return True
+    except ConnectionRefusedError:
+        return False
+    except OSError:
+        return True
 
 
 def serve_instance(server, raise_window):

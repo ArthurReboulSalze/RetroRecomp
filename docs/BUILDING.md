@@ -681,7 +681,7 @@ The window is a Rust program, in `gui/` (`RetroRecomp-gui`); `RetroRecomp.py` (w
 reader, JSON and the reader of the fonts' GPOS kerning, which fontdue ignores, are its own) and asks the converter for everything else over `RetroRecomp.py _bridge`: newline-separated
 JSON on the standard streams (`retrorecomp/ui_bridge.py` and its `ui_bridge_*.py` parts). The converter shows no Tk window
 and needs no Tk. The window draws before the bridge answers, from the last `hello` the bridge kept in the data folder
-(`window-start.json`); the very first start, with none kept yet, waits for the bridge once.
+(`settings/window-start.json`); the very first start, with none kept yet, waits for the bridge once.
 
 From source, `RetroRecomp.py` looks for the window in the installation folder, then in `gui/target/release` (or
 `$CARGO_TARGET_DIR/release`), and builds it once with `cargo build --release` when none is found and Cargo is installed;

@@ -1794,6 +1794,7 @@ retrorecomp/cps2_knowledge.py
 retrorecomp/cps2_tables.py
 retrorecomp/cpu.py
 retrorecomp/credits_music.py
+retrorecomp/data_places.py
 retrorecomp/delivery_evidence.py
 retrorecomp/dense_tables.py
 retrorecomp/device_settings.py
@@ -2531,6 +2532,7 @@ tests/test_credits.py
 tests/test_crt_looks.py
 tests/test_damaged_inputs.py
 tests/test_data_directory_guard.py
+tests/test_data_places.py
 tests/test_default_core.py
 tests/test_delivery_evidence.py
 tests/test_dense_tables.py

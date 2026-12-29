@@ -6,6 +6,8 @@ import sys
 import tempfile
 import threading
 
+from . import data_places
+
 LAUNCHER_VARIABLE = 'RETRO_RECOMP_LAUNCHER'
 
 
@@ -207,6 +209,11 @@ def boxart_cache_directory(system_id: str) -> Path:
     return data_directory() / 'BoxArt' / get_profile(system_id).id
 
 
+def preferences_file() -> Path:
+    """Retro-Recomp.json, where it is read and written (data_places.py)."""
+    return data_places.file("Retro-Recomp.json", data_directory())
+
+
 class PreferencesUnreadable(OSError):
     """Retro-Recomp.json is there but cannot be read now (locked by an antivirus, half written, not JSON, not an object): nothing
     may be written over it, or the player's settings would be lost (Arthur, 16 December 2026). `path` names the file."""
@@ -219,11 +226,16 @@ class PreferencesUnreadable(OSError):
 def read_preferences() -> dict:
     """The preferences as a writer must start from: {} when there is no file yet, PreferencesUnreadable when the file is there
     but cannot be read. Readers use load_preferences, which gives {} (the defaults) then."""
-    path = data_directory() / "Retro-Recomp.json"
+    path = preferences_file()
     try:
-        text = path.read_text(encoding="utf-8")
-    except FileNotFoundError:
-        return {}
+        try:
+            text = path.read_text(encoding="utf-8")
+        except FileNotFoundError:
+            moved = preferences_file()
+            if moved == path:
+                return {}
+            path = moved                    # another start tidied the folder between the two (data_places.settle)
+            text = path.read_text(encoding="utf-8")
     except (OSError, ValueError) as error:          # locked, a folder, not UTF-8
         raise PreferencesUnreadable(path, error) from error
     try:
@@ -357,13 +369,14 @@ def normalised_preferences(value: dict) -> dict:
 def _write_preferences(value: dict) -> None:
     """The file written as `value` holds it (already normalised), refused over a file that cannot be read. Under the lock."""
     read_preferences()
-    directory = data_directory()
+    path = preferences_file()
+    directory = path.parent
     directory.mkdir(parents=True, exist_ok=True)
     fd, temporary = tempfile.mkstemp(prefix="Retro-Recomp.", suffix=".tmp", dir=directory)
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as file:
             json.dump(value, file, ensure_ascii=False, indent=2)
-        os.replace(temporary, directory / "Retro-Recomp.json")
+        os.replace(temporary, path)
     finally:
         if os.path.exists(temporary):
             os.unlink(temporary)

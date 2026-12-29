@@ -1,6 +1,6 @@
 """The front-end's « Other » category: any program of the player's own, with a name and a picture (Arthur, 27 December 2026).
 
-They are kept in `front-end-other.json` of the data folder, and their pictures in the folder `front-end-other` beside it (docs/FRONT_END_OTHER.md has
+They are kept in `settings/front-end-other.json` of the data folder, and their pictures in its folder `front-end-other` (docs/FRONT_END_OTHER.md has
 the format, which the Android front end shares). None is a game of Retro-Recomp's: they are not in Compiled Games, the queue or the statistics.
 
 A path to run comes from one place only: what the player chose in a file window of this PC (`other_shortcuts.read`, then `Programs.add`).
@@ -19,6 +19,7 @@ import time
 
 from .compiled_games import SHA, read_json
 from .library import atomic_json
+from . import data_places
 from .paths import data_directory
 
 FORMAT = 1
@@ -132,9 +133,11 @@ def _cuts(arguments) -> bool:
 class Programs:
     """The file, read again before each change and written whole. The entries it does not understand are written back as they were."""
 
+    path = data_places.Kept()
+
     def __init__(self, directory=None):
         self.directory = Path(directory) if directory else data_directory()
-        self.path = self.directory / NAME
+        self.path = data_places.file(NAME, self.directory)
         self.lock = threading.RLock()
         self.data, self.newer, self.unreadable = {'format': FORMAT, 'programs': []}, False, False
         self.held = False                   # it is there and cannot be opened now: nothing is known of it, and nothing is written
@@ -200,7 +203,7 @@ class Programs:
 
     def _write(self, entries):
         try:
-            self.directory.mkdir(parents=True, exist_ok=True)
+            self.path.parent.mkdir(parents=True, exist_ok=True)
             if self.unreadable:
                 self._put_aside()
             data = {**self.data, 'programs': entries}
