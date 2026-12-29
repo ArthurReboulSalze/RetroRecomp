@@ -77,6 +77,8 @@ class MusicSession:
 
     Disk writes occur on user actions and when the scene settles on a stage.
     """
+    path = data_places.Kept()
+
     def __init__(self, path=None):
         self.path = path or data_places.file('credits-player.json', data_directory())
         try:

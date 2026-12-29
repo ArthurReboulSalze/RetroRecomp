@@ -112,7 +112,7 @@ def resources() -> dict:
 
 
 def loose_files() -> list[str]:
-    """The files of the data folder a start could not move to their place yet: used where they are (data_places.py)."""
+    """The files of the data folder still at its root that have a place elsewhere: not moved yet, or a copy left there (data_places.py)."""
     from . import data_places
     from .paths import data_directory
     return data_places.loose(data_directory())

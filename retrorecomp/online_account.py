@@ -16,14 +16,14 @@ from .online_link import API_PATH, ServiceConnectionError, ServiceError, _call, 
 ACCOUNT_NAME = 'account.json'
 
 
-def _account_path() -> Path:
-    from .paths import data_directory
-    return data_places.file(ACCOUNT_NAME, data_directory())
-
-
 def _data() -> Path:
-    """The data folder the account is in: the files that go with it are found from there (data_places.py)."""
-    return data_places.data_of(_account_path())
+    """The data folder: the account and the files that go with it are found from there (data_places.py)."""
+    from .paths import data_directory
+    return data_directory()
+
+
+def _account_path() -> Path:
+    return data_places.file(ACCOUNT_NAME, _data())
 
 
 def account() -> dict | None:

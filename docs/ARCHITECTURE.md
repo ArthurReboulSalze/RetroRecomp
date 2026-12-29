@@ -409,8 +409,9 @@ second start raises the first window).
 The converter's own data folder holds no loose file but two (since 1.20.0). `retrorecomp/data_places.py` names the place of each
 (`settings`, `online` and its `portraits` and `frames`), and a module asks `data_places.file` for its path: a new file is added to
 that table, or it is refused. At a start the bridge and the command line move what an older version left at the root, one rename
-each; the living copy is the one in its place, else the one at the root, so a file that would not move is used where it is. The two
-that stay, `cover-sources.json` and `cdi-video.json`, belong to modules the stamps hash.
+each, unless another window of the installation is open or may be; the living copy is the one in its place, else the one at the root,
+so a file that would not move is used where it is. An object that keeps its path for a whole session asks again at each use
+(`data_places.Kept`). The two that stay, `cover-sources.json` and `cdi-video.json`, belong to modules the stamps hash.
 
 The window does not wait for the bridge to draw. Each `hello` is kept in the data folder (`settings/window-start.json`,
 `ui_bridge.START_FILE`), and the next start opens with it, the preferences read again on top (`gui/src/local.rs`). The

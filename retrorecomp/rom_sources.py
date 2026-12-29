@@ -518,6 +518,8 @@ def search_folders(preferences, system) -> list:
 
 
 class RomSources:
+    path = data_places.Kept()
+
     def __init__(self, directory=None):
         self.directory = Path(directory or data_directory())
         self.path = data_places.file('rom-index.json', self.directory)

@@ -10,7 +10,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from retrorecomp import data_places, online_account, online_board, paths, queue_state
 from retrorecomp.compiled_games import Inventory
@@ -22,6 +22,15 @@ SHA = 'ab' * 32
 
 def tree(folder) -> dict:
     return {path.relative_to(folder).as_posix(): path.read_bytes() for path in Path(folder).rglob('*') if path.is_file()}
+
+
+def link_folder(case, link, target):
+    if os.name == 'nt':
+        import _winapi
+        _winapi.CreateJunction(str(target), str(link))
+        case.addCleanup(os.rmdir, link)
+    else:
+        link.symlink_to(target, target_is_directory=True)
 
 
 class PlacesCase(unittest.TestCase):
@@ -63,7 +72,7 @@ class MoveTests(PlacesCase):
         os.utime(portrait, (1_000_000, 1_000_000))
         report = data_places.settle(self.data)
         self.assertEqual(tree(self.data), after)
-        self.assertEqual((report.held, report.double), ([], []))
+        self.assertEqual((report.held, report.double), ([], {}))
         self.assertEqual((self.data / PORTRAITS / 'board-portrait-one').stat().st_mtime, 1_000_000, 'the oldest pictures are still the oldest')
         self.assertIn('moved into settings and online', report.lines()[0])
         self.assertEqual(data_places.settle(self.data).lines(), [], 'the next start has nothing to do nor to say')
@@ -77,13 +86,13 @@ class MoveTests(PlacesCase):
     def test_a_file_that_will_not_move_is_read_and_written_where_it_is(self):
         self.put('Retro-Recomp.json', '{"language": "fr", "jobs": 3}')
         self.put('queue.json', 'q')
-        rename = os.rename
+        rename = data_places._rename
 
         def refuses(old, new):
             if Path(old).name == 'Retro-Recomp.json':
                 raise PermissionError(13, 'Accès refusé')
             rename(old, new)
-        with patch.object(data_places.os, 'rename', refuses):
+        with patch.object(data_places, '_rename', refuses):
             report = data_places.settle(self.data)
         self.assertEqual((report.moved, [name for name, _ in report.held]), (['queue.json'], ['Retro-Recomp.json']))
         self.assertIn('access refused', report.lines()[1])
@@ -129,21 +138,21 @@ class MoveTests(PlacesCase):
         self.put('queue.json', 'older')
         self.put(f'{SETTINGS}/queue.json', 'newer')
         report = data_places.settle(self.data)
-        self.assertEqual(report.double, ['queue.json'])
-        self.assertIn('twice', report.lines()[0])
+        self.assertEqual(list(report.double), ['queue.json'])
+        self.assertIn('Twice', report.lines()[0])
         self.assertEqual(tree(self.data), {'queue.json': b'older', f'{SETTINGS}/queue.json': b'newer'})
         self.assertEqual(data_places.file('queue.json').read_text(encoding='utf-8'), 'newer')
 
     def test_a_stop_in_the_middle_goes_on_at_the_next_start(self):
         after = self.old_folder()
-        rename, left = os.rename, [5]
+        rename, left = data_places._rename, [5]
 
         def stops(old, new):
             if not left[0]:
                 raise KeyboardInterrupt
             left[0] -= 1
             rename(old, new)
-        with patch.object(data_places.os, 'rename', stops), self.assertRaises(KeyboardInterrupt):
+        with patch.object(data_places, '_rename', stops), self.assertRaises(KeyboardInterrupt):
             data_places.settle(self.data)
         for place in after:                             # each file is found meanwhile, wherever it is
             name = place.rsplit('/', 1)[-1]
@@ -154,16 +163,36 @@ class MoveTests(PlacesCase):
 
     def test_two_starts_at_the_same_moment_share_the_work(self):
         after = self.old_folder()
-        code = 'import sys; from retrorecomp import data_places; sys.stdin.read(1); r = data_places.settle(sys.argv[1]); print(len(r.moved), r.held, r.double)'
+        code = ('import json, sys; from retrorecomp import data_places; sys.stdin.read(1); r = data_places.settle(sys.argv[1]); '
+                'print(json.dumps([r.moved, r.held, r.double]))')
         starts = [subprocess.Popen([sys.executable, '-B', '-c', code, str(self.data)], cwd=SOURCES, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                    text=True, creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0)) for _ in range(3)]
         for start in starts:
             start.stdin.write('g')
             start.stdin.flush()
-        said = [start.communicate(timeout=60)[0].split(maxsplit=1) for start in starts]
-        self.assertEqual(tree(self.data), after)
-        self.assertEqual([rest.strip() for _, rest in said], ['[] []'] * 3)
-        self.assertEqual(sum(int(count) for count, _ in said), sum('moves' in text.decode() for text in after.values()))
+        said = [json.loads(start.communicate(timeout=60)[0]) for start in starts]
+        self.assertEqual(tree(self.data), after, 'each file whole, in its place')
+        self.assertEqual([rest for _, *rest in said], [[[], {}]] * 3)
+        # by one start at least: on Windows two renames of one file at the same moment may both succeed
+        self.assertEqual({name for moved, *_ in said for name in moved}, {name.rsplit('/', 1)[-1] for name, text in after.items() if b'moves' in text})
+
+    def test_a_file_made_in_its_place_at_the_last_moment_is_not_written_over(self):
+        self.put('queue.json', 'older')
+        rename = data_places._rename
+
+        def late(old, new):
+            new.write_text('newer', encoding='utf-8')
+            rename(old, new)
+        if sys.platform.startswith('linux'):
+            try:                                        # a file system without the call falls back on the look before (`_rename`)
+                self.put('a', 'a'), self.put('b', 'b')
+                rename(self.data / 'a', self.data / 'b')
+                self.skipTest('this file system cannot refuse')
+            except FileExistsError:
+                (self.data / 'a').unlink(), (self.data / 'b').unlink()
+        with patch.object(data_places, '_rename', late):
+            self.assertEqual(list(data_places.settle(self.data).double), ['queue.json'])
+        self.assertEqual(tree(self.data), {'queue.json': b'older', f'{SETTINGS}/queue.json': b'newer'})
 
     def test_a_link_stays_where_it_is(self):
         elsewhere = self.data.parent / 'elsewhere'
@@ -179,19 +208,14 @@ class MoveTests(PlacesCase):
     def test_a_data_folder_that_is_a_link_is_tidied_where_it_really_is(self):
         after = self.old_folder()
         link = self.data.parent / 'linked'
-        if os.name == 'nt':
-            import _winapi
-            _winapi.CreateJunction(str(self.data), str(link))
-            self.addCleanup(os.rmdir, link)
-        else:
-            link.symlink_to(self.data, target_is_directory=True)
+        link_folder(self, link, self.data)
         self.assertEqual(data_places.settle(link).held, [])
         self.assertEqual(tree(self.data), after)
 
     def test_a_place_on_another_disk_leaves_the_files_at_the_root(self):
         import errno
         self.put('account.json', 'a')
-        with patch.object(data_places.os, 'rename', side_effect=OSError(errno.EXDEV, 'x')):
+        with patch.object(data_places, '_rename', side_effect=OSError(errno.EXDEV, 'x')):
             self.assertEqual(data_places.settle(self.data).held, [('account.json', 'another disk')])
         self.assertEqual(data_places.file('account.json'), self.data / 'account.json')
 
@@ -199,7 +223,7 @@ class MoveTests(PlacesCase):
         self.put(SETTINGS, 'mine')
         self.put('queue.json', 'q')
         report = data_places.settle(self.data)
-        self.assertEqual([name for name, _ in report.held], ['queue.json'])
+        self.assertEqual(report.held, [('queue.json', 'its folder cannot be made')])
         self.assertEqual(data_places.file('queue.json'), self.data / 'queue.json')
 
     def test_a_damaged_file_moves_as_it_is_and_is_still_refused(self):
@@ -225,25 +249,92 @@ class MoveTests(PlacesCase):
 
 
 class StartTests(PlacesCase):
+    def player(self, port):
+        """This start as a player's, not a test's: the guard is asked, on a port of its own."""
+        for target, value in (('retrorecomp.paths.running_tests', False), ('retrorecomp.window.instance_token', ('t', port))):
+            patcher = patch(target, return_value=value)
+            patcher.start()
+            self.addCleanup(patcher.stop)
+
     def test_nothing_moves_under_an_open_converter(self):
-        """An older version open on the same folder knows the root only."""
+        """An older version open on the same folder knows the root only. RETRO_RECOMP_DATA_DIR changes nothing to it (it is set here)."""
         self.put('queue.json', 'q')
         with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as other:
             other.bind(('127.0.0.1', 0))
             other.listen(1)
-            with patch.object(paths, 'real_data_directory', return_value=self.data), \
-                    patch('retrorecomp.window.instance_token', return_value=('t', other.getsockname()[1])):
-                self.assertTrue(data_places.at_start().waiting)
-                self.assertTrue((self.data / 'queue.json').is_file())
-                other.close()
-                self.assertEqual(data_places.at_start().moved, ['queue.json'])
+            port = other.getsockname()[1]
+            self.player(port)
+            report = data_places.at_start()
+            self.assertEqual(report.waiting, port)
+            self.assertIn('was not tidied this time', report.lines()[0])
+            self.assertTrue((self.data / 'queue.json').is_file())
+        self.assertEqual(data_places.at_start().moved, ['queue.json'])
+
+    def test_a_port_the_system_keeps_for_itself_is_not_an_open_converter(self):
+        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as free:
+            free.bind(('127.0.0.1', 0))
+            port = free.getsockname()[1]
+        self.put('queue.json', 'q')
+        self.player(port)
+        bind = Mock(side_effect=PermissionError(13, 'reserved'))
+        listener = Mock(__enter__=Mock(return_value=Mock(bind=bind)), __exit__=Mock(return_value=False))
+        with patch('retrorecomp.window._listener', return_value=listener):
+            self.assertEqual(data_places.at_start().moved, ['queue.json'])
+        bind.assert_called_once()
+
+    def test_a_window_opened_right_after_another_closed_has_its_port(self):
+        """Linux keeps the port of the side that closed first for a minute: the guard then saw a converter that was gone, and the new window
+        ran without the port."""
+        from retrorecomp import window
+        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as free:
+            free.bind(('127.0.0.1', 0))
+            self.player(free.getsockname()[1])
+        first = window.claim_instance()
+        peer = socket.create_connection(first.getsockname())        # a second start
+        served, _ = first.accept()
+        served.close()
+        peer.recv(1)
+        peer.close()
+        self.assertTrue(window.another_open(), 'a port listened on is refused, whatever the option')
+        first.close()
+        self.assertFalse(window.another_open())
+        second = window.claim_instance()
+        self.assertTrue(second)
+        second.close()
 
     def test_an_older_version_that_writes_again_at_the_root_hides_nothing(self):
         self.put('Retro-Recomp.json', '{"language": "fr"}')
         data_places.at_start()
         self.put('Retro-Recomp.json', '{"jobs": 1}')            # it found no settings and wrote its own
-        self.assertEqual(data_places.at_start().double, ['Retro-Recomp.json'])
+        self.assertEqual(list(data_places.at_start().double), ['Retro-Recomp.json'])
         self.assertEqual(paths.load_preferences(), {'language': 'fr'})
+
+    def test_the_log_says_a_lasting_thing_once(self):
+        for name in ('queue.json', 'front-end.json'):
+            self.put(f'{SETTINGS}/{name}', 'mine')
+            self.put(name, 'by 1.15.6')
+        os.utime(self.data / 'queue.json', (4_000_000_000, 4_000_000_000))
+        os.utime(self.data / 'front-end.json', (1_000_000, 1_000_000))
+        said = data_places.at_start().news(self.data)
+        self.assertEqual(len(said), 1, 'one line for all of them')
+        self.assertIn('Twice in the data folder: front-end.json, queue.json.', said[0])
+        self.assertIn('More recent at the root: queue.json (', said[0])
+        self.assertEqual(data_places.at_start().news(self.data), [])
+        self.put('disc-digests.json')
+        self.assertEqual(data_places.at_start().news(self.data), ['Data folder tidied: 1 file moved into settings and online.'])
+        self.put('queue.json', 'by 1.15.6 again')
+        self.assertEqual(len(data_places.at_start().news(self.data)), 1, 'it changed: said again')
+        for name in ('queue.json', 'front-end.json'):
+            (self.data / name).unlink()
+        self.assertEqual(data_places.at_start().news(self.data), [])
+        self.assertFalse(data_places.file(data_places.SAID).exists())
+
+    def test_the_files_of_a_folder_that_does_not_move_are_said_in_one_line(self):
+        self.old_folder()
+        with patch.object(data_places, '_rename', side_effect=PermissionError(13, 'Accès refusé')):
+            said = data_places.at_start().lines()
+        self.assertEqual(len(said), 1)
+        self.assertIn('Not moved yet in the data folder (access refused): ', said[0])
 
     def run_converter(self, *arguments, text=''):
         environment = {**os.environ, 'RETRO_RECOMP_SINGLE_INSTANCE': '0', 'PYTHONIOENCODING': 'utf-8', 'RETRO_RECOMP_TESTING': '1'}
@@ -288,6 +379,64 @@ class KeptTests(PlacesCase):
         self.assertTrue((self.data / SETTINGS / 'gun-games.json').is_file())
         after.save()
         self.assertEqual(Inventory().snapshot(), before.snapshot())
+
+    def test_what_a_long_session_saves_follows_its_file(self):
+        """Moved under an open window by a later start (a guard that was missed): what it saves is what the next start reads."""
+        from retrorecomp import disc_digests, other_programs
+        from retrorecomp.compiled_games import FolderCache
+        from retrorecomp.credits_music import MusicSession
+        from retrorecomp.front_end import Memory
+        from retrorecomp.rom_sources import RomSources
+        exe = self.data.parent / 'Games' / 'NES' / 'One.exe'
+        row = {'title': 'One', 'system': 'nes', 'identity': SHA, 'executable': str(exe), 'report': ''}
+        self.put('compiled-games.json', json.dumps({'schema': 1, 'base': str(self.data.parent), 'games': [row]}))
+        for name in ('front-end.json', 'credits-player.json', 'game-folders.json', 'rom-index.json', 'disc-digests.json', 'gun-games.json'):
+            self.put(name)
+        self.put('front-end-other.json', '{"format": 1, "programs": []}')
+        games, memory, music, folders, sources, programs = Inventory(), Memory(), MusicSession(), FolderCache(), RomSources(), other_programs.Programs()
+        with patch.object(disc_digests, 'FLUSH_AFTER', 60), patch.object(disc_digests, 'revision', return_value='r'):
+            disc_digests._write(disc_digests.NAME, 'r', 'a disc', {'files': [], 'digest': SHA})
+            self.assertEqual(data_places.settle(self.data).held, [])
+            disc_digests.flush()
+        games.set_favorites(games.snapshot(), True)
+        games.gun_games(games.snapshot())
+        memory.mark_played(games.snapshot()[0], 1000.0)
+        music.muted = True
+        music.save()
+        folders.save()
+        programs._write([])
+        self.assertEqual(sources.path, self.data / SETTINGS / 'rom-index.json')
+        self.assertEqual(data_places.loose(self.data), [], 'nothing is written at the root any more')
+        self.assertTrue(Inventory().snapshot()[0].favorite and MusicSession().muted and Memory().played)
+        self.assertIn('a disc', json.loads(data_places.file('disc-digests.json').read_text(encoding='utf-8'))['discs'])
+
+    def test_a_settings_folder_that_is_a_link_moves_no_game(self):
+        exe = self.data.parent / 'Games' / 'NES' / 'One.exe'
+        row = {'title': 'One', 'system': 'nes', 'identity': SHA, 'executable': str(exe), 'report': ''}
+        synchronised = self.data.parent / 'cloud' / 'my converter'
+        synchronised.mkdir(parents=True)
+        link_folder(self, self.data / SETTINGS, synchronised)
+        self.put('compiled-games.json', json.dumps({'schema': 1, 'base': str(self.data.parent), 'games': [row]}))
+        for name in ('before', 'after'):
+            games = Inventory()
+            self.assertEqual((games.base, games.relocation_pending, [game.executable for game in games.snapshot()]),
+                             (self.data.parent, False, [str(exe)]), name)
+            data_places.settle(self.data)
+        games.save()
+        games.gun_games(games.snapshot())
+        self.assertEqual(sorted(path.name for path in synchronised.iterdir()), ['compiled-games.json', 'gun-games.json'])
+        self.assertEqual([game.executable for game in Inventory().snapshot()], [str(exe)])
+
+    def test_a_data_folder_named_as_a_place_is_the_data_folder(self):
+        for name in (SETTINGS, ONLINE):
+            data = self.data.parent / name
+            data.mkdir()
+            (data / 'compiled-games.json').write_text('{}', encoding='utf-8')
+            (data / 'account.json').write_text('{}', encoding='utf-8')
+            with patch.dict(os.environ, {paths.DATA_DIRECTORY_VARIABLE: str(data)}):
+                self.assertEqual(Inventory().base, data)
+                online_account._save_account(None)
+                self.assertFalse((data / 'account.json').exists())
 
     def test_a_converter_folder_moved_whole_still_gives_its_games(self):
         old, new = self.data.parent / 'old', self.data.parent / 'new'

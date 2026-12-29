@@ -425,9 +425,10 @@ class Memory:
     per row of each console, and when each game was last played (from the front-end or from Compiled Games). Never a
     ROM path or a title."""
     SCHEMA = 1
+    path = data_places.Kept()
 
     def __init__(self, path=None):
-        self.path = Path(path) if path else data_places.file('front-end.json', data_directory())
+        self.path = path or data_places.file('front-end.json', data_directory())
         self.lock = Lock()
         self.console, self.order = '', ORDERS[0]
         self.columns, self.played = {}, {}

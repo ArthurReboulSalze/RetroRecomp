@@ -305,7 +305,8 @@ def _flush_one(store: str) -> None:
     """Write one store's waiting entries over what the file holds now (another process may have added some); under _LOCK."""
     from .library import _atomic_text_write
     name, rev, entries = _pending.pop(store)
-    path = Path(store)
+    from . import data_places
+    path = data_places.now(store)           # moved since, by another start (data_places.settle)
     data = dict(_load(name, rev, path))
     for key, entry in entries.items():
         data.pop(key, None)
@@ -316,7 +317,7 @@ def _flush_one(store: str) -> None:
         path.parent.mkdir(parents=True, exist_ok=True)
         _atomic_text_write(path, lambda file: json.dump({'revision': rev, 'discs': data}, file, separators=(',', ':')))
         stat = path.stat()
-        _cache[store] = ((stat.st_size, stat.st_mtime_ns), rev, data)     # not parsed again by the next write
+        _cache[str(path)] = ((stat.st_size, stat.st_mtime_ns), rev, data)     # not parsed again by the next write
 
 
 # --- what a scan remembers of a whole disc file ------------------------------------------------------------------------

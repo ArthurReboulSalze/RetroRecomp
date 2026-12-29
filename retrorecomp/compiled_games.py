@@ -119,10 +119,15 @@ def base_key(game) -> str:
 
 
 class Inventory:
+    path = data_places.Kept()
+
     def __init__(self, path=None, *, base=None):
-        self.path = (Path(path) if path else data_places.file('compiled-games.json', data_directory())).resolve()
-        data = data_places.data_of(self.path)           # the list's own place in it (settings) is no part of what the paths start from
-        self.base = Path(base).resolve() if base is not None else data.parent if data.name.casefold() == 'datas' else data
+        # The folder the paths of the list start from is the data folder's, never what the file or its own folder is a link to.
+        data = data_places.data_of(path) if path else data_directory()
+        self.directory = data.resolve()
+        self.path = self.directory / Path(path).relative_to(data) if path else data_places.file('compiled-games.json', self.directory)
+        self.base = (Path(base).resolve() if base is not None else
+            self.directory.parent if self.directory.name.casefold() == 'datas' else self.directory)
         self.games = {}
         self.roots = []
         # What the player had set on a game that left the list because its files did (`leave`), by its key: given back if it returns.
@@ -173,7 +178,7 @@ class Inventory:
     def save(self):
         with self.lock:
             self.path.parent.mkdir(parents=True, exist_ok=True)
-            atomic_json(self.path, {'schema': 1, 'base': str(self.base), 'roots': self.roots,
+            atomic_json(self.path.resolve(), {'schema': 1, 'base': str(self.base), 'roots': self.roots,
                 'games': [{key: value for key, value in asdict(game).items()
                            if key not in ('custom_settings', 'rebuilt', 'missing_hardware', 'no_session', 'core') or value}
                           for game in self.games.values()], **({'left': self.left} if self.left else {})})
@@ -240,7 +245,7 @@ class Inventory:
         the list (gun-games.json, keyed by each row's `watch`, which names the report's size and date), so a report is read
         once and the list's own format does not change."""
         from .special_controls import is_gun_game
-        path = data_places.beside(self.path, 'gun-games.json')
+        path = data_places.file('gun-games.json', self.directory)
         with self.lock:
             try:
                 kept = read_json(path)
@@ -928,8 +933,10 @@ class FolderCache:
     listed and the executables it could not name. A folder whose signature did not change is not read again (the games are
     in the inventory already). Safe to delete; unreadable or of another schema, it is empty: every folder is read once."""
 
+    path = data_places.Kept()
+
     def __init__(self, path=None):
-        self.path = Path(path) if path else data_places.file(FOLDERS_FILE, data_directory())
+        self.path = path or data_places.file(FOLDERS_FILE, data_directory())
         self.folders = {}
         try:
             data = read_json(self.path)
@@ -988,7 +995,7 @@ def folders_changed(inventory, systems, folders=None) -> bool:
     it as the player switches machines, so that a machine whose folder did not change is not scanned again. A folder of its
     games no scan recorded yet (the first switch to it in this version) counts as changed: scanned once, in the background,
     then recorded (Arthur, 17 Dec 2026)."""
-    folders = folders if folders is not None else FolderCache(data_places.beside(inventory.path, FOLDERS_FILE))
+    folders = folders if folders is not None else FolderCache(data_places.file(FOLDERS_FILE, inventory.directory))
     places = {key for key in folders.folders if folder_system(key) in systems}
     places.update(os.path.normcase(str(Path(game.executable).parent)) for game in inventory.snapshot() if game.system in systems)
     for place in places:
@@ -1124,7 +1131,7 @@ def scan(inventory, roots, preferences=None, *, cancel=None, progress=lambda n: 
     (`folders`, a FolderCache; by default the data folder's) is not read again; in one read again, ExeIndex answers for its
     executables and a report the last scan read, unchanged, gives its row as it is."""
     return Scan(inventory, roots, preferences, cancel or Event(), progress, unidentified, rebuilt, rebuild, systems,
-                folders if folders is not None else FolderCache(data_places.beside(inventory.path, FOLDERS_FILE))).run()
+                folders if folders is not None else FolderCache(data_places.file(FOLDERS_FILE, inventory.directory))).run()
 
 
 class Scan:

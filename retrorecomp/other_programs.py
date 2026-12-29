@@ -133,6 +133,8 @@ def _cuts(arguments) -> bool:
 class Programs:
     """The file, read again before each change and written whole. The entries it does not understand are written back as they were."""
 
+    path = data_places.Kept()
+
     def __init__(self, directory=None):
         self.directory = Path(directory) if directory else data_directory()
         self.path = data_places.file(NAME, self.directory)

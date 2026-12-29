@@ -51,8 +51,8 @@ class BoardPortraits(unittest.TestCase):
         self.folder = Path(tempfile.mkdtemp())
         self.portraits = self.folder / 'online/portraits'
         for patcher in (patch.dict(os.environ, {'RETRO_RECOMP_SERVICE': 'https://retro-recomp.com'}),
-                        patch('retrorecomp.online._account_path', return_value=self.folder / 'account.json'),
-                        patch('retrorecomp.online_account._account_path', return_value=self.folder / 'account.json')):
+                        patch('retrorecomp.online_account._data', return_value=self.folder),
+                        patch('retrorecomp.online_board._data', return_value=self.folder)):
             patcher.start()
             self.addCleanup(patcher.stop)
 

@@ -529,7 +529,7 @@ class Bridge(RunHost, SharedBaseRun, OptionsServices, GamesServices, OnlineServi
     queue_taken = False
     queue_told = ''
     waiting_told = 0
-    tidied = data_places.Report()       # what this start moved in the data folder (serve), said once in the log
+    tidied = None                       # what this start did in the data folder (serve): said once in the log
 
     def __init__(self, channel: Channel):
         from .compiled_games import Inventory
@@ -683,7 +683,7 @@ class Bridge(RunHost, SharedBaseRun, OptionsServices, GamesServices, OnlineServi
         except PreferencesUnreadable as error:
             self.preferences_refused(error)
         self.unavailable_cores_told()
-        lines, self.tidied = self.tidied.lines(), data_places.Report()
+        lines, self.tidied = self.tidied.news(data_directory()) if self.tidied else [], None
         for line in lines:
             self.log(line)
         return answer
