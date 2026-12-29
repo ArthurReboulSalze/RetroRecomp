@@ -1111,8 +1111,11 @@ OTHER_PROGRAM_SHARE = 0.05
 
 
 def pages_that_differ(first: bytes, other: bytes) -> float:
-    """The share of the pages of `other`, a PS-X EXE, that are not in RAM what `first` puts there: what the engine would interpret of it. A page that `first` does not fill whole counts."""
+    """The share of the pages of `other`, a PS-X EXE, that are not in RAM what `first` puts there: what the engine would interpret of it. A page that `first` does not fill whole counts.
+    Loaded at another address, it is another program whole."""
     from .psx_disc import PsExe
+    if PsExe.parse(first).load != PsExe.parse(other).load:
+        return 1.0
 
     def pages(data):
         head = PsExe.parse(data)

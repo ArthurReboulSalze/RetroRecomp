@@ -143,7 +143,7 @@ class CoreDeclaration(unittest.TestCase):
         self.assertEqual(same(program(base[:50]), program(base)), 0.5)
         self.assertEqual(same(program(base), program(base, 0x80110000)), 1)                         # elsewhere in RAM
         self.assertEqual(same(program(b'\1' * 8, 0x80010800), program(b'\1' * 8, 0x80010800)), 0)    # pages are the RAM's, not the file's
-        self.assertAlmostEqual(same(program(b'\1' * 8, 0x80010800), program(b'\1' * 8, 0x80010000)), 1 / 8)
+        self.assertEqual(same(program(b'\1' * 8, 0x80010800), program(b'\1' * 8, 0x80010000)), 1)         # another address in the same page: no function is where it was
         with patch('retrorecomp.disc_zip.disc_path', side_effect=lambda path: path), patch('retrorecomp.psx.playable', side_effect=lambda path: path):
             held = {'a': program(base), 'b': program(bytes(100)), 'c': program(b'\xFF' + base[1:])}
             for programs, disc in (('a', None), ('aa', None), ('aaa', None), ('ab', 2), ('aab', 3), ('ac', None), ('acb', 3)):
