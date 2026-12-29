@@ -9,21 +9,26 @@
 #include <SDL.h>
 
 #include "platform_io.h"
+#include "save_read.h"
 #include "saturn_title_build.h"
 #include "saturn_game_config.h"
 #include "battery.h"
+#include "hostkit/hostkit_session.h"
 
 #ifndef SATURNLLR_TITLE_NAME
 #define SATURNLLR_TITLE_NAME "saturn"
 #endif
 
 bool rr_saturn_host_mode;
+const char *rr_saturn_session_battery;
+bool rr_saturn_handed_over, rr_saturn_save_stopped;
 
 static SaturnMachine *machine;
 static SaturnMachineState *power_on;
 static uint8_t rgb[RR_SATURN_MAX_WIDTH * RR_SATURN_MAX_HEIGHT * 3];
-static uint32_t picture[RR_SATURN_MAX_WIDTH * RR_SATURN_MAX_HEIGHT];
-static int picture_width, picture_height;
+static uint32_t picture[RR_SATURN_PITCH * RR_SATURN_ROWS];
+static int picture_width, picture_height, picture_scale = 1;
+static int fine_scale;               /* 0: the machine's own picture; else the size of the finer one */
 
 /* The sound the machine gives between two frames, drained by the kit after each frame (a few frames of room). */
 enum { AUDIO_VALUES = 16384 };
@@ -42,15 +47,18 @@ static void audio_sink(void *user, int16_t left, int16_t right) {
  * that does, loses nothing saved more than two seconds before. Looked at once a second; a save still under way waits for the next look. */
 enum { BATTERY_LOOK = 60 };
 static const char *battery_file;
+static bool saves_allowed = true;    /* false in a game started for a match, even one that never begins: no seat writes its file, the host once at a clean end (rr_saturn_battery_commit) */
+static const char *battery_path_kept; /* the same, also for the write of a match's end */
 static SaturnBattery battery_kept, battery_seen;
 static unsigned battery_frames;
+static bool own_save_refused;        /* in a match: this seat's file is damaged or closed to us; only the host's record may start the game */
 
 static bool battery_same(const SaturnBattery *a, const SaturnBattery *b) {
     return !memcmp(a->backup_ram, b->backup_ram, sizeof(a->backup_ram)) && !memcmp(a->settings, b->settings, sizeof(a->settings));
 }
 
 static void battery_frame(void) {
-    if (!battery_file || ++battery_frames < BATTERY_LOOK)
+    if (!battery_file || !saves_allowed || ++battery_frames < BATTERY_LOOK)
         return;
     battery_frames = 0;
     static SaturnBattery now;
@@ -65,6 +73,10 @@ static void battery_frame(void) {
 bool saturn_external_host_requested(void) { return rr_saturn_host_mode; }
 
 bool rr_saturn_frame(uint16_t pad1, uint16_t pad2) {
+    if (own_save_refused) {                                /* the host: no match on an empty memory, and its file stays as it is */
+        rr_saturn_save_stopped = true;
+        return false;
+    }
     saturn_machine_set_digital_pad(machine, 1, true, pad1);
     saturn_machine_set_digital_pad(machine, 2, true, pad2);
     if (saturn_machine_run_frame(machine) != SH2_STEP_OK)
@@ -76,19 +88,37 @@ bool rr_saturn_frame(uint16_t pad1, uint16_t pad2) {
         fprintf(stderr, "%s\n", rr_saturn_media_fault());      /* the player reads it in the window: rrhk_saturn.c */
     }
     unsigned width = 0, height = 0;
+    /* A picture the finer one does not cover (a high-resolution menu) is the machine's own, at its own size. */
+    if (fine_scale && saturn_machine_render_fine_picture(machine, picture, RR_SATURN_PITCH, RR_SATURN_ROWS, &width, &height)) {
+        picture_width = (int)width;
+        picture_height = (int)height;
+        picture_scale = fine_scale;
+        return true;
+    }
     if (saturn_machine_render_frame(machine, rgb, sizeof(rgb), &width, &height) && width <= RR_SATURN_MAX_WIDTH &&
         height <= RR_SATURN_MAX_HEIGHT) {
         for (unsigned y = 0; y < height; ++y) {
             const uint8_t *in = rgb + (size_t)y * width * 3;
-            uint32_t *out = picture + (size_t)y * RR_SATURN_MAX_WIDTH;
+            uint32_t *out = picture + (size_t)y * RR_SATURN_PITCH;
             for (unsigned x = 0; x < width; ++x, in += 3)
                 out[x] = 0xff000000u | (uint32_t)in[0] << 16 | (uint32_t)in[1] << 8 | in[2];
         }
         picture_width = (int)width;
         picture_height = (int)height;
+        picture_scale = 1;
     }
     return true;
 }
+
+bool rr_saturn_fine_picture(SaturnFinePicture asked) {
+    const bool off = asked.points == 1 && asked.filter == SATURN_TEXTURE_NEAREST;
+    if (!off) rr_saturn_fine_threads();
+    const bool set = saturn_machine_set_fine_picture(machine, asked);
+    fine_scale = set && !off ? (int)asked.points / (asked.halve ? 2 : 1) : 0;
+    return set;
+}
+
+int rr_saturn_picture_scale(void) { return picture_scale; }
 
 const uint32_t *rr_saturn_pixels(int *width, int *height) {
     *width = picture_width;
@@ -124,6 +154,38 @@ void rr_saturn_restart(void) {
             fprintf(stderr, "[saturn] restart: the battery memory was not put back\n");
     }
     audio_count = 0;
+}
+
+/* A match (docs/SEGA_SATURN.md, « Two players over the network »): the state compared, and the battery memory with the console's clock and settings,
+ * the host's on every seat. */
+uint64_t rr_saturn_digest(void) { return saturn_machine_digest(machine); }
+void rr_saturn_saves_allowed(bool allowed) { saves_allowed = allowed; }
+
+/* Always a record, with or without a save file: it holds the console's clock and settings, and two seats that each kept their own would not play
+ * the same game. One that was never set was given this PC's date at the start (saturn_game.c). */
+size_t rr_saturn_battery_image(void *out, size_t capacity) {
+    if (!out)
+        return SATURN_BATTERY_IMAGE_BYTES;
+    return capacity < SATURN_BATTERY_IMAGE_BYTES ? 0 : saturn_battery_image(machine, out);
+}
+
+/* false: not such a record, or the machine has already run; the match then does not start. */
+bool rr_saturn_battery_put(const void *in, size_t size) {
+    if (!saturn_battery_put(machine, in, size))
+        return false;
+    saturn_machine_get_battery(machine, &battery_kept);
+    battery_seen = battery_kept;
+    own_save_refused = false;
+    return true;
+}
+
+bool rr_saturn_battery_commit(void) {
+    static uint8_t image[SATURN_BATTERY_IMAGE_BYTES];
+    wchar_t path[4096];
+    unsigned tries = RR_SAVE_TRIES;
+    if (own_save_refused || !battery_path_kept || !rr_from_utf8(battery_path_kept, path, sizeof(path) / sizeof(*path)) || !rr_save_replaceable(path, sizeof(image), &tries, NULL))
+        return false;
+    return rr_save_write_kept(path, image, saturn_battery_image(machine, image), &tries);
 }
 
 static const SaturnStateIdentity identity = {SATURN_TITLE_ENGINE_COMMIT, SATURN_TITLE_SOURCE_COMMIT, "retrorecomp-saturn-shell-1"};
@@ -183,7 +245,7 @@ static uint64_t picture_hash(void) {
     uint64_t hash = 1469598103934665603ull;
     for (int y = 0; y < picture_height; ++y)
         for (int x = 0; x < picture_width; ++x)
-            hash = (hash ^ picture[(size_t)y * RR_SATURN_MAX_WIDTH + x]) * 1099511628211ull;
+            hash = (hash ^ picture[(size_t)y * RR_SATURN_PITCH + x]) * 1099511628211ull;
     return hash;
 }
 
@@ -200,7 +262,7 @@ static void test_check(void) {
         fprintf(ppm, "P6\n%d %d\n255\n", picture_width, picture_height);
         for (int y = 0; y < picture_height; ++y)
             for (int x = 0; x < picture_width; ++x) {
-                const uint32_t p = picture[(size_t)y * RR_SATURN_MAX_WIDTH + x];
+                const uint32_t p = picture[(size_t)y * RR_SATURN_PITCH + x];
                 const uint8_t rgb3[3] = {(uint8_t)(p >> 16), (uint8_t)(p >> 8), (uint8_t)p};
                 fwrite(rgb3, 1, 3, ppm);
             }
@@ -223,17 +285,28 @@ static void test_check(void) {
 
 int saturn_external_host(SaturnMachine *handed, const char *battery_path) {
     machine = handed;
+    rr_saturn_handed_over = true;
+    if (rr_saturn_session_battery && rr_saturn_session_battery[0]) {
+        /* The engine's runner stops on a file it cannot read. A guest needs none: the host's record comes before the first frame. */
+        battery_path = rr_saturn_session_battery;
+        own_save_refused = !saturn_battery_read(battery_path, machine);
+        if (!getenv("RETRORECOMP_HOST_TEST_FRAMES"))
+            saturn_battery_seed_host_clock(machine);       /* a clock that file does not say set: as the runner does (saturn_game.c) */
+    }
     saturn_machine_set_audio_sink(machine, audio_sink, NULL);
     power_on = saturn_machine_save_state(machine);
-    battery_file = battery_path && battery_path[0] ? battery_path : NULL;
+    battery_file = battery_path_kept = battery_path && battery_path[0] ? battery_path : NULL;
     saturn_machine_get_battery(machine, &battery_kept);
     battery_seen = battery_kept;
+    const char *session = getenv(RRHK_SESSION_ENV);
+    if (session && session[0])
+        saves_allowed = false;                             /* a match that fails before its setup never tells the machine so */
     const int code = rr_saturn_sdl_main(SATURNLLR_TITLE_NAME);
     battery_file = NULL;                                   /* the last write is below, after the checks of a test run */
     test_check();
-    if (battery_path && !saturn_battery_write(battery_path, machine))
+    if (battery_path && saves_allowed && !saturn_battery_write(battery_path, machine))
         fprintf(stderr, "The Saturn battery could not be written to %s\n", battery_path);
     saturn_machine_free_state(power_on);
     power_on = NULL;
-    return code;
+    return rr_saturn_save_stopped ? 2 : code;
 }

@@ -46,9 +46,12 @@ class SegaSaturnProfile(SystemProfile):
     fallback_display = 'opcodes'
     # The per-game generated files of the simulation identity, below the build project: the title manifest the converter writes from the
     # disc and the native code the engine's build generates from it.
-    simulation_sources = (SimulationSource('title/title.json'), SimulationSource('native-inputs/*.c'))
+    simulation_sources = (SimulationSource('title/title.json'), SimulationSource('build/native-inputs/*.c'))
     # The components compiled into its games (retrorecomp/notices.py): the engine and the decoders of the disc the game holds. The player shell's are added.
     notice_files = ('licenses/saturn-engine.md', 'licenses/disc-decoders.md')
+    # Multiplayer, the delay tier: a field costs too much to run it again (docs/SEGA_SATURN.md); the engine's digest compares the two seats.
+    netplay_session = True
+    netplay_rollback = False
     # The player shell: the engine's runner hands its machine to our host (native/saturn_machine/saturn_host.c).
     host_adapter = 'adapters/rrhk_saturn.c'
     option_keys = (OptionKey('saturn_bios', kind='path', label='saturn_bios'),)

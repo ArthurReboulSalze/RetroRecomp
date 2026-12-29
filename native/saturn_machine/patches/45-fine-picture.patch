@@ -1,0 +1,3801 @@
+A finer picture, for display only: internal resolution, supersampling, texture filtering.
+
+Where it comes from. The sprites' half (engine/vdp1_fine.inc) follows the engine's own drawing (engine/vdp1.c). The planes' half
+(engine/vdp2_fine.inc, tests/fine_planes.c) was written from Sega's VDP2 User's Manual (ST-058-R2) and the engine's own renderer
+(engine/vdp2_render.c) alone, by an author who had opened no emulator's source and was not shown the version it replaces: that one,
+never published, was by someone who had once read parts of a GPL emulator's VDP2 renderer.
+The user clipping of the sprites' half was written the same way, by another such author, from Sega's VDP1 User's Manual (ST-013-R3).
+
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 62c77651c727c264f7988faa6b87be4263d1adcd..c9f2d14c8e4b4dfddf848dbef0e1fa37d9f13464 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -484,6 +484,19 @@ if(BUILD_TESTING)
+     endif()
+     add_test(NAME saturn_cd_put COMMAND saturn-cd-put-test)
+ endif()
++if(BUILD_TESTING AND SATURNLLR_VIDEO STREQUAL "software")
++    add_executable(saturn-fine-test tests/fine.c)
++    target_include_directories(saturn-fine-test PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/engine")
++    target_link_libraries(saturn-fine-test PRIVATE saturnllr::machine)
++    if(SATURNLLR_BOOT STREQUAL "firmware")
++        target_compile_definitions(saturn-fine-test PRIVATE SATURNLLR_TEST_FIRMWARE_BOOT)
++    endif()
++    add_test(NAME saturn_fine COMMAND saturn-fine-test)
++    add_executable(saturn-fine-planes-test tests/fine_planes.c)
++    target_include_directories(saturn-fine-planes-test PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/engine")
++    target_link_libraries(saturn-fine-planes-test PRIVATE saturnllr::machine)
++    add_test(NAME saturn_fine_planes COMMAND saturn-fine-planes-test)
++endif()
+ if(BUILD_TESTING AND SATURNLLR_CPU STREQUAL "catalog" AND SATURNLLR_VIDEO STREQUAL "software")
+     add_executable(saturn-reset-test tests/reset.c)
+     target_link_libraries(saturn-reset-test PRIVATE saturnllr::machine)
+diff --git a/engine/machine.c b/engine/machine.c
+index b9f92db0c01ad505839b4fd310c0cd74e7580aa4..c7d049534816081d7528d65423ef3bf81f1c3f75 100644
+--- a/engine/machine.c
++++ b/engine/machine.c
+@@ -837,6 +837,9 @@ void saturn_machine_destroy(SaturnMachine *machine)
+         saturn_native_dispatch_destroy(machine->native_dispatch);
+ #endif
+     if (machine) {
++#ifndef SATURNLLR_GPU_VIDEO
++        saturn_vdp1_fine_end(&machine->vdp1);
++#endif
+ #ifdef SATURNLLR_FUNCTION_CPU
+         for (unsigned i = 0; i < 2; ++i)
+             saturn_function_fiber_destroy(machine->cpu[i].fiber);
+@@ -3042,6 +3045,23 @@ bool saturn_machine_render_frame(const SaturnMachine *machine, uint8_t *rgb, siz
+ #endif
+ }
+ 
++#ifndef SATURNLLR_GPU_VIDEO
++static bool fine_halved; /* with vdp1.c's `fine`: the picture asked for */
++
++bool saturn_machine_set_fine_picture(SaturnMachine *machine, SaturnFinePicture picture)
++{
++    fine_halved = picture.halve && picture.points > 1;
++    return saturn_vdp1_set_fine(&machine->vdp1, picture.points, picture.filter);
++}
++
++bool saturn_machine_render_fine_picture(const SaturnMachine *machine, uint32_t *pixels, size_t pitch, size_t rows, unsigned *width, unsigned *height)
++{
++    SaturnFineSprites sprites;
++    return !(machine->vdp2.tvmd & 0xc2) && saturn_vdp1_fine(&machine->vdp1, &sprites) &&
++           saturn_vdp2_render_fine(&machine->vdp2, &sprites, fine_halved, pixels, pitch, rows, width, height);
++}
++#endif
++
+ bool saturn_machine_enable_wide_video(SaturnMachine *machine)
+ {
+ #ifdef SATURNLLR_GPU_VIDEO
+@@ -3395,6 +3415,8 @@ bool saturn_machine_load_state(SaturnMachine *machine, const SaturnMachineState
+ #endif
+ #ifdef SATURNLLR_GPU_VIDEO
+     restart_video_uploads(machine);
++#else
++    saturn_vdp1_fine_stale(&machine->vdp1);
+ #endif
+     /* Compiled sound and DSP steps are looked up again for the restored memory. */
+     machine->sound.dsp_program_dirty = true;
+diff --git a/engine/vdp1.c b/engine/vdp1.c
+index b26febcf818ad903148bc6b99d3f6be1d7b5b314..3c26ac878e9c46fee700489cbd5eb7ecfd49f2b7 100644
+--- a/engine/vdp1.c
++++ b/engine/vdp1.c
+@@ -6,6 +6,7 @@
+ #include "video_gpu.h"
+ #endif
+ 
++#include <stdatomic.h>
+ #include <stdlib.h>
+ #include <string.h>
+ 
+@@ -38,6 +39,25 @@ typedef struct {
+     bool gouraud, empty;
+ } Vdp1Primitive;
+ 
++#ifndef SATURNLLR_GPU_VIDEO
++/* The finer copy of the sprite pictures, for display only (vdp1_fine.inc): one machine's at a time, and no part of its state. */
++enum { FINE_RING = 1 << 24, FINE_BATCH = 1 << 14, FINE_WORKERS = 8 };
++static struct {
++    const SaturnVdp1 *owner;       /* NULL: off */
++    unsigned points, shift, workers;
++    SaturnTextureFilter filter;
++    uint16_t *frames[2];
++    uint64_t *mixes[2];
++    bool stale[2];                 /* to be taken again from the chip's own picture */
++    uint8_t *ring;
++    uint64_t written, last[2];     /* the machine's thread's own */
++    _Atomic uint64_t ready, read[FINE_WORKERS];
++    void (*wake)(void), (*pause)(void);
++} fine;
++static void fine_fill(const SaturnVdp1 *video, unsigned buffer, unsigned x0, unsigned y0, unsigned x1, unsigned y1, uint16_t value);
++static void fine_guest_write(const SaturnVdp1 *video, unsigned offset, unsigned size);
++#endif
++
+ void saturn_vdp1_power_on(SaturnVdp1 *video)
+ {
+     memset(video, 0, sizeof(*video));
+@@ -46,6 +66,8 @@ void saturn_vdp1_power_on(SaturnVdp1 *video)
+     video->wide_native_width = 320;
+ #ifdef SATURNLLR_GPU_VIDEO
+     saturn_vdp1_mark_vram(video, 0, sizeof(video->vram));
++#else
++    saturn_vdp1_fine_stale(video);
+ #endif
+ }
+ 
+@@ -247,6 +269,8 @@ bool saturn_vdp1_write(SaturnVdp1 *video, uint32_t address, unsigned size, uint3
+         return video->gpu && video->gpu->write(video->gpu_user, video->draw_buffer, offset, size, value);
+ #else
+         saturn_write_be(video->framebuffer[video->draw_buffer] + offset, size, value);
++        if (fine.owner == video)
++            fine_guest_write(video, offset, size);
+         return true;
+ #endif
+     }
+@@ -281,6 +305,8 @@ static bool erase(SaturnVdp1 *video, unsigned buffer)
+     }
+     if (video->wide_frames)
+         memset(video->wide_frames + buffer * SATURN_VDP1_WIDE_FRAME_SIZE, 0, SATURN_VDP1_WIDE_FRAME_SIZE);
++    if (fine.owner == video)
++        fine_fill(video, buffer, x0, y0, x1, y1, video->erase_data);
+     return true;
+ #endif
+ }
+@@ -885,6 +911,10 @@ static void draw_sprite(SaturnVdp1 *video, const Vdp1Primitive *primitive, unsig
+ }
+ #endif
+ 
++#ifndef SATURNLLR_GPU_VIDEO
++#include "vdp1_fine.inc"
++#endif
++
+ /* Codes 12 to 15 name nothing: the chip reads on to the next command, as it does past any other word it cannot draw. */
+ static void set_coordinates(SaturnVdp1 *video, const uint8_t *command, unsigned type)
+ {
+@@ -945,6 +975,8 @@ static void execute_command(SaturnVdp1 *video, const uint8_t *command, unsigned
+         draw_sprite(video, &primitive, dots);
+     else
+         draw_solid(video, &primitive, dots);
++    if (fine.owner == video)
++        fine_draw(video, &primitive);
+ }
+ #endif
+ 
+diff --git a/engine/vdp1.h b/engine/vdp1.h
+index 2591c504d0df35100949982b8d12050ef81d1fee..7161247f7d5d1c08c0060b4e277b8441193d44dd 100644
+--- a/engine/vdp1.h
++++ b/engine/vdp1.h
+@@ -50,6 +50,25 @@ typedef struct {
+     struct SaturnProfiler *profile;
+ } SaturnVdp1;
+ 
++#ifndef SATURNLLR_GPU_VIDEO
++/* The finer copy of the shown sprite picture (vdp1_fine.inc): 512 x 256 dots of `points` x `points` points, in the chip's words. `mixes`, when
++   textures are smoothed: 0, or the point's own word in the low 16 bits and, above it, either a colour of 8 bits a channel from bit 16
++   (SATURN_FINE_DIRECT), or the three other palette codes the point is mixed with (their low bytes at bits 16, 24 and 32) and their weights
++   in 32nds, 6 bits each from bit 40 (SATURN_FINE_CODES). */
++#define SATURN_FINE_CODES (UINT64_C(1) << 63)
++#define SATURN_FINE_DIRECT (UINT64_C(1) << 62)
++typedef struct {
++    const uint16_t *words;
++    const uint64_t *mixes;
++    unsigned points;
++    SaturnTextureFilter filter;
++} SaturnFineSprites;
++bool saturn_vdp1_set_fine(const SaturnVdp1 *video, unsigned points, SaturnTextureFilter filter);
++void saturn_vdp1_fine_stale(const SaturnVdp1 *video);      /* its pictures were replaced (a state loaded, a reset) */
++void saturn_vdp1_fine_end(const SaturnVdp1 *video);        /* its machine goes */
++bool saturn_vdp1_fine(const SaturnVdp1 *video, SaturnFineSprites *shown);
++#endif
++
+ typedef enum { SATURN_VDP1_IDLE, SATURN_VDP1_DRAW_END, SATURN_VDP1_UNSUPPORTED } SaturnVdp1Result;
+ 
+ void saturn_vdp1_power_on(SaturnVdp1 *video);
+diff --git a/engine/vdp1_fine.inc b/engine/vdp1_fine.inc
+new file mode 100644
+index 0000000000000000000000000000000000000000..f96776bac4d2604926eea7459276897a09bc4a1a
+--- /dev/null
++++ b/engine/vdp1_fine.inc
+@@ -0,0 +1,771 @@
++/* A finer copy of both sprite pictures, for display only. The chip's own picture, its timing and everything the program can read stay as they
++   are: each primitive the software path has just drawn is drawn a second time here, on `points` x `points` points a dot, with the same list,
++   the same clipping and the same memory. Erasing, a change of picture and the program's own writes follow. Nothing is kept when it is off.
++   A frame buffer of 8-bit dots or in double interlace is not redrawn: the picture is then the chip's own (fine_shown says so). */
++enum { FINE_LOOKUP = 32 };       /* before the texture in the queue: the sixteen words of its colour table */
++enum { FINE_CLEAR = 0x10000, FINE_END = 0x20000 };
++#define FINE_CODES SATURN_FINE_CODES
++#define FINE_DIRECT SATURN_FINE_DIRECT
++
++static void fine_wait(uint64_t until);
++static void fine_publish(void);
++
++static size_t fine_frame_points(void)
++{
++    return (size_t)FRAME_WIDTH * FRAME_HEIGHT << (2 * fine.shift);
++}
++
++/* The chip's picture taken as it is, each dot a block of points: after a state is loaded, a reset, or a drawing this copy did not follow. */
++static void fine_copy_frame(const SaturnVdp1 *video, unsigned buffer)
++{
++    fine_publish();
++    fine_wait(fine.written);
++    const unsigned points = fine.points, pitch = FRAME_WIDTH * points;
++    for (unsigned y = 0; y < FRAME_HEIGHT; ++y) {
++        uint16_t *row = fine.frames[buffer] + (size_t)y * points * pitch;
++        for (unsigned x = 0; x < pitch; ++x)
++            row[x] = (uint16_t)saturn_read_be(video->framebuffer[buffer] + (y * FRAME_WIDTH + x / points) * 2, 2);
++        for (unsigned sub = 1; sub < points; ++sub)
++            memcpy(row + (size_t)sub * pitch, row, pitch * sizeof(*row));
++    }
++    if (fine.mixes[buffer])
++        memset(fine.mixes[buffer], 0, fine_frame_points() * sizeof(uint64_t));
++    fine.stale[buffer] = false;
++}
++
++void saturn_vdp1_fine_stale(const SaturnVdp1 *video)
++{
++    if (fine.owner == video)
++        fine.stale[0] = fine.stale[1] = true;
++}
++
++bool saturn_vdp1_set_fine(const SaturnVdp1 *video, unsigned points, SaturnTextureFilter filter)
++{
++    fine_publish();
++    fine_wait(fine.written);
++    for (unsigned i = 0; i < 2; ++i) {
++        free(fine.frames[i]);
++        free(fine.mixes[i]);
++        fine.frames[i] = NULL;
++        fine.mixes[i] = NULL;
++    }
++    fine.owner = NULL;
++    fine.points = 1;
++    fine.shift = 0;
++    fine.filter = SATURN_TEXTURE_NEAREST;
++    if (points < 2 && filter == SATURN_TEXTURE_NEAREST)
++        return true;
++    if ((points != 1 && points != 2 && points != 4) || (!fine.ring && !(fine.ring = malloc(FINE_RING))))
++        return false;
++    fine.points = points;
++    fine.shift = points / 2;
++    fine.filter = filter;
++    bool ready = true;
++    for (unsigned i = 0; i < 2; ++i) {
++        ready = (fine.frames[i] = malloc(fine_frame_points() * sizeof(uint16_t))) != NULL && ready;
++        if (filter != SATURN_TEXTURE_NEAREST)
++            ready = (fine.mixes[i] = malloc(fine_frame_points() * sizeof(uint64_t))) != NULL && ready;
++    }
++    if (!ready)
++        return saturn_vdp1_set_fine(video, 1, SATURN_TEXTURE_NEAREST), false;
++    fine.owner = video;
++    fine.stale[0] = fine.stale[1] = true;
++    return true;
++}
++
++void saturn_vdp1_fine_end(const SaturnVdp1 *video)
++{
++    if (fine.owner == video)
++        saturn_vdp1_set_fine(video, 1, SATURN_TEXTURE_NEAREST);
++}
++
++bool saturn_vdp1_fine(const SaturnVdp1 *video, SaturnFineSprites *shown)
++{
++    if (fine.owner != video || (video->display_mode & EIGHT_BIT_FRAME) || (video->frame_control & DOUBLE_INTERLACE))
++        return false;
++    const unsigned buffer = video->draw_buffer ^ 1;
++    if (fine.stale[buffer])
++        fine_copy_frame(video, buffer);
++    if (fine.workers) {
++        fine_publish();
++        fine_wait(fine.last[buffer]);
++    }
++    *shown = (SaturnFineSprites){fine.frames[buffer], fine.mixes[buffer], fine.points, fine.filter};
++    return true;
++}
++
++/* The clipping of one primitive, in points: what `plot` asks of each dot. */
++typedef struct {
++    uint16_t *frame;
++    uint64_t *mixes;
++    int top, right, bottom;
++    int user_left, user_top, user_right, user_bottom;   /* the user clipping window as it is when the chip draws, its last points included */
++    uint16_t mode;
++} FineTarget;
++
++static FineTarget fine_target(const SaturnVdp1 *video, uint16_t mode)
++{
++    const int s = (int)fine.points;
++    const int right = video->system_right < FRAME_WIDTH - 1 ? video->system_right : FRAME_WIDTH - 1;
++    const int bottom = video->system_bottom < FRAME_HEIGHT - 1 ? video->system_bottom : FRAME_HEIGHT - 1;
++    return (FineTarget){.frame = fine.frames[video->draw_buffer], .mixes = fine.mixes[video->draw_buffer],
++                        .right = (right + 1) * s - 1, .bottom = (bottom + 1) * s - 1,
++                        .user_left = video->user_left * s, .user_top = video->user_top * s,
++                        .user_right = (video->user_right + 1) * s - 1, .user_bottom = (video->user_bottom + 1) * s - 1, .mode = mode};
++}
++
++/* `mix`: what a smoothed texture shows there (SaturnFineSprites), 0 for a plain word. `simple`: no user clipping, mesh or calculation. */
++static inline __attribute__((always_inline)) void fine_plot(const FineTarget *to, int x, int y, uint16_t color, uint64_t mix, bool simple)
++{
++    if (x < 0 || y < to->top || x > to->right || y > to->bottom)
++        return;
++    const uint16_t mode = to->mode;
++    if (!simple && (mode & USER_CLIP)) {
++        const bool inside = x >= to->user_left && x <= to->user_right && y >= to->user_top && y <= to->user_bottom;
++        if (inside == ((mode & CLIP_OUTSIDE) != 0))
++            return;
++    }
++    if (!simple && (mode & MESH) && (((x ^ y) >> fine.shift) & 1))
++        return;
++    const size_t at = (((size_t)y * FRAME_WIDTH) << fine.shift) + (unsigned)x;
++    uint16_t *const point = to->frame + at;
++    switch (simple ? 0 : mode & 3) {
++    case 1:
++        if (!(*point & RGB_PIXEL))
++            return;
++        color = half_luminance(*point);
++        break;
++    case 2: color = half_luminance(color); break;
++    case 3:
++        if (*point & RGB_PIXEL)
++            color = (uint16_t)(half_luminance(color) + (half_luminance(*point) & 0x7fff));
++        break;
++    default: break;
++    }
++    *point = color | (mode & RGB_PIXEL);
++    if (to->mixes)
++        to->mixes[at] = mix && (uint16_t)mix == *point ? mix : 0;
++}
++
++/* One row of the texture, ready to be placed: the colour before shading, or what the row does there. */
++typedef struct { uint32_t texel[512]; uint64_t spread[512]; unsigned row; bool ends; } FineRow;   /* spread: fine_spread, smoothed direct colours only */
++
++/* Three channels of 5 bits, 21 bits apart: a word's, and with room for 32 times their sum. */
++static inline uint64_t fine_spread(uint32_t word)
++{
++    return (word & 31) | (uint64_t)(word & 0x3e0) << 16 | (uint64_t)(word & 0x7c00) << 32;
++}
++
++static const FineRow *fine_row(const uint8_t *data, const Vdp1Texture *texture, FineRow rows[2], unsigned y)
++{
++    static const unsigned pen_mask[6] = {15, 15, 63, 127, 255, 65535};
++    FineRow *out = &rows[y & 1];
++    if (out->row == y)
++        return out;
++    const unsigned format = texture->format, source_y = texture->flip_y ? texture->height - 1 - y : y;
++    out->row = y;
++    out->ends = false;
++    for (unsigned x = 0; x < texture->width; ++x) {
++        const unsigned source_x = texture->flip_x ? texture->width - 1 - x : x;
++        const unsigned texel = source_y * texture->width + source_x;
++        unsigned pixel;
++        if (format == 5) {
++            pixel = saturn_read_be(data + FINE_LOOKUP + texel * 2, 2);
++        } else {
++            pixel = data[FINE_LOOKUP + (format < 2 ? texel / 2 : texel)];
++            if (format < 2)
++                pixel = (pixel >> ((texel & 1) ? 0 : 4)) & 15;
++        }
++        const unsigned pen = pixel & pen_mask[format];
++        out->texel[x] = texture->terminate && pixel == texture->end_code ? FINE_END :
++                        !pen && texture->transparent ? FINE_CLEAR :
++                        format == 1 ? saturn_read_be(data + pen * 2, 2) : format == 5 ? pen : (uint16_t)(texture->bank | pen);
++        out->ends = out->ends || out->texel[x] == FINE_END;
++    }
++    if (fine.filter != SATURN_TEXTURE_NEAREST && (format == 1 || format == 5))
++        for (unsigned x = 0; x < texture->width; ++x)
++            out->spread[x] = fine_spread(out->texel[x]);
++    return out;
++}
++
++/* Where a smoothed line reads its texture: the two rows around it, how far it lies from the first towards the second, in 32nds, and which of
++   the two the chip reads (0 or 1). The chip's texel decides whether a point is drawn at all; the others only lend their colour. */
++typedef struct { const FineRow *rows[2]; unsigned part, nearest; } FineRows;
++
++/* The place `step` of `steps` in `texels` texels, between their centres: the texel before it, and how far to the next in 32nds. */
++static int fine_between(unsigned step, unsigned steps, unsigned texels, unsigned *part)
++{
++    const int64_t at = (int64_t)(2 * step + 1) * texels * 32 / (2 * steps) - 16;
++    *part = (unsigned)(at & 31);
++    return (int)(at >> 5);
++}
++
++/* The mean of four direct colours from the sum of their weighted channels: the chip's word, and 8 bits a colour for the eye (a wide gradient in
++   the chip's 32 steps shows bands). 992 is 31 at the full weight. */
++static inline uint64_t fine_mean(uint64_t sum, uint32_t *color)
++{
++    const unsigned red = sum & 0x3ff, green = sum >> 21 & 0x3ff, blue = sum >> 42 & 0x3ff;
++    *color = RGB_PIXEL | (red + 16) >> 5 | (green + 16) >> 5 << 5 | (blue + 16) >> 5 << 10;
++    /* x * 255 / 992, rounded, for x up to 992. */
++    return FINE_DIRECT | (uint64_t)((red * 16846 + 32768) >> 16 | (green * 16846 + 32768) >> 16 << 8 | (blue * 16846 + 32768) >> 16 << 16) << 16;
++}
++
++/* The colour of a smoothed point. `*color` is the chip's texel, `column` its column. Direct colours are mixed here. Palette codes cannot be:
++   their colours are the VDP2's, known when the picture is shown, so the codes and their weights go along in `*mix` (SaturnFineSprites). */
++static inline __attribute__((always_inline)) void fine_smooth(const FineRows *from, unsigned texels, int left, unsigned part, unsigned column, bool codes, bool shaded,
++                               uint32_t *color, uint64_t *mix)
++{
++    const unsigned c0 = left < 0 ? 0 : (unsigned)left, c1 = (unsigned)(left + 1) < texels ? (unsigned)(left + 1) : texels - 1;
++    if (column != c0 && column != c1)
++        return;
++    uint32_t texel[4] = {from->rows[0]->texel[c0], from->rows[0]->texel[c1], from->rows[1]->texel[c0], from->rows[1]->texel[c1]};
++    unsigned weight[4];
++    const unsigned s = part, t = from->part;
++    if (fine.filter == SATURN_TEXTURE_THREE_POINT) {
++        /* The Nintendo 64's own: the three texels of the triangle the point is in. */
++        if (s + t < 32) {
++            weight[0] = 32 - s - t; weight[1] = s; weight[2] = t; weight[3] = 0;
++        } else {
++            weight[0] = 0; weight[1] = 32 - t; weight[2] = 32 - s; weight[3] = s + t - 32;
++        }
++    } else {
++        weight[3] = (s * t + 16) / 32; weight[1] = s - weight[3]; weight[2] = t - weight[3];
++        weight[0] = 32 - s - t + weight[3];
++    }
++    if (!codes && (*color & RGB_PIXEL) && !(((texel[0] ^ *color) | (texel[1] ^ *color) | (texel[2] ^ *color) | (texel[3] ^ *color)) & ~0x7fffu)) {
++        *mix = fine_mean(from->rows[0]->spread[c0] * weight[0] + from->rows[0]->spread[c1] * weight[1] + from->rows[1]->spread[c0] * weight[2] +
++                         from->rows[1]->spread[c1] * weight[3], color);
++        return;
++    }
++    const unsigned own = from->nearest * 2 + (column == c1 && (column != c0 || part >= 16));
++    if (((texel[0] ^ *color) | (texel[1] ^ *color) | (texel[2] ^ *color) | (texel[3] ^ *color)) & ~0x7fffu) {
++        /* A transparent texel, an end code, or a code beside a direct colour lends nothing: the others share its weight. */
++        unsigned total = 0, given = 0;
++        for (unsigned i = 0; i < 4; ++i) {
++            if ((texel[i] ^ *color) & ~0x7fffu) {
++                weight[i] = 0;
++                texel[i] = *color;
++            }
++            total += weight[i];
++        }
++        if (!total)
++            return;
++        for (unsigned i = 0; i < 4; ++i)
++            given += weight[i] = weight[i] * 32 / total;
++        weight[own] += 32 - given;
++    }
++    if (!codes) {
++        if (*color & RGB_PIXEL)
++            *mix = fine_mean(fine_spread(texel[0]) * weight[0] + fine_spread(texel[1]) * weight[1] + fine_spread(texel[2]) * weight[2] +
++                             fine_spread(texel[3]) * weight[3], color);
++    } else if (!shaded) {
++        /* The four codes differ in their low byte only: one bank. */
++        const unsigned a = own ^ 1, b = own ^ 2, c = own ^ 3;
++        *mix = FINE_CODES | (uint64_t)(texel[a] & 255) << 16 | (uint64_t)(texel[b] & 255) << 24 | (uint64_t)(texel[c] & 255) << 32 |
++               (uint64_t)weight[a] << 40 | (uint64_t)weight[b] << 46 | (uint64_t)weight[c] << 52;
++    }
++}
++
++/* A value that goes from one end to the other over a number of points, without a division per point. */
++typedef struct { int64_t at[3], step[3]; } FineShade;
++
++static FineShade fine_shades(Vdp1Shade a, Vdp1Shade b, int distance)
++{
++    FineShade shade;
++    for (unsigned i = 0; i < 3; ++i) {
++        shade.at[i] = (int64_t)a.rgb[i] * 65536;
++        shade.step[i] = distance ? (int64_t)(b.rgb[i] - a.rgb[i]) * 65536 / distance : 0;
++    }
++    return shade;
++}
++
++static uint16_t fine_shaded(uint16_t color, const FineShade *shade)
++{
++    return shaded_color(color, (Vdp1Shade){{(int)(shade->at[0] >> 16), (int)(shade->at[1] >> 16), (int)(shade->at[2] >> 16)}});
++}
++
++/* The same light on a colour of 8 bits: a step of the chip's is 255/31 of these, and a shade counts 256ths of a step from 16. */
++static uint64_t fine_shaded_mix(uint64_t mix, const FineShade *shade)
++{
++    uint64_t out = FINE_DIRECT;
++    for (unsigned c = 0; c < 3; ++c) {
++        const int64_t value = (int64_t)(mix >> (16 + 8 * c) & 255) + ((shade->at[c] / 256 - 16 * 65536) * 255 / 31 >> 16);
++        out |= (uint64_t)(value < 0 ? 0 : value > 255 ? 255 : value) << (16 + 8 * c);
++    }
++    return out;
++}
++
++/* What one line of points is painted with: a row of texels (and the rows around it when it is smoothed), or one colour. */
++typedef struct {
++    const FineRow *row;
++    const FineRows *smooth;
++    unsigned texels;
++    uint16_t color;
++    bool codes;
++} FinePaint;
++
++/* The walk of draw_line from (0, 0): after `step` steps along the longer way (`major` dots), how many along the shorter one (`minor`). */
++static int fine_minor(int64_t step, int major, int minor)
++{
++    return major ? (int)((2 * step * minor + major - 1) / (2 * (int64_t)major)) : 0;
++}
++
++/* The steps of a line that can touch the target, a point more on every side for the corners between two steps. False: none. */
++static bool fine_visible(const FineTarget *to, Vdp1Point a, Vdp1Point b, int dx, int dy, int *first, int *last)
++{
++    const bool wide = dx >= dy;
++    const int major = wide ? dx : dy, minor = wide ? dy : dx;
++    int64_t from = 0, until = major;
++    for (unsigned axis = 0; axis < 2; ++axis) {
++        const bool x = axis == 0;
++        const int start = x ? a.x : a.y, sign = (x ? a.x < b.x : a.y < b.y) ? 1 : -1;
++        const int low = (x ? 0 : to->top) - 1, high = (x ? to->right : to->bottom) + 1;
++        const int64_t enter = sign > 0 ? (int64_t)low - start : (int64_t)start - high, leave = sign > 0 ? (int64_t)high - start : (int64_t)start - low;
++        if (leave < 0)
++            return false;
++        if (x == wide) {
++            from = enter > from ? enter : from;
++            until = leave < until ? leave : until;
++        } else if (!minor) {
++            if (enter > 0)
++                return false;
++        } else {
++            /* fine_minor(step) >= enter, and <= leave, for steps between these. */
++            const int64_t size = 2 * (int64_t)minor;
++            const int64_t in = enter > 0 ? (2 * (int64_t)major * enter - major + 1 + size - 1) / size : 0;
++            const int64_t out = (2 * (int64_t)major * (leave + 1) - major + 1 + size - 1) / size - 1;
++            from = in > from ? in : from;
++            until = out < until ? out : until;
++        }
++    }
++    *first = (int)from;
++    *last = (int)until;
++    return from <= until;
++}
++
++/* One line of points, as draw_line and draw_textured_quad walk it: no hole between two neighbours. The flags are constants where it is called:
++   each use has a walk of its own. */
++static inline __attribute__((always_inline)) void fine_walk(const FineTarget *to, Vdp1Point a, Vdp1Point b, const FinePaint *paint, const Vdp1Shade *first,
++                                                            const Vdp1Shade *last, bool textured, bool smooth, bool shaded, bool simple)
++{
++    const int dx = abs(b.x - a.x), dy = abs(b.y - a.y), sx = a.x < b.x ? 1 : -1, sy = a.y < b.y ? 1 : -1;
++    const int length = dx > dy ? dx : dy, steps = length + 1;
++    int from, until;
++    if (!fine_visible(to, a, b, dx, dy, &from, &until))
++        return;
++    const FineRow *const row = paint->row;
++    const unsigned texels = paint->texels, stride = textured ? texels / (unsigned)steps : 0, part_stride = textured ? texels % (unsigned)steps : 0;
++    /* Two end codes end the line, counted as the chip counts them: on the texels it reads, one a dot. A shrunk texture has others in between. */
++    const int dot = (int)fine.points;
++    unsigned ends = 0, last_sample = ~0u;
++    if (textured && row->ends)
++        for (int i = 0; i < from; i += dot) {
++            const unsigned sample = (unsigned)((uint64_t)(unsigned)i * texels / (unsigned)steps);
++            if (row->texel[sample] == FINE_END && sample != last_sample && ++ends == 2)
++                return;
++            last_sample = sample;
++        }
++    const uint64_t passed = (uint64_t)(unsigned)from * texels;
++    unsigned sample = textured ? (unsigned)(passed / (unsigned)steps) : 0, carry = textured ? (unsigned)(passed % (unsigned)steps) : 0;
++    /* fine_between's place, from one step to the next without its division. */
++    const uint64_t place = ((uint64_t)(2 * (unsigned)from + 1)) * texels * 16;
++    unsigned between = smooth ? (unsigned)(place / (unsigned)steps) : 0, between_carry = smooth ? (unsigned)(place % (unsigned)steps) : 0;
++    const unsigned between_stride = smooth ? texels * 32 / (unsigned)steps : 0, between_part = smooth ? texels * 32 % (unsigned)steps : 0;
++    FineShade shade;
++    if (shaded) {
++        shade = fine_shades(*first, *last, length);
++        for (unsigned c = 0; c < 3; ++c)
++            shade.at[c] += shade.step[c] * from;
++    }
++    const bool wide = dx >= dy;
++    const int before = from ? from - 1 : 0;
++    const int across = fine_minor(from, length, wide ? dy : dx), across_before = fine_minor(before, length, wide ? dy : dx);
++    int walked_x = wide ? from : across, walked_y = wide ? across : from;
++    int error = (int)(dx - dy - (int64_t)walked_x * dy + (int64_t)walked_y * dx);
++    Vdp1Point previous = {a.x + sx * (wide ? before : across_before), a.y + sy * (wide ? across_before : before)};
++    a = (Vdp1Point){a.x + sx * walked_x, a.y + sy * walked_y};
++    for (int i = from; i <= until; ++i) {
++        uint32_t texel = paint->color;
++        uint64_t mix = 0;
++        if (textured) {
++            const unsigned column = sample;
++            texel = row->texel[column];
++            if (row->ends && !(i & (dot - 1))) {
++                if (texel == FINE_END && column != last_sample && ++ends == 2)
++                    return;
++                last_sample = column;
++            }
++            sample += stride;
++            carry += part_stride;
++            if (carry >= (unsigned)steps) { carry -= (unsigned)steps; ++sample; }
++            if (smooth) {
++                if (texel < FINE_CLEAR)
++                    fine_smooth(paint->smooth, texels, ((int)between - 16) >> 5, (between - 16) & 31, column, paint->codes,
++                                shaded, &texel, &mix);
++                between += between_stride;
++                between_carry += between_part;
++                if (between_carry >= (unsigned)steps) { between_carry -= (unsigned)steps; ++between; }
++            }
++        }
++        if (texel < FINE_CLEAR) {
++            const uint16_t pixel = shaded ? fine_shaded((uint16_t)texel, &shade) : (uint16_t)texel;
++            if (smooth && mix)
++                mix = (shaded && (mix & FINE_DIRECT) ? fine_shaded_mix(mix, &shade) : mix) | pixel;
++            Vdp1Point corner;
++            if (diagonal_corner(previous, a, &corner))
++                fine_plot(to, corner.x, corner.y, pixel, mix, simple);
++            fine_plot(to, a.x, a.y, pixel, mix, simple);
++        }
++        if (shaded)
++            for (unsigned c = 0; c < 3; ++c)
++                shade.at[c] += shade.step[c];
++        previous = a;
++        const int twice = 2 * error;
++        if (twice > -dy) { error -= dy; a.x += sx; }
++        if (twice < dx) { error += dx; a.y += sy; }
++    }
++}
++
++static void fine_line(const FineTarget *to, Vdp1Point a, Vdp1Point b, const FinePaint *paint, const Vdp1Shade *first, const Vdp1Shade *last)
++{
++    const bool simple = !(to->mode & (USER_CLIP | MESH | 3));
++    if (first || !paint->row)
++        fine_walk(to, a, b, paint, first, last, paint->row != NULL, paint->smooth != NULL, first != NULL, false);
++    else if (paint->smooth)
++        fine_walk(to, a, b, paint, NULL, NULL, true, true, false, simple);
++    else if (simple)
++        fine_walk(to, a, b, paint, NULL, NULL, true, false, false, true);
++    else
++        fine_walk(to, a, b, paint, NULL, NULL, true, false, false, false);
++}
++
++/* The rows a line of the picture takes in the texture: the chip's, and for a smoothed one the two around it. */
++static void fine_choose_rows(const uint8_t *data, const Vdp1Texture *texture, FineRow rows[2], unsigned step, unsigned steps, bool smooth,
++                             FinePaint *paint, FineRows *around)
++{
++    const unsigned own = (unsigned)((uint64_t)step * texture->height / steps);
++    *paint = (FinePaint){.texels = texture->width, .codes = texture->format != 1 && texture->format != 5};
++    if (smooth) {
++        int above = fine_between(step, steps, texture->height, &around->part);
++        unsigned below = above + 1 < (int)texture->height ? (unsigned)(above + 1) : texture->height - 1;
++        if (above < 0)
++            above = 0;
++        if (own == (unsigned)above || own == below) {
++            around->rows[0] = fine_row(data, texture, rows, (unsigned)above);
++            around->rows[1] = fine_row(data, texture, rows, below);
++            around->nearest = own == below && (own != (unsigned)above || around->part >= 16);
++            paint->smooth = around;
++        }
++    }
++    paint->row = fine_row(data, texture, rows, own);
++}
++
++/* A texture shown dot for dot, a menu's letters or a 2D figure, stays as sharp as it is: smoothing is for the ones that are stretched or turned. */
++static bool fine_is_plain(const Vdp1Primitive *primitive)
++{
++    const Vdp1Point *p = primitive->points;
++    const int width = (int)primitive->texture.width - 1, height = (int)primitive->texture.height - 1;
++    if (primitive->type == 0)
++        return true;
++    if (primitive->type == 1)
++        return (int)primitive->width == width + 1 && (int)primitive->height == height + 1;
++    return p[0].y == p[1].y && p[2].y == p[3].y && p[0].x == p[3].x && p[1].x == p[2].x && abs(p[1].x - p[0].x) == width && abs(p[3].y - p[0].y) == height;
++}
++
++static void fine_quad(const FineTarget *to, const Vdp1Primitive *primitive, const uint8_t *data)
++{
++    const Vdp1Texture *texture = primitive->type == 4 ? NULL : &primitive->texture;
++    const bool smooth = texture && fine.filter != SATURN_TEXTURE_NEAREST && !fine_is_plain(primitive);
++    const int s = (int)fine.points;
++    int sum_x = 0, sum_y = 0;
++    for (unsigned i = 0; i < 4; ++i) {
++        sum_x += primitive->points[i].x;
++        sum_y += primitive->points[i].y;
++    }
++    /* A quad covers its corner dots whole: each corner goes to the outer point of its dot. One that is a single dot wide or high has no outer
++       side of its own: its two edges take one side each. */
++    const Vdp1Point *const q = primitive->points;
++    const bool thin_x = q[0].x == q[1].x && q[0].x == q[2].x && q[0].x == q[3].x, thin_y = q[0].y == q[1].y && q[0].y == q[2].y && q[0].y == q[3].y;
++    const bool right_is_1 = q[0].y != q[3].y, low_is_3 = q[0].x != q[1].x;
++    Vdp1Point p[4];
++    for (unsigned i = 0; i < 4; ++i) {
++        const int x = primitive->points[i].x, y = primitive->points[i].y;
++        p[i] = (Vdp1Point){x * s + (4 * x > sum_x ? s - 1 : 4 * x < sum_x ? 0 : s / 2), y * s + (4 * y > sum_y ? s - 1 : 4 * y < sum_y ? 0 : s / 2)};
++        if (thin_x)
++            p[i].x = x * s + (i == 2 || i == (right_is_1 ? 1 : 3) ? s - 1 : 0);
++        if (thin_y)
++            p[i].y = y * s + (i == 2 || i == (low_is_3 ? 3 : 1) ? s - 1 : 0);
++    }
++    const int left = line_length(p[0], p[3]), right = line_length(p[1], p[2]), height = left > right ? left : right;
++    FineRow rows[2] = {{.row = ~0u}, {.row = ~0u}};
++    FineRows around;
++    FinePaint paint = {.color = primitive->color};
++    for (int v = 0; v <= height; ++v) {
++        const Vdp1Point a = edge_point(p[0], p[3], v, height), b = edge_point(p[1], p[2], v, height);
++        if ((a.y < to->top && b.y < to->top) || (a.y > to->bottom && b.y > to->bottom))
++            continue;
++        if (texture)
++            fine_choose_rows(data, texture, rows, (unsigned)v, (unsigned)height + 1, smooth, &paint, &around);
++        Vdp1Shade first, last;
++        if (primitive->gouraud) {
++            first = shade_at(primitive->shades[0], primitive->shades[3], v, height);
++            last = shade_at(primitive->shades[1], primitive->shades[2], v, height);
++        }
++        fine_line(to, a, b, &paint, primitive->gouraud ? &first : NULL, primitive->gouraud ? &last : NULL);
++    }
++}
++
++/* An upright sprite: the same rows as draw_sprite, on points. */
++static void fine_sprite(const FineTarget *to, const Vdp1Primitive *primitive, const uint8_t *data)
++{
++    const Vdp1Texture *texture = &primitive->texture;
++    const bool smooth = fine.filter != SATURN_TEXTURE_NEAREST && !fine_is_plain(primitive);
++    const int s = (int)fine.points, width = (int)primitive->width * s, height = (int)primitive->height * s;
++    const Vdp1Point origin = {primitive->points[0].x * s, primitive->points[0].y * s};
++    FineRow rows[2] = {{.row = ~0u}, {.row = ~0u}};
++    FineRows around;
++    FinePaint paint;
++    for (int y = 0; y < height; ++y) {
++        if (origin.y + y < to->top || origin.y + y > to->bottom)
++            continue;
++        fine_choose_rows(data, texture, rows, (unsigned)y, (unsigned)height, smooth, &paint, &around);
++        Vdp1Shade first, last;
++        if (primitive->gouraud) {
++            first = shade_at(primitive->shades[0], primitive->shades[3], y, height - 1);
++            last = shade_at(primitive->shades[1], primitive->shades[2], y, height - 1);
++        }
++        fine_line(to, (Vdp1Point){origin.x, origin.y + y}, (Vdp1Point){origin.x + width - 1, origin.y + y}, &paint,
++                  primitive->gouraud ? &first : NULL, primitive->gouraud ? &last : NULL);
++    }
++}
++
++/* Lines keep the thickness of a dot: the chip's own walk, a block of points for each dot. */
++static void fine_dots(const FineTarget *to, const Vdp1Primitive *primitive, unsigned from, unsigned to_corner)
++{
++    Vdp1Point a = primitive->points[from];
++    const Vdp1Point b = primitive->points[to_corner];
++    const int dx = abs(b.x - a.x), dy = abs(b.y - a.y), sx = a.x < b.x ? 1 : -1, sy = a.y < b.y ? 1 : -1, s = (int)fine.points;
++    const int length = dx > dy ? dx : dy;
++    int error = dx - dy;
++    for (int i = 0; i <= length; ++i) {
++        const uint16_t pixel = primitive->gouraud ? shaded_color(primitive->color, shade_at(primitive->shades[from], primitive->shades[to_corner], i, length))
++                                                  : primitive->color;
++        for (int y = 0; y < s; ++y)
++            for (int x = 0; x < s; ++x)
++                fine_plot(to, a.x * s + x, a.y * s + y, pixel, 0, false);
++        const int twice = 2 * error;
++        if (twice > -dy) { error -= dy; a.x += sx; }
++        if (twice < dx) { error += dx; a.y += sy; }
++    }
++}
++
++/* What is left to draw, in order, in a ring of bytes: the machine's thread writes it, with a copy of the texture as it is at that moment, and
++   each worker reads all of it for its own band of rows. No worker: the writer draws it at once. Same points either way. */
++typedef enum { FINE_WRAP, FINE_PAINT, FINE_DRAW } FineKind;
++typedef struct {
++    uint32_t kind, bytes;
++    FineTarget to;
++    union {
++        Vdp1Primitive primitive;
++        struct { int x0, y0, x1, y1; uint16_t value; } paint;        /* points, the last ones included */
++    } u;
++} FineCommand;
++
++static void fine_run(const FineCommand *command, unsigned band)
++{
++    FineTarget to = command->to;
++    if (fine.workers > 1) {
++        const int rows = 240 * (int)fine.points;        /* the rows a picture shows, then the rest to the last band */
++        const int first = rows * (int)band / (int)fine.workers, end = rows * ((int)band + 1) / (int)fine.workers - 1;
++        if (band && to.top < first)
++            to.top = first;
++        if (band + 1 < fine.workers && to.bottom > end)
++            to.bottom = end;
++    }
++    if (command->kind == FINE_PAINT) {
++        for (int y = command->u.paint.y0 > to.top ? command->u.paint.y0 : to.top; y <= command->u.paint.y1 && y <= to.bottom; ++y) {
++            uint16_t *row = to.frame + (((size_t)y * FRAME_WIDTH) << fine.shift);
++            for (int x = command->u.paint.x0; x <= command->u.paint.x1; ++x)
++                row[x] = command->u.paint.value;
++            if (to.mixes)
++                memset(to.mixes + (row - to.frame) + command->u.paint.x0, 0, (size_t)(command->u.paint.x1 - command->u.paint.x0 + 1) * sizeof(uint64_t));
++        }
++        return;
++    }
++    const Vdp1Primitive *primitive = &command->u.primitive;
++    const uint8_t *data = (const uint8_t *)(command + 1);
++    switch (primitive->type) {
++    case 0: case 1: fine_sprite(&to, primitive, data); break;
++    case 2: case 4: fine_quad(&to, primitive, data); break;
++    case 5:
++        for (unsigned i = 0; i < 4; ++i)
++            fine_dots(&to, primitive, i, (i + 1) % 4);
++        break;
++    default: fine_dots(&to, primitive, 0, 1); break;
++    }
++}
++
++bool saturn_fine_picture_work(unsigned band)
++{
++    uint64_t at = atomic_load_explicit(&fine.read[band], memory_order_relaxed);
++    const uint64_t written = atomic_load_explicit(&fine.ready, memory_order_acquire);
++    if (at == written)
++        return false;
++    while (at != written) {
++        const FineCommand *command = (const FineCommand *)(fine.ring + at % FINE_RING);
++        const unsigned bytes = command->bytes;
++        if (command->kind != FINE_WRAP)
++            fine_run(command, band);
++        at += bytes;
++        atomic_store_explicit(&fine.read[band], at, memory_order_release);
++    }
++    return true;
++}
++
++void saturn_fine_picture_workers(unsigned workers, void (*wake)(void), void (*pause)(void))
++{
++    fine.workers = wake && pause && workers <= FINE_WORKERS ? workers : 0;
++    fine.wake = wake;
++    fine.pause = pause;
++}
++
++static uint64_t fine_behind(void)
++{
++    uint64_t least = fine.written;
++    for (unsigned i = 0; i < fine.workers; ++i) {
++        const uint64_t at = atomic_load_explicit(&fine.read[i], memory_order_acquire);
++        if (at < least)
++            least = at;
++    }
++    return least;
++}
++
++static void fine_wait(uint64_t until)
++{
++    while (fine.workers && fine_behind() < until) {
++        fine.wake(); /* again: a thread on its way to sleep may have missed what fine_publish wrote just before it called */
++        fine.pause();
++    }
++}
++
++static void fine_publish(void)
++{
++    if (!fine.workers)
++        return;
++    atomic_store_explicit(&fine.ready, fine.written, memory_order_release);
++    fine.wake();
++}
++
++static FineCommand *fine_reserve(unsigned bytes)
++{
++    bytes = (bytes + 63) & ~63u;
++    if (!fine.workers) {
++        FineCommand *command = (FineCommand *)fine.ring;
++        command->bytes = bytes;
++        return command;
++    }
++    const unsigned left = FINE_RING - (unsigned)(fine.written % FINE_RING);
++    const unsigned skip = left < bytes ? left : 0;
++    while (fine.written + skip + bytes - fine_behind() > FINE_RING) {
++        fine_publish();
++        fine.pause();
++    }
++    if (skip) {
++        FineCommand *wrap = (FineCommand *)(fine.ring + fine.written % FINE_RING);
++        wrap->kind = FINE_WRAP;
++        wrap->bytes = skip;
++        fine.written += skip;
++    }
++    FineCommand *command = (FineCommand *)(fine.ring + fine.written % FINE_RING);
++    command->bytes = bytes;
++    return command;
++}
++
++static void fine_send(const FineCommand *command, unsigned buffer)
++{
++    if (!fine.workers) {
++        fine_run(command, 0);
++        return;
++    }
++    fine.written += command->bytes;
++    fine.last[buffer] = fine.written;
++    if (fine.written - atomic_load_explicit(&fine.ready, memory_order_relaxed) > FINE_BATCH)
++        fine_publish();
++}
++
++/* Whether what the chip has just done to one of its pictures is followed here; if not, that picture is taken from the chip's own when needed. */
++static bool fine_follows(const SaturnVdp1 *video, unsigned buffer)
++{
++    if (fine.owner != video)
++        return false;
++    if ((video->display_mode & EIGHT_BIT_FRAME) || (video->frame_control & DOUBLE_INTERLACE))
++        fine.stale[buffer] = true;
++    return !fine.stale[buffer];
++}
++
++static void fine_fill(const SaturnVdp1 *video, unsigned buffer, unsigned x0, unsigned y0, unsigned x1, unsigned y1, uint16_t value)
++{
++    if (!fine_follows(video, buffer)) {
++        /* An erase is the time to take up again a picture left behind: the chip has done it already. */
++        if (fine.owner == video && buffer != video->draw_buffer && !(video->display_mode & EIGHT_BIT_FRAME) && !(video->frame_control & DOUBLE_INTERLACE))
++            fine_copy_frame(video, buffer);
++        return;
++    }
++    const int s = (int)fine.points;
++    FineCommand *command = fine_reserve(sizeof(*command));
++    command->kind = FINE_PAINT;
++    command->to = (FineTarget){.frame = fine.frames[buffer], .mixes = fine.mixes[buffer], .right = FRAME_WIDTH * s - 1, .bottom = FRAME_HEIGHT * s - 1};
++    command->u.paint.x0 = (int)x0 * s;
++    command->u.paint.y0 = (int)y0 * s;
++    command->u.paint.x1 = (int)x1 * s - 1;
++    command->u.paint.y1 = ((int)y1 + 1) * s - 1;
++    command->u.paint.value = value;
++    fine_send(command, buffer);
++}
++
++static void fine_guest_write(const SaturnVdp1 *video, unsigned offset, unsigned size)
++{
++    for (unsigned at = offset & ~1u; at < offset + size; at += 2) {
++        const unsigned dot = at / 2;
++        fine_fill(video, video->draw_buffer, dot % FRAME_WIDTH, dot / FRAME_WIDTH, dot % FRAME_WIDTH + 1, dot / FRAME_WIDTH,
++                  (uint16_t)saturn_read_be(video->framebuffer[video->draw_buffer] + at, 2));
++    }
++}
++
++static void fine_copy_words(const SaturnVdp1 *video, uint8_t *out, unsigned address, unsigned bytes)
++{
++    address &= SATURN_VDP1_VRAM_SIZE - 1;
++    const unsigned first = SATURN_VDP1_VRAM_SIZE - address < bytes ? SATURN_VDP1_VRAM_SIZE - address : bytes;
++    memcpy(out, video->vram + address, first);
++    memcpy(out + first, video->vram, bytes - first);
++}
++
++static void fine_draw(const SaturnVdp1 *video, const Vdp1Primitive *primitive)
++{
++    /* The chip has drawn this primitive already: a picture still to be taken from it is taken when it is shown, not at every command. */
++    if (!fine_follows(video, video->draw_buffer))
++        return;
++    const bool line = primitive->type > 5, textured = primitive->type < 3;
++    int left = primitive->points[0].x, top = primitive->points[0].y, right = left, bottom = top;
++    for (unsigned i = 1; i < (line ? 2u : 4u); ++i) {
++        const Vdp1Point p = primitive->points[i];
++        left = p.x < left ? p.x : left; right = p.x > right ? p.x : right;
++        top = p.y < top ? p.y : top; bottom = p.y > bottom ? p.y : bottom;
++    }
++    if (right < 0 || bottom < 0 || left > video->system_right || top > video->system_bottom)
++        return;
++    const Vdp1Texture *texture = &primitive->texture;
++    const unsigned texels = textured ? texture->width * texture->height : 0;
++    const unsigned bytes = !textured ? 0 : texture->format < 2 ? texels / 2 : texture->format == 5 ? texels * 2 : texels;
++    FineCommand *command = fine_reserve((unsigned)sizeof(*command) + FINE_LOOKUP + bytes);
++    command->kind = FINE_DRAW;
++    command->to = fine_target(video, primitive->mode);
++    command->u.primitive = *primitive;
++    if (textured) {
++        uint8_t *data = (uint8_t *)(command + 1);
++        if (texture->format == 1)
++            fine_copy_words(video, data, texture->bank * 8, FINE_LOOKUP);
++        fine_copy_words(video, data + FINE_LOOKUP, texture->base, bytes);
++    }
++    fine_send(command, video->draw_buffer);
++}
+diff --git a/engine/vdp2.h b/engine/vdp2.h
+index cc7112f92f0c9966f485705bae9b1d1bf87aae99..8d3ac092986bfce7689c8616d27b0a45e439fddb 100644
+--- a/engine/vdp2.h
++++ b/engine/vdp2.h
+@@ -2,6 +2,7 @@
+ #define SATURNLLR_VDP2_H
+ 
+ #include "saturnllr/machine.h"
++#include "vdp1.h"
+ #include <stdbool.h>
+ #include <stddef.h>
+ #include <stdint.h>
+@@ -41,6 +42,10 @@ bool saturn_vdp2_write(SaturnVdp2 *video, uint32_t address, unsigned size, uint3
+ #ifdef SATURNLLR_GPU_VIDEO
+ void saturn_vdp2_mark_vram(SaturnVdp2 *video, unsigned offset, unsigned bytes);
+ #endif
++#ifndef SATURNLLR_GPU_VIDEO
++bool saturn_vdp2_render_fine(const SaturnVdp2 *video, const SaturnFineSprites *sprites, bool halve, uint32_t *pixels, size_t pitch, size_t rows,
++                             unsigned *width, unsigned *height);
++#endif
+ bool saturn_vdp2_render(const SaturnVdp2 *video, const uint8_t *sprites, uint8_t *rgb,
+                         size_t capacity, unsigned *width, unsigned *height);
+ /* The VDP1 picture the VDP2 shows, as saturn_vdp2_render_frames reads it: 16-bit dots 512 to a row, or bytes 1,024 to a row
+diff --git a/engine/vdp2_fine.inc b/engine/vdp2_fine.inc
+new file mode 100644
+index 0000000000000000000000000000000000000000..5931d89a92ed3037d11cc9b24a274729696e2773
+--- /dev/null
++++ b/engine/vdp2_fine.inc
+@@ -0,0 +1,1040 @@
++/* The finer picture's planes and mixing, for display only: every dot of the console is `points` x `points` points, the first of them (at the
++   left, at the top) the console's dot itself. Layers, windows, priorities and calculation are those of compose_rows, from the same prepared
++   scene; what is new here is where a plane is read between two dots and between two lines, and the smoothing.
++
++   Positions in a plane count 1/2^20 of a dot (FINE_ONE): the 16 bits of the chip's sums and 4 more, so that a quarter of a quarter of a step is
++   exact. A point of a row is one word: its rank from bit 25 on (0: nothing there), whether it takes part in the colour calculation in bit 24,
++   its colour below. Ranks differ from one layer to another, so the greater word is the one in front. */
++enum {
++    FINE_BITS = 20, FINE_ONE = 1 << FINE_BITS, FINE_HALF = FINE_ONE / 2, FINE_EXTRA = 4,
++    FINE_DOTS = 352, FINE_LINES = 240, FINE_ROW = FINE_DOTS * 4,
++    FINE_SPAN = 8 * FINE_DOTS + 8,         /* the texels under a line at the greatest increment (5.2: below 8), and those beside them */
++    FINE_CELLS = 128, FINE_DOT_LINES = 5, FINE_RUNS = 8, FINE_PLANES = SPRITE_LAYER + 1, FINE_PARAMETER_B = SPRITE_LAYER,
++    FINE_CALCULATES = 1 << 24, FINE_RANK_SHIFT = 25, FINE_COLOR = 0xffffff, FINE_SHADOW = INT32_MIN
++};
++
++/* Where a line of the console lies in a plane, and how that changes on the way to the next line. */
++typedef struct {
++    int64_t u, v, du, dv;                  /* at its first dot; from a dot to the next */
++    int64_t down_u, down_v, down_du, down_dv;
++    int64_t bias_u, bias_v, up_v;
++    bool transparent, even_v, whole;       /* even_v: rows are shown one for one; whole: fine_place */
++} FineLine;
++
++/* The same for a table with a coefficient for each dot. */
++typedef struct {
++    int line;                              /* the line held here, -1 when none */
++    int64_t u[FINE_DOTS], v[FINE_DOTS], right_u[FINE_DOTS], right_v[FINE_DOTS];
++    bool shown[FINE_DOTS];
++} FineDots;
++
++/* Eight by eight texels of a plane made of cells: where they are and how they are read. */
++typedef struct { uint32_t tag, address, rank; uint16_t palette, flips; } FineCell;
++
++typedef struct {
++    const Vdp2Layer *layer;
++    unsigned index;
++    uint32_t rank[2];                      /* by the special priority bit; 0: priority 0, not shown */
++    uint32_t calculate, calculate_special;  /* FINE_CALCULATES when every dot, or each dot whose colour says so, takes part */
++    int64_t wrap_u, wrap_v;                /* the map's size where it repeats, else 0 */
++    bool dots, mosaic, offset;
++    FineLine lines[FINE_LINES];
++} FinePlane;
++
++typedef struct {
++    const SaturnVdp2 *video;
++    const SaturnFineSprites *sprites;
++    Vdp2Scene scene;
++    uint32_t *pixels;
++    size_t pitch;
++    unsigned dots, lines, points, shift, bands;
++    bool halve, calculates;
++    uint32_t palette[2048];                /* the colour memory: a colour, and bit 24 for its top bit */
++    uint32_t sprite_colors[2048], sprite_heads[128], sprite_direct, sprite_channel[3][32];
++    uint8_t sprite_ratios[128], sprite_direct_ratio;
++    unsigned sprite_bits, sprite_mask, sprite_palette;
++    FinePlane planes[FINE_PLANES];
++    struct FineBand *work;
++} FineJob;
++
++/* A row of points in a plane, `s` points below its line: the point's corner, and for a smoothed one its centre, half a texel back. */
++typedef struct { int64_t u, v, du, dv, center_u, center_v, center_du, center_dv; bool smooth_u, smooth_v; } FinePlace;
++
++typedef struct { int64_t row; int64_t first; unsigned count; bool held; uint32_t texels[FINE_SPAN]; } FineSpan;
++
++/* What one thread needs to make rows. Nothing in it lasts longer than the picture. */
++typedef struct FineBand {
++    FineCell cells[FINE_PLANES][FINE_CELLS];
++    FineSpan spans[4][2];
++    FinePlace places[4];
++    bool placed[4];
++    uint32_t keys[FINE_PLANES][FINE_ROW];
++    uint32_t sprites[FINE_ROW], front[3][FINE_ROW];
++    uint8_t sprite_mix[FINE_ROW];          /* a sprite point's ratio, and bit 7 for a direct colour */
++    uint32_t out[2][FINE_ROW];
++    FineDots tables[2][FINE_DOT_LINES];
++    int64_t down_u[2][FINE_DOTS], down_v[2][FINE_DOTS];
++} FineBand;
++
++typedef uint8_t FineBytes __attribute__((vector_size(16)));
++typedef uint32_t FineWords __attribute__((vector_size(16)));
++
++/* ---- between two lines, or two dots ---- */
++
++static int64_t fine_size(int64_t value) { return value < 0 ? -value : value; }
++
++/* The way from one place to another, the short way round where the map repeats. */
++static int64_t fine_way(int64_t from, int64_t to, int64_t wrap)
++{
++    const int64_t way = to - from;
++    return wrap ? ((way + wrap / 2) & (wrap - 1)) - wrap / 2 : way;
++}
++
++/* Whether what lies between two places is known. The console says nothing of it, so this is decided here: they are one dot apart at most, or
++   the step from one to the other goes on from the step beside it (a slope, a zoom, a perspective). Else they are two places with nothing in
++   common, a split screen for one, and nothing is put between them. NULL: no such step. */
++static bool fine_goes_on(const int64_t *step, const int64_t *beside, unsigned count)
++{
++    if (!step)
++        return false;
++    for (unsigned i = 0; i < count; ++i) {
++        const int64_t size = fine_size(step[i]);
++        if (size <= FINE_ONE)
++            continue;
++        if (!beside || fine_size(step[i] - beside[i]) > (size / 2 > FINE_ONE ? size / 2 : FINE_ONE))
++            return false;
++    }
++    return true;
++}
++
++/* The step to follow after a dot: the one to the next; if that is another place altogether, the one that led here; else none. */
++static const int64_t *fine_step(const int64_t *before, const int64_t *last, const int64_t *next, const int64_t *after)
++{
++    if (fine_goes_on(next, last, 2) || fine_goes_on(next, after, 2))
++        return next;
++    return fine_goes_on(last, before, 2) || fine_goes_on(last, next, 2) ? last : NULL;
++}
++
++/* Along one axis of the plane, one dot for one dot: a step of one dot in one direction of the screen and none in the other. */
++static bool fine_even(int64_t across, int64_t down)
++{
++    return (fine_size(across) == FINE_ONE && !down) || (!across && fine_size(down) == FINE_ONE);
++}
++
++/* Backwards from a whole dot, the points between two dots would show the texel before: held up, they show the dot they belong to. */
++static int64_t fine_bias(int64_t start, int64_t across, int64_t down, unsigned points)
++{
++    return fine_even(across, down) && across + down < 0 && !(start & (FINE_ONE - 1)) ? FINE_ONE - FINE_ONE / (int)points : 0;
++}
++
++/* ---- preparation ---- */
++
++static void fine_prepare_lines(const SaturnVdp2 *video, FinePlane *plane, unsigned lines, unsigned dots, unsigned points)
++{
++    const Vdp2Layer *layer = plane->layer;
++    const bool table = layer->rotates ? layer->rotation.coefficient_bytes != 0 : (layer->scroll_flags & (LINE_SCROLL_X | LINE_SCROLL_Y | LINE_ZOOM_X)) != 0;
++    int64_t steps[FINE_LINES][4];           /* to the next line, at the first dot and past the last one */
++    const int64_t *way[FINE_LINES + 3] = {NULL};  /* way[y + 2]: the step of line y, when it leads to a line that shows something */
++    const int64_t *related[FINE_LINES + 3] = {NULL};  /* and when what lies on the way is known */
++    for (unsigned y = 0; y < lines; ++y) {
++        const Vdp2Line line = prepare_line(video, layer, y);
++        plane->lines[y] = (FineLine){.u = line.x * (1 << FINE_EXTRA), .v = line.y * (1 << FINE_EXTRA), .du = line.step_x * (1 << FINE_EXTRA),
++                                     .dv = line.step_y * (1 << FINE_EXTRA), .transparent = line.transparent};
++    }
++    if (plane->dots)
++        return;
++    for (unsigned y = 0; y + 1 < lines && table; ++y) {
++        const FineLine *a = &plane->lines[y], *b = a + 1;
++        if (a->transparent || b->transparent)
++            continue;
++        way[y + 2] = steps[y];
++        steps[y][0] = fine_way(a->u, b->u, plane->wrap_u);
++        steps[y][1] = fine_way(a->v, b->v, plane->wrap_v);
++        steps[y][2] = steps[y][0] + (b->du - a->du) * dots;
++        steps[y][3] = steps[y][1] + (b->dv - a->dv) * dots;
++    }
++    for (unsigned i = 2; i < lines + 2; ++i)
++        related[i] = fine_goes_on(way[i], way[i - 1], 4) || fine_goes_on(way[i], way[i + 1], 4) ? way[i] : NULL;
++    for (unsigned y = 0; y < lines; ++y) {
++        FineLine *line = &plane->lines[y];
++        if (layer->mosaic_y > 1)
++            continue;                       /* the lines of a block all show its first one */
++        /* To the next line; if that is another place altogether, on as from the line before; else nowhere. */
++        const int64_t *last = related[y + 1], *next = related[y + 3], *step = related[y + 2] ? related[y + 2] : last;
++        if (table) {
++            if (step) {
++                line->down_u = step[0];
++                line->down_v = step[1];
++                line->down_du = (step[2] - step[0]) / (int)dots;
++                line->down_dv = (step[3] - step[1]) / (int)dots;
++                /* Followed past a line, a zoom that changes can leave what the chip has: 0 up to 8 (5.2). */
++                if (!layer->rotates && (line->du + line->down_du < 0 || line->du + line->down_du >= 8 * (int64_t)FINE_ONE))
++                    line->down_du = 0;
++                /* A table can stretch a plane by showing some of its rows twice: a step of one row counts as one for one beside another such. */
++                line->even_v = fine_size(step[1]) == FINE_ONE && ((!last && !next) || (last && last[1] == step[1]) || (next && next[1] == step[1]));
++                line->up_v = last ? last[1] : 0;
++            }
++        } else if (layer->rotates) {
++            line->down_u = layer->rotation.vertical[0] * (1 << FINE_EXTRA);
++            line->down_v = layer->rotation.vertical[1] * (1 << FINE_EXTRA);
++        }
++        if (!layer->rotates && !(layer->scroll_flags & LINE_SCROLL_Y)) {
++            line->down_v = (int64_t)layer->step_y * (FINE_ONE / 256);  /* the vertical increment, whatever the table says of the rest (5.3) */
++            line->even_v = layer->step_y == 256;
++        }
++        if (layer->rotates) {
++            line->bias_u = fine_bias(line->u, line->du, line->down_u, points);
++            line->bias_v = fine_bias(line->v, line->dv, line->down_v, points);
++        } else {
++            line->bias_v = line->even_v ? fine_bias(line->v, 0, line->down_v, points) : 0;
++            const int64_t fractions = line->v | (y ? line[-1].v : 0) | (y + 1 < lines ? line[1].v : 0);
++            line->whole = (layer->scroll_flags & LINE_SCROLL_Y) && !(fractions & (FINE_ONE - 1));
++        }
++    }
++}
++
++static void fine_prepare_plane(const FineJob *job, FinePlane *plane, const Vdp2Layer *layer, unsigned index)
++{
++    const bool calculates = (job->scene.color_calculation & (1u << index)) != 0, repeats = !layer->screen_over;
++    plane->layer = layer;
++    plane->index = index;
++    for (unsigned special = 0; special < 2; ++special) {
++        const unsigned priority = pixel_priority(layer, special);
++        plane->rank[special] = priority ? (priority * 8 + tie_order[index]) << FINE_RANK_SHIFT : 0;
++    }
++    plane->calculate = calculates && !layer->special_color ? FINE_CALCULATES : 0;
++    plane->calculate_special = calculates && layer->special_color ? FINE_CALCULATES : 0;
++    plane->wrap_u = repeats ? (int64_t)layer->width << FINE_BITS : 0;
++    plane->wrap_v = repeats ? (int64_t)layer->height << FINE_BITS : 0;
++    plane->dots = layer->rotates && layer->rotation.coefficient_bytes && layer->rotation.coefficient_dx;
++    plane->mosaic = layer->mosaic_x > 1 || layer->mosaic_y > 1;
++    plane->offset = layer->color_offset[0] || layer->color_offset[1] || layer->color_offset[2];
++    fine_prepare_lines(job->video, plane, job->lines, job->dots, job->points);
++}
++
++/* What sprite_pixel gives, cut in tables: the bits above the colour code give a rank and a ratio, the code a colour. */
++static void fine_prepare_sprites(FineJob *job)
++{
++    static const uint8_t color_bits[] = {11, 11, 11, 11, 10, 11, 10, 9};
++    const unsigned control = job->scene.sprite_control, codes = control & ~(unsigned)RGB_SPRITES;
++    const int *offset = job->scene.sprite_offset;
++    job->sprite_bits = color_bits[control & 7];
++    job->sprite_mask = (1u << job->sprite_bits) - 1;
++    job->sprite_palette = ((reg(job->video, 0x0e6) >> 4) & 7) * 256;
++    for (unsigned head = 0; head < 0x10000u >> job->sprite_bits; ++head) {
++        const Vdp2Pixel pixel = sprite_pixel(job->video, head << job->sprite_bits | 1, codes, offset);
++        job->sprite_heads[head] = pixel.rank ? pixel.rank << FINE_RANK_SHIFT | (pixel.calculate ? FINE_CALCULATES : 0) : 0;
++        job->sprite_ratios[head] = (uint8_t)pixel.ratio;
++    }
++    for (unsigned code = 0; code <= job->sprite_mask; ++code)
++        job->sprite_colors[code] = adjusted_color(job->palette[(job->sprite_palette + code) & 2047] & FINE_COLOR, offset);
++    job->sprite_colors[job->sprite_mask - 1] = (uint32_t)FINE_SHADOW;
++    const Vdp2Pixel direct = sprite_pixel(job->video, 0x8000, control | RGB_SPRITES, offset);
++    job->sprite_direct = direct.rank ? direct.rank << FINE_RANK_SHIFT | (direct.calculate ? FINE_CALCULATES : 0) : 0;
++    job->sprite_direct_ratio = (uint8_t)(direct.ratio | 0x80);
++    for (unsigned channel = 0; channel < 3; ++channel)
++        for (unsigned level = 0; level < 32; ++level)
++            job->sprite_channel[channel][level] = adjusted_color(rgb555(level << (5 * channel)), offset) & (255u << (8 * channel));
++}
++
++/* ---- texels ---- */
++
++static uint32_t fine_colored(const FinePlane *plane, uint32_t color, uint32_t rank)
++{
++    return rank | (color & (FINE_COLOR | plane->calculate_special)) | plane->calculate;
++}
++
++/* Texel `pixel` from `address` on, as background_pixel reads it: 0 when it is transparent. */
++static inline __attribute__((always_inline)) uint32_t fine_read(const FineJob *job, const FinePlane *plane, uint32_t address, unsigned pixel, unsigned palette, uint32_t rank)
++{
++    const Vdp2Layer *layer = plane->layer;
++    const uint8_t *vram = job->video->vram;
++    unsigned code;
++    if (layer->color_mode == 0) {
++        code = vram[(address + pixel / 2) & (SATURN_VDP2_VRAM_BYTES - 1)] >> ((pixel & 1) ? 0 : 4) & 15;
++    } else if (layer->color_mode == 1) {
++        code = vram[(address + pixel) & (SATURN_VDP2_VRAM_BYTES - 1)];
++    } else {
++        const unsigned bytes = layer->bits_per_pixel / 8;
++        const uint32_t data = vram_at(job->video, address + pixel * bytes, bytes);
++        if (layer->color_mode >= 3) {
++            const uint32_t top = data >> (layer->bits_per_pixel - 1);
++            if (!top && !layer->opaque)
++                return 0;
++            return fine_colored(plane, (layer->color_mode == 3 ? rgb555(data) : data & FINE_COLOR) | top << 24, rank);
++        }
++        code = data & 0x7ff;
++    }
++    if (!code && !layer->opaque)
++        return 0;
++    return fine_colored(plane, job->palette[(palette + code) & 2047], rank);
++}
++
++static const FineCell *fine_cell(const FineJob *job, const FinePlane *plane, FineCell *cells, unsigned x, unsigned y, bool beyond)
++{
++    const uint32_t tag = 1u << 31 | (uint32_t)beyond << 30 | (y >> 3) << 12 | x >> 3;
++    FineCell *cell = &cells[((x >> 3) & 31) | ((y >> 3) & 3) << 5];
++    if (cell->tag != tag) {
++        /* The engine's own reading of the corner texel: where a flipped cell starts says how it is flipped. */
++        unsigned palette = plane->layer->palette, pixel, special;
++        cell->address = tile_pixel_address(job->video, plane->layer, x & ~7u, y & ~7u, beyond, &palette, &pixel, &special);
++        cell->tag = tag;
++        cell->rank = plane->rank[special & 1];
++        cell->palette = (uint16_t)palette;
++        cell->flips = (uint16_t)pixel;
++    }
++    return cell;
++}
++
++/* The texel at a place of the plane, on the map or off it (the screen-over process, 4.10). */
++static inline __attribute__((always_inline)) uint32_t fine_texel(const FineJob *job, const FinePlane *plane, FineCell *cells, int64_t u, int64_t v)
++{
++    const Vdp2Layer *layer = plane->layer;
++    bool beyond = false;
++    if (layer->screen_over) {
++        const int64_t wide = layer->screen_over == 3 ? 512 : layer->width, high = layer->screen_over == 3 ? 512 : layer->height;
++        beyond = u < 0 || v < 0 || u >= wide || v >= high;
++        if (beyond && layer->screen_over >= 2)
++            return 0;
++    }
++    const unsigned x = (unsigned)u & (layer->width - 1), y = (unsigned)v & (layer->height - 1);
++    if (layer->bitmap) {
++        const uint32_t rank = plane->rank[layer->bitmap_special_bit];
++        return rank ? fine_read(job, plane, layer->base, y * layer->width + x, layer->palette, rank) : 0;
++    }
++    const FineCell *cell = fine_cell(job, plane, cells, x, y, beyond);
++    return cell->rank ? fine_read(job, plane, cell->address, ((y & 7) * 8 + (x & 7)) ^ cell->flips, cell->palette, cell->rank) : 0;
++}
++
++/* Part of a row of an upright plane, texel by texel. Upright planes repeat (5.1). */
++static void fine_decode(const FineJob *job, const FinePlane *plane, FineCell *cells, int64_t u, int64_t v, unsigned count, uint32_t *to)
++{
++    const Vdp2Layer *layer = plane->layer;
++    unsigned x = (unsigned)u & (layer->width - 1);
++    const unsigned y = (unsigned)v & (layer->height - 1);
++    while (count) {
++        const unsigned room = layer->bitmap ? layer->width - x : 8 - (x & 7), run = count < room ? count : room;
++        if (layer->bitmap) {
++            const uint32_t rank = plane->rank[layer->bitmap_special_bit];
++            for (unsigned i = 0; i < run; ++i)
++                to[i] = rank ? fine_read(job, plane, layer->base, y * layer->width + x + i, layer->palette, rank) : 0;
++        } else {
++            const FineCell *cell = fine_cell(job, plane, cells, x, y, false);
++            const unsigned first = (y & 7) * 8 + (x & 7);
++            for (unsigned i = 0; i < run; ++i)
++                to[i] = cell->rank ? fine_read(job, plane, cell->address, (first + i) ^ cell->flips, cell->palette, cell->rank) : 0;
++        }
++        to += run;
++        count -= run;
++        x = (x + run) & (layer->width - 1);
++    }
++}
++
++/* ---- smoothing ---- */
++
++/* The weights of four texels, two by two, in 256ths: `x` and `y` are the way towards the second column and row, in 256ths too. */
++static inline void fine_weights(SaturnTextureFilter filter, unsigned x, unsigned y, unsigned weight[4])
++{
++    if (filter == SATURN_TEXTURE_THREE_POINT) {
++        /* The square cut in two by the diagonal from its second column to its second row: the corners of the half the point is in. */
++        weight[3] = x + y < 256 ? 0 : x + y - 256;
++        weight[0] = x + y < 256 ? 256 - x - y : 0;
++        weight[1] = x + y < 256 ? x : 256 - y;
++        weight[2] = x + y < 256 ? y : 256 - x;
++    } else {
++        weight[3] = (x * y + 128) / 256;
++        weight[1] = x - weight[3];
++        weight[2] = y - weight[3];
++        weight[0] = 256 - x - y + weight[3];
++    }
++}
++
++static inline uint32_t fine_mixed(const uint32_t color[4], const unsigned weight[4])
++{
++    uint32_t sides = 0x800080, middle = 0x8000;
++    for (unsigned i = 0; i < 4; ++i) {
++        sides += (color[i] & 0xff00ff) * weight[i];
++        middle += (color[i] & 0xff00) * weight[i];
++    }
++    return (sides >> 8 & 0xff00ff) | (middle >> 8 & 0xff00);
++}
++
++/* A smoothed point: the console's texel says whether it is there, its rank and its part in the calculation; the colour is that of the four
++   around it. A transparent one lends nothing: the others share its weight. */
++static inline uint32_t fine_smoothed(SaturnTextureFilter filter, uint32_t own, const uint32_t around[4], unsigned x, unsigned y)
++{
++    unsigned weight[4];
++    fine_weights(filter, x, y, weight);
++    if (around[0] && around[1] && around[2] && around[3])
++        return (own & ~(uint32_t)FINE_COLOR) | fine_mixed(around, weight);
++    unsigned total = 0, sum[3] = {0};
++    for (unsigned i = 0; i < 4; ++i)
++        if (around[i]) {
++            total += weight[i];
++            for (unsigned channel = 0; channel < 3; ++channel)
++                sum[channel] += (around[i] >> (8 * channel) & 255) * weight[i];
++        }
++    if (!total)
++        return own;
++    uint32_t color = 0;
++    for (unsigned channel = 0; channel < 3; ++channel)
++        color |= (sum[channel] + total / 2) / total << (8 * channel);
++    return (own & ~(uint32_t)FINE_COLOR) | color;
++}
++
++/* The way from one texel to the next, in 256ths. */
++static inline unsigned fine_part(int64_t center) { return (unsigned)(center >> (FINE_BITS - 8)) & 255; }
++
++/* Of the four texels around a centre, one must be the console's: in a plane much reduced it is not, and nothing is smoothed there. */
++static inline bool fine_beside(int64_t center, int64_t corner)
++{
++    const int64_t before = (corner >> FINE_BITS) - (center >> FINE_BITS);
++    return before == 0 || before == 1;
++}
++
++static FinePlace fine_place(const FineLine *line, unsigned s, unsigned points)
++{
++    const int p = (int)points, down = (int)(2 * s + 1);
++    FinePlace at = {.u = line->u + line->down_u * (int)s / p + line->bias_u, .v = line->v + line->down_v * (int)s / p + line->bias_v,
++                    .du = (line->du + line->down_du * (int)s / p) / p, .dv = (line->dv + line->down_dv * (int)s / p) / p};
++    at.center_du = (line->du + line->down_du * down / (2 * p)) / p;
++    at.center_dv = (line->dv + line->down_dv * down / (2 * p)) / p;
++    at.center_u = line->u + line->down_u * down / (2 * p) + at.center_du / 2 - FINE_HALF;
++    /* A table of whole rows has dropped its fractions: a line then shows its row's middle at its own middle, and goes to those beside it. */
++    at.center_v = line->whole ? line->v + (down < p ? line->up_v : line->down_v) * (down - p) / (2 * p) :
++                                line->v + line->down_v * down / (2 * p) + at.center_dv / 2 - FINE_HALF;
++    return at;
++}
++
++/* An axis is smoothed when the plane is stretched or turned along it: not when it goes dot for dot, nor when it does not move at all. */
++static bool fine_stretched(int64_t across, int64_t down) { return !fine_even(across, down) && (across || down); }
++
++/* An axis that is not smoothed stays on the console's texel. */
++static inline void fine_corner(FinePlace *at)
++{
++    if (!at->smooth_u) { at->center_u = at->u & ~(int64_t)(FINE_ONE - 1); at->center_du = 0; }
++    if (!at->smooth_v) { at->center_v = at->v & ~(int64_t)(FINE_ONE - 1); at->center_dv = 0; }
++}
++
++/* ---- upright planes ---- */
++
++static const uint32_t *fine_span(const FineJob *job, const FinePlane *plane, FineBand *work, int64_t row, int64_t first, unsigned count, int64_t other)
++{
++    FineSpan *spans = work->spans[plane->index];
++    for (unsigned i = 0; i < 2; ++i)
++        if (spans[i].held && spans[i].row == row && spans[i].first == first && spans[i].count == count)
++            return spans[i].texels;
++    /* The one that does not hold the other row this point needs. */
++    FineSpan *span = &spans[spans[0].held && spans[0].row == other && spans[0].first == first && spans[0].count == count];
++    fine_decode(job, plane, work->cells[plane->index], first, row, count, span->texels);
++    span->row = row;
++    span->first = first;
++    span->count = count;
++    span->held = true;
++    return span->texels;
++}
++
++/* `count` points of a row that lies along a row of the plane. */
++static void fine_upright_part(const FineJob *job, const FinePlane *plane, FineBand *work, const FinePlace *at, unsigned count, uint32_t *to)
++{
++    const int64_t row = at->v >> FINE_BITS;
++    const uint32_t step = (uint32_t)at->du;
++    if (!at->smooth_u && !at->smooth_v) {
++        const int64_t first = at->u >> FINE_BITS;
++        const uint32_t *texels = fine_span(job, plane, work, row, first, (unsigned)(((at->u + (int64_t)(count - 1) * at->du) >> FINE_BITS) - first) + 1, row);
++        uint32_t place = (uint32_t)at->u & (FINE_ONE - 1);
++        if (!place && step == FINE_ONE >> job->shift) {
++            for (unsigned i = 0; i < count; ++i)
++                to[i] = texels[i >> job->shift];
++            return;
++        }
++        for (unsigned i = 0; i < count; ++i, place += step)
++            to[i] = texels[place >> FINE_BITS];
++        return;
++    }
++    const int64_t end = at->u + (int64_t)(count - 1) * at->du, first = ((at->u - FINE_ONE) >> FINE_BITS), last = (end >> FINE_BITS) + 2;
++    const unsigned length = (unsigned)(last - first) + 1;
++    int64_t top = row;
++    unsigned y = 0;
++    if (at->smooth_v && fine_beside(at->center_v, at->v)) {
++        top = at->center_v >> FINE_BITS;
++        y = fine_part(at->center_v);
++    }
++    const uint32_t *rows[2];
++    rows[0] = fine_span(job, plane, work, top, first, length, top + 1);
++    rows[1] = y || row != top ? fine_span(job, plane, work, top + 1, first, length, top) : rows[0];
++    const uint32_t *own = rows[row != top];
++    int64_t place = at->u - first * FINE_ONE, center = at->center_u - first * FINE_ONE;
++    for (unsigned i = 0; i < count; ++i, place += at->du, center += at->center_du) {
++        const int64_t x = place >> FINE_BITS;
++        const uint32_t texel = own[x];
++        if (!texel) {
++            to[i] = 0;
++            continue;
++        }
++        const bool across = at->smooth_u && fine_beside(center, place);
++        const int64_t left = across ? center >> FINE_BITS : x;
++        const uint32_t around[4] = {rows[0][left], rows[0][left + 1], rows[1][left], rows[1][left + 1]};
++        to[i] = fine_smoothed(job->sprites->filter, texel, around, across ? fine_part(center) : 0, y);
++    }
++}
++
++/* The colour offset (13.1) on a row, as adjusted_color: added to each channel, which stops at 0 and 255. */
++static void fine_offset(uint32_t *row, unsigned count, const int offset[3])
++{
++    uint32_t add = 0, take = 0;
++    for (unsigned channel = 0; channel < 3; ++channel) {
++        const int value = offset[channel];
++        add |= (uint32_t)(value > 0 ? value : 0) << (8 * channel);
++        take |= (uint32_t)(value < -255 ? 255 : value < 0 ? -value : 0) << (8 * channel);
++    }
++    const FineBytes up = (FineBytes)(FineWords){add, add, add, add}, down = (FineBytes)(FineWords){take, take, take, take};
++    for (unsigned i = 0; i < count; i += 4) {
++        FineWords words = {0};
++        const unsigned size = count - i < 4 ? (count - i) * 4 : 16;
++        memcpy(&words, row + i, size);
++        const FineBytes from = (FineBytes)words, sum = from + up, raised = sum | (FineBytes)(sum < from), result = (raised - down) & (FineBytes)(raised > down);
++        words = (FineWords)result & (FineWords)(words != 0);
++        memcpy(row + i, &words, size);
++    }
++}
++
++/* A row of an upright plane. The points under one dot mostly show one row of it: what was made for the last one then stays. */
++static void fine_upright(const FineJob *job, const FinePlane *plane, FineBand *work, unsigned y, unsigned s)
++{
++    const Vdp2Layer *layer = plane->layer;
++    const FineLine *line = &plane->lines[y];
++    const unsigned count = job->dots * job->points;
++    uint32_t *to = work->keys[plane->index];
++    FinePlace at = fine_place(line, s, job->points);
++    if (job->sprites->filter != SATURN_TEXTURE_NEAREST && !plane->mosaic) {
++        at.smooth_u = at.du && at.du != FINE_ONE >> job->shift;
++        at.smooth_v = !line->even_v && (line->down_v || (line->whole && line->up_v));
++    }
++    if (!layer->cell_words) {
++        fine_corner(&at);
++        if (!at.smooth_v)
++            at.v = at.center_v;
++        FinePlace *last = &work->places[plane->index];
++        if (work->placed[plane->index] && !memcmp(&at, last, sizeof(at)))
++            return;
++        memcpy(last, &at, sizeof(at));
++        work->placed[plane->index] = true;
++        if (layer->mosaic_x > 1) {
++            const int64_t first = at.u >> FINE_BITS;
++            const uint32_t *texels = fine_span(job, plane, work, at.v >> FINE_BITS, first, (unsigned)(((at.u + (int64_t)(count - 1) * at.du) >> FINE_BITS) - first) + 1, at.v >> FINE_BITS);
++            for (unsigned x = 0; x < job->dots; ++x) {
++                const uint32_t texel = texels[((at.u + (int64_t)(x - x % layer->mosaic_x) * job->points * at.du) >> FINE_BITS) - first];
++                for (unsigned t = 0; t < job->points; ++t)
++                    to[x * job->points + t] = texel;
++            }
++        } else {
++            fine_upright_part(job, plane, work, &at, count, to);
++        }
++    } else {
++        const unsigned column = 8 * job->points;
++        for (unsigned first = 0; first < count; first += column) {
++            const int64_t scroll = cell_scroll(job->video, layer, (int)(first >> job->shift)) * (1 << FINE_EXTRA);
++            FinePlace part = at;
++            part.u += first * at.du;
++            part.center_u += first * at.center_du;
++            part.v += scroll;
++            part.center_v += scroll;
++            fine_corner(&part);
++            fine_upright_part(job, plane, work, &part, column, to + first);
++        }
++    }
++    if (plane->offset)
++        fine_offset(to, count, layer->color_offset);
++}
++
++/* ---- turned planes ---- */
++
++/* The four texels around the last point: at a finer step the next one is often among them too. */
++typedef struct { int64_t left, top; uint32_t around[4]; } FineSquare;
++
++static inline __attribute__((always_inline)) uint32_t fine_turned_point(const FineJob *job, const FinePlane *plane, FineCell *cells, FineSquare *square, int64_t u, int64_t v,
++                                                                       int64_t center_u, int64_t center_v, bool smooth_u, bool smooth_v)
++{
++    const int64_t own_u = u >> FINE_BITS, own_v = v >> FINE_BITS;
++    if ((smooth_u && !fine_beside(center_u, u)) || (smooth_v && !fine_beside(center_v, v)))
++        return fine_texel(job, plane, cells, own_u, own_v);
++    const int64_t left = smooth_u ? center_u >> FINE_BITS : own_u, top = smooth_v ? center_v >> FINE_BITS : own_v;
++    if (left != square->left || top != square->top)
++        *square = (FineSquare){left, top, {fine_texel(job, plane, cells, left, top), fine_texel(job, plane, cells, left + 1, top),
++                                           fine_texel(job, plane, cells, left, top + 1), fine_texel(job, plane, cells, left + 1, top + 1)}};
++    const uint32_t own = square->around[(own_u - left) + 2 * (own_v - top)];
++    return own ? fine_smoothed(job->sprites->filter, own, square->around, smooth_u ? fine_part(center_u) : 0, smooth_v ? fine_part(center_v) : 0) : 0;
++}
++
++/* Dots `first` to `end` of a turned plane whose line is straight. */
++static void fine_turned(const FineJob *job, const FinePlane *plane, FineBand *work, unsigned y, unsigned s, unsigned first, unsigned end, uint32_t *to)
++{
++    const FineLine *line = &plane->lines[y];
++    FineCell *cells = work->cells[plane == &job->planes[FINE_PARAMETER_B] ? FINE_PARAMETER_B : plane->index];
++    const FinePlace at = fine_place(line, s, job->points);
++    const unsigned points = job->points, mosaic = plane->layer->mosaic_x;
++    if (mosaic > 1) {
++        for (unsigned x = first; x < end; ++x) {
++            const int64_t start = (int64_t)(x - x % mosaic) * points;
++            const uint32_t texel = fine_texel(job, plane, cells, (at.u + start * at.du) >> FINE_BITS, (at.v + start * at.dv) >> FINE_BITS);
++            for (unsigned t = 0; t < points; ++t)
++                to[x * points + t] = texel;
++        }
++        return;
++    }
++    const int64_t start = (int64_t)first * points;
++    int64_t u = at.u + start * at.du, v = at.v + start * at.dv;
++    if (job->sprites->filter == SATURN_TEXTURE_NEAREST) {
++        for (unsigned i = first * points; i < end * points; ++i, u += at.du, v += at.dv)
++            to[i] = fine_texel(job, plane, cells, u >> FINE_BITS, v >> FINE_BITS);
++        return;
++    }
++    const bool smooth_u = fine_stretched(line->du, line->down_u), smooth_v = fine_stretched(line->dv, line->down_v);
++    FineSquare square = {.left = INT64_MIN};
++    int64_t center_u = at.center_u + start * at.center_du, center_v = at.center_v + start * at.center_dv;
++    for (unsigned i = first * points; i < end * points; ++i, u += at.du, v += at.dv, center_u += at.center_du, center_v += at.center_dv)
++        to[i] = fine_turned_point(job, plane, cells, &square, u, v, center_u, center_v, smooth_u, smooth_v);
++}
++
++/* A line of a plane whose coefficients are read at each dot: the places of source_coordinates, before their fractions are dropped, and what
++   lies between two dots. A table laid out with a row of values for each line is only read where the console reads it. */
++static const FineDots *fine_dots(const FineJob *job, const FinePlane *plane, FineBand *work, unsigned which, int y)
++{
++    if (y < 0 || y >= (int)job->lines)
++        return NULL;
++    FineDots *out = &work->tables[which][y % FINE_DOT_LINES];
++    if (out->line == y)
++        return out;
++    const Vdp2Layer *layer = plane->layer;
++    const Vdp2Rotation *rotation = &layer->rotation;
++    const Vdp2Line line = prepare_line(job->video, layer, (unsigned)y);
++    const unsigned dots = job->dots, mosaic = layer->mosaic_x > 1 ? layer->mosaic_x : 1;
++    out->line = y;
++    for (unsigned x = 0; x < dots; ++x) {
++        if (x % mosaic) {
++            out->u[x] = out->u[x - 1];
++            out->v[x] = out->v[x - 1];
++            out->shown[x] = out->shown[x - 1];
++            continue;
++        }
++        int scale_u = rotation->scale[0], scale_v = rotation->scale[1];
++        int64_t translation = rotation->translation[0];
++        out->shown[x] = read_coefficient(job->video, rotation, line.coefficient + (uint32_t)((int64_t)x * rotation->coefficient_dx), &scale_u, &scale_v, &translation);
++        out->u[x] = (fixed_floor((line.x + x * line.step_x) * scale_u) + translation) * (1 << FINE_EXTRA);
++        out->v[x] = (fixed_floor((line.y + x * line.step_y) * scale_v) + rotation->translation[1]) * (1 << FINE_EXTRA);
++    }
++    int64_t steps[FINE_DOTS + 3][2];        /* steps[x + 2]: from dot x to the next */
++    bool valid[FINE_DOTS + 3] = {false};
++    for (unsigned x = 0; x + 1 < dots; ++x) {
++        valid[x + 2] = out->shown[x] && out->shown[x + 1];
++        steps[x + 2][0] = fine_way(out->u[x], out->u[x + 1], plane->wrap_u);
++        steps[x + 2][1] = fine_way(out->v[x], out->v[x + 1], plane->wrap_v);
++    }
++    for (unsigned x = 0; x < dots; ++x) {
++        const int64_t *around[4];
++        for (unsigned i = 0; i < 4; ++i)
++            around[i] = valid[x + i] ? steps[x + i] : NULL;
++        const int64_t *step = mosaic > 1 ? NULL : fine_step(around[0], around[1], around[2], around[3]);
++        out->right_u[x] = step ? step[0] : 0;
++        out->right_v[x] = step ? step[1] : 0;
++    }
++    return out;
++}
++
++/* The way down from each dot of a line to the line below. */
++static void fine_dots_down(const FineJob *job, const FinePlane *plane, FineBand *work, unsigned which, int y)
++{
++    const FineDots *lines[5];
++    for (int i = 0; i < 5; ++i)
++        lines[i] = fine_dots(job, plane, work, which, y - 2 + i);
++    for (unsigned x = 0; x < job->dots; ++x) {
++        int64_t steps[4][2];
++        const int64_t *around[4];
++        for (unsigned i = 0; i < 4; ++i) {
++            around[i] = NULL;
++            if (lines[i] && lines[i + 1] && lines[i]->shown[x] && lines[i + 1]->shown[x]) {
++                steps[i][0] = fine_way(lines[i]->u[x], lines[i + 1]->u[x], plane->wrap_u);
++                steps[i][1] = fine_way(lines[i]->v[x], lines[i + 1]->v[x], plane->wrap_v);
++                around[i] = steps[i];
++            }
++        }
++        const int64_t *step = fine_step(around[0], around[1], around[2], around[3]);
++        work->down_u[which][x] = step ? step[0] : 0;
++        work->down_v[which][x] = step ? step[1] : 0;
++    }
++}
++
++static void fine_turned_dots(const FineJob *job, const FinePlane *plane, FineBand *work, unsigned which, unsigned y, unsigned s, unsigned first, unsigned end, uint32_t *to)
++{
++    const FineDots *here = fine_dots(job, plane, work, which, (int)y);
++    FineCell *cells = work->cells[which ? FINE_PARAMETER_B : plane->index];
++    const int points = (int)job->points, down = (int)(2 * s + 1);
++    FineSquare square = {.left = INT64_MIN};
++    const bool smooth = job->sprites->filter != SATURN_TEXTURE_NEAREST && !plane->mosaic;
++    for (unsigned x = first; x < end; ++x) {
++        const int64_t right_u = here->right_u[x], right_v = here->right_v[x], down_u = work->down_u[which][x], down_v = work->down_v[which][x];
++        const int64_t u = here->u[x] + down_u * (int)s / points + fine_bias(here->u[x], right_u, down_u, job->points);
++        const int64_t v = here->v[x] + down_v * (int)s / points + fine_bias(here->v[x], right_v, down_v, job->points);
++        const bool smooth_u = smooth && fine_stretched(right_u, down_u), smooth_v = smooth && fine_stretched(right_v, down_v);
++        for (int t = 0; t < points; ++t) {
++            const int64_t at_u = u + right_u * t / points, at_v = v + right_v * t / points;
++            uint32_t *point = &to[x * job->points + (unsigned)t];
++            if (!smooth_u && !smooth_v) {
++                *point = fine_texel(job, plane, cells, at_u >> FINE_BITS, at_v >> FINE_BITS);
++                continue;
++            }
++            *point = fine_turned_point(job, plane, cells, &square, at_u, at_v, here->u[x] + (down_u * down + right_u * (2 * t + 1)) / (2 * points) - FINE_HALF,
++                                       here->v[x] + (down_v * down + right_v * (2 * t + 1)) / (2 * points) - FINE_HALF, smooth_u, smooth_v);
++        }
++    }
++}
++
++/* ---- sprites ---- */
++
++/* The colour of a sprite word before the offset; false when it has none of its own (nothing drawn, or the shadow code). */
++static bool fine_sprite_color(const FineJob *job, unsigned word, bool direct_too, uint32_t *color)
++{
++    if (direct_too && (word & 0x8000)) {
++        *color = rgb555(word);
++        return true;
++    }
++    const unsigned code = word & job->sprite_mask;
++    if (!word || code == job->sprite_mask - 1)
++        return false;
++    *color = job->palette[(job->sprite_palette + code) & 2047] & FINE_COLOR;
++    return true;
++}
++
++/* What a smoothed sprite point shows (SaturnFineSprites): a colour made when it was drawn, or codes whose colours are mixed now. */
++static uint32_t fine_sprite_mixed(const FineJob *job, unsigned word, uint64_t mix, bool direct_too)
++{
++    uint32_t color = 0, own = 0;
++    if (mix & SATURN_FINE_DIRECT) {
++        color = (uint32_t)(mix >> 16) & FINE_COLOR;
++    } else {
++        unsigned sum[3] = {16, 16, 16}, left = 32;
++        fine_sprite_color(job, word, direct_too, &own);
++        for (unsigned i = 0; i < 4; ++i) {
++            unsigned weight = left;
++            uint32_t other = own;
++            if (i < 3) {
++                weight = (unsigned)(mix >> (40 + 6 * i)) & 63;
++                left -= weight;
++                if (!fine_sprite_color(job, (word & 0xff00) | ((unsigned)(mix >> (16 + 8 * i)) & 255), direct_too, &other))
++                    other = own;            /* what shows nothing lends nothing */
++            }
++            for (unsigned channel = 0; channel < 3; ++channel)
++                sum[channel] += (other >> (8 * channel) & 255) * weight;
++        }
++        color = sum[0] >> 5 | sum[1] >> 5 << 8 | sum[2] >> 5 << 16;
++    }
++    return adjusted_color(color, job->scene.sprite_offset);
++}
++
++static void fine_sprite_row(const FineJob *job, FineBand *work, unsigned row)
++{
++    const size_t first = (size_t)row * SPRITE_FRAME_WIDTH * job->points;
++    const uint16_t *words = job->sprites->words + first;
++    const uint64_t *mixes = job->sprites->mixes && job->sprites->filter != SATURN_TEXTURE_NEAREST ? job->sprites->mixes + first : NULL;
++    const bool direct_too = (job->scene.sprite_control & RGB_SPRITES) != 0, short_words = (job->scene.sprite_control & 7) >= 2;
++    const unsigned count = job->dots * job->points, bits = job->sprite_bits, mask = job->sprite_mask;
++    uint32_t *to = work->sprites;
++    for (unsigned i = 0; i < count; ++i) {
++        if (!(i & 3)) {
++            uint64_t four;
++            memcpy(&four, words + i, sizeof(four));
++            if (!four) {
++                memset(to + i, 0, 4 * sizeof(*to));
++                i += 3;
++                continue;
++            }
++        }
++        unsigned word = words[i];
++        uint32_t color, head;
++        if (direct_too && (word & 0x8000)) {
++            head = job->sprite_direct;
++            color = job->sprite_channel[0][word & 31] | job->sprite_channel[1][word >> 5 & 31] | job->sprite_channel[2][word >> 10 & 31];
++            work->sprite_mix[i] = job->sprite_direct_ratio;
++        } else {
++            if (short_words)
++                word &= 0x7fff;
++            head = word ? job->sprite_heads[word >> bits] : 0;
++            color = job->sprite_colors[word & mask];
++            work->sprite_mix[i] = job->sprite_ratios[word >> bits];
++        }
++        if (!head || (int32_t)color < 0) {
++            to[i] = 0;
++            continue;
++        }
++        if (mixes && mixes[i] && (!(mixes[i] & SATURN_FINE_DIRECT) || (direct_too && (words[i] & 0x8000))))
++            color = fine_sprite_mixed(job, word, mixes[i], direct_too);
++        to[i] = head | color;
++    }
++}
++
++/* ---- mixing ---- */
++
++/* The dots of a line where a plane is not hidden by its windows (8.1): the edges are the console's, whole dots. */
++static unsigned fine_runs(const Vdp2Scene *scene, unsigned window, unsigned dots, unsigned y, unsigned runs[FINE_RUNS][2])
++{
++    unsigned edges[6] = {0, dots}, edge_count = 2, count = 0;
++    for (unsigned w = 0; w < 2; ++w)
++        if (window & (2u << (2 * w))) {
++            edges[edge_count++] = scene->window_left[w];
++            edges[edge_count++] = scene->window_right[w] + 1;
++        }
++    for (unsigned from = 0; from < dots;) {
++        unsigned to = dots;
++        for (unsigned i = 0; i < edge_count; ++i)
++            if (edges[i] > from && edges[i] < to)
++                to = edges[i];
++        if (!window_hides(scene, window, (int)from, y)) {
++            if (count && runs[count - 1][1] == from)
++                runs[count - 1][1] = to;
++            else {
++                runs[count][0] = from;
++                runs[count++][1] = to;
++            }
++        }
++        from = to;
++    }
++    return count;
++}
++
++static void fine_front(uint32_t *front, const uint32_t *row, unsigned first, unsigned end)
++{
++    for (unsigned i = first; i < end; ++i) {
++        const int32_t a = (int32_t)front[i], b = (int32_t)row[i];
++        front[i] = (uint32_t)(a > b ? a : b);
++    }
++}
++
++static void fine_stack(FineBand *work, const uint32_t *row, unsigned first, unsigned end)
++{
++    uint32_t *restrict top = work->front[0], *restrict next = work->front[1], *restrict below = work->front[2];
++    for (unsigned i = first; i < end; ++i) {
++        const int32_t a = (int32_t)top[i], b = (int32_t)next[i], c = (int32_t)below[i], in = (int32_t)row[i];
++        const int32_t second = a > in ? in : a, third = b > second ? second : b;
++        top[i] = (uint32_t)(a > in ? a : in);
++        next[i] = (uint32_t)(b > second ? b : second);
++        below[i] = (uint32_t)(c > third ? c : third);
++    }
++}
++
++static void fine_layer(const FineJob *job, FineBand *work, const uint32_t *row, unsigned first, unsigned end)
++{
++    if (job->calculates)
++        fine_stack(work, row, first, end);
++    else
++        fine_front(work->front[0], row, first, end);
++}
++
++/* RBG0 on one line: `which` parameter each dot takes (6.3), 2 where neither shows. */
++static void fine_parameters(const FineJob *job, const FineDots *const tables[2], unsigned y, uint8_t which[FINE_DOTS])
++{
++    const FinePlane *a = &job->planes[ROTATION_LAYER], *b = &job->planes[FINE_PARAMETER_B];
++    const bool by_window = (a->layer->window & PARAMETER_WINDOW) != 0;
++    for (unsigned x = 0; x < job->dots; ++x) {
++        unsigned take = by_window && window_hides(&job->scene, job->scene.parameter_window, (int)x, y);
++        if (!take && (tables[0] ? !tables[0]->shown[x] : a->lines[y].transparent))
++            take = a->layer->switches ? 1 : 2;
++        if (take == 1 && (tables[1] ? !tables[1]->shown[x] : b->lines[y].transparent))
++            take = 2;
++        which[x] = (uint8_t)take;
++    }
++}
++
++/* The colour calculation of compose_rows (12.1, 12.2, 11.3) on a row. */
++static void fine_calculate(const FineJob *job, FineBand *work, uint32_t line_color)
++{
++    const Vdp2Scene *scene = &job->scene;
++    const unsigned control = scene->color_calculation, count = job->dots * job->points;
++    const bool below_too = (control & 0x400) != 0, any_below = !(job->video->ram_control & 0x3000), second = (control & 0x200) != 0, add = (control & 0x100) != 0;
++    unsigned ratios[8] = {32 - ((scene->line_mix >> 8) & 31)};
++    bool direct[8] = {true}, line[8] = {false};
++    for (unsigned i = 0; i < SPRITE_LAYER; ++i) {
++        ratios[tie_order[i]] = scene->layers[i].mix;
++        direct[tie_order[i]] = scene->layers[i].color_mode >= 3;
++        line[tie_order[i]] = (scene->line_enabled & (1u << i)) != 0;
++    }
++    line[6] = (scene->line_enabled & (1u << SPRITE_LAYER)) != 0;
++    for (unsigned i = 0; i < count; ++i) {
++        const uint32_t top = work->front[0][i];
++        if (!(top & FINE_CALCULATES))
++            continue;
++        uint32_t next = work->front[1][i], below = work->front[2][i];
++        const unsigned layer = top >> FINE_RANK_SHIFT & 7, sprite = work->sprite_mix[i];
++        unsigned next_layer = next >> FINE_RANK_SHIFT & 7, ratio = next_layer == 6 ? sprite & 63 : ratios[next_layer];
++        if (line[layer]) {
++            below = next;
++            next = line_color | ((control & 0x20) ? FINE_CALCULATES : 0);
++            ratio = 32 - (scene->line_mix & 31);
++        }
++        if (below_too && (next & FINE_CALCULATES)) {
++            const unsigned below_layer = below >> FINE_RANK_SHIFT & 7;
++            if (any_below || (below_layer == 6 ? sprite >> 7 : direct[below_layer]))
++                next = blend(next, below, 16, false);
++        }
++        if (!second)
++            ratio = layer == 6 ? sprite & 63 : ratios[layer];
++        work->front[0][i] = blend(top, next, ratio, add);
++    }
++}
++
++static void fine_put(uint32_t *restrict to, const uint32_t *restrict from, unsigned count)
++{
++    for (unsigned i = 0; i < count; ++i)
++        to[i] = 0xff000000u | (from[i] & 255) << 16 | (from[i] & 0xff00) | (from[i] >> 16 & 255);
++}
++
++/* The mean of each two by two points, channel by channel, the half up. */
++static void fine_halve(uint32_t *restrict to, const uint32_t *restrict a, const uint32_t *restrict b, unsigned count)
++{
++    for (unsigned i = 0; i < count; ++i) {
++        const uint32_t sides = (a[2 * i] & 0xff00ff) + (a[2 * i + 1] & 0xff00ff) + (b[2 * i] & 0xff00ff) + (b[2 * i + 1] & 0xff00ff) + 0x20002;
++        const uint32_t middle = (a[2 * i] & 0xff00) + (a[2 * i + 1] & 0xff00) + (b[2 * i] & 0xff00) + (b[2 * i + 1] & 0xff00) + 0x200;
++        to[i] = 0xff000000u | (sides << 14 & 0xff0000) | (middle >> 2 & 0xff00) | (sides >> 18 & 255);
++    }
++}
++
++/* All the points of one line of the console. */
++static void fine_line(const FineJob *job, FineBand *work, unsigned y)
++{
++    const SaturnVdp2 *video = job->video;
++    const Vdp2Scene *scene = &job->scene;
++    const unsigned points = job->points, count = job->dots * points;
++    uint32_t back_color, line_color;
++    backdrop_colors(video, scene, y, &back_color, &line_color);
++    unsigned runs[SPRITE_LAYER][FINE_RUNS][2], run_count[SPRITE_LAYER] = {0};
++    uint8_t which[FINE_DOTS];
++    bool turned = false;
++    for (unsigned n = 0; n < scene->count; ++n) {
++        const unsigned i = scene->active[n];
++        run_count[i] = fine_runs(scene, scene->layers[i].window & LAYER_WINDOWS, job->dots, y, runs[i]);
++        turned = turned || (i == ROTATION_LAYER && run_count[i]);
++    }
++    if (turned) {
++        const FineDots *tables[2] = {NULL, NULL};
++        for (unsigned p = 0; p < 1u + scene->two_parameters; ++p) {
++            const FinePlane *plane = &job->planes[p ? FINE_PARAMETER_B : ROTATION_LAYER];
++            if (plane->dots) {
++                fine_dots_down(job, plane, work, p, (int)y);
++                tables[p] = fine_dots(job, plane, work, p, (int)y);
++            }
++        }
++        fine_parameters(job, tables, y, which);
++    }
++    for (unsigned s = 0; s < points; ++s) {
++        for (unsigned n = 0; n < (job->calculates ? 3u : 1u); ++n)
++            for (unsigned i = 0; i < count; ++i)
++                work->front[n][i] = back_color;
++        for (unsigned n = 0; n < scene->count; ++n) {
++            const unsigned i = scene->active[n];
++            uint32_t *row = work->keys[i];
++            if (i != ROTATION_LAYER && run_count[i])
++                fine_upright(job, &job->planes[i], work, y, s);
++            for (unsigned r = 0; r < run_count[i]; ++r) {
++                const unsigned end = runs[i][r][1];
++                if (i != ROTATION_LAYER) {
++                    fine_layer(job, work, row, runs[i][r][0] * points, end * points);
++                    continue;
++                }
++                for (unsigned from = runs[i][r][0], to; from < end; from = to) {
++                    const unsigned take = which[from];
++                    for (to = from + 1; to < end && which[to] == take; ++to)
++                        ;
++                    if (take == 2)
++                        continue;
++                    const FinePlane *plane = &job->planes[take ? FINE_PARAMETER_B : ROTATION_LAYER];
++                    if (plane->dots)
++                        fine_turned_dots(job, plane, work, take, y, s, from, to, row);
++                    else
++                        fine_turned(job, plane, work, y, s, from, to, row);
++                    if (plane->offset)
++                        fine_offset(row + from * points, (to - from) * points, plane->layer->color_offset);
++                    fine_layer(job, work, row, from * points, to * points);
++                }
++            }
++        }
++        if (scene->sprites_enabled) {
++            fine_sprite_row(job, work, y * points + s);
++            fine_layer(job, work, work->sprites, 0, count);
++        }
++        if (job->calculates)
++            fine_calculate(job, work, line_color);
++        if (!job->halve)
++            fine_put(job->pixels + (size_t)(y * points + s) * job->pitch, work->front[0], count);
++        else if (!(s & 1))
++            memcpy(work->out[0], work->front[0], count * sizeof(uint32_t));
++        else
++            fine_halve(job->pixels + (size_t)((y * points + s) / 2) * job->pitch, work->out[0], work->front[0], count / 2);
++    }
++}
++
++static void fine_band(void *user, unsigned band)
++{
++    const FineJob *job = user;
++    FineBand *work = &job->work[band];
++    memset(work->cells, 0, sizeof(work->cells));
++    memset(work->placed, 0, sizeof(work->placed));
++    memset(work->sprite_mix, 0, sizeof(work->sprite_mix));
++    for (unsigned i = 0; i < 4; ++i)
++        work->spans[i][0].held = work->spans[i][1].held = false;
++    for (unsigned i = 0; i < FINE_DOT_LINES; ++i)
++        work->tables[0][i].line = work->tables[1][i].line = -1;
++    for (unsigned y = job->lines * band / job->bands; y < job->lines * (band + 1) / job->bands; ++y)
++        fine_line(job, work, y);
++}
++
++bool saturn_vdp2_render_fine(const SaturnVdp2 *video, const SaturnFineSprites *sprites, bool halve, uint32_t *pixels, size_t pitch, size_t rows,
++                             unsigned *width, unsigned *height)
++{
++    const unsigned points = sprites->points;
++    if ((video->tvmd & 0xc2) || !sprites->words || (points != 1 && points != 2 && points != 4))
++        return false;
++    halve = halve && points > 1;
++    const unsigned dots = video->tvmd & 1 ? 352 : 320, lines = video->tvmd & 0x10 ? 240 : 224;
++    *width = dots * points >> halve;
++    *height = lines * points >> halve;
++    if (pitch < *width || rows < *height)
++        return false;
++    if (!(video->tvmd & (DISPLAY_ENABLE | BACK_COLOR_BORDER))) {
++        for (unsigned y = 0; y < *height; ++y)
++            for (unsigned x = 0; x < *width; ++x)
++                pixels[y * pitch + x] = 0xff000000u;
++        return true;
++    }
++    FineJob *job = malloc(sizeof(*job));
++    if (!job)
++        return false;
++    *job = (FineJob){.video = video, .sprites = sprites, .pixels = pixels, .pitch = pitch, .dots = dots, .lines = lines, .points = points,
++                     .shift = points / 2, .bands = band_count, .halve = halve};
++    Vdp2Scene *scene = &job->scene;
++    bool done = prepare_scene(video, scene) && !(scene->sprites_enabled && (scene->sprite_control & 8)) &&
++                (job->work = malloc(sizeof(FineBand) * job->bands)) != NULL;
++    if (done) {
++        for (unsigned i = 0; i < 2048; ++i) {
++            const Vdp2Color color = palette_color(video, i);
++            job->palette[i] = color.rgb | (uint32_t)color.special << 24;
++        }
++        for (unsigned n = 0; n < scene->count; ++n) {
++            const unsigned i = scene->active[n];
++            fine_prepare_plane(job, &job->planes[i], &scene->layers[i], i);
++            job->calculates = job->calculates || (scene->color_calculation & (1u << i));
++        }
++        if (scene->two_parameters && job->planes[ROTATION_LAYER].layer)
++            fine_prepare_plane(job, &job->planes[FINE_PARAMETER_B], &scene->parameter_b, ROTATION_LAYER);
++        if (scene->sprites_enabled) {
++            fine_prepare_sprites(job);
++            job->calculates = job->calculates || (scene->color_calculation & (1u << 6));
++        }
++        if (band_runner)
++            band_runner(fine_band, job, job->bands);
++        else
++            fine_band(job, 0);
++        free(job->work);
++    }
++    free(job);
++    return done;
++}
+diff --git a/engine/vdp2_render.c b/engine/vdp2_render.c
+index 8dfa11cbb7e7428a8e102dcc9bca43dab923b03f..aaeba9744d0d6d38bfd77f9394f14833c5d71236 100644
+--- a/engine/vdp2_render.c
++++ b/engine/vdp2_render.c
+@@ -6,6 +6,7 @@
+ #include "vdp2_gpu_frame.h"
+ #endif
+ 
++#include <stdlib.h>
+ #include <string.h>
+ 
+ enum {
+@@ -1059,3 +1060,7 @@ bool saturn_vdp2_render(const SaturnVdp2 *video, const uint8_t *sprites, uint8_t
+ {
+     return saturn_vdp2_render_wide(video, sprites, NULL, 0, 0, rgb, capacity, width, height);
+ }
++
++#ifndef SATURNLLR_GPU_VIDEO
++#include "vdp2_fine.inc"
++#endif
+diff --git a/include/saturnllr/machine.h b/include/saturnllr/machine.h
+index 21b98dfe4f27fd2c796e17f02120388c5ac339cb..1f9c3a43372fd5cfaaea6efe4e87b9842d4c4d98 100644
+--- a/include/saturnllr/machine.h
++++ b/include/saturnllr/machine.h
+@@ -235,6 +235,19 @@ bool saturn_machine_render_frame(const SaturnMachine *machine, uint8_t *rgb, siz
+    any threads, and returns when all are done. No runner (the default): the rows are made in order on the calling thread. Same picture. */
+ typedef void (*SaturnBandRunner)(void (*band)(void *user, unsigned index), void *user, unsigned count);
+ void saturn_vdp2_set_band_runner(SaturnBandRunner runner, unsigned bands);
++/* A finer picture, for display only: `points` x `points` points a dot (1, 2 or 4), `halve` to give the mean of each two by two (points 2 or
++   4), and the smoothing of the textures and planes that are stretched or turned. {1, false, NEAREST} is off, and costs nothing. The machine,
++   its timing, its states and what the program reads are the same whatever it is. One machine a process. */
++typedef enum { SATURN_TEXTURE_NEAREST, SATURN_TEXTURE_BILINEAR, SATURN_TEXTURE_THREE_POINT } SaturnTextureFilter;
++typedef struct { unsigned points; bool halve; SaturnTextureFilter filter; } SaturnFinePicture;
++bool saturn_machine_set_fine_picture(SaturnMachine *machine, SaturnFinePicture picture);
++/* Rows of 0xffRRGGBB, `pitch` pixels apart, room for `rows` of them. False when this picture is shown as the chip makes it (high resolution,
++   interlace, 8-bit sprites) or cannot be drawn: saturn_machine_render_frame then says which. */
++bool saturn_machine_render_fine_picture(const SaturnMachine *machine, uint32_t *pixels, size_t pitch, size_t rows, unsigned *width, unsigned *height);
++/* Threads for it, the host's: each calls `saturn_fine_picture_work` with its own number below `workers` each time `wake` is called, until it
++   returns false. `pause` is called by the machine's thread while it waits for them. None: drawn at once on the machine's thread. */
++void saturn_fine_picture_workers(unsigned workers, void (*wake)(void), void (*pause)(void));
++bool saturn_fine_picture_work(unsigned worker);
+ enum { SATURN_WIDE_MAX_MARGIN = 160 };
+ /* Allocate presentation pixels outside the VDP1 hardware clipping rectangle. Guest reads and
+  * timings keep using the hardware framebuffer. Call once for a widescreen session. */
+diff --git a/runner/bios.c b/runner/bios.c
+index f84c41025782b52d3cddf73ed7c52df6bf8bc4a1..65360711a15a75b13784e42571a794b86e4b65ce 100644
+--- a/runner/bios.c
++++ b/runner/bios.c
+@@ -321,6 +321,25 @@ static bool render_frame(const SaturnMachine *machine, FrameImage *image)
+     return true;
+ }
+ 
++/* The finer picture (--fine-picture): made after every frame beside the machine's own, which stays what the captures and hashes hold. */
++typedef struct {
++    SaturnFinePicture asked;
++    uint32_t *pixels;
++    uint64_t made, plain;          /* pictures made finer; pictures left to the machine's own */
++    double seconds;
++} FineRun;
++
++static bool parse_fine(const char *points, const char *halve, const char *filter, FineRun *run)
++{
++    static const char *const filters[] = {"nearest", "bilinear", "3-point"};
++    run->asked.points = (unsigned)atoi(points);
++    run->asked.halve = strcmp(halve, "halved") == 0;
++    for (unsigned i = 0; i < 3; ++i)
++        if (!strcmp(filter, filters[i]))
++            run->asked.filter = (SaturnTextureFilter)i;
++    return (run->asked.points == 1 || run->asked.points == 2 || run->asked.points == 4) && (run->asked.halve || !strcmp(halve, "whole"));
++}
++
+ /* PNG captures use recomp-presentation-core's deterministic encoder. */
+ static bool dump_frame(const FrameImage *image, const char *path)
+ {
+@@ -344,6 +363,37 @@ static bool dump_frame(const FrameImage *image, const char *path)
+     return fclose(output) == 0 && written;
+ }
+ 
++#ifndef SATURNLLR_GPU_VIDEO
++enum { FINE_PITCH = 1408, FINE_ROWS = 960 };
++
++static bool show_fine(const SaturnMachine *machine, FineRun *run, const char *folder, uint64_t frame)
++{
++    unsigned width = 0, height = 0;
++    const double start = monotonic_seconds();
++    if (!saturn_machine_render_fine_picture(machine, run->pixels, FINE_PITCH, FINE_ROWS, &width, &height)) {
++        ++run->plain;
++        return true;
++    }
++    run->seconds += monotonic_seconds() - start;
++    ++run->made;
++    if (!folder)
++        return true;
++    char path[4096];
++    const int length = snprintf(path, sizeof(path), "%s/fine-%06" PRIu64 ".png", folder, frame);
++    FrameImage image = {.rgb = malloc((size_t)width * height * 3), .width = width, .height = height};
++    if (image.rgb)
++        for (size_t i = 0; i < (size_t)width * height; ++i) {
++            const uint32_t pixel = run->pixels[i / width * FINE_PITCH + i % width];
++            image.rgb[3 * i] = (uint8_t)(pixel >> 16);
++            image.rgb[3 * i + 1] = (uint8_t)(pixel >> 8);
++            image.rgb[3 * i + 2] = (uint8_t)pixel;
++        }
++    const bool written = image.rgb && length > 0 && (size_t)length < sizeof(path) && dump_frame(&image, path);
++    free(image.rgb);
++    return written;
++}
++#endif
++
+ static uint64_t state_check_fold(uint64_t hash, const uint8_t *bytes, size_t count)
+ {
+     for (size_t i = 0; i < count; ++i)
+@@ -549,6 +599,7 @@ int SATURNLLR_RUNNER_ENTRY(int argc, char **argv)
+     unsigned fit_width = 0, fit_height = 0, viewport_width = 0, viewport_height = 0;
+     unsigned window_scale = 3, fullscreen = 0, volume = 100, perf_port = 0;
+     unsigned samples = 1, interpolation_fps = 0;
++    FineRun fine = {0};
+ #ifdef SATURNLLR_GPU_VIDEO
+     unsigned capture_scale = 1;
+ #endif
+@@ -598,6 +649,13 @@ int SATURNLLR_RUNNER_ENTRY(int argc, char **argv)
+             if (!parse_display_number(argv[++i], 1, 16, &samples) || (samples & (samples - 1)))
+                 return 2;
+         }
++#ifndef SATURNLLR_GPU_VIDEO
++        else if (strcmp(argv[i], "--fine-picture") == 0 && !fine.asked.points && i + 3 < argc) {
++            if (!parse_fine(argv[i + 1], argv[i + 2], argv[i + 3], &fine))
++                return 2;
++            i += 3;
++        }
++#endif
+         else if (strcmp(argv[i], "--interpolation-fps") == 0 && i + 1 < argc) {
+             if (!parse_display_number(argv[++i], 61, 360, &interpolation_fps))
+                 return 2;
+@@ -1029,6 +1087,11 @@ int SATURNLLR_RUNNER_ENTRY(int argc, char **argv)
+ #endif
+     if (trace_cd)
+         saturn_machine_set_cd_command_sink(machine, trace_cd_command, stdout);
++#ifndef SATURNLLR_GPU_VIDEO
++    if (fine.asked.points && (!(fine.pixels = malloc((size_t)FINE_PITCH * FINE_ROWS * sizeof(uint32_t))) ||
++                              !saturn_machine_set_fine_picture(machine, fine.asked)))
++        fputs("Could not allocate the finer picture\n", stderr);
++#endif
+     if (diagnostic.fit && !saturn_machine_enable_wide_video(machine)) {
+         fputs("Could not allocate the widescreen raster\n", stderr);
+         saturn_machine_destroy(machine);
+@@ -1332,6 +1395,10 @@ int SATURNLLR_RUNNER_ENTRY(int argc, char **argv)
+ #endif
+         if (times || capture)
+             rendered = render_frame(machine, &image);
++#ifndef SATURNLLR_GPU_VIDEO
++        if (fine.pixels && !show_fine(machine, &fine, capture ? capture_dir : NULL, i + 1))
++            ++failed_frames;
++#endif
+         if (!rendered) {
+             fprintf(stderr, "Frame %" PRIu64 " render failed\n", i + 1);
+             ++failed_frames;
+@@ -1414,6 +1481,9 @@ review_finished:
+ #endif
+     saturn_host_sampler_stop(sampler);
+     printf("frames=%" PRIu64 " failed_captures=%u\n", saturn_machine_frame_count(machine), failed_frames);
++    if (fine.pixels)
++        printf("fine_picture made=%" PRIu64 " plain=%" PRIu64 " milliseconds=%.3f\n", fine.made, fine.plain, fine.made ? fine.seconds * 1000 / (double)fine.made : 0.0);
++    free(fine.pixels);
+     printf("pad_polls=%" PRIu64 "\n", saturn_machine_pad_polls(machine));
+     const SaturnCpuStats stats = saturn_machine_cpu_stats(machine, SATURN_MASTER);
+     printf("result=%s pc=%08" PRIx32 " native=%" PRIu64 " native_work_ram=%" PRIu64
+diff --git a/tests/fine.c b/tests/fine.c
+new file mode 100644
+index 0000000000000000000000000000000000000000..a6d87e0d39bec0d9336e4694963c75241992d41c
+--- /dev/null
++++ b/tests/fine.c
+@@ -0,0 +1,667 @@
++/* The finer picture (vdp1_fine.inc, vdp2_fine.inc) on small authored lists: the chip's own pictures do not move, what is shown dot for dot is
++   that picture with bigger dots, and the smoothing mixes colours and never codes. */
++#include "vdp1.h"
++#include "vdp2.h"
++#include "memory.h"
++#include "saturnllr/machine.h"
++#include "saturnllr/mods.h"
++
++#include <stdio.h>
++#include <stdlib.h>
++#include <string.h>
++
++#define CHECK(condition) do { if (!(condition)) { fprintf(stderr, "%s:%d: %s\n", __FILE__, __LINE__, #condition); return 1; } } while (0)
++
++enum { WIDTH = 320, HEIGHT = 224, PITCH = 1408, ROWS = 960, LIST = 0, TEXTURES = 0x10000, RED = 0x801f, BLUE = 0xfc00, WHITE = 0xffff, BLACK = 0x8000 };
++
++static SaturnVdp1 chip, alone;
++static SaturnVdp2 video;
++static uint32_t pixels[PITCH * ROWS], other[PITCH * ROWS];
++static uint8_t own[WIDTH * HEIGHT * 3];
++static unsigned commands;
++
++static void word(SaturnVdp1 *to, unsigned address, unsigned value) { saturn_vdp1_write(to, 0x05c00000 + address, 2, value & 0xffff, 0); }
++
++typedef struct { unsigned control, mode, color, source, size; int x[4], y[4]; unsigned shades; } Command;
++
++static void add(SaturnVdp1 *to, const Command *c)
++{
++    const unsigned at = LIST + 32 * commands++;
++    const unsigned head[] = {c->control, 0, c->mode, c->color, c->source / 8, c->size};
++    for (unsigned i = 0; i < 6; ++i)
++        word(to, at + 2 * i, head[i]);
++    for (unsigned i = 0; i < 4; ++i) {
++        word(to, at + 12 + 4 * i, (unsigned)c->x[i]);
++        word(to, at + 14 + 4 * i, (unsigned)c->y[i]);
++    }
++    word(to, at + 28, c->shades / 8);
++    word(to, at + 32, 0x8000);
++}
++
++static void start_list(SaturnVdp1 *to)
++{
++    commands = 0;
++    add(to, &(Command){.control = 9, .x = {0, 0, WIDTH - 1}, .y = {0, 0, HEIGHT - 1}});
++}
++
++/* A picture a field: at each change the shown picture is erased and drawn anew. The list is drawn, then shown. */
++static void show(SaturnVdp1 *to)
++{
++    static uint64_t clocks = 1000;
++    saturn_vdp1_write(to, 0x05d00002, 2, 0, clocks);
++    saturn_vdp1_write(to, 0x05d00004, 2, 2, clocks);
++    for (unsigned field = 0; field < 2; ++field) {
++        clocks += 10000000;
++        saturn_vdp1_advance(to, clocks, clocks + 10);
++        saturn_vdp1_advance(to, clocks + 20, 0);
++        for (unsigned i = 1; i < 60 * !field; ++i)
++            saturn_vdp1_advance(to, clocks + i * 100000, 0);
++    }
++}
++
++static void set(unsigned offset, unsigned value) { saturn_vdp2_write(&video, 0x05f80000 + offset, 2, value); }
++
++static void power_on(void)
++{
++    saturn_vdp1_power_on(&chip);
++    saturn_vdp1_write(&chip, 0x05d00008, 2, 0, 0);
++    saturn_vdp1_write(&chip, 0x05d0000a, 2, 0x50e0, 0); /* erase all of 320 x 224 */
++    saturn_vdp2_power_on(&video);
++    set(0x000, 0x8000);
++    set(0x00e, 0x1000);
++    set(0x0e0, 0x0020);     /* sprites: type 0, direct colours too */
++    set(0x0f0, 0x0101);
++    for (unsigned i = 0; i < 4; ++i)
++        set(0x0f0 + 2 * i, 0x0101);
++}
++
++static bool fine_picture(unsigned points, bool halve, uint32_t *to, unsigned *width)
++{
++    SaturnFineSprites sprites;
++    unsigned height;
++    return saturn_vdp1_fine(&chip, &sprites) && sprites.points == points &&
++           saturn_vdp2_render_fine(&video, &sprites, halve, to, PITCH, ROWS, width, &height) && height == HEIGHT * points / (halve ? 2 : 1);
++}
++
++static bool own_picture(void)
++{
++    const SaturnVdp2Sprites frames = {.shown = chip.framebuffer[chip.draw_buffer ^ 1]};
++    unsigned width, height;
++    return saturn_vdp2_render_frames(&video, &frames, NULL, 0, 0, own, sizeof(own), &width, &height) && width == WIDTH && height == HEIGHT;
++}
++
++static uint32_t own_dot(unsigned x, unsigned y)
++{
++    const uint8_t *dot = own + (y * WIDTH + x) * 3;
++    return 0xff000000u | (uint32_t)dot[0] << 16 | (uint32_t)dot[1] << 8 | dot[2];
++}
++
++static bool bigger_dots(const uint32_t *fine, unsigned points)
++{
++    for (unsigned y = 0; y < HEIGHT * points; ++y)
++        for (unsigned x = 0; x < WIDTH * points; ++x)
++            if (fine[y * PITCH + x] != own_dot(x / points, y / points))
++                return false;
++    return true;
++}
++
++static uint32_t next_random(void)
++{
++    static uint32_t state = 12345;
++    state ^= state << 13; state ^= state >> 17; state ^= state << 5;
++    return state;
++}
++
++static void textures(SaturnVdp1 *to)
++{
++    for (unsigned i = 0; i < 0x4000; i += 2)
++        word(to, TEXTURES + i, next_random());
++}
++
++static void random_list(SaturnVdp1 *to, unsigned count)
++{
++    start_list(to);
++    add(to, &(Command){.control = 8, .x = {40, 0, 250}, .y = {30, 0, 180}});
++    for (unsigned n = 0; n < count; ++n) {
++        static const unsigned kinds[] = {0, 1, 2, 2, 2, 4, 5, 6}, calculations[] = {0, 0, 0, 1, 2, 3, 4, 6, 7};
++        Command c = {.control = kinds[next_random() % 8] | (next_random() & 0x30)};
++        c.mode = calculations[next_random() % 9] | (next_random() % 6) << 3 | (next_random() & 0x07c0);
++        c.color = next_random() & 0xffff;
++        c.source = TEXTURES + (next_random() & 0x1ff8);
++        c.size = (1 + next_random() % 4) << 8 | (1 + next_random() % 40);
++        c.shades = TEXTURES + (next_random() & 0x1ff8);
++        const int x = (int)(next_random() % 380) - 30, y = (int)(next_random() % 280) - 30;
++        for (unsigned i = 0; i < 4; ++i) {
++            c.x[i] = x + (int)(next_random() % 90);
++            c.y[i] = y + (int)(next_random() % 90);
++        }
++        add(to, &c);
++    }
++}
++
++/* Threads without threads: the machine's side calls `pause` while it waits, and the bands are drawn there, the last one first. */
++static unsigned bands;
++static void wake(void) {}
++static void work(void)
++{
++    for (unsigned i = bands; i--;)
++        saturn_fine_picture_work(i);
++}
++
++static int test_the_chip_does_not_move(void)
++{
++    saturn_vdp1_power_on(&alone);
++    power_on();
++    saturn_vdp1_write(&alone, 0x05d00008, 2, 0, 0);
++    saturn_vdp1_write(&alone, 0x05d0000a, 2, 0x50e0, 0);
++    textures(&chip);
++    memcpy(alone.vram, chip.vram, sizeof(alone.vram));
++    CHECK(saturn_vdp1_set_fine(&chip, 4, SATURN_TEXTURE_BILINEAR));
++    for (unsigned round = 0; round < 6; ++round) {
++        unsigned width;
++        random_list(&chip, 60);
++        memcpy(alone.vram, chip.vram, sizeof(alone.vram));
++        show(&chip);
++        CHECK(fine_picture(4, false, pixels, &width) && width == 4 * WIDTH);
++        show(&alone);
++        CHECK(!memcmp(chip.framebuffer, alone.framebuffer, sizeof(chip.framebuffer)) && chip.end_status == alone.end_status &&
++              chip.current_command == alone.current_command && chip.draw_buffer == alone.draw_buffer);
++    }
++    return 0;
++}
++
++static int test_threads_and_bands(void)
++{
++    for (unsigned filter = 0; filter < 3; ++filter) {
++        uint32_t *const out[] = {pixels, other};
++        memset(pixels, 0, sizeof(pixels));
++        memset(other, 0, sizeof(other));
++        const uint8_t *const kept = memcpy(malloc(sizeof(chip.vram)), chip.vram, sizeof(chip.vram));
++        for (unsigned pass = 0; pass < 2; ++pass) {
++            unsigned width;
++            bands = pass ? 3 : 0;
++            saturn_fine_picture_workers(bands, wake, work);
++            power_on();
++            memcpy(chip.vram, kept, sizeof(chip.vram));
++            CHECK(saturn_vdp1_set_fine(&chip, 2, (SaturnTextureFilter)filter));
++            show(&chip);
++            CHECK(fine_picture(2, false, out[pass], &width));
++            show(&chip);        /* both pictures followed from here on, not taken from the chip's */
++            CHECK(fine_picture(2, false, out[pass], &width));
++        }
++        CHECK(!memcmp(pixels, other, sizeof(pixels)));
++        saturn_vdp1_set_fine(&chip, 1, SATURN_TEXTURE_NEAREST);
++        saturn_fine_picture_workers(0, NULL, NULL);
++        free((void *)kept);
++    }
++    return 0;
++}
++
++/* The copy against the chip's picture, word for word: every point of each dot, or its first one only. */
++static bool copy_agrees(unsigned points, bool whole)
++{
++    SaturnFineSprites sprites;
++    if (!saturn_vdp1_fine(&chip, &sprites) || sprites.points != points)
++        return false;
++    const uint8_t *const shown = chip.framebuffer[chip.draw_buffer ^ 1];
++    for (unsigned y = 0; y < 256 * points; y += whole ? 1 : points)
++        for (unsigned x = 0; x < 512 * points; x += whole ? 1 : points)
++            if (sprites.words[(size_t)y * 512 * points + x] != saturn_read_be(shown + (y / points * 512 + x / points) * 2, 2)) {
++                fprintf(stderr, "copy: point %u,%u of dot %u,%u\n", x % points, y % points, x / points, y / points);
++                return false;
++            }
++    return true;
++}
++
++static unsigned below(unsigned count) { return next_random() % count; }
++
++/* Shapes whose edges are whole dots: letters, upright polygons, lines of any direction, with every way a dot can be left out or mixed. */
++static void upright_list(unsigned count, bool scaled)
++{
++    start_list(&chip);
++    const int left = (int)below(150), top = (int)below(100);
++    add(&chip, &(Command){.control = 8, .x = {left, 0, left + 20 + (int)below(150)}, .y = {top, 0, top + 20 + (int)below(110)}});
++    for (unsigned n = 0; n < count; ++n) {
++        static const unsigned kinds[] = {0, 0, 0, 4, 5, 6};
++        const unsigned kind = scaled ? 1 : kinds[below(6)];
++        Command c = {.control = kind | (kind < 4 ? next_random() & 0x30 : 0)};
++        c.mode = below(4) | below(6) << 3 | (next_random() & 0x87c0);
++        if (kind >= 4)
++            c.mode |= 0x00c0;
++        if (kind > 4 && below(2)) {                            /* a line's light goes by dots */
++            c.mode |= 4;
++            c.shades = TEXTURES + (next_random() & 0x1ff8);
++        }
++        c.color = next_random() & 0xffff;
++        c.source = TEXTURES + (next_random() & 0x1ff8);
++        c.size = (1 + below(4)) << 8 | (1 + below(40));
++        const int x = (int)below(360) - 20, y = (int)below(260) - 20, right = x + (int)below(80), bottom = y + (int)below(60);
++        const int at[4][2] = {{x, y}, {right, y}, {right, bottom}, {x, bottom}};
++        for (unsigned i = 0; i < 4; ++i) {
++            c.x[i] = kind > 4 ? x + (int)below(90) : at[i][0];
++            c.y[i] = kind > 4 ? y + (int)below(90) : at[i][1];
++        }
++        if (scaled) {                                               /* two corners, in places 0 and 2 */
++            c.x[2] = right;
++            c.y[2] = bottom;
++        }
++        add(&chip, &c);
++    }
++}
++
++static int test_the_copy_follows(void)
++{
++    for (unsigned points = 2; points <= 4; points *= 2)
++        for (unsigned round = 0; round < 60; ++round) {
++            const bool scaled = round % 4 == 3;
++            power_on();
++            for (unsigned i = 0; i < 0x4000; i += 2)                 /* end codes and clear dots are common */
++                word(&chip, TEXTURES + i, below(4) ? next_random() : below(2) ? 0xffff : below(2) ? 0x7fff : 0);
++            CHECK(saturn_vdp1_set_fine(&chip, points, SATURN_TEXTURE_NEAREST));
++            saturn_vdp1_write(&chip, 0x05d00006, 2, next_random() & 0xffff, 0);
++            saturn_vdp1_write(&chip, 0x05d00008, 2, below(20) << 9 | below(60), 0);
++            saturn_vdp1_write(&chip, 0x05d0000a, 2, (20 + below(20)) << 9 | (60 + below(160)), 0);
++            for (unsigned field = 0; field < 3; ++field) {           /* from the second picture on nothing is taken from the chip's */
++                upright_list(40, scaled);
++                show(&chip);
++                CHECK(copy_agrees(points, !scaled));
++            }
++            for (unsigned i = 0; i < 200; ++i) {
++                const unsigned size = below(2) ? 2 : 4;
++                saturn_vdp1_write(&chip, 0x05c80000 + (next_random() & 0x3fffc), size, size == 4 ? next_random() : next_random() & 0xffff, 0);
++            }
++            chip.draw_buffer ^= 1;
++            CHECK(copy_agrees(points, !scaled));
++        }
++    /* A picture the copy did not see being made: power on again. */
++    CHECK(saturn_vdp1_set_fine(&chip, 2, SATURN_TEXTURE_NEAREST) && copy_agrees(2, true));
++    chip.draw_buffer ^= 1;
++    CHECK(copy_agrees(2, true));
++    saturn_vdp1_power_on(&chip);
++    CHECK(copy_agrees(2, true));
++    return 0;
++}
++
++/* What the copy holds after a list: the second time round nothing is taken from the chip's picture. */
++static uint16_t copies[3][512 * 256 * 16];
++static bool copy_of(const Command *list, unsigned count, unsigned points, uint16_t *out)
++{
++    SaturnFineSprites sprites;
++    for (unsigned twice = 0; twice < 2; ++twice) {
++        start_list(&chip);
++        for (unsigned i = 0; i < count; ++i)
++            add(&chip, &list[i]);
++        show(&chip);
++    }
++    if (!saturn_vdp1_fine(&chip, &sprites) || sprites.points != points)
++        return false;
++    memcpy(out, sprites.words, (size_t)512 * 256 * points * points * sizeof(*out));
++    return true;
++}
++
++typedef struct { int left, top, right, bottom; } Window;
++static Command window_command(Window w) { return (Command){.control = 8, .x = {w.left, 0, w.right}, .y = {w.top, 0, w.bottom}}; }
++static bool in_window(Window w, unsigned x, unsigned y) { return (int)x >= w.left && (int)x <= w.right && (int)y >= w.top && (int)y <= w.bottom; }
++
++/* A shape cut by a window is the whole shape where the window lets it be, and nothing elsewhere: at every point, its dot decides. */
++static int window_cuts(Window w, Command shape, unsigned points)
++{
++    size_t kept = 0, left_out = 0;
++    for (unsigned way = 0; way < 3; ++way) {                        /* no window asked for, inside, outside */
++        static const unsigned asks[] = {0, 0x0400, 0x0600};
++        Command list[2] = {window_command(w), shape};
++        list[1].mode |= asks[way];
++        CHECK(copy_of(list, 2, points, copies[way]));
++    }
++    for (unsigned y = 0; y < 256 * points; ++y)
++        for (unsigned x = 0; x < 512 * points; ++x) {
++            const size_t at = (size_t)y * 512 * points + x;
++            const bool inside = in_window(w, x / points, y / points);
++            CHECK(copies[1][at] == (inside ? copies[0][at] : 0) && copies[2][at] == (inside ? 0 : copies[0][at]));
++            kept += inside && copies[0][at];
++            left_out += !inside && copies[0][at];
++        }
++    CHECK(kept && left_out);
++    return 0;
++}
++
++static int test_the_window(void)
++{
++    static const Window window = {60, 40, 100, 80}, dot = {70, 50, 70, 50}, first = {30, 30, 50, 60}, second = {45, 35, 90, 70}, third = {0, 0, 5, 5};
++    static const int middles[5][2] = {{60, 60}, {80, 40}, {100, 60}, {80, 80}, {70, 50}};      /* on each edge, and on the single dot */
++    for (unsigned points = 2; points <= 4; points *= 2)
++        for (unsigned filter = 0; filter < 2; ++filter) {
++            power_on();
++            for (unsigned i = 0; i < 0x800; i += 2)
++                word(&chip, TEXTURES + i, 0x8001 + i);
++            CHECK(saturn_vdp1_set_fine(&chip, points, filter ? SATURN_TEXTURE_BILINEAR : SATURN_TEXTURE_NEAREST));
++            for (unsigned place = 0; place < 5; ++place) {
++                const int x = middles[place][0], y = middles[place][1];
++                const Command shapes[] = {
++                    {.control = 0, .mode = 0x00a8, .source = TEXTURES, .size = 0x0210, .x = {x - 8}, .y = {y - 8}},
++                    {.control = 2, .mode = 0x00a8, .source = TEXTURES, .size = 0x0210, .x = {x - 15, x + 9, x + 14, x - 11}, .y = {y - 12, y - 15, y + 13, y + 10}},
++                    {.control = 4, .mode = 0x00c0, .color = RED, .x = {x - 15, x + 9, x + 14, x - 11}, .y = {y - 12, y - 15, y + 13, y + 10}},
++                    {.control = 5, .mode = 0x00c0, .color = RED, .x = {x - 9, x, x + 9, x}, .y = {y, y - 9, y, y + 9}},
++                    {.control = 6, .mode = 0x00c0, .color = RED, .x = {x - 9, x + 9}, .y = {y - 9, y + 9}},
++                };
++                for (unsigned i = 0; i < sizeof(shapes) / sizeof(*shapes); ++i)
++                    if (place < 4 || i != 3)                        /* the polyline goes round the dot */
++                        CHECK(!window_cuts(place < 4 ? window : dot, shapes[i], points));
++            }
++        }
++    /* Each shape goes by the last window set before it, however late the copy is drawn. */
++    for (unsigned points = 2; points <= 4; points *= 2)
++        for (bands = 0; bands <= 3; bands += 3) {
++            const Command red = {.control = 4, .mode = 0x04c0, .color = RED, .x = {20, 110, 110, 20}, .y = {20, 20, 90, 90}};
++            saturn_fine_picture_workers(bands, wake, work);
++            for (unsigned outside = 0; outside < 2; ++outside) {
++                Command blue = red;
++                blue.color = BLUE;
++                blue.mode = outside ? 0x06c0 : 0x04c0;
++                const Command list[] = {window_command(first), red, window_command(second), blue, window_command(third)};
++                power_on();
++                CHECK(saturn_vdp1_set_fine(&chip, points, SATURN_TEXTURE_NEAREST));
++                CHECK(copy_of(list, 5, points, copies[0]));
++                for (unsigned y = 0; y < 256 * points; ++y)
++                    for (unsigned x = 0; x < 512 * points; ++x) {
++                        const unsigned dx = x / points, dy = y / points;
++                        const bool over = in_window((Window){20, 20, 110, 90}, dx, dy) && in_window(second, dx, dy) != (outside != 0);
++                        CHECK(copies[0][(size_t)y * 512 * points + x] == (over ? BLUE : in_window(first, dx, dy) ? RED : 0));
++                    }
++            }
++            saturn_vdp1_set_fine(&chip, 1, SATURN_TEXTURE_NEAREST);
++            saturn_fine_picture_workers(0, NULL, NULL);
++        }
++    return 0;
++}
++
++#ifdef SATURNLLR_TEST_FIRMWARE_BOOT
++/* A machine whose program shows a red picture, then blue ones over both frames; the state kept at the red one, loaded with the option on. */
++static uint8_t bios[SATURN_BIOS_SIZE];
++static unsigned table;
++static void put32(unsigned at, uint32_t value)
++{
++    for (unsigned i = 0; i < 4; ++i)
++        bios[at + i] = (uint8_t)(value >> (24 - 8 * i));
++}
++static void store(uint32_t address, uint16_t value) { put32(table, address); put32(table + 4, value); table += 8; }
++static void paint(unsigned color)
++{
++    for (unsigned x = 0; x < 64; ++x)
++        store(0x25c80000 + 2 * (512 * 20 + x), (uint16_t)color);
++    store(0x25d00002, 3);                                           /* change pictures at the next field */
++}
++/* The program reads a table of stores; at address 0 it leaves the value as a mark and waits for the test to change it. */
++static bool until_mark(SaturnMachine *machine, uint8_t mark)
++{
++    for (unsigned frame = 0; frame < 60; ++frame) {
++        uint8_t seen[2] = {0};
++        if (saturn_machine_run_frame(machine) != SH2_STEP_OK)
++            return false;
++        if (saturn_machine_mod_read(machine, 0x06001000, seen, 2) && seen[1] == mark)
++            return true;
++    }
++    return false;
++}
++
++static bool machine_shows(SaturnMachine *machine, uint32_t color)
++{
++    unsigned width, height;
++    return saturn_machine_render_frame(machine, own, sizeof(own), &width, &height) && saturn_machine_render_fine_picture(machine, pixels, PITCH, ROWS, &width, &height) &&
++           width == 2 * WIDTH && own_dot(10, 20) == color && pixels[40 * PITCH + 20] == color && pixels[41 * PITCH + 21] == color;
++}
++
++static int test_a_loaded_state(void)
++{
++    static const uint16_t program[] = {
++        0xd10b,                         /* 200: r1 = table */
++        0xd40b,                         /* 202: r4 = mark */
++        0x6216, 0x6316,                 /* 204: loop: r2 = address, r3 = value */
++        0x2228, 0x8901,                 /* 208: address 0 ? */
++        0xaffa, 0x2231,                 /* 20c: no: store the word, loop */
++        0x2431,                         /* 210: yes: mark = value */
++        0x6541, 0x3530, 0x89fc,         /* 212: wait while the mark is still that value */
++        0xaff3, 0x0009                  /* 218: loop */
++    };
++    memset(bios, 0, sizeof(bios));
++    put32(0, 0x20000200);
++    put32(4, 0x06002000);
++    for (unsigned i = 0; i < sizeof(program) / sizeof(*program); ++i) {
++        bios[0x200 + 2 * i] = (uint8_t)(program[i] >> 8);
++        bios[0x201 + 2 * i] = (uint8_t)program[i];
++    }
++    put32(0x230, 0x20001000);
++    put32(0x234, 0x26001000);
++    bios[0x201] = (0x230 - 0x204) / 4;
++    bios[0x203] = (0x234 - 0x204) / 4;
++    table = 0x1000;
++    store(0x25f80000, 0x8000); store(0x25f8000e, 0x1000); store(0x25f800e0, 0x0020);
++    for (unsigned i = 0; i < 4; ++i)
++        store(0x25f800f0 + 2 * i, 0x0101);
++    store(0x25d00000, 0); store(0x25d00004, 0); store(0x25d00008, 0); store(0x25d0000a, 0);
++    paint(RED);  store(0, 1);
++    paint(BLUE); store(0, 2);
++    paint(BLUE); store(0, 3);
++
++    static const Sh2Catalog none = {NULL, 0};
++    SaturnMachine *machine = saturn_machine_create(bios, sizeof(bios), &none, NULL, 0);
++    CHECK(machine && saturn_machine_set_fine_picture(machine, (SaturnFinePicture){2, false, SATURN_TEXTURE_NEAREST}));
++    CHECK(saturn_machine_power_on(machine) == SH2_STEP_OK);
++    SaturnMachineState *state = NULL;
++    for (uint8_t mark = 1; mark <= 3; ++mark) {
++        CHECK(until_mark(machine, mark));
++        for (unsigned i = 0; i < 3; ++i)
++            CHECK(saturn_machine_run_frame(machine) == SH2_STEP_OK);
++        CHECK(machine_shows(machine, mark == 1 ? 0xffff0000u : 0xff0000ffu));
++        if (mark == 1)
++            CHECK((state = saturn_machine_save_state(machine)) != NULL);
++        const uint8_t go[2] = {0, 0x80};
++        CHECK(saturn_machine_mod_begin(machine) && saturn_machine_mod_write(machine, 0x06001000, go, 2));
++        saturn_machine_mod_finish(machine, true);
++    }
++    CHECK(saturn_machine_load_state(machine, state) && machine_shows(machine, 0xffff0000u));
++    saturn_machine_free_state(state);
++    saturn_machine_destroy(machine);
++    return 0;
++}
++#endif
++
++/* A call to the threads that comes to nothing, as when one is just going back to sleep: the machine's thread waits, and must call again. */
++static bool called;
++static unsigned calls, waits;
++static void wake_lost_once(void) { called = calls++ > 0; }
++static void work_if_called(void)
++{
++    if (++waits > 1000) {
++        fputs("the machine waits for threads that nobody calls\n", stderr);
++        exit(1);
++    }
++    if (called)
++        work();
++    called = false;
++}
++
++static int test_a_lost_call(void)
++{
++    unsigned width;
++    bands = 2;
++    saturn_fine_picture_workers(bands, wake_lost_once, work_if_called);
++    power_on();
++    CHECK(saturn_vdp1_set_fine(&chip, 2, SATURN_TEXTURE_NEAREST) && fine_picture(2, false, pixels, &width));
++    for (unsigned turn = 0; turn < 4; ++turn) {
++        saturn_vdp1_write(&chip, 0x05c80000 + 2 * (512 * turn + 9), 2, RED, 0);
++        chip.draw_buffer ^= 1;
++        calls = waits = 0;
++        CHECK(fine_picture(2, false, pixels, &width) && calls > 1);
++    }
++    saturn_vdp1_set_fine(&chip, 1, SATURN_TEXTURE_NEAREST);
++    saturn_fine_picture_workers(0, NULL, NULL);
++    return 0;
++}
++
++/* What is upright and dot for dot: the console's picture, each dot a block, whatever the filter. */
++static int test_plain_things_stay(void)
++{
++    for (unsigned points = 1; points <= 4; points *= 2)
++        for (unsigned filter = points == 1; filter < 3; ++filter) {
++            unsigned width;
++            power_on();
++            textures(&chip);
++            CHECK(saturn_vdp1_set_fine(&chip, points, (SaturnTextureFilter)filter));
++            for (unsigned twice = 0; twice < 2; ++twice) {
++                start_list(&chip);
++                add(&chip, &(Command){.control = 0, .mode = 0x00a8, .source = TEXTURES, .size = 0x0410, .x = {20}, .y = {15}});
++                add(&chip, &(Command){.control = 1, .mode = 0x00a8, .source = TEXTURES + 0x800, .size = 0x0210, .x = {100, 0, 115}, .y = {40, 0, 55}});
++                add(&chip, &(Command){.control = 2, .mode = 0x00a8, .source = TEXTURES, .size = 0x0210, .x = {150, 165, 165, 150}, .y = {60, 60, 75, 75}});
++                add(&chip, &(Command){.control = 2, .mode = 0x00a8, .source = TEXTURES, .size = 0x0210, .x = {215, 200, 200, 215}, .y = {60, 60, 75, 75}});
++                add(&chip, &(Command){.control = 4, .mode = 0x01c0, .color = RED, .x = {30, 90, 90, 30}, .y = {100, 100, 160, 160}});
++                show(&chip);
++                CHECK(fine_picture(points, false, pixels, &width) && own_picture() && bigger_dots(pixels, points));
++            }
++        }
++    return 0;
++}
++
++static unsigned channel(uint32_t pixel, unsigned shift) { return pixel >> shift & 255; }
++
++/* A texture of 8 columns drawn 16 times as wide: black, white, then a transparent one. */
++static int test_smoothing_direct(void)
++{
++    static const unsigned columns[] = {BLACK, WHITE, 0, RED, RED, BLUE, 0x7fff, WHITE};
++    unsigned width;
++    for (unsigned filter = 1; filter < 3; ++filter) {
++        power_on();
++        for (unsigned i = 0; i < 16; ++i)
++            word(&chip, TEXTURES + 2 * i, columns[i % 8]);
++        CHECK(saturn_vdp1_set_fine(&chip, 1, (SaturnTextureFilter)filter));
++        for (unsigned twice = 0; twice < 2; ++twice) {
++            start_list(&chip);
++            add(&chip, &(Command){.control = 1, .mode = 0x0028, .source = TEXTURES, .size = 0x0102, .x = {0, 0, 127}, .y = {0, 0, 31}});
++            show(&chip);
++        }
++        CHECK(fine_picture(1, false, pixels, &width));
++        const uint32_t *row = pixels + 16 * PITCH;
++        CHECK(row[7] == 0xff000000u && row[24] == 0xffffffffu);
++        for (unsigned x = 8; x < 24; ++x)                           /* from black to white, in even steps */
++            CHECK(abs((int)channel(row[x], 8) - (int)(255 * (2 * (x - 8) + 1) / 32)) <= 8 && row[x] > row[x - 1]);
++        CHECK(row[31] == 0xffffffffu && row[32] == 0xff000000u);   /* the clear column lends nothing, and shows the back */
++        CHECK(row[48] == 0xffff0000u && row[64] == 0xffff0000u);
++        CHECK(channel(row[80], 16) >= 110 && channel(row[80], 16) <= 145 && channel(row[80], 0) >= 110 && channel(row[80], 0) <= 145);
++        CHECK(row[95] == 0xff0000ffu && row[96] == 0xff000000u);   /* nor does an end code */
++    }
++    return 0;
++}
++
++/* Palette codes are mixed as the colours they have when the picture is shown. */
++static int test_smoothing_codes(void)
++{
++    unsigned width;
++    power_on();
++    for (unsigned i = 0; i < 16; i += 2)
++        word(&chip, TEXTURES + i, i % 8 < 4 ? 0x0a0a : 0x0c0c);     /* 8 bits a dot: four of 10, four of 12 */
++    CHECK(saturn_vdp1_set_fine(&chip, 1, SATURN_TEXTURE_BILINEAR));
++    for (unsigned twice = 0; twice < 2; ++twice) {
++        start_list(&chip);
++        add(&chip, &(Command){.control = 1, .mode = 0x00a0, .color = 0x0100, .source = TEXTURES, .size = 0x0102, .x = {0, 0, 127}, .y = {0, 0, 31}});
++        show(&chip);
++    }
++    saturn_vdp2_write(&video, 0x05f00000 + 2 * 0x10a, 2, 0x001f);
++    saturn_vdp2_write(&video, 0x05f00000 + 2 * 0x10b, 2, 0x03e0);       /* the code between the two: never seen */
++    saturn_vdp2_write(&video, 0x05f00000 + 2 * 0x10c, 2, 0x7c00);
++    CHECK(fine_picture(1, false, pixels, &width));
++    const uint32_t *row = pixels + 16 * PITCH;
++    CHECK(row[20] == 0xffff0000u && row[100] == 0xff0000ffu);
++    CHECK(channel(row[64], 16) >= 110 && channel(row[64], 0) >= 110 && channel(row[64], 16) + channel(row[64], 0) >= 250 && !channel(row[64], 8));
++    saturn_vdp2_write(&video, 0x05f00000 + 2 * 0x10a, 2, 0x7fff);
++    CHECK(fine_picture(1, false, pixels, &width) && row[20] == 0xffffffffu && channel(row[64], 0) >= 250 && channel(row[64], 16) >= 110 && channel(row[64], 16) <= 145);
++    return 0;
++}
++
++/* Light on a smoothed texture is the light the plain one has: a grey one, from a dark corner to a bright one. */
++static int test_smoothing_shaded(void)
++{
++    unsigned width;
++    for (unsigned filter = 0; filter < 2; ++filter) {
++        power_on();
++        for (unsigned i = 0; i < 16; ++i)
++            word(&chip, TEXTURES + 2 * i, 0xc210);                  /* 16 of 31 in each colour */
++        static const unsigned shades[] = {0x8000, 0xffff, 0xffff, 0x8000};
++        for (unsigned i = 0; i < 4; ++i)
++            word(&chip, TEXTURES + 0x100 + 2 * i, shades[i]);
++        CHECK(saturn_vdp1_set_fine(&chip, 2, (SaturnTextureFilter)filter));
++        for (unsigned twice = 0; twice < 2; ++twice) {
++            start_list(&chip);
++            add(&chip, &(Command){.control = 2, .mode = 0x00ac, .source = TEXTURES, .size = 0x0102, .x = {0, 127, 127, 0}, .y = {0, 3, 60, 57},
++                                  .shades = TEXTURES + 0x100});
++            show(&chip);
++        }
++        CHECK(fine_picture(2, false, filter ? other : pixels, &width));
++    }
++    CHECK(channel(pixels[60 * PITCH + 4], 0) < 16 && channel(pixels[60 * PITCH + 250], 0) > 240);
++    for (unsigned x = 4; x < 250; ++x)
++        for (unsigned shift = 0; shift < 24; shift += 8)
++            CHECK(abs((int)channel(pixels[60 * PITCH + x], shift) - (int)channel(other[60 * PITCH + x], shift)) <= 9);
++    return 0;
++}
++
++static int test_halved(void)
++{
++    unsigned width;
++    for (unsigned points = 2; points <= 4; points += 2) {
++        power_on();
++        textures(&chip);
++        CHECK(saturn_vdp1_set_fine(&chip, points, SATURN_TEXTURE_BILINEAR));
++        random_list(&chip, 60);
++        show(&chip);
++        show(&chip);
++        CHECK(fine_picture(points, false, pixels, &width) && fine_picture(points, true, other, &width) && width == WIDTH * points / 2);
++        for (unsigned y = 0; y < HEIGHT * points / 2; ++y)
++            for (unsigned x = 0; x < width; ++x)
++                for (unsigned shift = 0; shift < 24; shift += 8) {
++                    const uint32_t *at = pixels + 2 * y * PITCH + 2 * x;
++                    CHECK(channel(other[y * PITCH + x], shift) ==
++                          (channel(at[0], shift) + channel(at[1], shift) + channel(at[PITCH], shift) + channel(at[PITCH + 1], shift) + 2) / 4);
++                }
++    }
++    return 0;
++}
++
++/* Pictures it does not draw are left to the chip's; afterwards the copy is taken from the chip's own. */
++static int test_left_out(void)
++{
++    unsigned width;
++    power_on();
++    textures(&chip);
++    CHECK(saturn_vdp1_set_fine(&chip, 2, SATURN_TEXTURE_NEAREST));
++    saturn_vdp1_write(&chip, 0x05d00000, 2, 1, 0);                  /* 8-bit dots */
++    random_list(&chip, 20);
++    show(&chip);
++    CHECK(!fine_picture(2, false, pixels, &width));
++    saturn_vdp1_write(&chip, 0x05d00000, 2, 0, 0);
++    CHECK(fine_picture(2, false, pixels, &width) && own_picture() && bigger_dots(pixels, 2));
++    set(0x000, 0x8002);
++    CHECK(!fine_picture(2, false, pixels, &width));                 /* high resolution */
++    set(0x000, 0x80c0);
++    CHECK(!fine_picture(2, false, pixels, &width));                 /* interlace */
++    set(0x000, 0x8000);
++    for (unsigned i = 0; i < 40; ++i)                               /* the program's own writes, then a change */
++        saturn_vdp1_write(&chip, 0x05c80000 + 2 * (512 * i + 3 * i), 2, RED, 0);
++    chip.draw_buffer ^= 1;
++    CHECK(fine_picture(2, false, pixels, &width) && own_picture() && own_dot(30, 10) == 0xffff0000u && bigger_dots(pixels, 2));
++    CHECK(saturn_vdp1_set_fine(&chip, 1, SATURN_TEXTURE_NEAREST) && !fine_picture(1, false, pixels, &width));
++    CHECK(!saturn_vdp1_set_fine(&chip, 3, SATURN_TEXTURE_NEAREST));
++    return 0;
++}
++
++int main(void)
++{
++    if (test_the_chip_does_not_move() || test_threads_and_bands() || test_the_copy_follows() || test_the_window() || test_a_lost_call() || test_plain_things_stay() || test_smoothing_direct() || test_smoothing_codes() || test_smoothing_shaded() ||
++        test_halved() || test_left_out())
++        return 1;
++#ifdef SATURNLLR_TEST_FIRMWARE_BOOT
++    if (test_a_loaded_state())
++        return 1;
++#endif
++    puts("finer picture: right");
++    return 0;
++}
+diff --git a/tests/fine_planes.c b/tests/fine_planes.c
+new file mode 100644
+index 0000000000000000000000000000000000000000..700361bbe5c2f4e7873e1d3a156ac96a91880bf3
+--- /dev/null
++++ b/tests/fine_planes.c
+@@ -0,0 +1,915 @@
++/* The finer picture's planes and mixing (vdp2_fine.inc) on random and authored memory: the first point of each dot is the console's dot, what is
++   shown dot for dot is the console's picture in bigger dots, and what lies between two dots, two lines or two texels is what it should be. */
++#include "vdp2.h"
++
++#include <stdio.h>
++#include <stdlib.h>
++#include <string.h>
++
++#define CHECK(condition) do { if (!(condition)) { fprintf(stderr, "%s:%d: %s\n", __FILE__, __LINE__, #condition); return 1; } } while (0)
++
++enum { PITCH = 1408, ROWS = 960, ONE = 65536, ROTATION = 0x7f000, LINES = 0x7c000, COEFFICIENTS = 0x40000, RANDOM_SCENES = 400, EVEN_SCENES = 300 };
++
++static SaturnVdp2 video;
++static uint32_t pixels[PITCH * ROWS], other[PITCH * ROWS];
++static uint8_t own[352 * 240 * 3], frame[SATURN_VDP1_FRAME_SIZE];
++static uint16_t words[512 * 4 * 256 * 4];
++static uint64_t mixes[512 * 4 * 256 * 4];
++static unsigned own_width, own_height;
++
++static uint32_t next_random(void)
++{
++    static uint32_t state = 2463534242u;
++    state ^= state << 13; state ^= state >> 17; state ^= state << 5;
++    return state;
++}
++static unsigned below(unsigned count) { return (next_random() >> 8) % count; }
++static bool one_in(unsigned count) { return below(count) == 0; }
++
++static void set(unsigned offset, unsigned value) { saturn_vdp2_write(&video, 0x05f80000 + offset, 2, value & 0xffff); }
++static unsigned get(unsigned offset) { return video.registers[offset / 2]; }
++static void word(unsigned address, unsigned value) { video.vram[address & 0x7ffff] = (uint8_t)(value >> 8); video.vram[(address + 1) & 0x7ffff] = (uint8_t)value; }
++static void both(unsigned address, int value) { word(address, (unsigned)value >> 16); word(address + 2, (unsigned)value); }
++static void color(unsigned index, unsigned value) { video.cram[2 * index] = (uint8_t)(value >> 8); video.cram[2 * index + 1] = (uint8_t)value; }
++
++static uint32_t own_dot(unsigned x, unsigned y)
++{
++    const uint8_t *dot = own + (y * own_width + x) * 3;
++    return 0xff000000u | (uint32_t)dot[0] << 16 | (uint32_t)dot[1] << 8 | dot[2];
++}
++
++static bool console(void) { return saturn_vdp2_render(&video, frame, own, sizeof(own), &own_width, &own_height); }
++
++static bool finer(unsigned points, unsigned filter, bool halve, bool mixed, uint32_t *to)
++{
++    const SaturnFineSprites sprites = {words, mixed ? mixes : NULL, points, (SaturnTextureFilter)filter};
++    unsigned width, height;
++    memset(to, 0, sizeof(pixels));
++    if (!saturn_vdp2_render_fine(&video, &sprites, halve, to, PITCH, ROWS, &width, &height))
++        return false;
++    const unsigned wide = (video.tvmd & 1 ? 352 : 320) * points / (halve ? 2 : 1), high = (video.tvmd & 0x10 ? 240 : 224) * points / (halve ? 2 : 1);
++    /* nothing past the picture */
++    return width == wide && height == high && (wide == PITCH || !to[wide]) && (high == ROWS || !to[high * PITCH]);
++}
++
++static bool first_points(const uint32_t *fine, unsigned points)
++{
++    for (unsigned y = 0; y < own_height; ++y)
++        for (unsigned x = 0; x < own_width; ++x)
++            if (fine[(size_t)y * points * PITCH + x * points] != own_dot(x, y)) {
++                fprintf(stderr, "%u points: dot %u, %u is %08x, the console's %08x\n", points, x, y, fine[(size_t)y * points * PITCH + x * points], own_dot(x, y));
++                return false;
++            }
++    return true;
++}
++
++static bool even_dots(const uint32_t *fine, unsigned points, bool say)
++{
++    for (unsigned y = 0; y < own_height * points; ++y)
++        for (unsigned x = 0; x < own_width * points; ++x)
++            if (fine[(size_t)y * PITCH + x] != own_dot(x / points, y / points)) {
++                if (say)
++                    fprintf(stderr, "%u points: point %u, %u is %08x, the console's dot %08x\n", points, x, y, fine[(size_t)y * PITCH + x], own_dot(x / points, y / points));
++                return false;
++            }
++    return true;
++}
++
++static bool bigger_dots(const uint32_t *fine, unsigned points) { return even_dots(fine, points, true); }
++
++static void print_registers(unsigned scene)
++{
++    fprintf(stderr, "scene %u: 000=%04x 00e=%04x", scene, video.tvmd, video.ram_control);
++    for (unsigned i = 0x10; i < 0x120; i += 2)
++        if (get(i))
++            fprintf(stderr, " %03x=%04x", i, get(i));
++    fputc('\n', stderr);
++}
++
++/* ---- random scenes ---- */
++
++/* The sprites: the console's dot is the first point of each, the others are its copies or something else. */
++static void random_sprites(unsigned points, bool copies)
++{
++    static const unsigned shapes[] = {0, 0, 0x8000, 0x7fff, 0x7ffe, 0x07fe, 0x03fe, 0x01fe, 1};
++    if (copies || points == 1)
++        for (unsigned i = 0; i < 512 * 256; ++i) {
++            static unsigned held, left;
++            if (!left--) {
++                left = below(12);
++                held = one_in(3) ? shapes[below(9)] : next_random() & 0xffff;
++                held = one_in(2) ? 0 : held;
++            }
++            frame[2 * i] = (uint8_t)(held >> 8);
++            frame[2 * i + 1] = (uint8_t)held;
++        }
++    const unsigned pitch = 512 * points;
++    for (unsigned y = 0; y < 256 * points; ++y)
++        for (unsigned x = 0; x < pitch; ++x) {
++            const unsigned dot = (y / points * 512 + x / points) * 2;
++            words[y * pitch + x] = copies || !(x % points | y % points) ? (uint16_t)(frame[dot] << 8 | frame[dot + 1]) : (uint16_t)next_random();
++        }
++    for (size_t i = 0; i < (size_t)pitch * 256 * points; ++i) {
++        const uint32_t some = next_random(), more = next_random();
++        const unsigned a = some >> 24 & 15, b = some >> 28, c = more & 1;
++        mixes[i] = !words[i] || (some & 3) ? 0 : (more & 2) ? SATURN_FINE_DIRECT | (uint64_t)(some & 0xffffff) << 16 | words[i] :
++                   SATURN_FINE_CODES | (uint64_t)c << 52 | (uint64_t)b << 46 | (uint64_t)a << 40 | (uint64_t)(some & 0xffffff) << 16 | words[i];
++    }
++}
++
++static int fraction(int limit) { return (int)(next_random() % (2u * (unsigned)limit)) - limit; }
++
++/* One of the plane's eight ways to lie along the screen, one dot for one dot, or a random turn. */
++static void random_rotation(unsigned table, bool even)
++{
++    static const int turns[8][4] = {{1, 0, 0, 1}, {-1, 0, 0, 1}, {1, 0, 0, -1}, {-1, 0, 0, -1}, {0, 1, 1, 0}, {0, -1, 1, 0}, {0, 1, -1, 0}, {0, -1, -1, 0}};
++    const int *turn = turns[below(8)];
++    const bool whole = even || one_in(4);
++    for (unsigned i = 0; i < 0x60; i += 2)
++        word(table + i, 0);
++    both(table + 0x00, whole ? (int)below(400) * ONE : fraction(500 * ONE));
++    both(table + 0x04, whole ? (int)below(400) * ONE : fraction(500 * ONE));
++    both(table + 0x0c, whole ? turn[2] * ONE : fraction(ONE));
++    both(table + 0x10, whole ? turn[3] * ONE : fraction(ONE));
++    both(table + 0x14, whole ? turn[0] * ONE : fraction(2 * ONE));
++    both(table + 0x18, whole ? turn[1] * ONE : fraction(2 * ONE));
++    both(table + 0x1c, whole ? ONE : fraction(2 * ONE));
++    both(table + 0x2c, whole ? ONE : fraction(2 * ONE));
++    if (!whole) {
++        both(table + 0x20, fraction(ONE));
++        both(table + 0x24, fraction(ONE));
++        both(table + 0x28, fraction(ONE));
++        both(table + 0x30, fraction(ONE));
++    }
++    for (unsigned i = 0x34; i < 0x42; i += 2)
++        word(table + i, even ? 0 : (unsigned)fraction(200));
++    both(table + 0x44, whole ? (int)below(100) * ONE : fraction(300 * ONE));
++    both(table + 0x48, whole ? (int)below(100) * ONE : fraction(300 * ONE));
++    both(table + 0x4c, whole ? ONE : fraction(2 * ONE));
++    both(table + 0x50, whole ? ONE : fraction(2 * ONE));
++}
++
++/* Coefficients of either layout: one value for each line, or a row of values for each line. */
++static void random_coefficients(unsigned table, unsigned control, bool even)
++{
++    const unsigned bytes = control & 2 ? 2 : 4, layout = even && bytes == 4 ? 2 * below(2) : below(3), start = even ? 0 : below(4) * 0x1000, one = bytes == 2 ? 1024 : ONE;
++    both(table + 0x54, (int)(start << 16));
++    set(0x0b6, COEFFICIENTS / bytes / 0x10000 * 0x0101);
++    both(table + 0x58, layout == 0 ? ONE : layout == 1 ? 0x160 * ONE : (int)below(3 * ONE));
++    both(table + 0x5c, layout == 0 ? 0 : layout == 1 ? ONE : (int)below(2 * ONE));
++    const unsigned shape = even ? 2 : below(3);
++    int value = (int)one, slope = 0;
++    for (unsigned i = 0; i < (LINES - COEFFICIENTS) / bytes; ++i) {
++        unsigned data = one;
++        if (shape == 0)
++            data = next_random() >> (bytes == 2 ? 20 : 14);
++        else if (shape == 1) {
++            if (one_in(40))
++                slope = fraction((int)one / 64 + 1);
++            value += slope;
++            data = (unsigned)value;
++        }
++        data &= bytes == 2 ? 0x7fff : 0x00ffffff;
++        if (shape == 0 ? one_in(12) : (i / 40 % 7) == 3)
++            data |= bytes == 2 ? 0x8000 : 0x80000000u;
++        if (bytes == 2)
++            word(COEFFICIENTS + i * 2, data);
++        else
++            both(COEFFICIENTS + i * 4, (int)data);
++    }
++}
++
++/* Line scroll, line zoom and the columns' scroll, of every kind: constant, sloped, waving, cut in two, without order. */
++static void random_line_table(unsigned at, unsigned flags, bool even)
++{
++    int scroll[2] = {0, 0}, slope[2] = {0, 0}, zoom = 256;
++    unsigned since = 0;
++    for (unsigned y = 0; y < 240; ++y) {
++        /* Three lines in a row at even distances are a slope, however far apart: a part of the screen has two lines at least. */
++        const bool cut = one_in(even ? 20 : 15) && (!even || since > 1);
++        since = cut ? 1 : since + 1;
++        if (y == 0 || cut)
++            for (unsigned i = 0; i < 2; ++i) {
++                /* another place, at least four dots away on the smallest map: nearer, two lines are taken for one slope */
++                const int before = scroll[i];
++                do
++                    scroll[i] = (int)below(2048) * 256;
++                while (even && (((scroll[i] - before) / 256 + 4) & 255) < 9);
++                slope[i] = even ? 0 : one_in(3) ? 0 : fraction(one_in(4) ? 2048 : 256);
++                zoom = even ? 256 : one_in(6) ? (int)below(2048) : 100 + (int)below(300);
++            }
++        /* Even: each part of the screen moves whole, its rows one below the other. */
++        const int values[2] = {scroll[0], even ? scroll[1] + (int)y * 256 : scroll[1]};
++        if (flags & 2) { both(at, values[0] * 256); at += 4; }
++        if (flags & 4) { both(at, values[1] * 256); at += 4; }
++        if (flags & 8) { both(at, zoom * 256); at += 4; }
++        for (unsigned i = 0; i < 2; ++i)
++            scroll[i] += slope[i];
++        if (!even && one_in(3))
++            zoom = zoom + fraction(3) < 0 ? 0 : (zoom + fraction(3)) & 0x7ff;
++    }
++}
++
++static void random_scene(bool even)
++{
++    saturn_vdp2_power_on(&video);
++    const unsigned pens = below(3);
++    for (unsigned i = 0; i < sizeof(video.vram); i += 4) {
++        /* noise, or cells with holes in them */
++        uint32_t data = next_random();
++        if (pens == 1 && one_in(2)) data = 0;
++        if (pens == 2) data &= next_random() | (one_in(2) ? 0 : 0xf0f0f0f0u);
++        memcpy(video.vram + i, &data, 4);
++    }
++    for (unsigned i = 0; i < sizeof(video.cram); ++i)
++        video.cram[i] = (uint8_t)next_random();
++    set(0x000, (one_in(20) ? 0 : 0x8000) | (one_in(8) ? 0x100 : 0) | below(2) | below(2) << 4);
++    const bool table_in_colors = one_in(12);
++    set(0x00e, table_in_colors ? 0x9000 | (next_random() & 0x0300) : below(3) << 12 | (next_random() & 0x03ff));
++    for (unsigned i = 0x010; i < 0x020; i += 2)
++        set(i, 0xcddcu + below(2) * 0x1101u);
++    const bool turned = one_in(2);
++    set(0x020, (next_random() & 0x1f0f) | (turned ? 0x10 : 0));
++    set(0x022, one_in(3) ? next_random() & 0xff1f : 0);
++    set(0x028, (below(5) << 4 | (next_random() & 0x0f)) | (below(5) << 12 | (next_random() & 0x0f) << 8));
++    set(0x02a, (next_random() & 0x33) | below(5) << 12 | (next_random() & 0x0f) << 8);
++    set(0x02c, next_random() & 0x3737);
++    set(0x02e, next_random() & 0x37);
++    for (unsigned i = 0x030; i < 0x03a; i += 2)
++        set(i, next_random());
++    unsigned planes = one_in(3) ? 0 : next_random();
++    for (unsigned i = 0; i < 16; i += 2)
++        if (i != 10 && i != 14 && (planes >> i & 3) == 2)
++            planes ^= 3u << i;
++    set(0x03a, planes);
++    set(0x03c, next_random() & 0x7777);
++    set(0x03e, next_random() & 0x0077);
++    for (unsigned i = 0x040; i < 0x070; i += 2)
++        set(i, next_random() & 0x3f3f);
++    for (unsigned plane = 0; plane < 2; ++plane) {
++        const unsigned at = 0x070 + 16 * plane;
++        const bool stretched = !even && !one_in(3);
++        set(at, next_random() & 0x7ff);
++        set(at + 2, even || one_in(2) ? 0 : next_random());
++        set(at + 4, next_random() & 0x7ff);
++        set(at + 6, even || one_in(2) ? 0 : next_random());
++        for (unsigned i = 8; i < 16; i += 4) {
++            set(at + i, stretched ? below(one_in(4) ? 8 : 2) : 1);
++            set(at + i + 2, stretched ? next_random() : 0);
++        }
++    }
++    for (unsigned i = 0x090; i < 0x098; i += 2)
++        set(i, next_random() & 0x7ff);
++    unsigned flags = one_in(2) ? 0 : (next_random() & 0x0f0f) | (even ? 0 : (next_random() & 0x3030));
++    set(0x09a, flags);
++    for (unsigned plane = 0; plane < 2; ++plane) {
++        const unsigned table = LINES + plane * 0xc00, own_flags = flags >> (8 * plane);
++        if (one_in(8) && !even)
++            continue;
++        set(0x0a0 + 4 * plane, table >> 17);
++        set(0x0a2 + 4 * plane, table >> 1);
++        if (own_flags & 14)
++            random_line_table(table, own_flags, even);
++    }
++    set(0x09c, (LINES + 0x1800) >> 17);
++    set(0x09e, (LINES + 0x1800) >> 1);
++    for (unsigned i = 0; i < 0x600; i += 4)    /* up to eight words a column */
++        both(LINES + 0x1800 + i, even ? (int)below(256) * ONE : fraction(256 * ONE));
++    set(0x0a8, (next_random() & 0x8007)); set(0x0aa, next_random());
++    set(0x0ac, (next_random() & 0x8007)); set(0x0ae, next_random());
++    set(0x0b0, below(4));
++    set(0x0b8, next_random()); set(0x0ba, next_random());
++    unsigned coefficients = one_in(3) ? 0 : (next_random() & 0x0f0f) | (one_in(8) ? 0x1000 : 0);
++    if (even && !one_in(3))
++        coefficients &= ~0x0c0cu;           /* a scale of one; the view point's place would jump */
++    else if (even)
++        coefficients = 0;
++    set(0x0b4, coefficients);
++    set(0x0bc, ROTATION >> 17); set(0x0be, ROTATION >> 1);
++    for (unsigned parameter = 0; parameter < 2; ++parameter)
++        random_rotation(ROTATION + parameter * 0x80, even);
++    /* both tables of the same size, one memory */
++    coefficients = coefficients & 2 ? coefficients | 0x0200 : coefficients & ~0x0200u;
++    set(0x0b4, coefficients);
++    if (coefficients & 0x0101)
++        for (unsigned parameter = 0; parameter < 2; ++parameter)
++            random_coefficients(ROTATION + parameter * 0x80, coefficients & 2, even);
++    if (table_in_colors && even)
++        for (unsigned i = 0x800; i < 0x1000; i += coefficients & 2 ? 2 : 4) {
++            video.cram[i] = 0;
++            video.cram[i + 1] = coefficients & 2 ? 0 : 1;
++            if (coefficients & 2)
++                video.cram[i] = 4;
++            else
++                video.cram[i + 2] = video.cram[i + 3] = 0;
++        }
++    for (unsigned i = 0x0c0; i < 0x0d0; i += 2)
++        set(i, next_random() & (i & 2 ? 0xff : 0x3ff));
++    for (unsigned i = 0x0d0; i < 0x0d8; i += 2)
++        set(i, one_in(2) ? 0 : next_random() & 0x8f8f);
++    set(0x0d4, get(0x0d4) & 0x00ff);        /* no window on the sprites: the renderer has none */
++    set(0x0d6, get(0x0d6) & (get(0x0b0) == 3 ? 0x008f : 0));
++    set(0x0d8, one_in(12) ? 0x8000 : 0);
++    set(0x0e0, (next_random() & 0x3727));
++    set(0x0e4, next_random() & 0x7777); set(0x0e6, next_random() & 0x0077);
++    set(0x0e8, one_in(2) ? 0 : next_random() & 0x3f);
++    set(0x0ea, next_random() & 0x155);
++    set(0x0ec, one_in(3) ? 0 : next_random() & 0x077f);
++    set(0x0ee, (next_random() & 0x155) * 3);
++    for (unsigned i = 0x0f0; i < 0x0fe; i += 2)
++        set(i, one_in(3) ? 0x0707 & next_random() & next_random() : 0x0707 & next_random());
++    for (unsigned i = 0x100; i < 0x110; i += 2)
++        set(i, next_random() & 0x1f1f);
++    set(0x110, one_in(3) ? 0 : next_random() & 0x7f);
++    set(0x112, next_random() & 0x7f);
++    for (unsigned i = 0x114; i < 0x120; i += 2)
++        set(i, one_in(8) ? 0x100 : next_random() & 0x1ff);
++}
++
++static void reversed(void (*band)(void *user, unsigned index), void *user, unsigned count)
++{
++    while (count)
++        band(user, --count);
++}
++
++static uint32_t mean(const uint32_t *at)
++{
++    uint32_t out = 0;
++    for (unsigned shift = 0; shift < 32; shift += 8)
++        out |= ((at[0] >> shift & 255) + (at[1] >> shift & 255) + (at[PITCH] >> shift & 255) + (at[PITCH + 1] >> shift & 255) + 2) / 4 << shift;
++    return out;
++}
++
++static int test_random_scenes(void)
++{
++    unsigned shown = 0, refused = 0, turned = 0, two = 0, tables = 0;
++    for (unsigned scene = 0; shown < RANDOM_SCENES; ++scene) {
++        random_scene(false);
++        random_sprites(1, true);
++        const bool right = console();
++        const unsigned points = 2 + 2 * (scene & 1);
++        random_sprites(points, false);
++        const bool made = finer(points, 0, false, true, pixels);
++        if (right != made || (right && !first_points(pixels, points))) {
++            print_registers(scene);
++            CHECK(right == made && !"the first point of each dot is the console's");
++        }
++        if (!right) {
++            ++refused;
++            continue;
++        }
++        ++shown;
++        const bool rotates = (get(0x020) & 0x10) && (video.tvmd & 0x8000);
++        turned += rotates;
++        two += rotates && get(0x0b0) >= 2;
++        tables += rotates && (get(0x0b4) & 1);
++        if (shown % 4)
++            continue;
++        /* Smoothed or not, in bands or not, twice over: one picture. Halved: its means. */
++        const unsigned filter = shown / 4 % 3;
++        CHECK(finer(points, filter, false, true, pixels));
++        saturn_vdp2_set_band_runner(reversed, 5);
++        const bool again = finer(points, filter, false, true, other);
++        saturn_vdp2_set_band_runner(NULL, 0);
++        CHECK(again && !memcmp(pixels, other, sizeof(pixels)));
++        CHECK(finer(points, filter, true, true, other));
++        for (unsigned y = 0; y < own_height * points / 2; ++y)
++            for (unsigned x = 0; x < own_width * points / 2; ++x)
++                CHECK(other[(size_t)y * PITCH + x] == mean(pixels + (size_t)2 * y * PITCH + 2 * x));
++    }
++    printf("random scenes: %u shown (%u turned, %u with two parameters, %u with coefficients), %u refused by both\n", shown, turned, two, tables, refused);
++    CHECK(turned > RANDOM_SCENES / 5 && two > RANDOM_SCENES / 12 && tables > RANDOM_SCENES / 12);
++    return 0;
++}
++
++static int test_even_scenes(void)
++{
++    unsigned shown = 0, turned = 0, tables = 0;
++    for (unsigned scene = 0; shown < EVEN_SCENES; ++scene) {
++        const unsigned points = 2 + 2 * (scene & 1), filter = scene % 3;
++        random_scene(true);
++        random_sprites(points, true);
++        const bool right = console();
++        const bool made = finer(points, filter, false, false, pixels);
++        if (right != made || (right && !bigger_dots(pixels, points))) {
++            print_registers(scene);
++            CHECK(right == made && !"a scene shown dot for dot is the console's in bigger dots");
++        }
++        shown += right;
++        turned += right && (get(0x020) & 0x10);
++        tables += right && (get(0x020) & 0x10) && (get(0x0b4) & 1);
++    }
++    printf("dot for dot: %u scenes (%u turned, %u with coefficients)\n", shown, turned, tables);
++    CHECK(turned > EVEN_SCENES / 5 && tables > EVEN_SCENES / 12);
++    return 0;
++}
++
++/* ---- where a point is read ---- */
++
++/* A bitmap of 512 x 256 direct colours that says where it is read: the column, and the row modulo 64. */
++static void places(unsigned base)
++{
++    for (unsigned y = 0; y < 256; ++y)
++        for (unsigned x = 0; x < 512; ++x)
++            word(base + (y * 512 + x) * 2, 0x8000 | (y & 63) << 9 | x);
++}
++static unsigned code_at(const uint32_t *fine, unsigned x, unsigned y)
++{
++    const uint32_t pixel = fine[(size_t)y * PITCH + x];
++    return (pixel >> 19 & 31) | (pixel >> 11 & 31) << 5 | (pixel >> 3 & 31) << 10;
++}
++static int column_at(unsigned x, unsigned y) { return (int)(code_at(pixels, x, y) & 511); }
++static int row_at(unsigned x, unsigned y) { return (int)(code_at(pixels, x, y) >> 9); }
++
++static int floored(int64_t value, int64_t unit) { return (int)(value / unit - (value % unit < 0)); }
++
++static void upright(void)
++{
++    saturn_vdp2_power_on(&video);
++    memset(words, 0, sizeof(words));
++    memset(frame, 0, sizeof(frame));
++    places(0);
++    set(0x000, 0x8000);
++    set(0x00e, 0x1000);
++    set(0x0ac, 3); set(0x0ae, 0xf000);      /* a black back screen, at 0x7e000 */
++    set(0x020, 0x0001);
++    set(0x028, 0x0032);     /* NBG0: a bitmap of 32,768 colours */
++    set(0x078, 1);
++    set(0x07c, 1);
++    set(0x0f8, 1);
++    set(0x0a0, LINES >> 17);
++    set(0x0a2, LINES >> 1);
++}
++
++static int test_scroll_and_zoom(void)
++{
++    static const unsigned steps[] = {0x100, 0x80, 0x55, 0x1c0, 0x3ff};
++    for (unsigned points = 2; points <= 4; points += 2)
++        for (unsigned n = 0; n < 5; ++n) {
++            upright();
++            const int64_t u = 10 * 256 + 0x90, v = 3 * 256 + 0xe0, du = steps[n], dv = steps[4 - n];
++            set(0x070, 10); set(0x072, 0x9000); set(0x074, 3); set(0x076, 0xe000);
++            set(0x078, steps[n] >> 8); set(0x07a, steps[n] << 8); set(0x07c, steps[4 - n] >> 8); set(0x07e, steps[4 - n] << 8);
++            CHECK(finer(points, 0, false, false, pixels));
++            for (unsigned y = 0; y < 224 * points; ++y)
++                for (unsigned x = 0; x < 320 * points; ++x)
++                    CHECK(column_at(x, y) == (floored(u * points + du * x, 256 * points) & 511) && row_at(x, y) == (floored(v * points + dv * y, 256 * points) & 63));
++        }
++    return 0;
++}
++
++static int test_line_tables(void)
++{
++    /* A slope of 0.75 dot a line, and a zoom that widens by 1/64 a line. */
++    for (unsigned zoomed = 0; zoomed < 2; ++zoomed) {
++        upright();
++        set(0x09a, zoomed ? 0x000a : 0x0002);
++        for (unsigned y = 0, at = LINES; y < 224; ++y) {
++            both(at, (int)(y * 0xc000)); at += 4;
++            if (zoomed) { both(at, (int)((64 + y) * 0x400)); at += 4; }
++        }
++        CHECK(finer(4, 0, false, false, pixels));
++        for (unsigned y = 0; y < 224 * 4; ++y)
++            for (unsigned x = 0; x < 320 * 4; x += 7) {
++                const int64_t du = zoomed ? (64 * 4 + y) * 0x400 : 4 * ONE;
++                CHECK(column_at(x, y) == (floored((int64_t)y * 0xc000 * 4 + du * x, 16 * ONE) & 511) && row_at(x, y) == (int)(y / 4 & 63));
++            }
++    }
++    /* The same slope over the map's edge, where the table's signed numbers start again, from the first line to the second: the short way round. */
++    upright();
++    set(0x09a, 0x0002);
++    for (unsigned y = 0; y < 224; ++y)
++        both(LINES + 4 * y, (int)((4094 + y * 5) % (2048 * 4)) * (ONE / 4));
++    CHECK(finer(4, 0, false, false, pixels));
++    for (unsigned y = 0; y < 223 * 4; ++y)
++        for (unsigned x = 0; x < 320 * 4; x += 7)
++            CHECK(column_at(x, y) == (int)((4094 * 4 + y * 5 + 4 * x) / 16 & 511));
++    /* Whole blocks of two lines: a table read every two lines goes on by the vertical increment within them. */
++    upright();
++    set(0x09a, 0x0014);
++    set(0x07c, 0); set(0x07e, 0x8000);
++    for (unsigned y = 0; y < 112; ++y)
++        both(LINES + 4 * y, (int)(y * 3 * ONE));
++    CHECK(finer(2, 0, false, false, pixels));
++    for (unsigned y = 0; y < 440; ++y) {
++        /* v on the console: 0, 0.5, 3, 3.5, 6 ... */
++        const int v = 6 * (int)(y / 4), part = (int)(y % 4);
++        const int twice = part < 2 ? 2 * v + part : part == 2 ? 2 * v + 2 : 2 * v + 7;
++        CHECK(row_at(0, y) == (twice / 4 & 63) || (part == 3 && row_at(0, y) == ((v + 1) / 2 & 63)));
++    }
++    return 0;
++}
++
++/* A split screen, its two halves with nothing in common; then lines that alternate. No point between two lines is of a third place. */
++static int test_split_screen(void)
++{
++    for (unsigned kind = 0; kind < 5; ++kind) {
++        upright();
++        if (kind == 4) { set(0x07c, 0); set(0x07e, 0xc000); }       /* lines that alternate, in a plane stretched down */
++        const unsigned flags = kind == 1 ? 6 : kind == 3 ? 10 : 2;
++        set(0x09a, flags);
++        for (unsigned y = 0, at = LINES; y < 224; ++y) {
++            const bool second = kind == 2 || kind == 4 ? y & 1 : y >= 100;
++            both(at, (second ? 130 : 4) * ONE); at += 4;
++            if (flags & 4) { both(at, (second ? 20 + (int)y : (int)y) * ONE); at += 4; }
++            if (flags & 8) { both(at, second ? ONE / 2 : ONE); at += 4; }
++        }
++        for (unsigned filter = 0; filter < (kind == 4 ? 1 : 3); ++filter) {
++            CHECK(finer(4, filter, false, false, pixels) && console());
++            for (unsigned y = 0; y < 224 * 4; ++y) {
++                const bool second = kind == 2 || kind == 4 ? y / 4 & 1 : y / 4 >= 100;
++                if (kind == 3 && second)
++                    continue;
++                for (unsigned x = 0; x < 320 * 4; x += 5)
++                    CHECK(column_at(x, y) == (int)((second ? 130 : 4) + x / 4) && row_at(x, y) == (int)(((flags & 4) && second ? 20 : 0) + (kind == 4 ? 3 * y / 16 : y / 4)) % 64);
++            }
++        }
++    }
++    return 0;
++}
++
++static void turned_plane(void)
++{
++    saturn_vdp2_power_on(&video);
++    memset(words, 0, sizeof(words));
++    memset(frame, 0, sizeof(frame));
++    places(0);
++    set(0x000, 0x8000);
++    set(0x00e, 0x1000);
++    set(0x0ac, 3); set(0x0ae, 0xf000);      /* a black back screen, at 0x7e000 */
++    set(0x020, 0x0010);
++    set(0x02a, 0x3200);     /* RBG0: the same bitmap, repeated */
++    set(0x0fc, 1);
++    set(0x0bc, ROTATION >> 17);
++    set(0x0be, ROTATION >> 1);
++    for (unsigned parameter = 0; parameter < 2; ++parameter) {
++        const unsigned table = ROTATION + 0x80 * parameter;
++        for (unsigned i = 0; i < 0x60; i += 2)
++            word(table + i, 0);
++        both(table + 0x10, ONE);
++        both(table + 0x14, ONE);
++        both(table + 0x1c, ONE);
++        both(table + 0x2c, ONE);
++        both(table + 0x4c, ONE);
++        both(table + 0x50, ONE);
++    }
++}
++
++static int test_turned(void)
++{
++    for (unsigned points = 2; points <= 4; points += 2) {
++        turned_plane();
++        both(ROTATION + 0x00, 20 * ONE); both(ROTATION + 0x04, 100 * ONE);
++        both(ROTATION + 0x0c, -0x3000); both(ROTATION + 0x10, 0xe000); both(ROTATION + 0x14, 0xa000); both(ROTATION + 0x18, 0x2400);
++        CHECK(finer(points, 0, false, false, pixels));
++        for (unsigned y = 0; y < 224 * points; ++y)
++            for (unsigned x = 0; x < 320 * points; ++x) {
++                const int64_t u = (int64_t)20 * ONE * points - (int64_t)0x3000 * y + (int64_t)0xa000 * x, v = (int64_t)100 * ONE * points + (int64_t)0xe000 * y + (int64_t)0x2400 * x;
++                CHECK(column_at(x, y) == (floored(u, (int64_t)ONE * points) & 511) && row_at(x, y) == (floored(v, (int64_t)ONE * points) & 63));
++            }
++    }
++    return 0;
++}
++
++/* One coefficient a line, the scale going from line to line; then a clear line: what comes before goes on, and the line stays clear. */
++static int test_line_coefficients(void)
++{
++    for (unsigned small = 0; small < 2; ++small) {
++        turned_plane();
++        set(0x0b4, small ? 3 : 1);
++        both(ROTATION + 0x10, 0);
++        set(0x0b6, small ? 2 : 1);          /* the table's address, above the 16 bits of KAst */
++        both(ROTATION + 0x58, ONE);
++        for (unsigned y = 0; y < 224; ++y) {
++            const bool clear = y == 129 || y == 150;     /* the first where the scale passes 1, the place a clear line keeps */
++            const int scale = clear ? (int)(0x80000000u | 5 * ONE) : (int)(ONE / 2 + y * 256);
++            if (small)
++                word(COEFFICIENTS + 2 * y, clear ? 0x9400 : (unsigned)scale / 64);
++            else
++                both(COEFFICIENTS + 4 * y, scale);
++        }
++        CHECK(finer(4, 0, false, false, pixels));
++        for (unsigned y = 0; y < 224 * 4; ++y)
++            for (unsigned x = 0; x < 320 * 4; ++x) {
++                if (y / 4 == 129 || y / 4 == 150) {
++                    CHECK(pixels[y * PITCH + x] == 0xff000000u);
++                    continue;
++                }
++                CHECK(column_at(x, y) == (floored((int64_t)(ONE / 2 * 4 + y * 256) * x, 16 * ONE) & 511));
++            }
++    }
++    return 0;
++}
++
++/* A row of coefficients for each line. Half a row further is another column of the same line: no point may be read there. */
++static int test_dot_coefficients(void)
++{
++    turned_plane();
++    set(0x00e, 0x1010);                     /* the coefficients' bank, B0 and B1 */
++    set(0x0b4, 1);
++    both(ROTATION + 0x10, 0);               /* the same line of the screen for each: only the coefficients move the plane */
++    set(0x0b6, 1);
++    both(ROTATION + 0x58, 320 * ONE);
++    both(ROTATION + 0x5c, ONE);
++    for (unsigned y = 0; y < 180; ++y)
++        for (unsigned x = 0; x < 320; ++x)  /* a scale that shrinks from left to right, and grows by 1/256 a line; dots 200 to 209 are clear */
++            both(COEFFICIENTS + (y * 320 + x) * 4, (int)((x >= 200 && x < 210 ? 0x80000000u : 0) | (unsigned)(ONE + 256 * (int)y - 64 * (int)x)));
++    CHECK(finer(4, 0, false, false, pixels));
++    for (unsigned y = 0; y < 179 * 4; ++y)
++        for (unsigned x = 0; x < 320 * 4; ++x) {
++            if (x / 4 >= 200 && x / 4 < 210) {
++                CHECK(pixels[y * PITCH + x] == 0xff000000u);
++                continue;
++            }
++            /* between the console's own places, in quarters both ways */
++            const unsigned dot = x / 4 == 319 || x / 4 == 199 ? x / 4 - 1 : x / 4;
++            const int64_t along = (int64_t)x - 4 * dot;
++            #define PLACE(line, column) ((int64_t)(ONE + 256 * (int)(line) - 64 * (int)(column)) * (int)(column))
++            const int64_t a = PLACE(y / 4, dot), b = PLACE(y / 4, dot + 1), c = PLACE(y / 4 + 1, dot), d = PLACE(y / 4 + 1, dot + 1);
++            const int64_t place = (a * 4 + (b - a) * along) * 4 + ((c * 4 + (d - c) * along) - (a * 4 + (b - a) * along)) * (y & 3);
++            const int from = floored(place - ONE / 2, 16 * ONE) & 511, to = floored(place + ONE / 2, 16 * ONE) & 511;
++            CHECK(column_at(x, y) == from || column_at(x, y) == to);
++            #undef PLACE
++        }
++    /* A jump just after a band's first line, which goes on as from the line above it: another band's. */
++    for (unsigned y = 45; y < 180; ++y)
++        for (unsigned x = 0; x < 320; ++x)
++            both(COEFFICIENTS + (y * 320 + x) * 4, 3 * ONE + (int)(256 * y));
++    CHECK(finer(4, 0, false, false, pixels));
++    CHECK(column_at(600, 44 * 4 + 3) != column_at(600, 44 * 4) || column_at(1000, 44 * 4 + 3) != column_at(1000, 44 * 4));
++    saturn_vdp2_set_band_runner(reversed, 5);
++    const bool again = finer(4, 0, false, false, other);
++    saturn_vdp2_set_band_runner(NULL, 0);
++    CHECK(again && !memcmp(pixels, other, sizeof(pixels)));
++    return 0;
++}
++
++/* Two parameters: each dot is of one of them, whole. */
++static int test_two_parameters(void)
++{
++    for (unsigned by_window = 0; by_window < 2; ++by_window) {
++        turned_plane();
++        for (unsigned i = 0; i < 0x20000; i += 2)
++            word(0x20000 + i, 0xffff);
++        set(0x02a, 0x3200);
++        set(0x03e, 0x0010);                 /* B: a white map */
++        set(0x02a, 0x1200);                 /* 256 colours: A from bank 0, B from bank 1 */
++        for (unsigned i = 0; i < 0x20000; ++i) { video.vram[i] = 1; video.vram[0x20000 + i] = 2; }
++        color(1, 0x001f); color(2, 0x7c00);
++        both(ROTATION + 0x14, 0xb000); both(ROTATION + 0x80 + 0x14, 0x9000);
++        if (by_window) {
++            set(0x0b0, 3);
++            set(0x0d6, 0x0002);
++            set(0x0c0, 2 * 50); set(0x0c2, 40); set(0x0c4, 2 * 99); set(0x0c6, 79);
++        } else {
++            set(0x0b0, 2);
++            set(0x0b4, 1);
++            set(0x0b6, 1);
++            both(ROTATION + 0x58, ONE);
++            for (unsigned y = 0; y < 224; ++y)
++                both(COEFFICIENTS + 4 * y, (y >= 40 && y < 80 ? (int)0x80000000u : 0) | (ONE / 2 + (int)y * 100));
++        }
++        for (unsigned filter = 0; filter < 3; ++filter) {
++            CHECK(finer(4, filter, false, false, pixels));
++            for (unsigned y = 0; y < 224 * 4; ++y)
++                for (unsigned x = 0; x < 320 * 4; ++x) {
++                    const bool second = y / 4 >= 40 && y / 4 < 80 && (!by_window || (x / 4 >= 50 && x / 4 < 100));
++                    /* the window hides its inside from A, or its outside: the console says which */
++                    CHECK(pixels[y * PITCH + x] == 0xffff0000u || pixels[y * PITCH + x] == 0xff0000ffu);
++                    CHECK(by_window ? (pixels[y * PITCH + x] == pixels[(y & ~3u) * PITCH + (x & ~3u)]) : (pixels[y * PITCH + x] == 0xff0000ffu) == second);
++                }
++        }
++    }
++    return 0;
++}
++
++/* ---- smoothing ---- */
++
++/* A plane of 256 colours whose columns are `codes`, repeated, 16 times as wide as they are. */
++static void columns(const uint8_t codes[8], bool turned)
++{
++    if (turned)
++        turned_plane();
++    else
++        upright();
++    set(turned ? 0x02a : 0x028, turned ? 0x1200 : 0x0012);
++    for (unsigned i = 0; i < 0x20000; ++i)
++        video.vram[i] = codes[i & 7];
++    color(1, 0x0000); color(2, 0x7fff); color(3, 0x001f); color(4, 0x7c00); color(5, 0x03e0);
++    if (turned)
++        both(ROTATION + 0x14, ONE / 16);
++    else
++        set(0x078, 0), set(0x07a, 0x1000);
++}
++
++static unsigned channel(uint32_t pixel, unsigned shift) { return pixel >> shift & 255; }
++static bool near_to(unsigned value, unsigned wanted) { return abs((int)value - (int)wanted) <= 1; }
++
++static int test_smoothing(void)
++{
++    static const uint8_t codes[8] = {1, 2, 0, 3, 3, 5, 4, 2};
++    for (unsigned turned = 0; turned < 2; ++turned)
++        for (unsigned filter = 1; filter < 3; ++filter) {
++            columns(codes, turned);
++            set(0x000, 0x8001);
++            color(0, 0x03e0);
++            CHECK(finer(1, filter, false, false, pixels));
++            const uint32_t *row = pixels + 100 * PITCH;
++            /* A texel is itself in its middle, and goes evenly to the next. */
++            CHECK(row[7] == 0xff080808u && row[8] == 0xff080808u);
++            for (unsigned x = 8; x < 24; ++x)
++                CHECK(near_to(channel(row[x], 0), 255 * (2 * (x - 8) + 1) / 32));
++            /* A clear texel lends nothing and stays clear: the back shows, and what is beside it keeps its colour. */
++            for (unsigned x = 24; x < 32; ++x)
++                CHECK(row[x] == 0xffffffffu);
++            for (unsigned x = 32; x < 48; ++x)
++                CHECK(row[x] == 0xff000000u);
++            for (unsigned x = 48; x < 72; ++x)
++                CHECK(row[x] == 0xffff0000u);
++            /* Colours are mixed, not codes: from red to green, never the code between them. */
++            CHECK(!channel(row[80], 0) && near_to(channel(row[80], 16) + channel(row[80], 8), 255) && channel(row[80], 16) > 100 && channel(row[80], 8) > 100);
++            /* The map goes round: its last column leans on its first. */
++            CHECK(near_to(channel(row[120], 0), 247) && near_to(channel(row[127], 0), 135) && near_to(channel(row[128], 0), 120));
++        }
++    return 0;
++}
++
++/* The four corners of a square of texels, one of them white: what each point of it takes from it. */
++static int test_corners(void)
++{
++    for (unsigned filter = 1; filter < 3; ++filter) {
++        turned_plane();
++        set(0x02a, 0x1200);
++        memset(video.vram, 1, 0x20000);
++        video.vram[100 * 512 + 100] = 2;
++        color(1, 0); color(2, 0x7fff);
++        both(ROTATION + 0x00, 1600 * ONE); both(ROTATION + 0x04, 1600 * ONE);
++        both(ROTATION + 0x4c, ONE / 16); both(ROTATION + 0x50, ONE / 16);
++        both(ROTATION + 0x08, 0);
++        CHECK(finer(1, filter, false, false, pixels));
++        for (int y = 0; y < 24; ++y)
++            for (int x = 0; x < 24; ++x) {
++                /* The point's centre, from the middle of the white texel; then within the square of four middles it is in. */
++                const double u = (x + 0.5) / 16 - 0.5, v = (y + 0.5) / 16 - 0.5, a = u < 0 ? u + 1 : u, b = v < 0 ? v + 1 : v;
++                const bool near_half = a + b < 1;
++                double weight = (u < 0 ? a : 1 - a) * (v < 0 ? b : 1 - b);
++                if (filter == SATURN_TEXTURE_THREE_POINT)
++                    weight = u < 0 && v < 0 ? (near_half ? 0 : a + b - 1) : u >= 0 && v >= 0 ? (near_half ? 1 - a - b : 0) :
++                             u < 0 ? (near_half ? a : 1 - b) : (near_half ? b : 1 - a);
++                CHECK(near_to(channel(pixels[y * PITCH + x], 0), (unsigned)(255 * weight + 0.5)));
++            }
++    }
++    return 0;
++}
++
++/* Where the map stops (screen-over): the last texel keeps its colour to the edge, the outside is clear. */
++static int test_edges(void)
++{
++    static const uint8_t codes[8] = {2, 1, 1, 1, 1, 1, 1, 3};
++    for (unsigned over = 0; over < 4; over += over ? 1 : 2) {
++        columns(codes, true);
++        set(0x03a, over << 10);
++        both(ROTATION + 0x00, 511 * 16 * ONE / 1); /* column 511, at the scale of 1/16 */
++        both(ROTATION + 0x00, 4000 * ONE);
++        both(ROTATION + 0x44, 261 * ONE);           /* 4000 / 16 + 261 = 511 */
++        both(ROTATION + 0x14, ONE); both(ROTATION + 0x4c, ONE / 16);
++        CHECK(finer(1, 1, false, false, pixels));
++        const uint32_t *row = pixels + 50 * PITCH;
++        CHECK(row[8] == 0xffff0000u || channel(row[8], 16) == 255);
++        if (over == 0)
++            CHECK(channel(row[15], 0) > 100 && channel(row[16], 0) > 130 && row[24] != 0xff000000u);    /* red to the white of the first column */
++        else
++            CHECK(row[15] == 0xffff0000u && row[16] == 0xff000000u && row[24] == 0xff000000u);
++    }
++    return 0;
++}
++
++/* The mosaic, a plane that is not stretched, and one that only slides by fractions: not smoothed. */
++static int test_not_smoothed(void)
++{
++    for (unsigned kind = 0; kind < 5; ++kind) {
++        if (kind < 3)
++            upright();
++        else
++            turned_plane();
++        if (kind == 0) { set(0x022, 0x3301); set(0x07a, 0x8000); set(0x078, 0); }
++        if (kind == 1) { set(0x072, 0x8000); set(0x076, 0x4000); }
++        if (kind == 2) { set(0x072, 0x4000); set(0x022, 0x3001); set(0x07a, 0x8000); set(0x078, 0); }
++        if (kind == 3) { set(0x022, 0x0310); both(ROTATION + 0x14, 0xb000); both(ROTATION + 0x0c, 0x1000); }
++        if (kind == 4) { both(ROTATION + 0x14, -ONE); both(ROTATION + 0x10, -ONE); both(ROTATION, 400 * ONE); both(ROTATION + 4, 300 * ONE); }
++        CHECK(finer(4, 0, false, false, pixels) && finer(4, 1, false, false, other) && !memcmp(pixels, other, sizeof(pixels)));
++        CHECK(console());
++        if (kind == 0 || kind == 4)
++            CHECK(bigger_dots(pixels, 4));
++        if (kind == 2)
++            CHECK(!even_dots(pixels, 4, false));     /* held from line to line only */
++        CHECK(first_points(pixels, 4));
++        CHECK(finer(4, 2, false, false, other) && !memcmp(pixels, other, sizeof(pixels)));
++    }
++    return 0;
++}
++
++/* A table of whole rows that shows each row twice, then one for good: smoothed about the row each line shows. */
++static int test_whole_rows(void)
++{
++    upright();
++    set(0x028, 0x0012);
++    for (unsigned y = 0; y < 256; ++y)
++        memset(video.vram + 512 * y, y == 0 ? 1 : y == 10 ? 2 : y >= 250 ? 3 : 1, 512);
++    color(1, 0); color(2, 0x7fff); color(3, 0x001f);
++    set(0x09a, 4);
++    for (unsigned y = 0; y < 224; ++y)
++        both(LINES + 4 * y, (int)(y < 60 ? y / 2 : y < 100 ? 0 : y < 140 ? y - 100 : 200) * ONE);
++    CHECK(finer(4, 1, false, false, pixels));
++    /* Row 10, on lines 20 and 21: itself in the middle of each and between them, halfway to the next at the edges. */
++    static const uint8_t levels[] = {0, 0, 32, 96, 159, 223, 255, 255, 255, 255, 223, 159, 96, 32, 0, 0};
++    for (unsigned y = 0; y < 16; ++y)
++        CHECK(near_to(channel(pixels[(76 + y) * PITCH], 0), levels[y]));
++    for (unsigned y = 240; y < 400; ++y)
++        CHECK(pixels[y * PITCH] == 0xff000000u);        /* held on the first row: nothing of the last one */
++    for (unsigned y = 400; y < 560; ++y)
++        CHECK(pixels[y * PITCH] == (y / 4 == 110 ? 0xffffffffu : 0xff000000u));     /* one for one */
++    return 0;
++}
++
++/* Smoothed colours are made before the offset, and the offset stops at black and white. */
++static int test_offset(void)
++{
++    static const uint8_t codes[8] = {1, 2, 2, 2, 2, 2, 2, 2};
++    columns(codes, false);
++    set(0x110, 1); set(0x114, 0x100); set(0x116, 100); set(0x118, 0xff);
++    CHECK(finer(1, 1, false, false, pixels));
++    for (unsigned x = 8; x < 24; ++x) {
++        const unsigned level = 255 * (2 * (x - 8) + 1) / 32;
++        const uint32_t pixel = pixels[PITCH + x];
++        CHECK(channel(pixel, 16) == 0 && channel(pixel, 0) == 255 && abs((int)channel(pixel, 8) - (int)(level + 100 > 255 ? 255 : level + 100)) <= 1);
++    }
++    return 0;
++}
++
++/* The sprites' mixes: codes take the colours of now, a code that shows nothing lends nothing, a ready colour is taken as it is. */
++static int test_sprite_mixes(void)
++{
++    saturn_vdp2_power_on(&video);
++    memset(words, 0, sizeof(words)); memset(mixes, 0, sizeof(mixes));
++    set(0x000, 0x8000); set(0x00e, 0x1000); set(0x0e0, 0x0020);
++    for (unsigned i = 0; i < 4; ++i)
++        set(0x0f0 + 2 * i, 0x0101);
++    color(0x10, 0x001f); color(0x11, 0x7c00); color(0x12, 0x03e0); color(0x7fe, 0x7fff);
++    #define CODES(a, b, c, wa, wb, wc) (SATURN_FINE_CODES | (uint64_t)(a) << 16 | (uint64_t)(b) << 24 | (uint64_t)(c) << 32 | (uint64_t)(wa) << 40 | (uint64_t)(wb) << 46 | (uint64_t)(wc) << 52)
++    words[0] = 0x10; mixes[0] = 0x10 | CODES(0x11, 0x12, 0x10, 8, 4, 2);
++    words[1] = 0x10; mixes[1] = 0x10 | CODES(0x11, 0x11, 0x11, 32, 0, 0);
++    words[2] = 0x7fd; mixes[2] = 0x7fd | CODES(0xfe, 0xfd, 0xfd, 16, 0, 0);
++    words[3] = 0x8001; mixes[3] = 0x8001 | SATURN_FINE_DIRECT | (uint64_t)0x102030 << 16;
++    words[4] = 0x10; mixes[4] = 0x10 | SATURN_FINE_DIRECT | (uint64_t)0x102030 << 16;
++    color(0x7fd, 0x001f);
++    CHECK(finer(1, 1, false, true, pixels));
++    CHECK(pixels[0] == (0xff000000u | (255 * 20 + 16) / 32 << 16 | (255 * 4 + 16) / 32 << 8 | (255 * 8 + 16) / 32));
++    CHECK(pixels[1] == 0xff0000ffu && pixels[2] == 0xffff0000u && pixels[3] == 0xff302010u && pixels[4] == 0xffff0000u);
++    color(0x11, 0x7fff);
++    CHECK(finer(1, 1, false, true, pixels) && pixels[1] == 0xffffffffu);
++    CHECK(finer(1, 0, false, true, pixels) && pixels[1] == 0xffff0000u);
++    set(0x0e0, 0);                          /* no direct colours: that word is a code */
++    color(1, 0x03e0);
++    CHECK(finer(1, 1, false, true, pixels) && pixels[3] == 0xff00ff00u);
++    #undef CODES
++    return 0;
++}
++
++static int test_left_to_the_console(void)
++{
++    const SaturnFineSprites sprites = {words, NULL, 2, SATURN_TEXTURE_NEAREST};
++    unsigned width, height;
++    upright();
++    CHECK(saturn_vdp2_render_fine(&video, &sprites, false, pixels, 640, 448, &width, &height));
++    CHECK(!saturn_vdp2_render_fine(&video, &sprites, false, pixels, 639, 448, &width, &height));
++    CHECK(!saturn_vdp2_render_fine(&video, &sprites, false, pixels, 640, 447, &width, &height));
++    CHECK(saturn_vdp2_render_fine(&video, &sprites, true, pixels, 320, 224, &width, &height) && width == 320 && height == 224);
++    static const unsigned modes[] = {0x8002, 0x8003, 0x8080, 0x80c0};
++    for (unsigned i = 0; i < 4; ++i) {
++        set(0x000, modes[i]);
++        CHECK(!finer(2, 0, false, false, pixels));
++    }
++    set(0x000, 0x8000);
++    set(0x0e0, 0x0008);
++    CHECK(!finer(2, 0, false, false, pixels));      /* sprites of 8 bits */
++    set(0x0e0, 0);
++    set(0x020, 0x0021);
++    CHECK(!finer(2, 0, false, false, pixels));      /* RBG1 */
++    set(0x020, 0x0001);
++    CHECK(finer(2, 0, false, false, pixels));
++    CHECK(!finer(3, 0, false, false, pixels));
++    set(0x000, 0);
++    CHECK(finer(2, 0, false, false, pixels) && pixels[0] == 0xff000000u && pixels[447 * PITCH + 639] == 0xff000000u);
++    return 0;
++}
++
++int main(void)
++{
++    if (test_scroll_and_zoom() || test_line_tables() || test_split_screen() || test_turned() || test_line_coefficients() || test_dot_coefficients() ||
++        test_two_parameters() || test_smoothing() || test_corners() || test_edges() || test_not_smoothed() || test_whole_rows() || test_offset() ||
++        test_sprite_mixes() || test_left_to_the_console() || test_even_scenes() || test_random_scenes())
++        return 1;
++    puts("finer planes: right");
++    return 0;
++}

@@ -31,8 +31,13 @@ class LearnedTests(unittest.TestCase):
         self.assertEqual(spans, [(0x1000, demo[0x1000:0xA000]), (0x1000, late[0x1000:0xA000])])
         self.assertEqual((scsp, scu), ([], []))
 
+    def test_a_driver_may_start_inside_the_vector_table(self):
+        ram = bytearray(image(0x4000, 0x120))
+        ram[0x120:0x124] = b'code'
+        self.assertEqual(learned_programs(self.folder, bytes(ram))[0], [(0x120, bytes(ram[0x120:0x4000]))])
+
     def test_vectors_that_are_no_driver_give_no_span(self):
-        for stack, start in ((0xA000, 0x1001), (0x1000, 0x1000), (0x90000, 0x1000), (0xA000, 0x100)):
+        for stack, start in ((0xA000, 0x1001), (0x1000, 0x1000), (0x90000, 0x1000), (0xA000, 0x40)):
             self.assertEqual(learned_programs(self.folder, image(stack, start, b'code'))[0], [], (hex(stack), hex(start)))
         self.assertEqual(learned_programs(self.folder, image(0xA000, 0x1000))[0], [])      # an empty memory
         self.assertEqual(learned_programs(self.folder, b'')[0], [])
