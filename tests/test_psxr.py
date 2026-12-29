@@ -425,7 +425,7 @@ class OurWindow(unittest.TestCase):
         cards = self.function('rr_psxr_cards')
         self.assertIn('found = rr_save_read(file, MEMCARD_SIZE, &tries, &data, &size);', cards)
         self.assertIn('if (found == RR_SAVE_HELD) card_notice = 3; ', cards)
-        aside = 'else if (found == RR_SAVE_READ && size != MEMCARD_SIZE) card_notice = rr_save_set_aside(file) ? 1 : 3;'
+        aside = 'else if (found == RR_SAVE_READ && size != MEMCARD_SIZE) card_notice = !in_match() && rr_save_set_aside(file) ? 1 : 3;'        # in a match, not a file is touched
         self.assertRegex(cards, re.escape(aside) + r'\s+usable = card_notice != 3;')
         self.assertLess(cards.index(aside), cards.index('if (!usable) ours[0].enabled = 0;'))
         self.assertLess(cards.index('ours[0].enabled = 0;'), cards.rindex('memcard_init_slots('))
@@ -493,6 +493,8 @@ class OurWindow(unittest.TestCase):
             self.skipTest(reason)
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:        # its own: another suite may run in this checkout
             answer = selftest.check(Path(folder).resolve())
+            matches = selftest.match(Path(folder).resolve())
+        self.assertEqual(matches, selftest.MATCHES)         # two of it in a match, on the host's card
         for name in ('whole', 'russian'):           # a keyboard with no Latin letter stops nothing
             self.assertIsInstance(answer[name], dict, answer[name])
             self.assertEqual([answer[name][part] for part in ('checked', 'with_a_key', 'skipped', 'focus_checked')], [34, 31, 0, False])
@@ -856,10 +858,11 @@ class Corrections(unittest.TestCase):
         tried = {'runtime/src/dirty_ram_interp.c': '262513ac32f6b0df437db47fe5d92e80d36346dbdaacfcb89e8a969c437077e8',
                  'runtime/src/cdrom.c': '4a80e6b8b52ee93f7553f70ec061a7a9a205536c92f4955ac83ea0ca81e72525',
                  'runtime/src/traps.c': 'b30b5ad63642fb84f2ff459e2d3134609ac5889a0890f1fbbd3762b2af72f3e8',
-                 'runtime/src/gpu.c': '17abccfa1b7e794db76538f81162a0bebe1421c12d5b3455c7fdc90f70c874e3',       # one line, after its last: psxr_display.h
-                 'runtime/src/gpu_gl_renderer.c': 'cdba0ce0576dada60602def3a3fb9f43e685924d52dabbdb155ff3a733f97ea0',      # tools/psxr_card_selftest.py, 28 December
+                 'runtime/src/gpu.c': '47d9a1e3cf51bfd37a634892d8a43862a027b03dcaad0e445317d57a7741248b',       # one line, after its last: psxr_display.h
+                 'runtime/src/gpu_gl_renderer.c': '4b4488c5cb066b4ad2cddb5378cdc134619ce44cbd1d903ea4592eb89f7d7fe4',      # tools/psxr_card_selftest.py, 28 December
                  # the race of WipEout 2097 and a fight of Tekken 3 on the evening of the same day, RAM, sound and picture against the engine's own loops
                  'runtime/src/execution_counts.c': '6573983c82710b2fd158b5c866e52cef23c054d3c058741d4c84fe0511861e4c',
+                 'runtime/src/memcard.c': '8c9c43f5fd241635c0cbd666605fce6a4dc18fa4ba2c5894cf8fa7f1946bad41',
                  'runtime/src/pgxp.cpp': 'ed22f5577129014021673a3a4d4cb9925a761ad61d67a8cc79af58bb02716de4',
                  'runtime/src/gpu_sw_renderer.c': 'ca3ba8cf590b0917b36f7050c2445be72d018b3eed11697d62ce28c141fd267f'}
         self.assertEqual({name for name, _, _ in psxr_engine.FIXES}, set(tried))
@@ -902,6 +905,44 @@ class Corrections(unittest.TestCase):
         self.assertIn('? 1 : 0;\n    psx_pgxp_plain_enabled = g_pgxp_active;\n', text.replace('\r\n', '\n'))
         for name in ('load', 'store', 'alu', 'muldiv', 'cop2'):
             self.assertRegex(text, rf'void psx_pgxp_{name}\(struct CPUState \*cpu,[^{{]*\{{\s*\(void\)cpu;\s*if \(!g_pgxp_active\) return;')
+
+    def test_the_room_compares_the_games_of_this_core_and_names_the_other(self):
+        """Two games of one disc: the same when all that runs is; another title is the same game, another translation is not; a game of Beetle PSX is told by its core."""
+        from retrorecomp.netplay import lobby_check
+        described = '[runtime]\nbios_hle = true\n\n[game]\nname = "{}"\nid = "SLUS-00402"\n'
+
+        def game(folder, title='Tekken 3', code='int a;', bios='b' * 64, core='psxrecomp'):
+            project = Path(folder)
+            (project / 'generated').mkdir(parents=True)
+            (project / 'generated' / 'BOOT_full_00.c').write_text(code)
+            (project / psxr_conversion.COMPUTES).write_text(psxr_conversion.what_it_runs(described.format(title)))
+            record = psxr_conversion.match_identity(project, 'a' * 64, 'ntsc')
+            if core != 'psxrecomp':         # the primary core names itself nowhere (simulation_identity.run_options)
+                record = {**record, 'options': {name: value for name, value in record['options'].items() if name != 'psx_core'}}
+            found = lobby_check.game_from_report({'system': {'id': 'psx'}, 'version': '1.20.0', 'core': core, 'title': title, 'rom': {'sha256': 'a' * 64},
+                                                  'bios': {'sha256': bios}, 'simulation_identity': record})
+            self.assertIsNotNone(found.game, found.reason)
+            return found.game
+        with tempfile.TemporaryDirectory() as folder:
+            host = game(f'{folder}/1')
+            self.assertEqual(lobby_check.compare(host, game(f'{folder}/2', title='Tekken Three')), 0)
+            self.assertEqual(lobby_check.reason_names(lobby_check.compare(host, game(f'{folder}/3', code='int b;'))), ['learned paths'])
+            self.assertEqual(lobby_check.reason_names(lobby_check.compare(host, game(f'{folder}/4', bios='c' * 64))), ['firmware'])
+            other = game(f'{folder}/5', core='beetle')
+            self.assertIn('options', lobby_check.reason_names(lobby_check.compare(host, other)))
+            (option, here, there), = lobby_check.option_differences(host.run_options, other.run_options)
+            self.assertEqual((option, *lobby_check.cores_named(option, here, there)), ('psx_core', 'Beetle PSX', 'PSXRecomp'))
+
+    def test_a_match_writes_no_card_and_asks_no_option(self):
+        """native/psxr_machine/psxr_match.inc: every hook of a match is given to the kit, none of an option, and the engine's card is held before it is opened."""
+        folder = psxr_window.ASSETS / 'native/psxr_machine'
+        match, main = ((folder / name).read_text(encoding='utf-8') for name in ('psxr_match.inc', 'psxr_main.c'))
+        for hook in ('digest', 'side_effects', 'session_save', 'session_save_put', 'session_save_commit', 'session_no_restart'):
+            self.assertIn(f'm->{hook} = ', match)
+        self.assertNotIn('m->session_option', match)
+        self.assertNotIn('m->snap_', match)
+        cards = main[main.index('void rr_psxr_cards('):]
+        self.assertLess(cards.index('rr_card_held = match_asked();'), cards.index('rr_save_read('))
 
     def test_a_reference_game_leaves_our_quicker_ways_out(self):
         def made():

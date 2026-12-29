@@ -25,7 +25,7 @@
  * The disc's images and the BIOS are in the program itself (psxr_pack.hpp, write_bios), or, for the checks, in the folder RR_PSXR_FILES
  * names (files_folder): the program holds no path of the PC that made it.
  *
- * What it does not do yet, and does not show: multiplayer, light guns. Port 2 has no card, as on the other core. */
+ * What it does not do yet, and does not show: light guns. Port 2 has no card, as on the other core. A match: psxr_match.inc. */
 #include <SDL.h>
 #include <SDL_syswm.h>
 #include <direct.h>
@@ -202,11 +202,13 @@ static void change_disc(void) {
     rrhk_notice(plate, 3000);
 }
 static unsigned keys_seen, focus_lost, analog_presses[2], analog_taken[2], mode_changes[2];
+static bool refused_in_match(void);
 static bool event(const SDL_Event *e, bool *running) {
     (void)running;
     const unsigned players = rrhk_action_pressed(e, ANALOG);
-    for (int p = 0; p < 2; ++p) if (players & (1u << p)) { ++analog_presses[p]; analog_taken[p] += sio_toggle_pad_mode(p) != 0; }
-    if (several_discs() && rrhk_action_pressed(e, DISC)) change_disc();
+    /* Analog and Change disc are not in the words a match carries: pressed there, each would change this PC's console alone. */
+    for (int p = 0; p < 2; ++p) if (players & (1u << p) && !refused_in_match()) { ++analog_presses[p]; analog_taken[p] += sio_toggle_pad_mode(p) != 0; }
+    if (several_discs() && rrhk_action_pressed(e, DISC) && !refused_in_match()) change_disc();
     keys_seen += e->type == SDL_KEYDOWN && !e->key.repeat;
     focus_lost += e->type == SDL_WINDOWEVENT && e->window.event == SDL_WINDOWEVENT_FOCUS_LOST;
     return false;
@@ -439,26 +441,30 @@ static void make_folders(const wchar_t *file) {      /* datas, datas/psxrecomp, 
         rr_mkdir(up);
     }
 }
+#include "psxr_match.inc"
 void rr_psxr_cards(const char *folder, const MemcardSlotConfig slots[2]) {
     static char path[8192];
-    wchar_t file[4096];
+    wchar_t *const file = card_file;
     MemcardSlotConfig ours[2] = {slots[0], {NULL, 0}};
     if (!windowed) { memcard_init_slots(folder, ours); return; }
+    rr_card_held = match_asked();
     ours[0] = (MemcardSlotConfig){path, 1};
     bool usable = rr_game_data_file(file, 4096, "psxrecomp\\saves", RR_PSXR_STATE_NAME, RR_PSXR_DISC_SHA, ".mcr") &&
                   rr_to_utf8(file, path, sizeof path) && strlen(path) < CARD_PATH;
+    if (!usable) file[0] = 0;
     if (usable) {
-        make_folders(file);
+        if (!in_match()) make_folders(file);
         uint8_t *data;
         size_t size;
         unsigned tries = RR_SAVE_TRIES;
         const RrSaveFound found = rr_save_read(file, MEMCARD_SIZE, &tries, &data, &size);
         free(data);
         if (found == RR_SAVE_HELD) card_notice = 3;                      /* not read: nothing is known of the card it holds */
-        else if (found == RR_SAVE_READ && size != MEMCARD_SIZE) card_notice = rr_save_set_aside(file) ? 1 : 3;
+        else if (found == RR_SAVE_READ && size != MEMCARD_SIZE) card_notice = !in_match() && rr_save_set_aside(file) ? 1 : 3;
         usable = card_notice != 3;
     } else card_notice = 2;
     if (!usable) ours[0].enabled = 0;       /* no card in the port: the file stays untouched */
+    if (!usable && in_match()) ours[0] = (MemcardSlotConfig){"match.mcr", 1};      /* a blank one, in memory: there is no such file, and none is made */
     memcard_init_slots(folder, ours);
     if (usable && !memcard_is_present(0)) { /* nor when the engine could not open or make the file */
         card_notice = 2;
@@ -613,6 +619,7 @@ const RrhkMachine *rrhk_adapter(void) {
             .analog_sticks = 2, .digital_pad = digital_pad, .rumble = true, .combo_actions = 1u << ANALOG,
             .native_caption = RRHK_CORE_CAPTION,
         };
+        match_machine(&machine);
         follow_frame_rate();
     }
     return &machine;
@@ -675,6 +682,7 @@ static void end_frame(void) {
         engine_frame();
         if (trace) video_frame();
         trace_frame();
+        digests_log();
         return;
     }
     if (!opened) {
@@ -689,6 +697,7 @@ static void end_frame(void) {
     engine_frame();
     video_frame();
     trace_frame();
+    digests_log();
     follow_frame_rate();
     follow_state();
     state_check();

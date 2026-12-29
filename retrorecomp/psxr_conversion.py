@@ -24,7 +24,7 @@ import subprocess
 import time
 from pathlib import Path
 
-from . import psxr_engine
+from . import __version__, psxr_engine
 from .core import ConversionError
 
 # '' once a game of this core is published as the other core's are
@@ -290,6 +290,32 @@ def state_build() -> str:
     settings = [project_cmake(here, here, 'BOOT', here, here, {}, checked=False),
                 *(line for line in psxr_window.cmake(here, here, TARGET, checked=False) if line.startswith('set_property'))]
     return hashlib.sha256('\n'.join((psxr_engine.revision(), *settings)).encode('utf-8')).hexdigest()[:16]
+
+
+# What two games of one disc must share to play a match, beside the disc, the BIOS and the native files (simulation_identity): the code translated from the
+# disc, and what the engine is told of the game (`what_it_runs`). Beetle PSX's games have files of other names (systems/psx.py): neither core sees the other's.
+COMPUTES = 'computes.txt'
+SIMULATION_FILES = ('generated/*.c', 'generated/*.h', 'overlays/overlays_static*.c', COMPUTES)
+
+
+def what_it_runs(description: str) -> str:
+    """The engine, our corrections to it, the settings it is built with, and its description of the game without the title, which a player may write otherwise."""
+    return '\n'.join((state_build(), *(line for line in description.splitlines() if not line.startswith('name = ')))) + '\n'
+
+
+def match_identity(project: Path, disc: str, standard: str) -> dict:
+    """The record the room compares before a match (simulation_identity), for a game of this core."""
+    from . import simulation_identity
+    from .machine_cores import option_name
+    from .systems import SimulationSource, find_profile
+
+    class Core:
+        id, emulated, option_keys = 'psx', '', find_profile('psx').option_keys
+
+        @staticmethod
+        def simulation_files(_project):
+            return tuple(map(SimulationSource, SIMULATION_FILES))
+    return simulation_identity.compute(Core, disc, {option_name('psx'): 'psxrecomp'}, project, standard=standard, unit='psxrecomp')
 
 
 def translated_files(said: str) -> int:
@@ -803,7 +829,9 @@ def trial(path: Path, *, title=None, psx_bios=None, frames: int = 3600, scan_lev
         write_if_changed(project / NOTICES_RC, f'{psxr_engine.NOTICE_RESOURCE} RCDATA "{(project / "notices.txt").as_posix()}"\n'.encode('utf-8'))
 
         sdl, image = sdl_install(), bios.path if bios else engine / 'bios' / 'openbios.bin'
-        window = psxr_window.stage(project, title=title, identity=item.sha256, description=game_config(None, item, title, boot, exe, sheets, None), sheets=sheets)
+        described = game_config(None, item, title, boot, exe, sheets, None)
+        write_if_changed(project / COMPUTES, what_it_runs(described).encode('utf-8'))
+        window = psxr_window.stage(project, title=title, identity=item.sha256, description=described, sheets=sheets)
         write_if_changed(project / BIOS_RC, f'{BIOS_RESOURCE} RCDATA "{image.as_posix()}"\n'.encode('utf-8'))
 
         def make(overlays=None, checked=True):
@@ -902,7 +930,8 @@ def trial(path: Path, *, title=None, psx_bios=None, frames: int = 3600, scan_lev
         states = state_check(game, folder, project / 'window-run' / 'input.txt', plan[-1][1] - skipped)      # when that route has pressed all
         lap('states')
     report = {
-        'tool': 'Retro-Recomp', 'system': 'psx', 'core': 'psxrecomp', 'engine_revision': psxr_engine.PSXRECOMP_REV, 'engine_with_our_corrections': psxr_engine.revision(), 'title': title,
+        'tool': 'Retro-Recomp', 'version': __version__, 'system': {'id': 'psx', 'name': 'Sony PlayStation'}, 'core': 'psxrecomp', 'rom': {'sha256': item.sha256},
+        'simulation_identity': match_identity(project, item.sha256, video_mode), 'engine_revision': psxr_engine.PSXRECOMP_REV, 'engine_with_our_corrections': psxr_engine.revision(), 'title': title,
         'serial': item.serial, 'identity': item.sha256, 'bios': bios.metadata() if bios else {'model': 'OpenBIOS', 'free': True}, 'video_mode': video_mode,
         'boot_program': {'name': boot, 'bytes': len(exe), 'starting_points': len(seeds)}, 'translation': generated, 'overlays': seen,
         'executable': str(game), 'executable_bytes': game.stat().st_size, 'program_bytes': program.stat().st_size, 'holds': HOLDS, 'checked_executable': str(executable), 'final_checks': rows, 'before_the_overlays': observed,

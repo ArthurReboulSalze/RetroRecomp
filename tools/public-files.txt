@@ -1250,6 +1250,7 @@ native/psx_vector_checks/psx_vectors.c
 native/psxr_machine/psxr_card.h
 native/psxr_machine/psxr_display.h
 native/psxr_machine/psxr_main.c
+native/psxr_machine/psxr_match.inc
 native/psxr_machine/psxr_pack.cpp
 native/psxr_machine/psxr_pack.hpp
 native/psxr_machine/psxr_precision.h

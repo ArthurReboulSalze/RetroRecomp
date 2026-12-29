@@ -3,6 +3,7 @@
 #include <SDL.h>
 #include <windows.h>
 #include <stdbool.h>
+#include <stdio.h>
 #include "engine.h"
 uint32_t g_psx_vblank_cycles = 564480;
 static gpu_vblank_cb vblank;
@@ -17,9 +18,14 @@ static UINT WINAPI russian(UINT code, UINT kind) {
 UINT (WINAPI *__imp_MapVirtualKeyW)(UINT, UINT) = russian;       /* the name every call of it goes through */
 #endif
 void rr_psxr_vblank(gpu_vblank_cb callback);
+void rr_psxr_cards(const char *folder, const MemcardSlotConfig slots[2]);
 __declspec(dllimport) DWORD WINAPI rr_psxr_module(HMODULE module, wchar_t *out, DWORD size);      /* as Windows declares the name it replaces */
 /* The mode changes some frames after the press, as the engine's does when the game next reads its pads. */
+uint8_t *memory_get_ram_ptr(void);
+uint64_t psx_cycle_count;
 static void end_of_frame(void) {
+    uint32_t *ram = (uint32_t *)memory_get_ram_ptr();
+    ram[psx_cycle_count++ % 1000] += (pads[0] | (uint32_t)pads[1] << 16) * 2654435761u;
     pads[0] = pads[1] = 0xFFFF;
     for (int p = 0; p < 2; ++p) if (analog_asked[p] && !--analog_asked[p]) analog[p] = !analog[p];
 }
@@ -27,6 +33,7 @@ int SDL_main(int argc, char *argv[]) {
     (void)argc; (void)argv;
     wchar_t own[1024];
     if (!rr_psxr_module(NULL, own, 1024)) return 8;             /* dropped by the linker once: psxr_main.c, module_kept */
+    rr_psxr_cards("cards", (const MemcardSlotConfig[2]){{NULL, 1}, {NULL, 1}});
     rr_psxr_vblank(end_of_frame);
     /* RR_SLOW: how long each frame takes, in thousandths of a second: a PC that does not follow */
     const int slow = SDL_getenv("RR_SLOW") ? SDL_atoi(SDL_getenv("RR_SLOW")) : 0;
@@ -39,8 +46,15 @@ uint32_t gpu_display_pixel_argb(const GpuDisplayInfo *info, uint32_t x, uint32_t
 void gpu_depth24_stage_scanout(const GpuDisplayInfo *info, uint32_t *out, uint32_t pitch, int field) { (void)info; (void)out; (void)pitch; (void)field; }
 void psx_execution_counts(uint64_t *native, uint64_t *interpreted, uint64_t *missed) { if (native) *native = 0; if (interpreted) *interpreted = 0; if (missed) *missed = 0; }
 uint32_t spu_output_pop(int16_t *out, uint32_t frames) { (void)out; (void)frames; return 0; }
-void memcard_init_slots(const char *folder, const MemcardSlotConfig slots[2]) { (void)folder; (void)slots; }
+void memcard_init_slots(const char *folder, const MemcardSlotConfig slots[2]);
 int memcard_is_present(int slot) { return !slot; }
+/* For a match: a card in memory that starts as its file is, and a console whose memory follows both pads. */
+int rr_card_held;
+static uint8_t card[MEMCARD_SIZE], scratchpad[1024];
+uint8_t *g_psx_scratchpad = scratchpad;
+const uint8_t *spu_get_ram(void) { static uint8_t ram[512 << 10]; return ram; }
+int memcard_export_raw(int slot, uint8_t *to) { memcpy(to, card, sizeof card); return slot; }
+int memcard_import_raw(int slot, const uint8_t *from) { memcpy(card, from, sizeof card); return slot; }
 void memcard_flush_all(void) {}
 void sio_set_pad_connected(int slot, int connected) { (void)slot; (void)connected; }
 void sio_set_pad_state_slot(int slot, uint16_t released) {
@@ -95,7 +109,8 @@ int sw_render_display_hires(uint32_t *out, int pitch, int x, int y, int w, int h
 void gte_geometry_correction_set(int on) { (void)on; }
 void gpu_texture_correction_set(int on) { (void)on; }
 int fntrace_is_game_started(void) { return 1; }
-CPUState *debug_cpu_ptr;
+static CPUState processor;
+CPUState *debug_cpu_ptr = &processor;
 void rr_psxr_restored(void) {}
 int cdrom_disc_roster_count(void) { return 0; }
 int cdrom_disc_selected(void) { return 0; }
@@ -113,3 +128,8 @@ int savestate_request_load(int slot) { (void)slot; return 0; }
 int savestate_pending(void) { return 0; }
 int savestate_take_load_completed(void) { return 0; }
 bool rr_pack_open(const char *program, const char *folder) { (void)program; (void)folder; return false; }     /* the check names its files */
+void memcard_init_slots(const char *folder, const MemcardSlotConfig slots[2]) {
+    (void)folder;
+    FILE *f = slots[0].enabled ? fopen(slots[0].path, "rb") : NULL;
+    if (f) { (void)!fread(card, 1, sizeof card, f); fclose(f); }
+}

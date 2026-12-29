@@ -106,6 +106,34 @@ static void seams(int scale) {
     wrong += card > 1.05 * console;
     printf("a turned texture, dark outside of it: %.0f, on the console %.0f%s\n", card, console, card > 1.05 * console ? " (wrong)" : "");
 }
+/* A straight quad whose corners PGXP knows: the card draws two triangles, and the console's memory must hold the rectangle that it holds without PGXP. */
+static void quad(void) {
+    static uint16_t texture[64 * 64], plain[SIDE * SIDE];
+    const int32_t vx[4] = {105, 158, 105, 158}, vy[4] = {104, 104, 151, 151};
+    const int u[4] = {3, 60, 3, 60}, v[4] = {61, 61, 2, 2};
+    int apart[2] = {0, 0};
+    for (int i = 0; i < 64 * 64; ++i) texture[i] = (uint16_t)((i * 2654435761u >> 17) & 0x7FFF) | 1;
+    glb_vram_transfer_in(0, 0, 64, 64, texture);
+    glb_set_color_modulation(128, 128, 128, 1);
+    for (int way = 0; way < 3; ++way) {         /* without PGXP; the two triangles as the engine drew them; as they are drawn now */
+        send(5);
+        if (way == 0) glb_draw_textured_rect_scaled(105, 104, 53, 47, 3, 61, 60, 2, 0, 0, 0x100);
+        else {
+            if (way == 2) rr_quad_for_cpu(vx, vy, u, v, 0, 0, 0x100, 2);
+            glb_draw_textured_triangle(vx[0], vy[0], u[0], v[0], vx[1], vy[1], u[1], v[1], vx[2], vy[2], u[2], v[2], 0, 0, 0x100);
+            glb_draw_textured_triangle(vx[2], vy[2], u[2], v[2], vx[1], vy[1], u[1], v[1], vx[3], vy[3], u[3], v[3], 0, 0, 0x100);
+        }
+        for (int y = 0; y < SIDE; ++y) for (int x = 0; x < SIDE; ++x) {
+            const uint16_t point = image[(100 + y) * 1024 + 100 + x];
+            if (!way) plain[y * SIDE + x] = point; else apart[way - 1] += point != plain[y * SIDE + x];
+        }
+    }
+    glb_draw_textured_triangle(110, 110, 0, 0, 120, 110, 10, 0, 110, 120, 0, 10, 0, 0, 0x100);        /* the next triangle is the CPU's again */
+    const int again = image[111 * 1024 + 111] == texture[64 + 1];
+    glb_set_color_modulation(128, 128, 128, 0);
+    wrong += apart[1] != 0 || !apart[0] || !again;
+    printf("a quad PGXP knows, points of the console's memory apart: %d, %d as the engine drew it%s\n", apart[1], apart[0], again ? "" : ", and the CPU stopped drawing");
+}
 static void filters(int scale) {
     static uint16_t texture[8 * 8];
     for (int i = 0; i < 64; ++i) texture[i] = grey((i + i / 8) % 2 ? 1 : 31);         /* a chessboard, no hole */
@@ -187,6 +215,7 @@ int main(int argc, char **argv) {
     send(24); veil(0, 0); compare("a veil after our picture was taken", real);
     edge(real);
     seams(real);
+    quad();
     if (real >= 4) filters(real);
 #endif
     gl_renderer_shutdown();

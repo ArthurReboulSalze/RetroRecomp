@@ -136,6 +136,7 @@ static void rr_pgxp_follow(void) {
 }
 #endif
 '''
+# In a match the memory card is the host's, in memory: the engine wrote its file after every save and made one where there was none.
 FIXES = (
     ('runtime/src/dirty_ram_interp.c', '751324dc8c71a61008a04cb35009cd9d08ba296c8fafba118ec01beb1b44586e', (
         (422, 'static int ld_instruction_writes(uint32_t, uint32_t);\n'),
@@ -178,6 +179,10 @@ FIXES = (
         (1322, _by_rows('rr_plain_row(t, py, sx, end, NULL, color);', '1', 'int end = ex + 1;', 'py', 'end')),
         (1378, _by_rows('rr_rect_row(t, py, sx, ex, x, u, tv, clut_x, clut_y, texpage);', '!g_texture_filter && s == 1',
                         'int sx = max_i(x, t->cx1), ex = min_i(x + w, t->cx2 + 1);', 'py')))),
+    ('runtime/src/memcard.c', 'fa31637626f813e86959f1e50e6098336b3dfdded4abceba071ae227e527dde1', (
+        (52, 'int rr_card_held;                        /* a match: the card stays in memory, its file is neither made nor written (psxr_match.inc) */\n'),
+        (248, '            if (rr_card_held) { cards[i].present = 1; continue; }\n'),
+        (350, '    if (rr_card_held) return;\n'))),
     ('runtime/src/execution_counts.c', 'b52783c66155a6c8598b59db56c7365fc58b2f5c3008abf580ee7ef599989301', (
         (6, '_Atomic(uint64_t) rr_native_instructions;       /* what translated code counted itself (psxr_translated.h) */\n'),
         (28, '    if (native_count) *native_count += atomic_load_explicit(&rr_native_instructions, memory_order_relaxed);\n'))),
@@ -193,7 +198,10 @@ FIXES = (
         (3423, '    if (rr_card_samples > 1) rr_card_resolve(x, y, w, h);\n'),
         (5092, '        if (rr_card_samples > 1 && draw_mode == GL_LINES) rr_card_line(1);\n'),
         (5097, '        if (rr_card_samples > 1) rr_card_line(0);\n'),
-        (5745, '    if (s_cpu_auth_dual) flush_cpu_upload();       /* the card is given a picture sent before this draw as it was before it */\n'),
+        (5743, 'static int rr_cpu_drawn;                    /* triangles to come whose points the CPU has already drawn (rr_quad_for_cpu, psxr_card.h) */\n'),
+        (5745, '    if (s_cpu_auth_dual) flush_cpu_upload();       /* the card is given a picture sent before this draw as it was before it */\n'
+               '    if (rr_cpu_drawn) return 0;\n'),
+        (5878, '    if (rr_cpu_drawn) --rr_cpu_drawn;\n'),
         (12773, '#include "psxr_card.h"\n'))),
     ('runtime/src/pgxp.cpp', '0fe37a86aab67f19beb06191d5565f3f142a1d012bf68a4372b872d8fb950a30', (
         (142, '#ifndef RR_REFERENCE\n#include "psxr_precision.h"\nstatic void rr_pgxp_follow(void);\n#else\n#define rr_pgxp_follow() ((void)0)\n#endif\n'),
@@ -203,7 +211,11 @@ FIXES = (
         (270, PRECISION_MODE),
         (621, '#ifndef RR_REFERENCE\n    rr_pgxp.quick = 0;                         /* a pass notes what it changes: the engine\'s own way */\n#endif\n'),
         (2630, PRECISION_END))),
-    ('runtime/src/gpu.c', 'e24353b6200c2069ad11e5ec275852cc378ea1134777749e95d91714e94ed3d9', ((9508, '#include "psxr_display.h"\n'),)),
+    ('runtime/src/gpu.c', 'e24353b6200c2069ad11e5ec275852cc378ea1134777749e95d91714e94ed3d9', (
+        (6401, '            {   /* the CPU draws the rectangle that it draws without PGXP: the console\'s memory follows no option (psxr_card.h) */\n'
+               '                extern void rr_quad_for_cpu(const int32_t vx[4], const int32_t vy[4], const int u[4], const int v[4], uint16_t cx, uint16_t cy, uint16_t page, int triangles);\n'
+               '                rr_quad_for_cpu(vx, vy, u, v, clut_x, clut_y, tpage, !rej_a + !rej_b);\n            }\n'),
+        (9508, '#include "psxr_display.h"\n'))),
 )
 # Files of ours put beside the engine's in the copy our builds read: three its sources include, one given before each file of translated code.
 TRANSLATED = 'runtime/include/psxr_translated.h'
