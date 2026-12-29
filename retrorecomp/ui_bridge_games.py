@@ -188,7 +188,7 @@ class GamesServices(BundleServices, CoverApplier):
         self.cover_retry = None
         self.cover_lock = threading.Lock()
         self.take_back_failed = set()     # exports that did not give their original back: their folder is asked for
-        self.originals_asked = []         # (game, sentence, core): a reconversion from its export failed, its original's folder is asked for
+        self.originals_asked = []         # (game, sentence, core, level): a reconversion from its export failed, its original's folder is asked for
         self.originals_lock = threading.Lock()
 
     # --- the collection -----------------------------------------------------------------------------------------------
@@ -834,22 +834,22 @@ class GamesServices(BundleServices, CoverApplier):
                     self.begin_reconvert(chosen, level, asked, core)
                     asked.rest(self.log)
 
-    def ask_original(self, game, sentence, core=None):
+    def ask_original(self, game, sentence, core=None, level=None):
         """A reconversion from the game's export failed (reconvert_run): its original's folder is asked for at once, with the reason, by the
         prompt of a reconversion's missing ROMs; one game at a time, after a lookup in progress. Called from the line's threads. `core`: the one
-        « Reconvert with… » asked for, which the conversion from the original is for too."""
+        « Reconvert with… » asked for, `level`: « Go further »'s; the conversion from the original is for them too."""
         with self.originals_lock:
-            self.originals_asked.append((game, sentence, core))
+            self.originals_asked.append((game, sentence, core, level))
         self.next_original()
 
     def next_original(self):
         with self.originals_lock:
             if self.looking_up or self.lookup is not None or not self.originals_asked:
                 return
-            game, sentence, core = self.originals_asked.pop(0)
+            game, sentence, core, level = self.originals_asked.pop(0)
             self.looking_up = True
             self.lookup_cancel = threading.Event()
-            state = self.lookup = {'pairs': [(game, None)], 'level': None, 'asked': {}, 'asking': None, 'reason': sentence, 'core': core}
+            state = self.lookup = {'pairs': [(game, None)], 'level': level, 'asked': {}, 'asking': None, 'reason': sentence, 'core': core}
         self.lookup_thread(lambda: self.locate_missing(state), state)
 
     def op_lookup_answer(self, folder=None, skip=False):

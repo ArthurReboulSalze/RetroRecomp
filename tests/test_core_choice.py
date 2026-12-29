@@ -407,31 +407,33 @@ class ReconvertTests(safety.Failures):
         _, (given,) = self.go(self.root / 'x.zip', {'sys16_core': 'one', UNCHOSEN: ('sys16',)}, name=None)
         self.assertEqual((given['sys16_core'], given[UNCHOSEN]), ('one', ('sys16',)))
 
-    def test_the_original_asked_for_afterwards_is_converted_with_that_core(self):
-        """The export could not give its original back, so the player is asked for it: the whole way, to the core the last conversion is given."""
+    def test_the_original_asked_for_afterwards_is_converted_with_that_core_and_level(self):
+        """The export could not give its original back, so the player is asked for it: the whole way, to the core and the level (« Go further ») the last
+        conversion is given."""
         import threading
         from retrorecomp import rom_from_export
         from retrorecomp.ui_bridge_games import GamesServices
-        for name in ('two', None):
-            with self.subTest(name):
-                begun = []
+        from retrorecomp.reconvert_run import reconvert_options
+        for name, level in (('two', None), (None, 'thorough'), (None, None)):
+            with self.subTest(name, level=level):
+                begun, options = [], reconvert_options({'use_shared_base': False}, level)[0]
                 host = SimpleNamespace(looking_up=False, lookup=None, lookup_cancel=threading.Event(), originals_asked=[], originals_lock=threading.Lock(),
                                        channel=SimpleNamespace(event=lambda *_, **__: None), saved={}, line=None, deferred_reconversions=[],
                                        log=lambda *_: None, log_tr=lambda *_, **__: None, saved_rom_folder=lambda system: '')
                 host.lookup_thread = lambda work, state: work()
                 host.set_preferences = host.saved.update
-                host.begin_reconvert = lambda chosen, level=None, asked=None, core=None: begun.append(core) or True
+                host.begin_reconvert = lambda chosen, level=None, asked=None, core=None: begun.append((core, level)) or True
                 for method in ('next_original', 'locate_missing', 'end_lookup', 'start_deferred', 'ask_original', 'op_lookup_answer'):
                     setattr(host, method, getattr(GamesServices, method).__get__(host))
                 self.window.ask_original = host.ask_original
                 side = reconvert_run.ReconvertSide(self.window, None)
                 with patch.dict(machine_cores.CORES, {'sys16': self.CORES}), patch('retrorecomp.rom_from_export.write', side_effect=OSError('unreadable')):
-                    for _, _, work in side.tasks([(self.game(), rom_from_export.Embedded())], {}, 1, {}, False, name):
+                    for _, _, work in side.tasks([(self.game(), rom_from_export.Embedded())], options, 1, {}, False, name):
                         work()
                 self.assertEqual(host.lookup['asking'], 'sys16')
                 with patch('retrorecomp.rom_sources.RomSources.resolve', side_effect=lambda games, *_, **__: [(game, self.root / 'found.zip') for game in games]):
                     host.op_lookup_answer(folder=str(self.root))
-                self.assertEqual(begun, [name])
+                self.assertEqual(begun, [(name, level)])
 
     def test_a_game_the_core_cannot_make_stays_as_it_is(self):
         from retrorecomp import rom_from_export, take_back_marks
