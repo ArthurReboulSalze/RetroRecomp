@@ -15,5 +15,7 @@ Nothing changes for a player: Beetle PSX stays the PlayStation's core and the on
   other core shows it.
 - PGXP asks the processor for less: translated code sees by itself that a value stands for no place on the screen, which is nearly always so. The console's
   own picture, which the CPU draws under the card's, costs less too. Pictures, sound and memory are the same.
+- Two players over the network, in the same way as the other core: synchronised, on the host's memory card, which alone is written at the end. Shown on one PC so far.
+- PGXP no longer changes anything in the console's memory: it did for a few points of some straight pictures.
 
 **What moves:** no stamp a player has; only `psx/psxrecomp`, which is in no release. Quick states of a PSXRecomp game made before this are refused.

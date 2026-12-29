@@ -489,7 +489,7 @@ diagnostic rings, and a conversion stops if the build says otherwise (`psxr_engi
 both did the same, by a digest of the RAM at every frame, of every picture and of every sample of sound, and by their instruction counts
 (`same_console`). The engine's sampler of guest time is off in the checked one: it moves the moments at which the devices are looked
 at. The report also says by which frame the route's presses changed the run, or that this was not shown (the quick scan level plays no
-route without a press to compare with). Not there yet: multiplayer and light guns. The second port has no memory card, as on the other core.
+route without a press to compare with). Not there yet: light guns. Multiplayer: section 10. The second port has no memory card, as on the other core.
 
 Its graphics rows (F2, Options, Graphics) are the other core's, with the same words and starting values (`native/psxr_machine/psxr_video.c`):
 Renderer (the graphics card, by the engine's OpenGL renderer, or the CPU), Internal resolution (1x to 8x; 4x at most on the CPU), Anti-aliasing (Supersampling: the
@@ -660,3 +660,20 @@ DualShock's own 8-bit precision), and the profile answers a session (`netplay_se
 - 0 interpreted instructions in every match run.
 Not shown yet: two PCs, a stretch of play whose run depends on the sticks, and a Linux graphics card with PGXP On (WSL has none
 the game accepts).
+
+### The other core, PSXRecomp (in development, 29 December 2026)
+
+The same tier and the same kit; the engine's own network play is not in the build. `native/psxr_machine/psxr_match.inc` holds all of it.
+
+- **The digest:** the processor's registers and clock, the GTE's, the RAM, the scratchpad, the sound RAM, the picture's memory, the pads' mode, the disc in the drive and the
+  memory card. The picture's memory is in it, unlike Beetle PSX's: the CPU draws it at the console's own size whatever the rows say. The registers of the devices are not; what they do
+  shows in the rest.
+- **No option is the host's.** The rows change the card's picture only. PGXP did reach the console's memory at one place: the engine draws a straight textured quad as a rectangle, and
+  with PGXP as two triangles, whose points take other texels. The digest showed it. The CPU is now given the rectangle it draws without PGXP ([UPSTREAMS.md](UPSTREAMS.md)).
+- **The memory card** is the host's, in memory, as on the other core. In a match no seat makes nor writes a card file; the host's is written once at a clean end, its former one kept as `.bak`.
+- **Refused in a match:** Restart (it starts the program again), Analog and Change disc (they are not in what a match carries), and joining under way.
+- **Shown on one PC**, Tekken 3: 3,000 frames with the same input give the same 50 digests, on the CPU at 1x and at 4x and on the card at 1x, 2x, 4x and 8x, with PGXP, MSAA 8x, Supersampling and each filter;
+  with the digest off, the same instructions, RAM, sound and picture; with other input, 39 digests of 50 differ. Two copies in a match (`tools/netplay_game_smoke.py`): 4,900 frames, the
+  second player joining a fight and both fighting, 82 digests equal, and again with 60 ms and 15 ms of jitter between them; both seats drew with the CPU there. The host's card, no card, and two
+  different cards: the guest's file is unchanged. `tools/psxr_controls_selftest.py` plays two such matches without a ROM.
+- **Not shown yet:** two PCs, a graphics card in a match, two different conversions of one game, Linux (this core is built on Windows only), and other games.

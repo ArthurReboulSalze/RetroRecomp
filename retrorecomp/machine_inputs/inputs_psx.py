@@ -41,6 +41,7 @@ INPUTS = {
         'native/psxr_machine/psxr_video.c', 'native/psxr_machine/psxr_video.h',    # its picture and its graphics page
         'native/psxr_machine/psxr_rows.h',      # the engine's CPU picture, a row at a time (psxr_engine.OURS)
         'native/psxr_machine/psxr_card.h',      # the card's picture, filled and reduced by the card (the same)
+        'native/psxr_machine/psxr_match.inc',       # a match: the digest and the host's card (psxr_main.c includes it)
         'native/psxr_machine/psxr_display.h',       # where the picture stands on a television's screen (the same)
         'native/psxr_machine/psxr_translated.h',        # the clock inside translated code (the same)
         'native/psxr_machine/psxr_precision.h',         # PGXP inside translated code (the same)

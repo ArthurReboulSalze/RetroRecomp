@@ -34,6 +34,7 @@ static void ask(unsigned i) {
     if (pgxp_load_precise_word(a, w, &px, &py, &z)) { put(1); put((uint32_t)px); put((uint32_t)py); put(z); }
 }
 static uint32_t extended(unsigned op, uint32_t v) { return op == 0x20 ? (uint32_t)(int8_t)v : op == 0x21 ? (uint32_t)(int16_t)v : op == 0x24 ? (v & 0xFF) : op == 0x25 ? (v & 0xFFFF) : v; }
+static int in;                          /* within a render pass, which puts everything back at its end */
 static void step(void) {
     const uint32_t rs = R(REGISTERS), rt = R(REGISTERS), rd = R(REGISTERS), a = r[rs], b = r[rt];
     switch (R(12)) {
@@ -94,9 +95,9 @@ static void step(void) {
     default:                                                        /* what is not an instruction */
         if (!R(40)) { const unsigned i = R(WORDS); memory[i] = R(2) ? memory[i] : R(1u << 27); pgxp_invalidate_word(address(i)); }
         else if (!R(4000)) pgxp_invalidate_all();
-        else if (!R(4000)) pgxp_set_cpu_mode(!pgxp_cpu_mode());
+        else if (!R(4000)) { if (!in) { pgxp_set_cpu_mode(!pgxp_cpu_mode()); if (pgxp_cpu_mode()) pgxp_invalidate_all(); } }      /* as ours does by itself; never within a pass */
         else if (!R(4000)) { static int off; off = !off; if (off) pgxp_suppress_begin(); else pgxp_suppress_end(); }
-        else if (!R(4000)) { static int in; static uint32_t kr[34], kg[32], kc[32], km[WORDS]; in = !in;
+        else if (!R(4000)) { static uint32_t kr[34], kg[32], kc[32], km[WORDS]; in = !in;
             if (in) { memcpy(kr, r, sizeof r); memcpy(kg, gte, sizeof gte); memcpy(kc, control, sizeof control); memcpy(km, memory, sizeof memory); pgxp_checkpoint_begin(); }
             else { memcpy(r, kr, sizeof r); memcpy(gte, kg, sizeof gte); memcpy(control, kc, sizeof control); memcpy(memory, km, sizeof memory); pgxp_checkpoint_rollback(); } }
     }

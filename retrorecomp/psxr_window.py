@@ -14,7 +14,7 @@ FILES = ('platform_io.c', 'platform_io.h', 'embedded_resources.h', 'console16_vi
          'runtime_i18n.h', 'runtime_catalog.inc', 'retro_keyboard.h', 'display_settings.h', 'autofire.h', 'game_options.h', 'audio_filter.h',
          'audio_cushion.h', 'scanline_sdl.h', 'scanlines.h', 'xbr_sdl.h', 'xbr_filter.h', 'scale2x.h', 'save_set_aside.c', 'save_set_aside.h', 'save_read.h',
          'psx_controls.h')     # the controls, the other core's too
-MAIN, VIDEO = 'psxr_machine/psxr_main.c', ('psxr_machine/psxr_video.h', 'psxr_machine/psxr_video.c')
+MAIN, VIDEO = 'psxr_machine/psxr_main.c', ('psxr_machine/psxr_video.h', 'psxr_machine/psxr_video.c', 'psxr_machine/psxr_match.inc')
 PACK = ('psxr_machine/psxr_pack.hpp', 'psxr_machine/psxr_pack.cpp')
 HOOKS = {'gpu_set_vblank_callback': 'rr_psxr_vblank', 'spu_output_pop': 'rr_psxr_sound', 'memcard_init_slots': 'rr_psxr_cards',
          'debug_server_set_shutdown_callback': 'rr_psxr_stop', 'freeze_heartbeat_start': 'rr_psxr_watch',

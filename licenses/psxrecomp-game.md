@@ -12,7 +12,9 @@ follow in full; they are what counts, not this summary.
 
 **Changes.** Retro-Recomp builds PSXRecomp from the revision named in this game's report, with small corrections of its own, listed
 in Retro-Recomp's source (`FIXES` in `retrorecomp/psxr_engine.py`). The corrections are Retro-Recomp's own lines, under Retro-Recomp's licence
-(MIT), applied to PSXRecomp when the game is built; the program that results is under PSXRecomp's terms.
+(MIT), applied to PSXRecomp when the game is built; the program that results is under PSXRecomp's terms. Two files of Retro-Recomp do some of PSXRecomp's
+work again, quicker, and follow its text (the drawing of the console's own picture, and where PGXP has nothing to do): they are under PSXRecomp's terms too,
+used with its author's permission.
 
 **The game itself.** These licences give no right to the original game or to the console's BIOS. Both were supplied by the player, belong to
 their owners, and are not to be passed on. **This program's own file holds both**, the player's disc and BIOS, and a copy of the BIOS (`bios.bin`)

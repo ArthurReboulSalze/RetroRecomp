@@ -56,10 +56,13 @@ int rr_card_multisample(int samples) {
             glClearStencil(0);
             glStencilMask(0xFF);
             glClear(GL_COLOR_BUFFER_BIT | GL_STENCIL_BUFFER_BIT);       /* as the engine cleared its own: the whole memory is waiting to be sent */
-            p_glBindFramebuffer(PSXGL_FRAMEBUFFER, 0);
-            rr_card_single = s_hr_fbo;
-            s_hr_fbo = fbo;
-            break;
+            glFinish();
+            if (glGetError() == GL_NO_ERROR) {          /* asked again: a driver may look for the memory at the first drawing only */
+                p_glBindFramebuffer(PSXGL_FRAMEBUFFER, 0);
+                rr_card_single = s_hr_fbo;
+                s_hr_fbo = fbo;
+                break;
+            }
         }
         p_glBindFramebuffer(PSXGL_FRAMEBUFFER, 0);
         p_glDeleteFramebuffers(1, &fbo);
@@ -197,5 +200,17 @@ int rr_card_picture(uint32_t *out, int pitch, int x, int y, int w, int h, int by
     p_glBindFramebuffer(PSXGL_READ_FRAMEBUFFER, (GLuint)reading);
     for (size_t i = 0; i < sizeof switches / sizeof *switches; ++i) if (on[i]) glEnable(switches[i]);
     return ready ? width * height : 0;
+}
+
+/* A straight textured quad that PGXP knows the four corners of: the engine then leaves its rectangle for two triangles, on the card and in the console's memory
+ * too, where a few points take another texel. A game may read them back, and two players may not have the same choice. The CPU is given the rectangle it
+ * draws without PGXP (gpu.c, gp0_exec_textured_quad), and the `triangles` that follow are the card's alone. */
+void rr_quad_for_cpu(const int32_t vx[4], const int32_t vy[4], const int u[4], const int v[4], uint16_t cx, uint16_t cy, uint16_t page, int triangles) {
+    const int right = vx[0] < vx[1] ? 1 : 0, low = vy[0] < vy[2] ? 2 : 0;       /* the corners at the right and at the bottom */
+    const int x = vx[!right], y = vy[2 - low], w = vx[right] - x, h = vy[low] - y;
+    if (w <= 0 || h <= 0 || !cpu_raster_required()) return;
+    if (u[right] - u[!right] == w && v[low] - v[2 - low] == h) sw_draw_textured_rect(x, y, w, h, u[!right], v[2 - low], cx, cy, page);
+    else sw_draw_textured_rect_scaled(x, y, w, h, u[!right], v[2 - low], u[right], v[low], cx, cy, page);
+    rr_cpu_drawn = triangles;
 }
 #endif
