@@ -9,6 +9,7 @@ packaged converter does not have. Its result is the same whatever their number (
 from __future__ import annotations
 
 import os
+import re
 import runpy
 import subprocess
 import sys
@@ -24,6 +25,14 @@ def command(engine: Path) -> list:
     from .paths import ROOT
     own = [sys.executable] if getattr(sys, 'frozen', False) else [sys.executable, '-B', ROOT / 'RetroRecomp.py']
     return [*own, COMMAND, engine]
+
+
+def left_out(said: str) -> int:
+    """The images the program did not translate, and gave up nothing else for: it ends with an error when one image holds an instruction it does not know (code for a chip the
+    console has not, or data taken for code), after it wrote all the others. That code stays interpreted, and counted. 0: another error, or none."""
+    result = re.search(r'^PSX_SHARD_RESULT ok=\d+ failed=(\d+) ', said, re.M)
+    causes = dict(re.findall(r'^    - (\w+): (\d+)\r?$', said, re.M))
+    return int(result[1]) if result and causes == {'audit': result[1]} else 0
 
 
 def _written_where_asked() -> None:

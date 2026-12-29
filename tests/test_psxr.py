@@ -1441,6 +1441,23 @@ class Shell(unittest.TestCase):
         self.assertEqual((made[1][1]['captured_images'], made[1][1]['bios_introduction_functions']), (0, 2))
         self.assertEqual(given['records'], [shell])
 
+    def test_code_the_tool_cannot_translate_is_left_to_the_interpreter(self):
+        """The words of the tool at the pin, on the 31 hardware test programs of 29 December 2026: one holds instructions of a chip the console has not."""
+        from retrorecomp import psxr_script
+        said = ('Commande interrompue (2).\n=== SHARD BUILD SUMMARY ===\n  built OK : 30\n  FAILED   : {n}\n    - audit: 1\n{more}'
+                '    ! [audit] overlay 0x80010000 crc 06FF3435: 0 unknown_bad, 17 unsupported\nPSX_SHARD_RESULT ok=30 failed={n} skipped=1 capacity_fastpath=0\nDone.\n')
+        shell = psxr_conversion.shell_record(self.image({0x80030000: 0x0C00C010}))
+        for words, left in ((said.format(n=1, more=''), 1), (said.format(n=2, more='    - compile: 1\n'), 0), ('Commande interrompue (1).\nTraceback', 0)):
+            self.assertEqual(psxr_script.left_out(words), left)
+            with tempfile.TemporaryDirectory() as folder, patch('retrorecomp.core.run', side_effect=ConversionError(words)), \
+                    patch.object(psxr_conversion.psxr_engine, 'tool', lambda *a: 'x'), patch('retrorecomp.platforms.cmake_target_args', lambda: []):
+                place = Path(folder)
+                ask = lambda: psxr_conversion.overlay_code(place, place, place, place / 'none.json', (), place / 'log', shell)
+                if left:
+                    self.assertEqual(ask()[1]['images_left_to_the_interpreter'], 1)
+                else:
+                    self.assertRaises(ConversionError, ask)
+
 
 class Programs(unittest.TestCase):
     def test_the_starting_points_come_from_the_program(self):
