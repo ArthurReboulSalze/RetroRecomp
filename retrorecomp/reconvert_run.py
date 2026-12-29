@@ -213,7 +213,7 @@ class ReconvertSide:
                 window.messages.put(('log', window.tr_en('rom_export_retry', title=game.title)))
                 ask = getattr(window, 'ask_original', None)
                 if ask is not None:
-                    ask(game, window.tr('rom_export_retry', title=game.title), core)
+                    ask(game, window.tr('rom_export_retry', title=game.title), core, options.get('scan_level'))       # « Go further »'s level (reconvert_options)
             with tempfile.TemporaryDirectory(prefix='rr-rom-', ignore_cleanup_errors=True) as folder:
                 try:
                     try:
