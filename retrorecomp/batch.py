@@ -628,7 +628,7 @@ def leaves_as_it_is(item: BatchItem, game_output: Path, target: Path, report_pat
                              lambda text: None, options, {})
     conversion.settle_cover()
     conversion.resolve_settings()
-    return conversion.is_current() or conversion.waits_for_choice()
+    return conversion.is_current() or bool(conversion.own_unread) or conversion.waits_for_choice()
 
 
 class _Conversion:
@@ -645,6 +645,7 @@ class _Conversion:
         self.emit, self.options, self.result = emit, options, result
         self.report_path = reports / report_folders.REPORT
         self.pending, self.scores_record, self.bios_unasked = False, None, bios_choice.Unasked()
+        self.stays, self.own_unread = False, ''
         self.core_instead = ''                  # why this game is not converted with the core the player chose (machine_cores.for_game)
         self.shown = set()                      # what the conversion said: the publication does not repeat it
         self.inherited = self.legacy = self.shared_used = self.known_used = None
@@ -693,10 +694,10 @@ class _Conversion:
         self.rediscover = settings.pop('rediscover', self.force)
         self.bios_unasked = settings.pop(bios_choice.UNASKED, None) or bios_choice.Unasked()     # never part of the request: bios_choice.apply
         stays = settings.pop(bios_choice.STAYS, {}).get(system.id)        # nor this one
-        self.new_with_free, self.stays, given = False, False, settings
+        self.new_with_free, self.stays, self.own_unread, given = False, False, '', settings
         if self.bios_unasked.get(system.id):                              # a game made with the player's own BIOS keeps it
             settings = self.settings = bios_choice.kept(system.id, settings, self.bios_unasked, *self.made_before())
-            self.new_with_free = settings is given and not any(path.is_file() for path in self.made_before()[1])
+            self.new_with_free = settings is given and not bios_choice.present(self.made_before()[1])
         # What the shared base gave this ROM before the batch (online.prepare_batch):
         # it may choose the quick plan below and is never part of the request.
         self.shared = (settings.pop('shared_paths', None) or {}).get(f'{system.id}:{item.sha256}')
@@ -734,12 +735,11 @@ class _Conversion:
             settings['publish_result'] = False
         from .freshness import request_parts
         if stays and not self.force and not item.picked and bios_choice.made_with_own(system.id, *self.made_before()):
-            self.settings = {**settings, bios_choice.CHOICES[system.id].path: stays}
-            try:
+            self.own_unread = bios_choice.unread(system.id, stays)
+            if not self.own_unread:
+                self.settings = {**settings, bios_choice.CHOICES[system.id].path: stays}
                 self.parts = request_parts(item, self.settings)
                 self.stays = self.is_current()
-            except (OSError, ValueError):                       # their archive is gone: it cannot be told, so the choice is followed
-                pass
         if self.stays:
             settings = self.settings
         else:
@@ -1117,6 +1117,11 @@ class _Conversion:
         return report_folders.read_report(self.report_path), [self.target, *self.previous_executables, *self.copies]
 
     def left_for_choice(self) -> bool:
+        if self.own_unread:             # whether it is up to date cannot be told: nothing long starts because a disk is off
+            self.emit(bios_choice.unread_line(self.system.id, self.item.title, self.own_unread))
+            self.result.update(status='skipped', message=tr(bios_choice.CHOICES[self.system.id].path + '_invalid',
+                                                            self.options.get('language') or 'en', error=self.own_unread))
+            return True
         if not self.waits_for_choice():
             return False
         message = tr(bios_choice.needed(self.system.id), self.options.get('language') or 'en')

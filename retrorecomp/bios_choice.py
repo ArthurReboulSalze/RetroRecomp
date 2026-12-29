@@ -116,13 +116,17 @@ def saved_change(choice: Choice, saved: dict, shown) -> dict:
     return {choice.option: shown} if shown in choice.values() and shown != used(choice, saved) else {}
 
 
+def present(executables) -> list:
+    return [path for path in executables if path and Path(path).is_file()]
+
+
 def made_with_own(system: str, report: dict | None, executables=()) -> bool:
     """Whether a game was made with the player's own BIOS: what its report says, also when its exe is gone (its scores may be there
     still), else the first of its `executables` that is there (`of_export`). A game that is there and whose BIOS cannot be told counts as
     made with theirs: one made with the free BIOS always says so."""
     said = of_report(system, report or {})
     if said is None:
-        there = next((path for path in executables if path and Path(path).is_file()), None)
+        there = next(iter(present(executables)), None)
         if there is None:
             return False                    # never made
         said = of_export(system, there)
@@ -144,8 +148,19 @@ def kept(system: str, options: dict, unasked: dict, report: dict | None, executa
 
 
 def waits(system: str, options: dict, unasked: dict, report: dict | None, executables=()) -> bool:
-    """Whether a run must leave the game of `report` as it is: `unagreed`, and no BIOS of the player is set to make it with."""
-    return not unasked.get(system) and unagreed(system, options, unasked, report, executables)
+    """Whether a run must leave the game of `report` as it is: `unagreed`, and no BIOS of the player is set to make it with. One whose
+    exe is gone is then a new game: there is nothing to leave, and the library shows no row to ask about."""
+    return not unasked.get(system) and bool(present(executables)) and unagreed(system, options, unasked, report, executables)
+
+
+def unread(system: str, own: str) -> str:
+    """Why the player's own archive cannot be read now (a disk that is off, a file that moved), '' when it can."""
+    from .paths import selected_bios_path
+    try:
+        CHOICES[system].validate(selected_bios_path(own))
+        return ''
+    except (OSError, ValueError, TypeError) as exc:
+        return str(exc) or type(exc).__name__
 
 
 def needed(system: str) -> str:
@@ -157,6 +172,12 @@ def stays_line(system: str, title: str) -> str:
     """The log's line, always English, for a game left as it is by `STAYS`."""
     return (f'{title}: up to date with your own BIOS; to switch it to {CHOICES[system].source().LABEL}, Reconvert it in Compiled Games '
             '(--force).')
+
+
+def unread_line(system: str, title: str, why: str) -> str:
+    """The log's line, always English, for a game left as it is because `unread` says why."""
+    return (f'{title}: left as it is: it was made with your own BIOS, which cannot be read now ({why}). To switch it to '
+            f'{CHOICES[system].source().LABEL}, Reconvert it in Compiled Games (--force).')
 
 
 def own_of_export(game, options: dict) -> dict:

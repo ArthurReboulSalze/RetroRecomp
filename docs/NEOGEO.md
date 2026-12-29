@@ -129,15 +129,17 @@ by the exact content of its four system files (`retrorecomp/neogeo_neofree.py`).
   The card says that the console AES goes away only to a player whose archive, or one of the games concerned, has it.
 - **What the choice of NeoFree BIOS makes again**, on the card or in Options. A game made with the player's own BIOS that is up to date with it
   stays as it is when everything is converted ("Convert all", a folder on the command line), and the log says how to switch it. It is made again with
-  NeoFree BIOS when the player selected its row, named its file on the command line, or forces it ("Reconvert" in Compiled Games, "Force
-  regeneration", `--force`), and when it had to be made again anyway. With no BIOS set any more, or its file gone, nothing tells that the
-  game is up to date with it: it is made again with NeoFree BIOS.
+  NeoFree BIOS when the player selected its row and pressed Convert, named its file on the command line, or forces it ("Reconvert" in Compiled
+  Games, "Force regeneration", `--force`), and when it had to be made again anyway. "Retry" asks again what was asked the first time.
+  With the player's archive set but impossible to read (a disk that is off, a file that moved), nothing tells which games are up to date: all
+  those made with it are left (`skipped`) and the log says why. With no BIOS set at all, they are made again with NeoFree BIOS.
 - **A game made with the player's own BIOS is never made again with NeoFree BIOS unasked.** With nothing chosen, it is
   made again with the BIOS set, in a batch, on the command line and when it joins a running line, and its request is the same as before: it
   stays up to date. With no BIOS set any more, the window asks, and the command line leaves that game as it is (`skipped`) with a line that
   says how to choose. "Reconvert" in Compiled Games takes the BIOS back from the game itself when none is set or its file is gone; a batch
   ends in an error for that game alone when the file is gone, and leaves it.
-  What counts as such a game: its report says so, also when its exe was deleted (its scores may be there still); else its exe says so, one the
+  What counts as such a game: its report says so, also when its exe was deleted while a BIOS is set (its scores may be there still; with none
+  set it is a new game); else its exe says so, one the
   player renamed included; and a game that is there but does not say its BIOS counts too. What counts as a new game: the same cartridge
   converted into another folder (`--output`), and a set whose content changed, such as a ZIP packed again with one more file, which was
   always another game for the converter: the earlier one stays beside it, untouched.

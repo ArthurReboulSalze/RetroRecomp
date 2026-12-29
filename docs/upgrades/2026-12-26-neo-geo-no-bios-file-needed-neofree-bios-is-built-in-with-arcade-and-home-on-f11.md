@@ -13,10 +13,12 @@ is inside Retro-Recomp. Drop a game, press Convert.
   reconvert" because of it.
 - **Switching never starts a long run by surprise.** With NeoFree BIOS chosen, "Convert all" leaves the games that are up to date with your own BIOS as
   they are. To switch one, select it and press Convert, or use Reconvert in Compiled Games. A game that has to be made again anyway takes the BIOS
-  chosen. If your BIOS is no longer set, every game of the run made with it is converted again. The card of a game in Compiled Games names its BIOS. The command line never asks; `--ng-bios` still takes your archive, or `neofree`.
+  chosen. While the archive you set cannot be read (a disk that is off), the games made with it are left as they are. If no BIOS is set any more,
+  every game of the run made with yours is converted again. The card of a game in Compiled Games names its BIOS.
+  The command line never asks; `--ng-bios` still takes your archive, or `neofree`.
 - **A game made with your BIOS is never made again with NeoFree BIOS unasked.** If you chose nothing, the command line makes it again with the BIOS
   you have set; if none is set any more, it leaves that game as it is and says how to choose. This holds for a game whose exe you
-  renamed, or deleted by hand with its report still there. The same cartridge converted into another folder is a new game.
+  renamed, or, while your BIOS is set, deleted by hand with its report still there. The same cartridge converted into another folder is a new game.
 - **F11 changes between Arcade and Home** in a game made with NeoFree BIOS: the game restarts as on an arcade board or as on a console, and the choice
   is kept for the Neo Geo games of the folder. With your own BIOS, F11 is what it was (arcade MVS, and console AES with `neo-epo.bin`). If your BIOS has that console
   mode, the card says that Home takes its place. An arcade-only cartridge still says "Arcade Only". In a match, the host's mode is every seat's.

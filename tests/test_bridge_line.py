@@ -90,16 +90,32 @@ class Line(unittest.TestCase):
         self.done()
         self.assertEqual(self.results(), {'a': 'success', 'b': 'success', 'c': 'success'})
 
-    def test_the_rows_the_player_selected_are_marked_and_convert_all_takes_the_mark_off_at_the_next_line_only(self):
-        picked = lambda: ''.join(key for key, item in self.bridge.items.items() if item.picked)
+    def picked(self):
+        return ''.join(key for key, item in self.bridge.items.items() if item.picked)
+
+    def test_the_mark_of_the_rows_the_player_selected_is_that_of_the_request_that_adds_them(self):
         self.bridge.op_convert(['a', 'b'], picked=True)
         self.assertTrue(self.converter.started.wait(WAIT))
-        self.assertEqual(picked(), 'ab')
-        self.bridge.op_convert(['a', 'b', 'c'], new_only=True)
-        self.assertEqual(picked(), 'ab', 'during a run it takes nothing back')
+        self.bridge.op_convert(['a', 'b', 'c'], new_only=True, picked=False)
+        self.assertEqual(self.picked(), 'ab', 'only c is added')
         self.done()
-        self.bridge.op_convert(['a', 'b', 'c'])
-        self.assertEqual(picked(), '')
+        self.bridge.op_convert(['b', 'c'], picked=None)
+        self.assertEqual(self.picked(), 'ab', '« Retry »: each as it was asked')
+        self.done()
+        self.bridge.op_convert(['a', 'b', 'c'], picked=False)
+        self.assertEqual(self.picked(), '')
+        self.done()
+
+    def test_a_selection_of_an_earlier_line_does_not_come_back(self):
+        self.bridge.op_convert(['a', 'b'], picked=True)
+        self.assertTrue(self.converter.started.wait(WAIT))
+        self.done()
+        self.converter.release.clear()
+        self.converter.started.clear()
+        self.bridge.op_convert(['c'], picked=True)
+        self.assertTrue(self.converter.started.wait(WAIT))
+        self.assertEqual(self.bridge.op_convert(['a', 'b', 'c'], new_only=True, picked=False)['keys'], ['a', 'b'])
+        self.assertEqual(self.picked(), 'c')
         self.done()
 
     def test_compiled_games_are_scanned_during_a_run_without_rebuilding_a_report(self):

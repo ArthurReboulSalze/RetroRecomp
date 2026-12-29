@@ -4,6 +4,7 @@
 //! (ui_bridge_extras.py); this file asks, words the answers and shows them.
 
 use crate::app::{Action, App, Pending, Ui};
+use crate::copies::Rows;
 use crate::credits::Credits;
 use crate::extras::{MemoKey, Notes, Notices, Progress, Report, ReportFacts, TextView, XAct};
 use crate::help::Help;
@@ -77,7 +78,7 @@ pub struct Extras {
     /// The software update is downloaded while a line runs: « Restart to update » is asked when it ends.
     pub update_waiting: bool,
     /// Rows asked to convert while the build tools install: converted with the first ones when the install ends.
-    pub tools_waiting: Vec<String>,
+    pub tools_waiting: Vec<(String, Rows)>,
     /// The build tools and shared pieces were found ready this session: conversions start at once.
     pub tools_ready: bool,
     /// The line under the status while a line runs, and the Stop dialog's sentence (the converter's clock).
@@ -120,8 +121,8 @@ pub(crate) enum XPending {
     Look { manual: bool },
     Base { then: bool },
     Download,
-    ToolsCheck(Vec<String>),
-    ToolsInstall(Vec<String>),
+    ToolsCheck(Vec<String>, Rows),
+    ToolsInstall(Vec<String>, Rows),
     ReportPreview,
     ReportSend,
     /// How many of these rows' reports would leave.
@@ -482,8 +483,8 @@ impl App {
                     self.message(text);
                 }
             }
-            XPending::ToolsCheck(keys) => self.tools_checked(keys, answer, error),
-            XPending::ToolsInstall(mut keys) => {
+            XPending::ToolsCheck(keys, rows) => self.tools_checked(keys, rows, answer, error),
+            XPending::ToolsInstall(mut keys, mut rows) => {
                 self.ui.strip.remove(strip::TOOLS);
                 let waiting = std::mem::take(&mut self.ui.extras.tools_waiting);
                 if answer.get("ok").bool() {
@@ -491,12 +492,15 @@ impl App {
                     // no card: its line in the log, and the rows that waited for it convert now
                     let done = self.ui.log_tr("tools_done");
                     self.ui.log.push(&done);
-                    for key in waiting {
+                    for (key, asked) in waiting {
+                        if asked != rows {
+                            rows = Rows::Other;
+                        }
                         if !keys.contains(&key) {
                             keys.push(key);
                         }
                     }
-                    self.convert(keys, true);
+                    self.convert_rows(keys, true, rows);
                 } else {
                     // the error card, the status back, and the rows asked meanwhile say they were not started
                     self.ui.set_status("ready", Vec::new());
@@ -849,28 +853,28 @@ impl App {
     // --- the build tools ------------------------------------------------------------------------------------------------
 
     /// Before a new line: the build tools and shared pieces, checked once a session. False when the conversion waits.
-    pub(crate) fn tools_before(&mut self, keys: &[String]) -> bool {
+    pub(crate) fn tools_before(&mut self, keys: &[String], rows: Rows) -> bool {
         if self.ui.extras.tools_ready {
             return true;
         }
         if self.ui.strip.has(strip::TOOLS) {
             // the install runs: these rows convert when it ends, and the status line says why they wait
             for key in keys {
-                if !self.ui.extras.tools_waiting.contains(key) {
-                    self.ui.extras.tools_waiting.push(key.clone());
+                if !self.ui.extras.tools_waiting.iter().any(|waiting| waiting.0 == *key && waiting.1 == rows) {
+                    self.ui.extras.tools_waiting.push((key.clone(), rows));
                 }
             }
             self.ui.set_status("tools_waiting", Vec::new());
             return false;
         }
-        self.x_request("tools_check", Json::Obj(Vec::new()), XPending::ToolsCheck(keys.to_vec()));
+        self.x_request("tools_check", Json::Obj(Vec::new()), XPending::ToolsCheck(keys.to_vec(), rows));
         false
     }
 
-    fn tools_checked(&mut self, keys: Vec<String>, answer: &Json, error: Option<String>) {
+    fn tools_checked(&mut self, keys: Vec<String>, rows: Rows, answer: &Json, error: Option<String>) {
         if error.is_some() || answer.get("ready").bool() {
             self.ui.extras.tools_ready = true; // the conversion reports its own precise error
-            self.convert(keys, true);
+            self.convert_rows(keys, true, rows);
             return;
         }
         let ui = &self.ui;
@@ -898,18 +902,18 @@ impl App {
             format!("{}\n\n{}", with_note(format!("{text}\n\n{}", ui.tr("tools_deps_note"))), ui.tr("tools_question"))
         };
         let choices = vec![
-            Choice { label: ui.tr("dialog_yes"), note: String::new(), primary: true, action: Action::ToolsInstall(keys, missing) },
+            Choice { label: ui.tr("dialog_yes"), note: String::new(), primary: true, action: Action::ToolsInstall(keys, rows, missing) },
             Choice { label: ui.tr("dialog_no"), note: String::new(), primary: false, action: Action::None },
         ];
         self.ui.overlay = Some(Overlay::Dialog(Dialog::new("Retro-Recomp".into(), message, choices, Action::None)));
     }
 
-    pub(crate) fn tools_install(&mut self, keys: Vec<String>, missing: Json) {
+    pub(crate) fn tools_install(&mut self, keys: Vec<String>, rows: Rows, missing: Json) {
         // its line in the toolbar's strip: the window stays in use, the rows convert when it ends
         let text = self.ui.tr("tools_preparing");
         self.ui.strip.set(StripItem { tag: strip::TOOLS, text, share: None, ..StripItem::default() });
         self.ui.set_status("tools_waiting", Vec::new());
-        self.x_request("tools_install", obj([("missing", missing)]), XPending::ToolsInstall(keys));
+        self.x_request("tools_install", obj([("missing", missing)]), XPending::ToolsInstall(keys, rows));
     }
 
     // --- problem reports ------------------------------------------------------------------------------------------------

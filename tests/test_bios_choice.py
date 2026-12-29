@@ -91,7 +91,8 @@ class UnaskedTests(ChoiceCase):
 
     def left(self, saved, report, options=None):
         options = run_options(saved) if options is None else options
-        return bios_choice.waits('ng', options, options.get(bios_choice.UNASKED, {}), report)
+        self.archive.with_name('Made.exe').write_bytes(b'authored')
+        return bios_choice.waits('ng', options, options.get(bios_choice.UNASKED, {}), report, [self.archive.with_name('Made.exe')] if report else [])
 
     def test_which_games_are_left(self):
         self.assertTrue(self.left({}, self.OWN_REPORT))                                 # --ng-bios always, or the field was emptied
@@ -176,7 +177,7 @@ class UnaskedTests(ChoiceCase):
             self.assertEqual(one.run_settings, one.parts['request'])
             return one.parts['request']
         saved = {'ng_bios': 'own.zip'}
-        own, free = request({**saved, 'ng_firmware': 'own'}, self.OWN_REPORT), request({**saved, 'ng_firmware': FREE}, self.OWN_REPORT)
+        own, free = request({**saved, 'ng_firmware': 'own'}, self.OWN_REPORT), request({**saved, 'ng_firmware': FREE}, self.FREE_REPORT)
         self.assertEqual((own['ng_bios'], free['ng_bios']), ('own.zip', str(self.archive)))
         self.assertEqual(request(saved, self.OWN_REPORT), own)                  # its exe is gone: its scores may be there still
         self.assertEqual(request(saved, {'bios': None}), free)                  # never made
@@ -223,8 +224,7 @@ class UnaskedTests(ChoiceCase):
         one.report_path, kept = self.root / 'none.json', one.report_path
         self.assertFalse(one.left_for_choice())                 # never made
         one.report_path = kept
-        self.assertTrue(one.left_for_choice())                  # its exe is gone: its scores may be there still
-        said.clear()
+        self.assertFalse(one.left_for_choice())                 # its exe is gone and no BIOS is set: a new game
         target.write_bytes(b'authored')
         self.assertTrue(one.left_for_choice())
         self.assertEqual(result['status'], 'skipped')
@@ -368,7 +368,7 @@ class WholeRunTests(ChoiceCase):
         self.used.clear()
         with mock.patch.object(batch.BatchItem, 'picked', picked):
             row = self.run_batch(force=force, **{'ng_bios': str(self.own), 'ng_firmware': FREE, **saved})
-        said = [line for line in self.log if 'to switch it to' in line]
+        said = [line for line in self.log if 'to switch it to' in line.lower()]
         return row['status'], [*self.used], len(said)
 
     def test_no_answer_and_keep_leave_a_game_that_is_up_to_date(self):
@@ -395,11 +395,35 @@ class WholeRunTests(ChoiceCase):
         self.report_file.write_text(json.dumps(report), encoding='utf-8')
         self.assertEqual(self.switched(), ('success', ['free'], 0))
 
-    def test_with_no_bios_set_or_its_file_gone_the_choice_is_followed(self):
+    def test_with_no_bios_set_the_choice_is_followed(self):
         self.assertEqual(self.switched(ng_bios=''), ('success', ['free'], 0))
-        self.assertEqual(self.run_batch(ng_bios=str(self.own), ng_firmware='own')['status'], 'success')
+
+    def test_a_bios_set_that_cannot_be_read_leaves_all_its_games_and_says_so(self):
+        """A disk that is off starts no long run."""
         self.own.unlink()
-        self.assertEqual(self.switched(), ('success', ['free'], 0))
+        before = self.exe.read_bytes(), self.report_file.read_bytes()
+        self.assertEqual(self.switched(), ('skipped', [], 1))
+        self.assertEqual((self.exe.read_bytes(), self.report_file.read_bytes()), before)
+        self.assertTrue([line for line in self.log if 'left as it is: it was made with your own BIOS, which cannot be read now' in line])
+        item = batch.identify(self.cartridge)
+        options = {**run_options({'ng_bios': str(self.own), 'ng_firmware': FREE}), 'use_cover': False}
+        self.assertTrue(batch.leaves_as_it_is(item, self.exe.parent, self.exe, self.report_file, options))
+        self.assertEqual(self.switched(picked=True), ('success', ['free'], 0))
+
+    def test_a_deleted_exe_with_no_bios_set_is_a_new_game(self):
+        self.used.clear()
+        self.assertEqual(self.run_batch(force=False)['status'], 'skipped')
+        self.exe.unlink()
+        self.assertEqual((self.run_batch(force=False)['status'], self.used), ('success', ['free']))
+
+    def test_a_reconversion_gives_the_copies_as_text(self):
+        self.exe.unlink()
+        self.report_file.write_text('{', encoding='utf-8')
+        item, copy = batch.identify(self.cartridge), self.exe.with_name('Copy' + batch_exe())
+        copy.write_bytes(self.program())
+        row = batch._convert_one(0, item, 1, batch.get_profile('ng'), self.exe.parent, self.report_file.parent, self.exe, [], print,
+                                 {**run_options({'ng_bios': str(self.own)}), 'use_cover': False}, copies=[str(copy)])
+        self.assertEqual((row['status'], self.used[1:]), ('success', ['own']), row)
 
     def test_the_command_line_picks_the_games_it_names_not_those_of_a_folder(self):
         import contextlib

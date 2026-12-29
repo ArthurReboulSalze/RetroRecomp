@@ -172,7 +172,7 @@ impl App {
         match start {
             // one that is being stopped takes nothing more: once it has ended
             start if self.ui.converting && self.ui.stopping => self.ui.extras.bios.next.push_front(start),
-            Start::Line(Waiting::Queue { keys, all }) if self.ui.converting => self.convert_now(keys, all, None),
+            Start::Line(Waiting::Queue { keys, rows }) if self.ui.converting => self.convert_now(keys, rows, None),
             Start::Line(Waiting::Games { keys, level, skip_missing }) if self.ui.converting && self.can_reconvert() => {
                 self.reconvert_now(keys, level, skip_missing, None);
             }
@@ -213,6 +213,7 @@ impl App {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::copies::Rows;
     use crate::overlay::Outcome;
     use winit::keyboard::{Key, NamedKey};
 
@@ -341,18 +342,64 @@ mod tests {
         }
     }
 
-    /// The converter is told that these rows are the ones selected, never for « Convert all », also when the look for the build tools
-    /// comes between.
+    fn picked(app: &App) -> Option<String> {
+        app.sent.iter().rev().find(|(name, _)| name == "convert").map(|(_, fields)| fields.get("picked").to_string())
+    }
+
+    /// The press says which rows it is for, whatever is selected: « Convert » the player's own pick, « Convert all » not, « Retry » leaves
+    /// each row what it was asked as.
     #[test]
-    fn the_rows_selected_are_told_from_all_of_them() {
-        for (keys, selected, all, picked) in [(vec!["n"], vec!["n"], false, true), (vec!["n", "m"], vec!["m", "n"], false, true),
-                                              (vec!["n", "m"], vec!["n"], false, false), (vec!["n", "m"], vec![], false, false),
-                                              (vec!["n", "m"], vec!["n", "m"], true, false)] {
+    fn the_press_says_whether_the_rows_were_picked() {
+        for (rows, said) in [(Rows::Picked, "true"), (Rows::All, "false"), (Rows::Again, "null"), (Rows::Other, "false")] {
             let Some(mut app) = window() else { return };
-            app.ui.queue.selected = selected.iter().map(|key| key.to_string()).collect();
-            app.convert_now(keys.iter().map(|key| key.to_string()).collect(), all, None);
-            assert_eq!(app.sent.last().map(|(name, fields)| (name.as_str(), fields.get("picked").bool())), Some(("convert", picked)), "{keys:?} {selected:?} {all}");
+            app.ui.queue.selected = ["n", "m"].map(String::from).into();
+            app.convert_rows(vec!["m".into()], true, rows);
+            no_copies(&mut app);
+            assert_eq!(picked(&app).as_deref(), Some(said), "{rows:?}");
         }
+        for (join, said) in [(true, "false"), (false, "true")] {        // a row dropped during a run; « Convert » then
+            let Some(mut app) = window() else { return };
+            app.ui.converting = true;
+            app.convert(vec!["m".into()], !join);
+            assert_eq!(picked(&app).as_deref(), Some(said), "joins by itself: {join}");
+        }
+    }
+
+    /// The look for the build tools, or their install, comes between the press and the conversion: the first ones of a session.
+    #[test]
+    fn the_look_for_the_build_tools_forgets_nothing_of_the_press() {
+        use crate::extras_app::XPending;
+        for (rows, said) in [(Rows::Picked, "true"), (Rows::All, "false"), (Rows::Again, "null")] {
+            for install in [false, true] {
+                let Some(mut app) = window() else { return };
+                app.ui.extras.tools_ready = false;
+                app.ui.queue.selected = ["m"].map(String::from).into();
+                app.convert_rows(vec!["m".into()], true, rows);
+                assert_eq!((count(&app, "tools_check"), count(&app, "convert")), (1, 0));
+                let (pending, answer) = if install { (XPending::ToolsInstall(vec!["m".into()], rows), r#"{"ok":true}"#) }
+                                        else { (XPending::ToolsCheck(vec!["m".into()], rows), r#"{"ready":true}"#) };
+                app.extra_answer(pending, &Json::parse(answer).unwrap(), None);
+                no_copies(&mut app);
+                assert_eq!(picked(&app).as_deref(), Some(said), "{rows:?}, install: {install}");
+            }
+        }
+        // two presses of different kinds wait for the same install: nothing counts as picked
+        let Some(mut app) = window() else { return };
+        app.ui.extras.tools_ready = false;
+        app.tools_install(vec!["m".into()], Rows::Picked, Json::Null);
+        app.convert_rows(vec!["m".into()], true, Rows::All);
+        app.extra_answer(XPending::ToolsInstall(vec!["m".into()], Rows::Picked), &Json::parse(r#"{"ok":true}"#).unwrap(), None);
+        no_copies(&mut app);
+        assert_eq!(picked(&app).as_deref(), Some("false"));
+    }
+
+    #[test]
+    fn retry_is_no_pick_although_it_selects_the_failed_rows() {
+        let Some(mut app) = window() else { return };
+        app.ui.queue.get_mut("m").unwrap().status = "error".into();
+        app.retry();
+        no_copies(&mut app);
+        assert_eq!((picked(&app).as_deref(), app.ui.queue.selected.contains("m")), (Some("null"), true));
     }
 
     #[test]
