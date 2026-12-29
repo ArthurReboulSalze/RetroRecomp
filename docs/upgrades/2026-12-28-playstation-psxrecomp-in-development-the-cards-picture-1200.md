@@ -10,12 +10,14 @@ Nothing changes for a player: Beetle PSX stays the PlayStation's core and the on
 - Supersampling, in the other core's Anti-aliasing row: the card draws at twice the internal resolution and gives the picture already reduced by two. The card
   also fills the colours itself now, which the CPU did point by point after reading the picture.
 - MSAA 2x, 4x and 8x, in the same row: the polygons' edges alone are smoothed. The console's memory is still drawn by the CPU, without samples.
+  The short dark dashes it left where two polygons meet are gone, but for a point here and there.
 - The 3-point texture filter, beside Bilinear, as in the other core's row.
 - Aspect ratio and Overscan crop, with the other core's words and starting values. The picture starts « Corrected » now, a little narrower than 4:3, as the
   other core shows it.
 - PGXP asks the processor for less: translated code sees by itself that a value stands for no place on the screen, which is nearly always so. The console's
   own picture, which the CPU draws under the card's, costs less too. Pictures, sound and memory are the same.
 - Two players over the network, in the same way as the other core: synchronised, on the host's memory card, which alone is written at the end. Shown on one PC so far.
+  A card file that cannot be opened is left as it is, and a disc with its protection's record (`.sbi`) is not matched with one without it.
 - PGXP no longer changes anything in the console's memory: it did for a few points of some straight pictures.
 
 **What moves:** no stamp a player has; only `psx/psxrecomp`, which is in no release. Quick states of a PSXRecomp game made before this are refused.

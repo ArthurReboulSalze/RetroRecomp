@@ -433,7 +433,9 @@ class OurWindow(unittest.TestCase):
     def test_a_card_the_engine_could_not_open_is_said(self):
         cards = self.function('rr_psxr_cards')
         self.assertIn('strlen(path) < CARD_PATH', cards)
-        self.assertRegex(cards.rsplit('memcard_init_slots(', 1)[1], r'if \(usable && !memcard_is_present\(0\)\) \{[^\n]*\n\s+card_notice = 2;')
+        after = cards.split('memcard_init_slots(', 1)[1]
+        self.assertRegex(after, r'if \(usable && !memcard_is_present\(0\)\) \{[^\n]*\n\s+card_notice = 2;')
+        self.assertRegex(after, r'if \(in_match\(\)\) \{[^\n]*\n\s+ours\[0\] = \(MemcardSlotConfig\)\{"match.mcr", 1\};\n\s+memcard_init_slots\(folder, ours\);')      # a match has its blank card there too
 
     def test_the_card_s_name_is_the_one_an_export_has(self):
         """The title's file name and the disc, as the other core writes them, in this core's folder."""
@@ -859,7 +861,7 @@ class Corrections(unittest.TestCase):
                  'runtime/src/cdrom.c': '4a80e6b8b52ee93f7553f70ec061a7a9a205536c92f4955ac83ea0ca81e72525',
                  'runtime/src/traps.c': 'b30b5ad63642fb84f2ff459e2d3134609ac5889a0890f1fbbd3762b2af72f3e8',
                  'runtime/src/gpu.c': '47d9a1e3cf51bfd37a634892d8a43862a027b03dcaad0e445317d57a7741248b',       # psxr_display.h after its last line, and the quad of rr_quad_for_cpu
-                 'runtime/src/gpu_gl_renderer.c': '4b4488c5cb066b4ad2cddb5378cdc134619ce44cbd1d903ea4592eb89f7d7fe4',      # tools/psxr_card_selftest.py, 28 December
+                 'runtime/src/gpu_gl_renderer.c': '83c9c55036a93ba2789a818cecd4a7c75d330d1322643eef1ebe28a780ad396c',      # tools/psxr_card_selftest.py, 29 December
                  # the race of WipEout 2097 and a fight of Tekken 3 on the evening of the same day, RAM, sound and picture against the engine's own loops
                  'runtime/src/execution_counts.c': '6573983c82710b2fd158b5c866e52cef23c054d3c058741d4c84fe0511861e4c',
                  'runtime/src/memcard.c': '8c9c43f5fd241635c0cbd666605fce6a4dc18fa4ba2c5894cf8fa7f1946bad41',
@@ -912,16 +914,19 @@ class Corrections(unittest.TestCase):
         from retrorecomp.netplay import lobby_check
         described = '[runtime]\nbios_hle = true\n\n[game]\nname = "{}"\nid = "SLUS-00402"\n'
 
-        def game(folder, title='Tekken 3', code='int a;', bios='b' * 64, core='psxrecomp'):
+        def game(folder, title='Tekken 3', code='int a;', bios='b' * 64, core='psxrecomp', record=None):
             project = Path(folder)
             (project / 'generated').mkdir(parents=True)
             (project / 'generated' / 'BOOT_full_00.c').write_text(code)
-            (project / psxr_conversion.COMPUTES).write_text(psxr_conversion.what_it_runs(described.format(title)))
-            record = psxr_conversion.match_identity(project, 'a' * 64, 'ntsc')
+            (project / 'disc').mkdir()
+            if record is not None:
+                (project / 'disc' / 'disc1.sbi').write_bytes(record)
+            (project / psxr_conversion.COMPUTES).write_text(psxr_conversion.what_it_runs(described.format(title), project / 'disc'))
+            told = psxr_conversion.match_identity(project, 'a' * 64, 'ntsc')
             if core != 'psxrecomp':         # the primary core names itself nowhere (simulation_identity.run_options)
-                record = {**record, 'options': {name: value for name, value in record['options'].items() if name != 'psx_core'}}
+                told = {**told, 'options': {name: value for name, value in told['options'].items() if name != 'psx_core'}}
             found = lobby_check.game_from_report({'system': {'id': 'psx'}, 'version': '1.20.0', 'core': core, 'title': title, 'rom': {'sha256': 'a' * 64},
-                                                  'bios': {'sha256': bios}, 'simulation_identity': record})
+                                                  'bios': {'sha256': bios}, 'simulation_identity': told})
             self.assertIsNotNone(found.game, found.reason)
             return found.game
         with tempfile.TemporaryDirectory() as folder:
@@ -929,6 +934,7 @@ class Corrections(unittest.TestCase):
             self.assertEqual(lobby_check.compare(host, game(f'{folder}/2', title='Tekken Three')), 0)
             self.assertEqual(lobby_check.reason_names(lobby_check.compare(host, game(f'{folder}/3', code='int b;'))), ['learned paths'])
             self.assertEqual(lobby_check.reason_names(lobby_check.compare(host, game(f'{folder}/4', bios='c' * 64))), ['firmware'])
+            self.assertEqual(lobby_check.reason_names(lobby_check.compare(host, game(f'{folder}/6', record=b'SBI'))), ['learned paths'])      # a protection's record beside the disc
             other = game(f'{folder}/5', core='beetle')
             self.assertIn('options', lobby_check.reason_names(lobby_check.compare(host, other)))
             (option, here, there), = lobby_check.option_differences(host.run_options, other.run_options)

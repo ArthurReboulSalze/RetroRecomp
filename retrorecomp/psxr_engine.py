@@ -84,12 +84,13 @@ THREE_POINT = ''.join(f'    "{line}\\n"\n' for line in (
     '    stp = whole > 0.0 ? (dot(w, vec3(float((t0 >> 15) & 1), float((t1 >> 15) & 1), float((t2 >> 15) & 1))) * 2.0 >= whole ? 1 : 0) : (is >> 15) & 1;'))
 
 
-# With several samples a point (MSAA, psxr_card.h) the engine's half-point shift is gone. A whole point takes the texel of its corner, as the console does; one
-# that the triangle covers in part, the texel of a place that it covers: its middle may be outside, where the texture is another picture's.
+# With several samples a point (MSAA, psxr_card.h) the engine's half-point shift is gone. A point takes the texel of its corner, as the console does, when the
+# triangle covers that corner; else the texel of a place that it covers: outside, the texture is another picture's. All the samples of a point may be covered and its corner
+# not: two thin black dashes in the background of Tekken 3 until 29 December 2026. `v_part` is the place of the point in its triangle, by its three vertices.
 CORNER = ''.join(f'    "{line}\\n"\n' for line in (
     '  if (u_corner != 0.0) {',
-    '    vec2 covered = v_persp != 0 ? v_uv_in_p : v_uv_in, apart = abs(covered - uv);',
-    '    if (any(greaterThan(apart, 0.02 * (abs(dx) + abs(dy)) + vec2(0.0001)))) uv = covered;',
+    '    vec3 bx = dFdx(v_part), by = dFdy(v_part), corner = v_part - (bx + by) * u_corner;',
+    '    if (any(lessThan(corner, -0.02 * (abs(bx) + abs(by)) - vec3(0.00001)))) uv = v_persp != 0 ? v_uv_in_p : v_uv_in;',
     '    else if (fmode == 0) uv -= (dx + dy) * u_corner;',
     '  }'))
 
@@ -190,9 +191,9 @@ FIXES = (
     ('runtime/src/gpu_gl_renderer.c', '0299ec67d618f84765c6c9d18d7aaa6db2fb7b02ca37b77144a0829c9def3848', (
         (807, 'static int rr_card_samples;              /* more than 1: s_hr_fbo is ours, of that many samples, and s_hr_tex is what it gives (psxr_card.h) */\n'
               'static void rr_card_resolve(int x, int y, int w, int h);\nstatic void rr_card_line(int on);\n'),
-        (2101, '    "noperspective centroid out vec2 v_uv_in; smooth centroid out vec2 v_uv_in_p;\\n"\n'),
-        (2113, '    "  v_uv_in = a_uv; v_uv_in_p = a_uv;\\n"\n'),
-        (2154, '    "noperspective centroid in vec2 v_uv_in; smooth centroid in vec2 v_uv_in_p;\\n"\n'),
+        (2101, '    "noperspective centroid out vec2 v_uv_in; smooth centroid out vec2 v_uv_in_p; noperspective out vec3 v_part;\\n"\n'),
+        (2113, '    "  v_uv_in = a_uv; v_uv_in_p = a_uv; int own = gl_VertexID % 3; v_part = vec3(own == 0, own == 1, own == 2);\\n"\n'),
+        (2154, '    "noperspective centroid in vec2 v_uv_in; smooth centroid in vec2 v_uv_in_p; noperspective in vec3 v_part;\\n"\n'),
         (2179, '    "uniform float u_corner;\\n"\n'),
         (2358, CORNER),
         (2408, THREE_POINT),

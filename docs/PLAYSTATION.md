@@ -494,7 +494,7 @@ route without a press to compare with). Not there yet: light guns. Multiplayer: 
 Its graphics rows (F2, Options, Graphics) are the other core's, with the same words and starting values (`native/psxr_machine/psxr_video.c`):
 Renderer (the graphics card, by the engine's OpenGL renderer, or the CPU), Internal resolution (1x to 8x; 4x at most on the CPU), Anti-aliasing (Supersampling: the
 card draws at twice the internal resolution and gives the picture reduced by two, each point the rounded mean of four; MSAA 2x, 4x or 8x: several samples a point at the internal
-resolution, which smooths the polygons' edges and leaves everything else as it is; a card without the memory for it gives fewer; at 1x a few dark points can stay where two
+resolution, which smooths the polygons' edges and leaves everything else as it is; a card without the memory for it gives fewer; a dark point can stay here and there where two
 polygons meet), Texture filtering
 (Off, Bilinear, 3-point), Geometry precision (PGXP) with Perspective-correct textures, Dithering, Aspect ratio and Overscan crop. The console is the same whatever they say: the engine's
 CPU renderer always draws the console's own video memory, at 1x and without any enhancement, and that is what the game reads back and what a quick
@@ -665,12 +665,14 @@ the game accepts).
 
 The same tier and the same kit; the engine's own network play is not in the build. `native/psxr_machine/psxr_match.inc` holds all of it.
 
-- **The digest:** the processor's registers and clock, the GTE's, the RAM, the scratchpad, the sound RAM, the picture's memory, the pads' mode, the disc in the drive and the
-  memory card. The picture's memory is in it, unlike Beetle PSX's: the CPU draws it at the console's own size whatever the rows say. The registers of the devices are not; what they do
-  shows in the rest.
+- **The digest:** the processor's registers and clock, the GTE's, the RAM, the scratchpad, the sound RAM, the picture's memory, the pads' mode, the disc in the drive, the
+  memory card, the timers, the disc drive and the sound's voices and main registers. The picture's memory is in it, unlike Beetle PSX's: the CPU draws it at the console's own size whatever the rows say. The film decoder, the DMA
+  channels' and the pads' own waits are not; what they do shows in the rest.
 - **No option is the host's.** The rows change the card's picture only. PGXP did reach the console's memory at one place: the engine draws a straight textured quad as a rectangle, and
   with PGXP as two triangles, whose points take other texels. The digest showed it. The CPU is now given the rectangle it draws without PGXP ([UPSTREAMS.md](UPSTREAMS.md)).
 - **The memory card** is the host's, in memory, as on the other core. In a match no seat makes nor writes a card file; the host's is written once at a clean end, its former one kept as `.bak`.
+  A host's card that is in use, or that cannot be opened, leaves the match a blank one, and the game says so.
+- **A protection's record** (`.sbi`) beside a disc is part of what the game runs: the room refuses two copies when one has it and the other not.
 - **Refused in a match:** Restart (it starts the program again), Analog and Change disc (they are not in what a match carries), and joining under way.
 - **Shown on one PC**, Tekken 3: 3,000 frames with the same input give the same 50 digests, on the CPU at 1x and at 4x and on the card at 1x, 2x, 4x and 8x, with PGXP, MSAA 8x, Supersampling and each filter;
   with the digest off, the same instructions, RAM, sound and picture; with other input, 39 digests of 50 differ. Two copies in a match (`tools/netplay_game_smoke.py`): 4,900 frames, the

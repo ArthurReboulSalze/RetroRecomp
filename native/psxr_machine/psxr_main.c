@@ -469,6 +469,10 @@ void rr_psxr_cards(const char *folder, const MemcardSlotConfig slots[2]) {
     if (usable && !memcard_is_present(0)) { /* nor when the engine could not open or make the file */
         card_notice = 2;
         fprintf(stderr, "The memory card file cannot be used: nothing is saved.\n");
+        if (in_match()) {                   /* a match is played on a card all the same: a blank one, as for a file in use */
+            ours[0] = (MemcardSlotConfig){"match.mcr", 1};
+            memcard_init_slots(folder, ours);
+        }
     }
 }
 

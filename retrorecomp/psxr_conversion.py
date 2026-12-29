@@ -298,9 +298,11 @@ COMPUTES = 'computes.txt'
 SIMULATION_FILES = ('generated/*.c', 'generated/*.h', 'overlays/overlays_static*.c', COMPUTES)
 
 
-def what_it_runs(description: str) -> str:
-    """The engine, our corrections to it, the settings it is built with, and its description of the game without the title, which a player may write otherwise."""
-    return '\n'.join((state_build(), *(line for line in description.splitlines() if not line.startswith('name = ')))) + '\n'
+def what_it_runs(description: str, discs: Path) -> str:
+    """The engine, our corrections to it, the settings it is built with, its description of the game without the title, which a player may write otherwise, and the
+    record of a protection (.sbi) that lies beside a disc: with it and without it, the game does not go the same way, and the disc's own digest does not tell."""
+    records = (f'{path.name} {hashlib.sha256(path.read_bytes()).hexdigest()}' for path in sorted(discs.glob('*.sbi')))
+    return '\n'.join((state_build(), *(line for line in description.splitlines() if not line.startswith('name = ')), *records)) + '\n'
 
 
 def match_identity(project: Path, disc: str, standard: str) -> dict:
@@ -830,7 +832,7 @@ def trial(path: Path, *, title=None, psx_bios=None, frames: int = 3600, scan_lev
 
         sdl, image = sdl_install(), bios.path if bios else engine / 'bios' / 'openbios.bin'
         described = game_config(None, item, title, boot, exe, sheets, None)
-        write_if_changed(project / COMPUTES, what_it_runs(described).encode('utf-8'))
+        write_if_changed(project / COMPUTES, what_it_runs(described, project / 'disc').encode('utf-8'))
         window = psxr_window.stage(project, title=title, identity=item.sha256, description=described, sheets=sheets)
         write_if_changed(project / BIOS_RC, f'{BIOS_RESOURCE} RCDATA "{image.as_posix()}"\n'.encode('utf-8'))
 
@@ -934,7 +936,7 @@ def trial(path: Path, *, title=None, psx_bios=None, frames: int = 3600, scan_lev
         'simulation_identity': match_identity(project, item.sha256, video_mode), 'engine_revision': psxr_engine.PSXRECOMP_REV, 'engine_with_our_corrections': psxr_engine.revision(), 'title': title,
         'serial': item.serial, 'identity': item.sha256, 'bios': bios.metadata() if bios else {'model': 'OpenBIOS', 'free': True}, 'video_mode': video_mode,
         'boot_program': {'name': boot, 'bytes': len(exe), 'starting_points': len(seeds)}, 'translation': generated, 'overlays': seen,
-        'executable': str(game), 'executable_bytes': game.stat().st_size, 'program_bytes': program.stat().st_size, 'holds': HOLDS, 'checked_executable': str(executable), 'final_checks': rows, 'before_the_overlays': observed,
+        'executable': game.name, 'build_executable': str(game), 'executable_bytes': game.stat().st_size, 'program_bytes': program.stat().st_size, 'holds': HOLDS, 'checked_executable': str(executable), 'final_checks': rows, 'before_the_overlays': observed,
         'counter_unit': 'retired instructions', 'phases_seconds': timings, 'wall_seconds': round(time.perf_counter() - began, 1),
         # Five measures, never one figure. The first is the only one measured here: the counts above are of the CPU's instructions alone.
         'measures': {
