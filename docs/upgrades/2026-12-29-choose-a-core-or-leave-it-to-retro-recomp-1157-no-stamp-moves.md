@@ -1,4 +1,4 @@
-## Choose a core, or leave it to Retro-Recomp (1.20.0, no stamp moves)
+## Choose a core, or leave it to Retro-Recomp (1.15.7, no stamp moves)
 
 Some machines can be converted with more than one core: the Amiga 500, the Amiga 1200, the Master System and the Game Gear. Their Options page now starts with **« Automatic · recommended »**, which is what you have if you
 never chose: a new game gets the core we recommend, and a game you have keeps its own, « Convert all » included. If you choose a core by its name, your games are made again with it.

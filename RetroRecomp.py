@@ -242,9 +242,12 @@ def asked_cores(args, items, parser) -> dict:
     """What --core adds to the `convert_batch` keywords, checked against the machines of the games to convert: an explicit
     --core or --backend that none of them can follow is a usage error (exit 2), and so are two that disagree. A machine's own
     --<id>-core wins over --core."""
-    from retrorecomp.machine_cores import AUTOMATIC, CORES, cores, named, named_choice, option_name, refused_name
+    from retrorecomp.machine_cores import AUTOMATIC, CORES, by_backend, cores, named, named_choice, option_name, refused_name
     systems = sorted({item.system for item in items if item.system and not item.error})
     names = lambda found: ', '.join(get_profile(system).name for system in found)
+    for system in systems:                              # as --core automatic: two answers to one question
+        if getattr(args, option_name(system), None) == AUTOMATIC and by_backend(system, args.backend or ''):
+            parser.error(f"--{option_name(system).replace('_', '-')} {AUTOMATIC} and --backend {args.backend} ask for two different cores.")
     if not args.core:
         if args.backend and systems and not any(core.backend for system in systems for core in cores(system)):
             parser.error(f'--backend {args.backend} does not apply to {names(systems)}. ' + core_list() + '.')

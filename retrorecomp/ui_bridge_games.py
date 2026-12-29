@@ -87,30 +87,45 @@ def thumbnail(payload: bytes | None) -> str | None:
 
 
 _refusals = {}                  # (core, machine, game) -> why not: a game's identity is its content's, so the answer stays
+_refusal_readers = {}           # an original being read -> its thread: a drive that sleeps has one, however many times its game is clicked
+_refusal_lock = threading.Lock()
 
 
-def refused_in_time(core, game) -> str:
+def refused_in_time(core, game, report=None) -> str:
     """Why `core` cannot make a compiled game again (machine_cores.refusal), read from its original where that is known, REFUSAL_WAIT at most: a menu
-    never waits for a drive that sleeps. '' too when it cannot be told: the reconversion asks again once it has the original (reconvert_run)."""
-    if not core.refusal or not game.source:
+    never waits for a drive that sleeps. An original that says nothing in time leaves the word to the game's own `report` (refused_before). ''
+    when neither can tell: the reconversion asks again once it has the original (reconvert_run)."""
+    if not core.refusal:
         return ''
-    from .machine_cores import refusal
+    from .machine_cores import refused_before
     key = (core.id, game.system, game.identity)
-
-    def read():
-        try:
-            from .batch import identify
-            source = Path(game.source)
-            item = identify(source, game.system, identity=game.identity) if source.is_file() else None
-            if item is not None and not item.error and item.sha256 == game.identity:
-                _refusals[key] = refusal(core, game.system, source, item.variant)
-        except Exception as error:      # noqa: BLE001 - what cannot be read refuses nothing here
-            swallowed('core refusal', error, OSError)
-    if key not in _refusals:
-        reader = threading.Thread(target=read, daemon=True, name='retro-recomp-core-refusal')
-        reader.start()
+    if key not in _refusals and game.source:
+        place = (os.path.normcase(os.path.abspath(game.source)), game.identity)
+        with _refusal_lock:
+            reader = _refusal_readers.get(place)
+            if reader is None:
+                reader = _refusal_readers[place] = threading.Thread(target=_read_refusals, args=(place, game.system, game.identity, Path(game.source)),
+                                                                    daemon=True, name='retro-recomp-core-refusal')
+                reader.start()
         reader.join(REFUSAL_WAIT)
-    return _refusals.get(key, '')
+    return _refusals[key] if key in _refusals else refused_before(core, report)
+
+
+def _read_refusals(place, system, identity, source) -> None:
+    """What each core of the machine that refuses some games says of one original, read once for all of them."""
+    from .machine_cores import offered, refusal
+    try:
+        from .batch import identify
+        item = identify(source, system, identity=identity) if source.is_file() else None
+        if item is not None and not item.error and item.sha256 == identity:
+            for core in offered(system):
+                if core.refusal:
+                    _refusals[core.id, system, identity] = refusal(core, system, source, item.variant)
+    except Exception as error:      # noqa: BLE001 - what cannot be read refuses nothing here
+        swallowed('core refusal', error, OSError)
+    finally:
+        with _refusal_lock:
+            _refusal_readers.pop(place, None)
 
 
 def machines(systems) -> set | None:
@@ -173,7 +188,7 @@ class GamesServices(BundleServices, CoverApplier):
         self.cover_retry = None
         self.cover_lock = threading.Lock()
         self.take_back_failed = set()     # exports that did not give their original back: their folder is asked for
-        self.originals_asked = []         # (game, sentence): a reconversion from its export failed, its original's folder is asked for
+        self.originals_asked = []         # (game, sentence, core): a reconversion from its export failed, its original's folder is asked for
         self.originals_lock = threading.Lock()
 
     # --- the collection -----------------------------------------------------------------------------------------------
@@ -446,7 +461,7 @@ class GamesServices(BundleServices, CoverApplier):
         except (OSError, ValueError):
             report = {}
         now = machine_cores.made_with(game.system, report, [Path(game.executable)])
-        found = machine_cores.offers(game.system, now, lambda core: refused_in_time(core, game))
+        found = machine_cores.offers(game.system, now, lambda core: refused_in_time(core, game, report))
         match = session_capable(game.system) and (not game.no_session or bool(now and now.no_match))
         return [{'id': core.id, 'name': machine_cores.short_name(core), 'experimental': machine_cores.told_experimental(game.system, core),
                  'words': machine_cores.change_words(now, core, self.tr, match)} for core in found]
@@ -819,21 +834,22 @@ class GamesServices(BundleServices, CoverApplier):
                     self.begin_reconvert(chosen, level, asked, core)
                     asked.rest(self.log)
 
-    def ask_original(self, game, sentence):
+    def ask_original(self, game, sentence, core=None):
         """A reconversion from the game's export failed (reconvert_run): its original's folder is asked for at once, with the reason, by the
-        prompt of a reconversion's missing ROMs; one game at a time, after a lookup in progress. Called from the line's threads."""
+        prompt of a reconversion's missing ROMs; one game at a time, after a lookup in progress. Called from the line's threads. `core`: the one
+        « Reconvert with… » asked for, which the conversion from the original is for too."""
         with self.originals_lock:
-            self.originals_asked.append((game, sentence))
+            self.originals_asked.append((game, sentence, core))
         self.next_original()
 
     def next_original(self):
         with self.originals_lock:
             if self.looking_up or self.lookup is not None or not self.originals_asked:
                 return
-            game, sentence = self.originals_asked.pop(0)
+            game, sentence, core = self.originals_asked.pop(0)
             self.looking_up = True
             self.lookup_cancel = threading.Event()
-            state = self.lookup = {'pairs': [(game, None)], 'level': None, 'asked': {}, 'asking': None, 'reason': sentence}
+            state = self.lookup = {'pairs': [(game, None)], 'level': None, 'asked': {}, 'asking': None, 'reason': sentence, 'core': core}
         self.lookup_thread(lambda: self.locate_missing(state), state)
 
     def op_lookup_answer(self, folder=None, skip=False):

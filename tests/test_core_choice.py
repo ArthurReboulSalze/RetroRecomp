@@ -244,6 +244,37 @@ class MenuTests(unittest.TestCase):
         self.assertEqual(self.cores('amiga', {'core': 'gone'}), [])
         self.assertEqual(self.cores('amiga', {'core': 'chips'}, target='android-arm64'), [], 'not converted here')
 
+    def test_the_report_s_word_when_the_original_is_away(self):
+        """Its last conversion was asked of that core, which could not make it: no row, until the original says otherwise."""
+        settings = {'amiga_core': 'chips'}
+        with patch('retrorecomp.amiga_chips_game.refusal', return_value='needs a Kickstart'):
+            said = machine_cores.for_game('amiga', settings, self.source)[1]
+        self.assertTrue(said)
+        self.assertEqual(len(self.cores('amiga', {'core': 'vamiga', 'core_instead': said})), 1, 'the original is there, and refuses nothing now')
+        self.games._refusals.clear()
+        self.source.unlink()
+        self.assertEqual(self.cores('amiga', {'core': 'vamiga', 'core_instead': said}), [])
+        self.assertEqual(len(self.cores('amiga', {'core': 'vamiga', 'core_instead': 'Another core cannot run this game: it'})), 1)
+
+    def test_a_drive_that_sleeps_has_one_reader(self):
+        import threading
+        free, reading = threading.Event(), []
+        self.addCleanup(free.set)
+        def asleep(path):
+            reading.append(threading.current_thread())
+            return free.wait(20)
+        game = Game(str(self.root / 'Game.exe'), 'amiga', 'a' * 64, 'Game', source=str(self.source))
+        ask = lambda: self.games.refused_in_time(core('amiga', 'chips'), game)
+        item = SimpleNamespace(error='', sha256='a' * 64, variant='')
+        with patch.object(self.games, 'REFUSAL_WAIT', 0.02), patch.object(Path, 'is_file', asleep), \
+                patch('retrorecomp.batch.identify', return_value=item), patch('retrorecomp.amiga_chips_game.refusal', return_value='needs a Kickstart'):
+            self.assertEqual([ask() for _ in range(5)], [''] * 5)
+            self.assertEqual(len(reading), 1, 'five clicks, one reader')
+            free.set()
+            reading[0].join(20)
+            self.assertEqual(ask(), 'needs a Kickstart', 'and its answer serves the next one')
+            self.assertEqual((len(reading), self.games._refusal_readers), (1, {}))
+
     def test_a_game_the_core_refuses_has_no_row_and_is_asked_once(self):
         self.assertEqual(self.cores('amiga', {'core': 'vamiga'}, refusal='needs a Kickstart'), [])
         self.assertEqual(self.asked.call_count, 1)
@@ -376,6 +407,32 @@ class ReconvertTests(safety.Failures):
         _, (given,) = self.go(self.root / 'x.zip', {'sys16_core': 'one', UNCHOSEN: ('sys16',)}, name=None)
         self.assertEqual((given['sys16_core'], given[UNCHOSEN]), ('one', ('sys16',)))
 
+    def test_the_original_asked_for_afterwards_is_converted_with_that_core(self):
+        """The export could not give its original back, so the player is asked for it: the whole way, to the core the last conversion is given."""
+        import threading
+        from retrorecomp import rom_from_export
+        from retrorecomp.ui_bridge_games import GamesServices
+        for name in ('two', None):
+            with self.subTest(name):
+                begun = []
+                host = SimpleNamespace(looking_up=False, lookup=None, lookup_cancel=threading.Event(), originals_asked=[], originals_lock=threading.Lock(),
+                                       channel=SimpleNamespace(event=lambda *_, **__: None), saved={}, line=None, deferred_reconversions=[],
+                                       log=lambda *_: None, log_tr=lambda *_, **__: None, saved_rom_folder=lambda system: '')
+                host.lookup_thread = lambda work, state: work()
+                host.set_preferences = host.saved.update
+                host.begin_reconvert = lambda chosen, level=None, asked=None, core=None: begun.append(core) or True
+                for method in ('next_original', 'locate_missing', 'end_lookup', 'start_deferred', 'ask_original', 'op_lookup_answer'):
+                    setattr(host, method, getattr(GamesServices, method).__get__(host))
+                self.window.ask_original = host.ask_original
+                side = reconvert_run.ReconvertSide(self.window, None)
+                with patch.dict(machine_cores.CORES, {'sys16': self.CORES}), patch('retrorecomp.rom_from_export.write', side_effect=OSError('unreadable')):
+                    for _, _, work in side.tasks([(self.game(), rom_from_export.Embedded())], {}, 1, {}, False, name):
+                        work()
+                self.assertEqual(host.lookup['asking'], 'sys16')
+                with patch('retrorecomp.rom_sources.RomSources.resolve', side_effect=lambda games, *_, **__: [(game, self.root / 'found.zip') for game in games]):
+                    host.op_lookup_answer(folder=str(self.root))
+                self.assertEqual(begun, [name])
+
     def test_a_game_the_core_cannot_make_stays_as_it_is(self):
         from retrorecomp import rom_from_export, take_back_marks
         for source in (self.root / 'x.zip', rom_from_export.Embedded()):
@@ -410,9 +467,25 @@ class CommandLineTests(unittest.TestCase):
 
     def test_where_it_says_nothing(self):
         for argv, systems in ((['convert', 'game', '--core', 'automatic'], ('md',)), (['convert', 'game', '--core', 'automatic'], ('psx',)),
-                              (['convert', 'game', '--core', 'automatic', '--backend', 'banked'], ('sms',))):
+                              (['convert', 'game', '--core', 'automatic', '--backend', 'banked'], ('sms',)),
+                              (['convert', 'game', '--sms-core', 'automatic', '--backend', 'functions'], ('sms',)),
+                              (['batch', 'game', '--gg-core', 'automatic', '--backend', 'functions'], ('sms', 'gg'))):
             code, err, options = command_line(argv, systems=systems)
             self.assertEqual((code, options), (2, None), err)
+
+        code, err, options = command_line(['convert', 'game', '--amiga-core', 'automatic', '--backend', 'functions'], systems=('amiga', 'sms'))
+        self.assertEqual((code, options['amiga_core'], options['sms_core']), (0, 'chips', 'functions'), err)     # --backend says nothing to the Amiga
+
+    def test_the_commands_of_the_page_are_accepted(self):
+        import re
+        page = (Path(__file__).resolve().parents[1] / 'docs/COMMAND_LINE.md').read_text(encoding='utf-8')
+        paragraph = page[page.index('**Cores.**'):]
+        paragraph = paragraph[:paragraph.index('\n\n')]
+        written = re.findall(r'`((?:convert|batch) GAME [^`]*)`', paragraph)
+        self.assertTrue(written)
+        for command in written:
+            code, err, options = command_line(command.replace('GAME', 'game').replace('NAME', 'vamiga').split(), systems=('amiga',))
+            self.assertEqual((code, options and options['amiga_core']), (0, 'vamiga'), command + err)
 
     def test_a_mode_names_its_machines_core_only(self):
         code, err, options = command_line(['batch', 'game', '--backend', 'banked'], {'amiga_core': 'vamiga'}, ('sms', 'amiga'))

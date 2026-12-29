@@ -81,10 +81,15 @@ class Core:
     `about` and `made_of`: interface keys, what the core is in a few words, after its name in the tooltip (« our own chips, by … ») and on the card of
     « Reconvert with… » (« our own chips »), '' for nothing;
     `quick_states`, `own_saves`, `own_session`: what a game keeps when its core changes, said on that card (`change_words`): whether this core's games
-    have quick states; whether they keep the game's saves in a place of their own, that the machine's other cores do not read (`carry_saves`:
-    'module:function', named by one core of the machine: once a game is published with either, it copies the saves of the other core when the one used
-    has none for this game, and never writes over any); whether a game
-    of this core and one of another set each other's last session aside."""
+    have quick states; whether they keep the game's saves in a place of their own, that the machine's other cores do not read (`carry_saves`,
+    below); whether a game
+    of this core and one of another set each other's last session aside;
+    `carry_saves`: 'module:function', named by one core for all of its machine's, where they keep saves apart. The batch calls it once a game is
+    delivered, or found up to date: `function(folder, title, sha256, core_id)`, the folder the game's file is in, its title, its
+    original's SHA-256 and the id of the core it has now, and logs the sentence it returns ('' for nothing done). It copies the saves another core of the machine
+    has for this game when `core_id` has none. Its duties: it never writes over a save, nor changes the one it copies; it writes under a temporary name
+    in the same folder, then renames, so that a stop halfway leaves no save that looks whole; it leaves a game that is open alone, for it may still
+    save; and what it cannot do it says in its sentence, since the game is delivered already."""
     id: str
     label: str
     status: str = 'supported'
@@ -510,7 +515,17 @@ def for_game(system: str, settings: dict, path, variant: str = '') -> tuple[Core
     settings.pop(option_name(system), None)
     if core.backend:
         settings['backend'] = first.backend
-    return first, f'{core.label} cannot run this game: it {reason}. It is converted with {first.label}.'
+    return first, f'{_cannot(core)} it {reason}. It is converted with {first.label}.'
+
+
+def _cannot(core: Core) -> str:
+    return f'{core.label} cannot run this game:'
+
+
+def refused_before(core: Core, report) -> str:
+    """What a game's report says when its conversion was asked of `core`, which could not make it (`for_game`'s sentence, `core_instead`); '' else."""
+    said = report.get('core_instead') if isinstance(report, dict) else None
+    return said if isinstance(said, str) and said.startswith(_cannot(core)) else ''
 
 
 def unit(system: str, settings: dict) -> str:

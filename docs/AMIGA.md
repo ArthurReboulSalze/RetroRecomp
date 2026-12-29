@@ -457,7 +457,7 @@ validation routes are longer (9,000 frames at least; 12,000 for a game of severa
 
 ### A second core: RR-Chips
 
-vAmiga is the Amiga's first core, and the one of every game made before there were two. A second one, RR-Chips, supported like the first since 1.20.0, is **what a new game gets on « Automatic »**, the Options page's first choice (since 29 December 2026); either is
+vAmiga is the Amiga's first core, and the one of every game made before there were two. A second one, RR-Chips, supported like the first since 1.15.7, is **what a new game gets on « Automatic »**, the Options page's first choice (since 29 December 2026); either is
 named on that page, or by `--amiga-core chips|vamiga|automatic` (Amiga 500) and `--a1200-core chips|vamiga|automatic` (Amiga 1200): the games are then made again with it. For one game, right-click it in Compiled Games: « Reconvert with vAmiga… » or
 « Reconvert with RR-Chips… ». **A game already made keeps its core** on Automatic:
 its quick states, its last session and its matches are that core's. The same game in another archive is not made a second time either, whichever core the first has. The second core is the chips of the Amiga 500 (OCS) and of the Amiga 1200 (AGA), written by us in C++, MIT ([native/amiga_chips](../native/amiga_chips/README.md)), contributed by Lorenzo Castelletta: Agnus or

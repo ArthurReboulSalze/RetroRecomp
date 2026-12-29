@@ -39,7 +39,7 @@ class Failures(unittest.TestCase):
             compiled_inventory=SimpleNamespace(remember=lambda game: None, save=lambda: None, snapshot=list), shared_rom_keys=lambda rows, options: [],
             prepare_shared_paths=lambda keys, use: {}, share_source=lambda *arguments: None, note_conversion=lambda *arguments: None,
             place_folder_icons=lambda *arguments: None,
-            ask_original=lambda game, sentence: self.asked.append((game.identity, sentence)), forget_rejected_shared=lambda *arguments: None)
+            ask_original=lambda game, sentence, core=None: self.asked.append((game.identity, sentence)), forget_rejected_shared=lambda *arguments: None)
 
     def game(self):
         return Game(str(self.exe), 'sys16', IDENTITY, 'Alpha', str(self.report))

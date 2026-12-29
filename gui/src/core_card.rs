@@ -50,6 +50,7 @@ impl App {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::games_app::GPending;
     use crate::i18n::Strings;
     use crate::overlay::Outcome;
     use winit::keyboard::{Key, NamedKey};
@@ -91,6 +92,40 @@ mod tests {
             app.open_games_menu((0, 0), info);
             assert!(!labels(&app).iter().any(|label| label.starts_with("Reconvert with")));
         }
+    }
+
+    #[test]
+    fn a_late_answer_opens_no_menu_over_anything_else() {
+        let Some(mut app) = window() else { return };
+        app.ui.games.open = true;
+        let other = crate::games::Game { key: "/g/b".into(), system: "sms".into(), title: "B".into(), ..Default::default() };
+        app.ui.games.list.push(other);
+        app.ui.games.shown = vec![0, 1];
+        let choose = |app: &mut App, key: &str| app.ui.games.selected = std::collections::HashSet::from([key.to_string()]);
+        let says = |app: &mut App, key: &str| app.games_answer(GPending::Menu((5, 5), key.into()), &Json::parse(INFO).unwrap(), None);
+        // a right click on A, whose drive sleeps, then on B: B's menu, and A's answer leaves it there
+        choose(&mut app, "/g/b");
+        says(&mut app, "/g/b");
+        assert!(!labels(&app).is_empty());
+        let Some(Overlay::Menu(menu)) = &mut app.ui.overlay else { panic!("B's menu") };
+        menu.items.truncate(1);
+        says(&mut app, "/g/s");
+        assert_eq!(labels(&app).len(), 1, "B's own menu is still there");
+        // the menu closed: A is not the chosen game; then it is, with a dialog open, or the list gone
+        app.ui.overlay = None;
+        says(&mut app, "/g/s");
+        assert!(app.ui.overlay.is_none());
+        choose(&mut app, "/g/s");
+        app.message("A message".into());
+        says(&mut app, "/g/s");
+        assert!(matches!(app.ui.overlay, Some(Overlay::Dialog(_))));
+        app.ui.overlay = None;
+        app.ui.games.open = false;
+        says(&mut app, "/g/s");
+        assert!(app.ui.overlay.is_none());
+        app.ui.games.open = true;
+        says(&mut app, "/g/s");
+        assert!(!labels(&app).is_empty(), "in time, it opens");
     }
 
     #[test]
