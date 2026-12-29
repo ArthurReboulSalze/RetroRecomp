@@ -13,6 +13,7 @@
 //   same_bytes two saves of one state, over buffers of other bytes, are the same bytes;
 //   replay     a load at frame k, then the same frames: the same frames as the first time, and the same digests;
 //   at_once    right after a load, before any frame: its digest and a new save are those of the saved frame;
+//   leftover   a load in the middle of what a frame left to do (no snapshot since): its digest too, nothing of the timeline left runs on;
 //   refused    a load of another size or of foreign bytes is refused and the machine left as it was;
 //   saves      the game's save went to the session's memory, and a load before it takes it back (the digest holds the saves);
 //   boot       the image taken before the first frame, which a match's restart goes back to, still loads at the end, at any CPU speed;
@@ -610,6 +611,12 @@ int main(int argc, char **argv) {
     std::vector<Print> plain;
     for (int n = 0; n < frames; n++) { frame(warm + n); plain.push_back(print_of(s)); }
     const uint64_t digest_plain = rr_amiga_digest(s);
+
+    // Back to the first state from one frame after it, then from two, and so on, none of them saved: a frame may end with work put off.
+    for (int k = 1; k <= 12; k++) {
+        for (int n = 0; n < k; n++) frame(warm + n);
+        if (!rr_amiga_snap_load(s, a.data(), size) || rr_amiga_digest(s) != digest_a) { fail_check("leftover", k); break; }
+    }
 
     // The same frames from the first state, a snapshot after each one (the rollback tier's ring) and a digest of each.
     unsigned long long before_load = allocations;

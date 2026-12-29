@@ -14,7 +14,8 @@ FILES = ('platform_io.c', 'platform_io.h', 'embedded_resources.h', 'console16_vi
          'runtime_i18n.h', 'runtime_catalog.inc', 'retro_keyboard.h', 'display_settings.h', 'autofire.h', 'game_options.h', 'audio_filter.h',
          'audio_cushion.h', 'scanline_sdl.h', 'scanlines.h', 'xbr_sdl.h', 'xbr_filter.h', 'scale2x.h', 'save_set_aside.c', 'save_set_aside.h', 'save_read.h',
          'psx_controls.h')     # the controls, the other core's too
-MAIN, PACK = 'psxr_machine/psxr_main.c', ('psxr_machine/psxr_pack.hpp', 'psxr_machine/psxr_pack.cpp')
+MAIN, VIDEO = 'psxr_machine/psxr_main.c', ('psxr_machine/psxr_video.h', 'psxr_machine/psxr_video.c', 'psxr_machine/psxr_match.inc')
+PACK = ('psxr_machine/psxr_pack.hpp', 'psxr_machine/psxr_pack.cpp')
 HOOKS = {'gpu_set_vblank_callback': 'rr_psxr_vblank', 'spu_output_pop': 'rr_psxr_sound', 'memcard_init_slots': 'rr_psxr_cards',
          'debug_server_set_shutdown_callback': 'rr_psxr_stop', 'freeze_heartbeat_start': 'rr_psxr_watch',
          'GetModuleFileNameW': 'rr_psxr_module', 'psx_frontend_on_savestate_loaded': 'rr_psxr_restored'}
@@ -32,7 +33,7 @@ def stage(project: Path, *, title: str, identity: str, description: str, sheets:
     from .feedback import stage as stage_feedback
     folder = project / 'window'
     folder.mkdir(parents=True, exist_ok=True)
-    for name in (*FILES, MAIN, *PACK):
+    for name in (*FILES, MAIN, *VIDEO, *PACK):
         write_if_changed(folder / Path(name).name, (ASSETS / 'native' / name).read_bytes())
     hostkit.stage(folder, 'psx')
     stage_feedback(folder, 'psx', identity, cmake=False)     # the kit links the recorder; this main never starts it
@@ -47,7 +48,7 @@ def cmake(folder: Path, sdl: Path, target: str, *, checked: bool, alone: bool = 
     """The lines after the engine's target: our objects, compiled with our own options, and the names main.cpp calls. `checked`: the build of
     the checks, which opens no window; else the game a player opens. `alone`: our C files only, for a check without the engine."""
     from . import __version__
-    sources = ('psxr_main.c', *('hostkit/' + name for name in hostkit.SHELL), 'retro_menu.c', 'runtime_feedback.c', 'save_set_aside.c')
+    sources = ('psxr_main.c', 'psxr_video.c', *('hostkit/' + name for name in hostkit.SHELL), 'retro_menu.c', 'runtime_feedback.c', 'save_set_aside.c')
     def given(source, names):
         renamed = ' '.join(f'{theirs}={ours}' for theirs, ours in names.items())
         return f'set_property(SOURCE "${{PSXRECOMP_ROOT}}/runtime/src/{source}" APPEND PROPERTY COMPILE_DEFINITIONS {renamed})'

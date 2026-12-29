@@ -46,7 +46,7 @@ static void rewind_free(void) {
 }
 /* What the ring holds goes: a reset, a quick load (F9), a resumed session; the save image is read again at the next copy. */
 static void rewind_forget(void) { rw.count = rw.newest = 0; rw.barrier = false; rw.save_known = false; rw.last_wall = false; rw.burst = 0; }
-void rrhk_rewind_forget(void) { rewind_forget(); }      /* Shift+F1 (rrhk_events.c) */
+void rrhk_rewind_forget(void) { rewind_forget(); load_restart(); }      /* Shift+F1 (rrhk_events.c) */
 /* The run closes (the window's close box included, a hold still down): the side effects come back first, so that the machine's exit
  * save is written (the NES writes its battery file only then), then the ring goes and the choice is forgotten. */
 static void rewind_close(RrhkRun *r) {

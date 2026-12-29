@@ -453,6 +453,7 @@ typedef struct {
     bool (*has_touchpad)(SDL_GameController *pad);
     bool (*simple_mode)(SDL_GameController *pad);
     int (*gyro_enable)(SDL_GameController *pad, bool on);
+    bool (*gyro_on)(SDL_GameController *pad);
     bool (*pressed)(SDL_GameController *pad);
     bool (*focused)(void);
 } RrhkMotionDevice;
@@ -697,7 +698,7 @@ void rrhk_ring_set_base(double base);   /* 1.7.7 (D30) */
 /* events.c */
 void rrhk_poll_events(RrhkRun *run);
 void rrhk_menu_wait(unsigned ms);           /* events.c: between two pictures of a menu, ended by a press */
-void rrhk_events_read(void);                /* before SDL is asked for the events: when the keyboard was last looked at */
+bool rrhk_waits(void);                      /* main.c: a menu or the pause, the machine waits */
 void rrhk_events_watch(bool on);            /* while the loop runs: a keyboard that repeats by letting go and pressing again */
 bool rrhk_set_filter(RrhkRun *run, int filter);
 void rrhk_crt_pass_release(void);   /* D35 stage 2: the graphics card pass's resources, before the renderer goes */   /* a new texture for the filter, kept in the preferences; false: no texture */

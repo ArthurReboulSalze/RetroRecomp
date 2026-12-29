@@ -73,8 +73,10 @@ class PsxAdapterTest(unittest.TestCase):
         # CPU drawing, it draws 4x and says so
         self.assertIn('if (resolution == 3 && !card) {', ADAPTER)
         self.assertIn('"8x needs the graphics card: 4x on the CPU"', ADAPTER)
-        self.assertIn('watch_load();', ADAPTER)
-        self.assertIn('if (scale == 1 || warned_scale == scale || interrupted)', ADAPTER)
+        # the kit counts it for every machine that says its resolution (HOST_KIT D72)
+        self.assertIn('.drawn_scale = drawn_scale,', ADAPTER)
+        self.assertIn('static int drawn_scale(void) { return scale; }', ADAPTER)
+        self.assertNotIn('watch_load', ADAPTER)
 
     def test_graphics_defaults_are_the_cores(self):
         # The default of each option is the setting every gate uses: Beetle's own.

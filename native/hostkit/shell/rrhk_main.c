@@ -615,7 +615,8 @@ static void rewind_forget(void);
 static void rewind_reload(void);
 /* A state was loaded (F9, a resumed session, the save menu): the sound and the pacing start again
  * from now, and no rewind copy from before it is kept. */
-static void state_loaded(RrhkRun *r) { rrhk_audio_pause_output(r); r->next = now_ticks(); rewind_forget(); }
+#include "rrhk_heavy.inc"         /* D72: a resolution too heavy for this PC, said once */
+static void state_loaded(RrhkRun *r) { rrhk_audio_pause_output(r); r->next = now_ticks(); rewind_forget(); load_restart(); }
 #include "rrhk_pack.inc"          /* deflate for the screenshots, the quick states and the save menu's pictures */
 #include "rrhk_resume.inc"
 
@@ -762,7 +763,7 @@ static bool begin_frame(RrhkRun *r) {
         if ((restart || rrhk_hub_take_restart()) && !rrhk_bundle_start_open()) {     /* D70: not under a bundle's start screen */
             /* In multiplayer the host's restart goes to everyone at the same frame (a guest is told only the host can). The
              * F2 Restart tile (1.9.0) comes this way too. */
-            if (!rrhk_session_on) { m->reset(); rrhk_audio_pause_output(r); rrhk.menu = 0; rewind_forget(); }
+            if (!rrhk_session_on) { m->reset(); rrhk_audio_pause_output(r); rrhk.menu = 0; rewind_forget(); load_restart(); }
             else if (rrhk_session_restart()) rrhk.menu = 0;
         }
     }
@@ -845,7 +846,9 @@ static bool begin_frame(RrhkRun *r) {
      * one silent frame, then calls rrhk_frame_done, which ends it without a picture). */
     int session = 0;
     if (rrhk_session_on) {
+        const Uint64 asked = now_ticks();
         session = rrhk_session_frame(r, m->input_frame ? m->input_frame() : r->frame);
+        load.start += now_ticks() - asked;     /* D72: the other PC's time, not this one's */
         if (session < 0) { r->running = false; return false; }
         idle = session == 0;
     }
@@ -882,6 +885,7 @@ static bool begin_frame(RrhkRun *r) {
             if (!rewound && speed == 100 && !session) rewind_keep(r);     /* D53: a copy every few live frames */
         }
     }
+    watch_load(r, r->ran && !silent);
     return true;
 }
 
@@ -933,6 +937,8 @@ static void sync_decide(RrhkRun *r) {
 
 /* A menu or the pause: the machine waits. In a session a menu does not stop the frames (everyone pauses only when the session says so). */
 static bool waits(void) { return rrhk_session_on ? rrhk_session_paused() : rrhk.menu || rrhk.paused; }
+
+bool rrhk_waits(void) { return waits(); }
 
 /* Each iteration, before the picture: the measurement when one is due, the vsync the mode wants now, the sound's factor.
  * true: this iteration is paced by the present. */

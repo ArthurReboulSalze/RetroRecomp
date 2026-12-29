@@ -6,19 +6,26 @@ The game's own main (native/psxr_machine/psxr_main.c) and the host kit, built as
 does nothing (tools/psxr_controls/engine.c), and linked as the game is. Its --input-check posts the key of each control of both pads to the hidden window, as Windows
 gives a key to a window, and reads the word the engine was handed. Built again with an engine that loses Cross and never changes a pad's mode,
 which the check must see, and with a keyboard whose letters are not Latin, which it must not stop at. The focus is not checked: a posted key
-needs none. Windows only, as this core is."""
+needs none. The same game asked to draw with a graphics card that is not there, or that is lost while it plays, must go on with the CPU (psxr_video.c).
+Two of it play a match through the host kit's session (tools/netplay_game_smoke.py): the same digests on both seats, on the host's memory card; the guest writes
+no card file, and the host's is kept beside the one written at the end (psxr_match.inc). Windows only, as this core is."""
 from __future__ import annotations
 
 import argparse
+import json
 import os
 from pathlib import Path
 import shutil
+import subprocess
 import sys
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 BUILDS = {'whole': '', 'broken': 'RR_BREAK_CROSS', 'russian': 'RR_RUSSIAN_KEYBOARD'}      # tools/psxr_controls/engine.c
-HEADERS = ('boot_state.h', 'cdrom.h', 'execution_counts.h', 'fntrace.h', 'gpu.h', 'memcard.h', 'psx_video_timing.h', 'savestate.h', 'sio.h', 'spu.h')
+# Corrected: the 2,560 clocks of the picture out of the 2,800 a television shows in 4:3. With its edges the whole of them.
+SHAPES = {'aspect=0': (320, 240, 293), 'aspect=1': (320, 240, 320), 'aspect=2': (320, 240, 320), 'aspect=0,crop=2': (350, 240, 320), 'aspect=0,crop=1,resolution=1': (640, 480, 293)}
+HEADERS = ('boot_state.h', 'cdrom.h', 'execution_counts.h', 'fntrace.h', 'gpu.h', 'memcard.h', 'psx_video_timing.h', 'savestate.h', 'sio.h', 'spu.h',
+           'cpu_state.h', 'psx_cycles.h', 'gpu_gl_renderer.h', 'gpu_render.h', 'gpu_sw_renderer.h')
 
 
 def ready() -> str | None:
@@ -78,7 +85,58 @@ def check(out: Path) -> dict:
             answer[name] = psxr_conversion.input_check(game, out / f'run-{name}', files)
         except ConversionError as error:
             answer[name] = str(error)
+    # A graphics card that is not there, and one that is lost and answers all the same, as the engine does: the CPU draws, at the largest it can, and the game goes on to its last frame.
+    for name, card in (('no card', {}), ('lost card', {'RR_CARD': 'lost'})):
+        folder = out / f'run-{name.replace(" ", "-")}'
+        shutil.rmtree(folder, ignore_errors=True)
+        folder.mkdir()
+        done, said = psxr_conversion.hidden_game(out / 'build' / 'whole.exe', folder, '--report', 'report.json', 90, 120, RR_PSXR_GFX='renderer=0,resolution=3', **files, **card)
+        answer[name] = {'exit': done.returncode, **{key: value for key, value in json.loads(said).items() if key in ('renderer', 'card_refused', 'scale', 'drawn', 'frames')}}
+    # The shape and the edges the graphics rows give a picture of 320 dots and 240 rows: (its points and rows, the width it is shown at for those rows).
+    answer['shapes'] = {}
+    for rows in SHAPES:
+        folder = out / 'run-shape'
+        shutil.rmtree(folder, ignore_errors=True)
+        folder.mkdir()
+        done, said = psxr_conversion.hidden_game(out / 'build' / 'whole.exe', folder, '--report', 'report.json', 30, 120, RR_PSXR_GFX=rows, **files)
+        answer['shapes'][rows] = tuple(json.loads(said)[key] for key in ('width', 'height', 'shown_width')) if not done.returncode else f'exit {done.returncode}'
+    # A PC that is a third too slow: the kit (rrhk_heavy.inc, HOST_KIT D72) says once that the resolution is too heavy, and nothing at the console's own.
+    answer['heavy'] = {}
+    for rows in ('resolution=0', 'resolution=1'):
+        folder = out / 'run-heavy'
+        shutil.rmtree(folder, ignore_errors=True)
+        folder.mkdir()
+        psxr_conversion.hidden_game(out / 'build' / 'whole.exe', folder, '--report', 'report.json', 640, 120, RR_PSXR_GFX=rows, RR_SLOW='22', **files)
+        answer['heavy'][rows] = (folder / 'run.log').read_text(errors='replace').count("[host] internal resolution 2x: ")
     return {**answer, 'log': next((out / 'run-whole').rglob('controls.txt')).read_text(encoding='utf-8')}
+
+
+def match(out: Path) -> dict:
+    """Two copies of the game in a match: no card anywhere, then a card on each seat. What each seat's folder holds after it."""
+    game, cards = out / 'build' / 'whole.exe', {name: bytes((i * step + i // 511) & 255 for i in range(131072)) for name, step in (('host', 7), ('guest', 11))}
+    name = 'datas/psxrecomp/saves/Controls-c0c0c0c0c0c0.mcr'
+    for who, data in cards.items():
+        (out / f'{who}.mcr').write_bytes(data)
+    answer = {}
+    for label, more in (('no card', ()), ('two cards', ('--host-save', out / 'host.mcr', '--save-name', name, '--seat-file', f'2:{out / "guest.mcr"}:{name}'))):
+        folder = out / f'match-{label.replace(" ", "-")}'
+        shutil.rmtree(folder, ignore_errors=True)
+        said = subprocess.run([sys.executable, '-B', str(ROOT / 'tools' / 'netplay_game_smoke.py'), str(game), '--machine', 'psx', '--frames', '600', '--delay', '2',
+                               '--output', str(folder), *map(str, more)], capture_output=True, text=True, encoding='utf-8', errors='replace', timeout=300,
+                              creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0),
+                              env={**os.environ, 'RR_PSXR_FILES': str(out / 'disc'), 'RR_PSXR_BIOS': str(out / 'disc' / 'bios.bin')})
+        held = {seat: {path.name.rpartition('.')[2]: next((who for who, data in cards.items() if path.read_bytes() == data), 'other')
+                       for path in (folder / f'seat{seat}').rglob('*.mcr*')} for seat in (1, 2)}
+        answer[label] = {'passed': said.returncode == 0, 'cards': held,
+                         'ports': [(folder / f'seat{seat}' / 'stderr.txt').read_text(errors='replace').count('2 ports') for seat in (1, 2)]}
+        if said.returncode:
+            answer[label]['said'] = said.stdout[-1500:] + said.stderr[-500:]
+    return answer
+
+
+# No card: the host's is made at the end, the guest makes none. Two: both play on the host's; the guest's own is as it was.
+MATCHES = {'no card': {'passed': True, 'cards': {1: {'mcr': 'other'}, 2: {}}, 'ports': [1, 1]},
+           'two cards': {'passed': True, 'cards': {1: {'mcr': 'host', 'bak': 'host'}, 2: {'mcr': 'guest'}}, 'ports': [1, 1]}}
 
 
 def main() -> int:
@@ -90,8 +148,10 @@ def main() -> int:
         print(f'SKIP: {reason}')
         return 0
     answer = check(out)
+    answer['match'] = match(out)
     print('\n'.join(f'{name}: {said}' for name, said in answer.items()))
-    return 0 if isinstance(answer['whole'], dict) and isinstance(answer['russian'], dict) and 'Cross' in answer['broken'] else 1
+    cpu = {'exit': 0, 'renderer': 'cpu', 'card_refused': True, 'scale': 4, 'drawn': 4, 'frames': 90}
+    return 0 if answer['shapes'] == SHAPES and answer['match'] == MATCHES and answer['heavy'] == {'resolution=0': 0, 'resolution=1': 1} and answer['no card'] == answer['lost card'] == cpu and isinstance(answer['whole'], dict) and isinstance(answer['russian'], dict) and 'Cross' in answer['broken'] else 1
 
 
 if __name__ == '__main__':

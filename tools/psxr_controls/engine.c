@@ -3,6 +3,7 @@
 #include <SDL.h>
 #include <windows.h>
 #include <stdbool.h>
+#include <stdio.h>
 #include "engine.h"
 uint32_t g_psx_vblank_cycles = 564480;
 static gpu_vblank_cb vblank;
@@ -17,9 +18,14 @@ static UINT WINAPI russian(UINT code, UINT kind) {
 UINT (WINAPI *__imp_MapVirtualKeyW)(UINT, UINT) = russian;       /* the name every call of it goes through */
 #endif
 void rr_psxr_vblank(gpu_vblank_cb callback);
+void rr_psxr_cards(const char *folder, const MemcardSlotConfig slots[2]);
 __declspec(dllimport) DWORD WINAPI rr_psxr_module(HMODULE module, wchar_t *out, DWORD size);      /* as Windows declares the name it replaces */
 /* The mode changes some frames after the press, as the engine's does when the game next reads its pads. */
+uint8_t *memory_get_ram_ptr(void);
+uint64_t psx_cycle_count;
 static void end_of_frame(void) {
+    uint32_t *ram = (uint32_t *)memory_get_ram_ptr();
+    ram[psx_cycle_count++ % 1000] += (pads[0] | (uint32_t)pads[1] << 16) * 2654435761u;
     pads[0] = pads[1] = 0xFFFF;
     for (int p = 0; p < 2; ++p) if (analog_asked[p] && !--analog_asked[p]) analog[p] = !analog[p];
 }
@@ -27,18 +33,28 @@ int SDL_main(int argc, char *argv[]) {
     (void)argc; (void)argv;
     wchar_t own[1024];
     if (!rr_psxr_module(NULL, own, 1024)) return 8;             /* dropped by the linker once: psxr_main.c, module_kept */
+    rr_psxr_cards("cards", (const MemcardSlotConfig[2]){{NULL, 1}, {NULL, 1}});
     rr_psxr_vblank(end_of_frame);
-    for (int frame = 0; frame < 8000; ++frame) vblank();        /* psxr_main.c ends the process at the last frame of a check */
+    /* RR_SLOW: how long each frame takes, in thousandths of a second: a PC that does not follow */
+    const int slow = SDL_getenv("RR_SLOW") ? SDL_atoi(SDL_getenv("RR_SLOW")) : 0;
+    for (int frame = 0; frame < 8000; ++frame, SDL_Delay((Uint32)slow)) vblank();        /* psxr_main.c ends the process at the last frame of a check */
     return 9;
 }
 void gpu_set_vblank_callback(gpu_vblank_cb callback) { vblank = callback; }
-void gpu_get_display_info(GpuDisplayInfo *info) { *info = (GpuDisplayInfo){320, 240, 240, 0, 0}; }
+void gpu_get_display_info(GpuDisplayInfo *info) { *info = (GpuDisplayInfo){0, 0, 320, 240, 240, 0, 0}; }
 uint32_t gpu_display_pixel_argb(const GpuDisplayInfo *info, uint32_t x, uint32_t y) { (void)info; return x ^ y; }
 void gpu_depth24_stage_scanout(const GpuDisplayInfo *info, uint32_t *out, uint32_t pitch, int field) { (void)info; (void)out; (void)pitch; (void)field; }
 void psx_execution_counts(uint64_t *native, uint64_t *interpreted, uint64_t *missed) { if (native) *native = 0; if (interpreted) *interpreted = 0; if (missed) *missed = 0; }
 uint32_t spu_output_pop(int16_t *out, uint32_t frames) { (void)out; (void)frames; return 0; }
-void memcard_init_slots(const char *folder, const MemcardSlotConfig slots[2]) { (void)folder; (void)slots; }
+void memcard_init_slots(const char *folder, const MemcardSlotConfig slots[2]);
 int memcard_is_present(int slot) { return !slot; }
+/* For a match: a card in memory that starts as its file is, and a console whose memory follows both pads. */
+int rr_card_held;
+static uint8_t card[MEMCARD_SIZE], scratchpad[1024];
+uint8_t *g_psx_scratchpad = scratchpad;
+const uint8_t *spu_get_ram(void) { static uint8_t ram[512 << 10]; return ram; }
+int memcard_export_raw(int slot, uint8_t *to) { memcpy(to, card, sizeof card); return slot; }
+int memcard_import_raw(int slot, const uint8_t *from) { memcpy(card, from, sizeof card); return slot; }
 void memcard_flush_all(void) {}
 void sio_set_pad_connected(int slot, int connected) { (void)slot; (void)connected; }
 void sio_set_pad_state_slot(int slot, uint16_t released) {
@@ -64,8 +80,37 @@ void freeze_heartbeat_start(const char *name) { (void)name; }
 void debug_server_set_shutdown_callback(void (*callback)(void)) { (void)callback; }
 uint8_t *memory_get_ram_ptr(void) { static uint8_t ram[1 << 21]; return ram; }
 const uint16_t *gpu_get_vram(void) { static uint16_t vram[1 << 19]; return vram; }
+/* RR_CARD=lost: a graphics card that is lost after twenty pictures. As the engine does then, it goes on saying that it gave every point; OpenGL alone
+ * says that it is lost, to who asks. Without RR_CARD, no card. */
+static int card_scale = 1, cpu_scale = 1, card_pictures;
+static unsigned __stdcall card_is_lost(void) { return card_pictures > 20 ? 0x8253u : 0; }        /* GL_GUILTY_CONTEXT_RESET */
+void *card_address(const char *name) { return strcmp(name, "glGetGraphicsResetStatus") ? NULL : (void *)card_is_lost; }
+void gr_set_backend(int backend) { (void)backend; }
+void gr_init(uint16_t *vram) { (void)vram; }
+void gr_set_scale(int scale) { card_scale = scale; cpu_scale = 1; }
+int gr_scale(void) { return card_scale; }
+void gr_set_texture_filter(int filter) { (void)filter; }
+int gl_renderer_init_context(struct SDL_Window *window) { return SDL_getenv("RR_CARD") && SDL_GL_CreateContext(window); }
+void gl_renderer_shutdown(void) { SDL_GL_DeleteContext(SDL_GL_GetCurrentContext()); }
+void gl_renderer_set_swap_interval(int interval) { (void)interval; }
+void gl_renderer_set_cpu_auth_dual(int on) { (void)on; }
+void gl_renderer_set_dithering(int mode) { (void)mode; }
+int gl_renderer_capture_display_hires(uint32_t *out, int pitch, int x, int y, int w, int h) { (void)out; (void)pitch; (void)x; (void)y; ++card_pictures; return w * h * card_scale * card_scale; }
+void rr_display_place(int place[7]) { static const int ntsc[7] = {8, 15, 350, 0, 240, 0, 1}; memcpy(place, ntsc, sizeof ntsc); }
+void rr_card_opened(void) {}
+int rr_card_multisample(int samples) { return samples; }
+void rr_card_texture_filter(int mode) { (void)mode; }
+int rr_card_picture(uint32_t *out, int pitch, int x, int y, int w, int h, int by) { (void)out; (void)pitch; (void)x; (void)y; ++card_pictures; return w * h * card_scale * card_scale / (by * by); }
+void sw_set_faithful_authority(int on) { (void)on; }
+void sw_renderer_set_scale(int scale) { cpu_scale = scale; }
+int sw_renderer_scale(void) { return cpu_scale; }
+void sw_vram_transfer_in(int x, int y, int w, int h, const uint16_t *data) { (void)x; (void)y; (void)w; (void)h; (void)data; }
+int sw_render_display_hires(uint32_t *out, int pitch, int x, int y, int w, int h) { (void)out; (void)pitch; (void)x; (void)y; return w * h * cpu_scale * cpu_scale; }
+void gte_geometry_correction_set(int on) { (void)on; }
+void gpu_texture_correction_set(int on) { (void)on; }
 int fntrace_is_game_started(void) { return 1; }
-CPUState *debug_cpu_ptr;
+static CPUState processor;
+CPUState *debug_cpu_ptr = &processor;
 void rr_psxr_restored(void) {}
 int cdrom_disc_roster_count(void) { return 0; }
 int cdrom_disc_selected(void) { return 0; }
@@ -83,3 +128,8 @@ int savestate_request_load(int slot) { (void)slot; return 0; }
 int savestate_pending(void) { return 0; }
 int savestate_take_load_completed(void) { return 0; }
 bool rr_pack_open(const char *program, const char *folder) { (void)program; (void)folder; return false; }     /* the check names its files */
+void memcard_init_slots(const char *folder, const MemcardSlotConfig slots[2]) {
+    (void)folder;
+    FILE *f = slots[0].enabled ? fopen(slots[0].path, "rb") : NULL;
+    if (f) { (void)!fread(card, 1, sizeof card, f); fclose(f); }
+}

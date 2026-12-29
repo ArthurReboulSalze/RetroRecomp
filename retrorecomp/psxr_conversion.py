@@ -24,7 +24,7 @@ import subprocess
 import time
 from pathlib import Path
 
-from . import psxr_engine
+from . import __version__, psxr_engine
 from .core import ConversionError
 
 # '' once a game of this core is published as the other core's are
@@ -158,7 +158,9 @@ def _write_disc(path: Path, index: int, entries, folder: Path) -> None:
                 target.write_bytes(entry.text)
                 continue
             source = next(sources) if entry.name.endswith('.bin') else None
-            if target.is_file() and target.stat().st_size == entry.size:
+            # An image is kept when its size is right: the folder has the digest of its sectors in its name. A record (.sbi) is not in that digest, and
+            # two of them can have the same size.
+            if source is not None and target.is_file() and target.stat().st_size == entry.size:
                 continue
             part = target.with_suffix('.part')
             with open(part, 'wb') as out:
@@ -230,6 +232,8 @@ def project_cmake(engine: Path, project: Path, boot: str, sdl: Path, bios: Path,
     """`PSX_NATIVE_CPU_SPANS` is off: by default the engine gives its translated code an approximate clock (a cycle an instruction, nothing for
     the instruction cache, `psx_native_span.h`) while its interpreter counts them, so the same code took another time once translated, and the
     whole console with it (found on 26 December 2026: Tomba!'s introduction, translated, parted from the interpreted one before frame 60).
+    `PSX_NATIVE_STATIC_CALLS` and `PSX_NATIVE_TAIL_CHAINS`, the engine's own and off by default there, change no timing: a function whose code was
+    compared with the RAM is not compared again before a write to its pages, and a call goes to the next function without a return to the dispatcher.
 
     `images`: the player's BIOS by its profile's name ({} for the free one); the engine's build leaves out a profile whose image it is not
     shown, with a warning only, and the game would then run on the free BIOS (found on 22 December 2026: `linked_bioses` checks it). `checked`:
@@ -240,13 +244,16 @@ def project_cmake(engine: Path, project: Path, boot: str, sdl: Path, bios: Path,
     windows = ('mingw32', (sdl / 'lib' / 'libSDL2main.a').as_posix(), (sdl / sdl_library()).as_posix(), 'm', 'kernel32', 'user32', 'gdi32', 'winmm',
                'imm32', 'ole32', 'oleaut32', 'version', 'uuid', 'advapi32', 'setupapi', 'shell32', 'dinput8')
     names = ' '.join(f'{old}={new}' for old, new in psxr_engine.SDL2_NAMES.items())
+    reference = os.environ.get(psxr_engine.REFERENCE) == '1'
     return '\n'.join((
         'cmake_minimum_required(VERSION 3.24)', f'project({EXE} LANGUAGES C CXX)', 'set(CMAKE_C_STANDARD 11)', 'set(CMAKE_CXX_STANDARD 17)',
         # An image of a disc is read out of the game's own file (native/psxr_machine/psxr_pack.hpp).
         f'add_compile_options("$<$<COMPILE_LANGUAGE:CXX>:SHELL:-include \\"{(project / "window" / "psxr_pack.hpp").as_posix()}\\">")',
+        *(['add_compile_definitions(RR_REFERENCE=1)'] if reference else []),
         *(f'set({name} {value} CACHE {kind} "" FORCE)' for name, value, kind in (
             ('PSX_BUILD_MODE', 'quick' if checked else 'release', 'STRING'), ('PSX_REWIND', 'OFF', 'BOOL'), ('PSX_NETPLAY', 'OFF', 'BOOL'), ('PSX_RECOMP_UI', 'OFF', 'BOOL'), ('PSX_ENABLE_VULKAN', 'OFF', 'BOOL'), ('PSX_HD_TEXTURE_LZ4', 'OFF', 'BOOL'),
             ('PSX_SDL_BACKEND', 'SDL2', 'STRING'), ('PSX_SHELLWIN_INTERP', 'ON' if images else 'OFF', 'BOOL'), ('PSX_NATIVE_CPU_SPANS', 'OFF', 'BOOL'),
+            *((name, 'OFF' if reference else 'ON', 'BOOL') for name in ('PSX_NATIVE_STATIC_CALLS', 'PSX_NATIVE_TAIL_CHAINS')),
             ('PSXRECOMP_BIOS_STEMS', f'"{";".join([psxr_engine.OPEN_BIOS, *images])}"', 'STRING'),
             *((f'PSXRECOMP_BIOS_{name}_IMAGE', f'"{path.as_posix()}"', 'FILEPATH') for name, path in images.items()), ('PSXRECOMP_BIOS_GENERATED_DIR', f'"{bios.as_posix()}"', 'PATH'),
             ('SDL2_INCLUDE_DIRS', f'"{(sdl / "include" / "SDL2").as_posix()}"', 'STRING'), ('SDL2_LIBRARIES', f'"{";".join(windows)}"', 'STRING'))),
@@ -256,8 +263,18 @@ def project_cmake(engine: Path, project: Path, boot: str, sdl: Path, bios: Path,
         f'    GAME_GENERATED_DISPATCH_C "{(project / "generated").as_posix()}/{boot}_dispatch.c"', '    DEBUG_PORT 4601',
         f'    WINDOW_TITLE "{EXE}"', f'    DEFAULT_GAME_CONFIG_PATH "{(project / "game.toml").as_posix()}"', f'    EXE_NAME "{EXE}"',
         *([f'    GAME_OVERLAY_STATIC_C "{overlays.as_posix()}"'] if overlays else []),
-        '    PRELOADED_MODS_DIR NONE' + ('\n    TCP_DEBUG_RELEASE DIAG_RINGS_RELEASE' if checked else '') + ')',
+        '    PRELOADED_MODS_DIR NONE\n    PGXP' + ('\n    TCP_DEBUG_RELEASE DIAG_RINGS_RELEASE' if checked else '') + ')',
         f'set_property(SOURCE "${{PSXRECOMP_ROOT}}/runtime/src/gpu_gl_renderer.c" APPEND PROPERTY COMPILE_DEFINITIONS {names})',
+        # The clock of translated code (native/psxr_machine/psxr_translated.h); the checks' builds prove at each charge what it takes for granted.
+        f'get_target_property(rr_all {TARGET} SOURCES)', 'set(rr_translated 0)', 'foreach(rr_file IN LISTS rr_all)', '    get_filename_component(rr_folder "${rr_file}" DIRECTORY)',
+        '    if(rr_file MATCHES "\\\\.c$" AND (' + ' OR '.join(f'rr_folder STREQUAL "{folder.as_posix()}"' for folder in (
+            project / 'generated', bios, *([overlays.parent] if overlays else []))) + ' OR rr_file MATCHES "/psx_execution/"))',
+        f'        set_property(SOURCE "${{rr_file}}" APPEND PROPERTY COMPILE_OPTIONS -include "${{PSXRECOMP_ROOT}}/{psxr_engine.TRANSLATED}"' + (' -DRR_CLOCK_CHECKED=1' if checked else '') + ')',
+        '        math(EXPR rr_translated "${rr_translated} + 1")', '    endif()', 'endforeach()',
+        'message(STATUS "Retro-Recomp: ${rr_translated} files of translated code")',
+        # The engine and the translated code are optimised together when they are linked. How many files at once is this PC's matter (`make` gives it), not the game's.
+        *([] if reference else ['if(CMAKE_C_COMPILER_ID MATCHES "Clang")', f'    target_compile_options({TARGET} PRIVATE -flto=thin)',
+                                f'    target_link_options({TARGET} PRIVATE -flto=thin "-Wl,--thinlto-jobs=${{RR_LINK_JOBS}}")', 'endif()']),
         # The notices travel in the executable, where every machine's game keeps them.
         'if(WIN32)', '    enable_language(RC)', f'    target_sources({TARGET} PRIVATE "{(project / NOTICES_RC).as_posix()}")',
         *([] if checked else [f'    target_sources({TARGET} PRIVATE "{(project / BIOS_RC).as_posix()}")']), 'endif()', ''))
@@ -266,12 +283,45 @@ def project_cmake(engine: Path, project: Path, boot: str, sdl: Path, bios: Path,
 def state_build() -> str:
     """The engine and the settings a game is built with, in sixteen characters: a quick state ends with them (psxr_main.c), and one of another build is
     refused. The engine itself takes such a state without a word, even one that lacks parts of the console (found by the review of 26 December 2026).
-    Nothing of one game or of one PC is in it, so a state goes on from one conversion of a game to the next."""
+    Nothing of one game is in it, nor of one PC as long as both have the portable toolchain, which this core asks for (Microsoft's names another SDL
+    library): a state goes on from one conversion of a game to the next. What it does not see is written beside STATE_MARK in psxr_main.c."""
     from . import psxr_window
     here = Path('x')
     settings = [project_cmake(here, here, 'BOOT', here, here, {}, checked=False),
                 *(line for line in psxr_window.cmake(here, here, TARGET, checked=False) if line.startswith('set_property'))]
     return hashlib.sha256('\n'.join((psxr_engine.revision(), *settings)).encode('utf-8')).hexdigest()[:16]
+
+
+# What two games of one disc must share to play a match, beside the disc, the BIOS and the native files (simulation_identity): the code translated from the
+# disc, and what the engine is told of the game (`what_it_runs`). Beetle PSX's games have files of other names (systems/psx.py): neither core sees the other's.
+COMPUTES = 'computes.txt'
+SIMULATION_FILES = ('generated/*.c', 'generated/*.h', 'overlays/overlays_static*.c', COMPUTES)
+
+
+def what_it_runs(description: str) -> str:
+    """The engine, our corrections to it, the settings it is built with, and its description of the game without the title, which a player may write otherwise."""
+    return '\n'.join((state_build(), *(line for line in description.splitlines() if not line.startswith('name = ')))) + '\n'
+
+
+def match_identity(project: Path, disc: str, standard: str) -> dict:
+    """The record the room compares before a match (simulation_identity), for a game of this core."""
+    from . import simulation_identity
+    from .machine_cores import option_name
+    from .systems import SimulationSource, find_profile
+
+    class Core:
+        id, emulated, option_keys = 'psx', '', find_profile('psx').option_keys
+
+        @staticmethod
+        def simulation_files(_project):
+            return tuple(map(SimulationSource, SIMULATION_FILES))
+    return simulation_identity.compute(Core, disc, {option_name('psx'): 'psxrecomp'}, project, standard=standard, unit='psxrecomp')
+
+
+def translated_files(said: str) -> int:
+    """How many files a configuration says it gives the clock of translated code to."""
+    found = re.search(r'Retro-Recomp: (\d+) files of translated code', said)
+    return int(found[1]) if found else 0
 
 
 def linked_bioses(said: str) -> set[str]:
@@ -779,7 +829,9 @@ def trial(path: Path, *, title=None, psx_bios=None, frames: int = 3600, scan_lev
         write_if_changed(project / NOTICES_RC, f'{psxr_engine.NOTICE_RESOURCE} RCDATA "{(project / "notices.txt").as_posix()}"\n'.encode('utf-8'))
 
         sdl, image = sdl_install(), bios.path if bios else engine / 'bios' / 'openbios.bin'
-        window = psxr_window.stage(project, title=title, identity=item.sha256, description=game_config(None, item, title, boot, exe, sheets, None), sheets=sheets)
+        described = game_config(None, item, title, boot, exe, sheets, None)
+        write_if_changed(project / COMPUTES, what_it_runs(described).encode('utf-8'))
+        window = psxr_window.stage(project, title=title, identity=item.sha256, description=described, sheets=sheets)
         write_if_changed(project / BIOS_RC, f'{BIOS_RESOURCE} RCDATA "{image.as_posix()}"\n'.encode('utf-8'))
 
         def make(overlays=None, checked=True):
@@ -789,9 +841,11 @@ def trial(path: Path, *, title=None, psx_bios=None, frames: int = 3600, scan_lev
             text = project_cmake(engine, project, boot, sdl, code, images, overlays, checked=checked) + '\n'.join(
                 psxr_window.cmake(window, sdl, TARGET, checked=checked)) + '\n'
             write_if_changed(source / 'CMakeLists.txt', text.encode('utf-8'))
-            said = run([cmake, '-S', source, '-B', build, '-G', generator, *psxr_engine.cmake_values(psxr_engine.cache())], log=log, timeout=1200)
+            said = run([cmake, '-S', source, '-B', build, '-G', generator, *psxr_engine.cmake_values(psxr_engine.cache()), f'-DRR_LINK_JOBS={build_jobs()}'], log=log, timeout=1200)
             if linked_bioses(said) != {psxr_engine.OPEN_BIOS, *images}:
                 raise ConversionError(f'PSXRecomp: the build left out the BIOS {name}.')
+            if translated_files(said) <= len(sources):      # the game's own, its dispatcher and the BIOS's at the least
+                raise ConversionError('PSXRecomp: the build does not find the files of translated code.')
             psxr_engine.check_link_inputs(build / 'build.ninja', made.name)
             if not checked:
                 psxr_engine.check_player_build(build / 'build.ninja')
@@ -876,7 +930,8 @@ def trial(path: Path, *, title=None, psx_bios=None, frames: int = 3600, scan_lev
         states = state_check(game, folder, project / 'window-run' / 'input.txt', plan[-1][1] - skipped)      # when that route has pressed all
         lap('states')
     report = {
-        'tool': 'Retro-Recomp', 'system': 'psx', 'core': 'psxrecomp', 'engine_revision': psxr_engine.PSXRECOMP_REV, 'engine_with_our_corrections': psxr_engine.revision(), 'title': title,
+        'tool': 'Retro-Recomp', 'version': __version__, 'system': {'id': 'psx', 'name': 'Sony PlayStation'}, 'core': 'psxrecomp', 'rom': {'sha256': item.sha256},
+        'simulation_identity': match_identity(project, item.sha256, video_mode), 'engine_revision': psxr_engine.PSXRECOMP_REV, 'engine_with_our_corrections': psxr_engine.revision(), 'title': title,
         'serial': item.serial, 'identity': item.sha256, 'bios': bios.metadata() if bios else {'model': 'OpenBIOS', 'free': True}, 'video_mode': video_mode,
         'boot_program': {'name': boot, 'bytes': len(exe), 'starting_points': len(seeds)}, 'translation': generated, 'overlays': seen,
         'executable': str(game), 'executable_bytes': game.stat().st_size, 'program_bytes': program.stat().st_size, 'holds': HOLDS, 'checked_executable': str(executable), 'final_checks': rows, 'before_the_overlays': observed,
@@ -911,7 +966,9 @@ HARDWARE_DIFFERENCES = (
     'A PAL frame gives 49.75 frames a second whatever the picture, where a console gives 50.00 when it is interlaced: what such a game counts in '
     'frames goes 0.5 % slow; the CPU and the pitch of the sound do not.',
     'Loads from the disc end sooner than in Beetle PSX (the title of WipEout 2097 after its film: 5 seconds here, 8 there); how long a console takes was not measured.',
-    'The sound is louder than in Beetle PSX, which plays everything at three quarters (measured on the CD music of Tomb Raider II: 1.33 times); by scene, 1.2 to 1.5 times.')
+    'The sound is louder than in Beetle PSX, which plays everything at three quarters (measured on the CD music of Tomb Raider II: 1.33 times); by scene, 1.2 to 1.5 times.',
+    'The console mixes neighbouring points where it shades (dithering); the CPU renderer of the engine, which draws the console\'s own video memory, never does. '
+    'The picture of the graphics card has it, but the game does not read that one back.')
 
 
 def bars() -> list[str]:

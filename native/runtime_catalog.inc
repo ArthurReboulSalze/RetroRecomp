@@ -588,6 +588,7 @@ static const char *const rr_translations[][5] = {
     {"Reserved button or config unavailable","Commande reservee ou config inaccessible","Pulsante riservato o config negata","Boton reservado o ajustes inaccesibles","Taste reserviert oder Config gesperrt"},
     {"Reserved key or config unavailable","Touche reservee ou config inaccessible","Tasto riservato o config inaccessibile","Tecla reservada o ajustes inaccesibles","Taste reserviert oder Config gesperrt"},
     {"Reset","Reset","Reset","Reset","Reset"},
+    {"Resolution too heavy for this PC: lower it with F2","Resolution trop lourde pour ce PC : baisse-la avec F2","Risoluzione troppo pesante per questo PC: abbassala con F2","Resolucion demasiado pesada para este PC: bajala con F2","Aufloesung zu hoch fuer diesen PC: mit F2 senken"},
     {"Restart","Redemarrer","Riavvia","Reiniciar","Neustart"},
     {"Restart the game","Redemarrer le jeu","Riavvia il gioco","Reiniciar el juego","Spiel neu starten"},
     {"Restart: gamepad","Redemarrer : manette","Riavvio: controller","Reiniciar: mando","Neustart: Controller"},

@@ -444,6 +444,9 @@ typedef struct RrhkMachine {
     const RrhkGfxOption *gfx_options;
     int gfx_option_count;             /* at most RRHK_MAX_GFX_OPTIONS */
     void (*gfx_apply)(int option, int value);
+    /* D72, optional: how many times the console's own resolution the player chose to draw at (1: as the console; a film may be drawn at 1x meanwhile). A game that falls
+     * behind while it is more than 1 tells the player to lower it (rrhk_heavy.inc). NULL: never told. */
+    int (*drawn_scale)(void);
     /* The picture may grow past max_width x max_height (an internal resolution): the rows of pixels() are pixel_pitch() pixels
      * apart, and the kit makes its texture larger when visible_width/visible_height exceed it, up to rrhk_picture_limit. NULL:
      * the store is max_width x max_height and the rows are max_width apart, as before. */

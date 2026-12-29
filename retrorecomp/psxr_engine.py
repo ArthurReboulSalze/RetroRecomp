@@ -9,7 +9,8 @@ one, and `check_link_inputs` refuses the comparison front ends the engine carrie
 of Beetle PSX (one routine of spu.c « ported verbatim », the cycle and instruction-cache model, mdec.c, cdrom.c) and of DuckStation
 (CC BY-NC-ND: gpu.c, cdrom.c). Every game of this core holds that code; no check of ours can take it out. `PROVENANCE_CLEARED` is the bar.
 
-The engine is a git checkout at the pin, never written: nothing of it is copied into this repository. Our builds read a copy of it under
+The engine is a git checkout at the pin, never written: none of its files is in this repository. Two files of ours follow its text and are under its
+terms, with its author's permission: psxr_rows.h and psxr_precision.h (licenses/psxrecomp.md says what each follows). Our builds read a copy of it under
 .build with `FIXES` applied, corrections to its code that are ours until upstream has them (docs/UPSTREAMS.md). What our portable tools need
 besides is given from outside: the C++ standard headers it takes through others (`STD_HEADERS`, libc++ is stricter), two
 SDL2 names (`SDL2_NAMES`), our static SDL2 and a static zlib. Its own dependencies (libchdr in its tree; libwebp's decoder) are fetched by
@@ -51,12 +52,89 @@ STD_HEADERS = ('algorithm', 'array', 'atomic', 'cmath', 'condition_variable', 'c
                'string', 'system_error', 'thread', 'utility', 'vector')
 SDL2_NAMES = {'SDL_LockSpinlock': 'SDL_AtomicLock', 'SDL_UnlockSpinlock': 'SDL_AtomicUnlock'}     # gl_postfx.inc says SDL3's names
 
+
+def _by_rows(draw: str, when: str = '1', first: str = '', y: str = 'y', end: str = 'ex') -> str:
+    """In a loop over the rows of a primitive, before the engine's loop over the points of one: the row drawn by ours, and the next one."""
+    return ('#ifndef RR_REFERENCE\n' f'        if ({when}) {{\n' + (f'            {first}\n' if first else '')
+            + f'            if (rr_row_limits(t, {y}, &sx, &{end})) {draw}\n            continue;\n        }}\n#endif\n')
+
+
+def _whole(shade: str, light: str = '') -> str:
+    """Before the engine's loop over the rows of a textured triangle, its vertices sorted: the triangle drawn whole by ours, when it can be."""
+    vertices = ',\n            '.join(f'{{(float)u{i}, (float)v{i}, q{i}, (float)u{i} * q{i}, (float)v{i} * q{i}{light.format(i=i)}}}' for i in range(3))
+    return ('#ifndef RR_REFERENCE\n    {\n        const RowTriangle in = {x0, y0, x1, y1, x2, y2, {\n            ' + vertices + '},\n            clut_x, clut_y, texpage};\n'
+            f'        if (rr_triangle(t, &in, perspective, {shade})) return;\n    }}\n#endif\n')
+
+
+# A branch of the card's shader beside the engine's nearest and bilinear: the 3-point filter of the other core's row, from its public description (the
+# Nintendo 64's: the three texels of the triangle the point is in, weighed by its place in it). tools/psxr_card_selftest.py.
+THREE_POINT = ''.join(f'    "{line}\\n"\n' for line in (
+    '  } else if (fmode == 4) {      /* 3-point: the triangle of texels the point is in, not their square */',
+    '    uv += vec2(u_shift);',
+    '    ivec2 own = ivec2(floor(uv));',
+    '    int is = fetch_texel(own.x, own.y);',
+    '    if (is == 0) discard;',
+    '    vec2 q = uv - vec2(0.5), f = fract(q); ivec2 a = ivec2(floor(q));',
+    '    bool upper = f.x + f.y > 1.0;',
+    '    int t0 = neighbour_texel(own, upper ? a + ivec2(1, 1) : a), t1 = neighbour_texel(own, a + ivec2(1, 0)), t2 = neighbour_texel(own, a + ivec2(0, 1));',
+    '    vec3 w = upper ? vec3(f.x + f.y - 1.0, 1.0 - f.y, 1.0 - f.x) : vec3(1.0 - f.x - f.y, f.x, f.y);',
+    "    w *= vec3(t0 != 0 ? 1.0 : 0.0, t1 != 0 ? 1.0 : 0.0, t2 != 0 ? 1.0 : 0.0);        /* a hole gives no colour, as in the engine's bilinear */",
+    '    float whole = w.x + w.y + w.z;',
+    '    rgb = whole > 0.0 ? (col5(t0) * w.x + col5(t1) * w.y + col5(t2) * w.z) / whole : col5(is);',
+    '    stp = whole > 0.0 ? (dot(w, vec3(float((t0 >> 15) & 1), float((t1 >> 15) & 1), float((t2 >> 15) & 1))) * 2.0 >= whole ? 1 : 0) : (is >> 15) & 1;'))
+
+
+# With several samples a point (MSAA, psxr_card.h) the engine's half-point shift is gone. A whole point takes the texel of its corner, as the console does; one
+# that the triangle covers in part, the texel of a place that it covers: its middle may be outside, where the texture is another picture's.
+CORNER = ''.join(f'    "{line}\\n"\n' for line in (
+    '  if (u_corner != 0.0) {',
+    '    vec2 covered = v_persp != 0 ? v_uv_in_p : v_uv_in, apart = abs(covered - uv);',
+    '    if (any(greaterThan(apart, 0.02 * (abs(dx) + abs(dy)) + vec2(0.0001)))) uv = covered;',
+    '    else if (fmode == 0) uv -= (dx + dy) * u_corner;',
+    '  }'))
+
+
 # Our corrections to the engine: (its file, the SHA-256 of that file at the pin with LF line ends, ((a line number of it, our lines, which go
 # after that line), ...)), one row per file. Our lines only: nothing of the engine's text is here. A file that is not the pin's stops the build, so that a new
 # pin is looked at again. In order: the interpreter gave `ra` back to a load over the link of the `jal` that follows it. The shell of the
 # SCPH-5501 and 5502 does that at 0x80047268 (`beq; lw ra; jal`), so its introduction lost 40 bytes of stack and stopped (22 December 2026).
 # GetlocP said track 1, index 1 wherever the drive was when it was not playing: Tomb Raider II seeks into the gap before a track of music and
 # waits for that track and index 0 before it plays it, so it stayed on a black screen (26 December 2026).
+# The CPU picture's rows (native/psxr_machine/psxr_rows.h, one of `OURS`): only quicker, the same points (tools/psxr_speed_selftest.py).
+# The count of translated instructions: only quicker, translated code keeps its own sum (psxr_translated.h).
+# With the CPU and the card both drawing, a veil over a picture just sent was drawn twice by the card: it was given that picture after the CPU had
+# drawn the veil in it (the review of 28 December 2026; tools/psxr_card_selftest.py). The last line of that file takes in ours, which gives our window the
+# picture the card drew (native/psxr_machine/psxr_card.h); so does the last of gpu.c, for where the picture stands on the screen (psxr_display.h).
+# PGXP asked inside translated code (native/psxr_machine/psxr_precision.h): only quicker, the same places (tools/psxr_speed/precision.c). The engine's file
+# shows it its slots and says when it may. When its arithmetic mode comes on, all that was noted before is forgotten: that mode tells a slot without a place from
+# a dead one, which ours do not. No game of ours turns it on.
+PRECISION_MODE = '''#ifndef RR_REFERENCE
+#undef pgxp_set_cpu_mode
+extern "C" void pgxp_set_cpu_mode(int enabled) {
+    const int before = s_cpu_mode;
+    rr_engine_cpu_mode(enabled);
+    if (s_cpu_mode && !before) pgxp_invalidate_all();
+    rr_pgxp_follow();
+}
+#endif
+'''
+PRECISION_END = '''#ifndef RR_REFERENCE
+#include <cstddef>
+static_assert(sizeof(RrPlace) == sizeof(PGXPValue) && offsetof(RrPlace, y16) == offsetof(PGXPValue, y16) && offsetof(RrPlace, z) == offsetof(PGXPValue, z) &&
+              offsetof(RrPlace, flags) == offsetof(PGXPValue, flags) && offsetof(RrPlace, value) == offsetof(PGXPValue, value) &&
+              offsetof(RrPlace, gen) == offsetof(PGXPValue, gen) && PGXP_F_VX == 1 && PGXP_F_VY == 2, "psxr_precision.h");
+extern "C" {
+RrPgxp rr_pgxp;
+RrPlace *const rr_places = (RrPlace *)s_gpr, *const rr_gte_places = (RrPlace *)s_gte, *const rr_control_places = (RrPlace *)s_gtc, *const rr_scratch_places = (RrPlace *)s_scratch;
+}
+static void rr_pgxp_follow(void) {
+    rr_pgxp.gen = s_gen;
+    rr_pgxp.ram = (RrPlace *)s_ram;
+    rr_pgxp.quick = g_pgxp_active && s_ram && !s_cpu_mode && !s_source_tracking && !s_ck_depth;
+}
+#endif
+'''
+# In a match the memory card is the host's, in memory: the engine wrote its file after every save and made one where there was none.
 FIXES = (
     ('runtime/src/dirty_ram_interp.c', '751324dc8c71a61008a04cb35009cd9d08ba296c8fafba118ec01beb1b44586e', (
         (422, 'static int ld_instruction_writes(uint32_t, uint32_t);\n'),
@@ -86,7 +164,67 @@ FIXES = (
                '                g_psx_dispatch_depth = 1;\n'
                '                if (!psx_game_text_native_ok(run_pc))\n'),
         (1055, '                g_psx_dispatch_depth = 0;\n'))),
+    ('runtime/src/gpu_sw_renderer.c', 'e382ff0fbc0e9f27aedff576bdb3a7ce71fcf48b079d5a0ae2ac587c4483a799', (
+        (777, '#ifndef RR_REFERENCE\n#include "psxr_rows.h"\n#endif\n'),
+        (803, _by_rows('rr_plain_row(t, y, sx, ex, NULL, color);')),
+        (910, _by_rows('rr_shaded_row(t, y, sx, ex, xa, span, ra, rb, ga, gb, ba, bb);', 'span > 0')),
+        (989, _whole('g_raw_texture ? 0 : 1')),
+        (1044, _by_rows('rr_row_for(texpage, perspective, g_raw_texture ? 0 : 1)(t, y, sx, ex, &in, clut_x, clut_y, texpage);', '!g_texture_filter',
+                        'const RowIn in = {xa, span, ua, ub, va, vb, qa, qb, uqa, uqb, vqa, vqb, 0, 0, 0, 0, 0, 0};')),
+        (1156, _whole('raw_texture ? 0 : 2', ', (float)r{i}, (float)g{i}, (float)b{i}')),
+        (1223, _by_rows('rr_row_for(texpage, perspective, raw_texture ? 0 : 2)(t, y, sx, ex, &in, clut_x, clut_y, texpage);', '!g_texture_filter',
+                        'const RowIn in = {xa, span, ua, ub, va, vb, qa, qb, uqa, uqb, vqa, vqb, ra, rb, ga, gb, ba, bb};')),
+        (1322, _by_rows('rr_plain_row(t, py, sx, end, NULL, color);', '1', 'int end = ex + 1;', 'py', 'end')),
+        (1378, _by_rows('rr_rect_row(t, py, sx, ex, x, u, tv, clut_x, clut_y, texpage);', '!g_texture_filter && s == 1',
+                        'int sx = max_i(x, t->cx1), ex = min_i(x + w, t->cx2 + 1);', 'py')))),
+    ('runtime/src/memcard.c', 'fa31637626f813e86959f1e50e6098336b3dfdded4abceba071ae227e527dde1', (
+        (52, 'int rr_card_held;                        /* a match: the card stays in memory, its file is neither made nor written (psxr_match.inc) */\n'),
+        (248, '            if (rr_card_held) { cards[i].present = 1; continue; }\n'),
+        (350, '    if (rr_card_held) return;\n'))),
+    ('runtime/include/psx_cyc.h', 'b39c927ad788d425d1e051ea2d40a3fdd401efaec5621b1de2f4cc9a15826566', (
+        (95, '#ifdef RR_HELD_CHARGE                    /* read a second time by psxr_translated.h, for code that holds its sum back */\n#define RR_HELD_CHARGED\n'
+               '    RR_HELD_CHARGE(cycles);\n    return;\n#endif\n'),)),
+    ('runtime/src/execution_counts.c', 'b52783c66155a6c8598b59db56c7365fc58b2f5c3008abf580ee7ef599989301', (
+        (6, '_Atomic(uint64_t) rr_native_instructions;       /* what translated code counted itself (psxr_translated.h) */\n'),
+        (28, '    if (native_count) *native_count += atomic_load_explicit(&rr_native_instructions, memory_order_relaxed);\n'))),
+    ('runtime/src/gpu_gl_renderer.c', '0299ec67d618f84765c6c9d18d7aaa6db2fb7b02ca37b77144a0829c9def3848', (
+        (807, 'static int rr_card_samples;              /* more than 1: s_hr_fbo is ours, of that many samples, and s_hr_tex is what it gives (psxr_card.h) */\n'
+              'static void rr_card_resolve(int x, int y, int w, int h);\nstatic void rr_card_line(int on);\n'),
+        (2101, '    "noperspective centroid out vec2 v_uv_in; smooth centroid out vec2 v_uv_in_p;\\n"\n'),
+        (2113, '    "  v_uv_in = a_uv; v_uv_in_p = a_uv;\\n"\n'),
+        (2154, '    "noperspective centroid in vec2 v_uv_in; smooth centroid in vec2 v_uv_in_p;\\n"\n'),
+        (2179, '    "uniform float u_corner;\\n"\n'),
+        (2358, CORNER),
+        (2408, THREE_POINT),
+        (3423, '    if (rr_card_samples > 1) rr_card_resolve(x, y, w, h);\n'),
+        (5092, '        if (rr_card_samples > 1 && draw_mode == GL_LINES) rr_card_line(1);\n'),
+        (5097, '        if (rr_card_samples > 1) rr_card_line(0);\n'),
+        (5743, 'static int rr_cpu_drawn;                    /* triangles to come whose points the CPU has already drawn (rr_quad_for_cpu, psxr_card.h) */\n'),
+        (5745, '    if (s_cpu_auth_dual) flush_cpu_upload();       /* the card is given a picture sent before this draw as it was before it */\n'
+               '    if (rr_cpu_drawn) return 0;\n'),
+        (5878, '    if (rr_cpu_drawn) --rr_cpu_drawn;\n'),
+        (12773, '#include "psxr_card.h"\n'))),
+    ('runtime/src/pgxp.cpp', '0fe37a86aab67f19beb06191d5565f3f142a1d012bf68a4372b872d8fb950a30', (
+        (142, '#ifndef RR_REFERENCE\n#include "psxr_precision.h"\nstatic void rr_pgxp_follow(void);\n#else\n#define rr_pgxp_follow() ((void)0)\n#endif\n'),
+        (214, '    rr_pgxp_follow();\n'),
+        (244, '    rr_pgxp_follow();\n'),
+        (269, '#ifndef RR_REFERENCE\n#define pgxp_set_cpu_mode rr_engine_cpu_mode\n#endif\n'),
+        (270, PRECISION_MODE),
+        (621, '#ifndef RR_REFERENCE\n    rr_pgxp.quick = 0;                         /* a pass notes what it changes: the engine\'s own way */\n#endif\n'),
+        (2630, PRECISION_END))),
+    ('runtime/src/gpu.c', 'e24353b6200c2069ad11e5ec275852cc378ea1134777749e95d91714e94ed3d9', (
+        (6401, '            {   /* the CPU draws the rectangle that it draws without PGXP: the console\'s memory follows no option (psxr_card.h) */\n'
+               '                extern void rr_quad_for_cpu(const int32_t vx[4], const int32_t vy[4], const int u[4], const int v[4], uint16_t cx, uint16_t cy, uint16_t page, int triangles);\n'
+               '                rr_quad_for_cpu(vx, vy, u, v, clut_x, clut_y, tpage, !rej_a + !rej_b);\n            }\n'),
+        (9508, '#include "psxr_display.h"\n'))),
 )
+# Files of ours put beside the engine's in the copy our builds read: three its sources include, one given before each file of translated code.
+TRANSLATED = 'runtime/include/psxr_translated.h'
+OURS = {'runtime/src/psxr_rows.h': 'native/psxr_machine/psxr_rows.h', 'runtime/src/psxr_card.h': 'native/psxr_machine/psxr_card.h',
+        'runtime/src/psxr_display.h': 'native/psxr_machine/psxr_display.h',
+        'runtime/include/psxr_precision.h': 'native/psxr_machine/psxr_precision.h', TRANSLATED: 'native/psxr_machine/psxr_translated.h'}
+# A developer's switch: the game is made with the engine's own way of everything we made quicker (each such change is left out under RR_REFERENCE).
+REFERENCE = 'RETRO_RECOMP_PSXR_REFERENCE'
 
 
 def checkout() -> Path:
@@ -139,8 +277,14 @@ def cache() -> Path:
 
 
 def revision() -> str:
-    """What our builds of the engine are made from: the pin, our corrections and the headers we force."""
-    return f'{PSXRECOMP_REV}-{hashlib.sha256(repr((FIXES, STD_HEADERS)).encode()).hexdigest()[:12]}'
+    """What our builds of the engine are made from: the pin, our corrections, our files beside its own and the headers we force."""
+    ours = [(name, hashlib.sha256(_ours(file)).hexdigest()) for name, file in sorted(OURS.items())]
+    return f'{PSXRECOMP_REV}-{hashlib.sha256(repr((FIXES, STD_HEADERS, ours)).encode()).hexdigest()[:12]}'
+
+
+def _ours(file: str) -> bytes:
+    from .paths import ASSETS
+    return (ASSETS / file).read_bytes()
 
 
 def corrected(name: str, text: str) -> str:
@@ -167,6 +311,9 @@ def source(engine: Path, emit=print) -> Path:
         for name in sorted(file for file, _, _ in FIXES):
             text = (engine / name).read_bytes().decode('utf-8').replace('\r\n', '\n')
             (held / name).write_text(corrected(name, text), encoding='utf-8', newline='\n')
+        for name, file in OURS.items():
+            (held / name).parent.mkdir(parents=True, exist_ok=True)
+            (held / name).write_bytes(_ours(file))
         (held / 'rr-built.txt').write_text(revision() + '\n', encoding='ascii')
     return held
 

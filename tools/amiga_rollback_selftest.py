@@ -382,9 +382,8 @@ def main() -> int:
     flags = subprocess.CREATE_NO_WINDOW if sys.platform == 'win32' else 0
     results = []
     for model in (0, 1):
-        # The program, then the same one with a blit that ends each frame late, most of the next picture drawn: a snapshot holds that too. (Not with vAmiga
-        # yet: its frames are the same again, its digest is not.)
-        for played in ('rollback', *(('late',) if args.chips else ())):
+        # The program, then the same one with a blit that ends each frame late, most of the next picture drawn: a snapshot holds that too.
+        for played in ('rollback', 'late'):
             done = subprocess.run([str(checks), str(work / f'{played}.slave'), str(work / 'score'), str(model), str(args.warm), str(args.frames)],
                                   capture_output=True, text=True, timeout=1800, creationflags=flags)
             line = next((line for line in done.stdout.splitlines() if line.startswith('{')), None)

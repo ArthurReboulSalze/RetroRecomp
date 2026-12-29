@@ -62,7 +62,7 @@ class CoreDeclaration(unittest.TestCase):
     def test_its_files_are_in_its_own_stamps_only(self):
         owner = stamp_inputs.unit_owner('psx', 'psxrecomp')
         self.assertEqual(set(stamp_inputs.INPUTS[(owner,)]), {'retrorecomp.psxr_engine', 'retrorecomp.psxr_conversion', 'retrorecomp.psxr_window',
-                                                              *('native/' + name for name in psxr_window.PACK),
+                                                              *('native/' + name for name in (*psxr_window.VIDEO, *psxr_window.PACK)), *psxr_engine.OURS.values(),
                                                                   'native/' + psxr_window.MAIN, psxr_engine.GAME_PAGE})
         self.assertFalse(any('psxr' in name for name in stamp_inputs.INPUTS[('psx',)]))
 
@@ -425,7 +425,7 @@ class OurWindow(unittest.TestCase):
         cards = self.function('rr_psxr_cards')
         self.assertIn('found = rr_save_read(file, MEMCARD_SIZE, &tries, &data, &size);', cards)
         self.assertIn('if (found == RR_SAVE_HELD) card_notice = 3; ', cards)
-        aside = 'else if (found == RR_SAVE_READ && size != MEMCARD_SIZE) card_notice = rr_save_set_aside(file) ? 1 : 3;'
+        aside = 'else if (found == RR_SAVE_READ && size != MEMCARD_SIZE) card_notice = !in_match() && rr_save_set_aside(file) ? 1 : 3;'        # in a match, not a file is touched
         self.assertRegex(cards, re.escape(aside) + r'\s+usable = card_notice != 3;')
         self.assertLess(cards.index(aside), cards.index('if (!usable) ours[0].enabled = 0;'))
         self.assertLess(cards.index('ours[0].enabled = 0;'), cards.rindex('memcard_init_slots('))
@@ -456,8 +456,8 @@ class OurWindow(unittest.TestCase):
         page = (psxr_window.ASSETS / 'docs/PLAYSTATION.md').read_text(encoding='utf-8').split('Known differences of its console')[1].split('\n## ')[0]
         self.assertIn("'known_hardware_differences': list(HARDWARE_DIFFERENCES)", Path(psxr_conversion.__file__).read_text(encoding='utf-8'))
         self.assertEqual(page.count('\n- **'), len(psxr_conversion.HARDWARE_DIFFERENCES))
-        for figure in ('49.75', '0.5 %', '1.33 times', 'three quarters'):
-            self.assertIn(figure, page)
+        for figure in ('49.75', '0.5 %', '1.33 times', 'three quarters', 'dithering'):
+            self.assertIn(figure, page.lower() if figure == 'dithering' else page)
             self.assertIn(figure, ' '.join(psxr_conversion.HARDWARE_DIFFERENCES))
         self.assertIn('machine.frame_seconds = (double)g_psx_vblank_cycles / CLOCK', self.MAIN)        # the kit's clock follows the engine's frame
 
@@ -493,15 +493,51 @@ class OurWindow(unittest.TestCase):
             self.skipTest(reason)
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:        # its own: another suite may run in this checkout
             answer = selftest.check(Path(folder).resolve())
+            matches = selftest.match(Path(folder).resolve())
+        self.assertEqual(matches, selftest.MATCHES)         # two of it in a match, on the host's card
         for name in ('whole', 'russian'):           # a keyboard with no Latin letter stops nothing
             self.assertIsInstance(answer[name], dict, answer[name])
             self.assertEqual([answer[name][part] for part in ('checked', 'with_a_key', 'skipped', 'focus_checked')], [34, 31, 0, False])
+        # no graphics card, or one that stops giving pictures: the CPU draws and the game goes on to its last frame
+        for name in ('no card', 'lost card'):
+            self.assertEqual(answer[name], {'exit': 0, 'renderer': 'cpu', 'card_refused': True, 'scale': 4, 'drawn': 4, 'frames': 90}, name)
+        self.assertEqual(answer['shapes'], selftest.SHAPES)       # Aspect ratio and Overscan crop
+        self.assertEqual(answer['heavy'], {'resolution=0': 0, 'resolution=1': 1})        # a resolution too heavy for the PC is said, once
         # a pad that loses a button, and a pad whose mode never changes, are seen
         self.assertIn('player 1 Cross, player 1 Analog, player 2 Cross,', answer['broken'])
         # what a player's own run says of itself; a hidden window is never in front
         for line in ('ended by itself or by the player after', 'NEVER in front', 'F1 to F12 included: 31', 'taken by the engine 1, its mode changed 1 times, analog now',
                      '  Right: frames held by the keyboard 1, by the gamepad\'s button 0, by its stick 0; in the engine\'s pad 1'):
             self.assertIn(line, answer['log'])
+
+    def test_its_graphics_rows_are_the_other_core_s(self):
+        """The same names, keys, values and starting values, but the word in brackets: this card draws with OpenGL. Values it lacks are the last of a row."""
+        def rows(text):
+            values = {name: re.findall(r'"([^"]*)"', said) for name, said in re.findall(r'(?m)^static const char \*const (\w+)\[\] = \{(.*)\};', text)}
+            return {key: (name, values[given][:int(count)], int(start)) for name, key, given, count, start in
+                    re.findall(r'\{"([^"]+)", L"(\w+)", (\w+), (\d), (\d)\}', text)}
+        native = psxr_window.ASSETS / 'native'
+        ours = rows((native / psxr_window.VIDEO[1]).read_text(encoding='utf-8'))
+        theirs = rows((native / 'hostkit/adapters/rrhk_psx.c').read_text(encoding='utf-8'))
+        self.assertEqual([*ours], ['renderer', 'resolution', 'antialiasing', 'texture_filter', 'pgxp', 'pgxp_texture', 'dithering', 'aspect', 'crop'])
+        self.assertEqual([*ours], [key for key in theirs if key in ours])                   # and in the same order
+        for key, (name, values, start) in ours.items():
+            self.assertEqual((name, start), (theirs[key][0], theirs[key][2]))
+            self.assertEqual([value.replace('OpenGL', 'Vulkan') for value in values], theirs[key][1][:len(values)])
+
+    def test_the_checks_draw_with_the_cpu_and_nothing_else(self):
+        """What a conversion compares is the reference: its CPU at 1x (each row's own start), without the card or PGXP; a player's game starts with both."""
+        text = (psxr_window.ASSETS / 'native' / psxr_window.VIDEO[1]).read_text(encoding='utf-8')
+        self.assertIn('values[] = {"renderer=1", "pgxp=0", "pgxp_texture=0", "aspect=2"};', text)
+        self.assertIn('if (getenv("RETRORECOMP_HOST_TEST_FRAMES")) video_checks(rrhk_adapter());', self.MAIN)
+        self.assertLess(self.MAIN.index('video_checks(rrhk_adapter())'), self.MAIN.index('rrhk_open(rrhk_adapter()'))
+        # the console's own memory is drawn by the CPU, without an enhancement, whatever the rows ask
+        self.assertIn('    sw_set_faithful_authority(1);', text)
+        self.assertNotIn('gl_renderer_set_cpu_auth_dual(0)', text)
+        self.assertNotIn('sw_set_faithful_authority(0)', text)
+        for checked in (True, False):           # both builds have the hooks: they are compared
+            made = psxr_conversion.project_cmake(Path('e'), Path('p'), 'BOOT', Path('sdl'), Path('b'), {}, checked=checked)
+            self.assertIn('    PRELOADED_MODS_DIR NONE\n    PGXP', made)
 
     def test_its_window_starts_as_the_other_core_s(self):
         """Restart is a new program here, and Windows gives the front only to one the front program made: it is made before our window closes."""
@@ -678,7 +714,7 @@ class WholeTrial(unittest.TestCase):
                 build.mkdir(parents=True, exist_ok=True)
                 on = int(not (obeys and 'set(PSX_BUILD_MODE release ' in (source / 'CMakeLists.txt').read_text(encoding='utf-8')))
                 (build / 'build.ninja').write_text(f'  DEFINES = -DPSX_HAS_TCP_DEBUG={on} -DPSX_HAS_DIAGNOSTIC_RINGS={on}\n', encoding='ascii')
-                return '-- BIOS backends linked: OpenBIOS'
+                return '-- BIOS backends linked: OpenBIOS\n-- Retro-Recomp: 9 files of translated code'
             if '--build' in words:
                 build = Path(words[words.index('--build') + 1])
                 (build / 'RetroPsxr.exe').write_bytes(b'played' if 'played' in build.parts else b'checked')
@@ -821,11 +857,131 @@ class Corrections(unittest.TestCase):
         second, the quick states of Metal Gear Solid with the third."""
         tried = {'runtime/src/dirty_ram_interp.c': '262513ac32f6b0df437db47fe5d92e80d36346dbdaacfcb89e8a969c437077e8',
                  'runtime/src/cdrom.c': '4a80e6b8b52ee93f7553f70ec061a7a9a205536c92f4955ac83ea0ca81e72525',
-                 'runtime/src/traps.c': 'b30b5ad63642fb84f2ff459e2d3134609ac5889a0890f1fbbd3762b2af72f3e8'}
+                 'runtime/src/traps.c': 'b30b5ad63642fb84f2ff459e2d3134609ac5889a0890f1fbbd3762b2af72f3e8',
+                 'runtime/src/gpu.c': '47d9a1e3cf51bfd37a634892d8a43862a027b03dcaad0e445317d57a7741248b',       # psxr_display.h after its last line, and the quad of rr_quad_for_cpu
+                 'runtime/src/gpu_gl_renderer.c': '4b4488c5cb066b4ad2cddb5378cdc134619ce44cbd1d903ea4592eb89f7d7fe4',      # tools/psxr_card_selftest.py, 28 December
+                 # the race of WipEout 2097 and a fight of Tekken 3 on the evening of the same day, RAM, sound and picture against the engine's own loops
+                 'runtime/src/execution_counts.c': '6573983c82710b2fd158b5c866e52cef23c054d3c058741d4c84fe0511861e4c',
+                 'runtime/src/memcard.c': '8c9c43f5fd241635c0cbd666605fce6a4dc18fa4ba2c5894cf8fa7f1946bad41',
+                 'runtime/include/psx_cyc.h': 'ee2e1e15acb2983a76559a27ee10062e250336d8ba4d850e6f451526f752a678',
+                 'runtime/src/pgxp.cpp': 'eef7cdb91ea3e67b899f407edfdb8399491479292a65946b9d03ef80251035ff',
+                 'runtime/src/gpu_sw_renderer.c': 'ca3ba8cf590b0917b36f7050c2445be72d018b3eed11697d62ce28c141fd267f'}
         self.assertEqual({name for name, _, _ in psxr_engine.FIXES}, set(tried))
         for name, digest in tried.items():
             text = (psxr_engine.checkout() / name).read_bytes().decode('utf-8').replace('\r\n', '\n')
             self.assertEqual(hashlib.sha256(psxr_engine.corrected(name, text).encode('utf-8')).hexdigest(), digest)
+
+    def test_what_is_quicker_gives_what_the_engine_gives(self):
+        """Random primitives and random instructions through both ways: tools/psxr_speed_selftest.py, shorter."""
+        spec = importlib.util.spec_from_file_location('psxr_speed_selftest', psxr_window.ASSETS / 'tools' / 'psxr_speed_selftest.py')
+        selftest = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(selftest)
+        reason = selftest.ready()
+        if reason:
+            self.skipTest(reason)
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
+            games = selftest.build(Path(folder).resolve())
+            rows, said, places = selftest.check(games, 8), selftest.clocks(games, 400), selftest.precisions(games, 200, (1, 2))
+        self.assertEqual([(row['digests'] >= 8, row['differ']) for row in rows], [(True, 0)] * 3)
+        self.assertTrue(selftest.clocks_agree(said), said)
+        self.assertEqual([(digests, differ, found != '0 places') for _, digests, differ, found in places], [(200, 0, True)] * 2)
+
+    def test_every_file_of_translated_code_and_no_other_has_our_clock(self):
+        texts = {checked: psxr_conversion.project_cmake(Path('C:/e'), Path('C:/p'), 'BOOT', Path('C:/sdl'), Path('C:/b'), {}, Path('C:/p/overlays/all.c'), checked=checked)
+                 for checked in (True, False)}
+        for checked, text in texts.items():
+            for folder in ('C:/p/generated', 'C:/b', 'C:/p/overlays'):
+                self.assertIn(f'rr_folder STREQUAL "{folder}"', text)
+            self.assertIn(psxr_engine.TRANSLATED, text)
+            self.assertEqual('RR_CLOCK_CHECKED' in text, checked)       # the checks' builds prove it at each charge; a player's does not pay for that
+        self.assertEqual(psxr_conversion.translated_files('-- Retro-Recomp: 188 files of translated code\n'), 188)
+        self.assertEqual(psxr_conversion.translated_files('nothing said'), 0)
+
+    @unittest.skipUnless(os.environ.get(psxr_engine.CHECKOUT), 'needs a checkout of PSXRecomp at the pin')
+    def test_the_switch_translated_code_reads_is_pgxps_own(self):
+        """psxr_translated.h asks `psx_pgxp_plain_enabled`; the engine must write it with its own switch, and its five functions must do nothing without that."""
+        text = (psxr_engine.checkout() / 'runtime/src/pgxp.cpp').read_text(encoding='utf-8')
+        self.assertEqual(re.findall(r'^.*\bg_pgxp_active\s*=[^=].*$', text, re.M)[1:], ['    g_pgxp_active = ((s_enabled || s_source_tracking) && s_suppress == 0) ? 1 : 0;'])
+        self.assertEqual(len(re.findall(r'\bpsx_pgxp_plain_enabled\s*=[^=]', text)), 2)       # where it is made, and:
+        self.assertIn('? 1 : 0;\n    psx_pgxp_plain_enabled = g_pgxp_active;\n', text.replace('\r\n', '\n'))
+        for name in ('load', 'store', 'alu', 'muldiv', 'cop2'):
+            self.assertRegex(text, rf'void psx_pgxp_{name}\(struct CPUState \*cpu,[^{{]*\{{\s*\(void\)cpu;\s*if \(!g_pgxp_active\) return;')
+
+    def test_the_room_compares_the_games_of_this_core_and_names_the_other(self):
+        """Two games of one disc: the same when all that runs is; another title is the same game, another translation is not; a game of Beetle PSX is told by its core."""
+        from retrorecomp.netplay import lobby_check
+        described = '[runtime]\nbios_hle = true\n\n[game]\nname = "{}"\nid = "SLUS-00402"\n'
+
+        def game(folder, title='Tekken 3', code='int a;', bios='b' * 64, core='psxrecomp'):
+            project = Path(folder)
+            (project / 'generated').mkdir(parents=True)
+            (project / 'generated' / 'BOOT_full_00.c').write_text(code)
+            (project / psxr_conversion.COMPUTES).write_text(psxr_conversion.what_it_runs(described.format(title)))
+            record = psxr_conversion.match_identity(project, 'a' * 64, 'ntsc')
+            if core != 'psxrecomp':         # the primary core names itself nowhere (simulation_identity.run_options)
+                record = {**record, 'options': {name: value for name, value in record['options'].items() if name != 'psx_core'}}
+            found = lobby_check.game_from_report({'system': {'id': 'psx'}, 'version': '1.20.0', 'core': core, 'title': title, 'rom': {'sha256': 'a' * 64},
+                                                  'bios': {'sha256': bios}, 'simulation_identity': record})
+            self.assertIsNotNone(found.game, found.reason)
+            return found.game
+        with tempfile.TemporaryDirectory() as folder:
+            host = game(f'{folder}/1')
+            self.assertEqual(lobby_check.compare(host, game(f'{folder}/2', title='Tekken Three')), 0)
+            self.assertEqual(lobby_check.reason_names(lobby_check.compare(host, game(f'{folder}/3', code='int b;'))), ['learned paths'])
+            self.assertEqual(lobby_check.reason_names(lobby_check.compare(host, game(f'{folder}/4', bios='c' * 64))), ['firmware'])
+            other = game(f'{folder}/5', core='beetle')
+            self.assertIn('options', lobby_check.reason_names(lobby_check.compare(host, other)))
+            (option, here, there), = lobby_check.option_differences(host.run_options, other.run_options)
+            self.assertEqual((option, *lobby_check.cores_named(option, here, there)), ('psx_core', 'Beetle PSX', 'PSXRecomp'))
+
+    def test_a_match_writes_no_card_and_asks_no_option(self):
+        """native/psxr_machine/psxr_match.inc: every hook of a match is given to the kit, none of an option, and the engine's card is held before it is opened."""
+        folder = psxr_window.ASSETS / 'native/psxr_machine'
+        match, main = ((folder / name).read_text(encoding='utf-8') for name in ('psxr_match.inc', 'psxr_main.c'))
+        for hook in ('digest', 'side_effects', 'session_save', 'session_save_put', 'session_save_commit', 'session_no_restart'):
+            self.assertIn(f'm->{hook} = ', match)
+        self.assertNotIn('m->session_option', match)
+        self.assertNotIn('m->snap_', match)
+        cards = main[main.index('void rr_psxr_cards('):]
+        self.assertLess(cards.index('rr_card_held = match_asked();'), cards.index('rr_save_read('))
+
+    def test_a_reference_game_leaves_our_quicker_ways_out(self):
+        def made():
+            text = psxr_conversion.project_cmake(Path('e'), Path('p'), 'BOOT', Path('sdl'), Path('b'), {}, checked=False)
+            calls = [re.search(rf'set\({name} (\w+) ', text)[1] for name in ('PSX_NATIVE_STATIC_CALLS', 'PSX_NATIVE_TAIL_CHAINS')]
+            self.assertEqual('-flto=thin' in text, 'RR_REFERENCE' not in text)
+            return ('RR_REFERENCE' in text, *calls), psxr_conversion.state_build()
+        with patch.dict(os.environ):
+            os.environ.pop(psxr_engine.REFERENCE, None)
+            usual = made()
+            os.environ[psxr_engine.REFERENCE] = '1'
+            reference = made()
+        self.assertEqual((usual[0], reference[0]), ((False, 'ON', 'ON'), (True, 'OFF', 'OFF')))
+        self.assertNotEqual(usual[1], reference[1])       # a quick state of one is refused by the other
+
+    def test_the_card_shows_what_the_console_drew(self):
+        """A veil over a picture just sent, on a real card in a window that never shows: tools/psxr_card_selftest.py."""
+        spec = importlib.util.spec_from_file_location('psxr_card_selftest', psxr_window.ASSETS / 'tools' / 'psxr_card_selftest.py')
+        selftest = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(selftest)
+        reason = selftest.ready()
+        if reason:
+            self.skipTest(reason)
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
+            ways = selftest.build(Path(folder).resolve())
+            code, said = selftest.drawn(ways['corrected'], 4)
+            if code == 3:
+                self.skipTest('no card with OpenGL 3.3 here')
+            self.assertEqual({scene: what for scene, what in said.items() if what.endswith('apart') and not what.startswith('0 ')}, {})
+            self.assertEqual((code, said['scale']), (0, '4'))
+            self.assertEqual(selftest.drawn(ways['as_it_is'], 1)[0], 1)       # the check sees what it is for
+            code, said = selftest.drawn(ways['corrected'], 2, 4)       # MSAA: the same points, but on slanted edges
+            self.assertEqual({scene: what for scene, what in said.items() if what.endswith('apart') and not what.startswith('0 ')}, {})
+            self.assertEqual(code, 0, said)
+            code, said = selftest.drawn(ways['corrected'], 8, **selftest.SMALL)
+            self.assertEqual((code, said['scale']), (0, '4'))       # 8x on a smaller card
+        name, value = 'PSX_GL_HIRES_WINDOW', selftest.SMALL['PSX_GL_HIRES_WINDOW']
+        self.assertIn(f'_putenv("{name}={value}");', (psxr_engine.ROOT / 'native' / psxr_window.MAIN).read_text(encoding='utf-8'))
 
     def test_the_checkout_is_never_written(self):
         with tempfile.TemporaryDirectory() as folder, self.fixes():
@@ -1045,6 +1201,22 @@ class Programs(unittest.TestCase):
         (case.dir / 'two.pbp').write_bytes(case.pbp_image(2))
         self.assertEqual(psxr_conversion.write_discs(case.dir / 'two.pbp', case.dir / 'two'), ['disc1.cue', 'disc2.cue'])
         self.assertEqual(sorted(path.name for path in (case.dir / 'two').iterdir()), ['disc1-1.bin', 'disc1.cue', 'disc2-1.bin', 'disc2.cue'])
+
+    def test_a_record_replaced_by_another_of_the_same_size_is_written_again(self):
+        from tests.test_psx_disc import DiscReaders
+        case = DiscReaders('test_cue_single_bin_with_audio')
+        case.setUp()
+        self.addCleanup(case.tearDown)
+        (case.dir / 'g.bin').write_bytes(case.raw)
+        (case.dir / 'g.cue').write_text('FILE "g.bin" BINARY\n  TRACK 01 MODE2/2352\n    INDEX 01 00:00:00\n', encoding='ascii')
+        out, times = case.dir / 'out', []
+        for record in (b'SBI\0' + bytes(14), b'SBI\0' + bytes([1]) * 14):
+            (case.dir / 'g.sbi').write_bytes(record)
+            psxr_conversion.write_discs(case.dir / 'g.cue', out)
+            self.assertEqual((out / 'disc1.sbi').read_bytes(), record)
+            times.append((out / 'disc1-1.bin').stat().st_mtime_ns)
+        self.assertEqual(*times)            # hundreds of megabytes: an image that is there is kept
+        self.assertEqual(sorted(path.name for path in out.iterdir()), ['disc1-1.bin', 'disc1.cue', 'disc1.sbi'])
 
     def test_a_player_s_description_names_no_place_and_leaves_its_discs_to_the_game(self):
         text = psxr_conversion.game_config(None, SimpleNamespace(serial='SLUS-00001'), 'Game', 'SLUS_000.01', program([0]), ['disc1.cue'], None)
