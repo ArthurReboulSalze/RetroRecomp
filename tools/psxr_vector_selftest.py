@@ -32,7 +32,7 @@ KEPT = 0x40                                     # where the load on its way read
 BRANCHES, JUMPS = {'BCondZ', 'BEQ', 'BGTZ', 'BLEZ', 'BNE'}, {'J', 'JAL', 'JR', 'JALR'}
 # Where the engine is not the console, by its authors' choice or not seen by them: (cause, does it hold for this way). Read in its code at the pin.
 KNOWN = {'overflow': 'an overflow (ADD, SUB): no exception, on both ways', 'aligned': 'an address that is not aligned: an exception by the interpreter only',
-         'break': 'BREAK: nothing in translated code', 'branch': 'a branch or a jump that reads the register loaded just before it: the new value in translated code',
+         'break': 'BREAK: nothing in translated code',
          'stack': 'the stack pointer loaded, then read at once: the new value in translated code', 'encoding': 'a branch no assembler writes (REGIMM, rt not 0, 1, 16, 17): refused by the interpreter',
          'lost': 'an address that is not aligned, read into the register loaded just before: the interpreter raises the exception and loses that load',
          'merge': 'LWL or LWR whose address and result are the register loaded just before: the new address in the interpreter',
@@ -52,8 +52,6 @@ def known(way: str, name: str, word: int, before, raised: int | None) -> str | N
         return 'encoding' if name == 'BCondZ' and word >> 16 & 31 not in (0, 1, 16, 17) else 'target' if name in ('JR', 'JALR') and before[source] & 3 else None
     if name == 'BREAK':
         return 'break'
-    if loaded and name in BRANCHES | {'JR', 'JALR'} and (loaded == source or name in ('BEQ', 'BNE') and loaded == word >> 16 & 31):
-        return 'branch'
     return 'stack' if loaded == 29 and source == 29 else None
 
 
@@ -108,6 +106,32 @@ def case(number: int, name: str, word: int, before, after, reads, writes, place:
     return row, [*([load] if load else []), code, NOP, *([RETURN, NOP] if moves else []), RETURN, NOP], raised
 
 
+def slots(first: int, place: int) -> list[tuple[bytes, list[int], str]]:
+    """Cases of our own, for the translated way: a load in the slot of a branch, and the next instruction, a branch or a jump, reads that register: the old value. (case, words, name)"""
+    out = []
+    register, back = 8, 0xBFC01230                      # t0, and the return address, a place no function has
+    loads = (('LW', 0x8C080000 | KEPT, 0x80000001), ('LBU', 0x90080000 | KEPT, 1), ('MFC2', 0x4808C000, 0))          # the GTE's registers are zero here
+    readers = (('BGTZ', 0x1D000003, lambda old: 0 < old < 0x80000000), ('BLEZ', 0x19000003, lambda old: not 0 < old < 0x80000000), ('BEQ', 0x11000003, lambda old: old == 0),
+               ('BLTZ', 0x05000003, lambda old: old >> 31), ('JR', 0x01000008, None), ('JALR', 0x01004009, None))
+    for way, opening in (('taken', 0x10000001), ('not taken', 0x14000006), ('jump', None)):
+        for load, word, value in loads:
+            for name, reader, taken in readers:
+                for old in (0, 1, 0x80000000, 0x80020000, 0x01000000):
+                    code = [opening if opening is not None else 0x08000000 | place + 8 >> 2 & 0x3FFFFFF, word, reader, NOP, RETURN, NOP, RETURN, NOP]
+                    registers = [0] * 32
+                    registers[register], registers[31] = old, back
+                    want = list(registers)
+                    want[register] = place + 16 if name == 'JALR' else value
+                    goes = old if taken is None else place + 24 if taken(old) else back
+                    if taken is None and not old:
+                        continue                                # no jump to address zero: the function says « nowhere » with it
+                    reads = {} if load == 'MFC2' else {KEPT + n: value >> 8 * n & 255 for n in range(4)}
+                    out.append((struct.pack('<6I', first + len(out), place, 0, reader, len(reads), 0) + struct.pack('<70I', *registers, 0, 0, *want, 0, 0, goes, 0)
+                                + b''.join(struct.pack('<2I', a, v) for a, v in reads.items()), code, f'{load} in the slot, {way}, then {name}'))
+                    place += 4 * len(code)
+    return out
+
+
 def translated(folder: Path, words: list[int], starts: list[int], tool: Path, engine: Path) -> list[Path]:
     """The engine's translation of a program made of `words`, whose functions start at `starts`."""
     body = b''.join(struct.pack('<I', word) for word in words)
@@ -147,6 +171,11 @@ def run(vectors_folder: Path, work: Path) -> dict:
             starts.append(place)
             words += code
             rows['translated'].append((row, known('translated', name, word, before, raised)))
+    for row, code, name in slots(len(names), LOAD + 4 * len(words)):
+        names.append(name)
+        starts.append(LOAD + 4 * len(words))
+        words += code
+        rows['translated'].append((row, None))
     shards = translated(work, words, starts, psxr_engine.tool(tools, 'psxrecomp-game'), engine)
     (work / 'entries.c').write_text('#include "psx_runtime.h"\n' + ''.join(f'void func_{start:08X}(CPUState *);\n' for start in starts)
                                     + 'typedef struct { uint32_t address; void (*code)(CPUState *); } Entry;\nconst Entry rr_entries[] = {\n'
@@ -157,14 +186,14 @@ def run(vectors_folder: Path, work: Path) -> dict:
     (work / 'CMakeLists.txt').write_text('\n'.join((
         'cmake_minimum_required(VERSION 3.24)', 'project(PsxrVectors C)', 'set(CMAKE_C_STANDARD 11)', f'include_directories({folders})',
         'add_compile_options(-w -O1 -ffunction-sections)', 'add_compile_definitions(PSX_NO_DEBUG_TOOLS=1)', 'add_link_options(-Wl,--gc-sections)',
-        f'add_executable(translated "{(here / "cpu.c").as_posix()}" "{(here / "around.c").as_posix()}" entries.c {" ".join(chr(34) + path.as_posix() + chr(34) for path in shards)})',
+        f'add_executable(translated "{(here / "cpu.c").as_posix()}" "{(here / "around.c").as_posix()}" entries.c "{(runtime / "src/dirty_ram_interp.c").as_posix()}" "{(runtime / "src/ws_aspect_cone_math.c").as_posix()}" {" ".join(chr(34) + path.as_posix() + chr(34) for path in shards)})',
         f'add_executable(interpreter "{(here / "cpu.c").as_posix()}" "{(here / "around.c").as_posix()}" "{(runtime / "src/ws_aspect_cone_math.c").as_posix()}")',
         'target_compile_definitions(interpreter PRIVATE RR_INTERPRETER=1)', '')), encoding='utf-8')
     cmake, generator = toolchain()
     log = work / 'build.log'
     call([cmake, '-S', work, '-B', work / 'build', '-G', generator, *cmake_target_args(), '-DCMAKE_BUILD_TYPE=Release'], log=log)
     call([cmake, '--build', work / 'build', '--config', 'Release', '--parallel', os.environ.get('RETRO_RECOMP_BUILD_JOBS', '4')], log=log, timeout=7200)
-    report = {'engine': psxr_engine.PSXRECOMP_REV, 'vectors': len(names)}
+    report = {'engine': psxr_engine.PSXRECOMP_REV, 'vectors': sum(len(held) for held in rows.values())}
     for way, held in rows.items():
         cases = work / f'{way}.cases'
         cases.write_bytes(b''.join(row for row, _ in held))

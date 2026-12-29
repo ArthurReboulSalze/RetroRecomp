@@ -7,12 +7,13 @@ uint8_t psx_read_byte(uint32_t address);
 extern unsigned called;
 uint8_t psx_cyc_load_byte(void *cpu, uint32_t address, uint32_t to, uint32_t reads) { (void)cpu; (void)to; (void)reads; return psx_read_byte(address); }
 
-#ifndef RR_INTERPRETER
-/* The translated code asks for less. */
+/* What the translated code alone asks for. */
 uint64_t psx_hr_bus_callbacks[64];
+volatile uint32_t g_psx_last_fn_entry;
 int psx_game_text_native_ok(uint32_t address) { (void)address; return 1; }
 void psx_restore_state_escape(void) {}      /* a return address read from elsewhere than the stack: the code returns just after */
-#else
+
+/* And both. */
 static uint8_t ram[1 << 21];                    /* zeros: the delay slot of a branch reads a NOP there */
 uint8_t *memory_get_ram_ptr(void) { return ram; }
 uint32_t g_psx_ram_size = 1u << 21, g_psx_ram_mask = (1u << 21) - 1u;
@@ -51,4 +52,3 @@ NO(psx_ws_is_cull_plane_nx_site) NO(psx_ws_is_cull_range_site) NO(psx_ws_is_cull
 NO(psx_ws_is_cull_sxy_read_site) NO(psx_ws_is_cull_vxrange_site) NO(psx_ws_is_cull_w_imm) NO(psx_ws_is_cull_xclip_load_site) NO(psx_ws_is_local_viewport_width_site)
 NO(psx_ws_is_signed_x_bound_site) NO(psx_ws_local_viewport_width) NO(psx_ws_plane_nx) NO(psx_ws_player_x_bound)
 NO(psx_ws_screen_x_bound) NO(psx_ws_sxy_cull_vertex_reg) NO(psx_ws_sxy_read_width) NO(psx_ws_sxy_read_x) NO(psx_ws_x_margin) NO(psx_ws_xclip_bound)
-#endif

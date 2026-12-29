@@ -137,7 +137,38 @@ static void rr_pgxp_follow(void) {
 # Before the line where the end of a seek forgets the place that was asked for (cdrom.c). With our rule for second answers (clean/psxr_drive.h) that end is still told when a Setloc
 # came meanwhile, and that Setloc is for the next command.
 KEPT_SETLOC = '        if (s_setloc_lba == drive_head_lba)         /* a Setloc sent during the seek stays, for the next command (Retro-Recomp) */\n'
+# A branch or a jump right after the load of the register it reads (recompiler/src/code_generator.cpp): the console, and the engine's interpreter, give it the old value. The
+# translator did it for every other instruction. Tekken 3's drawing tests a value of the GTE that way, from the slot of the branch before (0x800374FC, 0x80037728).
+AFTER_A_LOAD = (
+    (2881, '    uint32_t rr_held = 0u, rr_held_dest = 0u;       /* Retro-Recomp: a load whose next instruction is the branch that ends the block, and reads it */\n'),
+    (3083, '            if (addr + 4u == exit_branch_addr && !is_cf) {\n'
+           '                const uint32_t rr_op = instr >> 26;\n'
+           '                const int rr_dest = rr_op == 0x22u || rr_op == 0x26u ? static_cast<int>((instr >> 16) & 31u) : delayed_gpr_dest(instr);\n'
+           '                const auto rr_next = exe_.read_word(addr + 4u);\n'
+           '                if (rr_dest > 0 && rr_next.has_value() && ControlFlowAnalyzer::is_control_flow(*rr_next) &&\n'
+           '                    insn_reads_gpr_cg(*rr_next, static_cast<uint32_t>(rr_dest))) {\n'
+           '                    rr_held = addr; rr_held_dest = static_cast<uint32_t>(rr_dest);\n'
+           '                    if (precision_region_body_) ss << region_flush();\n'
+           '                    emitted = fmt::format("    const uint32_t rr_was_{0:08X} = cpu->gpr[{1}];\\n", addr, rr_dest) + emitted +\n'
+           '                        fmt::format("\\n    const uint32_t rr_new_{0:08X} = cpu->gpr[{1}]; cpu->gpr[{1}] = rr_was_{0:08X};  /* the branch below reads the old one */", addr, rr_dest);\n'
+           '                }\n'
+           '            }\n'),
+    (3182, '                const bool rr_slot_load = addr == block.start_addr && dsl_flush_at_.count(addr) != 0;      /* Retro-Recomp: a load in the slot of the branch before */\n'
+           '                if (rr_slot_load) {\n'
+           '                    if (precision_region_body_) ss << region_flush();\n'
+           '                    ss << config_.indent << fmt::format("psx_dsl_cookie = dirty_ram_ld_delay_begin(cpu, 0x{:08X}u, 0x{:08X}u);\\n", runtime_pc(addr), instr);\n'
+           '                }\n'),
+    (3228, '                if (rr_slot_load)\n'
+           '                    ss << config_.indent << fmt::format("dirty_ram_ld_delay_end(cpu, psx_dsl_cookie, 0x{:08X}u);\\n", instr);\n'
+           '                if (rr_held != 0u && rr_held + 4u == addr) {\n'
+           '                    if (!writes_gpr(instr, rr_held_dest))\n'
+           '                        ss << config_.indent << fmt::format("cpu->gpr[{}] = rr_new_{:08X};  /* load-delay writeback */\\n", rr_held_dest, rr_held);\n'
+           '                    else ss << config_.indent << fmt::format("(void)rr_new_{:08X};  /* the link wins */\\n", rr_held);\n'
+           '                    rr_held = 0u;\n'
+           '                }\n'),
+    *psxr_parts.lines(((4283, 4283, '                !(sop >= 0x14u && sop <= 0x17u) &&       /* a branch too: see rr_slot_load */\n'),)))
 FIXES = (
+    ('recompiler/src/code_generator.cpp', '161091986a137fba26b82dc8194a906b4366da67a4ed2723e0674638601c75fb', AFTER_A_LOAD),
     ('runtime/src/dirty_ram_interp.c', '420fe7994c9942f385abebb3b905376319c0f7e38eaeec8795c50a8760a4d6d8', (
         (422, 'static int ld_instruction_writes(uint32_t, uint32_t);\n'),
         (472, '        /* A call that links into rt: its write comes after the load and wins. The load lands when the call\'s own delay slot\n'

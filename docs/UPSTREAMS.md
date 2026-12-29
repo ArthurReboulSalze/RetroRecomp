@@ -650,6 +650,9 @@ engine's text; at a pin where that file changed, the build stops.
   into the gap before a piece of music and waits until the drive says that track and index 0, ten times, before it plays it: it stayed black
   after its title, on every path. The engine already finds the track of a place for its Play command; the answer uses that now. With the fix the
   game goes on to Lara's home. Not offered upstream yet.
+- **A branch right after the load of the register it reads** (`recompiler/src/code_generator.cpp`, 29 December 2026). The console gives it the old value, as the engine's interpreter does; the translator did so for every other instruction, and wrote
+  « UNMODELED » in its log for this one. Tekken 3's drawing does it twice (`0x800374FC`, `0x80037728`): it tests a value of the GTE taken in the slot of the branch before, and with the new value it turned over the depth offset of some polygons seen
+  from behind. A few lines keep the old value until the branch has read it. Of the panel's eleven discs, Tekken 3 alone has the shape. `tools/psxr_vector_selftest.py`. To offer upstream; nothing is sent.
 - **A sector told before the one that waited** (`runtime/src/cdrom.c`, `process_read_stream`, 29 December 2026). After an acknowledge, the engine leaves a small delay before it tells a sector that waited. One that came off the disc
   during that delay was told at once: it took the place of the sector the game was about to copy, or passed before the older one. It waits for the end of the delay now, as the public documentation says of « the next interrupt ». The
   engine's own delay is 500 cycles, so it had the fault for a 450th of the moments; ours is 3,843. Found by `tools/psxr_drive_selftest.py`. Not offered upstream yet.
