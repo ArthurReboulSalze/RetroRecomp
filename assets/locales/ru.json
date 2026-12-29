@@ -893,6 +893,7 @@
     "Select + R1 held": "Select + R1 удерживать"
   },
   "runtime:saturn": {
+    "Texture filtering": "Фильтрация текстур",
     "The disc in this game file is damaged: convert it again.": "Диск в этом файле игры повреждён: конвертируйте игру заново."
   },
   "ui": {

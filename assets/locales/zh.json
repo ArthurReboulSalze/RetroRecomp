@@ -893,6 +893,7 @@
     "Select + R1 held": "按住 Select + R1"
   },
   "runtime:saturn": {
+    "Texture filtering": "纹理过滤",
     "The disc in this game file is damaged: convert it again.": "此游戏文件中的光盘已损坏：请重新转换。"
   },
   "ui": {

@@ -22,8 +22,9 @@ bool rr_saturn_host_mode;
 static SaturnMachine *machine;
 static SaturnMachineState *power_on;
 static uint8_t rgb[RR_SATURN_MAX_WIDTH * RR_SATURN_MAX_HEIGHT * 3];
-static uint32_t picture[RR_SATURN_MAX_WIDTH * RR_SATURN_MAX_HEIGHT];
-static int picture_width, picture_height;
+static uint32_t picture[RR_SATURN_PITCH * RR_SATURN_ROWS];
+static int picture_width, picture_height, picture_scale = 1;
+static int fine_scale;               /* 0: the machine's own picture; else the size of the finer one */
 
 /* The sound the machine gives between two frames, drained by the kit after each frame (a few frames of room). */
 enum { AUDIO_VALUES = 16384 };
@@ -76,19 +77,37 @@ bool rr_saturn_frame(uint16_t pad1, uint16_t pad2) {
         fprintf(stderr, "%s\n", rr_saturn_media_fault());      /* the player reads it in the window: rrhk_saturn.c */
     }
     unsigned width = 0, height = 0;
+    /* A picture the finer one does not cover (a high-resolution menu) is the machine's own, at its own size. */
+    if (fine_scale && saturn_machine_render_fine_picture(machine, picture, RR_SATURN_PITCH, RR_SATURN_ROWS, &width, &height)) {
+        picture_width = (int)width;
+        picture_height = (int)height;
+        picture_scale = fine_scale;
+        return true;
+    }
     if (saturn_machine_render_frame(machine, rgb, sizeof(rgb), &width, &height) && width <= RR_SATURN_MAX_WIDTH &&
         height <= RR_SATURN_MAX_HEIGHT) {
         for (unsigned y = 0; y < height; ++y) {
             const uint8_t *in = rgb + (size_t)y * width * 3;
-            uint32_t *out = picture + (size_t)y * RR_SATURN_MAX_WIDTH;
+            uint32_t *out = picture + (size_t)y * RR_SATURN_PITCH;
             for (unsigned x = 0; x < width; ++x, in += 3)
                 out[x] = 0xff000000u | (uint32_t)in[0] << 16 | (uint32_t)in[1] << 8 | in[2];
         }
         picture_width = (int)width;
         picture_height = (int)height;
+        picture_scale = 1;
     }
     return true;
 }
+
+bool rr_saturn_fine_picture(SaturnFinePicture asked) {
+    const bool off = asked.points == 1 && asked.filter == SATURN_TEXTURE_NEAREST;
+    if (!off) rr_saturn_fine_threads();
+    const bool set = saturn_machine_set_fine_picture(machine, asked);
+    fine_scale = set && !off ? (int)asked.points / (asked.halve ? 2 : 1) : 0;
+    return set;
+}
+
+int rr_saturn_picture_scale(void) { return picture_scale; }
 
 const uint32_t *rr_saturn_pixels(int *width, int *height) {
     *width = picture_width;
@@ -183,7 +202,7 @@ static uint64_t picture_hash(void) {
     uint64_t hash = 1469598103934665603ull;
     for (int y = 0; y < picture_height; ++y)
         for (int x = 0; x < picture_width; ++x)
-            hash = (hash ^ picture[(size_t)y * RR_SATURN_MAX_WIDTH + x]) * 1099511628211ull;
+            hash = (hash ^ picture[(size_t)y * RR_SATURN_PITCH + x]) * 1099511628211ull;
     return hash;
 }
 
@@ -200,7 +219,7 @@ static void test_check(void) {
         fprintf(ppm, "P6\n%d %d\n255\n", picture_width, picture_height);
         for (int y = 0; y < picture_height; ++y)
             for (int x = 0; x < picture_width; ++x) {
-                const uint32_t p = picture[(size_t)y * RR_SATURN_MAX_WIDTH + x];
+                const uint32_t p = picture[(size_t)y * RR_SATURN_PITCH + x];
                 const uint8_t rgb3[3] = {(uint8_t)(p >> 16), (uint8_t)(p >> 8), (uint8_t)p};
                 fwrite(rgb3, 1, 3, ppm);
             }

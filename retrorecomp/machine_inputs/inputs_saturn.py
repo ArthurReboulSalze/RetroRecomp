@@ -59,6 +59,7 @@ INPUTS = {
         'native/saturn_machine/patches/42-switch-tables.patch',
         'native/saturn_machine/patches/43-put-sectors.patch',
         'native/saturn_machine/patches/44-two-rotations.patch',
+        'native/saturn_machine/patches/45-fine-picture.patch',
         'native/saturn_machine/saturn_disc.c',
         'native/saturn_machine/saturn_game.c',
         'native/saturn_machine/saturn_host.c',

@@ -1309,6 +1309,7 @@ native/saturn_machine/patches/41-callers-wait.patch
 native/saturn_machine/patches/42-switch-tables.patch
 native/saturn_machine/patches/43-put-sectors.patch
 native/saturn_machine/patches/44-two-rotations.patch
+native/saturn_machine/patches/45-fine-picture.patch
 native/saturn_machine/saturn_bands.c
 native/saturn_machine/saturn_disc.c
 native/saturn_machine/saturn_disc_checks.c
@@ -2804,6 +2805,7 @@ tests/test_runtime_payload.py
 tests/test_s32x_board.py
 tests/test_s32x_join.py
 tests/test_s32x_profile.py
+tests/test_saturn_adapter.py
 tests/test_saturn_bios.py
 tests/test_saturn_conversion.py
 tests/test_saturn_disc.py
@@ -3348,6 +3350,8 @@ tools/s32x_board_selftest.py
 tools/s32x_join_selftest.py
 tools/saturn_disc_selftest.py
 tools/saturn_engine_selftest.py
+tools/saturn_page/checks.c
+tools/saturn_page/engine/saturnllr/machine.h
 tools/sega16_selftest.py
 tools/sega8_pgo_profile.py
 tools/sega_bank_dispatch_check.py

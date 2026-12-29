@@ -893,6 +893,7 @@
     "Select + R1 held": "Select + R1 tenuti"
   },
   "runtime:saturn": {
+    "Texture filtering": "Filtro texture",
     "The disc in this game file is damaged: convert it again.": "Il disco in questo file di gioco è danneggiato: convertilo di nuovo."
   },
   "ui": {

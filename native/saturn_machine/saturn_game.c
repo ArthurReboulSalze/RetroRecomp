@@ -32,6 +32,9 @@ int main(int argc, char **argv) {
     rr_saturn_bands_start();
     if (argc > 1 && strcmp(argv[1], "--headless") == 0) {
         argv[1] = argv[0];
+        for (int i = 2; i < argc; ++i)
+            if (strcmp(argv[i], "--fine-picture") == 0)
+                rr_saturn_fine_threads();
         return saturn_runner_main(argc - 1, argv + 1);
     }
     static char bios[4096] = RR_SATURN_HELD, disc[4096] = RR_SATURN_HELD, battery[4096];
@@ -47,6 +50,8 @@ int main(int argc, char **argv) {
             snprintf(disc, sizeof(disc), "%s", argv[i + 1]);
         else if (strcmp(argv[i], "--battery") == 0)
             snprintf(battery, sizeof(battery), "%s", argv[i + 1]);
+        else if (strcmp(argv[i], "--gfx") == 0 && !rr_saturn_gfx_assign(argv[i + 1]))
+            fprintf(stderr, "[saturn] --gfx %s: no such option or value\n", argv[i + 1]);
     }
     char *runner[] = {argv[0], bios, "--frames", "1", "--disc", disc, "--battery", battery, NULL};
     rr_saturn_host_mode = true;

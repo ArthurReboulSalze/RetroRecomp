@@ -1,0 +1,110 @@
+"""The Sega Saturn's graphics page: the finer picture is the player's choice, off by default, and shown at the size it has."""
+import importlib.util
+import re
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+ADAPTER = (ROOT / 'native/hostkit/adapters/rrhk_saturn.c').read_text(encoding='utf-8')
+HOST = (ROOT / 'native/saturn_machine/saturn_host.c').read_text(encoding='utf-8')
+HEADER = (ROOT / 'native/saturn_machine/saturn_host.h').read_text(encoding='utf-8')
+PLAYSTATION = (ROOT / 'native/hostkit/adapters/rrhk_psx.c').read_text(encoding='utf-8')
+
+
+class GraphicsPageTests(unittest.TestCase):
+    def test_every_row_is_off_by_default(self):
+        rows = re.findall(r'\{"([^"]+)", L"(\w+)", (\w+), (\d), (\d)\}', ADAPTER)
+        self.assertEqual([(name, key, default) for name, key, _, _, default in rows],
+                         [('Internal resolution', 'resolution', '0'), ('Supersampling', 'supersampling', '0'), ('Texture filtering', 'texture_filter', '0')])
+        for _, _, values, count, _ in rows:
+            listed = re.search(rf'{values}\[\] = \{{([^}}]*)\}}', ADAPTER).group(1)
+            self.assertEqual(listed.count('"') // 2, int(count), values)
+
+    def test_the_words_are_the_playstations(self):
+        for values in ('"Off", "Bilinear", "3-point"',):
+            self.assertIn(values, ADAPTER)
+            self.assertIn(values, PLAYSTATION)
+
+    def test_the_largest_picture_fits_the_store(self):
+        size = {name: int(value) for name, value in re.findall(r'#define (RR_SATURN_\w+) (\d+)', HEADER)}
+        largest = 1 << (len(re.search(r'resolutions\[\] = \{([^}]*)\}', ADAPTER).group(1).split(',')) - 1)
+        self.assertGreaterEqual(size['RR_SATURN_PITCH'], 352 * largest)
+        self.assertGreaterEqual(size['RR_SATURN_PITCH'], size['RR_SATURN_MAX_WIDTH'])
+        self.assertGreaterEqual(size['RR_SATURN_ROWS'], max(240 * largest, size['RR_SATURN_MAX_HEIGHT']))
+        self.assertIn('static uint32_t picture[RR_SATURN_PITCH * RR_SATURN_ROWS];', HOST)
+        self.assertNotIn('* RR_SATURN_MAX_WIDTH + x', HOST)
+
+    def test_the_console_picture_is_drawn_when_nothing_is_asked(self):
+        self.assertIn('if (fine_scale && saturn_machine_render_fine_picture(', HOST)
+        self.assertIn('visible_height() / rr_saturn_picture_scale()', ADAPTER)
+
+
+def _selftest():
+    """The kit of tools/hostkit_f1_selftest.py: its compiler, its pinned SDL2, and what it does for functions that are not there."""
+    sys.path.insert(0, str(ROOT / 'tools'))
+    spec = importlib.util.spec_from_file_location('hostkit_f1_for_the_saturn', ROOT / 'tools/hostkit_f1_selftest.py')
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+class PageToPictureTests(unittest.TestCase):
+    """From a row of the page to the picture shown: the real adapter and the real shell, on a stand-in for the engine (tools/saturn_page/checks.c)."""
+
+    def run_checks(self, *changes):
+        """The checks' verdict, on the sources with `changes` made: (file name, text, text in its place)."""
+        kit = _selftest()
+        if reason := kit.ready():
+            self.skipTest(reason)
+        with tempfile.TemporaryDirectory(prefix='saturn-page-') as folder:
+            folder = Path(folder)
+            build = kit.Build(folder, ROOT / '.deps')
+            (folder / 'saturn_title_build.h').write_text('#define SATURN_TITLE_ENGINE_COMMIT "x"\n#define SATURN_TITLE_SOURCE_COMMIT "x"\n', encoding='utf-8')
+            (folder / 'saturn_game_config.h').write_text('#define RR_SATURN_GAME_NAME "x"\n#define RR_SATURN_DISC_SHA "x"\n', encoding='utf-8')
+            (folder / 'battery.h').write_text('#pragma once\n#include "saturnllr/machine.h"\nbool saturn_battery_write(const char *, SaturnMachine *);\n', encoding='utf-8')
+            includes = ['-I', folder, '-I', ROOT / 'tools/saturn_page/engine', '-I', ROOT / 'native/saturn_machine']
+            objects, called = [], set()
+            for source in (ROOT / 'native/hostkit/adapters/rrhk_saturn.c', ROOT / 'native/saturn_machine/saturn_host.c', ROOT / 'tools/saturn_page/checks.c'):
+                text = source.read_text(encoding='utf-8')
+                for name, old, new in changes:
+                    if name == source.name:
+                        self.assertEqual(text.count(old), 1, old)
+                        text = text.replace(old, new)
+                copy = folder / source.name
+                copy.write_text(text, encoding='utf-8', newline='\n')
+                self.assertEqual(build.compile(copy, folder / f'{source.stem}.o', includes), '')
+                called |= build.functions(copy, includes)
+                objects.append(folder / f'{source.stem}.o')
+            # What none of the three has is a function that answers 0: nothing the picture goes through.
+            defined = set(re.findall(r'^\w[^\n;=]*?\b(\w+)\([^;]*?\) \{', ''.join((folder / f'{part.stem}.c').read_text(encoding='utf-8') for part in objects), re.M))
+            absent = sorted(name for name in called - defined if name.startswith(('rr', 'saturn_')))
+            (folder / 'absent.c').write_text(''.join(f'unsigned long long {name}(void) {{ return 0; }}\n' for name in absent), encoding='utf-8')
+            self.assertEqual(build.compile(folder / 'absent.c', folder / 'absent.o'), '')
+            program = folder / 'checks.exe'
+            libraries = ['-lSDL2', '-lm'] + (['-lkernel32', '-luser32', '-lgdi32', '-lwinmm', '-limm32', '-lole32', '-loleaut32', '-lversion', '-luuid', '-ladvapi32', '-lsetupapi',
+                                              '-lshell32', '-ldinput8'] if sys.platform == 'win32' else ['-ldl', '-lpthread'])
+            linked = build.run([build.compiler, '-o', program, *objects, folder / 'absent.o', '-L', build.sdl / 'lib', *libraries])
+            self.assertEqual(linked.returncode, 0, linked.stderr[:900])
+            result = build.run([program], timeout=60)
+            return result.returncode, result.stdout + result.stderr
+
+    def test_every_choice_of_the_page_reaches_the_engine_and_the_picture(self):
+        code, said = self.run_checks()
+        self.assertEqual(code, 0, said)
+        self.assertIn('right', said)
+
+    def test_a_dead_option_is_seen(self):
+        for change in (('saturn_host.c', 'fine_scale = set && !off ?', 'fine_scale = 0 && set && !off ?'),
+                       ('rrhk_saturn.c', 'if (changes)', 'if (0)'),
+                       ('rrhk_saturn.c', '.halve = chosen[GFX_SUPERSAMPLING] != 0', '.halve = false'),
+                       ('rrhk_saturn.c', '(SaturnTextureFilter)chosen[GFX_TEXTURE_FILTER]', 'SATURN_TEXTURE_NEAREST'),
+                       ('rrhk_saturn.c', '{"Internal resolution", L"resolution", resolutions, 2, 0}', '{"Internal resolution", L"resolution", resolutions, 2, 1}'),
+                       ('saturn_host.c', 'picture_scale = fine_scale;', 'picture_scale = 1;')):
+            with self.subTest(change[2]):
+                self.assertNotEqual(self.run_checks(change)[0], 0)
+
+
+if __name__ == '__main__':
+    unittest.main()

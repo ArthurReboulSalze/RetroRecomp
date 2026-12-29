@@ -893,6 +893,7 @@
     "Select + R1 held": "Select + R1 長押し"
   },
   "runtime:saturn": {
+    "Texture filtering": "テクスチャフィルタリング",
     "The disc in this game file is damaged: convert it again.": "このゲームファイルのディスクは破損しています：もう一度変換してください。"
   },
   "ui": {
