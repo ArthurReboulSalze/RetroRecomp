@@ -858,12 +858,13 @@ class Corrections(unittest.TestCase):
         tried = {'runtime/src/dirty_ram_interp.c': '262513ac32f6b0df437db47fe5d92e80d36346dbdaacfcb89e8a969c437077e8',
                  'runtime/src/cdrom.c': '4a80e6b8b52ee93f7553f70ec061a7a9a205536c92f4955ac83ea0ca81e72525',
                  'runtime/src/traps.c': 'b30b5ad63642fb84f2ff459e2d3134609ac5889a0890f1fbbd3762b2af72f3e8',
-                 'runtime/src/gpu.c': '47d9a1e3cf51bfd37a634892d8a43862a027b03dcaad0e445317d57a7741248b',       # one line, after its last: psxr_display.h
+                 'runtime/src/gpu.c': '47d9a1e3cf51bfd37a634892d8a43862a027b03dcaad0e445317d57a7741248b',       # psxr_display.h after its last line, and the quad of rr_quad_for_cpu
                  'runtime/src/gpu_gl_renderer.c': '4b4488c5cb066b4ad2cddb5378cdc134619ce44cbd1d903ea4592eb89f7d7fe4',      # tools/psxr_card_selftest.py, 28 December
                  # the race of WipEout 2097 and a fight of Tekken 3 on the evening of the same day, RAM, sound and picture against the engine's own loops
                  'runtime/src/execution_counts.c': '6573983c82710b2fd158b5c866e52cef23c054d3c058741d4c84fe0511861e4c',
                  'runtime/src/memcard.c': '8c9c43f5fd241635c0cbd666605fce6a4dc18fa4ba2c5894cf8fa7f1946bad41',
-                 'runtime/src/pgxp.cpp': 'ed22f5577129014021673a3a4d4cb9925a761ad61d67a8cc79af58bb02716de4',
+                 'runtime/include/psx_cyc.h': 'ee2e1e15acb2983a76559a27ee10062e250336d8ba4d850e6f451526f752a678',
+                 'runtime/src/pgxp.cpp': 'eef7cdb91ea3e67b899f407edfdb8399491479292a65946b9d03ef80251035ff',
                  'runtime/src/gpu_sw_renderer.c': 'ca3ba8cf590b0917b36f7050c2445be72d018b3eed11697d62ce28c141fd267f'}
         self.assertEqual({name for name, _, _ in psxr_engine.FIXES}, set(tried))
         for name, digest in tried.items():

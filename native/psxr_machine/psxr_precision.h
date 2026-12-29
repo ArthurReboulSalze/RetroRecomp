@@ -1,12 +1,14 @@
 /* PGXP inside translated code, for the games of PSXRecomp. Included by psxr_translated.h, before each file of translated code, and by the engine's own
- * pgxp.cpp (retrorecomp/psxr_engine.py, FIXES), whose arithmetic it follows: it is under the engine's terms (licenses/psxrecomp.md).
+ * pgxp.cpp (retrorecomp/psxr_engine.py, FIXES), whose rules it follows case by case: it is under the engine's terms (PSXRecomp, Copyright (c) 2026 Matthew
+ * Stanley), not under MIT, and is here with its author's permission (licenses/psxrecomp.md).
  *
  * The engine calls a function at every load, store and operation of the game, to move along with each value the precise place on the screen that it stands
  * for. Nearly always there is none, on either side, and the call only writes « a known value, no place » over a slot that said the same. Here that is seen
  * first: a slot with no place is left alone, or loses its place by one zero (`gen`), and the engine's function is called only where a place is at stake.
  *
- * A slot of an old generation and one with no flag are the same for every reader of pgxp.cpp: each asks for both before it believes a slot, and the value of a
- * slot is only compared for the halves its flags name. tools/psxr_speed/precision.c plays random instructions both ways and compares what the readers get.
+ * In the engine's plain mode, a slot of an old generation and one with no flag are the same for every reader of pgxp.cpp: each asks for both before it believes a
+ * slot, and the value of a slot is only compared for the halves its flags name. Its arithmetic mode (`cpu_mode`) does tell them apart, in a shift by 16: when that
+ * mode comes on, every slot is forgotten. tools/psxr_speed/precision.c plays random instructions both ways and compares what the readers get.
  *
  * Only where the engine keeps to memory (no `cpu_mode`), follows no source and is in no render pass: `rr_pgxp.quick`, kept by pgxp.cpp. Built with
  * RR_REFERENCE, nothing of this is there. */

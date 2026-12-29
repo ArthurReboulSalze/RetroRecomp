@@ -45,11 +45,11 @@ static void presented(Uint64 shown) {
 static void played_period(const int16_t *pcm, unsigned count, double at) { (void)pcm; (void)count; (void)at; }
 
 /* A match, of which this check is the other side. « match »: one turn in eleven the frame is not there yet (0), as when the network is late. « late match »: it
- * comes within the turn, 10 ms after it was asked for, as when the other PC is a little slower than this one: the wait is not this PC's work. */
+ * comes within the turn, 12 ms after it was asked for, as when the other PC is a little slower than this one: the wait is not this PC's work. */
 int __wrap_rrhk_session_frame(RrhkRun *run, uint64_t input_frame) {
     (void)run; (void)input_frame;
     ++turns;
-    if (is("late match")) pass(10000);
+    if (is("late match")) pass(12000);
     if (turns % 11 || !is("match")) return 1;
     pass(12000);
     return 0;

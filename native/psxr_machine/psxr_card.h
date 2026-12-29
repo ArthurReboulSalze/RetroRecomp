@@ -56,10 +56,13 @@ int rr_card_multisample(int samples) {
             glClearStencil(0);
             glStencilMask(0xFF);
             glClear(GL_COLOR_BUFFER_BIT | GL_STENCIL_BUFFER_BIT);       /* as the engine cleared its own: the whole memory is waiting to be sent */
-            p_glBindFramebuffer(PSXGL_FRAMEBUFFER, 0);
-            rr_card_single = s_hr_fbo;
-            s_hr_fbo = fbo;
-            break;
+            glFinish();
+            if (glGetError() == GL_NO_ERROR) {          /* asked again: a driver may look for the memory at the first drawing only */
+                p_glBindFramebuffer(PSXGL_FRAMEBUFFER, 0);
+                rr_card_single = s_hr_fbo;
+                s_hr_fbo = fbo;
+                break;
+            }
         }
         p_glBindFramebuffer(PSXGL_FRAMEBUFFER, 0);
         p_glDeleteFramebuffers(1, &fbo);

@@ -23,7 +23,7 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-FILE = 'runtime/src/gpu_sw_renderer.c'
+FILE, CLOCK = 'runtime/src/gpu_sw_renderer.c', 'runtime/include/psx_cyc.h'
 WAYS = {'rows': '', 'engine': 'RR_REFERENCE=1'}
 RUNS = ((1, 1), (1, 2), (3, 1))         # scale, seed
 CLOCKS = {'clock': '', 'clock_checked': 'RR_CLOCK_CHECKED=1', 'clock_broken': 'RR_CLOCK_CHECKED=1 RR_BREAK_CLOCK=1', 'clock_engine': 'RR_REFERENCE=1'}
@@ -57,15 +57,18 @@ def build(out: Path) -> dict[str, Path]:
                   f'target_include_directories({name} PRIVATE "{(engine / "runtime/include").as_posix()}" "{(engine / "runtime/src").as_posix()}" "{(ROOT / "native/psxr_machine").as_posix()}")',
                   *([f'target_compile_definitions({name} PRIVATE {define})'] if define else [])]
     core = engine / psxr_engine.SUBMODULES / 'mips-recomp-core/include'
+    text = (engine / CLOCK).read_bytes().decode('utf-8').replace('\r\n', '\n')          # with our line in it, before the engine's own folder
+    (out / 'corrected').mkdir(exist_ok=True)
+    (out / 'corrected' / 'psx_cyc.h').write_text(psxr_engine.corrected(CLOCK, text), encoding='utf-8', newline='\n')
     for name, define in CLOCKS.items():
         lines += [f'add_executable({name} "{(ROOT / "tools/psxr_speed/clock.c").as_posix()}")',
-                  f'target_include_directories({name} PRIVATE "{(engine / "runtime/include").as_posix()}" "{core.as_posix()}" "{(ROOT / "native/psxr_machine").as_posix()}")',
+                  f'target_include_directories({name} PRIVATE "{(out / "corrected").as_posix()}" "{(engine / "runtime/include").as_posix()}" "{core.as_posix()}" "{(ROOT / "native/psxr_machine").as_posix()}")',
                   f'target_compile_definitions({name} PRIVATE PSX_ENABLE_BLOCK_CYCLES=1 PSX_NO_DEBUG_TOOLS=1 PSX_PGXP=1 PSX_EXECUTION_COUNTS=1 {define})']
     text = (engine / PRECISION).read_bytes().decode('utf-8').replace('\r\n', '\n')
     (out / 'pgxp.cpp').write_text(psxr_engine.corrected(PRECISION, text), encoding='utf-8', newline='\n')
     for name, define in PRECISIONS.items():
         lines += [f'add_executable({name} pgxp.cpp "{(ROOT / "tools/psxr_speed/precision.c").as_posix()}")',
-                  f'target_include_directories({name} PRIVATE "{(engine / "runtime/include").as_posix()}" "{(engine / "runtime/src").as_posix()}" "{core.as_posix()}" "{(ROOT / "native/psxr_machine").as_posix()}")',
+                  f'target_include_directories({name} PRIVATE "{(out / "corrected").as_posix()}" "{(engine / "runtime/include").as_posix()}" "{(engine / "runtime/src").as_posix()}" "{core.as_posix()}" "{(ROOT / "native/psxr_machine").as_posix()}")',
                   f'target_compile_definitions({name} PRIVATE PSX_ENABLE_BLOCK_CYCLES=1 PSX_NO_DEBUG_TOOLS=1 PSX_PGXP=1 PSX_EXECUTION_COUNTS=1 {define})']
     (out / 'CMakeLists.txt').write_text('\n'.join(lines) + '\n', encoding='utf-8')
     cmake, generator = toolchain()
