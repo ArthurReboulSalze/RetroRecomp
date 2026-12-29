@@ -1445,7 +1445,7 @@ PSXRecomp ([PLAYSTATION.md](PLAYSTATION.md)). Its own state, which counts for no
 | Interpreter: a branch no assembler writes is refused | It runs as one of the four known ones | Found in data only |
 | Interpreter: a jump to an address that is not aligned stops one step early; a load lost when the next one, into the same register, raises an exception; LWL and LWR on the register just loaded | One step later; the load lands; the old address | The first two freeze a console too. For the last, one place looks like it, in data |
 
-**What the hardware test programs showed on PSXRecomp (G11, 29 December 2026).** The engine ends the console, in a player's game too, on four things a console lives with. Beetle PSX does not:
+**What the hardware test programs showed on PSXRecomp (G11, 29 December 2026).** The engine ends the console, in a player's game too, on four things a console lives with. Beetle PSX ends on none of them; on 4 December `cpu/code-in-io` and AmiDog's GPU test went no further there either, but the console kept running:
 
 | What the program does | A console | Here |
 |---|---|---|
