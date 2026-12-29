@@ -160,6 +160,26 @@ class SetTests(Folder):
         self.assertEqual(unpack.call_count, 1)                      # an archive is unpacked once
         self.assertEqual([game.disk.format for game in games], ['adf', 'adz', 'dms', 'dms'])
 
+    def test_both_cores_are_given_the_same_disks_whatever_the_container(self):
+        """The machine never sees the player's file, only the folder `extract` writes: ADF, ADZ, DMS and their containers give the same one."""
+        import gzip
+        from retrorecomp import amiga_dms
+        from tests.test_amiga_dms import archive, record
+        images = [boot_disk(), adf(seed=5)]
+        size = amiga_dms.CYLINDER_BYTES
+        masher = archive([record(number, images[1][number * size:(number + 1) * size]) for number in range(80)])
+        plain = [self.write(f'G (Disk {n} of 2).adf', image) for n, image in enumerate(images, 1)]
+        packed = [self.write('G (Disk 1 of 2).adz', gzip.compress(images[0], mtime=0)), self.write('G (Disk 2 of 2).dms', masher)]
+        alone = [self.zipped(f'{file.name}.zip', [file]) for file in packed]
+        given = []
+        for path in (self.zipped('plain.zip', plain), self.zipped('packed.zip', packed), self.write('files.m3u', ''.join(f'{file.name}\n' for file in packed).encode()),
+                     self.write('zips.m3u', ''.join(f'{file.name}\n' for file in alone).encode())):
+            folder = self.root / 'install'
+            amiga_floppy.extract(amiga_floppy.read_floppy(path), folder, False)
+            given.append({file.name: file.read_bytes() for file in folder.iterdir()})
+        self.assertEqual([given[0]['disk1.adf'], given[0]['disk2.adf']], images)
+        self.assertEqual(given[1:], given[:1] * 3)
+
     def test_a_zip_of_one_disk_is_that_disk(self):
         one, = self.disks('G.adf')
         self.assertEqual(amiga_floppy.read_floppy(self.zipped('G.zip', [one])).sha256, amiga_floppy.read_floppy(one).sha256)
