@@ -77,12 +77,13 @@ class Core:
     Such a game is converted with the primary core and its request is the primary's (`for_game`), so an export it already has stays
     as it is; `no_match`: why a game of this core plays no multiplayer match, '' when it does (compiled_games.no_session);
     `identity_labels`: ((name, words), ...), what its games' simulation identity holds that is no choice of the player's, and the words
-    the room names it with when two games of this core differ by it (`identity_label`); `identity`: 'module:function', for a core whose games' simulation
-    identity is not worked out by its machine's rule (simulation_identity): the batch asks it in its place;
+    the room names it with when two games of this core differ by it (`identity_label`);
     `about` and `made_of`: interface keys, what the core is in a few words, after its name in the tooltip (« our own chips, by … ») and on the card of
     « Reconvert with… » (« our own chips »), '' for nothing;
     `quick_states`, `own_saves`, `own_session`: what a game keeps when its core changes, said on that card (`change_words`): whether this core's games
-    have quick states; whether they keep the game's saves in a place of their own, that the machine's other cores do not read; whether a game
+    have quick states; whether they keep the game's saves in a place of their own, that the machine's other cores do not read (`carry_saves`:
+    'module:function', named by one core of the machine: once a game is published with either, it copies the saves of the other core when the one used
+    has none for this game, and never writes over any); whether a game
     of this core and one of another set each other's last session aside."""
     id: str
     label: str
@@ -100,11 +101,11 @@ class Core:
     no_match: str = ''
     default: bool = False       # what a game never made is converted with when nothing is chosen (`default`); one core at most, never the primary
     identity_labels: tuple[tuple[str, str], ...] = ()
-    identity: str = ''
     about: str = ''
     made_of: str = ''
     quick_states: bool = True
     own_saves: bool = False
+    carry_saves: str = ''
     own_session: bool = False
 
 
@@ -415,6 +416,8 @@ def change_words(now: Core, to: Core, tr, match: bool = True) -> str:
     made = tr('core_change_made_of', core=name, about=tr(to.made_of)) if to.made_of else tr('core_change_made', core=name)
     same_saves, both_states = not (now.own_saves or to.own_saves), now.quick_states and to.quick_states
     kept = [tr('core_change_saves_stay') if same_saves else tr('core_change_own_all' if both_states else 'core_change_own_saves')]
+    if not same_saves and (now.carry_saves or to.carry_saves):
+        kept.insert(0, tr('core_change_saves_copied', core=name))
     if both_states and same_saves:
         kept.append(tr('core_change_own_states'))
     elif not to.quick_states:

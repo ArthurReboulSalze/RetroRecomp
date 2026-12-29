@@ -1170,6 +1170,7 @@
     "core_change_own_saves": "Jeder Kern behält seine eigenen Spielstände.",
     "core_change_own_states": "Jeder Kern behält seine eigenen Schnellspeicherstände.",
     "core_change_refused": "{title}: {core} kann dieses Spiel nicht erstellen, es bleibt, wie es ist.",
+    "core_change_saves_copied": "Hat {core} noch keine Spielstände für dieses Spiel, werden deine dorthin kopiert.",
     "core_change_saves_stay": "Deine Spielstände bleiben.",
     "core_change_session": "Die letzte Sitzung beginnt von vorn.",
     "core_change_title": "{title} mit {core}",

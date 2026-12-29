@@ -1170,6 +1170,7 @@
     "core_change_own_saves": "每个核心保留各自的存档。",
     "core_change_own_states": "每个核心保留各自的快速存档。",
     "core_change_refused": "{title}：{core}无法生成此游戏，游戏保持原样。",
+    "core_change_saves_copied": "如果{core}还没有此游戏的存档，会复制你现有的存档。",
     "core_change_saves_stay": "你的存档会保留。",
     "core_change_session": "上次的会话将重新开始。",
     "core_change_title": "{title}：改用{core}",

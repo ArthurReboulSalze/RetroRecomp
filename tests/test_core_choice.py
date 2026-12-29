@@ -184,6 +184,12 @@ class WordsTests(unittest.TestCase):
         with patch.dict(machine_cores.CORES, {'psx': (beetle, replace(second, developer_only=False))}):
             for now, to, name in (('beetle', 'psxrecomp', 'PSXRecomp'), ('psxrecomp', 'beetle', 'Beetle PSX')):
                 self.assertEqual(said('psx', now, to), f'The game is made again with {name}. {match}\n\nEach core keeps its own saves and quick states.')
+        # its cards copied across once, when the core that takes over has none (Core.carry_saves): said both ways, the core named by the machine's record
+        carrying = replace(second, developer_only=False, carry_saves=f'{__name__}:never')
+        with patch.dict(machine_cores.CORES, {'psx': (beetle, carrying)}):
+            for now, to, name in (('beetle', 'psxrecomp', 'PSXRecomp'), ('psxrecomp', 'beetle', 'Beetle PSX')):
+                self.assertEqual(said('psx', now, to).partition('\n\n')[2], f'If {name} has no saves for this game yet, yours are copied to it. '
+                                                                            'Each core keeps its own saves and quick states.')
         self.assertNotIn('match', said('amiga', 'chips', 'vamiga', match=False))
 
     def test_what_the_card_says_is_what_the_games_do(self):

@@ -1170,6 +1170,7 @@
     "core_change_own_saves": "У каждого ядра свои сохранения.",
     "core_change_own_states": "У каждого ядра свои быстрые сохранения.",
     "core_change_refused": "{title}: {core} не может создать эту игру, она остаётся как есть.",
+    "core_change_saves_copied": "Если у {core} ещё нет сохранений этой игры, твои будут скопированы.",
     "core_change_saves_stay": "Твои сохранения останутся.",
     "core_change_session": "Последний сеанс начнётся заново.",
     "core_change_title": "{title}: ядро {core}",

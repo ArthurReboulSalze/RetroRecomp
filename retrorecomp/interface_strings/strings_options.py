@@ -43,6 +43,8 @@ STRINGS = {
         'Chaque cœur garde ses propres sauvegardes.'),
     'core_change_own_all': ('Each core keeps its own saves and quick states.',
         'Chaque cœur garde ses propres sauvegardes, rapides comprises.'),
+    'core_change_saves_copied': ('If {core} has no saves for this game yet, yours are copied to it.',
+        "Si {core} n'a pas encore de sauvegardes pour ce jeu, les tiennes y sont copiées."),
     'core_change_no_states': ('{core} has no quick states.',
         "{core} n'a pas de sauvegardes rapides."),
     'core_change_session': ('The last session starts anew.',

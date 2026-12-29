@@ -220,7 +220,7 @@ def core_problems(profile: SystemProfile) -> list[str]:
             add(f'cores: {core.id} is our own: its label starts with « RR- »')
         elif core.origin and (core.label.startswith('RR-') or not core.label.endswith(f'({core.origin})')):
             add(f'cores: {core.id} comes from {core.origin}: its label keeps its own name and ends with « ({core.origin}) »')
-        for place in filter(None, (core.available, core.unavailable, core.refusal, core.identity)):
+        for place in filter(None, (core.available, core.unavailable, core.refusal, core.carry_saves)):
             try:
                 if not callable(machine_cores._function(place)):
                     add(f'cores: {core.id}: {place} is not a function')

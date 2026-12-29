@@ -1170,6 +1170,7 @@
     "core_change_own_saves": "Cada núcleo conserva sus propias partidas guardadas.",
     "core_change_own_states": "Cada núcleo conserva sus propios guardados rápidos.",
     "core_change_refused": "{title}: {core} no puede crear este juego, que se queda como está.",
+    "core_change_saves_copied": "Si {core} aún no tiene partidas guardadas de este juego, se copian las tuyas.",
     "core_change_saves_stay": "Tus partidas guardadas se quedan.",
     "core_change_session": "La última sesión empieza de nuevo.",
     "core_change_title": "{title} con {core}",

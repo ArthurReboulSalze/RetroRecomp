@@ -618,7 +618,7 @@ game, and the card that says what stays. All three come from the core's record i
    (smsggrecomp, mstan) », `origin='smsggrecomp, mstan'`). The choice starts with « Automatic · recommended » (step 4), and
    shows « experimental » after an experimental core that is not the default (step 6), never both. What a core is in a few words is on its own record, an interface key in the
    eight languages: `about` for the tooltip, `made_of` for the card of « Reconvert with… »; no string names a core. The record also says what a game keeps when its core changes,
-   which that card tells: `quick_states`, `own_saves`, `own_session` (`machine_cores.change_words`; look at the games before you fill them in). Each other core gives its `id` (lowercase), its `label` (its name, never translated), its `status`,
+   which that card tells: `quick_states`, `own_saves` (with `carry_saves` when they are copied across once), `own_session` (`machine_cores.change_words`; look at the games before you fill them in). Each other core gives its `id` (lowercase), its `label` (its name, never translated), its `status`,
    `developer_only` with an `available` check (`'module:function'`, as a developer-only machine: offered only where the
    installation carries its files; the batch never publishes a game of it, whatever its converter returns, and its stamps are
    in no release's table; `available` alone is for a core some systems do not have, one built on Windows only: it is not offered where the

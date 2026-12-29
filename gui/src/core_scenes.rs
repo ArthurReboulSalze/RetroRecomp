@@ -31,7 +31,7 @@ with tempfile.TemporaryDirectory() as folder:
         name = f"{system}-open" if f"{system}/beetle" in menus else system      # the day its flag falls
         if name != system:
             cores = machine_cores.CORES[system]
-            machine_cores.CORES[system] = tuple(dataclasses.replace(core, developer_only=False) for core in cores)
+            machine_cores.CORES[system] = tuple(dataclasses.replace(core, developer_only=False, carry_saves='x:y' if core.own_saves else '') for core in cores)
         for core in machine_cores.offered(system):
             report = Path(folder) / 'conversion-report.json'; report.write_text(json.dumps({'core': core.id}))
             game = Game(str(Path(folder) / 'Game.exe'), system, 'a' * 64, 'Game', str(report))
