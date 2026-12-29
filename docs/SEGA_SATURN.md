@@ -25,7 +25,7 @@ Status: **experimental**, from 1.15.7, on Windows and Linux. Some discs play wel
 | Street Fighter Alpha 2 (USA) | plays: the opening movie, the menus and fights |
 | Virtua Fighter Remix (USA) | plays: the demo and a whole fight; from a lone image, so its music tracks are a guess |
 | Virtual On: Cyber Troopers (USA) | plays: the title, the machine select and the first fight; from a lone image too. About 3 % of its main processor's code is interpreted |
-| Panzer Dragoon II Zwei (USA) | **refused**: its pictures cannot be drawn after « New game » |
+| Panzer Dragoon II Zwei (USA) | **not converted yet**: it was refused for its pictures after « New game »; the engine draws them now, and the game has not been converted again |
 
 « Plays » means that a script reached the parts named here and that their pictures were looked at. The owner played some of the games made in December 2026 for a while and named one fault, a slowdown in
 PowerSlave that did not end; it is corrected, and he has not played the corrected game yet. No game was played to its end.
@@ -54,8 +54,7 @@ The region is read in the disc's header, not in its name: a disc made for severa
 
 ### Left out
 
-The cartridges (RAM, ROM) and the games that ask for one; the 3D Control Pad, the light gun, the wheel and the multitap; two rotating planes in one layer, which stops *Panzer Dragoon II Zwei* after its
-title; games on several discs. No multiplayer, no path sharing, no internal resolution above 2x, no finer picture in high resolution. They have no date ([ROADMAP.md](ROADMAP.md#next-machines-order-of-1-december-2026)).
+The cartridges (RAM, ROM) and the games that ask for one; the 3D Control Pad, the light gun, the wheel and the multitap; games on several discs. No multiplayer, no path sharing, no internal resolution above 2x, no finer picture in high resolution. They have no date ([ROADMAP.md](ROADMAP.md#next-machines-order-of-1-december-2026)).
 
 ## 3. The game you get
 
@@ -76,8 +75,8 @@ Every control can be changed in the game (F2); the other keys are [those of ever
 - **Quick states.** F8 keeps and F9 loads the whole machine. A state belongs to the very game it was made with: after a new conversion the old ones are refused, with a message. Keep using the game's own saves.
 - **Picture.** Shown at 4:3, whatever the size the game draws. The looks and the screen filters are the shared ones.
 - **Graphics page (F3).** Three choices, all off at first: **Internal resolution** (1x, 2x), **Supersampling** (the picture is drawn twice as fine, then reduced: softer edges, same size) and **Texture filtering** (bilinear or 3-point,
-  for textures and planes that are stretched or turned). They change what you see only: the console's own picture is still made, with its own timing, and the sound, the speed of the game and the quick states are the same. All
-  is drawn by the processor: 2x is light, Supersampling at 2x asks for a fast PC.
+  for textures and planes that are stretched or turned). They change what you see only: the console's own picture is still made, with its own timing, and the quick states are the same. All is drawn by the processor.
+  **On a busy or slow PC, 2x with Supersampling may not hold full speed**: the game then slows down and its sound with it, and Texture filtering costs more again. 2x alone is light. If the game slows down, turn Supersampling off first.
   What is shown dot for dot (menus, gauges, most 2D games) stays sharp whatever the choice; a 2D figure that the game enlarges is smoothed too. The outline of a cut-out texture keeps its steps, and a mesh stays a mesh. A picture in
   high resolution (640 or 704 dots: Virtua Fighter Remix's fights, some menus) or interlaced is shown as the console makes it.
 - **Speed.** The games tried held full speed on the development PC in short runs. No official figure exists yet, and a slow PC may not hold it.
