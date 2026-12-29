@@ -207,20 +207,20 @@ class MeasuredGames(unittest.TestCase):
 
         def prepare(keys, enabled, progress=None):
             progress('base_ask', 0, 0)
-            progress('base_plan', None, {'version': 31, 'bytes': 434 << 20})
+            progress('base_plan', None, {'version': 31, 'bytes': 434_000_000})
             seen.append(len(sys.stderr.getvalue().splitlines()))
             for done in (0, 217, 434):
-                progress('base_full', done << 20, 434 << 20)
+                progress('base_full', done * 1_000_000, 434_000_000)
             progress('base', 1, 1)
             return {'paths': {}, 'summary': None, 'error': None, 'base': None}
-        for language, first in (('en', 'Shared base: installing no. 31 (434.0 MiB to download).'),
-                                ('fr', 'Base commune : installation de la version 31 (434.0 MiB à télécharger).')):
+        for language, unit, first in (('en', 'MB', 'Shared base: installing no. 31 (434.0 MB to download).'),
+                                      ('fr', 'Mo', 'Base commune : installation de la version 31 (434.0 Mo à télécharger).')):
             code, answer, err = self.ran('batch', 'measured', '--language', language, prepare=prepare)
             lines = err.splitlines()
             self.assertEqual((code, answer['ok']), (0, True))
             self.assertEqual(lines[1], first)
             self.assertEqual(seen.pop(), 2, 'said before the download')
-            self.assertIn('434.0 MiB / 434.0 MiB', lines[3])
+            self.assertIn(f'434.0 {unit} / 434.0 {unit}', lines[3])
 
     def test_a_failure_stays_one(self):
         for command in ('convert', 'batch'):
@@ -463,17 +463,17 @@ class Sync(Fixture):
 
         def update(progress=None):
             progress('base_ask', 0, 0)
-            progress('base_plan', 30, {'version': 31, 'bytes': 3 << 20})
+            progress('base_plan', 30, {'version': 31, 'bytes': 3_000_000})
             for done in range(0, 4):
-                progress('base_full', done << 20, 3 << 20)
+                progress('base_full', done * 1_000_000, 3_000_000)
             for done in range(0, 101):
                 progress('base_install', done, 100)
             progress('base_done', 31, 3 << 20)
             return {'version': 31, 'previous': 30, 'downloaded_bytes': 3 << 20, 'source': 'full', 'error': None}
         steps = ['Updating the shared base...', 'Shared base: asking the service for its version...',
-                 'Shared base: updating from no. 30 to no. 31 (3.0 MiB to download).',
-                 'Shared base: downloading the complete base 0 / 3.0 MiB',
-                 'Shared base: downloading the complete base 3.0 MiB / 3.0 MiB',
+                 'Shared base: updating from no. 30 to no. 31 (3.0 MB to download).',
+                 'Shared base: downloading the complete base 0 / 3.0 MB',
+                 'Shared base: downloading the complete base 3.0 MB / 3.0 MB',
                  'Shared base: installing 0 / 100 games', 'Shared base: installing 100 / 100 games']
         with patch.object(online, 'update_base', side_effect=update), patch.object(online, 'account', return_value=None):
             code, out, err = run('sync', inventory=self.inventory)

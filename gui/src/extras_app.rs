@@ -79,6 +79,10 @@ pub struct Extras {
     pub update_waiting: bool,
     /// Rows asked to convert while the build tools install: converted with the first ones when the install ends.
     pub tools_waiting: Vec<(String, Rows)>,
+    /// The converter looks at what is missing (it may wait a moment for the service): one look at a time, Convert greyed meanwhile.
+    pub tools_checking: bool,
+    /// The question « Install them now? » of a look that ended: asked once nothing else is open and no line runs.
+    pub tools_question: Option<Dialog>,
     /// The build tools and shared pieces were found ready this session: conversions start at once.
     pub tools_ready: bool,
     /// The line under the status while a line runs, and the Stop dialog's sentence (the converter's clock).
@@ -408,6 +412,7 @@ impl App {
             }
             XAct::Memo => {}
             XAct::UpdateRestart => self.x_request("update_restart", Json::Obj(Vec::new()), XPending::Download),
+            XAct::ToolsLater => self.ui.extras.tools_waiting.clear(),       // « No »: nothing asked meanwhile starts later by itself
             XAct::UpdateLater => self.request("update_discard", Json::Obj(Vec::new()), Pending::Ignore),
             XAct::UpdateBase => self.update_base(false),
             XAct::UpdateNotes => {
@@ -484,26 +489,19 @@ impl App {
                 }
             }
             XPending::ToolsCheck(keys, rows) => self.tools_checked(keys, rows, answer, error),
-            XPending::ToolsInstall(mut keys, mut rows) => {
+            XPending::ToolsInstall(keys, rows) => {
                 self.ui.strip.remove(strip::TOOLS);
-                let waiting = std::mem::take(&mut self.ui.extras.tools_waiting);
                 if answer.get("ok").bool() {
                     self.ui.extras.tools_ready = true;
                     // no card: its line in the log, and the rows that waited for it convert now
                     let done = self.ui.log_tr("tools_done");
                     self.ui.log.push(&done);
-                    for (key, asked) in waiting {
-                        if asked != rows {
-                            rows = Rows::Other;
-                        }
-                        if !keys.contains(&key) {
-                            keys.push(key);
-                        }
-                    }
+                    let (keys, rows) = self.with_waiting(keys, rows);
                     self.convert_rows(keys, true, rows);
                 } else {
                     // the error card, the status back, and the rows asked meanwhile say they were not started
                     self.ui.set_status("ready", Vec::new());
+                    let waiting = std::mem::take(&mut self.ui.extras.tools_waiting);
                     if !waiting.is_empty() {
                         let line = self.ui.log_f("tools_rows_wait", &[("count", Arg::N(waiting.len() as f64))]);
                         self.ui.log.push(&line);
@@ -734,7 +732,7 @@ impl App {
             self.message(text);
             return;
         }
-        let megabytes = (software.size / 1_048_576.0 * 10.0).round() / 10.0;
+        let megabytes = (software.size / 1e6 * 10.0).round() / 10.0;
         let question = ui.strings.f("update_available", &[("version", Arg::S(software.version)), ("megabytes", Arg::N(megabytes))]);
         if software.notes.trim().is_empty() {
             let choices = vec![
@@ -857,21 +855,59 @@ impl App {
         if self.ui.extras.tools_ready {
             return true;
         }
-        if self.ui.strip.has(strip::TOOLS) {
-            // the install runs: these rows convert when it ends, and the status line says why they wait
-            for key in keys {
-                if !self.ui.extras.tools_waiting.iter().any(|waiting| waiting.0 == *key && waiting.1 == rows) {
-                    self.ui.extras.tools_waiting.push((key.clone(), rows));
-                }
-            }
-            self.ui.set_status("tools_waiting", Vec::new());
+        let extras = &self.ui.extras;
+        if self.ui.strip.has(strip::TOOLS) || extras.tools_checking || extras.tools_question.is_some() {
+            // the install, the look or its question: these rows convert with the first ones, and the status line says why they wait
+            self.tools_wait(keys, rows);
             return false;
         }
+        self.ui.extras.tools_checking = true;
+        self.ui.set_status("tools_preparing", Vec::new());          // at once: the look may wait for the size of the shared base
         self.x_request("tools_check", Json::Obj(Vec::new()), XPending::ToolsCheck(keys.to_vec(), rows));
         false
     }
 
+    /// Rows asked while the tools are looked at or installed: kept for the end of it.
+    fn tools_wait(&mut self, keys: &[String], rows: Rows) {
+        for key in keys {
+            if !self.ui.extras.tools_waiting.iter().any(|waiting| waiting.0 == *key && waiting.1 == rows) {
+                self.ui.extras.tools_waiting.push((key.clone(), rows));
+            }
+        }
+        self.ui.set_status(if self.ui.strip.has(strip::TOOLS) { "tools_waiting" } else { "tools_preparing" }, Vec::new());
+    }
+
+    /// The rows of a press, joined by those asked since: rows asked in another way are of no kind any more.
+    fn with_waiting(&mut self, mut keys: Vec<String>, mut rows: Rows) -> (Vec<String>, Rows) {
+        for (key, asked) in std::mem::take(&mut self.ui.extras.tools_waiting) {
+            if asked != rows {
+                rows = Rows::Other;
+            }
+            if !keys.contains(&key) {
+                keys.push(key);
+            }
+        }
+        (keys, rows)
+    }
+
+    /// The question of a look that ended, when it may be asked: nothing is open over the page and no line runs (as `restart_due`).
+    pub(crate) fn tools_question_due(&mut self) -> bool {
+        if self.ui.extras.tools_question.is_none() || self.ui.converting || !self.quiet() {
+            return false;
+        }
+        self.ui.overlay = self.ui.extras.tools_question.take().map(Overlay::Dialog);
+        self.ui.set_status("ready", Vec::new());            // a press meanwhile said « Preparing… »
+        true
+    }
+
     fn tools_checked(&mut self, keys: Vec<String>, rows: Rows, answer: &Json, error: Option<String>) {
+        self.ui.extras.tools_checking = false;
+        if self.ui.strip.has(strip::TOOLS) {
+            self.tools_wait(&keys, rows);               // an install runs already: never a second one
+            return;
+        }
+        let (keys, rows) = self.with_waiting(keys, rows);
+        self.ui.set_status("ready", Vec::new());
         if error.is_some() || answer.get("ready").bool() {
             self.ui.extras.tools_ready = true; // the conversion reports its own precise error
             self.convert_rows(keys, true, rows);
@@ -896,7 +932,8 @@ impl App {
             } else {
                 let commands: Vec<&str> = missing.get("commands").arr().iter().map(Json::str).collect();
                 let text = ui.strings.f("tools_manual_linux", &[("commands", Arg::S(commands.join(", ")))]);
-                self.message(text);
+                self.ui.extras.tools_question = Dialog::notice("Retro-Recomp".into(), text, self.ui.tr("dialog_ok"));
+                self.tools_question_due();
                 return;
             };
             // the note says what the shared pieces are and how long they take, with the size of what is downloaded: once is enough, and the
@@ -906,12 +943,17 @@ impl App {
         };
         let choices = vec![
             Choice { label: ui.tr("dialog_yes"), note: String::new(), primary: true, action: Action::ToolsInstall(keys, rows, missing) },
-            Choice { label: ui.tr("dialog_no"), note: String::new(), primary: false, action: Action::None },
+            Choice { label: ui.tr("dialog_no"), note: String::new(), primary: false, action: Action::Extra(XAct::ToolsLater) },
         ];
-        self.ui.overlay = Some(Overlay::Dialog(Dialog::new("Retro-Recomp".into(), message, choices, Action::None)));
+        self.ui.extras.tools_question = Some(Dialog::new("Retro-Recomp".into(), message, choices, Action::Extra(XAct::ToolsLater)));
+        self.tools_question_due();
     }
 
     pub(crate) fn tools_install(&mut self, keys: Vec<String>, rows: Rows, missing: Json) {
+        if self.ui.strip.has(strip::TOOLS) {
+            self.tools_wait(&keys, rows);
+            return;
+        }
         // its line in the toolbar's strip: the window stays in use, the rows convert when it ends
         let text = self.ui.tr("tools_preparing");
         self.ui.strip.set(StripItem { tag: strip::TOOLS, text, share: None, ..StripItem::default() });
@@ -1307,7 +1349,7 @@ mod update_choices_tests {
         let mut ui = Ui::new();
         ui.strings = crate::i18n::Strings::of_repository(language);
         if software {
-            ui.extras.software = Some(Software { version: "1.15.3".into(), size: 60.0 * 1_048_576.0, notes: "1.15.3\n- Fixes.".into(), page: String::new() });
+            ui.extras.software = Some(Software { version: "1.15.3".into(), size: 60.0 * 1e6, notes: "1.15.3\n- Fixes.".into(), page: String::new() });
         }
         ui.extras.base = Some("39".into());
         let mut dialog = update_choices(&ui);

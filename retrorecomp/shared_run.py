@@ -191,9 +191,8 @@ class SharedBaseRun:
                 self.base_notice_given = True
             self.messages.put((kind, english if kind == 'log' else text))
 
-    @staticmethod
-    def byte_size(count):
-        return shared_batch.byte_size(count)
+    def byte_size(self, count):
+        return shared_batch.byte_size(count, self.tr)
 
     # --- The shared base on demand ---------------------------------------------
 

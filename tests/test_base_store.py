@@ -16,6 +16,7 @@ import unittest
 import zipfile
 from unittest.mock import Mock, patch
 
+from retrorecomp.i18n import tr
 from retrorecomp import knowledge, knowledge_base_archive, knowledge_document, knowledge_exchange, online, online_base, shared_batch
 from retrorecomp import imported_store
 from tests.test_shared_base import (ENGINE, IDENTITY, KEY, OTHER_ENGINE, OTHER_KEY, BaseHarness, base_archive, entry,
@@ -658,7 +659,7 @@ class StoreTests(BaseHarness):
         stages = [event['stage'] for event in events() if event['stage'] is not None]
         self.assertEqual([stage for at, stage in enumerate(stages) if stage not in stages[:at]],
                          ['base_ask', 'base_plan', 'base_delta', 'base_check', 'base_install', 'base_done'])
-        size = shared_batch.byte_size(self.server.base['manifest']['deltas']['1']['bytes'])
+        size = shared_batch.byte_size(self.server.base['manifest']['deltas']['1']['bytes'], lambda key, **values: tr(key, 'en', **values))
         self.assertEqual(log, [f'Shared base: updating from no. 1 to no. 2 ({size} to download).'], 'no step took a second')
         done = next(event for event in events() if event['stage'] == 'base_done')
         self.assertEqual(done['figures'], {'version': 2, 'size': size})
@@ -855,7 +856,7 @@ class RepairTests(BaseHarness):
         self.lose_copy()
         lines = []
         self.assertIsNone(online.update_base(base_steps(lines.append))['error'])
-        size = shared_batch.byte_size(self.server.base['manifest']['full']['bytes'])
+        size = shared_batch.byte_size(self.server.base['manifest']['full']['bytes'], lambda key, **values: tr(key, 'en', **values))
         said = f'Shared base: the local base (no. 2) is incomplete; the complete base is fetched instead, up to no. 3 ({size} to download).'
         self.assertEqual(lines.count(said), 1)
         first = next(at for at, line in enumerate(lines) if line.startswith('Shared base: downloading the complete base'))

@@ -402,9 +402,10 @@ class KeptBaseTests(BaseHarness):
         owner = ui_bridge.Bridge.__new__(ui_bridge.Bridge)
         for code in LANGUAGES:
             owner.language = code
-            sentence = tr('base_error_room', code, needed='256.0 MiB', free='5.0 MiB')
-            self.assertIn('256.0 MiB', sentence)
-            self.assertIn('5.0 MiB', sentence)
+            needed, free = (tr('size_megabytes', code, value=value) for value in ('268.4', '5.2'))
+            sentence = tr('base_error_room', code, needed=needed, free=free)
+            self.assertIn(needed, sentence)
+            self.assertIn(free, sentence)
             self.assertEqual(owner.base_update_line(result), tr('base_update_failed', code, error=sentence))
             self.assertEqual(shared_batch.base_problem(caught, lambda key, **values: tr(key, code, **values)), sentence)
 

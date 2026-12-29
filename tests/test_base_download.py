@@ -317,7 +317,7 @@ class UpdateTests(BaseHarness):
         lines = shared_batch.base_lines(summary, None, None, say, lambda error: shared_batch.base_problem(error, say))
         text = ' '.join(line for _, line in lines)
         self.assertIn('comes from 127.0.0.1', text)
-        self.assertIn(f'(1 KiB of {shared_batch.byte_size(self.size)} received)', text)
+        self.assertIn(f'(1 KB of {shared_batch.byte_size(self.size, say)} received)', text)
         self.assertNotIn('Retro-Recomp service', text)
 
     def test_a_difference_is_tried_again_and_says_how_far_it_came(self):
@@ -355,15 +355,15 @@ class UpdateTests(BaseHarness):
     def test_the_sentences_in_every_language(self):
         from retrorecomp import ui_bridge
         owner = ui_bridge.Bridge.__new__(ui_bridge.Bridge)
-        facts = {'host': 'release-assets.githubusercontent.com', 'received_bytes': 125829120, 'file_bytes': 275775488}
+        facts = {'host': 'release-assets.githubusercontent.com', 'received_bytes': 120_000_000, 'file_bytes': 263_000_000}
         for code in LANGUAGES:
             owner.language = code
             say = lambda key, code=code, **values: tr(key, code, **values)
             for result, key, parts in (
-                    ({'error': 'host', **facts}, 'base_error_host', ('release-assets.githubusercontent.com', '120.0 MiB', '263.0 MiB')),
+                    ({'error': 'host', **facts}, 'base_error_host', ('release-assets.githubusercontent.com', tr('size_megabytes', code, value='120.0'), tr('size_megabytes', code, value='263.0'))),
                     ({'error': 'offline', 'host': 'retro-recomp.com'}, 'base_error_service', ('retro-recomp.com',)),
-                    ({'error': 'offline', 'host': 'retro-recomp.com', 'received_bytes': 0, 'file_bytes': 5 * 1048576}, 'base_error_service_cut',
-                     ('retro-recomp.com', '5.0 MiB'))):
+                    ({'error': 'offline', 'host': 'retro-recomp.com', 'received_bytes': 0, 'file_bytes': 5_000_000}, 'base_error_service_cut',
+                     ('retro-recomp.com', tr('size_megabytes', code, value='5.0')))):
                 sentence = shared_batch.update_problem(result, say)
                 for piece in parts:
                     self.assertIn(piece, sentence, f'{code} {key}')

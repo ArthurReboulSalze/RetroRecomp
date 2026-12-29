@@ -193,6 +193,48 @@ class NoFrenchLineOfTheCoreReachesTheLog(unittest.TestCase):
         self.assertEqual(untranslated, [], 'a French line of the core with no English entry in i18n.LOG_TRANSLATIONS or LOG_PATTERNS')
 
 
+class ALineIsNeverLostForItsTranslation(unittest.TestCase):
+    """The review of 29 December 2026 (E2): a line of JSON with a thousand « : » raised, and its row stayed « converting »."""
+
+    def test_a_very_long_line_comes_back_as_it_is_and_soon(self):
+        import time
+        started = time.monotonic()
+        for text in ('The probe answered: ' + '{"a" : 1, "b": 2} ' * 3000, 'Icône : ' * 3000, '[1/2 - x] ' * 3000, 'x' * 90_000):
+            for language in LANGUAGES:
+                i18n.log_text(i18n.log_back(text, language), language)
+        self.assertEqual(i18n.log_text('The probe answered: ' + '{"a" : 1, "b": 2} ' * 3000), 'The probe answered: ' + '{"a" : 1, "b": 2} ' * 3000)
+        self.assertLess(time.monotonic() - started, 20, 'it took minutes')
+
+    def test_a_translation_that_fails_gives_the_line_and_the_row_ends(self):
+        host = logging_bridge('ja', active=['r1'], running=set(), job_started={}, results={}, finished=0, counts=lambda: None)
+        with mock.patch.object(i18n, '_known_sentence', side_effect=RecursionError('deep')), \
+                mock.patch.object(i18n, '_log_back_rules', side_effect=RuntimeError('broken')), mock.patch.object(game_logs, 'swallowed') as noted:
+            ui_bridge.Messages(host).put(('result', 0, {'status': 'error', 'message': 'Wonder Boy : Exécutable créé : x'}))
+        self.assertEqual(events(host, 'job_result')[0]['result']['message'], 'Wonder Boy : Exécutable créé : x')
+        noted.assert_called()
+
+    def test_the_sentences_batch_says_in_the_player_s_language_are_english_in_the_log(self):
+        """E3: every `tr(` of batch.py is known to log_back, in the seven other languages, French included."""
+        from retrorecomp import bios_choice
+        from retrorecomp.languages import LANGUAGES as EVERY
+        keys = {bios_choice.needed('ng'), bios_choice.CHOICES['ng'].path + '_invalid'}
+        written = 0
+        for node in ast.walk(ast.parse((ROOT / 'retrorecomp/batch.py').read_text(encoding='utf-8'))):
+            if isinstance(node, ast.Call) and getattr(node.func, 'id', '') == 'tr':
+                if isinstance(node.args[0], ast.Constant):
+                    keys.add(node.args[0].value)
+                else:
+                    written += 1
+        self.assertEqual(written, 2, 'a key batch.py makes: is it in i18n.log_back_keys?')
+        self.assertLessEqual(keys, set(i18n.log_back_keys()))
+        for key in sorted(keys):
+            values = {'title': 'Alex Kidd', 'error': 'bios.zip: damaged'}
+            for language in EVERY:
+                for before in ('', '[2/3 - Wonder Boy] ', 'Wonder Boy : '):
+                    line = before + i18n.tr(key, language, **values)
+                    self.assertEqual(i18n.log_text(i18n.log_back(line, language)), before + i18n.tr(key, 'en', **values), (key, language))
+
+
 class ALostDownload(unittest.TestCase):
     """core.run raises « Commande interrompue (128). » and all the tool said (core.py is in the stamps): read where it is shown."""
     SENTENCE = 'The download stopped (network). Start the conversion again: it continues by itself.'
@@ -222,6 +264,8 @@ class ALostDownload(unittest.TestCase):
                      "fatal: unable to access 'https://github.com/x/y.git/': The requested URL returned error: 503",
                      'error: RPC failed; curl 28 Operation too slow. Less than 1000 bytes/sec transferred the last 60 seconds',
                      'fatal: the remote end hung up unexpectedly',
+                     "fatal : impossible d'accéder à 'https://github.com/x/y.git/' : OpenSSL SSL_read: SSL_ERROR_SYSCALL, errno 104",
+                     "fatal : impossible d'accéder à 'https://github.com/x/y.git/' : GnuTLS recv error (-110)",
                      'fatal: Download failed: https://codeload.github.com/x/y (timed out).'):
             text = 'Commande interrompue (128).\n' + said
             self.assertTrue(i18n.download_lost(text), said)
@@ -235,6 +279,19 @@ class ALostDownload(unittest.TestCase):
             text = f'Commande interrompue ({code}).\n{said}'
             self.assertFalse(i18n.download_lost(text), said)
             self.assertEqual(i18n.log_text('Wonder Boy : ' + text).rstrip(), f'Wonder Boy : A conversion step stopped (code {code}).\n{said}'.rstrip())
+
+    def test_a_build_that_prints_the_words_of_a_lost_line_is_a_build_that_failed(self):
+        """E4: the program that failed decides, then the words. A compiler's error is never cut."""
+        build = '\n'.join([f'[{number}/40] Building C object' for number in range(20)]
+                          + ['net.c:12: error: expected ;', 'net.c:13:  puts("connection refused, curl 8");', *(f'note {number}' for number in range(9))])
+        text = 'Commande interrompue (1).\n' + build
+        self.assertFalse(i18n.download_lost(text))
+        self.assertEqual(i18n.log_text(text), 'A conversion step stopped (code 1).\n' + build)
+        # a build that calls Git itself: said, and all it wrote is kept
+        inside = 'Commande interrompue (1).\n' + '\n'.join([*(f'-- step {number}' for number in range(9)), 'fatal: the remote end hung up unexpectedly', 'ninja: stopped'])
+        said = i18n.log_text(inside)
+        self.assertTrue(said.startswith(self.SENTENCE + '\n-- step 0\n'), said)
+        self.assertTrue(said.endswith('ninja: stopped'))
 
     def test_the_failure_inside_the_sentence_of_a_pin(self):
         inner = "Commande interrompue (128).\nfatal: unable to access 'https://github.com/x/y.git/': Could not resolve host: github.com\n"
