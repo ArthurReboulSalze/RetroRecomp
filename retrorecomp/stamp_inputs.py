@@ -149,7 +149,7 @@ INTERFACE_MODULES = frozenset(('__init__', 'i18n', 'interface_strings',
                                # The bundles already made, in the window: found, renamed, deleted, and the bridge requests of their menus.
                                'bundle_files', 'ui_bridge_bundles',
                                # « Other » in the front-end: the player's own programs, their shortcuts, covers and start. Never a game.
-                               'other_programs', 'other_shortcuts', 'other_covers', 'other_start', 'ui_bridge_programs',
+                               'other_programs', 'other_shortcuts', 'other_start', 'ui_bridge_programs',
                                # A PlayStation game whose discs were once converted one per exe: its new card made from theirs
                                # at its first delivery (never over a card; the old ones only read). A save, never a game.
                                'psx_cards',

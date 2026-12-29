@@ -109,6 +109,8 @@ void keep_disk(RrAmigaSession *s, bool now) {
     if (s->saves && (now || s->frame % KEEP_AFTER == 0)) // a disk that went out while its file refused the write
         for (size_t n = 0; n < f.disks.size(); n++)
             if (f.disks[n].slot.unsaved && (n != f.at || !written)) write_disk(s, n);
+    if (s->saves && !now && s->frame % KEEP_AFTER == 0)
+        for (RrFloppy::Side &disk : f.disks) f.late += disk.slot.late();
     if (!written) {
         f.dirty = 0;
         return;
@@ -421,6 +423,7 @@ void rr_floppy_leave(RrAmigaSession *s) {
     keep_disk(s, true);
     f.disks[f.at].changed = changed_tracks(s, f.at);
 }
+void rr_floppy_keep(RrAmigaSession *s) { keep_disk(s, true); }
 bool rr_floppy_held(const RrAmigaSession *s) {
     return std::any_of(s->floppy->disks.begin(), s->floppy->disks.end(), [](const RrFloppy::Side &disk) { return disk.slot.held; });
 }
@@ -489,8 +492,15 @@ void rr_floppy_snap_load(RrAmigaSession *s, const uint8_t *in) {
 
 // ---- RR's session interface ------------------------------------------------------------------------------------------------------------
 extern "C" void rr_amiga_finish(RrAmigaSession *s) {
-    if (s->floppy) keep_disk(s, true);
+    if (!s->floppy) return;
+    const auto &disks = s->floppy->disks;
+    const auto waits = [s, &disks] { return s->saves && std::any_of(disks.begin(), disks.end(), [](const RrFloppy::Side &disk) { return disk.slot.unsaved; }); };
+    unsigned tries = RR_SAVE_TRIES;
+    do keep_disk(s, true);
+    while (waits() && rr_save_again(&tries));
+    if (waits()) fprintf(stderr, "What the game wrote on a disk could not be saved: another program holds its file.\n");
 }
+extern "C" unsigned rr_amiga_saves_late(const RrAmigaSession *s) { return s->floppy ? s->floppy->late : 0; }
 extern "C" int rr_amiga_insert_disk(RrAmigaSession *s, unsigned index) {
     if (!s->floppy || index >= s->floppy->disks.size() || s->floppy->wait) return -1;
     if (index == s->floppy->at) return 0;

@@ -68,9 +68,8 @@ target_compile_options(player PRIVATE -O2 -w)
 if(NOT RR_RECOMP_VERSION)
     set(RR_RECOMP_VERSION "rr-chips")
 endif()
-# The 68000's own speed only (rr_amiga_cpu_factor does nothing here): the game stays at it and its menu has no row for it.
 target_compile_definitions(player PRIVATE RR_RECOMP_VERSION="${RR_RECOMP_VERSION}" RR_AMIGA_STATE_ABI="${RR_STATE_ABI}" SDL_MAIN_HANDLED
-    RR_AMIGA_CPU_STOCK_ONLY=1 RR_AMIGA_NO_CPU_ROW=1 RR_AMIGA_STATE_FILE="quick-rr-chips.rrstate" RR_AMIGA_OTHER_STATE_FILE="quick.rrstate")
+    RR_AMIGA_STATE_FILE="quick-rr-chips.rrstate" RR_AMIGA_OTHER_STATE_FILE="quick.rrstate")
 target_link_libraries(player PRIVATE session)
 set_target_properties(player PROPERTIES LINKER_LANGUAGE CXX)
 

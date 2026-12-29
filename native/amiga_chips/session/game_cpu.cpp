@@ -17,14 +17,14 @@ static void run(Moira *cpu, Amiga &amiga, u32 owed) {
     look(cpu, amiga, state);
 }
 void Moira::sync(int cycles) {
-    // The first cycle after the 68EC020's access to the chips' bus takes the whole colour clock.
-    if (amiga.held && cycles > 0) amiga.held = false, cycles += 3;
+    // The first cycle after an access to the chips' bus takes the whole colour clock (but for the 68000 at its own speed, whose accesses last two).
+    if (amiga.held && cycles > 0) amiga.held = false, cycles += (int)amiga.part();
     const i64 now = clock += cycles;
     // While nothing the CPU sees can change, the machine need not hear of every clock.
     if (now >= amiga.limit) [[unlikely]] run(this, amiga, amiga.owed(now));
 }
 
-// ROM and fast RAM are the 68EC020's alone; the chips and slow RAM, or the CIAs, are met at the start of a colour clock.
+// ROM and fast RAM are the CPU's alone; the chips and slow RAM, or the CIAs, are met at the start of a colour clock.
 enum Place : u8 { ALONE, CHIPS, CIAS, CLOCK };
 static constexpr auto PLACES = [] {
     std::array<Place, 256> of{};        // by the address's bits 16 to 23
@@ -35,11 +35,11 @@ static Place place(u32 address) { return PLACES[address >> 16 & 0xff]; }
 // One function for each size, to read and to write: `kind` is rr_machine_access's.
 enum { WRITE = 8 };
 template <u32 kind> static u32 access(Moira *cpu, i64 &clock, Amiga &amiga, u32 address, u32 value) {
-    const bool quick = amiga.pace == 2; // the 68EC020, which waits for the start of a colour clock
+    const bool quick = amiga.wide || amiga.pace > 1; // the 68EC020, or a faster 68000, which waits for the start of a colour clock
     Place where = place(address);
     if (where == CLOCK) where = kind & WRITE ? CHIPS : ALONE;
     i64 now = clock;
-    if (quick && where != ALONE) now += -now & 3;
+    if (quick && where != ALONE) now = amiga.to_clock(now);
     const u32 owed = amiga.owed(now);
     RrAccess with{value, 0};
     const u32 waited = rr_machine_access(amiga.machine, amiga.memory, address, owed, kind, &with);
@@ -70,7 +70,7 @@ u16 Moira::read16(u32 addr) const {
     return (u16)RR_ACCESS(2, addr, 0);
 }
 u32 Moira::read32(u32 addr) const {
-    if (amiga.pace == 2) return RR_ACCESS(4, addr, 0);
+    if (amiga.wide) return RR_ACCESS(4, addr, 0);
     const u32 high = read16(addr);
     return high << 16 | read16(addr + 2);
 }
@@ -79,7 +79,7 @@ u16 Moira::read16Dasm(u32) const { return 0; }
 void Moira::write8(u32 addr, u8 val) const { RR_ACCESS(1 | WRITE, addr, val); }
 void Moira::write16(u32 addr, u16 val) const { RR_ACCESS(2 | WRITE, addr, val); }
 void Moira::write32(u32 addr, u32 val) const {
-    if (amiga.pace == 2) RR_ACCESS(4 | WRITE, addr, val);
+    if (amiga.wide) RR_ACCESS(4 | WRITE, addr, val);
     else write16(addr, (u16)(val >> 16)), write16(addr + 2, (u16)val);
 }
 // How wide the 68EC020 finds what it talks to: 0 for 32 bits, 1 for 16, 2 for 8.
@@ -102,10 +102,10 @@ void Moira::willExecute(M68kException, u16) {}
 void Moira::didExecute(M68kException, u16) {}
 void Moira::willInterrupt(u8 level) {
     if (!amiga.whdload_keyboard || level > 3) return;
-    clock += -clock & 3;
+    clock = amiga.to_clock(clock);
     if (const u32 owed = amiga.owed(clock)) run(this, amiga, owed);
     const u32 waited = rr_machine_wait_for_cia(amiga.machine, amiga.memory);
-    amiga.clocks += waited, clock += 4 * waited;
+    amiga.clocks += waited, clock += (i64)waited << amiga.pace;
     look(this, amiga, rr_machine_state(amiga.machine)), amiga.allow(0);
 }
 void Moira::didJumpToVector(int, u32) {}
@@ -132,15 +132,25 @@ void RrGameCpu::start(int64_t at, int cycles) {
 }
 void RrGameCpu::switch_on() {
     // The chips are awake a moment before it, as observed from outside in vAmiga.
-    const int64_t LATER = pace == 1 ? 30 : 56;
+    const int64_t LATER = wide ? 56 : 30;
     clock = LATER, clocks = 0, held = false, pending = 0, allow(0);
     reset();
 }
+// What the machine is owed stays owed, in whole clocks: one that has begun ends first.
+void RrGameCpu::set_pace(int to) {
+    if (to == pace) return;
+    const int64_t at = to_clock(clock) >> pace;
+    pace = to, clock = at << pace, held = held && pace > 1, allow(0);
+}
+void RrGameCpu::speed(int factor) { set_pace((wide ? 2 : 1) + (factor == 4 ? 2 : factor == 2)); }
 void RrGameCpu::save(State &s) const {
-    s = {clock, clocks, reg, queue, exception, loopModeDelay, flags, readBuffer, writeBuffer, ipl, fcl, fcSource, held, pending, iCache, budget};
+    s = {clock, clocks, reg, queue, exception, loopModeDelay, flags, readBuffer, writeBuffer, ipl, fcl, fcSource, held, (uint8_t)pace, pending, iCache, budget};
 }
 void RrGameCpu::load(const State &s) {
+    const int mine = pace;
+    pace = s.pace;
     clock = s.clock, clocks = s.clocks, reg = s.reg, queue = s.queue, exception = s.exception, loopModeDelay = s.loop_delay, flags = s.flags;
     readBuffer = s.read_buffer, writeBuffer = s.write_buffer, ipl = s.ipl, fcl = s.fcl, fcSource = s.fc_source, pending = s.pending;
     held = s.held, iCache = s.cache, budget = s.budget, allow(0);
+    set_pace(mine);
 }

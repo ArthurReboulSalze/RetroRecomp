@@ -1,7 +1,12 @@
 """The gauges and the symbol matrix of docs/QUALIFICATION.md are written from the matrix in letters, never by hand."""
+import re
 import sys
 import unittest
+from contextlib import redirect_stdout
+from io import StringIO
 from pathlib import Path
+from unittest.mock import patch
+from xml.etree import ElementTree
 
 REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO / 'tools'))
@@ -84,38 +89,116 @@ class PageTests(unittest.TestCase):
             self.assertIn(measure, block)
         self.assertIn('owner\'s own decision', block)
 
-    def test_the_compact_form_has_one_line_per_console_and_says_what_it_is(self):
-        text = qg.short(_page())
-        rows = [line for line in text.splitlines() if line.startswith('| ') and not line.endswith('** | | | | |')]
-        # One line per profile, then one per machine in progress (no profile yet), after the header and its rule (the families'
-        # heading rows aside).
-        self.assertEqual(len(rows), 2 + len(ALL_PROFILES) + len(qg.COMING_MACHINES))
-        self.assertIn('not a quality score', text)
-        self.assertIn(qg.ANCHOR, text)
 
-    def test_the_machines_in_progress_are_named_as_such_and_none_is_a_profile(self):
-        text = qg.short(_page())
-        names = {profile.name.casefold() for profile in ALL_PROFILES}
-        self.assertNotIn('Sega Saturn', qg.COMING_MACHINES)          # its experimental profile joined the registry
-        # Arthur, 14 December 2026: the Saturn (a profile no installation offers) is in development, with a rough figure; the Commodore 64 joined 1.15.2 as an experimental machine (15 December 2026);
-        # Mitchell's board was one on 22 December 2026 and opened the next day.
-        unlisted = [profile.name for profile in ALL_PROFILES if profile.developer_only and profile.status == 'experimental']
-        waiting = {**dict.fromkeys(unlisted, 'in development'), **qg.COMING_MACHINES}
-        self.assertEqual(waiting, {})                                 # the Saturn was the last one; it opened on 26 December 2026
-        for name, status in waiting.items():
-            line = next(row for row in text.splitlines() if row.startswith(f'| [{name}]('))
-            self.assertIn(f' | {status} | ', line)
-            self.assertIn('no figure yet' if name in qg.WITHOUT_FIGURE else f'~{qg.COMING_PROGRESS[name]} % †', line)
-            self.assertIn(qg.COMING_ANCHOR, line)
-        # A machine without a figure is named, and leaves the list when it has one or when it opens.
-        self.assertEqual(qg.WITHOUT_FIGURE, set())
-        self.assertLessEqual(qg.WITHOUT_FIGURE, set(waiting) - set(qg.COMING_PROGRESS))
-        for name in qg.COMING_MACHINES:
-            self.assertNotIn(name.casefold(), names, 'a machine with a profile leaves COMING_MACHINES')
-        self.assertEqual(qg.COMING_PROGRESS_NOTE in text, any(name in qg.COMING_PROGRESS for name in waiting))
-        # Each status a row uses is explained under the table, and only those.
-        for status, legend in qg.COMING_LEGEND.items():
-            self.assertEqual(legend in text, status in waiting.values(), status)
+
+class TableTests(unittest.TestCase):
+    """The coloured table (tools/machine_table.py, Arthur, 28 December 2026) of README.md and of docs/MACHINES.md."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.readme = qg.current_block(qg.README.read_text(encoding='utf-8'), qg.README_BEGIN, qg.END)
+        cls.page = qg.MACHINES.read_text(encoding='utf-8')
+        cls.rows = qg.table_rows(_page())
+
+    def line(self, block, profile, docs):
+        return next(row for row in block.splitlines() if f'">{profile.name}</a>' in row and f'href="{docs}' in row)
+
+    def test_both_pages_name_every_machine_with_its_status_and_its_page(self):
+        shown = [profile for profile in ALL_PROFILES if not (profile.developer_only and profile.status == 'experimental')]
+        self.assertEqual({row['id'] for row in self.rows}, {profile.id for profile in shown})
+        for block, docs, up in ((self.readme, 'docs/', ''), (self.page, '', '../')):
+            self.assertEqual(block.count('<tr><td>'), len(shown))
+            for profile in shown:
+                line = self.line(block, profile, docs)
+                self.assertIn(f'<img src="{up}MEDIAS/table/{profile.status}.svg" alt="{profile.status}">', line)
+                self.assertTrue((qg.REPO / 'docs' / re.search(r'href="(?:docs/)?([^"]+)"', line)[1]).is_file(), line)
+
+    def test_a_machine_has_its_percentage_and_the_bar_of_that_percentage(self):
+        for row in qg.gauges(_page()):
+            profile = next(p for p in ALL_PROFILES if p.id == row['id'])
+            line = self.line(self.readme, profile, 'docs/')
+            if profile.status == 'supported':
+                self.assertIn(f'bar-{row["percent"]}.svg" alt="">&nbsp;&nbsp;<b>{row["percent"]}&nbsp;%</b>', line)
+            else:
+                self.assertNotIn('bar-', line)
+        for profile in ALL_PROFILES:
+            if getattr(profile, 'emulated', ''):
+                line = self.line(self.readme, profile, 'docs/')
+                self.assertIn('0&nbsp;% native&nbsp;code', line)
+                self.assertNotIn('bar-', line)
+
+    def test_the_families_stand_in_their_order(self):
+        found = re.findall(r'^### (.*)$', self.readme, re.M)
+        self.assertEqual(found, ['Home consoles', 'Handhelds', 'Arcade', 'Computers', 'Adventure'])
+        self.assertLess(self.readme.index('### Arcade'), self.readme.index('>Capcom CPS-1<'))
+        self.assertLess(self.readme.index('>Capcom CPS-1<'), self.readme.index('### Computers'))
+
+    def test_the_asterisk_marks_the_machines_on_an_emulator_core_and_is_explained(self):
+        marked = {row['id'] for row in self.rows if '</a>&nbsp;*' in self.line(self.readme, next(p for p in ALL_PROFILES if p.id == row['id']), 'docs/')}
+        self.assertEqual(marked, set(qg.EMULATOR_CORE + qg.EXPERIMENTAL_ON_CORE))
+        self.assertIn('not fully recompiled', self.readme)
+        self.assertIn(qg.EMULATOR_CORE_NOTE.replace('](docs/', ']('), self.page)
+        for word in ('PlayStation', 'Nintendo 64', 'Atari ST', 'Amiga', 'not fully recompiled'):
+            self.assertIn(word, qg.EMULATOR_CORE_NOTE)
+
+    def test_the_multiplayer_column_comes_from_the_profiles(self):
+        facts = qg.multiplayer_facts()
+        self.assertEqual((facts['psx'], facts['md']), ('Standard synchronised', 'Advanced rollback'))
+        for profile in ALL_PROFILES:
+            if profile.developer_only and profile.status == 'experimental':
+                continue
+            line = self.line(self.readme, profile, 'docs/')
+            word = '' if not profile.netplay_session else 'Advanced' if profile.netplay_rollback else 'Standard'
+            self.assertEqual([kind for kind in ('Advanced', 'Standard') if kind in line], [word] if word else [], profile.id)
+            self.assertEqual('link&nbsp;cable' in line, bool(profile.netplay_session and profile.netplay_link_seats))
+
+    def test_the_times_come_from_the_performance_page_and_are_no_latency(self):
+        # Arthur, 20 Nov 2026: a CPU time per frame per machine and system, never a latency.
+        newest = {}
+        for row in qg.performance_rows():
+            key = row['id'], row['system']
+            if key not in newest or qg._version_key(row['version']) > qg._version_key(newest[key]['version']):
+                newest[key] = row
+        for profile in ALL_PROFILES:
+            if profile.developer_only and profile.status == 'experimental':
+                continue
+            cells = re.findall(r'<td align="right">([^<]*)</td>', self.line(self.readme, profile, 'docs/'))
+            wanted = [f"{newest[profile.id, system]['median']:.2f}&nbsp;ms" if (profile.id, system) in newest else '–' for system in ('Windows', 'Linux')]
+            self.assertEqual(cells, wanted, profile.id)
+        self.assertIn('not latency', self.readme)
+        self.assertIn(qg.performance_note().replace('](docs/', ']('), self.page)
+        self.assertNotIn('response time', self.readme)
+
+    def test_the_words_say_what_the_bar_is_not(self):
+        self.assertIn('not a quality score', self.readme)
+        self.assertIn('docs/MACHINES.md#how-to-read-it', self.readme)
+        self.assertIn('\n## How to read it\n', self.page)
+        for word in ('not a quality score', 'native code', 'fidelity', 'gameplay validation', 'physical latency', "own decision", qg.ANCHOR.removeprefix('docs/')):
+            self.assertIn(word, self.page)
+
+    def test_the_pictures_are_the_ones_the_table_shows_and_are_public(self):
+        self.assertEqual(qg.machine_table.stale_pictures(self.rows), [], 'run python tools/qualification_gauges.py --write')
+        shown = set(re.findall(r'src="MEDIAS/table/([^"]+)"', self.readme))
+        self.assertEqual(shown, set(qg.machine_table.pictures(self.rows)))
+        for svg in qg.machine_table.pictures(self.rows).values():
+            ElementTree.fromstring(svg)
+
+    def test_a_bar_is_as_long_and_of_the_colour_of_its_percentage(self):
+        table = qg.machine_table
+        self.assertEqual([table.colour(value) for value in (97, 95, 94, 90, 89, 10)], [table.GREEN] * 2 + [table.LIGHT] * 2 + [table.AMBER] * 2)
+        widths = [int(re.findall(r'<rect width="(\d+)"', table.bar(value))[-1]) for value in (25, 50, 100)]
+        self.assertEqual(widths, [table.BAR // 4, table.BAR // 2, table.BAR])
+        self.assertEqual(table.bar(0).count('<rect'), 1)
+
+    def test_the_check_command_succeeds_and_fails_on_a_drifted_page(self):
+        self.assertEqual(qg.main(['--check']), 0)
+        readme = qg.README.read_text(encoding='utf-8')
+        drifted = re.sub(r'<b>(\d+)&nbsp;%</b>', lambda match: f'<b>{(int(match[1]) + 1) % 100}&nbsp;%</b>', readme, count=1)
+        self.assertNotEqual(drifted, readme)
+        self.assertFalse(qg.readme_in_agreement(drifted, _page()))
+        with patch.object(qg, '_machines_text', return_value=self.page + 'x'), redirect_stdout(StringIO()) as said:
+            self.assertEqual(qg.main(['--check']), 1)
+        self.assertIn('docs/MACHINES.md', said.getvalue())
 
 
 class MachineCountTests(unittest.TestCase):
@@ -147,88 +230,6 @@ class ReadmeTests(unittest.TestCase):
         self.assertTrue(qg.readme_in_agreement(readme, _page()), 'run python tools/qualification_gauges.py --write')
         self.assertEqual(qg.rewritten(readme, True, _page()), readme)
 
-    def test_the_readme_names_the_experimental_status_in_clear_and_every_console(self):
-        block = qg.current_block(qg.README.read_text(encoding='utf-8'), qg.README_BEGIN, qg.END)
-        for profile in RECOMPILED:
-            line = next(row for row in block.splitlines() if row.startswith('| [' + profile.name + '](docs/'))
-            unlisted = profile.status == 'experimental' and profile.developer_only
-            self.assertIn(' in development ' if unlisted else ' ' + profile.status + ' ', line)
-        # No machine of the list is experimental since 1.6.9: the status column reads the profile, so a new experimental machine shows up here.
-        # A developer-only machine (no installation lists it yet) is « in development »: the Saturn is not in 1.15.0 (Arthur, 14 December 2026).
-        self.assertEqual(block.count('| experimental |'),
-                         sum(profile.status == 'experimental' and not profile.developer_only for profile in RECOMPILED))
-
-    def test_the_asterisk_marks_the_machines_on_an_emulator_core_and_its_explanation_only(self):
-        block = qg.current_block(qg.README.read_text(encoding='utf-8'), qg.README_BEGIN, qg.END)
-        rows = [line for line in block.splitlines() if line.startswith('| [')]
-        marked = {profile.id for profile in RECOMPILED
-                  if next(row for row in rows if row.startswith('| [' + profile.name + '](docs/')).split(' | ')[0].endswith('\\*')}
-        self.assertEqual(marked, set(qg.EMULATOR_CORE + qg.EXPERIMENTAL_ON_CORE))
-        notes = [line for line in block.splitlines() if line.startswith('\\* ')]
-        self.assertEqual(notes, [qg.EMULATOR_CORE_NOTE])
-        for word in ('PlayStation', 'Nintendo 64', 'Atari ST', 'Amiga', 'not fully recompiled'):
-            self.assertIn(word, notes[0])
-
-    def test_an_emulated_category_has_a_visible_line_without_a_bar(self):
-        block = qg.current_block(qg.README.read_text(encoding='utf-8'), qg.README_BEGIN, qg.END)
-        emulated = [profile for profile in ALL_PROFILES if getattr(profile, 'emulated', '')]
-        self.assertTrue(emulated)
-        for profile in emulated:
-            page = qg.EMULATED_PAGES[profile.id]
-            self.assertTrue((qg.REPO / 'docs' / page).is_file(), page)
-            line = next(row for row in block.splitlines() if row.startswith(f'| **[{profile.name}](docs/{page})** |'))
-            self.assertIn(f' {profile.status} ', line)
-            self.assertIn('0 % native code', line)
-            self.assertNotIn('█', line)
-            self.assertNotIn('░', line)
-
-    def test_the_multiplayer_column_comes_from_the_profiles(self):
-        # Arthur, 20 Nov 2026, then 1 Dec 2026: the README names each machine's multiplayer mode in the site's words, without
-        # « supported » (every machine has it); a machine without multiplayer says « not offered ».
-        block = qg.current_block(qg.README.read_text(encoding='utf-8'), qg.README_BEGIN, qg.END)
-        self.assertIn('| System | Status | Qualification | Multiplayer | CPU per frame |', block)
-        # one heading row per family, in their order, each before its machines (Arthur, 15 December 2026)
-        headings = [line for line in block.splitlines() if line.startswith('| **') and line.endswith('| | | | |')]
-        self.assertEqual(headings[:4], ['| **Home consoles** | | | | |', '| **Handhelds** | | | | |', '| **Arcade** | | | | |',
-                                        '| **Computers** | | | | |'])
-        self.assertLess(block.index('| **Arcade**'), block.index('[Capcom CPS-1]'))
-        self.assertLess(block.index('[Capcom CPS-1]'), block.index('| **Computers**'))
-        facts = qg.multiplayer_facts()
-        for profile in ALL_PROFILES:
-            cell = facts[profile.id]
-            if not profile.netplay_session:
-                self.assertEqual(cell, 'not offered')
-                continue
-            self.assertTrue(cell.startswith(qg.ADVANCED if profile.netplay_rollback else qg.STANDARD), cell)
-            self.assertNotIn('supported', cell)
-            self.assertEqual('link cable' in cell, bool(profile.netplay_link_seats))
-        self.assertEqual(facts['psx'], 'Standard synchronised')
-        self.assertEqual(facts['md'], 'Advanced rollback')
-        self.assertNotIn('delay', block)
-        self.assertIn(qg.MULTIPLAYER_NOTE, block)
-
-    def test_the_cpu_per_frame_column_comes_from_the_performance_page(self):
-        # Arthur, 20 Nov 2026: a CPU time per frame per machine and system, its change against the previous version, never a latency.
-        block = qg.current_block(qg.README.read_text(encoding='utf-8'), qg.README_BEGIN, qg.END)
-        facts, pairs = qg.performance_facts()
-        ids = {profile.id for profile in ALL_PROFILES}
-        self.assertTrue(facts)
-        self.assertLessEqual(set(facts), ids)
-        rows = [line for line in block.splitlines() if line.startswith('| [') or line.startswith('| **[')]
-        for profile in ALL_PROFILES:
-            if profile.developer_only and profile.status == 'experimental':
-                continue        # in development: nothing is measured yet
-            row = next(line for line in rows if f'[{profile.name}](docs/' in line)
-            cell = row.rstrip(' |').rsplit(' | ', 1)[1]
-            self.assertEqual(cell, facts.get(profile.id, 'not measured'), profile.id)
-        part = r'(Win|Linux) \d+\.\d\d ms( \(((\+|−)\d+|±0) %\))?'
-        for cell in facts.values():
-            self.assertRegex(cell, rf'^\[{part}( · {part})?\]\(docs/PERFORMANCE\.md#the-figures\)$')
-        self.assertIn(qg.performance_note(pairs), block)
-        self.assertIn('not latency', qg.performance_note(pairs))
-        self.assertIn('minus sign means faster', qg.performance_note(pairs))
-        self.assertNotIn('response time', block)
-
     def test_the_change_is_against_the_previous_version_timed_the_same_day(self):
         page = '\n'.join([qg.PERFORMANCE_HEADER, '|' + '---|' * 9,
                           '| md | Mega Drive | Windows | Sonic 2 | 2.0000 | 1 % | 3 x 240 | 1.8.0 | 2026-11-20 |',
@@ -243,7 +244,6 @@ class ReadmeTests(unittest.TestCase):
         self.assertEqual(facts['sms'], '[Win 0.86 ms](docs/PERFORMANCE.md#the-figures)')
         self.assertEqual(facts['nes'], '[Win 1.50 ms](docs/PERFORMANCE.md#the-figures)', 'two days are not compared')
         self.assertEqual(pairs, {('1.10.0', '1.9.0')})
-        self.assertIn('1.10.0 against 1.9.0', qg.performance_note(pairs))
 
     def test_another_game_or_another_bios_is_not_compared(self):
         row = '| psx | PlayStation | Windows | {} | {} | 1 % | 5 x 240 | {} | 2026-12-14 |'
@@ -277,13 +277,6 @@ class ReadmeTests(unittest.TestCase):
         self.assertIn('\n### Progress through the qualification list\n', page)
         self.assertTrue(qg.ANCHOR.endswith('#progress-through-the-qualification-list'))
 
-    def test_the_check_command_succeeds_and_fails_on_a_drifted_readme(self):
-        self.assertEqual(qg.main(['--check']), 0)
-        readme = qg.README.read_text(encoding='utf-8')
-        first = qg.gauges(_page())[0]['percent']
-        drifted = readme.replace(f'` {first} % |', f'` {(first + 1) % 100} % |', 1)
-        self.assertNotEqual(drifted, readme)
-        self.assertFalse(qg.readme_in_agreement(drifted, _page()))
 
 
 if __name__ == '__main__':

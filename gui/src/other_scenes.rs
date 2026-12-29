@@ -130,7 +130,7 @@ pub fn scene(app: &mut App, root: &std::path::Path, name: &str) {
         card.show(clear(picture(&mut text, title)));
         match name {
             "wall-other-card" => card.focus = Place::Name,
-            "wall-other-card-tip" => card.focus = Place::Cover,
+            "wall-other-card-tip" => card.focus = Place::Picture,
             "wall-other-card-error" => card.error = app.ui.tr("other_no_file"),
             _ => {}
         }

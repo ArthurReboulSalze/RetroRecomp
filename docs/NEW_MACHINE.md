@@ -544,8 +544,8 @@ artwork or the memory window with a reason in `DECLINED` of `tests/test_machine_
 Russian text to be in `assets/font-coverage.json` (a new character means rebuilding the font subsets with fontTools; the dry run
 reworded instead). The games themselves speak five languages ([LANGUAGES.md](LANGUAGES.md)).
 
-**13. Documents.** README (tagline, badge, count; its "Machines" table is written by `tools/qualification_gauges.py --write`,
-and a machine still in development has a row in its "In development" table instead), COMPATIBILITY, SYSTEM_PROFILES, STANDARDS (count),
+**13. Documents.** README (tagline, badge, count; its table of the machines, [MACHINES.md](MACHINES.md) and their pictures are written by `tools/qualification_gauges.py --write`;
+a machine still in development is named in the ROADMAP only), COMPATIBILITY, SYSTEM_PROFILES, STANDARDS (count),
 AGENTS_GUIDE (count), UPGRADES (kit row), CONTROLS, ROADMAP, MULTIPLAYER (step 3), QUALIFICATION (a column of the matrix in letters, `?` for what is not measured, and a row in its
 "Machine | Page" table), the machine's own page. Prose that counts machines ("nine") is
 hand-written in about ten places.

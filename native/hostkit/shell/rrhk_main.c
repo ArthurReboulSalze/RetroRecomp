@@ -600,6 +600,7 @@ static bool open_run(const RrhkMachine *m, const char *title, int scale) {
     /* Multiplayer: only when the converter started this game in a session (hostkit_session.h); alone, nothing happens. */
     if (!pads || !rrhk_session_open(r)) { close_run(r); return false; }
     resume_open(r);           /* after the session: never in a match */
+    rrhk_events_watch(true);
     rrhk_bundle_open_start(); /* a bundle's start: the screen of covers, on the last game played (D70) */
 #ifdef __ANDROID__
     SDL_AddEventWatch(left_screen, NULL);
@@ -1111,7 +1112,7 @@ static void end_frame(RrhkRun *r) {
     if (r->work_started && m->cost) m->cost(1000.0 * (now - r->work_started) / r->frequency,
                                            1000.0 * (now - present_started) / r->frequency);
     /* presented 0, « unknown »: the first frame of play after a menu is held from no earlier picture (the cadence of sync_paced) */
-    if (waits()) { SDL_Delay(16); r->presented = 0; r->next = now; return; }
+    if (waits()) { rrhk_menu_wait(16); r->presented = 0; r->next = now; return; }
     if (paced && shown) {
         sync_paced(r, present_started, now, late);
         if (r->timing_enabled && r->ran_frame) {
@@ -1141,6 +1142,7 @@ static void end_frame(RrhkRun *r) {
 static void close_run(RrhkRun *r) {
     const RrhkMachine *m = r->machine;
     rrhk_session_close(r, r->running ? RRHK_EXIT_FAILED : RRHK_EXIT_CLOSED);
+    rrhk_events_watch(false);
     rewind_close(r);                   /* D53: side effects back before the exit save; the ring goes; the next run decides again */
 #ifdef __ANDROID__
     SDL_DelEventWatch(left_screen, NULL);

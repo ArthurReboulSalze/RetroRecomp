@@ -219,6 +219,8 @@ validation routes are longer (9,000 frames at least; 12,000 for a game of severa
   depend on how vAmiga lays a track out; only a track the game formats its own way is kept as the drive held it (`amiga_disksave.h`). The player's images are never changed. A damaged file is set aside (`.damaged`, `.damaged2`...) and the game starts from its
   original disk. A file that another program holds (a backup, an antivirus) is tried for two seconds; still held, the game starts from its original disk, writes nothing over
   the file during that run and says so on the screen, at the start and at each save.
+  A file taken in the middle of the game is tried again until the end, and for two seconds more when the game closes; after five to ten seconds the screen says that it is in use elsewhere. What was
+  written on a disk that is no longer in the drive is lost if the file is still held then; what was written on the one in the drive is in the last session too.
 - **Quick states** hold the disk in the drive: loading one puts that disk back, as it was then; the other disks keep what they hold now. None is
   saved during the two seconds of a change.
 - **ADZ and DMS are supported, not guaranteed to work in every case**, alone or in a `.zip` or an `.m3u`: the files tried so far
@@ -468,7 +470,11 @@ emulated machines are, not how near the real one. The game itself runs without t
 **What a player cannot choose it for yet** is converted with vAmiga, said before the conversion, on the row and in the report (`core_instead`): games on floppy disks, Amiga 500 installs that need a Kickstart.
 The chips have a floppy drive, on both machines, which only the developer measure below uses for now: no floppy game has been played by hand on it.
 An Amiga 1200 install that needs a Kickstart 3.1 runs with the player's own.
-It has no multiplayer (the report says so and the window offers no match) and no CPU speed (its menu has no such row).
+It has no multiplayer (the report says so and the window offers no match).
+**The CPU's speed** (section 2, point 8) is the same row with the same values, kept in the same `cpu.cfg`, so a game keeps its choice from one core to the other. It is counted as on vAmiga: the CPU's own cycles are two or four
+times shorter, its memory and the ROM answer at that pace, and an access to chip RAM, slow RAM, the chips or the CIAs begins with a colour clock, waits for its slot and holds the CPU until that clock is over. The timers, the sound and the
+picture keep their rate. Compared with vAmiga at x2 and x4 (« like vAmiga », random play): the same pictures, memory, registers and number of instructions in every frame of the games tried, but for the start at x4 on the Amiga 500, two colour clocks
+apart until the game waits for a frame. Some games do not take x4 from their start on either core (Alien Breed 3D, with a key pressed while it starts, stops on a black screen).
 
 **The sound** is compared by correlation only (0.979 to 0.999 a side with vAmiga, one gain, one delay): two mixers and two filters never give the same samples. Neither was compared with a recording of a real Amiga.
 

@@ -17,7 +17,7 @@ class MenuPace(unittest.TestCase):
             self.skipTest(reason)
         code, output = selftest.run_checks(ROOT / '.build/hostkit-menu-pace-selftest')
         self.assertEqual(code, 0, output)
-        self.assertRegex(output, r'75 checks, 0 failures')
+        self.assertRegex(output, r'108 checks, 0 failures')
 
 
 if __name__ == '__main__':

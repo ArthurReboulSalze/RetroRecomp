@@ -311,7 +311,7 @@ fn the_card_is_filled_changed_and_saved_with_the_keys_or_the_pad() {
     assert_eq!((card(&mut app).focus, card(&mut app).name.as_str()), (Place::Go, "OutRun"), "one press adds it as it is");
     assert!(matches!(app.overlay_key(&Key::Named(NamedKey::Enter), None, false, Instant::now()), Some(Outcome::Nothing)), "not before it was read");
     paint(&mut app, (1120, 940), 1.0);
-    for (key, place) in [(NamedKey::ArrowDown, Place::Program), (NamedKey::ArrowDown, Place::Name), (NamedKey::ArrowDown, Place::Picture), (NamedKey::ArrowRight, Place::Cover),
+    for (key, place) in [(NamedKey::ArrowDown, Place::Program), (NamedKey::ArrowDown, Place::Name), (NamedKey::ArrowDown, Place::Picture), (NamedKey::ArrowRight, Place::Picture),
                          (NamedKey::ArrowDown, Place::Go), (NamedKey::ArrowLeft, Place::Cancel), (NamedKey::ArrowRight, Place::Go), (NamedKey::Tab, Place::Program)] {
         give(&mut app, key);
         assert_eq!(card(&mut app).focus, place);
@@ -319,13 +319,6 @@ fn the_card_is_filled_changed_and_saved_with_the_keys_or_the_pad() {
     // letters go to the name wherever the frame is
     let _ = app.overlay_key(&Key::Character("2".into()), Some("2"), false, Instant::now() + Duration::from_secs(2));
     assert_eq!((card(&mut app).focus, card(&mut app).name.clone()), (Place::Name, "2".to_string()), "typed over it, as in a field just entered");
-    card(&mut app).focus = Place::Cover;
-    give(&mut app, NamedKey::Enter);
-    assert_eq!(sent(&app, "program_cover")[0].get("name").str(), "2");
-    give(&mut app, NamedKey::Enter);
-    assert_eq!(sent(&app, "program_cover").len(), 1, "one search at a time");
-    app.other_answer(OPending::Draft(7.0), &Json::Null, Some("No cover found for this name.".into()));
-    assert_eq!((card(&mut app).doing, card(&mut app).error.clone()), (Doing::Nothing, "No cover found for this name.".to_string()));
     card(&mut app).focus = Place::Go;
     give(&mut app, NamedKey::Enter);
     let saved = sent(&app, "program_save");
@@ -393,6 +386,28 @@ fn with_the_pad_a_file_is_chosen_in_the_windows_own_picker_and_the_card_comes_ba
     assert_eq!(card(&mut app).doing, Doing::Reading);
 }
 
+/// A file dropped while the card is open is its picture, wherever it falls; never a ROM of the queue.
+#[test]
+fn an_image_dropped_on_the_card_is_its_picture_and_never_joins_the_queue() {
+    let Some(mut app) = front_end() else { return };
+    let dropped = [r"C:\Users\me\Desktop\box.png".to_string(), r"C:\Users\me\Desktop\other.png".to_string()];
+    assert!(!app.other_drop(&dropped), "no card: the queue's, as ever");
+    app.other_answer(OPending::Card, &json(DRAFT), None);
+    assert!(app.other_drop(&dropped));
+    let asked = sent(&app, "program_picture");
+    assert_eq!((asked.len(), asked[0].get("draft").num(), asked[0].get("path").str()), (1, 7.0, dropped[0].as_str()));
+    assert_eq!(card(&mut app).doing, Doing::Reading);
+    assert!(app.other_drop(&dropped) && sent(&app, "program_picture").len() == 1, "one at a time");
+    // a file that is no image: the converter's words, on the card, and the picture there was stays
+    app.other_answer(OPending::Draft(7.0), &Json::Null, Some("This image cannot be used".into()));
+    assert_eq!((card(&mut app).doing, card(&mut app).error.clone()), (Doing::Nothing, "This image cannot be used".to_string()));
+    assert!(app.other_drop(&dropped) && card(&mut app).error.is_empty() && sent(&app, "program_picture").len() == 2, "another try");
+    // a message over the card: nothing is taken, and nothing goes to the queue
+    app.other_go_on();
+    app.message("x".into());
+    assert!(app.other_drop(&dropped) && sent(&app, "program_picture").len() == 2);
+}
+
 /// The card and what it can say, in the eight languages, in the smallest window and at the usual scales: nothing is out of it, no button's word is cut.
 #[test]
 fn the_card_fits_in_the_smallest_window() {
@@ -412,7 +427,7 @@ fn the_card_fits_in_the_smallest_window() {
                 card.paint(&mut p, &strings, window);
                 let inside = Rect::new(0, 0, window.0, window.1);
                 assert!(inside.contains(card.frame.x, card.frame.y) && card.frame.right() <= window.0 && card.frame.bottom() <= window.1, "{language} {scale}");
-                for (place, label) in [(Place::Go, "other_add_go"), (Place::Go, "other_save"), (Place::Cancel, "knowledge_cancel")] {
+                for (place, label) in [(Place::Go, "other_add_go"), (Place::Go, "other_save"), (Place::Cancel, "knowledge_cancel"), (Place::Picture, "other_picture")] {
                     let rect = card.rects.iter().find(|(at, _)| *at == place).unwrap().1;
                     assert!(p.text.width(&strings.t(label), p.ui(9.0)) + 8 <= rect.w && rect.bottom() < card.frame.bottom(), "{language}: {label}");
                 }

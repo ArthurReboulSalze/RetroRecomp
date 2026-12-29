@@ -26,9 +26,7 @@
   <a href="https://retro-recomp.com">Website</a>
 </p>
 
-<p align="center">Contributions are welcome! See <a href="CONTRIBUTING.md#what-happens-to-your-pull-request">CONTRIBUTING</a>.</p>
-
-<p align="center">AI agents and coding assistants: start with <a href="docs/AGENTS_GUIDE.md">docs/AGENTS_GUIDE.md</a> and <a href="docs/COMMAND_LINE.md#driving-retro-recomp-with-an-ai-agent">docs/COMMAND_LINE.md</a>.</p>
+<p align="center"><sub><a href="CONTRIBUTING.md#what-happens-to-your-pull-request">Contributions are welcome</a> · AI agents and coding assistants: start with <a href="docs/AGENTS_GUIDE.md">AGENTS_GUIDE</a> and <a href="docs/COMMAND_LINE.md#driving-retro-recomp-with-an-ai-agent">COMMAND_LINE</a></sub></p>
 
 <p align="center"><sub>Powered by <a href="https://github.com/mstan">mstan</a> &amp; <a href="https://github.com/RetroPortingToolKit">RetroPortingToolKit</a></sub></p>
 
@@ -49,20 +47,155 @@ It's still a passion project, built step by step, and it owes a lot to the peopl
 **How it's built:** one human and a team of specialised AI agents, with written rules, reviews and tests at every step
 ([the agent team](docs/AGENT_TEAM.md)).
 
-<p align="center">
-  <img src="MEDIAS/RetroRecomp_Collection_en.png" alt="Compiled Games filtered to the Master System, Alex Kidd in Miracle World chosen with its cover and card" width="860">
-</p>
-<p align="center"><sub><em>Compiled Games: your converted games, their scan level and fallback status, and the chosen game's cover and card.</em></sub></p>
+## What it does
 
-<p align="center">
-  <img src="MEDIAS/RetroRecomp_FrontEnd_fr.jpg" alt="The front-end in French: the Master System shelf, seven covers per row, The Addams Family chosen, with the pad's hints at the bottom" width="860">
-</p>
-<p align="center"><sub><em>The front-end: a wall of covers per machine, played with a gamepad or the mouse, full screen or in the window.</em></sub></p>
+You drop your ROMs, arcade romsets or disc images on the window and press Convert. Each game becomes a program that
+starts by itself. There is no emulator to set up and no FPGA to buy.
 
-<p align="center">
-  <img src="MEDIAS/RetroRecomp_Multiplayer_en.png" alt="Compiled Games with the multiplayer pane under the list: an Internet room for four players on NBA Jam, the seats with their checks, the invitation key and the Launch button, sample players and a documentation address" width="860">
-</p>
-<p align="center"><sub><em>Multiplayer: a room, an invitation, and up to four players (sample players).</em></sub></p>
+On most machines, RetroRecomp [translates the game's own code to C](docs/ARCHITECTURE.md#offline-conversion) and compiles it on your PC. Code it hasn't seen
+runs in an [interpreter](docs/ARCHITECTURE.md#runtime-and-fallback), and the game's report counts it. A few machines keep a complete emulator core inside the
+game, with native code for the main CPU only. They have an asterisk in the
+[table](#machines) ([how they work](docs/ARCHITECTURE.md#machines-that-run-on-an-emulator-core)).
+
+Games share the same [menus](docs/CONTROLS.md#f2-settings-pages), with quick saves and
+[CRT or LCD looks](docs/VIDEO.md#crt-and-lcd-looks). You can also play from a
+[wall of covers](docs/COMPILED_GAMES.md#front-end-180) with a gamepad.
+
+<table>
+<tr>
+<td width="50%" valign="top"><a href="MEDIAS/RetroRecomp_Converter_en.png"><img src="MEDIAS/RetroRecomp_Converter_en.png" alt="The converter's window: four tiles at the top for the queue, the compiled games, the front-end and multiplayer, a queue of eleven games from eleven machines, and the Convert all button"></a><br><b>The converter</b><br><sub>Drop your games, press Convert: one queue for every machine.</sub></td>
+<td width="50%" valign="top"><a href="MEDIAS/RetroRecomp_Collection_en.png"><img src="MEDIAS/RetroRecomp_Collection_en.png" alt="Compiled Games filtered to the Master System, Alex Kidd in Miracle World chosen with its cover and card"></a><br><b>Compiled Games</b><br><sub>Your games, their covers, and how each one was made.</sub></td>
+</tr>
+<tr>
+<td width="50%" valign="top"><a href="MEDIAS/RetroRecomp_FrontEnd_fr.jpg"><img src="MEDIAS/RetroRecomp_FrontEnd_fr.jpg" alt="The front-end in French: the Master System shelf, seven covers per row, The Addams Family chosen, with the pad's hints at the bottom"></a><br><b>The front-end</b><br><sub>A wall of covers per machine, made for a gamepad.</sub></td>
+<td width="50%" valign="top"><a href="MEDIAS/RetroRecomp_Multiplayer_en.png"><img src="MEDIAS/RetroRecomp_Multiplayer_en.png" alt="Compiled Games with the multiplayer pane under the list: an Internet room for four players on NBA Jam, the seats with their checks, the invitation key and the Launch button, sample players and a documentation address"></a><br><b>Multiplayer</b><br><sub>A room, an invitation, up to four players.</sub></td>
+</tr>
+</table>
+
+More to watch: [under the hood](https://retro-recomp.com/#video-architecture) and
+[multiplayer](https://retro-recomp.com/#video-multiplayer), [in eight languages](docs/SCREENSHOTS.md#videos). More to see: the
+[screenshots](docs/SCREENSHOTS.md#the-converter).
+
+## Install in 3 steps
+
+1. **Download** the file for your computer from the [latest release](https://github.com/ArthurReboulSalze/RetroRecomp/releases/latest):
+   the one ending in `windows-x64-setup.exe` on Windows, `amd64.deb` on Debian or Ubuntu, `linux-x86_64-install.run` on another
+   64-bit Linux.
+   Windows may say *unknown publisher*, because the installer has no paid certificate:
+   **More info → Run anyway** ([why](docs/INSTALLING.md#windows-security-warnings)).
+2. **Add your games.** Drop files, ZIPs or whole folders on the window and leave the list on **Machine: auto**.
+   No game and no box art comes with RetroRecomp.
+3. **Press Convert.** The first time, it offers to install the build tools it needs. Say yes. Your games land in
+   **Games**, one folder per machine.
+
+Some machines need a file of your own, such as a BIOS: [the list](docs/INSTALLING.md#files-some-machines-need-from-you).
+More help: [your first game](docs/INSTALLING.md#your-first-game), [Linux](docs/INSTALLING.md#linux-x86-64), [keys](docs/CONTROLS.md#keys-of-every-game).
+
+<a id="console-support"></a>
+
+## Machines
+
+34 machines are statically recompiled, five more are supported on an emulator core (the asterisk: native code for their main CPU),
+and Adventure (ScummVM) comes beside them: point-and-click games, emulated, [a category of its own](docs/SCUMMVM.md).
+Each name opens the machine's page: what it takes, and its limits. The table also has [a page of its own](docs/MACHINES.md).
+See too [what each version brought](docs/RELEASE_NOTES.md) and [what is planned](docs/ROADMAP.md#next-machines-order-of-1-december-2026).
+
+<!-- qualification-gauges:begin (written by tools/qualification_gauges.py from docs/QUALIFICATION.md: edit the matrix there, not this block) -->
+
+### Home consoles
+
+<table>
+<tr><th width="196" align="left">Machine</th><th width="112" align="left">Status</th><th width="148" align="left">Qualification</th><th width="200" align="left">Multiplayer</th><th width="98" align="right">Windows</th><th width="84" align="right">Linux</th></tr>
+<tr><td><a href="docs/COLECOVISION.md">ColecoVision</a></td><td><img src="MEDIAS/table/supported.svg" alt="supported"></td><td><img src="MEDIAS/table/bar-96.svg" alt="">&nbsp;&nbsp;<b>96&nbsp;%</b></td><td><img src="MEDIAS/table/advanced.svg" alt="">&nbsp;Advanced</td><td align="right">0.33&nbsp;ms</td><td align="right">0.31&nbsp;ms</td></tr>
+<tr><td><a href="docs/MASTER_SYSTEM.md">Master System</a></td><td><img src="MEDIAS/table/supported.svg" alt="supported"></td><td><img src="MEDIAS/table/bar-97.svg" alt="">&nbsp;&nbsp;<b>97&nbsp;%</b></td><td><img src="MEDIAS/table/advanced.svg" alt="">&nbsp;Advanced</td><td align="right">0.29&nbsp;ms</td><td align="right">0.31&nbsp;ms</td></tr>
+<tr><td><a href="docs/MEGADRIVE.md">Mega Drive</a></td><td><img src="MEDIAS/table/supported.svg" alt="supported"></td><td><img src="MEDIAS/table/bar-97.svg" alt="">&nbsp;&nbsp;<b>97&nbsp;%</b></td><td><img src="MEDIAS/table/advanced.svg" alt="">&nbsp;Advanced</td><td align="right">1.77&nbsp;ms</td><td align="right">1.58&nbsp;ms</td></tr>
+<tr><td><a href="docs/MEGACD.md">Mega-CD</a></td><td><img src="MEDIAS/table/supported.svg" alt="supported"></td><td><img src="MEDIAS/table/bar-91.svg" alt="">&nbsp;&nbsp;<b>91&nbsp;%</b></td><td><img src="MEDIAS/table/standard.svg" alt="">&nbsp;Standard</td><td align="right">4.59&nbsp;ms</td><td align="right">–</td></tr>
+<tr><td><a href="docs/NINTENDO_64.md">Nintendo 64</a>&nbsp;*</td><td><img src="MEDIAS/table/supported.svg" alt="supported"></td><td><img src="MEDIAS/table/bar-90.svg" alt="">&nbsp;&nbsp;<b>90&nbsp;%</b></td><td><img src="MEDIAS/table/standard.svg" alt="">&nbsp;Standard</td><td align="right">3.39&nbsp;ms</td><td align="right">–</td></tr>
+<tr><td><a href="docs/NES.md">Nintendo NES</a></td><td><img src="MEDIAS/table/supported.svg" alt="supported"></td><td><img src="MEDIAS/table/bar-91.svg" alt="">&nbsp;&nbsp;<b>91&nbsp;%</b></td><td><img src="MEDIAS/table/advanced.svg" alt="">&nbsp;Advanced</td><td align="right">1.32&nbsp;ms</td><td align="right">–</td></tr>
+<tr><td><a href="docs/PC_ENGINE.md">PC Engine / TurboGrafx-16</a></td><td><img src="MEDIAS/table/supported.svg" alt="supported"></td><td><img src="MEDIAS/table/bar-94.svg" alt="">&nbsp;&nbsp;<b>94&nbsp;%</b></td><td><img src="MEDIAS/table/advanced.svg" alt="">&nbsp;Advanced</td><td align="right">3.16&nbsp;ms</td><td align="right">–</td></tr>
+<tr><td><a href="docs/PC_ENGINE_CD.md">PC Engine CD / TurboGrafx-CD</a></td><td><img src="MEDIAS/table/supported.svg" alt="supported"></td><td><img src="MEDIAS/table/bar-93.svg" alt="">&nbsp;&nbsp;<b>93&nbsp;%</b></td><td><img src="MEDIAS/table/advanced.svg" alt="">&nbsp;Advanced</td><td align="right">4.63&nbsp;ms</td><td align="right">5.32&nbsp;ms</td></tr>
+<tr><td><a href="docs/CDI.md">Philips CD-i</a></td><td><img src="MEDIAS/table/supported.svg" alt="supported"></td><td><img src="MEDIAS/table/bar-97.svg" alt="">&nbsp;&nbsp;<b>97&nbsp;%</b></td><td><img src="MEDIAS/table/advanced.svg" alt="">&nbsp;Advanced</td><td align="right">2.93&nbsp;ms</td><td align="right">–</td></tr>
+<tr><td><a href="docs/SEGA_32X.md">Sega 32X</a></td><td><img src="MEDIAS/table/supported.svg" alt="supported"></td><td><img src="MEDIAS/table/bar-93.svg" alt="">&nbsp;&nbsp;<b>93&nbsp;%</b></td><td><img src="MEDIAS/table/standard.svg" alt="">&nbsp;Standard</td><td align="right">2.45&nbsp;ms</td><td align="right">–</td></tr>
+<tr><td><a href="docs/SG1000.md">SG-1000</a></td><td><img src="MEDIAS/table/supported.svg" alt="supported"></td><td><img src="MEDIAS/table/bar-96.svg" alt="">&nbsp;&nbsp;<b>96&nbsp;%</b></td><td><img src="MEDIAS/table/advanced.svg" alt="">&nbsp;Advanced</td><td align="right">0.37&nbsp;ms</td><td align="right">0.35&nbsp;ms</td></tr>
+<tr><td><a href="docs/PLAYSTATION.md">Sony PlayStation</a>&nbsp;*</td><td><img src="MEDIAS/table/supported.svg" alt="supported"></td><td><img src="MEDIAS/table/bar-94.svg" alt="">&nbsp;&nbsp;<b>94&nbsp;%</b></td><td><img src="MEDIAS/table/standard.svg" alt="">&nbsp;Standard</td><td align="right">4.18&nbsp;ms</td><td align="right">–</td></tr>
+<tr><td><a href="docs/SNES.md">Super Nintendo</a></td><td><img src="MEDIAS/table/supported.svg" alt="supported"></td><td><img src="MEDIAS/table/bar-94.svg" alt="">&nbsp;&nbsp;<b>94&nbsp;%</b></td><td><img src="MEDIAS/table/advanced.svg" alt="">&nbsp;Advanced</td><td align="right">4.08&nbsp;ms</td><td align="right">4.70&nbsp;ms</td></tr>
+<tr><td><a href="docs/AMIGA_CD32.md">Amiga CD32</a>&nbsp;*</td><td><img src="MEDIAS/table/experimental.svg" alt="experimental"></td><td>to come</td><td>–</td><td align="right">–</td><td align="right">–</td></tr>
+<tr><td><a href="docs/AMIGA_CDTV.md">Commodore CDTV</a>&nbsp;*</td><td><img src="MEDIAS/table/experimental.svg" alt="experimental"></td><td>to come</td><td>–</td><td align="right">–</td><td align="right">–</td></tr>
+<tr><td><a href="docs/SEGA_SATURN.md">Sega Saturn</a></td><td><img src="MEDIAS/table/experimental.svg" alt="experimental"></td><td>to come</td><td>–</td><td align="right">–</td><td align="right">–</td></tr>
+</table>
+
+### Handhelds
+
+<table>
+<tr><th width="196" align="left">Machine</th><th width="112" align="left">Status</th><th width="148" align="left">Qualification</th><th width="200" align="left">Multiplayer</th><th width="98" align="right">Windows</th><th width="84" align="right">Linux</th></tr>
+<tr><td><a href="docs/GAME_BOY.md">Game Boy</a></td><td><img src="MEDIAS/table/supported.svg" alt="supported"></td><td><img src="MEDIAS/table/bar-97.svg" alt="">&nbsp;&nbsp;<b>97&nbsp;%</b></td><td><img src="MEDIAS/table/advanced.svg" alt="">&nbsp;Advanced + link&nbsp;cable</td><td align="right">0.26&nbsp;ms</td><td align="right">–</td></tr>
+<tr><td><a href="docs/GAME_BOY_ADVANCE.md">Game Boy Advance</a></td><td><img src="MEDIAS/table/supported.svg" alt="supported"></td><td><img src="MEDIAS/table/bar-91.svg" alt="">&nbsp;&nbsp;<b>91&nbsp;%</b></td><td><img src="MEDIAS/table/standard.svg" alt="">&nbsp;Standard + link&nbsp;cable</td><td align="right">1.50&nbsp;ms</td><td align="right">–</td></tr>
+<tr><td><a href="docs/GAME_BOY_COLOR.md">Game Boy Color</a></td><td><img src="MEDIAS/table/supported.svg" alt="supported"></td><td><img src="MEDIAS/table/bar-94.svg" alt="">&nbsp;&nbsp;<b>94&nbsp;%</b></td><td><img src="MEDIAS/table/advanced.svg" alt="">&nbsp;Advanced + link&nbsp;cable</td><td align="right">1.07&nbsp;ms</td><td align="right">0.92&nbsp;ms</td></tr>
+<tr><td><a href="docs/GAME_GEAR.md">Game Gear</a></td><td><img src="MEDIAS/table/supported.svg" alt="supported"></td><td><img src="MEDIAS/table/bar-93.svg" alt="">&nbsp;&nbsp;<b>93&nbsp;%</b></td><td><img src="MEDIAS/table/advanced.svg" alt="">&nbsp;Advanced + link&nbsp;cable</td><td align="right">0.34&nbsp;ms</td><td align="right">–</td></tr>
+</table>
+
+### Arcade
+
+<table>
+<tr><th width="196" align="left">Machine</th><th width="112" align="left">Status</th><th width="148" align="left">Qualification</th><th width="200" align="left">Multiplayer</th><th width="98" align="right">Windows</th><th width="84" align="right">Linux</th></tr>
+<tr><td><a href="docs/CPS1.md">Capcom CPS-1</a></td><td><img src="MEDIAS/table/supported.svg" alt="supported"></td><td><img src="MEDIAS/table/bar-97.svg" alt="">&nbsp;&nbsp;<b>97&nbsp;%</b></td><td><img src="MEDIAS/table/advanced.svg" alt="">&nbsp;Advanced</td><td align="right">1.03&nbsp;ms</td><td align="right">–</td></tr>
+<tr><td><a href="docs/CPS2.md">Capcom CPS-2</a></td><td><img src="MEDIAS/table/supported.svg" alt="supported"></td><td><img src="MEDIAS/table/bar-94.svg" alt="">&nbsp;&nbsp;<b>94&nbsp;%</b></td><td><img src="MEDIAS/table/advanced.svg" alt="">&nbsp;Advanced</td><td align="right">1.16&nbsp;ms</td><td align="right">–</td></tr>
+<tr><td><a href="docs/KONAMI.md">Konami 68000</a></td><td><img src="MEDIAS/table/supported.svg" alt="supported"></td><td><img src="MEDIAS/table/bar-97.svg" alt="">&nbsp;&nbsp;<b>97&nbsp;%</b></td><td><img src="MEDIAS/table/advanced.svg" alt="">&nbsp;Advanced</td><td align="right">1.57&nbsp;ms</td><td align="right">–</td></tr>
+<tr><td><a href="docs/KONAMI_GX400.md">Konami GX400</a></td><td><img src="MEDIAS/table/supported.svg" alt="supported"></td><td><img src="MEDIAS/table/bar-96.svg" alt="">&nbsp;&nbsp;<b>96&nbsp;%</b></td><td><img src="MEDIAS/table/advanced.svg" alt="">&nbsp;Advanced</td><td align="right">1.43&nbsp;ms</td><td align="right">–</td></tr>
+<tr><td><a href="docs/MITCHELL.md">Mitchell</a></td><td><img src="MEDIAS/table/supported.svg" alt="supported"></td><td><img src="MEDIAS/table/bar-93.svg" alt="">&nbsp;&nbsp;<b>93&nbsp;%</b></td><td><img src="MEDIAS/table/advanced.svg" alt="">&nbsp;Advanced</td><td align="right">–</td><td align="right">–</td></tr>
+<tr><td><a href="docs/NEOGEO.md">Neo Geo</a></td><td><img src="MEDIAS/table/supported.svg" alt="supported"></td><td><img src="MEDIAS/table/bar-94.svg" alt="">&nbsp;&nbsp;<b>94&nbsp;%</b></td><td><img src="MEDIAS/table/advanced.svg" alt="">&nbsp;Advanced</td><td align="right">3.00&nbsp;ms</td><td align="right">–</td></tr>
+<tr><td><a href="docs/SEGA_SYSTEM16.md">Sega System 16</a></td><td><img src="MEDIAS/table/supported.svg" alt="supported"></td><td><img src="MEDIAS/table/bar-93.svg" alt="">&nbsp;&nbsp;<b>93&nbsp;%</b></td><td><img src="MEDIAS/table/advanced.svg" alt="">&nbsp;Advanced</td><td align="right">1.70&nbsp;ms</td><td align="right">–</td></tr>
+<tr><td><a href="docs/SEGA_SYSTEM16.md">Sega System 18</a></td><td><img src="MEDIAS/table/supported.svg" alt="supported"></td><td><img src="MEDIAS/table/bar-97.svg" alt="">&nbsp;&nbsp;<b>97&nbsp;%</b></td><td><img src="MEDIAS/table/advanced.svg" alt="">&nbsp;Advanced</td><td align="right">1.75&nbsp;ms</td><td align="right">–</td></tr>
+<tr><td><a href="docs/SEGA_SYSTEM24.md">Sega System 24</a></td><td><img src="MEDIAS/table/supported.svg" alt="supported"></td><td><img src="MEDIAS/table/bar-97.svg" alt="">&nbsp;&nbsp;<b>97&nbsp;%</b></td><td><img src="MEDIAS/table/advanced.svg" alt="">&nbsp;Advanced</td><td align="right">2.41&nbsp;ms</td><td align="right">–</td></tr>
+<tr><td><a href="docs/SYSTEM32.md">Sega System 32</a></td><td><img src="MEDIAS/table/supported.svg" alt="supported"></td><td><img src="MEDIAS/table/bar-93.svg" alt="">&nbsp;&nbsp;<b>93&nbsp;%</b></td><td><img src="MEDIAS/table/advanced.svg" alt="">&nbsp;Advanced</td><td align="right">2.15&nbsp;ms</td><td align="right">–</td></tr>
+<tr><td><a href="docs/SEGA_XBOARD.md">Sega X Board</a></td><td><img src="MEDIAS/table/supported.svg" alt="supported"></td><td><img src="MEDIAS/table/bar-97.svg" alt="">&nbsp;&nbsp;<b>97&nbsp;%</b></td><td><img src="MEDIAS/table/advanced.svg" alt="">&nbsp;Advanced</td><td align="right">2.88&nbsp;ms</td><td align="right">–</td></tr>
+<tr><td><a href="docs/SEGA_YBOARD.md">Sega Y Board</a></td><td><img src="MEDIAS/table/supported.svg" alt="supported"></td><td><img src="MEDIAS/table/bar-97.svg" alt="">&nbsp;&nbsp;<b>97&nbsp;%</b></td><td><img src="MEDIAS/table/advanced.svg" alt="">&nbsp;Advanced</td><td align="right">3.87&nbsp;ms</td><td align="right">–</td></tr>
+</table>
+
+### Computers
+
+<table>
+<tr><th width="196" align="left">Machine</th><th width="112" align="left">Status</th><th width="148" align="left">Qualification</th><th width="200" align="left">Multiplayer</th><th width="98" align="right">Windows</th><th width="84" align="right">Linux</th></tr>
+<tr><td><a href="docs/AMSTRAD_CPC.md">Amstrad CPC</a></td><td><img src="MEDIAS/table/supported.svg" alt="supported"></td><td><img src="MEDIAS/table/bar-97.svg" alt="">&nbsp;&nbsp;<b>97&nbsp;%</b></td><td><img src="MEDIAS/table/advanced.svg" alt="">&nbsp;Advanced</td><td align="right">0.86&nbsp;ms</td><td align="right">0.83&nbsp;ms</td></tr>
+<tr><td><a href="docs/ATARI_ST.md">Atari ST</a>&nbsp;*</td><td><img src="MEDIAS/table/supported.svg" alt="supported"></td><td><img src="MEDIAS/table/bar-97.svg" alt="">&nbsp;&nbsp;<b>97&nbsp;%</b></td><td><img src="MEDIAS/table/advanced.svg" alt="">&nbsp;Advanced</td><td align="right">1.05&nbsp;ms</td><td align="right">–</td></tr>
+<tr><td><a href="docs/COMMODORE_64.md">Commodore 64</a></td><td><img src="MEDIAS/table/supported.svg" alt="supported"></td><td><img src="MEDIAS/table/bar-90.svg" alt="">&nbsp;&nbsp;<b>90&nbsp;%</b></td><td><img src="MEDIAS/table/advanced.svg" alt="">&nbsp;Advanced</td><td align="right">–</td><td align="right">–</td></tr>
+<tr><td><a href="docs/AMIGA.md">Commodore Amiga</a>&nbsp;*</td><td><img src="MEDIAS/table/supported.svg" alt="supported"></td><td><img src="MEDIAS/table/bar-91.svg" alt="">&nbsp;&nbsp;<b>91&nbsp;%</b></td><td><img src="MEDIAS/table/advanced.svg" alt="">&nbsp;Advanced</td><td align="right">0.99&nbsp;ms</td><td align="right">1.07&nbsp;ms</td></tr>
+<tr><td><a href="docs/AMIGA.md">Commodore Amiga 1200</a>&nbsp;*</td><td><img src="MEDIAS/table/supported.svg" alt="supported"></td><td><img src="MEDIAS/table/bar-84.svg" alt="">&nbsp;&nbsp;<b>84&nbsp;%</b></td><td><img src="MEDIAS/table/advanced.svg" alt="">&nbsp;Advanced</td><td align="right">1.99&nbsp;ms</td><td align="right">–</td></tr>
+<tr><td><a href="docs/MSX.md">MSX</a></td><td><img src="MEDIAS/table/supported.svg" alt="supported"></td><td><img src="MEDIAS/table/bar-93.svg" alt="">&nbsp;&nbsp;<b>93&nbsp;%</b></td><td><img src="MEDIAS/table/advanced.svg" alt="">&nbsp;Advanced</td><td align="right">0.29&nbsp;ms</td><td align="right">–</td></tr>
+<tr><td><a href="docs/MSX.md">MSX2</a></td><td><img src="MEDIAS/table/supported.svg" alt="supported"></td><td><img src="MEDIAS/table/bar-90.svg" alt="">&nbsp;&nbsp;<b>90&nbsp;%</b></td><td><img src="MEDIAS/table/advanced.svg" alt="">&nbsp;Advanced</td><td align="right">0.40&nbsp;ms</td><td align="right">–</td></tr>
+<tr><td><a href="docs/MSX.md">MSX2+</a></td><td><img src="MEDIAS/table/supported.svg" alt="supported"></td><td><img src="MEDIAS/table/bar-91.svg" alt="">&nbsp;&nbsp;<b>91&nbsp;%</b></td><td><img src="MEDIAS/table/advanced.svg" alt="">&nbsp;Advanced</td><td align="right">0.52&nbsp;ms</td><td align="right">–</td></tr>
+<tr><td><a href="docs/X68000.md">Sharp X68000</a></td><td><img src="MEDIAS/table/supported.svg" alt="supported"></td><td><img src="MEDIAS/table/bar-91.svg" alt="">&nbsp;&nbsp;<b>91&nbsp;%</b></td><td><img src="MEDIAS/table/advanced.svg" alt="">&nbsp;Advanced</td><td align="right">0.96&nbsp;ms</td><td align="right">–</td></tr>
+<tr><td><a href="docs/ZX_SPECTRUM.md">ZX Spectrum</a></td><td><img src="MEDIAS/table/supported.svg" alt="supported"></td><td><img src="MEDIAS/table/bar-96.svg" alt="">&nbsp;&nbsp;<b>96&nbsp;%</b></td><td><img src="MEDIAS/table/advanced.svg" alt="">&nbsp;Advanced</td><td align="right">0.44&nbsp;ms</td><td align="right">0.40&nbsp;ms</td></tr>
+</table>
+
+### Adventure
+
+<table>
+<tr><th width="196" align="left">Machine</th><th width="112" align="left">Status</th><th width="148" align="left">Qualification</th><th width="200" align="left">Multiplayer</th><th width="98" align="right">Windows</th><th width="84" align="right">Linux</th></tr>
+<tr><td><a href="docs/SCUMMVM.md">Adventure (ScummVM)</a></td><td><img src="MEDIAS/table/supported.svg" alt="supported"></td><td>emulated, 0&nbsp;% native&nbsp;code</td><td>–</td><td align="right">–</td><td align="right">–</td></tr>
+</table>
+
+\* Runs on a complete emulator core, with native code for the main CPU only: it is not fully recompiled, and its native share is not comparable with the others' ([how to read it](docs/ARCHITECTURE.md#machines-that-run-on-an-emulator-core)). On the Amiga 500 and 1200, RR-Chips, an experimental choice, puts our own chips in the place of that core's.
+
+**Qualification**: how much of our own checklist is met; not a quality score. **Multiplayer**: Advanced predicts and corrects, Standard waits for every player's buttons. **Windows, Linux**: computing time for one frame, out of 16.7 ms at 60 Hz; not latency. [All the details, on the page of the table](docs/MACHINES.md#how-to-read-it).
+
+<!-- qualification-gauges:end -->
+
+There is no fixed game list. What works depends on the game and its revision: see
+[each machine's page](docs/INDEX.md#machines) and the [games that fail](docs/KNOWN_FAILURES.md#the-list).
+
+We keep five measures apart: native code, CPU fidelity, hardware fidelity, gameplay validation and physical latency.
+One says nothing about the others
+([what each one proves](docs/COMPATIBILITY.md#separate-validation-areas)). A game with a lot of native code can still have bugs, and physical latency has
+not been measured.
+
+<a id="play-together-new-in-190"></a>
+
+## Multiplayer
+
+Play with friends on every supported machine except ScummVM. One player hosts a room, the others join with an invitation, on a local network or over the Internet.
+[Up to four players](docs/MULTIPLAYER.md#machines) on the machines that had four, two on the others. The Game Boy, Game Boy Color, Game Gear and Game Boy Advance have their link cable.
+Only the controllers travel between the PCs. [How to host and join](docs/MULTIPLAYER.md#hosting-and-joining).
 
 ## Find it fast
 
@@ -85,146 +218,12 @@ It's still a passion project, built step by step, and it owes a lot to the peopl
 | What's new, and what's next? | [Latest release](docs/RELEASE_NOTES.md) · [next machines](docs/ROADMAP.md#next-machines-order-of-1-december-2026) |
 
 Every page is in the [index](docs/INDEX.md), and the [agents' guide](docs/AGENTS_GUIDE.md) is worth reading whole before you change the code.
-
-## What it does
-
-<p align="center">
-  <img src="MEDIAS/RetroRecomp_Converter_en.png" alt="The converter's window: four tiles at the top for the queue, the compiled games, the front-end and multiplayer, a queue of eleven games from eleven machines, and the Convert all button" width="860">
-</p>
-
-You drop your ROMs, arcade romsets or disc images on the window and press Convert. Each game becomes a program that
-starts by itself. There is no emulator to set up and no FPGA to buy.
-
-On most machines, RetroRecomp [translates the game's own code to C](docs/ARCHITECTURE.md#offline-conversion) and compiles it on your PC. Code it hasn't seen
-runs in an [interpreter](docs/ARCHITECTURE.md#runtime-and-fallback), and the game's report counts it. A few machines keep a complete emulator core inside the
-game, with native code for the main CPU only. They have an asterisk in the
-[table](#machines) ([how they work](docs/ARCHITECTURE.md#machines-that-run-on-an-emulator-core)).
-
-Games share the same [menus](docs/CONTROLS.md#f2-settings-pages), with quick saves and
-[CRT or LCD looks](docs/VIDEO.md#crt-and-lcd-looks). You can also play from a
-[wall of covers](docs/COMPILED_GAMES.md#front-end-180) with a gamepad.
-
-More to watch: [under the hood](https://retro-recomp.com/#video-architecture) and
-[multiplayer](https://retro-recomp.com/#video-multiplayer), [in eight languages](docs/SCREENSHOTS.md#videos). More to see: the
-[screenshots](docs/SCREENSHOTS.md#the-converter).
-
-## Install in 3 steps
-
-1. **Download** the file for your computer from the [latest release](https://github.com/ArthurReboulSalze/RetroRecomp/releases/latest):
-   the one ending in `windows-x64-setup.exe` on Windows, `amd64.deb` on Debian or Ubuntu, `linux-x86_64-install.run` on another
-   64-bit Linux.
-   Windows may say *unknown publisher*, because the installer has no paid certificate:
-   **More info → Run anyway** ([why](docs/INSTALLING.md#windows-security-warnings)).
-2. **Add your games.** Drop files, ZIPs or whole folders on the window and leave the list on **Machine: auto**.
-   No game and no box art comes with RetroRecomp.
-3. **Press Convert.** The first time, it offers to install the build tools it needs. Say yes. Your games land in
-   **Games**, one folder per machine.
-
-Some machines need a file of your own, such as a BIOS: [the list](docs/INSTALLING.md#files-some-machines-need-from-you).
-More help: [your first game](docs/INSTALLING.md#your-first-game), [Linux](docs/INSTALLING.md#linux-x86-64), [keys](docs/CONTROLS.md#keys-of-every-game).
-
-<a id="play-together-new-in-190"></a>
-
-## Multiplayer
-
-Play with friends on every supported machine except ScummVM. One player hosts a room, the others join with an invitation, on a local network or over the Internet.
-[Up to four players](docs/MULTIPLAYER.md#machines) on the machines that had four, two on the others. The Game Boy, Game Boy Color, Game Gear and Game Boy Advance have their link cable.
-Only the controllers travel between the PCs. [How to host and join](docs/MULTIPLAYER.md#hosting-and-joining).
-
-<a id="console-support"></a>
-
-## Machines
-
-34 machines are statically recompiled, five more are supported on an emulator core (the asterisk: native code for their main CPU),
-and Adventure (ScummVM) comes beside them: point-and-click games, emulated, [a category of its own](docs/SCUMMVM.md).
-New in 1.15.6: a library that agrees with itself and scans twice as fast; 1.15.5 brought big queues back at once; 1.15.4 brought one identity per game across the queue, the front-end and the scans, a queue that stays between starts, and batches that start
-at once. Mitchell's arcade board, Pang and its family, comes with 1.15.7. The Commodore 64 came with 1.15.2; the Philips CD-i, the Mega-CD, the 32X, Sega's System 16, 18, 24, 32, X Board and Y Board, and Konami's
-68000 and GX400 boards with 1.15.0 ([what each version brought](docs/RELEASE_NOTES.md)).
-A line marked « experimental » can be tried and is not accepted as supported yet ([Sega Saturn](docs/SEGA_SATURN.md), [Amiga CD32](docs/AMIGA_CD32.md) and [Commodore CDTV](docs/AMIGA_CDTV.md), new in 1.15.7). [What is planned](docs/ROADMAP.md#next-machines-order-of-1-december-2026).
-
-<!-- qualification-gauges:begin (written by tools/qualification_gauges.py from docs/QUALIFICATION.md: edit the matrix there, not this block) -->
-
-| System | Status | Qualification | Multiplayer | CPU per frame |
-| --- | --- | --- | --- | --- |
-| **Home consoles** | | | | |
-| [ColecoVision](docs/COLECOVISION.md) | supported | `█████` 96 % | Advanced rollback | [Win 0.33 ms (+1 %) · Linux 0.31 ms](docs/PERFORMANCE.md#the-figures) |
-| [Master System](docs/MASTER_SYSTEM.md) | supported | `█████` 97 % | Advanced rollback | [Win 0.29 ms (−13 %) · Linux 0.31 ms (+1 %)](docs/PERFORMANCE.md#the-figures) |
-| [Mega Drive](docs/MEGADRIVE.md) | supported | `█████` 97 % | Advanced rollback | [Win 1.77 ms (+2 %) · Linux 1.58 ms (−2 %)](docs/PERFORMANCE.md#the-figures) |
-| [Mega-CD](docs/MEGACD.md) | supported | `█████` 91 % | Standard synchronised | [Win 4.59 ms](docs/PERFORMANCE.md#the-figures) |
-| [Nintendo 64](docs/NINTENDO_64.md)\* | supported | `█████` 90 % | Standard synchronised | [Win 3.39 ms (−2 %)](docs/PERFORMANCE.md#the-figures) |
-| [Nintendo NES](docs/NES.md) | supported | `█████` 91 % | Advanced rollback | [Win 1.32 ms (−24 %)](docs/PERFORMANCE.md#the-figures) |
-| [PC Engine / TurboGrafx-16](docs/PC_ENGINE.md) | supported | `█████` 94 % | Advanced rollback | [Win 3.16 ms (−3 %)](docs/PERFORMANCE.md#the-figures) |
-| [PC Engine CD / TurboGrafx-CD](docs/PC_ENGINE_CD.md) | supported | `█████` 93 % | Advanced rollback | [Win 4.63 ms · Linux 5.32 ms](docs/PERFORMANCE.md#the-figures) |
-| [Philips CD-i](docs/CDI.md) | supported | `█████` 97 % | Advanced rollback | [Win 2.93 ms](docs/PERFORMANCE.md#the-figures) |
-| [Sega 32X](docs/SEGA_32X.md) | supported | `█████` 93 % | Standard synchronised | [Win 2.45 ms](docs/PERFORMANCE.md#the-figures) |
-| [SG-1000](docs/SG1000.md) | supported | `█████` 96 % | Advanced rollback | [Win 0.37 ms (+7 %) · Linux 0.35 ms](docs/PERFORMANCE.md#the-figures) |
-| [Sony PlayStation](docs/PLAYSTATION.md)\* | supported | `█████` 94 % | Standard synchronised | [Win 4.18 ms](docs/PERFORMANCE.md#the-figures) |
-| [Super Nintendo](docs/SNES.md) | supported | `█████` 94 % | Advanced rollback | [Win 4.08 ms (+2 %) · Linux 4.70 ms (±0 %)](docs/PERFORMANCE.md#the-figures) |
-| [Amiga CD32](docs/AMIGA_CD32.md)\* | experimental | `░░░░░` 0 % | not offered | not measured |
-| [Commodore CDTV](docs/AMIGA_CDTV.md)\* | experimental | `░░░░░` 0 % | not offered | not measured |
-| [Sega Saturn](docs/SEGA_SATURN.md) | experimental | `░░░░░` 0 % | not offered | not measured |
-| **Handhelds** | | | | |
-| [Game Boy](docs/GAME_BOY.md) | supported | `█████` 97 % | Advanced rollback · link cable | [Win 0.26 ms (+2 %)](docs/PERFORMANCE.md#the-figures) |
-| [Game Boy Advance](docs/GAME_BOY_ADVANCE.md) | supported | `█████` 91 % | Standard synchronised · link cable | [Win 1.50 ms (+2 %)](docs/PERFORMANCE.md#the-figures) |
-| [Game Boy Color](docs/GAME_BOY_COLOR.md) | supported | `█████` 94 % | Advanced rollback · link cable | [Win 1.07 ms (+1 %) · Linux 0.92 ms](docs/PERFORMANCE.md#the-figures) |
-| [Game Gear](docs/GAME_GEAR.md) | supported | `█████` 93 % | Advanced rollback · link cable | [Win 0.34 ms (−11 %)](docs/PERFORMANCE.md#the-figures) |
-| **Arcade** | | | | |
-| [Capcom CPS-1](docs/CPS1.md) | supported | `█████` 97 % | Advanced rollback | [Win 1.03 ms (+4 %)](docs/PERFORMANCE.md#the-figures) |
-| [Capcom CPS-2](docs/CPS2.md) | supported | `█████` 94 % | Advanced rollback | [Win 1.16 ms (−4 %)](docs/PERFORMANCE.md#the-figures) |
-| [Konami 68000](docs/KONAMI.md) | supported | `█████` 97 % | Advanced rollback | [Win 1.57 ms](docs/PERFORMANCE.md#the-figures) |
-| [Konami GX400](docs/KONAMI_GX400.md) | supported | `█████` 96 % | Advanced rollback | [Win 1.43 ms](docs/PERFORMANCE.md#the-figures) |
-| [Mitchell](docs/MITCHELL.md) | supported | `█████` 93 % | Advanced rollback | not measured |
-| [Neo Geo](docs/NEOGEO.md) | supported | `█████` 94 % | Advanced rollback | [Win 3.00 ms (+3 %)](docs/PERFORMANCE.md#the-figures) |
-| [Sega System 16](docs/SEGA_SYSTEM16.md) | supported | `█████` 93 % | Advanced rollback | [Win 1.70 ms](docs/PERFORMANCE.md#the-figures) |
-| [Sega System 18](docs/SEGA_SYSTEM16.md) | supported | `█████` 97 % | Advanced rollback | [Win 1.75 ms](docs/PERFORMANCE.md#the-figures) |
-| [Sega System 24](docs/SEGA_SYSTEM24.md) | supported | `█████` 97 % | Advanced rollback | [Win 2.41 ms](docs/PERFORMANCE.md#the-figures) |
-| [Sega System 32](docs/SYSTEM32.md) | supported | `█████` 93 % | Advanced rollback | [Win 2.15 ms](docs/PERFORMANCE.md#the-figures) |
-| [Sega X Board](docs/SEGA_XBOARD.md) | supported | `█████` 97 % | Advanced rollback | [Win 2.88 ms](docs/PERFORMANCE.md#the-figures) |
-| [Sega Y Board](docs/SEGA_YBOARD.md) | supported | `█████` 97 % | Advanced rollback | [Win 3.87 ms](docs/PERFORMANCE.md#the-figures) |
-| **Computers** | | | | |
-| [Amstrad CPC](docs/AMSTRAD_CPC.md) | supported | `█████` 97 % | Advanced rollback | [Win 0.86 ms (+9 %) · Linux 0.83 ms](docs/PERFORMANCE.md#the-figures) |
-| [Atari ST](docs/ATARI_ST.md)\* | supported | `█████` 97 % | Advanced rollback | [Win 1.05 ms (+2 %)](docs/PERFORMANCE.md#the-figures) |
-| [Commodore 64](docs/COMMODORE_64.md) | supported | `█████` 90 % | Advanced rollback | not measured |
-| [Commodore Amiga](docs/AMIGA.md)\* | supported | `█████` 91 % | Advanced rollback | [Win 0.99 ms (+1 %) · Linux 1.07 ms (+1 %)](docs/PERFORMANCE.md#the-figures) |
-| [Commodore Amiga 1200](docs/AMIGA.md)\* | supported | `████░` 84 % | Advanced rollback | [Win 1.99 ms (±0 %)](docs/PERFORMANCE.md#the-figures) |
-| [MSX](docs/MSX.md) | supported | `█████` 93 % | Advanced rollback | [Win 0.29 ms](docs/PERFORMANCE.md#the-figures) |
-| [MSX2](docs/MSX.md) | supported | `█████` 90 % | Advanced rollback | [Win 0.40 ms](docs/PERFORMANCE.md#the-figures) |
-| [MSX2+](docs/MSX.md) | supported | `█████` 91 % | Advanced rollback | [Win 0.52 ms (+1 %)](docs/PERFORMANCE.md#the-figures) |
-| [Sharp X68000](docs/X68000.md) | supported | `█████` 91 % | Advanced rollback | [Win 0.96 ms (+2 %)](docs/PERFORMANCE.md#the-figures) |
-| [ZX Spectrum](docs/ZX_SPECTRUM.md) | supported | `█████` 96 % | Advanced rollback | [Win 0.44 ms (±0 %) · Linux 0.40 ms](docs/PERFORMANCE.md#the-figures) |
-| **Adventure** | | | | |
-| **[Adventure (ScummVM)](docs/SCUMMVM.md)** | supported | outside this list: emulated, 0 % native code | not offered | not measured |
-
-\* The PlayStation, the Nintendo 64, the Atari ST, the two Amigas, the Amiga CD32 and the Commodore CDTV are not fully recompiled systems: each game runs on a complete emulator core inside its executable, with native code for the main CPU only, so their native share is not comparable with the other machines' ([how to read it](docs/ARCHITECTURE.md#machines-that-run-on-an-emulator-core); detail on each machine's page).
-
-**Multiplayer**: every supported machine but the ScummVM adventures plays with friends on a local network or over the Internet ([MULTIPLAYER.md](docs/MULTIPLAYER.md)). Advanced: the game does not wait for the other players' buttons, it predicts them and corrects itself when they arrive, so a far player does not slow it down. Standard: the game waits one or two frames for every player's buttons.
-
-
-**Qualification**, approximate: the share of the gates that apply to a machine that are met (half a point for a
-partial one), drawn from the matrix of [QUALIFICATION.md](docs/QUALIFICATION.md#progress-through-the-qualification-list). It is not a quality score, it mixes none of the five
-measures, and it never decides a status: leaving the experimental status is the owner's own decision.
-
-**CPU per frame**: the host's computing time for one frame of a game in solo on the reference PC ([PERFORMANCE.md](docs/PERFORMANCE.md#the-figures)), not latency. « Win » is Windows 11, « Linux » is WSL2 on the same PC. In parentheses, the change from the previous version timed the same day; a minus sign means faster. A 60 Hz frame lasts 16.7 ms, and other PCs differ. The PlayStation's figure is a game on the free BIOS, 1.12.1's was on the console's own: no change is given.
-
-<!-- qualification-gauges:end -->
-
-There is no fixed game list. What works depends on the game and its revision: see
-[each machine's page](docs/INDEX.md#machines) and the [games that fail](docs/KNOWN_FAILURES.md#the-list).
-
-We keep five measures apart: native code, CPU fidelity, hardware fidelity, gameplay validation and physical latency.
-One says nothing about the others
-([what each one proves](docs/COMPATIBILITY.md#separate-validation-areas)). A game with a lot of native code can still have bugs, and physical latency has
-not been measured.
+To read whole: [how it works](docs/ARCHITECTURE.md), [build from source](docs/BUILDING.md), [contribute](CONTRIBUTING.md), [the project's rules](docs/STANDARDS.md).
 
 ## Community
 
 Come and talk on [Discord](https://discord.gg/VZeJYfNZgz). Found a bug? Use **Report a problem** in the converter or open a
 [GitHub issue](https://github.com/ArthurReboulSalze/RetroRecomp/issues) ([how to report](CONTRIBUTING.md#reports-and-roms)). Never attach a ROM.
-
-## Documentation
-
-[Find it fast](#find-it-fast) goes straight to the tables. To read whole: [how it works](docs/ARCHITECTURE.md),
-[build from source](docs/BUILDING.md), [contribute](CONTRIBUTING.md), [the project's rules](docs/STANDARDS.md).
 
 ## Credits and licence
 

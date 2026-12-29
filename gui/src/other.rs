@@ -31,7 +31,6 @@ pub enum OAct {
     // --- the card's
     Program,
     Picture,
-    Cover,
     Save,
     Close,
     PlaceCursor,
@@ -135,12 +134,6 @@ impl App {
                 let start = self.home_dir.clone();
                 let patterns = self.cover_patterns.clone();
                 self.other_picker(format!("program_picture:{draft}"), title, start, patterns, "images", false);
-            }
-            OAct::Cover => {
-                let Some(card) = self.other_card() else { return };
-                (card.doing, card.error) = (Doing::Searching, String::new());
-                let (draft, name) = (card.draft, card.name.trim().to_string());
-                self.other_request("program_cover", obj([("draft", Json::Num(draft)), ("name", name.into())]), OPending::Draft(draft));
             }
             OAct::Save => {
                 let Some(card) = self.other_card() else { return };
@@ -250,6 +243,17 @@ impl App {
                 let op = if what == "program_card" { "program_read" } else { "program_picture" };
                 self.other_request(op, obj([("path", path), ("draft", Json::Num(draft))]), OPending::Draft(draft));
             }
+        }
+        true
+    }
+
+    /// Files dropped on the window while the card is open: the first is its picture, wherever it falls. They never go to the queue, even with a
+    /// message or the picker over the card, or while the card waits for the converter. False: no card, they are for something else.
+    pub(crate) fn other_drop(&mut self, paths: &[String]) -> bool {
+        let Some(card) = self.other_card() else { return self.ui.wall.other.kept.is_some() };
+        if card.doing == Doing::Nothing {
+            let purpose = format!("program_picture:{}", card.draft);
+            self.other_picked(&purpose, paths);
         }
         true
     }

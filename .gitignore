@@ -156,6 +156,7 @@ docs/upgrades/*
 !docs/SEGA_XBOARD.md
 !docs/SEGA_YBOARD.md
 !docs/INDEX.md
+!docs/MACHINES.md
 !docs/MASTER_SYSTEM.md
 !docs/MEGADRIVE.md
 !docs/CPU_68000.md

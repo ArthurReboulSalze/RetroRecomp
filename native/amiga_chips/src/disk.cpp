@@ -30,7 +30,7 @@ uint64_t Disk::grid(uint64_t now) { return now - (now + BYTE_CLOCKS - 1) % BYTE_
 void Disk::insert(uint64_t now, const RrDisk *disk, bool there, bool read_only) {
     catch_up(now, disk);
     in = there && disk, is_protected = read_only;
-    changed = true;
+    changed = true, written = false;
     // A hand puts a disk in with any part of it under the head: here with its index there.
     if (in) start = grid(now), angle = 0;
     aim(now, disk);

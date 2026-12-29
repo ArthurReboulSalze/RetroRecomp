@@ -6,7 +6,7 @@ How much changes depends on the screen's driver:
 
 - **A screen that makes each picture wait its turn:** one frame of 25 ms in thirty cut the sound more than twenty times a minute, now once at most.
 - **Windows, as Direct3D presents (one picture in advance):** a single late frame already cost nothing. What cut was several in a row, or a long one: about twelve cuts a minute, now a few in the first minute and then rarely.
-- **OpenGL with two or three pictures in advance, and Wayland:** nothing to win, and nothing changes: the game keeps its speed and its sound.
+- **OpenGL with two or three pictures in advance, and Wayland:** a late frame alone already cost nothing, and still does. On Wayland several in a row cut the sound less (on the made-up screen, three late frames in a row for 40 seconds: 2 cuts instead of 10).
 
 - When cuts do come one after the other, the sound's reserve now grows three times faster (15 ms at a time instead of 5, still 60 ms at most). It is a delay the player adds only after a cut, and it goes away slowly, as before.
 - A game that is too heavy for the PC all the time still cuts: it needs less work (a lower internal resolution), not more reserve.
