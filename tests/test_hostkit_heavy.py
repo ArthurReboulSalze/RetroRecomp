@@ -16,6 +16,16 @@ class Heavy(unittest.TestCase):
         wrong, output = selftest.run_checks(ROOT / '.build/hostkit-heavy-selftest')
         self.assertEqual(wrong, 0, output)
 
+    def test_the_kit_s_loop_asks_its_match_where_the_check_answers(self):
+        """The copy of rrhk_main.c the check builds: every call is the check's own, and a file that calls otherwise is refused with words."""
+        text = (ROOT / 'native/hostkit' / selftest.MAIN).read_text(encoding='utf-8')
+        ours = selftest.main_with_our_match(text)
+        for call, times in selftest.MATCH.items():
+            self.assertNotIn(call, ours)
+            self.assertEqual(ours.count(call.replace('rrhk_', 'made_up_')), times + 1, call)      # its declaration too
+            with self.assertRaisesRegex(RuntimeError, 'expected'):
+                selftest.main_with_our_match(text.replace(call, 'other('))
+
 
 if __name__ == '__main__':
     unittest.main()

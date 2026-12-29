@@ -45,8 +45,9 @@ static void presented(Uint64 shown) {
 static void played_period(const int16_t *pcm, unsigned count, double at) { (void)pcm; (void)count; (void)at; }
 
 /* A match, of which this check is the other side. « match »: one turn in eleven the frame is not there yet (0), as when the network is late. « late match »: it
- * comes within the turn, 12 ms after it was asked for, as when the other PC is a little slower than this one: the wait is not this PC's work. */
-int __wrap_rrhk_session_frame(RrhkRun *run, uint64_t input_frame) {
+ * comes within the turn, 12 ms after it was asked for, as when the other PC is a little slower than this one: the wait is not this PC's work.
+ * The kit's loop calls these three in the self-test's copy of rrhk_main.c (hostkit_heavy_selftest.main_with_our_match). */
+int made_up_session_frame(RrhkRun *run, uint64_t input_frame) {
     (void)run; (void)input_frame;
     ++turns;
     if (is("late match")) pass(12000);
@@ -54,8 +55,8 @@ int __wrap_rrhk_session_frame(RrhkRun *run, uint64_t input_frame) {
     pass(12000);
     return 0;
 }
-void __wrap_rrhk_session_frame_done(RrhkRun *run, Uint64 ticks) { (void)run; (void)ticks; }
-bool __wrap_rrhk_session_paused(void) { return false; }
+void made_up_session_frame_done(RrhkRun *run, Uint64 ticks) { (void)run; (void)ticks; }
+bool made_up_session_paused(void) { return false; }
 /* « unseen »: a window behind another one, whose presents the desktop slows. The run is then not a test run for the kit, which would count it as seen. */
 Uint32 __wrap_SDL_GetWindowFlags(SDL_Window *window) { (void)window; return SDL_WINDOW_SHOWN | (is("unseen") ? 0 : SDL_WINDOW_INPUT_FOCUS); }
 
