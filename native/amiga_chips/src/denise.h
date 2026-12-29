@@ -60,7 +60,9 @@ private:
     struct Pending {
         uint64_t at;            // in low resolution pixels, like `now`
         uint16_t reg, value;
+        uint32_t unused = 0;
     };
+    static_assert(ALL_NAMED<Pending>);
     // The colour register a pixel shows, and whether that is a sprite's.
     struct Choice {
         uint16_t index;

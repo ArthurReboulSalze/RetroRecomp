@@ -47,6 +47,7 @@ private:
     uint32_t phase = 0, clocks = 0;
     bool fixed_filter = false;
     bool silent = true;         // the filters are at rest
+    [[maybe_unused]] uint8_t unused[6]{};        // see bus.h, ALL_NAMED
     double fixed_step = 0, output_step = 0;
     double light[3]{};
     // 0 to FEW - 1 clocks, and FEW clocks 0 to LOTS - 1 times; without and with the filter of the power light.
@@ -55,6 +56,7 @@ private:
     // What the converters have given in the clocks the filters have not seen yet, and how many those are.
     int given[2]{};
     bool with_light = false;
+    [[maybe_unused]] uint8_t unused_too[3]{};
     uint32_t unseen = 0;
     uint32_t owed = 0;
 

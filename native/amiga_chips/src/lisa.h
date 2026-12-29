@@ -70,12 +70,16 @@ private:
     struct Pending {
         uint64_t at, words;     // the time in low resolution pixels, like `now`
         uint16_t reg;
+        uint16_t unused[3]{};
     };
+    static_assert(ALL_NAMED<Pending>);
     // A colour register written in this colour clock.
     struct Paint {
         uint32_t kept, fresh;
         uint8_t entry;
+        uint8_t unused[3]{};
     };
+    static_assert(ALL_NAMED<Paint>);
 
     uint64_t now = 0;
     uint16_t x = 0;             // the horizontal position, in low resolution pixels, and the pixel inside that one

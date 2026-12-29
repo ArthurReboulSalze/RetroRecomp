@@ -152,7 +152,9 @@ private:
     struct Pending {
         uint64_t at;
         uint16_t reg, value;
+        uint32_t unused = 0;
     };
+    static_assert(ALL_NAMED<Pending>);
     struct Sprite {
         uint32_t pointer;
         uint16_t start, stop;

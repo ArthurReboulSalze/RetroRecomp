@@ -5,6 +5,8 @@
 //
 // `tick` is one tick of the E clock: five colour clocks. A CPU access comes after the tick it belongs to.
 #pragma once
+#include "bus.h"
+
 #include <algorithm>
 #include <cstdint>
 
@@ -16,6 +18,7 @@ public:
     uint8_t outside[2]{0xff, 0xff};
     // Pin 6 of port A is what is outside, even when the program drives it, as vAmiga has it with a mouse there: for comparisons with it only.
     bool like_vamiga = false;
+    uint8_t unused{};           // see bus.h, ALL_NAMED
 
     // CIA A, or the second one, CIA B, which differs in how long its event counter takes.
     explicit Cia(bool second = false) : settling(second ? 43 : 20) {}
@@ -64,6 +67,7 @@ private:
         bool toggled = false;
         bool pin = false;       // the port B pin: a pulse of one tick, or a level that turns
         bool falls = false;
+        uint8_t unused{};
 
         bool tick(bool counts_clock);       // true when the counter runs out
         uint32_t quiet_ticks(bool counts_clock) const {
@@ -103,10 +107,12 @@ private:
     uint8_t serial = 0, shift = 0, bits = 0;
     // Sending: a byte waits (2: written in this tick), the turns of the clock line left, and the ticks until the interrupt.
     uint8_t waits = 0, turns = 0, sent = 0;
+    [[maybe_unused]] uint8_t unused_too[3]{};
 
     void send(bool turn);
     void check_alarm();
 };
 
+static_assert(ALL_NAMED<Cia>);
 
 }  // namespace rr_chips

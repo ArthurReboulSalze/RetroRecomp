@@ -95,7 +95,9 @@ private:
     struct Pending {
         uint64_t at;
         uint16_t reg, value;
+        uint32_t unused = 0;
     };
+    static_assert(ALL_NAMED<Pending>);
 
     uint64_t now = 0;
     uint64_t soonest = UINT64_MAX;      // the first `ends` of the four to come

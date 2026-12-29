@@ -1,6 +1,7 @@
 // One colour clock of the chips' bus (MIT).
 #pragma once
 #include <cstdint>
+#include <type_traits>
 
 namespace rr_chips {
 
@@ -23,6 +24,9 @@ constexpr uint32_t NO_ADDRESS = UINT32_MAX;
 // Nothing for the other chips on the register bus.
 constexpr uint16_t NO_REGISTER = 0x1fe;
 
+// A snapshot is the machine's bytes, and two PCs compare theirs. What the compiler leaves between the fields of a structure that is given its value whole
+// (`= {...}`) holds whatever was there before: such a one names those bytes, and is asked for it.
+template <class T> constexpr bool ALL_NAMED = std::has_unique_object_representations_v<T>;
 
 struct Bus {
     uint32_t address = 0;
@@ -31,8 +35,10 @@ struct Bus {
     uint8_t owner = OWNER_FREE;
     // Alice's wide fetches: how many words came in all, and `data` with those after it, the first one on top.
     uint8_t words = 1;
+    uint8_t unused[6]{};
     uint64_t all = 0;
 };
+static_assert(ALL_NAMED<Bus>);
 
 // A word on the register bus, for the chips that listen: at clock `h` of the line, before that clock is drawn; from the chips' own bus, or by the CPU.
 struct Word {
