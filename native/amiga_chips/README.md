@@ -330,6 +330,18 @@ A frame went from 15.7 to 14.4 million instructions (vAmiga: 15.6). Processor ti
 
 It has not been timed again on a Windows PC, where the figures above were higher from the start.
 
+**After the AGA chips** the Amiga 500 got slower again: on Arthur's PC Lotus 2 took 11 to 16 % longer, Turrican II about 5 % (27 December 2026). 28 December 2026, on one Linux cloud machine, translated code, the same random play, 14 runs of
+1,500 frames after the first 100, processor time of the quickest run against the version before the AGA chips (80a5cdd):
+
+| Game | With the AGA chips | Now | Instructions a frame: before, with the AGA chips, now |
+|---|---|---|---|
+| Lotus Turbo Challenge 2 | 107 % | 101 % | 14.9, 15.6, 14.6 million |
+| Turrican II | 104 % | 100 % | 13.3, 13.7, 13.0 million |
+
+Two causes. Questions only an Amiga 1200 has to ask (FMODE's fetches, the clock its CPU still holds) were asked at every word: now the session asks once where it must stop, and FMODE's own loop is another one. And what runs at every line no longer
+fitted in a processor's first cache for instructions, where each kind of access had its own copy of the machine's part: with one copy for the 68000, and the rare clocks apart from the usual ones, 81,000 misses a frame instead of 108,000
+(47,500 before the AGA chips; `cachegrind`, 32 KiB). The Amiga 1200's scenes take 95 to 100 % of the instructions they took. Not timed on Windows.
+
 ### The Amiga 1200
 
 27 December 2026, one Linux cloud machine, clang with ThinLTO on both sides, the two players at the same time, a core each. Milliseconds a frame; the percentage is the median of each run's own ratio to vAmiga. "Before" is this library before it ran the Amiga 1200 in stretches (57c3903), measured the same morning in the same way.

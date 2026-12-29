@@ -11,19 +11,22 @@ static inline void look(Moira *cpu, Amiga &amiga, u32 state) {
 }
 // Apart from what calls it, which is short and runs all the time.
 #ifdef __GNUC__
-__attribute__((noinline))
+#define RR_APART __attribute__((noinline))
+#else
+#define RR_APART
 #endif
-static void run(Moira *cpu, Amiga &amiga, u32 owed) {
+RR_APART static void run(Moira *cpu, Amiga &amiga, u32 owed) {
     const u32 state = rr_machine_run(amiga.machine, amiga.memory, owed);
     amiga.clocks += owed, amiga.allow(state >> 8);
     look(cpu, amiga, state);
 }
 void Moira::sync(int cycles) {
-    // The first cycle after an access to the chips' bus takes the whole colour clock (but for the 68000 at its own speed, whose accesses last two).
-    if (amiga.held && cycles > 0) amiga.held = false, cycles += (int)amiga.part();
-    const i64 now = clock += cycles;
     // While nothing the CPU sees can change, the machine need not hear of every clock.
-    if (now >= amiga.limit) [[unlikely]] run(this, amiga, amiga.owed(now));
+    clock += cycles;
+    if (clock < amiga.alarm) [[likely]] return;
+    // The first cycle after an access to the chips' bus takes the whole colour clock (but for the 68000 at its own speed, whose accesses last two).
+    if (amiga.held && cycles > 0) amiga.hold(false), clock += (i64)amiga.part();
+    if (clock >= amiga.limit) run(this, amiga, amiga.owed(clock));
 }
 
 // ROM and fast RAM are the CPU's alone; the chips and slow RAM, or the CIAs, are met at the start of a colour clock.
@@ -36,6 +39,10 @@ static constexpr auto PLACES = [] {
 static Place place(u32 address) { return PLACES[address >> 16 & 0xff]; }
 // One function for each size, to read and to write: `kind` is rr_machine_access's.
 enum { WRITE = 8 };
+// A 68000's have one copy of the machine's part for all of them: it has its words of RAM from `read16`, and the processor's cache more room for the rest.
+RR_APART static u32 any_access(Amiga &amiga, u32 address, u32 owed, u32 kind, RrAccess *with) {
+    return rr_machine_access(amiga.machine, amiga.memory, address, owed, kind, with);
+}
 template <u32 kind> static u32 access(Moira *cpu, i64 &clock, Amiga &amiga, u32 address, u32 value) {
     const bool quick = amiga.wide || amiga.pace > 1; // the 68EC020, or a faster 68000, which waits for the start of a colour clock
     Place where = place(address);
@@ -44,9 +51,9 @@ template <u32 kind> static u32 access(Moira *cpu, i64 &clock, Amiga &amiga, u32 
     if (quick && where != ALONE) now = amiga.to_clock(now);
     const u32 owed = amiga.owed(now);
     RrAccess with{value, 0};
-    const u32 waited = rr_machine_access(amiga.machine, amiga.memory, address, owed, kind, &with);
+    const u32 waited = quick ? rr_machine_access(amiga.machine, amiga.memory, address, owed, kind, &with) : any_access(amiga, address, owed, kind, &with);
     clock = now += (i64)waited << amiga.pace;
-    if (quick && where == CHIPS) amiga.held = true;
+    if (quick && where == CHIPS) amiga.hold(true);
     if (with.state != UINT32_MAX) {
         amiga.clocks += owed + waited, amiga.allow(with.state >> 8);
         look(cpu, amiga, with.state);
@@ -57,19 +64,20 @@ template <u32 kind> static u32 access(Moira *cpu, i64 &clock, Amiga &amiga, u32 
 }
 #define RR_ACCESS(kind, address, value) access<kind>(const_cast<Moira *>(this), const_cast<Moira *>(this)->clock, amiga, address, value)
 u8 Moira::read8(u32 addr) const { return (u8)RR_ACCESS(1, addr, 0); }
+// What is left of `read16` when it is not the usual case: calls at its very end, so that the usual one keeps no register for later.
+RR_APART static u16 word_now(Moira *cpu, i64 &clock, Amiga &amiga, u32 address) { return (u16)access<2>(cpu, clock, amiga, address, 0); }
+RR_APART static u16 word_and_run(Moira *cpu, Amiga &amiga, u32 owed, u16 word) { return run(cpu, amiga, owed), word; }
 u16 Moira::read16(u32 addr) const {
+    Moira *const cpu = const_cast<Moira *>(this);
     // Nearly all of a 68000's are words of RAM on a bus that is known ahead.
-    if (amiga.pace == 1) {
-        Moira *const cpu = const_cast<Moira *>(this);
-        const u32 owed = amiga.owed(clock);
-        if (const i32 got = rr_machine_word_ahead(amiga.machine, amiga.memory, addr, owed); got >= 0) {
-            const u32 waited = (u32)got >> 16;
-            cpu->clock += 2 * waited;
-            if (clock >= amiga.limit) [[unlikely]] run(cpu, amiga, owed + waited);
-            return (u16)got;
-        }
-    }
-    return (u16)RR_ACCESS(2, addr, 0);
+    if (amiga.pace != 1) return word_now(cpu, cpu->clock, amiga, addr);
+    const u32 owed = amiga.owed(clock);
+    const i32 got = rr_machine_word_ahead(amiga.machine, amiga.memory, addr, owed);
+    if (got < 0) return word_now(cpu, cpu->clock, amiga, addr);
+    const u32 waited = (u32)got >> 16;
+    cpu->clock += 2 * waited;
+    if (clock >= amiga.limit) [[unlikely]] return word_and_run(cpu, amiga, owed + waited, (u16)got);
+    return (u16)got;
 }
 u32 Moira::read32(u32 addr) const {
     if (amiga.wide) return RR_ACCESS(4, addr, 0);

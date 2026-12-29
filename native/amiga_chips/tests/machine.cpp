@@ -214,7 +214,7 @@ static void in_stretches(bool aga, bool ecs, bool ntsc, bool by_clock, uint32_t 
         board->machine.keyboard = Keyboard(true), board->machine.overlay_over = true;
     }
     one.machine.by_clock = by_clock;
-    uint32_t owed = 0, still = 0, early = 0, quick = 0, sounds = 0, loud = 0, frames = 0, fields = 0, level_2 = 0, level_6 = 0, codes = 0;
+    uint32_t owed = 0, still = 0, early = 0, quick = 0, sounds = 0, loud = 0, frames = 0, fields = 0, level_2 = 0, level_6 = 0, codes = 0, overtaken = 0;
     const auto random = [&](uint32_t below) { return (seed = seed * 1664525 + 1013904223, seed >> 8) % below; };
     const auto catch_up = [&] {
         if (!owed) return;
@@ -291,7 +291,9 @@ static void in_stretches(bool aga, bool ecs, bool ntsc, bool by_clock, uint32_t 
         if (what == 233) custom(0x0a4 + 16 * random(4), 1 + random(8)), custom(0x0a6 + 16 * random(4), 124 + random(300)), custom(0x0a8 + 16 * random(4), random(65));
         if (what >= 234 && what < 242) custom(0x0e2 + 4 * random(aga ? 8 : 6), 2 * random(random(4) ? 0x20 : 0x4000)), custom(0x0e0 + 4 * random(6), 1);
         if (what >= 242 && what < 246) custom(0x140 + 2 * random(32), random(0x10000));
-        if (what == 246 && !(one.machine.dmaconr() & 0x4000)) {
+        // One blit in four does not wait for the one before: its registers change under that one.
+        if (what == 246 && ((one.machine.dmaconr() & 0x4000) == 0 || !random(4))) {
+            overtaken += (one.machine.dmaconr() & 0x4000) != 0;
             custom(0x040, random(0x10000)), custom(0x042, random(0x10000) & 0xf01e), custom(0x044, 0xffff), custom(0x046, random(0x10000));
             for (const uint32_t reg : {0x048u, 0x04cu, 0x050u, 0x054u}) custom(reg, 1), custom(reg + 2, 2 * random(0x4000));
             custom(0x058, random(40) << 6 | (1 + random(20)));
@@ -328,9 +330,9 @@ static void in_stretches(bool aga, bool ecs, bool ntsc, bool by_clock, uint32_t 
     catch_up();
     do one.clocks(1), other.clocks(1);
     while (one.machine.agnus.h != (ecs || ntsc ? 0x12 : 0));
-    // That it was all there: accesses ahead, frames of sound, both CIAs' interrupts, the keyboard, interlace.
+    // That it was all there: accesses ahead, frames of sound, both CIAs' interrupts, the keyboard, interlace, blits that did not wait.
     CHECK(early > 5000 && (aga || quick > 1000) && frames > 4 && fields > 0 && fields < frames);
-    CHECK(sounds > frames * 600 && loud > 1000 && level_2 > 10 && level_6 > 100 && codes > 5);
+    CHECK(sounds > frames * 600 && loud > 1000 && level_2 > 10 && level_6 > 100 && codes > 5 && overtaken > 3);
     CHECK(one.chip == other.chip && one.slow == other.slow);
     CHECK(one.picture == other.picture && wide[0] == wide[1]);
 }

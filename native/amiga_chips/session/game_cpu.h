@@ -11,6 +11,7 @@ struct Amiga {
     const RrMemory *memory = nullptr;
     int64_t clocks = 0;      // colour clocks the machine has run, in the CPU's count: it is owed those since
     int64_t limit = 0;       // the CPU's cycle at which it has to run them at last (rr_machine_run)
+    int64_t alarm = 0;       // the one at which `sync` has something to do: the same, or its next one while `held`
     uint32_t pending = 0;    // what the run loop has to see: FRAME_OVER, TRAPPED
     int pace = 1;            // the CPU's cycles in a colour clock, as a power of two: 2 for the 68000, 4 for the 68EC020, twice or four times as many when it is faster
     bool held = false;       // the last access of a CPU with more than 2 has its colour clock to finish
@@ -24,7 +25,8 @@ struct Amiga {
     bool whdload_keyboard = false; // WHDLoad reads CIA A before the program's handler on levels 1 to 3 (amiga_vamiga.py has the reason)
     bool narrow_kick = false; // the Kickstart over 16 bits, as in RR's vAmiga (an Amiga 1200's ROM has 32); for comparisons
     uint32_t owed(int64_t cycle) const { return (uint32_t)((cycle >> pace) - clocks); }
-    void allow(uint32_t still) { limit = (clocks + still + 1) << pace; }
+    void allow(uint32_t still) { limit = (clocks + still + 1) << pace, alarm = held ? INT64_MIN : limit; }
+    void hold(bool on) { held = on, alarm = on ? INT64_MIN : limit; }
 };
 } // namespace vamiga
 

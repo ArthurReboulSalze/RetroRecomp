@@ -3,6 +3,16 @@
 #include <cstdint>
 #include <type_traits>
 
+// Everything a colour clock calls becomes one function, but for what it does once a line: it is run 3.5 million times a second.
+// What many such functions call stays apart too: a copy in each of them, and the processor's cache no longer holds the code a line needs.
+#if defined(__GNUC__)
+#define RR_FLATTEN __attribute__((flatten))
+#define RR_APART __attribute__((noinline))
+#else
+#define RR_FLATTEN
+#define RR_APART
+#endif
+
 namespace rr_chips {
 
 // Who had the bus. The numbers are the C interface's.

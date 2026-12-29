@@ -703,15 +703,25 @@ extern "C" size_t rr_amiga_audio(RrAmigaSession *s, int16_t *pcm, size_t capacit
 
 // ---- what a frame leaves -----------------------------------------------------------------------------------------------------------
 extern "C" uint64_t rr_amiga_frame_count(const RrAmigaSession *s) { return s->frame; }
+// Whether any value has one of these bits: many at a time, which a processor does at once, where most of a frame's top is black.
+template <class T> static bool any(const T *at, size_t count, T bits) {
+    while (count) {
+        const size_t some = std::min<size_t>(count, 512);
+        T all = 0;
+        for (size_t n = 0; n < some; n++) all |= at[n];
+        if (all & bits) return true;
+        at += some, count -= some;
+    }
+    return false;
+}
 extern "C" void rr_amiga_frame_seen(const RrAmigaSession *s, RrAmigaFrameInfo *info) {
     const RrGameCpu &cpu = *s->cpu;
     *info = {};
     info->frame = s->frame, info->pc = cpu.getPC(), info->sr = cpu.getSR();
     for (int i = 0; i < 8; i++) info->d[i] = cpu.getD(i), info->a[i] = cpu.getA(i);
     info->samples = (uint32_t)(s->pcm.size() / 2);
-    info->audible = std::any_of(s->pcm.begin(), s->pcm.end(), [](int16_t v) { return v != 0; });
-    const uint32_t *end = s->picture.data() + (size_t)RR_AMIGA_PICTURE_WIDTH * s->rows;
-    info->nonblack = std::any_of((const uint32_t *)s->picture.data(), end, [](uint32_t v) { return (v & 0xFFFFFF) != 0; });
+    info->audible = any<int16_t>(s->pcm.data(), s->pcm.size(), -1);
+    info->nonblack = any<uint32_t>(s->picture.data(), (size_t)RR_AMIGA_PICTURE_WIDTH * s->rows, 0xFFFFFF);
 }
 extern "C" void rr_amiga_frame_info(const RrAmigaSession *s, RrAmigaFrameInfo *info) {
     const uint64_t basis = 1469598103934665603ull;
