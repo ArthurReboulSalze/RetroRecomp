@@ -125,10 +125,27 @@ class CoreDeclaration(unittest.TestCase):
         self.assertIn(True, guns.values())
         with patch('retrorecomp.disc_zip.disc_path', side_effect=lambda path: path), patch('retrorecomp.psx.playable', side_effect=lambda path: path):
             for serial, refused in {**guns, 'SLUS-00001': False}.items():
-                with patch('retrorecomp.psx_disc.describe', return_value=[SimpleNamespace(serial=serial)]):
+                with patch('retrorecomp.psx_disc.describe', return_value=[SimpleNamespace(serial=serial, exe_sha256='a')]):
                     self.assertEqual(bool(psxr_conversion.refusal('psx', 'game.cue')), refused, serial)
             with patch('retrorecomp.psx_disc.describe', side_effect=OSError('another program holds it')):
                 self.assertEqual(psxr_conversion.refusal('psx', 'game.cue'), '')
+
+    def test_a_set_whose_disc_has_another_program_is_the_other_core_s(self):
+        """Resident Evil 2, Driver 2, Grand Theft Auto: the second disc's program would be interpreted. Final Fantasy VII's three discs hold the same one."""
+        with patch('retrorecomp.disc_zip.disc_path', side_effect=lambda path: path), patch('retrorecomp.psx.playable', side_effect=lambda path: path):
+            for programs, disc in (('a', None), ('aa', None), ('aaa', None), ('ab', 2), ('aab', 3)):
+                with patch('retrorecomp.psx_disc.describe', return_value=[SimpleNamespace(serial='SLUS-00001', exe_sha256=program) for program in programs]):
+                    self.assertEqual(psxr_conversion.refusal('psx', 'game.pbp'), psxr_conversion.OTHER_PROGRAM.format(disc=disc) if disc else '', programs)
+
+    def test_a_game_that_shows_nothing_and_says_nothing_is_refused_by_name(self):
+        def row(lit, heard):
+            return {'frames': 2760, 'pictures_not_black': lit, 'frames_with_sound': heard}
+        with self.assertRaises(psxr_conversion.NeedsOtherCore) as refused:
+            psxr_conversion.refuse_nothing_shown(1, {'attract': row(0, 0), 'play': row(0, 0)})
+        self.assertIn('Beetle PSX', str(refused.exception))
+        self.assertIn('attract (2760 frames), play (2760 frames)', refused.exception.detail)
+        for played in ({'attract': row(0, 0), 'play': row(1, 0)}, {'attract': row(0, 1), 'play': row(0, 0)}, {}):      # one sign, or one route, is enough
+            psxr_conversion.refuse_nothing_shown(1, played)
 
     def test_its_python_step_runs_inside_the_converter(self):
         from retrorecomp import psxr_script
@@ -1232,7 +1249,7 @@ class Corrections(unittest.TestCase):
         tried = {'recompiler/src/code_generator.cpp': '46278f37627a1c663a2fbf70675f45d5fe35b36071733e8e763fbc716cfa3eca',
                  'runtime/include/display_scanout.h': '8ca047e1e943225a8d039767bb2e1bb90fddd01ffad080d2f435f7d28581a904',
                  'runtime/include/psx_cyc.h': 'ee2e1e15acb2983a76559a27ee10062e250336d8ba4d850e6f451526f752a678',
-                 'runtime/src/cdrom.c': 'ba66714ed387b67292e00fe15b150b003368dd7c545bec39af952c851338d486',
+                 'runtime/src/cdrom.c': 'fb21c92197c3180a3bd53d952de4191e1e0366907b7118483814e55a426b6b45',
                  'runtime/src/debug_server.c': '068367637117d085fd155d7cd1cd0b0350d699ce29a928a15477d2837c4eca6d',
                  'runtime/src/dirty_ram_interp.c': 'e91aba0cca9c470057e0845a69e37f9254acbf967ef83e5262e9a53ceb5af655',
                  'runtime/src/execution_counts.c': '6573983c82710b2fd158b5c866e52cef23c054d3c058741d4c84fe0511861e4c',

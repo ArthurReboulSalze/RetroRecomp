@@ -656,6 +656,11 @@ engine's text; at a pin where that file changed, the build stops.
 - **A sector told before the one that waited** (`runtime/src/cdrom.c`, `process_read_stream`, 29 December 2026). After an acknowledge, the engine leaves a small delay before it tells a sector that waited. One that came off the disc
   during that delay was told at once: it took the place of the sector the game was about to copy, or passed before the older one. It waits for the end of the delay now, as the public documentation says of « the next interrupt ». The
   engine's own delay is 500 cycles, so it had the fault for a 450th of the moments; ours is 3,843. Found by `tools/psxr_drive_selftest.py`. Not offered upstream yet.
+- **An answer of the drive seen before its interrupt** (`runtime/src/cdrom.c`, `psxr_engine.TOLD_TOGETHER`, 29 December 2026). The engine fills the flags of an answer, then holds its interrupt for 5,000 cycles. What a game
+  read or acknowledged in between never had its interrupt; on a console both come at once. Resident Evil 2 empties the drive there (PsyQ's CdFlush, before its first file), and its library waited for ever for the answer to a
+  GetStat: a black game, interpreted or translated. Until the interrupt is due, the flags, the response and the bit that says there is one now show nothing, and an acknowledge leaves them. No interrupt moves; a game that polls
+  sees an answer up to 5,000 cycles later than before. `tools/psxr_drive_selftest.py`: the drive emptied at any moment after a command, and games that poll with no interrupt. Six of the engine's own tests look at an answer
+  before its interrupt is due, and pass once they wait for it. Not offered upstream yet.
 - **A quick state saved while an interrupt waits** (`runtime/src/traps.c`, `psx_scheduler_run`, 26 December 2026). After a load, the engine takes the
   interrupt check of the block it goes on with before it enters any code. A run that was not saved takes it one call deep; there, a switch of threads
   asked by the interrupt's handler waits for the end of the block, while at the outermost level it is made at once and the block's work is lost. Metal

@@ -3,7 +3,8 @@
     python -B tools/psxr_drive_selftest.py [--output DIR]
 
 tools/psxr_drive/drive.c takes the engine's cdrom.c with our corrections (psxr_engine.FIXES, native/psxr_machine/clean/psxr_drive.h), sends it the suites of commands games use, and
-looks at the sectors it gives. Built a second time without the correction that keeps a Setloc sent during a seek, the check has to see it. The engine is read from its checkout."""
+looks at the sectors it gives. Built again without the correction that keeps a Setloc sent during a seek, then without the one that shows an answer with its interrupt and not before,
+the check has to see each. The engine is read from its checkout."""
 from __future__ import annotations
 
 import argparse
@@ -14,7 +15,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 FILE = 'runtime/src/cdrom.c'
-WAYS = ('drive', 'drive-spoiled')
+WAYS = ('drive', 'drive-spoiled', 'drive-early')
 
 
 def ready() -> str | None:
@@ -37,9 +38,14 @@ def build(out: Path) -> dict[str, Path]:
     right = psxr_engine.corrected(FILE, text)
     if right.count(psxr_engine.KEPT_SETLOC) != 1:
         raise RuntimeError('the correction this check spoils is not there')
+    early = right
+    for _, added in psxr_engine.TOLD_TOGETHER:
+        if early.count(added) != 1:
+            raise RuntimeError('the correction this check spoils is not there')
+        early = early.replace(added, '')
     lines = ['cmake_minimum_required(VERSION 3.24)', 'project(PsxrDrive C)', 'set(CMAKE_C_STANDARD 11)', 'add_compile_options(-w)']
     shared = ' '.join(f'"{folder.as_posix()}"' for folder in sorted((engine / psxr_engine.SUBMODULES).glob('*/include')))
-    for name, source in zip(WAYS, (right, right.replace(psxr_engine.KEPT_SETLOC, ''))):
+    for name, source in zip(WAYS, (right, right.replace(psxr_engine.KEPT_SETLOC, ''), early)):
         for folder in ('src', 'test'):
             (out / name / folder).mkdir(parents=True)
         (out / name / 'src' / 'cdrom.c').write_text(source, encoding='utf-8', newline='\n')
@@ -57,7 +63,8 @@ def build(out: Path) -> dict[str, Path]:
 
 def check(programs: dict[str, Path]) -> dict:
     said = {name: subprocess.run([str(program)], capture_output=True, text=True, timeout=300) for name, program in programs.items()}
-    return {'passed': said['drive'].returncode == 0, 'sees_the_fault': said['drive-spoiled'].returncode == 1 and 'BAD  @1000 15 @5000 wait 06' in said['drive-spoiled'].stdout,
+    return {'passed': said['drive'].returncode == 0, 'sees_the_fault': said['drive-spoiled'].returncode == 1 and 'BAD  @1000 15 @5000 wait 06' in said['drive-spoiled'].stdout
+            and said['drive-early'].returncode == 1 and 'BAD  01: its answer is thrown away without its interrupt' in said['drive-early'].stdout,
             'said': {name: done.stdout for name, done in said.items()}}
 
 
@@ -75,7 +82,8 @@ def main() -> int:
         out.mkdir(parents=True, exist_ok=True)
         found = check(build(out))
     print(found['said']['drive'])
-    print('without the correction:\n' + '\n'.join(line for line in found['said']['drive-spoiled'].splitlines() if line.startswith('BAD')))
+    for name in WAYS[1:]:
+        print(f'{name}:\n' + '\n'.join(line for line in found['said'][name].splitlines() if line.startswith('BAD')))
     return 0 if found['passed'] and found['sees_the_fault'] else 1
 
 
