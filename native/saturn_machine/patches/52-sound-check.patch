@@ -5,7 +5,7 @@ the same registers before, the same answers to its reads. Registers, status and 
 takes another number of cycles than the interpreter's is counted apart. The machine itself is only read.
 
 diff --git a/engine/machine.c b/engine/machine.c
-index 4d6a9d6518d12d7bde7dd2eacf826295ca108f47..5430ca666347de6a91d2f43554bf6fa498e6ee76 100644
+index 4d6a9d6518d12d7bde7dd2eacf826295ca108f47..dcca1c6fc2bbdbfb879793723327d5168e80944b 100644
 --- a/engine/machine.c
 +++ b/engine/machine.c
 @@ -850,6 +850,7 @@ void saturn_machine_destroy(SaturnMachine *machine)
@@ -29,28 +29,36 @@ index 4d6a9d6518d12d7bde7dd2eacf826295ca108f47..5430ca666347de6a91d2f43554bf6fa4
      machine->sound.profile = machine->profile;
      machine->sound.additional_programs = machine->additional_sound_programs;
      machine->sound.additional_program_count = machine->additional_sound_program_count;
-@@ -2606,7 +2611,7 @@ bool saturn_machine_check_native(SaturnMachine *machine, unsigned period)
+@@ -2606,7 +2611,11 @@ bool saturn_machine_check_native(SaturnMachine *machine, unsigned period)
          return false;
      machine->native_check->period = period ? period : 4096;
      machine->native_check->bios = machine->bios;
 -    return true;
++#ifdef SATURNLLR_BLOCK_AUDIO
 +    return saturn_scsp_check_native(&machine->sound, machine->native_check->period);
++#else
++    return true; /* The sound processor has no native code here. */
++#endif
  }
  
  SaturnNativeCheckStats saturn_machine_native_check(const SaturnMachine *machine, unsigned cpu)
-@@ -2615,6 +2620,11 @@ SaturnNativeCheckStats saturn_machine_native_check(const SaturnMachine *machine,
+@@ -2615,6 +2624,15 @@ SaturnNativeCheckStats saturn_machine_native_check(const SaturnMachine *machine,
      const struct SaturnNativeCheck *check = machine->native_check;
      if (!check)
          return stats;
 +    if (cpu > SATURN_SLAVE) {
++#ifdef SATURNLLR_BLOCK_AUDIO
 +        const SaturnSoundCheckStats sound = saturn_scsp_native_check(&machine->sound);
 +        return (SaturnNativeCheckStats){.stretches = sound.instructions, .instructions = sound.instructions, .different = sound.different, .left_out = sound.left_out,
 +            .places = sound.places, .timed = sound.instructions, .native_clocks = sound.other_cycles};
++#else
++        return stats;
++#endif
 +    }
      stats = check->stats[cpu != SATURN_MASTER];
      for (unsigned bank = 0; bank < 3; ++bank)
          for (size_t i = 0; i < sizeof(check->proved[bank]); ++i)
-@@ -3370,6 +3380,7 @@ bool saturn_machine_load_state(SaturnMachine *machine, const SaturnMachineState
+@@ -3370,6 +3388,7 @@ bool saturn_machine_load_state(SaturnMachine *machine, const SaturnMachineState
      /* The compiled sound lookup belongs to the live machine; its allocation stays here. */
      const M68kStepEntry **const bound_code = machine->sound.bound_code;
      const size_t bound_words = machine->sound.bound_words, bound_ram_bytes = machine->sound.bound_ram_bytes;
@@ -58,7 +66,7 @@ index 4d6a9d6518d12d7bde7dd2eacf826295ca108f47..5430ca666347de6a91d2f43554bf6fa4
  #endif
  
      memcpy(machine, &state->machine, sizeof(*machine));
-@@ -3421,6 +3432,7 @@ bool saturn_machine_load_state(SaturnMachine *machine, const SaturnMachineState
+@@ -3421,6 +3440,7 @@ bool saturn_machine_load_state(SaturnMachine *machine, const SaturnMachineState
  #ifdef SATURNLLR_BLOCK_AUDIO
      /* The compiled sound lookup belongs to the live machine; its allocation stays here. */
      machine->sound.bound_code = bound_code;
@@ -66,7 +74,7 @@ index 4d6a9d6518d12d7bde7dd2eacf826295ca108f47..5430ca666347de6a91d2f43554bf6fa4
      machine->sound.bound_words = bound_words;
      machine->sound.bound_ram_bytes = bound_ram_bytes;
  #endif
-@@ -3700,6 +3712,7 @@ static const char *relocate_state(SaturnMachine *image, const SaturnMachine *liv
+@@ -3700,6 +3720,7 @@ static const char *relocate_state(SaturnMachine *image, const SaturnMachine *liv
      /* The lookup belongs to the machine that built it: a file carries no table, and the load
         binds its entries again from the restored sound RAM. */
      sound->bound_code = NULL;
