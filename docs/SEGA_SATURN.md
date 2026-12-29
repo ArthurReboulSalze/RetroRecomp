@@ -91,6 +91,10 @@ The converter fetches it at a pinned revision when a conversion needs it and app
 
 **Assumptions about the hardware.** Where neither a manual nor a console settles a point, the engine takes one answer, counts each use, and the report names it (`hardware_assumptions`): a drawing asked for in the first line
 after the vertical blank waits for the change of picture, and a processor that reads an address the SH-2 reserves gets 0.
+One more is not counted, because every game meets it: **the time the CD drive takes to get to its place** before a data read, about 18 milliseconds (530,000 clocks). It is the engine's own figure, which it already gave to the music; no
+manual read here gives one and no console was measured. A real drive takes longer when the place is far.
+
+Among the patches, one is mstan's own work, taken from a later revision of saturnllr with his permission: sprites whose corners lie past the range Sega documents (`47-vertex-range.patch`, his commit `48541a8`).
 
 ## 5. A conversion
 
