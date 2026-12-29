@@ -52,6 +52,9 @@ pub enum Icon {
     // Options › Appearance: save the custom theme's colours under a name, and delete a theme saved so (24 px designs)
     Floppy,
     Cross,
+    /// The language, in the first start's panels.
+    #[cfg(test)]
+    Globe,
     // the parts of Options (24 px designs)
     Sliders,
     Chip,
@@ -135,6 +138,13 @@ fn draw(icon: Icon, colour: Rgb, size: u32, badge: bool) -> Image {
             p.rect(6.0, 12.0, 18.0, 19.0, 0.0, Fill::Erase);
             p.rect(8.0, 14.0, 16.0, 15.0, 0.0, Fill::Ink);
             p.rect(8.0, 16.5, 14.0, 17.5, 0.0, Fill::Ink);
+        }
+        #[cfg(test)]
+        Icon::Globe => {
+            p.ring(12.0, 12.0, 10.0, 2.0, None, Fill::Ink);
+            p.ring(12.0, 12.0, 4.5, 1.8, Some(10.0), Fill::Ink);
+            p.rect(3.0, 7.2, 21.0, 8.8, 0.0, Fill::Ink);
+            p.rect(3.0, 15.2, 21.0, 16.8, 0.0, Fill::Ink);
         }
         Icon::Cross => {
             p.line(6.0, 6.0, 18.0, 18.0, 2.5, 1);
