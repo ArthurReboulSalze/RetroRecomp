@@ -85,11 +85,10 @@ class Core:
     below); whether a game
     of this core and one of another set each other's last session aside;
     `carry_saves`: 'module:function', named by one core for all of its machine's, where they keep saves apart. The batch calls it once a game is
-    delivered, or found up to date: `function(folder, title, sha256, core_id)`, the folder the game's file is in, its title, its
+    delivered, or found up to date, and never while the game is open, for it may still save (batch._Conversion.carry_saves): `function(folder, title, sha256, core_id)`, the folder the game's file is in, its title, its
     original's SHA-256 and the id of the core it has now, and logs the sentence it returns ('' for nothing done). It copies the saves another core of the machine
     has for this game when `core_id` has none. Its duties: it never writes over a save, nor changes the one it copies; it writes under a temporary name
-    in the same folder, then renames, so that a stop halfway leaves no save that looks whole; it leaves a game that is open alone, for it may still
-    save; and what it cannot do it says in its sentence, since the game is delivered already."""
+    in the same folder, then renames, so that a stop halfway leaves no save that looks whole; and what it cannot do it says in its sentence, since the game is delivered already."""
     id: str
     label: str
     status: str = 'supported'

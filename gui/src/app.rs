@@ -406,16 +406,21 @@ impl Ui {
     /// the log just said those very words (a failure the services wrote already).
     pub(crate) fn result_to_log(&mut self, key: &str) {
         let Some(index) = self.queue.index_of(key) else { return };
-        let row = &self.queue.rows[index];
+        let mut row = self.queue.rows[index].clone();
         if matches!(row.status.as_str(), "waiting" | "converting") {
             return;
         }
-        let detail = RowTexts { strings: self.log_words(), systems: &self.systems }.detail(row, &self.queue.rows);
+        // The row says why in the player's language; the log says it in English (the converter gives both: ui_bridge.told).
+        if let Some(english) = row.result.get("message_log").opt_str().map(str::to_string) {
+            row.error = Some(english);
+        }
+        let detail = RowTexts { strings: self.log_words(), systems: &self.systems }.detail(&row, &self.queue.rows);
         let detail = detail.trim();
         // the failure's own words, when the services just wrote them
         let failure = row.error.clone().or_else(|| row.result.get("message").opt_str().map(str::to_string)).unwrap_or_default();
+        let failure = failure.trim().lines().next().unwrap_or_default();       // the log holds one line for each of its lines
         let said = |words: &str| !words.trim().is_empty() && self.log.lines.iter().rev().take(20).any(|line| line.contains(words.trim()));
-        if detail.is_empty() || said(detail) || row.status == "error" && said(&failure) {
+        if detail.is_empty() || said(detail) || row.status == "error" && said(failure) {
             return;
         }
         let line = format!("{} — {detail}", row.title);
@@ -3489,6 +3494,24 @@ mod protocol_tests {
                                     services wrote already is not written twice: {lines:?}");
         assert_eq!(&lines[..2], ["3 ROMs added.", "One system, one set of settings."]);
         assert!(lines[2].starts_with("Game a — Fallback: 12 cycles"), "its name and what ran on the interpreter: {}", lines[2]);
+    }
+
+    /// The row says why in the player's language, the log in English (`message_log`), and a failure of several lines the services
+    /// already wrote is not written again.
+    #[test]
+    fn a_failure_is_in_english_in_the_log_and_in_the_player_s_language_in_the_row() {
+        let mut ui = Ui::default_for_tests();
+        ui.queue.rows = vec![crate::model::Row::from_json(&Json::parse(r#"{"key":"a","path":"C:/a.sms","title":"Jeu","system":"sms","status":"error",
+            "result":{"status":"error","message":"Le téléchargement s'est arrêté (réseau).\nfatal: early EOF","message_log":"The download stopped (network).\nfatal: early EOF"}}"#).unwrap())];
+        ui.result_to_log("a");
+        let log = ui.log.lines.iter().cloned().collect::<Vec<_>>().join("\n");
+        assert!(log.contains("Jeu — The download stopped (network).") && !log.contains("téléchargement"), "{log}");
+        let row = &ui.queue.rows[0];
+        assert!(RowTexts { strings: &ui.strings, systems: &ui.systems }.status(row, &ui.queue.rows).ends_with("Le téléchargement s'est arrêté (réseau)."));
+        let written = ui.log.lines.len();
+        ui.log.push("Jeu : The download stopped (network).\nfatal: early EOF");
+        ui.result_to_log("a");
+        assert_eq!(ui.log.lines.len(), written + 2, "said already");
     }
 
     #[test]

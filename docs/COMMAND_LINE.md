@@ -91,6 +91,8 @@ system's build tools... »); otherwise the command stops with exit code 3 and na
 Ubuntu, Fedora and their relatives, the commands elsewhere). Ctrl-C at the question stops the command (exit code 130). `batch` writes its record
 (`datas/Retro-Recomp-batch.json` in the output folder) and prints it. Without `--language` a machine folder keeps the language its
 games already use. Machine options (BIOS files, RAM sizes...) are flags named after the Options window; `--help` lists them.
+The shared base is brought up to date first, at most once a day; a first `batch` downloads all of it (over 400 MB). Its size is
+said before the download, then its steps with their figures, on stderr, as `sync` does.
 Each game converted (by `convert`, `batch` or the window) also leaves what it said in
 `datas/logs/conversions/<title>-<date>.log`, with its outcome and, for a failure, the error's trace (the newest 20 are kept,
 each cut to its last 64 KB); a failed game's log path is printed, and the batch record names it (`conversion_log`).

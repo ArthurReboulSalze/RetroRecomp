@@ -899,7 +899,10 @@ impl App {
                 self.message(text);
                 return;
             };
-            format!("{}\n\n{}", with_note(format!("{text}\n\n{}", ui.tr("tools_deps_note"))), ui.tr("tools_question"))
+            // the note says what the shared pieces are and how long they take, with the size of what is downloaded: once is enough, and the
+            // question keeps its buttons inside the smallest window
+            let after = if note.is_empty() { format!("{text}\n\n{}", ui.tr("tools_deps_note")) } else { with_note(text) };
+            format!("{after}\n\n{}", ui.tr("tools_question"))
         };
         let choices = vec![
             Choice { label: ui.tr("dialog_yes"), note: String::new(), primary: true, action: Action::ToolsInstall(keys, rows, missing) },

@@ -433,21 +433,22 @@ def covers_apply(args, chosen) -> int:
 SYNC_EVERY = 5.0        # seconds between two lines of one step of the base's update
 
 
-def base_steps(say):
-    """The steps of the base's update (`online.update_base`) as the window's own sentences, in English: one line when a step
-    begins, one when it ends and at most one every SYNC_EVERY seconds between."""
+def base_steps(say, language: str = 'en'):
+    """The steps of the base's update (`online.update_base`) as the window's own sentences (`sync` says them in English, `batch` in
+    its --language): how much it downloads, one line when a step begins, one when it ends and at most one every SYNC_EVERY seconds
+    between."""
     from .i18n import tr
     from .shared_batch import BASE_STEPS, plan_line, step_figures
     every = Throttle(SYNC_EVERY)
 
     def progress(stage, done, total):
-        english = lambda key, **values: tr(key, 'en', **values).replace('\u2026', '...')     # a console may lack the character
+        words = lambda key, **values: tr(key, language, **values).replace('\u2026', '...')     # a console may lack the character
         if stage == 'base_plan':
-            say(plan_line(done, total, english))
+            say(plan_line(done, total, words))
         elif stage in BASE_STEPS:
             if not every.due(stage, final=lambda: done >= total):
                 return
-            say(english('prep_' + stage, **step_figures(stage, done, total)))
+            say(words('prep_' + stage, **step_figures(stage, done, total)))
     return progress
 
 

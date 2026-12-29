@@ -77,6 +77,14 @@ LOG_TRANSLATIONS = {
     'Le profil vidéo doit utiliser la section [video].': 'The video profile must use the [video] section.',
     'Le profil vidéo contient plusieurs valeurs standard.': 'The video profile holds several standard values.',
     'Ce dump est un jeu Master System (entrée révisée), pas Game Gear.': 'This dump is a Master System game (revised entry), not Game Gear.',
+    # sentences without an accent, or of the other modules (found by the same test, widened on 29 December 2026)
+    'Arrêt demandé.': 'Stopped as asked.',
+    'Section [video] invalide dans le profil.': 'The [video] section of the profile is not valid.',
+    'Réponse HTTP du fournisseur': "the provider's HTTP answer",
+    "L'interface de présentation vidéo du moteur a changé.": "The engine's video presentation interface changed.",
+    "L'interface vidéo du moteur a changé.": "The engine's video interface changed.",
+    'Backend inconnu : functions ou banked attendu.': 'Unknown backend: functions or banked expected.',
+    'Choisis 1 à 10 passes et 1 à 10000 images par test.': 'Choose 1 to 10 passes and 1 to 10000 frames per test.',
 }
 # The steps of dependencies() that the window names in every language (gui_updates.py): the same line in the log, in the
 # player's language (English keeps its own wording above and in LOG_PATTERNS).
@@ -95,6 +103,14 @@ LOG_PATTERNS = [
     (r'^Contenu ROM identique à « (.*) » malgré le nom différent\.$', r'Same ROM content as "\1" despite the different name.'),
     (r'^Choisis une ROM au format (.*) : aucun en-tête ne confirme la console\.$', r'Choose a ROM in \1 format: no header confirms the console.'),
     (r"^L'interface du moteur a changé ; adaptation nécessaire : (.*)$", r'The engine interface changed; adaptation needed: \1'),
+    (r'^Choisis une ROM au format (\S+)\.$', r'Choose a ROM in \1 format.'),
+    (r'^Ce ZIP ne contient pas de ROM (\S+)\.$', r'This ZIP holds no \1 ROM.'),
+    (r'^Le profil doit cibler (.*) et rom="(.*)"\.$', r'The profile must target \1 and rom="\2".'),
+    (r"^Le test (.*) n'a pas atteint (\d+) images\. Consulte (.*)$", r'The test \1 did not reach \2 frames. See \3'),
+    (r'^Sortie de recompilation manquante : (.*)$', r'A file of the recompilation is missing: \1'),
+    (r'^Icône de la cartouche indisponible : (.*)\. La conversion continue\.$', r'Cartridge icon unavailable: \1. Conversion continues.'),
+    (r"^Impossible d'utiliser la cover choisie : (.*)$", r'The chosen box art cannot be used: \1'),
+    (r'^Tag inconnu : (.*)$', r'Unknown tag: \1'),
     (r'^Icône : la cartouche Retro-Recomp\.$', r"Icon: the Retro-Recomp cartridge."),
     (r'^Icône : (.*)$', r'Icon: \1'),
     (r'^Icône de la machine inutilisable : (.*)\. La conversion continue\.$', r'Machine icon unusable: \1. Conversion continues.'),
@@ -209,6 +225,52 @@ def step_timeout_text(text: str, language: str = 'en') -> str | None:
     return text[:found.start()] + message + text[found.end():]
 
 
+# What core.run raises when a program it runs fails: French words, then all the program said. core.py is in the machines' stamps, so its
+# words are read here, where they are shown.
+COMMAND_STOPPED = re.compile(r'Commande interrompue \((-?\d+)\)\.\s*')
+# conversion_common.bring_to_pin around that failure: « vAmiga: cannot fetch its pinned revision ... (<the failure>) ».
+_PIN_NOT_FETCHED = re.compile(r'[^:\]\n]*: cannot fetch its pinned revision [^\n]*\($')
+# Git's words (and those of curl under it, and of Retro-Anvil's own git) for a line that failed. Git speaks the system's language on
+# Linux; curl's part of its sentence is always English.
+_LINE_LOST = re.compile(r"could not resolve|couldn't resolve|unable to access 'https?://|failed to connect|couldn't connect|recv failure|send failure"
+                        r"|connection (?:was |is )?(?:reset|refused|aborted|closed|timed out)|operation (?:too slow|timed out)|rpc failed|early eof"
+                        r"|hung up unexpectedly|unexpected disconnect|empty reply from server|not closed cleanly|network is unreachable|no route to host"
+                        r"|(?<!\w)curl \d+|download failed: https?://", re.I)
+# A download that stopped for a reason that starting again does not change.
+_NOT_THE_LINE = re.compile(r'no space left|not enough space|disk quota|permission denied|certificate|(?:returned error:|HTTP Error) 4(?!08|29)\d\d', re.I)
+_GIT_CHATTER = re.compile(r'(?:remote: )?[^:]*:\s+\d+%|Cloning into |remote: (?:Enumerating|Total)', re.I)
+_GIT_LINES = 6
+
+
+def _line_lost(said: str) -> bool:
+    return bool(_LINE_LOST.search(said)) and not _NOT_THE_LINE.search(said)
+
+
+def download_lost(text: str) -> bool:
+    """Whether the failure of a build module is a download that the network stopped: Git could not reach a pinned source, or lost it."""
+    stopped = COMMAND_STOPPED.search(text)
+    return bool(stopped and _line_lost(text[stopped.end():])) or text.startswith('Impossible de récupérer')
+
+
+def _command_stopped_text(text: str, language: str) -> str | None:
+    """core.run's failure in the player's language, or None when the text is not one. A lost connection is one sentence, then Git's own
+    words on the lines after it (a row shows the first line only); any other failure keeps all the program said."""
+    stopped = COMMAND_STOPPED.search(text)
+    if not stopped:
+        return None
+    before, said = text[:stopped.start()], text[stopped.end():]
+    if _line_lost(said):
+        if pinned := _PIN_NOT_FETCHED.search(before):
+            before, said = before[:pinned.start()], said.rstrip().removesuffix(')')
+            before = before.rstrip() + ' ' if before.strip() else ''
+        lines = [line.strip() for line in re.split(r'[\r\n]+', said) if line.strip()]
+        kept = [line for line in lines if not _GIT_CHATTER.match(line)][-_GIT_LINES:]
+        return '\n'.join([before + tr('download_stopped', language), *kept])
+    if language_code(language) == 'fr':
+        return text
+    return before + tr('conversion_step_stopped', language, code=stopped.group(1)) + ('\n' + said if said else '')
+
+
 class SaidError(ValueError):
     """An error whose sentence is the player's language (a row's message, a dialog) and that the log says in English: `english`."""
 
@@ -227,7 +289,7 @@ def _log_back_rules(language: str):
     """For a language other than English and French: the sentences a conversion's lines can carry in that language (the core's
     own `tr` calls and what log_text turns into it), as (key, a pattern that reads them back, the French source or None)."""
     rules = []
-    for key in ('newer_export', 'step_timed_out', *LOG_SENTENCES):
+    for key in ('newer_export', 'step_timed_out', 'download_stopped', 'conversion_step_stopped', *LOG_SENTENCES):
         template = catalog(language).get('ui', {}).get(key, STRINGS[key][0])
         parts, seen, built = re.split(r'\{(\w+)(?::[^}]*)?\}', template), set(), []
         for at, part in enumerate(parts):
@@ -275,6 +337,9 @@ def log_text(text: str, language: str = 'en') -> str:
     timed_out = step_timeout_text(text, language)
     if timed_out is not None:
         return timed_out
+    stopped = _command_stopped_text(text, language)
+    if stopped is not None:
+        return stopped
     for key in LOG_SENTENCES:
         start, _, end = RAISED_AS.get(key, STRINGS[key][0]).partition('{log}')
         before, found, rest = text.partition(start)
@@ -306,6 +371,12 @@ def log_text(text: str, language: str = 'en') -> str:
             # a title or a number matches nothing and stays as it is.
             parts = [_log_part(part) for part in match.groups()]
             return re.sub(r'\\(\d+)', lambda number: parts[int(number.group(1)) - 1], replacement) + text[match.end():]
+    # « Title : message » (batch.py's line of a game that failed), « Shared dependencies: message »: what follows the name is translated.
+    named = re.match(r'[^\n]*?(?: : |: )', text)
+    if named:
+        translated = log_text(text[named.end():], language)
+        if translated != text[named.end():]:
+            return text[:named.end()] + translated
     return text
 
 

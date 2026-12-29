@@ -267,8 +267,7 @@ impl App {
             GPending::Menu(at, key) => {
                 // the answer can come late (a drive that sleeps): only over the list, with nothing opened since, and for the game still chosen
                 let ui = &self.ui;
-                let clear = ui.games.open && !ui.options_open && !ui.wall.open && !ui.mp.modal() && ui.overlay.is_none() && ui.covers.is_none();
-                if clear && ui.games.chosen_keys() == [key.clone()] {
+                if self.quiet() && ui.games.open && !ui.options_open && !ui.wall.open && ui.games.chosen_keys() == [key.clone()] {
                     let info = if error.is_none() { answer.clone() } else { Json::Null };
                     self.open_games_menu(at, Some((key, info)));
                 }

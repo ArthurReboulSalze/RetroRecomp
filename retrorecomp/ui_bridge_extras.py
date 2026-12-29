@@ -15,13 +15,14 @@ import webbrowser
 from . import online
 from .game_logs import swallowed
 from .gui_common import FAQ_FALLBACK_URL, SENDING_AVAILABLE, UPDATE_CHECK_EVERY, base_is_newer, update_error_text
-from .i18n import STRINGS, log_text
+from .i18n import STRINGS, download_lost, log_text
 from .paths import program
 from .throttle import Throttle
 from .transfers import transfer
 from .ui_bridge_online import background
 
 MUSIC_EVERY = 0.05          # seconds between two `music` events while the credits play
+SIZE_WAIT = 3.0             # what the question before the first conversion waits for the size of the shared base, at most
 CLOCK_EVERY = 1.0           # seconds between two `clock` events while a line runs
 # What core.dependencies says while it builds the shared pieces (French log keys), as the window's step keys.
 DEPENDENCY_STEPS = {'Téléchargement de smsggrecomp…': 'deps_step_engine', 'Téléchargement de SDL…': 'deps_step_sdl_fetch',
@@ -33,11 +34,6 @@ DEPENDENCY_STEPS = {'Téléchargement de smsggrecomp…': 'deps_step_engine', 'T
 
 
 UPDATE_STOP_WAIT = 5.0     # seconds the closing converter waits for a running update to stop, at most
-
-
-def shared_pieces_unreachable(error: str) -> bool:
-    """Whether core.dependencies stopped because Git could not reach a pinned source (128 is how Git ends on a fatal error)."""
-    return error.startswith(('Commande interrompue (128)', 'Impossible de récupérer'))
 
 
 def shared_sdl_ready(fetch: bool = False, progress=None, step=None) -> bool:
@@ -315,9 +311,11 @@ class ExtrasServices:
         return {}
 
     # --- the build tools -----------------------------------------------------------------------------------------------
+    @background
     def op_tools_check(self):
         """What a conversion needs first: `ready`, or what is missing (Windows: git and the compiler; Linux: packages, or
-        commands to install by hand) and whether the shared pieces must be built. `note`: the first use takes longer."""
+        commands to install by hand) and whether the shared pieces must be built. `note`: the first use takes longer, and what it
+        downloads (the log says that size too)."""
         from .updater import missing_build_tools
         try:
             missing = missing_build_tools()
@@ -325,9 +323,14 @@ class ExtrasServices:
             swallowed('build tools check', error)
             return {'ready': True}           # the conversion reports its own precise error
         from .core import dependencies_ready
-        note = self.first_use_note()
+        if not missing and (dependencies_ready() or shared_sdl_ready()):
+            return {'ready': True, 'missing': {}, 'note': ''}
+        sizes = self.first_use_sizes(missing)
+        note = '\n'.join(filter(None, (self.first_use_size(sizes), self.first_use_note())))
+        if sizes:
+            self.log(self.en.first_use_size(sizes))
         if not missing:
-            return {'ready': dependencies_ready() or shared_sdl_ready(), 'missing': {}, 'note': note}
+            return {'ready': False, 'missing': {}, 'note': note}
         return {'ready': False, 'missing': {key: list(value) if isinstance(value, (list, tuple, set)) else value
                                             for key, value in missing.items()},
                 'windows': os.name == 'nt', 'note': note}
@@ -386,12 +389,13 @@ class ExtrasServices:
                                                    + ', '.join(unready))
         except Exception as error:
             text = str(error) or type(error).__name__
-            if shared_pieces_unreachable(text):
+            if download_lost(text):
                 self.log(log_text(text, 'en'))
                 return {'ok': False, 'error': self.tr('deps_download_failed')}
             cause = error.__cause__
             if isinstance(error, updater.ToolInstallError) and isinstance(cause, OSError) and cause.errno != errno.ENOSPC:
                 text = self.tr('tools_no_download')         # what the network said (« getaddrinfo failed ») helps no player
+            text = log_text(text, self.language)            # core.py's own words are French
             manual = ('' if os.name == 'nt' or not missing.get('packages') or 'sudo ' in text else
                       'sudo ' + ' '.join(updater.linux_install_command(missing.get('packages', ()))))
             return {'ok': False, 'error': self.tr('tools_failed', error=text) + ('\n\n' + manual if manual else '')}
@@ -707,6 +711,33 @@ class ExtrasServices:
             return ''
         seconds, _ = time_estimates.first_use(shared_missing=True, data=data)
         return self.tr('first_use_note', time=self.duration(seconds, up=True), reference=time_estimates.reference_label())
+
+    def first_use_sizes(self, missing) -> dict:
+        """What is downloaded before the first game on this PC, in MB, by the words that name it: the tools that are missing, and the
+        shared base when there is none and the option uses it. The base's size is the service's answer, waited for SIZE_WAIT at most;
+        without it the base is left out, as a machine's engine is (its size is not known here)."""
+        from . import online, updater
+        answer = []
+
+        def ask():
+            try:
+                answer.append(online.first_base_bytes())
+            except Exception as error:          # the question goes without it
+                swallowed('size of the shared base', error)
+        if self.saved.get('use_shared_base', True) is not False:
+            worker = threading.Thread(target=ask, daemon=True, name='retro-recomp-base-size')
+            worker.start()
+            worker.join(SIZE_WAIT)
+        sizes = {'first_use_tools': updater.tools_download_bytes(missing), 'first_use_base': answer[0] if answer else 0}
+        return {key: max(1, round(size / 1_000_000)) for key, size in sizes.items() if size}
+
+    def first_use_size(self, sizes) -> str:
+        """« Before the first game, about 723 MB to download: build tools 289 MB, shared base 434 MB. »"""
+        if not sizes:
+            return ''
+        size = lambda value: self.tr('size_mb', value=value)
+        parts = [self.tr(key) + (f' {size(value)}' if len(sizes) > 1 else '') for key, value in sizes.items()]
+        return self.tr('first_use_size', size=size(sum(sizes.values())), parts=', '.join(parts))
 
     def start_estimate_clock(self, keys):
         """A new line: its estimate in the log, then a `clock` event each second until it ends."""

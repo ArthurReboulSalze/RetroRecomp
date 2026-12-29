@@ -8,7 +8,7 @@ import threading
 
 from .batch import MEASURED, identify
 from . import player_copies, recovered, rom_from_export, take_back_marks
-from .i18n import SaidError, english_of
+from .i18n import SaidError, english_of, log_text
 from .systems import get_profile
 
 
@@ -213,7 +213,7 @@ class ReconvertSide:
                 window.messages.put(('log', window.tr_en('rom_export_retry', title=game.title)))
                 ask = getattr(window, 'ask_original', None)
                 if ask is not None:
-                    ask(game, window.tr('rom_export_retry', title=game.title), core)
+                    ask(game, window.tr('rom_export_retry', title=game.title), core, options.get('scan_level'))       # « Go further »'s level (reconvert_options)
             with tempfile.TemporaryDirectory(prefix='rr-rom-', ignore_cleanup_errors=True) as folder:
                 try:
                     try:
@@ -344,5 +344,6 @@ class ReconvertSide:
             window.messages.put(('log',english_of(exc)))
         window.forget_rejected_shared(self.shared, self.results)
         counts = dict(self.counts)
-        if self.errors:counts['detail']=' · '.join(self.errors[:2])
+        if self.errors:            # one status line: the first line of each, in the player's language
+            counts['detail'] = ' · '.join(log_text(error, window.language).strip().split('\n')[0] for error in self.errors[:2])
         return counts

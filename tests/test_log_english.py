@@ -135,10 +135,18 @@ class EveryLanguageSaysTheSame(unittest.TestCase):
 
 class NoFrenchLineOfTheCoreReachesTheLog(unittest.TestCase):
     ACCENTED = re.compile('[éèêëàâùûôîïç]')
+    # Words of French that no English sentence holds: « Commande interrompue (128). » has no accent, and reached the log for a year.
+    WORDS = frozenset("""le les une des du est sont dans pour avec sans sur aucun aucune cette ces commande fichier dossier depuis vers introuvable
+        interrompue impossible attendu invalide manquante manquant trop doit choisis relance supprime inconnu inconnue passe compilation traduction
+        inutilisable illisible""".split())
+    # Strings that are no sentence for a player: a name, a pattern, the words another module's failure is known by, a word of a line
+    # tested whole, C text.
+    NOT_SAID = re.compile(r"^(SAM Coupé|Français|utf-16-le|ms_sans_serif|œ|divergence à examiner|Commande interrompue|Impossible de récupérer"
+                          r"|Mise à jour de SDL)$|\\[(]|\\S|/\*|[{;]\n|_[a-z]+ =|En,Fr,De|En,De|compilation[-_.]|^Compilation (knowledge|reference|pattern) |^Comparaison CPU/VDP de référence : 7|an? .*impossible |^de_DE$")
 
     def sentences_of(self, name):
         """Every French sentence of a module (a string with an accent and three words, outside docstrings; an f-string's fields
-        become a plain word): what batch.py and core.py can hand to the log, in a line or in a result's message."""
+        become a number, which any place takes): what a module can hand to the log, in a line or in a result's message."""
         tree = ast.parse((ROOT / 'retrorecomp' / name).read_text(encoding='utf-8'))
         skip = set()
         for node in ast.walk(tree):
@@ -152,24 +160,114 @@ class NoFrenchLineOfTheCoreReachesTheLog(unittest.TestCase):
             if id(node) in skip:
                 continue
             if isinstance(node, ast.JoinedStr):
-                text = ''.join(part.value if isinstance(part, ast.Constant) else 'Word' for part in node.values)
+                text = ''.join(part.value if isinstance(part, ast.Constant) else '7' for part in node.values)
             elif isinstance(node, ast.Constant) and isinstance(node.value, str):
                 text = node.value
             else:
                 continue
-            if self.ACCENTED.search(text) and len(text.split()) >= 3:
+            words = re.findall(r"[a-zà-ÿ']+", text.lower())
+            if (self.ACCENTED.search(text) or sum(word in self.WORDS for word in words) >= 2
+                    or words and words[0] in self.WORDS and len(words) >= 2) and not self.NOT_SAID.search(text):
                 found.append((node.lineno, text))
         return found
 
-    def test_no_french_sentence_of_batch_or_core_survives_log_text(self):
-        untranslated, count = [], 0
-        for name in ('batch.py', 'core.py'):
+    def test_no_french_sentence_of_the_converter_survives_log_text(self):
+        """Alone, after a game's title (« Title : message ») and in a batch line: the three ways a conversion says it."""
+        untranslated, count, package = [], 0, ROOT / 'retrorecomp'
+        for path in sorted(package.rglob('*.py')):
+            name = path.relative_to(package).as_posix()
+            if name.startswith('interface_strings/') or name in ('i18n.py', 'languages.py'):
+                continue
             for number, text in self.sentences_of(name):
                 count += 1
-                if self.ACCENTED.search(i18n.log_text(text, 'en')):
+                english = i18n.log_text(text, 'en')
+                if english == text or self.ACCENTED.search(english):
                     untranslated.append(f'{name}:{number}: {text}')
-        self.assertGreater(count, 20, 'the scan finds the core\'s French')
+                    continue
+                for before in ('Wonder Boy : ', 'Wonder Boy: ', '[2/3 - Wonder Boy] '):
+                    if i18n.log_text(before + text, 'en') != before + english:
+                        untranslated.append(f'{name}:{number}: after « {before} »: {text}')
+        for found in ('identique', 'divergence à examiner'):       # the two words the comparison's line can end with
+            self.assertTrue(i18n.log_text(f'Comparaison CPU/VDP de référence : {found}.').isascii())
+        self.assertGreater(count, 80, 'the scan finds the French of the build modules')
         self.assertEqual(untranslated, [], 'a French line of the core with no English entry in i18n.LOG_TRANSLATIONS or LOG_PATTERNS')
+
+
+class ALostDownload(unittest.TestCase):
+    """core.run raises « Commande interrompue (128). » and all the tool said (core.py is in the stamps): read where it is shown."""
+    SENTENCE = 'The download stopped (network). Start the conversion again: it continues by itself.'
+    RAW = ("Commande interrompue (128).\nCloning into 'C:/Retro/.deps/smsggrecomp'...\nremote: Enumerating objects: 1003, done.\n"
+           'Receiving objects:   3% (31/1003)\rReceiving objects:   4% (41/1003)\nerror: RPC failed; curl 56 Recv failure: Connection was reset\n'
+           'fatal: early EOF\n')
+    KEPT = '\nerror: RPC failed; curl 56 Recv failure: Connection was reset\nfatal: early EOF'
+
+    def test_it_is_one_sentence_then_git_s_own_words(self):
+        for before in ('', 'Wonder Boy : ', '[1/3 - Wonder Boy] ', 'Shared dependencies: '):
+            self.assertEqual(i18n.log_text(before + self.RAW), before + self.SENTENCE + self.KEPT)
+
+    def test_the_row_says_it_in_every_language_and_the_log_turns_it_back(self):
+        from retrorecomp.languages import LANGUAGES as EVERY
+        for language in EVERY:
+            shown = i18n.log_text('Wonder Boy : ' + self.RAW, language)
+            self.assertEqual(shown, 'Wonder Boy : ' + i18n.tr('download_stopped', language) + self.KEPT, language)
+            self.assertNotIn('Commande', shown)
+            if language not in ('en', 'fr'):
+                self.assertNotEqual(i18n.tr('download_stopped', language), self.SENTENCE)
+                self.assertEqual(i18n.log_text(i18n.log_back(shown, language)), 'Wonder Boy : ' + self.SENTENCE + self.KEPT, language)
+
+    def test_the_ways_a_line_is_lost(self):
+        for said in ("fatal: unable to access 'https://github.com/x/y.git/': Could not resolve host: github.com",
+                     "fatal : impossible d'accéder à 'https://github.com/x/y.git/' : Could not resolve host: github.com",
+                     "fatal: unable to access 'https://github.com/x/y.git/': Failed to connect to github.com port 443 after 21044 ms",
+                     "fatal: unable to access 'https://github.com/x/y.git/': The requested URL returned error: 503",
+                     'error: RPC failed; curl 28 Operation too slow. Less than 1000 bytes/sec transferred the last 60 seconds',
+                     'fatal: the remote end hung up unexpectedly',
+                     'fatal: Download failed: https://codeload.github.com/x/y (timed out).'):
+            text = 'Commande interrompue (128).\n' + said
+            self.assertTrue(i18n.download_lost(text), said)
+            self.assertEqual(i18n.log_text(text), self.SENTENCE + '\n' + said)
+
+    def test_a_failure_the_network_has_no_part_in_keeps_its_own_words(self):
+        for code, said in ((128, 'fatal: write error: No space left on device\nfatal: early EOF'),
+                           (128, "fatal: unable to access 'https://github.com/x/y.git/': SSL certificate problem: self-signed certificate"),
+                           (128, "fatal: unable to access 'https://github.com/x/y.git/': The requested URL returned error: 404"),
+                           (128, 'fatal: not a git repository'), (1, 'CMake Error at CMakeLists.txt:3: no compiler'), (-9, '')):
+            text = f'Commande interrompue ({code}).\n{said}'
+            self.assertFalse(i18n.download_lost(text), said)
+            self.assertEqual(i18n.log_text('Wonder Boy : ' + text).rstrip(), f'Wonder Boy : A conversion step stopped (code {code}).\n{said}'.rstrip())
+
+    def test_the_failure_inside_the_sentence_of_a_pin(self):
+        inner = "Commande interrompue (128).\nfatal: unable to access 'https://github.com/x/y.git/': Could not resolve host: github.com\n"
+        pin = 'vAmiga: cannot fetch its pinned revision 0123456789ab from origin: check the connection, then run the conversion again. ({})'
+        for before in ('', 'Turrican : ', '[1/1 - Turrican] '):
+            self.assertEqual(i18n.log_text(before + pin.format(inner)), before + self.SENTENCE + '\n' + inner.splitlines()[1])
+        self.assertEqual(i18n.log_text(pin.format('Commande interrompue (1).\nx')), pin.format('A conversion step stopped (code 1).\nx'))
+
+    def test_the_window_gets_both_and_keeps_the_raw_words(self):
+        result = {'status': 'error', 'message': self.RAW}
+        for language in ('en', 'fr', 'ja'):
+            told = ui_bridge.told(result, language)
+            self.assertEqual(told['message'], i18n.tr('download_stopped', language) + self.KEPT)
+            self.assertEqual(told['message_log'], self.SENTENCE + self.KEPT)
+        self.assertEqual(result, {'status': 'error', 'message': self.RAW})
+        self.assertIsNone(ui_bridge.told(None, 'en'))
+        self.assertEqual(ui_bridge.told({'status': 'success'}, 'en'), {'status': 'success'})
+
+    def test_the_summary_of_a_reconversion_keeps_the_sentence_alone(self):
+        from retrorecomp.reconvert_run import ReconvertSide
+        for language in ('en', 'fr'):
+            side = object.__new__(ReconvertSide)
+            side.window, side.shared, side.results = mock.Mock(language=language), {}, []
+            side.counts, side.errors = {'failed': 1}, [self.RAW]
+            self.assertEqual(side.finish()['detail'], i18n.tr('download_stopped', language))
+
+    def test_a_finished_game_s_event_and_a_restored_row_carry_them(self):
+        host = logging_bridge('fr', active=['r1'], running=set(), job_started={}, results={}, finished=0, counts=lambda: None)
+        ui_bridge.Messages(host).put(('result', 0, {'status': 'error', 'message': self.RAW}))
+        event = events(host, 'job_result')[0]['result']
+        self.assertTrue(event['message'].startswith('Le téléchargement'), event['message'])
+        self.assertTrue(event['message_log'].startswith(self.SENTENCE))
+        self.assertEqual(host.results['r1']['message'], self.RAW)
 
 
 class TheLogIsNotFedByTheInterfaceLanguage(unittest.TestCase):

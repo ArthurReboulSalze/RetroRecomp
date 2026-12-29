@@ -5,7 +5,7 @@ import subprocess
 import tempfile
 from threading import Barrier, Event
 import unittest
-from unittest.mock import patch
+from unittest.mock import ANY, patch
 
 from retrorecomp import core
 from retrorecomp.batch import identify, convert_batch, system_output
@@ -238,7 +238,7 @@ class BatchTests(unittest.TestCase):
                     patch('retrorecomp.online.forget_shared') as forget, \
                     patch('sys.stdout'), patch('sys.stderr'):
                 self.assertEqual(RetroRecomp.main(), 0)
-                prepare.assert_called_once_with([key], expected)
+                prepare.assert_called_once_with([key], expected, ANY)            # ANY: what says its steps
                 self.assertEqual(convert.call_args.kwargs['shared_paths'], outcome['paths'])
                 forget.assert_called_once_with([key])
 

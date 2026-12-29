@@ -169,12 +169,50 @@ class TextTests(unittest.TestCase):
         self.assertEqual(te.elapsed_text(3725), '1:02:05')
         self.assertEqual(te.elapsed_text(-3), '0:00')
 
+    def test_the_first_use_says_what_is_downloaded_here(self):
+        """Measured in an empty folder on 29 December 2026: the tools 289 MB, the shared base 434 MB. Only what is missing is counted."""
+        from unittest.mock import patch
+        from retrorecomp import object_store, online, updater
+        from tests.bridge_host import bridge
+
+        def said(missing, base, language='en', saved=None, cache=None):
+            host = bridge(language=language, saved=saved or {})
+            with patch.object(online, 'first_base_bytes', return_value=base) as asked, patch.object(object_store, 'executable', return_value=cache), \
+                    patch.dict('os.environ', {'RETRO_RECOMP_ANVIL_ARCHIVE': ''}):
+                sizes = host.first_use_sizes(missing)
+            return host.first_use_size(sizes), asked.called
+        windows, base = {'git': True, 'compiler': True}, 434_000_000
+        self.assertEqual(said(windows, base)[0], 'Before the first game, about 723 MB to download: build tools 289 MB, shared base 434 MB.')
+        self.assertEqual(said(windows, base, 'fr')[0], 'Avant le premier jeu, environ 723 Mo à télécharger : outils de compilation 289 Mo, base commune 434 Mo.')
+        self.assertEqual(said({'git': True}, 0)[0], 'Before the first game, about 40 MB to download: build tools.')
+        self.assertEqual(said({'anvil': True}, 0)[0], 'Before the first game, about 69 MB to download: build tools.')
+        self.assertEqual(said({}, base)[0], 'Before the first game, about 434 MB to download: shared base.')
+        # the service did not say, or the system's packages: no figure is made up
+        self.assertEqual(said(windows, None)[0], 'Before the first game, about 289 MB to download: build tools.')
+        self.assertEqual(said({'packages': ['cmake']}, None)[0], '')
+        # the player does not use the shared base: the service is not even asked
+        self.assertEqual(said({}, base, saved={'use_shared_base': False}), ('', False))
+
+    def test_a_service_that_is_slow_holds_the_question_a_moment_only(self):
+        import threading
+        import time
+        from unittest.mock import patch
+        from retrorecomp import online, ui_bridge_extras
+        from tests.bridge_host import bridge
+        free = threading.Event()
+        self.addCleanup(free.set)
+        with patch.object(online, 'first_base_bytes', side_effect=lambda: free.wait(20)), patch.object(ui_bridge_extras, 'SIZE_WAIT', 0.1):
+            started = time.monotonic()
+            self.assertEqual(bridge(language='en', saved={}).first_use_sizes({}), {})
+        self.assertLess(time.monotonic() - started, 5)
+
     def test_every_string_the_estimates_use_exists(self):
         from retrorecomp.i18n import STRINGS
         for key in ('time_under_minute', 'time_minutes', 'time_hours', 'time_hours_only', 'estimate_queue',
                     'estimate_unknown', 'estimate_first_build', 'estimate_first_download', 'estimate_level',
                     'estimate_level_derived', 'estimate_log', 'estimate_elapsed', 'estimate_running',
                     'estimate_running_over', 'converting_elapsed', 'converting_clock', 'stop_elapsed', 'first_use_note',
+                    'first_use_size', 'first_use_tools', 'first_use_base',
                     'time_range', 'time_up_to', 'estimate_paths_queue', 'estimate_paths_shorter', 'estimate_paths_native',
                     'estimate_paths_time'):
             self.assertIn(key, STRINGS)

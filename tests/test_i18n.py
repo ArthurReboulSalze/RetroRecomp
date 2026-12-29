@@ -123,7 +123,7 @@ class LanguageTests(unittest.TestCase):
         self.assertIn('(90 s): make', log_text(str(subprocess.TimeoutExpired('make', 90))))
         long = subprocess.TimeoutExpired(['tool'] + [str(n) for n in range(20)], 600)
         self.assertIn('tool 0 1 2 3 4 5 6 7 …', log_text(str(long)))
-        self.assertEqual(log_text('Commande interrompue (3).'), 'Commande interrompue (3).')
+        self.assertEqual(log_text('Commande interrompue (3).'), 'A conversion step stopped (code 3).')
 
     def test_shared_ini_language_update_preserves_keyboard_and_filter(self):
         with tempfile.TemporaryDirectory() as name:
