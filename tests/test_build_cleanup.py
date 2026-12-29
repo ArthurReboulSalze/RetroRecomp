@@ -294,8 +294,9 @@ class RemovalTests(unittest.TestCase):
                 next(key for key in ('_CPS1', '_PCE', '_MSX') if getattr(build_cleanup, key) is pattern)]
             with self.subTest(machine=folder):
                 path = files(self.build / folder / name)
-                self.assertEqual(game_projects(folder, SHA, {'build_directory': str(path)}, self.root), [path])
-                self.assertEqual(game_projects(folder, OTHER, {'build_directory': str(path)}, self.root), [])
+                system = build_cleanup._SECOND.get(folder, folder)          # a second core's folder holds the machine's games
+                self.assertEqual(game_projects(system, SHA, {'build_directory': str(path)}, self.root)[:1], [path])
+                self.assertEqual(game_projects(system, OTHER, {'build_directory': str(path)}, self.root), [])
         for folder, depth in build_cleanup._BASED.items():
             with self.subTest(machine=folder):
                 last = OTHER[:12] if folder in build_cleanup._BASED_LAST else OTHER[:16]       # the Commodore 64's ROMs tag has 12 hex

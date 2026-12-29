@@ -1247,6 +1247,11 @@ native/psx_machine/psx_session.h
 native/psx_machine/psx_spirv_reflect.c
 native/psx_vector_checks/psx_hardware.c
 native/psx_vector_checks/psx_vectors.c
+native/psxr_machine/clean/psxr_drive.h
+native/psxr_machine/clean/psxr_edges.h
+native/psxr_machine/clean/psxr_polyline.h
+native/psxr_machine/clean/psxr_scanout.h
+native/psxr_machine/clean/psxr_voice.h
 native/psxr_machine/psxr_card.h
 native/psxr_machine/psxr_display.h
 native/psxr_machine/psxr_main.c
@@ -2095,8 +2100,12 @@ retrorecomp/psx_knowledge.py
 retrorecomp/psx_native.py
 retrorecomp/psx_pack.py
 retrorecomp/psx_static.py
+retrorecomp/psxr_cards.py
 retrorecomp/psxr_conversion.py
 retrorecomp/psxr_engine.py
+retrorecomp/psxr_parts.py
+retrorecomp/psxr_report.py
+retrorecomp/psxr_script.py
 retrorecomp/psxr_window.py
 retrorecomp/publishing.py
 retrorecomp/queue_import.py
@@ -3340,6 +3349,12 @@ tools/psx_spirv_reflect_selftest.py
 tools/psx_vector_selftest.py
 tools/psxr_card/check.c
 tools/psxr_card_selftest.py
+tools/psxr_clean/psxr_drive.c
+tools/psxr_clean/psxr_edges.c
+tools/psxr_clean/psxr_polyline.c
+tools/psxr_clean/psxr_scanout.c
+tools/psxr_clean/psxr_voice.c
+tools/psxr_clean_selftest.py
 tools/psxr_controls/engine.c
 tools/psxr_controls/engine.h
 tools/psxr_controls_selftest.py
@@ -3349,6 +3364,9 @@ tools/psxr_speed/clock.c
 tools/psxr_speed/picture.c
 tools/psxr_speed/precision.c
 tools/psxr_speed_selftest.py
+tools/psxr_vector_selftest.py
+tools/psxr_vectors/around.c
+tools/psxr_vectors/cpu.c
 tools/public-files.txt
 tools/publishing_selftest.py
 tools/qualification_gauges.py

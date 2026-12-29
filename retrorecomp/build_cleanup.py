@@ -61,7 +61,7 @@ REMOVING = '.retro-recomp-removing-'
 #   cps2    cps1_conversion.py cps2/<set>-<sha12>
 #   sys16   sys16_conversion   sys16/<set>-<sha12>, sys18/<set>-<sha12>  (stage 1 builds nothing yet: the conversion confirms this rule)
 #   pce     pce_conversion.py  pce/<sha12>
-#   psx     psx_conversion.py  psx/<sha12>
+#   psx     psx_conversion.py  psx/<sha12>; psxr/<sha12> for its second core (psxr_conversion.py), beside the engine's shared `engine-...`
 #   msx     msx_conversion.py  msx/<sha12>-<BIOS8>         (MSX and MSX2 alike)
 #   sg1000  sg1000_conversion  sg1000/<sha12>             (the reference, the headless check and the game; the machine's conversion)
 #   coleco  coleco_conversion  coleco/<sha12>-<BIOS8>      (as the SG-1000's, and the player's BIOS: the MSX's folder name)
@@ -97,7 +97,7 @@ _X68_SDK = re.compile(r'[0-9a-f]{12}')
 _X68_GAME = re.compile(r'[0-9a-f]{16}')
 _MSX = re.compile(r'([0-9a-f]{12})-[0-9a-f]{8}')
 # Machines whose project is <machine>/<12 hex>[-...]: (folder, pattern).
-_FLAT = (('cps1', _CPS1), ('cps2', _CPS1), ('sys16', _CPS1), ('sys18', _CPS1), ('sys32', _CPS1), ('sys24', _CPS1), ('xboard', _CPS1), ('yboard', _CPS1), ('s32x', _PCE), ('pce', _PCE), ('pcecd', _PCE), ('psx', _PCE), ('msx', _MSX), ('cpc', _PCE), ('scummvm', _PCE),
+_FLAT = (('cps1', _CPS1), ('cps2', _CPS1), ('sys16', _CPS1), ('sys18', _CPS1), ('sys32', _CPS1), ('sys24', _CPS1), ('xboard', _CPS1), ('yboard', _CPS1), ('s32x', _PCE), ('pce', _PCE), ('pcecd', _PCE), ('psx', _PCE), ('psxr', _PCE), ('msx', _MSX), ('cpc', _PCE), ('scummvm', _PCE),
          ('zxs', _MSX),   # the ZX Spectrum: laid out as the MSX's, on the same Z80 chain
          ('konami', _CPS1), ('gx400', _CPS1),   # the Konami boards: konami/<set>-<sha12>, as the CPS-1's
          ('mitchell', _CPS1),   # Mitchell's Kabuki board: mitchell/<set>-<sha12>
@@ -114,6 +114,8 @@ _BASED = {'x68': 1, 'amiga': 1, 'n64': 1, 'atarist': 2, 'c64': 2}
 _BASED_LAST = {'c64': re.compile(r'[0-9a-f]{12}')}
 # A profile that shares another one's build folder (the MSX2 converts with the MSX's converter, the Amiga 1200 with the Amiga's).
 _FOLDER_OF = {'msx2': 'msx', 'msx2plus': 'msx', 'a1200': 'amiga'}
+# The build folder of a machine's second core, where it is not the machine's own.
+_SECOND = {'psxr': 'psx'}
 _REMOVING = re.compile(re.escape(REMOVING) + r'[0-9a-f]{16}')
 _SHA = re.compile(r'[0-9a-f]{64}')
 
@@ -169,7 +171,7 @@ def classify(parts) -> tuple[str, str] | None:
     if len(parts) == 2:
         for folder, pattern in _FLAT:
             if parts[0] == folder and (match := pattern.fullmatch(parts[1])):
-                return folder, match[1]
+                return _SECOND.get(folder, folder), match[1]
         return None
     depth = _BASED.get(parts[0])
     if (depth and len(parts) == 3 + depth and _X68_HOST.fullmatch(parts[1]) and _X68_SDK.fullmatch(parts[2])

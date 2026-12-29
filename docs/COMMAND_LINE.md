@@ -58,11 +58,12 @@ a folder leaves every game made with it.
 
 **Cores.** Some machines can be converted with more than one core (the Master System and the Game Gear: `banked`, shown
 as RR-Banked and recommended, and `functions`, shown as « Functions (smsggrecomp, mstan) », experimental; the Amiga 500 and the Amiga 1200:
-`vamiga`, recommended, and `chips`, shown as RR-Chips, experimental, [AMIGA.md](AMIGA.md)). `convert` and `batch`
+`vamiga`, recommended, and `chips`, shown as RR-Chips, experimental, [AMIGA.md](AMIGA.md); the PlayStation, on Windows:
+`beetle`, recommended, and `psxrecomp`, experimental, [PLAYSTATION.md](PLAYSTATION.md)). `convert` and `batch`
 use the core chosen in Options, as the window does. `--core NAME` asks for another, by its id or its name; in a mixed batch it
 applies to the machines that have it, and a command none of whose games has it is refused (exit code 2). `--sms-core`,
-`--gg-core`, `--amiga-core` and `--a1200-core` choose one machine's core and win over `--core`; `--backend banked|functions` is the former
-name of `--core` for the first two machines. A game the chosen core cannot run (RR-Chips: floppy disks, an Amiga 500 install that needs a Kickstart) is
+`--gg-core`, `--amiga-core`, `--a1200-core` and `--psx-core` choose one machine's core and win over `--core`; `--backend banked|functions` is the former
+name of `--core` for the first two machines. A game the chosen core cannot run (RR-Chips: floppy disks, an Amiga 500 install that needs a Kickstart; PSXRecomp: a light gun game) is
 converted with the primary one: the log says why, and the row (`core`, `core_instead`) and the report say it too. In a mixed batch, the note that `--core` is left aside for other machines is written on stderr only (not in
 the `--json` envelope). `games` shows each game's core, none when its report cannot be read or names a core this version does
 not have. `memory` reads the library of every core (`cores` for one ROM, and for each game of an Amiga install; `core_games` in the list);
