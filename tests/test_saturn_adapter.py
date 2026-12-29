@@ -107,6 +107,49 @@ class PageToPictureTests(unittest.TestCase):
             with self.subTest(change[2]):
                 self.assertNotEqual(self.run_checks(change)[0], 0)
 
+    def test_a_player_starts_at_the_pcs_date_and_a_check_never_does(self):
+        """What the entry point asks the engine's runner: `--host-clock` gives a clock that was never set the PC's date (the engine's own rule)."""
+        import os
+        import subprocess
+        kit = _selftest()
+        if reason := kit.ready():
+            self.skipTest(reason)
+        with tempfile.TemporaryDirectory(prefix='saturn-start-') as folder:
+            folder = Path(folder)
+            build = kit.Build(folder, ROOT / '.deps')
+            (folder / 'saturn_game_config.h').write_text('#define RR_SATURN_GAME_NAME "x"\n#define RR_SATURN_DISC_SHA "x"\n', encoding='utf-8')
+            source = ROOT / 'native/saturn_machine/saturn_game.c'
+            (folder / 'around.c').write_text("""#include <stdio.h>
+#include "platform_io.h"
+#include "saturn_host.h"
+bool rr_saturn_host_mode;
+int SDL_ShowSimpleMessageBox(void) { return 0; }
+int saturn_runner_main(int argc, char **argv) { for (int i = 1; i < argc; ++i) puts(argv[i]); return argv[argc] != NULL; }
+const char *rr_saturn_media_fault(void) { return NULL; }
+bool rr_saturn_gfx_assign(const char *text) { (void)text; return true; }
+void rr_saturn_bands_start(void) {}
+void rr_saturn_fine_threads(void) {}
+""", encoding='utf-8')
+            includes = ['-DSDL_MAIN_HANDLED', '-I', folder, '-I', ROOT / 'tools/saturn_page/engine', '-I', ROOT / 'native/saturn_machine']
+            for name, path in (('game', source), ('around', folder / 'around.c')):
+                self.assertEqual(build.compile(path, folder / f'{name}.o', includes), '')
+            program = folder / 'start.exe'
+            absent = sorted(name for name in build.functions(source, includes) if name in ('rr_game_data_file', 'rr_mkdir', 'rr_wide_copy', 'rr_to_utf8'))
+            (folder / 'absent.c').write_text(''.join(f'int {name}(void) {{ return 0; }}\n' for name in absent), encoding='utf-8')
+            self.assertEqual(build.compile(folder / 'absent.c', folder / 'absent.o'), '')
+            linked = build.run([build.compiler, '-o', program, folder / 'game.o', folder / 'around.o', folder / 'absent.o', '-lm'])
+            self.assertEqual(linked.returncode, 0, linked.stderr[:900])
+
+            def asked(*options, **more):
+                environment = {key: value for key, value in os.environ.items() if key != 'RETRORECOMP_HOST_TEST_FRAMES'}
+                run = subprocess.run([str(program), *options], capture_output=True, text=True, timeout=60, env={**environment, **more},
+                                     creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
+                self.assertEqual(run.returncode, 0, run.stderr)
+                return run.stdout.split()
+            self.assertIn('--host-clock', asked('--bios', 'b'))
+            self.assertNotIn('--host-clock', asked('--bios', 'b', RETRORECOMP_HOST_TEST_FRAMES='60'))
+            self.assertNotIn('--host-clock', asked('--headless', 'b', '--frames', '60'))
+
     def test_a_dead_option_is_seen(self):
         for change in (('saturn_host.c', 'fine_scale = set && !off ?', 'fine_scale = 0 && set && !off ?'),
                        ('rrhk_saturn.c', 'if (changes)', 'if (0)'),

@@ -87,6 +87,8 @@ Every control can be changed in the game (F2); the other keys are [those of ever
   high resolution (640 or 704 dots: Virtua Fighter Remix's fights, some menus) or interlaced is shown as the console makes it.
 - **Speed.** The games tried held full speed on the development PC in short runs. No official figure exists yet, and a slow PC may not hold it.
 
+**The console's clock.** While neither the BIOS nor a game has set it, it takes your PC's date and time each time the game starts; once set, it is kept with the save, and stands still while the game is closed. In a match, everyone plays with the host's.
+
 ### Two players over the network
 
 A game converted with this version can be played by two people, each on their own PC, as on the other machines ([MULTIPLAYER.md](MULTIPLAYER.md)). It is the **standard mode**: every PC waits for both players' buttons. The mode that runs a guess again is out of

@@ -155,8 +155,7 @@ uint64_t rr_saturn_digest(void) { return saturn_machine_digest(machine); }
 void rr_saturn_saves_allowed(bool allowed) { saves_allowed = allowed; }
 
 /* Always a record, with or without a save file: it holds the console's clock and settings, and two seats that each kept their own would not play
- * the same game. Without a file the clock is the console's own first one (31 December 1993, 23:59:59, not set), never this PC's: the engine's
- * runner takes the PC's for its own window or when asked (`--host-clock`), and saturn_game.c does not ask. */
+ * the same game. One that was never set was given this PC's date at the start (saturn_game.c). */
 size_t rr_saturn_battery_image(void *out, size_t capacity) {
     if (!out)
         return SATURN_BATTERY_IMAGE_BYTES;
