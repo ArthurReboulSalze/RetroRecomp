@@ -59,6 +59,7 @@ struct RrGameCpu : vamiga::Amiga, vamiga::moira::Moira {
     void jump(uint32_t pc, uint16_t first, uint16_t second) { setPC(pc), setPC0(pc), setIRD(first), setIRC(second); }
     void save(State &s) const;
     void load(const State &s);  // a state saved at another speed goes on at this one
+    bool fits(const State &s) const; // one that comes from outside may be loaded: see src/fits.cpp
 
 private:
     void set_pace(int to);

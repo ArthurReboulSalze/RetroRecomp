@@ -5,6 +5,7 @@
 extern "C" {
 #include "rr_resload.h"
 }
+#include "amiga_image_fits.h"
 #include "amiga_match_saves.h"
 #include "amiga_session.h"
 #include "wide_digest.h"
@@ -21,6 +22,7 @@ struct RrFields { uint64_t held_frame = 0, prior_frame = 0; int32_t held = -1, p
 
 struct RrAmigaSession {
     std::vector<uint64_t> machine_bytes; // aligned for the machine
+    std::vector<uint64_t> image_bytes;   // the same room for the one of an image, looked at before it is loaded
     RrMachine *machine = nullptr;
     RrMemory memory{};
     std::vector<uint8_t> chip, slow, fast, rom;

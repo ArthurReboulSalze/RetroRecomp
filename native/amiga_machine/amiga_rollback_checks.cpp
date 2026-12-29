@@ -15,6 +15,7 @@
 //   at_once    right after a load, before any frame: its digest and a new save are those of the saved frame;
 //   refused    a load of another size or of foreign bytes is refused and the machine left as it was;
 //   saves      the game's save went to the session's memory, and a load before it takes it back (the digest holds the saves);
+//   boot       the image taken before the first frame, which a match's restart goes back to, still loads at the end, at any CPU speed;
 //   no_alloc   no allocation inside snap_save or snap_load.
 #include "amiga_session.h"
 #include "rr_resload.h"
@@ -587,6 +588,10 @@ int main(int argc, char **argv) {
         if (rr_amiga_session_save(s, back.data(), back.size()) != host.size() || memcmp(back.data(), host.data(), host.size()))
             fail_check("saves_back", 0);
     }
+    std::vector<uint8_t> boot(rr_amiga_snap_bound(s));
+    boot.resize(rr_amiga_snap_save(s, boot.data(), boot.size()));
+    const uint64_t digest_boot = rr_amiga_digest(s);
+    if (boot.empty()) fail_check("boot_save", 0);
     for (int n = 0; n < warm; n++) frame(n);
 
     const size_t bound = rr_amiga_snap_bound(s);
@@ -693,12 +698,29 @@ int main(int argc, char **argv) {
         fail_check("refused", 0);
     if (rr_amiga_digest(s) != here) fail_check("refused_untouched", 0);
 
+    // The match's restart: the machine as it was before the first frame, with the CPU at the speed the host's choice gives.
+    std::vector<Print> first;
+    if (!rr_amiga_snap_load(s, boot.data(), boot.size()) || rr_amiga_digest(s) != digest_boot) fail_check("boot", 0);
+    for (int n = 0; n < 12; n++) { frame(n); first.push_back(print_of(s)); }
+    if (!rr_amiga_snap_load(s, boot.data(), boot.size()) || rr_amiga_digest(s) != digest_boot) fail_check("boot_again", 0);
+    for (int n = 0; n < 12; n++) { frame(n); if (!(print_of(s) == first[n])) { fail_check("boot_replay", n); break; } }
+    for (int factor : {4, 2, 1}) {
+        rr_amiga_cpu_factor(s, factor);
+        if (!rr_amiga_snap_load(s, boot.data(), boot.size())) fail_check("boot_at_speed", factor);
+        for (int n = 0; n < 3; n++) frame(n);
+        std::vector<uint8_t> fast(rr_amiga_snap_bound(s));
+        fast.resize(rr_amiga_snap_save(s, fast.data(), fast.size()));
+        const uint64_t digest_fast = rr_amiga_digest(s);
+        for (int n = 0; n < 3; n++) frame(n);
+        if (!rr_amiga_snap_load(s, fast.data(), fast.size()) || rr_amiga_digest(s) != digest_fast) fail_check("speed", factor);
+    }
+
     // The game's save: the program saves once at its VBL 120 and reads the file back at 160 (tools/amiga_rollback_selftest.py), so the
     // first mark is before the save and the others after it. The replay from the first mark saved again: its same digests (which hold
     // the session's saves) show the load took the first save back, and the same RAM after 160 that the saved bytes were read.
     if (!(warm + marks[0] < 120 && warm + marks[1] > 125 && warm + marks[1] < 160 && warm + frames > 170)) fail_check("saves_window", warm);
-    printf("{\"model\": %d, \"bound\": %zu, \"size\": %zu, \"frames\": %d, \"save_allocations\": %llu, \"load_allocations\": %llu, \"snap_allocations\": %llu, \"failures\": [%s], \"passed\": %s}\n",
-           model, bound, size, frames, snap_allocations_first, load_allocations, snap_allocations, failures.c_str(), failures.empty() && snap_allocations == 0 ? "true" : "false");
+    printf("{\"model\": %d, \"bound\": %zu, \"size\": %zu, \"frames\": %d, \"save_allocations\": %llu, \"load_allocations\": %llu, \"snap_allocations\": %llu, \"digests\": [\"%016llx\", \"%016llx\"], \"failures\": [%s], \"passed\": %s}\n",
+           model, bound, size, frames, snap_allocations_first, load_allocations, snap_allocations, (unsigned long long)digest_boot, (unsigned long long)digest_plain, failures.c_str(), failures.empty() && snap_allocations == 0 ? "true" : "false");
     fflush(stdout);
     _Exit(failures.empty() && snap_allocations == 0 ? 0 : 1);
 }

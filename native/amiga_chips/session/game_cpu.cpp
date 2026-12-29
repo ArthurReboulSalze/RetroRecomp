@@ -1,6 +1,8 @@
 // The CPU of a game session (MIT, ours): the bus functions Moira leaves to its host.
 #include "game_cpu.h"
 #include <array>
+#include <cstring>
+#include <type_traits>
 
 namespace vamiga::moira {
 static inline void look(Moira *cpu, Amiga &amiga, u32 state) {
@@ -143,8 +145,35 @@ void RrGameCpu::set_pace(int to) {
     pace = to, clock = at << pace, held = held && pace > 1, allow(0);
 }
 void RrGameCpu::speed(int factor) { set_pace((wide ? 2 : 1) + (factor == 4 ? 2 : factor == 2)); }
+// Field by field, into bytes that are 0: what lies between Moira's fields is left over from anything, and two PCs compare their states.
 void RrGameCpu::save(State &s) const {
-    s = {clock, clocks, reg, queue, exception, loopModeDelay, flags, readBuffer, writeBuffer, ipl, fcl, fcSource, held, (uint8_t)pace, pending, iCache, budget};
+    memset((void *)&s, 0, sizeof s);
+    s.clock = clock, s.clocks = clocks, s.queue = queue, s.exception = exception, s.loop_delay = loopModeDelay, s.flags = flags;
+    s.read_buffer = readBuffer, s.write_buffer = writeBuffer, s.ipl = ipl, s.fcl = fcl, s.fc_source = fcSource, s.held = held, s.pace = (uint8_t)pace, s.pending = pending, s.budget = budget;
+    s.reg.sr = reg.sr;
+    s.reg.pc = reg.pc, s.reg.pc0 = reg.pc0, s.reg.usp = reg.usp, s.reg.isp = reg.isp, s.reg.msp = reg.msp, s.reg.ipl = reg.ipl;
+    s.reg.vbr = reg.vbr, s.reg.sfc = reg.sfc, s.reg.dfc = reg.dfc, s.reg.cacr = reg.cacr, s.reg.caar = reg.caar;
+    for (int n = 0; n < 16; n++) s.reg.r[n] = reg.r[n];
+    for (int n = 0; n < iCache.lineCnt; n++) s.cache.cache[n].data = iCache.cache[n].data, s.cache.cache[n].tag = iCache.cache[n].tag, s.cache.cache[n].valid = iCache.cache[n].valid;
+    s.cache.latch = iCache.latch;
+}
+static_assert(std::has_unique_object_representations_v<vamiga::moira::StatusRegister> && std::has_unique_object_representations_v<vamiga::moira::CycleBudget>);
+bool RrGameCpu::fits(const State &s) const {
+    using namespace vamiga::moira;
+    const auto flag = [](const bool &of) { uint8_t byte; memcpy(&byte, &of, 1); return byte <= 1; };
+    const auto &sr = s.reg.sr;
+    if (!flag(sr.t1) || !flag(sr.t0) || !flag(sr.s) || !flag(sr.m) || !flag(sr.x) || !flag(sr.n) || !flag(sr.z) || !flag(sr.v) || !flag(sr.c)) return false;
+    for (const auto &line : s.cache.cache)
+        if (!flag(line.valid)) return false;
+    // What is left of its flags are those of a program that runs: never the 68010's loop mode, whose jump table has gaps, nor those of a debugger.
+    if (s.flags & ~(::vamiga::moira::State::HALTED | ::vamiga::moira::State::STOPPED | ::vamiga::moira::State::TRACING | ::vamiga::moira::State::TRACE_EXC | ::vamiga::moira::State::CHECK_IRQ)) return false;
+    if (sr.ipl > 7 || s.reg.ipl > 7 || s.ipl > 7 || s.fcl > 7 || s.held > 1 || s.exception < 0 || s.exception > 255) return false;
+    // Between two frames the machine has run the clocks it was owed; before the first one it still owes the few the CPU starts ahead.
+    const int most = wide ? 4 : 3;
+    if (s.pace < 1 || s.pace > most || s.pending > TRAPPED || (s.pending & FRAME_OVER) || s.clock < 0 || s.clocks < 0 || s.clock >> 60 || (s.clock >> s.pace) < s.clocks || (s.clock >> s.pace) - s.clocks > 64) return false;
+    for (const int some : {s.budget.cp, s.budget.accumulated, s.budget.stalled, (int)s.loop_delay})
+        if (some < -4096 || some > 4096) return false;
+    return true;
 }
 void RrGameCpu::load(const State &s) {
     const int mine = pace;

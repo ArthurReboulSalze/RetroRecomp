@@ -17,7 +17,8 @@ bytes are refused with the machine where it was, and a real one still loads and 
 going to 60 Hz (263 lines): the lines the frame does not draw are black, and a quick state shows the same pictures (sixty_check). Then a
 program that plays Paula's channels one at a time: 0 and 3 on the left, 1 and 2 on the right, before and after a quick state (sides_check). --sanitize builds it all with the
 toolchain's AddressSanitizer (slower; use it when a loader changes); --mutations N also loads N real images with bytes changed at random and runs
-three frames of each, a campaign that counts and proves nothing. Exit status 0 only when both models pass. A developer check, never
+three frames of each, a campaign that counts and proves nothing. --chips: RR-Chips' session in place of vAmiga's, and its own check of the images (each byte of the
+machine and of the head changed in turn; --mutations N: N times as many again, by chance). `digests` (before the first frame, after the last) are the same on Windows and Linux with --chips. Exit status 0 only when both models pass. A developer check, never
 part of a conversion.
 """
 import argparse
@@ -310,15 +311,17 @@ endif()
     return build_executable(folder, 'amiga_rollback_checks')
 
 
-def build_chips(work: Path, core: Path, sanitize: bool = False) -> Path:
-    """The same checks on RR-Chips' session."""
+def build_chips(work: Path, core: Path, sanitize: bool = False, program: str = 'amiga_machine/amiga_rollback_checks.cpp', folder: str = 'build') -> Path:
+    """The same checks on RR-Chips' session, or its own of the images (amiga_chips/check/images.cpp)."""
     from retrorecomp.core import run, toolchain
     from retrorecomp.platforms import build_executable, build_jobs, cmake_target_args
-    native, folder = ROOT / 'native', work / 'build'
+    native, folder = ROOT / 'native', work / folder
     cmake, generator = toolchain()
-    flags = ['-DCMAKE_C_FLAGS=-fsanitize=address -gline-tables-only', '-DCMAKE_CXX_FLAGS=-fsanitize=address -gline-tables-only'] if sanitize else []
+    guards = 'bounds,shift-exponent,bool,enum,integer-divide-by-zero,float-cast-overflow'
+    guarded = f'-fsanitize=address,{guards} -fno-sanitize-recover={guards} -gline-tables-only'
+    flags = [f'-DCMAKE_C_FLAGS={guarded}', f'-DCMAKE_CXX_FLAGS={guarded}'] if sanitize else []
     run([cmake, '-S', native / 'amiga_chips/session', '-B', folder, '-G', generator, *cmake_target_args(), '-DCMAKE_BUILD_TYPE=Release', f'-DRR_NATIVE={native.as_posix()}',
-         f'-DRR_MOIRA={(core / "Components/CPU/Moira").as_posix()}', f'-DRR_SESSION_CHECK={(native / "amiga_machine/amiga_rollback_checks.cpp").as_posix()}', *flags],
+         f'-DRR_MOIRA={(core / "Components/CPU/Moira").as_posix()}', f'-DRR_SESSION_CHECK={(native / program).as_posix()}', *flags],
         log=work / 'build.log', cwd=work)
     run([cmake, '--build', folder, '--parallel', build_jobs(), '--target', 'session_check'], log=work / 'build.log', timeout=7200, cwd=work)
     return build_executable(folder, 'session_check')
@@ -333,12 +336,14 @@ def main() -> int:
     parser.add_argument('--frames', type=int, default=200)
     parser.add_argument('--sanitize', action='store_true', help="build with the toolchain's AddressSanitizer")
     parser.add_argument('--mutations', type=int, default=0, help='real images with bytes changed at random, loaded after the checks')
+    parser.add_argument('--skip-images', action='store_true', help='--chips without its damaged images, which take most of an hour')
     args = parser.parse_args()
     from retrorecomp import amiga_vamiga, amiga_vamiga_session
     work = (args.work or ROOT / '.build' / ('amiga-rollback-selftest' + '-chips' * args.chips)).resolve()
     work.mkdir(parents=True, exist_ok=True)
     core = amiga_vamiga_session.adapt(args.vamiga or amiga_vamiga.source(), work / 'vamiga')
     checks = (build_chips if args.chips else build)(work, core, args.sanitize)
+    images = build_chips(work, core, args.sanitize, 'amiga_chips/check/images.cpp', 'images') if args.chips and not args.skip_images else None
     if args.sanitize and sys.platform == 'win32':
         from retrorecomp.toolchain import tools_directory                # the sanitizer's runtime is a DLL beside the compiler
         os.environ['PATH'] = str(tools_directory() / 'llvm-mingw' / 'bin') + os.pathsep + os.environ['PATH']
@@ -383,6 +388,12 @@ def main() -> int:
             result = json.loads(line) if line else {'model': model, 'role': role, 'passed': False, 'error': done.stderr[-4000:]}
             result['exit'] = done.returncode
             results.append(result)
+        if images is not None:          # each byte of an image in turn, then --mutations more passes of a few by chance
+            done = subprocess.run([str(images), str(work / 'rollback.slave'), str(work / 'score'), str(model), str(work / f'image-{model}'), '0', str(2 + args.mutations)],
+                                  capture_output=True, text=True, timeout=4 * 7200, creationflags=flags)
+            line = next((line for line in done.stdout.splitlines() if line.startswith('{')), None)
+            results.append({'model': model, 'role': 'images', 'exit': done.returncode, **(json.loads(line) if line else {
+                'passed': False, 'at': (work / f'image-{model}').read_text(), 'error': done.stderr[-4000:]})})
     passed = all(r.get('passed') and r['exit'] == 0 for r in results)
     print(json.dumps({'passed': passed, 'models': results}, indent=1))
     return 0 if passed else 1

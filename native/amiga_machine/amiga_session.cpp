@@ -19,6 +19,7 @@ extern "C" {
 }
 #include "amiga_disksave.h"
 #include "amiga_disk_wait.h"
+#include "amiga_image_fits.h"
 #include "amiga_match_saves.h"
 #include "amiga_session.h"
 #include "../wide_digest.h"
@@ -1680,30 +1681,9 @@ static bool audio_fits(RrAmigaSession *s, const uint8_t *audio, size_t size) {
     return size - at == rest;
 }
 
-template <size_t N> static bool ends(const char (&text)[N]) { return memchr(text, 0, N) != nullptr; }
-static bool flags_only(const uint8_t *p, size_t n) { for (size_t i = 0; i < n; i++) if (p[i] > 1) return false; return true; }
-
-// The resload state: what the install fixed at the start is the same, the strings end, the folders being listed are in their slots, and a
-// Kickstart that was loaded is the player's own, at the start of this install's ExpMem. The host's callbacks are never taken from an image.
-static bool resload_fits(const RrAmigaSession *s, const RrResload &rl) {
-    const RrResload &own = s->rl;
-    if (rl.slave_base != own.slave_base || rl.slave_version != own.slave_version || rl.slave_flags != own.slave_flags ||
-        memcmp(rl.custom, own.custom, sizeof rl.custom) || rl.button_wait != own.button_wait || rl.attn_flags != own.attn_flags ||
-        rl.chip_rev != own.chip_rev || rl.eclock != own.eclock || rl.monitor != own.monitor || rl.exp_mem_size != own.exp_mem_size ||
-        rl.exp_mem != own.exp_mem || rl.keytrans != own.keytrans || rl.scratch != own.scratch || rl.time_days != own.time_days ||
-        rl.time_mins != own.time_mins || rl.time_ticks != own.time_ticks) return false;
-    if (!ends(rl.message) || !ends(rl.kick_name) || !ends(rl.kick_wanted_name)) return false;
-    for (unsigned i = 0; i < RR_SCAN_SLOTS; i++)
-        if (!ends(rl.scans[i].dir) || (rl.scans[i].token && (rl.scans[i].token & 15u) != i)) return false;
-    if (rl.kick_loaded > 1) return false;
-    return !rl.kick_loaded || ((rl.kick_size == 0x40000 || rl.kick_size == 0x80000) && s->kick.size() == rl.kick_size &&
-                               !(rl.exp_mem & (rl.kick_size - 1)) && host_ram(rl.exp_mem, rl.kick_size));
-}
-
-// The inputs held: the joysticks' bits (amiga_session.h), and flags.
-static bool inputs_fit(uint32_t joy, uint32_t joy2, uint32_t mouse_left, uint32_t mouse_right, uint32_t port1_joystick, const uint8_t keys[128]) {
-    return !((joy | joy2) & ~0x7FFu) && mouse_left <= 1 && mouse_right <= 1 && port1_joystick <= 1 && flags_only(keys, 128);
-}
+using rr_amiga_image::flags_only;
+using rr_amiga_image::inputs_fit;
+static bool resload_fits(const RrAmigaSession *s, const RrResload &rl) { return rr_amiga_image::resload_fits(s->rl, rl, s->kick.size(), host_ram); }
 
 // The resload state as an image keeps it: the host's callbacks are addresses of this process, left at zero. memcpy: every byte is the same
 // for the same state, the padding too.
