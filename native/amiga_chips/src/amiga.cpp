@@ -189,8 +189,9 @@ void Machine::others(const RrMemory &memory) {
     if (h == 0 || (h == ROW_START && clocks_drawn != PAL_CLOCKS)) draw(memory);
     if (v == 0) {
         if (h == 0) frames++, frame_lines = undrawn_line + 1;
-        if (h == FRAME_END) draw(memory), frame_over = true;
+        if (h == FRAME_END) end_frame(memory);
     }
+    if (agnus.now >= frame_ends_by) end_frame(memory);
     const uint16_t from_disk = agnus.now >= disk.next || bus.owner == OWNER_DISK || disk_news ? disk_clock(memory) : uint16_t{0};
     if (tick == 0) {
         tick = E_CLOCK;
@@ -219,6 +220,13 @@ void Machine::others(const RrMemory &memory) {
         quiet = quiet_clocks(lines);
 }
 
+// The caller gets its frame, whole or not (`frame_ends_by`).
+void Machine::end_frame(const RrMemory &memory) {
+    draw(memory);
+    frame_over = true;
+    frame_ends_by = agnus.now + LONGEST_FRAME;
+}
+
 // The disk has something to do: a slot was its own, or a byte passes. Returns its interrupts.
 RR_APART uint16_t Machine::disk_clock(const RrMemory &memory) {
     uint16_t interrupts = std::exchange(disk_news, uint16_t{0});
@@ -244,7 +252,7 @@ uint32_t Machine::quiet_clocks(uint16_t raised) const {
     uint32_t most = keyboard.quiet_clocks(cia[0].holds_serial_line());
     const uint32_t ticks = std::min(cia[0].quiet_ticks(), cia[1].quiet_ticks());
     most = std::min(most, tick + E_CLOCK * std::min<uint32_t>(ticks, MOST_CLOCKS));
-    most = static_cast<uint32_t>(std::min<uint64_t>({most, paulas, disk.next - agnus.now - 1}));
+    most = static_cast<uint32_t>(std::min<uint64_t>({most, paulas, disk.next - agnus.now - 1, frame_ends_by - agnus.now - 1}));
     const uint16_t h = agnus.h;
     most = std::min<uint32_t>(most, agnus.clocks() - h - 1);
     const uint16_t pulse = agnus.v == FRAME_PULSE_LINE ? FRAME_PULSE : LINE_PULSE;

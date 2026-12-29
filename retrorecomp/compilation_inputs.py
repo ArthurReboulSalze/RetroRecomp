@@ -377,17 +377,18 @@ def role_stamps(system, unit=''):
     return {part: value.hexdigest() for part, value in values.items()}
 
 
-def knowledge_stamp(system, identity):
+def knowledge_stamp(system, identity, if_any=False):
     """A changed qualified or imported hint of this game must invalidate its export, even at 1.x.
 
     `identity` is the game's key in the banks: the ROM's SHA-256, or for the Neo Geo
     key(prepared cartridge, BIOS) (`SystemProfile.knowledge_identity`). What is hashed is the
     game's own record in the schema 1 form (its legacy projection, so a record whose content did
     not change keeps its stamp whatever schema the bank file is in); CPS-1 and the X68000, which
-    have no schema 1 form, hash their schema 3 record. A game with no record hashes `{}`."""
+    have no schema 1 form, hash their schema 3 record. A game with no record hashes `{}`; with `if_any` its stamp is '',
+    and so is the stamp while the banks are switched off."""
     if (os.environ.get('RETRO_RECOMP_LIBRARY_DIR') or os.environ.get('SMSRECOMP_LIBRARY_DIR')
             or os.environ.get('RETRO_RECOMP_BUNDLED_KNOWLEDGE') == '0'):
-        return 'disabled'
+        return '' if if_any else 'disabled'
     # The qualified bank is the local file written from the shared base; a
     # missing or invalid one knows nothing. Its reader is bounded, validates
     # the numeric schema and notices a replaced file by size and mtime.
@@ -402,4 +403,6 @@ def knowledge_stamp(system, identity):
         record = {'qualified': record, 'imported': imported}
         if observations:
             record['observations'] = observations
+    if if_any and not record:
+        return ''
     return hashlib.sha256(json.dumps(record, sort_keys=True, separators=(',', ':')).encode()).hexdigest()

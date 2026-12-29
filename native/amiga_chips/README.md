@@ -1,6 +1,6 @@
 # The Amiga's OCS, ECS and AGA chips in C++ (RR-Chips)
 
-The second core of the Amiga 500 and of the Amiga 1200, experimental (`retrorecomp/machine_cores.py`, [AMIGA.md](../../docs/AMIGA.md)). One small MIT library of our own in C++20, no
+The second core of the Amiga 500 and of the Amiga 1200, supported, and the one a new game gets (`retrorecomp/machine_cores.py`, [AMIGA.md](../../docs/AMIGA.md#a-second-core-rr-chips), which says what stays on vAmiga). One small MIT library of our own in C++20, no
 dependency, with a C interface (`include/rr_amiga_chipset.h`): Agnus (OCS/ECS) or the Amiga 1200's Alice, PAL and NTSC, with their Copper and their Blitter, Denise (OCS/ECS) or Lisa, Paula with the Amiga 500's two filters, the two
 CIAs, the floppy drive with its controller, the keyboard and the control ports, and `machine`, which joins them with the memory map and the CPU's bus. Written with an AI (Claude) for Lorenzo Castelletta.
 
@@ -9,14 +9,15 @@ values: a copy is a snapshot. The CPU is the caller's: a random program's in `ch
 There the player may have it run at twice or four times its speed (`session/game_cpu`, `rr_amiga_cpu_factor`): only the CPU's cycles are shorter, and it meets the bus as the 68EC020 does, on a whole colour clock each time. The chips are not told of it.
 
 `session/session.cpp` takes the place of `native/amiga_machine/amiga_session.cpp` behind the same `amiga_session.h`. Retro-Recomp's player, its resload layer and the routines it
-generated for the game are compiled unchanged. `session/floppy.cpp` is its part for a game on floppy disks. No file of vAmiga is compiled, apart from Moira (MIT): the translated routines call its bus functions, and its interpreter is the counted fallback.
+generated for the game are compiled unchanged. A snapshot of it (a multiplayer match keeps one a frame) is checked before it is loaded: `src/fits.cpp` says, chip by chip, which indices, counts and times may be run. `session/floppy.cpp` is its part for a game on floppy disks. No file of vAmiga is compiled, apart from Moira (MIT): the translated routines call its bus functions, and its interpreter is the counted fallback.
 
 These chips are emulated, clock by clock, in our own code: they are not a translated program, and no figure here says hardware fidelity or latency.
 
 ## Try it
 
-- `python -B tools/amiga_chips_selftest.py --chips-only` (from Retro-Recomp's root): the chips' own tests, a hundred and four short ones, with nothing but CMake and a compiler.
+- `python -B tools/amiga_chips_selftest.py --chips-only` (from Retro-Recomp's root): the chips' own tests, a hundred and seven short ones, with nothing but CMake and a compiler.
 - The same without `--chips-only`: an authored WHDLoad install, no game and no ROM, converted and played on both machines; `--a1200` for the Amiga 1200, `--ntsc` for 60 Hz.
+- `python -B tools/amiga_rollback_selftest.py --chips`: what a multiplayer match asks of the session, on an authored install, then with the compiler's guards what an image may hold: crafted ones, and machines bent field by field (`check/images.cpp`, `check/bent.h`); `--all-images` damages each byte in turn too, most of an hour.
 - `python -B check/run.py --rr <Retro-Recomp source folder>`: each chip and the whole machine against vAmiga (Retro-Recomp's pinned one) on random scenes and programs. It writes
   only in `--work`. `--scenes` and `--first` choose how many scenes, and which. The numbers name the same scenes with clang only: GCC works out a call's arguments in another order.
 - `python -B check/games.py --rr <Retro-Recomp source folder> vAmiga=<player> chips=<player>`: what a frame costs, in scenes made like games: nine for the Amiga 500, and with `--a1200` fifteen for the Amiga 1200.
@@ -71,7 +72,7 @@ All with vAmiga, on Linux with clang, 24 December 2026, on scenes never run befo
   Retro-Recomp 1.15.6. Picture, RAM and registers of every frame, and the resload calls, equal to the conversion's vAmiga reference: 187,200 frames with the translated game, 180,000 with the
   interpreted CPU. Then on Windows 11, 43,200 frames, the same as on Linux. Lorenzo played all six there and found them good (25 December 2026).
 - Those comparisons ran « like vAmiga » (`RR_LIKE_VAMIGA=1`, `rr_machine_like_vamiga`, off by default). In five places vAmiga does what the published hardware does not: a Copper that works in odd
-  clocks after its DMA came on in one; sprite fetches before line 25 after a DMACON change; the mouse button's pin and POTGOR's lines, which a program cannot drive low; a keyboard that starts
+  clocks after its DMA came on in one, until it finds one taken; sprite fetches before line 25 after a DMACON change; the mouse button's pin and POTGOR's lines, which a program cannot drive low; a keyboard that starts
   again and loses a code nobody answered; one that remembers nine keys and does not say when there were more. A game that polls such a thing takes another path, or the same one a clock later, and nothing after
   it could be compared. As shipped, the pictures of `main` and `explore` were all the same too.
 - **The sound is not the same sample for sample**, and cannot be: the filters and the mixing are different code. For Rick Dangerous, over 3.46 million samples a route, the correlation is 0.997 or more, with
@@ -277,7 +278,8 @@ CIAs and keyboard:
 - The two ports take CD32 pads instead of joysticks (`rr_machine_pad`): the buttons one by one on the second button's line, a place for each pulse the program gives on the fire line. `tools/amiga_cd32_pad_selftest.py --chips` checks them.
 - One drive, df0, for double-density disks. An image is laid out as AmigaDOS does, so a protection that is not in the image is not there. The speed of the motor does not vary. Nothing is connected to the serial port. Nothing is ever attached to the paddles' pins: POTxDAT counts lines from a start on, for ever. A write to VPOSW sets LOF and does not move the beam; VHPOSW does nothing.
 - After the 68000's RESET instruction the beam goes on; vAmiga's starts a new frame.
-- The Amiga 500 runs a Kickstart for games on floppy disks only: an install that needs one is refused there. Not there either: multiplayer, a faster CPU.
+- The Amiga 500 runs a Kickstart for games on floppy disks only: an install that needs one is refused there.
+- A program can keep the beam from the place where a frame ends (lines of 18 clocks or fewer: BEAMCON0, HTOTAL). The caller then gets its frame after the longest one a beam can make, 2,049 lines of 257 clocks, so that a game's window goes on answering; it shows nothing new. No game known does it.
 - The two filters follow the circuit's component values and are tested against its formula, within 3 %. They were not compared with vAmiga's or with a real Amiga. The change of rate is
   an average of the clocks of each sample.
 

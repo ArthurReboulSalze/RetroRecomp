@@ -85,6 +85,26 @@ TEST(agnus_copper_waits_for_its_line_and_starts_a_blit) {
     CHECK(std::equal(&scene.ram[0x3000], &scene.ram[0x3008], &scene.ram[0x4000]));
 }
 
+// Its DMA comes on in an odd clock, on a line where a sprite takes two of them ($15 and $17). The hardware's Copper works in even clocks only; vAmiga's
+// starts in the odd ones and goes over to the even ones at the first it finds taken (Death Mask at x4: DMACON written in clock 21 of line 255).
+TEST(agnus_copper_whose_dma_comes_on_in_an_odd_clock) {
+    for (const bool like_vamiga : {false, true}) {
+        Scene scene;
+        scene.agnus.like_vamiga = like_vamiga;
+        put(scene.ram, 0x2000, {100 << 8, 110 << 8});
+        for (uint32_t n = 0; n < 40; n++) put(scene.ram, 0x1000 + 4 * n, {0x180, 0x0fff});
+        scene.to_line({{0x080, 0}, {0x082, 0x1000}, {0x120, 0}, {0x122, 0x2000}, {0x096, 0x8220}}, 105);
+        while (scene.agnus.h != 5) scene.clock();
+        scene.agnus.write(0x096, 0x8080);
+        std::vector<int> before, after;
+        for (int h = 6; h < 60; h++)
+            if (scene.clock().owner == 24) (h < 0x15 ? before : after).push_back(h % 2);
+        CHECK(!before.empty() && !after.empty());
+        CHECK(std::all_of(before.begin(), before.end(), [&](int odd) { return odd == like_vamiga; }));
+        CHECK(std::all_of(after.begin(), after.end(), [](int odd) { return odd == 0; }));
+    }
+}
+
 TEST(agnus_copy_of_the_state_goes_on_the_same_way) {
     Scene scene;
     for (uint32_t n = 0; n < scene.ram.size(); n++) scene.ram[n] = static_cast<uint8_t>(n * 7 >> 3);

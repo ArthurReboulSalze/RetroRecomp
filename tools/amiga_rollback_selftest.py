@@ -1,7 +1,7 @@
 """Check the Amiga's in-process snapshot (a multiplayer session's rollback) without a game.
 
     python -B tools/amiga_rollback_selftest.py [--work .build/amiga-rollback-selftest] [--vamiga PATH] [--warm 100] [--frames 200]
-                                             [--sanitize] [--mutations N]
+                                             [--sanitize] [--mutations N] [--chips]
 
 Authors a WHDLoad slave of its own (no game, no ROM, no Kickstart): its 68000 program shows one bitplane through a copper list, blits
 in a loop whose size follows the frame count, plays a sample on audio channel 0, takes the VBL, copper, blitter, CIA-A timer and audio
@@ -17,7 +17,11 @@ bytes are refused with the machine where it was, and a real one still loads and 
 going to 60 Hz (263 lines): the lines the frame does not draw are black, and a quick state shows the same pictures (sixty_check). Then a
 program that plays Paula's channels one at a time: 0 and 3 on the left, 1 and 2 on the right, before and after a quick state (sides_check). --sanitize builds it all with the
 toolchain's AddressSanitizer (slower; use it when a loader changes); --mutations N also loads N real images with bytes changed at random and runs
-three frames of each, a campaign that counts and proves nothing. Exit status 0 only when both models pass. A developer check, never
+three frames of each, a campaign that counts and proves nothing. --chips: RR-Chips' session in place of vAmiga's, and its own check of the images (amiga_chips/check/images.cpp), always with the
+sanitizers, without which a bent image that reads outside the picture goes unseen: the real ones are taken, the crafted ones refused, --bent machines with many
+fields changed together run inside their memory; a few seconds, always the same ones. --all-images: each byte of the machine and of the head in turn too, most
+of an hour; --mutations N then adds N times as many by chance. Where the toolchain has no sanitizer they are « not checked », and the answer says so.
+`digests` (before the first frame, after the last) are the same on Windows and Linux with --chips. Exit status 0 only when both models pass. A developer check, never
 part of a conversion.
 """
 import argparse
@@ -90,8 +94,9 @@ class Program(Assembler):
         self.w(0x4EAD, offset)
 
 
-def program(sixty: bool = False) -> bytes:
-    """`sixty`: the program goes to 60 Hz (263 lines) at its VBL SIXTY_AT, by a write to BEAMCON0, and counts its VBLs as before."""
+def program(sixty: bool = False, late: bool = False) -> bytes:
+    """`sixty`: the program goes to 60 Hz (263 lines) at its VBL SIXTY_AT, by a write to BEAMCON0, and counts its VBLs as before. `late`: at the bottom of
+    each picture it starts a blit of some 200 lines that leaves the CPU no slot, so the frame ends with most of the next picture drawn."""
     code = Program(PROGRAM)
     code.w(0x6000, 0)                                       # bra.w main (patched below)
     # Level 3: VBL counted; VBL, copper and blitter acknowledged.
@@ -166,6 +171,22 @@ def program(sixty: bool = False) -> bytes:
         code.l(source)
         code.l(at)
     code.wait_blitter()
+    if late:
+        code.wait_v8(True)
+        code.wait_line(0x20)
+        code.move_w_imm_abs(0x8400, CUSTOM + 0x096)         # BLTPRI
+        code.move_w_imm_abs(0x0FF0, CUSTOM + 0x040)         # four channels
+        code.move_w_imm_abs(0, CUSTOM + 0x042)
+        code.move_l_imm_abs(0xFFFFFFFF, CUSTOM + 0x044)
+        for channel in (0x048, 0x04C, 0x050):
+            code.move_l_imm_abs(PLANE, CUSTOM + channel)
+        code.move_l_imm_abs(BLIT_TO, CUSTOM + 0x054)
+        for modulo in (0x060, 0x062, 0x064):
+            code.move_w_imm_abs(0, CUSTOM + modulo)
+        code.move_w_imm_abs(-128 & 0xFFFF, CUSTOM + 0x066)  # the same 64 words again and again
+        code.move_w_imm_abs(200 << 6, CUSTOM + 0x058)       # BLTSIZE: 64 words, 200 lines
+        code.wait_blitter()
+        code.move_w_imm_abs(0x0400, CUSTOM + 0x096)
     code.move_w_imm_abs(0x09F0, CUSTOM + 0x040)
     code.move_w_imm_abs(0, CUSTOM + 0x042)
     code.move_l_imm_abs(0xFFFFFFFF, CUSTOM + 0x044)
@@ -310,38 +331,67 @@ endif()
     return build_executable(folder, 'amiga_rollback_checks')
 
 
+def build_chips(work: Path, core: Path, sanitize: bool = False, program: str = 'amiga_machine/amiga_rollback_checks.cpp', folder: str = 'build') -> Path:
+    """The same checks on RR-Chips' session, or its own of the images (amiga_chips/check/images.cpp)."""
+    from retrorecomp.core import run, toolchain
+    from retrorecomp.platforms import build_executable, build_jobs, cmake_target_args
+    native, folder = ROOT / 'native', work / folder
+    cmake, generator = toolchain()
+    guards = 'bounds,shift-exponent,bool,enum,integer-divide-by-zero,float-cast-overflow'
+    guarded = f'-fsanitize=address,{guards} -fno-sanitize-recover={guards} -gline-tables-only'
+    flags = [f'-DCMAKE_C_FLAGS={guarded}', f'-DCMAKE_CXX_FLAGS={guarded}'] if sanitize else []
+    run([cmake, '-S', native / 'amiga_chips/session', '-B', folder, '-G', generator, *cmake_target_args(), '-DCMAKE_BUILD_TYPE=Release', f'-DRR_NATIVE={native.as_posix()}',
+         f'-DRR_MOIRA={(core / "Components/CPU/Moira").as_posix()}', f'-DRR_SESSION_CHECK={(native / program).as_posix()}', *flags],
+        log=work / 'build.log', cwd=work)
+    run([cmake, '--build', folder, '--parallel', build_jobs(), '--target', 'session_check'], log=work / 'build.log', timeout=7200, cwd=work)
+    return build_executable(folder, 'session_check')
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument('--work', type=Path, default=ROOT / '.build' / 'amiga-rollback-selftest')
+    parser.add_argument('--work', type=Path, help='default: .build/amiga-rollback-selftest, with -chips for --chips')
+    parser.add_argument('--chips', action='store_true', help="check RR-Chips' session in place of vAmiga's")
     parser.add_argument('--vamiga', type=Path, help='the pinned vAmiga checkout (default: the workspace .deps)')
     parser.add_argument('--warm', type=int, default=100)
     parser.add_argument('--frames', type=int, default=200)
     parser.add_argument('--sanitize', action='store_true', help="build with the toolchain's AddressSanitizer")
     parser.add_argument('--mutations', type=int, default=0, help='real images with bytes changed at random, loaded after the checks')
+    parser.add_argument('--bent', type=int, default=300, help='--chips: machines bent field by field, for each model')
+    parser.add_argument('--all-images', action='store_true', help='--chips: each byte of an image damaged in turn too, most of an hour')
     args = parser.parse_args()
     from retrorecomp import amiga_vamiga, amiga_vamiga_session
-    work = args.work.resolve()
+    work = (args.work or ROOT / '.build' / ('amiga-rollback-selftest' + '-chips' * args.chips)).resolve()
     work.mkdir(parents=True, exist_ok=True)
     core = amiga_vamiga_session.adapt(args.vamiga or amiga_vamiga.source(), work / 'vamiga')
-    checks = build(work, core, args.sanitize)
-    if args.sanitize and sys.platform == 'win32':
+    checks = (build_chips if args.chips else build)(work, core, args.sanitize)
+    images, not_checked = None, []
+    if args.chips:
+        from retrorecomp.core import ConversionError
+        try:
+            images = build_chips(work, core, True, 'amiga_chips/check/images.cpp', 'images')
+        except ConversionError:
+            not_checked = ['images: this toolchain has no sanitizer']
+    if (args.sanitize or images is not None) and sys.platform == 'win32':
         from retrorecomp.toolchain import tools_directory                # the sanitizer's runtime is a DLL beside the compiler
         os.environ['PATH'] = str(tools_directory() / 'llvm-mingw' / 'bin') + os.pathsep + os.environ['PATH']
     (work / 'rollback.slave').write_bytes(slave(program()))
     (work / 'sixty.slave').write_bytes(slave(program(sixty=True)))
+    (work / 'late.slave').write_bytes(slave(program(late=True)))
     (work / 'sides.slave').write_bytes(slave(sides_program()))
     (work / 'score').write_bytes(bytes(range(64)))
     flags = subprocess.CREATE_NO_WINDOW if sys.platform == 'win32' else 0
     results = []
     for model in (0, 1):
-        done = subprocess.run([str(checks), str(work / 'rollback.slave'), str(work / 'score'), str(model), str(args.warm), str(args.frames)],
-                              capture_output=True, text=True, timeout=1800, creationflags=flags)
-        line = next((line for line in done.stdout.splitlines() if line.startswith('{')), None)
-        result = json.loads(line) if line else {'model': model, 'passed': False, 'error': done.stderr[-1500:]}
-        result['exit'] = done.returncode
-        if line and done.stderr.strip():
-            result['notes'] = done.stderr.strip()[-1500:]
-        results.append(result)
+        # The program, then the same one with a blit that ends each frame late, most of the next picture drawn: a snapshot holds that too.
+        for played in ('rollback', 'late'):
+            done = subprocess.run([str(checks), str(work / f'{played}.slave'), str(work / 'score'), str(model), str(args.warm), str(args.frames)],
+                                  capture_output=True, text=True, timeout=1800, creationflags=flags)
+            line = next((line for line in done.stdout.splitlines() if line.startswith('{')), None)
+            result = json.loads(line) if line else {'model': model, 'passed': False, 'error': done.stderr[-1500:]}
+            result.update({'exit': done.returncode, **({'program': played} if played != 'rollback' else {})})
+            if line and done.stderr.strip():
+                result['notes'] = done.stderr.strip()[-1500:]
+            results.append(result)
         for role in ('host', 'guest'):
             folder = work / f'commit-{model}-{role}'
             shutil.rmtree(folder, ignore_errors=True)
@@ -356,7 +406,9 @@ def main() -> int:
             result = json.loads(line) if line else {'model': model, 'role': role, 'passed': False, 'error': done.stderr[-1500:]}
             result['exit'] = done.returncode
             results.append(result)
-        for role, played, limit, *more in (('sixty', 'sixty', 1800, str(SIXTY_AT)), ('sides', 'sides', 1800), ('images', 'rollback', 7200, str(args.mutations))):
+        # How far vAmiga pans its sides, and the parts of its images, are its own.
+        for role, played, limit, *more in (('sixty', 'sixty', 1800, str(SIXTY_AT)),
+                                           *(() if args.chips else (('sides', 'sides', 1800), ('images', 'rollback', 7200, str(args.mutations))))):
             folder = work / f'{role}-{model}'
             shutil.rmtree(folder, ignore_errors=True)
             folder.mkdir()
@@ -366,8 +418,15 @@ def main() -> int:
             result = json.loads(line) if line else {'model': model, 'role': role, 'passed': False, 'error': done.stderr[-4000:]}
             result['exit'] = done.returncode
             results.append(result)
+        if images is not None:
+            done = subprocess.run([str(images), str(work / 'rollback.slave'), str(work / 'score'), str(model), str(work / f'image-{model}'), '0',
+                                   str(2 + args.mutations if args.all_images else 0), '1', str(args.bent)], capture_output=True, text=True, timeout=4 * 7200, creationflags=flags)
+            line = next((line for line in done.stdout.splitlines() if line.startswith('{')), None)
+            at = work / f'image-{model}'
+            results.append({'model': model, 'role': 'images', 'exit': done.returncode, **(json.loads(line) if line else {
+                'passed': False, 'at': at.read_text() if at.is_file() else '', 'error': done.stderr[-4000:]})})
     passed = all(r.get('passed') and r['exit'] == 0 for r in results)
-    print(json.dumps({'passed': passed, 'models': results}, indent=1))
+    print(json.dumps({'passed': passed, **({'not_checked': not_checked} if not_checked else {}), 'models': results}, indent=1))
     return 0 if passed else 1
 
 

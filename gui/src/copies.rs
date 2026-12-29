@@ -48,7 +48,7 @@ impl Rows {
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) enum Waiting {
     Queue { keys: Vec<String>, rows: Rows },
-    Games { keys: Vec<String>, level: Option<String>, skip_missing: bool },
+    Games { keys: Vec<String>, level: Option<String>, skip_missing: bool, core: Option<String> },
 }
 
 /// The answer to the question `number`: « Remove them », or everything else, which keeps them.
@@ -150,7 +150,7 @@ impl App {
     fn send_waiting(&mut self, waiting: Waiting, reply: Option<Reply>) {
         match waiting {
             Waiting::Queue { keys, rows } => self.convert_now(keys, rows, reply),
-            Waiting::Games { keys, level, skip_missing } if self.can_reconvert() => self.reconvert_now(keys, level, skip_missing, reply),
+            Waiting::Games { keys, level, skip_missing, core } if self.can_reconvert() => self.reconvert_now(keys, level, skip_missing, core, reply),
             // a scan of ROMs, a cleaning or another search began meanwhile: once it ends
             games => self.ui.extras.copies.next.push_front((games, reply)),
         }

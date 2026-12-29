@@ -1,5 +1,6 @@
 """A finished game on the second core of the two Amigas, RR-Chips (retrorecomp/amiga_chips_game.py): what the core takes, what it keeps apart from
 vAmiga's games, and what its report says. No game and no ROM; one test builds a small C program."""
+import os
 from pathlib import Path
 import re
 import subprocess
@@ -85,10 +86,28 @@ class ApartTests(unittest.TestCase):
 
     def test_what_it_learns(self):
         self.assertFalse(self.chips.shares)
+        self.assertTrue(all(machine_cores.reads_imported(system, {f'{system}_core': 'chips'}) for system in ('amiga', 'a1200')))
         self.assertTrue(amiga_conversion.VAMIGA.shares)
         source = SimpleNamespace(game_key=IDENTITY, sha256=IDENTITY)
         theirs, ours = (amiga_conversion.game_entry(source, None, 'amiga', machine) for machine in (amiga_conversion.VAMIGA, self.chips))
         self.assertEqual(ours.relative_to(theirs.parent), Path('core-chips') / IDENTITY)
+
+    def test_the_shared_paths_it_reads_are_part_of_its_request(self):
+        """As vAmiga's: a path that comes or goes makes the game again. Without any the request is the one of before it read them; a core that
+        reads none never moves."""
+        from retrorecomp import freshness, knowledge
+        def request(system, core, record, qualified=None):
+            item = SimpleNamespace(system=system, path=Path('Game.lha'), sha256=IDENTITY, title='Game', cover=None)
+            with patch.object(knowledge, 'imported_game', return_value=record), patch.object(knowledge, 'qualified_game', return_value=qualified or {}), \
+                    patch.object(knowledge, 'imported_record', return_value=record), patch.object(knowledge, 'imported_observations', return_value=[]), \
+                    patch.dict(os.environ, {'RETRO_RECOMP_LIBRARY_DIR': '', 'SMSRECOMP_LIBRARY_DIR': '', 'RETRO_RECOMP_BUNDLED_KNOWLEDGE': ''}):
+                return freshness.request_parts(item, {'use_cover': False, machine_cores.option_name(system): core})['request']
+        for system in ('amiga', 'a1200'):
+            none, some, more = (request(system, 'chips', record) for record in ({}, {'game': 1}, {'game': 2}))
+            self.assertEqual(len({none, some, more, request(system, 'chips', {}, {'game': 1})}), 4)
+            with patch.object(machine_cores, 'reads_imported', return_value=False):
+                self.assertEqual(request(system, 'chips', {}), none)
+        self.assertEqual(request('sms', 'functions', {}), request('sms', 'functions', {'game': 1}))
 
     def test_the_player_s_record(self):
         names = {core_records.file_name('amiga', IDENTITY, core) for core in machine_cores.cores('amiga')}
@@ -180,8 +199,8 @@ class ReportTests(unittest.TestCase):
         self.assertEqual((done['vamiga_comparison']['same'], done['vamiga_comparison']['seconds']), (False, 6.5))
         self.assertEqual(done['game_states']['schema'], game.state_schema())
         from retrorecomp.compiled_games import no_session
-        self.assertIn('vAmiga', no_session(done))
-        self.assertEqual((done['status'], done['input_players']), ('experimental', 2))
+        self.assertEqual((no_session(done), 'multiplayer' in done), ('', False))      # it plays a match, as vAmiga's games
+        self.assertEqual((done['status'], done['input_players']), ('supported', 2))
         self.assertNotIn('cpu_speed', done)         # it has the player's choice of speed, as vAmiga's games
 
     def test_the_notices_name_what_is_in_the_game(self):
@@ -260,24 +279,34 @@ class AloneTests(unittest.TestCase):
         raw.pop('core', None)
         return {**raw, 'rebuilt': {'from': 'executable+trailer'}}
 
-    def test_its_core_its_row_and_no_match(self):
+    def test_its_core_its_row_and_its_match(self):
         from retrorecomp.compiled_games import no_session
         from retrorecomp.netplay import lobby_check
         alone, usual = self.rebuilt('chips'), self.rebuilt()
         self.assertEqual([machine_cores.core_of_report('amiga', raw).id for raw in (alone, usual)], ['chips', 'vamiga'])
         self.assertEqual([machine_cores.told_core('amiga', raw) for raw in (alone, usual)], ['RR-Chips', ''])
-        self.assertIn('vAmiga', no_session(alone))
-        self.assertEqual(no_session(usual), '')
-        self.assertIsNone(lobby_check.game_from_report(alone, 'G').game)
-        self.assertIsNotNone(lobby_check.game_from_report(usual, 'G').game)
+        self.assertEqual([no_session(raw) for raw in (alone, usual)], ['', ''])
+        self.assertTrue(all(lobby_check.game_from_report(raw, 'G').game for raw in (alone, usual)))
         self.assertTrue(machine_cores.unknown_core('amiga', self.rebuilt('gone')))
         self.assertEqual(machine_cores.core_of_report('sms', {'simulation_identity': {'options': {'sms_core': 'functions'}}}).id, 'functions')
 
-    def test_it_is_never_picked_as_the_host(self):
+    def test_it_can_be_the_host_s(self):
         from tests.test_netplay_lobby import Scratch
         mine = Scratch(self)
-        mine.add(self.rebuilt('chips'), machine='amiga', rom=IDENTITY)
-        self.assertEqual(mine.library().hostable(), [])
+        mine.add({**self.rebuilt('chips'), 'core': 'chips'}, machine='amiga', rom=IDENTITY)
+        self.assertEqual(len(mine.library().hostable()), 1)
+
+    def test_a_core_that_says_why_it_plays_no_match_is_never_picked(self):
+        """`Core.no_match`: for a core still without its session, known from the executable alone."""
+        from dataclasses import replace
+        from unittest import mock
+        from retrorecomp.compiled_games import no_session
+        from tests.test_netplay_lobby import Scratch
+        cores = (machine_cores.AMIGA[0], replace(machine_cores.AMIGA[1], no_match='authored'))
+        with mock.patch.dict(machine_cores.CORES, amiga=cores):
+            mine = Scratch(self)
+            mine.add(self.rebuilt('chips'), machine='amiga', rom=IDENTITY)
+            self.assertEqual((no_session(self.rebuilt('chips')), mine.library().hostable()), ('authored', []))
 
     def test_a_guest_is_told_the_core_the_host_has(self):
         """« Reconvert » alone would never end: the guest's Options choose this core again."""
@@ -373,6 +402,12 @@ class TwoCoreSavesTests(unittest.TestCase):
         self.assertLess(player.index('rr_amiga_other_session(game_dir'), player.index('session = rr_amiga_open('))     # before anything can be saved
         closing = player.index('result = player_run_windowed(RR_AMIGA_GAME_TITLE')
         self.assertIn('rr_amiga_other_session(game_dir', player[closing:player.index('player_store_exit();', closing)])       # and one left while the window was open
+        # In a match neither call is made: a guest writes no save, and keeps the last session of the game it has on the other core.
+        self.assertIn('const bool own_saves = !slot && !save_dir_arg && !game.session;', player)
+        self.assertLess(player.index('game.session = !headless'), player.index('const bool own_saves'))
+        self.assertEqual(len(re.findall(r'if \(own_saves\)[^;]*rr_amiga_other_session\(', player)), 1)
+        # The host's saves written back are newer than that session, which an exe that knows no mark (1.15.6) would resume.
+        self.assertRegex(player[closing:], r'if \(own_saves \|\| a_saves_written_back\)[^\n]*\n\s*rr_amiga_other_session\(')
         adapter = (ROOT / 'native/hostkit/adapters/rrhk_amiga.inc').read_text(encoding='utf-8')
         self.assertIn('rrhk_notice(rr_tr("Last session is from another version: new start"), 4000);', adapter)       # said in the game, in the kit's words
 

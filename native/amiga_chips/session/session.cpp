@@ -35,7 +35,7 @@ static constexpr uint32_t ECS = 1, NTSC = 2, CHIP_REV_ECS = 3;
 #define RR_AMIGA_ECS 0
 #endif
 static constexpr size_t FIELD = (size_t)RR_AMIGA_PICTURE_WIDTH * RR_AMIGA_PICTURE_LINES_PAL;
-static constexpr char STATE_MAGIC[16] = "RRCHIPS-STATE-7";
+static constexpr char STATE_MAGIC[16] = "RRCHIPS-STATE-8";
 
 // For comparisons with today's games.
 static bool like_vamiga() {
@@ -102,7 +102,10 @@ static std::string to_latin1(const std::string &text) {
     return out;
 }
 static int file_cb(void *, const char *name, const uint8_t **data, uint32_t *size) {
-    const auto it = S->files.find(key_of(name));
+    const std::string key = key_of(name);
+    if (S->session)
+        if (const int saved = S->match.find(key, data, size); saved >= 0) return saved;
+    const auto it = S->files.find(key);
     if (it == S->files.end()) return 0;
     *data = it->second.data(), *size = (uint32_t)it->second.size();
     return 1;
@@ -110,9 +113,15 @@ static int file_cb(void *, const char *name, const uint8_t **data, uint32_t *siz
 static int list_cb(void *, uint32_t index, const char **name, uint32_t *size) {
     if (index == 0) {
         S->listing.clear();
-        for (auto &f : S->files) {
+        std::map<std::string, uint32_t> all; // a match's saves over the install's files
+        for (auto &f : S->files) all[f.first] = (uint32_t)f.second.size();
+        S->match.walk([&](const std::string &key, bool removed, const uint8_t *, uint32_t n) {
+            if (removed) all.erase(key);
+            else all[key] = n;
+        });
+        for (auto &f : all) {
             const auto shown = S->display.find(f.first);
-            S->listing.push_back({to_latin1(shown != S->display.end() ? shown->second : f.first), (uint32_t)f.second.size()});
+            S->listing.push_back({to_latin1(shown != S->display.end() ? shown->second : f.first), f.second});
         }
     }
     if (index >= S->listing.size()) return 0;
@@ -126,11 +135,13 @@ static int save_cb(void *, const char *name, uint32_t offset, const uint8_t *dat
     std::vector<uint8_t> next;
     if (whole) next.assign(data, data + size);
     else {
-        const auto was = S->files.find(key);
-        if (was != S->files.end()) next = was->second;
+        const uint8_t *was;
+        uint32_t was_size;
+        if (file_cb(nullptr, name, &was, &was_size)) next.assign(was, was + was_size);
         if (next.size() < (size_t)offset + size) next.resize((size_t)offset + size, 0);
         std::copy(data, data + size, next.begin() + offset);
     }
+    if (S->session) return S->match.put(key, next.data(), (uint32_t)next.size(), false) ? 0 : RR_DOS_DISK_FULL;
     if (S->folder_gone || S->held_files.count(key)) S->held_refused++;
     else if (!rr_amiga_savefile::replace_file(S->save_dir / upath(key), next)) return RR_DOS_DISK_FULL;
     else S->known.put(key, next);
@@ -139,6 +150,10 @@ static int save_cb(void *, const char *name, uint32_t offset, const uint8_t *dat
 }
 static int remove_cb(void *, const char *name) {
     const std::string key = key_of(name);
+    if (S->session) {
+        if (rr_amiga_savefile::inside_folder(key)) S->match.put(key, nullptr, 0, true);
+        return 0;
+    }
     S->files.erase(key);
     std::error_code ec;
     if (S->folder_gone || S->held_files.count(key)) S->held_refused++;
@@ -283,7 +298,7 @@ static bool enter_slave(const RrAmigaGame *game, const SlaveHeader &h, int64_t c
     for (uint32_t i = 0; i < n; i++) poke(nullptr, slave_area + i, game->slave[i]);
     for (uint32_t k = 0; k < RR_RESLOAD_ENTRIES; k++) poke32(S->resload_table + 4 * k, 0x4E754E71);
 
-    S->host = RrResloadHost{nullptr, peek, poke, file_cb, S->saves ? save_cb : nullptr, S->saves ? remove_cb : nullptr, nullptr};
+    S->host = RrResloadHost{nullptr, peek, poke, file_cb, S->saves || S->session ? save_cb : nullptr, S->saves || S->session ? remove_cb : nullptr, nullptr};
     S->host.list = list_cb;
     if (S->a1200) {
         S->host.kickstart = kick_cb;
@@ -366,8 +381,8 @@ extern "C" RrAmigaSession *rr_amiga_open(const RrAmigaGame *game, char *error, s
 #ifdef RR_CHIPS_MODEL
     if ((game->model == RR_AMIGA_MODEL_A1200) != (RR_CHIPS_MODEL == 1200)) return fail(error, error_size, "This player was built for the other Amiga."), nullptr;
 #endif
-    if (game->session) return fail(error, error_size, "This machine has no multiplayer yet."), nullptr;
     const bool floppy = game->disk_count != 0;
+    if (game->session && floppy) return fail(error, error_size, "A floppy game has no multiplayer session."), nullptr;
     if (const char *why = floppy ? rr_floppy_refused(game) : nullptr) return fail(error, error_size, why), nullptr;
     SlaveHeader h;
     if (!floppy && !read_header(game, h)) return fail(error, error_size, "The slave's header is truncated."), nullptr;
@@ -382,17 +397,24 @@ extern "C" RrAmigaSession *rr_amiga_open(const RrAmigaGame *game, char *error, s
         S->files[lower(f.name)].assign(f.data, f.data + f.size);
         S->display[lower(f.name)] = f.name;
     }
+    S->session = game->session != 0;
+    if (S->session) S->match.start();
     if (game->save_dir && *game->save_dir) {
-        S->saves = true;
+        S->saves = !S->session; // this player's saves go into the match's memory; the folder waits for the host's write at its clean end
         S->save_dir = upath(game->save_dir);
         // A save that another program holds is not an empty one: the game reads the install's own file, and what it saves there stays in memory.
+        std::map<std::string, std::vector<uint8_t>> own;
         // A floppy game's saves are its disks' (floppy.cpp), which says when one is held: the folder is read here for its mark alone.
         S->folder_gone = !rr_amiga_savefile::read_folder(S->save_dir, [&](const fs::path &file, std::vector<uint8_t> &&bytes, bool held) {
             const std::string key = lower(utf8(fs::relative(file, S->save_dir)));
             if (held && rr_amiga_savefile::system_file(key)) return; // desktop.ini and its like: no save
             if (held) S->held_files.insert(key), S->held_refused = !floppy;
-            else if (S->known.put(key, bytes); !floppy) S->files[key] = std::move(bytes);
+            else if (S->known.put(key, bytes); S->session) own[key] = std::move(bytes);
+            else if (!floppy) S->files[key] = std::move(bytes);
         });
+        // In the order of their names, the same on every PC. One that does not fit is left out.
+        for (auto &f : own)
+            if (rr_amiga_savefile::inside_folder(f.first)) S->match.put(f.first, f.second.data(), (uint32_t)f.second.size(), false);
         if (S->folder_gone) S->held_refused = !floppy;
     }
     S->chip.assign(S->a1200 || h.base_mem > 0x100000 ? 0x200000 : h.base_mem > 0x80000 ? 0x100000 : 0x80000, 0);
@@ -405,6 +427,7 @@ extern "C" RrAmigaSession *rr_amiga_open(const RrAmigaGame *game, char *error, s
     for (auto *field : {&S->field, &S->held, &S->prior}) field->assign(FIELD, 0);
     S->machine_bytes.assign(rr_machine_size() / 8 + 2, 0);
     S->machine = (RrMachine *)(((uintptr_t)S->machine_bytes.data() + 15) & ~(uintptr_t)15);
+    S->image_bytes = S->machine_bytes;
     (S->a1200 ? rr_machine_init_1200 : rr_machine_init)(S->machine, 0, 0, BOOT_TICK, 0), rr_machine_model(S->machine, S->model);
     S->line = rr_machine_picture_width(S->machine);
     if (S->a1200) S->wide.assign(S->line * LINES * 2, 0); // two frames in turn: a CPU kept off the bus may end this one far into the next
@@ -485,6 +508,8 @@ extern "C" void rr_amiga_keys(RrAmigaSession *s, const uint8_t held[128]) {
     }
 }
 
+// Where a row of the picture begins in the machine's.
+static size_t first_pixel(const RrAmigaSession *s) { return (s->model ? FIRST_PIXEL_WIDE : FIRST_PIXEL) * (s->a1200 || s->model & ECS ? 2 : 1); }
 // ---- a frame -----------------------------------------------------------------------------------------------------------------------
 static bool answer_resload() {
     RrAmigaSession *s = S;
@@ -615,7 +640,7 @@ extern "C" int rr_amiga_frame(RrAmigaSession *s) {
     const bool lace = flags & 4;
     // With the ECS Denise, or Lisa, two pixels of super high resolution make one here: their mean, or the first, as RR shows them.
     const int each = s->a1200 || s->model & ECS ? 2 : 1, first = s->model & NTSC ? FIRST_LINE_NTSC : FIRST_LINE;
-    const size_t from = (s->model ? FIRST_PIXEL_WIDE : FIRST_PIXEL) * each;
+    const size_t from = first_pixel(s);
     const size_t start = (rr_machine_state(s->machine) >> 4 & 1) * s->line * LINES + from;
     // The end of a row of ours, where the machine's has ended: the start of its next one.
     const size_t beyond = std::max<int64_t>(0, (int64_t)from + RR_AMIGA_PICTURE_WIDTH * each - (int64_t)s->line);
@@ -756,55 +781,153 @@ extern "C" int rr_amiga_write_observations(const RrAmigaSession *s, const char *
 }
 
 // ---- snapshots ----------------------------------------------------------------------------------------------------------------------
-// The machine is one block of bytes, the memory another: a snapshot is their copy, with the CPU, the resload state and the inputs held.
+// The machine is one block of bytes, the memory another: a snapshot is their copy, with the CPU, the resload state and the inputs held; then what is
+// shown and nobody computes with: the rows of the next picture already drawn, and the fields of an interlaced screen; then what a match saved, or the disks.
 struct SnapHead {
     uint64_t frame;
-    uint32_t joy, joy2, chip, slow, fast, machine;
+    uint32_t joy, joy2, chip, slow, fast, machine, rows, match;
     int32_t mouse_left, mouse_right, port1_joystick;
     uint8_t keys[128];
     RrFields fields;
     RrGameCpu::State cpu;
 };
-template <class S1, class F> static void snap_parts(S1 *s, F &&f) {
-    f(s->machine, rr_machine_size());
-    f(s->raster.data(), s->raster.size() * 2), f(s->wide.data(), s->wide.size() * 4);
-    f(s->held.data(), s->held.size() * 4), f(s->prior.data(), s->prior.size() * 4);
-    f(s->chip.data(), s->chip.size()), f(s->slow.data(), s->slow.size()), f(s->fast.data(), s->fast.size());
-}
-extern "C" size_t rr_amiga_snap_bound(RrAmigaSession *s) {
-    size_t n = sizeof(SnapHead) + sizeof(RrResload);
-    snap_parts(s, [&](void *, size_t size) { n += size; });
-    return n + (s->floppy ? rr_floppy_snap_bound(s) : 0); // the disk's part is last, and shorter as long as the game writes little on it
-}
-extern "C" size_t rr_amiga_snap_save(RrAmigaSession *s, void *buffer, size_t capacity) {
-    if (capacity < rr_amiga_snap_bound(s) || rr_amiga_disk_changing(s)) return 0;
-    uint8_t *out = (uint8_t *)buffer;
+// The bytes no field holds are left over from whatever was there: at 0, the same state is the same bytes, in a snapshot and in its digest, on every PC.
+template <class T> static void no_padding(T &of) { RR_NO_PADDING(&of); }
+static SnapHead snap_head(RrAmigaSession *s) {
     SnapHead head;
     memset((void *)&head, 0, sizeof head);
     head.fields = s->fields;
     head.frame = s->frame, head.joy = s->joy, head.joy2 = s->joy2, head.mouse_left = s->mouse_left, head.mouse_right = s->mouse_right, head.port1_joystick = s->port1_joystick;
-    head.chip = (uint32_t)s->chip.size(), head.slow = (uint32_t)s->slow.size(), head.fast = (uint32_t)s->fast.size(), head.machine = (uint32_t)rr_machine_size();
+    head.chip = (uint32_t)s->chip.size(), head.slow = (uint32_t)s->slow.size(), head.fast = (uint32_t)s->fast.size(), head.machine = (uint32_t)rr_machine_size(), head.match = (uint32_t)s->match.used;
     memcpy(head.keys, s->keys, sizeof head.keys);
     s->cpu->save(head.cpu);
-    memcpy(out, &head, sizeof head), out += sizeof head;
-    memcpy(out, &s->rl, sizeof s->rl), out += sizeof s->rl;
-    snap_parts(s, [&](const void *p, size_t size) { if (size) memcpy(out, p, size); out += size; });
+    no_padding(head);
+    return head;
+}
+static RrResload snap_resload(const RrAmigaSession *s) {
+    RrResload rl;
+    memcpy((void *)&rl, &s->rl, sizeof rl);
+    memset((void *)&rl.host, 0, sizeof rl.host); // addresses of this process: none leaves it, a load keeps its own
+    no_padding(rl);
+    return rl;
+}
+// What the machine computes with.
+template <class S1, class F> static void snap_parts(S1 *s, F &&f) {
+    f(s->machine, rr_machine_size());
+    f(s->chip.data(), s->chip.size()), f(s->slow.data(), s->slow.size()), f(s->fast.data(), s->fast.size());
+}
+
+// The rows of the machine's two pictures. One that was shown has the mark of a row nobody has drawn on (`rr_amiga_frame`), and is black for whoever
+// shows it next, whatever it holds. The frame ends at the top of the screen, so few have been drawn since; but a CPU kept off the bus by a long blit
+// ends it late, with most of the next picture there. So all of them are kept, and of a row the beam has left only the pixels that are shown (on the
+// Amiga 1200 one of two). Two whole frames in one, which no blit but the longest makes, would pass `rows_room`: those rows are black once after a load.
+static constexpr uint32_t WHOLE_ROW = 1u << 31;     // in the number of a row: all its pixels follow, not those shown
+static size_t row_bytes(const RrAmigaSession *s) { return s->line * (s->a1200 ? 4 : 2); }
+static uint8_t *row_at(RrAmigaSession *s, uint32_t row) { return (s->a1200 ? (uint8_t *)s->wide.data() : (uint8_t *)s->raster.data()) + row * row_bytes(s); }
+static void mark_undrawn(RrAmigaSession *s, uint32_t row) {
+    if (s->a1200) s->wide[row * s->line + first_pixel(s)] = UNDRAWN_WIDE;
+    else s->raster[row * s->line + first_pixel(s)] = UNDRAWN;
+}
+static bool is_undrawn(const RrAmigaSession *s, uint32_t row) {
+    return s->a1200 ? s->wide[row * s->line + first_pixel(s)] == UNDRAWN_WIDE : s->raster[row * s->line + first_pixel(s)] == UNDRAWN;
+}
+static size_t shown_bytes(const RrAmigaSession *s) { return (size_t)RR_AMIGA_PICTURE_WIDTH * (s->a1200 || s->model & ECS ? 4 : 2); }
+static uint32_t rows_room(const RrAmigaSession *s) { return (uint32_t)s->lines + 8; }
+// Each row a snapshot keeps: one that is shown and drawn on, and whole the ones around the beam, which may have come no further than their first pixels,
+// and the one below the picture, whose first pixels end the last row shown.
+template <class F> static void drawn_rows(RrAmigaSession *s, F &&f) {
+    const int beam = (int)(rr_agnus_beam(rr_machine_agnus(s->machine)) >> 16), first = s->model & NTSC ? FIRST_LINE_NTSC : FIRST_LINE;
+    uint32_t kept = 0;
+    for (int picture = 0; picture < 2; picture++)
+        for (int y = first; y <= first + s->lines && y < LINES; y++)
+            if (const uint32_t row = (uint32_t)(picture * LINES + y); (std::abs(y - beam) <= 1 || !is_undrawn(s, row)) && kept < rows_room(s))
+                kept++, f(std::abs(y - beam) <= 1 || y == first + s->lines ? row | WHOLE_ROW : row);
+}
+static size_t row_size(const RrAmigaSession *s, uint32_t row) { return row & WHOLE_ROW ? row_bytes(s) : shown_bytes(s); }
+static void put_row(RrAmigaSession *s, uint32_t row, uint8_t *out) {
+    uint8_t *const at = row_at(s, row & ~WHOLE_ROW);
+    if (row & WHOLE_ROW) memcpy(out, at, row_bytes(s));
+    else if (!s->a1200) memcpy(out, at + first_pixel(s) * 2, shown_bytes(s));
+    else for (size_t x = 0; x < RR_AMIGA_PICTURE_WIDTH; x++) memcpy(out + 4 * x, at + 4 * (first_pixel(s) + 2 * x), 4);
+}
+static void take_row(RrAmigaSession *s, uint32_t row, const uint8_t *in) {
+    uint8_t *const at = row_at(s, row & ~WHOLE_ROW);
+    if (row & WHOLE_ROW) memcpy(at, in, row_bytes(s));
+    else if (!s->a1200) memcpy(at + first_pixel(s) * 2, in, shown_bytes(s));
+    else for (size_t x = 0; x < RR_AMIGA_PICTURE_WIDTH; x++) memcpy(at + 4 * (first_pixel(s) + 2 * x), in + 4 * x, 4);
+}
+static size_t fields_bytes(const RrAmigaSession *s, const RrFields &fields) { return fields.held < 0 && fields.prior < 0 ? 0 : (s->held.size() + s->prior.size()) * 4; }
+static size_t snap_fixed(const RrAmigaSession *s) { return sizeof(SnapHead) + sizeof(RrResload) + rr_machine_size() + s->chip.size() + s->slow.size() + s->fast.size(); }
+
+extern "C" size_t rr_amiga_snap_bound(RrAmigaSession *s) {
+    return snap_fixed(s) + 7 * (4 + row_bytes(s)) + rows_room(s) * (4 + shown_bytes(s)) + (s->held.size() + s->prior.size()) * 4 + (s->floppy ? rr_floppy_snap_bound(s) : s->match.bytes.size());
+}
+extern "C" size_t rr_amiga_snap_save(RrAmigaSession *s, void *buffer, size_t capacity) {
+    if (capacity < rr_amiga_snap_bound(s) || rr_amiga_disk_changing(s)) return 0;
+    uint8_t *out = (uint8_t *)buffer + sizeof(SnapHead);
+    const auto put = [&](const void *p, size_t size) { if (size) memcpy(out, p, size); out += size; };
+    SnapHead head = snap_head(s);
+    const RrResload rl = snap_resload(s);
+    put(&rl, sizeof rl);
+    rr_machine_no_padding(s->machine);
+    snap_parts(s, put);
+    drawn_rows(s, [&](uint32_t row) { put(&row, 4), put_row(s, row, out), out += row_size(s, row), head.rows++; });
+    if (fields_bytes(s, s->fields)) put(s->held.data(), s->held.size() * 4), put(s->prior.data(), s->prior.size() * 4);
     if (s->floppy) out += rr_floppy_snap_save(s, out);
+    else put(s->match.bytes.data(), s->match.used);
+    memcpy(buffer, &head, sizeof head);
     return (size_t)(out - (uint8_t *)buffer);
 }
+// An image comes from this process, from a file or from another PC: it is looked at whole before any of it is loaded, and a refused one changes nothing.
+static bool snap_fits(RrAmigaSession *s, const SnapHead &head, const uint8_t *image, size_t size) {
+    if (head.chip != s->chip.size() || head.slow != s->slow.size() || head.fast != s->fast.size() || head.machine != rr_machine_size()) return false;
+    if (!rr_amiga_image::inputs_fit(head.joy, head.joy2, (uint32_t)head.mouse_left, (uint32_t)head.mouse_right, (uint32_t)head.port1_joystick, head.keys)) return false;
+    const auto field = [](int32_t which) { return which >= -1 && which <= 1; };
+    if (!field(head.fields.held) || !field(head.fields.prior) || !s->cpu->fits(head.cpu)) return false;
+    RrResload rl;
+    memcpy((void *)&rl, image + sizeof head, sizeof rl);
+    const auto ram = [&](uint32_t from, uint32_t bytes) {
+        return (from >= FAST_BASE && from - FAST_BASE < s->fast.size() && bytes <= s->fast.size() - (from - FAST_BASE)) ||
+               (from >= SLOW_BASE && from - SLOW_BASE < s->slow.size() && bytes <= s->slow.size() - (from - SLOW_BASE));
+    };
+    if (!rr_amiga_image::resload_fits(s->rl, rl, s->kick.size(), ram)) return false;
+    // In a place of its own: the bytes of an image may lie anywhere.
+    RrMachine *const machine = (RrMachine *)(((uintptr_t)s->image_bytes.data() + 15) & ~(uintptr_t)15);
+    memcpy((void *)machine, image + sizeof head + sizeof rl, rr_machine_size());
+    if (!rr_machine_fits(machine, s->machine, &s->memory)) return false;
+    // Then the parts whose size the image says.
+    size_t at = snap_fixed(s);
+    if (head.rows > rows_room(s)) return false;
+    for (uint32_t n = 0; n < head.rows; n++) {
+        uint32_t row;
+        if (size - at < 4) return false;
+        memcpy(&row, image + at, 4), at += 4;
+        // The pixels shown of a row go on into the next one of its picture: it has to have one.
+        const uint32_t place = row & ~WHOLE_ROW;
+        if (place >= 2 * LINES || (!(row & WHOLE_ROW) && place % LINES == LINES - 1) || size - at < row_size(s, row)) return false;
+        at += row_size(s, row);
+    }
+    const size_t fields = fields_bytes(s, head.fields);
+    if (size - at < fields) return false;
+    at += fields;
+    return s->floppy ? rr_floppy_snap_fits(s, image + at, size - at) : size - at == head.match && s->match.valid(image + at, head.match);
+}
 extern "C" int rr_amiga_snap_load(RrAmigaSession *s, const void *buffer, size_t size) {
-    const size_t disk = s->floppy ? rr_floppy_snap_bound(s) : 0, fixed = rr_amiga_snap_bound(s) - disk;
-    if (!buffer || size < fixed) return 0;
+    if (!buffer || size < snap_fixed(s)) return 0;
     const uint8_t *in = (const uint8_t *)buffer;
     SnapHead head;
-    memcpy((void *)&head, in, sizeof head), in += sizeof head;
-    if (head.chip != s->chip.size() || head.slow != s->slow.size() || head.fast != s->fast.size() || head.machine != rr_machine_size()) return 0;
-    if (s->floppy ? !rr_floppy_snap_fits(s, (const uint8_t *)buffer + fixed, size - fixed) : size != fixed) return 0;
+    memcpy((void *)&head, in, sizeof head);
+    if (!snap_fits(s, head, in, size)) return 0;
+    in += sizeof head;
+    const auto take = [&](void *p, size_t n) { if (n) memcpy(p, in, n); in += n; };
     if (s->floppy) rr_floppy_leave(s);
     const RrResloadHost host = s->rl.host; // this process's
-    memcpy(&s->rl, in, sizeof s->rl), in += sizeof s->rl;
+    take(&s->rl, sizeof s->rl);
     s->rl.host = host;
-    snap_parts(s, [&](void *p, size_t n) { if (n) memcpy(p, in, n); in += n; });
+    snap_parts(s, take);
+    for (uint32_t row = 0; row < 2 * LINES; row++) mark_undrawn(s, row);
+    for (uint32_t n = 0, row; n < head.rows; n++) take(&row, 4), take_row(s, row, in), in += row_size(s, row);
+    if (fields_bytes(s, head.fields)) take(s->held.data(), s->held.size() * 4), take(s->prior.data(), s->prior.size() * 4);
     s->frame = head.frame, s->joy = head.joy, s->joy2 = head.joy2, s->mouse_left = head.mouse_left, s->mouse_right = head.mouse_right, s->port1_joystick = head.port1_joystick;
     memcpy(s->keys, head.keys, sizeof s->keys);
     // A port kept for one device stays its, whatever had it when the snapshot was taken.
@@ -814,6 +937,7 @@ extern "C" int rr_amiga_snap_load(RrAmigaSession *s, const void *buffer, size_t 
     if (s->floppy) {
         rr_floppy_snap_load(s, in);
     } else {
+        s->match.load(in, head.match);
         // The Kickstart's copy is in the memory restored; a snapshot from before it was loaded has none.
         s->kick_size = s->rl.kick_loaded && s->rl.exp_mem && s->rl.kick_size == s->kick.size() ? s->rl.kick_size : 0;
         s->kick_base = s->kick_size ? s->rl.exp_mem : 0;
@@ -838,8 +962,6 @@ extern "C" int rr_amiga_state_save(RrAmigaSession *s, const char *path, const ch
     std::vector<uint8_t> bytes(rr_amiga_snap_bound(s));
     bytes.resize(rr_amiga_snap_save(s, bytes.data(), bytes.size()));
     if (bytes.empty()) return 4; // a disk is being changed: the drive is empty for two seconds
-    const RrResloadHost none{};
-    memcpy(bytes.data() + sizeof(SnapHead) + offsetof(RrResload, host), &none, sizeof none); // no address of this process in a file
     const StateHead head = state_head(s->model, abi, identity, bytes);
     const std::string temporary = std::string(path) + ".tmp";
     FILE *f = open_file(temporary.c_str(), "wb");
@@ -867,13 +989,23 @@ extern "C" int rr_amiga_state_load(RrAmigaSession *s, const char *path, const ch
     if (!ok || state_head(s->model, abi, identity, bytes).checksum != head.checksum) return 3;
     return rr_amiga_snap_load(s, bytes.data(), bytes.size()) ? 0 : 3;
 }
+// Of what the machine computes with, and of a match's saves: what is only shown is not compared between two PCs.
 extern "C" uint64_t rr_amiga_digest(RrAmigaSession *s) {
-    std::vector<uint8_t> bytes(rr_amiga_snap_bound(s));
-    bytes.resize(rr_amiga_snap_save(s, bytes.data(), bytes.size()));
-    if (bytes.empty()) return 0;
-    memset(bytes.data() + sizeof(SnapHead) + offsetof(RrResload, host), 0, sizeof(RrResloadHost));
-    return rr_wide_digest(1469598103934665603ull, bytes.data(), bytes.size());
+    if (rr_amiga_disk_changing(s)) return 0;
+    const SnapHead head = snap_head(s);
+    const RrResload rl = snap_resload(s);
+    rr_machine_no_padding(s->machine);
+    uint64_t h = rr_wide_digest(1469598103934665603ull, &head, sizeof head);
+    h = rr_wide_digest(h, &rl, sizeof rl);
+    snap_parts(s, [&](const void *p, size_t size) { if (size) h = rr_wide_digest(h, p, size); });
+    return s->match.used ? rr_wide_digest(h, s->match.bytes.data(), s->match.used) : h;
 }
-extern "C" size_t rr_amiga_session_save(RrAmigaSession *, void *, size_t) { return 0; }
-extern "C" int rr_amiga_session_save_put(RrAmigaSession *, const void *, size_t) { return 0; }
-extern "C" int rr_amiga_session_save_commit(RrAmigaSession *) { return 0; }
+// The match's saves as one image, those of the host in their place, and the host's written back at the match's clean end (amiga_match_saves.h).
+extern "C" size_t rr_amiga_session_save(RrAmigaSession *s, void *out, size_t capacity) { return s->session ? s->match.image(out, capacity) : 0; }
+extern "C" int rr_amiga_session_save_put(RrAmigaSession *s, const void *in, size_t size) { return s->session && s->match.take(in, size); }
+extern "C" int rr_amiga_session_save_commit(RrAmigaSession *s, int *changed) {
+    bool wrote = false;
+    const bool ok = s->session && !s->save_dir.empty() && !s->folder_gone && s->match.commit(s->save_dir, s->held_files, &wrote);
+    if (changed && wrote) *changed = 1;
+    return ok;
+}

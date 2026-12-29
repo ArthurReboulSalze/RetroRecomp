@@ -74,7 +74,7 @@ def _refusal(system: str, path: str, variant: str, _size: int, _changed: int) ->
 
 class Chips(VAmiga):
     """One game's conversion on our machine."""
-    shares = False      # a core that is not the primary reads no path of other players and sends none
+    shares = False      # it reads other players' paths, which say nothing of the chips, and sends none yet: the base takes one engine a machine
 
     def __init__(self, system: str):
         self.system = system
@@ -223,7 +223,7 @@ CHIP = 'emulated clock by clock by RR-Chips, our own code: not translated from a
 
 
 def completed(system: str, report: dict, compared: list[dict], seconds: float) -> dict:
-    """The report of a game on our machine: what it says of vAmiga replaced, and what this core does not have."""
+    """The report of a game on our machine: what it says of vAmiga replaced."""
     machine, states, here = report['machine'], report['game_states'], MACHINES[system]
     return {**report, 'status': core(system).status,           # the core's, not its machine's
             'machine': {**machine, 'model': f'{here.name}, memory laid out as WHDLoad lays it out',
@@ -240,8 +240,7 @@ def completed(system: str, report: dict, compared: list[dict], seconds: float) -
                                   'against': 'vAmiga Core at its pinned revision, interpreted CPU',
                                   'sound': 'counted, never the same sample for sample: two mixers, two filters',
                                   'means': 'how near two emulated machines are, not how near the real one'},
-            'game_states': {**states, 'schema': state_schema(), 'machine': states.get('machine', '') + '-rr-chips'},
-            'multiplayer': {'session': False, 'reason': core(system).no_match}}
+            'game_states': {**states, 'schema': state_schema(), 'machine': states.get('machine', '') + '-rr-chips'}}
 
 
 def build_player(build: Path, core_folder: Path, generated: Path | None = None, payload: Path | None = None, system: str = '') -> Path:

@@ -70,9 +70,9 @@ class ImageChecksTests(unittest.TestCase):
     def test_a_match_image_is_checked_before_it_is_loaded(self):
         load = self.body('extern "C" int rr_amiga_snap_load(')
         loaded = load.index('machine_load(')
-        for check in ('inputs_fit(', 'flags_only(head.keys_down', 'resload_fits(', 'overlay_valid(', 'audio_fits(', 'machine_fits(', 'next_valid('):
+        for check in ('inputs_fit(', 'flags_only(head.keys_down', 'resload_fits(', 's->match.valid(', 'audio_fits(', 'machine_fits(', 'next_valid('):
             self.assertLess(load.index(check), loaded, check)
-        self.assertLess(loaded, load.index('memcpy(s->overlay.data()'))
+        self.assertLess(loaded, load.index('s->match.load('))
 
     def test_a_quick_state_is_checked_before_it_is_loaded(self):
         load = self.body('extern "C" int rr_amiga_state_load(')
@@ -81,8 +81,27 @@ class ImageChecksTests(unittest.TestCase):
             self.assertLess(load.index(check), loaded, check)
 
     def test_the_host_saves_and_an_image_share_one_check(self):
-        self.assertIn('overlay_valid(', self.body('extern "C" int rr_amiga_session_save_put('))
-        self.assertIn('overlay_entry(', self.body('template <class F> static void overlay_walk('))
+        saves = (ROOT / 'native' / 'amiga_machine' / 'amiga_match_saves.h').read_text(encoding='utf-8')
+        take = saves[saves.index('bool take('):saves.index('// The host\'s written back')]
+        self.assertLess(take.index('valid('), take.index('load('))
+        for session in ('amiga_machine/amiga_session.cpp', 'amiga_chips/session/session.cpp'):
+            self.assertIn('->match.take(in, size)', (ROOT / 'native' / session).read_text(encoding='utf-8'), session)
+
+    def test_rr_chips_checks_an_image_before_any_of_it_is_loaded(self):
+        text = (ROOT / 'native/amiga_chips/session/session.cpp').read_text(encoding='utf-8')
+        load = text[text.index('extern "C" int rr_amiga_snap_load('):]
+        load = load[:load.index('\n}\n')]
+        self.assertLess(load.index('!snap_fits(s, head, in, size)) return 0;'), load.index('rr_floppy_leave(s)'))
+        fits = text[text.index('static bool snap_fits('):text.index('extern "C" int rr_amiga_snap_load(')]
+        for check in ('inputs_fit(', 's->cpu->fits(', 'resload_fits(', 'rr_machine_fits(', 'match.valid(', 'rr_floppy_snap_fits('):
+            self.assertIn(check, fits)
+        # every chip says what it relies on, and the machine asks each
+        chips = (ROOT / 'native/amiga_chips/src/fits.cpp').read_text(encoding='utf-8')
+        machine = chips[chips.index('bool Machine::fits('):]
+        for chip in ('agnus', 'denise', 'lisa', 'paula', 'cia[0]', 'cia[1]', 'keyboard', 'disk', 'sound', 'pads[0]', 'pads[1]'):
+            self.assertIn(f'!{chip}.fits(', machine)
+        for chip in ('blitter', 'copper'):
+            self.assertIn(f'{chip}.fits()', chips[chips.index('bool Agnus::fits('):chips.index('bool Denise::fits(')])
 
     def test_an_image_holds_no_address_of_the_process(self):
         for name in ('extern "C" int rr_amiga_state_save(', 'extern "C" size_t rr_amiga_snap_save('):

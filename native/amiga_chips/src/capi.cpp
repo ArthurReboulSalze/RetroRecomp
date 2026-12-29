@@ -143,6 +143,8 @@ void rr_machine_pad(RrMachine *m, uint32_t second, int32_t there, uint8_t held) 
 uint16_t rr_port_read(const RrPort *p) { return position(*p); }
 
 size_t rr_machine_size() { return sizeof(Machine); }
+int32_t rr_machine_fits(const RrMachine *image, const RrMachine *m, const RrMemory *memory) { return chip(image).fits(chip(m), *memory); }
+void rr_machine_no_padding(RrMachine *m) { RR_NO_PADDING(&chip(m)); }
 void rr_machine_init(RrMachine *at, uint16_t v, uint16_t h, uint32_t tick, uint32_t rate) {
     make<Machine>(at, v, h, static_cast<uint8_t>(tick), rate);
 }

@@ -122,11 +122,11 @@ def core_systems() -> tuple:
 
 
 def core_words(system: str) -> str:
-    """A machine's cores as --help lists them: each id with its name and what the window says of it."""
+    """A machine's cores as --help lists them: « automatic », then each id with its name and what the window says of it."""
     from retrorecomp.i18n import STRINGS
-    from retrorecomp.machine_cores import label, offered
-    return ', '.join(f"{core.id} ({label(system, core.id, lambda key: STRINGS[key][0]).replace(' · ', ', ')})"
-                     for core in offered(system))
+    from retrorecomp.machine_cores import AUTOMATIC, default, label, offered, short_name
+    return ', '.join([f'{AUTOMATIC} (recommended: {short_name(default(system))} for a new game, a game already there keeps its core)',
+                      *(f"{core.id} ({label(system, core.id, lambda key: STRINGS[key][0]).replace(' · ', ', ')})" for core in offered(system))])
 
 
 def core_list() -> str:
@@ -141,7 +141,7 @@ def add_core_options(command) -> None:
     """--core, and --backend, its former name for the machines whose cores are modes of their build."""
     from retrorecomp.machine_cores import CORES, cores
     command.add_argument('--core', metavar='NAME',
-        help='The core to convert with, for a machine that has more than one, by its id or its name. ' + core_list() +
+        help='The core to convert with, for a machine that has more than one, by its id or its name; or automatic, whatever Options say. ' + core_list() +
              '. Default: the core chosen in Options. Refused (exit 2) when none of the games has a machine with that core.')
     modes = tuple(dict.fromkeys(core.backend for system in CORES for core in cores(system) if core.backend))
     machines = ', '.join(get_profile(system).name for system in CORES if any(core.backend for core in cores(system)))
@@ -155,13 +155,13 @@ def add_machine_options(command, *, developer: bool | None = None) -> None:
 
     ``developer`` keeps the options of the machines every installation carries (False) or of the developer-only
     ones (True); None adds all of them, in registration order."""
-    from retrorecomp.machine_cores import named, option_names
+    from retrorecomp.machine_cores import named_choice, option_names
     for profile, key in console_options('path', 'choice'):
         if developer is not None and profile.developer_only != developer:
             continue
         if key.name in option_names():      # a machine's own core flag: an id or a name, as --core takes them
             command.add_argument(_option_flag(key), choices=key.choices, default=None,
-                type=lambda text, system=profile.id: getattr(named(system, text), 'id', text),
+                type=lambda text, system=profile.id: named_choice(system, text) or text,
                 help=f'{profile.name}: the core to convert with, {core_words(profile.id)}; default: the one chosen in '
                      'Options. Ignored for other consoles.')
             continue
@@ -194,15 +194,15 @@ def switch_keywords(args) -> dict:
 
 def machine_keywords(args) -> dict:
     """The firmware paths and choices as `convert_batch` keywords: the flag, else the value saved in Options."""
-    from retrorecomp.machine_cores import option_names, usable
-    saved = usable(load_preferences())      # a saved core that is gone: the primary (tell_unavailable_cores says it)
+    from retrorecomp.machine_cores import by_backend, option_names, usable
+    saved = usable(load_preferences())      # a saved core that is gone: none chosen (tell_unavailable_cores says it)
     values = {}
-    for _, key in console_options('path', 'choice'):
+    for profile, key in console_options('path', 'choice'):
         given = getattr(args, key.name)
         if key.kind == 'path':
             values[key.name] = given.expanduser().resolve() if given else saved.get(key.name)
-        elif key.name in option_names() and not given and getattr(args, 'backend', None):
-            values[key.name] = None          # an explicit --backend chooses the core (machine_cores.chosen), not the saved one
+        elif key.name in option_names() and not given and by_backend(profile.id, getattr(args, 'backend', None) or ''):
+            values[key.name] = by_backend(profile.id, args.backend).id      # an explicit --backend names the core, not the saved one
         else:
             values[key.name] = given or saved.get(key.name, key.default)
     # a firmware path that says nothing: the converter's own BIOS folder is looked at, as the window does (bios_tree.py)
@@ -218,15 +218,21 @@ def former_backend(args) -> str:
     return args.backend or machine_cores.former_backend(load_preferences())
 
 
+def with_default_cores(keywords: dict, args) -> dict:
+    """The machines' options of a command, once --core has said its word: each machine's default core where nothing names one (« automatic »)."""
+    from retrorecomp.machine_cores import apply_default
+    return {name: value for name, value in apply_default({**keywords, 'backend': former_backend(args)}).items() if name != 'backend'}
+
+
 def tell_unavailable_cores(args, items) -> None:
     """One stderr line per core used instead of a saved one that is gone, for the machines of the games to convert whose core
     no option of this command names."""
-    from retrorecomp.machine_cores import fallbacks, named, option_name
+    from retrorecomp.machine_cores import fallbacks, named_choice, option_name
     if args.backend:
         return
     systems = {item.system for item in items if item.system and not item.error}
     systems = {system for system in systems
-               if not getattr(args, option_name(system), None) and not (args.core and named(system, args.core))}
+               if not getattr(args, option_name(system), None) and not (args.core and named_choice(system, args.core))}
     from retrorecomp.i18n import tr
     for core, machines in fallbacks(load_preferences(), systems).items():
         print('Retro-Recomp: ' + tr('core_unavailable', 'en', machines=machines, core=core), file=sys.stderr)
@@ -236,20 +242,26 @@ def asked_cores(args, items, parser) -> dict:
     """What --core adds to the `convert_batch` keywords, checked against the machines of the games to convert: an explicit
     --core or --backend that none of them can follow is a usage error (exit 2), and so are two that disagree. A machine's own
     --<id>-core wins over --core."""
-    from retrorecomp.machine_cores import CORES, cores, named, option_name
+    from retrorecomp.machine_cores import AUTOMATIC, CORES, by_backend, cores, named, named_choice, option_name, refused_name
     systems = sorted({item.system for item in items if item.system and not item.error})
     names = lambda found: ', '.join(get_profile(system).name for system in found)
+    for system in systems:                              # as --core automatic: two answers to one question
+        if getattr(args, option_name(system), None) == AUTOMATIC and by_backend(system, args.backend or ''):
+            parser.error(f"--{option_name(system).replace('_', '-')} {AUTOMATIC} and --backend {args.backend} ask for two different cores.")
     if not args.core:
         if args.backend and systems and not any(core.backend for system in systems for core in cores(system)):
             parser.error(f'--backend {args.backend} does not apply to {names(systems)}. ' + core_list() + '.')
         return {}
-    taking = [system for system in systems if named(system, args.core)]
-    if (systems and not taking) or not any(named(system, args.core) for system in core_systems()):
-        parser.error(f'--core {args.core}: ' + (f'{names(systems)} has no such core. ' if systems else 'no such core. ')
-                     + core_list() + '.')
-    values = {option_name(system): named(system, args.core).id for system in CORES
-              if named(system, args.core) and not getattr(args, option_name(system), None)}
-    if args.backend and any(named(system, args.core).backend not in ('', args.backend) for system in taking):
+    several = core_systems()                            # one core offered here: nothing to choose, « automatic » included
+    says = lambda system: named_choice(system, args.core) if system in several else None
+    taking = [system for system in systems if says(system)]
+    if (systems and not taking) or not any(map(says, several)):
+        # a core this system does not have says why (Core.unavailable), of the games' machines, or of any when none is known
+        why = next(filter(None, (refused_name(system, args.core) for system in systems or CORES)), '')
+        parser.error(f'--core {args.core}: ' + (why or (f'{names(systems)} has no such core. ' if systems else 'no such core. ')
+                                                + core_list() + '.'))
+    values = {option_name(system): says(system) for system in several if says(system) and not getattr(args, option_name(system), None)}
+    if args.backend and any(says(system) == AUTOMATIC or named(system, args.core).backend not in ('', args.backend) for system in taking):
         parser.error(f'--core {args.core} and --backend {args.backend} ask for two different cores.')
     others = [system for system in systems if system not in taking]
     if others:
@@ -796,7 +808,7 @@ def main() -> int:
                         for item in found:
                             item.picked = True
                     items += found
-                machine = {**machine_keywords(args), **asked_cores(args, items, parser)}
+                machine = with_default_cores({**machine_keywords(args), **asked_cores(args, items, parser)}, args)
                 tell_unavailable_cores(args, items)
                 # After the games and the options are checked (a wrong one stops first). Whether a game is already up to date
                 # is decided inside the batch, by its judge, as the shared pieces are: a batch of current games still installs.
@@ -895,7 +907,7 @@ def main() -> int:
                         use_cover=not args.no_cover, icon_tags=not args.no_icon_tags,
                         **switch_keywords(args),
                         scan_level=args.scan_level, console_scan=load_preferences().get('console_scan'),
-                        **{**machine_keywords(args), **asked},
+                        **with_default_cores({**machine_keywords(args), **asked}, args),
                         standard_override=None if args.video_standard == 'auto' else args.video_standard)
                 finally:
                     for game_output, language in kept.items():

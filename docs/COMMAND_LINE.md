@@ -57,19 +57,21 @@ name a game's file, or add `--force`, to switch it. A shell that turns `*.zip` i
 a folder leaves every game made with it.
 
 **Cores.** Some machines can be converted with more than one core (the Master System and the Game Gear: `banked`, shown
-as RR-Banked and recommended, and `functions`, shown as « Functions (smsggrecomp, mstan) », experimental; the Amiga 500 and the Amiga 1200:
-`vamiga`, recommended, and `chips`, shown as RR-Chips, experimental, [AMIGA.md](AMIGA.md); the PlayStation, on Windows:
-`beetle`, recommended, and `psxrecomp`, experimental, [PLAYSTATION.md](PLAYSTATION.md)). `convert` and `batch`
-use the core chosen in Options, as the window does. `--core NAME` asks for another, by its id or its name; in a mixed batch it
+as RR-Banked, the default, and `functions`, shown as « Functions (smsggrecomp, mstan) », experimental; the Amiga 500 and the Amiga 1200:
+`vamiga`, and `chips`, shown as RR-Chips, the default, [AMIGA.md](AMIGA.md#a-second-core-rr-chips); the PlayStation, on Windows:
+`beetle`, the default, and `psxrecomp`, experimental, [PLAYSTATION.md](PLAYSTATION.md)). `convert` and `batch`
+use what Options say, as the window does: « Automatic », unless you named a core there. **Automatic**: a game that is already there keeps its core, and a game never
+made takes the machine's default. `--core NAME` asks for a core, by its id or its name, and the games are made again with it; `--core automatic` asks for Automatic,
+whatever Options say. In a mixed batch it
 applies to the machines that have it, and a command none of whose games has it is refused (exit code 2). `--sms-core`,
-`--gg-core`, `--amiga-core`, `--a1200-core` and `--psx-core` choose one machine's core and win over `--core`; `--backend banked|functions` is the former
-name of `--core` for the first two machines. A game the chosen core cannot run (RR-Chips: floppy disks, an Amiga 500 install that needs a Kickstart; PSXRecomp: a light gun game) is
+`--gg-core`, `--amiga-core`, `--a1200-core` and `--psx-core` take the same words for one machine and win over `--core`; `--backend banked|functions` is the former
+name of `--core` for the first two machines, and says nothing to the others. For one game made already, `batch GAME --core NAME` makes it again with that core, as « Reconvert with… » does in the window, but for a game that core cannot run: the window leaves it as it is. A game the chosen core cannot run (RR-Chips: floppy disks, an Amiga 500 install that needs a Kickstart; PSXRecomp: a light gun game) is
 converted with the primary one: the log says why, and the row (`core`, `core_instead`) and the report say it too. In a mixed batch, the note that `--core` is left aside for other machines is written on stderr only (not in
 the `--json` envelope). `games` shows each game's core, none when its report cannot be read or names a core this version does
 not have. `memory` reads the library of every core (`cores` for one ROM, and for each game of an Amiga install; `core_games` in the list);
 `memory ROM --import-manifest FILE` writes into one of them: `--core`'s, else that of the export the manifest comes from (the
-report beside it), else the core chosen in Options. A core saved in Options that this version no longer has never refuses a
-command: the machine's primary core converts, one line on stderr says so, and the next save of the Options page replaces it
+report beside it), else the core named in Options, else the machine's default; `memory --core` takes a core's name only, never `automatic`. A core saved in Options that this version no longer has never refuses a
+command: it is read as Automatic, one line on stderr says so, and the next save of the Options page replaces it
 (`--core` naming such a core is still refused). A recipe (`recipe make`) exists for RR-Banked exports only.
 
 `batch --jobs 0`, the default, is automatic: one game per processor core, within the free memory. A number sets it by hand.

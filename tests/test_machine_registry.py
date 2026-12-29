@@ -210,6 +210,8 @@ def core_problems(profile: SystemProfile) -> list[str]:
     first = declared[0]
     if first.developer_only or first.status != ('experimental' if profile.status == 'experimental' else 'supported'):
         add('cores: the primary core (the first) is offered everywhere and has the machine\'s status')
+    if first.default or sum(core.default for core in declared) > 1:
+        add('cores: one core at most is the default apart from the primary, which is it when none says so')
     for core in declared:
         if core.status not in machine_cores.STATUSES or not core.label:
             add(f'cores: {core.id} needs a label and a status among {machine_cores.STATUSES}')
@@ -218,6 +220,12 @@ def core_problems(profile: SystemProfile) -> list[str]:
             add(f'cores: {core.id} is our own: its label starts with « RR- »')
         elif core.origin and (core.label.startswith('RR-') or not core.label.endswith(f'({core.origin})')):
             add(f'cores: {core.id} comes from {core.origin}: its label keeps its own name and ends with « ({core.origin}) »')
+        for place in filter(None, (core.available, core.unavailable, core.refusal, core.carry_saves)):
+            try:
+                if not callable(machine_cores._function(place)):
+                    add(f'cores: {core.id}: {place} is not a function')
+            except (ImportError, AttributeError, ValueError):
+                add(f'cores: {core.id}: {place} is not \'module:function\'')
         if core.developer_only and (not core.available or ':' not in core.available):
             add(f'cores: {core.id} is developer only and names no availability check (\'module:function\')')
         if set(core.upstreams) - known or set(core.upstreams) - machine:
@@ -243,8 +251,10 @@ def core_problems(profile: SystemProfile) -> list[str]:
     backends = [core.backend for core in declared]
     if any(backends) and (not all(backends) or len(set(backends)) != len(backends)):
         add('cores: the cores of one build each name their own backend, all of them or none')
-    for key in (machine_cores.LABEL_KEY, machine_cores.HINT_KEY, machine_cores.RECOMMENDED_KEY, machine_cores.EXPERIMENTAL_KEY,
-                *([machine_cores.HINTS[profile.id]] if profile.id in machine_cores.HINTS else [])):
+    if any(core.id == machine_cores.AUTOMATIC for core in declared):
+        add(f'cores: « {machine_cores.AUTOMATIC} » is no core\'s id: it is the choice of none')
+    for key in (machine_cores.LABEL_KEY, machine_cores.HINT_KEY, machine_cores.HINT_CORE_KEY, machine_cores.HINT_NAMED_KEY, machine_cores.AUTOMATIC_KEY,
+                machine_cores.RECOMMENDED_KEY, machine_cores.EXPERIMENTAL_KEY, *(key for core in declared for key in (core.about, core.made_of) if key)):
         if key not in STRINGS or any(key not in catalog(language).get('ui', {}) for language in LANGUAGES if language not in ('en', 'fr')):
             add(f'cores: i18n has no {key!r} in every language')
     return problems
@@ -632,7 +642,11 @@ class DetectionOfGapsTests(unittest.TestCase):
             'ends with « (betarecomp, someone) »': ((good[0], Core('beta', 'Beta', origin='betarecomp, someone')), owned),
             'two cores or none': (good[:1], owned),
             'unique, lowercase': ((good[0], Core('Beta', 'RR-Beta')), owned),
+            "nowhere:why is not 'module:function'": ((good[0], Core('beta', 'RR-Beta', unavailable='nowhere:why')), owned),
+            'the choice of none': ((good[0], Core('automatic', 'RR-Beta')), owned),
+            "i18n has no 'core_about_nobody'": ((good[0], Core('beta', 'RR-Beta', about='core_about_nobody')), owned),
             'the primary core (the first)': ((Core('alpha', 'RR-Alpha', status='experimental'), good[1]), owned),
+            'one core at most is the default': ((Core('alpha', 'RR-Alpha', default=True), good[1]), owned),
             'names no availability check': ((good[0], Core('beta', 'RR-Beta', developer_only=True)), owned),
             'upstreams.MACHINE_UPSTREAMS': ((good[0], Core('beta', 'RR-Beta', upstreams=('no-such-upstream',))), owned),
             'path sections': ((good[0], Core('beta', 'RR-Beta', sections=(('mips', 'nowhere'),))), owned),

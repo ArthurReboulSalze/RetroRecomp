@@ -5,7 +5,8 @@
 extern "C" {
 #include "rr_resload.h"
 }
-#include "amiga_savefile.h"
+#include "amiga_image_fits.h"
+#include "amiga_match_saves.h"
 #include "amiga_session.h"
 #include "wide_digest.h"
 
@@ -21,6 +22,7 @@ struct RrFields { uint64_t held_frame = 0, prior_frame = 0; int32_t held = -1, p
 
 struct RrAmigaSession {
     std::vector<uint64_t> machine_bytes; // aligned for the machine
+    std::vector<uint64_t> image_bytes;   // the same room for the one of an image, looked at before it is loaded
     RrMachine *machine = nullptr;
     RrMemory memory{};
     std::vector<uint8_t> chip, slow, fast, rom;
@@ -36,6 +38,8 @@ struct RrAmigaSession {
     std::vector<std::pair<std::string, uint32_t>> listing;
     std::filesystem::path save_dir;
     rr_amiga_savefile::Known known;          // what the save folder holds, as this run knows it
+    rr_amiga_savefile::MatchSaves match;     // a multiplayer match (`session`): what the game saves stays here, in the snapshot, and the folder is left alone
+    bool session = false;
     bool saves = false, folder_gone = false; // the saves' drive did not answer at the start: every name is held
     std::set<std::string> held_files;       // saves another program held at the start, never written over in this run
     unsigned held_refused = 0;              // the times the player is to be told of them

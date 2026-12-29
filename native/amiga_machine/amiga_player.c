@@ -642,8 +642,14 @@ int main(int argc, char **argv) {
    if (save_dir_arg) snprintf(saves, sizeof saves, "%s", save_dir_arg);
    snprintf(state_slot, sizeof state_slot, "%s", slot ? slot : "");
    if (!slot) snprintf(state_slot, sizeof state_slot, "%s/" RR_AMIGA_STATE_FILE, game_dir);
-   /* This run plays on the player's own saves: a last session of the other core may no longer bring back older ones. */
-   if (!slot && !save_dir_arg) {
+   {  /* A multiplayer session (the converter's pipes, hostkit_session.h): every seat the same machine, saves in memory. */
+      const char *pipes = getenv(RRHK_SESSION_ENV);
+      game.session = !headless && pipes && *pipes;
+   }
+   /* This run plays on the player's own saves: a last session of the other core may no longer bring back older ones. Not in a match: a guest
+      writes none, and the host's are written back at its end (the closing below). */
+   const bool own_saves = !slot && !save_dir_arg && !game.session;
+   if (own_saves) {
       const int aside = rr_amiga_other_session(game_dir, RR_AMIGA_OTHER_STATE_FILE);
       other_core_left = aside > 0 && !rr_amiga_has_session(game_dir, RR_AMIGA_STATE_FILE);
       if (aside) fprintf(stderr, aside > 0 ? "The other core's last session is set aside\n" : "The other core's last session could not be set aside\n");
@@ -652,10 +658,6 @@ int main(int argc, char **argv) {
    snprintf(port1_config, sizeof port1_config, "%s/port1.cfg", game_dir);
    snprintf(cpu_config, sizeof cpu_config, "%s/cpu.cfg", game_dir);
    game.save_dir = saves;
-   {  /* A multiplayer session (the converter's pipes, hostkit_session.h): every seat the same machine, saves in memory. */
-      const char *pipes = getenv(RRHK_SESSION_ENV);
-      game.session = !headless && pipes && *pipes;
-   }
    ntsc_run = game.ntsc;
    a_view_init(game.ntsc, RR_AMIGA_VIEW_X, RR_AMIGA_VIEW_Y, RR_AMIGA_VIEW_W, RR_AMIGA_VIEW_H);
    if (!headless && getenv(RESTART_DISK)) {
@@ -694,7 +696,8 @@ int main(int argc, char **argv) {
 #else
       result = player_run_windowed("Retro-Recomp Amiga (development)", game.ntsc);
 #endif
-      if (!slot && !save_dir_arg) rr_amiga_other_session(game_dir, RR_AMIGA_OTHER_STATE_FILE);     /* one it left while this game was open */
+      if (own_saves || a_saves_written_back)     /* one it left while this game was open, or from before the saves of the match */
+         rr_amiga_other_session(game_dir, RR_AMIGA_OTHER_STATE_FILE);
       player_store_exit();
       rr_amiga_finish(session);     /* what a floppy game wrote on its disks just before the window closed */
       rr_feedback_finish();

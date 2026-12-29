@@ -111,6 +111,7 @@ public:
     // The last word it had on the bus.
     uint16_t last_word() const { return on_bus; }
 
+    bool fits() const;          // fits.cpp
     // One colour clock. `granted`: the bus is free and nobody is before the Blitter.
     Slot slot(ChipRam ram, bool granted);
 

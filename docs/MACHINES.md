@@ -77,7 +77,7 @@
 
 ## How to read it
 
-\* The PlayStation, the Nintendo 64, the Atari ST, the two Amigas, the Amiga CD32 and the Commodore CDTV are not fully recompiled systems: each game runs on a complete emulator core inside its executable, with native code for the main CPU only, so their native share is not comparable with the other machines' ([how to read it](ARCHITECTURE.md#machines-that-run-on-an-emulator-core); detail on each machine's page). On the Amiga 500 and the Amiga 1200 a player can choose RR-Chips, experimental: the chips are then our own, and the CPU is still that core's.
+\* The PlayStation, the Nintendo 64, the Atari ST, the two Amigas, the Amiga CD32 and the Commodore CDTV are not fully recompiled systems: each game runs on a complete emulator core inside its executable, with native code for the main CPU only, so their native share is not comparable with the other machines' ([how to read it](ARCHITECTURE.md#machines-that-run-on-an-emulator-core); detail on each machine's page). On the Amiga 500 and the Amiga 1200 a new game gets RR-Chips: the chips are then our own, and the CPU is still that core's.
 
 **Status**: an experimental machine can be tried and is not accepted as supported yet.
 

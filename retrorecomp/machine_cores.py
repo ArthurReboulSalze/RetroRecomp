@@ -6,18 +6,24 @@ machine's profile module, for the reason stamp_units.py gives for the boards: th
 machine, and `systems/__init__` is hashed by the values a profile resolves, so a core declared there would move the
 working core's stamp at every edit of the core in development.
 
-`CORES`: {machine: (Core, ...)}. The FIRST core is the machine's **primary** core: the one its games are converted with
-when nothing else is chosen, and the whole machine for the stamps (unit '', the seed and inputs it had before it declared
-cores: declaring them moves none of its games). Every other core is a stamp unit 'machine/<core id>'
+`CORES`: {machine: (Core, ...)}. The FIRST core is the machine's **primary** core: the one every game, report and request that
+names no core is of, and the whole machine for the stamps (unit '', the seed and inputs it had before it declared
+cores: declaring them moves none of its games). It never changes: the games made before the machine had cores name none, so
+another first core would take them all for its own. Every other core is a stamp unit 'machine/<core id>'
 (stamp_units.units, stamp_inputs.unit_owner): a file owned by that unit is in that core's stamps only, a file owned by
 the machine is in every core's. A machine is cut by its sets (stamp_units.UNITS) or by its cores, never both.
 
+The **default** core (`default`) is what a game never made is converted with when the player chose nothing: the primary, or the
+one core that says `Core.default` (the Amigas' RR-Chips, 29 December 2026). To choose nothing is the first row of the page, « Automatic »
+(`AUTOMATIC`; Arthur, 29 December 2026), for every machine with several cores. The default enters a run at its edges only (`apply_default`: the
+window's queue and Reconvert, the command line), marked as not chosen (`UNCHOSEN`), and the batch then keeps the core of a game that
+is there already (`made_with`): its quick states, its last session and its matches are that core's. A core the player chose by its name always
+wins, in Options for the whole machine or for one game (« Reconvert with… », `offers`).
+
 A request names a core only when it is not the primary (`resolve`), so a primary-core game keeps its request, its receipt
 and its simulation identity byte for byte; another core's games have stamps, an identity and knowledge of their own. A
-core that is not the primary reads no shared or qualified path and sends none: its paths stay in its own library folder
-(`library_root`) until it becomes the primary, when the base's records of the former engine lapse to pending and are
-qualified again on the new engine revision (docs/COMPILATION_LIBRARY.md, « Qualified »). docs/NEW_MACHINE.md, « Adding a
-core », is the playbook.
+core that is not the primary sends no path, and reads the ones other players shared only when it says so (`Core.imported`); what
+it learns stays in its own library folder (`library_root`). docs/NEW_MACHINE.md, « Adding a core », is the playbook.
 
 **The command line needs no edit for a new core** (Arthur, 16 December 2026): declare it in `CORES` and nowhere else. The
 `--core` and `--<machine>-core` flags, their help and refusals, `games`, the request, the identity and the recipe options all
@@ -30,18 +36,22 @@ from dataclasses import dataclass, replace
 import importlib
 
 STATUSES = ('supported', 'experimental')
-# The interface strings of the choice (i18n.STRINGS): its label and its tooltip. A core's own label is its name, never translated.
+# The interface strings of the choice (i18n.STRINGS): its label and its tooltip (`hint_words`). A core's own label is its name, never translated.
 LABEL_KEY = 'option_core'
-HINT_KEY = 'option_core_hint'
-# The words after a core's name in the choice: the primary is recommended, an experimental core says so.
+HINT_KEY, HINT_CORE_KEY, HINT_NAMED_KEY = 'option_core_hint', 'option_core_hint_core', 'option_core_hint_named'
+AUTOMATIC_KEY = 'option_core_automatic'
+# The words after a name in the choice: « Automatic » is recommended, and an experimental core that is not the default says so. Never both.
 RECOMMENDED_KEY = 'option_core_recommended'
 EXPERIMENTAL_KEY = 'option_core_experimental'
-# A machine whose cores differ in a way one line can say has a tooltip of its own instead of HINT_KEY.
-HINTS = {'sms': 'option_core_hint_sega8', 'gg': 'option_core_hint_sega8', 'amiga': 'option_core_hint_amiga', 'a1200': 'option_core_hint_amiga'}
-
-# What a core's simulation identity holds that is no choice of the player's, and the words the room names it with when two games differ by it (ui_bridge_multiplayer.mp_differs);
-# nothing there reads « 0 ».
-IDENTITY_LABELS = {'psx_disc_records': 'Disc protection files (.sbi)'}
+# « Automatic », no core chosen: the value the page shows and the word the command line takes. No core has this id, and it is never saved: a
+# player who chose nothing has no value.
+AUTOMATIC = 'automatic'
+# A run's option: the machines given their default core with no choice of the player's (`apply_default`). The batch takes it out: no
+# conversion and no request sees it.
+UNCHOSEN = 'cores_unchosen'
+# A preference, 1 once this page of Options was saved: from then on a saved core is one the player named. Before it, every save wrote the core
+# shown, chosen or not (`usable`), and a former switch spoke for a player who had none (`former_backend`).
+REVISION = 'core_choice_revision'
 
 
 @dataclass(frozen=True)
@@ -50,8 +60,9 @@ class Core:
     `label`: its name as players read it, never translated: a core of our own starts with « RR- » (« RR-Banked »), a core
     from another project keeps its own name and says whose it is (« Functions (smsggrecomp, mstan) », Arthur's rule of 15
     December 2026); `origin`: '' for our own, else that project and its author as the label says them (« smsggrecomp, mstan »); `status`: 'supported' or 'experimental'; `developer_only`: offered
-    only where this installation carries its files, as a developer-only machine (`available`, 'module:function' returning a
-    bool); `sections`: the (CPU family, memory map) path sections it learns, some of the machine's own
+    only where this installation carries its files, as a developer-only machine; `available`: 'module:function' returning whether this
+    installation can offer the core, for a developer's core and for any other that some systems do not have (one built on Windows only); `unavailable`: 'module:function' returning why, a sentence a player reads when they
+    ask for such a core all the same (`why_unavailable`), never for a developer's; `sections`: the (CPU family, memory map) path sections it learns, some of the machine's own
     (`SystemProfile.path_spec.sections`); `upstreams`: the keys (upstreams.py) of the projects it is built from; `backend`: for
     a core that is a mode of the machine's own build, the value of the converter's `backend` argument it runs with (the Master
     System's « banked » and « functions »): a request that chooses no core takes the core of its `backend` setting, so the
@@ -60,11 +71,24 @@ class Core:
     '' when the machine's converter makes this core's games too. A core that publishes no game yet ends its converter with an
     exception that has `nothing_published` true: the batch says its sentence and converts nothing again (batch.MEASURED). A game
     that the converter of a `developer_only` core returns all the same is never published (batch._Conversion.convert);
-    `imported`: whether its converter reads the discoveries other players shared: a core that does not is never converted a
-    second time without them; `refusal`: 'module:function', for a core that cannot run every game of its machine: it receives the
+    `imported`: whether its converter reads the discoveries other players shared: they are then part of its request (freshness), and a failed
+    conversion is made a second time without them; `refusal`: 'module:function', for a core that cannot run every game of its machine: it receives the
     machine's id, the game's file and its variant and answers why not, in words a player reads after « it » (« needs a Kickstart »), '' when it can.
     Such a game is converted with the primary core and its request is the primary's (`for_game`), so an export it already has stays
-    as it is; `no_match`: why a game of this core plays no multiplayer match, '' when it does (compiled_games.no_session)."""
+    as it is; `no_match`: why a game of this core plays no multiplayer match, '' when it does (compiled_games.no_session);
+    `identity_labels`: ((name, words), ...), what its games' simulation identity holds that is no choice of the player's, and the words
+    the room names it with when two games of this core differ by it (`identity_label`);
+    `about` and `made_of`: interface keys, what the core is in a few words, after its name in the tooltip (« our own chips, by … ») and on the card of
+    « Reconvert with… » (« our own chips »), '' for nothing;
+    `quick_states`, `own_saves`, `own_session`: what a game keeps when its core changes, said on that card (`change_words`): whether this core's games
+    have quick states; whether they keep the game's saves in a place of their own, that the machine's other cores do not read (`carry_saves`,
+    below); whether a game
+    of this core and one of another set each other's last session aside;
+    `carry_saves`: 'module:function', named by one core for all of its machine's, where they keep saves apart. The batch calls it once a game is
+    delivered, or found up to date, and never while the game is open, for it may still save (batch._Conversion.carry_saves): `function(folder, title, sha256, core_id)`, the folder the game's file is in, its title, its
+    original's SHA-256 and the id of the core it has now, and logs the sentence it returns ('' for nothing done). It copies the saves another core of the machine
+    has for this game when `core_id` has none. Its duties: it never writes over a save, nor changes the one it copies; it writes under a temporary name
+    in the same folder, then renames, so that a stop halfway leaves no save that looks whole; and what it cannot do it says in its sentence, since the game is delivered already."""
     id: str
     label: str
     status: str = 'supported'
@@ -72,12 +96,21 @@ class Core:
     sections: tuple = ()
     upstreams: tuple[str, ...] = ()
     available: str = ''
+    unavailable: str = ''
     backend: str = ''
     origin: str = ''
     converter: str = ''
     imported: bool = True
     refusal: str = ''
     no_match: str = ''
+    default: bool = False       # what a game never made is converted with when nothing is chosen (`default`); one core at most, never the primary
+    identity_labels: tuple[tuple[str, str], ...] = ()
+    about: str = ''
+    made_of: str = ''
+    quick_states: bool = True
+    own_saves: bool = False
+    carry_saves: str = ''
+    own_session: bool = False
 
 
 # The Master System and the Game Gear (1.15.2, Arthur's decision of 15 December 2026): their two engines, built from one generator
@@ -86,21 +119,28 @@ class Core:
 # « Functions » is kept as the reference engine and the example of a second core, experimental.
 # The two modes of the Sega 8-bit build (Core.backend), as convert_sega8 takes them.
 BANKED_MODE, FUNCTIONS_MODE = 'banked', 'functions'
-SEGA8 = (Core('banked', 'RR-Banked', backend=BANKED_MODE),
-         Core('functions', 'Functions (smsggrecomp, mstan)', status='experimental', backend=FUNCTIONS_MODE, origin='smsggrecomp, mstan'))
+SEGA8 = (Core('banked', 'RR-Banked', backend=BANKED_MODE, about='core_about_banked'),
+         Core('functions', 'Functions (smsggrecomp, mstan)', status='experimental', backend=FUNCTIONS_MODE, origin='smsggrecomp, mstan',
+              about='core_about_functions', quick_states=False,         # sega8_conversion's `game_states`: the banked engine alone serves a state
+              imported=False))          # systems.master_system.convert_checked sets them aside
 # The PlayStation (22 December 2026, Arthur's word: start on mstan's PSXRecomp beside Beetle PSX): Beetle PSX stays the primary core and
 # the only one offered. PSXRecomp is in development, developer only (psxr_engine.offered: a developer names a checkout), and publishes no
 # game yet. A game is built by one of the two: Beetle PSX is GPL, PSXRecomp noncommercial.
 PLAYSTATION = (Core('beetle', 'Beetle PSX (libretro)', origin='libretro', upstreams=('beetle-psx-libretro', 'Vulkan-Headers')),
                Core('psxrecomp', 'PSXRecomp (RetroPortingToolKit, mstan)', status='experimental', developer_only=True,
-                    available='retrorecomp.psxr_engine:offered', upstreams=('psxrecomp',), origin='RetroPortingToolKit, mstan',
-                    converter='retrorecomp.psxr_conversion:convert', imported=False))
+                    available='retrorecomp.psxr_engine:offered', unavailable='retrorecomp.psxr_engine:unavailable',
+                    refusal='retrorecomp.psxr_conversion:refusal',         # the games played with a light gun alone
+                    upstreams=('psxrecomp',), origin='RetroPortingToolKit, mstan',
+                    converter='retrorecomp.psxr_conversion:convert', imported=False, own_saves=True,       # datas/psxrecomp/saves (psxr_main.c)
+                    carry_saves='retrorecomp.psxr_cards:carry',
+                    identity_labels=(('psx_disc_records', 'Disc protection files (.sbi)'),)))
 # The Amiga 500 (25 December 2026, proposed by Lorenzo Castelletta): vAmiga stays the primary core. RR-Chips is a machine of our own
-# (native/amiga_chips), offered as experimental since 27 December 2026 (Arthur). Its converter is the machine's own conversion on our chips
+# (native/amiga_chips), offered since 27 December 2026, the default and supported since the 29th (Arthur). Its converter is the machine's own conversion on our chips
 # (amiga_chips_game), which compares each game with vAmiga: vAmiga is its upstream too. The games it cannot run stay vAmiga's (`refusal`).
-AMIGA = (Core('vamiga', 'vAmiga (Dirk W. Hoffmann)', origin='Dirk W. Hoffmann'),
-         Core('chips', 'RR-Chips', status='experimental', converter='retrorecomp.amiga_chips_game:convert', imported=False, refusal='retrorecomp.amiga_chips_game:refusal',
-              no_match='the RR-Chips core has no multiplayer yet: convert the game with vAmiga to play a match'))
+AMIGA = (Core('vamiga', 'vAmiga (Dirk W. Hoffmann)', origin='Dirk W. Hoffmann', about='core_about_vamiga'),
+         Core('chips', 'RR-Chips', default=True, about='core_about_chips', made_of='core_made_of_chips',
+              own_session=True,         # amiga_two_cores.h
+              converter='retrorecomp.amiga_chips_game:convert', refusal='retrorecomp.amiga_chips_game:refusal'))
 # The Amiga 1200 has the same two: one machine of ours, with Alice, Lisa and a 68EC020 in the place of the first chips. A switch of its own:
 # `developer_only=True, available='retrorecomp.amiga_chips:offered'` here takes it from the players and leaves the Amiga 500's.
 AMIGA_1200 = (AMIGA[0], replace(AMIGA[1], converter='retrorecomp.amiga_chips_game:convert_1200'))
@@ -124,12 +164,71 @@ def _function(place: str):
     return getattr(importlib.import_module(module), function)
 
 
+def default(system: str) -> Core | None:
+    """The core a game never made is converted with when nothing is chosen (`Core.default`): the primary for a machine that says no
+    other, or where this installation does not offer that one. None for a machine without cores."""
+    return next((core for core in offered(system) if core.default), primary(system))
+
+
+def apply_default(options: dict) -> dict:
+    """`options` of a run with each machine's default core where they name none, or say `AUTOMATIC`: its machine is then in `UNCHOSEN`. Called
+    where a player's run begins, after the options they saved and the ones they typed, never inside: there a request that names no core is the
+    primary's. A `backend` that says another core than the default is a choice (`former_backend`, `--backend`), left as it is, but for `AUTOMATIC`.
+    A machine that offers one core here has nothing to choose."""
+    for system in CORES:
+        name = option_name(system)
+        value = options.get(name)
+        if len(offered(system)) < 2:
+            if value == AUTOMATIC:
+                options = {**options, name: None}
+            continue
+        if value in (None, ''):
+            said = by_backend(system, options.get('backend') or '')
+            if said is not None and said != default(system):
+                continue
+        elif value != AUTOMATIC:
+            continue
+        options = {**options, name: default(system).id, UNCHOSEN: (*options.get(UNCHOSEN, ()), system)}
+    return options
+
+
+def choose(options: dict, system: str, core_id: str) -> dict:
+    """`options` of a run with a core named for one machine: a choice, whatever Options say."""
+    return {**options, option_name(system): core_id, UNCHOSEN: tuple(other for other in options.get(UNCHOSEN, ()) if other != system)}
+
+
+def made_with(system: str, report: dict | None, executables=()) -> Core | None:
+    """The core of a game that is there already, from its report, else from the record its executable ends with (`executables`: its exes);
+    the primary when neither names one. None when no game is there, or for a core this version no longer declares or offers."""
+    if not report:
+        there = [path for path in executables if path.is_file()]
+        if not there:
+            return None
+        from .compiled_games import trailer_record
+        report = next(filter(None, map(trailer_record, there)), {})
+    core = core_of_report(system, report)
+    return core if core in offered(system) else None
+
+
+def shown_choice(system: str, preferences: dict) -> str:
+    """The value the page's « Core » shows for the saved preferences: a core's id, or `AUTOMATIC`."""
+    preferences = usable(preferences)
+    value = preferences.get(option_name(system))
+    if value in (None, ''):
+        said = by_backend(system, former_backend(preferences))
+        value = said.id if said is not None and said != default(system) else AUTOMATIC
+    return str(value)
+
+
+def saved_change(system: str, shown) -> dict:
+    """What an Options save writes of the « Core » shown: the core the player named, nothing for « Automatic ». The page writes `REVISION` beside."""
+    return {option_name(system): next((core.id for core in offered(system) if core.id == str(shown)), None)}
+
+
 def is_available(core: Core) -> bool:
-    """True when this installation may offer the core: always, unless it is developer only and its files are absent."""
-    if not core.developer_only:
-        return True
+    """True when this installation may offer the core: what its `available` says; without one, always, unless it is developer only."""
     if not core.available:
-        return False
+        return not core.developer_only
     try:
         return bool(_function(core.available)())
     except Exception as error:   # a broken check offers nothing, never a crash of the Options page
@@ -144,16 +243,37 @@ def offered(system: str) -> tuple[Core, ...]:
     return declared[:1] + tuple(core for core in declared[1:] if is_available(core))
 
 
+def why_unavailable(core: Core) -> str:
+    """Why a declared core is not offered here, in its own words (`Core.unavailable`); '' when it says nothing, and for a developer's core, which no
+    player is told of."""
+    return '' if core.developer_only or not core.unavailable or is_available(core) else str(_function(core.unavailable)())
+
+
 def named(system: str, text: str) -> Core | None:
     """The offered core a player names, by its id or by its name as the window shows it, in any case (a foreign core's name
-    also without its « (origin) »); None when the machine offers no core of that name."""
+    also without its « (origin) »); None when the machine offers no core of that name, « Automatic » included (`AUTOMATIC`)."""
+    return _of_name(offered(system), text)
+
+
+def refused_name(system: str, text: str) -> str:
+    """Why the core a player names is not offered here, '' when there is no such core or it says nothing (`why_unavailable`)."""
+    core = _of_name(cores(system), text)
+    return why_unavailable(core) if core is not None else ''
+
+
+def _of_name(listed, text: str) -> Core | None:
     wanted = str(text).strip().casefold()
-    for core in offered(system):
+    for core in listed:
         name = core.label.casefold()
-        names = {core.id.casefold(), name, name.removesuffix(f' ({core.origin.casefold()})')}
-        if wanted in names:
+        if wanted in {core.id.casefold(), name, name.removesuffix(f' ({core.origin.casefold()})')}:
             return core
     return None
+
+
+def named_choice(system: str, text: str) -> str | None:
+    """What a player names for a machine's « Core » on the command line: a core's id (`named`), or `AUTOMATIC`; None for neither."""
+    core = named(system, text)
+    return core.id if core is not None else AUTOMATIC if str(text).strip().casefold() == AUTOMATIC else None
 
 
 def option_name(system: str) -> str:
@@ -166,6 +286,11 @@ def option_names() -> frozenset:
     return frozenset(option_name(system) for system in CORES)
 
 
+def identity_label(name: str) -> str | None:
+    """The words of what a core adds to its games' identity (`Core.identity_labels`), None for anything else."""
+    return next((words for declared in CORES.values() for core in declared for held, words in core.identity_labels if held == name), None)
+
+
 def option_key(profile):
     """The « Core » choice of a machine's Options page, an OptionKey built here (never in the profile, see the module's
     docstring); None when fewer than two cores are offered on this installation."""
@@ -173,9 +298,10 @@ def option_key(profile):
     if len(choices) < 2:
         return None
     from .systems import OptionKey
-    # No default: a request that names no core takes the one of its `backend` setting, else the primary (`chosen`).
-    return OptionKey(option_name(profile.id), kind='choice', label=LABEL_KEY, hint=HINTS.get(profile.id, HINT_KEY),
-                     choices=tuple(core.id for core in choices), default=None, changes_run=True)
+    # No default: a request that names no core takes the one of its `backend` setting, else the primary (`chosen`), and a player who chose none
+    # the machine's default (`apply_default`).
+    return OptionKey(option_name(profile.id), kind='choice', label=LABEL_KEY, hint=HINT_KEY,
+                     choices=(AUTOMATIC, *(core.id for core in choices)), default=None, changes_run=True)
 
 
 def option_keys(profile) -> tuple:
@@ -191,9 +317,12 @@ def by_backend(system: str, backend: str) -> Core | None:
 
 def former_backend(preferences: dict) -> str:
     """The `backend` setting of a run that names none, as the window passes it: the value of the former Options checkbox of the
-    machines whose cores are modes of their build, which chooses the core of a player who never chose one."""
+    machines whose cores are modes of their build, which chooses the core of a player who never saw the choice. Once the page of
+    « Automatic » was saved (`REVISION`), it says nothing any more: no core named is « Automatic »."""
     from .i18n import extended_default
     recommended, other = (core.backend for core in SEGA8)
+    if (preferences or {}).get(REVISION) == 1:
+        return recommended
     return recommended if extended_default(preferences) else other
 
 
@@ -203,19 +332,28 @@ def unavailable_choices(preferences: dict) -> dict:
     found = {}
     for system in CORES:
         value = (preferences or {}).get(option_name(system))
-        if value not in (None, '') and str(value) not in {core.id for core in offered(system)}:
+        if value not in (None, '', AUTOMATIC) and str(value) not in {core.id for core in offered(system)}:
             found[system] = value
     return found
 
 
 def usable(preferences: dict) -> dict:
-    """The saved preferences as a conversion reads them: an unavailable « Core » choice is the machine's primary core, never a
-    refusal (the former switch does not speak for a player who chose a core). The file is left as it is: the next Options save
-    writes what is returned here. Only for saved preferences; what a command names is still refused (`chosen`, `named`)."""
-    stale = unavailable_choices(preferences)
-    if not stale:
+    """The saved preferences as a conversion reads them: an unavailable « Core » choice is no choice, never a refusal, and neither is the core
+    every save wrote before `REVISION`: the primary, for a machine whose default it still is. A core saved for a machine whose default is another
+    was named by the player, who keeps it. Where the former switch would then speak for them, though they had a core, the primary is named.
+    The file is left as it is: the next Options save writes what is returned here. Only for saved preferences; what a command names is still
+    refused (`chosen`, `named`)."""
+    dropped = set(unavailable_choices(preferences))
+    if (preferences or {}).get(REVISION) != 1:
+        dropped.update(system for system in CORES if default(system) == primary(system)
+                       and (preferences or {}).get(option_name(system)) == primary(system).id)
+    changed = {}
+    for system in dropped:
+        said = by_backend(system, former_backend(preferences))
+        changed[option_name(system)] = None if said is None or said == default(system) else primary(system).id
+    if all(preferences.get(name) == value for name, value in changed.items()):
         return preferences
-    return {**preferences, **{option_name(system): primary(system).id for system in stale}}
+    return {**preferences, **changed}
 
 
 def fallbacks(preferences: dict, systems=None) -> dict:
@@ -225,18 +363,75 @@ def fallbacks(preferences: dict, systems=None) -> dict:
     told = {}
     for system in unavailable_choices(preferences):
         if systems is None or system in systems:
-            told.setdefault(primary(system).label, []).append(get_profile(system).name)
+            told.setdefault(default(system).label, []).append(get_profile(system).name)
     return {core: ', '.join(names) for core, names in told.items()}
 
 
 def label(system: str, core_id: str, tr=None) -> str:
     """A core's name as players read it, '' for a core the machine does not declare. With `tr` (an interface key to its words),
-    followed by « recommended » for the primary core and « experimental » for an experimental one."""
+    followed by « experimental » where it says so (`told_experimental`); `AUTOMATIC` is « Automatic · recommended »."""
+    if core_id == AUTOMATIC and tr:
+        return f'{tr(AUTOMATIC_KEY)} · {tr(RECOMMENDED_KEY)}'
     core = next((core for core in cores(system) if core.id == core_id), None)
     if core is None:
         return ''
-    note = (RECOMMENDED_KEY if core == primary(system) else EXPERIMENTAL_KEY if core.status == 'experimental' else '')
-    return f'{core.label} · {tr(note)}' if tr and note else core.label
+    return f'{core.label} · {tr(EXPERIMENTAL_KEY)}' if tr and told_experimental(system, core) else core.label
+
+
+def told_experimental(system: str, core: Core) -> bool:
+    """Whether a list says « experimental » after this core's name: not of the primary, whose status is its machine's (its page says it), nor of
+    the default, which every new game gets: « Automatic · recommended » is that core."""
+    return core.status == 'experimental' and core not in (primary(system), default(system))
+
+
+def hint_words(system: str, tr) -> str:
+    """The tooltip of a machine's « Core »: what « Automatic » does, each core in a few words (`Core.about`), the default first, and what naming one
+    does. The names are the records'; `tr`: an interface key and its fields to words."""
+    first = default(system)
+    listed = sorted(offered(system), key=lambda core: core != first)
+    return _sentences([tr(HINT_KEY, core=short_name(first)),
+                       *(tr(HINT_CORE_KEY, core=short_name(core), about=tr(core.about)) for core in listed if core.about), tr(HINT_NAMED_KEY)])
+
+
+def _sentences(sentences) -> str:
+    """Sentences one after the other: a space between two, none after a full stop that brings its own (Japanese, Chinese)."""
+    text = ''
+    for sentence in filter(None, sentences):
+        text += sentence if not text or text.endswith('。') else ' ' + sentence
+    return text
+
+
+def offers(system: str, now: Core | None, refused) -> tuple[Core, ...]:
+    """The cores one game may be made again with (« Reconvert with… »): the others this installation offers that can make it. `now`: the core it
+    was made with (`made_with`), None: nothing to offer. `refused`: a core to why it cannot make this game, '' when it can (`refusal`)."""
+    if now is None:
+        return ()
+    return tuple(core for core in offered(system) if core != now and not refused(core))
+
+
+def refusal(core: Core, system: str, path, variant: str = '') -> str:
+    """Why a core cannot make a game, in words after « it », '' when it can or refuses none (`Core.refusal`)."""
+    return _function(core.refusal)(system, path, variant) if core.refusal else ''
+
+
+def change_words(now: Core, to: Core, tr, match: bool = True) -> str:
+    """The card's words before a game made with `now` is made again with `to`: only what is true of these two cores (`quick_states`, `own_saves`,
+    `own_session`). `match`: the game plays matches over the network. A developer-only core makes no game (batch.convert_unpublished): it says so alone."""
+    name = short_name(to)
+    if to.developer_only:
+        return tr('core_change_measured', core=name)
+    made = tr('core_change_made_of', core=name, about=tr(to.made_of)) if to.made_of else tr('core_change_made', core=name)
+    same_saves, both_states = not (now.own_saves or to.own_saves), now.quick_states and to.quick_states
+    kept = [tr('core_change_saves_stay') if same_saves else tr('core_change_own_all' if both_states else 'core_change_own_saves')]
+    if not same_saves and (now.carry_saves or to.carry_saves):
+        kept.insert(0, tr('core_change_saves_copied', core=name))
+    if both_states and same_saves:
+        kept.append(tr('core_change_own_states'))
+    elif not to.quick_states:
+        kept.append(tr('core_change_no_states', core=name))
+    if now.own_session or to.own_session:
+        kept.append(tr('core_change_session'))
+    return _sentences([made, tr('core_change_match') if match and not to.no_match else '']) + '\n\n' + _sentences(kept)
 
 
 def short_name(core: Core | None) -> str:
@@ -268,7 +463,7 @@ def chosen(system: str, options: dict) -> Core | None:
     if core is None:
         raise ValueError(f'{system}: no core « {value} » (retrorecomp/machine_cores.py)')
     if core not in offered(system):
-        raise ValueError(f'{system}: the core « {core.label} » is not offered on this installation')
+        raise ValueError(why_unavailable(core) or f'{system}: the core « {core.label} » is not offered on this installation')
     return core
 
 
@@ -315,16 +510,24 @@ def for_game(system: str, settings: dict, path, variant: str = '') -> tuple[Core
     """(the core one game is converted with, why it is not the chosen one or ''), its request's settings made to name it (`resolve`):
     the chosen core, or the primary for a game that core cannot run (`Core.refusal`). Decided before anything is converted."""
     core = resolve(system, settings)
-    if core is None or not core.refusal:
-        return core, ''
-    reason = _function(core.refusal)(system, path, variant)
+    reason = refusal(core, system, path, variant) if core is not None else ''
     if not reason:
         return core, ''
     first = primary(system)
     settings.pop(option_name(system), None)
     if core.backend:
         settings['backend'] = first.backend
-    return first, f'{core.label} cannot run this game: it {reason}. It is converted with {first.label}.'
+    return first, f'{_cannot(core)} it {reason}. It is converted with {first.label}.'
+
+
+def _cannot(core: Core) -> str:
+    return f'{core.label} cannot run this game:'
+
+
+def refused_before(core: Core, report) -> str:
+    """What a game's report says when its conversion was asked of `core`, which could not make it (`for_game`'s sentence, `core_instead`); '' else."""
+    said = report.get('core_instead') if isinstance(report, dict) else None
+    return said if isinstance(said, str) and said.startswith(_cannot(core)) else ''
 
 
 def unit(system: str, settings: dict) -> str:

@@ -438,7 +438,7 @@ images were here until 1.10.0: section 1.)
 
 ### A second core: PSXRecomp (experimental, on Windows, from 1.20.0)
 
-Beetle PSX is the PlayStation's core and the one used when nothing is chosen. A second one is offered beside it, on Arthur's word of 29 December 2026: PSXRecomp
+Beetle PSX is the PlayStation's core and what « Automatic » gives a new game. A second one is offered beside it, on Arthur's word of 29 December 2026: PSXRecomp
 (RetroPortingToolKit, mstan), which translates a disc's boot program and the BIOS to C ahead of time. Options › Sony PlayStation › Core chooses it, or
 `--psx-core psxrecomp`. It is declared in `machine_cores.py`, has stamps of its own (`psx/psxrecomp`) and changes nothing of the other core's games. It is
 **experimental**: few games were tried, no route is compared with another emulator nor with a console, and section 5's gates are the other core's

@@ -360,6 +360,8 @@ gui/src/bundle_app.rs
 gui/src/bundle_tests.rs
 gui/src/columns.rs
 gui/src/copies.rs
+gui/src/core_card.rs
+gui/src/core_scenes.rs
 gui/src/cover_cache.rs
 gui/src/covers.rs
 gui/src/credits.rs
@@ -540,6 +542,7 @@ native/amiga_chips/check/aga_machine.cpp
 native/amiga_chips/check/aga_oracle.h
 native/amiga_chips/check/aga_scenes.h
 native/amiga_chips/check/agnus.cpp
+native/amiga_chips/check/bent.h
 native/amiga_chips/check/blitter.cpp
 native/amiga_chips/check/cia.cpp
 native/amiga_chips/check/cias.cpp
@@ -558,6 +561,7 @@ native/amiga_chips/check/denise_scenes.h
 native/amiga_chips/check/disks.h
 native/amiga_chips/check/floppy.py
 native/amiga_chips/check/games.py
+native/amiga_chips/check/images.cpp
 native/amiga_chips/check/machine.cpp
 native/amiga_chips/check/oracle.h
 native/amiga_chips/check/paula.cpp
@@ -593,6 +597,7 @@ native/amiga_chips/src/denise.cpp
 native/amiga_chips/src/denise.h
 native/amiga_chips/src/disk.cpp
 native/amiga_chips/src/disk.h
+native/amiga_chips/src/fits.cpp
 native/amiga_chips/src/keyboard.cpp
 native/amiga_chips/src/keyboard.h
 native/amiga_chips/src/lisa.cpp
@@ -621,6 +626,8 @@ native/amiga_machine/amiga_cd32_pad_checks.cpp
 native/amiga_machine/amiga_disk_wait.h
 native/amiga_machine/amiga_disksave.h
 native/amiga_machine/amiga_display_checks.cpp
+native/amiga_machine/amiga_image_fits.h
+native/amiga_machine/amiga_match_saves.h
 native/amiga_machine/amiga_player.c
 native/amiga_machine/amiga_rollback_checks.cpp
 native/amiga_machine/amiga_savefile.h
@@ -2469,6 +2476,7 @@ tests/test_conversion_gates.py
 tests/test_conversion_pause.py
 tests/test_conversion_rewards.py
 tests/test_core_budget.py
+tests/test_core_choice.py
 tests/test_core_records.py
 tests/test_corner_strength.py
 tests/test_cover_apply.py
@@ -2509,6 +2517,7 @@ tests/test_credits.py
 tests/test_crt_looks.py
 tests/test_damaged_inputs.py
 tests/test_data_directory_guard.py
+tests/test_default_core.py
 tests/test_delivery_evidence.py
 tests/test_dense_tables.py
 tests/test_dependency_pins.py

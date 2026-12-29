@@ -173,11 +173,11 @@ impl App {
             // one that is being stopped takes nothing more: once it has ended
             start if self.ui.converting && self.ui.stopping => self.ui.extras.bios.next.push_front(start),
             Start::Line(Waiting::Queue { keys, rows }) if self.ui.converting => self.convert_now(keys, rows, None),
-            Start::Line(Waiting::Games { keys, level, skip_missing }) if self.ui.converting && self.can_reconvert() => {
-                self.reconvert_now(keys, level, skip_missing, None);
+            Start::Line(Waiting::Games { keys, level, skip_missing, core }) if self.ui.converting && self.can_reconvert() => {
+                self.reconvert_now(keys, level, skip_missing, core, None);
             }
             Start::Line(waiting) => self.ask_copies(waiting),
-            Start::FrontEnd(keys) if self.can_reconvert() => self.reconvert_now(keys, None, false, None),
+            Start::FrontEnd(keys) if self.can_reconvert() => self.reconvert_now(keys, None, false, None, None),
             Start::Room { standard, key, repick } if self.can_reconvert() => self.mp_reconvert_now(standard, key, repick),
             // a scan of ROMs, a cleaning or a search began meanwhile: once it ends
             start => self.ui.extras.bios.next.push_front(start),

@@ -16,6 +16,9 @@ mod bundle_app;
 mod bundle_tests;
 mod columns;
 mod copies;
+mod core_card;
+#[cfg(test)]
+mod core_scenes;
 mod firmware_app;
 mod firmware_card;
 mod covers;

@@ -455,10 +455,12 @@ validation routes are longer (9,000 frames at least; 12,000 for a game of severa
 
 **In play**: **Ctrl+F5 held is fast loading** (a floppy game does it by itself, 2d): no pacing, no sound, a few pictures a second; not in a multiplayer match. A pad button can press a key of the machine, for a game played at the keyboard ([how](CONTROLS.md#a-key-of-the-computer-on-the-pad)).
 
-### A second core: RR-Chips (experimental, since 27 December 2026)
+### A second core: RR-Chips
 
-vAmiga is the Amiga's core and the one used when nothing is chosen. A second one is offered as experimental on the machine's Options page and by `--amiga-core chips` (Amiga 500) or `--a1200-core chips`
-(Amiga 1200): the chips of the Amiga 500 (OCS) and of the Amiga 1200 (AGA), written by us in C++, MIT ([native/amiga_chips](../native/amiga_chips/README.md)), contributed by Lorenzo Castelletta: Agnus or
+vAmiga is the Amiga's first core, and the one of every game made before there were two. A second one, RR-Chips, supported like the first since 1.15.7, is **what a new game gets on « Automatic »**, the Options page's first choice (since 29 December 2026); either is
+named on that page, or by `--amiga-core chips|vamiga|automatic` (Amiga 500) and `--a1200-core chips|vamiga|automatic` (Amiga 1200): the games are then made again with it. For one game, right-click it in Compiled Games: « Reconvert with vAmiga… » or
+« Reconvert with RR-Chips… ». **A game already made keeps its core** on Automatic:
+its quick states, its last session and its matches are that core's. The same game in another archive is not made a second time either, whichever core the first has. The second core is the chips of the Amiga 500 (OCS) and of the Amiga 1200 (AGA), written by us in C++, MIT ([native/amiga_chips](../native/amiga_chips/README.md)), contributed by Lorenzo Castelletta: Agnus or
 Alice with their Copper and their Blitter, Denise or Lisa, Paula, the two CIAs, the floppy drive, the keyboard and the control ports. Every clock is worked out in our own code, many at once where nothing happens; they are
 emulated, not a translated program. The CPU's code is translated as for vAmiga, with the same counted interpreter. Each machine has its own switch (`machine_cores.AMIGA`, `AMIGA_1200`).
 
@@ -467,10 +469,15 @@ Its reference is our own machine with every instruction interpreted; picture, so
 Then the delivered game plays the same routes once more with the chips « like vAmiga », against vAmiga itself. The report's `vamiga_comparison` counts the frames that differ. This says how near two
 emulated machines are, not how near the real one. The game itself runs without that mode: in the five places its README lists the chips follow the published hardware where vAmiga does not.
 
-**What a player cannot choose it for yet** is converted with vAmiga, said before the conversion, on the row and in the report (`core_instead`): games on floppy disks, Amiga 500 installs that need a Kickstart.
-The chips have a floppy drive, on both machines, which only the developer measure below uses for now: no floppy game has been played by hand on it.
-An Amiga 1200 install that needs a Kickstart 3.1 runs with the player's own.
-It has no multiplayer (the report says so and the window offers no match).
+**What stays on vAmiga**, whatever is chosen:
+- **Games on floppy disks.** The chips have a floppy drive, on both machines, which only the developer measure below uses for now: no floppy game has been played by hand on it.
+- **Amiga 500 installs that need a Kickstart.** An Amiga 1200 install that needs a Kickstart 3.1 runs on RR-Chips, with the player's own.
+- **The Amiga CD32 and the Commodore CDTV**, which have one core, vAmiga.
+
+A game of the first two kinds is converted with vAmiga; the log says so before the conversion, then the row and the report (`core_instead`).
+
+**Multiplayer matches** are played with either core (section 8), and both players need the same one. Joining a match already under way is closed for the Amiga with both, and a game on floppy disks plays none.
+
 **The CPU's speed** (section 2, point 8) is the same row with the same values, kept in the same `cpu.cfg`, so a game keeps its choice from one core to the other. It is counted as on vAmiga: the CPU's own cycles are two or four
 times shorter, its memory and the ROM answer at that pace, and an access to chip RAM, slow RAM, the chips or the CIAs begins with a colour clock, waits for its slot and holds the CPU until that clock is over. The timers, the sound and the
 picture keep their rate. Compared with vAmiga at x2 and x4 (« like vAmiga », random play): the same pictures, memory, registers and number of instructions in every frame of the games tried, but for the start at x4 on the Amiga 500, two colour clocks
@@ -479,7 +486,8 @@ apart until the game waits for a frame. Some games do not take x4 from their sta
 **The sound** is compared by correlation only (0.979 to 0.999 a side with vAmiga, one gain, one delay): two mixers and two filters never give the same samples. Neither was compared with a recording of a real Amiga.
 
 **Apart from vAmiga's games**: its stamps are its own (`amiga/chips`, `a1200/chips`), so work on it moves no other game; what it learns stays in a folder of its own
-(`core-chips` in the machine's), the play record (F12) is `amiga-<game>.chips.rrfb` or `a1200-<game>.chips.rrfb`, and it reads and sends no shared path. Its quick states have their own file (`quick-rr-chips.rrstate`), and a state of
+(`core-chips` in the machine's), the play record (F12) is `amiga-<game>.chips.rrfb` or `a1200-<game>.chips.rrfb`, and it sends no shared path. It reads the ones other players shared, whichever core they were found with: a path names an instruction of the install, nothing of the chips. They are hints, rebuilt from the player's own
+archive and checked again like any other (`received_paths` in its report). Its quick states have their own file (`quick-rr-chips.rrstate`), and a state of
 one core is refused by the other. The game's own saves are the same files for both: they are the game's, not the machine's.
 A « last session » brings back a game that has the saves of its time in memory and may write them again, so before a run of one core can save anything, and once more when it closes, it moves the other core's
 aside (`amiga_two_cores.h`): `<state file>.last.<date it was left>.old`, none replaces another. The game says that it starts anew. The exe of an earlier version finds no session there either.
@@ -700,3 +708,6 @@ Both Amigas play in a multiplayer session at the NES's level: the rollback tier 
   code), and two copies of Lotus 2 on the rollback tier with the host's save, load and restart (`tools/netplay_game_smoke.py`); the
   same on All New World of Lemmings for the Amiga 1200; details
   in [UPGRADES.md](UPGRADES.md#commodore-amiga-500-and-1200-multiplayer-on-the-rollback-tier-190). Physical latency is not measured.
+- **With RR-Chips (1.15.7)** a match works the same way. Its snapshot is the chips' own state, the memory, the CPU, the resload state and the rows of the picture that were drawn (all of them, also when a long blit ends a frame late); what is compared between the PCs leaves the picture out, which is
+  drawn from the rest. `tools/amiga_rollback_selftest.py --chips` holds it to the same checks and damages an image byte by byte, then bends many fields of the machine at once (`native/amiga_chips/check/images.cpp`): each damaged one is refused whole, or runs without leaving its memory.
+  Joining a match under way stays closed for the Amiga, with either core.

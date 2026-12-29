@@ -146,9 +146,10 @@ struct Known {
  * name, the new bytes replace it (replace_file) or it is removed, and only then does the copy take its name there, over the backup of the
  * match before (one step, in the order of save_read.h's rr_save_keep): whatever fails on the way, the save and its backup are as they were.
  * A backup that cannot be replaced stays, the copy beside it as `<name>.tmp`. A file that another program holds (all of them share the two
- * seconds of one), or whose copy could not be written, stays as it was. True when every change reached the disk. */
+ * seconds of one), or whose copy could not be written, stays as it was. True when every change reached the disk;
+ * `changed`: one did. */
 inline bool commit_folder(const std::filesystem::path &folder, const std::filesystem::path &backup,
-                          const std::map<std::string, std::optional<std::vector<uint8_t>>> &last) {
+                          const std::map<std::string, std::optional<std::vector<uint8_t>>> &last, bool *changed = nullptr) {
     namespace fs = std::filesystem;
     const auto name = [](const std::string &key) { return fs::path(std::u8string(key.begin(), key.end())); };
     bool ok = true;
@@ -166,6 +167,7 @@ inline bool commit_folder(const std::filesystem::path &folder, const std::filesy
         std::error_code ec;
         const bool written = entry.second ? replace_file(target, *entry.second) : fs::remove(target, ec);
         ok = written && ok;
+        if (changed && written) *changed = true;
         if (!now) continue;
         if (!written) fs::remove(temporary_of(kept), ec);
         else {

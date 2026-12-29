@@ -218,7 +218,7 @@ int rr_amiga_session_save_put(RrAmigaSession *s, const void *in, size_t size);
 /* The host, at a match's clean end (RrhkMachine.session_save_commit): the session's saves as they are now in memory written back to
  * this player's save folder, once, only the files that changed, each atomically (amiga_savefile.h) after its previous bytes were kept
  * at the same name in "<save folder>.bak". 1: every change reached the disk; 0: not a session, no save folder, or a write refused. */
-int rr_amiga_session_save_commit(RrAmigaSession *s);
+int rr_amiga_session_save_commit(RrAmigaSession *s, int *changed);
 
 #ifdef __cplusplus
 }

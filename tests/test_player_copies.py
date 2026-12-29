@@ -847,7 +847,7 @@ class Bridge(Scratch):
                 hold('the look into the exports')
                 return pairs
 
-            def begin(chosen, level, asked):
+            def begin(chosen, level, asked, core=None):
                 began.append((level, [copy['remove'] for copy in asked.copies.values()]))
                 asked.copies.clear()
                 return True

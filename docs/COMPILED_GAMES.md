@@ -179,6 +179,14 @@ Under the cover, the game card shows a few small lines of text without a
 frame or scrollbar. The mouse wheel scrolls them. Left untouched, they scroll
 on their own and then return to the top.
 
+## Another core for one game
+
+On a machine that can be converted with several cores, the right click of one game has **Reconvert with …**, one row for each other core this
+installation offers that can make it (an Amiga 500 install that needs a Kickstart has none for RR-Chips). A card first says what stays: only what is
+true of these two cores (`machine_cores.change_words`). The game then keeps that core as long as Options say « Automatic »; a core named there for the whole
+machine takes it back at the next conversion. When the game's original cannot be read as the menu opens (a drive that sleeps), the row is there and the
+reconversion checks again: a core that cannot make the game leaves it as it is and says so.
+
 ## Finding a source again
 
 Options includes a ROM folder for each machine, on both Windows and Linux.

@@ -41,6 +41,7 @@ THUMBNAIL_BOUND = 512           # the card's picture and the box-art window's ar
 # LiveLine.events_lock, LiveLine.condition, BatchSide.lock and the channel's; nothing that holds one of those takes LINE_LOCK (what
 # the line calls back, `counts` included, reads `line` without it). It is never held together with QUEUE_LOCK.
 LINE_LOCK = threading.RLock()
+REFUSAL_WAIT = 0.6              # what the right-click menu waits for a game's original, to know the cores that can make it
 APPLY_RETRY = 1.5               # an image given while a line runs is looked at again after this (gui_covers.APPLY_RETRY_MS)
 
 
@@ -83,6 +84,54 @@ def thumbnail(payload: bytes | None) -> str | None:
         return str(path)
     except (OSError, ValueError):
         return None
+
+
+_refusals = {}                  # (core, machine, game) -> why not: a game's identity is its content's, so the answer stays
+_refusal_readers = {}           # an original being read -> its thread: a drive that sleeps has one, however many times its game is clicked
+_refusal_lock = threading.Lock()
+
+
+def refused_in_time(core, game, report=None) -> str:
+    """Why `core` cannot make a compiled game again (machine_cores.refusal), read from its original where that is known, REFUSAL_WAIT at most: a menu
+    never waits for a drive that sleeps. An original that says nothing in time leaves the word to the game's own `report` (refused_before). ''
+    when neither can tell: the reconversion asks again once it has the original (reconvert_run)."""
+    if not core.refusal:
+        return ''
+    from .machine_cores import refused_before
+    key = (core.id, game.system, game.identity)
+    if key not in _refusals and game.source:
+        # one archive may be a game of two machines, each with its own answer
+        place = (os.path.normcase(os.path.abspath(game.source)), game.system, game.identity)
+        with _refusal_lock:
+            reader = _refusal_readers.get(place)
+            if reader is None:
+                starting = threading.Thread(target=_read_refusals, args=(place, game.system, game.identity, Path(game.source)),
+                                            daemon=True, name='retro-recomp-core-refusal')
+                try:
+                    starting.start()
+                    reader = _refusal_readers[place] = starting         # only once it runs: it forgets itself when it ends
+                except RuntimeError as error:                           # no thread to be had now: the next click tries again
+                    swallowed('core refusal', error)
+        if reader is not None:
+            reader.join(REFUSAL_WAIT)
+    return _refusals[key] if key in _refusals else refused_before(core, report)
+
+
+def _read_refusals(place, system, identity, source) -> None:
+    """What each core of the machine that refuses some games says of one original, read once for all of them."""
+    from .machine_cores import offered, refusal
+    try:
+        from .batch import identify
+        item = identify(source, system, identity=identity) if source.is_file() else None
+        if item is not None and not item.error and item.sha256 == identity:
+            for core in offered(system):
+                if core.refusal:
+                    _refusals[core.id, system, identity] = refusal(core, system, source, item.variant)
+    except Exception as error:      # noqa: BLE001 - what cannot be read refuses nothing here
+        swallowed('core refusal', error, OSError)
+    finally:
+        with _refusal_lock:
+            _refusal_readers.pop(place, None)
 
 
 def machines(systems) -> set | None:
@@ -145,7 +194,7 @@ class GamesServices(BundleServices, CoverApplier):
         self.cover_retry = None
         self.cover_lock = threading.Lock()
         self.take_back_failed = set()     # exports that did not give their original back: their folder is asked for
-        self.originals_asked = []         # (game, sentence): a reconversion from its export failed, its original's folder is asked for
+        self.originals_asked = []         # (game, sentence, core, level): a reconversion from its export failed, its original's folder is asked for
         self.originals_lock = threading.Lock()
 
     # --- the collection -----------------------------------------------------------------------------------------------
@@ -393,6 +442,7 @@ class GamesServices(BundleServices, CoverApplier):
         return (self.game_process is not None and self.game_process.poll() is None
                 and getattr(self.played, 'executable', None) == game.executable)
 
+    @background
     def op_game_menu(self, key):
         """What the right-click menu of one game needs that only its files say."""
         from . import game_profiles
@@ -402,7 +452,25 @@ class GamesServices(BundleServices, CoverApplier):
             hint = 'custom_settings_old_hint' if game_profiles.offered(game) else 'custom_settings_not_offered'
         return {'custom_hint': hint, 'custom_on': game_profiles.active(game),
                 'custom_profile': game_profiles.supported(game) and game_profiles.has_profile(game.executable),
-                'undo_cover': self.cover_undo_possible(game), 'has_cover': self.has_cover(game)}
+                'undo_cover': self.cover_undo_possible(game), 'has_cover': self.has_cover(game), 'cores': self.other_cores(game)}
+
+    def other_cores(self, game) -> list:
+        """« Reconvert with… »: the cores this game may be made again with (machine_cores.offers), each with its name as the row says it and the words
+        of its card. None for a game of another system's, which is not converted here."""
+        from . import machine_cores
+        from .compiled_games import read_json
+        from .netplay.lobby_check import session_capable
+        if len(machine_cores.offered(game.system)) < 2 or (game.target and game.target != target_id()):
+            return []
+        try:
+            report = read_json(game.report) if game.report else {}
+        except (OSError, ValueError):
+            report = {}
+        now = machine_cores.made_with(game.system, report, [Path(game.executable)])
+        found = machine_cores.offers(game.system, now, lambda core: refused_in_time(core, game, report))
+        match = session_capable(game.system) and (not game.no_session or bool(now and now.no_match))
+        return [{'id': core.id, 'name': machine_cores.short_name(core), 'experimental': machine_cores.told_experimental(game.system, core),
+                 'words': machine_cores.change_words(now, core, self.tr, match)} for core in found]
 
     @staticmethod
     def has_cover(game):
@@ -626,19 +694,20 @@ class GamesServices(BundleServices, CoverApplier):
     def can_reconvert(self):
         return not self.looking_up and not self.cleaning and (self.line is None or self.joinable())
 
-    def op_reconvert(self, keys, level=None, skip_missing=False, copies=None, remove_copies=False):
+    def op_reconvert(self, keys, level=None, skip_missing=False, copies=None, remove_copies=False, core=None):
         """Reconvert (or « Go further » at `level`): the ROMs found off the window's thread, then asked for by console
         (lookup_ask) when some are missing; `skip_missing` (new paths) leaves those for later. `copies`: the question asked
-        before (op_copies), `remove_copies`: it was answered « Remove them »."""
+        before (op_copies), `remove_copies`: it was answered « Remove them ». `core`: « Reconvert with… », the core these games are made
+        again with, whatever Options say; without one, theirs or the one chosen there (batch._Conversion.resolve_settings)."""
         asked, started = self.copies_answered(copies, remove_copies), False
         try:
-            started = self.start_lookup(keys, level, skip_missing, asked)
+            started = self.start_lookup(keys, level, skip_missing, asked, core)
             return {'started': started}
         finally:
             if not started:
                 asked.rest(self.log)
 
-    def start_lookup(self, keys, level, skip_missing, asked):
+    def start_lookup(self, keys, level, skip_missing, asked, core=None):
         """The ROMs of these games searched on a thread of their own; whether it began. `asked` is then the lookup's,
         kept in its own state: one that was cancelled finds another in its place, or none, and stops there."""
         games = self.chosen_games(keys)
@@ -646,6 +715,10 @@ class GamesServices(BundleServices, CoverApplier):
             return False
         if any(game.target and game.target != target_id() for game in games):
             raise ValueError(self.tr('game_other_platform'))
+        if core is not None:
+            from .machine_cores import offered
+            if any(core not in {each.id for each in offered(game.system)} for game in games):
+                raise ValueError(f'unknown core: {core}')
         from .ui_bridge import conversion_preferences
         options = conversion_preferences(self.saved)
         known = [*self.compiled_inventory.snapshot(),
@@ -656,7 +729,7 @@ class GamesServices(BundleServices, CoverApplier):
                 return False
             self.looking_up = True
             cancel = self.lookup_cancel = threading.Event()         # its own: a cancelled one may still be reading
-            state = self.lookup = {'pairs': [], 'level': level, 'asked': {}, 'asking': None, 'copies': asked}
+            state = self.lookup = {'pairs': [], 'level': level, 'asked': {}, 'asking': None, 'copies': asked, 'core': core}
 
         def worker():
             from .rom_sources import RomSources
@@ -741,7 +814,7 @@ class GamesServices(BundleServices, CoverApplier):
                 self.log_tr('rom_skipped', title=game.title)
         started = False
         if chosen:
-            started = self.begin_reconvert(chosen, state['level'], state.get('copies'))
+            started = self.begin_reconvert(chosen, state['level'], state.get('copies'), state.get('core'))
         return self.end_lookup(started, state)
 
     def end_lookup(self, started, state):
@@ -763,25 +836,26 @@ class GamesServices(BundleServices, CoverApplier):
         with LINE_LOCK:
             if self.deferred_reconversions and not self.looking_up:
                 waiting, self.deferred_reconversions = self.deferred_reconversions, []
-                for chosen, level, asked in waiting:
-                    self.begin_reconvert(chosen, level, asked)
+                for chosen, level, asked, core in waiting:
+                    self.begin_reconvert(chosen, level, asked, core)
                     asked.rest(self.log)
 
-    def ask_original(self, game, sentence):
+    def ask_original(self, game, sentence, core=None, level=None):
         """A reconversion from the game's export failed (reconvert_run): its original's folder is asked for at once, with the reason, by the
-        prompt of a reconversion's missing ROMs; one game at a time, after a lookup in progress. Called from the line's threads."""
+        prompt of a reconversion's missing ROMs; one game at a time, after a lookup in progress. Called from the line's threads. `core`: the one
+        « Reconvert with… » asked for, `level`: « Go further »'s; the conversion from the original is for them too."""
         with self.originals_lock:
-            self.originals_asked.append((game, sentence))
+            self.originals_asked.append((game, sentence, core, level))
         self.next_original()
 
     def next_original(self):
         with self.originals_lock:
             if self.looking_up or self.lookup is not None or not self.originals_asked:
                 return
-            game, sentence = self.originals_asked.pop(0)
+            game, sentence, core, level = self.originals_asked.pop(0)
             self.looking_up = True
             self.lookup_cancel = threading.Event()
-            state = self.lookup = {'pairs': [(game, None)], 'level': None, 'asked': {}, 'asking': None, 'reason': sentence}
+            state = self.lookup = {'pairs': [(game, None)], 'level': level, 'asked': {}, 'asking': None, 'reason': sentence, 'core': core}
         self.lookup_thread(lambda: self.locate_missing(state), state)
 
     def op_lookup_answer(self, folder=None, skip=False):
@@ -827,23 +901,23 @@ class GamesServices(BundleServices, CoverApplier):
             self.end_lookup(False, state)
         return {}
 
-    def begin_reconvert(self, chosen, level=None, asked=None):
+    def begin_reconvert(self, chosen, level=None, asked=None, core=None):
         """Reconvert (game, source) pairs: one task per game on the line; a new line when none runs. False when nothing
         was handed (the line was closing, or Options removes folders: kept for the end of that; stopped, or the window closed: refused).
-        `asked`: the copies the card showed (player_copies.Asked), emptied by whoever keeps them."""
+        `asked`: the copies the card showed (player_copies.Asked), emptied by whoever keeps them. `core`: « Reconvert with… »."""
         with LINE_LOCK:
-            return not getattr(self, 'closing', False) and self._begin_reconvert(chosen, level, asked or Asked())
+            return not getattr(self, 'closing', False) and self._begin_reconvert(chosen, level, asked or Asked(), core)
 
-    def defer_reconvert(self, chosen, level, asked):
+    def defer_reconvert(self, chosen, level, asked, core):
         kept = Asked()
         kept.take(asked)
-        self.deferred_reconversions.append((chosen, level, kept))
+        self.deferred_reconversions.append((chosen, level, kept, core))
         return False
 
-    def _begin_reconvert(self, chosen, level, asked):
+    def _begin_reconvert(self, chosen, level, asked, core):
         """begin_reconvert, LINE_LOCK held."""
         if self.cleaning:                   # a lookup that ends then: no line converts over the folders being removed
-            return self.defer_reconvert(chosen, level, asked)
+            return self.defer_reconvert(chosen, level, asked, core)
         from .ui_bridge import conversion_preferences
         preferences = conversion_preferences(self.saved)
         options, use_shared, per_console = reconvert_options(preferences, level)
@@ -852,15 +926,15 @@ class GamesServices(BundleServices, CoverApplier):
             if self.cancel.is_set():
                 self.log_tr('queue_closed')
                 return False
-            return self.defer_reconvert(chosen, level, asked)
+            return self.defer_reconvert(chosen, level, asked, core)
         if line is not None:
             side = line.reconvert_side or ReconvertSide(self, line)
 
             def taken():
                 line.reconvert_side = side
                 side.copies.take(asked)
-            if not line.add_tasks(side.tasks(chosen, options, line.jobs, line.per_console, use_shared), taken):
-                return self.defer_reconvert(chosen, level, asked)
+            if not line.add_tasks(side.tasks(chosen, options, line.jobs, line.per_console, use_shared, core), taken):
+                return self.defer_reconvert(chosen, level, asked, core)
             self.log_tr('queue_joined', count=len(chosen))
             self.counts()
             return True
@@ -868,7 +942,7 @@ class GamesServices(BundleServices, CoverApplier):
         line = self.open_line(jobs, per_console)
         try:
             side = line.reconvert_side = ReconvertSide(self, line)
-            line.add_tasks(side.tasks(chosen, options, line.jobs, line.per_console, use_shared))
+            line.add_tasks(side.tasks(chosen, options, line.jobs, line.per_console, use_shared, core))
             self.start_line(line)
             side.copies.take(asked)          # its thread waits for LINE_LOCK before it runs anything
         except BaseException:

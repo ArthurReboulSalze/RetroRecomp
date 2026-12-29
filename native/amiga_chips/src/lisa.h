@@ -48,6 +48,8 @@ public:
     // The first pixel inside the display window and the first after it, in super high resolution, as DIWSTRT, DIWSTOP and DIWHIGH name them.
     uint16_t window_start() const { return window[0]; }
     uint16_t window_stop() const { return window[1]; }
+    // Whether this one, which comes from outside, may be run in the place of `now`: fits.cpp.
+    bool fits(const Lisa &now) const;
 
 private:
     // One sprite's registers and serial converters. The words are left aligned.
@@ -68,12 +70,16 @@ private:
     struct Pending {
         uint64_t at, words;     // the time in low resolution pixels, like `now`
         uint16_t reg;
+        uint16_t unused[3]{};
     };
+    static_assert(ALL_NAMED<Pending>);
     // A colour register written in this colour clock.
     struct Paint {
         uint32_t kept, fresh;
         uint8_t entry;
+        uint8_t unused[3]{};
     };
+    static_assert(ALL_NAMED<Paint>);
 
     uint64_t now = 0;
     uint16_t x = 0;             // the horizontal position, in low resolution pixels, and the pixel inside that one

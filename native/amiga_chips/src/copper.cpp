@@ -70,6 +70,11 @@ void Copper::passed_over(const Agnus &agnus, uint16_t h) {
     // The line's last clock after a Blitter done at $E0. The comparator, back at 0, may find the beam before its place again.
     if (h == last && state == State::NextLine) state = after_the_line(agnus);
     if ((h & 1) != odd || h > blocked) return;
+    // vAmiga's Copper in odd clocks (Agnus::like_vamiga) goes over to the even ones at the first it finds taken.
+    if (odd && h < blocked && state != State::Waiting && agnus.copper_dma()) {
+        odd = 0;
+        return;
+    }
     if (in_dummy())
         after_dummy();
     else if (state == State::Waiting && h < blocked && reached(agnus))

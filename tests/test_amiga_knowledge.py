@@ -246,6 +246,18 @@ class ConversionTests(unittest.TestCase):
             with self.assertRaises(Exception):
                 amiga_conversion.shared_hints(self.source, install(), None)
 
+    def test_another_core_takes_every_shared_path_as_a_hint_and_nothing_of_the_primary_s_own(self):
+        # RR-Chips: a path says nothing of the chips, so what the base qualified for vAmiga's engine guides it like any other player's, and is
+        # checked again; vAmiga's own library record is not its own. It keeps no record to send either.
+        stale = json.loads(json.dumps(a_record()))
+        stale['cpus']['m68k']['core'] = '0' * 40
+        with patch.object(knowledge, 'qualified_game', return_value=stale), patch.object(knowledge, 'imported_game', return_value={}), \
+                patch.object(amiga_knowledge, 'library_record', side_effect=AssertionError('the library was read')):
+            ram, kick, info = amiga_conversion.shared_hints(self.source, install(), kickstart(), own=False)
+        self.assertEqual((len(ram), len(kick), info), (4, 2, {'qualified': 0, 'library': 0, 'imported': 6, 'ignored': {}}))
+        with patch.object(knowledge, 'qualified_game', return_value={}), patch.object(knowledge, 'imported_game', return_value={}):
+            self.assertEqual(amiga_conversion.shared_hints(self.source, install(), None, own=False)[0], set())
+
     def test_the_players_observations_are_12_byte_windows_and_the_record_holds_the_instructions_they_start_with(self):
         # What the Amiga player writes: each observed pc with the 12 bytes from it (the next instructions' words included).
         def window(pc_offset):

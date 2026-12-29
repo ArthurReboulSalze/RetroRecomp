@@ -35,6 +35,8 @@ pub struct Opt {
     pub label: String,
     pub label_key: bool,
     pub hint: String,
+    /// Its tooltip in whole words, where a key alone cannot say it (a core's, with the names in it); else `hint`.
+    pub tip: Option<String>,
     pub folder: bool,
     pub check: bool,
     pub title_is_label: bool,
@@ -425,6 +427,7 @@ impl Options {
                 Opt {
                     kind, name: entry.get("name").str().to_string(), label: entry.get("label").str().to_string(),
                     label_key: entry.get("label_key").bool(), hint: entry.get("hint").str().to_string(),
+                    tip: entry.get("tip").opt_str().map(str::to_string),
                     folder: entry.get("folder").bool(), check: entry.get("check").bool(),
                     title_is_label: entry.get("title").str() == "label", patterns: texts(entry.get("patterns")), top: entry.get("top").bool(),
                     when: match entry.get("when").arr() { [name, value] => Some((name.str().to_string(), value.str().to_string())), _ => None },

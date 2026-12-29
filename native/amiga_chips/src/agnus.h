@@ -43,7 +43,7 @@ public:
     uint16_t h = 0, v = 0;
     uint16_t dmacon = 0;
     // What vAmiga does and the hardware does not, for comparisons with it only: a Copper whose DMA comes on in an odd clock works in odd clocks
-    // until the end of the first line with an odd number of them, and a change of DMACON's master, sprite or disk bit lets sprites fetch in
+    // until it finds one taken or the first line with an odd number of them ends, and a change of DMACON's master, sprite or disk bit lets sprites fetch in
     // the rest of its line, but for the very next clock, even at the top of the frame.
     bool like_vamiga = false;
     // The CPU has waited long enough: the Blitter, unless it is told to be greedy, leaves it a slot.
@@ -121,6 +121,10 @@ public:
     // The interrupts Agnus raised in the clock that has just passed, as INTREQ bits.
     uint16_t interrupts() const { return raised; }
 
+    // Whether this one, which comes from outside, may be run in the place of `now`: fits.cpp.
+    bool fits(const Agnus &now) const;
+    uint8_t disk_wants() const { return disk_wanted; }
+
     // Lines of this frame, colour clocks of this line.
     uint16_t lines() const { return lines_now; }
     uint16_t clocks() const { return clocks_now; }
@@ -148,7 +152,9 @@ private:
     struct Pending {
         uint64_t at;
         uint16_t reg, value;
+        uint32_t unused = 0;
     };
+    static_assert(ALL_NAMED<Pending>);
     struct Sprite {
         uint32_t pointer;
         uint16_t start, stop;
