@@ -487,7 +487,8 @@ sources: seven names of its `main.cpp`, one of its `boot_state.c` and one of its
 the engine's diagnostics and no window; the game a player opens is built in the engine's release mode, without its debug server and its
 diagnostic rings, and a conversion stops if the build says otherwise (`psxr_engine.check_player_build`). A conversion plays the same route in both and stops unless
 both did the same, by a digest of the RAM at every frame, of every picture and of every sample of sound, and by their instruction counts
-(`same_console`). The engine's sampler of guest time is off in the checked one: it moves the moments at which the devices are looked
+(`same_console`). A checked run waits at its first frame for its route, then plays sixty frames at a time and waits again: what is asked of it, the code that came from the disc
+above all, is asked at the same frames whatever the PC's pace. The engine's sampler of guest time is off in the checked one: it moves the moments at which the devices are looked
 at. The report also says by which frame the route's presses changed the run, or that this was not shown (the quick scan level plays no
 route without a press to compare with). Not there yet: light guns. Multiplayer: section 10. The second port has no memory card, as on the other core.
 
@@ -678,4 +679,7 @@ The same tier and the same kit; the engine's own network play is not in the buil
   with the digest off, the same instructions, RAM, sound and picture; with other input, 39 digests of 50 differ. Two copies in a match (`tools/netplay_game_smoke.py`): 4,900 frames, the
   second player joining a fight and both fighting, 82 digests equal, and again with 60 ms and 15 ms of jitter between them; both seats drew with the CPU there. The host's card, no card, and two
   different cards: the guest's file is unchanged. `tools/psxr_controls_selftest.py` plays two such matches without a ROM.
-- **Not shown yet:** two PCs, a graphics card in a match, two different conversions of one game, Linux (this core is built on Windows only), and other games.
+- **Two conversions of one game are one version.** Until 29 December 2026 the code that comes from the disc was written down at moments of the PC's clock: 16 pictures of it one time, 17 the next, so
+  other sources and a refusal by the room. Tekken 3 converted twice since, from two folders, the second with nothing made before: every generated file, every trace and the identity the same, and the
+  same 42 digests. Two players who convert with other routes (another scan level) still have two versions.
+- **Not shown yet:** two PCs, a graphics card in a match, two conversions made on two PCs, Linux (this core is built on Windows only), and other games.

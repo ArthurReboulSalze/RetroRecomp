@@ -235,7 +235,7 @@ class HiddenRun(unittest.TestCase):
         def kill(self):
             self.code = 1
 
-    def run_it(self, answers, script=''):
+    def run_it(self, answers, script='', **more):
         from retrorecomp import core
         game, registered = self.Game(), []
 
@@ -244,12 +244,12 @@ class HiddenRun(unittest.TestCase):
                 pass
 
             def ask(self, command, **fields):
-                return answers(command, game)
+                return answers(command, game, **fields)
         with tempfile.TemporaryDirectory() as folder, patch.object(psxr_conversion.subprocess, 'Popen', return_value=game) as started, \
                 patch.object(psxr_conversion, 'Link', Link), \
                 patch.object(core, 'core_process', side_effect=lambda process, add=True: registered.append(add)):
             try:
-                psxr_conversion.run_route(Path('game.exe'), Path(folder), Path('bios'), Path(folder) / 'run', 600, script, 0)
+                psxr_conversion.run_route(Path('game.exe'), Path(folder), Path('bios'), Path(folder) / 'run', 600, script, 0, **more)
             finally:
                 self.environment = started.call_args.kwargs['env']
                 self.assertEqual(registered, [True, False])
@@ -258,7 +258,7 @@ class HiddenRun(unittest.TestCase):
     def test_stop_ends_it(self):
         from retrorecomp import core
         with patch.object(core, 'stop_requested', return_value=True):
-            self.assertRaises(core.StopRequested, self.run_it, lambda command, game: {'frame': 5})
+            self.assertRaises(core.StopRequested, self.run_it, lambda command, game, **fields: {'frame': 5})
         self.assertEqual(self.environment['PSX_BENCH_EXIT'], '1')            # and it ends by itself if the converter is killed
         self.assertEqual(self.environment['PSX_BENCH_WINDOW'], '1:4800')
         self.assertEqual(self.environment[psxr_conversion.CONVERTER], str(os.getpid()))
@@ -291,7 +291,7 @@ class HiddenRun(unittest.TestCase):
     def test_a_run_that_breaks_off_is_a_conversion_error(self):
         """The row then says what happened, not Python's own words."""
         with self.assertRaisesRegex(ConversionError, 'left no report'):
-            self.run_it(lambda command, game: game.kill() or {} if command == 'quit' else {'frame': 600})
+            self.run_it(lambda command, game, at=[0], **fields: game.kill() or {} if command == 'quit' else {'frame': at.append(at[-1] + fields.get('frames', 0)) or at[-1]})
         with self.assertRaisesRegex(ConversionError, 'did not end'):
             psxr_conversion.wait_for_end(self.Game(), 5, iter(range(0, 100, 3)).__next__)
         link = psxr_conversion.Link.__new__(psxr_conversion.Link)
@@ -301,31 +301,54 @@ class HiddenRun(unittest.TestCase):
         with patch.object(psxr_conversion.socket, 'create_connection', return_value=sock), self.assertRaisesRegex(ConversionError, 'was cut'):
             link.ask('frame')
 
+    def played(self, every=0, observed=False, script='', first=0, lost=()):
+        """What a run asks of a game that does as it is told; `lost`: the steps, by their frame, that the engine leaves unanswered."""
+        said, at = [], [first]
+
+        def answer(command, game, **fields):
+            if command == 'quit':
+                game.kill()
+            if command == 'step':
+                said.append(at[0])
+                at[0] += fields['frames']
+                return {'ok': at[0] not in lost}
+            if command not in ('frame', 'pause'):
+                said.append((command, at[0]) if command != 'input_route_append' else command)
+            return {'ok': True, 'frame': at[0]}
+        with self.assertRaisesRegex(ConversionError, 'left no report'):
+            self.run_it(answer, script, every=every, observed=observed)
+        return said
+
+    def test_two_runs_ask_the_same_at_the_same_frames(self):
+        """Two conversions of a game are one version to the room only when the code they saw is the same: nothing may depend on the PC's pace."""
+        stops = [step for step in range(0, 600, 60)]
+        self.assertEqual([step for step in self.played() if isinstance(step, int)], stops)
+        seen = self.played(observed=True)
+        self.assertEqual([at for what, at in (row for row in seen if isinstance(row, tuple)) if what == 'overlay_capture_dump'], [*range(60, 601, 60)])
+        self.assertEqual(seen[-2:], [('audio_wav', 600), ('quit', 600)])
+        self.assertEqual(self.played(observed=True, lost=(120, 600)), seen)
+        pictures = [at for what, at in (row for row in self.played(every=250) if isinstance(row, tuple)) if what == 'screenshot']
+        self.assertEqual(pictures, [250, 500])
+        self.assertEqual(self.environment['PSX_X_DEBUG_PAUSE'], '1h')
+        self.assertEqual(Path(self.environment['RR_PSXR_TRACE']).name, 'trace.txt')
+
     def test_the_game_waits_while_it_is_given_its_route(self):
         """A route that arrives after its first press would play another game than the window's."""
-        from retrorecomp import core
-        said = []
+        script = '20 0001 0\n30 0000 0\n'
+        self.assertEqual(self.played(script=script, first=1)[:4], [*['input_route_append'] * 2, ('input_route_start', 1), 1])
+        with self.assertRaisesRegex(ConversionError, 'came too late'):
+            self.run_it(lambda command, game, **fields: {'ok': True, 'frame': 20}, script)
+        with self.assertRaisesRegex(ConversionError, 'did not wait'):
+            self.run_it(lambda command, game, **fields: {'ok': True, 'frame': 61})
 
-        def answers(at):
-            def answer(command, game):
-                said.append(command)
-                return {'ok': True, 'frame': at}
-            return answer
-        with patch.object(core, 'stop_requested', side_effect=lambda: 'continue' in said), self.assertRaisesRegex(ConversionError, 'came too late'):
-            self.run_it(answers(20), '20 0001 0\n30 0000 0\n')
-        self.assertEqual(said[0], 'pause')
-        self.assertNotIn('continue', said)
-        said.clear()
-        with patch.object(core, 'stop_requested', side_effect=lambda: 'continue' in said):
-            self.assertRaises(core.StopRequested, self.run_it, answers(3), '20 0001 0\n30 0000 0\n')
-        self.assertLess(said.index('input_route_start'), said.index('continue'))
-        self.assertEqual((self.environment['PSX_X_DEBUG_PAUSE'], Path(self.environment['RR_PSXR_TRACE']).name), ('1', 'trace.txt'))
-
-    def test_it_is_left_alone_until_the_frame_wanted(self):
-        self.assertEqual(psxr_conversion.wait_for(1000, 9000, 4.0), psxr_conversion.POLL)
-        self.assertAlmostEqual(psxr_conversion.wait_for(1000, 1050, 4.0), 0.18)
-        self.assertEqual(psxr_conversion.wait_for(1000, 1001, 4.0), 0.02)
-        self.assertEqual(psxr_conversion.wait_for(0, 60, 0.0), 0.05)
+    def test_a_game_that_does_not_stop_where_it_was_told_is_refused(self):
+        link = MagicMock()
+        link.ask.side_effect = lambda command, **fields: {'frame': 130}
+        with self.assertRaisesRegex(ConversionError, 'at frame 130, it was to stop at frame 120'):
+            psxr_conversion.advance(link, 60, 120)
+        link.ask.side_effect = lambda command, **fields: {'frame': 90}
+        with patch.object(psxr_conversion.time, 'sleep'), self.assertRaisesRegex(ConversionError, 'at frame 90'):
+            psxr_conversion.advance(link, 60, 120, iter(range(0, 3000, 100)).__next__)
 
 
 class OurWindow(unittest.TestCase):
@@ -860,6 +883,7 @@ class Corrections(unittest.TestCase):
         tried = {'runtime/src/dirty_ram_interp.c': '262513ac32f6b0df437db47fe5d92e80d36346dbdaacfcb89e8a969c437077e8',
                  'runtime/src/cdrom.c': '4a80e6b8b52ee93f7553f70ec061a7a9a205536c92f4955ac83ea0ca81e72525',
                  'runtime/src/traps.c': 'b30b5ad63642fb84f2ff459e2d3134609ac5889a0890f1fbbd3762b2af72f3e8',
+                 'runtime/src/debug_server.c': '24852751b2c3f3a1490849ba86870145a0b25a42a6a8ed07cb96dd0418f0cfae',       # two conversions of Tekken 3, 29 December
                  'runtime/src/gpu.c': '47d9a1e3cf51bfd37a634892d8a43862a027b03dcaad0e445317d57a7741248b',       # psxr_display.h after its last line, and the quad of rr_quad_for_cpu
                  'runtime/src/gpu_gl_renderer.c': '83c9c55036a93ba2789a818cecd4a7c75d330d1322643eef1ebe28a780ad396c',      # tools/psxr_card_selftest.py, 29 December
                  # the race of WipEout 2097 and a fight of Tekken 3 on the evening of the same day, RAM, sound and picture against the engine's own loops

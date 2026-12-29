@@ -165,6 +165,8 @@ FIXES = (
                '                g_psx_dispatch_depth = 1;\n'
                '                if (!psx_game_text_native_ok(run_pc))\n'),
         (1055, '                g_psx_dispatch_depth = 0;\n'))),
+    ('runtime/src/debug_server.c', 'b3a06c93479027b7704914e320c86353d57f4ae71df4d28328b833b896637367', (      # a hidden run waits at its first frame, however fast the PC
+        (10602, '        s_paused = s_pause_enabled && e[1] == \'h\';\n'),)),
     ('runtime/src/gpu_sw_renderer.c', 'e382ff0fbc0e9f27aedff576bdb3a7ce71fcf48b079d5a0ae2ac587c4483a799', (
         (777, '#ifndef RR_REFERENCE\n#include "psxr_rows.h"\n#endif\n'),
         (803, _by_rows('rr_plain_row(t, y, sx, ex, NULL, color);')),
