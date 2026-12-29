@@ -363,6 +363,20 @@ def archives(engine: Path) -> dict[str, tuple[str, str, str]]:
     return rows
 
 
+def build_target(cmake, folder: Path, *targets: str, log: Path, timeout: int = 600) -> None:
+    """`cmake --build`. CMake writes a long step as a .bat in UTF-8, and Windows reads it in the code page of the console: in a folder whose name has an
+    accent, the engine's build did not find its own files (tried on 29 December 2026). There, it is started from a console set to UTF-8."""
+    from .core import run
+    from .platforms import build_jobs
+    command = [str(part) for part in (cmake, '--build', folder, '--config', 'Release', '--target', *targets, '--parallel', build_jobs())]
+    if os.name == 'nt' and not ''.join(command).isascii():
+        started = Path(folder) / 'rr-build.cmd'
+        words = ' '.join('"' + part.replace('%', '%%') + '"' for part in command)
+        started.write_bytes(f'@chcp 65001 >nul\r\n@{words}\r\n'.encode('utf-8'))
+        command = [str(started)]
+    run(command, log=log, timeout=timeout)
+
+
 def cache() -> Path:
     """What every game of this core shares: the engine's tools, zlib, the BIOS as C, the archives its build fetches."""
     from . import toolchain
@@ -444,7 +458,7 @@ def zlib(engine: Path, emit=print) -> Path:
     import urllib.request
     import tarfile
     from .core import run, toolchain
-    from .platforms import build_jobs, cmake_target_args
+    from .platforms import cmake_target_args
     held = cache()
     target = held / 'zlib'
     file, digest, url = archives(engine)[ZLIB]
@@ -471,7 +485,7 @@ def zlib(engine: Path, emit=print) -> Path:
     log = held / 'zlib.log'
     run([cmake, '-S', next(source.iterdir()), '-B', build, '-G', generator, *cmake_target_args(), '-DCMAKE_BUILD_TYPE=Release',
          f'-DCMAKE_INSTALL_PREFIX={target.as_posix()}'], log=log)
-    run([cmake, '--build', build, '--config', 'Release', '--target', 'install', '--parallel', build_jobs()], log=log)
+    build_target(cmake, build, 'install', log=log)
     static = next((path for path in (target / 'lib' / 'libzlibstatic.a', target / 'lib' / 'libz.a') if path.is_file()), None)
     if static is None:
         raise ConversionError('zlib was built without its static library.')
@@ -485,7 +499,6 @@ def tools(emit=print) -> tuple[Path, Path]:
     """(our copy of the engine, the build folder of its two translators, psxrecomp-game and psxrecomp-bios), made once for the compiler."""
     from .core import run, toolchain
     from .library import entry_lock
-    from .platforms import build_jobs
     engine = fetch(emit)
     held = cache()
     build, key = held / 'tools', revision()
@@ -497,7 +510,7 @@ def tools(emit=print) -> tuple[Path, Path]:
             cmake, generator = toolchain()
             log = held / 'tools.log'
             run([cmake, '-S', engine / 'recompiler', '-B', build, '-G', generator, *cmake_values(held)], log=log, timeout=1200)
-            run([cmake, '--build', build, '--config', 'Release', '--target', 'psxrecomp-game', 'psxrecomp-bios', '--parallel', build_jobs()], log=log, timeout=3600)
+            build_target(cmake, build, 'psxrecomp-game', 'psxrecomp-bios', log=log, timeout=3600)
             (build / 'rr-built.txt').write_text(key + '\n', encoding='ascii')
     return engine, build
 
