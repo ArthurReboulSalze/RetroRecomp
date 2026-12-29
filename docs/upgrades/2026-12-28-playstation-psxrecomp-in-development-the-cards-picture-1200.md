@@ -13,5 +13,7 @@ Nothing changes for a player: Beetle PSX stays the PlayStation's core and the on
 - The 3-point texture filter, beside Bilinear, as in the other core's row.
 - Aspect ratio and Overscan crop, with the other core's words and starting values. The picture starts « Corrected » now, a little narrower than 4:3, as the
   other core shows it.
+- PGXP asks the processor for less: translated code sees by itself that a value stands for no place on the screen, which is nearly always so. The console's
+  own picture, which the CPU draws under the card's, costs less too. Pictures, sound and memory are the same.
 
 **What moves:** no stamp a player has; only `psx/psxrecomp`, which is in no release. Quick states of a PSXRecomp game made before this are refused.
