@@ -964,7 +964,7 @@ def trial(path: Path, *, title=None, psx_bios=None, frames: int = 3600, scan_lev
         lap('observation')
         overlays, seen = overlay_code(engine, tools, project, captures, {pc for row in observed for pc in row['interpreted_entries']}, log,
                                       shell_record(bios.path.read_bytes()) if images else None)
-        if early := [*generated['loads_read_too_early'], *seen.get('loads_read_too_early', ())]:
+        if early := [*generated.get('loads_read_too_early', ()), *seen.get('loads_read_too_early', ())]:
             emit(f'PlayStation (PSXRecomp): in {len(early)} places the translated code, or data that looks like code, gives the next instruction a value the console would give it later: '
                  f'{", ".join(early[:12])}{"..." if len(early) > 12 else ""}.')
         if left := seen.get('images_left_to_the_interpreter'):
