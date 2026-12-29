@@ -1,6 +1,6 @@
 # PSXRecomp, the PlayStation's second core
 
-Experimental, offered on Windows from 1.20.0. Beetle PSX stays the PlayStation's first core; a game is made by one of the two.
+In development, offered to no player. Beetle PSX is the PlayStation's core; a game is made by one of the two.
 
 The core is built from [PSXRecomp](https://github.com/RetroPortingToolKit/psxrecomp) (RetroPortingToolKit, mstan) at the revision pinned in
 `retrorecomp/psxr_engine.py` (`PSXRECOMP_REV`), fetched when a conversion needs it: none of its files is in this repository. Copyright (c) 2026

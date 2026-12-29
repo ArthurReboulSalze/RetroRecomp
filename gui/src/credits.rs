@@ -163,7 +163,6 @@ pub const REPOSITORIES: &[(&str, &[Project])] = &[
     ]),
     ("Sony PlayStation", &[
         ("libretro/beetle-psx-libretro", "https://github.com/libretro/beetle-psx-libretro", "credits_psx_machine"),
-        ("RetroPortingToolKit/psxrecomp", "https://github.com/RetroPortingToolKit/psxrecomp", "credits_sms_recompiler"),
     ]),
     ("Adventure (ScummVM)", &[
         ("scummvm/scummvm", "https://github.com/scummvm/scummvm", "credits_scummvm_engine"),
