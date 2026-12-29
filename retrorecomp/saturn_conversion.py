@@ -41,6 +41,9 @@ PASSES = 3
 MORE_PASSES = 7                  # a game whose code is still found layer by layer (Sonic R: 59, 72, then 80 % native) goes on up to this
 ENOUGH = 0.99                    # ... as long as one of the two SH-2 runs less than this share of its instructions as native code
 GAIN = 0.001                     # ... and the last pass gave one of them at least this much more
+# Games that pass the converter's own route and stop later, in play: refused by name (the header's product), with the reason, until the engine does it.
+STOPS_IN_PLAY = {'T-4801H': 'V.R. Virtua Racing cannot be converted yet: it stops during the race, as soon as the car speeds up. It shakes a sound with the noise of '
+                            'the sound chip (SCSP), which the engine does not do yet. The disc and the BIOS are not the cause.'}
 CHECK_FRAMES = saturn_title.PREPARE_FRAMES     # the preparation's own route: the demo, then play
 WINDOW_FRAMES = 900
 RESUME_FRAMES = 120           # of the second process, before it takes up the state the first one left
@@ -234,6 +237,8 @@ def convert(path, *, title=None, output=None, cover=None, use_cover=True, online
     started = time.perf_counter()
     level = resolve_scan_level(scan_level)
     item = saturn.read_input(path)
+    if (reason := STOPS_IN_PLAY.get(item.identity.header.product)) is not None:
+        raise ConversionError(reason)
     if not saturn_bios:
         raise ConversionError(f'The Sega Saturn needs your own BIOS: choose it in Options. {bios_check.NEEDED}')
     try:

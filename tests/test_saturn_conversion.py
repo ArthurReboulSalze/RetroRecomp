@@ -104,6 +104,12 @@ class RouteTests(unittest.TestCase):
     def test_a_check_plays_at_least_the_whole_route_of_the_preparation(self):
         self.assertEqual([saturn_conversion.route_frames(asked) for asked in (None, 600, 3600, 6400, 9000, 90000)], [6400, 6400, 6400, 6400, 9000, 20000])
 
+    def test_a_game_known_to_stop_in_play_is_refused_by_name_before_anything_is_built(self):
+        with tempfile.TemporaryDirectory() as folder:
+            for product, said in (('T-4801H', 'V.R. Virtua Racing cannot be converted yet'), ('T-00000', 'needs your own BIOS')):
+                with self.subTest(product), self.assertRaisesRegex(ConversionError, said):
+                    saturn_conversion.convert(write_disc(Path(folder), product, header(product=product)))
+
     def test_a_processor_the_route_never_starts_is_not_shown_as_interpreted(self):
         self.assertEqual((saturn_conversion._percent(3, 1), saturn_conversion._percent(0, 0)), ('75.00 %', 'not used (0 instructions)'))
 

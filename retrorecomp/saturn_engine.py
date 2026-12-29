@@ -86,7 +86,8 @@ SERIES = (('01-word-lanes.patch', ''), ('02-sh2-dma.patch', ''), ('03-machine-st
           ('64-word-sprites-high-resolution.patch', ''),
           ('65-rotated-frame-buffer.patch', ''),
           ('66-own-words-by-line.patch', ''),
-          ('67-sound-started-again.patch', ''))
+          ('67-sound-started-again.patch', ''),
+          ('68-pads-after-the-blank.patch', ''))
 # The patches that change only how a finished picture is made or shown, or the released game's native code (the preparation runs the engine's
 # other processor model): what a preparation run captures does not depend on them.
 PRESENTATION = ('12-picture-bands.patch', '14-cheaper-episodes.patch', '17-slice-at-event.patch', '18-colour-coefficients.patch',

@@ -1,0 +1,154 @@
+The pads are collected from the end of the vertical blank on.
+
+Sega's SMPC User's Manual (1st edition, Rel.2, 1997; "Command issuance timing", and "Operation when the peripheral data collection time is not
+optimized") has the program ask during the vertical blank and the SMPC begin the collection at V-BLANK-OUT. The engine answered about 1 ms after the
+request, still inside the blank; V.R. Virtua Racing empties its buffer at V-BLANK-OUT and never heard a button. The manual gives no length: the
+engine's 1 ms is kept. Not done: with the collection time optimized (OPE 0), a console moves it later in the field, to end about 1 ms before the
+next blank. Changes the moment every game gets its pads. Test: tests/board.c.
+
+diff --git a/engine/digest.inc b/engine/digest.inc
+index 583c92fc3da84441c7d70818df1cd4eb6e5315e9..b81841ed54c119e0594d6064561e6d7a1c5bd26f 100644
+--- a/engine/digest.inc
++++ b/engine/digest.inc
+@@ -82,7 +82,8 @@ static void take_smpc(Digest *digest, const SaturnSmpc *smpc)
+ {
+     const uint64_t fields[] = {smpc->completion_clock, smpc->rtc_clock, smpc->clock_hz, smpc->command, smpc->pending_command, smpc->status,
+         smpc->port_modes, smpc->rtc_set, smpc->slave_on, smpc->clock_reset_pending, smpc->clock_wakeup, smpc->busy, smpc->reset_disabled,
+-        smpc->want_peripherals, smpc->peripheral_packet, smpc->awaiting_continue};
++        smpc->want_peripherals, smpc->peripheral_packet, smpc->awaiting_continue,
++        smpc->blank, smpc->held_clocks};
+     TAKE_ARRAY(digest, fields);
+     TAKE_ARRAY(digest, smpc->input);
+     TAKE_ARRAY(digest, smpc->output);
+diff --git a/engine/machine.c b/engine/machine.c
+index a21e437604aa4d3a1bedb44b5df27805d00b591b..1fa8b1f8044a474200cbfdb1e17c56f983b396b9 100644
+--- a/engine/machine.c
++++ b/engine/machine.c
+@@ -1867,6 +1867,7 @@ static Sh2StepResult advance_board(SaturnMachine *machine, uint64_t clocks, Sh2S
+         machine->execution->field = machine->frames;
+ #endif
+         machine->scu.irq_pending |= SCU_IRQ_VBLANK_OUT;
++        saturn_smpc_vblank_out(&machine->smpc, clocks);
+     }
+     if (video_edges & SATURN_HBLANK_IN)
+         machine->scu.irq_pending |= SCU_IRQ_HBLANK_IN;
+diff --git a/engine/smpc.c b/engine/smpc.c
+index db77b3854d982b58760bf4de3d6dec2db788fbd7..b44548eb863812f6d5bd855ed5372385101a4eea 100644
+--- a/engine/smpc.c
++++ b/engine/smpc.c
+@@ -156,6 +156,17 @@ static unsigned command_clocks(uint8_t command, const uint8_t input[7])
+     }
+ }
+ 
++/* The pads are collected from V-BLANK-OUT on (Sega's SMPC User's Manual, 1st edition Rel.2, "Command issuance timing" and "Operation when the
++   peripheral data collection time is not optimized"): what a program asks for in the vertical blank comes after its end. Virtua Racing empties its
++   buffer there and takes nothing that came before. The manual gives no length for the collection. When the program lets it (OPE 0) the console
++   moves the collection later from the second field on, to end about 1 ms before the next blank: not done here, the packet is there earlier. A
++   collection asked for outside the blank, where the manual wants none asked for, begins at once. */
++static void collect_pads(SaturnSmpc *smpc, unsigned latency, uint64_t clocks)
++{
++    smpc->held_clocks = smpc->blank ? latency : 0;
++    smpc->completion_clock = smpc->blank ? UINT64_MAX : clocks + latency;
++}
++
+ static void begin_command(SaturnSmpc *smpc, uint8_t command, const uint8_t input[7],
+                           unsigned latency, uint64_t clocks)
+ {
+@@ -173,6 +184,8 @@ static void begin_command(SaturnSmpc *smpc, uint8_t command, const uint8_t input
+     smpc->command = command;
+     /* Native code too: an answer that comes at once reaches a program before it waits for it, and the program drops the pads' part. */
+     smpc->completion_clock = clocks + latency;
++    if (command == SMPC_INTBACK && smpc->peripheral_packet)
++        collect_pads(smpc, latency, clocks);
+ }
+ 
+ static void begin_pending(SaturnSmpc *smpc, uint64_t clocks)
+@@ -187,6 +200,7 @@ static void abort_peripheral_read(SaturnSmpc *smpc, uint64_t clocks)
+ {
+     smpc->awaiting_continue = false;
+     smpc->completion_clock = 0;
++    smpc->held_clocks = 0;
+     smpc->status &= (uint8_t)~SMPC_MORE_PERIPHERALS;
+     smpc->busy = false;
+     begin_pending(smpc, clocks);
+@@ -199,7 +213,7 @@ static void continue_intback(SaturnSmpc *smpc, uint8_t value, uint64_t clocks)
+     } else if ((smpc->input[0] ^ value) & SMPC_CONTINUE) {
+         smpc->awaiting_continue = false;
+         smpc->peripheral_packet = true;
+-        smpc->completion_clock = clocks + smpc->clock_hz / 1000;
++        collect_pads(smpc, smpc->clock_hz / 1000, clocks);
+     }
+ }
+ 
+@@ -220,8 +234,17 @@ static bool write_command(SaturnSmpc *smpc, uint8_t command, uint64_t clocks)
+     return true;
+ }
+ 
++void saturn_smpc_vblank_out(SaturnSmpc *smpc, uint64_t clocks)
++{
++    smpc->blank = false;
++    if (smpc->held_clocks)
++        smpc->completion_clock = clocks + smpc->held_clocks;
++    smpc->held_clocks = 0;
++}
++
+ void saturn_smpc_vblank_in(SaturnSmpc *smpc, uint64_t clocks)
+ {
++    smpc->blank = true;
+     if (clock_command(smpc->command) && smpc->completion_clock && clocks >= smpc->completion_clock)
+         smpc->clock_wakeup = true;
+     if (smpc->awaiting_continue ||
+diff --git a/engine/smpc.h b/engine/smpc.h
+index 63a9e200e82b96e2a055610f8f20bdb0cf4b2ae1..9897946c4939edd83854d3e26002ab3855b857ac 100644
+--- a/engine/smpc.h
++++ b/engine/smpc.h
+@@ -23,6 +23,8 @@ typedef struct {
+     uint8_t rtc[7], memory[4], setting[7], pending_input[7];
+     bool rtc_set, slave_on, clock_reset_pending, clock_wakeup;
+     bool busy, reset_disabled, want_peripherals, peripheral_packet, awaiting_continue;
++    bool blank;                   /* the vertical blank is on */
++    unsigned held_clocks;         /* a collection of the pads that waits for the end of the vertical blank, and its length; 0: none */
+ } SaturnSmpc;
+ 
+ typedef enum {
+@@ -40,6 +42,7 @@ bool saturn_smpc_write(SaturnSmpc *smpc, uint32_t address, unsigned size, uint32
+ SaturnSmpcEvent saturn_smpc_advance(SaturnSmpc *smpc, const SaturnDigitalPad pads[2],
+                                    bool sound_running, uint64_t clocks);
+ void saturn_smpc_vblank_in(SaturnSmpc *smpc, uint64_t clocks);
++void saturn_smpc_vblank_out(SaturnSmpc *smpc, uint64_t clocks);
+ uint64_t saturn_smpc_event_deadline(const SaturnSmpc *smpc);
+ 
+ #endif
+diff --git a/tests/board.c b/tests/board.c
+index 841dcc1c3e879e01e8accbc9d35dff08593aa53c..0555a183b201548ecf2ce77958fd262e7e102e4e 100644
+--- a/tests/board.c
++++ b/tests/board.c
+@@ -2265,6 +2265,28 @@ int main(void)
+     CHECK(saturn_smpc_read(&smpc, 0x0010005f, 1, &value) && value == 0x19);
+     CHECK(saturn_smpc_read(&smpc, 0x00100063, 1, &value) && value == 0);
+ 
++    /* The pads asked for in the vertical blank: after the status, then alone. The collection begins at the blank's end, whenever it was asked for. */
++    CHECK(saturn_smpc_write(&smpc, 0x00100001, 1, 1, 28040000) && saturn_smpc_write(&smpc, 0x0010001f, 1, 0x10, 28040000));
++    CHECK(saturn_smpc_advance(&smpc, pads, true, 28066874) == SATURN_SMPC_INTERRUPT);      /* the status does not wait */
++    CHECK(saturn_smpc_write(&smpc, 0x00100001, 1, 0x80, 28066900));
++    CHECK(saturn_smpc_advance(&smpc, pads, true, 28099999) == SATURN_SMPC_NONE && smpc.busy);
++    saturn_smpc_vblank_out(&smpc, 28100000);
++    CHECK(saturn_smpc_advance(&smpc, pads, true, 28126873) == SATURN_SMPC_NONE);
++    CHECK(saturn_smpc_advance(&smpc, pads, true, 28126874) == SATURN_SMPC_INTERRUPT);
++    CHECK(saturn_smpc_read(&smpc, 0x00100021, 1, &value) && value == 0xf1 && !smpc.busy);
++    saturn_smpc_vblank_in(&smpc, 28500000);
++    CHECK(saturn_smpc_write(&smpc, 0x00100001, 1, 0, 28510000) && saturn_smpc_write(&smpc, 0x0010001f, 1, 0x10, 28510000));
++    CHECK(saturn_smpc_advance(&smpc, pads, true, 28569999) == SATURN_SMPC_NONE);
++    saturn_smpc_vblank_out(&smpc, 28570000);
++    CHECK(saturn_smpc_advance(&smpc, pads, true, 28596873) == SATURN_SMPC_NONE);
++    CHECK(saturn_smpc_advance(&smpc, pads, true, 28596874) == SATURN_SMPC_INTERRUPT);
++    /* A blank that begins ends a collection, one that still waits too. */
++    saturn_smpc_vblank_in(&smpc, 29000000);
++    CHECK(saturn_smpc_write(&smpc, 0x0010001f, 1, 0x10, 29010000));
++    saturn_smpc_vblank_in(&smpc, 29020000);
++    saturn_smpc_vblank_out(&smpc, 29070000);
++    CHECK(saturn_smpc_advance(&smpc, pads, true, 29400000) == SATURN_SMPC_NONE && !smpc.busy);
++
+     static SaturnCdBlock cd;
+     saturn_cd_reset(&cd, NULL);
+     CHECK(saturn_cd_read(&cd, 0x05890018, 2, &value) && value == 0x0043);
