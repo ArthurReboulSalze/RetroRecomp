@@ -94,10 +94,10 @@ Every control can be changed in the game (F2); the other keys are [those of ever
 A game converted with this version can be played by two people, each on their own PC, as on the other machines ([MULTIPLAYER.md](MULTIPLAYER.md)). It is the **standard mode**: every PC waits for both players' buttons. The mode that runs a guess again is out of
 reach, since one frame of a 3D game takes most of the time a frame has. The two games are compared once a second.
 
-- **The host's save is the match's**, with the console's clock and language, which change how a game runs. It is written back once, when the match ends well, and the file before it is kept beside it as `.bak`. Your friend's own save is neither read nor written.
+- **The host's save is the match's**, with the console's clock and language, which change how a game runs. It is written back once, when the match ends well, and the file before it is kept beside it as `.bak`. Your friend's own save is not used and never written; even a damaged one does not stop them. A damaged save on the host's side stops the host's game, and the file is left as it is.
 - **Both need the same disc and the same BIOS**, and a game converted by the same version. The picture settings (F3) are each player's own.
 - A friend who arrives during a match plays from the next start. F8 and F9 are off during a match.
-- **Tried so far** by scripts, on one PC: fights in Virtua Fighter Remix and a two-player race in Sega Rally Championship, 7,800 frames each, a slow line imitated for the second. No match between two PCs yet, and nobody has played one.
+- **Tried so far** by scripts, on one PC: fights in Virtua Fighter Remix and a two-player race in Sega Rally Championship, 7,800 frames each, a slow line imitated for the second. **Both were kept games linked again by hand with this engine, not conversions**, so the room's own check (same disc, same BIOS, same build) was never run on them. No match between two PCs yet, and nobody has played one.
 
 ## 4. The engine
 

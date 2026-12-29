@@ -8,6 +8,7 @@
 
 #include <SDL.h>
 
+#include "hostkit/hostkit_session.h"
 #include "platform_io.h"
 #include "saturn_game_config.h"
 #include "saturn_host.h"
@@ -53,12 +54,20 @@ int main(int argc, char **argv) {
         else if (strcmp(argv[i], "--gfx") == 0 && !rr_saturn_gfx_assign(argv[i + 1]))
             fprintf(stderr, "[saturn] --gfx %s: no such option or value\n", argv[i + 1]);
     }
-    char *runner[] = {argv[0], bios, "--frames", "1", "--disc", disc, "--battery", battery, "--host-clock", NULL};
+    char *runner[10] = {argv[0], bios, "--frames", "1", "--disc", disc};
+    int given = 6;
+    const char *session = getenv(RRHK_SESSION_ENV);
+    if (session && session[0]) {
+        rr_saturn_session_battery = battery;
+    } else {
+        runner[given++] = "--battery";
+        runner[given++] = battery;
+    }
     /* A console whose clock was never set (no save file, or one whose clock neither the BIOS nor a game has set) starts at this PC's date and
        time; a clock that was set is the save's. The converter's checks, hidden or headless, keep the engine's fixed date: their pictures and sound
        must come out the same every time. In a match the host's record replaces this one before the first frame. */
-    const int given = getenv("RETRORECOMP_HOST_TEST_FRAMES") ? 8 : 9;
-    runner[given] = NULL;
+    if (!getenv("RETRORECOMP_HOST_TEST_FRAMES"))
+        runner[given++] = "--host-clock";
     rr_saturn_host_mode = true;
     const int result = saturn_runner_main(given, runner);
     if (result && argc == 1) {

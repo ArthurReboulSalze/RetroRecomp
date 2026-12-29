@@ -65,7 +65,8 @@ class PageToPictureTests(unittest.TestCase):
             (folder / 'saturn_game_config.h').write_text('#define RR_SATURN_GAME_NAME "x"\n#define RR_SATURN_DISC_SHA "x"\n', encoding='utf-8')
             (folder / 'battery.h').write_text('#pragma once\n#include "saturnllr/machine.h"\nenum { SATURN_BATTERY_IMAGE_BYTES = 64 };\n'
                                              'size_t saturn_battery_image(SaturnMachine *, uint8_t *);\nbool saturn_battery_put(SaturnMachine *, const uint8_t *, size_t);\n'
-                                             'bool saturn_battery_write(const char *, SaturnMachine *);\n', encoding='utf-8')
+                                             'bool saturn_battery_write(const char *, SaturnMachine *);\nbool saturn_battery_read(const char *, SaturnMachine *);\n'
+                                             'bool saturn_battery_seed_host_clock(SaturnMachine *);\n', encoding='utf-8')
             includes = ['-I', folder, '-I', ROOT / 'tools/saturn_page/engine', '-I', ROOT / 'native/saturn_machine']
             objects, called = [], set()
             for source in (ROOT / 'native/hostkit/adapters/rrhk_saturn.c', ROOT / 'native/saturn_machine/saturn_host.c', ROOT / 'tools/saturn_page/checks.c'):
@@ -102,6 +103,8 @@ class PageToPictureTests(unittest.TestCase):
                        ('saturn_host.c', 'if (battery_path && saves_allowed && !saturn', 'if (battery_path && !saturn'),
                        ('saturn_host.c', 'if (!saturn_battery_put(machine, in, size))\n        return false;', 'saturn_battery_put(machine, in, size);'),
                        ('saturn_host.c', 'if (session && session[0])', 'if (0)'),
+                       ('saturn_host.c', '    if (own_save_refused)\n        return false;', ''), ('saturn_host.c', '    own_save_refused = false;\n    return true;', '    return true;'),
+                       ('saturn_host.c', 'if (own_save_refused || !battery_path_kept', 'if (!battery_path_kept'),
                        ('saturn_host.c', 'return SATURN_BATTERY_IMAGE_BYTES;', 'return 0;'),
                        ('rrhk_saturn.c', '.side_effects = rr_saturn_saves_allowed,', '')):
             with self.subTest(change[2]):
@@ -123,8 +126,9 @@ class PageToPictureTests(unittest.TestCase):
 #include "platform_io.h"
 #include "saturn_host.h"
 bool rr_saturn_host_mode;
+const char *rr_saturn_session_battery;
 int SDL_ShowSimpleMessageBox(void) { return 0; }
-int saturn_runner_main(int argc, char **argv) { for (int i = 1; i < argc; ++i) puts(argv[i]); return argv[argc] != NULL; }
+int saturn_runner_main(int argc, char **argv) { for (int i = 1; i < argc; ++i) puts(argv[i]); if (rr_saturn_session_battery) puts("held-back"); return argv[argc] != NULL; }
 const char *rr_saturn_media_fault(void) { return NULL; }
 bool rr_saturn_gfx_assign(const char *text) { (void)text; return true; }
 void rr_saturn_bands_start(void) {}
@@ -141,12 +145,16 @@ void rr_saturn_fine_threads(void) {}
             self.assertEqual(linked.returncode, 0, linked.stderr[:900])
 
             def asked(*options, **more):
-                environment = {key: value for key, value in os.environ.items() if key != 'RETRORECOMP_HOST_TEST_FRAMES'}
+                environment = {key: value for key, value in os.environ.items() if key not in ('RETRORECOMP_HOST_TEST_FRAMES', 'RETRORECOMP_NETPLAY_PIPE')}
                 run = subprocess.run([str(program), *options], capture_output=True, text=True, timeout=60, env={**environment, **more},
                                      creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
                 self.assertEqual(run.returncode, 0, run.stderr)
                 return run.stdout.split()
             self.assertIn('--host-clock', asked('--bios', 'b'))
+            self.assertIn('--battery', asked('--battery', 'mine.sav'))
+            # Started for a match, the runner never opens this seat's file: a damaged one would stop a guest who does not need it.
+            match = asked('--battery', 'mine.sav', RETRORECOMP_NETPLAY_PIPE='a,b')
+            self.assertEqual(('--battery' in match, 'mine.sav' in match, 'held-back' in match), (False, False, True))
             self.assertNotIn('--host-clock', asked('--bios', 'b', RETRORECOMP_HOST_TEST_FRAMES='60'))
             self.assertNotIn('--host-clock', asked('--headless', 'b', '--frames', '60'))
 

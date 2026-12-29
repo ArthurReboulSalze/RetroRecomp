@@ -20,6 +20,7 @@
 #endif
 
 bool rr_saturn_host_mode;
+const char *rr_saturn_session_battery;
 
 static SaturnMachine *machine;
 static SaturnMachineState *power_on;
@@ -49,6 +50,7 @@ static bool saves_allowed = true;    /* false in a game started for a match, eve
 static const char *battery_path_kept; /* the same, also for the write of a match's end */
 static SaturnBattery battery_kept, battery_seen;
 static unsigned battery_frames;
+static bool own_save_refused;        /* in a match: this seat's file is damaged or closed to us; only the host's record may start the game */
 
 static bool battery_same(const SaturnBattery *a, const SaturnBattery *b) {
     return !memcmp(a->backup_ram, b->backup_ram, sizeof(a->backup_ram)) && !memcmp(a->settings, b->settings, sizeof(a->settings));
@@ -70,6 +72,8 @@ static void battery_frame(void) {
 bool saturn_external_host_requested(void) { return rr_saturn_host_mode; }
 
 bool rr_saturn_frame(uint16_t pad1, uint16_t pad2) {
+    if (own_save_refused)
+        return false;                                      /* the host: no match on an empty memory, and its file stays as it is */
     saturn_machine_set_digital_pad(machine, 1, true, pad1);
     saturn_machine_set_digital_pad(machine, 2, true, pad2);
     if (saturn_machine_run_frame(machine) != SH2_STEP_OK)
@@ -168,6 +172,7 @@ bool rr_saturn_battery_put(const void *in, size_t size) {
         return false;
     saturn_machine_get_battery(machine, &battery_kept);
     battery_seen = battery_kept;
+    own_save_refused = false;
     return true;
 }
 
@@ -175,7 +180,7 @@ bool rr_saturn_battery_commit(void) {
     static uint8_t image[SATURN_BATTERY_IMAGE_BYTES];
     wchar_t path[4096];
     unsigned tries = RR_SAVE_TRIES;
-    if (!battery_path_kept || !rr_from_utf8(battery_path_kept, path, sizeof(path) / sizeof(*path)) || !rr_save_replaceable(path, sizeof(image), &tries, NULL))
+    if (own_save_refused || !battery_path_kept || !rr_from_utf8(battery_path_kept, path, sizeof(path) / sizeof(*path)) || !rr_save_replaceable(path, sizeof(image), &tries, NULL))
         return false;
     return rr_save_write_kept(path, image, saturn_battery_image(machine, image), &tries);
 }
@@ -277,6 +282,13 @@ static void test_check(void) {
 
 int saturn_external_host(SaturnMachine *handed, const char *battery_path) {
     machine = handed;
+    if (rr_saturn_session_battery && rr_saturn_session_battery[0]) {
+        /* The engine's runner stops on a file it cannot read. A guest needs none: the host's record comes before the first frame. */
+        battery_path = rr_saturn_session_battery;
+        own_save_refused = !saturn_battery_read(battery_path, machine);
+        if (!getenv("RETRORECOMP_HOST_TEST_FRAMES"))
+            saturn_battery_seed_host_clock(machine);       /* a clock that file does not say set: as the runner does (saturn_game.c) */
+    }
     saturn_machine_set_audio_sink(machine, audio_sink, NULL);
     power_on = saturn_machine_save_state(machine);
     battery_file = battery_path_kept = battery_path && battery_path[0] ? battery_path : NULL;
@@ -292,5 +304,5 @@ int saturn_external_host(SaturnMachine *handed, const char *battery_path) {
         fprintf(stderr, "The Saturn battery could not be written to %s\n", battery_path);
     saturn_machine_free_state(power_on);
     power_on = NULL;
-    return code;
+    return own_save_refused ? 2 : code;
 }

@@ -20,14 +20,16 @@ index ed991e72291703de5993a7d8aa5c7bf5b58eeffa..cb6181c2fa818ea5b37d2638e20ae8bb
  if(BUILD_TESTING)
 diff --git a/engine/digest.inc b/engine/digest.inc
 new file mode 100644
-index 0000000000000000000000000000000000000000..37e1beaf4d50f2e344b4b5c46aebf39f739c8577
+index 0000000000000000000000000000000000000000..ac9bc59483c4c6fd33092f63b76a8e932bb6ed9a
 --- /dev/null
 +++ b/engine/digest.inc
-@@ -0,0 +1,196 @@
+@@ -0,0 +1,198 @@
 +/* One number for the machine's state between two frames, to compare two copies of a game that play the same inputs (multiplayer). It only
 +   reads. Every field is named and taken in a fixed order, never a whole struct: padding, pointers and the host's own counters say nothing of
-+   the console. Left out, because they follow from the rest or change nothing of the run: the SH-2's cache lines and break unit, the sound
-+   chip's tables, the finer picture, the statistics, the disc's sectors (their places are taken; a sector the program wrote is taken whole). */
++   the console. Left out because they change nothing of the run: the finer picture, the statistics, what is worked out from the rest (tables).
++   Left out though they are part of the machine: the SH-2's cache lines and break unit, the VDP1's `lines`, `other_field` and `before_early`,
++   the SMPC's `pending_input`, most registers of the sound DSP, and the bytes of the disc's sectors (their places are taken; a sector the
++   program wrote is taken whole). A difference there is seen later only, once it reaches what is taken. */
 +typedef struct { uint64_t lane[4]; } Digest;
 +
 +static void take(Digest *digest, uint64_t value)

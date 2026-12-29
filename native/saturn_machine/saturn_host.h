@@ -16,6 +16,8 @@
 
 /* Set by the game's main before it calls the runner: the window instead of the runner's own frame loop. */
 extern bool rr_saturn_host_mode;
+/* In a game started for a match: this seat's save file, which the engine's runner is not given (it would stop on a damaged one). NULL otherwise. */
+extern const char *rr_saturn_session_battery;
 
 /* The name that stands for what the game holds itself (saturn_disc.c), given to the runner in place of a file: the BIOS, the disc. */
 #define RR_SATURN_HELD "?held"

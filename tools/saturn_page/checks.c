@@ -68,11 +68,13 @@ static int row(const char *name) {
 }
 
 /* ---- a match: the battery memory of the engine that is not there is one byte repeated ---- */
-enum { ALONE, GUEST, HOST, NOT_BEGUN };
+enum { ALONE, GUEST, HOST, NOT_BEGUN, DAMAGED_GUEST, DAMAGED_HOST };
 static uint8_t memory_byte = 1;
 static unsigned files_written;
 static bool has_run;
 static int seat;
+#define DAMAGED (seat == DAMAGED_GUEST || seat == DAMAGED_HOST)
+static unsigned clocks_seeded;
 
 void saturn_machine_get_battery(const SaturnMachine *machine, SaturnBattery *battery) { (void)machine; memset(battery, memory_byte, sizeof(*battery)); }
 size_t saturn_battery_image(SaturnMachine *machine, uint8_t *image) { (void)machine; memset(image, memory_byte, SATURN_BATTERY_IMAGE_BYTES); return SATURN_BATTERY_IMAGE_BYTES; }
@@ -82,6 +84,8 @@ bool saturn_battery_put(SaturnMachine *machine, const uint8_t *image, size_t siz
     memory_byte = image[0];
     return true;
 }
+bool saturn_battery_read(const char *path, SaturnMachine *machine) { (void)path; (void)machine; if (DAMAGED) return false; memory_byte = 3; return true; }
+bool saturn_battery_seed_host_clock(SaturnMachine *machine) { (void)machine; ++clocks_seeded; return true; }
 bool saturn_battery_write(const char *path, SaturnMachine *machine) { (void)path; (void)machine; ++files_written; return true; }
 
 static int file_byte(const char *path) {
@@ -100,7 +104,11 @@ int rrhk_main(const RrhkMachine *machine, const char *title, int flags) {
     CHECK(size == sizeof(record) && !machine->session_save(record, size - 1) && machine->session_save(record, size) == size && record[0] == memory_byte);
     if (seat == NOT_BEGUN) return 0;           /* the other seat's game stopped first: the kit leaves before it sets the match up */
     if (seat != ALONE) machine->side_effects(false);
-    if (seat == GUEST) {
+    if (seat == DAMAGED_HOST) {                /* its own file cannot be read, and nobody gives it another */
+        CHECK(!machine->run_frame(0, 0) && !machine->session_save_commit());
+        return 0;
+    }
+    if (seat == GUEST || seat == DAMAGED_GUEST) {
         memset(record, 7, sizeof(record));
         CHECK(!machine->session_save_put(record, size - 1) && machine->session_save_put(record, size) && memory_byte == 7);
     }
@@ -123,7 +131,7 @@ int rrhk_main(const RrhkMachine *machine, const char *title, int flags) {
 
 static void matches(const char *path) {
     save_path = path;
-    for (seat = ALONE; seat <= NOT_BEGUN; ++seat) {
+    for (seat = ALONE; seat <= DAMAGED_HOST; ++seat) {
         uint8_t old[SATURN_BATTERY_IMAGE_BYTES];
         memset(old, 3, sizeof(old));
         FILE *file = fopen(path, "wb");
@@ -132,6 +140,8 @@ static void matches(const char *path) {
         files_written = 0;
         has_run = false;
         rr_saturn_saves_allowed(true);
+        clocks_seeded = 0;
+        rr_saturn_session_battery = seat >= NOT_BEGUN ? path : NULL;
         if (seat == NOT_BEGUN) {
 #ifdef _WIN32
             _putenv(RRHK_SESSION_ENV "=a-pipe");
@@ -139,7 +149,8 @@ static void matches(const char *path) {
             setenv(RRHK_SESSION_ENV, "a-pipe", 1);
 #endif
         }
-        saturn_external_host(NULL, path);
+        CHECK(saturn_external_host(NULL, seat >= NOT_BEGUN ? NULL : path) == (seat == DAMAGED_HOST ? 2 : 0));
+        CHECK(clocks_seeded == (seat >= NOT_BEGUN));
         CHECK(files_written == (seat == ALONE ? 2u : 0u));                /* alone: after the change, and at the end */
         CHECK(seat == HOST || file_byte(path) == 3);
     }
