@@ -85,8 +85,8 @@ class PictureTests(unittest.TestCase):
 
     def test_a_lost_sound_processor_code_in_the_picture_memory_and_single_bytes_are_said(self):
         read = lambda text: saturn_build.read_run(RUN + text, 0, Path('check.log'))['assumptions']
-        self.assertEqual(read('sound_lost count=0 first=00000000 field=0\nvdp2_byte_writes count=0 first=00000000 field=0\nvdp2_byte_reads count=0 first=00000000 field=0\n'), [])
-        found = read('sound_lost count=2 first=00100000 field=7\n'
+        self.assertEqual(read('sound_lost count=0 first=00000000 field=0 still=0\nvdp2_byte_writes count=0 first=00000000 field=0\nvdp2_byte_reads count=0 first=00000000 field=0\n'), [])
+        found = read('sound_lost count=2 first=00100000 field=7 still=0\n'
                      'vdp2_code processor=master-sh2 instructions=900 first=05e3c7e0 field=12\n'
                      'vdp2_code processor=slave-sh2 instructions=3 first=25e00000 field=15\n'
                      'vdp2_byte_writes count=5 first=05f8010a field=11\nvdp2_byte_reads count=1 first=05f80005 field=9\n')
@@ -97,6 +97,28 @@ class PictureTests(unittest.TestCase):
         words = [saturn_limits.assumption_in_words(one) for one in found]
         for text, part in zip(words, ('lost 2 times', 'wrote 5 single bytes', 'read 1 single bytes', '900 instructions of master-sh2', '3 instructions of slave-sh2')):
             self.assertIn(part, text)
+
+    def test_a_sound_processor_that_never_starts_again_does_not_read_as_one_that_does(self):
+        read = lambda still: saturn_build.read_run(RUN + f'sound_lost count=1 first=00100000 field=33 still={still}\n', 0, Path('check.log'))['assumptions']
+        (back,), (silent,) = read(0), read(1)
+        self.assertEqual((back['started_again'], silent['started_again']), (True, False))
+        self.assertIn('started it again', saturn_limits.assumption_in_words(back))
+        self.assertIn('may stay silent', saturn_limits.assumption_in_words(silent))
+        self.assertNotIn('silent', saturn_limits.assumption_in_words(back))
+        self.assertNotEqual(back['note'], silent['note'])
+
+    def test_a_transparency_by_dot_is_named_only_where_it_is_not_drawn(self):
+        """63-special-colour-calculation.patch draws it (0ee: mode 2 of the first layer); what it keeps refusing has its own words."""
+        asked = lambda registers: saturn_limits.pictures(lost(16, '000=8010 020=0001 0ec=0001 0ee=0002 ' + registers), 4)['asked_for']
+        self.assertEqual(asked('028=0010'), [])
+        self.assertEqual(asked('028=0030'), ['a transparency chosen by colour codes in a layer that has none'])
+        self.assertEqual(asked('028=0010 0e8=0001'), [])
+        self.assertEqual(saturn_limits.pictures(lost(16, '000=8010 020=0001 0e8=0001 0ec=0421 0ee=0001'), 4)['asked_for'], ['four images mixed in one dot'])
+        self.assertEqual(asked('0d6=2000 0e0=0010'), ['a window made of sprites'])
+        self.assertEqual(asked('0d6=2000'), [])
+        self.assertEqual(asked('0d6=0800 0dc=8000'), ['a window with its own edges on each line'])
+        self.assertEqual(asked('0d6=0200 0dc=8000'), [])
+        self.assertEqual(asked('0d0=0002 0d8=8000'), ['a window with its own edges on each line'])
 
 if __name__ == '__main__':
     unittest.main()

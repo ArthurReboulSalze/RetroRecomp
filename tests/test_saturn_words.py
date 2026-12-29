@@ -36,5 +36,31 @@ class SaturnWordsTests(unittest.TestCase):
         self.assertIn('not the same', saturn_limits.assumption_in_words(found))
 
 
+    def test_a_room_refuses_two_games_with_other_own_words(self):
+        """The words are asked for in the game's own header, one line of it: the rest of that file (its title) never enters the identity."""
+        import tempfile
+        from pathlib import Path
+        from retrorecomp import simulation_identity
+        from retrorecomp.systems import registry
+        profile = next(one for one in registry.all_profiles() if one.id == 'saturn')
+
+        def made(folder, words, title='A'):
+            for name, text in (('title/title.json', '{}'), ('build/native-inputs/a.c', 'int a;\n'),
+                               ('host/saturn_game_config.h', f'#define RR_TITLE "{title}"\n' + saturn_words.config(words))):
+                path = Path(folder) / name
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text(text, encoding='utf-8')
+            return simulation_identity.compute(profile, '0' * 64, {}, Path(folder))
+
+        words = saturn_words.OwnWords('a game', 0x06049600, 0x650, 'its matrices')
+        with tempfile.TemporaryDirectory() as folder:
+            without, with_them, again, others = (made(f'{folder}/{name}', asked, name) for name, asked in (
+                ('one', None), ('two', words), ('three', words), ('four', saturn_words.OwnWords('a game', 0x06049600, 0x640, 'its matrices'))))
+        same = simulation_identity.same_simulation
+        self.assertTrue(same(with_them, again))
+        self.assertFalse(same(without, with_them))
+        self.assertFalse(same(with_them, others))
+
+
 if __name__ == '__main__':
     unittest.main()

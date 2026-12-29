@@ -1,8 +1,9 @@
 """ROM-free check of the Sega Saturn engine as a conversion stages it (saturn_engine.stage: the pinned revision with our patches): the engine's own
-tests, those our patches add among them, in the two builds they need. In "function", generated SH-2 code calls each other's signals (signal.c) and
-functions that have no native body (callee.c: the call that a saved state or a write over code must not run again); in "catalog", the board.
+tests, those our patches add among them, in the three builds they need. In "function", generated SH-2 code calls each other's signals (signal.c) and
+functions that have no native body (callee.c: the call that a saved state or a write over code must not run again); "block" is the same with block
+sound, the configuration the games have; in "catalog", the board.
 
-    python tools/saturn_engine_selftest.py [function | catalog]
+    python tools/saturn_engine_selftest.py [function | block | catalog]
 
 It needs the engine's checkout (saturn_engine.fetch) and takes some minutes. Nothing is written outside .build/saturn-engine-selftest."""
 from pathlib import Path
@@ -18,10 +19,11 @@ sys.path.insert(0, str(ROOT))
 
 WORK = ROOT / '.build/saturn-engine-selftest'
 BUILDS = {'function': ('-DSATURNLLR_CPU=function', '-DSATURNLLR_TIME=events', '-DSATURNLLR_BOOT=firmware', '-DSATURNLLR_DISC=direct'),
+          'block': ('-DSATURNLLR_CPU=function', '-DSATURNLLR_TIME=events', '-DSATURNLLR_BOOT=firmware', '-DSATURNLLR_DISC=direct', '-DSATURNLLR_AUDIO=block'),
           'catalog': ('-DSATURNLLR_CPU=catalog', '-DSATURNLLR_VIDEO=software')}
 # Fails on the engine's own revision without our patches too: it wants a stop at code without a native body, which the engine now interprets and counts.
 KNOWN = ('saturn_reset',)
-NEEDED = {'function': 'saturn_callee', 'catalog': 'saturn_board'}
+NEEDED = {'function': 'saturn_callee', 'block': 'saturn_callee', 'catalog': 'saturn_board'}
 HIDDEN = subprocess.CREATE_NO_WINDOW if os.name == 'nt' else 0
 # Libraries the engine shares with other machines, whose tests its build leaves out.
 LIBRARIES = ('external/shared-cores/recomp-image-core', 'external/shared-cores/recomp-mod-core', 'native-tools')

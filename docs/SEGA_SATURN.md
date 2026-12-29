@@ -31,7 +31,7 @@ Status: **experimental**, from 1.15.7, on Windows and Linux. Some discs play wel
 | Sonic 3D Blast (USA) | plays: the movie, the map and Green Grove act 1; from a lone image too. Not converted from end to end yet: its conversion was refused at the second pass, and the game was finished by hand once the engine was corrected (patch 49) |
 
 **Tried on the engine's interpreter for 70 seconds of play, not converted yet** (North American discs, 29 December 2026; one picture a second looked at, all drawn where nothing else is said): Gex and Virtua Cop 2 as far as playing, Sonic Jam to Sonic 1's Green Hill Zone, Shining the Holy Ark to its
-first scene, V.R. Virtua Racing to its demo, NiGHTS into Dreams to its title scene, Tomb Raider to its title menu, Bug Too! through its menus. Mega Man X4 plays, but its opening film is striped. Clockwork Knight 2 lacks a few pictures. Golden Axe: The Duel and The House of the Dead stop in
+first scene, Tomb Raider into its first level, played with a script. V.R. Virtua Racing shows its demo but does not hear the pads yet, and NiGHTS into Dreams is right up to its menus, then its first dream has no picture (windows with their own edges on each line). Bug Too! goes Bug Too! through its menus. Mega Man X4 plays, but its opening film is striped. Clockwork Knight 2 lacks a few pictures. Golden Axe: The Duel and The House of the Dead stop in
 their first seconds. A game that stops is refused, with its reason, and so is one with more than half of its pictures missing; with fewer missing (Clockwork Knight 2: 2 of the 60 looked at) it is converted, and the log and the report say how many.
 
 « Plays » means that a script reached the parts named here and that their pictures were looked at. The owner played some of the games made in December 2026 for a while and named one fault, a slowdown in
@@ -115,7 +115,7 @@ One more is not counted, because every game meets it: **the time the CD drive ta
 here gives one and no console was measured. The data that follow come at once, much faster than a real drive's: loadings are shorter than on the console.
 
 **A known difference: the caches of the two SH-2.** Native code reads the memory itself, where each processor of the console goes on with what its cache holds. It shows only where both use the same words at the same time. Virtua Fighter Remix does
-(its 3D matrices), and a fighter vanished now and then; its second SH-2 has its own copy of those words, read again when the game empties its cache. That is close to the console, not the same, so it is a list by game (`retrorecomp/saturn_words.py`), and the
+(its 3D matrices), and a fighter vanished now and then; its second SH-2 has its own copy of those words, each line read again at its first use after the game empties it. That is close to the console, not the same, so it is a list by game (`retrorecomp/saturn_words.py`), and the
 report of such a game names it (`sh2_own_words`). Eleven other games were counted with the interpreter, which has the caches: six have no such word; two have one or two reads; in Quake and PowerSlave the copy changed nothing worth it; Panzer Dragoon II Zwei is
 not settled.
 

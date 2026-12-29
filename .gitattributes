@@ -119,3 +119,5 @@ native/saturn_machine/patches/62-vdp2-memory-code.patch -text
 native/saturn_machine/patches/63-special-colour-calculation.patch -text
 native/saturn_machine/patches/64-word-sprites-high-resolution.patch -text
 native/saturn_machine/patches/65-rotated-frame-buffer.patch -text
+native/saturn_machine/patches/66-own-words-by-line.patch -text
+native/saturn_machine/patches/67-sound-started-again.patch -text

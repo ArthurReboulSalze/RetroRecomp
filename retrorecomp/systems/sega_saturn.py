@@ -45,8 +45,9 @@ class SegaSaturnProfile(SystemProfile):
     quick_frames = 6400
     fallback_display = 'opcodes'
     # The per-game generated files of the simulation identity, below the build project: the title manifest the converter writes from the
-    # disc and the native code the engine's build generates from it.
-    simulation_sources = (SimulationSource('title/title.json'), SimulationSource('build/native-inputs/*.c'))
+    # disc, the native code the engine's build generates from it, and the words of which the second SH-2 has its own copy (saturn_words.py).
+    simulation_sources = (SimulationSource('title/title.json'), SimulationSource('build/native-inputs/*.c'),
+                          SimulationSource('host/saturn_game_config.h', keep=r'#define RR_SATURN_OWN_WORDS .*'))
     # The components compiled into its games (retrorecomp/notices.py): the engine and the decoders of the disc the game holds. The player shell's are added.
     notice_files = ('licenses/saturn-engine.md', 'licenses/disc-decoders.md')
     # Multiplayer, the delay tier: a field costs too much to run it again (docs/SEGA_SATURN.md); the engine's digest compares the two seats.

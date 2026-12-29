@@ -81,6 +81,8 @@ INPUTS = {
         'native/saturn_machine/patches/63-special-colour-calculation.patch',
         'native/saturn_machine/patches/64-word-sprites-high-resolution.patch',
         'native/saturn_machine/patches/65-rotated-frame-buffer.patch',
+        'native/saturn_machine/patches/66-own-words-by-line.patch',
+        'native/saturn_machine/patches/67-sound-started-again.patch',
         'native/saturn_machine/saturn_disc.c',
         'native/saturn_machine/saturn_game.c',
         'native/saturn_machine/saturn_host.c',

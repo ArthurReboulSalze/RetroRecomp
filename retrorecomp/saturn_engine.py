@@ -24,7 +24,13 @@ this repository. A conversion uses a staged copy:
   before its first sector, 49 goes back to native code only when the cache does not hold the old program (Sonic 3D Blast), 50 writes 28's
   high-resolution rules again from the manuals, 51 gives a network match its digest and its battery record, 52 holds the sound processor's
   native code against the interpreter, 53 counts the room of a sector copy when it is made, 54 bounds the walk of a sprite outside the
-  picture; 15, 16 and 21 are out (21 waits for the bus waits);
+  picture, 55 takes at once the turns of a wait that cannot find the other processor's signal (Sonic 3D Blast), 56 gives the second
+  processor its own copy of the words both use at the same time (Virtua Fighter Remix) and 66 makes that copy come and go line by line, as in
+  its cache, 57 and 58 are the engine author's own: single bytes of the interrupt status, and addresses that repeat (NiGHTS, Gex), 59 starts
+  a disc whose header puts the first stacks lower in the work RAM (Shining the Holy Ark), 60 lets a write to the firmware's ROM change nothing
+  (Virtua Racing), 61 holds a sound processor that ran out of the memory until its reset (Tomb Raider) and 67 says whether it started again,
+  62 interprets code in the picture memory (Virtua Cop 2), 63 draws a transparency by character or by dot (Gex), 64 16-bit sprites under a
+  640-dot screen and 65 a rotated frame buffer (Sonic Jam); 15, 16 and 21 are out (21 waits for the bus waits);
   the preparation's pad pulses are the title's own `prepare.pad`, which the engine plays since 25be3b4);
 * with the adaptations below, each one checked to match exactly once: the build runs headless with our portable tools, in a build folder
   wherever the converter keeps them, and takes its revisions from us instead of from git (a staged copy is not a repository).
@@ -78,7 +84,9 @@ SERIES = (('01-word-lanes.patch', ''), ('02-sh2-dma.patch', ''), ('03-machine-st
           ('62-vdp2-memory-code.patch', ''),
           ('63-special-colour-calculation.patch', ''),
           ('64-word-sprites-high-resolution.patch', ''),
-          ('65-rotated-frame-buffer.patch', ''))
+          ('65-rotated-frame-buffer.patch', ''),
+          ('66-own-words-by-line.patch', ''),
+          ('67-sound-started-again.patch', ''))
 # The patches that change only how a finished picture is made or shown, or the released game's native code (the preparation runs the engine's
 # other processor model): what a preparation run captures does not depend on them.
 PRESENTATION = ('12-picture-bands.patch', '14-cheaper-episodes.patch', '17-slice-at-event.patch', '18-colour-coefficients.patch',
@@ -87,7 +95,8 @@ PRESENTATION = ('12-picture-bands.patch', '14-cheaper-episodes.patch', '17-slice
                 '42-switch-tables.patch', '44-two-rotations.patch', '45-fine-picture.patch', '49-old-cache-line.patch',
                 '51-match-digest.patch', '52-sound-check.patch', '54-far-sprites.patch',
                 '55-cached-wait.patch', '56-own-words.patch',
-                '63-special-colour-calculation.patch', '64-word-sprites-high-resolution.patch')
+                '63-special-colour-calculation.patch', '64-word-sprites-high-resolution.patch',
+                '66-own-words-by-line.patch', '67-sound-started-again.patch')
 MARKER = '.retrorecomp-staged'
 
 # (file of the engine, ((text found exactly once, its replacement), ...))

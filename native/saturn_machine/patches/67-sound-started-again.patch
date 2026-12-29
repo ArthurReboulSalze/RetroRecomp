@@ -1,0 +1,84 @@
+Whether a sound 68000 that got lost (61) started again.
+
+The runner's sound_lost line ends with still=1 when it stands still at the end of the run, so that a silent game is not described as Tomb Raider,
+whose sound comes back. A refused picture also names its line windows (VDP2 registers 0D8 and 0DC). Test: tests/sound_lost.c.
+
+diff --git a/engine/machine.c b/engine/machine.c
+index e2375ee05fe9dbc2ebb0e9cf8a1dfc81693f3760..a21e437604aa4d3a1bedb44b5df27805d00b591b 100644
+--- a/engine/machine.c
++++ b/engine/machine.c
+@@ -3138,7 +3138,9 @@ SaturnReservedReads saturn_machine_reserved_reads(const SaturnMachine *machine)
+ 
+ SaturnLostSound saturn_machine_lost_sound(const SaturnMachine *machine)
+ {
+-    return machine->lost_sound;
++    SaturnLostSound lost = machine->lost_sound;
++    lost.still = machine->sound.lost;
++    return lost;
+ }
+ 
+ uint64_t saturn_machine_sound_dsp_word(const SaturnMachine *machine, unsigned step)
+diff --git a/include/saturnllr/machine.h b/include/saturnllr/machine.h
+index 8b1b6db7a265b1257ce4507506e07df21abbba02..8e4877d0795174b60f60c8e654e891c5e0039e03 100644
+--- a/include/saturnllr/machine.h
++++ b/include/saturnllr/machine.h
+@@ -65,10 +65,11 @@ typedef struct {
+     uint32_t first_address;
+ } SaturnReservedReads;
+ 
+-/* How often the sound processor's program ran out of the memory, and where first (its own address): it stands still until its next reset. */
++/* How often the sound processor's program ran out of the memory, and where first (its own address): it stands still until its next reset. `still`: it does so now. */
+ typedef struct {
+     uint64_t count, first_field;
+     uint32_t first_address;
++    bool still;
+ } SaturnLostSound;
+ 
+ typedef enum {
+diff --git a/runner/bios.c b/runner/bios.c
+index 9d20dfef390b36efe68e454630cd48db696bf3af..6a5776299e328b742b3c35e4b05a48732d202ead 100644
+--- a/runner/bios.c
++++ b/runner/bios.c
+@@ -307,7 +307,7 @@ static bool render_frame(const SaturnMachine *machine, FrameImage *image)
+     if (!saturn_runner_video(machine, image->rgb, image->capacity,
+                              &image->width, &image->height, &native_width)) {
+         static const unsigned registers[] = {0x000, 0x00e, 0x020, 0x022, 0x028, 0x02a, 0x03a,
+-                                             0x0b0, 0x0b4, 0x0d0, 0x0d2, 0x0d4, 0x0d6,
++                                             0x0b0, 0x0b4, 0x0d0, 0x0d2, 0x0d4, 0x0d6, 0x0d8, 0x0dc,
+                                              0x0e0, 0x0e2, 0x0e8, 0x0ea, 0x0ec, 0x0ee};
+         fputs("Cannot render the current VDP2 configuration", stderr);
+         for (unsigned i = 0; i < sizeof(registers) / sizeof(*registers); ++i) {
+@@ -1562,7 +1562,7 @@ review_finished:
+     const SaturnReservedReads reserved = saturn_machine_reserved_reads(machine);
+     printf("reserved_reads count=%" PRIu64 " first=%08" PRIx32 " field=%" PRIu64 " answer=0\n", reserved.count, reserved.first_address, reserved.first_field);
+     const SaturnLostSound lost_sound = saturn_machine_lost_sound(machine);
+-    printf("sound_lost count=%" PRIu64 " first=%08" PRIx32 " field=%" PRIu64 "\n", lost_sound.count, lost_sound.first_address, lost_sound.first_field);
++    printf("sound_lost count=%" PRIu64 " first=%08" PRIx32 " field=%" PRIu64 " still=%u\n", lost_sound.count, lost_sound.first_address, lost_sound.first_field, lost_sound.still);
+ #ifdef SATURNLLR_FUNCTION_CPU
+     if (own_from)
+         printf("own_words from=%08" PRIx32 " bytes=%lu\n", (uint32_t)strtoul(own_from, NULL, 0), strtoul(own_bytes, NULL, 0));
+diff --git a/tests/sound_lost.c b/tests/sound_lost.c
+index e47be6e289f83c9fea51a18272c153baecd64c2e..ed678c2ede1d06458c104dd9e29bb302d1ba2341 100644
+--- a/tests/sound_lost.c
++++ b/tests/sound_lost.c
+@@ -95,7 +95,7 @@ static int test_machine(void)
+     /* An empty memory: ORI.B #0,D0 again and again, 262,144 of them, 8 clocks each: about 11 fields. */
+     CHECK(play(machine, 8) == SH2_STEP_OK);
+     SaturnLostSound lost = saturn_machine_lost_sound(machine);
+-    CHECK(lost.count == 1 && lost.first_address == WINDOW_END && lost.first_field >= 11 && lost.first_field <= 14);
++    CHECK(lost.count == 1 && lost.still && lost.first_address == WINDOW_END && lost.first_field >= 11 && lost.first_field <= 14);
+     CHECK(saturn_machine_sound_status(machine) == M68K_STEP_OK && saturn_machine_sound_state(machine)->regs.PC == WINDOW_END);
+     const uint64_t field = lost.first_field, instructions = saturn_machine_sound_state(machine)->instructions;
+     const uint64_t samples = saturn_machine_audio_samples(machine, &audible);
+@@ -117,9 +117,9 @@ static int test_machine(void)
+     const uint64_t digest = saturn_machine_digest(machine);
+     for (unsigned round = 0; round < 3; ++round) {
+         CHECK(!stored(machine) && start(machine, 0x1000, store, sizeof(store)) == SH2_STEP_OK && play(machine, 1) == SH2_STEP_OK);
+-        CHECK(stored(machine) && saturn_machine_sound_state(machine)->instructions > instructions / 100 && saturn_machine_lost_sound(machine).count == 1);
++        CHECK(stored(machine) && saturn_machine_sound_state(machine)->instructions > instructions / 100 && saturn_machine_lost_sound(machine).count == 1 && !saturn_machine_lost_sound(machine).still);
+         if (round < 2) {
+-            CHECK(saturn_machine_load_state(machine, round ? from_file : state) && saturn_machine_lost_sound(machine).count == 1);
++            CHECK(saturn_machine_load_state(machine, round ? from_file : state) && saturn_machine_lost_sound(machine).count == 1 && saturn_machine_lost_sound(machine).still);
+             CHECK(play(machine, 3) == SH2_STEP_OK && saturn_machine_digest(machine) == digest);
+         }
+     }
