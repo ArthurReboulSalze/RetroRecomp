@@ -1,13 +1,13 @@
-"""PSXRecomp, the engine of the PlayStation's second core (in development, developer only): its pin, its tools, a player's BIOS as C.
+"""PSXRecomp, the engine of the PlayStation's second core: its pin, its tools, a player's BIOS as C.
 
 PSXRecomp (RetroPortingToolKit, mstan) translates a disc's boot program and a BIOS to C ahead of time and links them with a PlayStation
 runtime of its own (GPU, SPU, CD-ROM, MDEC, GTE). It is under the PolyForm Noncommercial License 1.0.0 with the additional permissions of
 its PERMISSIONS.md (licenses/psxrecomp.md). A game is made by one core: our Beetle PSX core (GPL-2.0) is never built into a game of this
 one, and `check_link_inputs` refuses the comparison front ends the engine carries (they are named after their emulators).
 
-**That is not enough to publish a game.** At the pin, the engine's own docs/PROVENANCE.md names code of its runtime that follows the source
-of Beetle PSX (one routine of spu.c « ported verbatim », the cycle and instruction-cache model, mdec.c, cdrom.c) and of DuckStation
-(CC BY-NC-ND: gpu.c, cdrom.c). Every game of this core holds that code; no check of ours can take it out. `PROVENANCE_CLEARED` is the bar.
+At the pin, the engine's own docs/PROVENANCE.md names code of its runtime that follows the source of Beetle PSX (one routine of spu.c « ported verbatim », the
+cycle and instruction-cache model, mdec.c, cdrom.c): our games hold it, credited. What it says follows DuckStation (CC BY-NC-ND) is taken out of them (psxr_parts.py).
+Whether a game may be published is psxr_gate.py's to say (`publication_bar`).
 
 The engine is a git checkout at the pin, never written: none of its files is in this repository. Two files of ours follow its text and are under its
 terms, with its author's permission: psxr_rows.h and psxr_precision.h (licenses/psxrecomp.md says what each follows). Our builds read a copy of it under
@@ -16,8 +16,7 @@ besides is given from outside: the C++ standard headers it takes through others 
 SDL2 names (`SDL2_NAMES`), our static SDL2 and a static zlib. Its own dependencies (libchdr in its tree; libwebp's decoder) are fetched by
 its build from the addresses and SHA-256 of its `third_party/deps.manifest`.
 
-The core is offered nowhere: `offered` is true only where a developer who runs Retro-Recomp from its source names a checkout
-(RETRO_RECOMP_PSXRECOMP).
+While machine_cores.py says that the core is developer only, `offered` is true only where a developer names a checkout (RETRO_RECOMP_PSXRECOMP).
 """
 from __future__ import annotations
 
@@ -34,9 +33,6 @@ from .paths import ROOT
 PSXRECOMP_REV = 'a7a8041eb18f6962dadd0dc36c76561c0d74777d'
 PSXRECOMP_URL = 'https://github.com/RetroPortingToolKit/psxrecomp.git'
 CHECKOUT = 'RETRO_RECOMP_PSXRECOMP'
-# The revision at which the engine's runtime was found free of code that follows Beetle PSX or DuckStation, on Arthur's word: none yet. A game
-# of this core may be published only when this is the pin, so that a new pin is read again (`publication_bar`).
-PROVENANCE_CLEARED = ''
 # The submodules a game's build reads. The netplay ones (lib/recomp-net, lib/retcomm-rbengine) are switched off and never fetched.
 SUBMODULES = 'external/shared-cores'
 ZLIB = 'psx_zlib'                       # its row in the engine's own list of archives
@@ -138,6 +134,9 @@ static void rr_pgxp_follow(void) {
 #endif
 '''
 # In a match the memory card is the host's, in memory: the engine wrote its file after every save and made one where there was none.
+# Before the line where the end of a seek forgets the place that was asked for (cdrom.c). With our rule for second answers (clean/psxr_drive.h) that end is still told when a Setloc
+# came meanwhile, and that Setloc is for the next command.
+KEPT_SETLOC = '        if (s_setloc_lba == drive_head_lba)         /* a Setloc sent during the seek stays, for the next command (Retro-Recomp) */\n'
 FIXES = (
     ('runtime/src/dirty_ram_interp.c', '420fe7994c9942f385abebb3b905376319c0f7e38eaeec8795c50a8760a4d6d8', (
         (422, 'static int ld_instruction_writes(uint32_t, uint32_t);\n'),
@@ -159,7 +158,11 @@ FIXES = (
                '            for (int i = 0; i < 6; ++i) response_push(bin_to_bcd(part[i]));\n'
                '            set_irq(CDIRQ_ACK);\n'
                '            break;\n'
-               '        }\n'),)),
+               '        }\n'),
+        (2860, KEPT_SETLOC),
+        # A sector that arrives in the small delay after an acknowledge waits for its end, as one that was there before: told at once, it took the place of the sector the game was
+        # about to copy, or passed before the one that waited.
+        *psxr_parts.lines(((3005, 3005, '        if (irq_flag == 0 && !pending_present_due) {\n'), (3013, 3013, '        } else if (irq_flag != 0 && dma_cdrom_transfer_active()) {\n'))))),
     ('runtime/src/traps.c', '1a45ae75612d5e77b91e4f602b1055f0e32b514accb933508d9bfd29c8d8d6a0', (
         (1051, '                /* The run that was saved took this check one call deep, where a switch of threads asked by the handler waits for the end\n'
                '                 * of the block. A game entry makes the check itself, at that depth; for any other code it is made here as if there. */\n'
@@ -238,21 +241,26 @@ def checkout() -> Path:
     return Path(os.environ.get(CHECKOUT) or ROOT / '.deps' / 'psxrecomp')
 
 
+def _developer_only() -> bool:
+    from .machine_cores import cores
+    return next(core for core in cores('psx') if core.available == f'{__name__}:offered').developer_only
+
+
 def unavailable() -> str:
-    """Why this installation cannot make a game of this core, a sentence for the player; '' when it can."""
+    """Why this installation cannot make a game of this core, a sentence for the player; '' when it can. The two halves of the switch are asked together: a core offered while no
+    game of it may be published would give a player a whole conversion and nothing at its end."""
     import platform
     from .paths import ASSETS
     if os.name != 'nt' or platform.machine().upper() not in ('AMD64', 'X86_64'):
         return 'PSXRecomp makes games on Windows (64-bit Intel or AMD) only for now: here, PlayStation games use Beetle PSX.'
     if not (ASSETS / 'native' / 'psxr_machine' / 'psxr_main.c').is_file():
         return "PSXRecomp's files are missing from this installation: PlayStation games use Beetle PSX."
-    return ''
+    return '' if _developer_only() else publication_bar()
 
 
 def offered() -> bool:
     """Whether this installation may show the core. While machine_cores.py declares it developer only, a developer has to name a checkout of the engine."""
-    from .machine_cores import cores
-    if next(core for core in cores('psx') if core.available == f'{__name__}:offered').developer_only and not (Path(os.environ.get(CHECKOUT) or '-') / 'runtime' / 'runtime.cmake').is_file():
+    if _developer_only() and not (Path(os.environ.get(CHECKOUT) or '-') / 'runtime' / 'runtime.cmake').is_file():
         return False
     return not unavailable()
 
@@ -474,10 +482,11 @@ def bios_code(engine: Path, build: Path, bios, emit=print) -> Path:
 
 def publication_bar() -> str:
     """Why no game of this core may be published, whatever it can do; '' when nothing in its licences stands in the way."""
-    if PROVENANCE_CLEARED == PSXRECOMP_REV:
+    from . import psxr_gate
+    if psxr_gate.PROVENANCE_CLEARED == PSXRECOMP_REV:
         return ''
-    return ('PSXRecomp\'s own docs/PROVENANCE.md says that parts of its runtime follow the source of Beetle PSX (GPL) and DuckStation '
-            '(CC BY-NC-ND): no game of this core is published before that is settled.')
+    return ('PSXRecomp\'s own docs/PROVENANCE.md names parts of its runtime that follow another emulator\'s source: no game of this core is published before that is settled '
+            'for this revision.')
 
 
 def link_inputs(ninja: str, target: str) -> set[str]:

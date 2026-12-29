@@ -74,7 +74,11 @@ static inline int rr_drive_in_set(uint32_t set, uint8_t command)
 }
 
 /* 1: the INT2 of `waiting` is never given. 0: it comes at its time.
- * For a command the drive accepts: one it refuses (INT5) puts nothing in the place of the earlier one. */
+ * For a command the drive accepts: one it refuses (INT5) puts nothing in the place of the earlier one.
+ * An answer that still comes only tells the end of its own command. What a later command has set stays: a Setloc
+ * sent while a seek lasts is for the next command, and the end of the seek does not process it.
+ * What the runtime does otherwise: it asks before it knows whether the command is accepted, so a refused one drops
+ * the answer too, and it holds one late answer, so of a Pause then a Stop the second one's alone is given. */
 static inline int rr_drive_drops_answer(uint8_t waiting, uint8_t command)
 {
     if (!rr_drive_in_set(RR_DRIVE_SECOND_ANSWER, waiting))

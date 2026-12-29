@@ -1,0 +1,154 @@
+/* The disc drive of the engine our games are built with (its cdrom.c, corrected: psxr_engine.FIXES, native/psxr_machine/clean/psxr_drive.h), driven by its registers as a game
+ * does: what it reads after each suite of commands, and the answers it gives. No disc and no BIOS: a sector holds its own number. tools/psxr_drive_selftest.py.
+ * Retro-Recomp's own code (MIT). */
+#include "../src/cdrom.c"
+#include <stdarg.h>
+#include <stdbool.h>
+#include <stdio.h>
+#include <string.h>
+
+/* The rest of the console, as little of it as the drive asks for. */
+uint32_t i_stat, g_debug_current_func_addr, g_debug_last_store_pc;
+uint64_t s_frame_count, psx_cycle_count;
+int dma_cdrom_transfer_active(void) { return 0; }
+void psx_irq_raise(uint32_t bit, uint32_t detail) { (void)detail; i_stat |= bit; }
+static void sector(uint32_t at, uint8_t *out, int size, int place) { memset(out, 0, (size_t)size); memcpy(out + place, &at, 4); }
+int iso_read_sector(void *disc, uint32_t at, uint8_t *out, int size) { (void)disc; sector(at, out, size, 0); return 1; }
+int iso_read_raw_sector(void *disc, uint32_t at, uint8_t *out, int size) {
+    int m, s, f;
+    (void)disc;
+    sector(at, out, size, 24);
+    lba_to_msf((int)at, 150, &m, &s, &f);
+    out[12] = bin_to_bcd(m); out[13] = bin_to_bcd(s); out[14] = bin_to_bcd(f); out[15] = 2; out[18] = out[22] = 8;
+    return 1;
+}
+void *iso_open(const char *path) { (void)path; return &i_stat; }
+void iso_close(void *disc) { (void)disc; }
+uint32_t iso_sector_count(void *disc) { (void)disc; return 300000; }
+int iso_track_count(void *disc) { (void)disc; return 1; }
+int iso_track_is_audio(void *disc, int track) { (void)disc; (void)track; return 0; }
+int iso_cdda_track_count(void *disc) { (void)disc; return 1; }
+int iso_cdda_track_is_audio(void *disc, int track) { (void)disc; (void)track; return 0; }
+uint32_t iso_cdda_sector_count(void *disc) { (void)disc; return 300000; }
+uint32_t iso_cdda_track_start_lba(void *disc, int track) { (void)disc; (void)track; return 0; }
+uint32_t iso_cdda_track_pregap_lba(void *disc, int track) { (void)disc; (void)track; return 0; }
+int iso_read_cdda_sector(void *disc, uint32_t at, uint8_t *out, int size) { (void)disc; sector(at, out, size, 0); return 0; }
+int iso_has_subq_replacements(void *disc) { (void)disc; return 0; }
+int iso_read_subq(void *disc, uint32_t at, uint8_t *out, int size, int *valid) { (void)disc; (void)at; (void)out; (void)size; *valid = 0; return 0; }
+void spu_cd_audio_reset(void) {}
+void spu_cd_audio_push(const int16_t *stereo, int frames) { (void)stereo; (void)frames; }
+void event_ring_record(uint16_t kind, uint8_t detail) { (void)kind; (void)detail; }
+void event_ring_record_aux(uint16_t kind, uint8_t detail, uint32_t aux) { (void)kind; (void)detail; (void)aux; }
+void audio_trace_event(uint16_t kind, uint32_t a, uint32_t b) { (void)kind; (void)a; (void)b; }
+void savestate_set_disc_scope(int disc) { (void)disc; }
+int psx_netplay_cd_bisect_active(void) { return 0; }
+int psx_netplay_is_resimulating(void) { return 0; }
+uint32_t psx_netplay_sim_tick(void) { return 0; }
+uint32_t interrupts_get_cycles_since_vblank(void) { return 0; }
+
+/* ---- the game ---- */
+enum { STATUS = 0x1F801800, PATIENT = 60000000, BRIEF = 200000, STEP = 64, SECTOR = 225792 };
+static char told[1024];             /* what it was told: « 3 » an INT3, « 1[5000] » an INT1 and the sector it then copied */
+static uint32_t last_ack, soonest;  /* cycles between an acknowledge and the interrupt after it: the least seen for an INT1 that waited */
+static void say(const char *format, ...) {
+    va_list values;
+    const size_t at = strlen(told);
+    va_start(values, format);
+    vsnprintf(told + at, sizeof told - at, format, values);
+    va_end(values);
+}
+static void bank(uint8_t number) { cdrom_write(STATUS, number); }
+static void run(uint32_t cycles) { for (uint32_t n = 0; n < cycles; n += STEP) { psx_cycle_count += STEP; cdrom_advance(STEP); } }
+static int interrupt(void) { bank(1); const int flags = cdrom_read(STATUS + 3) & 7; bank(0); return flags; }
+static bool waited;                 /* a sector was waiting when the game acknowledged */
+static void acknowledge(void) { waited = pending_dataready; bank(1); cdrom_write(STATUS + 3, 7); bank(0); last_ack = (uint32_t)psx_cycle_count; }
+static uint32_t copied(void) { bank(0); cdrom_write(STATUS + 3, 0); cdrom_write(STATUS + 3, 0x80); return cdrom_dma_read(); }
+static int answer(uint32_t patience) {
+    for (uint32_t n = 0; n < patience; n += STEP) {
+        const int flags = interrupt();
+        if (flags) {
+            const uint32_t after = (uint32_t)psx_cycle_count - last_ack;
+            const bool late = waited;
+            acknowledge();
+            if (flags == 1) { if (late && after < soonest) soonest = after; run(1024); say(" 1[%u]", copied()); }      /* a handler acknowledges first and copies a little later */
+            else say(" %d", flags);
+            return flags;
+        }
+        run(STEP);
+    }
+    return 0;
+}
+static void command(uint8_t code, int parameters, ...) {
+    va_list values;
+    bank(0);
+    va_start(values, parameters);
+    while (parameters--) cdrom_write(STATUS + 2, (uint8_t)va_arg(values, int));
+    va_end(values);
+    cdrom_write(STATUS + 1, code);
+}
+static void send(const char *word) {            /* one word of a line of SUITES */
+    unsigned at, code;
+    if (sscanf(word, "@%u", &at) == 1) {
+        int m, s, f;
+        lba_to_msf((int)at, 150, &m, &s, &f);
+        command(0x02, 3, bin_to_bcd(m), bin_to_bcd(s), bin_to_bcd(f));
+    } else if (!strcmp(word, "mode")) command(0x0E, 1, 0x80);
+    else if (sscanf(word, "%x", &code) == 1) command((uint8_t)code, 0);
+    answer(BRIEF);                              /* its INT3 (or INT5) */
+}
+
+/* « @1000 »: Setloc of sector 1000. Two figures: a command. « wait »: until an answer comes, a long time if need be. « late »: the game is busy for more than two sectors, by every length up to three. `reads`: the sectors
+ * copied, in order. */
+typedef struct { const char *suite, *reads; } Suite;
+static const Suite SUITES[] = {
+    /* a place given while the drive still seeks the one before: it is for the next command, the end of the seek does not take it away */
+    {"@1000 15 @5000 wait 06 wait wait", "5000 5001"}, {"@1000 15 @5000 wait 1B wait wait", "5000 5001"},
+    {"@1000 16 @5000 wait 06 wait wait", "5000 5001"}, {"@1000 16 @5000 wait 1B wait wait", "5000 5001"},
+    {"@1000 15 @5000 06 wait wait", "5000 5001"}, {"@1000 16 @5000 1B wait wait", "5000 5001"},
+    {"@1000 15 @5000 01 wait 06 wait wait", "5000 5001"}, {"@1000 15 01 @5000 wait 06 wait wait", "5000 5001"}, {"@1000 15 mode @5000 wait 06 wait wait", "5000 5001"},
+    {"@1000 15 @5000 09 wait 06 wait wait", "5000 5001"}, {"@1000 15 @5000 wait 09 wait 06 wait wait", "5000 5001"}, {"@1000 15 @5000 08 wait 06 wait wait", "5000 5001"},
+    {"@1000 15 @5000 0A wait 06 wait wait", "5000 5001"}, {"@1000 15 @5000 wait 0A wait 06 wait wait", "5000 5001"},
+    {"@1000 15 @5000 15 wait 06 wait wait", "5000 5001"}, {"@1000 15 @5000 wait 15 wait 06 wait wait", "5000 5001"}, {"@1000 15 @5000 wait @7000 06 wait wait", "7000 7001"},
+    {"@1000 15 @1000 wait 06 wait wait", "1000 1001"}, {"@1000 15 wait 06 wait wait", "1000 1001"}, {"@1000 15 wait @5000 06 wait wait", "5000 5001"}, {"@1000 15 06 wait wait", "1000 1001"},
+    /* a file read one sector at a time, each asked for while the drive reads on (what the « goes on » rule is for) */
+    {"@1000 06 wait @1001 06 wait @1002 06 wait @1003 06 wait @1004 06 wait @1005 06 wait", "1000 1001 1002 1003 1004 1005"},
+    {"@1000 1B wait @1001 1B wait @1002 1B wait @1003 1B wait", "1000 1001 1002 1003"},
+    /* and after a seek, with the next place already given while it lasts */
+    {"@1000 15 @1000 wait 06 wait @1001 06 wait @1002 06 wait", "1000 1001 1002"}, {"@1000 15 @1001 wait 06 wait @1002 06 wait @1003 06 wait", "1001 1002 1003"},
+    {"@1000 06 wait @1001 06 wait @1003 06 wait wait", "1000 1001 1003 1004"}, {"@1000 06 wait @1001 06 wait @1000 06 wait wait", "1000 1001 1000 1001"},
+    {"@1000 06 wait wait 09 wait 06 wait wait", "1000 1001 1002 1003"}, {"@1000 06 wait 09 mode @5000 06 wait wait", "1000 5000 5001"},
+    /* a game that is late: the sector that waited is told after it has acknowledged, and it copies the right one, also when another arrives at that moment */
+    {"@1000 06 wait late wait wait wait", NULL}, {"@1000 06 wait late wait wait late wait wait wait", NULL}, {"@1000 1B wait late 01 wait wait late 11 wait wait wait", NULL}};
+
+int main(void) {
+    unsigned failed = 0, tried = 0;
+    for (size_t n = 0; n < sizeof SUITES / sizeof *SUITES; ++n) for (uint32_t busy = 2 * SECTOR + STEP; busy < 3 * SECTOR; busy += SUITES[n].reads ? SECTOR : 640) {
+        char line[256], reads[256] = "";
+        psx_cycle_count = 1000000;
+        cdrom_init("authored");
+        bank(1); cdrom_write(STATUS + 2, 0x1F); bank(0);
+        command(0x0A, 0);
+        while (answer(PATIENT)) ;
+        send("mode");
+        told[0] = 0; soonest = UINT32_MAX;
+        snprintf(line, sizeof line, "%s", SUITES[n].suite);
+        for (char *word = strtok(line, " "); word; word = strtok(NULL, " ")) {
+            if (!strcmp(word, "wait")) answer(PATIENT);
+            else if (!strcmp(word, "late")) run(busy);
+            else send(word);
+        }
+        for (const char *at = told; (at = strchr(at, '[')); ++at) { unsigned got; sscanf(at, "[%u", &got); snprintf(reads + strlen(reads), sizeof reads - strlen(reads), "%s%u", *reads ? " " : "", got); }
+        bool ok = SUITES[n].reads ? !strcmp(reads, SUITES[n].reads) : true;
+        if (!SUITES[n].reads) {                 /* in order, none twice, and never within the routine that acknowledged */
+            unsigned before = 0, got;
+            for (const char *at = told; (at = strchr(at, '[')); ++at) { sscanf(at, "[%u", &got); ok = ok && got > before; before = got; }
+            ok = ok && soonest + STEP >= rr_drive_next_sector_delay();
+        }
+        ++tried;
+        if (ok && !SUITES[n].reads && busy > 2 * SECTOR + STEP) continue;      /* one line for all the moments, but for those that are wrong */
+        printf("%s %s: read %s;%s\n", ok ? "ok  " : "BAD ", SUITES[n].suite, reads, told);
+        failed += !ok;
+    }
+    printf("%u of %u wrong\n", failed, tried);
+    return failed != 0;
+}

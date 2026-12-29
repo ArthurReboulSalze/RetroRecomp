@@ -46,7 +46,7 @@ Retro-Recomp's licence (MIT). Each piece was written from a contract and PSX-SPX
 authors as written without porting code; the page above also says that two of their texts on it need to be reconciled. It is in our games as they made it.
 
 None of these files is in this repository or in the converter: the engine is fetched from its authors' repository, at the pinned revision, by the player's own PC.
-`psxr_engine.PROVENANCE_CLEARED` names the revision whose games may be made for players, on the maintainer's word.
+`retrorecomp/psxr_gate.py` names the revision whose games may be made for players, on the maintainer's word.
 
 Compiled into a game of this core:
 

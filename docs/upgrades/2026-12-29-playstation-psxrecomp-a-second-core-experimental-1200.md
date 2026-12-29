@@ -9,7 +9,7 @@
 - **What it does not have:** light guns (such a game is converted with Beetle PSX, and the log says why), Linux, and the paths other players shared.
 - **What is not known:** no route is compared with another emulator nor with a console, and few games were tried. The report says it.
 - **Memory cards:** each core has its own. The first time a game changes core, the new one gets a copy of the card if it has none; a card that exists is never written over. Quick states stay with their core.
-- **What follows another emulator:** the engine's authors name passages that follow DuckStation. None is in our games: they are taken out when a game is built, and five small pieces were written again from the
+- **What follows another emulator:** the engine's authors name passages that follow DuckStation. None is in our games: they are taken out when a game is built, and six small pieces were written again from the
   public hardware documentation. Passages that follow Beetle PSX stay, credited, while the authors replace them ([licenses/psxrecomp.md](../licenses/psxrecomp.md)).
 - **The first conversion** fetches the engine (about 100 MB) and builds its tools. A game then takes longer than with Beetle PSX.
 - PSXRecomp is noncommercial: the game made with it, with its notices inside, is free and is not to be sold. As every PlayStation game here, its file holds your disc and

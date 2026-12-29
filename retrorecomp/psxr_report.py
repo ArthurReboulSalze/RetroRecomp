@@ -85,7 +85,8 @@ def common(found: dict, *, item, bios, level: str, dressed: dict, final: Path) -
         'native_validation': {'passed': True, 'scope': SCOPE, 'reference_kind': REFERENCE, 'cpu_fidelity_validated': False, 'independent_cpu_oracle': False,
                               'hardware_fidelity_validated': False, 'full_game_validated': False,
                               'packed_reference_match': True},      # the routes ran in the finished file: nothing is compressed nor added after them
-        'native_coverage': "the boot program from its entry and its calls, the BIOS, and the code of the disc that the routes ran, each used only while the RAM holds the words it was made from",
+        'native_coverage': "the boot program from its entry and its calls, the BIOS, and the code of the disc that the routes ran, each used only while the RAM holds the words it was made from"
+                           + (f'; {left} image(s) of that code could not be translated and are interpreted' if (left := found['overlays'].get('images_left_to_the_interpreter')) else ''),
         'runtime_learning': False, 'hardware_fidelity': 'not measured' + ('' if bios else '; free BIOS (OpenBIOS) instead of the console\'s own'),
         'physical_latency_measured': False, 'latency_ms': None, 'hardware_accuracy_validated': False, 'full_game_validated': False,
         'game_states': {'supported': True, 'save_key': 'F8', 'load_key': 'F9', 'compatibility': 'exact disc, engine revision, corrections and build settings',

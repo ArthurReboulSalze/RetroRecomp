@@ -902,11 +902,11 @@ def trial(path: Path, *, title=None, psx_bios=None, frames: int = 3600, scan_lev
         lap('observation')
         overlays, seen = overlay_code(engine, tools, project, captures, {pc for row in observed for pc in row['interpreted_entries']}, log,
                                       shell_record(bios.path.read_bytes()) if images else None)
+        if left := seen.get('images_left_to_the_interpreter'):
+            emit(f'PlayStation (PSXRecomp): {left} of the {seen["captured_images"] + bool(images)} images of code could not be translated; that code is interpreted, and counted.')
         if overlays:
             emit(f'PlayStation (PSXRecomp): linking the code that arrived from the disc ({seen["captured_images"]} images)'
                  + (' and the introduction of the BIOS.' if images else '.'))
-            if left := seen.get('images_left_to_the_interpreter'):
-                emit(f'PlayStation (PSXRecomp): {left} of them could not be translated; that code is interpreted, and counted.')
             make(overlays)
         lap('overlays')
         rows = play('routes')

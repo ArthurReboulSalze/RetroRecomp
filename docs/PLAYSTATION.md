@@ -445,7 +445,7 @@ Beetle PSX is the PlayStation's core and the one used when nothing is chosen. A 
 ([QUALIFICATION.md](QUALIFICATION.md) has this one's state). It is built on Windows only, for 64-bit Intel and AMD: elsewhere it is not offered, and asking for it says why.
 
 Its licence is noncommercial and Beetle PSX's is the GPL, so one game is made by one core. Some of the engine's runtime still follows Beetle PSX's source, as
-its authors say; they are replacing it ([licenses/psxrecomp.md](../licenses/psxrecomp.md)). What they say follows DuckStation is not in our games: it is taken out when a game is built, and five small pieces were written
+its authors say; they are replacing it ([licenses/psxrecomp.md](../licenses/psxrecomp.md)). What they say follows DuckStation is not in our games: it is taken out when a game is built, and six small pieces were written
 again from the public hardware documentation ([UPSTREAMS.md](UPSTREAMS.md#playstation-second-core-what-is-taken-out-of-psxrecomp-and-written-again)).
 
 What it cannot make is said before anything is built: a game played with a light gun goes to Beetle PSX, with the reason in the log; a BIOS that is not a version 3.0
@@ -470,8 +470,8 @@ between the two is where an interrupt is taken: at the end of a run of instructi
 
 Its game opens in Retro-Recomp's own window (`native/psxr_machine/psxr_main.c` over the host kit; the engine's front end never opens): the picture and its
 graphics rows (below), two pads with their sticks and rumble, sound, the kit's menus, and the memory card of port 1 as a raw `.mcr` file. That file is in
-`datas/psxrecomp/saves` beside the game, never in the other core's `datas/saves`: neither core touches the other's card. Both are raw images of a card, so a player who
-changes core can copy one by hand, under the name the other expects.
+`datas/psxrecomp/saves` beside the game, never in the other core's `datas/saves`: neither core writes in the other's card. Both are raw images of a card: when
+a game changes core, the new one gets a copy if it has none yet, and a card that exists is never written over (`psxr_cards.py`).
 The engine's own files (its notes, settings and mods) are in a folder of the disc under `datas/psxrecomp`, and beside the game it looks for
 nothing outside `datas`. The game is one file, which can be anywhere: its program, the player's BIOS in it, and its discs after it in the pack of the other
 core's games (`psx_pack.py`), an EBOOT's blocks still compressed. The engine opens a disc by its path with the C++ library's file stream; a header of ours forced into
@@ -490,7 +490,7 @@ beside the program: the new game does not read it, and it can be deleted.
 Beside that description the
 engine also reads `game_options.toml` and a `translations` folder when there are any, and it makes the `cards` folder the description names. The engine starts as it was checked, by its own `main()`, and our window changes none of its
 sources: seven names of its `main.cpp`, one of its `boot_state.c` and one of its `savestate.c` are given to our file when it is compiled
-(`retrorecomp/psxr_window.py`; the three corrections we carry are in [UPSTREAMS.md](UPSTREAMS.md)). It is built twice from the same sources: the checks run a build with
+(`retrorecomp/psxr_window.py`; our corrections are in [UPSTREAMS.md](UPSTREAMS.md)). It is built twice from the same sources: the checks run a build with
 the engine's diagnostics and no window; the game a player opens is built in the engine's release mode, without its debug server and its
 diagnostic rings, and a conversion stops if the build says otherwise (`psxr_engine.check_player_build`). A conversion plays every route in both and stops unless
 both did the same, by a digest of the RAM at every frame, of every picture and of every sample of sound, and by their instruction counts

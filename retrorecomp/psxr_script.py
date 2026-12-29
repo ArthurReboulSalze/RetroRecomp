@@ -29,10 +29,12 @@ def command(engine: Path) -> list:
 
 def left_out(said: str) -> int:
     """The images the program did not translate, and gave up nothing else for: it ends with an error when one image holds an instruction it does not know (code for a chip the
-    console has not, or data taken for code), after it wrote all the others. That code stays interpreted, and counted. 0: another error, or none."""
+    console has not, or data taken for code), after it wrote all the others. That code stays interpreted, and counted. 0: another error, or none. Every failure has to say that
+    cause and no other: under the same word (« audit ») the program also tells a fault of its translator, a call in its own C to a function that is not there (`unknown_bad`)."""
     result = re.search(r'^PSX_SHARD_RESULT ok=\d+ failed=(\d+) ', said, re.M)
-    causes = dict(re.findall(r'^    - (\w+): (\d+)\r?$', said, re.M))
-    return int(result[1]) if result and causes == {'audit': result[1]} else 0
+    failures = re.findall(r'^    ! \[(\w+)\] [^\r\n]*: (\d+) unknown_bad, (\d+) unsupported\r?$', said, re.M)
+    known = [1 for cause, bad, unsupported in failures if cause == 'audit' and int(bad) == 0 and int(unsupported) > 0]
+    return len(known) if result and len(known) == int(result[1]) else 0
 
 
 def _written_where_asked() -> None:
@@ -52,6 +54,13 @@ def _written_where_asked() -> None:
             options['creationflags'] = options.get('creationflags', 0) | subprocess.CREATE_NO_WINDOW
             start(self, *arguments, **options)
         subprocess.Popen.__init__ = quiet
+
+
+def _for_the_packager() -> None:
+    """Never called. The program is fetched with the engine, so whoever packages the converter cannot see what it imports: PyInstaller reads it here, and takes it along.
+    test_psxr.py compares the list with the program at the pin."""
+    import argparse, array, base64, binascii, bisect, collections, concurrent.futures, contextlib, contextvars, ctypes, functools, glob, hashlib, heapq, io, itertools, json  # noqa: E401, F401
+    import msvcrt, platform, shutil, struct, sysconfig, tempfile, threading, time, tomllib, uuid        # noqa: E401, F401
 
 
 def main(arguments: list[str]) -> int:

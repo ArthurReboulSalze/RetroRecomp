@@ -611,13 +611,15 @@ it off in their copy of the engine, and put one of our headers behind it where t
 |---|---|---|
 | The edges of a triangle | `gpu_sw_edges.h` (the page does not name it) and a copy in `gpu.c` that nothing calls | `clean/psxr_edges.h`: the first whole point at or right of the exact edge. The same points as before on every triangle tried (535,560,704 rows) |
 | The lines a television shows | `display_scanout.h` | `clean/psxr_scanout.h`: the scanlines PSX-SPX gives. NTSC as before; PAL 19 to 306, where it was 20 to 307 |
-| The disc drive: when the next sector is told, a Read asked while it reads, a second answer dropped by a new command | `cdrom.c` | `clean/psxr_drive.h` |
+| The disc drive: when the next sector is told, a Read asked while it reads, a second answer dropped by a new command | `cdrom.c` | `clean/psxr_drive.h` for the three rules and the length of the small delay, `clean/psxr_notice.h` for when a sector is told after an acknowledge |
 | Where a voice starts | `spu.c` | `clean/psxr_voice.h`: the block of 16 bytes that holds the address, as before |
 | The end mark of a poly-line | `gpu.c` | `clean/psxr_polyline.h`: PSX-SPX's own test |
 | PGXP's cache by position, its precise culling, its depth buffer and seams | `gte.cpp`, `pgxp.cpp`, `gpu_gl_renderer.c` | Taken out, nothing in its place: our games never switched them on |
 
-**How they were written.** One agent read the old passages and wrote a contract for each piece: what goes in, what comes out, what a game needs of it, with no word of the old code. Another agent, started for it, who
-had only that contract and PSX-SPX (revision `6d7d1bc1`) and opened no emulator's source, wrote the header and its test. `tools/psxr_clean_selftest.py` runs the tests, in C and in C++.
+**How they were written.** One agent read the old passages and wrote a contract for each piece: what goes in, what comes out, what a game needs of it. The briefs hold the engine's own field names and argument order,
+nothing of the passages: no figure, no formula, no order of steps. Another agent, started for it, had only that contract and PSX-SPX (revision `6d7d1bc1`), and wrote the header and its test. It is a program of the same model as the
+first: that it used no memory of an emulator's source is its own word, in its notes, and nothing can show it. `tools/psxr_clean_selftest.py` runs the tests, in C and in C++.
+`tools/psxr_drive_selftest.py` drives the engine's own disc drive, with these rules in it, by its registers: suites of commands, a game late by every length up to three sectors, and the sectors it then copies.
 
 **Three values are our choices**, where PSX-SPX gives no figure. None is a measure of a console:
 
@@ -625,9 +627,11 @@ had only that contract and PSX-SPX (revision `6d7d1bc1`) and opened no emulator'
   ROM at the cost it gives, and a quarter more. The engine had 500.
 - **A Read that names the very next sector goes on without a seek.** The page speaks of the same place and of another one, not of this case.
 - **Which second answers a new command drops.** The page settles five pairs and calls the others « unknown ». Ours: a command that has a second answer of its own drops the earlier one, a command that ends with its
-  first answer leaves it.
+  first answer leaves it. The end of a seek is then told after a Setloc sent meanwhile, and one line of ours keeps that Setloc for the next command (`psxr_engine.KEPT_SETLOC`): the engine, which dropped that
+  answer, had no need of it. Two things stay the engine's: a command it refuses drops the earlier answer too, and it holds one late answer, so after a Pause and a Stop the Stop's alone is given.
 
-What stays the engine's own: PGXP itself (`pgxp.cpp`), which its authors describe as written without porting code; their page says that two of their texts on it need to be reconciled.
+What stays the engine's own: PGXP itself (`pgxp.cpp`), which its authors describe as written without porting code; their page says that two of their texts on it need to be reconciled, and their list of its
+features was read from DuckStation's source, « behaviour only » (`docs/ENHANCEMENTS.md`, G1.14).
 
 ## PlayStation, second core: the fixes carried on PSXRecomp
 
@@ -646,6 +650,9 @@ engine's text; at a pin where that file changed, the build stops.
   into the gap before a piece of music and waits until the drive says that track and index 0, ten times, before it plays it: it stayed black
   after its title, on every path. The engine already finds the track of a place for its Play command; the answer uses that now. With the fix the
   game goes on to Lara's home. Not offered upstream yet.
+- **A sector told before the one that waited** (`runtime/src/cdrom.c`, `process_read_stream`, 29 December 2026). After an acknowledge, the engine leaves a small delay before it tells a sector that waited. One that came off the disc
+  during that delay was told at once: it took the place of the sector the game was about to copy, or passed before the older one. It waits for the end of the delay now, as the public documentation says of « the next interrupt ». The
+  engine's own delay is 500 cycles, so it had the fault for a 450th of the moments; ours is 3,843. Found by `tools/psxr_drive_selftest.py`. Not offered upstream yet.
 - **A quick state saved while an interrupt waits** (`runtime/src/traps.c`, `psx_scheduler_run`, 26 December 2026). After a load, the engine takes the
   interrupt check of the block it goes on with before it enters any code. A run that was not saved takes it one call deep; there, a switch of threads
   asked by the interrupt's handler waits for the end of the block, while at the outermost level it is made at once and the block's work is lost. Metal

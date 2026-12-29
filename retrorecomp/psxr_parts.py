@@ -5,13 +5,14 @@ be replaced (their docs/PROVENANCE.md, their issue 443). A game of ours is built
 `#if 0` before each of these passages and an `#endif` after it, with our own lines behind (psxr_engine.FIXES does the insertion). Nothing of the passages is here, only their place.
 
 Two kinds. **Not needed:** no game of ours ran them: a drawing function that nothing calls, and what PGXP can do beyond placing the points (a cache by position, a depth buffer with its
-seams, culling by the precise place), all switched off in our builds. **Written again:** `native/psxr_machine/clean/`, five headers under Retro-Recomp's licence (MIT), each made from a
+seams, culling by the precise place), all switched off in our builds. **Written again:** `native/psxr_machine/clean/`, six headers under Retro-Recomp's licence (MIT), each made from a
 contract and the public hardware documentation (PSX-SPX) by a writer who saw neither the old passage nor any emulator's source. What each rests on is in its first lines, and
 tools/psxr_clean_selftest.py runs their tests. What follows Beetle PSX's source, by the same page, stays as its authors made it: licenses/psxrecomp.md says so."""
 from __future__ import annotations
 
 CLEAN = {'runtime/src/psxr_edges.h': 'native/psxr_machine/clean/psxr_edges.h', 'runtime/include/psxr_scanout.h': 'native/psxr_machine/clean/psxr_scanout.h',
-         'runtime/src/psxr_drive.h': 'native/psxr_machine/clean/psxr_drive.h', 'runtime/src/psxr_voice.h': 'native/psxr_machine/clean/psxr_voice.h',
+         'runtime/src/psxr_drive.h': 'native/psxr_machine/clean/psxr_drive.h', 'runtime/src/psxr_notice.h': 'native/psxr_machine/clean/psxr_notice.h',
+         'runtime/src/psxr_voice.h': 'native/psxr_machine/clean/psxr_voice.h',
          'runtime/src/psxr_polyline.h': 'native/psxr_machine/clean/psxr_polyline.h'}
 
 # (the engine's file, its SHA-256 at the pin with LF line ends, ((first line taken out, last one, what we put in its place), or (a line, what goes after it), ...)).
@@ -31,9 +32,13 @@ TAKEN_OUT = (
                  '    out.canvas_height = shown.canvas_height;\n    out.canvas_origin_y = shown.canvas_origin_y;\n    out.source_skip_y = shown.source_skip_y;\n'
                  '    out.source_height = shown.source_height;\n    out.offset_y = shown.offset_y;\n    out.range_set = shown.range_set;\n    out.valid = shown.valid;\n    return out;\n}\n'),)),
     ('runtime/src/cdrom.c', 'b49be7dca28819f4f1c5b8e0f899a2dde81479a0c0e03419d101619015cbd1fa', (
-        (1627, 1627, '#include "psxr_drive.h"\n#define CDROM_PEND_PRESENT_DELAY rr_drive_next_sector_delay()\n'),
+        (1627, 1627, '#include "psxr_drive.h"\n#include "psxr_notice.h"\n#define CDROM_PEND_PRESENT_DELAY rr_drive_next_sector_delay()\n'),
         (1666, 1669, '    if (!rr_drive_read_goes_on(reading, setloc_pending, s_setloc_lba, msf_to_lba(read_min, read_sec, read_sect) - (pending_dataready != 0))) return 0;       /* a sector still to be told comes first */\n'),
-        (2317, 2320, '    if (pending.pending && rr_drive_drops_answer((uint8_t)pending.cmd, cmd)) pending.pending = 0;\n'))),
+        (2317, 2320, '    if (pending.pending && rr_drive_drops_answer((uint8_t)pending.cmd, cmd)) pending.pending = 0;\n'),
+        (3304, 3305, '            rr_notice_acknowledged(&pending_present_due, psx_cycle_count, CDROM_PEND_PRESENT_DELAY, 1, irq_flag != 0);       /* also for a sector that comes meanwhile */\n'),
+        (3351, 3354, '    { const uint32_t d = rr_notice_wait(pending_present_due, psx_cycle_count); if (d < best) best = d; }\n'),
+        (3376, 3380, '    { const uint32_t d = rr_notice_wait(pending_present_due, psx_cycle_count); if (d < best) best = d ? d : 1u; }\n'),
+        (3419, 3423, '    if (psx_cycle_count >= pending_present_due && rr_notice_due(&pending_present_due, psx_cycle_count, pending_dataready, irq_flag != 0)) present_pending_dataready();\n'))),
     ('runtime/src/spu.c', '5f8e53cf4fbf1abe1024ccfa393f906ec1330178d327492fbef16de3686722fa', (
         (33, '#include "psxr_voice.h"\n'),
         (1069, 1070, '        v->cur_addr = rr_voice_block((uint16_t)voice_reg(i, 3));\n        v->repeat_addr = rr_voice_block((uint16_t)voice_reg(i, 7));\n'),
@@ -50,7 +55,8 @@ TAKEN_OUT = (
     ('runtime/src/gpu_gl_renderer.c', 'b0fbd60bd045bd60d00d0380dfa373d62392b5059f424b2e5af7d444a12796a1', (        # PGXP's depth buffer and seams
         (862, 862, 'static float   s_pgxp_depth_threshold;\n'),
         (4791, 4808, 'static int pgxp_tri_depth_mode(int semi) { (void)semi; return 0; }\n'),
-        (4831, 4870, 'static void depth_before_tri(void) {}\n'), (4872, 4974, ''), (5183, 5192, ''), (5363, 5379, ''))),
+        (4831, 4870, 'static void depth_before_tri(void) {}\n'), (4872, 4974, ''), (5183, 5192, ''), (5363, 5379, ''),
+        (5752, 5753, ''), (5866, 5866, ''), (8182, 8184, ''))),
 )
 
 

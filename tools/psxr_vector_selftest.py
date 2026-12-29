@@ -34,6 +34,7 @@ BRANCHES, JUMPS = {'BCondZ', 'BEQ', 'BGTZ', 'BLEZ', 'BNE'}, {'J', 'JAL', 'JR', '
 KNOWN = {'overflow': 'an overflow (ADD, SUB): no exception, on both ways', 'aligned': 'an address that is not aligned: an exception by the interpreter only',
          'break': 'BREAK: nothing in translated code', 'branch': 'a branch or a jump that reads the register loaded just before it: the new value in translated code',
          'stack': 'the stack pointer loaded, then read at once: the new value in translated code', 'encoding': 'a branch no assembler writes (REGIMM, rt not 0, 1, 16, 17): refused by the interpreter',
+         'lost': 'an address that is not aligned, read into the register loaded just before: the interpreter raises the exception and loses that load',
          'merge': 'LWL or LWR whose address and result are the register loaded just before: the new address in the interpreter',
          'target': 'a jump to an address that is not aligned: the exception comes at the jump, not at the place'}
 
@@ -41,6 +42,8 @@ KNOWN = {'overflow': 'an overflow (ADD, SUB): no exception, on both ways', 'alig
 def known(way: str, name: str, word: int, before, raised: int | None) -> str | None:
     """The cause (`KNOWN`) this vector shows on `way`, or None."""
     source, loaded = word >> 21 & 31, before[41] if before[41] > 0 else None
+    if way == 'interpreter' and raised == 4 and loaded and loaded == word >> 16 & 31:
+        return 'lost'
     if raised in (4, 5, 12):
         return 'overflow' if raised == 12 else 'aligned'
     if way == 'interpreter':
