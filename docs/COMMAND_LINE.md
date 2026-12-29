@@ -50,8 +50,11 @@ An arcade set (a ZIP romset) takes `--patch` once per file of the set it changes
 unchecked one is named after the file it is for (« 36.11f.ips »); the new set is identified by the machine's own reader.
 
 **The Neo Geo's BIOS.** `--ng-bios FILE` takes your own archive, `--ng-bios neofree` the NeoFree BIOS that comes with Retro-Recomp (a file of
-that name in the folder wins). Without it: the choice saved in Options, else your own BIOS when one is set, else NeoFree BIOS. A game already
-made with your own BIOS, when none is set any more and nothing was chosen, is left as it is ([below](#a-game-left-as-it-is)).
+that name in the folder wins). Without it: the choice saved in Options, else NeoFree BIOS, even when a BIOS of your own is set. A game already
+made with your own BIOS keeps it: with nothing chosen, it is made again with the BIOS set, and when none is set any more it is left as
+it is ([below](#a-game-left-as-it-is)). With NeoFree BIOS chosen in Options, a folder leaves the games that are up to date with your own BIOS;
+name a game's file, or add `--force`, to switch it. A shell that turns `*.zip` into file names names them all. While your archive cannot be read,
+a folder leaves every game made with it.
 
 **Cores.** Some machines can be converted with more than one core (the Master System and the Game Gear: `banked`, shown
 as RR-Banked and recommended, and `functions`, shown as « Functions (smsggrecomp, mstan) », experimental; the Amiga 500 and the Amiga 1200:
@@ -236,9 +239,9 @@ game reads `status`: `success` or `current`.
 
 ### A game left as it is
 
-Two games are not converted on purpose, and nothing of them is touched: one made with a newer Retro-Recomp, and a Neo Geo game made with your own BIOS
-that this run would make again with NeoFree BIOS unasked. Its `status` is `skipped`, with the reason and what to do in `message`. `batch` counts it in
-`skipped`, not as an error (exit code 0 when nothing else failed); `convert`, asked for that game, says the sentence and returns 4.
+Some games are not converted on purpose, and nothing of them is touched: one made with a newer Retro-Recomp, and a Neo Geo game made with your own BIOS
+that this run would make again with NeoFree BIOS unasked, or whose BIOS cannot be read to tell whether the
+game is up to date. Its `status` is `skipped`, with the reason in `message`. `batch` counts it in `skipped`, not as an error (exit code 0 when nothing else failed); `convert`, asked for that game, says the sentence and returns 4.
 
 ## JSON
 

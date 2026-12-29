@@ -938,6 +938,8 @@ static void sync_decide(RrhkRun *r) {
 /* A menu or the pause: the machine waits. In a session a menu does not stop the frames (everyone pauses only when the session says so). */
 static bool waits(void) { return rrhk_session_on ? rrhk_session_paused() : rrhk.menu || rrhk.paused; }
 
+bool rrhk_waits(void) { return waits(); }
+
 /* Each iteration, before the picture: the measurement when one is due, the vsync the mode wants now, the sound's factor.
  * true: this iteration is paced by the present. */
 static bool sync_frame(RrhkRun *r) {

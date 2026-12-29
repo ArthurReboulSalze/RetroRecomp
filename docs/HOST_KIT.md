@@ -1402,7 +1402,7 @@ X68000 too, without asking again**.
     SDL's axes: counter-clockwise around each axis seen from its positive end (y up, z toward the player), so a turn or a tilt to the left is positive and across is
     `-(yaw + roll)`. The average while the pad has been still for half a second is taken off the next readings (the page: « Set the pad down a second to calibrate it »). Used only while its row is on, a gun this pad aims
     or the game's mouse reads it, the window has the focus and no menu or pause is up. Since 1.20.0 a menu or a pause leaves it on, unused: turned on again, SDL
-    asks the pad for its calibration on the game's own thread, a wait over Bluetooth at each return to the game. A pad changed or plugged back starts again and calibrates again.
+    asks the pad for its calibration on the game's own thread, a wait over Bluetooth at each return to the game. A pad changed or plugged back starts again and calibrates again; one given to another player from the menu is asked of SDL (`gyro_on`): its gyro stays on, and goes off with the row, or is turned on again when the change closed the pad.
   * **The touchpad** (DualShock 4, DualSense): a finger's movement moves the pointer, as a laptop's does; a finger put down moves nothing. Pressing it clicks: one finger the
     left button (a gun's trigger), two fingers the right one (a gun's second button). A touchpad button bound to one of the game's controls stays that control. No tap.
   * **Rows** (the end of the gun page; a mouse game's « Pointer » page, which joins the page ring and the tiles when player 1's pad has a gyro or a touchpad), kept in the
@@ -1637,11 +1637,23 @@ X68000 too, without asking again**.
     other axis is half as much again. (The self-test drives the repeat's clock itself, `rrhk_test_clock`.) As with a keyboard, the last direction pressed repeats and letting it go does not bring an
     earlier one back. Checked by the capabilities self-test's held-direction script.
     These times count from the moment each repeat was due, so the pace is the same whatever a picture lasts (28 December 2026). Some
-    keyboards send a held key as a release and a press again (a Cooler Master MasterKeys L, 300 times a second), which the system does not mark as repeats: in a menu, an arrow that comes
-    back within 24 ms of the last reading that saw it down gets that mark (`keys_watch`), moves nothing, and the hold goes on. Never in
-    play, never another key, and never an event a program makes up. In a match a menu reads the keys once a frame, so some of these
-    pairs still pass there. `tools/hostkit_menu_held_selftest.py` holds each direction on each page by a key, such a keyboard, a D-pad and
-    a stick, on three screens.
+    keyboards send a held key as a release and a press again (a Cooler Master MasterKeys L, 300 times a second), which the system does not mark as repeats: in a menu
+    or a pause, a press whose key cannot have been up for 24 ms gets that mark, whatever the key (`keys_watch`, `key_judged`): it does nothing,
+    and a held direction goes on. In play the machine gets every press as it came; only the kit's own keys leave out those of a key held since
+    a menu, so that Escape or F2 does not open again the menu it closed. The 24 ms are our choice of the shortest pause of a finger between two
+    presses, not a measure. SDL says in what order the keys moved, not when: with a slow picture between two readings, the presses found
+    together say it (3 ms at least for each pair, our choice too), and a press that may be a hand's always passes. One case is left: a
+    system that itself gives a release late, together with the next press, makes the pause look shorter than it was.
+    **The limit:** the fewer pairs a second, the closer the readings must be. At 300 a second the hold is recognised across about 40 ms
+    without a reading, whatever takes them (checked to 33, a menu's picture): a slower picture, a look being applied or the screen's
+    refresh being measured lets one or more presses of a key held down through. A key that closed the menu and is let go in play can act once
+    more on a machine that reads the keys once a frame: two frames of 50 Hz are too long to tell (4 times in 200 in the self-test, from 280 to
+    330 pairs a second), at 60 Hz about 2 ms are left, so a frame late can do it; read in the middle of the frame, 9 ms are left.
+    At 30 a second (no such keyboard is known to us), only while a menu's picture takes less than about 12 ms to draw, and neither in a match nor in play, where the keys are read once a frame: beyond,
+    some or all of its pairs act as presses.
+    `tools/hostkit_menu_held_selftest.py` holds each direction on each page by a key, such a keyboard, a D-pad and a stick, then Enter,
+    Tab, Escape, F2 (from the game too) and an arrow in a pause, and gives quick presses by hand, on five screens, two of them very slow to draw;
+    a hand that keeps its own time while a press takes long to handle loses none.
     - **The Mega Drive** (with the 32X's Mega Drive half): the per-pixel picture and the sound CPU's immediate rendezvous, kept per
       game ([UPGRADES.md](UPGRADES.md#mega-drive-precision-mode-1150)).
     - **The row's note.** `RrhkMachine.precision_note`: a machine whose row leaves part of it on its shortcuts gives its own note,

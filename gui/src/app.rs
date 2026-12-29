@@ -2,6 +2,7 @@
 //! buttons, menus and keys, and the window's own events (winit). Drawing and placing are view.rs's.
 
 use crate::bridge::{converter_root, Bridge, Incoming};
+use crate::copies::Rows;
 use crate::gfx::{Canvas, Image};
 use crate::i18n::{Arg, Strings};
 use crate::icons::Icons;
@@ -86,7 +87,7 @@ pub enum Action {
     /// Something of Help, the credits, updates, reports, patches or the firmware search (extras_app.rs).
     Extra(crate::extras::XAct),
     /// The build tools accepted: install what is missing, then convert these rows.
-    ToolsInstall(Vec<String>, Json),
+    ToolsInstall(Vec<String>, Rows, Json),
 }
 
 /// What an answer of the services is for.
@@ -1470,7 +1471,7 @@ impl App {
                     Btn::Discord => crate::local::open_page(crate::extras::DISCORD_URL),
                     Btn::ConvertAll => {
                         let keys = self.ui.queue.rows.iter().map(|row| row.key.clone()).collect();
-                        self.convert_rows(keys, true, true);
+                        self.convert_rows(keys, true, Rows::All);
                     }
                     Btn::Convert => {
                         let keys = self.ui.queue.selected_keys();
@@ -1527,14 +1528,7 @@ impl App {
             }
             Action::LogCopy => self.log_copy(),
             Action::LogSelectAll => self.ui.log.select_all(),
-            Action::Retry => {
-                let keys = self.ui.queue.failed_keys();
-                if keys.is_empty() || !self.ui.may_add() {
-                    return;
-                }
-                self.ui.queue.selected = keys.iter().cloned().collect();
-                self.convert(keys, true);
-            }
+            Action::Retry => self.retry(),
             Action::AutoCover => {
                 for key in self.ui.queue.selected_keys() {
                     self.request("set_cover", obj([("key", key.clone().into())]), Pending::Ignore);
@@ -1640,16 +1634,26 @@ impl App {
             Action::Copies(_) => self.sheet_answer(action, crate::sheet::Answer::default()),      // Escape, a click beside the card
             Action::Firmware(choice) => self.firmware_answered(choice),
             Action::Extra(act) => self.extra_act(act),
-            Action::ToolsInstall(keys, missing) => self.tools_install(keys, missing),
+            Action::ToolsInstall(keys, rows, missing) => self.tools_install(keys, rows, missing),
         }
     }
 
-    pub(crate) fn convert(&mut self, keys: Vec<String>, new_request: bool) {
-        self.convert_rows(keys, new_request, false);
+    /// The failed rows again, selected so that they are seen.
+    pub(crate) fn retry(&mut self) {
+        let keys = self.ui.queue.failed_keys();
+        if keys.is_empty() || !self.ui.may_add() {
+            return;
+        }
+        self.ui.queue.selected = keys.iter().cloned().collect();
+        self.convert_rows(keys, true, Rows::Again);
     }
 
-    /// `all` (« Convert all »): a running line is given only what it does not hold yet.
-    fn convert_rows(&mut self, keys: Vec<String>, new_request: bool, all: bool) {
+    /// `new_request`: the rows the player selected; else rows that join the running line by themselves.
+    pub(crate) fn convert(&mut self, keys: Vec<String>, new_request: bool) {
+        self.convert_rows(keys, new_request, if new_request { Rows::Picked } else { Rows::Other });
+    }
+
+    pub(crate) fn convert_rows(&mut self, keys: Vec<String>, new_request: bool, rows: Rows) {
         if keys.is_empty() {
             let need = self.ui.tr("need_rom");
             self.message(need);
@@ -1657,18 +1661,18 @@ impl App {
         }
         let new_line = !self.ui.converting;
         // a first conversion needs the build tools and the shared pieces: offered, installed, then this line starts
-        if new_line && !self.tools_before(&keys) {
+        if new_line && !self.tools_before(&keys, rows) {
             return;
         }
         if new_line {
-            self.ask_firmware(crate::firmware_app::Start::Line(crate::copies::Waiting::Queue { keys, all }));     // then the copies, then convert_now
+            self.ask_firmware(crate::firmware_app::Start::Line(crate::copies::Waiting::Queue { keys, rows }));     // then the copies, then convert_now
         } else if new_request || !self.ui.stopping {
-            self.convert_now(keys, all, None);
+            self.convert_now(keys, rows, None);
         }
     }
 
     /// These rows go to the converter. `reply`: the answer to the question about the player's copies (copies.rs).
-    pub(crate) fn convert_now(&mut self, keys: Vec<String>, all: bool, reply: Option<crate::copies::Reply>) {
+    pub(crate) fn convert_now(&mut self, keys: Vec<String>, rows: Rows, reply: Option<crate::copies::Reply>) {
         let new_line = !self.ui.converting;
         let mut before = Vec::new();
         if new_line {
@@ -1686,7 +1690,7 @@ impl App {
         }
         let pending = Pending::Convert { before, new_line, keys: keys.clone() };
         let [copies, remove] = crate::copies::reply_fields(reply);
-        self.request("convert", obj([("keys", keys.into()), ("new_only", Json::Bool(all && !new_line)), copies, remove]), pending);
+        self.request("convert", obj([("keys", keys.into()), ("new_only", Json::Bool(rows == Rows::All && !new_line)), ("picked", rows.picked()), copies, remove]), pending);
     }
 
     pub(crate) fn reload_queue(&mut self) {

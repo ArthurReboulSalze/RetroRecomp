@@ -286,16 +286,16 @@ STRINGS = {
     'pcecd_system_card': ('PC Engine CD System Card (file or folder)', 'System Card PC Engine CD (fichier ou dossier)'),
     # The choice of BIOS (bios_choice.py): the player's own, or the free one that comes with Retro-Recomp.
     'ng_firmware_label': ('BIOS', 'BIOS'),
-    'ng_firmware_hint': ('NeoFree BIOS: free, nothing to add, with the home console mode (F11).\nMy own BIOS: your BIOS set (ZIP).\nUsed from the next conversion on; games already converted keep theirs.',
-                        'NeoFree BIOS : gratuit, rien à ajouter, avec le mode console de salon (F11).\nMon propre BIOS : ton archive de BIOS (ZIP).\nServira dès la prochaine conversion ; les jeux déjà convertis gardent le leur.'),
+    'ng_firmware_hint': ('NeoFree BIOS: free, nothing to add, with the home console mode (F11). The default for new games.\nMy own BIOS: your BIOS set (ZIP).\nUsed from the next conversion on; games you made with your own BIOS keep it until you choose.',
+                        'NeoFree BIOS : gratuit, rien à ajouter, avec le mode console de salon (F11). Par défaut pour les nouveaux jeux.\nMon propre BIOS : ton archive de BIOS (ZIP).\nServira dès la prochaine conversion ; les jeux faits avec ton propre BIOS le gardent jusqu’à ce que tu choisisses.'),
     'ng_firmware_needed': ('Choose its BIOS in Options → Machines → Neo Geo (--ng-bios): it was made with your own.',
                            'Choisis son BIOS dans Options → Machines → Neo Geo (--ng-bios) : il a été fait avec le tien.'),
     'ng_firmware_choice_neofree': ('NeoFree BIOS · built in', 'NeoFree BIOS · intégré'),
     'ng_firmware_choice_own': ('My own BIOS', 'Mon propre BIOS'),
-    # The question before the first conversion of a player who has a BIOS of their own (gui/src/firmware_app.rs).
+    # The question before a game made with the player's own BIOS is made again (gui/src/firmware_app.rs).
     'ng_firmware_title': ('A free BIOS for your Neo Geo games', 'Un BIOS libre pour tes jeux Neo Geo'),
-    'ng_firmware_message': ('Retro-Recomp now comes with NeoFree BIOS: free, open, and with the home console mode (F11). Your games can use it from this conversion on.',
-                           'Retro-Recomp est maintenant fourni avec NeoFree BIOS : gratuit, ouvert, et avec le mode console de salon (F11). Tes jeux peuvent s’en servir dès cette conversion.'),
+    'ng_firmware_message': ('Retro-Recomp now makes Neo Geo games with NeoFree BIOS: free, open, and with the home console mode (F11). The games you made with your own BIOS can switch to it. Your choice also applies to new games.',
+                           'Retro-Recomp fait maintenant les jeux Neo Geo avec NeoFree BIOS : gratuit, ouvert, et avec le mode console de salon (F11). Les jeux que tu as faits avec ton propre BIOS peuvent y passer. Ton choix vaut aussi pour les nouveaux jeux.'),
     'ng_firmware_console': ("Your BIOS's console mode (AES) goes away: on F11, NeoFree's Home mode replaces it.",
                            'Le mode console (AES) de ton BIOS disparaît : sur F11, le mode Home de NeoFree le remplace.'),
     'ng_firmware_saves': ('Scores and memory cards come along where possible. Game settings, such as the difficulty, start fresh.',
