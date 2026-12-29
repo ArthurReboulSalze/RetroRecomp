@@ -25,7 +25,8 @@ import time
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from tools.hostkit_capabilities_selftest import REAL_PADS_OFF, ready  # noqa: E402,F401
+from retrorecomp.hidden_runs import REAL_PADS_OFF  # noqa: E402,F401
+from tools.hostkit_capabilities_selftest import ready  # noqa: E402,F401
 
 HANG_SECONDS = 240
 RAISED = '[host] bundle: the window of the game switched to is raised'

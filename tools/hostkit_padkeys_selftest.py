@@ -89,7 +89,7 @@ def run_checks(out: Path, timeout: int = HANG_SECONDS) -> tuple[int, str, float]
     """Build in `out`, run once, return (exit code, output, seconds)."""
     from retrorecomp.core import run, toolchain
     from retrorecomp.platforms import build_executable, cmake_target_args, sdl_install
-    from tools.hostkit_capabilities_selftest import REAL_PADS_OFF
+    from retrorecomp.hidden_runs import REAL_PADS_OFF
     out.mkdir(parents=True, exist_ok=True)
     (out / 'CMakeLists.txt').write_text(cmake_text(), encoding='utf-8')
     cmake, generator = toolchain()

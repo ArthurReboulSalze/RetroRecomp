@@ -275,6 +275,35 @@ class MenuTests(unittest.TestCase):
             self.assertEqual(ask(), 'needs a Kickstart', 'and its answer serves the next one')
             self.assertEqual((len(reading), self.games._refusal_readers), (1, {}))
 
+    def test_one_archive_made_for_two_machines_is_read_for_each(self):
+        """While the first is being read, the other machine's question waits for a reader of its own, and has its own answer."""
+        import threading
+        free, reading = threading.Event(), []
+        self.addCleanup(free.set)
+        def asleep(path):
+            reading.append(threading.current_thread())
+            return len(reading) > 1 or free.wait(20)
+        games = {system: Game(str(self.root / f'{system}.exe'), system, 'a' * 64, 'Game', source=str(self.source)) for system in ('amiga', 'a1200')}
+        item = SimpleNamespace(error='', sha256='a' * 64, variant='')
+        said = lambda system, path, variant: f'is refused on {system}'
+        with patch.object(Path, 'is_file', asleep), patch('retrorecomp.batch.identify', return_value=item), patch('retrorecomp.amiga_chips_game.refusal', side_effect=said):
+            with patch.object(self.games, 'REFUSAL_WAIT', 0.02):
+                self.assertEqual(self.games.refused_in_time(core('amiga', 'chips'), games['amiga']), '')
+            with patch.object(self.games, 'REFUSAL_WAIT', 20):
+                self.assertEqual(self.games.refused_in_time(core('a1200', 'chips'), games['a1200']), 'is refused on a1200')
+                free.set()
+                self.assertEqual(self.games.refused_in_time(core('amiga', 'chips'), games['amiga']), 'is refused on amiga')
+        self.assertEqual(self.games._refusal_readers, {})
+
+    def test_a_reader_that_cannot_start_is_tried_again(self):
+        game = Game(str(self.root / 'Game.exe'), 'amiga', 'a' * 64, 'Game', source=str(self.source))
+        report = {'core_instead': 'RR-Chips cannot run this game: it needs a Kickstart.'}
+        with patch('threading.Thread.start', side_effect=RuntimeError("can't start new thread")), patch('retrorecomp.game_logs.record_failure'):
+            self.assertEqual(self.games.refused_in_time(core('amiga', 'chips'), game, report), report['core_instead'])
+        item = SimpleNamespace(error='', sha256='a' * 64, variant='')
+        with patch('retrorecomp.batch.identify', return_value=item), patch('retrorecomp.amiga_chips_game.refusal', return_value='needs a disk drive'):
+            self.assertEqual(self.games.refused_in_time(core('amiga', 'chips'), game, report), 'needs a disk drive')
+
     def test_a_game_the_core_refuses_has_no_row_and_is_asked_once(self):
         self.assertEqual(self.cores('amiga', {'core': 'vamiga'}, refusal='needs a Kickstart'), [])
         self.assertEqual(self.asked.call_count, 1)
@@ -407,31 +436,33 @@ class ReconvertTests(safety.Failures):
         _, (given,) = self.go(self.root / 'x.zip', {'sys16_core': 'one', UNCHOSEN: ('sys16',)}, name=None)
         self.assertEqual((given['sys16_core'], given[UNCHOSEN]), ('one', ('sys16',)))
 
-    def test_the_original_asked_for_afterwards_is_converted_with_that_core(self):
-        """The export could not give its original back, so the player is asked for it: the whole way, to the core the last conversion is given."""
+    def test_the_original_asked_for_afterwards_is_converted_with_that_core_and_level(self):
+        """The export could not give its original back, so the player is asked for it: the whole way, to the core and the level (« Go further ») the last
+        conversion is given."""
         import threading
         from retrorecomp import rom_from_export
         from retrorecomp.ui_bridge_games import GamesServices
-        for name in ('two', None):
-            with self.subTest(name):
-                begun = []
+        from retrorecomp.reconvert_run import reconvert_options
+        for name, level in (('two', None), (None, 'thorough'), (None, None)):
+            with self.subTest(name, level=level):
+                begun, options = [], reconvert_options({'use_shared_base': False}, level)[0]
                 host = SimpleNamespace(looking_up=False, lookup=None, lookup_cancel=threading.Event(), originals_asked=[], originals_lock=threading.Lock(),
                                        channel=SimpleNamespace(event=lambda *_, **__: None), saved={}, line=None, deferred_reconversions=[],
                                        log=lambda *_: None, log_tr=lambda *_, **__: None, saved_rom_folder=lambda system: '')
                 host.lookup_thread = lambda work, state: work()
                 host.set_preferences = host.saved.update
-                host.begin_reconvert = lambda chosen, level=None, asked=None, core=None: begun.append(core) or True
+                host.begin_reconvert = lambda chosen, level=None, asked=None, core=None: begun.append((core, level)) or True
                 for method in ('next_original', 'locate_missing', 'end_lookup', 'start_deferred', 'ask_original', 'op_lookup_answer'):
                     setattr(host, method, getattr(GamesServices, method).__get__(host))
                 self.window.ask_original = host.ask_original
                 side = reconvert_run.ReconvertSide(self.window, None)
                 with patch.dict(machine_cores.CORES, {'sys16': self.CORES}), patch('retrorecomp.rom_from_export.write', side_effect=OSError('unreadable')):
-                    for _, _, work in side.tasks([(self.game(), rom_from_export.Embedded())], {}, 1, {}, False, name):
+                    for _, _, work in side.tasks([(self.game(), rom_from_export.Embedded())], options, 1, {}, False, name):
                         work()
                 self.assertEqual(host.lookup['asking'], 'sys16')
                 with patch('retrorecomp.rom_sources.RomSources.resolve', side_effect=lambda games, *_, **__: [(game, self.root / 'found.zip') for game in games]):
                     host.op_lookup_answer(folder=str(self.root))
-                self.assertEqual(begun, [name])
+                self.assertEqual(begun, [(name, level)])
 
     def test_a_game_the_core_cannot_make_stays_as_it_is(self):
         from retrorecomp import rom_from_export, take_back_marks

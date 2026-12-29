@@ -19,6 +19,7 @@ class SDLControlsTests(unittest.TestCase):
 
     def run_harness(self, harness, fresh=False):
         from retrorecomp.core import toolchain, ConversionError
+        from retrorecomp.hidden_runs import REAL_PADS_OFF
         from retrorecomp.platforms import build_executable, cmake_target_args, sdl_install
         sdl = sdl_install()
         # libretro.h is the MIT API header shipped by the pinned Geolith checkout.
@@ -70,10 +71,8 @@ endif()
         executable = build_executable(build, 'controls')
         # Only SDL's virtual controllers: a real pad plugged into the test machine would join the enumeration and
         # shift every port the checks count (seen with a Bluetooth controller during the 1.6.4 installer test).
-        real_pads_off = {name: '0' for name in ('SDL_JOYSTICK_HIDAPI', 'SDL_JOYSTICK_RAWINPUT', 'SDL_XINPUT_ENABLED',
-                                                'SDL_JOYSTICK_WGI', 'SDL_DIRECTINPUT_ENABLED')}
         result = subprocess.run([str(executable)], capture_output=True, text=True, encoding="utf-8", timeout=30,
-                                env={**os.environ, **real_pads_off})
+                                env={**os.environ, **REAL_PADS_OFF})
         (work / 'result.log').write_text(result.stdout + result.stderr, encoding='utf-8')
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         report = json.loads(result.stdout.splitlines()[-1])

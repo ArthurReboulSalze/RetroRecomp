@@ -172,9 +172,10 @@ fn counted(done: f64, total: f64) -> Item {
     Item { detail: format!("{done:.0} / {total:.0}"), share: Some((done / total).clamp(0.0, 1.0) as f32), ..Item::default() }
 }
 
-/// « 12,3 / 40,0 MB »: what came and the whole, one decimal each, the unit of the whole once.
+/// « 12,3 / 40,0 MB »: what came and the whole, one decimal each, the unit of the whole once. Decimal, as every size of a download is
+/// said (the question before the first conversion, the log): the shared base is one figure everywhere.
 pub fn figures(strings: &crate::i18n::Strings, language: &str, done: f64, total: f64) -> String {
-    let (unit, key) = if total >= 1024.0 * 1_048_576.0 { (1024.0 * 1_048_576.0, "size_gigabytes") } else { (1_048_576.0, "size_megabytes") };
+    let (unit, key) = if total >= 1e9 { (1e9, "size_gigabytes") } else { (1e6, "size_megabytes") };
     let number = |bytes: f64| {
         let text = format!("{:.1}", bytes / unit);
         if matches!(language, "fr" | "it" | "es" | "de" | "ru") { text.replace('.', ",") } else { text }
@@ -540,9 +541,9 @@ mod tests {
         assert!(ui.strip.items.is_empty());
         // a download: its line comes with it, its bar and « x / y », then installing, then it goes
         told(&mut ui, Some("base_ask"), Some((0.0, 0.0)));
-        told(&mut ui, Some("base_plan"), Some((0.0, 4.0 * 1_048_576.0)));
+        told(&mut ui, Some("base_plan"), Some((0.0, 4.0 * 1_000_000.0)));
         assert_eq!(base(&ui).map(|(text, share, _)| (text, share)), Some(("base_progress_download".into(), Some(0.0))));
-        told(&mut ui, Some("base_full"), Some((1_048_576.0, 4.0 * 1_048_576.0)));
+        told(&mut ui, Some("base_full"), Some((1_000_000.0, 4.0 * 1_000_000.0)));
         let (text, share, detail) = base(&ui).unwrap();
         assert_eq!((text.as_str(), share), ("base_progress_download", Some(0.25)));
         assert!(detail.contains("1.0 / 4.0"), "{detail}");
@@ -667,25 +668,25 @@ mod tests {
     fn the_build_tools_and_the_update_share_the_strip_and_the_tools_have_no_cross() {
         use crate::json::Json;
         let mut ui = Ui::new();
-        ui.update_progress(50.0 * 1_048_576.0, 100.0 * 1_048_576.0);
+        ui.update_progress(50.0 * 1_000_000.0, 100.0 * 1_000_000.0);
         ui.tools_progress(&Json::Obj(vec![("step".into(), "Unpacking Retro-Anvil…".into())]));
         assert_eq!(ui.strip.items.iter().map(|item| (item.tag, item.share, item.cancel)).collect::<Vec<_>>(),
                    [(UPDATE, Some(0.5), true), (TOOLS, None, false)]);
         // a counted step (Retro-Anvil's 417 MB unpack): its bar and « x / y MB », never a still line (review of spec/anvil-progress)
-        ui.tools_progress(&Json::Obj(vec![("step".into(), "Unpacking Retro-Anvil…".into()), ("done".into(), Json::Num(104.25 * 1_048_576.0)),
-                                           ("total".into(), Json::Num(417.0 * 1_048_576.0))]));
+        ui.tools_progress(&Json::Obj(vec![("step".into(), "Unpacking Retro-Anvil…".into()), ("done".into(), Json::Num(104.25 * 1_000_000.0)),
+                                           ("total".into(), Json::Num(417.0 * 1_000_000.0))]));
         assert_eq!((ui.strip.items[1].text.as_str(), ui.strip.items[1].share, ui.strip.items[1].detail.as_str()),
                    ("Unpacking Retro-Anvil…", Some(0.25), "104.2 / 417.0"), "a counted step has its bar and its figures");
         // the next step without a count goes back to a moving bar, and its figures go
         ui.tools_progress(&Json::Obj(vec![("step".into(), "Checking Retro-Anvil…".into())]));
         assert_eq!((ui.strip.items[1].share, ui.strip.items[1].detail.as_str()), (None, ""));
         // the SDL2 download (Windows): a label with its bytes
-        ui.tools_progress(&Json::Obj(vec![("label".into(), "SDL2 (Retro-Anvil)".into()), ("done".into(), Json::Num(0.7 * 1_048_576.0)),
-                                           ("total".into(), Json::Num(1.4 * 1_048_576.0))]));
+        ui.tools_progress(&Json::Obj(vec![("label".into(), "SDL2 (Retro-Anvil)".into()), ("done".into(), Json::Num(0.7 * 1_000_000.0)),
+                                           ("total".into(), Json::Num(1.4 * 1_000_000.0))]));
         assert_eq!((ui.strip.items[1].share, ui.strip.items[1].detail.as_str()), (Some(0.5), "0.7 / 1.4"));
-        ui.tools_progress(&Json::Obj(vec![("label".into(), "LLVM MinGW".into()), ("done".into(), Json::Num(1_048_576.0)),
-                                           ("total".into(), Json::Num(2.0 * 1_048_576.0))]));
+        ui.tools_progress(&Json::Obj(vec![("label".into(), "LLVM MinGW".into()), ("done".into(), Json::Num(1_000_000.0)),
+                                           ("total".into(), Json::Num(2.0 * 1_000_000.0))]));
         assert_eq!(ui.strip.items[1].share, Some(0.5));
-        assert_eq!(figures(&ui.strings, "fr", 12.3 * 1_048_576.0, 40.0 * 1_048_576.0), "12,3 / 40,0");
+        assert_eq!(figures(&ui.strings, "fr", 12.3 * 1_000_000.0, 40.0 * 1_000_000.0), "12,3 / 40,0");
     }
 }

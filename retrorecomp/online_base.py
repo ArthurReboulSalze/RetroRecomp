@@ -478,6 +478,26 @@ def check_base(force: bool = False, now: float | None = None) -> dict:
     return result
 
 
+def first_base_bytes(now: float | None = None) -> int | None:
+    """What a first batch downloads of the shared base: 0 when one is here already (or there is no service), None when the service does
+    not say. Reads the manifest alone (`GET base3`, a few hundred bytes), as that batch does; what an earlier, cut download left is taken off."""
+    if not service_url() or local_base_version() is not None:
+        return 0
+    try:
+        manifest = _get_manifest(time.time() if now is None else now)
+        plan = _plan(manifest, None)
+        if plan is None:
+            return None
+        item, follow = plan[1], _follow(manifest, plan[1])
+        try:
+            here = _resume_path(item).stat().st_size
+        except OSError:
+            here = 0
+        return max(0, item['bytes'] - here) + (follow['bytes'] if follow else 0)
+    except _NETWORK_ERRORS:
+        return None
+
+
 def _direct_ok(url: str, redirected: bool = False) -> bool:
     """May this address be downloaded from? A release file on GitHub (and the
     hosts GitHub redirects its downloads to), over https; a plain http address

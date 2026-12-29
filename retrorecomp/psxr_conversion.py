@@ -26,6 +26,7 @@ from pathlib import Path
 
 from . import __version__, psxr_engine
 from .core import ConversionError
+from .hidden_runs import REAL_PADS_OFF
 
 # '' once a game of this core is published as the other core's are
 NOT_WRITTEN = 'PSXRecomp: its publication is not written yet (the cover, the icon and the place of an export).'
@@ -51,8 +52,7 @@ BIOS_RESOURCE = 104              # the player's BIOS in the program, as in the o
 # The engine's sampler of guest time, which its diagnostics start, cuts the intervals between two looks at the devices (psx_cycles.c), so the
 # console it watches is not quite the one a player gets: Tomba!'s RAM and count parted at blank 3120 of a start through the introduction.
 NO_SAMPLER = {'PSX_GCP_PERIOD': '0'}
-QUIET = {'SDL_VIDEODRIVER': 'dummy', 'SDL_AUDIODRIVER': 'dummy', 'SDL_JOYSTICK_HIDAPI': '0', 'SDL_JOYSTICK_RAWINPUT': '0',
-         'SDL_XINPUT_ENABLED': '0', 'SDL_JOYSTICK_WGI': '0', 'SDL_DIRECTINPUT_ENABLED': '0'}
+QUIET = {'SDL_VIDEODRIVER': 'dummy', 'SDL_AUDIODRIVER': 'dummy', **REAL_PADS_OFF}
 HIDDEN = subprocess.CREATE_NO_WINDOW | subprocess.BELOW_NORMAL_PRIORITY_CLASS if os.name == 'nt' else 0
 # The routes' pad words are libretro's bits; the engine's are the console's own (active low).
 CONSOLE_BIT = {0: 14, 1: 15, 2: 0, 3: 3, 4: 4, 5: 6, 6: 7, 7: 5, 8: 13, 9: 12, 10: 10, 11: 11, 12: 8, 13: 9, 14: 1, 15: 2}

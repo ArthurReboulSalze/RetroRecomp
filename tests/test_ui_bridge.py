@@ -847,9 +847,43 @@ class BridgeTest(unittest.TestCase):
         self.assertFalse(self.window.ask('patch_offer', key='nothing')['offered'])
 
     def test_the_build_tools_check_answers_without_installing(self):
-        answer = self.window.ask('tools_check')
-        self.assertIsInstance(answer['ready'], bool)
-        self.assertIsInstance(answer['missing'], dict)          # the tools to install, by name
+        from unittest.mock import patch
+        from retrorecomp import online
+        with patch.object(online, 'first_base_bytes', return_value=434_000_000), patch('retrorecomp.updater.missing_build_tools', return_value={}), \
+                patch('retrorecomp.core.dependencies_ready', return_value=True):
+            self.assertEqual(self.window.ask('tools_check'), {'re': self.window.number, 'ready': True, 'missing': {}, 'note': ''})
+        self.window.events.clear()
+        with patch.object(online, 'first_base_bytes', return_value=434_000_000), \
+                patch('retrorecomp.updater.missing_build_tools', return_value={'git': True}):
+            answer = self.window.ask('tools_check')
+        self.assertEqual((answer['ready'], answer['missing']), (False, {'git': True}))          # the tools to install, by name
+        size = 'Before the first game, at least 474 MB to download: build tools 40 MB, shared base 434 MB'
+        self.assertIn('474', answer['note'])
+        self.assertTrue(any(line.startswith(size) for event in self.window.events if event.get('ev') == 'log' for line in event['lines']), 'the log, in English')
+
+    def test_the_build_tools_are_installed_once_at_a_time(self):
+        import threading
+        from unittest.mock import patch
+        from tests.bridge_host import bridge
+        host = bridge(language='en', tools_running=False, refresh_first_use=lambda: None)
+        started, free = threading.Event(), threading.Event()
+        self.addCleanup(free.set)
+
+        def install(*args, **kwargs):
+            started.set()
+            free.wait(20)
+        answers = []
+        with patch('retrorecomp.updater.install_linux_packages', side_effect=install) as packages, patch('retrorecomp.updater.install_git', side_effect=install) as git, \
+                patch('retrorecomp.core.dependencies_ready', return_value=True):
+            missing = {'git': True} if os.name == 'nt' else {'packages': ['cmake']}
+            first = threading.Thread(target=lambda: answers.append(host.op_tools_install(missing)))
+            first.start()
+            self.assertTrue(started.wait(20))
+            self.assertFalse(host.op_tools_install(missing)['ok'])
+            free.set()
+            first.join(20)
+            self.assertEqual((answers, git.call_count + packages.call_count), ([{'ok': True}], 1))
+            self.assertTrue(host.op_tools_install(missing)['ok'], 'and again once it ended')
 
     def test_the_window_hears_a_report_leave_before_its_answer(self):
         # Arthur, 18 December 2026: the toolbar's bar for every sending and every download, however quick

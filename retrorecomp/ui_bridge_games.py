@@ -23,7 +23,7 @@ from .compiled_games import Game, base_key, default_roots, folder_system, folder
 from .cover_requests import CoverApplier, CoverRefused, CoverRequests, box_art_missing, image_bytes, read_cover, \
     saved_card_cover
 from .game_logs import append_bridge_log, swallowed
-from .i18n import english_of
+from .i18n import english_of, log_text
 from .path_profiles import STABLE_SHARED
 from .paths import data_directory
 from .platforms import target_id
@@ -100,14 +100,20 @@ def refused_in_time(core, game, report=None) -> str:
     from .machine_cores import refused_before
     key = (core.id, game.system, game.identity)
     if key not in _refusals and game.source:
-        place = (os.path.normcase(os.path.abspath(game.source)), game.identity)
+        # one archive may be a game of two machines, each with its own answer
+        place = (os.path.normcase(os.path.abspath(game.source)), game.system, game.identity)
         with _refusal_lock:
             reader = _refusal_readers.get(place)
             if reader is None:
-                reader = _refusal_readers[place] = threading.Thread(target=_read_refusals, args=(place, game.system, game.identity, Path(game.source)),
-                                                                    daemon=True, name='retro-recomp-core-refusal')
-                reader.start()
-        reader.join(REFUSAL_WAIT)
+                starting = threading.Thread(target=_read_refusals, args=(place, game.system, game.identity, Path(game.source)),
+                                            daemon=True, name='retro-recomp-core-refusal')
+                try:
+                    starting.start()
+                    reader = _refusal_readers[place] = starting         # only once it runs: it forgets itself when it ends
+                except RuntimeError as error:                           # no thread to be had now: the next click tries again
+                    swallowed('core refusal', error)
+        if reader is not None:
+            reader.join(REFUSAL_WAIT)
     return _refusals[key] if key in _refusals else refused_before(core, report)
 
 
@@ -188,7 +194,7 @@ class GamesServices(BundleServices, CoverApplier):
         self.cover_retry = None
         self.cover_lock = threading.Lock()
         self.take_back_failed = set()     # exports that did not give their original back: their folder is asked for
-        self.originals_asked = []         # (game, sentence, core): a reconversion from its export failed, its original's folder is asked for
+        self.originals_asked = []         # (game, sentence, core, level): a reconversion from its export failed, its original's folder is asked for
         self.originals_lock = threading.Lock()
 
     # --- the collection -----------------------------------------------------------------------------------------------
@@ -834,22 +840,22 @@ class GamesServices(BundleServices, CoverApplier):
                     self.begin_reconvert(chosen, level, asked, core)
                     asked.rest(self.log)
 
-    def ask_original(self, game, sentence, core=None):
+    def ask_original(self, game, sentence, core=None, level=None):
         """A reconversion from the game's export failed (reconvert_run): its original's folder is asked for at once, with the reason, by the
         prompt of a reconversion's missing ROMs; one game at a time, after a lookup in progress. Called from the line's threads. `core`: the one
-        « Reconvert with… » asked for, which the conversion from the original is for too."""
+        « Reconvert with… » asked for, `level`: « Go further »'s; the conversion from the original is for them too."""
         with self.originals_lock:
-            self.originals_asked.append((game, sentence, core))
+            self.originals_asked.append((game, sentence, core, level))
         self.next_original()
 
     def next_original(self):
         with self.originals_lock:
             if self.looking_up or self.lookup is not None or not self.originals_asked:
                 return
-            game, sentence, core = self.originals_asked.pop(0)
+            game, sentence, core, level = self.originals_asked.pop(0)
             self.looking_up = True
             self.lookup_cancel = threading.Event()
-            state = self.lookup = {'pairs': [(game, None)], 'level': None, 'asked': {}, 'asking': None, 'reason': sentence, 'core': core}
+            state = self.lookup = {'pairs': [(game, None)], 'level': level, 'asked': {}, 'asking': None, 'reason': sentence, 'core': core}
         self.lookup_thread(lambda: self.locate_missing(state), state)
 
     def op_lookup_answer(self, folder=None, skip=False):
@@ -962,7 +968,7 @@ class GamesServices(BundleServices, CoverApplier):
             except (KeyError, ValueError, TypeError):
                 console = game.system or ''
             rows.append({'key': request_key(key), 'title': game.title, 'console': console, 'kind': request.kind,
-                         'state': request.state, 'message': request.message, 'current': request.current is not None,
+                         'state': request.state, 'message': log_text(request.message, self.language) if request.message else request.message, 'current': request.current is not None,
                          'thumb': thumbnail(picture), 'can_title': bool(game.system and identity)})
         self.channel.event('covers', rows=rows, busy=self.line is not None)
 

@@ -20,10 +20,8 @@ import sys
 import time
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 from retrorecomp import __version__
+from retrorecomp.hidden_runs import REAL_PADS_OFF
 
-# Only SDL's virtual devices: a real pad plugged into the computer would join the enumeration.
-REAL_PADS_OFF={name:'0' for name in ('SDL_JOYSTICK_HIDAPI','SDL_JOYSTICK_RAWINPUT','SDL_XINPUT_ENABLED',
-                                     'SDL_JOYSTICK_WGI','SDL_DIRECTINPUT_ENABLED')}
 # SDL scancodes of the default A, B, C, D keys of player 1: S, D, F, E.
 DEFAULT_FACE=[22,7,9,8]
 KEY_J,KEY_K,LEFTSTICK=13,14,7
@@ -35,7 +33,7 @@ def environment(script,log,extra=None):
     env={name:value for name,value in os.environ.items() if name.upper()!=PROFILE_ENV}
     env.update({'RETRORECOMP_HOST_TEST_FRAMES':'300','RETRORECOMP_NG_UI_SCRIPT':str(script),'RETRORECOMP_NG_UI_LOG':str(log),
                 'SDL_JOYSTICK_ALLOW_BACKGROUND_EVENTS':'1','SDL_VIDEODRIVER':'dummy','SDL_AUDIODRIVER':'dummy','SDL_RENDER_VSYNC':'0',
-                'SDL_GAMECONTROLLER_IGNORE_DEVICES_EXCEPT':'0x0000/0x0000',**REAL_PADS_OFF})
+                **REAL_PADS_OFF})
     env.update(extra or {})
     return env
 

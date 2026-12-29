@@ -36,9 +36,10 @@ import time
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
+from retrorecomp.hidden_runs import REAL_PADS_OFF  # noqa: E402
 from retrorecomp.netplay import room_cli, seat_map  # noqa: E402
 
-HIDDEN = {'SDL_VIDEODRIVER': 'dummy', 'SDL_AUDIODRIVER': 'dummy', 'SDL_RENDER_VSYNC': '0'}
+HIDDEN = {'SDL_VIDEODRIVER': 'dummy', 'SDL_AUDIODRIVER': 'dummy', 'SDL_RENDER_VSYNC': '0', **REAL_PADS_OFF}
 RESULT_TAG = 'acceptance-json: '
 KEPT = ('outcome', 'detail', 'tier', 'delay', 'history_frames', 'history_digest', 'boot_digest', 'digests', 'restarts', 'states',
         'desync', 'prediction_cap', 'hello')

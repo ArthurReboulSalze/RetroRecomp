@@ -140,7 +140,7 @@ impl App {
     }
 
     /// Nothing is open over the page.
-    fn quiet(&self) -> bool {
+    pub(crate) fn quiet(&self) -> bool {
         let ui = &self.ui;
         ui.overlay.is_none() && ui.extras.panels.is_empty() && !ui.mp.modal() && ui.memory.is_none() && ui.board.is_none() && ui.covers.is_none()
     }

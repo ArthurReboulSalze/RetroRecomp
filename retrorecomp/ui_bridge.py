@@ -26,7 +26,7 @@ from .cover_requests import COVER_EXTENSIONS
 from .gui_common import (CUSTOM_THEME_START, DEFAULT_THEME, LOCAL_PLATFORM, PLATFORMS, PROFILES, SENDING_AVAILABLE, corner_strength,
                          custom_theme, random_theme, reset_look, run_options)
 from .game_logs import record_failure, start_bridge_log
-from .i18n import STRINGS, catalog, english_of, game_boy_validation_default, log_text, tr
+from .i18n import STRINGS, catalog, english_of, game_boy_validation_default, log_back, log_text, tr
 from .languages import LANGUAGE_NAMES, LANGUAGES, language_code
 from .packing import compression_from_preferences, set_compression
 from .paths import (
@@ -208,6 +208,15 @@ class Channel:
                 yield message
 
 
+def told(result, language: str):
+    """A game's result as the window gets it: its `message` in the player's language, and in English for the log (`message_log`). The
+    bridge keeps the result itself, with the words the conversion used."""
+    message = result.get('message') if isinstance(result, dict) else None
+    if not message:
+        return result
+    return {**result, 'message': log_text(message, language), 'message_log': log_text(log_back(message, language), 'en')}
+
+
 class Messages:
     """What the run's code puts in the window's message queue (`messages.put`), sent at once as events. The rows of a run are
     known to the line by their number in it (`active`); the window knows them by their key."""
@@ -228,16 +237,16 @@ class Messages:
             if now - started >= bridge.PREP_LOGGED:
                 # a step of the base's update ends with its own last count: one that failed says how far it went
                 reached = step_done if name in shared_batch.BASE_STEPS else step_total
-                figures = shared_batch.step_figures(name, reached, step_total)
+                figures = shared_batch.step_figures(name, reached, step_total, bridge.tr_en)
                 bridge.log_tr('prep_took', step=bridge.tr_en('prep_' + name, **figures), seconds=round(now - started))
         figures, counts = {}, {}
         if stage == 'base_plan':
             bridge.log(shared_batch.plan_line(done, total, bridge.tr_en))
             counts = {'done': 0, 'total': total['bytes']}           # the toolbar's strip: what it downloads
         elif stage == 'base_done':
-            figures = {'version': done, 'size': shared_batch.byte_size(total)}
+            figures = {'version': done, 'size': shared_batch.byte_size(total, bridge.tr)}
         elif stage is not None:
-            figures = shared_batch.step_figures(stage, done, total)
+            figures = shared_batch.step_figures(stage, done, total, bridge.tr)
             if stage in bridge.PREP_STEPS:
                 self.step = (stage, self.step[1] if self.step else now, done, total)
         if stage in shared_batch.BASE_STEPS and isinstance(done, int) and isinstance(total, int):
@@ -262,7 +271,7 @@ class Messages:
                 bridge.running.discard(key)
                 bridge.finished += 1
                 bridge.results[key] = value
-                bridge.channel.event('job_result', key=key, result=value)
+                bridge.channel.event('job_result', key=key, result=told(value, bridge.language))
             bridge.counts()
         elif kind == 'prep_progress':
             self.preparation(*rest)
@@ -1059,7 +1068,8 @@ class Bridge(RunHost, SharedBaseRun, OptionsServices, GamesServices, OnlineServi
         if prepared.get('result'):
             self.results[key] = prepared['result']
         row = {name: getattr(item, name, None) for name in ITEM_FIELDS}
-        row.update(key=key, path=str(item.path), status=prepared['status'], result=prepared.get('result'),
+        row['error'] = log_text(item.error, self.language) if item.error else item.error
+        row.update(key=key, path=str(item.path), status=prepared['status'], result=told(prepared.get('result'), self.language),
                    cover=bool(item.cover), set_aside=prepared.get('set_aside'), reported=self.reported(item),
                    files=grouped_files(item.path))         # the discs of a set grouped here: where the game is, for the player
         return row
