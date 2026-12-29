@@ -708,6 +708,9 @@ static void end_frame(void) {
     if (!windowed) {
         ++frame;                            /* before the engine's work: a run with an end ends inside it */
         engine_frame();
+        /* The engine's scripted pad pushes its left stick along with the cross once a game has asked for an analog pad (main.cpp, apply_input_override_to_sio: « not hardware
+         * behaviour »); a console's does not, nor does ours (feed_pads). Legend of Mana reads both, and would have been checked with a press the player never makes. */
+        sio_set_pad_sticks(0, 0x80, 0x80, 0x80, 0x80);
         if (trace) video_frame();
         trace_frame();
         digests_log();
