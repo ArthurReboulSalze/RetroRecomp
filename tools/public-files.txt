@@ -225,7 +225,7 @@ assets/locales/ru.json
 assets/locales/zh.json
 assets/mitchell-catalogue.json
 assets/neofree-bios-logo.png
-assets/neofree-bios/neofree-bios-0.3.1.zip
+assets/neofree-bios/neofree-bios-0.3.2.zip
 assets/neogeo-catalogue.json
 assets/release-stamps.json
 assets/rom-folders.json
