@@ -1767,7 +1767,7 @@
    "roles": [
     "game"
    ],
-   "why": "vAmiga's data bus keeps the clock of its last write when a state is only measured (amiga_vamiga.py): a match's digest spoilt that word. Every frame a game shows, plays and computes is the same.",
+   "why": "vAmiga: a state that is loaded no longer inherits the bitplane fetches the machine left had put off, and measuring one leaves the data bus as it is (amiga_vamiga.py). A game that goes back to no state plays the same.",
    "change": "docs/UPGRADES.md#commodore-amiga-a-match-no-longer-stops-as-out-of-step-by-mistake-1157"
   }
  ]

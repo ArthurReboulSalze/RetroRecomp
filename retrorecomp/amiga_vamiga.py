@@ -985,6 +985,7 @@ REPLACEMENTS = [
      '// After a snapshot is loaded: stage 7\'s derived state belongs to the timeline left, and goes. The loaded schedule has every\n'
      '// event it needs (an idle sprite\'s slot that comes back only does nothing).\n'
      'void\nAgnus::rrAfterLoad()\n{\n'
+     '    rrLazy = false;             // the slots a batched line had still to run: the loaded schedule has its own\n'
      '    rrSprIdle = 0;\n'
      '    rrSprLeftMask = 0;\n'
      '    rrInEvents = false;\n'
