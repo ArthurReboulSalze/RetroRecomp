@@ -203,6 +203,17 @@ class InABatch(unittest.TestCase):
         self.assertEqual((result['status'], tries), ('error', 2), 'once more after a pause, as every machine')
         self.untouched()
 
+    def test_a_game_that_needs_the_other_core_says_so_and_keeps_what_it_has(self):
+        """The player named PSXRecomp: no other core is used without being asked, and the present game, its report and its saves stay."""
+        needs = psxr_conversion.NeedsOtherCore(psxr_conversion.OWN_BREAK, 'the long one, at 0x80010040')
+        with patch('retrorecomp.psx_conversion.convert', side_effect=AssertionError('the other core was used')):
+            result, tries = self.converted(trial={'side_effect': needs})
+        self.assertEqual((result['status'], tries), ('error', 1), self.said)
+        self.assertIn(psxr_conversion.OWN_BREAK, result['message'])
+        self.assertNotIn('0x', result['message'])
+        self.assertTrue(any('the long one, at 0x80010040' in line for line in self.said), self.said)
+        self.untouched()
+
     def test_a_core_that_reads_them_is_tried_without_them(self):
         self.assertTrue(machine_cores.reads_imported('psx', {}))
         self.assertTrue(machine_cores.reads_imported('sms', {'sms_core': 'functions'}))
@@ -296,14 +307,16 @@ class HiddenRun(unittest.TestCase):
 
     def test_a_game_that_uses_break_for_itself_is_refused_by_name(self):
         """In code translated, the checks' build stops at it (the engine's own words in the log); interpreted, the game's handler was entered (the engine's own report)."""
-        for code, words in ((0xFB42, '80010040, code 0x0FB42.*Beetle PSX'), (7 << 10, 'stopped during its route')):       # a division by zero: a console stops too
+        for code, words in ((0xFB42, 'needs Beetle PSX.*BREAK'), (7 << 10, 'stopped during its route')):       # a division by zero: a console stops too
             with patch.object(psxr_conversion, 'refuse_own_break', side_effect=lambda folder, report, real=psxr_conversion.refuse_own_break: (
                     (Path(folder) / 'run.log').write_bytes(f'BREAK @ PC=0x80010040, code=0x{code:05X}\n'.encode()), real(folder, report))):
                 self.assertRaisesRegex(ConversionError, words, self.run_it, lambda command, game, **fields: {'frame': 5} if command == 'pause' else self.gone())
         with tempfile.TemporaryDirectory() as folder:
             psxr_conversion.refuse_own_break(Path(folder), {'break_guest_vector': {'count': 0, 'first_pc': '0x00000000', 'first_code': '0x00000'}})
-            self.assertRaisesRegex(ConversionError, 'at 0x80020000, code 0x0FB42', psxr_conversion.refuse_own_break, Path(folder),
-                                   {'break_guest_vector': {'count': 1, 'first_pc': '0x80020000', 'first_code': '0x0FB42'}})
+            with self.assertRaises(psxr_conversion.NeedsOtherCore) as refused:
+                psxr_conversion.refuse_own_break(Path(folder), {'break_guest_vector': {'count': 1, 'first_pc': '0x80020000', 'first_code': '0x0FB42'}})
+            self.assertIn('at 0x80020000, code 0x0FB42', refused.exception.detail)
+            self.assertNotIn('0x', str(refused.exception))
 
     def gone(self):
         raise ConversionError('the game stopped during its route (exit 1)')

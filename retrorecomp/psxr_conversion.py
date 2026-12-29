@@ -193,7 +193,16 @@ def translated(said: str, sources) -> dict:
 # The checks compilers write after a division: `break 7` for a divisor of zero, `break 6` for a result too large. A console freezes there, and no finished game gets there.
 DIVISION_CHECKS = (6, 7, 6 << 10, 7 << 10)
 BREAK_COMMENT = re.compile(r'/\* break\((\d+)\) [^*]* \*/(?=  /\* 0x([0-9A-F]{8}): )')
-OWN_BREAK = ('This game uses the processor\'s BREAK instruction for itself (at 0x{pc}, code 0x{code}), and PSXRecomp does not do that in the code it translates. Convert it with Beetle PSX.')
+OWN_BREAK = 'This game needs Beetle PSX: PSXRecomp does not run its BREAK instruction.'
+OWN_BREAK_DETAIL = 'This game uses the processor\'s BREAK instruction for itself (at 0x{pc}, code 0x{code}), and PSXRecomp does not do that in the code it translates. Convert it with Beetle PSX.'
+
+
+class NeedsOtherCore(ConversionError):
+    """The short sentence is the game's, for its row; `detail` is the log's."""
+
+    def __init__(self, message: str, detail: str):
+        super().__init__(message)
+        self.detail = detail
 
 
 def keep_own_breaks(sources) -> int:
@@ -226,7 +235,7 @@ def refuse_own_break(folder: Path, report: dict) -> None:
         pc, code = stop.groups()
         if int(code, 16) in DIVISION_CHECKS:            # a division by zero, where a console stops too: nothing the other core would do better
             return
-    raise ConversionError(OWN_BREAK.format(pc=pc[2:], code=code[2:]))
+    raise NeedsOtherCore(OWN_BREAK, OWN_BREAK_DETAIL.format(pc=pc[2:], code=code[2:]))
 
 
 def boot_program(path: Path) -> tuple[str, bytes]:
@@ -1105,7 +1114,11 @@ def convert(path, *, title=None, output=None, cover=None, use_cover=True, online
     emit('PlayStation (PSXRecomp): BIOS ' + (f'{bios.model} v{bios.version} (yours, embedded in the game).' if bios else 'OpenBIOS (free BIOS): no BIOS option was given.'))
     presentation = {'rom_path': Path(path), 'cover': Path(cover) if cover else None, 'use_cover': use_cover, 'online_cover': online_cover, 'icon_tags': icon_tags,
                     'boxart_dir': boxart_dir, 'emit': emit}
-    found = trial(disc, title=title, psx_bios=psx_bios, frames=frames, scan_level=scan_level, presentation=presentation, emit=emit)
+    try:
+        found = trial(disc, title=title, psx_bios=psx_bios, frames=frames, scan_level=scan_level, presentation=presentation, emit=emit)
+    except NeedsOtherCore as error:
+        emit(f'PlayStation (PSXRecomp): {error.detail}')
+        raise
     if bars():
         raise NothingPublished(MEASURED.format(reasons=' '.join(bars()), report=found['report']))
     final, dressed = found.pop('game'), found.pop('dressed')
