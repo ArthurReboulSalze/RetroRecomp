@@ -5,6 +5,7 @@ end. Both players need the same core: when it differs, the window names each one
 
 - **A state is checked before it is loaded.** Every index and count the chips rely on is in range, or the whole image is refused and the machine stays as it was (`native/amiga_chips/src/fits.cpp`).
 - **It is smaller**: the rows of the picture that were drawn, not the whole table. About 2.1 MB on the Amiga 500 and 3.7 MB on the Amiga 1200 for the self-test's program, where the Amiga 1200's was 9.8 MB.
+- **A match leaves the other core's last session alone.** A guest who has the same game on both cores keeps where they were in the other one.
 - **It is the same bytes on Windows and Linux**, compared on that program.
 
 Not there: joining a match already under way, closed for the Amiga with either core, and matches of games on floppy disks. Physical latency is not measured ([AMIGA.md](AMIGA.md#8-multiplayer-190)).

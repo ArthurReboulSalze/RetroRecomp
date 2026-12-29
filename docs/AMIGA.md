@@ -703,5 +703,5 @@ Both Amigas play in a multiplayer session at the NES's level: the rollback tier 
   same on All New World of Lemmings for the Amiga 1200; details
   in [UPGRADES.md](UPGRADES.md#commodore-amiga-500-and-1200-multiplayer-on-the-rollback-tier-190). Physical latency is not measured.
 - **With RR-Chips (1.15.7)** a match works the same way. Its snapshot is the chips' own state, the memory, the CPU, the resload state and the rows of the picture that were drawn; what is compared between the PCs leaves the picture out, which is
-  drawn from the rest. `tools/amiga_rollback_selftest.py --chips` holds it to the same checks and damages an image byte by byte (`native/amiga_chips/check/images.cpp`): each damaged one is refused whole, or runs without leaving its memory.
+  drawn from the rest. `tools/amiga_rollback_selftest.py --chips` holds it to the same checks and damages an image byte by byte, then bends many fields of the machine at once (`native/amiga_chips/check/images.cpp`): each damaged one is refused whole, or runs without leaving its memory.
   Joining a match under way stays closed for the Amiga, with either core.

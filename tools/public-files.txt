@@ -540,6 +540,7 @@ native/amiga_chips/check/aga_machine.cpp
 native/amiga_chips/check/aga_oracle.h
 native/amiga_chips/check/aga_scenes.h
 native/amiga_chips/check/agnus.cpp
+native/amiga_chips/check/bent.h
 native/amiga_chips/check/blitter.cpp
 native/amiga_chips/check/cia.cpp
 native/amiga_chips/check/cias.cpp

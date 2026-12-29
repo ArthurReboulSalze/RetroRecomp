@@ -97,6 +97,7 @@ NOT_INPUTS = (
     'native/amiga_chips/check/cpu68000/host1200.h',
     'native/amiga_chips/check/denise.cpp',
     'native/amiga_chips/check/denise_scenes.h',
+    'native/amiga_chips/check/bent.h',
     'native/amiga_chips/check/disks.h',
     'native/amiga_chips/check/floppy.py',
     'native/amiga_chips/check/games.py',

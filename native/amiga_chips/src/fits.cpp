@@ -3,7 +3,8 @@
 // A snapshot is a copy of the machine's bytes, so its loader believes them. Each chip says here what it relies on, field by field where it matters:
 // what it uses as the place in an array, as a count, as the length of a shift or as a choice, and what was fixed when the machine was switched on.
 // A field that is not named may hold anything: it is a register or a word of the program's, and a chip takes any of those. That a machine passes
-// says that running it stays inside its own memory and ends; not that a real Amiga could ever have been in that state.
+// says that running it stays inside its own memory; not that a real Amiga could ever have been in that state, nor that its frame ends: a program
+// can keep the beam from the place where one does, with lines of 18 clocks or fewer (BEAMCON0, HTOTAL) or by waiting for a genlock.
 //
 // `now`: the machine that would take its place, for what never changes. The host takes snapshots between two frames, when the machine owes nothing
 // (`Machine::run` with 0 clocks), and what follows from that is asked too.
@@ -34,6 +35,11 @@ bool a_time(uint64_t now) { return now < uint64_t{1} << 60; }
 // The writes a drawing chip still has to take up are due from now on, and soon: their places in a stretch of pixels come from it.
 template <class Pending> bool due(const Pending *pending, int waiting, int room, uint64_t now) {
     return waiting >= 0 && waiting <= room && std::all_of(pending, pending + waiting, [=](const Pending &one) { return one.at >= now && one.at - now < 64; });
+}
+
+// A chip looks for a write that waits from `soonest` on: one before it would be found when its place has gone by. (An earlier `soonest` only makes it look.)
+template <class Pending> bool overlooked(const Pending *pending, int waiting, uint64_t soonest) {
+    return std::any_of(pending, pending + waiting, [=](const Pending &one) { return one.at < soonest; });
 }
 
 }  // namespace
@@ -81,6 +87,9 @@ bool Denise::fits(const Denise &now_there) const {
         if (!flags(s.attached, s.armed)) return false;
     if (!up_to(resolution, Resolution::Super) || !up_to(fine[0], Resolution::Super) || !up_to(fine[1], Resolution::Super)) return false;
     if (!a_time(now) || coming_next >= std::size(coming) || !due(pending, waiting, std::size(pending), now)) return false;
+    if (overlooked(pending, waiting, soonest)) return false;
+    // What a converter holds of a pixel is three bits for each playfield, a place among eight colours.
+    if ((lane[0] | lane[1]) & 0x8888888888888888) return false;
     // The words of the planes on their way are named by their place.
     return std::all_of(pending, pending + waiting, [this](const Pending &one) { return one.reg != 0x110 || one.value < std::size(coming); });
 }
@@ -92,8 +101,10 @@ bool Lisa::fits(const Lisa &now_there) const {
     // A converter's pixel: one of the 64 it holds.
     for (const Converters &c : set)
         if (!flags(c.ready, c.empty) || c.slow > 2 || (!c.empty && c.age >> c.slow >= 64)) return false;
-    if (sub > 3 || slow > 2 || paints > std::size(paint) || latch >= std::size(coming) || coming_next >= std::size(coming)) return false;
+    // Between two clocks she is at the start of one (`sub`).
+    if (sub || slow > 2 || paints > std::size(paint) || latch >= std::size(coming) || coming_next >= std::size(coming)) return false;
     if (!a_time(now) || !due(pending, waiting, std::size(pending), now)) return false;
+    if (overlooked(pending, waiting, soonest)) return false;
     return std::all_of(pending, pending + waiting, [this](const Pending &one) { return one.reg != 0x110 || one.words < std::size(coming); });
 }
 
@@ -150,10 +161,16 @@ bool Machine::fits(const Machine &now, const RrMemory &memory) const {
         !keyboard.fits(now.keyboard) || !disk.fits(now.disk, memory.disk, agnus.disk_wants()) || !sound.fits(now.sound) || !pads[0].fits() || !pads[1].fits()) return false;
     // The clocks of the line that are not drawn yet end with the present one, or before it, and the writes in them come in their order.
     if (heard > WRITES || undrawn > MOST_CLOCKS) return false;
+    // A write that waits is in a clock not drawn yet: with the present one only remembered there is none, and the row would be drawn a clock too long.
+    if (heard && !undrawn && remembered) return false;
     if (undrawn ? undrawn_from + undrawn != agnus.h + remembered : remembered && undrawn_from > agnus.h + 1) return false;
     uint32_t before = undrawn ? undrawn_from : agnus.h;
     for (int n = 0; n < heard; before = writes[n++].h)
         if (writes[n].h < before || writes[n].h > agnus.h || !flags(writes[n].by_bus, writes[n].fetched)) return false;
+    // The clock of a word for the first plane is drawn with it: nothing else comes in that clock, nor the word on the bus now.
+    for (int n = 1; n < heard; n++)
+        if (writes[n - 1].by_bus && writes[n - 1].h == writes[n].h) return false;
+    if (heard && !remembered && writes[heard - 1].by_bus && writes[heard - 1].h == agnus.h) return false;
     return true;
 }
 
