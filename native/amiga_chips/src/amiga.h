@@ -118,7 +118,8 @@ public:
         // The Amiga 1200's level is the one of this very clock.
         if (aga) return std::min(quiet - late, agnus.nothing_raised());
         const int certain = paula.level_stays();
-        if (certain < 3 || (agnus.v == 0 && agnus.h < 0x12)) return certain < 3 || agnus.h >= 15 ? 0 : 3;
+        if (certain < 3 || agnus.now + 3 >= frame_ends_by) return 0;
+        if (agnus.v == 0 && agnus.h < 0x12) return agnus.h >= 15 ? 0 : 3;
         if (late >= quiet || agnus.blitter.running()) return 3;
         return static_cast<uint32_t>(std::max(3, agnus.calm(static_cast<int>(quiet - late))));
     }
@@ -131,6 +132,8 @@ public:
 
 private:
     static constexpr int WRITES = 512;
+    // More clocks than any beam takes for its frame: the most lines it can be told, each as long as one can be.
+    static constexpr uint64_t LONGEST_FRAME = uint64_t{0x801} * MOST_CLOCKS;
     enum class Place : uint8_t { Chip, Slow, Fast, Rom, Cia, Custom, Nowhere };
 
     RR_IS_1200(aga);
@@ -144,6 +147,9 @@ private:
     bool data_owed = false;     // it is the Blitter's `last_word`
     // When a chip put one there, and the last one of the CPU's accesses `ahead`, with its time; 0: none.
     uint64_t data_at = 0, ahead_at = 0;
+    // The frame is given to the caller at this clock at the latest: a program can keep the beam from the place where one ends, with lines of 18 clocks or
+    // fewer (BEAMCON0, HTOTAL), and the caller's window must go on answering.
+    uint64_t frame_ends_by = LONGEST_FRAME;
     uint16_t data_ahead = 0;
     Bus bus;
     uint32_t frames = 0;        // the first one has no pulse for CIA A
@@ -166,6 +172,7 @@ private:
     uint32_t advance(const RrMemory &memory, uint32_t most, bool cpu_waits = false, uint32_t before = 0);
     void step(const RrMemory &memory);
     void others(const RrMemory &memory);
+    void end_frame(const RrMemory &memory);
     uint16_t disk_clock(const RrMemory &memory);
     void disk_requests() { agnus.disk_requests(disk.slots(), disk.to_ram(), disk.word()); }
     bool words_align() const { return paula.adkcon & 0x0400; }

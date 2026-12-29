@@ -342,6 +342,37 @@ TEST(machine_of_the_amiga_1200_in_stretches_is_the_machine_clock_by_clock) { in_
 TEST(machine_of_the_amiga_1200_in_stretches_is_the_machine_told_to_go_clock_by_clock) { in_stretches(true, false, false, true, 12); }
 TEST(machine_of_the_amiga_1200_in_stretches_is_the_machine_clock_by_clock_60_hz) { in_stretches(true, false, true, true, 13); }
 
+// A beam that never comes to the place where a frame ends: the caller gets one all the same, at the same clock in stretches as clock by clock, and the next
+// one as long after it.
+static void a_frame_ends_anyway(bool aga, std::initializer_list<std::pair<uint32_t, uint16_t>> writes) {
+    uint64_t ends[2][2];
+    for (int n = 0; n < 2; n++) {
+        Board board = aga ? Board::amiga_1200() : Board();
+        Machine &machine = board.machine;
+        machine.model(!aga, false);
+        machine.by_clock = n;
+        board.beam_to(100, 0x20);
+        for (const auto &[reg, value] : writes) board.custom(reg, value);
+        for (uint64_t &end : ends[n]) {
+            machine.frame_over = false;
+            const uint64_t from = machine.agnus.now;
+            while (!machine.frame_over && machine.agnus.now - from < 1200000) {
+                // What is promised to change nothing for so many clocks does not end a frame.
+                const uint32_t still = std::min<uint32_t>(machine.still(), 200);
+                if (still) machine.run(board.memory(), still), CHECK(!machine.frame_over);
+                if (!machine.frame_over) machine.run(board.memory(), 1);
+            }
+            end = machine.agnus.now;
+            CHECK(machine.frame_over);
+        }
+    }
+    SAME(ends[0][0], ends[1][0]);
+    SAME(ends[0][1], ends[1][1]);
+    CHECK(ends[0][1] - ends[0][0] > 313 * 228 * 2 && ends[0][1] - ends[0][0] < 600000);
+}
+TEST(machine_with_the_ecs_gives_a_frame_of_lines_too_short_to_end_it) { a_frame_ends_anyway(false, {{0x1c0, 15}, {0x1c8, 312}, {0x1dc, 0x00a0}}); }
+TEST(machine_of_the_amiga_1200_gives_a_frame_of_lines_too_short_to_end_it) { a_frame_ends_anyway(true, {{0x1c0, 15}, {0x1c8, 312}, {0x1dc, 0x00a0}}); }
+
 // A code nobody answers: the keyboard counts 143 milliseconds, most of them in stretches, and then sends a bit.
 TEST(machine_keyboard_counts_its_patience_in_stretches) {
     Board boards[2];

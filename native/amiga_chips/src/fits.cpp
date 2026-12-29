@@ -3,8 +3,7 @@
 // A snapshot is a copy of the machine's bytes, so its loader believes them. Each chip says here what it relies on, field by field where it matters:
 // what it uses as the place in an array, as a count, as the length of a shift or as a choice, and what was fixed when the machine was switched on.
 // A field that is not named may hold anything: it is a register or a word of the program's, and a chip takes any of those. That a machine passes
-// says that running it stays inside its own memory; not that a real Amiga could ever have been in that state, nor that its frame ends: a program
-// can keep the beam from the place where one does, with lines of 18 clocks or fewer (BEAMCON0, HTOTAL) or by waiting for a genlock.
+// says that running it stays inside its own memory and that its frame ends; not that a real Amiga could ever have been in that state.
 //
 // `now`: the machine that would take its place, for what never changes. The host takes snapshots between two frames, when the machine owes nothing
 // (`Machine::run` with 0 clocks), and what follows from that is asked too.
@@ -156,6 +155,7 @@ bool Machine::fits(const Machine &now, const RrMemory &memory) const {
     if (byte_of(aga) != byte_of(now.aga) || byte_of(has_sound) != byte_of(now.has_sound) || clocks_drawn != now.clocks_drawn || byte_of(by_clock) != byte_of(now.by_clock)) return false;
     if (!flags(frame_over, overlay_over, remembered, data_owed)) return false;
     // Nothing is owed between two frames.
+    if (frame_ends_by <= agnus.now || frame_ends_by - agnus.now > LONGEST_FRAME) return false;
     if (quiet || late || data_owed || ahead_at || tick > 5 || missed > Agnus::CPU_PATIENCE || samples > memory.sample_room) return false;
     if (!agnus.fits(now.agnus) || !denise.fits(now.denise) || !lisa.fits(now.lisa) || !paula.fits(now.paula) || !cia[0].fits(now.cia[0]) || !cia[1].fits(now.cia[1]) ||
         !keyboard.fits(now.keyboard) || !disk.fits(now.disk, memory.disk, agnus.disk_wants()) || !sound.fits(now.sound) || !pads[0].fits() || !pads[1].fits()) return false;
