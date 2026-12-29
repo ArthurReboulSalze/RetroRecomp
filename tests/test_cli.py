@@ -179,7 +179,7 @@ class Games(Fixture):
 class MeasuredGames(unittest.TestCase):
     """A core in development measured the game and published none: one meaning for `convert` and `batch`, exit code 0."""
 
-    def ran(self, command, status):
+    def ran(self, command, status, *more, prepare=None):
         row = {'title': 'Game', 'system': 'gb', 'sha256': 'a' * 64, 'status': status, 'message': 'Nothing was published.'}
         with tempfile.TemporaryDirectory() as folder:
             rom = Path(folder) / 'game.gb'
@@ -189,9 +189,9 @@ class MeasuredGames(unittest.TestCase):
                       'pending': 0, 'measured': int(status == 'measured')}
             with patch('RetroRecomp.identify_all', return_value=[item]), patch('RetroRecomp.convert_batch', return_value=record), \
                     patch.object(cli_commands, 'ensure_build_tools'), patch('retrorecomp.conversion_counts.after_run'), \
-                    patch('retrorecomp.shared_batch.prepare', return_value={'paths': {}, 'summary': None, 'error': None, 'base': None}), \
+                    patch('retrorecomp.shared_batch.prepare', side_effect=prepare, return_value={'paths': {}, 'summary': None, 'error': None, 'base': None}), \
                     patch('retrorecomp.shared_batch.start_source'), patch('retrorecomp.shared_batch.rom_keys', return_value=[]):
-                code, out, err = run(command, rom, '--output', folder, '--json')
+                code, out, err = run(command, rom, '--output', folder, '--json', *more)
         return code, json.loads(out), err
 
     def test_it_is_a_command_that_ended_well_and_says_so(self):
@@ -200,6 +200,27 @@ class MeasuredGames(unittest.TestCase):
         code, answer, err = self.ran('batch', 'measured')
         self.assertEqual((code, answer['ok'], answer['result']['games'][0]['status']), (0, True, 'measured'))
         self.assertIn('1 measured without a game', err)
+
+    def test_a_first_batch_says_the_base_it_downloads_and_how_far_it_is(self):
+        """434 MB came without a word (29 December 2026): the size before the first byte, then the steps, on stderr."""
+        seen = []
+
+        def prepare(keys, enabled, progress=None):
+            progress('base_ask', 0, 0)
+            progress('base_plan', None, {'version': 31, 'bytes': 434 << 20})
+            seen.append(len(sys.stderr.getvalue().splitlines()))
+            for done in (0, 217, 434):
+                progress('base_full', done << 20, 434 << 20)
+            progress('base', 1, 1)
+            return {'paths': {}, 'summary': None, 'error': None, 'base': None}
+        for language, first in (('en', 'Shared base: installing no. 31 (434.0 MiB to download).'),
+                                ('fr', 'Base commune : installation de la version 31 (434.0 MiB à télécharger).')):
+            code, answer, err = self.ran('batch', 'measured', '--language', language, prepare=prepare)
+            lines = err.splitlines()
+            self.assertEqual((code, answer['ok']), (0, True))
+            self.assertEqual(lines[1], first)
+            self.assertEqual(seen.pop(), 2, 'said before the download')
+            self.assertIn('434.0 MiB / 434.0 MiB', lines[3])
 
     def test_a_failure_stays_one(self):
         for command in ('convert', 'batch'):

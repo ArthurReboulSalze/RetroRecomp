@@ -128,6 +128,10 @@ STRINGS = {
     'waiting_for_memory': ('waiting for memory ({log} running)', 'en attente de mémoire ({log} en cours)'),
     'step_timed_out': ("A conversion step was stopped at its time limit ({limit}): {step}. The computer may be slow or busy (an antivirus scanning the build folder, another heavy program). Try again; if it stops again, send this message with the conversion log.",
         "Une étape de la conversion a été arrêtée à sa limite de temps ({limit}) : {step}. L'ordinateur est peut-être lent ou occupé (un antivirus qui analyse le dossier de compilation, un autre programme lourd). Réessaie ; si elle s'arrête encore, envoie ce message avec le journal de la conversion."),
+    # What core.run raises, read at display time (i18n._command_stopped_text): a download the network stopped, any other failure.
+    'download_stopped': ("The download stopped (network). Start the conversion again: it continues by itself.",
+        "Le téléchargement s'est arrêté (réseau). Relance la conversion : elle continue toute seule."),
+    'conversion_step_stopped': ('A conversion step stopped (code {code}).', 'Commande interrompue ({code}).'),
     'fallback16': ('Fallback on the tested routes, at most: main CPU {opcodes} instructions · sound CPU {audio_opcodes} instructions · hardware unverified', 'Secours sur les parcours testés, au plus : CPU principal {opcodes} instructions · CPU audio {audio_opcodes} instructions · matériel non validé'),
     'fallback_other_cpu': ('processor {number} ({name}) {opcodes} instructions', 'processeur {number} ({name}) {opcodes} instructions'),
     'emulated_chip': ('{chip} emulated on purpose: {count} instructions', '{chip} émulé exprès : {count} instructions'),

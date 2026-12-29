@@ -15,7 +15,7 @@ import webbrowser
 from . import online
 from .game_logs import swallowed
 from .gui_common import FAQ_FALLBACK_URL, SENDING_AVAILABLE, UPDATE_CHECK_EVERY, base_is_newer, update_error_text
-from .i18n import STRINGS, log_text
+from .i18n import STRINGS, download_lost, log_text
 from .paths import program
 from .throttle import Throttle
 from .transfers import transfer
@@ -33,11 +33,6 @@ DEPENDENCY_STEPS = {'Téléchargement de smsggrecomp…': 'deps_step_engine', 'T
 
 
 UPDATE_STOP_WAIT = 5.0     # seconds the closing converter waits for a running update to stop, at most
-
-
-def shared_pieces_unreachable(error: str) -> bool:
-    """Whether core.dependencies stopped because Git could not reach a pinned source (128 is how Git ends on a fatal error)."""
-    return error.startswith(('Commande interrompue (128)', 'Impossible de récupérer'))
 
 
 def shared_sdl_ready(fetch: bool = False, progress=None, step=None) -> bool:
@@ -386,12 +381,13 @@ class ExtrasServices:
                                                    + ', '.join(unready))
         except Exception as error:
             text = str(error) or type(error).__name__
-            if shared_pieces_unreachable(text):
+            if download_lost(text):
                 self.log(log_text(text, 'en'))
                 return {'ok': False, 'error': self.tr('deps_download_failed')}
             cause = error.__cause__
             if isinstance(error, updater.ToolInstallError) and isinstance(cause, OSError) and cause.errno != errno.ENOSPC:
                 text = self.tr('tools_no_download')         # what the network said (« getaddrinfo failed ») helps no player
+            text = log_text(text, self.language)            # core.py's own words are French
             manual = ('' if os.name == 'nt' or not missing.get('packages') or 'sudo ' in text else
                       'sudo ' + ' '.join(updater.linux_install_command(missing.get('packages', ()))))
             return {'ok': False, 'error': self.tr('tools_failed', error=text) + ('\n\n' + manual if manual else '')}

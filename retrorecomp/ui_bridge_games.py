@@ -23,7 +23,7 @@ from .compiled_games import Game, base_key, default_roots, folder_system, folder
 from .cover_requests import CoverApplier, CoverRefused, CoverRequests, box_art_missing, image_bytes, read_cover, \
     saved_card_cover
 from .game_logs import append_bridge_log, swallowed
-from .i18n import english_of
+from .i18n import english_of, log_text
 from .path_profiles import STABLE_SHARED
 from .paths import data_directory
 from .platforms import target_id
@@ -968,7 +968,7 @@ class GamesServices(BundleServices, CoverApplier):
             except (KeyError, ValueError, TypeError):
                 console = game.system or ''
             rows.append({'key': request_key(key), 'title': game.title, 'console': console, 'kind': request.kind,
-                         'state': request.state, 'message': request.message, 'current': request.current is not None,
+                         'state': request.state, 'message': log_text(request.message, self.language) if request.message else request.message, 'current': request.current is not None,
                          'thumb': thumbnail(picture), 'can_title': bool(game.system and identity)})
         self.channel.event('covers', rows=rows, busy=self.line is not None)
 

@@ -697,12 +697,11 @@ class Pack(unittest.TestCase):
                 self.assertTrue(catalog(code)['ui'].get(name), (code, name))
 
     def test_the_shared_pieces_with_no_network_are_a_sentence(self):
-        from retrorecomp.ui_bridge_extras import shared_pieces_unreachable
-        from retrorecomp.i18n import LANGUAGES, catalog
-        self.assertTrue(shared_pieces_unreachable("Commande interrompue (128).\nfatal: unable to access 'https://...'"))
-        self.assertTrue(shared_pieces_unreachable('Impossible de récupérer la version épinglée de SDL'))
-        self.assertFalse(shared_pieces_unreachable('Commande interrompue (1).\nCMake Error'))
-        self.assertFalse(shared_pieces_unreachable('Git: download failed (timed out).'))
+        from retrorecomp.i18n import LANGUAGES, catalog, download_lost
+        self.assertTrue(download_lost("Commande interrompue (128).\nfatal: unable to access 'https://...'"))
+        self.assertTrue(download_lost('Impossible de récupérer la version épinglée de SDL'))
+        self.assertFalse(download_lost('Commande interrompue (1).\nCMake Error'))
+        self.assertFalse(download_lost('Git: download failed (timed out).'))
         self.assertTrue(all(catalog(code)['ui'].get('deps_download_failed') for code in LANGUAGES[2:]))
 
 
