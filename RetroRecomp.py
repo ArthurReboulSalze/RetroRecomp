@@ -242,7 +242,7 @@ def asked_cores(args, items, parser) -> dict:
     """What --core adds to the `convert_batch` keywords, checked against the machines of the games to convert: an explicit
     --core or --backend that none of them can follow is a usage error (exit 2), and so are two that disagree. A machine's own
     --<id>-core wins over --core."""
-    from retrorecomp.machine_cores import AUTOMATIC, CORES, cores, named, named_choice, option_name
+    from retrorecomp.machine_cores import AUTOMATIC, CORES, cores, named, named_choice, option_name, refused_name
     systems = sorted({item.system for item in items if item.system and not item.error})
     names = lambda found: ', '.join(get_profile(system).name for system in found)
     if not args.core:
@@ -253,8 +253,10 @@ def asked_cores(args, items, parser) -> dict:
     says = lambda system: named_choice(system, args.core) if system in several else None
     taking = [system for system in systems if says(system)]
     if (systems and not taking) or not any(map(says, several)):
-        parser.error(f'--core {args.core}: ' + (f'{names(systems)} has no such core. ' if systems else 'no such core. ')
-                     + core_list() + '.')
+        # a core this system does not have says why (Core.unavailable), of the games' machines, or of any when none is known
+        why = next(filter(None, (refused_name(system, args.core) for system in systems or CORES)), '')
+        parser.error(f'--core {args.core}: ' + (why or (f'{names(systems)} has no such core. ' if systems else 'no such core. ')
+                                                + core_list() + '.'))
     values = {option_name(system): says(system) for system in several if says(system) and not getattr(args, option_name(system), None)}
     if args.backend and any(says(system) == AUTOMATIC or named(system, args.core).backend not in ('', args.backend) for system in taking):
         parser.error(f'--core {args.core} and --backend {args.backend} ask for two different cores.')

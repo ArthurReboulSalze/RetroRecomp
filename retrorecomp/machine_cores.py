@@ -61,7 +61,8 @@ class Core:
     from another project keeps its own name and says whose it is (« Functions (smsggrecomp, mstan) », Arthur's rule of 15
     December 2026); `origin`: '' for our own, else that project and its author as the label says them (« smsggrecomp, mstan »); `status`: 'supported' or 'experimental'; `developer_only`: offered
     only where this installation carries its files, as a developer-only machine; `available`: 'module:function' returning whether this
-    installation can offer the core, for a developer's core and for any other that some systems do not have (one built on Windows only); `sections`: the (CPU family, memory map) path sections it learns, some of the machine's own
+    installation can offer the core, for a developer's core and for any other that some systems do not have (one built on Windows only); `unavailable`: 'module:function' returning why, a sentence a player reads when they
+    ask for such a core all the same (`why_unavailable`), never for a developer's; `sections`: the (CPU family, memory map) path sections it learns, some of the machine's own
     (`SystemProfile.path_spec.sections`); `upstreams`: the keys (upstreams.py) of the projects it is built from; `backend`: for
     a core that is a mode of the machine's own build, the value of the converter's `backend` argument it runs with (the Master
     System's « banked » and « functions »): a request that chooses no core takes the core of its `backend` setting, so the
@@ -76,7 +77,8 @@ class Core:
     Such a game is converted with the primary core and its request is the primary's (`for_game`), so an export it already has stays
     as it is; `no_match`: why a game of this core plays no multiplayer match, '' when it does (compiled_games.no_session);
     `identity_labels`: ((name, words), ...), what its games' simulation identity holds that is no choice of the player's, and the words
-    the room names it with when two games of this core differ by it (`identity_label`);
+    the room names it with when two games of this core differ by it (`identity_label`); `identity`: 'module:function', for a core whose games' simulation
+    identity is not worked out by its machine's rule (simulation_identity): the batch asks it in its place;
     `about` and `made_of`: interface keys, what the core is in a few words, after its name in the tooltip (« our own chips, by … ») and on the card of
     « Reconvert with… » (« our own chips »), '' for nothing;
     `quick_states`, `own_saves`, `own_session`: what a game keeps when its core changes, said on that card (`change_words`): whether this core's games
@@ -89,6 +91,7 @@ class Core:
     sections: tuple = ()
     upstreams: tuple[str, ...] = ()
     available: str = ''
+    unavailable: str = ''
     backend: str = ''
     origin: str = ''
     converter: str = ''
@@ -97,6 +100,7 @@ class Core:
     no_match: str = ''
     default: bool = False       # what a game never made is converted with when nothing is chosen (`default`); one core at most, never the primary
     identity_labels: tuple[tuple[str, str], ...] = ()
+    identity: str = ''
     about: str = ''
     made_of: str = ''
     quick_states: bool = True
@@ -231,14 +235,29 @@ def offered(system: str) -> tuple[Core, ...]:
     return declared[:1] + tuple(core for core in declared[1:] if is_available(core))
 
 
+def why_unavailable(core: Core) -> str:
+    """Why a declared core is not offered here, in its own words (`Core.unavailable`); '' when it says nothing, and for a developer's core, which no
+    player is told of."""
+    return '' if core.developer_only or not core.unavailable or is_available(core) else str(_function(core.unavailable)())
+
+
 def named(system: str, text: str) -> Core | None:
     """The offered core a player names, by its id or by its name as the window shows it, in any case (a foreign core's name
     also without its « (origin) »); None when the machine offers no core of that name, « Automatic » included (`AUTOMATIC`)."""
+    return _of_name(offered(system), text)
+
+
+def refused_name(system: str, text: str) -> str:
+    """Why the core a player names is not offered here, '' when there is no such core or it says nothing (`why_unavailable`)."""
+    core = _of_name(cores(system), text)
+    return why_unavailable(core) if core is not None else ''
+
+
+def _of_name(listed, text: str) -> Core | None:
     wanted = str(text).strip().casefold()
-    for core in offered(system):
+    for core in listed:
         name = core.label.casefold()
-        names = {core.id.casefold(), name, name.removesuffix(f' ({core.origin.casefold()})')}
-        if wanted in names:
+        if wanted in {core.id.casefold(), name, name.removesuffix(f' ({core.origin.casefold()})')}:
             return core
     return None
 
@@ -434,7 +453,7 @@ def chosen(system: str, options: dict) -> Core | None:
     if core is None:
         raise ValueError(f'{system}: no core « {value} » (retrorecomp/machine_cores.py)')
     if core not in offered(system):
-        raise ValueError(f'{system}: the core « {core.label} » is not offered on this installation')
+        raise ValueError(why_unavailable(core) or f'{system}: the core « {core.label} » is not offered on this installation')
     return core
 
 

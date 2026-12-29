@@ -220,6 +220,12 @@ def core_problems(profile: SystemProfile) -> list[str]:
             add(f'cores: {core.id} is our own: its label starts with « RR- »')
         elif core.origin and (core.label.startswith('RR-') or not core.label.endswith(f'({core.origin})')):
             add(f'cores: {core.id} comes from {core.origin}: its label keeps its own name and ends with « ({core.origin}) »')
+        for place in filter(None, (core.available, core.unavailable, core.refusal, core.identity)):
+            try:
+                if not callable(machine_cores._function(place)):
+                    add(f'cores: {core.id}: {place} is not a function')
+            except (ImportError, AttributeError, ValueError):
+                add(f'cores: {core.id}: {place} is not \'module:function\'')
         if core.developer_only and (not core.available or ':' not in core.available):
             add(f'cores: {core.id} is developer only and names no availability check (\'module:function\')')
         if set(core.upstreams) - known or set(core.upstreams) - machine:
@@ -636,6 +642,7 @@ class DetectionOfGapsTests(unittest.TestCase):
             'ends with « (betarecomp, someone) »': ((good[0], Core('beta', 'Beta', origin='betarecomp, someone')), owned),
             'two cores or none': (good[:1], owned),
             'unique, lowercase': ((good[0], Core('Beta', 'RR-Beta')), owned),
+            "nowhere:why is not 'module:function'": ((good[0], Core('beta', 'RR-Beta', unavailable='nowhere:why')), owned),
             'the choice of none': ((good[0], Core('automatic', 'RR-Beta')), owned),
             "i18n has no 'core_about_nobody'": ((good[0], Core('beta', 'RR-Beta', about='core_about_nobody')), owned),
             'the primary core (the first)': ((Core('alpha', 'RR-Alpha', status='experimental'), good[1]), owned),

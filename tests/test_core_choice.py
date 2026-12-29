@@ -132,8 +132,27 @@ class OfferTests(unittest.TestCase):
             self.assertIsNone(machine_cores.usable({'amiga_core': 'chips'})['amiga_core'])
 
 
+    def test_a_core_asked_for_where_it_is_not_says_why(self):
+        beetle, second = machine_cores.PLAYSTATION
+        said = replace(second, available=f'{__name__}:never', unavailable=f'{__name__}:reason')
+        for opened in (replace(said, developer_only=False), said):
+            with self.subTest(opened.developer_only), patch.dict(machine_cores.CORES, {'psx': (beetle, opened)}):
+                told = not opened.developer_only                    # nobody is told of a core in development
+                self.assertEqual(machine_cores.offered('psx'), (beetle,))
+                self.assertIsNone(machine_cores.option_key(SimpleNamespace(id='psx')), 'one core left: no « Core » on the page')
+                code, err, options = command_line(['convert', 'game', '--core', 'PSXRecomp'], systems=('psx',))
+                self.assertEqual((code, options, reason() in err), (2, None, told), err)
+                with self.assertRaises(ValueError) as refused:
+                    machine_cores.chosen('psx', {'psx_core': 'psxrecomp'})
+                self.assertEqual(str(refused.exception) == reason(), told)
+
+
 def never():
     return False
+
+
+def reason():
+    return 'This core is built on Windows only.'
 
 
 class WordsTests(unittest.TestCase):
@@ -240,6 +259,9 @@ class MenuTests(unittest.TestCase):
             self.assertEqual(self.games.refused_in_time(core('amiga', 'chips'), game), '')
             self.assertLess(time.monotonic() - began, 10)
             free.set()
+            for thread in threading.enumerate():
+                if thread.name == 'retro-recomp-core-refusal':
+                    thread.join(20)                 # it reads the original to its end: the scratch folder goes after it
 
 
 class RecordAloneTests(unittest.TestCase):
