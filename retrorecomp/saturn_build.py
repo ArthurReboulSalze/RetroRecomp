@@ -33,7 +33,7 @@ PRESENTED = 'presented.json'         # what stage_host put in the game of its co
 # The player shell's files of native/ beside the host kit (stage_host), and those of them the game compiles itself.
 HOST_SOURCES = ('saturn_game.c', 'saturn_host.c', 'saturn_bands.c', 'saturn_disc.c', *disc_pack.SOURCES, 'retro_menu.c', 'runtime_feedback.c')
 HOST_FILES = ('saturn_machine/saturn_game.c', 'saturn_machine/saturn_host.c', 'saturn_machine/saturn_bands.c', 'saturn_machine/saturn_disc.c',
-              'saturn_machine/saturn_host.h', *disc_pack.FILES, 'platform_io.h', 'platform_io.c', 'embedded_resources.h', 'retro_menu.c', 'retro_menu.h', 'font6x10.h', 'font10x20.h', 'runtime_i18n.h',
+              'saturn_machine/saturn_host.h', *disc_pack.FILES, 'platform_io.h', 'platform_io.c', 'save_read.h', 'save_set_aside.h', 'embedded_resources.h', 'retro_menu.c', 'retro_menu.h', 'font6x10.h', 'font10x20.h', 'runtime_i18n.h',
               'runtime_catalog.inc', 'retro_keyboard.h', 'display_settings.h', 'autofire.h', 'game_options.h', 'audio_filter.h',
               'audio_cushion.h', 'scanline_sdl.h', 'scanlines.h', 'xbr_sdl.h', 'xbr_filter.h', 'scale2x.h', 'console16_video.h')
 
@@ -310,19 +310,25 @@ def probe(exe: Path, bios: Path | str, cue: Path | str, frames: int, *, log: Pat
     """A headless release run of the built game on the preparation's own route (`saturn_title.play_route`; the runner's own options): each
     CPU's native and interpreted counts, the restarts that found no native entry (`saturn_title.discovered_roots`), and the native code held
     against the interpreter on many stretches of the run: one that differs refuses the conversion. One picture in `PICTURE_PERIOD` is drawn,
-    to know the ones the engine cannot draw and whether the game's own, from `first_field` on, stay black or still (`liveness`)."""
+    to know the ones the engine cannot draw and whether the game's own, from `first_field` on, stay black or still (`liveness`); `heard` is
+    the digest of the run's whole sound, `seen` the one of its drawn pictures in their order."""
     import subprocess
-    with tempfile.TemporaryDirectory(prefix='pictures-', dir=log.parent) as drawn:
+    with tempfile.TemporaryDirectory(prefix='pictures-', dir=log.parent) as folder:
+        drawn, sound = Path(folder) / 'drawn', Path(folder) / 'sound.wav'
+        drawn.mkdir()
         with open(log, 'w', encoding='utf-8', errors='replace') as out:
             code = subprocess.run([str(exe), '--headless', str(bios), '--frames', str(frames), '--disc', str(cue), '--check-native', str(CHECK_PERIOD),
-                                   '--capture-every', str(PICTURE_PERIOD), drawn,
+                                   '--capture-every', str(PICTURE_PERIOD), str(drawn), '--audio', str(sound),
                                    *(part for pulse in saturn_title.play_route() for part in ('--pad', pulse))],
                                   stdout=out, stderr=subprocess.STDOUT, timeout=PROBE_TIMEOUT).returncode    # the converter's priority
-        different = len({hashlib.sha256(path.read_bytes()).digest() for path in Path(drawn).glob('*.png')})
-        seen = liveness(Path(drawn), first_field, frames)
+        pictures = [(path.name, hashlib.sha256(path.read_bytes()).hexdigest()) for path in sorted(drawn.glob('*.png'))]
+        seen = liveness(drawn, first_field, frames)
+        heard = hashlib.sha256(sound.read_bytes()).hexdigest() if sound.is_file() else None
     found = read_run(log.read_text(encoding='utf-8', errors='replace'), code, log, frames // PICTURE_PERIOD)
-    found['pictures']['different'] = different
+    found['pictures']['different'] = len({digest for _, digest in pictures})
     found['liveness'] = seen
+    found['seen'] = hashlib.sha256(json.dumps(pictures).encode()).hexdigest()
+    found['heard'] = heard
     return found
 
 
@@ -332,6 +338,8 @@ CHECK_PERIOD = 256
 CHECKED = re.compile(r'^native_check processor=(\S+) stretches=(\d+) instructions=(\d+) different=(\d+) left_out=(\d+) places=(\d+)', re.M)
 # Their clocks, on the stretches that read no device and wait for nothing: one that differs is a difference.
 TIMED = re.compile(r'^native_time processor=(\S+) stretches=(\d+) native_clocks=(\d+)', re.M)
+# The sound processor is held one instruction at a time (52-sound-check.patch); an instruction of the same result in other cycles is counted, not refused.
+SOUND_CYCLES = re.compile(r'^sound_cycles instructions=\d+ different=(\d+)', re.M)
 DIFFERENCE = re.compile(r'^native_check_difference (.*)$', re.M)
 
 
@@ -355,10 +363,12 @@ def read_run(text: str, code: int, log: Path, drawn: int = 0) -> dict:
                for name, stretches, instructions, different, left, places in CHECKED.findall(text)}
     for name, stretches, clocks in TIMED.findall(text):
         checked.setdefault(name, {}).update(timed_stretches=int(stretches), clocks=int(clocks))
-    if any(row['different'] for row in checked.values()):
+    for cycles in SOUND_CYCLES.findall(text):
+        checked.setdefault('sound-m68000', {}).update(other_cycles=int(cycles))
+    if any(row.get('different') for row in checked.values()):
         found = DIFFERENCE.search(text)
         raise ConversionError(f'The native code of this Sega Saturn game does not do what the interpreter does ({found.group(1) if found else "see the log"}): {log}')
-    if not sum(row['stretches'] for row in checked.values()):
+    if not sum(row['stretches'] for name, row in checked.items() if name != 'sound-m68000'):
         raise ConversionError(f'The native code of this Sega Saturn game was not compared with the interpreter in its check run: {log}')
     if pictures['not_drawn'] > TOO_MANY_LOST * max(1, drawn):
         raise ConversionError('This Sega Saturn game cannot be converted yet: the engine cannot draw its picture '

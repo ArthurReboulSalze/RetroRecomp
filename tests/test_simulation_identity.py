@@ -14,6 +14,11 @@ from retrorecomp.systems import ALL_PROFILES, OptionKey, SimulationSource, get_p
 
 ROM = 'a' * 64
 ENGINE = {'files': 2, 'pins': {'zzrecomp': 'abc'}, 'sha256': 'e' * 64}
+# (machine, pattern) allowed below `build/`, which no other pattern may name. The Saturn's engine writes the C it translates and compiles
+# there, in a place its own build tool fixes, and `*.c` of that one folder takes nothing else of it (logs, captures, receipts, CMake files).
+# These files hold translated code only: no path, date, title or tool version. Compared on 29 December 2026, on kept conversions: Sega Rally and PowerSlave, each
+# made apart on Windows and on Debian 13 and in several folders, gave the same texts and the same title.json, line ends aside.
+IN_THE_BUILD_FOLDER = {('saturn', 'build/native-inputs/*.c')}
 
 
 class FakeProfile:
@@ -337,10 +342,35 @@ class ProfileDeclarationsTest(unittest.TestCase):
                 with self.subTest(machine=profile.id, pattern=source.pattern):
                     self.assertFalse(source.pattern.startswith(('/', '\\')) or ':' in source.pattern
                                      or '\\' in source.pattern or '..' in source.pattern.split('/'))
-                    self.assertFalse(any(word in source.pattern.lower() for word in banned))
+                    allowed = {'build/'} if (profile.id, source.pattern) in IN_THE_BUILD_FOLDER else set()
+                    self.assertFalse(any(word in source.pattern.lower() for word in banned if word not in allowed))
                     self.assertFalse(source.drop and source.keep)
                     self.assertTrue(all(source.drop))
                     re.compile(source.keep)
+
+    def test_the_saturns_build_folder_gives_its_translated_code_and_nothing_else(self):
+        profile = get_profile('saturn')
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.assertEqual([source.pattern for source in profile.simulation_sources if 'build/' in source.pattern],
+                         [pattern for machine, pattern in IN_THE_BUILD_FOLDER if machine == 'saturn'])
+
+        def made(folder, line_end='\n', code='regs.r[0] = 1;', job=1):
+            root = Path(temporary.name) / folder
+            files = {'title/title.json': '{"schema": "saturn-title-1"}', 'build/native-inputs/game_first_read.c': f'#include "x.h"{line_end}{code}{line_end}',
+                     'build/native-inputs/saturn_bios.c': f'{line_end}',
+                     # What stands around it, different at each conversion: where, when, how many jobs, what was seen.
+                     'build/native-inputs/identity.json': f'{{"engine": "{job}"}}', 'build/native-inputs/inputs.cmake': root.as_posix(),
+                     'build/native-inputs/prepare.log': f'job {job}', 'build/native-inputs/high.ram': f'{job}', 'build/native-inputs/boot/x.c': root.as_posix(),
+                     'build/CMakeCache.txt': root.as_posix(), 'build/other.c': root.as_posix(), 'build.log': f'{job}', 'host/saturn_game.c': f'{job}'}
+            for name, text in files.items():
+                (root / name).parent.mkdir(parents=True, exist_ok=True)
+                (root / name).write_bytes(text.encode('utf-8'))
+            return record(root, profile=profile)
+        first, elsewhere = made('one'), made('another/deeper', line_end='\r\n', job=2)
+        self.assertEqual(len(first['identity']), 64)
+        self.assertEqual((first['sources']['files'], first['identity']), (3, elsewhere['identity']))
+        self.assertNotEqual(first['identity'], made('other code', code='regs.r[0] = 2;')['identity'])
 
     def test_a_file_that_embeds_the_rom_is_only_read_for_named_values(self):
         for profile in ALL_PROFILES:

@@ -163,7 +163,7 @@ def read_gate_data(report: dict, profile) -> dict | None:
     return {'shape': document['read_from']['writer'], 'unit': _unit_label(profile), 'level': document['scan']['level'],
             'scenarios': scenarios, 'agreement': not agreement_problems, 'agreement_problems': agreement_problems,
             'packed': replay['match'] if replay else None, 'states': flags,
-            'device': _device_totals(device), 'emulated': _emulated_totals(document['devices'])}
+            'claim': fidelity['claim'], 'device': _device_totals(device), 'emulated': _emulated_totals(document['devices'])}
 
 
 def _reader(profile):
@@ -233,7 +233,9 @@ def check_report(report: dict, console: str | None, level: str, max_fallback: in
               'scenarios': [{'name': scenario['name'], 'main_interpreted': scenario['main_interpreted'],
                              'audio_interpreted': scenario['audio_interpreted']} for scenario in data['scenarios']],
               'device': data['device'], 'device_limit': max_device, 'emulated': data.get('emulated') or {},
-              'packed_match': data['packed'], 'states': data['states']}
+              'packed_match': data['packed'], 'states': data['states'],
+              # What « native_reference: pass » rests on, in the report's own words: some machines compare a part of the route only.
+              'compared': data.get('claim')}
     if data['level'] is None:
         gates['conversion'] = {'status': 'fail', 'problems': ['the report does not state its scan level']}
     elif data['level'] != level:

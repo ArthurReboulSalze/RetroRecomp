@@ -1,0 +1,106 @@
+A copy of sectors is counted again when it is made.
+
+Copy Sector Data (patch 46) had its room counted when the command was written. The drive is served before the command is, and may fill the
+free buffers between the two: the copy then took buffers that did not exist. Now it answers WAIT and copies nothing, as for sectors that are
+not there yet (ST-162, 5.3.4). The manual does not say what the console answers in that case: WAIT is a choice.
+
+diff --git a/engine/cd_block.c b/engine/cd_block.c
+index 34dc597ec0cc84bd7b5877d70363b47c6c2b5e1b..6a6fd3b5448ddd488efbf46c37bfe7464bef85bc 100644
+--- a/engine/cd_block.c
++++ b/engine/cd_block.c
+@@ -265,6 +265,15 @@ static bool sector_range(const SaturnCdBlock *cd, const uint16_t command[4], uns
+     return *count && *first < available && *count <= available - *first;
+ }
+ 
++/* How many of these sectors a filter keeps: the free buffers a copy of them takes. */
++static unsigned sectors_kept(const SaturnCdBlock *cd, unsigned partition, unsigned first, unsigned count, unsigned filter)
++{
++    unsigned kept = 0;
++    for (unsigned i = first; i < first + count; ++i)
++        kept += sector_destination(cd, &cd->sectors[cd->partitions[partition].slots[i]], filter) < SATURN_CD_SELECTORS;
++    return kept;
++}
++
+ /* The frame address of a written sector is asked for (a header the program sent is not one the drive read), a filter is asked to judge it, or
+    a copy finds no room: the manual says that an error is then reported, not which number says so. The run stops there too. */
+ static bool buffer_command_is_known(const SaturnCdBlock *cd, const uint16_t command[4])
+@@ -275,17 +284,15 @@ static bool buffer_command_is_known(const SaturnCdBlock *cd, const uint16_t comm
+         return true; /* REJECT. */
+     const uint16_t range[4] = {command[0], command[1], command[2],
+                                code == CD_SECTOR_INFO ? 1 : code == CD_SEARCH_FAD ? UINT16_MAX : command[3]};
+-    unsigned first, count, stored = 0;
++    unsigned first, count;
+     if (!sector_range(cd, range, &first, &count))
+         return true; /* WAIT. */
+     const bool by_fad = !moves || asks_for_fad(cd, filter);
+     for (unsigned i = first; i < first + count; ++i) {
+-        const SaturnCdSector *sector = &cd->sectors[cd->partitions[partition].slots[i]];
+-        if (by_fad && sector->from_host)
++        if (by_fad && cd->sectors[cd->partitions[partition].slots[i]].from_host)
+             return false;
+-        stored += moves && sector_destination(cd, sector, filter) < SATURN_CD_SELECTORS;
+     }
+-    return code != CD_COPY_SECTORS || stored <= cd->free_count;
++    return code != CD_COPY_SECTORS || sectors_kept(cd, partition, first, count, filter) <= cd->free_count;
+ }
+ 
+ bool saturn_cd_write(SaturnCdBlock *cd, uint32_t address, unsigned size, uint32_t value,
+@@ -999,6 +1006,12 @@ static void pass_sectors(SaturnCdBlock *cd, bool move)
+         status_report(cd, CD_STATUS_WAIT);
+         return;
+     }
++    /* The drive may have filled buffers since the command was written, when its room was counted (buffer_command_is_known). It is too late to
++       stop the run there: WAIT, our choice, and nothing is copied. */
++    if (!move && sectors_kept(cd, partition, first, count, filter) > cd->free_count) {
++        status_report(cd, CD_STATUS_WAIT);
++        return;
++    }
+     uint8_t slots[SATURN_CD_BUFFERS];
+     SaturnCdPartition *source = &cd->partitions[partition];
+     memcpy(slots, source->slots + first, count);
+diff --git a/tests/cd_pass.c b/tests/cd_pass.c
+index dd167c5c47ec6ef8d6c69b4fe802b9059c926186..11254b4b469cd3fe98b545c3e40f05463a3f9190 100644
+--- a/tests/cd_pass.c
++++ b/tests/cd_pass.c
+@@ -116,6 +116,32 @@ static int test_filters(SaturnCdBlock *cd)
+     return 0;
+ }
+ 
++/* A copy written just before the drive's next sectors come: they are served first, and may take the room the copy was counted. */
++static int test_copy_as_the_drive_fills(SaturnCdBlock *cd)
++{
++    for (unsigned early = 0; early < 2; ++early) {
++        CHECK(load(cd, 3) && try_command(cd, 0x3000, 0, 0x0200, 0) && try_command(cd, 0x1080, FIRST + 100, 0x0080, 2000));
++        const uint64_t due = cd->drive_deadline;
++        CHECK(due > now + 6000);
++        saturn_cd_write(cd, HIRQ, 2, 0, now);
++        now = due - (early ? 5000 : 100);
++        static const unsigned copy[] = {0x6505, 0, 0x0200, 3};
++        for (unsigned i = 0; i < 4; ++i)
++            CHECK(saturn_cd_write(cd, CR1 + 4 * i, 2, copy[i], now));
++        if (early)
++            saturn_cd_advance(cd, now + 2000); /* Its answer comes before the sectors. */
++        saturn_cd_advance(cd, now = due + 100);
++        saturn_cd_advance(cd, now += 2000); /* The drive that gives one sector at a time answers later. */
++        const bool full = !early && cd->partitions[2].count == SATURN_CD_BUFFERS; /* The direct disc gives every sector at once. */
++        CHECK(cd->partitions[5].count == (full ? 0 : 3) && waits(cd) == full);
++        unsigned held = cd->free_count;
++        for (unsigned i = 0; i < SATURN_CD_SELECTORS; ++i)
++            held += cd->partitions[i].count;
++        CHECK(held == SATURN_CD_BUFFERS && cd->free_count <= SATURN_CD_BUFFERS);
++    }
++    return 0;
++}
++
+ static int test_refusals(SaturnCdBlock *cd)
+ {
+     CHECK(load(cd, 4));
+@@ -222,7 +248,7 @@ int main(void)
+         disc[n][24] = 0xa0;
+         disc[n][25] = (uint8_t)n;
+     }
+-    if (test_copy_and_move(&cd) || test_filters(&cd) || test_refusals(&cd) || test_information(&cd) || test_search(&cd) || test_written_sectors(&cd) || test_time_to_get_there(&cd))
++    if (test_copy_and_move(&cd) || test_filters(&cd) || test_copy_as_the_drive_fills(&cd) || test_refusals(&cd) || test_information(&cd) || test_search(&cd) || test_written_sectors(&cd) || test_time_to_get_there(&cd))
+         return 1;
+     puts("sectors copied, moved, described and found: right");
+     return 0;

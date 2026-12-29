@@ -1,0 +1,2096 @@
+High resolution, interlace and 8-bit sprites (second half of patch 28), and the turned plane in high resolution.
+
+Written from Sega's VDP1 and VDP2 User's Manuals (ST-013-R3, ST-058-R2) and the engine's own code alone, by an author who had opened no
+emulator's source and was not shown the text it replaces. Two pictures of a game, as another program shows them, said what the player should
+see of the turned plane and of a loading screen; the manual's memory cycles (ST-058-R2, pages 31, 34 and 149) give one dot of the turned plane
+for two of the picture. Pairs of modes the manuals do not give are refused, not guessed (sprites_known in engine/vdp2_render.c).
+
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 88c072911b3cef623d803726f9e70bb277c3f5cb..ed991e72291703de5993a7d8aa5c7bf5b58eeffa 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -500,6 +500,20 @@ if(BUILD_TESTING AND SATURNLLR_VIDEO STREQUAL "software")
+     target_include_directories(saturn-fine-planes-test PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/engine")
+     target_link_libraries(saturn-fine-planes-test PRIVATE saturnllr::machine)
+     add_test(NAME saturn_fine_planes COMMAND saturn-fine-planes-test)
++    # High resolution, interlace and 8-bit sprites; the same file built as the GPU video provider has it checks what that one refuses.
++    add_executable(saturn-high-resolution-test tests/high_resolution.c)
++    target_include_directories(saturn-high-resolution-test PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/engine")
++    target_link_libraries(saturn-high-resolution-test PRIVATE saturnllr::machine)
++    add_test(NAME saturn_high_resolution COMMAND saturn-high-resolution-test)
++    add_executable(saturn-high-resolution-gpu-test tests/high_resolution.c engine/vdp1.c engine/vdp2.c engine/vdp2_render.c)
++    target_include_directories(saturn-high-resolution-gpu-test PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/engine")
++    target_compile_definitions(saturn-high-resolution-gpu-test PRIVATE SATURNLLR_GPU_VIDEO)
++    target_link_libraries(saturn-high-resolution-gpu-test PRIVATE saturnllr::machine)
++    add_test(NAME saturn_high_resolution_gpu COMMAND saturn-high-resolution-gpu-test)
++    add_executable(saturn-normal-resolution-test tests/normal_resolution.c)
++    target_include_directories(saturn-normal-resolution-test PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/engine")
++    target_link_libraries(saturn-normal-resolution-test PRIVATE saturnllr::machine)
++    add_test(NAME saturn_normal_resolution COMMAND saturn-normal-resolution-test)
+     add_executable(saturn-vdp1-test tests/vdp1.c)
+     target_include_directories(saturn-vdp1-test PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/engine")
+     target_link_libraries(saturn-vdp1-test PRIVATE saturnllr::machine)
+diff --git a/engine/machine.c b/engine/machine.c
+index 49f7d1bc54c3bbab4e5c975a705d96a08e13be8e..8a01e037fb8c0981f54b39f2d63143e2cc3be0d1 100644
+--- a/engine/machine.c
++++ b/engine/machine.c
+@@ -3039,23 +3039,13 @@ bool saturn_machine_peek_vdp2_register(const SaturnMachine *machine, unsigned of
+     }
+ }
+ 
+-#ifndef SATURNLLR_GPU_VIDEO
+-/* The VDP1 picture on screen as the VDP2 reads it: its dot size. */
+-static SaturnVdp2Sprites sprite_frames(const SaturnVdp1 *sprites)
+-{
+-    return (SaturnVdp2Sprites){.shown = sprites->framebuffer[sprites->draw_buffer ^ 1], /* TO WRITE (1): the other lines */
+-                               .eight_bit = (sprites->display_mode & 1) != 0,
+-                               .double_interlace = (sprites->frame_control & 8) != 0};
+-}
+-#endif
+-
+ bool saturn_machine_render_frame(const SaturnMachine *machine, uint8_t *rgb, size_t capacity,
+                                   unsigned *width, unsigned *height)
+ {
+ #ifdef SATURNLLR_GPU_VIDEO
+     return saturn_machine_render_wide_frame(machine, 0, 0, rgb, capacity, width, height);
+ #else
+-    const SaturnVdp2Sprites frames = sprite_frames(&machine->vdp1);
++    const SaturnVdp2Sprites frames = saturn_vdp1_shown(&machine->vdp1);
+     const uint64_t start = saturn_perf_now();
+     const bool ok = saturn_vdp2_render_frames(&machine->vdp2, &frames, NULL, 0, 0, rgb, capacity, width, height);
+     saturn_machine_perf_frontend(machine, SATURN_PERF_COMPOSE, saturn_perf_now() - start);
+@@ -3196,7 +3186,7 @@ bool saturn_machine_render_wide_frame(const SaturnMachine *machine, unsigned mar
+     const uint8_t *wide = sprites->wide_frames;
+     if (wide)
+         wide += index * SATURN_VDP1_WIDE_FRAME_SIZE;
+-    const SaturnVdp2Sprites frames = sprite_frames(sprites);
++    const SaturnVdp2Sprites frames = saturn_vdp1_shown(sprites);
+     const bool ok = saturn_vdp2_render_frames(&machine->vdp2, &frames, wide, margin, side_layers,
+                                             rgb, capacity, width, height);
+ #endif
+diff --git a/engine/vdp1.c b/engine/vdp1.c
+index 9a900d5b374238a00f9d1a943ef82580d43cdebd..de8aa766c39e3d940207dd5d983fba069d6ea9c9 100644
+--- a/engine/vdp1.c
++++ b/engine/vdp1.c
+@@ -152,7 +152,6 @@ static void start_draw(SaturnVdp1 *video, uint64_t clocks)
+     video->end_status &= (uint16_t)~DRAW_DONE;
+     video->in_call = false;
+     video->drawing = true;
+-    /* TO WRITE (1) */
+     video->draw_clock = clocks + COMMAND_FETCH_CLOCKS;
+ #ifdef SATURNLLR_GPU_VIDEO
+     video->draw_waiting_for_vram = false;
+@@ -177,7 +176,6 @@ static void hold_draw(SaturnVdp1 *video, uint64_t clocks)
+     video->draw_clock = clocks > video->change_deadline ? clocks : video->change_deadline;
+     video->end_status = video->before_early.end_status;
+     video->current_command = video->before_early.command;
+-    /* TO WRITE (1) */
+ }
+ 
+ static void draw_on_write(SaturnVdp1 *video, uint64_t clocks)
+@@ -186,7 +184,6 @@ static void draw_on_write(SaturnVdp1 *video, uint64_t clocks)
+         video->early_draw = true;
+         video->before_early.end_status = video->end_status;
+         video->before_early.command = video->current_command;
+-        /* TO WRITE (1) */
+     }
+     if (video->early_draw && change_is_due(video)) {
+         hold_draw(video, clocks);
+@@ -196,10 +193,21 @@ static void draw_on_write(SaturnVdp1 *video, uint64_t clocks)
+     }
+ }
+ 
+-/* TO WRITE (1): called just before the shown buffer becomes the drawing buffer. */
++/* Called before the shown buffer is erased and drawn in again. In double interlace the two fields of a picture are in the two buffers
++   (ST-013-R3, 4.2, figure 4.1) and one of them is on display at a time: the picture of both needs the field that ends. */
++#ifndef SATURNLLR_GPU_VIDEO
+ static void keep_shown(SaturnVdp1 *video)
+ {
+-    (void)video;
++    const unsigned shown = video->draw_buffer ^ 1;
++    video->lines[2] = video->lines[shown];
++    if (video->lines[shown].interlaced)
++        memcpy(video->other_field, video->framebuffer[shown], sizeof(video->other_field));
++}
++#endif
++
++static void choose_plot(SaturnVdp1 *video)
++{
++    video->dots_apart = (video->display_mode & EIGHT_BIT_FRAME) || video->lines[video->draw_buffer].interlaced;
+ }
+ 
+ static bool write_register(SaturnVdp1 *video, uint32_t address, uint16_t value, uint64_t clocks)
+@@ -214,6 +222,7 @@ static bool write_register(SaturnVdp1 *video, uint32_t address, uint16_t value,
+             return false; /* The rotation and HDTV frame buffers need their own pixel path; 8-bit dots (bit 0) are drawn. */
+ #endif
+         video->display_mode = value & 15;
++        choose_plot(video);
+         return true;
+     case 0x02:
+ #ifdef SATURNLLR_GPU_VIDEO
+@@ -308,7 +317,15 @@ static void swap_buffers(SaturnVdp1 *video, uint64_t clocks)
+     if (video->profile)
+         ++video->profile->live.vdp1_changes;
+     video->draw_buffer ^= 1;
+-    /* TO WRITE (1) */
++    /* DIE and DIL are taken when the buffers are switched (ST-013-R3, page 35; page 43: "plot after next frame change"), for all that is
++       drawn in this buffer until the next switch. DIL without DIE is a prohibited setting: every line is drawn. */
++    const bool interlaced = (video->frame_control & DOUBLE_INTERLACE) != 0;
++    video->lines[video->draw_buffer] = (SaturnVdp1Lines){interlaced, interlaced && (video->frame_control & INTERLACE_LINE)};
++    choose_plot(video);
++#ifndef SATURNLLR_GPU_VIDEO
++    if (interlaced && fine.owner == video)
++        fine.stale[video->draw_buffer] = true;
++#endif
+     video->last_command = video->current_command;
+     video->end_status = (uint16_t)(video->end_status >> 1);
+     video->drawing = false;
+@@ -329,6 +346,12 @@ static void swap_buffers(SaturnVdp1 *video, uint64_t clocks)
+ static bool end_blank(SaturnVdp1 *video)
+ {
+     const bool erases = (video->frame_control & MANUAL_CHANGE) && (video->display_mode & ERASE_IN_VBLANK);
++#ifndef SATURNLLR_GPU_VIDEO
++    if (erases) {
++        keep_shown(video);
++        video->field_kept = true;
++    }
++#endif
+     return !erases || erase(video, video->draw_buffer ^ 1);
+ }
+ 
+@@ -336,8 +359,11 @@ static bool change_field(SaturnVdp1 *video, uint64_t clocks)
+ {
+     const bool manual = (video->frame_control & MANUAL_CHANGE) != 0;
+     const bool change = change_is_due(video);
+-    if (change)
++#ifndef SATURNLLR_GPU_VIDEO
++    if (change && !video->field_kept)
+         keep_shown(video); /* before an erase of the shown buffer below */
++    video->field_kept = false;
++#endif
+     /* A manual erase clears the displayed buffer as that field is scanned out: the field still shows the
+      * picture, and the buffer is clear from the next field on (a 30-frame game shows each frame twice). */
+     if (video->erase_after_field && !erase(video, video->draw_buffer ^ 1))
+@@ -449,25 +475,39 @@ static unsigned line_clocks(const SaturnVdp1 *video, const Vdp1LineTime *time, u
+     return time->before && time->after ? time->before + time->within : time->within ? time->within : time->before;
+ }
+ 
+-static void plot(SaturnVdp1 *video, Vdp1Point point, uint16_t mode, uint16_t color)
++/* 8-bit dots (TVMR bit 0): 1,024 bytes a row, the colour code's low byte, no colour calculation. Double interlace: 512 lines, of which this
++   drawing makes the even or the odd ones, line y in row y / 2 (ST-013-R3, 4.2). Neither has side margins. */
++static void plot_apart(SaturnVdp1 *video, Vdp1Point point, uint16_t mode, uint16_t color)
+ {
+-    /* 8-bit dots (TVMR bit 0): 1,024 bytes a row, the colour code's low byte, no colour calculation. TO WRITE (1): double interlace. */
+-    if (video->display_mode & EIGHT_BIT_FRAME) {
+-        if (point.x < 0 || point.x >= 2 * FRAME_WIDTH || point.x > video->system_right || point.y < 0 || point.y > video->system_bottom)
+-            return;
+-        const unsigned row = (unsigned)point.y;
+-        if (row >= FRAME_HEIGHT)
+-            return;
+-        if (mode & USER_CLIP) {
+-            const bool inside = point.x >= video->user_left && point.x <= video->user_right &&
+-                                point.y >= video->user_top && point.y <= video->user_bottom;
+-            if (inside == ((mode & CLIP_OUTSIDE) != 0))
+-                return;
+-        }
+-        if ((mode & MESH) && ((point.x ^ point.y) & 1))
++    const SaturnVdp1Lines lines = video->lines[video->draw_buffer];
++    const bool eight_bit = (video->display_mode & EIGHT_BIT_FRAME) != 0;
++    const int width = eight_bit ? 2 * FRAME_WIDTH : FRAME_WIDTH;
++    if (point.x < 0 || point.x >= width || point.x > video->system_right || point.y < 0 || point.y > video->system_bottom)
++        return;
++    if (lines.interlaced && (point.y & 1) != lines.odd)
++        return;
++    const unsigned row = (unsigned)point.y >> lines.interlaced;
++    if (row >= FRAME_HEIGHT)
++        return;
++    if (mode & USER_CLIP) {
++        const bool inside = point.x >= video->user_left && point.x <= video->user_right &&
++                            point.y >= video->user_top && point.y <= video->user_bottom;
++        if (inside == ((mode & CLIP_OUTSIDE) != 0))
+             return;
+-        uint8_t *frame = video->framebuffer[video->draw_buffer];
+-        frame[row * 2 * FRAME_WIDTH + (unsigned)point.x] = (uint8_t)color;
++    }
++    if ((mode & MESH) && ((point.x ^ point.y) & 1))
++        return;
++    uint8_t *frame = video->framebuffer[video->draw_buffer] + row * 2 * FRAME_WIDTH;
++    if (eight_bit)
++        frame[point.x] = (uint8_t)color;
++    else
++        write_dot(frame + point.x * 2, mode, color);
++}
++
++static void plot(SaturnVdp1 *video, Vdp1Point point, uint16_t mode, uint16_t color)
++{
++    if (video->dots_apart) {
++        plot_apart(video, point, mode, color);
+         return;
+     }
+     const bool outside_x = (unsigned)point.x >= FRAME_WIDTH || point.x > video->system_right;
+diff --git a/engine/vdp1.h b/engine/vdp1.h
+index 629fe6190bb1b89ba87a5b32a64be4cfa2bc4031..5292f685a4958c363dd59e00351175252ad9bd79 100644
+--- a/engine/vdp1.h
++++ b/engine/vdp1.h
+@@ -16,6 +16,9 @@ enum { SATURN_VDP1_UPLOAD_PAGE = 4096, SATURN_VDP1_VRAM_PAGES = SATURN_VDP1_VRAM
+ struct SaturnGpuVideoOps;
+ #endif
+ 
++/* Which lines of the picture the rows of a frame buffer hold: every line, or in double interlace (FBCR DIE) row r is line 2r, 2r + 1 when `odd`. */
++typedef struct { bool interlaced, odd; } SaturnVdp1Lines;
++
+ typedef struct {
+     uint8_t vram[SATURN_VDP1_VRAM_SIZE];
+ #ifdef SATURNLLR_GPU_VIDEO
+@@ -26,7 +29,10 @@ typedef struct {
+     bool wide_viewport, draw_waiting_for_vram;
+ #else
+     uint8_t framebuffer[2][SATURN_VDP1_FRAME_SIZE];
+-    /* TO WRITE (1): the state double interlace needs, here or below */
++    /* Double interlace: the picture on display before the present one, whose buffer is drawn in again. `lines[2]` tells its lines; not
++       interlaced: nothing is kept. */
++    uint8_t other_field[SATURN_VDP1_FRAME_SIZE];
++    bool field_kept;               /* already taken for the change that comes, before the erase of the vertical blank */
+     uint8_t *wide_frames;
+     bool wide_timing;
+ #endif
+@@ -37,6 +43,8 @@ typedef struct {
+     uint64_t change_deadline;      /* When the field that just began is settled (change_field); 0 once it is. */
+     uint32_t return_command;
+     unsigned draw_buffer;
++    SaturnVdp1Lines lines[3];      /* of each frame buffer, set when it becomes the drawing buffer; then of `other_field` */
++    bool dots_apart;               /* the drawing buffer takes 8-bit dots or double interlace (vdp1.c, plot_apart) */
+     int wide_native_width;
+     bool manual_request, erase_after_field, drawing, in_call, wide_projected_x;
+     /* A drawing the program asks for before the field is settled (vdp1.c, hold_draw): asked for, held until the change, just begun after
+diff --git a/engine/vdp2.c b/engine/vdp2.c
+index 5207cab23402376fefbb9ffe8b934447a2618fe1..38b39af62780adc862d3fb119cb3147beb83897e 100644
+--- a/engine/vdp2.c
++++ b/engine/vdp2.c
+@@ -115,7 +115,7 @@ unsigned saturn_vdp2_advance(SaturnVdp2 *video, uint64_t clocks)
+         } else {
+             if (++video->line == NTSC_LINES) {
+                 video->line = 0;
+-                /* TO WRITE (2) */
++                video->even_field = interlaced(video) && !video->even_field;
+                 events |= SATURN_VBLANK_OUT;
+             } else if (video->line == active_lines(video)) {
+                 events |= SATURN_VBLANK_IN;
+@@ -137,27 +137,28 @@ uint64_t saturn_vdp2_event_deadline(const SaturnVdp2 *video, bool horizontal)
+ typedef struct {
+     uint64_t start, clocks;
+     unsigned line;
+-    bool hblank;
++    bool hblank, even_field;
+ } RasterPosition;
+ 
+ static RasterPosition raster_at(const SaturnVdp2 *video, uint64_t clocks)
+ {
+     if (clocks <= video->scan_clock)
+-        return (RasterPosition){video->line_start, video->scan_clock, video->line, video->hblank};
++        return (RasterPosition){video->line_start, video->scan_clock, video->line, video->hblank, video->even_field};
+     const uint64_t end = line_end(video);
+     if (clocks < end)
+-        return (RasterPosition){video->line_start, clocks, video->line, clocks >= end - video->line_blank_clocks};
++        return (RasterPosition){video->line_start, clocks, video->line, clocks >= end - video->line_blank_clocks, video->even_field};
+     const unsigned period = line_clocks(video);
+     const uint64_t elapsed = clocks - end;
+     const unsigned offset = (unsigned)(elapsed % period);
+-    const unsigned line = (unsigned)((video->line + 1 + elapsed / period) % NTSC_LINES);
+-    return (RasterPosition){clocks - offset, clocks, line, offset >= active_line_clocks(video)};
++    const uint64_t lines = video->line + 1 + elapsed / period;
++    const bool even_field = interlaced(video) && (video->even_field ^ (lines / NTSC_LINES & 1));
++    return (RasterPosition){clocks - offset, clocks, (unsigned)(lines % NTSC_LINES), offset >= active_line_clocks(video), even_field};
+ }
+ 
+ static uint16_t tvstat(const SaturnVdp2 *video, const RasterPosition *raster)
+ {
+     // ST-058-R2 and Technical Bulletin 37 (blanking while the display is off).
+-    return ODD /* TO WRITE (2) */ | (raster->hblank ? HBLANK : 0) |
++    return (raster->even_field ? 0 : ODD) | (raster->hblank ? HBLANK : 0) |
+            (raster->line >= active_lines(video) || !(video->tvmd & DISP) ? VBLANK : 0);
+ }
+ 
+@@ -169,7 +170,11 @@ static bool read_register(SaturnVdp2 *video, const RasterPosition *raster, unsig
+         if (!(video->external_enable & EXLTEN)) {
+             /* In normal and high-resolution NTSC modes HCNT uses half-dot units. */
+             video->horizontal_latch = (uint16_t)((raster->clocks - raster->start) / 2);
+-            video->vertical_latch = (uint16_t)raster->line; /* TO WRITE (3): double density */
++            video->vertical_latch = (uint16_t)raster->line;
++            /* Double density: the line of the field in bits 9 to 1, and bit 0 is 1 in the even field (ST-058-R2, table 2.4), the inverse
++               of ODD. */
++            if (saturn_vdp2_double_density(video))
++                video->vertical_latch = (uint16_t)(raster->line << 1 | raster->even_field);
+         }
+         *value = video->external_enable;
+         return true;
+@@ -230,7 +235,10 @@ static bool write_register(SaturnVdp2 *video, unsigned offset, uint16_t value)
+             return false; /* The GPU path draws noninterlaced pictures only. */
+ #endif
+         video->tvmd = (uint16_t)(value & 0x81df);
+-        /* TO WRITE (2) */
++        /* ODD is always 1 without interlace (ST-058-R2, page 23). When interlace begins, the field being scanned goes on as odd and the next
++           is even: which comes first is not in the manual. */
++        if (!interlaced(video))
++            video->even_field = false;
+         return true;
+     case 0x02:
+         if (value & 0x0101)
+diff --git a/engine/vdp2.h b/engine/vdp2.h
+index 2310366318028f9c5619413ed8d4d920815e5624..e7f61ff735b8e57105589bcfbf062e4756e1bf49 100644
+--- a/engine/vdp2.h
++++ b/engine/vdp2.h
+@@ -19,7 +19,7 @@ typedef struct {
+     uint64_t raster_deadline, scan_clock, line_start;
+     unsigned line, line_blank_clocks;
+     bool hblank, wide_clock;
+-    /* TO WRITE (2): which field is being scanned in the interlaced modes */
++    bool even_field;               /* interlaced modes: the field being scanned; false without interlace, where TVSTAT's ODD is always 1 */
+     struct SaturnProfiler *profile;
+     const SaturnWideHudLayout *wide_hud;
+ #ifdef SATURNLLR_GPU_VIDEO
+@@ -28,6 +28,9 @@ typedef struct {
+ #endif
+ } SaturnVdp2;
+ 
++/* LSMD 3: each field shows its own lines, 448 or 480 in all. */
++static inline bool saturn_vdp2_double_density(const SaturnVdp2 *video) { return (video->tvmd & 0xc0) == 0xc0; }
++
+ enum { SATURN_VBLANK_IN = 1, SATURN_VBLANK_OUT = 2, SATURN_HBLANK_IN = 4 };
+ void saturn_vdp2_power_on(SaturnVdp2 *video);
+ void saturn_vdp2_clock_reset(SaturnVdp2 *video, uint64_t clocks, bool wide);
+@@ -49,11 +52,16 @@ bool saturn_vdp2_render_fine(const SaturnVdp2 *video, const SaturnFineSprites *s
+ bool saturn_vdp2_render(const SaturnVdp2 *video, const uint8_t *sprites, uint8_t *rgb,
+                         size_t capacity, unsigned *width, unsigned *height);
+ /* The VDP1 picture the VDP2 shows, as saturn_vdp2_render_frames reads it: 16-bit dots 512 to a row, or bytes 1,024 to a row
+-   (VDP1 TVMR bit 0). `previous`: free for double interlace (VDP1 FBCR DIE), NULL when there is none. */
++   (VDP1 TVMR bit 0). In double interlace (VDP1 FBCR DIE) row r of `shown` is line 2r, or 2r + 1 when `shown_odd`; `previous` has the
++   other lines, those of the field before, and is NULL when there are none. */
+ typedef struct {
+     const uint8_t *shown, *previous;
+-    bool eight_bit, double_interlace;      /* TO WRITE (1): what tells the lines of the two buffers apart */
++    bool eight_bit, double_interlace, shown_odd;
++    bool interlace_ends;                   /* DIE is already taken back: the last screen of double interlace */
+ } SaturnVdp2Sprites;
++#ifndef SATURNLLR_GPU_VIDEO
++SaturnVdp2Sprites saturn_vdp1_shown(const SaturnVdp1 *sprites);
++#endif
+ bool saturn_vdp2_render_frames(const SaturnVdp2 *video, const SaturnVdp2Sprites *sprites, const uint8_t *wide_sprites,
+                                unsigned margin, unsigned side_layers, uint8_t *rgb,
+                                size_t capacity, unsigned *width, unsigned *height);
+diff --git a/engine/vdp2_render.c b/engine/vdp2_render.c
+index 997ae91b945c7ab3cf0f79e9f0e4cec423d99cb1..194538ff05878c6fadcfbffedd63d5bbdbf60792 100644
+--- a/engine/vdp2_render.c
++++ b/engine/vdp2_render.c
+@@ -37,6 +37,7 @@ typedef struct {
+     int scroll_x, scroll_y, step_x, step_y, color_offset[3];
+     uint16_t pattern_control;
+     bool bitmap, opaque, rotates;
++    unsigned wide_dots;                /* 1: a dot of the layer is two dots of the picture wide (RBG0 in high resolution) */
+     bool switches;                     /* A dot whose coefficient has its top bit set takes parameter B instead of being transparent. */
+     Vdp2Rotation rotation;
+ } Vdp2Layer;
+@@ -193,6 +194,10 @@ static bool prepare_layer(const SaturnVdp2 *video, unsigned index, unsigned sele
+     if ((coefficient & 0x13) == 0x11 && (reg(video, 0x0e8) & 0x3f))
+         return false;
+     layer->rotates = rotates;
++    /* A bank gives RBG0 one kind of data only, a name or a character a dot (VDP2 manual, 3.3 and 6.2). High resolution has 4 accesses in the 8
++       dots of a cycle where normal resolution has 8, so RBG0 has a dot for every two of the picture. The increments along a line are "per each
++       dot" (table 6.2): read as RBG0's own dots. */
++    layer->wide_dots = rotates && (video->tvmd & 2) ? 1 : 0;
+     const unsigned mosaic = reg(video, 0x022);
+     if (mosaic & (1u << index)) {
+         layer->mosaic_x = ((mosaic >> 8) & 15) + 1;
+@@ -335,6 +340,10 @@ static bool read_coefficient(const SaturnVdp2 *video, const Vdp2Rotation *rotati
+ 
+ static Vdp2Line prepare_line(const SaturnVdp2 *video, const Vdp2Layer *layer, unsigned y)
+ {
++    /* In double density a layer with mosaic is shown as in single density: each of its lines is in both fields, so an area is 2 to 32 lines
++       of the picture high (VDP2 manual, 4.11). */
++    if (layer->mosaic_x && saturn_vdp2_double_density(video))
++        y /= 2;
+     if (layer->mosaic_y > 1)
+         y -= y % layer->mosaic_y;
+     if (layer->rotates) {
+@@ -390,6 +399,7 @@ static int64_t cell_scroll(const SaturnVdp2 *video, const Vdp2Layer *layer, int
+ static bool source_coordinates(const SaturnVdp2 *video, const Vdp2Layer *layer, const Vdp2Line *scan,
+                                int x, int64_t *sx, int64_t *sy)
+ {
++    x >>= layer->wide_dots;
+     if (layer->mosaic_x > 1) {
+         const int size = (int)layer->mosaic_x;
+         const int remainder = x % size;
+@@ -605,11 +615,32 @@ static Vdp2Pixel sprite_pixel(const SaturnVdp2 *video, unsigned data, unsigned c
+                        calculate && (reg(video, 0x0ec) & 0x40)};
+ }
+ 
+-/* TO WRITE (4): what a dot of the VDP1's 8-bit frame buffer shows, sprite types 8 to F (`data`: the byte). An empty dot has priority 0 and colour 0. */
++/* What a dot of the VDP1's 8-bit frame buffer shows, sprite types 8 to F (`data`: the byte): the fields of figure 9.1 (VDP2 manual, 9.1). The
++   types C to F share the priority and ratio bits with the colour. A type without one of the fields reads it as 0: register 0 (9.2). Only 0
++   is an empty dot (VDP1 manual, 2.1), and a dot of the normal shadow code, all colour bits 1 but the lowest (14.1), is not drawn, as for words. */
+ static Vdp2Pixel sprite_pixel8(const SaturnVdp2 *video, unsigned data, unsigned control, const int offset[3])
+ {
+-    (void)video; (void)data; (void)control; (void)offset;
+-    return (Vdp2Pixel){0};
++    static const struct { uint8_t color_mask, priority_shift, priority_mask, ratio_shift, ratio_mask; } format[] = {
++        {0x7f, 7, 1, 0, 0}, {0x3f, 7, 1, 6, 1}, {0x3f, 6, 3, 0, 0}, {0x3f, 0, 0, 6, 3},
++        {0xff, 7, 1, 0, 0}, {0xff, 7, 1, 6, 1}, {0xff, 6, 3, 0, 0}, {0xff, 0, 0, 6, 3}
++    };
++    const unsigned type = control & 7;
++    const unsigned pen = data & format[type].color_mask;
++    if (!data || pen == format[type].color_mask - 1u)
++        return (Vdp2Pixel){0};
++    const unsigned priority = sprite_bank_register(video, 0x0f0, (data >> format[type].priority_shift) & format[type].priority_mask) & 7;
++    const unsigned ratio = sprite_bank_register(video, 0x100, (data >> format[type].ratio_shift) & format[type].ratio_mask) & 31;
++    const Vdp2Color color = palette_color(video, ((reg(video, 0x0e6) >> 4) & 7) * 256 + pen);
++    const unsigned number = (control >> 8) & 7;
++    bool calculate;
++    switch ((control >> 12) & 3) {
++    case 0: calculate = priority <= number; break;
++    case 1: calculate = priority == number; break;
++    case 2: calculate = priority >= number; break;
++    default: calculate = color.special; break; /* the top bit of the colour data */
++    }
++    return (Vdp2Pixel){adjusted_color(color.rgb, offset), priority ? priority * 8 + 6 : 0, 31 - ratio /* 31:1 to 0:32, page 212 */, SPRITE_LAYER, false,
++                       calculate && (reg(video, 0x0ec) & 0x40)};
+ }
+ 
+ typedef struct {
+@@ -660,12 +691,15 @@ static bool prepare_scene(const SaturnVdp2 *video, Vdp2Scene *scene)
+         if (scene->layers[i].priority || scene->layers[i].special_priority)
+             scene->active[scene->count++] = i;
+     }
++    /* The edges are counter values (VDP2 manual, 8.1). Across, normal resolution has the dot in bits 9 to 1 and high resolution in bits 9 to 0
++       (table 8.1). Down, double density has the line of each field in bits 8 to 1 and leaves out bit 0 (table 8.2): an edge falls on the
++       same line of both fields, a pair of lines of the picture, whole. */
++    const unsigned across = (video->tvmd & 2) ? 0 : 1, pair = saturn_vdp2_double_density(video) ? 1 : 0;
+     for (unsigned w = 0; w < 2; ++w) {
+-        /* TO WRITE (5): the edges in high resolution and in double density. Below: normal resolution, bits 9 to 1. */
+-        scene->window_left[w] = (reg(video, 0x0c0 + 8 * w) & 0x3ff) >> 1;
+-        scene->window_top[w] = reg(video, 0x0c2 + 8 * w) & 0x1ff;
+-        scene->window_right[w] = (reg(video, 0x0c4 + 8 * w) & 0x3ff) >> 1;
+-        scene->window_bottom[w] = reg(video, 0x0c6 + 8 * w) & 0x1ff;
++        scene->window_left[w] = (reg(video, 0x0c0 + 8 * w) & 0x3ff) >> across;
++        scene->window_top[w] = (reg(video, 0x0c2 + 8 * w) & 0x1ff) & ~pair;
++        scene->window_right[w] = (reg(video, 0x0c4 + 8 * w) & 0x3ff) >> across;
++        scene->window_bottom[w] = (reg(video, 0x0c6 + 8 * w) & 0x1ff) | pair;
+     }
+     scene->back_table = table_address(video, 0x0ac);
+     scene->back_per_line = (reg(video, 0x0ac) & 0x8000) != 0;
+@@ -746,6 +780,8 @@ bool saturn_vdp2_gpu_prepare(const SaturnVdp2 *video, unsigned margin, unsigned
+     Vdp2Scene scene = {0};
+     if (!prepare_scene(video, &scene))
+         return false;
++    if (scene.sprites_enabled && (scene.sprite_control & 8))
++        return false; /* The shader reads the words of sprite types 0 to 7. */
+     if (scene.two_parameters)
+         return false; /* The shader has one rotation parameter a layer. */
+     for (unsigned n = 0; n < scene.count; ++n)
+@@ -818,8 +854,8 @@ bool saturn_vdp2_gpu_prepare(const SaturnVdp2 *video, unsigned margin, unsigned
+ typedef struct {
+     const SaturnVdp2 *video;
+     const uint8_t *sprites, *wide_sprites;
+-    const uint8_t *previous_sprites;
+-    bool eight_bit, double_density, sprite_interlace, high_resolution;
++    const uint8_t *sprite_fields[2];   /* double density: the frame buffer that has the even lines of the picture, then the odd ones */
++    bool eight_bit, double_density, high_resolution;
+     const SaturnWideHudLayout *hud;
+     uint8_t *rgb;
+     Vdp2Scene scene;
+@@ -835,6 +871,48 @@ static void compose_band(void *user, unsigned band)
+     compose_rows(job, job->height * band / job->bands, job->height * (band + 1) / job->bands);
+ }
+ 
++#ifndef SATURNLLR_GPU_VIDEO
++/* What the VDP1 has on display: the dot size it has now, and in double interlace the field before with the other lines. Two pictures of the same
++   lines in a row are not the two fields of one. */
++SaturnVdp2Sprites saturn_vdp1_shown(const SaturnVdp1 *sprites)
++{
++    const unsigned shown = sprites->draw_buffer ^ 1;
++    const SaturnVdp1Lines lines = sprites->lines[shown], other = sprites->lines[2];
++    return (SaturnVdp2Sprites){.shown = sprites->framebuffer[shown],
++                               .previous = lines.interlaced && other.interlaced && other.odd != lines.odd ? sprites->other_field : NULL,
++                               .eight_bit = (sprites->display_mode & 1) != 0,
++                               .double_interlace = lines.interlaced, .shown_odd = lines.odd,
++                               .interlace_ends = lines.interlaced && !(sprites->frame_control & 8)};
++}
++#endif
++
++/* Whether no dot of the VDP1 can be on the picture: the frame buffers on display are empty, or no sprite has a priority. */
++static bool sprites_absent(const SaturnVdp2 *video, const SaturnVdp2Sprites *sprites)
++{
++    unsigned priorities = 0;
++    for (unsigned offset = 0x0f0; offset < 0x0f8; offset += 2)
++        priorities |= reg(video, offset) & 0x0707;
++    if (!priorities)
++        return true;
++    for (unsigned i = 0; i < SATURN_VDP1_FRAME_SIZE; ++i)
++        if (sprites->shown[i] || (sprites->previous && sprites->previous[i]))
++            return false;
++    return true;
++}
++
++/* Whether the manuals say how these sprites are shown in this mode. A picture without a sprite dot is the same in every one. */
++static bool sprites_known(const SaturnVdp2 *video, unsigned control, const SaturnVdp2Sprites *sprites)
++{
++    /* Sprite types 8 to F are bytes and 0 to 7 words; bytes have no direct colours (ST-058-R2, 9.1, pages 200, 207 and 208). */
++    const bool format = ((control & 8) != 0) == sprites->eight_bit && !(sprites->eight_bit && (control & RGB_SPRITES));
++    /* 320 and 352 dots go with a word frame buffer, 640 and 704 with a byte one (ST-013-R3, 1.2 and table 4.2). */
++    const bool dots = ((video->tvmd & 2) != 0) == sprites->eight_bit;
++    /* Double interlace doubles the lines of an interlaced picture (ST-013-R3, 4.2): it goes with double density. The first screen after DIE
++       changes is not guaranteed there: the last one of double interlace is let through. */
++    const bool lines = !sprites->double_interlace || saturn_vdp2_double_density(video) || sprites->interlace_ends;
++    return (format && dots && lines) || sprites_absent(video, sprites);
++}
++
+ static SaturnBandRunner band_runner;
+ static unsigned band_count = 1;
+ 
+@@ -859,7 +937,7 @@ bool saturn_vdp2_render_frames(const SaturnVdp2 *video, const SaturnVdp2Sprites
+     if (margin > SATURN_WIDE_MAX_MARGIN)
+         return false;
+     static const int dots[] = {320, 352, 640, 704};
+-    const bool double_density = (video->tvmd & 0xc0) == 0xc0, high_resolution = (video->tvmd & 2) != 0;
++    const bool double_density = saturn_vdp2_double_density(video), high_resolution = (video->tvmd & 2) != 0;
+     if (double_density || high_resolution) {
+         margin = 0; /* The wide picture's side columns are made for normal resolution. */
+         wide_sprites = NULL;
+@@ -875,15 +953,17 @@ bool saturn_vdp2_render_frames(const SaturnVdp2 *video, const SaturnVdp2Sprites
+     }
+ 
+     RowJob job = {.video = video, .sprites = sprites->shown, .wide_sprites = wide_sprites, .hud = active_hud(video, margin),
+-                  .previous_sprites = sprites->previous, .eight_bit = sprites->eight_bit,
+-                  .double_density = double_density, .sprite_interlace = sprites->double_interlace,
+-                  .high_resolution = high_resolution,
++                  .sprite_fields = {sprites->shown, sprites->shown}, .eight_bit = sprites->eight_bit,
++                  .double_density = double_density, .high_resolution = high_resolution,
+                   .rgb = rgb, .native_width = native_width, .margin = margin, .side_layers = side_layers,
+                   .width = *width, .height = *height, .bands = band_count};
+     if (!prepare_scene(video, &job.scene))
+         return false;
+-    if (job.scene.sprites_enabled && ((job.scene.sprite_control & 8) != 0) != sprites->eight_bit)
+-        return false; /* Sprite types 8 to F read bytes, 0 to 7 words: the VDP1 frame buffer must match. */
++    if (job.scene.sprites_enabled && !sprites_known(video, job.scene.sprite_control, sprites))
++        return false;
++    /* Without double interlace, each field shows the same rows (ST-013-R3, figure 4.1); so does its first field, which has no other yet. */
++    if (sprites->double_interlace && sprites->previous)
++        job.sprite_fields[!sprites->shown_odd] = sprites->previous;
+     if (video->profile && video->profile->latest_field) {
+         unsigned side_count = 0;
+         for (unsigned n = 0; n < job.scene.count; ++n)
+@@ -901,11 +981,17 @@ bool saturn_vdp2_render_frames(const SaturnVdp2 *video, const SaturnVdp2Sprites
+     return true;
+ }
+ 
+-/* TO WRITE (6): the VDP1 dot under picture dot (x, y), a word or a byte (`eight_bit`): normal and high resolution, each interlace, each size of the VDP1's dots. */
++/* The VDP1 dot under dot (x, y) of the picture, a word or a byte (`eight_bit`). A dot of the frame buffer is a dot of the picture across
++   (sprites_known); down, double density takes row y / 2 of the field's frame buffer. */
+ static unsigned sprite_dot(const RowJob *job, unsigned x, unsigned y)
+ {
+-    if (job->double_density || job->high_resolution || job->eight_bit)
+-        return 0;
++    if (job->double_density | job->eight_bit) {
++        const uint8_t *row = (job->double_density ? job->sprite_fields[y & 1] : job->sprites) +
++                             (size_t)(y >> job->double_density) * SPRITE_FRAME_WIDTH * 2;
++        if (job->eight_bit)
++            return x < SPRITE_FRAME_WIDTH * 2 ? row[x] : 0;
++        return x < SPRITE_FRAME_WIDTH ? saturn_read_be(row + x * 2, 2) : 0;
++    }
+     return x < SPRITE_FRAME_WIDTH ? saturn_read_be(job->sprites + (y * SPRITE_FRAME_WIDTH + x) * 2, 2) : 0;
+ }
+ 
+@@ -918,6 +1004,10 @@ static void compose_rows(const RowJob *job, unsigned first, unsigned end)
+     const int native_width = job->native_width;
+     const unsigned margin = job->margin, side_layers = job->side_layers;
+     const unsigned color_calculation = scene.color_calculation, line_mix = scene.line_mix;
++    /* High resolution (VDP2 manual, 12.1): no extended calculation, and in colour RAM modes 1 and 2 none at all on a second image in palette
++       format (table 12.1), the top image is shown as it is. */
++    const bool extended = (color_calculation & 0x400) && !job->high_resolution;
++    const bool direct_only = job->high_resolution && (video->ram_control & 0x3000) != 0;
+     uint8_t *rgb = job->rgb + (size_t)first * job->width * 3;
+     for (unsigned y = first; y < end; ++y) {
+         /* Only keep the regions intersecting this scanline. */
+@@ -1007,11 +1097,12 @@ static void compose_rows(const RowJob *job, unsigned first, unsigned end)
+                     below = next;
+                     next = (Vdp2Pixel){line_color, 0, 32 - (line_mix & 31), 0, false, (color_calculation & 0x20) != 0};
+                 }
+-                if ((color_calculation & 0x400) && next.calculate &&
++                if (extended && next.calculate &&
+                     (below.direct || (video->ram_control & 0x3000) == 0))
+                     next.color = blend(next.color, below.color, 16, false);
+                 const unsigned ratio = (color_calculation & 0x200) ? next.ratio : top.ratio;
+-                color = blend(top.color, next.color, ratio, (color_calculation & 0x100) != 0);
++                if (!direct_only || next.direct)
++                    color = blend(top.color, next.color, ratio, (color_calculation & 0x100) != 0);
+             }
+             rgb[0] = (uint8_t)color;
+             rgb[1] = (uint8_t)(color >> 8);
+diff --git a/tests/board.c b/tests/board.c
+index 170ba87035b404f571c3ab9d71ea2430f82111f6..577e302ec3eae549835466d4c72010cd28a1b3aa 100644
+--- a/tests/board.c
++++ b/tests/board.c
+@@ -648,7 +648,7 @@ static int test_standby_initializes_modules(void)
+     return 0;
+ }
+ 
+-/* TO WRITE: tests of the parts written again. */
++/* High resolution, interlace and 8-bit sprites are in high_resolution.c. */
+ 
+ static Sh2StepResult mov_l(Sh2Context *cpu)
+ {
+diff --git a/tests/high_resolution.c b/tests/high_resolution.c
+new file mode 100644
+index 0000000000000000000000000000000000000000..f807150f1dfeffab4b0eae919f0aa10deedefe6f
+--- /dev/null
++++ b/tests/high_resolution.c
+@@ -0,0 +1,1142 @@
++/* High resolution, interlace and 8-bit sprites, on small authored lists, frame buffers and registers. ST-013: VDP1 User's Manual, ST-058: VDP2
++   User's Manual, with the page of each rule. Built a second time with the GPU video provider, for what that one must refuse. */
++#include "vdp1.h"
++#include "vdp2.h"
++#ifdef SATURNLLR_GPU_VIDEO
++#include "vdp2_gpu_frame.h"
++#endif
++
++#include <stdio.h>
++#include <stdlib.h>
++#include <string.h>
++
++#define CHECK(condition) do { if (!(condition)) { fprintf(stderr, "%s:%d: %s\n", __FILE__, __LINE__, #condition); return 1; } } while (0)
++
++static SaturnVdp1 chip;
++static SaturnVdp2 video;
++
++static bool set(unsigned offset, unsigned value) { return saturn_vdp2_write(&video, 0x05f80000 + offset, 2, value); }
++
++#ifdef SATURNLLR_GPU_VIDEO
++
++static SaturnVdp2GpuFrame gpu_frame;
++static bool prepares(void) { return saturn_vdp2_gpu_prepare(&video, 0, 0, &gpu_frame); }
++
++int main(void)
++{
++    /* The shader knows the words of sprite types 0 to 7, normal resolution and no interlace: the rest is refused, not drawn wrong. */
++    saturn_vdp2_power_on(&video);
++    CHECK(set(0x000, 0x8000) && prepares());
++    for (unsigned type = 0; type < 16; ++type) {
++        CHECK(set(0x0e0, type));
++        CHECK(prepares() == (type < 8));
++    }
++    CHECK(set(0x000, 0x0100) && prepares());        /* The display is off: no sprites. */
++    CHECK(set(0x0e0, 0) && set(0x000, 0x8001) && prepares() && set(0x000, 0x8010) && prepares());
++    CHECK(!set(0x000, 0x8080) && !set(0x000, 0x80c0));
++    CHECK(set(0x000, 0x8002) && !prepares());
++    CHECK(set(0x000, 0x8003) && !prepares());
++    video.tvmd = 0x8080;
++    CHECK(!prepares());
++    video.tvmd = 0x80c0;
++    CHECK(!prepares());
++    saturn_vdp1_power_on(&chip);
++    CHECK(saturn_vdp1_write(&chip, 0x05d00000, 2, 0, 0) && !saturn_vdp1_write(&chip, 0x05d00000, 2, 1, 0));
++    CHECK(saturn_vdp1_write(&chip, 0x05d00002, 2, 3, 0) && !saturn_vdp1_write(&chip, 0x05d00002, 2, 8, 0) &&
++          !saturn_vdp1_write(&chip, 0x05d00002, 2, 12, 0));
++    puts("high resolution: the GPU refuses what its shader does not draw");
++    return 0;
++}
++
++#else
++
++enum {
++    WORDS = 0, BYTES = 1, DIE = 8, DIL = 4, FCM = 2, FCT = 1, FBCR = 2, PTMR = 4, ROW = 1024, LINE_CLOCKS = 1280,
++    NORMAL = 0, HIGH = 2, SINGLE = 0x80, DOUBLE = 0xc0, LAYER = 0x20000, PICTURE = 704 * 480 * 3
++};
++
++static uint8_t rgb[PICTURE], other[PICTURE], frames[2][SATURN_VDP1_FRAME_SIZE];
++static unsigned width, height;
++static uint64_t now;
++static uint32_t seed = 0x2545f491;
++
++static unsigned below(unsigned count)
++{
++    seed ^= seed << 13;
++    seed ^= seed >> 17;
++    seed ^= seed << 5;
++    return (seed >> 8) % count;
++}
++
++/* ---- the VDP1 ---- */
++
++static void word(unsigned address, unsigned value) { saturn_vdp1_write(&chip, 0x05c00000 + address, 2, value & 0xffff, now); }
++static bool control(unsigned offset, unsigned value) { return saturn_vdp1_write(&chip, 0x05d00000 + offset, 2, value, now); }
++
++static unsigned commands;
++static void command(unsigned type, unsigned mode, unsigned color, int x0, int y0, int x1, int y1)
++{
++    const unsigned at = 32 * commands++;
++    word(at, type);
++    word(at + 4, mode);
++    word(at + 6, color);
++    word(at + 12, (unsigned)x0);
++    word(at + 14, (unsigned)y0);
++    word(at + 16, (unsigned)x1);
++    word(at + 18, (unsigned)y0);
++    word(at + 20, (unsigned)x1);
++    word(at + 22, (unsigned)y1);
++    word(at + 24, (unsigned)x0);
++    word(at + 26, (unsigned)y1);
++    word(at + 32, 0x8000);
++}
++
++/* One colour a line, never 0: its low byte is that of a dot of 8 bits. */
++static unsigned line_color(unsigned y, unsigned salt) { return 0x8000 | ((y + salt) % 120 + 1) << 8 | ((y * 7 + salt) % 251 + 1); }
++
++/* The system clip at (right, bottom), then lines 0 to `last` from x = 0 to `end`. */
++static void lines_list(unsigned right, unsigned bottom, unsigned last, unsigned end, unsigned salt)
++{
++    commands = 0;
++    command(9, 0, 0, 0, 0, (int)right, (int)bottom);
++    for (unsigned y = 0; y <= last; ++y)
++        command(6, 0x00c0, line_color(y, salt), 0, (int)y, (int)end, (int)y);
++    for (unsigned i = 1; i <= last + 1; ++i)    /* a line's second point is the command's B */
++        word(32 * i + 18, i - 1);
++}
++
++/* The end of a vertical blank, a write to FBCR in the line after it, then the change of field. */
++static bool change(unsigned fbcr)
++{
++    now += 5000000;
++    if (saturn_vdp1_advance(&chip, now, now + LINE_CLOCKS) == SATURN_VDP1_UNSUPPORTED || !control(FBCR, fbcr))
++        return false;
++    now += LINE_CLOCKS;
++    return saturn_vdp1_advance(&chip, now, 0) != SATURN_VDP1_UNSUPPORTED && !chip.change_deadline;
++}
++
++static bool draw(void)
++{
++    if (!control(PTMR, 1))
++        return false;
++    now += 10000000;
++    return saturn_vdp1_advance(&chip, now, 0) == SATURN_VDP1_DRAW_END && !chip.drawing;
++}
++
++static void start(unsigned size)
++{
++    saturn_vdp1_power_on(&chip);
++    control(0, size);
++    control(8, 0);
++    control(10, 0x40 << 9 | 255);       /* erase all */
++}
++
++static unsigned dot_of(const uint8_t *frame, unsigned size, unsigned x, unsigned row)
++{
++    const uint8_t *at = frame + row * ROW;
++    return size == BYTES ? at[x] : (unsigned)(at[2 * x] << 8 | at[2 * x + 1]);
++}
++
++/* Whether row r of the frame has line `first` + r * `step` of lines_list, up to `last`, and is empty from there. */
++static bool rows_are(const uint8_t *frame, unsigned size, unsigned first, unsigned step, unsigned last, unsigned end, unsigned salt)
++{
++    const unsigned dots = size == BYTES ? 1024 : 512;
++    for (unsigned row = 0; row < 256; ++row) {
++        const unsigned y = first + row * step, color = y > last ? 0 : line_color(y, salt) & (size == BYTES ? 0xff : 0xffff);
++        for (unsigned x = 0; x < dots; ++x)
++            if (dot_of(frame, size, x, row) != (x <= end ? color : 0))
++                return false;
++    }
++    return true;
++}
++
++static uint8_t *drawing(void) { return chip.framebuffer[chip.draw_buffer]; }
++
++static int test_lines_of_a_drawing(void)
++{
++    /* DIE and DIL (ST-013, page 43): both lines, the even ones or the odd ones; "appears as 512 lines vertically". */
++    static const unsigned last_lines[] = {223, 447, 479, 511};
++    for (unsigned size = WORDS; size <= BYTES; ++size)
++        for (unsigned n = 0; n < 4; ++n) {
++            const unsigned last = last_lines[n], end = size == BYTES ? 703 : 351;
++            start(size);
++            lines_list(end, last, last, end + 9, 3);
++            CHECK(change(0) && draw() && rows_are(drawing(), size, 0, 1, last, end, 3));
++            CHECK(change(DIE) && draw() && rows_are(drawing(), size, 0, 2, last, end, 3));
++            CHECK(change(DIE | DIL) && draw() && rows_are(drawing(), size, 1, 2, last, end, 3));
++            CHECK(change(DIL) && draw() && rows_are(drawing(), size, 0, 1, last, end, 3));      /* prohibited: read as DIE = 0 */
++        }
++    /* A line past the system clip is not drawn, though its row would be inside. */
++    start(WORDS);
++    lines_list(319, 100, 300, 319, 0);
++    CHECK(change(DIE) && draw() && rows_are(drawing(), WORDS, 0, 2, 100, 319, 0));
++    CHECK(change(DIE | DIL) && draw() && rows_are(drawing(), WORDS, 1, 2, 100, 319, 0));
++    /* Lines and columns outside the plane are left out. */
++    commands = 0;
++    command(9, 0, 0, 0, 0, 1023, 1023);
++    command(4, 0x00c0, 0x8001, -5, -5, 700, 700);
++    CHECK(change(DIE) && draw());
++    for (unsigned row = 0; row < 256; ++row)
++        for (unsigned x = 0; x < 512; ++x)
++            CHECK(dot_of(drawing(), WORDS, x, row) == 0x8001);
++    return 0;
++}
++
++static int test_when_the_lines_change(void)
++{
++    /* DIE and DIL are taken when the buffers are switched (ST-013, pages 35 and 43), not when they are written. */
++    start(WORDS);
++    lines_list(319, 447, 447, 319, 1);
++    CHECK(change(0) && control(FBCR, DIE | DIL) && draw() && rows_are(drawing(), WORDS, 0, 1, 447, 319, 1));
++    CHECK(change(DIE | DIL) && control(FBCR, DIE) && draw() && rows_are(drawing(), WORDS, 1, 2, 447, 319, 1));
++    /* During a drawing: the rest of its lines are those it began with. */
++    CHECK(change(DIE) && control(PTMR, 1));
++    now += 60000;
++    CHECK(saturn_vdp1_advance(&chip, now, 0) == SATURN_VDP1_IDLE && chip.drawing && control(FBCR, DIE | DIL));
++    now += 60000;
++    CHECK(saturn_vdp1_advance(&chip, now, 0) == SATURN_VDP1_IDLE && chip.drawing && control(FBCR, 0));
++    now += 5000000;
++    CHECK(saturn_vdp1_advance(&chip, now, 0) == SATURN_VDP1_DRAW_END && rows_are(drawing(), WORDS, 0, 2, 447, 319, 1));
++    /* Without a switch (manual mode, no change asked for) the drawing buffer keeps its lines. */
++    CHECK(change(DIE | DIL | FCM) && draw() && rows_are(drawing(), WORDS, 0, 2, 447, 319, 1));
++    CHECK(change(DIE | DIL | FCM | FCT));
++    memset(drawing(), 0, SATURN_VDP1_FRAME_SIZE);
++    CHECK(draw() && rows_are(drawing(), WORDS, 1, 2, 447, 319, 1));
++    /* The drawing that begins with the change (PTMR 2) has the lines of that change. */
++    CHECK(control(PTMR, 2) && change(DIE));
++    now += 5000000;
++    CHECK(saturn_vdp1_advance(&chip, now, 0) == SATURN_VDP1_DRAW_END && rows_are(drawing(), WORDS, 0, 2, 447, 319, 1));
++    /* MODR gives the registers' own values, before the switch too (page 57). */
++    uint32_t value;
++    CHECK(control(FBCR, DIE | DIL) && saturn_vdp1_read(&chip, 0x05d00016, 2, &value) && (value & 0x60) == 0x60);
++    CHECK(control(FBCR, DIE) && saturn_vdp1_read(&chip, 0x05d00016, 2, &value) && (value & 0x60) == 0x40);
++    return 0;
++}
++
++static int test_a_drawing_held_for_the_change(void)
++{
++    /* Asked for in the line before the change, a drawing belongs to the new field: its lines are those of that field, whichever comes first,
++       FBCR or PTMR. What was drawn before the change was asked for has the lines of the field that ends. */
++    for (unsigned order = 0; order < 2; ++order) {
++        start(WORDS);
++        lines_list(319, 447, 447, 319, 1);
++        CHECK(change(DIE | FCM | FCT) && draw());
++        const uint8_t *const old = drawing();
++        CHECK(rows_are(old, WORDS, 0, 2, 447, 319, 1));
++        lines_list(319, 447, 447, 319, 60);
++        now += 5000000;
++        CHECK(saturn_vdp1_advance(&chip, now, now + LINE_CLOCKS) == SATURN_VDP1_IDLE);
++        if (order == 0)
++            CHECK(control(FBCR, DIE | DIL | FCM | FCT));
++        CHECK(control(PTMR, 1));
++        now += 700;
++        CHECK(saturn_vdp1_advance(&chip, now, 0) == SATURN_VDP1_IDLE);
++        if (order == 1)
++            CHECK(chip.drawing && control(FBCR, DIE | DIL | FCM | FCT));
++        CHECK(chip.draw_held && !chip.drawing);
++        now += LINE_CLOCKS;
++        CHECK(saturn_vdp1_advance(&chip, now, 0) == SATURN_VDP1_IDLE && chip.draw_was_held && drawing() != old);
++        now += 5000000;
++        CHECK(saturn_vdp1_advance(&chip, now, 0) == SATURN_VDP1_DRAW_END && rows_are(drawing(), WORDS, 1, 2, 447, 319, 60));
++        for (unsigned row = 0; row < 224; ++row)
++            CHECK(dot_of(old, WORDS, 0, row) == line_color(2 * row, order == 1 && row == 0 ? 60 : 1));
++    }
++    return 0;
++}
++
++static int test_clip_mesh_and_mix(void)
++{
++    /* User clip, mesh and colour calculation go by the coordinates of the 512 lines, not by the rows. */
++    for (unsigned size = WORDS; size <= BYTES; ++size)
++        for (unsigned odd = 0; odd < 2; ++odd)
++            for (unsigned outside = 0; outside < 2; ++outside) {
++                start(size);
++                commands = 0;
++                command(9, 0, 0, 0, 0, 400, 440);
++                command(8, 0, 0, 31, 41, 97, 332);
++                command(4, 0x04c0 | outside << 9, 0x8421, 10, 20, 200, 420);
++                command(4, 0x01c0, 0x9fff, 300, 100, 350, 300);
++                command(4, size == BYTES ? 0x00c0 : 0x00c3, 0xffff, 320, 200, 340, 310);
++                CHECK(change(DIE | (odd ? DIL : 0)) && draw());
++                for (unsigned row = 0; row < 256; ++row)
++                    for (unsigned x = 0; x < 512; ++x) {
++                        const unsigned y = 2 * row + odd;
++                        const bool window = x >= 31 && x <= 97 && y >= 41 && y <= 332;
++                        unsigned color = 0;
++                        if (x >= 10 && x <= 200 && y >= 20 && y <= 420 && window != (outside != 0))
++                            color = 0x8421;
++                        if (x >= 300 && x <= 350 && y >= 100 && y <= 300 && !((x ^ y) & 1))
++                            color = 0x9fff;
++                        if (x >= 320 && x <= 340 && y >= 200 && y <= 310)
++                            color = size == WORDS && color ? 0x8000 | (0x7bde / 2 + (0x1fff & 0x7bde) / 2) : 0xffff;
++                        CHECK(dot_of(drawing(), size, x, row) == (size == BYTES ? color & 0xff : color));
++                    }
++            }
++    return 0;
++}
++
++static int test_erase(void)
++{
++    /* The Y of the erase area counts rows: in double interlace row 223 is line 447 (ST-013, page 47). X counts 8 words or 16 bytes. */
++    for (unsigned size = WORDS; size <= BYTES; ++size) {
++        start(size);
++        CHECK(change(DIE));
++        memset(chip.framebuffer, 0x55, sizeof(chip.framebuffer));
++        CHECK(control(6, 0x1234) && control(8, 2 << 9 | 5) && control(10, 20 << 9 | 223) && change(DIE | DIL));
++        for (unsigned row = 0; row < 256; ++row)
++            for (unsigned x = 0; x < (size == BYTES ? 1024u : 512u); ++x) {
++                const unsigned unit = size == BYTES ? 16 : 8;
++                const bool in = row >= 5 && row <= 223 && x >= 2 * unit && x < 20 * unit;
++                const unsigned erased = size == WORDS ? 0x1234 : x & 1 ? 0x34 : 0x12, before = size == WORDS ? 0x5555 : 0x55;
++                CHECK(dot_of(drawing(), size, x, row) == (in ? erased : before));
++            }
++    }
++    return 0;
++}
++
++static int test_the_field_before(void)
++{
++    /* The field on display before has the other lines of the picture. It is kept from the erase and the drawing of its buffer, in each mode. */
++    enum { AUTOMATIC, ERASE_IN_BLANK, MANUAL };
++    for (unsigned mode = AUTOMATIC; mode <= MANUAL; ++mode)
++        for (unsigned size = WORDS; size <= BYTES; ++size) {
++            const unsigned change_bits = mode == AUTOMATIC ? 0 : FCM | FCT;
++            start(size | (mode == ERASE_IN_BLANK ? 8 : 0));
++            for (unsigned field = 0; field < 14; ++field) {
++                /* Fields 0 to 3 and 8 to 13 are drawn in double interlace, even lines first: the last before the gap and the first after it
++                   are of different lines, and still not two fields of one picture. */
++                const bool on = field < 4 || field > 7;
++                const unsigned odd = field & 1;
++                CHECK(change((on ? DIE : 0) | (on && odd ? DIL : 0) | change_bits));
++                const SaturnVdp2Sprites shown = saturn_vdp1_shown(&chip);
++                const bool was_on = field && (field - 1 < 4 || field - 1 > 7), before_on = field > 1 && (field - 2 < 4 || field - 2 > 7);
++                CHECK(shown.shown == chip.framebuffer[chip.draw_buffer ^ 1] && shown.eight_bit == (size == BYTES));
++                CHECK(shown.double_interlace == was_on && shown.interlace_ends == (was_on && !on));
++                CHECK((shown.previous != NULL) == (was_on && before_on));       /* not that of before double interlace went off */
++                if (field)
++                    CHECK(rows_are(shown.shown, size, was_on ? !odd : 0, was_on ? 2 : 1, 447, 300, field - 1));
++                if (was_on)
++                    CHECK(shown.shown_odd == !odd);
++                if (shown.previous)
++                    CHECK(rows_are(shown.previous, size, odd, 2, 447, 300, field - 2));
++                if (mode == MANUAL)
++                    memset(drawing(), 0, SATURN_VDP1_FRAME_SIZE);
++                lines_list(400, 447, 447, 300, field);
++                CHECK(draw());
++                if (shown.previous)
++                    CHECK(rows_are(shown.previous, size, odd, 2, 447, 300, field - 2));
++            }
++        }
++    /* From the erase of the vertical blank to the automatic change: each field is kept as in either. */
++    start(8);
++    for (unsigned field = 0; field < 6; ++field) {
++        CHECK(control(0, field < 3 ? 8 : 0) && change(DIE | (field & 1 ? DIL : 0) | (field < 3 ? FCM | FCT : 0)));
++        if (field > 1)
++            CHECK(saturn_vdp1_shown(&chip).previous && rows_are(chip.other_field, WORDS, field & 1, 2, 447, 300, field - 2));
++        lines_list(400, 447, 447, 300, field);
++        CHECK(draw());
++    }
++    /* The same lines twice are not two fields. */
++    start(WORDS);
++    lines_list(319, 447, 447, 319, 0);
++    CHECK(change(DIE) && draw() && change(DIE) && draw() && change(DIE));
++    CHECK(saturn_vdp1_shown(&chip).double_interlace && !saturn_vdp1_shown(&chip).previous);
++    CHECK(draw() && change(DIE | DIL) && draw() && change(DIE) && saturn_vdp1_shown(&chip).previous);
++    /* A field without a change leaves both; a reset leaves none. */
++    CHECK(change(DIE | FCM) && saturn_vdp1_shown(&chip).previous && rows_are(chip.other_field, WORDS, 0, 2, 447, 319, 0));
++    saturn_vdp1_clock_reset(&chip);
++    CHECK(!saturn_vdp1_shown(&chip).double_interlace && !saturn_vdp1_shown(&chip).previous && !chip.dots_apart);
++    return 0;
++}
++
++/* ---- the VDP2's field ---- */
++
++static unsigned get(unsigned offset, uint64_t at)
++{
++    uint32_t value = 0xdead;
++    saturn_vdp2_read_at(&video, 0x05f80000 + offset, 2, at, &value);
++    return value;
++}
++static bool odd_at(uint64_t at) { return (get(4, at) & 2) != 0; }
++static unsigned vertical(uint64_t at) { (void)get(2, at); return get(10, at); }
++
++static int test_the_field(void)
++{
++    enum { LINE = 427 * 4, FIELD = 263 * LINE };
++    static const unsigned modes[] = {SINGLE, DOUBLE};
++    for (unsigned m = 0; m < 2; ++m) {
++        saturn_vdp2_power_on(&video);
++        CHECK(odd_at(0) && odd_at(3 * (uint64_t)FIELD));            /* ODD without interlace: always 1 (ST-058, page 23) */
++        (void)saturn_vdp2_advance(&video, FIELD);
++        CHECK(odd_at(FIELD) && set(0, 0x8000 | modes[m]));
++        for (unsigned field = 1; field < 6; ++field) {
++            const uint64_t begins = (uint64_t)field * FIELD;
++            const bool odd = field & 1;                             /* the field where interlace begins goes on as odd, then they alternate */
++            (void)saturn_vdp2_advance(&video, begins);
++            CHECK(video.line == 0 && odd_at(begins) == odd && odd_at(begins + FIELD - 1) == odd);
++            (void)saturn_vdp2_advance(&video, begins + 1000);
++            CHECK(odd_at(begins + FIELD - 1) == odd && odd_at(begins + FIELD) != odd);
++            CHECK(odd_at(begins + 2 * FIELD - 1) != odd && odd_at(begins + 2 * FIELD) == odd && odd_at(begins + 3 * FIELD) != odd);
++            (void)saturn_vdp2_advance(&video, begins + FIELD - 1);
++            CHECK(odd_at(0) == odd);
++        }
++        /* From one interlaced mode to the other the fields go on; leaving, ODD is 1 at once, and the next time begins as the first. */
++        (void)saturn_vdp2_advance(&video, 6 * (uint64_t)FIELD);
++        CHECK(!odd_at(0) && set(0, 0x8000 | modes[!m]) && !odd_at(0) && set(0, 0x8000) && odd_at(0) && odd_at(9 * (uint64_t)FIELD));
++        CHECK(set(0, 0x8000 | modes[m]) && odd_at(0));
++        saturn_vdp2_clock_reset(&video, 12345, true);
++        CHECK(odd_at(12345) && !video.even_field);
++    }
++    return 0;
++}
++
++static int test_reads_ahead(void)
++{
++    /* A read ahead of the raster gives what the raster gives once there: the field, the blanks and both counters, in every mode. */
++    static const unsigned modes[] = {0, SINGLE, DOUBLE};
++    unsigned even = 0;
++    for (unsigned i = 0; i < 6000; ++i) {
++        const unsigned mode = modes[below(3)] | below(4) | below(2) << 4 | 0x8000;
++        saturn_vdp2_clock_reset(&video, below(1000), below(2));
++        CHECK(set(0, mode));
++        const uint64_t from = below(3000000), to = from + 1 + below(below(2) ? 3000 : 2500000);
++        (void)saturn_vdp2_advance(&video, from);
++        const unsigned status = get(4, to), line = vertical(to), dot = get(8, to);
++        (void)saturn_vdp2_advance(&video, to);
++        CHECK(status == get(4, to) && line == vertical(to) && dot == get(8, to));
++        even += !(status & 2);
++        CHECK((mode & 0x80) || (status & 2));
++    }
++    CHECK(even > 1000);
++    return 0;
++}
++
++static int test_the_vertical_counter(void)
++{
++    /* Double density: the line of the field in bits 9 to 1; bit 0 is 0 in odd fields and 1 in even ones (ST-058, page 24, table 2.4). */
++    enum { LINE = 427 * 4, FIELD = 263 * LINE };
++    saturn_vdp2_power_on(&video);
++    CHECK(set(0, 0x8000 | DOUBLE));
++    for (unsigned field = 0; field < 4; ++field)
++        for (unsigned line = 0; line < 263; ++line) {
++            const uint64_t at = (uint64_t)field * FIELD + line * LINE + 40;
++            CHECK(vertical(at) == (line << 1 | (field & 1)) && ((vertical(at) & 1) != 0) == !odd_at(at));
++        }
++    CHECK(set(0, 0x8000 | SINGLE));
++    CHECK(vertical(100 * LINE + 40) == 100 && vertical(FIELD + 100 * LINE + 40) == 100);
++    return 0;
++}
++
++/* ---- the VDP2's picture ---- */
++
++static uint32_t rgb555(unsigned value)
++{
++    const unsigned r = value & 31, g = value >> 5 & 31, b = value >> 10 & 31;
++    return (r << 3 | r >> 2) | (g << 3 | g >> 2) << 8 | (b << 3 | b >> 2) << 16;
++}
++
++static uint32_t mixed(uint32_t top, uint32_t second, unsigned top_share)
++{
++    uint32_t out = 0;
++    for (unsigned shift = 0; shift < 24; shift += 8)
++        out |= ((top >> shift & 255) * top_share + (second >> shift & 255) * (32 - top_share)) / 32 << shift;
++    return out;
++}
++
++static uint32_t at(unsigned x, unsigned y)
++{
++    const uint8_t *dot = rgb + (y * width + x) * 3;
++    return dot[0] | dot[1] << 8 | (uint32_t)dot[2] << 16;
++}
++
++static void put(unsigned address, unsigned value) { saturn_vdp2_write(&video, 0x05e00000 + address, 2, value & 0xffff); }
++
++/* The display on, sprites of priority 5, a back screen of one dark colour. */
++enum { BACK_TABLE = 0x7f000, BACK = 0x0c63 };
++static void screen(unsigned mode, unsigned type)
++{
++    saturn_vdp2_power_on(&video);
++    set(0x000, 0x8000 | mode);
++    set(0x0ac, BACK_TABLE >> 17);
++    set(0x0ae, BACK_TABLE >> 1 & 0xffff);
++    put(BACK_TABLE, BACK);
++    set(0x0e0, type);
++    for (unsigned i = 0; i < 4; ++i)
++        set(0x0f0 + 2 * i, 0x0505);
++    for (unsigned i = 0; i < 2048; ++i)
++        saturn_vdp2_write(&video, 0x05f00000 + 2 * i, 2, (i * 0x2c5 + 0x111) & 0xffff);
++}
++
++/* NBG0 as a bitmap of direct colours, 512 x 256 or 512 x 512, shown dot for dot with this priority. */
++static void bitmap(unsigned tall, unsigned priority)
++{
++    set(0x00e, 0x1000);
++    set(0x020, 1);
++    set(0x028, 0x0032 | tall << 2);
++    set(0x078, 1);
++    set(0x07c, 1);
++    set(0x0f8, priority);
++}
++
++static bool render(const SaturnVdp2Sprites *sprites)
++{
++    return saturn_vdp2_render_frames(&video, sprites, NULL, 0, 0, rgb, sizeof(rgb), &width, &height);
++}
++
++static uint32_t color_ram(unsigned index) { return rgb555((unsigned)(video.cram[2 * index] << 8 | video.cram[2 * index + 1])); }
++
++static int test_sprite_types(void)
++{
++    /* Figure 9.1 (ST-058, page 202), bit 7 first: P, C and D for the priority, ratio and colour bits, S for one shared by priority and colour
++       and X by ratio and colour (table 9.1). */
++    static const char fields[8][9] = {"PDDDDDDD", "PCDDDDDD", "PPDDDDDD", "CCDDDDDD", "SDDDDDDD", "SXDDDDDD", "SSDDDDDD", "XXDDDDDD"};
++    static const SaturnVdp2Sprites sprites = {.shown = frames[0], .eight_bit = true};
++    memset(frames, 0, sizeof(frames));
++    for (unsigned y = 0; y < 256; ++y)
++        for (unsigned x = 0; x < 1024; ++x)
++            frames[0][y * ROW + x] = (uint8_t)(x + y);
++    for (unsigned type = 0; type < 8; ++type)
++        for (unsigned round = 0; round < 24; ++round) {
++            unsigned priorities[8], ratios[8];
++            const unsigned condition = round & 3, number = below(8), bank = below(4), enabled = round < 20;
++            screen(HIGH, 8 + type);
++            set(0x0e0, 8 | type | condition << 12 | number << 8);
++            set(0x0e6, bank << 4);
++            set(0x0ec, enabled << 6);
++            for (unsigned i = 0; i < 8; ++i) {
++                priorities[i] = below(8);
++                ratios[i] = below(32);
++            }
++            for (unsigned i = 0; i < 4; ++i) {
++                set(0x0f0 + 2 * i, priorities[2 * i] | priorities[2 * i + 1] << 8);
++                set(0x100 + 2 * i, ratios[2 * i] | ratios[2 * i + 1] << 8);
++            }
++            CHECK(render(&sprites) && width == 640 && height == 224);
++            for (unsigned data = 0; data < 256; ++data) {
++                unsigned priority = 0, ratio = 0, color = 0, color_bits = 0;
++                for (unsigned b = 0; b < 8; ++b) {
++                    const unsigned bit = data >> (7 - b) & 1;
++                    const char field = fields[type][b];
++                    if (field == 'P' || field == 'S')
++                        priority = priority << 1 | bit;
++                    if (field == 'C' || field == 'X')
++                        ratio = ratio << 1 | bit;
++                    if (field == 'D' || field == 'S' || field == 'X') {
++                        color = color << 1 | bit;
++                        ++color_bits;
++                    }
++                }
++                const uint32_t back = rgb555(BACK);
++                uint32_t expected = back;
++                const bool shadow = color == (1u << color_bits) - 2;            /* figure 14.3, page 257 */
++                const unsigned rank = priorities[priority], index = (bank * 256 + color) & 1023;
++                if (data && !shadow && rank) {
++                    const uint32_t own = color_ram(index);
++                    const bool top_bit = video.cram[2 * index] & 0x80;
++                    const bool calculated = condition == 0 ? rank <= number : condition == 1 ? rank == number : condition == 2 ? rank >= number : top_bit;
++                    expected = calculated && enabled ? mixed(own, back, 31 - ratios[ratio]) : own;     /* page 212: 31:1 to 0:32 */
++                }
++                CHECK(at(data, 0) == expected && at(data + 256, 0) == expected && at(data, 200) == at((data + 200) & 255, 0));
++            }
++        }
++    /* Against a plane: over a lower priority, and over the same one, sprites come first (page 225); under a higher one. */
++    screen(HIGH, 8);
++    bitmap(0, 0);
++    for (unsigned i = 0; i < 512 * 224; ++i)
++        put(2 * i, 0xffff);
++    for (unsigned priority = 4; priority <= 6; ++priority) {
++        set(0x0f8, priority);
++        CHECK(render(&sprites) && at(5, 0) == (priority > 5 ? 0xffffffu : color_ram(5)) && at(0, 0) == 0xffffff && at(0x7e, 0) == 0xffffff);
++    }
++    /* The colour offset of the sprites. */
++    screen(HIGH, 8);
++    set(0x110, 0x40);
++    set(0x114, 0x1ff - 9);
++    set(0x116, 17);
++    CHECK(render(&sprites));
++    const unsigned red = color_ram(5) & 255, green = color_ram(5) >> 8 & 255;
++    CHECK((at(5, 0) & 255) == (red < 10 ? 0 : red - 10) && (at(5, 0) >> 8 & 255) == (green + 17 > 255 ? 255 : green + 17));
++    return 0;
++}
++
++/* Whether NBG0, white, is seen exactly where `inside` says. */
++static bool window_is(unsigned left, unsigned top, unsigned right, unsigned bottom, bool outside)
++{
++    static const SaturnVdp2Sprites none = {.shown = frames[1]};
++    if (!render(&none))
++        return false;
++    for (unsigned y = 0; y < height; ++y)
++        for (unsigned x = 0; x < width; ++x) {
++            const bool in = x >= left && x <= right && y >= top && y <= bottom;
++            if ((at(x, y) == 0xffffff) != (in == outside))
++                return false;
++        }
++    return true;
++}
++
++static int test_window_edges(void)
++{
++    memset(frames[1], 0, sizeof(frames[1]));
++    for (unsigned mode = 0; mode < 4; ++mode)
++        for (unsigned interlace = 0; interlace < 3; ++interlace)
++            for (unsigned w = 0; w < 2; ++w) {
++                static const unsigned interlaces[] = {0, SINGLE, DOUBLE};
++                const bool high = mode & 2, twice = interlace == 2;
++                screen(mode | interlaces[interlace], 0);
++                bitmap(1, 3);
++                for (unsigned i = 0; i < 512 * 512; ++i)
++                    put(2 * i, 0xffff);
++                put(BACK_TABLE, BACK);  /* in row 508 of the bitmap, out of every picture */
++                for (unsigned round = 0; round < 10; ++round) {
++                    /* Table 8.1: normal resolution has the dot in bits 9 to 1, high resolution in bits 9 to 0. Table 8.2: double density has
++                       the line of the field in bits 8 to 1, and bit 0 counts for nothing. */
++                    const unsigned x0 = below(500), x1 = x0 + below(high ? 200 : 140), y0 = below(twice ? 400 : 200), y1 = y0 + below(twice ? 70 : 30);
++                    set(0x0c0 + 8 * w, x0);
++                    set(0x0c2 + 8 * w, y0);
++                    set(0x0c4 + 8 * w, x1);
++                    set(0x0c6 + 8 * w, y1);
++                    const bool outside = round & 1;
++                    set(0x0d0, (2u | outside) << (2 * w));
++                    CHECK(window_is(high ? x0 : x0 / 2, twice ? y0 / 2 * 2 : y0, high ? x1 : x1 / 2, twice ? y1 / 2 * 2 + 1 : y1, outside));
++                }
++                /* One line of the field: two lines of the picture, whatever bit 0 is, and an end before its start by bit 0 alone. */
++                if (twice) {
++                    set(0x0d0, 2u << (2 * w));
++                    set(0x0c0 + 8 * w, 0);
++                    set(0x0c4 + 8 * w, 0x3ff);
++                    for (unsigned bits = 0; bits < 4; ++bits) {
++                        set(0x0c2 + 8 * w, 300 | (bits & 1));
++                        set(0x0c6 + 8 * w, 300 | bits >> 1);
++                        CHECK(window_is(0, 300, 1023, 301, false));
++                    }
++                }
++            }
++    return 0;
++}
++
++/* What a sprite dot of this data shows in the settings of test_which_dot. */
++static uint32_t sprite_color(unsigned data, bool eight_bit)
++{
++    if (!data)
++        return rgb555(BACK);
++    if (eight_bit)
++        return (data & 0x7f) == 0x7e ? rgb555(BACK) : color_ram(data & 0x7f);
++    return rgb555(data);
++}
++
++static int test_which_dot(void)
++{
++    /* Every size of the picture with every kind of frame buffer. The pairs of the manuals (ST-013, 1.2, 4.1, 4.2): 320 and 352 dots with words,
++       640 and 704 with bytes; double interlace with double density. The others are refused, unless no sprite dot can be there. */
++    static const unsigned interlaces[] = {0, SINGLE, DOUBLE};
++    for (unsigned i = 0; i < sizeof(frames); i += 2) {
++        const unsigned value = below(4) ? 0x8000 | below(0x8000) : 0;
++        frames[i / sizeof(frames[0])][i % sizeof(frames[0])] = (uint8_t)(value >> 8);
++        frames[i / sizeof(frames[0])][i % sizeof(frames[0]) + 1] = (uint8_t)value;
++    }
++    unsigned pairs = 0;
++    for (unsigned mode = 0; mode < 4; ++mode)
++        for (unsigned interlace = 0; interlace < 3; ++interlace)
++            for (unsigned tall = 0; tall < 2; ++tall)
++                for (unsigned kind = 0; kind < 32; ++kind) {
++                    const bool bytes = kind & 1, fields = kind & 2, odd = kind & 4, ends = (kind & 8) && fields, second = (kind & 16) && fields;
++                    const bool twice = interlaces[interlace] == DOUBLE;
++                    screen(mode | interlaces[interlace] | tall << 4, bytes ? 8 : 0x20);
++                    const SaturnVdp2Sprites sprites = {frames[0], second ? frames[1] : NULL, bytes, fields, odd, ends};
++                    const bool known = ((mode & 2) != 0) == bytes && (!fields || twice || ends);
++                    CHECK(render(&sprites) == known);
++                    CHECK(width == (mode & 2 ? 640u : 320u) + (mode & 1 ? (mode & 2 ? 64u : 32u) : 0) && height == (tall ? 240u : 224u) * (twice ? 2 : 1));
++                    if (!known)
++                        continue;
++                    ++pairs;
++                    for (unsigned y = 0; y < height; ++y) {
++                        /* Row r of a field is line 2r or 2r + 1; without double interlace, or without the other field yet, both lines. */
++                        const unsigned row = twice ? y / 2 : y;
++                        const uint8_t *from = twice && second && (y & 1) != odd ? frames[1] : frames[0];
++                        for (unsigned x = 0; x < width; ++x)
++                            CHECK(at(x, y) == sprite_color(dot_of(from, bytes ? BYTES : WORDS, x, row), bytes));
++                    }
++                }
++    /* Of the 16 kinds with the right dots: 8 without double interlace in each mode, 8 with it in double density, 4 of these elsewhere. */
++    CHECK(pairs == 4 * 2 * (16 + 12 + 12));
++
++    /* The sprite type must be one of the frame buffer's size (ST-058, page 208), and bytes have no direct colours (page 207). */
++    const SaturnVdp2Sprites words = {.shown = frames[0]}, bytes = {.shown = frames[0], .eight_bit = true};
++    for (unsigned type = 0; type < 16; ++type) {
++        screen(NORMAL, type);
++        CHECK(render(&words) == (type < 8));
++        screen(HIGH, type);
++        CHECK(render(&bytes) == (type >= 8));
++        set(0x0e0, type | 0x20);
++        CHECK(!render(&bytes));
++        set(0x000, 0x0102);             /* The display off: the back screen, whatever the sprites are. */
++        CHECK(render(&bytes) && at(3, 3) == rgb555(BACK));
++    }
++    /* A pair the manuals do not give, with nothing to show: no dot, or no priority. */
++    static uint8_t empty[SATURN_VDP1_FRAME_SIZE];
++    screen(HIGH, 0);
++    SaturnVdp2Sprites nothing = {.shown = empty, .previous = empty, .double_interlace = true};
++    CHECK(render(&nothing) && at(300, 100) == rgb555(BACK));
++    const SaturnVdp2Sprites no_bytes = {.shown = empty, .eight_bit = true};
++    CHECK(render(&no_bytes) && at(300, 100) == rgb555(BACK));       /* sprite type 0 with a byte frame buffer */
++    empty[sizeof(empty) - 1] = 1;
++    CHECK(!render(&nothing) && !render(&no_bytes));
++    empty[sizeof(empty) - 1] = 0;
++    nothing.previous = frames[1];
++    CHECK(!render(&nothing));
++    CHECK(!render(&words));
++    for (unsigned i = 0; i < 4; ++i)
++        set(0x0f0 + 2 * i, 0xf8f8);
++    CHECK(render(&words) && at(300, 100) == rgb555(BACK));
++    for (unsigned i = 0; i < 8; ++i) {
++        set(0x0f0 + (i & 6), 1u << (8 * (i & 1)));
++        CHECK(!render(&words));
++        set(0x0f0 + (i & 6), 0);
++    }
++    return 0;
++}
++
++static int test_color_calculation(void)
++{
++    /* High resolution (ST-058, page 236, table 12.1): in colour RAM modes 1 and 2 no calculation on a second image in palette format; page 238:
++       no extended calculation. Normal resolution has no limit, whatever the interlace. NBG0 over NBG1 over the back screen. */
++    static const SaturnVdp2Sprites none = {.shown = frames[1]};
++    static const unsigned interlaces[] = {0, SINGLE, DOUBLE};
++    memset(frames[1], 0, sizeof(frames[1]));
++    for (unsigned mode = 0; mode < 4; ++mode)
++        for (unsigned ram = 0; ram < 3; ++ram)
++            for (unsigned kind = 0; kind < 64; ++kind) {
++                const unsigned interlace = (mode + ram + kind) % 3;
++                /* Second image: a palette plane, a direct one, the back screen, or the line colour screen over the palette plane. */
++                const unsigned second = kind & 3, extended = kind >> 2 & 1, add = kind >> 3 & 1, by_second = kind >> 4 & 1, all = kind >> 5;
++                screen(mode | interlaces[interlace], 0);
++                set(0x00e, ram << 12);
++                set(0x020, second == 2 ? 1 : 3);
++                set(0x028, 0x0012 | (second == 1 ? 0x3200 : 0x1200));
++                set(0x03c, 0x0010);                         /* NBG1 at 0x20000 */
++                set(0x078, 1); set(0x07c, 1); set(0x088, 1); set(0x08c, 1);
++                set(0x0f8, 0x0506);
++                set(0x0ec, extended << 10 | by_second << 9 | add << 8 | (all ? 0x3f : 1));
++                set(0x108, 0x0b04);
++                set(0x10e, 0x0711);
++                set(0x0a8, 3); set(0x0aa, 0xf100);          /* the line colour table, at 0x7e200 */
++                put(0x7e200, 0x0033);
++                set(0x0e8, second == 3 ? 1 : 0);
++                for (unsigned x = 0; x < 8; x += 2) {
++                    put(x, 0x0909);
++                    put(LAYER + x, second == 1 ? 0xb5a7 : 0x2121);
++                }
++                for (unsigned x = 8; second == 1 && x < 16; x += 2)
++                    put(LAYER + x, 0xb5a7);
++                CHECK(render(&none));
++                uint32_t colors[3];
++                for (unsigned i = 0; i < 3; ++i) {
++                    const unsigned index = (unsigned[]){9, 0x21, 0x33}[i];
++                    colors[i] = ram == 2 ? (uint32_t)video.cram[2 * index + 1] << 16 | video.cram[0x800 + 2 * index] << 8 | video.cram[0x801 + 2 * index] :
++                                color_ram(index);
++                }
++                const uint32_t top = colors[0], back = rgb555(BACK);
++                const uint32_t under = second == 1 ? rgb555(0xb5a7) : second == 2 ? back : second == 3 ? colors[2] : colors[1];
++                const uint32_t third = second == 3 ? colors[1] : back;
++                const bool high = mode & 2, direct = second == 1 || second == 2, third_direct = second != 3;
++                const bool enabled = second != 2 && all;
++                uint32_t low = under;
++                if (extended && !high && enabled && (ram == 0 || third_direct))
++                    low = mixed(under, third, 16);
++                /* The planes' ratios are the engine's own: 32 less the register, and none without the plane's own enable bit. */
++                const unsigned share = 32 - (!by_second ? 4 : second == 2 ? 7 : second == 3 ? 0x11 : all ? 0x0b : 0);
++                uint32_t expected = 0;
++                for (unsigned shift = 0; shift < 24; shift += 8) {
++                    const unsigned sum = (top >> shift & 255) + (low >> shift & 255);
++                    expected |= (sum > 255 ? 255 : sum) << shift;
++                }
++                if (!add)
++                    expected = mixed(top, low, share);
++                if (high && ram && !direct)
++                    expected = top;
++                if (at(2, 0) != expected)
++                    fprintf(stderr, "mode %u interlace %u ram %u kind %02x: %06x, not %06x\n", mode, interlace, ram, kind, (unsigned)at(2, 0), (unsigned)expected);
++                CHECK(at(2, 0) == expected);
++            }
++    /* 8-bit sprites are in palette format: as a second image they are left out of a calculation in modes 1 and 2. */
++    for (unsigned ram = 0; ram < 3; ++ram) {
++        static const SaturnVdp2Sprites sprites = {.shown = frames[0], .eight_bit = true};
++        memset(frames[0], 5, sizeof(frames[0]));
++        screen(HIGH, 8);
++        bitmap(0, 6);
++        set(0x00e, ram << 12);
++        set(0x0ec, 1);
++        set(0x108, 8);
++        put(0, 0x8000 | 0x294a);
++        CHECK(render(&sprites));
++        const uint32_t color = ram == 2 ? (uint32_t)video.cram[11] << 16 | video.cram[0x80a] << 8 | video.cram[0x80b] : color_ram(5);
++        CHECK(at(0, 0) == (ram ? rgb555(0x294a) : mixed(rgb555(0x294a), color, 24)) && at(1, 0) == color);
++    }
++    return 0;
++}
++
++static int test_mosaic_in_double_density(void)
++{
++    /* A layer with mosaic is shown as in single density (ST-058, pages 117 and 119): its lines in both fields, areas of 2 to 32 lines. The
++       same registers in single density give the lines. The other layers keep their own lines. */
++    static const SaturnVdp2Sprites none = {.shown = frames[1]};
++    memset(frames[1], 0, sizeof(frames[1]));
++    for (unsigned mode = 0; mode < 4; mode += 2)
++        for (unsigned layer = 0; layer < 5; ++layer)
++            for (unsigned size = 0; size < 16; ++size)
++                for (unsigned scrolled = 0; scrolled < 2; ++scrolled) {
++                    if (scrolled && (layer > 1 || size % 5))
++                        continue;
++                    screen(mode | SINGLE, 0);
++                    for (unsigned i = 0; i < 0x40000; i += 2)
++                        put(i, i * 0x9e37 >> 3 & 0x7777);
++                    set(0x020, 1u << layer);
++                    set(0x022, size << 12 | (size * 3 & 15) << 8 | 1u << layer);
++                    set(0x030 + 2 * layer, 0x8000);
++                    set(0x03c, 0x0000);
++                    for (unsigned i = 0; i < 2; ++i) {
++                        set(0x078 + 16 * i, 1);
++                        set(0x07c + 16 * i, 1);
++                        set(0x074 + 16 * i, 13);
++                    }
++                    set(0x0f8, 0x0303); set(0x0fa, 0x0303); set(0x0fc, 3);
++                    if (scrolled) {         /* a table of the line scroll, every line or every four */
++                        set(0x09a, (size == 5 ? 0x26 : 0x06) << (8 * layer));
++                        set(0x0a0 + 4 * layer, 2);
++                        set(0x0a2 + 4 * layer, 0);
++                        for (unsigned i = 0; i < 480; ++i) {
++                            put(0x40000 + 8 * i, i * 5 & 63);
++                            put(0x40004 + 8 * i, i * 3 & 255);
++                        }
++                    }
++                    if (layer == 4) {       /* RBG0, upright: x and y one dot a dot */
++                        set(0x00e, 0x1000);
++                        set(0x0bc, 2);
++                        set(0x0be, 0x8000);
++                        put(0x50010, 1);    /* dYst */
++                        put(0x50014, 1);    /* dX */
++                        put(0x5001c, 1);    /* A */
++                        put(0x5002c, 1);    /* E */
++                        put(0x5004c, 1);    /* kx */
++                        put(0x50050, 1);    /* ky */
++                    }
++                    CHECK(render(&none) && height == 224);
++                    memcpy(other, rgb, sizeof(rgb));
++                    const size_t row = (size_t)width * 3;
++                    CHECK(set(0x000, 0x8000 | mode | DOUBLE) && render(&none) && height == 448);
++                    unsigned changes = 0;
++                    for (unsigned y = 0; y < 448; ++y)
++                        CHECK(!memcmp(rgb + y * row, other + y / 2 * row, row));
++                    for (unsigned y = 1; y < 448; ++y) {
++                        const bool same = !memcmp(rgb + y * row, rgb + (y - 1) * row, row);
++                        const unsigned area = layer == 4 ? 2 : 2 * (size + 1);         /* the table of page 119; RBG0 has no vertical mosaic */
++                        CHECK(same || y % area == 0);
++                        changes += !same;
++                    }
++                    CHECK(changes > 5);
++                    /* Without its bit, every line of the picture is its own. */
++                    set(0x022, 0xff00);
++                    CHECK(render(&none));
++                    unsigned pairs = 0;
++                    for (unsigned y = 0; y < 448; y += 2)
++                        pairs += !memcmp(rgb + y * row, rgb + (y + 1) * row, row);
++                    CHECK(pairs < 100);
++                }
++    return 0;
++}
++
++/* RBG0 turned, with one or two parameters and their tables, anywhere in the memory. */
++static void random_rotation(void)
++{
++    set(0x00e, 0x1300 | (below(2) ? 0x04 : 0));
++    set(0x020, 0x0010 | below(2) << 12);
++    set(0x022, below(3) ? 0 : 0x0010 | below(16) << 8);
++    set(0x02a, (unsigned[]){0x0000, 0x1000, 0x1200, 0x3200}[below(4)]);
++    set(0x038, 0x8000);
++    set(0x03a, below(2) * 0x5400);
++    const unsigned parameters = below(4);
++    set(0x0b0, parameters);
++    set(0x0d6, parameters == 3 ? 2 : 0);
++    set(0x0b4, 0x0303 | below(4) << 2 | below(4) << 10);
++    set(0x0b6, 0x0101);
++    set(0x0bc, 0);
++    set(0x0be, 0x8000);
++    set(0x0c0, 100); set(0x0c2, 0); set(0x0c4, 400); set(0x0c6, 200);
++    set(0x0fc, 3);
++    for (unsigned table = 0x10000; table <= 0x10080; table += 0x80) {
++        for (unsigned i = 0; i < 0x60; i += 4)
++            saturn_vdp2_write(&video, 0x05e00000 + table + i, 4, 0);
++        for (unsigned i = 0; i < 11; ++i)
++            saturn_vdp2_write(&video, 0x05e00000 + table + 4 * i, 4, (below(0x20000) - 0x10000u) & 0xffffffc0u);
++        for (unsigned i = 0x34; i < 0x42; i += 2)
++            put(table + i, below(300));
++        saturn_vdp2_write(&video, 0x05e00000 + table + 0x4c, 4, 0x8000 + below(0x10000));
++        saturn_vdp2_write(&video, 0x05e00000 + table + 0x50, 4, 0x8000 + below(0x10000));
++        saturn_vdp2_write(&video, 0x05e00000 + table + 0x58, 4, below(0x20000) & 0xffffffc0u);
++        saturn_vdp2_write(&video, 0x05e00000 + table + 0x5c, 4, below(0x20000) & 0xffffffc0u);
++    }
++}
++
++static int test_rotation_in_high_resolution(void)
++{
++    /* A dot of RBG0 for every two of the picture (ST-058, 3.3, 6.2 and table 6.2): with the same tables, high resolution shows what normal
++       resolution shows, each dot twice. */
++    static const SaturnVdp2Sprites none = {.shown = frames[1]};
++    memset(frames[1], 0, sizeof(frames[1]));
++    screen(NORMAL, 0);
++    for (unsigned i = 0; i < 0x60000; i += 2)
++        put(i, below(3) ? below(0x10000) : below(0x4000));
++    unsigned shown = 0;
++    for (unsigned scene = 0; scene < 60; ++scene) {
++        const unsigned mode = (scene & 1) | (scene % 3 == 0 ? DOUBLE : 0);
++        random_rotation();
++        CHECK(set(0x000, 0x8000 | mode));
++        const bool made = render(&none);
++        const unsigned dots = width;
++        memcpy(other, rgb, sizeof(rgb));
++        set(0x0c4, 401);                    /* the window's edges are dots of the picture: here the same place */
++        CHECK(set(0x000, 0x8000 | HIGH | mode) && render(&none) == made);
++        if (!made)
++            continue;
++        CHECK(width == 2 * dots);
++        unsigned colors = 0;
++        for (unsigned y = 0; y < height; ++y)
++            for (unsigned x = 0; x < width; ++x) {
++                CHECK(!memcmp(rgb + (y * width + x) * 3, other + (y * dots + x / 2) * 3, 3));
++                colors += x && at(x, y) != at(x - 1, y);
++            }
++        shown += colors > 1000;
++    }
++    CHECK(shown > 30);
++    /* The window is not halved: it cuts at any dot of the picture. */
++    screen(HIGH, 0);
++    set(0x00e, 0x1300);
++    set(0x020, 0x1010);
++    set(0x02a, 0x3200);
++    set(0x0fc, 3);
++    set(0x03e, 1);                          /* a bitmap at 0x20000, all white: its tables, at 0, are all 0 */
++    for (unsigned i = 0; i < 0x40000; i += 2)
++        put(0x20000 + i, 0xffff);
++    for (unsigned i = 0; i < 0x100; i += 2)
++        put(i, 0);
++    set(0x0d4, 2);
++    set(0x0c0, 101); set(0x0c2, 10); set(0x0c4, 230); set(0x0c6, 100);
++    CHECK(window_is(101, 10, 230, 100, false));
++    return 0;
++}
++
++static void backwards(void (*band)(void *user, unsigned index), void *user, unsigned count)
++{
++    while (count)
++        band(user, --count);
++}
++
++static int test_both_fields(void)
++{
++    /* A picture of 448 lines through both chips: the VDP1 draws a line of its own colour under each second line of NBG0, one field a buffer, and
++       the VDP2 shows the two fields together, line for line. In bands, the same picture. */
++    for (unsigned high = 0; high < 2; ++high)
++        for (unsigned first = 0; first < 2; ++first) {
++            const unsigned dots = high ? 640 : 320;
++            screen(DOUBLE | (high ? HIGH : NORMAL), high ? 8 : 0x20);
++            bitmap(1, 3);
++            for (unsigned y = 0; y < 448; ++y)
++                for (unsigned x = 100; x < 200; ++x)
++                    put((y * 512 + x) * 2, 0x8000 | y);
++            start(high);
++            for (unsigned field = 0; field < 6; ++field) {
++                CHECK(change(DIE | ((field & 1) != first ? DIL : 0)));
++                lines_list(dots - 1, 447, 447, 150, field / 2);
++                CHECK(draw());
++                if (field < 2)
++                    continue;
++                const SaturnVdp2Sprites sprites = saturn_vdp1_shown(&chip);
++                CHECK(sprites.previous && render(&sprites) && width == dots && height == 448);
++                for (unsigned y = 0; y < 448; ++y) {
++                    /* On display: the drawing of the field before in its lines, the one before that in the others. */
++                    const unsigned from = (y & 1) == (((field - 1) & 1) != first) ? field - 1 : field - 2;
++                    const unsigned color = line_color(y, from / 2);
++                    const uint32_t line = high ? ((color & 0x7f) == 0x7e || !(color & 0xff) ? 0xffffffff : color_ram(color & 0x7f)) : rgb555(color);
++                    if (line != 0xffffffff)
++                        CHECK(at(0, y) == line && at(150, y) == line);
++                    CHECK(at(151, y) == rgb555(y) && at(199, y) == rgb555(y));
++                    CHECK(at(200, y) == rgb555(BACK));
++                }
++                memcpy(other, rgb, sizeof(rgb));
++                for (unsigned bands = 2; bands < 9; bands += 3) {
++                    memset(rgb, 0xaa, (size_t)width * height * 3);
++                    saturn_vdp2_set_band_runner(backwards, bands);
++                    const bool made = render(&sprites);
++                    saturn_vdp2_set_band_runner(NULL, 0);
++                    CHECK(made && !memcmp(rgb, other, (size_t)width * height * 3));
++                }
++            }
++            /* Without double interlace, each row of the frame buffer is on both lines (ST-013, figure 4.1). */
++            CHECK(change(0));
++            lines_list(dots - 1, 223, 223, 150, 9);
++            CHECK(draw() && change(0));
++            const SaturnVdp2Sprites plain = saturn_vdp1_shown(&chip);
++            CHECK(render(&plain) && at(0, 0) == at(0, 1) && at(0, 2) == at(0, 3) && at(0, 1) != at(0, 2) && at(0, 446) == at(0, 447));
++        }
++    return 0;
++}
++
++static int test_random_bands(void)
++{
++    /* Any registers in any of these modes: the same picture, or the same refusal, in one piece and in bands. */
++    unsigned shown = 0;
++    for (unsigned i = 0; i < sizeof(frames); ++i)
++        frames[i / sizeof(frames[0])][i % sizeof(frames[0])] = (uint8_t)(below(3) ? below(256) : 0);
++    screen(0, 0);
++    for (unsigned i = 0; i < SATURN_VDP2_VRAM_BYTES; i += 2)
++        put(i, below(3) ? below(0x10000) : 0);
++    for (unsigned scene = 0; scene < 60; ++scene) {
++        const bool high = below(2), fields = below(2);
++        set(0x000, 0x8000 | (high ? HIGH : NORMAL) | below(2) | DOUBLE | below(2) << 4);
++        for (unsigned i = 0x10; i < 0x120; i += 2)
++            set(i, below(0x10000) & below(0x10000));
++        set(0x00e, below(3) << 12);
++        set(0x020, below(16) | below(16) << 8);
++        set(0x028, 0x1012);
++        set(0x02a, below(256) & 0x33);
++        set(0x03a, below(2) * 0x55);
++        set(0x09a, below(0x4000) & 0x3e3e);
++        set(0x0d0, below(0x10000) & 0x8f8f);
++        set(0x0d2, below(0x10000) & 0x8f8f);
++        set(0x0d4, 0); set(0x0d6, 0); set(0x0d8, 0); set(0x0dc, 0); set(0x0ea, 0); set(0x0ee, 0);
++        set(0x0e0, (high ? 8 : 0) | below(8) | below(0x4000) & 0x3700);
++        set(0x0ec, below(0x800));
++        const SaturnVdp2Sprites sprites = {frames[0], below(2) ? frames[1] : NULL, high, fields, below(2), false};
++        const bool one = render(&sprites);
++        memcpy(other, rgb, sizeof(rgb));
++        saturn_vdp2_set_band_runner(backwards, 2 + below(9));
++        const bool many = render(&sprites);
++        saturn_vdp2_set_band_runner(NULL, 0);
++        CHECK(one == many && (!one || !memcmp(rgb, other, (size_t)width * height * 3)));
++        shown += one;
++    }
++    CHECK(shown > 20);
++    return 0;
++}
++
++static int test_the_finer_picture_stays_off(void)
++{
++    /* Off while DIE is set. After it, taken again from the chip's own picture, whenever DIE was written and however it was drawn. */
++    SaturnFineSprites fine;
++    start(WORDS);
++    CHECK(saturn_vdp1_set_fine(&chip, 2, SATURN_TEXTURE_NEAREST));
++    lines_list(319, 447, 447, 319, 5);
++    CHECK(change(0) && draw() && change(FCM | FCT) && saturn_vdp1_fine(&chip, &fine));
++    CHECK(draw() && change(FCM | FCT) && saturn_vdp1_fine(&chip, &fine));      /* the copies of both buffers are up to date */
++    CHECK(change(DIE | FCM | FCT) && !saturn_vdp1_fine(&chip, &fine));
++    memset(drawing(), 0, SATURN_VDP1_FRAME_SIZE);
++    CHECK(control(FBCR, FCM));                                          /* DIE is taken back before the drawing, which has its lines still */
++    CHECK(draw() && rows_are(drawing(), WORDS, 0, 2, 447, 319, 5));
++    CHECK(change(FCM | FCT) && saturn_vdp1_fine(&chip, &fine));
++    const uint8_t *shown = saturn_vdp1_shown(&chip).shown;
++    for (unsigned row = 0; row < 256; ++row)
++        for (unsigned x = 0; x < 512; ++x)
++            CHECK(fine.words[(size_t)(2 * row) * 1024 + 2 * x] == dot_of(shown, WORDS, x, row));
++    saturn_vdp1_set_fine(&chip, 1, SATURN_TEXTURE_NEAREST);
++    return 0;
++}
++
++/* A machine whose program sets both chips from a table, then writes FBCR at the end of every vertical blank: the lines it is to draw are those
++   of the field after the one TVSTAT names. */
++static uint8_t bios[SATURN_BIOS_SIZE];
++static unsigned table;
++static void put32(unsigned address, uint32_t value)
++{
++    for (unsigned i = 0; i < 4; ++i)
++        bios[address + i] = (uint8_t)(value >> (24 - 8 * i));
++}
++static void store(uint32_t address, unsigned value) { put32(table, address); put32(table + 4, value & 0xffff); table += 8; }
++
++static int test_a_machine(void)
++{
++    static const uint16_t program[] = {
++        0xd10b, 0x0009,                 /* 200: r1 = table */
++        0x6216, 0x6316,                 /* 204: r2 = address, r3 = value */
++        0x2228, 0x8901,                 /* 208: address 0: done */
++        0xaffa, 0x2231,                 /* 20c: store the word, go on */
++        0xd408, 0xd509,                 /* 210: r4 = TVSTAT, r5 = FBCR */
++        0x6041, 0xc808, 0x89fc,         /* 214: until VBLANK is 1 */
++        0x6041, 0xc808, 0x8bfc,         /* 21a: until it is 0 */
++        0xc802, 0xe608, 0x8b00, 0xe60c, /* 220: ODD: DIE, or in the even field DIE and DIL */
++        0x2561, 0xaff3, 0x0009          /* 228: FBCR, for ever */
++    };
++    memset(bios, 0, sizeof(bios));
++    put32(0, 0x20000200);
++    put32(4, 0x06002000);
++    for (unsigned i = 0; i < sizeof(program) / sizeof(*program); ++i) {
++        bios[0x200 + 2 * i] = (uint8_t)(program[i] >> 8);
++        bios[0x201 + 2 * i] = (uint8_t)program[i];
++    }
++    put32(0x230, 0x20001000);
++    put32(0x234, 0x25f80004);
++    put32(0x238, 0x25d00002);
++    table = 0x1000;
++    store(0x25f80000, 0x8000 | DOUBLE);
++    store(0x25f800e0, 0x0020);
++    for (unsigned i = 0; i < 4; ++i)
++        store(0x25f800f0 + 2 * i, 0x0101);
++    store(0x25c00000, 9);
++    store(0x25c00014, 319);
++    store(0x25c00016, 447);
++    for (unsigned y = 0; y < 448; ++y) {
++        const unsigned words[][2] = {{0, 6}, {4, 0x00c0}, {6, line_color(y, 0)}, {12, 0}, {14, y}, {16, 59}, {18, y}};
++        for (unsigned i = 0; i < 7; ++i)
++            store(0x25c00020 + 32 * y + words[i][0], words[i][1]);
++    }
++    store(0x25c00020 + 32 * 448, 0x8000);
++    store(0x25d00000, 0);
++    store(0x25d00002, DIE);
++    store(0x25d00004, 2);
++    store(0x25d00006, 0);
++    store(0x25d00008, 0);
++    store(0x25d0000a, 0x50ff);
++    store(0, 0);
++
++    static const Sh2Catalog none = {NULL, 0};
++    SaturnMachine *machine = saturn_machine_create(bios, sizeof(bios), &none, NULL, 0);
++    CHECK(machine && saturn_machine_power_on(machine) == SH2_STEP_OK);
++    for (unsigned field = 0; field < 20; ++field)
++        CHECK(saturn_machine_run_frame(machine) == SH2_STEP_OK);
++    for (unsigned field = 0; field < 4; ++field) {
++        CHECK(saturn_machine_render_frame(machine, rgb, sizeof(rgb), &width, &height) && width == 320 && height == 448);
++        for (unsigned y = 0; y < 448; ++y)
++            for (unsigned x = 0; x < 320; ++x)
++                CHECK(at(x, y) == (x < 60 ? rgb555(line_color(y, 0)) : 0));
++        CHECK(saturn_machine_run_frame(machine) == SH2_STEP_OK);
++    }
++    /* A state has the field before too. */
++    SaturnMachineState *state = saturn_machine_save_state(machine);
++    CHECK(state && saturn_machine_power_on(machine) == SH2_STEP_OK && saturn_machine_load_state(machine, state));
++    CHECK(saturn_machine_render_frame(machine, other, sizeof(other), &width, &height) && !memcmp(rgb, other, (size_t)width * height * 3));
++    saturn_machine_free_state(state);
++    saturn_machine_destroy(machine);
++    return 0;
++}
++
++int main(void)
++{
++    static const struct { const char *name; int (*run)(void); } tests[] = {
++        {"lines of a drawing", test_lines_of_a_drawing}, {"when the lines change", test_when_the_lines_change},
++        {"a drawing held for the change", test_a_drawing_held_for_the_change}, {"clip, mesh and mix", test_clip_mesh_and_mix},
++        {"erase", test_erase}, {"the field before", test_the_field_before}, {"the field", test_the_field}, {"reads ahead", test_reads_ahead},
++        {"the vertical counter", test_the_vertical_counter}, {"sprite types", test_sprite_types}, {"window edges", test_window_edges},
++        {"which dot", test_which_dot}, {"colour calculation", test_color_calculation}, {"mosaic in double density", test_mosaic_in_double_density},
++        {"rotation in high resolution", test_rotation_in_high_resolution}, {"both fields", test_both_fields}, {"random bands", test_random_bands}, {"the finer picture stays off", test_the_finer_picture_stays_off},
++        {"a machine", test_a_machine}
++    };
++    int failures = 0;
++    for (unsigned i = 0; i < sizeof(tests) / sizeof(*tests); ++i)
++        if (tests[i].run()) {
++            printf("high resolution: %s: WRONG\n", tests[i].name);
++            ++failures;
++        }
++    if (!failures)
++        puts("high resolution: right");
++    return failures != 0;
++}
++#endif
+diff --git a/tests/normal_resolution.c b/tests/normal_resolution.c
+new file mode 100644
+index 0000000000000000000000000000000000000000..58a1242b5c03dfc336358686fe26f7c7f4b7beb7
+--- /dev/null
++++ b/tests/normal_resolution.c
+@@ -0,0 +1,302 @@
++/* Normal resolution without interlace, on random lists and scenes: the frame buffers, the pictures and the raster registers, folded into
++   three numbers that were taken from the engine before high resolution and interlace were added. With "time", how long the pictures take. */
++#include "vdp1.h"
++#include "vdp2.h"
++
++#include <stdio.h>
++#include <string.h>
++#include <time.h>
++
++enum { LISTS = 400, SCENES = 700, READS = 60000 };
++static const uint64_t expected[3] = {UINT64_C(0xb0e98458120ea6b0), UINT64_C(0x23ee48d414c1381a), UINT64_C(0x77a04cbda81b7ef3)};
++
++static SaturnVdp1 chip;
++static SaturnVdp2 video;
++static uint8_t frame[SATURN_VDP1_FRAME_SIZE], wide[SATURN_VDP1_WIDE_FRAME_SIZE], picture[(352 + 2 * SATURN_WIDE_MAX_MARGIN) * 240 * 3];
++static uint64_t seed;
++
++static uint32_t next(void)
++{
++    seed ^= seed << 13;
++    seed ^= seed >> 7;
++    seed ^= seed << 17;
++    return (uint32_t)(seed >> 16);
++}
++static unsigned below(unsigned count) { return next() % count; }
++
++/* Numbers drawn before an expression that needs several: the order of evaluation is the compiler's. */
++static uint32_t dice[8];
++static void roll(void)
++{
++    for (unsigned i = 0; i < 8; ++i)
++        dice[i] = next();
++}
++
++static uint64_t fold(uint64_t hash, const void *data, size_t bytes)
++{
++    const uint8_t *at = data;
++    for (size_t i = 0; i < bytes; ++i)
++        hash = (hash ^ at[i]) * UINT64_C(0x100000001b3);
++    return hash;
++}
++static uint64_t fold_number(uint64_t hash, uint64_t value)
++{
++    for (unsigned i = 0; i < 8; ++i)
++        hash = (hash ^ (value >> (8 * i) & 255)) * UINT64_C(0x100000001b3);
++    return hash;
++}
++
++/* ---- the VDP1's lists ---- */
++
++static uint64_t clocks;
++
++static void word(unsigned address, unsigned value) { saturn_vdp1_write(&chip, 0x05c00000 + address, 2, value & 0xffff, clocks); }
++static void control(unsigned offset, unsigned value) { saturn_vdp1_write(&chip, 0x05d00000 + offset, 2, value, clocks); }
++
++static void random_list(void)
++{
++    static const unsigned types[] = {0, 1, 2, 4, 5, 6, 8, 10};
++    static const unsigned zooms[] = {0, 5, 6, 7, 9, 10, 11, 13, 14, 15};
++    unsigned at = 0;
++    word(0, 9);
++    word(20, 200 + below(312));
++    word(22, 150 + below(106));
++    for (unsigned count = 2 + below(12); count; --count) {
++        at += 32;
++        const unsigned type = types[below(8)];
++        roll();
++        word(at, type | (type == 1 ? zooms[dice[0] % 10] << 8 : 0) | (dice[1] & 3) << 4);
++        word(at + 4, (dice[2] & 0x1fc0) | dice[3] % 6 << 3 | (dice[4] % 8 == 5 ? 4 : dice[5] % 5));
++        word(at + 6, next());
++        word(at + 8, 0x2000 + below(0x2000));
++        word(at + 10, (1 + dice[6] % 6) << 8 | (1 + dice[7] % 40));
++        const int x = (int)below(400) - 40, y = (int)below(280) - 30;
++        for (unsigned i = 0; i < 4; ++i) {
++            word(at + 12 + 4 * i, (unsigned)(type == 1 && (next() & 1) ? (int)below(80) : x + (int)below(90)));
++            word(at + 14 + 4 * i, (unsigned)(type == 1 && (next() & 1) ? (int)below(80) : y + (int)below(90)));
++        }
++        if (type == 8 || type == 10)
++            for (unsigned i = 0; i < 4; ++i) {
++                word(at + 12 + 4 * i, type == 10 ? below(20) : below(150) + 150 * (i > 1));
++                word(at + 14 + 4 * i, type == 10 ? below(20) : below(100) + 100 * (i > 1));
++            }
++        word(at + 28, 0x1800 + below(0x400));
++    }
++    word(at + 32, 0x8000);
++}
++
++static uint64_t lists(void)
++{
++    uint64_t hash = UINT64_C(0xcbf29ce484222325);
++    seed = 0x1234567;
++    clocks = 0;
++    saturn_vdp1_power_on(&chip);
++    for (unsigned i = 0x8000; i < SATURN_VDP1_VRAM_SIZE; i += 2)
++        word(i, (next() & 3) ? next() : 0);
++    for (unsigned list = 0; list < LISTS; ++list) {
++        roll();
++        control(0, (dice[0] % 8 == 0) | (dice[1] % 4 == 0) << 3);
++        control(6, next());
++        control(8, dice[2] % 20 << 9 | dice[3] % 100);
++        control(10, (40 + dice[4] % 25) << 9 | (100 + dice[5] % 156));
++        random_list();
++        control(4, below(3));
++        for (unsigned part = below(3); part; --part) {
++            clocks += below(40000);
++            saturn_vdp1_advance(&chip, clocks, 0);
++        }
++        clocks += 300000;
++        saturn_vdp1_advance(&chip, clocks, clocks + 1280);
++        clocks += below(1280);
++        roll();
++        control(2, (dice[0] & 0x10) | (dice[1] % 3 ? 0 : dice[2] % 4));
++        if (below(4) == 0)
++            control(4, 1);
++        clocks += 1300;
++        saturn_vdp1_advance(&chip, clocks, 0);
++        hash = fold(hash, chip.framebuffer, sizeof(chip.framebuffer));
++        for (unsigned i = 0x10; i < 0x18; i += 2) {
++            uint32_t value = 0;
++            saturn_vdp1_read(&chip, 0x05d00000 + i, 2, &value);
++            hash = fold_number(hash, value);
++        }
++        hash = fold_number(hash, chip.draw_clock * chip.drawing);
++    }
++    return hash;
++}
++
++/* ---- the VDP2's pictures ---- */
++
++static void set(unsigned offset, unsigned value) { saturn_vdp2_write(&video, 0x05f80000 + offset, 2, value & 0xffff); }
++
++static void random_memory(void)
++{
++    for (unsigned i = 0; i < SATURN_VDP2_VRAM_BYTES; i += 4) {
++        const uint32_t value = next();
++        const unsigned rough = below(4);
++        for (unsigned b = 0; b < 4; ++b)
++            video.vram[i + b] = rough ? (uint8_t)(value >> (8 * b)) : 0;
++    }
++    for (unsigned i = 0; i < SATURN_VDP2_CRAM_BYTES; ++i)
++        video.cram[i] = (uint8_t)next();
++    for (unsigned i = 0; i < sizeof(frame); i += 2) {
++        const unsigned value = next(), kind = below(8);
++        frame[i] = kind < 3 ? 0 : (uint8_t)(kind == 3 ? (value | 7) : value >> 8);
++        frame[i + 1] = kind < 3 ? 0 : (uint8_t)(kind == 3 ? 0xfe : value);
++    }
++    for (unsigned i = 0; i < sizeof(wide); ++i)
++        wide[i] = (uint8_t)(next() & (i & 64 ? 0xff : 0));
++}
++
++static void random_scene(void)
++{
++    static const unsigned char_modes[] = {0, 1, 2, 3, 0x10, 0x11, 0x12, 0x16, 0x1a, 0x20, 0x22, 0x32, 0x30, 0x42};
++    for (unsigned i = 0x10; i < 0x120; i += 2)
++        roll(), set(i, dice[0] & dice[1]);
++    roll();
++    set(0x000, 0x8000 | (dice[0] % 5 == 0) << 8 | (dice[1] & 0x11));
++    if (below(20) == 0)
++        set(0x000, next() & 0x0111);
++    set(0x00e, dice[2] % 3 << 12 | (dice[3] & 0x3ff));
++    set(0x020, (dice[4] & 0x1f1f) & (dice[5] % 3 ? 0xffff : 0xffef));
++    set(0x022, below(3) ? 0 : next());
++    roll();
++    set(0x028, char_modes[dice[0] % 14] | char_modes[dice[1] % 13] << 8);
++    set(0x02a, (dice[2] & 0x33) | char_modes[dice[3] % 14] << 8);
++    set(0x03a, dice[4] & dice[5] & 0x5555);
++    for (unsigned i = 0; i < 2; ++i) {
++        set(0x078 + 16 * i, below(3));
++        set(0x07a + 16 * i, next());
++        set(0x07c + 16 * i, below(2) + 1);
++        set(0x07e + 16 * i, next());
++    }
++    set(0x09a, (dice[7] & 1) ? dice[6] & 0x3e3e : 0);
++    set(0x0b0, below(3) == 0 ? below(4) : 0);
++    set(0x0b4, below(2) ? 0 : next() & 0x0f0f);
++    set(0x0bc, 1);
++    for (unsigned i = 0; i < 4; ++i)
++        set(0x0c0 + 2 * i, below(700)), set(0x0c8 + 2 * i, below(700));
++    for (unsigned i = 0; i < 3; ++i)
++        set(0x0d0 + 2 * i, below(2) ? 0 : next() & (i == 2 ? 0x008f : 0x8f8f));
++    set(0x0d6, next() & 0x8d);
++    set(0x0d8, 0);
++    set(0x0dc, 0);
++    set(0x0e0, next() & 0x3727);
++    set(0x0e8, below(3) ? 0 : next() & 0x3f);
++    set(0x0ea, next() & 0x155);
++    set(0x0ec, next() & 0x077f);
++    set(0x0ee, below(2) ? 0 : 0x3ff & (3u << (2 * below(5))));
++    for (unsigned i = 0x0f0; i < 0x0fe; i += 2)
++        set(i, next());
++    set(0x110, next());
++    set(0x112, next());
++}
++
++static unsigned shown;
++
++static uint64_t scenes(unsigned count)
++{
++    uint64_t hash = UINT64_C(0xcbf29ce484222325);
++    seed = 0x7654321;
++    saturn_vdp2_power_on(&video);
++    shown = 0;
++    for (unsigned scene = 0; scene < count; ++scene) {
++        if (scene % 50 == 0)
++            random_memory();
++        random_scene();
++        const unsigned margin = below(3) ? 0 : below(SATURN_WIDE_MAX_MARGIN + 1);
++        const bool sides = below(2);
++        const unsigned layers = below(32);
++        unsigned width = 0, height = 0;
++        const bool ok = saturn_vdp2_render_wide(&video, frame, sides ? wide : NULL, margin, layers, picture, sizeof(picture), &width, &height);
++        hash = fold_number(hash, ok | width << 1 | (uint64_t)height << 16);
++        if (ok)
++            hash = fold(hash, picture, (size_t)width * height * 3);
++        shown += ok;
++    }
++    return hash;
++}
++
++/* ---- the raster ---- */
++
++static uint64_t raster(void)
++{
++    uint64_t hash = UINT64_C(0xcbf29ce484222325), at = 0;
++    seed = 0xabcdef;
++    saturn_vdp2_power_on(&video);
++    set(0x000, 0x8000);
++    for (unsigned i = 0; i < READS; ++i) {
++        const unsigned kind = below(100);
++        if (kind == 0)
++            set(0x000, (next() & 0x8113));
++        if (kind < 40)
++            at += below(kind == 1 ? 2000000 : 3000), hash = fold_number(hash, saturn_vdp2_advance(&video, at));
++        const uint64_t ahead = at + (kind < 60 ? 0 : below(kind == 99 ? 3000000 : 5000));
++        uint32_t value = 0;
++        saturn_vdp2_read_at(&video, 0x05f80004, 2, ahead, &value);
++        hash = fold_number(hash, value);
++        saturn_vdp2_read_at(&video, 0x05f80002, 2, ahead, &value);
++        saturn_vdp2_read_at(&video, 0x05f80008, 4, ahead, &value);
++        hash = fold_number(hash, value);
++    }
++    return hash;
++}
++
++/* ---- time ---- */
++
++static double seconds(void)
++{
++    struct timespec now;
++    timespec_get(&now, TIME_UTC);
++    return (double)now.tv_sec + now.tv_nsec * 1e-9;
++}
++
++static void time_all(void)
++{
++    double draw = 1e9, show = 1e9;
++    for (unsigned turn = 0; turn < 9; ++turn) {
++        clocks = 0;
++        saturn_vdp1_power_on(&chip);
++        /* Full-screen sprites of 16 colours, half transparent and not. */
++        for (unsigned i = 0; i < 0x8000; i += 2)
++            word(0x10000 + i, 0x1234);
++        word(0, 9);
++        word(20, 319);
++        word(22, 223);
++        for (unsigned i = 1; i <= 60; ++i) {
++            word(32 * i, 2);
++            word(32 * i + 4, 0x00c0 | (i % 3 == 0 ? 3 : 0));
++            word(32 * i + 6, 0x8000);
++            word(32 * i + 8, 0x2000);
++            word(32 * i + 10, 8 << 8 | 64);
++            const int corner[8] = {0, 0, 319, 0, 319, 223, 0, 223};
++            for (unsigned c = 0; c < 8; ++c)
++                word(32 * i + 12 + 2 * c, (unsigned)corner[c]);
++        }
++        word(32 * 61, 0x8000);
++        control(4, 1);
++        const double start = seconds();
++        saturn_vdp1_advance(&chip, UINT64_C(1) << 40, 0);
++        const double middle = seconds();
++        (void)scenes(60);
++        const double end = seconds();
++        draw = middle - start < draw ? middle - start : draw;
++        show = end - middle < show ? end - middle : show;
++    }
++    printf("time: drawing %.3f ms, pictures %.3f ms\n", draw * 1e3, show * 1e3);
++}
++
++int main(int argc, char **argv)
++{
++    if (argc > 1 && !strcmp(argv[1], "time"))
++        return time_all(), 0;
++    const uint64_t got[3] = {lists(), scenes(SCENES), raster()};
++    printf("lists %016llx, pictures %016llx (%u shown of %u), raster %016llx\n", (unsigned long long)got[0], (unsigned long long)got[1], shown,
++           (unsigned)SCENES, (unsigned long long)got[2]);
++    if (shown < SCENES / 4 || memcmp(got, expected, sizeof(got))) {
++        fputs("normal resolution is not what it was\n", stderr);
++        return 1;
++    }
++    puts("normal resolution: unchanged");
++    return 0;
++}

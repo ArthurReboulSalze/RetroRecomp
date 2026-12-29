@@ -3,6 +3,25 @@
 #include <cstdint>
 #include <type_traits>
 
+// Everything a colour clock calls becomes one function, but for what it does once a line: it is run 3.5 million times a second.
+// What many such functions call stays apart too: a copy in each of them, and the processor's cache no longer holds the code a line needs.
+#if defined(__GNUC__)
+#define RR_FLATTEN __attribute__((flatten))
+#define RR_APART __attribute__((noinline))
+#else
+#define RR_FLATTEN
+#define RR_APART
+#endif
+// Where fewer copies pay on the Amiga 500 only, whose games then fit that cache. A game built for the Amiga 1200 takes longer with the calls (Super Stardust
+// 4 to 5 %, 29 December 2026): there each caller keeps its own copy.
+#if defined(RR_CHIPS_MODEL) && RR_CHIPS_MODEL == 1200
+#define RR_APART_500
+#define RR_WHOLE_1200 RR_FLATTEN
+#else
+#define RR_APART_500 RR_APART
+#define RR_WHOLE_1200
+#endif
+
 namespace rr_chips {
 
 // Who had the bus. The numbers are the C interface's.

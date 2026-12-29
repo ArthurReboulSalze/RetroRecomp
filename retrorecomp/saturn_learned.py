@@ -8,6 +8,8 @@ them into what the engine's build compiles. The staged title build imports `lear
 
 # A driver whose stack stands far above it, at the end of the sound RAM for instance, has its samples between the two: its first 64 KiB.
 SPAN_MAX, SPAN_FAR = 0x40000, 0x10000
+# A driver may start inside the vector table, past the vectors it uses (Die Hard Arcade: 120h, after its interrupts).
+FIRST_CODE = 0x80
 
 
 def learned_programs(folder, sound_ram):
@@ -19,7 +21,7 @@ def learned_programs(folder, sound_ram):
     spans = {}
     for ram in [path.read_bytes() for path in sorted(folder.glob('learned-sound-*.ram'))] + [sound_ram]:
         stack, start = int.from_bytes(ram[0:4], 'big'), int.from_bytes(ram[4:8], 'big')
-        if len(ram) < 8 or start & 1 or not 0x400 <= start < stack <= len(ram) or not any(ram[start:start + 256]):
+        if len(ram) < 8 or start & 1 or not FIRST_CODE <= start < stack <= len(ram) or not any(ram[start:start + 256]):
             continue
         end = stack if stack - start <= SPAN_MAX else start + SPAN_FAR
         spans[start, ram[start:start + 256]] = (start, ram[start:end])

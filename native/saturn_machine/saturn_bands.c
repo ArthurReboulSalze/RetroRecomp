@@ -5,6 +5,8 @@
 #define SDL_MAIN_HANDLED
 #endif
 #include <SDL.h>
+#include <stdbool.h>
+#include <stdint.h>
 #include <stdlib.h>
 #include "saturnllr/machine.h"
 #include "saturn_host.h"
@@ -47,7 +49,7 @@ static void run_bands(void (*band)(void *user, unsigned index), void *user, unsi
 void rr_saturn_bands_start(void) {
     const char *asked = getenv("RR_SATURN_BANDS");
     /* Half the PC's logical processors at most: the rest is the player's. */
-    int threads = asked ? atoi(asked) : SDL_min(SDL_GetCPUCount() / 2, 6);
+    int threads = asked ? atoi(asked) : SDL_min(SDL_GetCPUCount() / 2, 8);
     threads = SDL_min(threads, MAX_HELPERS + 1);
     if (helpers || threads < 2 || !(work = SDL_CreateSemaphore(0)) || !(done = SDL_CreateSemaphore(0)))
         return;
@@ -60,4 +62,54 @@ void rr_saturn_bands_start(void) {
     }
     if (helpers)
         saturn_vdp2_set_band_runner(run_bands, (helpers + 1) * BANDS_PER_THREAD);
+}
+
+/* The finer picture's sprites are drawn again behind the machine, each thread its own band of rows, while the machine goes on; the picture waits
+ * for them. RR_SATURN_FINE_THREADS=0 draws them on the machine's thread: the reference of the checks, the same picture to the bit. */
+enum { MAX_FINE = 6 };
+static SDL_sem *fine_work[MAX_FINE], *fine_room;
+static unsigned fine_threads;
+
+static int SDLCALL fine_worker(void *number) {
+    const unsigned band = (unsigned)(uintptr_t)number;
+    while (SDL_SemWait(fine_work[band]) == 0)
+        while (saturn_fine_picture_work(band))
+            if (!SDL_SemValue(fine_room))       /* nobody may be waiting: one is enough, they would add up */
+                SDL_SemPost(fine_room);
+    return 0;
+}
+
+/* A thread that has a call waiting gets no second one. It may be taking that call at this very moment, and look at its work before what was just
+ * added can be seen: a wait for the threads therefore calls again, at each turn (fine_wait in vdp1_fine.inc). */
+static void fine_wake(void) {
+    for (unsigned i = 0; i < fine_threads; ++i)
+        if (!SDL_SemValue(fine_work[i]))
+            SDL_SemPost(fine_work[i]);
+}
+
+/* A millisecond at most: a thread may have finished between the look at its work and this wait. */
+static void fine_pause(void) { SDL_SemWaitTimeout(fine_room, 1); }
+
+void rr_saturn_fine_threads(void) {
+    static bool started;
+    if (started)
+        return;
+    started = true;
+    const char *asked = getenv("RR_SATURN_FINE_THREADS");
+    const int wanted = asked ? atoi(asked) : SDL_min(SDL_GetCPUCount() / 4, MAX_FINE);
+    if (wanted < 1 || wanted > MAX_FINE || !(fine_room = SDL_CreateSemaphore(0)))
+        return;
+    for (int i = 0; i < wanted; ++i)
+        if (!(fine_work[i] = SDL_CreateSemaphore(0)))
+            return;
+    /* The bands are shared out by their number: all the threads or none. */
+    SDL_Thread *threads[MAX_FINE];
+    for (int i = 0; i < wanted; ++i) {
+        threads[i] = SDL_CreateThread(fine_worker, "sprites", (void *)(uintptr_t)i);
+        if (!threads[i])
+            return;
+        SDL_DetachThread(threads[i]);
+    }
+    fine_threads = (unsigned)wanted;
+    saturn_fine_picture_workers(fine_threads, fine_wake, fine_pause);
 }

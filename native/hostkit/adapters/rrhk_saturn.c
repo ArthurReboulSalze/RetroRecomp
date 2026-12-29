@@ -6,6 +6,7 @@
 #include <wchar.h>
 
 #include "platform_io.h"
+#include "runtime_i18n.h"
 #include "saturn_host.h"
 #include "hostkit/hostkit.h"
 #include "hostkit/words/saturn.inc"   /* its own game-menu words (rr_words_add) */
@@ -30,8 +31,39 @@ static const RrhkAction actions[ACTIONS] = {
     {"Left", L"Left", SATURN_PAD_LEFT, RRHK_DIR, 0, {SDL_SCANCODE_LEFT, SDL_SCANCODE_KP_1}, PADS(SDL_CONTROLLER_BUTTON_DPAD_LEFT)},
     {"Right", L"Right", SATURN_PAD_RIGHT, RRHK_DIR, 0, {SDL_SCANCODE_RIGHT, SDL_SCANCODE_KP_3}, PADS(SDL_CONTROLLER_BUTTON_DPAD_RIGHT)}};
 
+/* ---- the graphics page (D14): what the player sees only, the console's picture by default ----
+ * The machine draws its own picture whatever is chosen, with its own timing, and the game reads that one: speed of the game, sound and quick
+ * states do not change (saturn_machine_set_fine_picture). Supersampling, as on the Nintendo 64 and the PlayStation, draws at twice the
+ * resolution of the first row and gives the mean of each four points: the picture keeps that size. Texture filtering smooths the textures and
+ * planes that are stretched or turned; a sprite or a plane shown dot for dot stays as it is. A picture the finer drawing does not cover (high
+ * resolution, interlace) is the console's. */
+static const char *const resolutions[] = {"1x (native)", "2x"};
+static const char *const off_on[] = {"Off", "On"};
+static const char *const texture_filters[] = {"Off", "Bilinear", "3-point"};
+enum { GFX_RESOLUTION, GFX_SUPERSAMPLING, GFX_TEXTURE_FILTER, GFX_COUNT };
+static const RrhkGfxOption gfx_options[GFX_COUNT] = {
+    {"Internal resolution", L"resolution", resolutions, 2, 0},
+    {"Supersampling", L"supersampling", off_on, 2, 0},
+    {"Texture filtering", L"texture_filter", texture_filters, 3, 0}};
+static int chosen[GFX_COUNT];
+
+static void gfx_apply(int option, int value) {
+    if (option < 0 || option >= GFX_COUNT || value < 0 || value >= gfx_options[option].count) return;
+    const bool changes = chosen[option] != value;
+    chosen[option] = value;
+    if (changes)
+        rr_saturn_fine_picture((SaturnFinePicture){.points = 1u << (chosen[GFX_RESOLUTION] + chosen[GFX_SUPERSAMPLING]),
+                                                   .halve = chosen[GFX_SUPERSAMPLING] != 0, .filter = (SaturnTextureFilter)chosen[GFX_TEXTURE_FILTER]});
+}
+
 static int players(void) { return 2; }
 static void reset(void) { rr_saturn_restart(); rrhk_autofire_reset(); }
+/* A start that the save stopped (saturn_game.c): its words are this adapter's, also when the kit never started. */
+const char *rr_saturn_save_sentence(void) {
+    rr_words_add(RR_WORDS_SATURN_ROWS, RR_WORDS_SATURN_COUNT);
+    return rr_tr("This game's save is damaged or in use by another program. Move it away to start without it:");
+}
+
 static void pause_machine(bool paused) { (void)paused; }
 
 #define FRAME_SECONDS (1.0 / 59.8261)              /* NTSC fields (the first BIOS supported is North America's) */
@@ -55,9 +87,10 @@ static void picture_size(int *w, int *h) {
 }
 static int visible_width(void) { int w, h; picture_size(&w, &h); return w; }
 static int visible_height(void) { int w, h; picture_size(&w, &h); return h; }
-static int raster_height(void) { return visible_height(); }
+static int raster_height(void) { return visible_height() / rr_saturn_picture_scale(); }
+static int pixel_pitch(void) { return RR_SATURN_PITCH; }
 /* Shown at 4:3 whatever the resolution (320 to 704 pixels across, 224 to 512 lines). */
-static int display_width(void) { return visible_height() * 4 / 3; }
+static int display_width(void) { return raster_height() * 4 / 3; }
 static size_t audio(int16_t *pcm, size_t capacity) { return rr_saturn_take_audio(pcm, capacity) / 2; }
 static bool audio_enable(unsigned rate) { return rate == 44100; }
 static bool state_ready(void) { return true; }       /* a frame ends between two instructions of every processor */
@@ -75,14 +108,20 @@ const RrhkMachine *rrhk_adapter(void) {
             .audio_model = RRHK_AUDIO_RING, .audio_rate = 44100, .audio_enable = audio_enable, .audio_channels = 2,
             .reset = reset, .run_frame = run_frame, .pause = pause_machine,
             .pixels = pixels, .visible_width = visible_width, .visible_height = visible_height,
-            .raster_height = raster_height, .display_width = display_width,
+            .raster_height = raster_height, .display_width = display_width, .pixel_pitch = pixel_pitch,
+            .gfx_options = gfx_options, .gfx_option_count = GFX_COUNT, .gfx_apply = gfx_apply,
             .audio = audio, .interpreted = rr_saturn_interpreted, .audio_interpreted = rr_saturn_audio_interpreted,
             .state_path = rr_saturn_state_path, .state_ready = state_ready, .state_file = rr_saturn_state_file,
+            .digest = rr_saturn_digest, .side_effects = rr_saturn_saves_allowed,       /* the delay tier: no snapshot in memory */
+            .session_save = rr_saturn_battery_image, .session_save_put = rr_saturn_battery_put, .session_save_commit = rr_saturn_battery_commit,
             .native_caption = RRHK_CORE_CAPTION,
             .words = RR_WORDS_SATURN_ROWS, .word_count = RR_WORDS_SATURN_COUNT,
         };
     }
     return &machine;
 }
+
+/* `--gfx resolution=1`: a row's value for a capture, kept out of the player's settings. */
+bool rr_saturn_gfx_assign(const char *assignment) { return rrhk_gfx_override(rrhk_adapter(), assignment); }
 
 int rr_saturn_sdl_main(const char *title) { return rrhk_main(rrhk_adapter(), title, 1); }

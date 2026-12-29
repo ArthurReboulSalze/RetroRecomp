@@ -1,5 +1,5 @@
 diff --git a/engine/machine.c b/engine/machine.c
-index 5cacd76..8343a9b 100644
+index c44cc5b73c4c8fe413aedf0feef25cf644896aae..608f37d548565a5b972144f7d47fc4461ca2f3a1 100644
 --- a/engine/machine.c
 +++ b/engine/machine.c
 @@ -145,6 +145,7 @@ struct SaturnMachine {
@@ -55,7 +55,7 @@ index 5cacd76..8343a9b 100644
  uint64_t saturn_machine_sound_dsp_word(const SaturnMachine *machine, unsigned step)
  {
      if (step >= SATURN_SCSP_DSP_PROGRAM_STEPS)
-@@ -3185,6 +3197,7 @@ bool saturn_machine_load_state(SaturnMachine *machine, const SaturnMachineState
+@@ -3183,6 +3195,7 @@ bool saturn_machine_load_state(SaturnMachine *machine, const SaturnMachineState
      void *const gpu_user = machine->vdp1.gpu_user;
  #endif
      const SaturnWideHudLayout *const wide_hud = machine->vdp2.wide_hud;
@@ -63,7 +63,7 @@ index 5cacd76..8343a9b 100644
  #ifdef SATURNLLR_FUNCTION_CPU
      /* The compiled-code tables belong to the live machine; only the saved contents come back. */
      const Sh2FunctionCode *const *const function_code = machine->functions.code;
-@@ -3235,6 +3248,7 @@ bool saturn_machine_load_state(SaturnMachine *machine, const SaturnMachineState
+@@ -3233,6 +3246,7 @@ bool saturn_machine_load_state(SaturnMachine *machine, const SaturnMachineState
      machine->vdp1.gpu_user = gpu_user;
  #endif
      machine->vdp2.wide_hud = wide_hud;
@@ -72,7 +72,7 @@ index 5cacd76..8343a9b 100644
      machine->functions.code = function_code;
      machine->functions.count = function_count;
 diff --git a/engine/vdp1.c b/engine/vdp1.c
-index 086896b..b26febc 100644
+index 09a72d1cf67efc64781e3098c7430bd88c615ed0..3b128046fc30cbb291bce2ec0667e5fc37e5234f 100644
 --- a/engine/vdp1.c
 +++ b/engine/vdp1.c
 @@ -85,7 +85,9 @@ static uint16_t mode_status(const SaturnVdp1 *video)
@@ -100,7 +100,7 @@ index 086896b..b26febc 100644
 +   new drawing buffer: Power Slave asks for the change, then for its drawing about 1,100 clocks later, a hundred before the horizontal blank
 +   in some scenes. To the letter of the manual (4.3) it would begin at once, in the picture about to be shown, and be cut there. An
 +   assumption, which rests on the moment given to the change (change_field): every such drawing is counted and the run says so. Until then
-+   the chip keeps what the field's own drawing left (end status, last command, parity). When the change is asked for after the drawing, what
++   the chip keeps what the field's own drawing left (end status, last command). When the change is asked for after the drawing, what
 +   that one has already drawn stays in the picture about to be shown, and the whole list is drawn again in the new buffer. */
 +static void hold_draw(SaturnVdp1 *video, uint64_t clocks)
 +{
@@ -109,7 +109,7 @@ index 086896b..b26febc 100644
 +    video->draw_clock = clocks > video->change_deadline ? clocks : video->change_deadline;
 +    video->end_status = video->before_early.end_status;
 +    video->current_command = video->before_early.command;
-+    video->draw_parity = video->before_early.parity;
++    /* TO WRITE (1) */
 +}
 +
 +static void draw_on_write(SaturnVdp1 *video, uint64_t clocks)
@@ -118,7 +118,7 @@ index 086896b..b26febc 100644
 +        video->early_draw = true;
 +        video->before_early.end_status = video->end_status;
 +        video->before_early.command = video->current_command;
-+        video->before_early.parity = video->draw_parity;
++        /* TO WRITE (1) */
 +    }
 +    if (video->early_draw && change_is_due(video)) {
 +        hold_draw(video, clocks);
@@ -128,9 +128,9 @@ index 086896b..b26febc 100644
 +    }
 +}
  
- /* In double interlace each buffer holds one parity's lines of the 448-line picture: the shown one is kept before it becomes the
-    drawing buffer, so the VDP2 can show both parities' lines (saturn_vdp2_render_frames). */
-@@ -171,28 +208,21 @@ static bool write_register(SaturnVdp1 *video, uint32_t address, uint16_t value,
+ /* TO WRITE (1): called just before the shown buffer becomes the drawing buffer. */
+ static void keep_shown(SaturnVdp1 *video)
+@@ -163,28 +200,21 @@ static bool write_register(SaturnVdp1 *video, uint32_t address, uint16_t value,
  #endif
          video->frame_control = value & 0x1f;
          video->manual_request = (value & MANUAL_CHANGE) != 0;
@@ -164,14 +164,13 @@ index 086896b..b26febc 100644
      case 0x0e: return true;
      default: return false;
      }
-@@ -259,25 +289,36 @@ static void swap_buffers(SaturnVdp1 *video, uint64_t clocks)
+@@ -251,24 +281,35 @@ static void swap_buffers(SaturnVdp1 *video, uint64_t clocks)
  {
      if (video->profile)
          ++video->profile->live.vdp1_changes;
 -    video->change_deadline = 0;
      video->draw_buffer ^= 1;
-     video->previous_parity = video->shown_parity;
-     video->shown_parity = video->draw_parity;
+     /* TO WRITE (1) */
      video->last_command = video->current_command;
      video->end_status = (uint16_t)(video->end_status >> 1);
      video->drawing = false;
@@ -207,7 +206,7 @@ index 086896b..b26febc 100644
      if (change)
          keep_shown(video); /* before an erase of the shown buffer below */
      /* A manual erase clears the displayed buffer as that field is scanned out: the field still shows the
-@@ -286,15 +327,16 @@ static bool change_field(SaturnVdp1 *video, uint64_t clocks)
+@@ -277,15 +318,16 @@ static bool change_field(SaturnVdp1 *video, uint64_t clocks)
          return false;
      video->erase_after_field = manual && video->manual_request && !change &&
                                 !(video->display_mode & ERASE_IN_VBLANK);
@@ -229,7 +228,7 @@ index 086896b..b26febc 100644
      return true;
  }
  
-@@ -1003,10 +1045,8 @@ SaturnVdp1Result saturn_vdp1_gpu_decode(SaturnVdp1 *video, SaturnVdp1GpuCommand
+@@ -985,10 +1027,8 @@ SaturnVdp1Result saturn_vdp1_gpu_decode(SaturnVdp1 *video, SaturnVdp1GpuCommand
  }
  #endif
  
@@ -241,7 +240,7 @@ index 086896b..b26febc 100644
  #ifdef SATURNLLR_GPU_VIDEO
      if (video->drawing && video->draw_clock <= clocks) {
          if (!video->gpu)
-@@ -1049,14 +1089,22 @@ static SaturnVdp1Result advance_draw(SaturnVdp1 *video, uint64_t clocks, bool ne
+@@ -1031,14 +1071,22 @@ static SaturnVdp1Result advance_draw(SaturnVdp1 *video, uint64_t clocks, bool ne
      return SATURN_VDP1_IDLE;
  }
  
@@ -271,10 +270,10 @@ index 086896b..b26febc 100644
 +    return result == SATURN_VDP1_IDLE ? before : result;
  }
 diff --git a/engine/vdp1.h b/engine/vdp1.h
-index b5cdfb4..2591c50 100644
+index 63783dbb473d13b9deefe454cfc6c75bae82f84f..12cf5847f2d56e48805e2c04f08e075d406e4c95 100644
 --- a/engine/vdp1.h
 +++ b/engine/vdp1.h
-@@ -35,12 +35,16 @@ typedef struct {
+@@ -34,11 +34,15 @@ typedef struct {
      uint16_t erase_data, erase_upper_left, erase_lower_right;
      uint16_t end_status, last_command, current_command;
      uint64_t draw_clock;
@@ -282,17 +281,16 @@ index b5cdfb4..2591c50 100644
 +    uint64_t change_deadline;      /* When the field that just began is settled (change_field); 0 once it is. */
      uint32_t return_command;
      unsigned draw_buffer;
-     uint8_t draw_parity, shown_parity, previous_parity; /* double interlace: FBCR DIL of each buffer's drawing */
      int wide_native_width;
      bool manual_request, erase_after_field, drawing, in_call, wide_projected_x;
 +    /* A drawing the program asks for before the field is settled (vdp1.c, hold_draw): asked for, held until the change, just begun after
 +       such a wait (the board counts it), and what the field's own drawing had left. */
 +    bool early_draw, draw_held, draw_was_held;
-+    struct { uint16_t end_status, command; uint8_t parity; } before_early;
++    struct { uint16_t end_status, command; } before_early;
      int local_x, local_y, system_right, system_bottom;
      int user_left, user_top, user_right, user_bottom;
      struct SaturnProfiler *profile;
-@@ -53,7 +57,8 @@ void saturn_vdp1_clock_reset(SaturnVdp1 *video);
+@@ -51,7 +55,8 @@ void saturn_vdp1_clock_reset(SaturnVdp1 *video);
  bool saturn_vdp1_read(const SaturnVdp1 *video, uint32_t address, unsigned size, uint32_t *value);
  bool saturn_vdp1_write(SaturnVdp1 *video, uint32_t address, unsigned size, uint32_t value,
                         uint64_t clocks);
@@ -303,7 +301,7 @@ index b5cdfb4..2591c50 100644
  void saturn_vdp1_mark_vram(SaturnVdp1 *video, unsigned offset, unsigned bytes);
  #endif
 diff --git a/include/saturnllr/machine.h b/include/saturnllr/machine.h
-index ce2b5e6..0f4de3d 100644
+index ce2b5e6da44e79288fec388c1913012b8f77982c..0f4de3dd5b9358cc7062a6166561650c91c7a107 100644
 --- a/include/saturnllr/machine.h
 +++ b/include/saturnllr/machine.h
 @@ -47,6 +47,11 @@ typedef struct {
@@ -327,7 +325,7 @@ index ce2b5e6..0f4de3d 100644
                                   uint16_t *irq, uint16_t *mask);
  bool saturn_machine_fetch_word(const SaturnMachine *machine, uint32_t pc, uint16_t *word);
 diff --git a/runner/bios.c b/runner/bios.c
-index 60ac7a0..0610181 100644
+index 60ac7a07a78d09b85c26f6dabb5f1a774c18a045..061018186ad6d88ace223299c7777d2c9c4a4e85 100644
 --- a/runner/bios.c
 +++ b/runner/bios.c
 @@ -1449,6 +1449,8 @@ review_finished:
@@ -340,10 +338,10 @@ index 60ac7a0..0610181 100644
      const char *const miss_reasons[] = {"no-entry", "unbound-branch", "unbound-indirect",
          "module-mismatch", "unimplemented", "code-write", "sound-cpu"};
 diff --git a/tests/board.c b/tests/board.c
-index 8862978..e115ca9 100644
+index ce7329aad723f8bb34c826bc45a1fef5c39abd81..449087994b73e672d4fe667e157a9bec6e1d3244 100644
 --- a/tests/board.c
 +++ b/tests/board.c
-@@ -959,28 +959,244 @@ static int test_vdp1_list_goes_on(void)
+@@ -894,28 +894,244 @@ static int test_vdp1_list_goes_on(void)
      return 0;
  }
  
@@ -427,7 +425,7 @@ index 8862978..e115ca9 100644
 +    return 0;
 +}
 +
-+/* Local coordinates, then upright lines of 16 dots in one colour (8 rows of either parity in double interlace), side by side, then the end. */
++/* Local coordinates, then upright lines of 16 dots in one colour, side by side, then the end. */
 +static bool line_list(SaturnVdp1 *video, unsigned commands, uint32_t color)
 +{
 +    bool ok = saturn_vdp1_write(video, 0x05c00000, 2, 0x000a, 0);
@@ -444,7 +442,7 @@ index 8862978..e115ca9 100644
 +{
 +    /* A drawing the program asks for between the two blanks (PTMR 1): when this field's change is due, whether it was asked for before the
 +       drawing or after it, the list goes whole to the new drawing buffer, with its end; when none is, it begins at once. What the change
-+       says of the field that ends (EDSR, LOPR, the parity of its picture) is its own drawing's. */
++       says of the field that ends (EDSR, LOPR) is its own drawing's. */
 +    static SaturnVdp1 video;
 +    uint32_t value;
 +    enum { AUTOMATIC, ASKED_BEFORE, ASKED_AFTER, NO_CHANGE, FORCED_END, OLD = 0x801f, NEW = 0xfc00 };
@@ -482,14 +480,14 @@ index 8862978..e115ca9 100644
 +                const SaturnVdp1Result result = saturn_vdp1_advance(&video, change + late, 0);
 +                CHECK(video.draw_buffer == (buffer ^ swaps) && video.draw_was_held == (swaps && mode != FORCED_END));
 +                if (swaps) {
-+                    CHECK(saturn_vdp1_read(&video, 0x05d00012, 2, &value) && value == last && !video.shown_parity);
++                    CHECK(saturn_vdp1_read(&video, 0x05d00012, 2, &value) && value == last);
 +                    CHECK(saturn_vdp1_read(&video, 0x05d00010, 2, &value) && (value & 1));
 +                }
 +                if (mode == FORCED_END) {
 +                    CHECK(value == 1 && saturn_vdp1_advance(&video, 90000, 0) == SATURN_VDP1_IDLE && !drawn[0]);
 +                    continue;
 +                }
-+                CHECK((result == SATURN_VDP1_DRAW_END) == (end <= change + late) && video.draw_parity == swaps);
++                CHECK((result == SATURN_VDP1_DRAW_END) == (end <= change + late));
 +                if (result == SATURN_VDP1_IDLE) {
 +                    CHECK(video.drawing && saturn_vdp1_read(&video, 0x05d00010, 2, &value) && value == swaps);
 +                    CHECK(saturn_vdp1_advance(&video, end - 1, 0) == SATURN_VDP1_IDLE);
@@ -603,7 +601,7 @@ index 8862978..e115ca9 100644
      return 0;
  }
  
-@@ -996,7 +1212,7 @@ static int test_vdp1_clock_change(void)
+@@ -931,7 +1147,7 @@ static int test_vdp1_clock_change(void)
      saturn_vdp1_clock_reset(&video);
      CHECK(!video.frame_control && !video.drawing);
      for (unsigned field = 1; field <= 2; ++field) /* An automatic erase and change each field: both buffers. */
@@ -612,7 +610,7 @@ index 8862978..e115ca9 100644
      CHECK(saturn_vdp1_read(&video, 0x05c80000 + (239 * 512 + 351) * 2, 2, &value) && value == 0x8421);
      CHECK(saturn_vdp1_read(&video, 0x05c80000 + (239 * 512 + 352) * 2, 2, &value) && !value);
      return 0;
-@@ -1271,7 +1487,7 @@ int main(void)
+@@ -1197,7 +1413,7 @@ int main(void)
      CHECK(saturn_vdp1_advance(&sprites, 48, false) == SATURN_VDP1_DRAW_END);
      CHECK(saturn_vdp1_read(&sprites, 0x05d00010, 4, &value) && value == 0x00020000);
      CHECK(saturn_vdp1_write(&sprites, 0x05c80024, 2, 0xf3b9, 60));
@@ -621,7 +619,7 @@ index 8862978..e115ca9 100644
      CHECK(saturn_vdp1_read(&sprites, 0x05d00010, 4, &value) && value == 0x00010008);
      CHECK(saturn_vdp1_read(&sprites, 0x05c80024, 2, &value) && value == 0);
      saturn_vdp1_power_on(&sprites);
-@@ -1279,10 +1495,10 @@ int main(void)
+@@ -1205,10 +1421,10 @@ int main(void)
      shown_dot[0] = 0x83;
      shown_dot[1] = 0xe0; /* A dot on the displayed buffer. */
      CHECK(saturn_vdp1_write(&sprites, 0x05d00002, 2, 2, 0)); /* Manual erase, no change. */
@@ -634,7 +632,7 @@ index 8862978..e115ca9 100644
      CHECK(shown_dot[0] == 0 && shown_dot[1] == 0); /* ...so the dot is gone from the next field. */
      saturn_vdp1_power_on(&sprites);
      CHECK(saturn_vdp1_write(&sprites, 0x05c00000, 2, 0x0004, 0));
-@@ -1444,7 +1660,11 @@ int main(void)
+@@ -1370,7 +1586,11 @@ int main(void)
      CHECK(test_scsp_zero_source() == 0);
      CHECK(test_manual_dma_starts_one_level() == 0);
      CHECK(test_vdp1_list_goes_on() == 0);

@@ -55,6 +55,27 @@ def _share(shares: dict, name: str) -> tuple[int, int]:
     return int(entry.get('native', 0)), int(entry.get('interpreted', 0))
 
 
+def compared(result: dict) -> dict:
+    """What the check run held against the interpreter, in numbers: of each processor's native instructions, how many ran again. Never the whole
+    route on its own: each stretch starts from the native run's own state."""
+    rows = {}
+    for name in (MASTER, SLAVE, SOUND):
+        native, held = _share(result['shares'], name)[0], result['checked'].get(name) or {}
+        rows[name] = {'native_instructions': native, 'compared_instructions': held.get('instructions', 0),
+                      'compared_percent': round(100 * held.get('instructions', 0) / native, 3) if native else None, 'different': held.get('different', 0),
+                      'left_out': held.get('left_out', 0)}
+    return {'method': 'stretches of the native code run again by the interpreter, each from the native run\'s own state', 'whole_route': False, 'processors': rows}
+
+
+COMPARED_NAMES = {MASTER: 'main SH-2', SLAVE: 'second SH-2', SOUND: 'sound 68000'}
+
+
+def compared_in_words(checks: dict) -> str:
+    return 'stretches compared with the interpreter, not the whole route: ' + ', '.join(
+        f'{COMPARED_NAMES[name]} ' + ('no native code' if row['compared_percent'] is None else f'{row["compared_percent"]:g} %')
+        for name, row in checks['processors'].items())
+
+
 def check_row(name: str, frames: int, result: dict) -> dict:
     """One final-check row of the report: each processor's counts kept apart (never added together)."""
     shares = result['shares']
@@ -67,7 +88,12 @@ def check_row(name: str, frames: int, result: dict) -> dict:
             'audio_native_opcodes': sound[0], 'audio_interpreted_opcodes': sound[1],
             'processors': [{'role': 'device', 'name': label, 'emulated': _share(shares, key)[1]}
                            for key, label in DSPS if (shares.get(key) or {}).get('active')],
-            'restarts_without_entry': len(result['misses']), 'liveness': result['liveness']}
+            'restarts_without_entry': len(result['misses']), 'liveness': result['liveness'],
+            # No stretch differs from the interpreter; `checks` says how much of each processor's code that is. The pictures and the sound are
+            # the native run's own: they are held against the delivered file, never against the interpreter.
+            'reference_match': bool(result['checked']) and not any(entry['different'] for entry in result['checked'].values()),
+            'image_hash': result['seen'], 'image_hash_of': f'one picture in {saturn_build.PICTURE_PERIOD}', 'pcm_hash': result['heard'],
+            'checks': compared(result), 'hashes_from': 'the native run (not compared with the interpreter)'}
 
 
 def require_a_picture(seen: dict, not_drawn: int) -> None:
@@ -120,8 +146,9 @@ def hold_disc(exe: Path, disc_path: Path, project: Path, emit) -> tuple[Path, di
 
 
 def same_from_its_disc(working: dict, delivered: dict) -> None:
-    """The last check run again, on the delivered file: every processor counts what it counted from the working copy of the disc."""
-    if delivered['shares'] != working['shares'] or delivered['misses'] != working['misses']:
+    """The last check run again, on the delivered file: every processor counts what it counted from the working copy of the disc, the pictures
+    looked at (one in `PICTURE_PERIOD`) and the whole sound are the same."""
+    if not delivered['heard'] or any(delivered[key] != working[key] for key in ('shares', 'misses', 'seen', 'heard')):
         raise ConversionError('The Sega Saturn game does not run the same from the disc it holds; existing export preserved.')
 
 
@@ -197,12 +224,15 @@ def _sh2_shares(row: dict) -> tuple[float, float]:
 
 
 def convert(path, *, title=None, output=None, cover=None, use_cover=True, online_cover=True, boxart_dir=None, passes=PASSES, frames=CHECK_FRAMES,
-            saturn_bios=None, work=None, emit=print, **unused) -> Path:
-    """Convert one disc; `work` is the build project's folder (default `.build/saturn/<disc>`, a developer check may give another)."""
+            saturn_bios=None, work=None, scan_level=None, emit=print, **unused) -> Path:
+    """Convert one disc; `work` is the build project's folder (default `.build/saturn/<disc>`, a developer check may give another). The scan
+    level is the batch's own (its passes and frames); this machine has one route at every level."""
+    from .conversion_common import resolve_scan_level
     from .paths import ROOT, games_directory
     from .systems.sega_saturn import SEGA_SATURN
     from .toolchain import describe as toolchain_description
     started = time.perf_counter()
+    level = resolve_scan_level(scan_level)
     item = saturn.read_input(path)
     if not saturn_bios:
         raise ConversionError(f'The Sega Saturn needs your own BIOS: choose it in Options. {bios_check.NEEDED}')
@@ -295,13 +325,16 @@ def convert(path, *, title=None, output=None, cover=None, use_cover=True, online
     window = window_check(exe, project / 'window')
     timings['window_check'] = round(time.perf_counter() - phase, 3)
     final = check_row('final', check_frames, result)
+    emit(f'Sega Saturn: no difference found; {compared_in_words(final["checks"])}.')
     native_coverage = not (final['interpreted_opcodes'] or final['sub_interpreted_opcodes'] or final['audio_interpreted_opcodes'])
     report = {
         'tool': 'Retro-Recomp', 'version': __version__, 'created_utc': datetime.now(timezone.utc).isoformat(),
         'system': {'id': SEGA_SATURN.id, 'name': SEGA_SATURN.name, 'status': SEGA_SATURN.status}, 'target': target_id(),
-        'rom': item.metadata(), 'converted': True, 'title': title,
+        'rom': item.metadata(), 'converted': True, 'title': title, 'scan_level': level,
         'disc': {'product': header.product, 'title': header.title, 'tracks': len(item.identity.geometry['tracks']), 'track_list': listed,
                  'carried': 'appended to the executable and read in place (disc_pack)', 'pack': held.metadata()},
+        # Where a match looks for it (export_identity.FIRMWARE_KEYS): two seats need the same BIOS.
+        'bios': {'name': bios_name, 'sha256': bios_sha},
         'firmware': {'bios': {'name': bios_name, 'sha256': bios_sha, 'carried': 'the player\'s own file, embedded in the executable '
                                                                                '(resource 103); never shipped by Retro-Recomp'}},
         'compiler': {'engine': 'saturnllr, a whole-machine Saturn engine by mstan (licences in the game\'s notices)',
@@ -319,8 +352,11 @@ def convert(path, *, title=None, output=None, cover=None, use_cover=True, online
         'final_checks': [final],
         # Stretches of the native code run again by the interpreter from the same state (saturn_build.probe); a difference stopped the conversion.
         'native_validation': {'passed': True, 'scope': 'stretches of both SH-2\'s native code on the last check run: registers, work RAM, device accesses, and the clocks where '
-                              'nothing is waited for',
-                              'compared': result['checked'], 'not_compared': 'the pictures and the sound of a whole run, the sound processor; neither side charges the waits of the '
+                              'nothing is waited for; instructions of the sound processor\'s, one at a time: registers and every byte written',
+                              'compared': result['checked'], 'claim': f'no difference in the {compared_in_words(final["checks"])}; no independent CPU oracle',
+                              'packed_reference_match': True,
+                              'packed_reference': 'the delivered file against the built game, the whole route from the disc and the BIOS it holds: instruction counts, '
+                              f'one picture in {saturn_build.PICTURE_PERIOD}, the whole sound', 'not_compared': 'the pictures and the sound of a whole run; neither side charges the waits of the '
                               'memory bus, and the game\'s SCU copies take no time', 'reference_before_learning': False,
                               'reference_kind': 'the interpreter, from the same registers and memory, with the same answers from the devices', 'cpu_agreement': True,
                               'cpu_fidelity_validated': False, 'independent_cpu_oracle': False, 'hardware_fidelity_validated': False,
@@ -331,7 +367,8 @@ def convert(path, *, title=None, output=None, cover=None, use_cover=True, online
         'counter_unit': 'retired instructions', 'runtime_learning': False, 'runtime_feedback': played,
         'physical_latency_measured': False, 'latency_ms': None, 'hardware_accuracy_validated': False, 'full_game_validated': False,
         'game_states': {'supported': True, 'save_key': 'F8', 'load_key': 'F9', 'compatibility': 'exact build of this game (engine, title, disc)',
-                        'validation': {'round_trip_same_picture': window['state_round_trip'], 'second_process_same_picture': window['state_in_a_second_process']}},
+                        'validation': {'round_trip_same_picture': window['state_round_trip'], 'second_process_same_picture': window['state_in_a_second_process'],
+                                       'fresh_process_match': window['state_in_a_second_process']}},
         'battery_memory': {'supported': True, 'file': 'datas/saves/<game>-<disc>.sav', 'validation': None},
         **json.loads((project / 'host' / saturn_build.PRESENTED).read_text(encoding='utf-8')),
         'executable': executable_name(title), 'build_executable': str(exe), 'toolchain': toolchain_description(),
