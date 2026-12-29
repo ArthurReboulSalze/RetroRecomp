@@ -10,7 +10,8 @@
  * mouse game (rrhk_motion_mouse, the « Pointer » page). It does not prove that SDL turns a real sensor on, nor the signs of a real
  * pad's axes or how it feels: that is a hand's.
  *   - "gyro": one gun (a GunCon), pad 1.
- *   - "gyro2": two guns, a pad each.
+ *   - "gyro2": two guns, a pad each, then exchanged from a menu: their gyros stay on, asked nothing, and go off with the row. Then exchanged by
+ *     the Gamepad row of player 1 (rrhk_pad_next), which closes a pad and opens it again: SDL turns its gyro off, the kit on again.
  *   - "optional": a gun that is an option: the gyro row turns the pad's aim on and gives Off back.
  *   - "bluetooth": a Sony pad still in Bluetooth's simple mode.
  *   - "pointer": a game with a mouse and no gun.
@@ -34,6 +35,32 @@ static int fake_enable(SDL_GameController *p, bool on) {
     ++enables[k]; enabled_on[k] = on;
     return 0;
 }
+static bool fake_gyro_on(SDL_GameController *p) { const int k = pad_slot(p); return k >= 0 && enabled_on[k] == 1; }
+/* A pad closed for good has its gyro off, as in SDL (a pad opened again under the same number is a new one): the linker brings the kit's
+ * calls here, and every handle on a pad of plug() is counted. */
+#ifdef _MSC_VER
+#define CLOSES_SEEN 0                /* that linker has no --wrap */
+#else
+#define CLOSES_SEEN 1
+static SDL_GameController *opened[2];
+static int handles[2], closed_for_good[2];
+SDL_GameController *__real_SDL_GameControllerOpen(int index);
+SDL_GameController *__wrap_SDL_GameControllerOpen(int index) {
+    SDL_GameController *p = __real_SDL_GameControllerOpen(index);
+    const int k = p ? (int)SDL_GameControllerGetVendor(p) - 0x2222 : -1;
+    if (k < 0 || k > 1 || !motion_two) return p;
+    if (handles[k] && opened[k] == p) { ++handles[k]; return p; }
+    opened[k] = pad[k] = p; stick[k] = SDL_GameControllerGetJoystick(p); handles[k] = 1; enabled_on[k] = 0;
+    return p;
+}
+void __real_SDL_GameControllerClose(SDL_GameController *p);
+void __wrap_SDL_GameControllerClose(SDL_GameController *p) {
+    for (int k = 0; k < 2; ++k) if (handles[k] && opened[k] == p && --handles[k] == 0) {
+        ++closed_for_good[k]; enabled_on[k] = 0; opened[k] = pad[k] = NULL; stick[k] = NULL;
+    }
+    __real_SDL_GameControllerClose(p);
+}
+#endif
 static bool fake_pressed(SDL_GameController *p) { const int k = pad_slot(p); return k >= 0 && clicked[k]; }
 static bool fake_focused(void) { return true; }
 
@@ -265,7 +292,40 @@ static void gyro2_script(void) {
     case 4:
         if (!wait_frames(2)) break;
         CHECK(ui->gun[0].x - sx >= 60); CHECK(ui->gun[1].x == sy);
-        ++step; break;
+        ui->menu = RRHK_MENU_CONTROLS; ++step; break;
+    /* 5 and 6: a menu is up, no frame runs: motion_present goes on */
+    case 7:   /* back in the game: neither pad was asked anything, each turns the other gun */
+        if (!wait_frames(2)) break;
+        CHECK(enabled_on[0] == 1 && enabled_on[1] == 1 && enables[0] == 1 && enables[1] == 1);
+        rest(0, 150); rest(1, 150); ++step; break;
+    case 8:
+        if (!wait_frames(2)) break;
+        sx = ui->gun[0].x; sy = ui->gun[1].x; gyro(0, BIAS_PITCH, BIAS_YAW + 1.0f, BIAS_ROLL, 22); ++step; break;
+    case 9:
+        if (!wait_frames(2)) break;
+        CHECK(ui->gun[0].x == sx); CHECK(sy - ui->gun[1].x >= 60);
+        ui->menu = RRHK_MENU_CONTROLS; ++step; break;
+    /* 10 to 12: a menu again */
+#if CLOSES_SEEN
+    case 13: ui->gyro = 5; ++step; break;
+    case 14:
+        if (!wait_frames(2)) break;
+        CHECK(enabled_on[0] == 1 && enabled_on[1] == 1 && enables[0] == 3 && enables[1] == 3);
+        for (int k = 0; k < 2; ++k) while (handles[k] > 1) SDL_GameControllerClose(pad[k]);      /* the kit's handle only */
+        ui->menu = RRHK_MENU_CONTROLS; ++step; break;
+    /* 15 and 16: the Gamepad row of player 1 takes player 2's pad */
+    case 17:
+        if (!wait_frames(2)) break;
+        CHECK(enabled_on[0] == 1 && enabled_on[1] == 1 && enables[0] == 4 && enables[1] == 3);   /* the pad opened again is asked, the other not */
+        rest(0, 150); rest(1, 150); ++step; break;
+    case 18:
+        if (!wait_frames(2)) break;
+        sx = ui->gun[0].x; sy = ui->gun[1].x; turn_right(0); ++step; break;
+    case 19:
+        if (!wait_frames(2)) break;
+        CHECK(ui->gun[0].x == sx); CHECK(ui->gun[1].x - sy >= 60);
+        rrhk_pad_automatic(0); ++step; break;
+#endif
     default: break;
     }
 }
@@ -388,6 +448,31 @@ static void motion_present(void) {
         if (!wait_frames(2)) return;
         CHECK(enabled_on[0] == 1 && enables[0] == enables_before_menu && !rrhk_motion_mouse(0, &dx, &dy, &buttons));
         ui->menu = 0; ++step;
+    } else if (motion_two && (step == 5 || step == 10)) {       /* the Gamepad row gives each player the other's pad */
+        SDL_GameController *first = ui->pads[0];
+        ui->pads[0] = ui->pads[1]; ui->pads[1] = first; ++step;
+    } else if (motion_two && step == 6) {
+        if (!wait_frames(2)) return;
+        ui->menu = 0; ++step;
+    } else if (motion_two && step == 11) {      /* the row turned off in the same menu: both go off, whoever has them now */
+        if (!wait_frames(2)) return;
+        CHECK(enabled_on[0] == 1 && enabled_on[1] == 1);
+        ui->gyro = 0; ++step;
+    } else if (motion_two && step == 12) {
+        if (!wait_frames(2)) return;
+        CHECK(enabled_on[0] == 0 && enabled_on[1] == 0 && enables[0] == 2 && enables[1] == 2);
+        ui->menu = 0; ++step;
+#if CLOSES_SEEN
+    } else if (motion_two && step == 15) {
+        const SDL_JoystickID wanted = pad_id(1);
+        for (int i = 0; i < 3 && (!ui->pads[0] || SDL_JoystickInstanceID(SDL_GameControllerGetJoystick(ui->pads[0])) != wanted); ++i) rrhk_pad_next(0);
+        CHECK(pad[0] && pad[1] && ui->pads[0] == pad[1] && ui->pads[1] == pad[0]);
+        CHECK(closed_for_good[0] == 1 && closed_for_good[1] == 0 && enabled_on[0] == 0 && enabled_on[1] == 1);
+        ++step;
+    } else if (motion_two && step == 16) {
+        if (!wait_frames(2)) return;
+        ui->menu = 0; ++step;
+#endif
     } else if (!mouse_case && !motion_two && !motion_optional && !bluetooth && step == 22) {
         if (!wait_frames(2)) return;
         CHECK(enabled_on[0] == 1 && enables[0] == enables_before_menu);

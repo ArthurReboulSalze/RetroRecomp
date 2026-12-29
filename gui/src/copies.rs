@@ -21,10 +21,33 @@ pub(crate) struct Copy {
     pub machine: String,
 }
 
+/// Which rows a conversion of the queue is for, as the press that started it knows: never worked out from the selection afterwards.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Rows {
+    /// « Convert all »: a running line is given only what it does not hold yet.
+    All,
+    /// « Convert »: these very rows, which the player selected (batch.BatchItem.picked).
+    Picked,
+    /// « Retry »: each row stays what it was asked as the first time.
+    Again,
+    /// Rows that join by themselves, or a mix of the others.
+    Other,
+}
+
+impl Rows {
+    pub(crate) fn picked(self) -> Json {
+        match self {
+            Rows::Picked => true.into(),
+            Rows::Again => Json::Null,
+            Rows::All | Rows::Other => false.into(),
+        }
+    }
+}
+
 /// What waits for the answer: the queue's rows of Convert or Convert all, or the games of Reconvert.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) enum Waiting {
-    Queue { keys: Vec<String>, all: bool },
+    Queue { keys: Vec<String>, rows: Rows },
     Games { keys: Vec<String>, level: Option<String>, skip_missing: bool },
 }
 
@@ -126,7 +149,7 @@ impl App {
 
     fn send_waiting(&mut self, waiting: Waiting, reply: Option<Reply>) {
         match waiting {
-            Waiting::Queue { keys, all } => self.convert_now(keys, all, reply),
+            Waiting::Queue { keys, rows } => self.convert_now(keys, rows, reply),
             Waiting::Games { keys, level, skip_missing } if self.can_reconvert() => self.reconvert_now(keys, level, skip_missing, reply),
             // a scan of ROMs, a cleaning or another search began meanwhile: once it ends
             games => self.ui.extras.copies.next.push_front((games, reply)),

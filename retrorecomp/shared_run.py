@@ -160,7 +160,9 @@ class SharedBaseRun:
 
     def shared_rom_keys(self, entries, options):
         """The shared base's names for the ROMs of a batch (shared_batch.rom_keys)."""
-        return shared_batch.rom_keys(entries, (options or {}).get('ng_bios'))
+        from .bios_choice import UNASKED
+        options = options or {}
+        return shared_batch.rom_keys(entries, options.get('ng_bios'), options.get(UNASKED, {}).get('ng'))
 
     def start_shared_source(self, enabled, keys, systems):
         """For the length of a batch with Neo Geo games: a cartridge prepared

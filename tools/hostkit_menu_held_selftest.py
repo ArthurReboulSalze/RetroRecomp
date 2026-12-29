@@ -20,7 +20,7 @@ sys.path.insert(0, str(ROOT))
 from tools import hostkit_fast_selftest as shared  # noqa: E402
 
 ready = shared.ready_made_up_pc
-SCREENS = 3
+SCREENS = 5
 
 
 def run_checks(out: Path) -> tuple[int, str]:

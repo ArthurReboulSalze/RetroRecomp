@@ -63,34 +63,106 @@ static bool repeat_away;            /* another window has the focus (the pads' e
 Uint64 rrhk_test_clock;
 static Uint64 repeat_clock(void) { return rrhk_test_clock ? rrhk_test_clock : SDL_GetTicks64(); }
 
-/* Some keyboards send a held key as a release and a press again, for as long as it is held: the system sees new presses, does not mark them as
- * its repeats, and a held arrow raced through the menus at the keyboard's own pace, 300 presses a second on a Cooler Master MasterKeys L
- * (28 December 2026). Such a press gets the mark it lacks,
- * as SDL puts it in its queue: every menu then drops it as any repeat, and our own repeat goes on (repeat_observe). In a menu only, on an
- * arrow only, and only when the two are surely closer than a hand can make them: PAIR_MS counts from the last reading that found the key
- * still down, so a slow picture between two readings never turns two presses of a hand into one. A finger lets a key go for 25 ms at the
- * very least; these keyboards for one or two of their reports, 1 to 8 ms each. */
-#define PAIR_MS 24
+/* Some keyboards send a held key as a release and a press again, for as long as it is held: 300 times a second on a Cooler Master
+ * MasterKeys L (28 December 2026). The system sees new presses and does not mark them as its repeats, so a held arrow raced through the
+ * menus, Enter changed a setting hundreds of times, and F2 or Escape opened and closed a menu until it was let go. Such a press gets the
+ * mark it lacks (key_judged), whatever the key: every reader drops it as any repeat, and our own repeat of a direction goes on
+ * (repeat_observe). In a menu or a pause. In play the machine is given every press as it came; only the kit's own keys leave out those of a
+ * key pressed in a menu and not let go since: the menu that Escape closes is not opened again by the same finger.
+ *
+ * What tells such a hold from a hand is how long the key can have been up. SDL says in what order things happened, not when: only that they
+ * are after the reading before (`reading_before`) and before they were found (`seen`). UP_MS is our choice of the shortest time a finger lets a key go between
+ * two presses; nobody measured it. A press whose key cannot have been up that long is the same hold. With a slow picture between two
+ * readings the time alone no longer says so, but the presses found together do: each took its share of that time, PAIR_US at least (also
+ * our choice: a keyboard of more than 333 pairs a second would need a finger's pause a little longer there), and what is left has to hold
+ * the finger's pause. So a hand's press always goes through; a keyboard of few pairs a second is recognised only with readings half of
+ * UP_MS apart. */
+#define UP_MS 24
+#define PAIR_US 3000
+#define JUDGED 0x4a                         /* SDL_KeyboardEvent.padding2, as TOUCH_MARK: a press counted by keys_watch */
 static Uint64 reading, reading_before;      /* when SDL was last asked for what happened, and the time before */
-void rrhk_events_read(void) { reading_before = reading; reading = repeat_clock(); }
-static int arrow_of(SDL_Scancode key) {
-    return key == SDL_SCANCODE_LEFT ? 0 : key == SDL_SCANCODE_RIGHT ? 1 : key == SDL_SCANCODE_UP ? 2 : key == SDL_SCANCODE_DOWN ? 3 : -1;
-}
+static struct {
+    Uint64 up_from;                         /* the earliest moment of its last release; 0: none seen */
+    Uint64 gap_from;                        /* the same, for the first press of this reading */
+    Uint64 seen;                            /* when its last press was found: it was made before */
+    int found, before;                      /* the presses of this reading; those of the reading of that release, before it */
+    int carried;                            /* `before`, for the first press of this reading */
+    bool same;                              /* that release was in this reading */
+    int real;                               /* presses of a hand, still to be read by the loop */
+    bool menus;                             /* its last press of a hand was in a menu or a pause */
+} keys[SDL_NUM_SCANCODES];
+static SDL_Scancode found_keys[32];         /* the keys pressed in this reading */
+static int found_count;
+static SDL_SpinLock keys_lock;              /* on Android the keys come on the system's own thread */
 static int SDLCALL keys_watch(void *unused, SDL_Event *event) {
-    static Uint64 down_until[4];            /* the last moment each arrow was seen held; 0: it was not let go */
     (void)unused;
-    if (event->type != SDL_KEYDOWN && event->type != SDL_KEYUP) return 1;
-    const int arrow = arrow_of(event->key.keysym.scancode);
-    if (arrow < 0) return 1;
-    if (event->type == SDL_KEYUP) { down_until[arrow] = reading_before; return 1; }
-    /* an event a program makes up (SDL_PushEvent) is not in SDL's own state of the keys: never taken for one of these */
-    if (!event->key.repeat && rrhk.menu && !rrhk.capturing && down_until[arrow] && repeat_clock() - down_until[arrow] <= PAIR_MS &&
-        SDL_GetKeyboardState(NULL)[event->key.keysym.scancode]) event->key.repeat = 1;
-    down_until[arrow] = 0;
+    if ((event->type != SDL_KEYDOWN && event->type != SDL_KEYUP) || event->key.keysym.scancode >= SDL_NUM_SCANCODES) return 1;
+    if (event->key.padding2 == TOUCH_MARK) return 1;        /* the kit's own */
+    event->key.padding2 = 0;                                /* SDL leaves in it what was there */
+    const SDL_Scancode code = event->key.keysym.scancode;
+    SDL_AtomicLock(&keys_lock);
+    if (event->type == SDL_KEYUP) { keys[code].up_from = reading_before; keys[code].before = keys[code].found; keys[code].same = true; }
+    /* a press another program makes up (SDL_PushEvent) is not in SDL's own state of the keys: not judged */
+    else if (!event->key.repeat && SDL_GetKeyboardState(NULL)[code] && (keys[code].found || found_count < (int)SDL_arraysize(found_keys))) {
+        if (!keys[code].found) {
+            found_keys[found_count++] = code;
+            keys[code].gap_from = keys[code].up_from; keys[code].carried = keys[code].same ? 0 : keys[code].before;
+        }
+        ++keys[code].found; keys[code].seen = repeat_clock();
+        event->key.padding2 = JUDGED;
+    }
+    SDL_AtomicUnlock(&keys_lock);
     return 1;
+}
+/* The most pauses of a finger that `ms` can hold beside `pairs` of the keyboard's own. */
+static int pauses(Sint64 ms, int pairs) {
+    const Sint64 left = ms - (Sint64)pairs * PAIR_US / 1000;
+    return left <= UP_MS ? 0 : (int)((left - 1) / UP_MS);
+}
+/* Around each time SDL asks the system for what happened: before, the moment; after, for each key pressed since, how many of its presses
+ * can be a hand's. */
+static void reading_starts(void) {
+    SDL_AtomicLock(&keys_lock);
+    reading_before = reading; reading = repeat_clock();
+    SDL_AtomicUnlock(&keys_lock);
+}
+static void reading_ends(void) {
+    SDL_AtomicLock(&keys_lock);
+    for (int i = 0; i < found_count; ++i) {
+        const SDL_Scancode code = found_keys[i];
+        const int found = keys[code].found;
+        const Sint64 here = (Sint64)(keys[code].seen - reading_before);
+        /* the first press: after a release of an earlier reading, or none; then those whose release is in this one */
+        const bool first_here = keys[code].gap_from && keys[code].carried == 0 && keys[code].gap_from >= reading_before;
+        int real;
+        if (first_here) real = pauses(here, found - 1);
+        else {
+            const bool first = !keys[code].gap_from || pauses((Sint64)(keys[code].seen - keys[code].gap_from), keys[code].carried + found - 1) > 0;
+            real = (first ? 1 : 0) + (found > 1 ? pauses(here, found - 2) : 0);
+        }
+        keys[code].real += SDL_min(real, found);
+        keys[code].found = 0;
+    }
+    found_count = 0;
+    for (int i = 0; i < SDL_NUM_SCANCODES; ++i) keys[i].same = false;
+    reading_before = reading;       /* what comes from now on is after this reading: a machine that looks at the keys in the middle of a frame */
+    SDL_AtomicUnlock(&keys_lock);
+}
+/* A press as the loop reads it: the one of a held key gets the mark of a repeat. True for one in play of a key held since a menu: the
+ * mark waits until the machine has had it. */
+static bool key_judged(SDL_Event *event) {
+    if (event->type != SDL_KEYDOWN || event->key.repeat || event->key.padding2 != JUDGED) return false;
+    const SDL_Scancode code = event->key.keysym.scancode;
+    const bool quiet = rrhk.menu || rrhk_waits();
+    event->key.padding2 = 0;
+    if (keys[code].real > 0) { --keys[code].real; keys[code].menus = quiet; }
+    else if (quiet) event->key.repeat = 1;
+    else return keys[code].menus;
+    return false;
 }
 void rrhk_events_watch(bool on) {
     SDL_DelEventWatch(keys_watch, NULL);
+    SDL_memset(keys, 0, sizeof keys); found_count = 0;
     if (on) SDL_AddEventWatch(keys_watch, NULL);
 }
 /* D68: the key of « Frame on this screen »: Ctrl+F4; on a computer whose F1 to F10 are its own, Ctrl+F4 is already F4 (R26), so Ctrl+
@@ -212,9 +284,10 @@ static bool stick_moved(void) {
     return false;
 }
 static bool key_pressed(void) {
-    SDL_Event found[16];
+    SDL_Event found[64];
     const int count = SDL_PeepEvents(found, SDL_arraysize(found), SDL_PEEKEVENT, SDL_KEYDOWN, SDL_KEYDOWN);
-    for (int i = 0; i < count; ++i) if (!found[i].key.repeat) return true;
+    for (int i = 0; i < count; ++i)
+        if (!found[i].key.repeat && (found[i].key.padding2 != JUDGED || keys[found[i].key.keysym.scancode].real > 0)) return true;
     return false;
 }
 /* Between two pictures of a menu: `ms`, or until the player does something, which the loop then reads at once. The press used to wait for
@@ -226,8 +299,9 @@ void rrhk_menu_wait(unsigned ms) {
     static const Uint32 hands[] = {SDL_CONTROLLERBUTTONDOWN, SDL_CONTROLLERBUTTONUP, SDL_MOUSEBUTTONDOWN, SDL_MOUSEBUTTONUP, SDL_FINGERDOWN, SDL_FINGERUP, SDL_QUIT};
     const Uint64 until = SDL_GetTicks64() + ms;
     for (;;) {
-        rrhk_events_read();
+        reading_starts();
         SDL_PumpEvents();
+        reading_ends();
         for (unsigned i = 0; i < SDL_arraysize(hands); ++i) if (SDL_HasEvent(hands[i])) return;
         if (key_pressed() || (SDL_HasEvent(SDL_CONTROLLERAXISMOTION) && stick_moved())) return;
         if (SDL_GetTicks64() >= until || (held.kind && repeat_clock() >= held.at)) return;
@@ -245,7 +319,7 @@ static bool repeat_next(SDL_Event *event) {
         repeat_hold(3, sticks[p].button, sticks[p].which);
         kind = 3; code = sticks[p].button; which = sticks[p].which;
     } else {
-        if (kind && held.up && repeat_clock() - held.up > PAIR_MS) held.kind = kind = 0;
+        if (kind && held.up && repeat_clock() - held.up > UP_MS) held.kind = kind = 0;
         if (!kind || repeat_clock() < held.at) return false;
         if (!repeat_allowed() || held.menu != rrhk.menu || !repeat_direction(code, kind == 1)) { held.kind = 0; return false; }
         const Uint64 pace = ++held.repeats < REPEAT_SLOW || repeat_value(code, kind == 1) ? REPEAT_MS : REPEAT_FAST_MS;
@@ -676,13 +750,24 @@ void rrhk_toggle_menu(int kind) {
 bool rrhk_touched = RRHK_NO_WINDOW, rrhk_drawn_pad = RRHK_NO_WINDOW;
 #include "rrhk_touch.inc"
 
+/* SDL_PollEvent asks the system at the first call after one that gave nothing, whatever waits in its queue (SDL's end mark of a poll,
+ * SDL_events.c). Only then is a reading noted: one noted although nobody looked would make a key seem up for less time than it was, and a
+ * hand's press be lost after a press that took long to handle; one missed only lets more presses through. */
+static bool next_event(SDL_Event *event) {
+    static bool poll_over;
+    if (poll_over) reading_starts();
+    const bool got = SDL_PollEvent(event) != 0;
+    poll_over = !got;
+    reading_ends();
+    return got;
+}
 void rrhk_poll_events(RrhkRun *run) {
     const RrhkMachine *m = run->machine;
     SDL_Event event;
-    rrhk_events_read();
-    for (host_press_step(); SDL_PollEvent(&event) || host_press_next(&event) || repeat_next(&event); host_press_step()) {
+    for (host_press_step(); next_event(&event) || host_press_next(&event) || repeat_next(&event); host_press_step()) {
         const bool ours = repeat_mine;
         repeat_mine = false;
+        const bool held_since_menu = !ours && key_judged(&event);
         if (!ours && rrhk_touch_event(&event)) continue;
         if (!ours) repeat_observe(&event);             /* a direction held in a menu repeats */
         if (rrhk_refresh_event(&event)) continue;      /* D54: the screen-mode question's own presses (dropped or its answer) */
@@ -707,6 +792,7 @@ void rrhk_poll_events(RrhkRun *run) {
             if (event.type == SDL_CONTROLLERBUTTONDOWN || event.type == SDL_CONTROLLERBUTTONUP) rrhk_options_observe(&event);
             continue;
         }
+        if (held_since_menu) event.key.repeat = 1;
         if (!ours && rrhk_options_event(&event, &rrhk.menu, rrhk.capturing != 0)) continue;
         if (event.type == SDL_QUIT) run->running = false;
         if (event.type == SDL_CONTROLLERDEVICEADDED || event.type == SDL_CONTROLLERDEVICEREMOVED ||

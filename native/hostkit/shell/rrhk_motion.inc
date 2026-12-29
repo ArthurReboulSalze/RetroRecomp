@@ -43,9 +43,10 @@ static bool sdl_simple_mode(SDL_GameController *pad) {
 static int sdl_gyro_enable(SDL_GameController *pad, bool on) {
     return SDL_GameControllerSetSensorEnabled(pad, SDL_SENSOR_GYRO, on ? SDL_TRUE : SDL_FALSE);
 }
+static bool sdl_gyro_on(SDL_GameController *pad) { return SDL_GameControllerIsSensorEnabled(pad, SDL_SENSOR_GYRO) == SDL_TRUE; }
 static bool sdl_pressed(SDL_GameController *pad) { return SDL_GameControllerGetButton(pad, SDL_CONTROLLER_BUTTON_TOUCHPAD) != 0; }
 static bool sdl_focused(void) { SDL_Window *window = rrhk_window(); return window && (SDL_GetWindowFlags(window) & SDL_WINDOW_INPUT_FOCUS); }
-RrhkMotionDevice rrhk_motion_device = {sdl_has_gyro, sdl_has_touchpad, sdl_simple_mode, sdl_gyro_enable, sdl_pressed, sdl_focused};
+RrhkMotionDevice rrhk_motion_device = {sdl_has_gyro, sdl_has_touchpad, sdl_simple_mode, sdl_gyro_enable, sdl_gyro_on, sdl_pressed, sdl_focused};
 
 typedef struct {
     bool known;                      /* the slot has looked at its player's pad once */
@@ -175,10 +176,13 @@ void rrhk_motion_sync(void) {
         SDL_GameController *pad = rrhk.pads[p];
         const SDL_JoystickID id = pad ? SDL_JoystickInstanceID(SDL_GameControllerGetJoystick(pad)) : -1;
         if (!s->known || id != s->id) {          /* another pad, or none: everything starts again, its gyro calibrates again */
-            *s = (Motion){.known = true, .id = id};
+            /* given to another player from the menu, a pad may still have its gyro on: to turn off with the row, or to use without asking it again */
+            *s = (Motion){.known = true, .id = id, .sensor = pad && rrhk_motion_device.gyro_on(pad)};
             if (pad) fprintf(stderr, "[host] pad %d: gyro %s, touchpad %s\n", p + 1, rrhk_motion_device.has_gyro(pad) ? "yes" : "no",
                              rrhk_motion_device.has_touchpad(pad) ? "yes" : "no");
         }
+        /* the same number, closed and opened again (rrhk_pad_next): SDL has turned its gyro off */
+        if (pad && s->sensor && !rrhk_motion_device.gyro_on(pad)) s->sensor = false;
         const bool reader = motion_reader(p);
         s->active = live && reader;
         /* once on, it stays on at a menu: see the head of this file */

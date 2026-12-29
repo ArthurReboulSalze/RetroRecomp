@@ -846,7 +846,9 @@ static bool begin_frame(RrhkRun *r) {
      * one silent frame, then calls rrhk_frame_done, which ends it without a picture). */
     int session = 0;
     if (rrhk_session_on) {
+        const Uint64 asked = now_ticks();
         session = rrhk_session_frame(r, m->input_frame ? m->input_frame() : r->frame);
+        load.start += now_ticks() - asked;     /* D72: the other PC's time, not this one's */
         if (session < 0) { r->running = false; return false; }
         idle = session == 0;
     }
@@ -935,6 +937,8 @@ static void sync_decide(RrhkRun *r) {
 
 /* A menu or the pause: the machine waits. In a session a menu does not stop the frames (everyone pauses only when the session says so). */
 static bool waits(void) { return rrhk_session_on ? rrhk_session_paused() : rrhk.menu || rrhk.paused; }
+
+bool rrhk_waits(void) { return waits(); }
 
 /* Each iteration, before the picture: the measurement when one is due, the vsync the mode wants now, the sound's factor.
  * true: this iteration is paced by the present. */

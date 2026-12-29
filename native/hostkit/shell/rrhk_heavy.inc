@@ -1,7 +1,7 @@
 /* D72: an internal resolution this PC does not draw in time. The game is slow and its sound breaks up, and nothing tells the player why. Over five seconds of
  * play without a halt, 8 % behind the console's rate: one notice, until the resolution changes. A halt starts the count again: a turn of the loop that runs no
- * live frame (a menu, a pause, a match that waits for another player), a loaded state, a restart, a frame of a quarter of a second, a speed key. It reads the
- * clock, never the machine. Called once a turn (`played`: it ran a live frame), for a machine that says at which resolution it draws (drawn_scale). */
+ * live frame (a menu, a pause, a match that waits for another player), a loaded state, a restart, a frame of a quarter of a second, a speed key. The
+ * wait for another player's frame within a turn is taken off (begin_frame). It reads the clock, never the machine. Called once a turn (`played`: it ran a live frame), for a machine that says at which resolution it draws (drawn_scale). */
 static struct { Uint64 last, start; double due; int frames, warned; } load;
 static void load_restart(void) { load.last = 0; }
 static void watch_load(RrhkRun *r, bool played) {

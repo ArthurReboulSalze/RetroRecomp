@@ -783,7 +783,15 @@ def main() -> int:
                 for sentence in sentences:
                     print(sentence, file=sys.stderr)
                 # A file that holds several games (an Amiga archive of two installs) gives one item per game.
-                items = [item for p in paths for item in identify_all(p, None if args.system == 'auto' else args.system)]
+                # The files named are picked (batch.BatchItem.picked), not what a folder holds: `paths` are resolved already, so no game of
+                # a library is asked of the disk again.
+                named, items = {source.resolve() for source in args.roms}, []
+                for p in paths:
+                    found = identify_all(p, None if args.system == 'auto' else args.system)
+                    if p in named:
+                        for item in found:
+                            item.picked = True
+                    items += found
                 machine = {**machine_keywords(args), **asked_cores(args, items, parser)}
                 tell_unavailable_cores(args, items)
                 # After the games and the options are checked (a wrong one stops first). Whether a game is already up to date
@@ -793,11 +801,12 @@ def main() -> int:
                 ng_bios = machine.get('ng_bios')
                 # The shared base, as the window applies it: its qualified paths let a known game take the
                 # quick check; with the option on it is first brought up to date (at most once a day).
-                from retrorecomp import shared_batch, online
+                from retrorecomp import bios_choice, shared_batch, online
                 use_shared = (args.shared_base if args.shared_base is not None
                               else load_preferences().get('use_shared_base', True) is not False)
                 keys = shared_batch.rom_keys([(item.system, item.sha256, item.path) for item in items
-                                              if item.system and item.sha256 and not item.error], ng_bios)
+                                              if item.system and item.sha256 and not item.error], ng_bios,
+                                             machine.get(bios_choice.UNASKED, {}).get('ng'))
                 outcome = shared_batch.prepare(keys, use_shared)
                 say = lambda key, **values: tr(key, args.language, **values)
                 def problem(error):
@@ -867,6 +876,7 @@ def main() -> int:
                     if args.title and len(items) == 1:
                         item.title = args.title
                     item.cover = args.cover
+                    item.picked = True
                 asked = asked_cores(args, items, parser)
                 tell_unavailable_cores(args, items)
                 cli_commands.ensure_build_tools(args, items=items)      # after the game and its options are checked

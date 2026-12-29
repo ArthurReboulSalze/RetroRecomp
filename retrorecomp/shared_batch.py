@@ -16,15 +16,16 @@ import threading
 from .paths import selected_bios_path
 
 
-def rom_keys(entries, ng_bios=None) -> list[str]:
+def rom_keys(entries, ng_bios=None, ng_own=None) -> list[str]:
     """The shared base's names ('system:identity') for the ROMs of a batch,
     from (system, sha256, path) triples. A cartridge console is named by
     its ROM's hash. A Neo Geo game by its prepared cartridge and the BIOS
     its conversion will use (neogeo_knowledge.key); one whose cartridge is
     not prepared yet is not asked for here: its conversion asks once it is
-    (start_source)."""
+    (start_source). `ng_own`: the player's own BIOS, which the games already made with it keep in this batch
+    (bios_choice.kept): a Neo Geo game is then named with both."""
     from .rom_patch import patched_record
-    keys, bios_sha, checked = [], None, False
+    keys, bios_shas, checked = [], [], False
     for system, sha256, path in entries:
         if path and patched_record(Path(path)):
             continue                   # a copy the player patched asks the shared base for nothing (rom_patch.py)
@@ -33,19 +34,22 @@ def rom_keys(entries, ng_bios=None) -> list[str]:
             continue
         if not checked:
             checked = True
+            for named in filter(None, (ng_bios, ng_own)):
+                try:
+                    from .neogeo import validate_bios
+                    firmware = selected_bios_path(named)
+                    if firmware:
+                        bios_shas.append(validate_bios(firmware)['sha256'])
+                except (ValueError, OSError):
+                    pass
+        for bios_sha in bios_shas:
             try:
-                from .neogeo import validate_bios
-                firmware = selected_bios_path(ng_bios)
-                bios_sha = validate_bios(firmware)['sha256'] if firmware else None
-            except (ValueError, OSError):
-                bios_sha = None
-        try:
-            from .neogeo_knowledge import shared_identity
-            identity = shared_identity(Path(path), sha256, bios_sha)
-        except (OSError, ValueError, TypeError):
-            identity = None
-        if identity:
-            keys.append(f'ng:{identity}')
+                from .neogeo_knowledge import shared_identity
+                identity = shared_identity(Path(path), sha256, bios_sha)
+            except (OSError, ValueError, TypeError):
+                identity = None
+            if identity:
+                keys.append(f'ng:{identity}')
     return keys
 
 
