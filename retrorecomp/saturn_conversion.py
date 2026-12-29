@@ -31,7 +31,7 @@ import shutil
 import subprocess
 import time
 
-from . import __version__, disc_pack, psx_disc, saturn, saturn_build, saturn_disc, saturn_engine, saturn_files, saturn_limits, saturn_title
+from . import __version__, disc_pack, psx_disc, saturn, saturn_build, saturn_disc, saturn_engine, saturn_files, saturn_limits, saturn_title, saturn_words
 from . import saturn_bios as bios_check
 from .core import ConversionError, executable_name
 from .platforms import target_id
@@ -265,6 +265,7 @@ def convert(path, *, title=None, output=None, cover=None, use_cover=True, online
     overlays: list[dict] = []
     held: dict = {}
     files, entries = program_files(item, project, held)
+    own_words = saturn_words.own_words(held['first'])
     replaced: list[int] | None = None
     history, timings = [], {}
     exe = result = None
@@ -276,7 +277,7 @@ def convert(path, *, title=None, output=None, cover=None, use_cover=True, online
         for _ in range(saturn_title.CAPTURES_TOTAL + 1):
             try:
                 exe = saturn_build.build(project, item.identity, item.path, item.sha256, bios, roots=roots, overlays=overlays,
-                                         files=files, entries=entries, replaced=replaced, name=name, presentation=presentation, emit=emit)
+                                         files=files, entries=entries, replaced=replaced, name=name, presentation=presentation, own_words=own_words, emit=emit)
                 break
             except saturn_build.CaptureNotReached as missed:
                 # The preparation run never met that place from that field on (its clock and route differ a little from the release

@@ -1,0 +1,353 @@
+The interpreter's waits for the other processor's signal, taken at once.
+
+Sonic 3D Blast's second SH-2 waits for its next signal in a loop of three instructions that only its cache still holds (49): the interpreter plays
+it, and did so to the end: 47 ms of the host's time for one field, 16.7 allowed. Native code gives up its turn in such a wait. The interpreter now
+takes at once the turns of the loop that end before the other processor or the board runs again; the last one is played. The clock, the registers,
+the timer, the refresh counter and all the program sees are the same: tests/waits.c holds the short way against the loop played whole
+(saturn_machine_set_whole_waits, the runner's --whole-waits), field by field. The turns not played are not counted as instructions.
+
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index cb6181c2fa818ea5b37d2638e20ae8bb104df343..5e01f9efe460f82bf17fe4c98768fd3b2e3b1999 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -476,6 +476,13 @@ if(BUILD_TESTING AND SATURNLLR_CPU STREQUAL "function")
+         add_executable(saturn-digest-test tests/digest.c)
+         target_link_libraries(saturn-digest-test PRIVATE saturnllr::machine)
+         add_test(NAME saturn_digest COMMAND saturn-digest-test)
++        add_executable(saturn-generate-waits tests/generate_waits.c)
++        target_link_libraries(saturn-generate-waits PRIVATE sh2_catalog_emitter)
++        add_custom_command(OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/waits_code.c" COMMAND saturn-generate-waits "${CMAKE_CURRENT_BINARY_DIR}/waits_code.c"
++            DEPENDS saturn-generate-waits VERBATIM)
++        add_executable(saturn-waits-test tests/waits.c "${CMAKE_CURRENT_BINARY_DIR}/waits_code.c")
++        target_link_libraries(saturn-waits-test PRIVATE saturnllr::machine)
++        add_test(NAME saturn_waits COMMAND saturn-waits-test)
+     endif()
+ endif()
+ if(BUILD_TESTING)
+diff --git a/engine/machine.c b/engine/machine.c
+index dcca1c6fc2bbdbfb879793723327d5168e80944b..d8bddc1fdb751dd5e9919e38647f4fa6b4f8bfe9 100644
+--- a/engine/machine.c
++++ b/engine/machine.c
+@@ -71,6 +71,8 @@ typedef struct {
+     SaturnNativeMissReason miss_reason;
+     uint64_t hold_until;             /* This SH-2 signalled the other one and waits: until that one has come this far (hold_sender) ... */
+     bool held, answered, in_store;   /* ... or has looked at its flag; in the middle of the store, on the fiber's stack */
++    uint32_t wait_pc;                /* The interpreter was last at the head of this wait for a signal (skip_wait) ... */
++    uint64_t wait_clock, wait_steps; /* ... at this clock, after so many instructions. */
+ #endif
+ #ifdef SATURNLLR_SH2_INTERPRETER
+     uint32_t fetched_pc;
+@@ -100,7 +102,7 @@ struct SaturnMachine {
+     struct SaturnMoreMisses *more_misses;   /* allocated at the first place past the stats' table; kept across a state load */
+     SaturnDigitalPad latched_pads[2];
+     uint64_t event_clock;
+-    bool event_pending, function_write_fault, no_waits;
++    bool event_pending, function_write_fault, no_waits, whole_waits;
+ #endif
+     const M68kStepModule *sound_program;
+     const M68kStepModule *const *additional_sound_programs;
+@@ -1917,6 +1919,7 @@ static void clear_function_execution(SaturnCpu *cpu)
+     cpu->dispatch_resume = false;
+     cpu->interpreter_fallback = cpu->callers_wait = false;
+     cpu->stats.in_fallback = false;
++    cpu->wait_pc = 0;
+ }
+ 
+ static bool record_more_miss(SaturnCpu *cpu, uint32_t pc, uint32_t source, SaturnNativeMissReason reason)
+@@ -2523,6 +2526,80 @@ static bool signal_wakes(const SaturnCpu *cpu)
+            ((cpu->system.interrupt_priority_b >> 8) & 15) > ((cpu->function.registers.sr >> 4) & 15);
+ }
+ 
++/* The word this SH-2 would fetch at `pc`: its cache's, or the memory's. It looks only: no line is filled. */
++static bool word_at(const SaturnCpu *cpu, uint32_t pc, uint16_t *word)
++{
++    uint32_t physical;
++    if (!external_address(pc, &physical))
++        return false;
++    const uint8_t *bytes = rom_address(cpu->machine, physical);
++    if (!bytes && !(bytes = work_ram(cpu->machine, physical)))
++        return false;
++    if (pc == physical && (cpu->system.cache_control & SH7604_CACHE_ENABLE)) {
++        const Sh7604CacheSet *set = &cpu->cache.set[(pc >> 4) & 63];
++        for (unsigned way = 0; way < 4; ++way)
++            if ((set->valid & (1u << way)) && set->tag[way] == pc >> 10)
++                bytes = set->line[way] + (pc & 15);
++    }
++    *word = (uint16_t)saturn_read_be(bytes, 2);
++    return true;
++}
++
++/* The length, in instructions, of a wait for the other SH-2's signal that begins at `pc`: MOV.B @Rm,R0 on the timer's status, TST #80h,R0
++   or AND #80h,R0 and TST R0,R0, then BT to its start. 0: it is something else. */
++static unsigned signal_wait_at(const SaturnCpu *cpu, uint32_t pc)
++{
++    static const uint16_t tails[2][3] = {{0xc880, 0x89fc}, {0xc980, 0x2008, 0x89fb}};
++    uint16_t word;
++    if ((pc & 1) || !word_at(cpu, pc, &word) || (word & 0xff0f) != 0x6000 || !(word & 0xf0) ||
++        cpu->context.state.r[(word >> 4) & 15] != SH7604_FRT_BASE + 1)
++        return 0;
++    for (unsigned tail = 0; tail < 2; ++tail) {
++        unsigned i = 0;
++        while (i < tail + 2 && word_at(cpu, pc + 2 + 2 * i, &word) && word == tails[tail][i])
++            ++i;
++        if (i == tail + 2)
++            return i + 1;
++    }
++    return 0;
++}
++
++/* Sonic 3D Blast's second SH-2 waits in such a loop from its first level on, and only its cache still holds that loop (runs_old_line): the
++   interpreter plays it, four fifths of the host's time for nothing. Native code gives up its turn there (function_idle_poll). Here the turns of
++   the loop that end before `limit` are taken at once: until then neither the other SH-2 nor the board runs, so none of them would find the signal.
++   The clock, the registers and what the program sees are those of the loop played whole, which saturn_machine_set_whole_waits brings back. */
++static void skip_wait(SaturnMachine *machine, SaturnCpu *cpu, uint64_t limit)
++{
++    Sh2State *state = &cpu->context.state;
++    const uint32_t pc = state->pc;
++    if ((state->sr & 0xf0) != 0xf0 || state->delay_pending || state->sleeping || state->irq_inhibit || cpu->context.interrupt_stage ||
++        (cpu == &machine->cpu[SATURN_MASTER] && machine->master_nmi))
++        return;
++    const unsigned length = signal_wait_at(cpu, pc);
++    if (!length)
++        return;
++    const uint64_t now = cpu->stats.elapsed_clocks, turn = now - cpu->wait_clock;
++    const bool measured = cpu->wait_pc == pc && turn && cpu->stats.interpreted_steps - cpu->wait_steps == length;
++    if (cpu->system.watchdog_deadline && cpu->system.watchdog_deadline < limit)
++        limit = cpu->system.watchdog_deadline;
++    if (measured && !machine->whole_waits && limit > now + 2 * turn && !(cpu->frt.status & 0x80) && !machine->cpu[0].held && !machine->cpu[1].held &&
++        sh7604_dmac_next(&cpu->dmac, 0) == SH7604_DMAC_NONE) {
++        /* One turn is left to the interpreter: its read of the timer's status is the last one, as it would have been. */
++        const uint64_t clocks = ((limit - now) / turn - 1) * turn;
++        cpu->stats.elapsed_clocks += clocks;
++        state->cycles += clocks;
++        sh7604_bsc_advance(&cpu->bsc, clocks);
++    }
++    cpu->wait_pc = pc;
++    cpu->wait_clock = cpu->stats.elapsed_clocks;
++    cpu->wait_steps = cpu->stats.interpreted_steps;
++}
++
++void saturn_machine_set_whole_waits(SaturnMachine *machine, bool whole)
++{
++    machine->whole_waits = whole;
++}
++
+ static Sh2StepResult step_function_machine(SaturnMachine *machine)
+ {
+     SaturnProfiler *profile = machine->profile;
+@@ -2571,6 +2648,10 @@ static Sh2StepResult step_function_machine(SaturnMachine *machine)
+         }
+         if (cpu->interpreter_fallback) {
+             const uint32_t before = cpu->context.state.pc;
++            const uint64_t other = machine->cpu[index ^ 1].stats.elapsed_clocks;
++            /* The master runs once this one has come up to it. A field may end with the event just served: one instruction then, as ever. */
++            if (machine->slave_running && index == SATURN_SLAVE && !serviced)
++                skip_wait(machine, cpu, other < next_event ? other : next_event);
+             result = step_cpu(machine, index);
+             const Sh2State *state = &cpu->context.state;
+             /* RTE is self-contained, so a handler may bind during an episode.
+diff --git a/include/saturnllr/machine.h b/include/saturnllr/machine.h
+index c7b04f383752a26034c1512649a962ca2498b00d..a168221f7b0cb158c8a012e95103223381b6134d 100644
+--- a/include/saturnllr/machine.h
++++ b/include/saturnllr/machine.h
+@@ -189,6 +189,9 @@ typedef struct {
+     uint64_t timed, native_clocks, interpreter_clocks;  /* the stretches that wait for nothing: their clocks on both sides */
+ } SaturnNativeCheckStats;
+ bool saturn_machine_check_native(SaturnMachine *machine, unsigned period);
++/* Play every turn of a wait for the other SH-2's signal that the interpreter runs, instead of taking at once those that cannot find it. Slower, and
++   the same to the clock: the witness of the short way. */
++void saturn_machine_set_whole_waits(SaturnMachine *machine, bool whole);
+ /* `cpu` 2: the sound processor, held instruction by instruction (scsp_check.inc): `stretches` are its instructions, `native_clocks` those that took another
+    number of cycles than the interpreter's. */
+ SaturnNativeCheckStats saturn_machine_native_check(const SaturnMachine *machine, unsigned cpu);
+diff --git a/runner/bios.c b/runner/bios.c
+index f70d02b752e8054b92312931e8b18b623d7acf7f..882e38fe49d86e2832fba04ba20617213aaf1d76 100644
+--- a/runner/bios.c
++++ b/runner/bios.c
+@@ -554,6 +554,7 @@ int SATURNLLR_RUNNER_ENTRY(int argc, char **argv)
+     const char *learn_prefix = NULL;
+ #ifdef SATURNLLR_FUNCTION_CPU
+     const char *check_native = NULL;       /* --check-native <period>: saturn_machine_check_native */
++    bool whole_waits = false;              /* --whole-waits: saturn_machine_set_whole_waits */
+ #endif
+     LearnPrograms *learn = NULL;
+     bool learn_ok = true;
+@@ -683,6 +684,8 @@ int SATURNLLR_RUNNER_ENTRY(int argc, char **argv)
+ #ifdef SATURNLLR_FUNCTION_CPU
+         else if (strcmp(argv[i], "--check-native") == 0 && !check_native && i + 1 < argc)
+             check_native = argv[++i];
++        else if (strcmp(argv[i], "--whole-waits") == 0)
++            whole_waits = true;
+ #endif
+         else if (strcmp(argv[i], "--learn-programs") == 0 && !learn_prefix && i + 1 < argc)
+             learn_prefix = argv[++i];
+@@ -1240,6 +1243,7 @@ int SATURNLLR_RUNNER_ENTRY(int argc, char **argv)
+ #ifdef SATURNLLR_FUNCTION_CPU
+     if (check_native && !saturn_machine_check_native(machine, (unsigned)strtoul(check_native, NULL, 10)))
+         fputs("Could not allocate the native check\n", stderr);
++    saturn_machine_set_whole_waits(machine, whole_waits);
+ #endif
+     if (learn_prefix && !(learn = learn_programs_open(learn_prefix)))
+         learn_ok = false;
+diff --git a/tests/generate_waits.c b/tests/generate_waits.c
+new file mode 100644
+index 0000000000000000000000000000000000000000..e1297c79ead9bc163ca542ec1b67c972b541c6d5
+--- /dev/null
++++ b/tests/generate_waits.c
+@@ -0,0 +1,15 @@
++#include "waits_program.h"
++#include "sh2_recomp/function.h"
++
++/* The generator's own bodies for the program of waits_program.h, whose slave's loop has none. */
++int main(int argc, char **argv)
++{
++    static uint8_t bios[SIGNAL_BIOS_SIZE];
++    static const uint32_t start[] = {WAITS_START};
++    FILE *out = argc == 2 ? fopen(argv[1], "w") : NULL;
++    if (!out)
++        return 1;
++    const Sh2FunctionImage image = {.bytes = bios, .size = sizeof(bios), .entries = start, .entry_count = 1, .alias_mask = 0x20000000};
++    const bool ok = waits_program(bios) && sh2_emit_functions(out, stderr, "waits", &image);
++    return fclose(out) || !ok;
++}
+diff --git a/tests/waits.c b/tests/waits.c
+new file mode 100644
+index 0000000000000000000000000000000000000000..e4cb9decab79f031f6838bc322577deb1ab82121
+--- /dev/null
++++ b/tests/waits.c
+@@ -0,0 +1,83 @@
++#include "saturnllr/machine.h"
++#include "saturnllr/mods.h"
++#include "waits_program.h"
++
++#include <stdio.h>
++#include <stdlib.h>
++#include <string.h>
++
++/* The waits for the other SH-2's signal that the interpreter plays: taken at once (skip_wait) or played whole, the machine is the same to the clock
++   at the end of every field, and the short way plays far fewer instructions. A state saved in the middle of a wait goes on the same. */
++#define CHECK(test) do { if (!(test)) { fprintf(stderr, "waits, loop %u, gap %u, field %u: " #test "\n", loop, gap, field); return 1; } } while (0)
++
++enum { FIELDS = 60 };
++
++extern const Sh2FunctionCode waits_image;
++
++static uint32_t word(SaturnMachine *machine, unsigned index)
++{
++    uint8_t bytes[4] = {0};
++    saturn_machine_mod_read(machine, SIGNAL_DATA + 4 * index, bytes, sizeof(bytes));
++    return (uint32_t)bytes[0] << 24 | (uint32_t)bytes[1] << 16 | (uint32_t)bytes[2] << 8 | bytes[3];
++}
++
++static SaturnMachine *make(unsigned loop, unsigned gap, bool whole)
++{
++    static const Sh2FunctionCode *const program = &waits_image;
++    static const Sh2Catalog none = {0};
++    static uint8_t bios[SATURN_BIOS_SIZE];
++    const uint8_t length[4] = {0, 0, (uint8_t)(gap >> 8), (uint8_t)gap};
++    uint8_t code[2 * WAITS_LOOP_WORDS];
++    for (unsigned i = 0; i < WAITS_LOOP_WORDS; ++i) {
++        code[2 * i] = (uint8_t)(waits_loops[loop][i] >> 8);
++        code[2 * i + 1] = (uint8_t)waits_loops[loop][i];
++    }
++    memset(bios, 0, sizeof(bios));
++    if (!waits_program(bios))
++        return NULL;
++    SaturnMachine *machine = saturn_machine_create(bios, sizeof(bios), &none, NULL, 0);
++    if (!machine || !saturn_machine_set_function_code(machine, &program, 1) || saturn_machine_power_on(machine) != SH2_STEP_OK ||
++        !saturn_machine_mod_begin(machine))
++        return NULL;
++    const bool written = saturn_machine_mod_write(machine, SIGNAL_DATA + 4 * SIGNAL_GAP, length, sizeof(length)) &&
++                         saturn_machine_mod_write(machine, WAITS_LOOP, code, sizeof(code));
++    saturn_machine_mod_finish(machine, written);
++    saturn_machine_set_whole_waits(machine, whole);
++    return written ? machine : NULL;
++}
++
++static int run(unsigned loop, unsigned gap)
++{
++    unsigned field = 0;
++    SaturnMachine *at_once = make(loop, gap, false), *whole = make(loop, gap, true);
++    CHECK(at_once && whole);
++    for (; field < FIELDS; ++field) {
++        CHECK(saturn_machine_run_frame(at_once) == SH2_STEP_OK && saturn_machine_run_frame(whole) == SH2_STEP_OK);
++        CHECK(saturn_machine_digest(at_once) == saturn_machine_digest(whole));
++        if (field == FIELDS / 2) {
++            SaturnMachineState *state = saturn_machine_save_state(at_once), *other = saturn_machine_save_state(whole);
++            CHECK(state && other && saturn_machine_run_frame(at_once) == SH2_STEP_OK);
++            CHECK(saturn_machine_load_state(at_once, state) && saturn_machine_load_state(whole, other));
++            saturn_machine_free_state(state);
++            saturn_machine_free_state(other);
++        }
++    }
++    const uint32_t sent = word(at_once, WAITS_SENT), taken = word(at_once, WAITS_TAKEN);
++    const uint64_t few = saturn_machine_cpu_stats(at_once, SATURN_SLAVE).interpreted_steps, all = saturn_machine_cpu_stats(whole, SATURN_SLAVE).interpreted_steps;
++    printf("loop %u, gap %u: %u signals of %u taken, %llu instructions of the slave for %llu\n", loop, gap, (unsigned)taken, (unsigned)sent,
++           (unsigned long long)few, (unsigned long long)all);
++    CHECK(word(at_once, WAITS_COUNTER) > taken && taken > 10 && taken + 40 > sent && taken < sent + 2 && few < all && (gap < 27 || few < all / 4));
++    saturn_machine_destroy(at_once);
++    saturn_machine_destroy(whole);
++    return 0;
++}
++
++int main(void)
++{
++    static const unsigned gaps[] = {1, 9, 27, 190};
++    int failed = 0;
++    for (unsigned loop = 0; loop < 2; ++loop)
++        for (unsigned gap = 0; gap < sizeof(gaps) / sizeof(*gaps); ++gap)
++            failed |= run(loop, gaps[gap]);
++    return failed;
++}
+diff --git a/tests/waits_program.h b/tests/waits_program.h
+new file mode 100644
+index 0000000000000000000000000000000000000000..59049dc2728ecbd62c13c28e663a345a758fc1bf
+--- /dev/null
++++ b/tests/waits_program.h
+@@ -0,0 +1,46 @@
++#ifndef WAITS_PROGRAM_H
++#define WAITS_PROGRAM_H
++
++#include "signal_program.h"
++
++/* An authored SH-2 program: the master, in native code, signals the slave again and again; the slave waits for each signal and counts it, in a loop
++   that has no native body. */
++enum { WAITS_START = SIGNAL_START, WAITS_LOOP = 0x06004000, WAITS_LOOP_WORDS = 14, WAITS_SENT = 1, WAITS_TAKEN = 2, WAITS_COUNTER = 3 /* words at SIGNAL_DATA */ };
++
++static bool waits_program(uint8_t *bios)
++{
++    enum { TO_MASTER, SLAVE, ROUND, GAP, OVER };
++    static SignalAssembler assembler;
++    SignalAssembler *a = &assembler;
++    *a = (SignalAssembler){.bios = bios, .ok = true};
++    begin(a, TO_MASTER, SLAVE);                                      /* R1: FTCSR, R9: the data */
++    slave_on(a);
++    literal(a, 8, 0x21000000);
++    op(a, 0xe500);
++    a->label[ROUND] = a->pc;
++    op(a, 0x5290 | SIGNAL_GAP);                                      /* MOV.L @(GAP,R9),R2 */
++    a->label[GAP] = a->pc;
++    for (unsigned i = 0; i < 40; ++i)
++        op(a, NOP);                                                  /* a straight line: its turns end past the board's next event */
++    op(a, 0x4210); jump(a, BF, GAP);                                 /* DT R2; BF */
++    op(a, 0x2801); op(a, 0x7501); op(a, 0x1950 | WAITS_SENT);        /* MOV.W R0,@R8: the signal; ADD #1,R5; MOV.L R5,@(SENT,R9) */
++    jump(a, BRA, ROUND);
++    a->label[SLAVE] = a->pc;
++    literal(a, 10, 0xfffffe92);
++    literal(a, 11, WAITS_LOOP);
++    literal(a, 12, 0xfffffff0);                                      /* RTCSR: the refresh counter goes on at every fourth clock */
++    literal(a, 2, 0xa55a0008);
++    op(a, 0x2c22);                                                   /* MOV.L R2,@R12 */
++    op(a, 0xe001); op(a, 0x2a00); op(a, 0xe500);                     /* the cache on; MOV #0,R5 */
++    op(a, 0x4b0b); op(a, NOP);                                       /* JSR @R11: never comes back */
++    a->label[OVER] = a->pc;
++    jump(a, BRA, OVER);
++    link(a);
++    return a->ok;
++}
++
++/* The slave's loop: the wait (MOV.B @R1,R0; TST #80h,R0; BT, or AND #80h,R0; TST R0,R0; BT), then MOV #0,R0; MOV.B R0,@R1; ADD #1,R5;
++   MOV.L R5,@(TAKEN,R9); MOV.L @(4,R12),R0; ADD R0,R7; MOV.L R7,@(COUNTER,R9): the refresh counter; BRA; NOP. */
++static const uint16_t waits_loops[2][WAITS_LOOP_WORDS] = {{0x6010, 0xc880, 0x89fc, 0xe000, 0x2100, 0x7501, 0x1952, 0x50c1, 0x370c, 0x1973, 0xaff4, 0x0009, 0, 0},
++                                                          {0x6010, 0xc980, 0x2008, 0x89fb, 0xe000, 0x2100, 0x7501, 0x1952, 0x50c1, 0x370c, 0x1973, 0xaff3, 0x0009, 0}};
++#endif

@@ -17,6 +17,7 @@ INPUTS = {
         'retrorecomp.saturn_split',
         'retrorecomp.saturn_title',
         'retrorecomp.saturn_tracks',
+        'retrorecomp.saturn_words',
         'native/hostkit/words/saturn.inc',      # its adapter's own game-menu words (tools/build_languages.word_file)
         'native/saturn_machine/patches/01-word-lanes.patch',
         'native/saturn_machine/patches/02-sh2-dma.patch',
@@ -69,6 +70,8 @@ INPUTS = {
         'native/saturn_machine/patches/52-sound-check.patch',
         'native/saturn_machine/patches/53-copy-room.patch',
         'native/saturn_machine/patches/54-far-sprites.patch',
+        'native/saturn_machine/patches/55-cached-wait.patch',
+        'native/saturn_machine/patches/56-own-words.patch',
         'native/saturn_machine/saturn_disc.c',
         'native/saturn_machine/saturn_game.c',
         'native/saturn_machine/saturn_host.c',

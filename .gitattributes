@@ -108,3 +108,5 @@ native/saturn_machine/patches/51-match-digest.patch -text
 native/saturn_machine/patches/52-sound-check.patch -text
 native/saturn_machine/patches/53-copy-room.patch -text
 native/saturn_machine/patches/54-far-sprites.patch -text
+native/saturn_machine/patches/55-cached-wait.patch -text
+native/saturn_machine/patches/56-own-words.patch -text

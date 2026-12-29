@@ -112,6 +112,11 @@ after the vertical blank waits for the change of picture, and a processor that r
 One more is not counted, because every game meets it: **the time the CD drive takes to get to its place** before a data read, about 9 milliseconds (250,000 clocks). It is our choice, between the limits of two games; no manual read
 here gives one and no console was measured. The data that follow come at once, much faster than a real drive's: loadings are shorter than on the console.
 
+**A known difference: the caches of the two SH-2.** Native code reads the memory itself, where each processor of the console goes on with what its cache holds. It shows only where both use the same words at the same time. Virtua Fighter Remix does
+(its 3D matrices), and a fighter vanished now and then; its second SH-2 has its own copy of those words, read again when the game empties its cache. That is close to the console, not the same, so it is a list by game (`retrorecomp/saturn_words.py`), and the
+report of such a game names it (`sh2_own_words`). Eleven other games were counted with the interpreter, which has the caches: six have no such word; two have one or two reads; in Quake and PowerSlave the copy changed nothing worth it; Panzer Dragoon II Zwei is
+not settled.
+
 Among the patches, one is mstan's own work, taken from a later revision of saturnllr with his permission: sprites whose corners lie past the range Sega documents (`47-vertex-range.patch`, his commit `48541a8`).
 
 ## 5. A conversion

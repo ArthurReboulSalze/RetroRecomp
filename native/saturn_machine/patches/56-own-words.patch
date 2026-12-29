@@ -1,0 +1,509 @@
+The second SH-2's own copy of the words both processors use at the same time.
+
+The two SH-2 of Virtua Fighter Remix keep their 3D matrices in one stack, at the same addresses, each safe behind its cache. Native code reads the
+memory itself: the second one took the first one's matrix, and a fighter went off the screen for a picture, about once in a hundred. For a game that
+asks for it (saturn_machine_set_own_words, the runner's --own-words) the second SH-2 has its own copy of whole cache lines, read again when the
+program empties them. The check of the native code (19) replays with the same copy. Off for every other game. Not the console to the letter: there a line can leave the cache by itself, and what that processor
+writes reaches the memory too. The digest and a saved state hold the copy. Test: tests/shared_words.c, the three ways to empty the cache.
+
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 5e01f9efe460f82bf17fe4c98768fd3b2e3b1999..09fab3c6ae4034c896303228982ad0f3cd500622 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -483,6 +483,13 @@ if(BUILD_TESTING AND SATURNLLR_CPU STREQUAL "function")
+         add_executable(saturn-waits-test tests/waits.c "${CMAKE_CURRENT_BINARY_DIR}/waits_code.c")
+         target_link_libraries(saturn-waits-test PRIVATE saturnllr::machine)
+         add_test(NAME saturn_waits COMMAND saturn-waits-test)
++        add_executable(saturn-generate-shared-words tests/generate_shared_words.c)
++        target_link_libraries(saturn-generate-shared-words PRIVATE sh2_catalog_emitter)
++        add_custom_command(OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/shared_words_code.c" COMMAND saturn-generate-shared-words "${CMAKE_CURRENT_BINARY_DIR}/shared_words_code.c"
++            DEPENDS saturn-generate-shared-words VERBATIM)
++        add_executable(saturn-shared-words-test tests/shared_words.c "${CMAKE_CURRENT_BINARY_DIR}/shared_words_code.c")
++        target_link_libraries(saturn-shared-words-test PRIVATE saturnllr::machine)
++        add_test(NAME saturn_shared_words COMMAND saturn-shared-words-test)
+     endif()
+ endif()
+ if(BUILD_TESTING)
+diff --git a/engine/digest.inc b/engine/digest.inc
+index ac9bc59483c4c6fd33092f63b76a8e932bb6ed9a..4391dd47d9a45cc3bea0ac078288ca0f1d0169a9 100644
+--- a/engine/digest.inc
++++ b/engine/digest.inc
+@@ -184,6 +184,10 @@ uint64_t saturn_machine_digest(const SaturnMachine *machine)
+     take_bytes(&digest, machine->low_ram, sizeof(machine->low_ram));
+     take_bytes(&digest, machine->high_ram, sizeof(machine->high_ram));
+     take_bytes(&digest, machine->backup, sizeof(machine->backup));
++#ifdef SATURNLLR_FUNCTION_CPU
++    if (machine->own.bytes)
++        take_bytes(&digest, machine->own.copy, machine->own.bytes);
++#endif
+     take_cpu(&digest, &machine->cpu[SATURN_MASTER]);
+     take_cpu(&digest, &machine->cpu[SATURN_SLAVE]);
+     take_scu(&digest, &machine->scu);
+diff --git a/engine/machine.c b/engine/machine.c
+index d8bddc1fdb751dd5e9919e38647f4fa6b4f8bfe9..71ddea1ac13eccdb5ccedf2ed93b3dc2496ce050 100644
+--- a/engine/machine.c
++++ b/engine/machine.c
+@@ -103,6 +103,10 @@ struct SaturnMachine {
+     SaturnDigitalPad latched_pads[2];
+     uint64_t event_clock;
+     bool event_pending, function_write_fault, no_waits, whole_waits;
++    struct {
++        uint32_t from, bytes;                    /* saturn_machine_set_own_words; 0 bytes: none */
++        uint8_t copy[SATURN_OWN_WORDS_MAX];
++    } own;                                       /* the second SH-2's own copy of these words of the high work RAM */
+ #endif
+     const M68kStepModule *sound_program;
+     const M68kStepModule *const *additional_sound_programs;
+@@ -333,12 +337,54 @@ static void wait_scu_dma(SaturnCpu *cpu)
+ #endif
+ }
+ 
++#ifdef SATURNLLR_FUNCTION_CPU
++/* Both SH-2 of some games use the same words of the work RAM at the same time, each safe behind its cache: Virtua Fighter Remix's two processors keep
++   their 3D matrices in one stack, Quake's second one draws with the place of the eye that the first one already moves. Native code reads the memory
++   itself, so it saw the other processor's words. Where a game asks for it (saturn_machine_set_own_words), the second SH-2 has its own copy of them:
++   its cached reads and writes stay there, and the memory comes in again when the program empties that part of its cache. Not the console's way to
++   the letter: there a line can also leave the cache by itself, and what this processor writes goes to the memory too. */
++static uint8_t *own_words(SaturnCpu *cpu, uint32_t address, unsigned size)
++{
++    SaturnMachine *machine = cpu->machine;
++    const uint32_t offset = address - machine->own.from;
++    return cpu == &machine->cpu[SATURN_SLAVE] && offset < machine->own.bytes && size <= machine->own.bytes - offset &&
++           (cpu->system.cache_control & SH7604_CACHE_ENABLE) ? machine->own.copy + offset : NULL;
++}
++
++static bool meets_own_words(const SaturnMachine *machine, uint32_t from, uint32_t bytes)
++{
++    return machine->own.bytes && from < machine->own.from + machine->own.bytes && machine->own.from < from + bytes;
++}
++
++/* The lines of `set` (0 to 63; 64: all of them) leave the second SH-2's cache: its copy is read again from the memory. */
++static void refresh_own_words(SaturnMachine *machine, unsigned set)
++{
++    for (uint32_t at = 0; at < machine->own.bytes; at += SH7604_CACHE_LINE_SIZE)
++        if (set == 64 || (((machine->own.from + at) >> 4) & 63) == set)
++            memcpy(machine->own.copy + at, machine->high_ram + ((machine->own.from + at) & (WORK_RAM_SIZE - 1)), SH7604_CACHE_LINE_SIZE);
++}
++
++/* A write of this SH-2's to its cache's controls that empties lines: all of them (CCR), those of one address, or one entry of the address array. */
++static void own_words_purged(SaturnCpu *cpu, uint32_t address)
++{
++    if (cpu->machine->own.bytes && cpu == &cpu->machine->cpu[SATURN_SLAVE])
++        refresh_own_words(cpu->machine, address >> 29 == 2 || (address >> 29 == 3 && !(address & 4)) ? (address >> 4) & 63 : 64);
++}
++#endif
++
+ static Sh2BusResult read(SaturnCpu *cpu, uint32_t address, unsigned size, bool instruction, bool dma,
+                          uint32_t *value)
+ {
+     SaturnMachine *machine = cpu->machine;
+     uint32_t physical;
+     if (external_address(address, &physical)) {
++#ifdef SATURNLLR_FUNCTION_CPU
++        const uint8_t *own = instruction || dma ? NULL : own_words(cpu, address, size);
++        if (own) {
++            *value = saturn_read_be(own, size);
++            return SH2_BUS_OK;
++        }
++#endif
+         const uint8_t *bytes = rom_address(machine, physical);
+         if (!bytes)
+             bytes = work_ram(machine, physical);
+@@ -585,13 +631,21 @@ static bool write_internal(SaturnCpu *cpu, uint32_t address, unsigned size, uint
+         sh7604_cache_array_write(&cpu->cache, address, size, value) ||
+         sh7604_frt_write(&cpu->frt, address, size, cpu->stats.elapsed_clocks, value) ||
+         sh7604_divu_write(&cpu->divu, address, size, cpu->stats.elapsed_clocks, value, &wait)) {
++#ifdef SATURNLLR_FUNCTION_CPU
++        if (address >> 29 == 2 || (address >> 29 == 3 && !(address & 4)))
++            own_words_purged(cpu, address);
++#endif
+         cpu->stats.elapsed_clocks += wait;
+         sh7604_bsc_advance(&cpu->bsc, wait);
+         return true;
+     }
+     const Sh7604SystemWrite system = sh7604_system_write(&cpu->system, address, size, value);
+-    if (system == SH7604_SYSTEM_CACHE_PURGE)
++    if (system == SH7604_SYSTEM_CACHE_PURGE) {
+         sh7604_cache_purge(&cpu->cache);
++#ifdef SATURNLLR_FUNCTION_CPU
++        own_words_purged(cpu, address);
++#endif
++    }
+     if (system == SH7604_SYSTEM_REJECTED)
+         return false;
+     if (system != SH7604_SYSTEM_UNMAPPED)
+@@ -686,6 +740,11 @@ static Sh2BusResult write_data(void *user, uint32_t address, unsigned size, uint
+         uint8_t *bytes = work_ram(machine, physical);
+         if (bytes) {
+ #ifdef SATURNLLR_FUNCTION_CPU
++            uint8_t *own = own_words(cpu, address, size);
++            if (own) {
++                saturn_write_be(own, size, value);
++                return SH2_BUS_OK;
++            }
+             const unsigned bank = physical >= 0x06000000;
+             const uint32_t offset = physical & (WORK_RAM_SIZE - 1);
+             for (unsigned i = 0; i < size; ++i) {
+@@ -1207,6 +1266,8 @@ static void reset_cpu(SaturnCpu *cpu, bool slave, uint64_t clocks)
+     cpu->stats.in_fallback = false;
+     cpu->held = cpu->in_store = false;
+     cpu->hold_until = 0;
++    if (slave)
++        refresh_own_words(cpu->machine, 64);
+ #endif
+     static const Sh2Bus bus = {read_data, write_data, fetch_word};
+     sh2_init(&cpu->context, &bus, cpu);
+@@ -2104,6 +2165,8 @@ static bool function_memory(void *user, uint32_t address, unsigned size, bool wr
+             }
+         }
+     }
++    if (machine->own.bytes && cpu == &machine->cpu[SATURN_SLAVE] && (address >> 29 == 2 || address >> 29 == 3 || address == SH7604_CACHE_CONTROL))
++        check_cancel(machine);                               /* its own words come in again, or stand aside: the replay does not follow that */
+     check_access(cpu, address, size, true, *value);
+     if (write_data(cpu, address, size, *value) != SH2_BUS_OK)
+         return false;
+@@ -2382,7 +2445,8 @@ static bool function_idle_poll(Sh2FunctionContext *function, uint32_t address, u
+     } else if (!external_address(address, &physical) || (address & (size - 1))) {
+         return false;
+     } else if ((physical - 0x00200000 < 0x00200000) || physical >= 0x06000000) {
+-        value = saturn_read_be(work_ram(machine, physical), size);
++        const uint8_t *own = own_words(cpu, address, size);
++        value = saturn_read_be(own ? own : work_ram(machine, physical), size);
+     } else if (physical - 0x00100000 < 0x00080000 && (physical & 0x7f) == 0x63 && size == 1) {
+         value = machine->smpc.busy;
+     } else if (physical == 0x05f80004 && size == 2 && mask == 0x08) {
+@@ -2410,6 +2474,8 @@ bool saturn_function_linear_copy(Sh2FunctionContext *function, Sh2FunctionResult
+     const uint8_t *from = work_ram(machine, source);
+     if (!bytes || !from || bytes > WORK_RAM_SIZE - (source & (WORK_RAM_SIZE - 1)))
+         return false;
++    if (cpu == &machine->cpu[SATURN_SLAVE] && (meets_own_words(machine, source, bytes) || meets_own_words(machine, destination, bytes)))
++        return false; /* one word after the other, through own_words */
+     uint8_t *to = ram_copy_destination(machine, source, destination, bytes);
+     if (!to)
+         return false;
+@@ -2515,6 +2581,13 @@ static bool start_function_cpu(SaturnCpu *cpu)
+     function->mapped[1] = (Sh2FunctionMemory){0x20000000, 0x00200000, 0x00200000, WORK_RAM_SIZE - 1,
+         machine->low_ram, machine->low_ram, machine->functions.wram[0]};
+     function->mapped[2] = (Sh2FunctionMemory){0x20000000, 0, 0x00100000, SATURN_BIOS_SIZE - 1, machine->bios, NULL, NULL};
++    if (machine->own.bytes && cpu == &machine->cpu[SATURN_SLAVE]) {
++        /* Its own words go through the bus functions (own_words): the work RAM is mapped on both sides of them, the firmware no more. */
++        const uint32_t low = machine->own.from & (WORK_RAM_SIZE - 1), high = low + machine->own.bytes;
++        function->mapped[0].decoded_size = low;
++        function->mapped[2] = (Sh2FunctionMemory){0x20000000, 0x06000000 + high, WORK_RAM_SIZE - high, WORK_RAM_SIZE - 1, machine->high_ram + high,
++            machine->high_ram + high, machine->functions.wram[1] + (high >> 4)};
++    }
+     cpu->fiber = saturn_function_fiber_create(run_function_cpu, cpu);
+     return cpu->fiber != NULL;
+ }
+@@ -2600,6 +2673,17 @@ void saturn_machine_set_whole_waits(SaturnMachine *machine, bool whole)
+     machine->whole_waits = whole;
+ }
+ 
++bool saturn_machine_set_own_words(SaturnMachine *machine, uint32_t from, size_t bytes)
++{
++    if (bytes && (from < 0x06000000 || from >= 0x06000000 + WORK_RAM_SIZE || bytes > SATURN_OWN_WORDS_MAX || bytes > 0x06000000 + WORK_RAM_SIZE - from ||
++                  ((from | bytes) & (SH7604_CACHE_LINE_SIZE - 1)) || machine->cpu[SATURN_SLAVE].fiber))
++        return false;
++    machine->own.from = from;
++    machine->own.bytes = (uint32_t)bytes;
++    refresh_own_words(machine, 64);
++    return true;
++}
++
+ static Sh2StepResult step_function_machine(SaturnMachine *machine)
+ {
+     SaturnProfiler *profile = machine->profile;
+diff --git a/engine/native_check.inc b/engine/native_check.inc
+index 658f4541daae9297100cb5e08f9bfa8b992645f0..43b2dd504b90fbebdae60caef1cd24b09c169ee4 100644
+--- a/engine/native_check.inc
++++ b/engine/native_check.inc
+@@ -28,6 +28,8 @@ struct SaturnNativeCheck {
+     uint8_t places[CHECK_PLACES];
+     uint8_t proved[3][WORK_RAM_SIZE / 16];      /* the instructions checked: low RAM, high RAM, BIOS, one bit a word */
+     uint8_t ram[2][WORK_RAM_SIZE];
++    uint32_t own_from, own_bytes;               /* the second SH-2's own copy (own_words), for its stretches */
++    uint8_t own[SATURN_OWN_WORDS_MAX];
+ };
+ 
+ static uint64_t check_steps(const SaturnCpu *cpu)
+@@ -95,6 +97,9 @@ static void check_begin(SaturnCpu *cpu)
+     check->count = 0;
+     memcpy(check->ram[0], machine->low_ram, WORK_RAM_SIZE);
+     memcpy(check->ram[1], machine->high_ram, WORK_RAM_SIZE);
++    check->own_from = machine->own.from;
++    check->own_bytes = own_words(cpu, machine->own.from, 4) ? machine->own.bytes : 0;
++    memcpy(check->own, machine->own.copy, check->own_bytes);
+ }
+ 
+ static void check_access(SaturnCpu *cpu, uint32_t address, unsigned size, bool write, uint32_t value)
+@@ -119,6 +124,8 @@ static uint8_t *check_memory(struct SaturnNativeCheck *check, uint32_t address)
+     uint32_t physical;
+     if (!external_address(address, &physical))
+         return NULL;
++    if (address - check->own_from < check->own_bytes)
++        return check->own + (address - check->own_from);
+     if (physical >= 0x00200000 && physical < 0x00400000)
+         return check->ram[0] + (physical & (WORK_RAM_SIZE - 1));
+     return physical >= 0x06000000 ? check->ram[1] + (physical & (WORK_RAM_SIZE - 1)) : NULL;
+@@ -238,6 +245,15 @@ static void check_end(SaturnCpu *cpu)
+             native = live[bank][at];
+             interpreted = check->ram[bank][at];
+         }
++    if (!wrong && memcmp(machine->own.copy, check->own, check->own_bytes)) {
++        uint32_t at = 0;
++        while (machine->own.copy[at] == check->own[at])
++            ++at;
++        wrong = "the second SH-2's own words";
++        where = check->own_from + at;
++        native = machine->own.copy[at];
++        interpreted = check->own[at];
++    }
+     ++stats->stretches;
+     stats->instructions += steps;
+     if (!wrong && !check->waited && !check->count) {
+diff --git a/include/saturnllr/machine.h b/include/saturnllr/machine.h
+index a168221f7b0cb158c8a012e95103223381b6134d..5a7ba070c0dcab6073d404ced302e9c239a8af51 100644
+--- a/include/saturnllr/machine.h
++++ b/include/saturnllr/machine.h
+@@ -192,6 +192,10 @@ bool saturn_machine_check_native(SaturnMachine *machine, unsigned period);
+ /* Play every turn of a wait for the other SH-2's signal that the interpreter runs, instead of taking at once those that cannot find it. Slower, and
+    the same to the clock: the witness of the short way. */
+ void saturn_machine_set_whole_waits(SaturnMachine *machine, bool whole);
++/* The second SH-2's own copy of whole cache lines of the high work RAM (`from` in the cached area), for a game whose two processors use them at the
++   same time behind their caches; before the first field. 0 bytes: none. false: not such lines, or too late. */
++enum { SATURN_OWN_WORDS_MAX = 2048 };
++bool saturn_machine_set_own_words(SaturnMachine *machine, uint32_t from, size_t bytes);
+ /* `cpu` 2: the sound processor, held instruction by instruction (scsp_check.inc): `stretches` are its instructions, `native_clocks` those that took another
+    number of cycles than the interpreter's. */
+ SaturnNativeCheckStats saturn_machine_native_check(const SaturnMachine *machine, unsigned cpu);
+diff --git a/runner/bios.c b/runner/bios.c
+index 882e38fe49d86e2832fba04ba20617213aaf1d76..fff3682788a992f82e2a1fcae6e499e27fe43e68 100644
+--- a/runner/bios.c
++++ b/runner/bios.c
+@@ -555,6 +555,7 @@ int SATURNLLR_RUNNER_ENTRY(int argc, char **argv)
+ #ifdef SATURNLLR_FUNCTION_CPU
+     const char *check_native = NULL;       /* --check-native <period>: saturn_machine_check_native */
+     bool whole_waits = false;              /* --whole-waits: saturn_machine_set_whole_waits */
++    const char *own_from = NULL, *own_bytes = NULL; /* --own-words <from> <bytes>: saturn_machine_set_own_words */
+ #endif
+     LearnPrograms *learn = NULL;
+     bool learn_ok = true;
+@@ -686,6 +687,10 @@ int SATURNLLR_RUNNER_ENTRY(int argc, char **argv)
+             check_native = argv[++i];
+         else if (strcmp(argv[i], "--whole-waits") == 0)
+             whole_waits = true;
++        else if (strcmp(argv[i], "--own-words") == 0 && !own_from && i + 2 < argc) {
++            own_from = argv[++i];
++            own_bytes = argv[++i];
++        }
+ #endif
+         else if (strcmp(argv[i], "--learn-programs") == 0 && !learn_prefix && i + 1 < argc)
+             learn_prefix = argv[++i];
+@@ -1244,6 +1249,10 @@ int SATURNLLR_RUNNER_ENTRY(int argc, char **argv)
+     if (check_native && !saturn_machine_check_native(machine, (unsigned)strtoul(check_native, NULL, 10)))
+         fputs("Could not allocate the native check\n", stderr);
+     saturn_machine_set_whole_waits(machine, whole_waits);
++    if (own_from && !saturn_machine_set_own_words(machine, (uint32_t)strtoul(own_from, NULL, 0), strtoul(own_bytes, NULL, 0))) {
++        fputs("--own-words: whole lines of 16 bytes of the high work RAM, 2048 bytes at most\n", stderr);
++        return 2;
++    }
+ #endif
+     if (learn_prefix && !(learn = learn_programs_open(learn_prefix)))
+         learn_ok = false;
+@@ -1543,6 +1552,10 @@ review_finished:
+     printf("held_draws count=%" PRIu64 " field=%" PRIu64 "\n", held.count, held.first_field);
+     const SaturnReservedReads reserved = saturn_machine_reserved_reads(machine);
+     printf("reserved_reads count=%" PRIu64 " first=%08" PRIx32 " field=%" PRIu64 " answer=0\n", reserved.count, reserved.first_address, reserved.first_field);
++#ifdef SATURNLLR_FUNCTION_CPU
++    if (own_from)
++        printf("own_words from=%08" PRIx32 " bytes=%lu\n", (uint32_t)strtoul(own_from, NULL, 0), strtoul(own_bytes, NULL, 0));
++#endif
+     const SaturnCpuStats *const sh2_stats[] = {&stats, &slave_stats};
+     const char *const miss_reasons[] = {"no-entry", "unbound-branch", "unbound-indirect",
+         "module-mismatch", "unimplemented", "code-write", "sound-cpu"};
+diff --git a/tests/generate_shared_words.c b/tests/generate_shared_words.c
+new file mode 100644
+index 0000000000000000000000000000000000000000..6dd3b51eb0b1ceac112b8c67c7fe58f6d8f20257
+--- /dev/null
++++ b/tests/generate_shared_words.c
+@@ -0,0 +1,23 @@
++#include "shared_words_program.h"
++#include "sh2_recomp/function.h"
++
++#include <string.h>
++
++/* The generator's own bodies for the programs of shared_words_program.h */
++int main(int argc, char **argv)
++{
++    static uint8_t bios[SIGNAL_BIOS_SIZE];
++    static const uint32_t start[] = {SHARED_START};
++    FILE *out = argc == 2 ? fopen(argv[1], "w") : NULL;
++    if (!out)
++        return 1;
++    bool ok = true;
++    for (unsigned purge = 0; purge < SHARED_PURGES; ++purge) {
++        char name[32];
++        memset(bios, 0, sizeof(bios));
++        snprintf(name, sizeof(name), "shared_%u", purge);
++        const Sh2FunctionImage image = {.bytes = bios, .size = sizeof(bios), .entries = start, .entry_count = 1, .alias_mask = 0x20000000};
++        ok = ok && shared_program(bios, purge) && sh2_emit_functions(out, stderr, name, &image);
++    }
++    return fclose(out) || !ok;
++}
+diff --git a/tests/shared_words.c b/tests/shared_words.c
+new file mode 100644
+index 0000000000000000000000000000000000000000..bd1b75452dd668e6a6c718dec70e56af7f863567
+--- /dev/null
++++ b/tests/shared_words.c
+@@ -0,0 +1,70 @@
++#include "saturnllr/machine.h"
++#include "saturnllr/mods.h"
++#include "shared_words_program.h"
++
++#include <stdio.h>
++#include <stdlib.h>
++#include <string.h>
++
++/* saturn_machine_set_own_words. Without it, native code sees the other processor's words: the fault is there. With it, the second SH-2 keeps what it
++   read until it empties its cache, in each of the three ways, then sees what is new; what it writes stays its own; and a saved state holds it all. */
++#define CHECK(test) do { if (!(test)) { fprintf(stderr, "shared words, purge %u, %s: " #test "\n", purge, own ? "its own" : "none"); return 1; } } while (0)
++
++extern const Sh2FunctionCode shared_0_image, shared_1_image, shared_2_image;
++static uint8_t bios[SATURN_BIOS_SIZE];
++
++static uint32_t word(SaturnMachine *machine, uint32_t address)
++{
++    uint8_t bytes[4] = {0};
++    saturn_machine_mod_read(machine, address, bytes, sizeof(bytes));
++    return (uint32_t)bytes[0] << 24 | (uint32_t)bytes[1] << 16 | (uint32_t)bytes[2] << 8 | bytes[3];
++}
++
++static int run(unsigned purge, bool own)
++{
++    static const Sh2FunctionCode *const programs[SHARED_PURGES] = {&shared_0_image, &shared_1_image, &shared_2_image};
++    static const Sh2Catalog none = {0};
++    memset(bios, 0, sizeof(bios));
++    CHECK(shared_program(bios, purge));
++    SaturnMachine *machine = saturn_machine_create(bios, sizeof(bios), &none, NULL, 0);
++    CHECK(machine && saturn_machine_set_function_code(machine, &programs[purge], 1));
++    if (own) {
++        CHECK(!saturn_machine_set_own_words(machine, SHARED_WORDS + 4, 16) && !saturn_machine_set_own_words(machine, SHARED_WORDS, 24));
++        CHECK(!saturn_machine_set_own_words(machine, 0x00202000, 16) && !saturn_machine_set_own_words(machine, 0x060ffff0, 32));
++        CHECK(!saturn_machine_set_own_words(machine, SHARED_WORDS, SATURN_OWN_WORDS_MAX + 16));
++        CHECK(saturn_machine_set_own_words(machine, SHARED_WORDS, SHARED_BYTES));
++    }
++    CHECK(saturn_machine_check_native(machine, 7) && saturn_machine_power_on(machine) == SH2_STEP_OK);
++    uint32_t last = 0;
++    for (unsigned field = 0; field < 12; ++field) {
++        CHECK(saturn_machine_run_frame(machine) == SH2_STEP_OK);
++        const uint32_t seen = word(machine, SIGNAL_DATA + 4 * SHARED_SEEN);
++        CHECK(field < 2 || seen > last);                             /* what is new comes in */
++        last = seen;
++    }
++    const SaturnCpuStats stats = saturn_machine_cpu_stats(machine, SATURN_SLAVE);   /* a loaded state goes on in the interpreter for a moment */
++    SaturnMachineState *state = saturn_machine_save_state(machine);
++    CHECK(state && saturn_machine_run_frame(machine) == SH2_STEP_OK);
++    const uint64_t after = saturn_machine_digest(machine);
++    CHECK(saturn_machine_load_state(machine, state) && saturn_machine_run_frame(machine) == SH2_STEP_OK && saturn_machine_digest(machine) == after);
++    saturn_machine_free_state(state);
++    const uint32_t rounds = word(machine, SIGNAL_DATA + 4 * SHARED_ROUNDS), changed = word(machine, SIGNAL_DATA + 4 * SHARED_CHANGED),
++                   lost = word(machine, SIGNAL_DATA + 4 * SHARED_LOST), others = word(machine, SIGNAL_DATA + 4 * SHARED_OTHERS);
++    printf("purge %u, %s: %u rounds, the word changed under it %u times, its own lost %u, seen by the other %u, %llu instructions interpreted\n", purge,
++           own ? "its own" : "none", (unsigned)rounds, (unsigned)changed, (unsigned)lost, (unsigned)others, (unsigned long long)stats.interpreted_steps);
++    CHECK(rounds > 100 && !lost && stats.native_steps && !stats.interpreted_steps);
++    CHECK(own ? !changed && !others : changed && others);
++    CHECK(!own || !word(machine, SHARED_WORDS + 4));
++    const SaturnNativeCheckStats checked = saturn_machine_native_check(machine, SATURN_SLAVE);     /* the interpreter agrees, with the same copy */
++    CHECK(checked.stretches - checked.left_out > 50 && !checked.different);
++    saturn_machine_destroy(machine);
++    return 0;
++}
++
++int main(void)
++{
++    int failed = 0;
++    for (unsigned purge = 0; purge < SHARED_PURGES; ++purge)
++        failed |= run(purge, false) | run(purge, true);
++    return failed;
++}
+diff --git a/tests/shared_words_program.h b/tests/shared_words_program.h
+new file mode 100644
+index 0000000000000000000000000000000000000000..940e167f1af912f1dfbb84ee3ca953f6a7d2acb7
+--- /dev/null
++++ b/tests/shared_words_program.h
+@@ -0,0 +1,75 @@
++#ifndef SHARED_WORDS_PROGRAM_H
++#define SHARED_WORDS_PROGRAM_H
++
++#include "signal_program.h"
++
++/* An authored SH-2 program: two processors use the same words at the same time, each safe behind its cache. The master counts up in the first word
++   without end and wants the second one to stay 0; the slave empties its cache, reads the first word twice with a moment in between, and uses the
++   second as its own. */
++enum {
++    SHARED_START = SIGNAL_START, SHARED_WORDS = 0x06002000, SHARED_BYTES = 32,
++    SHARED_ROUNDS = 0, SHARED_CHANGED = 1, SHARED_LOST = 2, SHARED_SEEN = 3, SHARED_OTHERS = 4,      /* words at SIGNAL_DATA */
++    SHARED_PURGES = 3                                                                                  /* the ways to empty the cache */
++};
++
++static bool shared_program(uint8_t *bios, unsigned purge)
++{
++    enum { TO_MASTER, SLAVE, UP, ZERO, ZERO_TOO, ROUND, MOMENT, SAME, KEPT, LINES };
++    static SignalAssembler assembler;
++    SignalAssembler *a = &assembler;
++    *a = (SignalAssembler){.bios = bios, .ok = true};
++    begin(a, TO_MASTER, SLAVE);
++    slave_on(a);
++    literal(a, 8, 0x20000000 | SHARED_WORDS);
++    literal(a, 11, SHARED_WORDS);
++    literal(a, 10, 0xfffffe92);
++    op(a, 0xe011); op(a, 0x2a00);                                    /* its cache is on too */
++    op(a, 0xe500); op(a, 0xe700);                                    /* MOV #0,R5; MOV #0,R7: how often the second word was not 0 */
++    a->label[UP] = a->pc;
++    op(a, 0x7501); op(a, 0x2852);                                    /* ADD #1,R5; MOV.L R5,@R8 */
++    op(a, 0x5081); op(a, 0x2008); jump(a, BT, ZERO);                 /* MOV.L @(4,R8),R0; TST R0,R0; BT */
++    op(a, 0x7701); op(a, 0x1974);                                    /* ADD #1,R7; MOV.L R7,@(16,R9) */
++    a->label[ZERO] = a->pc;
++    op(a, 0xe011); op(a, 0x2a00);                                    /* MOV #11h,R0; MOV.B R0,@R10: the lines left there go */
++    op(a, 0x50b1); op(a, 0x2008); jump(a, BT, ZERO_TOO);             /* MOV.L @(4,R11),R0, through the cache; TST R0,R0; BT */
++    op(a, 0x7701); op(a, 0x1974);
++    a->label[ZERO_TOO] = a->pc;
++    jump(a, BRA, UP);
++
++    a->label[SLAVE] = a->pc;
++    literal(a, 8, SHARED_WORDS);
++    literal(a, 10, 0xfffffe92);                                      /* CCR */
++    literal(a, 11, purge == 1 ? 0x40000000 | SHARED_WORDS : 0x60000000);
++    op(a, 0xe600); op(a, 0xed00); op(a, 0xec00);                     /* R6: rounds, R13: the word changed, R12: its own was lost */
++    op(a, 0xe001); op(a, 0x2a00);                                    /* MOV #1,R0; MOV.B R0,@R10: the cache on */
++    a->label[ROUND] = a->pc;
++    if (purge == 0) {
++        op(a, 0xe011); op(a, 0x2a00);                                /* MOV #11h,R0; MOV.B R0,@R10: all of it */
++    } else if (purge == 1) {
++        op(a, 0x2b02); op(a, 0x1b04);                                /* MOV.L R0,@R11; MOV.L R0,@(16,R11): the two lines by their address */
++    } else {                                                         /* each entry of the four ways, as Sega's library does, the cache off */
++        for (unsigned way = 0; way < 4; ++way) {
++            op(a, 0xe000 | way << 6); op(a, 0x2a00);                 /* MOV #way,R0; MOV.B R0,@R10 */
++            op(a, 0x61b3); op(a, 0xe240); op(a, 0xe000);             /* MOV R11,R1; MOV #64,R2; MOV #0,R0 */
++            a->label[LINES + way] = a->pc;
++            op(a, 0x2102); op(a, 0x7110); op(a, 0x4210); jump(a, BF, LINES + way);  /* MOV.L R0,@R1; ADD #16,R1; DT R2; BF */
++        }
++        op(a, 0xe001); op(a, 0x2a00);
++    }
++    op(a, 0x6382);                                                   /* MOV.L @R8,R3 */
++    op(a, 0x6463); op(a, 0x7401); op(a, 0x1841);                     /* MOV R6,R4; ADD #1,R4; MOV.L R4,@(4,R8) */
++    op(a, 0xe27f);                                                   /* MOV #127,R2 */
++    a->label[MOMENT] = a->pc;
++    op(a, 0x4210); jump(a, BF, MOMENT);                              /* DT R2; BF */
++    op(a, 0x6082); op(a, 0x3030); jump(a, BT, SAME);                 /* MOV.L @R8,R0; CMP/EQ R3,R0; BT */
++    op(a, 0x7d01); op(a, 0x19d1);                                    /* ADD #1,R13; MOV.L R13,@(4,R9) */
++    a->label[SAME] = a->pc;
++    op(a, 0x5081); op(a, 0x3040); jump(a, BT, KEPT);                 /* MOV.L @(4,R8),R0; CMP/EQ R4,R0; BT */
++    op(a, 0x7c01); op(a, 0x19c2);                                    /* ADD #1,R12; MOV.L R12,@(8,R9) */
++    a->label[KEPT] = a->pc;
++    op(a, 0x1933); op(a, 0x7601); op(a, 0x2962);                     /* MOV.L R3,@(12,R9); ADD #1,R6; MOV.L R6,@R9 */
++    jump(a, BRA, ROUND);
++    link(a);
++    return a->ok;
++}
++#endif

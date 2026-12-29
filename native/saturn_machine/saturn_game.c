@@ -45,6 +45,19 @@ static const char *save_fault(const char *battery) {
     return said;
 }
 
+/* The options of the engine's runner this game always has, a check's run included: the second SH-2's own copy of some words (saturn_words.py). */
+static int own_words(char **runner) {
+#ifdef RR_SATURN_OWN_WORDS
+    static char *const asked[] = {"--own-words", RR_SATURN_OWN_WORDS};
+    for (int i = 0; i < 3; ++i)
+        runner[i] = asked[i];
+    return 3;
+#else
+    (void)runner;
+    return 0;
+#endif
+}
+
 int main(int argc, char **argv) {
     rr_saturn_bands_start();
     if (argc > 1 && strcmp(argv[1], "--headless") == 0) {
@@ -52,7 +65,11 @@ int main(int argc, char **argv) {
         for (int i = 2; i < argc; ++i)
             if (strcmp(argv[i], "--fine-picture") == 0)
                 rr_saturn_fine_threads();
-        return saturn_runner_main(argc - 1, argv + 1);
+        char **runner = calloc((size_t)argc + 4, sizeof(*runner));
+        if (!runner)
+            return 2;
+        memcpy(runner, argv + 1, (size_t)(argc - 1) * sizeof(*runner));
+        return saturn_runner_main(argc - 1 + own_words(runner + argc - 1), runner);     /* the runner keeps them to its end, and the program's */
     }
     static char bios[4096] = RR_SATURN_HELD, disc[4096] = RR_SATURN_HELD, battery[4096];
     wchar_t save[4096];
@@ -70,7 +87,7 @@ int main(int argc, char **argv) {
         else if (strcmp(argv[i], "--gfx") == 0 && !rr_saturn_gfx_assign(argv[i + 1]))
             fprintf(stderr, "[saturn] --gfx %s: no such option or value\n", argv[i + 1]);
     }
-    char *runner[10] = {argv[0], bios, "--frames", "1", "--disc", disc};
+    char *runner[13] = {argv[0], bios, "--frames", "1", "--disc", disc};
     int given = 6;
     const char *session = getenv(RRHK_SESSION_ENV);
     if (session && session[0]) {
@@ -84,6 +101,7 @@ int main(int argc, char **argv) {
        date: their pictures and sound must come out the same every time. `play --headless` of the command line is a player's game: the PC's date. In a match the host's record replaces this one before the first frame. */
     if (!getenv("RETRORECOMP_HOST_TEST_FRAMES"))
         runner[given++] = "--host-clock";
+    given += own_words(runner + given);
     rr_saturn_host_mode = true;
     const int result = saturn_runner_main(given, runner);
     if (result && argc == 1) {

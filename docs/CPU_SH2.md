@@ -98,6 +98,12 @@ that fails without it):
   code and interpreters, which shared the mistake, agreed on every frame. MAME's pictures showed it. The self-test now counts what two CPUs add under one lock.
 - **Not modelled:** the bus itself. An access costs the same whether or not the other CPU is on the bus.
 
+**Their caches are not coherent, and games rely on it.** Both processors of Virtua Fighter Remix (Saturn) keep their matrix stack at the same addresses at the same time, each behind its cache. An engine whose native code reads the memory without the
+cache mixes the two: a whole fighter went off the screen, about one picture in a hundred. Shown on 29 December 2026: the engine's interpreter, with the caches, loses none on 4,401 drawing lists, and 5 on 1,314 with the data cache taken out.
+MAME 0.289, looked at from outside, loses them too. The Saturn gives the second processor its own copy of the words, by game (`56-own-words.patch`, `retrorecomp/saturn_words.py`, test `tests/shared_words.c` in the patch).
+Keeping one line, or the data lines alone, in a model of the cache was tried and is worse: code and data share its lines, and what leaves it, and when, matters. The way to find such words: count, in an interpreter with the caches, the reads whose
+answer is not the memory's.
+
 ### Waiting is most of the work
 
 On routes of 3,600 frames of three 32X games, 41 to 91 % of the instructions of one SH-2 are waits. They take four forms: a register counted down (`DT` and `BF`, or `TST`, `BF/S` and

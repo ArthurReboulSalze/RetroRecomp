@@ -151,7 +151,8 @@ void rr_saturn_fine_threads(void) {}
             for name, path in parts:
                 self.assertEqual(build.compile(path, folder / f'{name}.o', includes), '')
             program = folder / 'start.exe'
-            linked = build.run([build.compiler, '-o', program, *(folder / f'{name}.o' for name, _ in parts), '-L', build.sdl / 'lib', *LIBRARIES])
+            link = [build.compiler, '-o', program, *(folder / f'{name}.o' for name, _ in parts), '-L', build.sdl / 'lib', *LIBRARIES]
+            linked = build.run(link)
             self.assertEqual(linked.returncode, 0, linked.stderr[:900])
 
             def asked(*options, code=0, words=True, **more):
@@ -167,6 +168,17 @@ void rr_saturn_fine_threads(void) {}
             self.assertEqual(('--battery' in match, 'mine.sav' in match, 'held-back' in match), (False, False, True))
             self.assertNotIn('--host-clock', asked('--bios', 'b', RETRORECOMP_HOST_TEST_FRAMES='60'))
             self.assertNotIn('--host-clock', asked('--headless', 'b', '--frames', '60'))
+
+            self.assertNotIn('--own-words', asked('--bios', 'b') + asked('--headless', 'b', '--frames', '60'))
+            # A game of saturn_words.py asks for its second processor's copy, the player's start and a check's run alike.
+            config = folder / 'saturn_game_config.h'
+            config.write_text(config.read_text(encoding='utf-8') + '#define RR_SATURN_OWN_WORDS "0x06049600", "1616"\n', encoding='utf-8')
+            self.assertEqual(build.compile(source, folder / 'game.o', includes), '')
+            self.assertEqual(build.run(link).returncode, 0)
+            for start in (('--bios', 'b'), ('--headless', 'b', '--frames', '60')):
+                words = asked(*start)
+                at = words.index('--own-words')
+                self.assertEqual(words[at + 1:at + 3], ['0x06049600', '1616'])
 
             # A start that the save stopped names the file, in the player's language; any other failure says its own words.
             def box(**more):
