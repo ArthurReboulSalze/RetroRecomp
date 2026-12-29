@@ -242,8 +242,8 @@ class WholeRunTests(ChoiceCase):
         self.own.write_bytes(b'authored')
         self.games, self.cartridge = self.root / 'Games', self.root / 'game.neo'
         self.write_cartridge()
-        records = {str(self.own): {'sha256': 'a' * 64}, str(self.archive): {'sha256': 'b' * 64, 'family': FREE}}
-        validate = lambda path: records[str(path)] if str(path) in records and Path(path).is_file() else validate_bios(path)
+        records = {str(self.own.resolve()): {'sha256': 'a' * 64}, str(self.archive.resolve()): {'sha256': 'b' * 64, 'family': FREE}}
+        validate = lambda path: records[str(Path(path).resolve())] if str(Path(path).resolve()) in records and Path(path).is_file() else validate_bios(path)
         for patcher in (mock.patch('retrorecomp.neogeo.validate_bios', validate), mock.patch('retrorecomp.publishing.compact_executable'),
                         mock.patch('retrorecomp.freshness._no_new_hints', return_value=True),
                         mock.patch('retrorecomp.neogeo_takeover.take_over', return_value=None),
