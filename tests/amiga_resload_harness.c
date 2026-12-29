@@ -638,13 +638,16 @@ static void examine_and_list(void) {
     CHECK(r.io_error == RR_DOS_BUFFER_OVERFLOW && !memcmp(mem + 0xC000, "l1.dat\0", 7) && mem[0xC007] == 0xEE);
     regs[0] = 14;                                                            /* exactly the room it needs */
     CHECK(rr_resload_call(&r, 0x14, regs) == RR_RESLOAD_RETURN && regs[0] == 2 && regs[1] == 0);
-    /* a folder that is not there, a file instead of a folder; WHDLF_NoError ends the program */
+    /* a folder that is not there, a file instead of a folder. WHDLF_NoError ends the program for the second; the first may be the
+       archive's empty folder, which an install of files does not hold (Cannon Fodder's saves): nothing is in it */
     puts_at(0x2000, "nowhere"); regs[0] = 64;
     CHECK(rr_resload_call(&r, 0x14, regs) == RR_RESLOAD_RETURN && regs[0] == 0 && regs[1] == RR_DOS_OBJECT_NOT_FOUND);
     puts_at(0x2000, "main"); regs[0] = 64;
     CHECK(rr_resload_call(&r, 0x14, regs) == RR_RESLOAD_RETURN && regs[0] == 0 && regs[1] == RR_DOS_OBJECT_WRONG_TYPE);
     puts_at(0x2000, "nowhere"); regs[0] = 64;
-    CHECK(rr_resload_call(&strict, 0x14, regs) == RR_RESLOAD_ABORT && strstr(strict.message, "nowhere"));
+    CHECK(rr_resload_call(&strict, 0x14, regs) == RR_RESLOAD_RETURN && regs[0] == 0 && regs[1] == 0 && strict.io_error == 0);
+    puts_at(0x2000, "main"); regs[0] = 64;
+    CHECK(rr_resload_call(&strict, 0x14, regs) == RR_RESLOAD_ABORT && strstr(strict.message, "main"));
     /* a host with no listing: only the data folder exists, and a file is still found by name */
     RrResloadHost plain = {NULL, rd, wr, lookup, save, NULL, on_flush, NULL, NULL, NULL};
     RrResload p;

@@ -1726,6 +1726,18 @@
    ],
    "why": "RR-Chips plays multiplayer matches, so its games drop the report's refusal (amiga_chips_game.completed), and the vAmiga session shares its match saves and image checks with it (amiga_match_saves.h, amiga_image_fits.h): a vAmiga game plays the same.",
    "change": "docs/UPGRADES.md#commodore-amiga-rr-chips-plays-multiplayer-matches-1157"
+  },
+  {
+   "release": "1.15.7",
+   "machines": [
+    "a1200",
+    "amiga"
+   ],
+   "roles": [
+    "game"
+   ],
+   "why": "resload_ListFiles answers an empty list for a folder that is not there when the program has WHDLF_NoError (rr_resload.c): it ended the game before. Every other call is the same.",
+   "change": "docs/UPGRADES.md#commodore-amiga-an-empty-save-folder-no-longer-ends-a-game-1157"
   }
  ]
 }

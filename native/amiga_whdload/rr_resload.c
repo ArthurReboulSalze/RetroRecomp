@@ -968,19 +968,22 @@ static int exnext(RrResload *r, uint32_t regs[16]) {
 }
 
 /* resload_ListFiles: the names of a folder's files (folders are skipped), each followed by a 0, sorted; D0 is how
-   many were written. A name that does not fit ends the list with ERROR_BUFFER_OVERFLOW (the autodoc names no code). */
+   many were written. A name that does not fit ends the list with ERROR_BUFFER_OVERFLOW (the autodoc names no code).
+   A folder that is not there ends a program with WHDLF_NoError. But an install is its files alone here, and the archive's empty folder
+   for the games to come (Cannon Fodder's « Save ») is not among them: for such a program it is an empty folder. */
 static int list_files(RrResload *r, uint32_t regs[16]) {
     uint32_t capacity = regs[D0], buffer = regs[A1], used = 0, amount = 0;
     char name[256];
     guest_name(r, regs[A0], name, sizeof name);
     DirEntry dir;
     int kind = resolve(r, name, &dir);
-    if (kind != 2) return failed(r, regs, kind ? RR_DOS_OBJECT_WRONG_TYPE : RR_DOS_OBJECT_NOT_FOUND, RL_LISTFILES, name);
+    const int empty = !kind && (r->slave_flags & 0x2);          /* WHDLF_NoError */
+    if (kind != 2 && !empty) return failed(r, regs, kind ? RR_DOS_OBJECT_WRONG_TYPE : RR_DOS_OBJECT_NOT_FOUND, RL_LISTFILES, name);
     DirEntry e;
     const char *last = NULL;
     char previous[FIB_NAME_CAP];
     int overflow = 0;
-    while (next_child(r, name, last, &e)) {
+    while (!empty && next_child(r, name, last, &e)) {
         snprintf(previous, sizeof previous, "%s", e.name);
         last = previous;
         if (e.is_dir) continue;
