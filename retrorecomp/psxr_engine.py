@@ -24,6 +24,8 @@ import hashlib
 import os
 import re
 import sys
+import threading
+import time
 from pathlib import Path
 
 from . import psxr_parts
@@ -31,10 +33,12 @@ from .core import ConversionError
 from .paths import ROOT
 
 PSXRECOMP_REV = 'a7a8041eb18f6962dadd0dc36c76561c0d74777d'
+DOWNLOAD_MB = 40                        # what a player's PC fetches of that revision, with its submodules and zlib (measured on 29 December 2026: 39)
 PSXRECOMP_URL = 'https://github.com/RetroPortingToolKit/psxrecomp.git'
 CHECKOUT = 'RETRO_RECOMP_PSXRECOMP'
 # The submodules a game's build reads. The netplay ones (lib/recomp-net, lib/retcomm-rbengine) are switched off and never fetched.
 SUBMODULES = 'external/shared-cores'
+SUBMODULE_UPDATE = ('submodule', 'update', '--init', '--depth', '1', '--jobs', '8', SUBMODULES)        # nine small repositories, side by side
 ZLIB = 'psx_zlib'                       # its row in the engine's own list of archives
 
 # The engine's BIOS profile for each BIOS it knows, by the SHA-256 the profile pins: the 3.0 BIOS of each region, which are also this
@@ -332,6 +336,50 @@ def offered() -> bool:
     return not unavailable()
 
 
+def download(path: Path, log: Path, emit=print) -> None:
+    """The engine at its pin, without its history (a whole clone is 106 MB): made beside `path`, which appears whole or not at all, so a line cut in the middle leaves
+    nothing half made. What has come so far is said every few seconds."""
+    import shutil
+
+    from .core import run
+    from .updater import _make_writable
+    made = path.with_name(path.name + '.part')
+    if made.exists():
+        shutil.rmtree(made, onexc=_make_writable)
+    emit(f'PlayStation (PSXRecomp): downloading its engine, once: about {DOWNLOAD_MB} MB.')
+    done = threading.Event()
+
+    def tell():
+        said = 0
+        while not done.wait(5):
+            size = 0
+            for file in made.rglob('*'):
+                try:
+                    size += file.stat().st_size if '.git' in file.parts and file.is_file() else 0
+                except OSError:                 # git renames its pack when it is whole
+                    pass
+            if size >> 20 > said:
+                said = size >> 20
+                emit(f'PlayStation (PSXRecomp): its engine, {min(said, DOWNLOAD_MB)} of about {DOWNLOAD_MB} MB.')
+    teller = threading.Thread(target=tell, daemon=True, name='psxrecomp-download')
+    teller.start()
+    try:
+        run(['git', 'init', '-q', made], log=log)
+        for step in (('remote', 'add', 'origin', PSXRECOMP_URL), ('fetch', '--depth', '1', 'origin', PSXRECOMP_REV), ('checkout', '-q', '--detach', PSXRECOMP_REV), SUBMODULE_UPDATE):
+            run(['git', '-C', made, *step], log=log, timeout=3600)
+    finally:
+        done.set()
+        teller.join()
+    for attempt in range(10):
+        try:
+            made.rename(path)
+            return
+        except PermissionError:         # an antivirus or the indexer still reads a file just written
+            if attempt == 9:
+                raise
+            time.sleep(0.5)
+
+
 def fetch(emit=print) -> Path:
     """The checkout at the pin with the submodules a game needs; one that RETRO_RECOMP_PSXRECOMP names must be at the pin already."""
     from .core import follow_pin, run, serialized_setup
@@ -347,8 +395,10 @@ def fetch(emit=print) -> Path:
     def get():
         (ROOT / '.deps').mkdir(exist_ok=True)
         log = ROOT / '.deps' / 'setup.log'
+        if not path.exists():
+            download(path, log, emit)
         follow_pin(path, PSXRECOMP_URL, PSXRECOMP_REV, log, emit)
-        run(['git', '-C', path, 'submodule', 'update', '--init', '--depth', '1', SUBMODULES], log=log)
+        run(['git', '-C', path, *SUBMODULE_UPDATE], log=log)
     serialized_setup(get)()
     return path
 
@@ -527,7 +577,7 @@ def bios_profile(bios) -> str:
         return OPEN_BIOS
     name = BIOS_PROFILES.get(bios.sha256)
     if name is None:
-        raise ConversionError(f'PSXRecomp has no profile for the BIOS {bios.model} v{bios.version}: it knows SCPH-5500, SCPH-5501 and '
+        raise ConversionError(f'PSXRecomp cannot use the BIOS {bios.path.name} ({bios.model} v{bios.version}): it knows SCPH-5500, SCPH-5501 and '
                               'SCPH-5502 (version 3.0), and the free OpenBIOS (no BIOS option).')
     return name
 

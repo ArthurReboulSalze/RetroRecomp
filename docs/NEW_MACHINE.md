@@ -144,7 +144,8 @@ The registration steps below have the detail; this is the list a reviewer ticks 
   firmware messages in eight languages, the firmware flags of `campaign.py` and `ab_conversion.py` with their help text.
 - [ ] **Builds that travel**: text scripts in LF, a Linux link that groups its archives (GNU ld), resources written only when
   their bytes change, a deep installation folder that keeps paths under the Windows limit, two first conversions on a fresh
-  toolchain folder that share one setup instead of cloning the engine twice.
+  toolchain folder that share one setup instead of cloning the engine twice. An installation folder whose name has an accent and a space: CMake puts a
+  step longer than a Windows command line in a `.bat` written in UTF-8, which Windows reads in the console's code page (`psxr_engine.build_target`).
 
 Evidence: `tests/test_machine_registry.py` with no gap, the full suite green, `python -B tools/prepare_publication.py
 --tracked` and `python -B tools/status_lint.py` clean, and the first game converted from an empty library with its
