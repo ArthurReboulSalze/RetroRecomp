@@ -238,7 +238,7 @@ def refuse_own_break(folder: Path, report: dict) -> None:
         pc, code = entered['first_pc'], entered['first_code']
     else:
         said = (folder / 'run.log').read_text(encoding='utf-8', errors='replace') if (folder / 'run.log').is_file() else ''
-        if not (stop := re.search(r'^(?:BREAK @ PC=|The game came to a BREAK instruction of its own \(at )(0x[0-9A-F]{8}), code[= ](0x[0-9A-F]{5})', said, re.M)):
+        if not (stop := re.search(r'^(?:(?:FATAL: )?BREAK @ PC=|The game came to a BREAK instruction of its own \(at )(0x[0-9A-F]{8}), code[= ](0x[0-9A-F]{5})', said, re.M)):
             return
         pc, code = stop.groups()
         if int(code, 16) in DIVISION_CHECKS:            # a division by zero, where a console stops too: nothing the other core would do better
@@ -472,7 +472,7 @@ class Link:
     asked before it says there that it listens on `port`, which it holds alone, so another game that has the port never gets our route."""
 
     def __init__(self, process, port: int, log: Path, clock=time.monotonic, patience: float = 60):
-        self.process, self.port, self.count, self.clock = process, port, 0, clock
+        self.process, self.port, self.count, self.clock, self.log = process, port, 0, clock, log
         end = clock() + patience
         while (said := listens(log, port)) is None:
             stop_when_asked()
@@ -481,6 +481,11 @@ class Link:
             time.sleep(0.1)
         if not said:
             raise ConversionError(f'PSXRecomp: the game could not listen on port {port}; another program may have it. Convert it again.')
+
+    def halted(self) -> str:
+        """Why the engine holds the console for good, in its own words (crash_trace.c, psx_fatal_halt); '' while the game plays. It still answers, so the route would wait."""
+        found = re.search(r'^FATAL: (.*?) \S+ emulation halted', self.log.read_text(encoding='utf-8', errors='replace'), re.M) if self.log.is_file() else None
+        return found[1] if found else ''
 
     def ask(self, command: str, **fields) -> dict:
         self.count += 1
@@ -589,6 +594,8 @@ def advance(link, now: int, target: int, clock=time.monotonic, patience: float =
         link.ask('step', frames=target - now, wait=True)
     while (at := int(link.ask('frame').get('frame', 0))) != target:
         stop_when_asked()
+        if why := link.halted():
+            raise ConversionError(f'PSXRecomp: the engine stopped the game at frame {at} ({why}).')
         if at > target or clock() > end:
             raise ConversionError(f'PSXRecomp: the game is at frame {at}, it was to stop at frame {target}.')
         time.sleep(POLL)
@@ -937,7 +944,7 @@ def trial(path: Path, *, title=None, psx_bios=None, frames: int = 3600, scan_lev
             if not checked:
                 psxr_engine.check_player_build(build / 'build.ninja')
             with stages.phase('compile'):
-                run([cmake, '--build', build, '--config', 'Release', '--target', TARGET, '--parallel', build_jobs()], log=log, timeout=7200)
+                psxr_engine.build_target(cmake, build, TARGET, log=log, timeout=7200)
         emit(f'PlayStation (PSXRecomp): building the game ({generated["bytes"] >> 20} MB of C, most of it switched off).')
         make()
         lap('build')

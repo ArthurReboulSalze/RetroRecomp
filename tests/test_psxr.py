@@ -337,7 +337,7 @@ class HiddenRun(unittest.TestCase):
         """In code translated, the checks' build stops at it (the engine's own words in the log); interpreted, the game's handler was entered (the engine's own report)."""
         for code, words in ((0xFB42, 'needs Beetle PSX.*BREAK'), (7 << 10, 'stopped during its route')):       # a division by zero: a console stops too
             with patch.object(psxr_conversion, 'refuse_own_break', side_effect=lambda folder, report, real=psxr_conversion.refuse_own_break: (
-                    (Path(folder) / 'run.log').write_bytes(f'BREAK @ PC=0x80010040, code=0x{code:05X}\n'.encode()), real(folder, report))):
+                    (Path(folder) / 'run.log').write_bytes(f'FATAL: BREAK @ PC=0x80010040, code=0x{code:05X} \u2014 emulation halted; TCP debug server stays live\n'.encode()), real(folder, report))):
                 self.assertRaisesRegex(ConversionError, words, self.run_it, lambda command, game, **fields: {'frame': 5} if command == 'pause' else self.gone())
         with tempfile.TemporaryDirectory() as folder:
             psxr_conversion.refuse_own_break(Path(folder), {'break_guest_vector': {'count': 0, 'first_pc': '0x00000000', 'first_code': '0x00000'}})
@@ -437,12 +437,22 @@ class HiddenRun(unittest.TestCase):
 
     def test_a_game_that_does_not_stop_where_it_was_told_is_refused(self):
         link = MagicMock()
+        link.halted.return_value = ''
         link.ask.side_effect = lambda command, **fields: {'frame': 130}
         with self.assertRaisesRegex(ConversionError, 'at frame 130, it was to stop at frame 120'):
             psxr_conversion.advance(link, 60, 120)
         link.ask.side_effect = lambda command, **fields: {'frame': 90}
         with patch.object(psxr_conversion.time, 'sleep'), self.assertRaisesRegex(ConversionError, 'at frame 90'):
             psxr_conversion.advance(link, 60, 120, iter(range(0, 3000, 100)).__next__)
+
+    def test_a_console_the_engine_holds_for_good_is_not_waited_for(self):
+        """Its own words on an operation it does not know (four of the hardware test programs, 29 December 2026): it answers for ever and the frame never comes."""
+        link = psxr_conversion.Link.__new__(psxr_conversion.Link)
+        with tempfile.TemporaryDirectory() as folder, patch.object(psxr_conversion.Link, 'ask', lambda self, command, **fields: {'frame': 684}):
+            link.log = Path(folder) / 'run.log'
+            link.log.write_text('tty: gpu/gp0-e1\nFATAL: GPU GP1 unknown command 0x09 (word 0x09000000) \u2014 emulation halted; TCP debug server stays live on port 58307 '
+                                'for post-mortem ring queries.\n', encoding='utf-8')
+            self.assertRaisesRegex(ConversionError, r'at frame 684 \(GPU GP1 unknown command 0x09', psxr_conversion.advance, link, 660, 720)
 
 
 class OurWindow(unittest.TestCase):
@@ -1239,6 +1249,28 @@ class Corrections(unittest.TestCase):
             found = selftest.check(Path(folder).resolve(), 7, 60)
         self.assertEqual((found['runs'], found['unexplained']), (720, []))
         self.assertTrue(found['named'], 'the programs are not hard enough')
+
+    @unittest.skipUnless(os.name == 'nt', 'Windows reads a .bat in the code page of its console')
+    def test_the_engine_is_built_in_a_folder_with_accents(self):
+        """CMake puts a step longer than a Windows command line in a .bat, in UTF-8 (the packaged converter, 29 December 2026, stopped there)."""
+        from retrorecomp import core, toolchain
+        try:
+            cmake, generator = core.toolchain()
+        except ConversionError as error:
+            self.skipTest(str(error))
+        if generator != 'Ninja' or toolchain.requested() == toolchain.MSVC:
+            self.skipTest('not the portable tools')
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
+            source, build, log = Path(folder).resolve() / '\u00c9t\u00e9 (2026) & co' / 'source', Path(folder).resolve() / '\u00c9t\u00e9 (2026) & co' / 'build', Path(folder) / 'log'
+            source.mkdir(parents=True)
+            words = ' '.join(f'"${{CMAKE_CURRENT_BINARY_DIR}}/{n:04d}"' for n in range(200))
+            (source / 'CMakeLists.txt').write_text('cmake_minimum_required(VERSION 3.20)\nproject(accents NONE)\nadd_custom_command(OUTPUT done.txt '
+                                                   f'COMMAND ${{CMAKE_COMMAND}} -E echo {words}\n COMMAND ${{CMAKE_COMMAND}} -E touch done.txt VERBATIM)\n'
+                                                   'add_custom_target(all_of_it DEPENDS done.txt)\n', encoding='utf-8')
+            core.run([cmake, '-S', source, '-B', build, '-G', generator], log=log)
+            self.assertTrue(list(build.rglob('*.bat')), 'the step is not long enough')
+            psxr_engine.build_target(cmake, build, 'all_of_it', log=log)
+            self.assertTrue((build / 'done.txt').is_file())
 
     def test_what_is_quicker_gives_what_the_engine_gives(self):
         """Random primitives and random instructions through both ways: tools/psxr_speed_selftest.py, shorter."""
