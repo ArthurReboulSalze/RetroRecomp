@@ -22,7 +22,11 @@ import subprocess
 import sys
 
 ROOT = Path(__file__).resolve().parents[1]
-QUIET = {'SDL_VIDEODRIVER': 'dummy', 'SDL_AUDIODRIVER': 'dummy', 'SDL_RENDER_VSYNC': '0', 'SDL_GAMECONTROLLER_IGNORE_DEVICES_EXCEPT': '0x0000/0x0000'}
+sys.path.insert(0, str(ROOT))
+
+from retrorecomp.hidden_runs import REAL_PADS_OFF   # noqa: E402
+
+QUIET = {'SDL_VIDEODRIVER': 'dummy', 'SDL_AUDIODRIVER': 'dummy', 'SDL_RENDER_VSYNC': '0', **REAL_PADS_OFF}
 # The converter each window starts: the repository's, its rooms allowed on this PC's own address as in the network's tests.
 CONVERTER = '''"""The converter of tools/window_match_check.py: the repository's, its rooms on 127.0.0.1."""
 import runpy, sys

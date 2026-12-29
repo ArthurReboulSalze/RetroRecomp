@@ -49,7 +49,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))  # tools/, also when im
 from retrorecomp import hostkit
 from retrorecomp.core import run, toolchain
 from retrorecomp.platforms import build_executable, build_jobs, cmake_target_args, sdl_install
-from hostkit_capabilities_selftest import REAL_PADS_OFF
+from retrorecomp.hidden_runs import REAL_PADS_OFF
 
 DRIVERS = ('direct3d11', 'opengl') if os.name == 'nt' else ('opengl',)
 STAGE1_DRIVERS = ('direct3d11', 'direct3d12', 'opengl') if os.name == 'nt' else ('opengl',)

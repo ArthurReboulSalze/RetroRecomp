@@ -16,6 +16,7 @@ import unittest
 import zipfile
 from unittest.mock import Mock, patch
 
+from retrorecomp.i18n import tr
 from retrorecomp import knowledge, knowledge_base_archive, knowledge_document, knowledge_exchange, online, online_base, shared_batch
 from retrorecomp import imported_store
 from tests.test_shared_base import (ENGINE, IDENTITY, KEY, OTHER_ENGINE, OTHER_KEY, BaseHarness, base_archive, entry,
@@ -571,6 +572,33 @@ class StoreTests(BaseHarness):
         online.update_base()
         self.assertEqual(online.check_base(force=True), {'local': 5, 'latest': 5, 'newer': False, 'error': None})
 
+    def test_the_size_of_a_first_base_is_read_from_the_manifest_alone(self):
+        """What the window says before the first conversion: nothing is downloaded for it, and no size is made up."""
+        built = entry(part(1, 'standard', (0x100,)))
+        games = {KEY: (built[0], [1])}
+        self.publish(3, games, entries=[built])
+        full = self.server.base['manifest']['full']['bytes']
+        self.assertEqual(online.first_base_bytes(), full)
+        self.assertEqual(self.gets(), ['base3'])
+        # A complete base older than the latest: the difference that follows it is downloaded too.
+        self.publish(5, games, full=3)
+        manifest = self.server.base['manifest']
+        self.assertEqual(online.first_base_bytes(), full + manifest['deltas']['3']['bytes'])
+        # The beginning an earlier, cut download left is not downloaded again.
+        kept = online._resume_path(manifest['full'])
+        kept.parent.mkdir(parents=True, exist_ok=True)
+        kept.write_bytes(b'x' * 10)
+        self.assertEqual(online.first_base_bytes(), full - 10 + manifest['deltas']['3']['bytes'])
+        self.server.base['fail'] = True
+        self.assertIsNone(online.first_base_bytes())
+        self.server.base['fail'] = False
+        self.stop_server()
+        self.assertIsNone(online.first_base_bytes(), 'offline')
+        with patch.dict(os.environ, {'RETRO_RECOMP_SERVICE': ''}):
+            self.assertEqual(online.first_base_bytes(), 0)
+        self.install(3, games, [built])
+        self.assertEqual(online.first_base_bytes(), 0, "the installer's copy is a base")
+
     def test_checking_is_silent_when_the_service_cannot_be_reached(self):
         built = entry(part(1, 'standard', (0x100,)))
         # No base anywhere and none published: nothing to offer.
@@ -631,7 +659,7 @@ class StoreTests(BaseHarness):
         stages = [event['stage'] for event in events() if event['stage'] is not None]
         self.assertEqual([stage for at, stage in enumerate(stages) if stage not in stages[:at]],
                          ['base_ask', 'base_plan', 'base_delta', 'base_check', 'base_install', 'base_done'])
-        size = shared_batch.byte_size(self.server.base['manifest']['deltas']['1']['bytes'])
+        size = shared_batch.byte_size(self.server.base['manifest']['deltas']['1']['bytes'], lambda key, **values: tr(key, 'en', **values))
         self.assertEqual(log, [f'Shared base: updating from no. 1 to no. 2 ({size} to download).'], 'no step took a second')
         done = next(event for event in events() if event['stage'] == 'base_done')
         self.assertEqual(done['figures'], {'version': 2, 'size': size})
@@ -828,7 +856,7 @@ class RepairTests(BaseHarness):
         self.lose_copy()
         lines = []
         self.assertIsNone(online.update_base(base_steps(lines.append))['error'])
-        size = shared_batch.byte_size(self.server.base['manifest']['full']['bytes'])
+        size = shared_batch.byte_size(self.server.base['manifest']['full']['bytes'], lambda key, **values: tr(key, 'en', **values))
         said = f'Shared base: the local base (no. 2) is incomplete; the complete base is fetched instead, up to no. 3 ({size} to download).'
         self.assertEqual(lines.count(said), 1)
         first = next(at for at, line in enumerate(lines) if line.startswith('Shared base: downloading the complete base'))

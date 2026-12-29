@@ -92,6 +92,8 @@ system's build tools... »); otherwise the command stops with exit code 3 and na
 Ubuntu, Fedora and their relatives, the commands elsewhere). Ctrl-C at the question stops the command (exit code 130). `batch` writes its record
 (`datas/Retro-Recomp-batch.json` in the output folder) and prints it. Without `--language` a machine folder keeps the language its
 games already use. Machine options (BIOS files, RAM sizes...) are flags named after the Options window; `--help` lists them.
+The shared base is brought up to date first, at most once a day; a first `batch` downloads all of it (over 400 MB). Its size is
+said before the download, then its steps with their figures, on stderr, as `sync` does.
 Each game converted (by `convert`, `batch` or the window) also leaves what it said in
 `datas/logs/conversions/<title>-<date>.log`, with its outcome and, for a failure, the error's trace (the newest 20 are kept,
 each cut to its last 64 KB); a failed game's log path is printed, and the batch record names it (`conversion_log`).
@@ -127,7 +129,7 @@ in the game's F2 Options) and the profile exists; `--profile` forces it, `--no-p
 machine's settings, `RETRO_RECOMP_SETTINGS_SHARED=1`). A game is never started in a multiplayer session from here. The game's output goes to
 `datas/logs/games/<title>-<date>.log` (the newest 20 are kept, each cut to 64 KB), whose path is printed.
 `--headless` sets SDL's offscreen video and dummy audio (`SDL_VIDEODRIVER=offscreen`, `SDL_AUDIODRIVER=dummy`): no window and no
-sound. `--timeout` stops the game after that many seconds (exit code 124).
+sound; the PC's gamepads are not read either, so that someone can play another game meanwhile. `--timeout` stops the game after that many seconds (exit code 124).
 
 **The exit code of `play` is the game's own**, not one of the table below.
 
@@ -308,7 +310,7 @@ do; nothing here needs the window.
 Safe defaults:
 
 - **No visible window.** Use `play --headless` (or set `SDL_VIDEODRIVER=offscreen SDL_AUDIODRIVER=dummy` for any game started
-  by hand) and always `--timeout`. Never open `gui` from an agent.
+  by hand, with the switches of `retrorecomp/hidden_runs.py`: without them such a game hears every press of the PC's pads) and always `--timeout`. Never open `gui` from an agent.
 - **Low priority for heavy work.** `--low-priority`, and `batch --jobs 1` or `2` (the default is automatic and can use the whole PC) while someone is using the PC.
   Conversions compile C code and take minutes.
 - **Never touch the player's real saves.** A game saves into `datas/` beside its executable. To test a game, copy the game

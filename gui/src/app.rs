@@ -406,16 +406,21 @@ impl Ui {
     /// the log just said those very words (a failure the services wrote already).
     pub(crate) fn result_to_log(&mut self, key: &str) {
         let Some(index) = self.queue.index_of(key) else { return };
-        let row = &self.queue.rows[index];
+        let mut row = self.queue.rows[index].clone();
         if matches!(row.status.as_str(), "waiting" | "converting") {
             return;
         }
-        let detail = RowTexts { strings: self.log_words(), systems: &self.systems }.detail(row, &self.queue.rows);
+        // The row says why in the player's language; the log says it in English (the converter gives both: ui_bridge.told).
+        if let Some(english) = row.result.get("message_log").opt_str().map(str::to_string) {
+            row.error = Some(english);
+        }
+        let detail = RowTexts { strings: self.log_words(), systems: &self.systems }.detail(&row, &self.queue.rows);
         let detail = detail.trim();
         // the failure's own words, when the services just wrote them
         let failure = row.error.clone().or_else(|| row.result.get("message").opt_str().map(str::to_string)).unwrap_or_default();
+        let failure = failure.trim().lines().next().unwrap_or_default();       // the log holds one line for each of its lines
         let said = |words: &str| !words.trim().is_empty() && self.log.lines.iter().rev().take(20).any(|line| line.contains(words.trim()));
-        if detail.is_empty() || said(detail) || row.status == "error" && said(&failure) {
+        if detail.is_empty() || said(detail) || row.status == "error" && said(failure) {
             return;
         }
         let line = format!("{} — {detail}", row.title);
@@ -610,12 +615,12 @@ impl Ui {
             // at any time but during a conversion (or a clean-up): a scan or the start's restore is cancelled by it (bridge op_clear)
             Btn::Clear => !self.converting && !self.options.cleaning && !self.knowledge.busy && !self.options_open,
             // while a line runs, « Convert all » adds to it the rows it does not hold yet
-            Btn::ConvertAll => self.may_add() && !self.options_open,
+            Btn::ConvertAll => self.may_add() && !self.options_open && !self.extras.tools_checking,
             // Options open only while nothing runs (gui_options.show_options); open, the button closes them
             Btn::Options => self.options_open || !self.busy(),
-            Btn::Convert => !self.queue.selected.is_empty() && self.scanning.is_none() && !self.stopping,
+            Btn::Convert => !self.queue.selected.is_empty() && self.scanning.is_none() && !self.stopping && !self.extras.tools_checking,
             Btn::Pause | Btn::Stop => self.converting && !self.stopping,
-            Btn::Retry => self.may_add() && !self.queue.failed_keys().is_empty(),
+            Btn::Retry => self.may_add() && !self.extras.tools_checking && !self.queue.failed_keys().is_empty(),
             Btn::Knowledge => !self.busy() && !self.options_open,
             Btn::Board => self.player.available,
             Btn::FrontEnd => true,
@@ -982,6 +987,7 @@ impl App {
             }
             Incoming::Closed(why) => {
                 self.bridge = None;
+                self.ui.extras.tools_checking = false;          // its answer will not come
                 if self.close_when_idle {
                     event_loop.exit();
                     return;
@@ -2770,7 +2776,7 @@ impl App {
 
     /// The next moment something must move on its own: the spinner's next frame, a hint to show.
     fn next_wake(&mut self) -> Option<Instant> {
-        if self.lookup_again() || self.restart_due() {
+        if self.lookup_again() || self.tools_question_due() || self.restart_due() {
             self.redraw();
         }
         if self.geometry_due.is_some_and(|due| Instant::now() >= due) {
@@ -3489,6 +3495,24 @@ mod protocol_tests {
                                     services wrote already is not written twice: {lines:?}");
         assert_eq!(&lines[..2], ["3 ROMs added.", "One system, one set of settings."]);
         assert!(lines[2].starts_with("Game a — Fallback: 12 cycles"), "its name and what ran on the interpreter: {}", lines[2]);
+    }
+
+    /// The row says why in the player's language, the log in English (`message_log`), and a failure of several lines the services
+    /// already wrote is not written again.
+    #[test]
+    fn a_failure_is_in_english_in_the_log_and_in_the_player_s_language_in_the_row() {
+        let mut ui = Ui::default_for_tests();
+        ui.queue.rows = vec![crate::model::Row::from_json(&Json::parse(r#"{"key":"a","path":"C:/a.sms","title":"Jeu","system":"sms","status":"error",
+            "result":{"status":"error","message":"Le téléchargement s'est arrêté (réseau).\nfatal: early EOF","message_log":"The download stopped (network).\nfatal: early EOF"}}"#).unwrap())];
+        ui.result_to_log("a");
+        let log = ui.log.lines.iter().cloned().collect::<Vec<_>>().join("\n");
+        assert!(log.contains("Jeu — The download stopped (network).") && !log.contains("téléchargement"), "{log}");
+        let row = &ui.queue.rows[0];
+        assert!(RowTexts { strings: &ui.strings, systems: &ui.systems }.status(row, &ui.queue.rows).ends_with("Le téléchargement s'est arrêté (réseau)."));
+        let written = ui.log.lines.len();
+        ui.log.push("Jeu : The download stopped (network).\nfatal: early EOF");
+        ui.result_to_log("a");
+        assert_eq!(ui.log.lines.len(), written + 2, "said already");
     }
 
     #[test]

@@ -762,8 +762,8 @@ class PublishedBaseTests(BaseHarness):
             self.assertEqual(log({'version': None, 'games': 0, 'asked': 1, 'note': 'no_base', 'error': None}), [])
             # An update that came in is said, with its size.
             updated = {**received, 'games': 0, 'update': {'source': 'delta', 'version': 412, 'previous': 410,
-                                                          'downloaded_bytes': 3 * 1048576, 'error': None}}
-            self.assertEqual(log(updated)[0], tr('base_updated', 'en', version=412, size='3.0 MiB'))
+                                                          'downloaded_bytes': 3_000_000, 'error': None}}
+            self.assertEqual(log(updated)[0], tr('base_updated', 'en', version=412, size='3.0 MB'))
             # No connection: the local base is said to be used, and with none, the full discovery,
             # in the log and as one notice per session.
             offline = {'version': 412, 'games': 0, 'asked': 1, 'note': None, 'offline': True,
@@ -786,8 +786,8 @@ class PublishedBaseTests(BaseHarness):
         owner = ui_bridge.Bridge.__new__(ui_bridge.Bridge)
         for code in LANGUAGES:
             owner.language = code
-            done = {'version': 9, 'previous': 7, 'downloaded_bytes': 2048, 'source': 'delta', 'error': None}
-            self.assertEqual(owner.base_update_line(done), tr('base_updated', code, version=9, size='2 KiB'))
+            done = {'version': 9, 'previous': 7, 'downloaded_bytes': 2000, 'source': 'delta', 'error': None}
+            self.assertEqual(owner.base_update_line(done), tr('base_updated', code, version=9, size=tr('size', code, value=2)))
             self.assertEqual(owner.base_update_line({**done, 'source': None, 'downloaded_bytes': 0}),
                              tr('base_up_to_date', code, version=9))
             for failure, phrase in (('offline', 'online_unreachable'), ('verify', 'base_error_verify'),

@@ -823,7 +823,9 @@ def main() -> int:
                 keys = shared_batch.rom_keys([(item.system, item.sha256, item.path) for item in items
                                               if item.system and item.sha256 and not item.error], ng_bios,
                                              machine.get(bios_choice.UNASKED, {}).get('ng'))
-                outcome = shared_batch.prepare(keys, use_shared)
+                # A first batch downloads the whole base: its size, then its steps, as `sync` says them.
+                outcome = shared_batch.prepare(keys, use_shared, cli_commands.base_steps(
+                    lambda text: print(text, file=sys.stderr, flush=True), args.language))
                 say = lambda key, **values: tr(key, args.language, **values)
                 def problem(error):
                     return (shared_batch.base_problem(error, say)

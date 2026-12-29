@@ -312,7 +312,8 @@ def validate_bios(path: Path | None) -> dict:
     result = {'system': 'mvs', 'region': 'eu', 'members': selected, 'sha256': identity}
     if free:                # a player's own BIOS has no such field: its games' requests stay as they are
         result['family'] = neogeo_neofree.FAMILY
-    aes = by_name.get('neo-epo.bin')
+    # NeoFree BIOS's release has that name too, for other emulators: its own arcade ROM again, not the console's.
+    aes = None if free else by_name.get('neo-epo.bin')
     if aes:
         if aes['bytes'] != 0x20000 or aes['crc32'] != 0xd27a71f1:
             raise ValueError('Incorrect AES export BIOS revision/content: neo-epo.bin.')

@@ -21,11 +21,13 @@ import time
 from . import cli_support as cli
 from .compiled_games import STATUSES
 from .cli_support import Ambiguous
+from .hidden_runs import REAL_PADS_OFF
 from .throttle import Throttle
 
 PLAY_TIMEOUT_CODE = 124       # the code of `play --timeout` when the game had to be stopped (the one of coreutils' timeout)
 # A headless play (an agent's) never loads or writes the game's last session: it marks the save beside a waiting one (docs/HOST_KIT.md D38).
-HEADLESS_ENVIRONMENT = {'SDL_VIDEODRIVER': 'offscreen', 'SDL_AUDIODRIVER': 'dummy', 'RETRORECOMP_NO_RESUME': '1'}
+# Nor does it hear the PC's pads: someone may be playing another game with them.
+HEADLESS_ENVIRONMENT = {'SDL_VIDEODRIVER': 'offscreen', 'SDL_AUDIODRIVER': 'dummy', 'RETRORECOMP_NO_RESUME': '1', **REAL_PADS_OFF}
 
 
 # ---- the collection ----------------------------------------------------------------------------------------------------
@@ -433,21 +435,22 @@ def covers_apply(args, chosen) -> int:
 SYNC_EVERY = 5.0        # seconds between two lines of one step of the base's update
 
 
-def base_steps(say):
-    """The steps of the base's update (`online.update_base`) as the window's own sentences, in English: one line when a step
-    begins, one when it ends and at most one every SYNC_EVERY seconds between."""
+def base_steps(say, language: str = 'en'):
+    """The steps of the base's update (`online.update_base`) as the window's own sentences (`sync` says them in English, `batch` in
+    its --language): how much it downloads, one line when a step begins, one when it ends and at most one every SYNC_EVERY seconds
+    between."""
     from .i18n import tr
     from .shared_batch import BASE_STEPS, plan_line, step_figures
     every = Throttle(SYNC_EVERY)
 
     def progress(stage, done, total):
-        english = lambda key, **values: tr(key, 'en', **values).replace('\u2026', '...')     # a console may lack the character
+        words = lambda key, **values: tr(key, language, **values).replace('\u2026', '...')     # a console may lack the character
         if stage == 'base_plan':
-            say(plan_line(done, total, english))
+            say(plan_line(done, total, words))
         elif stage in BASE_STEPS:
             if not every.due(stage, final=lambda: done >= total):
                 return
-            say(english('prep_' + stage, **step_figures(stage, done, total)))
+            say(words('prep_' + stage, **step_figures(stage, done, total, words)))
     return progress
 
 

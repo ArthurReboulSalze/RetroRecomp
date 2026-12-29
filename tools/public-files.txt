@@ -225,7 +225,7 @@ assets/locales/ru.json
 assets/locales/zh.json
 assets/mitchell-catalogue.json
 assets/neofree-bios-logo.png
-assets/neofree-bios/neofree-bios-0.3.1.zip
+assets/neofree-bios/neofree-bios-0.3.2.zip
 assets/neogeo-catalogue.json
 assets/release-stamps.json
 assets/rom-folders.json
@@ -1854,6 +1854,7 @@ retrorecomp/guns16.py
 retrorecomp/gx400.py
 retrorecomp/gx400_board.py
 retrorecomp/gx400_catalogue.py
+retrorecomp/hidden_runs.py
 retrorecomp/hostkit.py
 retrorecomp/i18n.py
 retrorecomp/imported_store.py
@@ -2362,6 +2363,7 @@ tests/fixtures/presentation/mode4_reference.inc
 tests/fixtures/z80_phases.json
 tests/game_rows_reference.json
 tests/gun_rows_reference.json
+tests/hidden_pads_harness.c
 tests/internet_key_1_15_6.py
 tests/megacd_generator_pins.json
 tests/online_fake_site.py
@@ -2617,6 +2619,7 @@ tests/test_gun_rows.py
 tests/test_guns16.py
 tests/test_gx400.py
 tests/test_held_saves.py
+tests/test_hidden_runs.py
 tests/test_hostkit.py
 tests/test_hostkit_ab.py
 tests/test_hostkit_adapters.py

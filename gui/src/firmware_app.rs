@@ -365,6 +365,85 @@ mod tests {
         }
     }
 
+    /// The review of 29 December 2026 (E1): the look may take three seconds. One look and one install at a time, whatever is pressed, and the
+    /// question never takes the place of a card the player reads.
+    #[test]
+    fn the_build_tools_are_looked_at_asked_about_and_installed_once() {
+        use crate::extras_app::XPending;
+        use crate::overlay::{Dialog, Overlay};
+        use crate::view::Btn;
+        let missing = Json::parse(r#"{"ready":false,"missing":{"git":true},"windows":true,"note":"N"}"#).unwrap();
+        let asks = |app: &App| matches!(&app.ui.overlay, Some(Overlay::Dialog(dialog)) if dialog.choices.iter().any(|choice| matches!(choice.action, crate::app::Action::ToolsInstall(..))));
+        let Some(mut app) = window() else { return };
+        app.ui.extras.tools_ready = false;
+        app.ui.ready = true;
+        app.ui.queue.selected = ["m"].map(String::from).into();
+        assert!(app.ui.enabled(Btn::Convert));
+        app.convert_rows(vec!["m".into()], true, Rows::Picked);
+        assert_eq!(app.ui.status.0, "tools_preparing", "said at once");
+        assert!(!app.ui.enabled(Btn::Convert) && !app.ui.enabled(Btn::ConvertAll), "greyed while it looks");
+        app.convert_rows(vec!["k".into()], true, Rows::Picked);              // a drop, or the row's menu
+        assert_eq!(count(&app, "tools_check"), 1);
+        // the player opened a card meanwhile: the question waits until it is closed
+        app.ui.overlay = Some(Overlay::Dialog(Dialog::notice("T".into(), "a card".into(), "OK".into()).unwrap()));
+        app.extra_answer(XPending::ToolsCheck(vec!["m".into()], Rows::Picked), &missing, None);
+        assert!(!asks(&app) && !app.tools_question_due(), "the other card is read first");
+        app.convert_rows(vec!["o".into()], true, Rows::Picked);
+        assert_eq!(count(&app, "tools_check"), 1, "nor a second look while its question waits");
+        app.ui.overlay = None;
+        assert!(app.tools_question_due() && asks(&app) && !app.tools_question_due(), "asked once");
+        assert!(app.ui.enabled(Btn::Convert) && app.ui.status.0 == "ready");
+        // yes: one install, whatever comes late
+        app.ui.overlay = None;
+        app.tools_install(vec!["m".into(), "k".into()], Rows::Picked, Json::Null);
+        app.extra_answer(XPending::ToolsCheck(vec!["p".into()], Rows::Picked), &missing, None);
+        assert!(app.ui.overlay.is_none() && !app.tools_question_due(), "no question over the running install");
+        app.tools_install(vec!["q".into()], Rows::Picked, Json::Null);
+        assert_eq!(count(&app, "tools_install"), 1);
+        app.extra_answer(XPending::ToolsInstall(vec!["m".into(), "k".into()], Rows::Picked), &Json::parse(r#"{"ok":true}"#).unwrap(), None);
+        no_copies(&mut app);
+        let keys = app.sent.iter().rfind(|(op, _)| op == "convert").map(|(_, fields)| fields.get("keys").arr().iter().map(|key| key.str().to_string()).collect::<Vec<_>>());
+        assert_eq!(keys.as_deref(), Some(["m", "k", "o", "p", "q"].map(String::from).as_slice()), "every row asked is converted, once");
+        // no: what was asked meanwhile does not start by itself after a later install
+        let Some(mut app) = window() else { return };
+        app.ui.extras.tools_ready = false;
+        app.convert_rows(vec!["m".into()], true, Rows::Picked);
+        app.convert_rows(vec!["k".into()], true, Rows::Picked);
+        app.extra_answer(XPending::ToolsCheck(vec!["m".into()], Rows::Picked), &missing, None);
+        assert!(asks(&app));
+        app.ui.overlay = None;
+        app.extra_act(crate::extras::XAct::ToolsLater);
+        assert!(app.ui.extras.tools_waiting.is_empty());
+        app.convert_rows(vec!["m".into()], true, Rows::Picked);
+        assert_eq!(count(&app, "tools_check"), 2, "the next press looks again");
+    }
+
+    /// A Linux whose tools are installed by hand gets a notice, not a question: rows pressed while it waits behind another card do not join
+    /// the next press.
+    #[test]
+    fn a_notice_about_the_build_tools_keeps_no_row_for_later() {
+        use crate::extras_app::XPending;
+        use crate::overlay::{Dialog, Overlay};
+        let by_hand = Json::parse(r#"{"ready":false,"missing":{"commands":["cmake"]},"windows":false,"note":""}"#).unwrap();
+        let Some(mut app) = window() else { return };
+        app.ui.extras.tools_ready = false;
+        app.convert_rows(vec!["m".into()], true, Rows::Picked);
+        app.ui.overlay = Some(Overlay::Dialog(Dialog::notice("T".into(), "a card".into(), "OK".into()).unwrap()));
+        app.extra_answer(XPending::ToolsCheck(vec!["m".into()], Rows::Picked), &by_hand, None);
+        app.convert_rows(vec!["k".into()], true, Rows::Picked);
+        assert_eq!(app.ui.extras.tools_waiting.len(), 1);
+        app.ui.overlay = None;
+        assert!(app.tools_question_due() && app.ui.overlay.is_some());
+        assert!(app.ui.extras.tools_waiting.is_empty() && app.ui.status.0 == "ready");
+        // the tools are there now: the next press converts its own row, and only that one
+        app.ui.overlay = None;
+        app.convert_rows(vec!["o".into()], true, Rows::Picked);
+        app.extra_answer(XPending::ToolsCheck(vec!["o".into()], Rows::Picked), &Json::parse(r#"{"ready":true}"#).unwrap(), None);
+        no_copies(&mut app);
+        let keys = app.sent.iter().rfind(|(op, _)| op == "convert").map(|(_, fields)| fields.get("keys").arr().iter().map(|key| key.str().to_string()).collect::<Vec<_>>());
+        assert_eq!(keys.as_deref(), Some(["o".to_string()].as_slice()));
+    }
+
     /// The look for the build tools, or their install, comes between the press and the conversion: the first ones of a session.
     #[test]
     fn the_look_for_the_build_tools_forgets_nothing_of_the_press() {

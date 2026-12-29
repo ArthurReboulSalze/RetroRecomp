@@ -27,6 +27,8 @@ pub const RELEASES_URL: &str = "https://github.com/ArthurReboulSalze/RetroRecomp
 pub enum XAct {
     /// Close the panel on top.
     Close,
+    /// « No » to the build tools' question.
+    ToolsLater,
     /// The row menu's « Keep both » (false) or « Replace » (true) for the exes made one per disc of its game (earlier.rs).
     EarlierReplace(bool),
     /// « Remove » after the line: these rows' disc exes go to the Recycle Bin.

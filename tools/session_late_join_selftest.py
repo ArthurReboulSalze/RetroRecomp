@@ -37,12 +37,12 @@ import time
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
+from retrorecomp.hidden_runs import REAL_PADS_OFF   # noqa: E402
 from retrorecomp.netplay import (LinkSimulator, Settings, late_join, rollback, scripted_inputs,      # noqa: E402
                                  session_pipe as pipe, seat_map)
 from retrorecomp.netplay.session_game import SessionGame                                              # noqa: E402
 
-HIDDEN = {'SDL_VIDEODRIVER': 'dummy', 'SDL_AUDIODRIVER': 'dummy', 'SDL_RENDER_VSYNC': '0',
-          'SDL_GAMECONTROLLER_IGNORE_DEVICES_EXCEPT': '0x0000/0x0000'}
+HIDDEN = {'SDL_VIDEODRIVER': 'dummy', 'SDL_AUDIODRIVER': 'dummy', 'SDL_RENDER_VSYNC': '0', **REAL_PADS_OFF}
 TOKEN = 0x6c61_7465_6a6f_696e
 WAIT = 120.0                       # seconds for any one step: a hang, not a speed
 
