@@ -101,6 +101,7 @@ class PageToPictureTests(unittest.TestCase):
         for change in (('saturn_host.c', "|| !saves_allowed || ++battery_frames", '|| ++battery_frames'),
                        ('saturn_host.c', 'if (battery_path && saves_allowed && !saturn', 'if (battery_path && !saturn'),
                        ('saturn_host.c', 'if (!saturn_battery_put(machine, in, size))\n        return false;', 'saturn_battery_put(machine, in, size);'),
+                       ('saturn_host.c', 'if (session && session[0])', 'if (0)'),
                        ('saturn_host.c', 'return SATURN_BATTERY_IMAGE_BYTES;', 'return 0;'),
                        ('rrhk_saturn.c', '.side_effects = rr_saturn_saves_allowed,', '')):
             with self.subTest(change[2]):

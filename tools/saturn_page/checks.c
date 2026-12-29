@@ -9,6 +9,7 @@
 #include "saturn_host.h"
 #include "battery.h"
 #include "hostkit/hostkit.h"
+#include "hostkit/hostkit_session.h"
 
 #define CHECK(condition) do { if (!(condition)) { fprintf(stderr, "checks.c:%d: %s\n", __LINE__, #condition); exit(1); } } while (0)
 
@@ -67,7 +68,7 @@ static int row(const char *name) {
 }
 
 /* ---- a match: the battery memory of the engine that is not there is one byte repeated ---- */
-enum { ALONE, GUEST, HOST };
+enum { ALONE, GUEST, HOST, NOT_BEGUN };
 static uint8_t memory_byte = 1;
 static unsigned files_written;
 static bool has_run;
@@ -97,6 +98,7 @@ int rrhk_main(const RrhkMachine *machine, const char *title, int flags) {
     uint8_t record[SATURN_BATTERY_IMAGE_BYTES];
     const size_t size = machine->session_save(NULL, 0);
     CHECK(size == sizeof(record) && !machine->session_save(record, size - 1) && machine->session_save(record, size) == size && record[0] == memory_byte);
+    if (seat == NOT_BEGUN) return 0;           /* the other seat's game stopped first: the kit leaves before it sets the match up */
     if (seat != ALONE) machine->side_effects(false);
     if (seat == GUEST) {
         memset(record, 7, sizeof(record));
@@ -121,7 +123,7 @@ int rrhk_main(const RrhkMachine *machine, const char *title, int flags) {
 
 static void matches(const char *path) {
     save_path = path;
-    for (seat = ALONE; seat <= HOST; ++seat) {
+    for (seat = ALONE; seat <= NOT_BEGUN; ++seat) {
         uint8_t old[SATURN_BATTERY_IMAGE_BYTES];
         memset(old, 3, sizeof(old));
         FILE *file = fopen(path, "wb");
@@ -130,6 +132,13 @@ static void matches(const char *path) {
         files_written = 0;
         has_run = false;
         rr_saturn_saves_allowed(true);
+        if (seat == NOT_BEGUN) {
+#ifdef _WIN32
+            _putenv(RRHK_SESSION_ENV "=a-pipe");
+#else
+            setenv(RRHK_SESSION_ENV, "a-pipe", 1);
+#endif
+        }
         saturn_external_host(NULL, path);
         CHECK(files_written == (seat == ALONE ? 2u : 0u));                /* alone: after the change, and at the end */
         CHECK(seat == HOST || file_byte(path) == 3);

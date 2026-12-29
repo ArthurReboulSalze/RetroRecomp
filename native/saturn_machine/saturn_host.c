@@ -13,6 +13,7 @@
 #include "saturn_title_build.h"
 #include "saturn_game_config.h"
 #include "battery.h"
+#include "hostkit/hostkit_session.h"
 
 #ifndef SATURNLLR_TITLE_NAME
 #define SATURNLLR_TITLE_NAME "saturn"
@@ -44,7 +45,7 @@ static void audio_sink(void *user, int16_t left, int16_t right) {
  * that does, loses nothing saved more than two seconds before. Looked at once a second; a save still under way waits for the next look. */
 enum { BATTERY_LOOK = 60 };
 static const char *battery_file;
-static bool saves_allowed = true;    /* false from a match's start: no seat writes its file, the host once at a clean end (rr_saturn_battery_commit) */
+static bool saves_allowed = true;    /* false in a game started for a match, even one that never begins: no seat writes its file, the host once at a clean end (rr_saturn_battery_commit) */
 static const char *battery_path_kept; /* the same, also for the write of a match's end */
 static SaturnBattery battery_kept, battery_seen;
 static unsigned battery_frames;
@@ -153,8 +154,9 @@ void rr_saturn_restart(void) {
 uint64_t rr_saturn_digest(void) { return saturn_machine_digest(machine); }
 void rr_saturn_saves_allowed(bool allowed) { saves_allowed = allowed; }
 
-/* Always a record, with or without a save file: the clock in it was set from this PC's when the game started, and two seats that each kept
- * their own would not play the same game. */
+/* Always a record, with or without a save file: it holds the console's clock and settings, and two seats that each kept their own would not play
+ * the same game. Without a file the clock is the console's own first one (31 December 1993, 23:59:59, not set), never this PC's: the engine's
+ * runner takes the PC's for its own window or when asked (`--host-clock`), and saturn_game.c does not ask. */
 size_t rr_saturn_battery_image(void *out, size_t capacity) {
     if (!out)
         return SATURN_BATTERY_IMAGE_BYTES;
@@ -281,6 +283,9 @@ int saturn_external_host(SaturnMachine *handed, const char *battery_path) {
     battery_file = battery_path_kept = battery_path && battery_path[0] ? battery_path : NULL;
     saturn_machine_get_battery(machine, &battery_kept);
     battery_seen = battery_kept;
+    const char *session = getenv(RRHK_SESSION_ENV);
+    if (session && session[0])
+        saves_allowed = false;                             /* a match that fails before its setup never tells the machine so */
     const int code = rr_saturn_sdl_main(SATURNLLR_TITLE_NAME);
     battery_file = NULL;                                   /* the last write is below, after the checks of a test run */
     test_check();
