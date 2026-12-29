@@ -291,7 +291,7 @@ RR_APART int Agnus::leap_owing(ChipRam ram, int count, Leap &leap) {
     return at - first;
 }
 
-RR_APART int Agnus::leap_with_blitter(ChipRam ram, int count, Leap &leap) {
+RR_APART_500 int Agnus::leap_with_blitter(ChipRam ram, int count, Leap &leap) {
     if (Blitter::OWING && blitter.can_owe(ram.size) && planes_apart(ram)) return leap_owing(ram, count, leap);
     const uint16_t first = h;
     const bool on = dma(BLTEN);
@@ -344,7 +344,7 @@ int Agnus::next_sprite_slot() const {
 }
 
 // From the next clock on, how far everything stays as it is. `steady_end` is the present clock where nothing does.
-RR_APART void Agnus::find_steady() {
+RR_APART_500 void Agnus::find_steady() {
     steady_end = 0;
     if (h + 1 >= calm_end) find_calm();
     if (calm_end == 0 || h < 5 || silent || h >= clocks_now - 2) return;
@@ -361,7 +361,7 @@ RR_APART void Agnus::find_steady() {
 }
 
 // What `find_steady` looks for beside the fetch units.
-RR_APART void Agnus::find_calm() {
+RR_APART_500 void Agnus::find_calm() {
     calm_end = 0;
     if (waiting || (raised_next[0] | raised_next[1])) return;
     if (dmacon_before[0] != dmacon || dmacon_before[1] != dmacon) return;

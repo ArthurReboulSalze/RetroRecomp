@@ -340,7 +340,8 @@ It has not been timed again on a Windows PC, where the figures above were higher
 
 Two causes. Questions only an Amiga 1200 has to ask (FMODE's fetches, the clock its CPU still holds) were asked at every word: now the session asks once where it must stop, and FMODE's own loop is another one. And what runs at every line no longer
 fitted in a processor's first cache for instructions, where each kind of access had its own copy of the machine's part: with one copy for the 68000, and the rare clocks apart from the usual ones, 81,000 misses a frame instead of 108,000
-(47,500 before the AGA chips; `cachegrind`, 32 KiB). The Amiga 1200's scenes take 95 to 100 % of the instructions they took. Not timed on Windows.
+(47,500 before the AGA chips; `cachegrind`, 32 KiB). The Amiga 1200's scenes take 95 to 100 % of the instructions they took. On Windows, joined to a player built for its one Amiga, 29 December 2026, a tendency only, the PC in use (48 runs of 900 frames each, in turn; the quickest and the best eighth, against the same without this):
+Lotus Turbo Challenge 2 92 and 100 %, Turrican II 96 and 95 %. On the Amiga 1200 the same calls cost Super Stardust 3 to 5 %, so a game built for it keeps its copies (`RR_APART_500`, `bus.h`): Super Stardust 99 and 99 %, Zool 2 99 and 100 %.
 
 ### The Amiga 1200
 
