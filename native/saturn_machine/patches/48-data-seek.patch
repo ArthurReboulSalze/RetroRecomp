@@ -1,28 +1,44 @@
-A data read takes the drive the time to get to its place, whatever the disc is read from.
+A data read takes the drive some time to get to its place, whatever the disc is read from.
 
-With the disc read from a file, the first sector of a data read arrived one tick after the command: only the reads of a real drive's
-timing build waited. A game that starts a read and then prepares its memory while the head moves (Virtua Fighter Remix clears its screen)
-had its data overwritten. The wait is the one the engine already gives the CD audio and its other build (CD_SEEK_CLOCKS), not a measured
-one.
+With the disc read from a file, the first sector of a data read arrived one tick after the command: only the build of a real drive's
+timing waited. A game that starts a read and then prepares its memory while the head moves (Virtua Fighter Remix clears its screen)
+had its data overwritten.
+
+The time is 250,000 clocks, about 9 milliseconds. It is a choice between two games' limits, not a console's figure: no manual read gives
+one, and the sectors that follow still come at once, far faster than a drive's. The engine's own CD_SEEK_CLOCKS (530,000, for the CD
+audio) made Sonic R speak to its sound driver during that driver's start, and wait 13 seconds.
 
 diff --git a/engine/cd_block.c b/engine/cd_block.c
-index db19927fa5f88ea521969c008b09450d195a7e26..d0ab3c9151ac41b78f7fb759a6c060d607efa40d 100644
+index db19927fa5f88ea521969c008b09450d195a7e26..34dc597ec0cc84bd7b5877d70363b47c6c2b5e1b 100644
 --- a/engine/cd_block.c
 +++ b/engine/cd_block.c
-@@ -105,8 +105,9 @@ uint64_t saturn_cd_drive_event(const SaturnCdBlock *cd)
+@@ -32,7 +32,7 @@ enum {
+     CD_DISCONNECTED = 0xff,
+     CD_TOC_WORDS = 2 * (SATURN_CD_MAX_TRACKS + 3), CD_FILE_INFO_WORDS = 6,
+     CD_COMMAND_LATENCY = 512, CD_REPORT_INTERVAL = 446000,
+-    CD_SEEK_CLOCKS = 530000, CD_AUTH_CLOCKS = 1850000, CD_DIRECTORY_CLOCKS = 1250000
++    CD_SEEK_CLOCKS = 530000, CD_DATA_SEEK_CLOCKS = 250000, CD_AUTH_CLOCKS = 1850000, CD_DIRECTORY_CLOCKS = 1250000
+ };
+ 
+ static void reset_selectors(SaturnCdBlock *cd)
+@@ -105,9 +105,12 @@ uint64_t saturn_cd_drive_event(const SaturnCdBlock *cd)
  static void queue_seek(SaturnCdBlock *cd, uint64_t clocks)
  {
  #ifdef SATURNLLR_DIRECT_DISC
 -    const SaturnDiscLayout *disc = &cd->source->layout;
 -    if (!cd->playing || disc->data_track[track_at(disc, cd->fad)]) {
-+    /* The sectors of a data read then come at once, but not before the drive has had the time to get there: Virtua Fighter Remix asks for its
-+       title, clears the screen, and fills it when the data comes. */
-+    if (!cd->playing) {
-         cd->drive_deadline = clocks + 1;
+-        cd->drive_deadline = clocks + 1;
++    /* The sectors of a data read then come at once, but not before the drive has had some time to get there. The time is a choice, not a
++       console's: Virtua Fighter Remix asks for its title, clears the screen, and fills it when the data comes (100,000 clocks are enough, 50,000
++       are not); Sonic R speaks to its sound driver after a few reads, and waits 13 seconds when that falls in the driver's own start
++       (60,000 to 520,000 clocks are right, 530,000 are not). */
++    if (cd->source->layout.data_track[track_at(&cd->source->layout, cd->fad)] || !cd->playing) {
++        cd->drive_deadline = clocks + (cd->playing ? cd_delay(cd, CD_DATA_SEEK_CLOCKS) : 1);
          return;
      }
+ #endif
 diff --git a/tests/cd_pass.c b/tests/cd_pass.c
-index 3cfe8e749c6568ce1ec14084d3354c3f3757b385..92efe6a96a3c55a1892a5998c556c92bdd4dbe7d 100644
+index 3cfe8e749c6568ce1ec14084d3354c3f3757b385..dd167c5c47ec6ef8d6c69b4fe802b9059c926186 100644
 --- a/tests/cd_pass.c
 +++ b/tests/cd_pass.c
 @@ -194,6 +194,23 @@ static int test_written_sectors(SaturnCdBlock *cd)
@@ -36,7 +52,7 @@ index 3cfe8e749c6568ce1ec14084d3354c3f3757b385..92efe6a96a3c55a1892a5998c556c92b
 +    CHECK(try_command(cd, 0x3000, 0, 0x0200, 0));
 +    const uint64_t asked = now;
 +    CHECK(try_command(cd, 0x1080, FIRST, 0x0080, 4));
-+    for (unsigned i = 1; i < 10; ++i) {
++    for (unsigned i = 1; i < 5; ++i) {
 +        saturn_cd_advance(cd, asked + i * 50000);
 +        CHECK(cd->partitions[2].count == 0);
 +    }
