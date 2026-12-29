@@ -1,0 +1,159 @@
+A program that loads over the loop a processor waits in: the processor goes on with what its cache holds.
+
+Sonic 3D Blast loads its next program over the loop in which the second SH-2 waits. The console's processor stays in its loop, which its cache
+holds; here the interpreter did the same, until the new program had native code at that very address: the processor then went to it in the
+middle of a function, with the registers of the loop. Native code is gone back to only where the cache does not hold other words.
+
+diff --git a/engine/machine.c b/engine/machine.c
+index d890c4ae73c7059cf6b30fa385c4569c10af4a7d..49f7d1bc54c3bbab4e5c975a705d96a08e13be8e 100644
+--- a/engine/machine.c
++++ b/engine/machine.c
+@@ -1883,6 +1883,26 @@ static bool bound_function_pc(SaturnCpu *cpu, uint32_t pc)
+                                        machine->low_ram, machine->high_ram, &mismatch) != NULL;
+ }
+ 
++/* The SH-2 still runs what its cache holds at `pc`, though the memory under it has changed. Sonic 3D Blast loads its next program over the loop in
++   which the second SH-2 waits: that one goes on with the loop, and the native code of what the memory holds now is not what it runs. */
++static bool runs_old_line(const SaturnCpu *cpu, uint32_t pc)
++{
++    uint32_t physical;
++    if (!(cpu->system.cache_control & SH7604_CACHE_ENABLE) || !external_address(pc, &physical) || pc != physical)
++        return false;
++    const uint8_t *bytes = work_ram(cpu->machine, physical);
++    const Sh7604CacheSet *set = &cpu->cache.set[(pc >> 4) & 63];
++    for (unsigned way = 0; bytes && way < 4; ++way)
++        if ((set->valid & (1u << way)) && set->tag[way] == pc >> 10)
++            return memcmp(set->line[way], bytes - (pc & 15), SH7604_CACHE_LINE_SIZE) != 0;
++    return false;
++}
++
++static bool native_from(SaturnCpu *cpu, uint32_t pc)
++{
++    return !runs_old_line(cpu, pc) && bound_function_pc(cpu, pc);
++}
++
+ static void clear_function_execution(SaturnCpu *cpu)
+ {
+     saturn_function_fiber_destroy(cpu->fiber);
+@@ -2552,10 +2572,10 @@ static Sh2StepResult step_function_machine(SaturnMachine *machine)
+                A partial interrupt entry or delayed branch must finish first. */
+             if (result == SH2_STEP_OK && state->pc != before + 2 && !state->delay_pending && !state->sleeping && !state->irq_inhibit &&
+                 !cpu->context.interrupt_stage) {
+-                if (cpu->callers_wait && (callee_done(state->pc, state->r[15], cpu->callee_return, cpu->callee_stack) || bound_function_pc(cpu, state->pc))) {
++                if (cpu->callers_wait && (callee_done(state->pc, state->r[15], cpu->callee_return, cpu->callee_stack) || native_from(cpu, state->pc))) {
+                     cpu->interpreter_fallback = cpu->callers_wait = cpu->stats.in_fallback = false; /* interpret_callee goes on, at this SH-2's next turn. */
+                     read_state(&cpu->function, state);   /* A saved state or a write over code before that turn takes the registers from here. */
+-                } else if (!cpu->callers_wait && bound_function_pc(cpu, state->pc))
++                } else if (!cpu->callers_wait && native_from(cpu, state->pc))
+                     clear_function_execution(cpu);
+             }
+         }
+diff --git a/tests/callee.c b/tests/callee.c
+index f90ec30dc4fd3af9448ae9f01ad2bc942526bb1a..0eb23803dbce7e68d8afc3316997ed7bbb358aed 100644
+--- a/tests/callee.c
++++ b/tests/callee.c
+@@ -10,9 +10,10 @@
+ enum { FIELDS = 120, AFTER = 2 };
+ 
+ extern const Sh2FunctionCode callee_plain_master_image, callee_goes_on_master_image, callee_writes_code_master_image, callee_plain_slave_image,
+-    callee_goes_on_slave_image, callee_writes_code_slave_image, callee_known_image;
+-static const Sh2FunctionCode *const callers[][3] = {{&callee_plain_master_image, &callee_goes_on_master_image, &callee_writes_code_master_image},
+-                                                    {&callee_plain_slave_image, &callee_goes_on_slave_image, &callee_writes_code_slave_image}};
++    callee_goes_on_slave_image, callee_writes_code_slave_image, callee_old_line_master_image,
++    callee_old_line_slave_image, callee_known_image;
++static const Sh2FunctionCode *const callers[][CALLEE_KINDS] = {{&callee_plain_master_image, &callee_goes_on_master_image, &callee_writes_code_master_image, &callee_old_line_master_image},
++                                                    {&callee_plain_slave_image, &callee_goes_on_slave_image, &callee_writes_code_slave_image, &callee_old_line_slave_image}};
+ 
+ static uint32_t word(SaturnMachine *machine, unsigned index)
+ {
+@@ -39,9 +40,10 @@ static int run(unsigned player, CalleeKind kind, bool saves, bool loads)
+     CHECK(callee_program(bios, known, kind, player == SATURN_SLAVE));
+     SaturnMachine *machine = saturn_machine_create(bios, sizeof(bios), &none, NULL, 0);
+     CHECK(machine && saturn_machine_set_function_code(machine, units, 2) && saturn_machine_power_on(machine) == SH2_STEP_OK);
++    callee_memory(known, kind);
+     CHECK(saturn_machine_mod_begin(machine) && saturn_machine_mod_write(machine, CALLEE_KNOWN, known, sizeof(known)));
+     saturn_machine_mod_finish(machine, true);
+-    for (unsigned field = 0; field < FIELDS; ++field) {
++    for (unsigned field = 0; field < (kind == CALLEE_OLD_LINE ? 12 : FIELDS); ++field) { /* interpreted from end to end: slow */
+         CHECK(play(machine, 1));
+         if (!saves)
+             continue;
+@@ -68,7 +70,7 @@ int main(void)
+ {
+     int failed = 0;
+     for (unsigned player = SATURN_MASTER; player <= SATURN_SLAVE; ++player)
+-        for (CalleeKind kind = CALLEE_PLAIN; kind <= CALLEE_WRITES_CODE; ++kind)
++        for (CalleeKind kind = CALLEE_PLAIN; kind < CALLEE_KINDS; ++kind)
+             failed |= run(player, kind, false, false) | run(player, kind, true, false) | run(player, kind, true, true);
+     return failed;
+ }
+diff --git a/tests/callee_program.h b/tests/callee_program.h
+index 181d7a5ef154b377dd6dcf56e54ed77820c5cb62..4ccb0143435fe1ad1ee064c9e805d3fac3b11590 100644
+--- a/tests/callee_program.h
++++ b/tests/callee_program.h
+@@ -15,9 +15,11 @@ enum {
+ typedef enum {
+     CALLEE_PLAIN,             /* the unknown function returns */
+     CALLEE_GOES_ON,           /* it ends with a jump to a function that has a body */
+-    CALLEE_WRITES_CODE        /* the delay slot of its return writes over that function, which the loop calls too */
++    CALLEE_WRITES_CODE,       /* the delay slot of its return writes over that function, which the loop calls too */
++    CALLEE_OLD_LINE,          /* it is a loop in the cache, which writes over itself the words of a function that has a body: the loop goes on */
++    CALLEE_KINDS
+ } CalleeKind;
+-static const char *const callee_names[] = {"plain", "goes_on", "writes_code"}, *const callee_players[] = {"master", "slave"};
++static const char *const callee_names[] = {"plain", "goes_on", "writes_code", "old_line"}, *const callee_players[] = {"master", "slave"};
+ 
+ static void callee_words(uint8_t *bytes, const uint16_t *words, unsigned count)
+ {
+@@ -29,7 +31,7 @@ static void callee_words(uint8_t *bytes, const uint16_t *words, unsigned count)
+ 
+ static bool callee_program(uint8_t *bios, uint8_t *known, CalleeKind kind, bool on_slave)
+ {
+-    enum { LOOP, RIGHT, TO_MASTER, SLAVE, IDLE };
++    enum { LOOP, RIGHT, TO_MASTER, SLAVE, IDLE, OVER };
+     static SignalAssembler assembler;
+     SignalAssembler *a = &assembler;
+     *a = (SignalAssembler){.bios = bios, .ok = true};
+@@ -44,6 +46,15 @@ static bool callee_program(uint8_t *bios, uint8_t *known, CalleeKind kind, bool
+     literal(a, 8, 0x20000000 | CALLEE_KNOWN);
+     literal(a, 12, 0x7700);
+     literal(a, 11, CALLEE_KNOWN);
++    if (kind == CALLEE_OLD_LINE) {
++        literal(a, 1, 0xfffffe92);
++        literal(a, 2, 0x7700000b);
++        op(a, 0xe001); op(a, 0x2100); op(a, 0xe009); op(a, 0xe500);  /* MOV #1,R0; MOV.B R0,@R1: the cache on; MOV #9,R0; MOV #0,R5 */
++        op(a, 0x4b0b); op(a, 0x0009);                                /* JSR @R11; NOP: never comes back */
++        op(a, 0xe601); op(a, 0x1961);                                /* MOV #1,R6; MOV.L R6,@(4,R9) */
++        a->label[OVER] = a->pc;
++        jump(a, BRA, OVER);
++    }
+     op(a, 0xe500);                                                   /* MOV #0,R5: calls */
+     op(a, 0xe600);                                                   /* MOV #0,R6: wrong counts */
+     a->label[LOOP] = a->pc;
+@@ -71,4 +82,13 @@ static bool callee_program(uint8_t *bios, uint8_t *known, CalleeKind kind, bool
+     callee_words(known, body, 3);
+     return a->ok;
+ }
++
++/* What the memory at CALLEE_KNOWN holds at first: the function, or the loop of CALLEE_OLD_LINE, one line of the cache long:
++   MOV.L R2,@R8; MOV.W R0,@(4,R8); ADD #1,R5; MOV.L R5,@(8,R9); BRA to its start; NOP. */
++static void callee_memory(uint8_t *known, CalleeKind kind)
++{
++    static const uint16_t loop[] = {0x2822, 0x8182, 0x7501, 0x1952, 0xaffa, 0x0009};
++    if (kind == CALLEE_OLD_LINE)
++        callee_words(known, loop, 6);
++}
+ #endif
+diff --git a/tests/generate_callee.c b/tests/generate_callee.c
+index b1d94e682e7a9ca3f1661d16acfb00ab732685c2..e1019417c1b01848ba7c89c1a9077ecc80ecf113 100644
+--- a/tests/generate_callee.c
++++ b/tests/generate_callee.c
+@@ -9,7 +9,7 @@ int main(int argc, char **argv)
+     if (!out)
+         return 1;
+     bool ok = true;
+-    for (unsigned program = 0; program < 2 * (CALLEE_WRITES_CODE + 1); ++program) {
++    for (unsigned program = 0; program < 2 * CALLEE_KINDS; ++program) {
+         const CalleeKind kind = (CalleeKind)(program / 2);
+         static const uint32_t start[] = {CALLEE_START};
+         char name[32];

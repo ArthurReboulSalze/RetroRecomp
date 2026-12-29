@@ -1,0 +1,670 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 4a98ec4..62c7765 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -441,6 +441,15 @@ if(BUILD_TESTING)
+     target_link_libraries(saturn-function-fiber-test PRIVATE $<$<TARGET_EXISTS:Threads::Threads>:Threads::Threads> $<$<PLATFORM_ID:Linux>:m>)
+     add_test(NAME saturn_function_fiber COMMAND saturn-function-fiber-test)
+     set_tests_properties(saturn_boot_export PROPERTIES WORKING_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/fixtures/boot-export" TIMEOUT 0)
++    # The VDP2's rotation layer, with the drawing code compiled as each video provider has it.
++    foreach(provider software gpu)
++        add_executable(saturn-rotation-${provider}-test tests/rotation.c engine/vdp2.c engine/vdp2_render.c)
++        target_include_directories(saturn-rotation-${provider}-test PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/engine")
++        target_compile_definitions(saturn-rotation-${provider}-test PRIVATE SATURNLLR_DEBUG_RINGS=0)
++        target_link_libraries(saturn-rotation-${provider}-test PRIVATE saturnllr::machine $<$<PLATFORM_ID:Linux>:m>)
++        add_test(NAME saturn_rotation_${provider} COMMAND saturn-rotation-${provider}-test)
++    endforeach()
++    target_compile_definitions(saturn-rotation-gpu-test PRIVATE SATURNLLR_GPU_VIDEO)
+     add_subdirectory(external/sh2-recomp-core/tests sh2-tests)
+     add_subdirectory(external/m68k-recomp-core/tests/step m68k-step-tests)
+ endif()
+diff --git a/engine/vdp2_render.c b/engine/vdp2_render.c
+index 1e595ed..8dfa11c 100644
+--- a/engine/vdp2_render.c
++++ b/engine/vdp2_render.c
+@@ -11,9 +11,13 @@
+ enum {
+     DISPLAY_ENABLE = 0x8000, BACK_COLOR_BORDER = 0x0100, RGB_SPRITES = 0x0020, SPRITE_WINDOW = 0x0010,
+     CELL_SCROLL_Y = 1, LINE_SCROLL_X = 2, LINE_SCROLL_Y = 4, LINE_ZOOM_X = 8,
+-    SPRITE_FRAME_WIDTH = 512, ROTATION_LAYER = 4, SPRITE_LAYER = 5, FIXED_ONE = 65536
++    SPRITE_FRAME_WIDTH = 512, ROTATION_LAYER = 4, SPRITE_LAYER = 5, FIXED_ONE = 65536,
++    LAYER_WINDOWS = 0x8f, PARAMETER_WINDOW = 0x100 /* Vdp2Layer.window: RBG0 asks the rotation parameter window too. */
+ };
+ 
++/* RPMD: the rotation parameter RBG0 takes, for the whole picture or dot by dot (VDP2 manual, 6.3). */
++enum { PARAMETER_A, PARAMETER_B, PARAMETER_BY_COEFFICIENT, PARAMETER_BY_WINDOW };
++
+ typedef struct {
+     int64_t origin[2], horizontal[2], vertical[2], translation[2];
+     int scale[2], coefficient_dx, coefficient_dy;
+@@ -32,6 +36,7 @@ typedef struct {
+     int scroll_x, scroll_y, step_x, step_y, color_offset[3];
+     uint16_t pattern_control;
+     bool bitmap, opaque, rotates;
++    bool switches;                     /* A dot whose coefficient has its top bit set takes parameter B instead of being transparent. */
+     Vdp2Rotation rotation;
+ } Vdp2Layer;
+ 
+@@ -161,12 +166,10 @@ static bool prepare_cell_scroll(const SaturnVdp2 *video, unsigned index, Vdp2Lay
+     return found; /* Without a slot of its own, what the layer shows is not known. */
+ }
+ 
+-static bool prepare_layer(const SaturnVdp2 *video, unsigned index, Vdp2Layer *layer)
++/* `select`: RBG0's rotation parameter, 0 for A and 1 for B; 0 for the other layers. */
++static bool prepare_layer(const SaturnVdp2 *video, unsigned index, unsigned select, Vdp2Layer *layer)
+ {
+     const bool rotates = index == ROTATION_LAYER;
+-    const unsigned select = rotates ? reg(video, 0x0b0) & 3 : 0;
+-    if (select > 1)
+-        return false;
+     const unsigned config = rotates ? reg(video, 0x02a) >> 8 :
+                             index < 2 ? (reg(video, 0x028) >> (8 * index)) & 0xff :
+                             (reg(video, 0x02a) >> (4 * (index - 2))) & 3;
+@@ -181,9 +184,13 @@ static bool prepare_layer(const SaturnVdp2 *video, unsigned index, Vdp2Layer *la
+     layer->special_priority = (reg(video, 0x0ea) >> (2 * index)) & 3;
+     if (layer->special_priority > 1)
+         return false; /* Per-dot special priority (mode 2) needs the special function codes. */
+-    if (rotates && ((reg(video, 0x0b4) >> (8 * select)) & 1) &&
+-        (((video->ram_control & 0x8000) && (video->ram_control & 0x3000) != 0x1000) || ((reg(video, 0x0b4) >> (8 * select)) & 0x10)))
+-        return false; /* A table in the colour memory is read in its plain 2,048-colour layout only (Quake); per-pixel line colors need separate fetches. */
++    const unsigned coefficient = rotates ? reg(video, 0x0b4) >> (8 * select) : 0;
++    if ((coefficient & 1) && (video->ram_control & 0x8000) && (video->ram_control & 0x3000) != 0x1000)
++        return false; /* A table in the colour memory is read in its plain 2,048-colour layout only (Quake). */
++    /* Two-word coefficients can hold a line colour for each dot, which needs separate fetches. It changes the line colour screen only
++       (6.4), so nothing where no screen inserts that one (LNCLEN); one-word coefficients have none. */
++    if ((coefficient & 0x13) == 0x11 && (reg(video, 0x0e8) & 0x3f))
++        return false;
+     layer->rotates = rotates;
+     const unsigned mosaic = reg(video, 0x022);
+     if (mosaic & (1u << index)) {
+@@ -262,6 +269,31 @@ static bool prepare_layer(const SaturnVdp2 *video, unsigned index, Vdp2Layer *la
+     return true;
+ }
+ 
++/* RBG0 with both rotation parameters in one picture: `a` is prepared, `b` is what a dot shows where A does not (VDP2 manual, 6.3). Each
++   has its own table, planes, plane size, screen-over and coefficients; the rest of the layer is common to both. */
++static bool prepare_parameter_b(const SaturnVdp2 *video, unsigned mode, Vdp2Layer *a, Vdp2Layer *b)
++{
++    if (!prepare_layer(video, ROTATION_LAYER, 1, b))
++        return false;
++    if (mode == PARAMETER_BY_WINDOW) {
++        a->window |= PARAMETER_WINDOW;
++        return true;
++    }
++    if (!a->rotation.coefficient_bytes)
++        return false; /* A's table chooses the parameter; without it the manual does not say which one shows. */
++    a->switches = true;
++    if (b->rotation.coefficient_bytes) {
++        if (b->rotation.coefficient_colors)
++            return false; /* B's coefficients are read once a line, which is said of tables in VRAM only (6.4). */
++        /* While A's coefficients can be read at every dot, B's are not, whatever is asked for them (6.3): B's steps along the line are
++           left out and one is read a line, from any bank (6.2). A choice: this holds as soon as a bank is given to coefficients, even
++           if A's own step is 0. */
++        b->rotation.coefficient_dx = 0;
++        b->rotation.coefficient_banks = 0;
++    }
++    return true;
++}
++
+ typedef struct {
+     int64_t x, y, step_x, step_y;
+     uint32_t coefficient;
+@@ -603,12 +635,13 @@ static Vdp2Pixel sprite_pixel8(const SaturnVdp2 *video, unsigned data, unsigned
+ }
+ 
+ typedef struct {
+-    Vdp2Layer layers[SPRITE_LAYER];
++    Vdp2Layer layers[SPRITE_LAYER], parameter_b; /* parameter_b: RBG0 by rotation parameter B, when two_parameters */
+     unsigned active[SPRITE_LAYER], count;
+     unsigned color_calculation, sprite_control, line_enabled, line_mix, back_table, line_table;
+     unsigned window_left[2], window_top[2], window_right[2], window_bottom[2];
+     int back_offset[3], sprite_offset[3];
+-    bool sprites_enabled, back_per_line, line_per_line;
++    unsigned parameter_window;
++    bool sprites_enabled, back_per_line, line_per_line, two_parameters;
+ } Vdp2Scene;
+ 
+ static const unsigned tie_order[] = {4, 3, 2, 1, 5};
+@@ -620,8 +653,12 @@ static bool prepare_scene(const SaturnVdp2 *video, Vdp2Scene *scene)
+     scene->color_calculation = reg(video, 0x0ec);
+     scene->sprite_control = reg(video, 0x0e0);
+     const unsigned window_enables = (scene->sprite_control & SPRITE_WINDOW) ? 0x2a : 0x0a;
++    const unsigned parameter_mode = reg(video, 0x0b0) & 3;
++    scene->two_parameters = (enabled & (1u << ROTATION_LAYER)) && parameter_mode >= PARAMETER_BY_COEFFICIENT;
++    const bool by_window = scene->two_parameters && parameter_mode == PARAMETER_BY_WINDOW;
++    scene->parameter_window = by_window ? reg(video, 0x0d6) & LAYER_WINDOWS : 0;
+     if ((enabled & 0x20) || (video->ram_control & 0x3000) == 0x3000 ||
+-        (scene->color_calculation & 0x8000) || (reg(video, 0x0d6) & window_enables) ||
++        (scene->color_calculation & 0x8000) || (reg(video, 0x0d6) & window_enables & ~scene->parameter_window) ||
+         (scene->sprites_enabled && ((reg(video, 0x0d4) >> 8) & window_enables)))
+         return false;
+ 
+@@ -629,12 +666,18 @@ static bool prepare_scene(const SaturnVdp2 *video, Vdp2Scene *scene)
+         if (!(enabled & (1u << i)))
+             continue;
+         const unsigned window = (reg(video, 0x0d0 + (i & ~1u)) >> (8 * (i & 1))) & 0xff;
+-        if ((window & window_enables & ~0x0au) || !prepare_layer(video, i, &scene->layers[i]))
++        const bool rotates = i == ROTATION_LAYER;
++        if ((window & window_enables & ~0x0au) ||
++            !prepare_layer(video, i, rotates && parameter_mode == PARAMETER_B, &scene->layers[i]))
+             return false;
++        const unsigned used = window | (rotates ? scene->parameter_window : 0);
+         for (unsigned w = 0; w < 2; ++w)
+-            if ((window & (2u << (2 * w))) && (reg(video, 0x0d8 + 4 * w) & 0x8000))
++            if ((used & (2u << (2 * w))) && (reg(video, 0x0d8 + 4 * w) & 0x8000))
+                 return false; /* Line windows read a per-line table. */
+-        scene->layers[i].window = window & 0x8f;
++        scene->layers[i].window = window & LAYER_WINDOWS;
++        if (rotates && scene->two_parameters &&
++            !prepare_parameter_b(video, parameter_mode, &scene->layers[i], &scene->parameter_b))
++            return false;
+         /* With the special priority bit, a layer at priority 0 or 1 can still show priority-1 characters. */
+         if (scene->layers[i].priority || scene->layers[i].special_priority)
+             scene->active[scene->count++] = i;
+@@ -726,6 +769,8 @@ bool saturn_vdp2_gpu_prepare(const SaturnVdp2 *video, unsigned margin, unsigned
+     Vdp2Scene scene = {0};
+     if (!prepare_scene(video, &scene))
+         return false;
++    if (scene.two_parameters)
++        return false; /* The shader has one rotation parameter a layer. */
+     for (unsigned n = 0; n < scene.count; ++n)
+         if (scene.layers[scene.active[n]].rotation.coefficient_colors)
+             return false; /* The shader reads its coefficients in VRAM only. */
+@@ -925,6 +970,7 @@ static void compose_rows(const RowJob *job, unsigned first, unsigned end)
+             const unsigned i = scene.active[n];
+             lines[i] = prepare_line(video, &scene.layers[i], y);
+         }
++        const Vdp2Line line_b = scene.two_parameters ? prepare_line(video, &scene.parameter_b, y) : (Vdp2Line){0};
+         for (int x = -(int)margin; x < native_width + (int)margin; ++x, rgb += 3) {
+             const bool side = (unsigned)x >= (unsigned)native_width;
+             Vdp2Pixel stack[3] = {background, background, background};
+@@ -947,15 +993,29 @@ static void compose_rows(const RowJob *job, unsigned first, unsigned end)
+                 }
+                 if (!visible)
+                     continue;
+-                const Vdp2Layer *const layer = &scene.layers[i];
+-                if (window_hides(&scene, layer->window, x, y))
+-                    continue;
++                const Vdp2Layer *layer = &scene.layers[i];
+                 const Vdp2Line *scan = &lines[i];
++                if (layer->window) {
++                    if (window_hides(&scene, layer->window & LAYER_WINDOWS, x, y))
++                        continue;
++                    /* The window's active area is where a transparency window would hide the layer (8.2). */
++                    if ((layer->window & PARAMETER_WINDOW) && window_hides(&scene, scene.parameter_window, x, y)) {
++                        layer = &scene.parameter_b;
++                        scan = &line_b;
++                    }
++                }
+                 int64_t sx, sy;
+                 Vdp2Color color;
+                 unsigned special_bit = 0, priority;
+-                if (!scan->transparent && source_coordinates(video, layer, scan, sample_x, &sx, &sy) &&
+-                    background_pixel(video, layer, sx, sy, &color, &special_bit) &&
++                bool shown;
++                for (;;) { /* A second time for parameter B only, whose own layer never switches. */
++                    shown = !scan->transparent && source_coordinates(video, layer, scan, sample_x, &sx, &sy);
++                    if (shown || !layer->switches)
++                        break;
++                    layer = &scene.parameter_b;
++                    scan = &line_b;
++                }
++                if (shown && background_pixel(video, layer, sx, sy, &color, &special_bit) &&
+                     (priority = pixel_priority(layer, special_bit)) != 0)
+                     insert_pixel(stack, (Vdp2Pixel){adjusted_color(color.rgb, layer->color_offset),
+                                  priority * 8 + tie_order[i], layer->mix, i, layer->color_mode >= 3,
+diff --git a/tests/rotation.c b/tests/rotation.c
+new file mode 100644
+index 0000000..b735aea
+--- /dev/null
++++ b/tests/rotation.c
+@@ -0,0 +1,449 @@
++/* RBG0 with rotation parameters A and B in one picture (RPMD 2 and 3, VDP2 manual chapter 6), on small authored tables. Every dot is
++   compared with the manual's formula (6.1) worked out here on its own. Prints the name of each case that fails. */
++#include "vdp1.h"
++#include "vdp2.h"
++#ifdef SATURNLLR_GPU_VIDEO
++#include "vdp2_gpu_frame.h"
++#endif
++
++#include <math.h>
++#include <stdio.h>
++#include <string.h>
++
++enum {
++    WIDTH = 320, HEIGHT = 224, MARGIN = 40, BACK = 0x7fff,
++    /* Characters, tables and pattern names, each in a VRAM bank of its own: A0, A1 and B0 with B1. */
++    PARAMETERS = 0x10000, BACK_TABLE = 0x11000, LINE_TABLE = 0x11002, TABLE_A = 0x20000, TABLE_B = 0x28000, TABLE_B_ELSEWHERE = 0x18000,
++    FIRST_PAGE_A = 32, FIRST_PAGE_B = 48, PAGE_BYTES = 0x2000, TABLE_ENTRIES = 2048,
++    CHARACTER_A = 2, CHARACTER_B = 4, CHARACTER_OVER = 6, SCREEN_OVER_PALETTE = 3
++};
++
++typedef struct {
++    double start[3], down[2], right[2], matrix[6], shift[2], scale[2];
++    int view[3], center[3];
++    unsigned pages_wide, pages_high, over;
++    bool table;
++    unsigned words, mode, first, down_entries, right_entries;
++    unsigned address;                    /* of the table */
++    unsigned bits;                       /* entry n has its top bit when (n / 8) % bits is 0; 0: never */
++    bool each_dot;                       /* what the picture must show, not what the table asks */
++} Parameter;
++
++static const Parameter plain_a = {
++    .start = {3, 5, 8}, .down = {0, 1}, .right = {1, 0}, .matrix = {0.5, -0.25, 0.25, 0.75, 0.5, -0.5}, .shift = {40.5, 90.25}, .scale = {1.5, 0.5},
++    .view = {160, 112, 40}, .center = {160, 112, 0}, .pages_wide = 1, .pages_high = 1, .over = 0
++};
++static const Parameter plain_b = {
++    .start = {-7, 2, -4}, .down = {0.25, 1}, .right = {1, -0.5}, .matrix = {1.25, 0, 0.5, 0, -1.5, 0.25}, .shift = {700, 1300.5}, .scale = {1, 2},
++    .view = {100, 50, -20}, .center = {90, 60, 30}, .pages_wide = 2, .pages_high = 2, .over = 0
++};
++
++static SaturnVdp2 video;
++static uint8_t sprites[SATURN_VDP1_FRAME_SIZE], picture[(WIDTH + 2 * MARGIN) * HEIGHT * 3];
++static unsigned failures;
++
++static void put(unsigned address, unsigned size, uint32_t value)
++{
++    saturn_vdp2_write(&video, 0x05e00000 + address, size, value);
++}
++
++static void set(unsigned offset, unsigned value)
++{
++    if (!saturn_vdp2_write(&video, 0x05f80000 + offset, 2, value))
++        printf("register %03x refuses %04x\n", offset, value);
++}
++
++static uint32_t fixed(double value)
++{
++    return (uint32_t)(int64_t)floor(value * 65536);
++}
++
++/* The authored tables: a coefficient for each entry, exact in both sizes, and its top bit. */
++static double coefficient(unsigned entry)
++{
++    return entry % 5 == 4 ? -0.25 : 0.5 + (entry % 16) / 16.0;
++}
++
++static bool top_bit(const Parameter *parameter, unsigned entry)
++{
++    return parameter->bits && (entry / 8) % parameter->bits == 0;
++}
++
++static uint32_t coefficient_word(const Parameter *parameter, unsigned entry)
++{
++    const double value = coefficient(entry) * (parameter->mode == 3 ? 64 : 1);
++    if (parameter->words == 1)
++        return ((uint32_t)(int)(value * (parameter->mode == 3 ? 4 : 1024)) & 0x7fff) | (top_bit(parameter, entry) ? 0x8000 : 0);
++    return ((uint32_t)(int)(value * (parameter->mode == 3 ? 256 : 65536)) & 0xffffff) | (entry & 0x7f) << 24 |
++           (top_bit(parameter, entry) ? 0x80000000 : 0);
++}
++
++static void put_parameter(unsigned select, const Parameter *parameter)
++{
++    const unsigned at = PARAMETERS + select * 0x80;
++    for (unsigned i = 0; i < 3; ++i) {
++        put(at + i * 4, 4, fixed(parameter->start[i]));
++        put(at + 0x34 + i * 2, 2, (uint16_t)parameter->view[i]);
++        put(at + 0x3c + i * 2, 2, (uint16_t)parameter->center[i]);
++    }
++    for (unsigned i = 0; i < 2; ++i) {
++        put(at + 0x0c + i * 4, 4, fixed(parameter->down[i]));
++        put(at + 0x14 + i * 4, 4, fixed(parameter->right[i]));
++        put(at + 0x44 + i * 4, 4, fixed(parameter->shift[i]));
++        put(at + 0x4c + i * 4, 4, fixed(parameter->scale[i]));
++    }
++    for (unsigned i = 0; i < 6; ++i)
++        put(at + 0x1c + i * 4, 4, fixed(parameter->matrix[i]));
++    if (!parameter->table)
++        return;
++    const unsigned bytes = parameter->words * 2;
++    const unsigned start = parameter->address / bytes + parameter->first; /* its bits above 16 go in the address offset */
++    set(0x0b6, video.registers[0x0b6 / 2] | (start >> 16) << (8 * select));
++    put(at + 0x54, 4, start << 16);
++    put(at + 0x58, 4, parameter->down_entries << 16);
++    put(at + 0x5c, 4, parameter->right_entries << 16);
++    for (unsigned entry = 0; entry < TABLE_ENTRIES; ++entry)
++        put(parameter->address + entry * bytes, bytes, coefficient_word(parameter, entry));
++}
++
++/* Pens of a character: 64 from its first; the palette tells the cell. Every dot of a page so has a colour that says where it is. */
++static unsigned first_pen(unsigned character)
++{
++    return character == CHARACTER_A ? 1 : character == CHARACTER_B ? 65 : 129;
++}
++
++static unsigned cell_palette(unsigned page, unsigned column, unsigned row)
++{
++    return (column + 3 * row + 5 * page) & 7;
++}
++
++static bool bitmaps;
++
++static unsigned bitmap_pen(unsigned select, unsigned x, unsigned y)
++{
++    return 1 + select * 128 + (x * 7 + y * 3) % 127;
++}
++
++static unsigned page_character(unsigned page)
++{
++    return page < FIRST_PAGE_B ? CHARACTER_A : CHARACTER_B;
++}
++
++static void set_scene(unsigned mode, const Parameter *a, const Parameter *b)
++{
++    const Parameter *const both[] = {a, b};
++    saturn_vdp2_power_on(&video);
++    set(0x000, 0x8000);
++    bool each_dot = false;
++    for (unsigned select = 0; select < 2; ++select)
++        each_dot |= both[select]->table && both[select]->each_dot;
++    set(0x00e, 0x1300 | 0xa0 | 3 | (each_dot ? 4 : 0)); /* 2,048 colours; A0 characters, A1 coefficients, B0 and B1 names */
++    set(0x020, 0x0010);
++    set(0x02a, 0x1000);
++    set(0x038, 0x8000);
++    set(0x03e, 0);
++    set(0x0fc, 3);
++    set(0x0b0, mode);
++    set(0x0ac, BACK_TABLE >> 17);
++    set(0x0ae, BACK_TABLE / 2 & 0xffff);
++    set(0x0a8, LINE_TABLE >> 17);
++    set(0x0aa, LINE_TABLE / 2 & 0xffff);
++    set(0x0bc, PARAMETERS >> 17);
++    set(0x0be, PARAMETERS / 2 & 0xffff);
++    unsigned planes = 0, tables = 0;
++    for (unsigned select = 0; select < 2; ++select) {
++        const Parameter *p = both[select];
++        planes |= ((p->pages_wide == 2) | (p->pages_high == 2) << 1 | p->over << 2) << (8 + 4 * select);
++        if (p->table)
++            tables |= (1 | (p->words == 1) << 1 | p->mode << 2) << (8 * select);
++        /* Sixteen planes, each with its own pages as far as sixteen pages go. */
++        for (unsigned plane = 0; plane < 16; ++plane) {
++            const unsigned page = (select ? FIRST_PAGE_B : FIRST_PAGE_A) + plane * p->pages_wide * p->pages_high % 16;
++            const unsigned at = 0x050 + select * 16 + (plane & ~1u);
++            set(at, (plane & 1) ? video.registers[at / 2] | page << 8 : page);
++        }
++        put_parameter(select, p);
++    }
++    set(0x03a, planes);
++    set(0x0b4, tables);
++    set(0x0b8, SCREEN_OVER_PALETTE << 12 | CHARACTER_OVER);
++    set(0x0ba, (SCREEN_OVER_PALETTE + 1) << 12 | CHARACTER_OVER);
++    for (unsigned color = 0; color < 2048; ++color)
++        saturn_vdp2_write(&video, 0x05f00000 + color * 2, 2, color);
++    put(BACK_TABLE, 2, BACK);
++    put(LINE_TABLE, 2, 7);
++    for (unsigned character = CHARACTER_A; character <= CHARACTER_OVER; character += 2)
++        for (unsigned dot = 0; dot < 64; ++dot)
++            put(character * 32 + dot, 1, first_pen(character) + dot);
++    for (unsigned page = FIRST_PAGE_A; page < 64; ++page)
++        for (unsigned cell = 0; cell < 64 * 64; ++cell)
++            put(page * PAGE_BYTES + cell * 2, 2, cell_palette(page, cell % 64, cell / 64) << 12 | page_character(page));
++}
++
++/* The colour a parameter gives dot (x, y), or -1 for a transparent dot; *entry_bit tells the top bit of its coefficient. */
++static int expected_dot(const Parameter *p, unsigned select, int x, int y, bool *entry_bit)
++{
++    double scale[] = {p->scale[0], p->scale[1]}, away[2];
++    const double *m = p->matrix;
++    for (unsigned axis = 0; axis < 2; ++axis, m += 3) {
++        away[axis] = p->center[axis] + p->shift[axis];
++        for (unsigned i = 0; i < 3; ++i)
++            away[axis] += m[i] * (p->view[i] - p->center[i]);
++    }
++    *entry_bit = false;
++    if (p->table) {
++        const unsigned entry = p->first + p->down_entries * y + (p->each_dot ? (int)p->right_entries * x : 0);
++        *entry_bit = top_bit(p, entry);
++        const double value = coefficient(entry);
++        if (p->mode == 3)
++            away[0] = value * 64;
++        if (p->mode == 0 || p->mode == 1)
++            scale[0] = value;
++        if (p->mode == 0 || p->mode == 2)
++            scale[1] = value;
++    }
++    const double screen[] = {p->start[0] + p->down[0] * y + p->right[0] * x - p->view[0],
++                             p->start[1] + p->down[1] * y + p->right[1] * x - p->view[1], p->start[2] - p->view[2]};
++    int at[2];
++    m = p->matrix;
++    for (unsigned axis = 0; axis < 2; ++axis, m += 3)
++        at[axis] = (int)floor(scale[axis] * (m[0] * screen[0] + m[1] * screen[1] + m[2] * screen[2]) + away[axis]);
++    if (bitmaps)
++        return bitmap_pen(select, (unsigned)at[0] & 511, (unsigned)at[1] & 255);
++    const int size[] = {(int)p->pages_wide * 2048, (int)p->pages_high * 2048};
++    const int limit[] = {p->over == 3 ? 512 : size[0], p->over == 3 ? 512 : size[1]};
++    const bool outside = at[0] < 0 || at[1] < 0 || at[0] >= limit[0] || at[1] >= limit[1];
++    if (outside && p->over >= 2)
++        return -1;
++    const unsigned sx = (unsigned)at[0] & (size[0] - 1), sy = (unsigned)at[1] & (size[1] - 1);
++    const unsigned pen = (sy & 7) * 8 + (sx & 7);
++    if (outside && p->over == 1)
++        return (SCREEN_OVER_PALETTE + select) * 256 + first_pen(CHARACTER_OVER) + pen;
++    const unsigned pages = p->pages_wide * p->pages_high;
++    const unsigned plane = sy / (512 * p->pages_high) * 4 + sx / (512 * p->pages_wide);
++    const unsigned page = (select ? FIRST_PAGE_B : FIRST_PAGE_A) + plane * pages % 16 +
++                          sy / 512 % p->pages_high * p->pages_wide + sx / 512 % p->pages_wide;
++    return cell_palette(page, sx / 8 % 64, sy / 8 % 64) * 256 + first_pen(page_character(page)) + pen;
++}
++
++typedef bool (*Active)(int x, int y);
++
++static int expected_color(unsigned mode, const Parameter *a, const Parameter *b, Active window, int x, int y)
++{
++    bool bit;
++    int color = expected_dot(mode == 1 ? b : a, mode == 1, x, y, &bit);
++    if (mode == 2 ? bit : mode == 3 && window(x, y))
++        color = expected_dot(b, 1, x, y, &bit);
++    return bit || color < 0 ? BACK : color;
++}
++
++static void check(const char *name, bool passed)
++{
++    if (!passed) {
++        printf("FAIL %s\n", name);
++        ++failures;
++    }
++}
++
++static bool render(unsigned margin)
++{
++    unsigned width, height;
++    return saturn_vdp2_render_wide(&video, sprites, NULL, margin, 0x10, picture, sizeof(picture), &width, &height) &&
++           width == WIDTH + 2 * margin && height == HEIGHT;
++}
++
++static unsigned shown_color(unsigned margin, int x, int y)
++{
++    const uint8_t *dot = picture + ((unsigned)y * (WIDTH + 2 * margin) + (unsigned)(x + (int)margin)) * 3;
++    return dot[0] >> 3 | dot[1] >> 3 << 5 | dot[2] >> 3 << 10;
++}
++
++static bool matches(unsigned mode, const Parameter *a, const Parameter *b, Active window, unsigned margin, int mosaic)
++{
++    if (!render(margin))
++        return false;
++    for (int y = 0; y < HEIGHT; ++y)
++        for (int x = -(int)margin; x < WIDTH + (int)margin; ++x)
++            if (shown_color(margin, x, y) != (unsigned)expected_color(mode, a, b, window, x - (x % mosaic + mosaic) % mosaic, y))
++                return false;
++    return true;
++}
++
++static void compare(const char *name, unsigned mode, const Parameter *a, const Parameter *b)
++{
++    set_scene(mode, a, b);
++    check(name, matches(mode, a, b, NULL, 0, 1));
++}
++
++static bool window_0(int x, int y) { return x >= 40 && x <= 200 && y >= 30 && y <= 150; }
++static bool window_1(int x, int y) { return x >= 120 && x <= 300 && y >= 100 && y <= 210; }
++static bool active_inside_0(int x, int y) { return window_0(x, y); }
++static bool active_outside_0(int x, int y) { return !window_0(x, y); }
++static bool active_either(int x, int y) { return window_0(x, y) || window_1(x, y); }
++static bool active_both(int x, int y) { return !window_0(x, y) && window_1(x, y); }
++static bool active_none(int x, int y) { (void)x, (void)y; return false; }
++static bool active_all(int x, int y) { (void)x, (void)y; return true; }
++
++static void set_windows(unsigned control)
++{
++    set(0x0c0, 40 * 2); set(0x0c2, 30); set(0x0c4, 200 * 2); set(0x0c6, 150);
++    set(0x0c8, 120 * 2); set(0x0ca, 100); set(0x0cc, 300 * 2); set(0x0ce, 210);
++    set(0x0d6, control);
++}
++
++static void run_backwards(void (*band)(void *user, unsigned index), void *user, unsigned count)
++{
++    while (count--)
++        band(user, count);
++}
++
++int main(void)
++{
++    /* A's table, read once a line and read at every dot; B's, whose steps along the line must not count in mode 2. */
++    Parameter line_a = plain_a, dot_a = plain_a, line_b = plain_b;
++    line_a.table = true, line_a.words = 2, line_a.first = 100, line_a.down_entries = 1, line_a.address = TABLE_A, line_a.bits = 3;
++    dot_a = line_a, dot_a.first = 200, dot_a.down_entries = 3, dot_a.right_entries = 1, dot_a.each_dot = true;
++    line_b.table = true, line_b.words = 2, line_b.first = 60, line_b.down_entries = 2, line_b.right_entries = 1;
++    line_b.address = TABLE_B_ELSEWHERE, line_b.bits = 7;
++    Parameter dot_b = line_b;
++    dot_b.address = TABLE_B, dot_b.each_dot = true;
++    Parameter a, b;
++
++    compare("A alone", 0, &plain_a, &plain_b);
++    compare("B alone", 1, &plain_a, &plain_b);
++    compare("A alone, a coefficient a line", 0, &line_a, &plain_b);
++    compare("A alone, a coefficient a dot", 0, &dot_a, &plain_b);
++    compare("B alone, a coefficient a dot", 1, &plain_a, &dot_b);
++
++    compare("by A's bit a line, B without a table", 2, &line_a, &plain_b);
++    compare("by A's bit a dot, B without a table", 2, &dot_a, &plain_b);
++    a = line_a, a.words = 1;
++    compare("by A's bit a line, one word", 2, &a, &plain_b);
++    a = dot_a, a.words = 1;
++    compare("by A's bit a dot, one word", 2, &a, &plain_b);
++    compare("both with a table, a line each", 2, &line_a, &line_b);
++    compare("A a dot, B a line and in another bank", 2, &dot_a, &line_b);
++    a = line_a, a.each_dot = true; /* the bank is there, A's step along the line is 0 */
++    compare("A a dot without a step, B a line", 2, &a, &line_b);
++    b = line_b, b.words = 1;
++    compare("A two words, B one", 2, &dot_a, &b);
++    a = dot_a, a.words = 1;
++    compare("A one word, B two", 2, &a, &line_b);
++    for (unsigned mode = 1; mode < 4; ++mode) {
++        static const char *const names[] = {"", "A for kx, B for Xp", "A for ky, B for ky", "A for Xp, B for kx"};
++        a = dot_a, a.mode = mode;
++        b = line_b, b.mode = 4 - mode;
++        compare(names[mode], 2, &a, &b);
++        a.words = 1, b.words = 1;
++        compare(names[mode], 2, &a, &b);
++    }
++    a = dot_a, a.bits = 0;
++    compare("A's bit never set", 2, &a, &plain_b);
++    a = dot_a, a.bits = 1;
++    compare("A's bit always set", 2, &a, &line_b);
++
++    static const char *const over_names[] = {"", "outside: A a pattern, B clear", "outside: A clear, B 512", "outside: A 512, B a pattern"};
++    for (unsigned over = 1; over < 4; ++over) {
++        a = dot_a, a.over = over, a.shift[0] = -60;
++        b = plain_b, b.over = over % 3 + 1, b.shift[1] = 200;
++        compare(over_names[over], 2, &a, &b);
++    }
++    a = dot_a, a.pages_wide = 2;
++    b = plain_b, b.pages_wide = b.pages_high = 1;
++    compare("A two pages wide, B one page", 2, &a, &b);
++
++    set_scene(2, &dot_a, &line_b);
++    check("side columns", matches(2, &dot_a, &line_b, NULL, MARGIN, 1));
++    set(0x022, 0x0310);
++    check("mosaic", matches(2, &dot_a, &line_b, NULL, 0, 4));
++    set(0x022, 0);
++    saturn_vdp2_set_band_runner(run_backwards, 7);
++    check("in bands", matches(2, &dot_a, &line_b, NULL, 0, 1));
++    saturn_vdp2_set_band_runner(NULL, 1);
++#ifdef SATURNLLR_GPU_VIDEO
++    static SaturnVdp2GpuFrame frame;
++    check("the GPU refuses mode 2", !saturn_vdp2_gpu_prepare(&video, 0, 0, &frame));
++    set(0x0b0, 3);
++    check("the GPU refuses mode 3", !saturn_vdp2_gpu_prepare(&video, 0, 0, &frame));
++    set(0x0b0, 1);
++    check("the GPU takes B alone", saturn_vdp2_gpu_prepare(&video, 0, 0, &frame));
++#endif
++
++    /* Bitmaps, 512 by 256 dots: the map offset alone tells A's from B's. */
++    set_scene(2, &dot_a, &line_b);
++    set(0x02a, 0x1200);
++    set(0x03e, 0x0032);
++    for (unsigned dot = 0; dot < 512 * 256; ++dot) {
++        put(0x40000 + dot, 1, bitmap_pen(0, dot % 512, dot / 512));
++        put(0x60000 + dot, 1, bitmap_pen(1, dot % 512, dot / 512));
++    }
++    bitmaps = true;
++    check("bitmaps", matches(2, &dot_a, &line_b, NULL, 0, 1));
++    bitmaps = false;
++
++    /* Line colour in the coefficients changes the line colour screen only, which no screen shows without LNCLEN. */
++    set_scene(2, &line_a, &plain_b);
++    set(0x0b4, video.registers[0x0b4 / 2] | 0x1010);
++    check("line colour bits with no line colour screen", matches(2, &line_a, &plain_b, NULL, 0, 1));
++    set(0x0e8, 0x0010);
++    check("line colour bits with one: refused", !render(0));
++    a = line_a, a.words = 1;
++    set_scene(2, &a, &plain_b);
++    set(0x0b4, video.registers[0x0b4 / 2] | 0x0010);
++    set(0x0e8, 0x0010);
++    check("line colour bit ignored with one word", matches(2, &a, &plain_b, NULL, 0, 1));
++
++    /* A table in the colour memory: its second half, where the colours of these pages' palettes 4 to 7 are not needed. */
++    a = dot_a, a.words = 1, a.first = 40, a.down_entries = 2;
++    set_scene(2, &a, &plain_b);
++    set(0x00e, 0x9300 | 0xa0 | 3);
++    set(0x0b6, 0);
++    put(PARAMETERS + 0x54, 4, a.first << 16);
++    for (unsigned entry = 0; entry < 1024; ++entry)
++        saturn_vdp2_write(&video, 0x05f00800 + entry * 2, 2, coefficient_word(&a, entry));
++    bool same = render(0);
++    for (int y = 0; same && y < HEIGHT; ++y)
++        for (int x = 0; x < WIDTH; ++x) {
++            const int color = expected_color(2, &a, &plain_b, NULL, x, y);
++            same &= shown_color(0, x, y) == (color >= 1024 && color != BACK ? coefficient_word(&a, color - 1024) & 0x7fff : (unsigned)color);
++        }
++    check("A's table in the colour memory", same);
++    set(0x0b4, video.registers[0x0b4 / 2] | 0x0100);
++    check("then a table for B: refused", !render(0));
++
++    set_scene(2, &plain_a, &line_b);
++    check("mode 2 without A's table: refused", !render(0));
++    set_scene(2, &line_a, &plain_b);
++    set(0x03a, 0x2000);
++    check("B's plane size 2: refused", !render(0));
++    set_scene(3, &line_a, &plain_b);
++    set(0x03a, 0x0200);
++    check("A's plane size 2: refused", !render(0));
++    set_scene(2, &line_a, &plain_b);
++    set(0x020, 0x0030);
++    check("RBG1: refused", !render(0));
++
++    /* Mode 3: the rotation parameter window. */
++    static const struct { const char *name; unsigned control; Active active; } windows[] = {
++        {"inside window 0", 0x02, active_inside_0}, {"outside window 0", 0x03, active_outside_0},
++        {"in window 0 or 1", 0x0a, active_either}, {"outside 0 and inside 1", 0x8b, active_both},
++        {"no window", 0x00, active_none}, {"no window, AND", 0x80, active_all}
++    };
++    for (unsigned i = 0; i < sizeof(windows) / sizeof(*windows); ++i) {
++        set_scene(3, &dot_a, &dot_b);
++        set_windows(windows[i].control);
++        check(windows[i].name, matches(3, &dot_a, &dot_b, windows[i].active, 0, 1));
++    }
++    set_scene(3, &plain_a, &dot_b);
++    set_windows(0x02);
++    check("window, A without a table", matches(3, &plain_a, &dot_b, active_inside_0, MARGIN, 1));
++    set(0x0d8, 0x8000);
++    check("line window: refused", !render(0));
++    set_scene(2, &line_a, &plain_b);
++    set_windows(0x02);
++    check("window outside mode 3: refused", !render(0));
++
++    if (!failures)
++        puts("rotation: every case passes");
++    return failures != 0;
++}

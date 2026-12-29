@@ -312,6 +312,13 @@
       {"title": "Virtua Fighter", "category": "code-in-the-cache", "reason": "Loops loaded over each other in the data array of the SH-2 cache", "source": "docs/SEGA_32X.md"},
       {"title": "Doom", "category": "frame-buffer-swap", "reason": "Keeps its data behind the picture and reads it while a swap waits; a little code that changes", "source": "docs/SEGA_32X.md"},
       {"title": "Virtua Racing Deluxe", "category": "data-port", "reason": "Writes one word more than it declares to the 68000's data port; a heavy frame", "source": "docs/SEGA_32X.md"}
+    ],
+    "saturn": [
+      {"title": "Sega Rally Championship", "category": "regression-baseline", "reason": "Control case: 17 tracks from a CUE sheet, two sound drivers loaded at one address (demo and race), a race on its route", "source": "docs/SEGA_SATURN.md"},
+      {"title": "PowerSlave", "category": "program-over-program", "reason": "Loads its levels' program over its menus'; both SH-2 at work after 3,600 fields; the owner's own save goes on", "source": "docs/SEGA_SATURN.md"},
+      {"title": "Radiant Silvergun", "category": "japanese-bios", "reason": "A Japanese disc on the player's Japanese BIOS, started through the firmware; its main SH-2 stays at 85.5 % native, the cause is not known", "source": "docs/SEGA_SATURN.md"},
+      {"title": "Street Fighter Alpha 2", "category": "column-scroll", "reason": "2D: its opening movie scrolls column by column, and it changes the console's clock on the way", "source": "docs/SEGA_SATURN.md"},
+      {"title": "Panzer Dragoon II Zwei", "category": "two-rotations", "reason": "Two turned planes in one layer, refused until patch 44; a lone disc image, whose music tracks are worked out", "source": "docs/SEGA_SATURN.md"}
     ]
   }
 }

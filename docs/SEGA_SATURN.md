@@ -8,8 +8,8 @@ Status: **experimental**, from 1.15.7, on Windows and Linux. Some discs play wel
   route ran; the rest is interpreted, and counted for each processor. Digital pad for two players, the console's battery memory, quick states and the shared menus.
 - **What to expect.** The discs of [section 1](#1-the-discs-tried) were tried. Another one may play, stop, or keep one picture on the screen while its sound goes on. The converter plays each game before it gives it to
   you: it refuses one that stays black, and warns about pictures the engine cannot draw.
-- **Why it is not « supported ».** No run is compared with an independent reference, the list of games is short, nobody finished a game on it, and no gate of the
-  [qualification list](QUALIFICATION.md#progress-through-the-qualification-list) is counted as met yet.
+- **Why it is not « supported ».** A part of the [qualification list](QUALIFICATION.md#sega-saturn-evidence-behind-its-column-29-december-2026) is met, not all: its table gives the proof and the gap for each gate. The list of games is
+  short, nobody finished a game on it, and nothing was compared with a real console.
 - **If a disc does not work,** [tell us which one](../README.md#community): its name, its product number and what you saw. Never send the disc or the BIOS.
 
 ## 1. The discs tried
@@ -24,8 +24,14 @@ Status: **experimental**, from 1.15.7, on Windows and Linux. Some discs play wel
 | Sonic R (USA) | plays: the menus and a race |
 | Street Fighter Alpha 2 (USA) | plays: the opening movie, the menus and fights |
 | Virtua Fighter Remix (USA) | plays: the demo and a whole fight; from a lone image, so its music tracks are a guess |
-| Panzer Dragoon II Zwei (USA) | **refused**: its pictures cannot be drawn after « New game » |
-| Virtual On: Cyber Troopers (USA) | **refused**: it writes data into the CD drive's own memory (command 64), which the engine does not do yet |
+| Virtual On: Cyber Troopers (USA) | plays: the title, the machine select and the first fight; from a lone image too. About 3 % of its main processor's code is interpreted |
+| Panzer Dragoon II Zwei (USA) | plays: the opening movie, the title, a new game and the first stage; from a lone image, so its music tracks are a guess |
+| Die Hard Arcade (USA) | plays: the opening, the first fight, to its game over; from a lone image too |
+| Road Rash (USA) | plays: the movies, the menus and the start of a race; from a lone image too |
+| Sonic 3D Blast (USA) | plays: the movie, the map and Green Grove act 1; from a lone image too |
+
+**Tried on the engine for about a minute, not converted** (North American discs, 29 December 2026): Bug Too! goes through its menus, every picture drawn. Clockwork Knight 2, Mega Man X4, V.R. Virtua Racing and Sonic Jam start, then lack pictures or stop. Gex, Golden Axe: The Duel,
+The House of the Dead, NiGHTS into Dreams, Shining the Holy Ark, Tomb Raider and Virtua Cop 2 stop in their first seconds. The converter refuses such a game with its reason.
 
 « Plays » means that a script reached the parts named here and that their pictures were looked at. The owner played some of the games made in December 2026 for a while and named one fault, a slowdown in
 PowerSlave that did not end; it is corrected, and he has not played the corrected game yet. No game was played to its end.
@@ -54,8 +60,7 @@ The region is read in the disc's header, not in its name: a disc made for severa
 
 ### Left out
 
-The cartridges (RAM, ROM) and the games that ask for one; the 3D Control Pad, the light gun, the wheel and the multitap; two rotating planes in one layer, which stops *Panzer Dragoon II Zwei* after its
-title; games on several discs. No multiplayer, no path sharing, no 3D picture options (resolution, textures). They have no date ([ROADMAP.md](ROADMAP.md#next-machines-order-of-1-december-2026)).
+The cartridges (RAM, ROM) and the games that ask for one; the 3D Control Pad, the light gun, the wheel and the multitap; games on several discs. No multiplayer, no path sharing, no internal resolution above 2x, no finer picture in high resolution. They have no date ([ROADMAP.md](ROADMAP.md#next-machines-order-of-1-december-2026)).
 
 ## 3. The game you get
 
@@ -75,6 +80,11 @@ Every control can be changed in the game (F2); the other keys are [those of ever
 - **Saves.** The console's 32 KiB of battery memory is written to `datas/saves` soon after the game changes it, and again when you quit. Read back by a new start of the game (Sonic R).
 - **Quick states.** F8 keeps and F9 loads the whole machine. A state belongs to the very game it was made with: after a new conversion the old ones are refused, with a message. Keep using the game's own saves.
 - **Picture.** Shown at 4:3, whatever the size the game draws. The looks and the screen filters are the shared ones.
+- **Graphics page (F3).** Three choices, all off at first: **Internal resolution** (1x, 2x), **Supersampling** (the picture is drawn twice as fine, then reduced: softer edges, same size) and **Texture filtering** (bilinear or 3-point,
+  for textures and planes that are stretched or turned). They change what you see only: the console's own picture is still made, with its own timing, and the quick states are the same. All is drawn by the processor.
+  **On a busy or slow PC, 2x with Supersampling may not hold full speed**: the game then slows down and its sound with it, and Texture filtering costs more again. 2x alone is light. If the game slows down, turn Supersampling off first.
+  What is shown dot for dot (menus, gauges, most 2D games) stays sharp whatever the choice; a 2D figure that the game enlarges is smoothed too. The outline of a cut-out texture keeps its steps, and a mesh stays a mesh. A picture in
+  high resolution (640 or 704 dots: Virtua Fighter Remix's fights, some menus) or interlaced is shown as the console makes it.
 - **Speed.** The games tried held full speed on the development PC in short runs. No official figure exists yet, and a slow PC may not hold it.
 
 ## 4. The engine
@@ -87,6 +97,10 @@ The converter fetches it at a pinned revision when a conversion needs it and app
 
 **Assumptions about the hardware.** Where neither a manual nor a console settles a point, the engine takes one answer, counts each use, and the report names it (`hardware_assumptions`): a drawing asked for in the first line
 after the vertical blank waits for the change of picture, and a processor that reads an address the SH-2 reserves gets 0.
+One more is not counted, because every game meets it: **the time the CD drive takes to get to its place** before a data read, about 9 milliseconds (250,000 clocks). It is our choice, between the limits of two games; no manual read
+here gives one and no console was measured. The data that follow come at once, much faster than a real drive's: loadings are shorter than on the console.
+
+Among the patches, one is mstan's own work, taken from a later revision of saturnllr with his permission: sprites whose corners lie past the range Sega documents (`47-vertex-range.patch`, his commit `48541a8`).
 
 ## 5. A conversion
 
@@ -97,24 +111,27 @@ after the vertical blank waits for the change of picture, and a processor that r
    runs less than 99 % native, and each one only if the last pass gained at least 0.1 point on one of the two SH-2
    (on Radiant Silvergun the three passes this leaves out took about six minutes each and gained nothing). **Passes** set to 7 in Options, or `--passes 7`, asks for all of them.
 5. A run in a hidden window checks that there is a picture, and that a quick state kept and loaded gives the same picture back.
-6. The disc is put at the end of the game, and the finished file plays the route once more from it. It is refused when a processor counts another number of instructions than before.
+6. The disc is put at the end of the game, and the finished file plays the route once more from it. It is refused when a processor counts another number of instructions than before, or when the pictures looked at (one in 16) or the sound are not the same.
 
 What the route never reached is interpreted during play, and counted, and the native functions that called it wait for it (patch 41). The game comes back to native code at the next function it knows, at the head of a loop
 that lasts (patch 40), or when the unknown code returns. The cases of a `switch` are compiled whole, also those the route never took, where the program's table has a bound the converter can read (patch 42).
 
-**Interpreted instructions on that route**, by processor. Conversions of 25 to 27 December 2026; but for Guardian Heroes, PowerSlave, Quake, Sega Rally, Sonic R and Virtua Fighter Remix, by a version that checked the first
-3,600 of the 6,400 fields only:
+**Interpreted instructions on that route**, by processor. Conversions of 25 to 29 December 2026; two of them, not marked « all 6,400 fields », by a version that checked the first 3,600 only:
 
 | Game | Main SH-2 | Second SH-2 | Sound 68000 |
 |---|---|---|---|
 | Guardian Heroes (all 6,400 fields) | 0.04 % | 6 instructions | 0.23 % |
+| Panzer Dragoon II Zwei (all 6,400 fields) | 0.03 % | 4 instructions | 0.02 % |
+| Die Hard Arcade (all 6,400 fields) | 3 instructions | 0 | all of it: 90 million instructions (its driver is compiled since) |
 | PowerSlave (all 6,400 fields) | 0.06 % | 0 | all of it: 342,280 instructions |
 | Quake (all 6,400 fields) | 0.02 % | 0 | 0: an idle loop (below) |
 | Radiant Silvergun | 14.5 % | 152 instructions | 0.27 % |
+| Road Rash (all 6,400 fields) | 0.01 % | not used | 0 |
 | Sega Rally Championship (all 6,400 fields) | 0.01 % | 0 | 0.01 % |
-| Sonic R (all 6,400 fields) | 0.07 % | 3,520 instructions | 0.02 % |
+| Sonic R (all 6,400 fields) | 0.11 % | 0 | 0.02 % |
 | Street Fighter Alpha 2 | 0.05 % | 20 instructions | 0.54 % |
 | Virtua Fighter Remix (all 6,400 fields) | 15 instructions | 262 instructions | 0 |
+| Virtual On: Cyber Troopers (all 6,400 fields) | 2.98 % | 20 instructions | 0 |
 
 These shares are of the route only: another level, or another character, can meet code the route never saw. The two DSPs are counted apart. Radiant Silvergun's first SH-2 stays at about 85 % native
 whatever the number of passes; the cause is not known yet. Quake leaves the 68000 in a loop of two instructions that does nothing:
@@ -125,7 +142,7 @@ whatever the number of passes; the cause is not known yet. Quake leaves the 6800
 | Measure | What is known |
 |---|---|
 | Native code | the table above, on the conversion's own route; nothing is known of a whole game |
-| CPU fidelity | not established. The native processors give the pictures of the engine's own interpreter on seven games over 2,400 fields; that interpreter has no independent test vectors here ([CPU_SH2.md](CPU_SH2.md)) |
+| CPU fidelity | not established. Both SH-2 agree with the engine's own interpreter wherever they were compared, stretch by stretch, on nine games (a sample of the route; all of it on PowerSlave); the sound 68000 was not compared, and that interpreter has no independent test vectors here ([CPU_SH2.md](CPU_SH2.md)). The figures are in the [qualification record](QUALIFICATION.md#sega-saturn-evidence-behind-its-column-29-december-2026) |
 | Hardware fidelity | not established. Some scenes were compared with MAME 0.289; nothing was compared with a real Saturn, and the assumptions of section 4 are counted |
 | Gameplay validation | the parts named in section 1, by scripts, and short play tests by the owner; no game to its end |
 | Physical latency | not measured |

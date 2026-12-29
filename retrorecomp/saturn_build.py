@@ -310,19 +310,25 @@ def probe(exe: Path, bios: Path | str, cue: Path | str, frames: int, *, log: Pat
     """A headless release run of the built game on the preparation's own route (`saturn_title.play_route`; the runner's own options): each
     CPU's native and interpreted counts, the restarts that found no native entry (`saturn_title.discovered_roots`), and the native code held
     against the interpreter on many stretches of the run: one that differs refuses the conversion. One picture in `PICTURE_PERIOD` is drawn,
-    to know the ones the engine cannot draw and whether the game's own, from `first_field` on, stay black or still (`liveness`)."""
+    to know the ones the engine cannot draw and whether the game's own, from `first_field` on, stay black or still (`liveness`); `heard` is
+    the digest of the run's whole sound, `seen` the one of its drawn pictures in their order."""
     import subprocess
-    with tempfile.TemporaryDirectory(prefix='pictures-', dir=log.parent) as drawn:
+    with tempfile.TemporaryDirectory(prefix='pictures-', dir=log.parent) as folder:
+        drawn, sound = Path(folder) / 'drawn', Path(folder) / 'sound.wav'
+        drawn.mkdir()
         with open(log, 'w', encoding='utf-8', errors='replace') as out:
             code = subprocess.run([str(exe), '--headless', str(bios), '--frames', str(frames), '--disc', str(cue), '--check-native', str(CHECK_PERIOD),
-                                   '--capture-every', str(PICTURE_PERIOD), drawn,
+                                   '--capture-every', str(PICTURE_PERIOD), str(drawn), '--audio', str(sound),
                                    *(part for pulse in saturn_title.play_route() for part in ('--pad', pulse))],
                                   stdout=out, stderr=subprocess.STDOUT, timeout=PROBE_TIMEOUT).returncode    # the converter's priority
-        different = len({hashlib.sha256(path.read_bytes()).digest() for path in Path(drawn).glob('*.png')})
-        seen = liveness(Path(drawn), first_field, frames)
+        pictures = [(path.name, hashlib.sha256(path.read_bytes()).hexdigest()) for path in sorted(drawn.glob('*.png'))]
+        seen = liveness(drawn, first_field, frames)
+        heard = hashlib.sha256(sound.read_bytes()).hexdigest() if sound.is_file() else None
     found = read_run(log.read_text(encoding='utf-8', errors='replace'), code, log, frames // PICTURE_PERIOD)
-    found['pictures']['different'] = different
+    found['pictures']['different'] = len({digest for _, digest in pictures})
     found['liveness'] = seen
+    found['seen'] = hashlib.sha256(json.dumps(pictures).encode()).hexdigest()
+    found['heard'] = heard
     return found
 
 

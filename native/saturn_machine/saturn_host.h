@@ -11,6 +11,8 @@
 
 #define RR_SATURN_MAX_WIDTH 704     /* high resolution */
 #define RR_SATURN_MAX_HEIGHT 512    /* interlace, PAL */
+#define RR_SATURN_PITCH 1408        /* the rows of rr_saturn_pixels: 352 dots of 4 points */
+#define RR_SATURN_ROWS 960
 
 /* Set by the game's main before it calls the runner: the window instead of the runner's own frame loop. */
 extern bool rr_saturn_host_mode;
@@ -26,6 +28,9 @@ int saturn_external_host(SaturnMachine *machine, const char *battery_path);
 
 bool rr_saturn_frame(uint16_t pad1, uint16_t pad2);
 const uint32_t *rr_saturn_pixels(int *width, int *height);
+/* The finer picture (45-fine-picture.patch): what is drawn and shown from the next frame on, for the eye only. */
+bool rr_saturn_fine_picture(SaturnFinePicture picture);
+int rr_saturn_picture_scale(void);  /* the shown picture's size against the console's: 1, 2 or 4 */
 size_t rr_saturn_take_audio(int16_t *pcm, size_t capacity);
 uint64_t rr_saturn_interpreted(void);
 uint64_t rr_saturn_audio_interpreted(void);
@@ -33,5 +38,7 @@ void rr_saturn_restart(void);
 bool rr_saturn_state_path(wchar_t *path, size_t capacity);
 bool rr_saturn_state_file(const wchar_t *path, bool load);
 int rr_saturn_sdl_main(const char *title);
-/* The picture on several threads (saturn_bands.c). */
+bool rr_saturn_gfx_assign(const char *assignment);
+/* The picture on several threads (saturn_bands.c), and the finer picture's own, started when it is first asked for. */
 void rr_saturn_bands_start(void);
+void rr_saturn_fine_threads(void);
