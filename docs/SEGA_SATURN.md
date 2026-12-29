@@ -25,7 +25,7 @@ Status: **experimental**, from 1.15.7, on Windows and Linux. Some discs play wel
 | Street Fighter Alpha 2 (USA) | plays: the opening movie, the menus and fights |
 | Virtua Fighter Remix (USA) | plays: the demo and a whole fight; from a lone image, so its music tracks are a guess |
 | Virtual On: Cyber Troopers (USA) | plays: the title, the machine select and the first fight; from a lone image too. About 3 % of its main processor's code is interpreted |
-| Panzer Dragoon II Zwei (USA) | **not converted yet**: it was refused for its pictures after « New game »; the engine draws them now, and the game has not been converted again |
+| Panzer Dragoon II Zwei (USA) | plays: the opening movie, the title, a new game and the first stage; from a lone image, so its music tracks are a guess |
 
 « Plays » means that a script reached the parts named here and that their pictures were looked at. The owner played some of the games made in December 2026 for a while and named one fault, a slowdown in
 PowerSlave that did not end; it is corrected, and he has not played the corrected game yet. No game was played to its end.

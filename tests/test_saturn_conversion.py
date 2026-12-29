@@ -53,9 +53,9 @@ class HeldDiscTests(unittest.TestCase):
         self.assertIn(file_sha256(game), packing._REPLAY_REFUSED)
 
     def test_another_count_from_the_held_disc_is_refused(self):
-        run = {'shares': {'master-sh2': {'native': 5, 'interpreted': 0, 'active': True}}, 'misses': [1]}
+        run = {'shares': {'master-sh2': {'native': 5, 'interpreted': 0, 'active': True}}, 'misses': [1], 'seen': 'a', 'heard': 'b'}
         saturn_conversion.same_from_its_disc(run, json.loads(json.dumps(run)))
-        for other in ({**run, 'misses': []}, {**run, 'shares': {'master-sh2': {'native': 4, 'interpreted': 1, 'active': True}}}):
+        for other in ({**run, 'misses': []}, {**run, 'seen': 'c'}, {**run, 'heard': 'c'}, {**run, 'heard': None}, {**run, 'shares': {'master-sh2': {'native': 4, 'interpreted': 1, 'active': True}}}):
             with self.assertRaises(ConversionError):
                 saturn_conversion.same_from_its_disc(run, other)
 
@@ -285,6 +285,24 @@ class ReportTests(unittest.TestCase):
         # No reference run is compared: the CPU-fidelity measure says so, never "agreement".
         self.assertEqual(read_report(document)['validation']['cpu_fidelity']['claim'], 'not reported')
 
+    def test_the_release_check_reads_the_report(self):
+        """Its level, the native code against the interpreter along the route, the delivered file, the quick state in a second process."""
+        from tools.release_check import check_report
+
+        def problems(match=True, **more):
+            row = {**saturn_conversion.check_row('final', 1800, self._probe()), 'reference_match': match}
+            report = {'tool': 'Retro-Recomp', 'version': 'test', 'created_utc': '2026-12-29T00:00:00+00:00', 'scan_level': 'standard',
+                      'system': {'id': 'saturn', 'name': 'Sega Saturn', 'status': 'experimental'}, 'target': 'windows-x64', 'rom': {'sha256': 'ab' * 32},
+                      'saturn_checks': {}, 'final_checks': [row], 'audio_cpu': 'm68000', 'native_validation': {'passed': True, 'packed_reference_match': True},
+                      'game_states': {'supported': True, 'validation': {'fresh_process_match': True}}, **more}
+            return check_report(with_schema_v2(report), 'saturn', 'standard', 1000, require_packed=True, require_states=True)['problems']
+        self.assertEqual(problems(), [])
+        self.assertTrue(problems(match=False))
+        self.assertTrue(problems(scan_level=None))
+        self.assertTrue(problems(game_states={'supported': True, 'validation': {'fresh_process_match': False}}))
+        self.assertTrue(saturn_conversion.check_row('final', 1800, self._probe())['reference_match'])
+        self.assertFalse(saturn_conversion.check_row('final', 1800, {**self._probe(), 'checked': {}})['reference_match'])
+
     def test_a_game_that_never_leaves_its_boot_is_refused(self):
         # PowerSlave on this engine: the master SH-2 runs native code for 1,800 frames but serves no interrupt (black screen, silence).
         stalled = RUN.replace('interrupts=1', 'interrupts=0')
@@ -360,7 +378,7 @@ class ReportTests(unittest.TestCase):
         saturn_conversion.require_a_picture(saturn_build.liveness(folder, logo, 300), 0)       # a run that never left the firmware
 
     def _probe(self):
-        return {**saturn_build.read_run(RUN, 0, Path('check.log')), 'liveness': {}}
+        return {**saturn_build.read_run(RUN, 0, Path('check.log')), 'liveness': {}, 'seen': 'ab' * 32, 'heard': 'cd' * 32}
 
 if __name__ == '__main__':
     unittest.main()
