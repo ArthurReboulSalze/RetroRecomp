@@ -895,7 +895,9 @@
     "Select + R1 held": "按住 Select + R1"
   },
   "runtime:saturn": {
-    "The disc in this game file is damaged: convert it again.": "此游戏文件中的光盘已损坏：请重新转换。"
+    "Texture filtering": "纹理过滤",
+    "The disc in this game file is damaged: convert it again.": "此游戏文件中的光盘已损坏：请重新转换。",
+    "This game's save is damaged or in use by another program. Move it away to start without it:": "此游戏的存档已损坏或正被其他程序使用。要在没有存档的情况下启动，请移走该文件："
   },
   "ui": {
     "a1200_kickstart_check": "检查 Kickstart",

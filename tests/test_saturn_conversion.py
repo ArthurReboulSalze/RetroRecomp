@@ -20,6 +20,8 @@ result=ok pc=06004400 native=900 interpreted=100 clocks=5 interrupts=1
 native_check processor=master-sh2 stretches=40 instructions=9000 different=0 left_out=1 places=700
 native_check processor=slave-sh2 stretches=0 instructions=0 different=0 left_out=0 places=700
 native_time processor=master-sh2 stretches=30 native_clocks=8000 interpreter_clocks=8000
+native_check processor=sound-m68000 stretches=70 instructions=70 different=0 left_out=2 places=50
+sound_cycles instructions=70 different=3
 native_share processor=master-sh2 native=900 interpreted=100 percent=90.000000 active=1
 native_share processor=slave-sh2 native=10 interpreted=990 percent=1.000000 active=1
 native_share processor=sound-m68000 native=0 interpreted=500 percent=0.000000 active=1
@@ -53,9 +55,9 @@ class HeldDiscTests(unittest.TestCase):
         self.assertIn(file_sha256(game), packing._REPLAY_REFUSED)
 
     def test_another_count_from_the_held_disc_is_refused(self):
-        run = {'shares': {'master-sh2': {'native': 5, 'interpreted': 0, 'active': True}}, 'misses': [1]}
+        run = {'shares': {'master-sh2': {'native': 5, 'interpreted': 0, 'active': True}}, 'misses': [1], 'seen': 'a', 'heard': 'b'}
         saturn_conversion.same_from_its_disc(run, json.loads(json.dumps(run)))
-        for other in ({**run, 'misses': []}, {**run, 'shares': {'master-sh2': {'native': 4, 'interpreted': 1, 'active': True}}}):
+        for other in ({**run, 'misses': []}, {**run, 'seen': 'c'}, {**run, 'heard': 'c'}, {**run, 'heard': None}, {**run, 'shares': {'master-sh2': {'native': 4, 'interpreted': 1, 'active': True}}}):
             with self.assertRaises(ConversionError):
                 saturn_conversion.same_from_its_disc(run, other)
 
@@ -285,6 +287,46 @@ class ReportTests(unittest.TestCase):
         # No reference run is compared: the CPU-fidelity measure says so, never "agreement".
         self.assertEqual(read_report(document)['validation']['cpu_fidelity']['claim'], 'not reported')
 
+    def test_the_release_check_reads_the_report(self):
+        """Its level, the native code against the interpreter along the route, the delivered file, the quick state in a second process."""
+        from tools.release_check import check_report
+
+        def problems(match=True, **more):
+            row = {**saturn_conversion.check_row('final', 1800, self._probe()), 'reference_match': match}
+            report = {'tool': 'Retro-Recomp', 'version': 'test', 'created_utc': '2026-12-29T00:00:00+00:00', 'scan_level': 'standard',
+                      'system': {'id': 'saturn', 'name': 'Sega Saturn', 'status': 'experimental'}, 'target': 'windows-x64', 'rom': {'sha256': 'ab' * 32},
+                      'saturn_checks': {}, 'final_checks': [row], 'audio_cpu': 'm68000', 'native_validation': {'passed': True, 'packed_reference_match': True},
+                      'game_states': {'supported': True, 'validation': {'fresh_process_match': True}}, **more}
+            return check_report(with_schema_v2(report), 'saturn', 'standard', 1000, require_packed=True, require_states=True)['problems']
+        self.assertEqual(problems(), [])
+        self.assertTrue(problems(match=False))
+        self.assertTrue(problems(scan_level=None))
+        self.assertTrue(problems(game_states={'supported': True, 'validation': {'fresh_process_match': False}}))
+        self.assertTrue(saturn_conversion.check_row('final', 1800, self._probe())['reference_match'])
+        self.assertFalse(saturn_conversion.check_row('final', 1800, {**self._probe(), 'checked': {}})['reference_match'])
+
+    def test_a_match_says_how_much_was_compared(self):
+        """« match » never stands alone: the common report gives each processor's share, and whose digests those are."""
+        held = {'master-sh2': {'stretches': 4, 'instructions': 45, 'different': 0, 'left_out': 1, 'places': 7}}
+        row = saturn_conversion.check_row('final', 1800, {**self._probe(), 'checked': held})
+        checks = row['checks']
+        self.assertFalse(checks['whole_route'])
+        self.assertEqual(checks['processors']['master-sh2'],
+                         {'native_instructions': 900, 'compared_instructions': 45, 'compared_percent': 5.0, 'different': 0, 'left_out': 1})
+        self.assertEqual(checks['processors']['slave-sh2']['compared_instructions'], 0)      # nothing compared is said, not left out
+        self.assertIsNone(checks['processors']['sound-m68000']['compared_percent'])          # no native code there
+        words = saturn_conversion.compared_in_words(checks)
+        self.assertIn('not the whole route', words)
+        self.assertIn('main SH-2 5 %, second SH-2 0 %', words)
+        document = read_report(with_schema_v2({
+            'tool': 'Retro-Recomp', 'version': 'test', 'created_utc': '2026-12-29T00:00:00+00:00', 'target': 'windows-x64', 'rom': {'sha256': 'ab' * 32},
+            'system': {'id': 'saturn', 'name': 'Sega Saturn', 'status': 'experimental'}, 'saturn_checks': {}, 'final_checks': [row], 'audio_cpu': 'm68000',
+            'native_validation': {'passed': True, 'claim': words}}))
+        fidelity = document['validation']['cpu_fidelity']
+        self.assertEqual((fidelity['scenarios'][0]['match'], fidelity['scenarios'][0]['checks']), (True, checks))
+        self.assertIn('not compared with the interpreter', fidelity['scenarios'][0]['hashes_from'])
+        self.assertEqual(fidelity['claim'], words)
+
     def test_a_game_that_never_leaves_its_boot_is_refused(self):
         # PowerSlave on this engine: the master SH-2 runs native code for 1,800 frames but serves no interrupt (black screen, silence).
         stalled = RUN.replace('interrupts=1', 'interrupts=0')
@@ -296,6 +338,12 @@ class ReportTests(unittest.TestCase):
     def test_native_code_that_differs_from_the_interpreter_refuses_the_conversion(self):
         self.assertEqual(saturn_build.read_run(RUN, 0, Path('check.log'))['checked']['master-sh2'],
                          {'stretches': 40, 'instructions': 9000, 'different': 0, 'left_out': 1, 'places': 700, 'timed_stretches': 30, 'clocks': 8000})
+        self.assertEqual(saturn_build.read_run(RUN, 0, Path('check.log'))['checked']['sound-m68000'],
+                         {'stretches': 70, 'instructions': 70, 'different': 0, 'left_out': 2, 'places': 50, 'other_cycles': 3})
+        with self.assertRaisesRegex(saturn_build.ConversionError, 'does not do what the interpreter does'):
+            saturn_build.read_run(RUN.replace('instructions=70 different=0', 'instructions=70 different=1'), 0, Path('check.log'))
+        with self.assertRaisesRegex(saturn_build.ConversionError, 'was not compared'):      # the sound processor's alone is no comparison of the game
+            saturn_build.read_run(RUN.replace('stretches=40 instructions=9000', 'stretches=0 instructions=0'), 0, Path('check.log'))
         wrong = RUN.replace('instructions=9000 different=0', 'instructions=9000 different=2') + 'native_check_difference processor=master-sh2 field=19 what="MACL"\n'
         with self.assertRaisesRegex(saturn_build.ConversionError, 'what="MACL"'):
             saturn_build.read_run(wrong, 0, Path('check.log'))
@@ -360,7 +408,7 @@ class ReportTests(unittest.TestCase):
         saturn_conversion.require_a_picture(saturn_build.liveness(folder, logo, 300), 0)       # a run that never left the firmware
 
     def _probe(self):
-        return {**saturn_build.read_run(RUN, 0, Path('check.log')), 'liveness': {}}
+        return {**saturn_build.read_run(RUN, 0, Path('check.log')), 'liveness': {}, 'seen': 'ab' * 32, 'heard': 'cd' * 32}
 
 if __name__ == '__main__':
     unittest.main()

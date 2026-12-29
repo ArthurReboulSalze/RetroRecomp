@@ -20,7 +20,8 @@ Compiled into the game:
 | The PNG writer (recomp-presentation-core) | MIT |
 | Musashi (the 68000 reference) | MIT |
 | The SCSP envelope and oscillator tables (from MAME) | BSD-3-Clause |
-| Our patches (`retrorecomp/saturn_engine.py`) | MIT |
+| Our patches (`retrorecomp/saturn_engine.py`), all but the next | MIT |
+| Patch 47 (sprite corners past 11 bits): saturnllr's own commit `48541a8`, by mstan, put on the pinned revision | PolyForm Noncommercial 1.0.0 |
 
 The game also holds its disc in compressed blocks, as a CD-i or a Mega-CD game does, and decodes them with Zstandard (BSD-3-Clause) and dr_flac
 (public domain or MIT-0): [their texts](disc-decoders.md).

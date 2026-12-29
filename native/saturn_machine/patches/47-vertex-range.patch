@@ -1,0 +1,752 @@
+Sprites whose corners lie past the documented 11 bits, and sprites whose opposite corners are swapped.
+
+The change is saturnllr's own, by its author: commit 48541a8f430a1dced426afeff252fe6326d642b9, "Draw VDP1 vertices beyond the documented
+11-bit range where they are" (from Sega's VDP1 User's Manual, ST-013-R3). Here it is put on the older revision this series starts from: the
+time of a line outside the picture stays this series' own (patch 10), and the finer picture (patch 45) follows an inverted sprite.
+To be dropped when the pin reaches that commit.
+
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 187f69dc28587fcb467eb3100cd20e6e9a445069..88c072911b3cef623d803726f9e70bb277c3f5cb 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -500,6 +500,13 @@ if(BUILD_TESTING AND SATURNLLR_VIDEO STREQUAL "software")
+     target_include_directories(saturn-fine-planes-test PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/engine")
+     target_link_libraries(saturn-fine-planes-test PRIVATE saturnllr::machine)
+     add_test(NAME saturn_fine_planes COMMAND saturn-fine-planes-test)
++    add_executable(saturn-vdp1-test tests/vdp1.c)
++    target_include_directories(saturn-vdp1-test PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/engine")
++    target_link_libraries(saturn-vdp1-test PRIVATE saturnllr::machine)
++    if(SATURNLLR_VIDEO STREQUAL "gpu")
++        target_compile_definitions(saturn-vdp1-test PRIVATE SATURNLLR_GPU_VIDEO)
++    endif()
++    add_test(NAME saturn_vdp1 COMMAND saturn-vdp1-test)
+ endif()
+ if(BUILD_TESTING AND SATURNLLR_CPU STREQUAL "catalog" AND SATURNLLR_VIDEO STREQUAL "software")
+     add_executable(saturn-reset-test tests/reset.c)
+diff --git a/engine/vdp1.c b/engine/vdp1.c
+index 3c26ac878e9c46fee700489cbd5eb7ecfd49f2b7..e3ebff68d8a4a0cb36ea8d5bf633e88268c2046f 100644
+--- a/engine/vdp1.c
++++ b/engine/vdp1.c
+@@ -366,9 +366,13 @@ static bool change_field(SaturnVdp1 *video, uint64_t clocks)
+     return true;
+ }
+ 
++/* A vertex or display width is a 13-bit signed word. The VDP1 manual (ST-013-R3, pages 21 and 105) guarantees
++   -1024 to 1023 only, but titles draw beyond that: Virtua Fighter 2 and NiGHTS need the real position. */
++enum { VERTEX_MIN = -0x1000, VERTEX_MAX = 0xfff };
++
+ static int coordinate_word(unsigned word)
+ {
+-    return (int)((word & 0x7ffu) ^ 0x400u) - 0x400;
++    return (int)((word & 0x1fffu) ^ 0x1000u) - 0x1000;
+ }
+ 
+ static int coordinate(const uint8_t *command, unsigned offset)
+@@ -376,6 +380,18 @@ static int coordinate(const uint8_t *command, unsigned offset)
+     return coordinate_word(saturn_read_be(command + offset, 2));
+ }
+ 
++/* Local coordinates keep the documented 11 bits: accounts of what a larger one does disagree. */
++static int local_coordinate(const uint8_t *command, unsigned offset)
++{
++    return (int)((saturn_read_be(command + offset, 2) & 0x7ffu) ^ 0x400u) - 0x400;
++}
++
++/* Clip corners have no sign (page 158). */
++static int clip_coordinate(const uint8_t *command, unsigned offset)
++{
++    return (int)(saturn_read_be(command + offset, 2) & 0x1fffu);
++}
++
+ #ifndef SATURNLLR_GPU_VIDEO
+ typedef struct { unsigned end_codes, last_x; } Vdp1TexelRun;
+ typedef enum { VDP1_TEXEL_OK, VDP1_TEXEL_END } Vdp1TexelResult;
+@@ -539,9 +555,25 @@ static bool diagonal_corner(Vdp1Point previous, Vdp1Point point, Vdp1Point *corn
+     return true;
+ }
+ 
++/* The dots draw_line would count, including the corner beside each diagonal step. */
++static unsigned line_dots(Vdp1Point a, Vdp1Point b, bool fill_corner)
++{
++    const int dx = abs(b.x - a.x), dy = abs(b.y - a.y);
++    return (unsigned)((dx > dy ? dx : dy) + 1 + (!fill_corner ? 0 : dx < dy ? dx : dy));
++}
++
++/* The draw time of a line no dot of which is drawn: line_clocks' answer without the walk. */
++static unsigned skipped_clocks(Vdp1Point a, Vdp1Point b, uint16_t mode, bool fill_corner)
++{
++    const unsigned dots = line_dots(a, b, fill_corner);
++    return (mode & PRE_CLIP_DISABLE) || dots < CLIPPED_LINE_CLOCKS ? dots : CLIPPED_LINE_CLOCKS;
++}
++
+ static unsigned draw_line(SaturnVdp1 *video, Vdp1Point a, Vdp1Point b, uint16_t mode, uint16_t color,
+                           const Vdp1Shade *first, const Vdp1Shade *last, bool fill_corner)
+ {
++    if (!video->wide_frames && line_outside(video, a, b))
++        return skipped_clocks(a, b, mode, fill_corner);
+     const int dx = abs(b.x - a.x);
+     const int dy = abs(b.y - a.y);
+     const int sx = a.x < b.x ? 1 : -1;
+@@ -647,36 +679,21 @@ static void draw_solid(SaturnVdp1 *video, const Vdp1Primitive *primitive, unsign
+ }
+ #endif
+ 
+-/* False for a prohibited zoom point. A second corner left of or above the first draws the sprite mirrored. */
+-static bool sprite_area(const uint8_t *command, unsigned control, Vdp1Point *origin,
+-                        unsigned *width, unsigned *height, bool *mirror_x, bool *mirror_y)
++/* Find the corner opposite points[0]. With two coordinates, the second can lie left of or above the first:
++   the character then starts at the first one and is inverted (ST-013-R3, page 6). */
++static bool scale_sprite(const uint8_t *command, unsigned control, Vdp1Point points[4])
+ {
+     const unsigned zoom = (control >> 8) & 15;
+-    int dx, dy;
+-    if (!zoom) {
+-        dx = coordinate(command, 0x14) - coordinate(command, 0x0c);
+-        dy = coordinate(command, 0x16) - coordinate(command, 0x0e);
+-    } else {
+-        const unsigned anchor_x = zoom & 3, anchor_y = zoom >> 2;
+-        if (!anchor_x || !anchor_y)
+-            return false;
+-        dx = coordinate(command, 0x10);
+-        dy = coordinate(command, 0x12);
+-        origin->x -= dx * (int)(anchor_x - 1) / 2;
+-        origin->y -= dy * (int)(anchor_y - 1) / 2;
+-    }
+-    *mirror_x = dx < 0;
+-    *mirror_y = dy < 0;
+-    if (dx < 0) {
+-        origin->x += dx;
+-        dx = -dx;
+-    }
+-    if (dy < 0) {
+-        origin->y += dy;
+-        dy = -dy;
+-    }
+-    *width = (unsigned)dx + 1;
+-    *height = (unsigned)dy + 1;
++    if (!zoom)
++        return true;
++    const unsigned anchor_x = zoom & 3, anchor_y = zoom >> 2;
++    const int dx = coordinate(command, 0x10), dy = coordinate(command, 0x12);
++    /* Page 74 does not define a negative display width. */
++    if (!anchor_x || !anchor_y || dx < 0 || dy < 0)
++        return false;
++    points[0].x -= dx * (int)(anchor_x - 1) / 2;
++    points[0].y -= dy * (int)(anchor_y - 1) / 2;
++    points[2] = (Vdp1Point){points[0].x + dx, points[0].y + dy};
+     return true;
+ }
+ 
+@@ -736,6 +753,10 @@ static void draw_textured_quad(SaturnVdp1 *video, const Vdp1Point points[4], con
+         const int dx = abs(b.x - a.x), dy = abs(b.y - a.y);
+         const int sx = a.x < b.x ? 1 : -1, sy = a.y < b.y ? 1 : -1;
+         const int width = dx > dy ? dx : dy;
++        if (!texture->terminate && !video->wide_frames && line_outside(video, a, b)) {
++            *dots += skipped_clocks(a, b, texture->mode, true);
++            continue;
++        }
+         const unsigned sample_y = (unsigned)v * texture->height / (unsigned)(height + 1);
+         const Vdp1Shade first = shades ? shade_at(shades[0], shades[3], v, height) : (Vdp1Shade){0};
+         const Vdp1Shade last = shades ? shade_at(shades[1], shades[2], v, height) : (Vdp1Shade){0};
+@@ -773,7 +794,7 @@ static void draw_textured_quad(SaturnVdp1 *video, const Vdp1Point points[4], con
+ }
+ #endif
+ 
+-static void preserve_projected_side_quad(const SaturnVdp1 *video, const unsigned words[4],
++static bool preserve_projected_side_quad(const SaturnVdp1 *video, const unsigned words[4],
+                                          Vdp1Primitive *primitive)
+ {
+     int x[4], min_x = 0, max_x = 0;
+@@ -785,24 +806,25 @@ static void preserve_projected_side_quad(const SaturnVdp1 *video, const unsigned
+             max_x = x[i];
+     }
+     if (min_x < video->wide_native_width && max_x >= 0)
+-        return;
++        return false;
+ 
+     /* Widened culling can submit a quad entirely to one side of the original
+        viewport. Feed its real edges to the clipper before an X wraps to the
+        opposite side. The original edges also preserve texture interpolation. */
+     if (min_x >= video->wide_native_width + SATURN_WIDE_MAX_MARGIN || max_x < -SATURN_WIDE_MAX_MARGIN) {
+         primitive->empty = true;
+-        return;
++        return true;
+     }
+ #ifndef SATURNLLR_GPU_VIDEO
+     /* The software interpolator walks offscreen dots too. Keep its walk within the VDP1 span. */
+-    if (max_x - min_x > 2047) {
++    if (max_x - min_x > VERTEX_MAX - VERTEX_MIN) {
+         primitive->empty = true;
+-        return;
++        return true;
+     }
+ #endif
+     for (unsigned i = 0; i < 4; ++i)
+         primitive->points[i].x = x[i];
++    return true;
+ }
+ 
+ /* The two free command codes of each group act as their neighbour: 3 as a distorted sprite, 7 as a polyline, 11 as a user clip. */
+@@ -832,7 +854,7 @@ static void decode_primitive(const SaturnVdp1 *video, const uint8_t *command, un
+     unsigned x_words[4], extended_x = 0;
+     for (unsigned i = 0; i < 4; ++i) {
+         x_words[i] = saturn_read_be(command + 0x0c + 4 * i, 2);
+-        extended_x |= (x_words[i] + 0x400) & 0xf800;
++        extended_x |= (x_words[i] + 0x1000) & 0xe000;
+         primitive->points[i] = (Vdp1Point){coordinate_word(x_words[i]) + video->local_x,
+                                            coordinate(command, 0x0e + 4 * i) + video->local_y};
+     }
+@@ -861,23 +883,19 @@ static void decode_primitive(const SaturnVdp1 *video, const uint8_t *command, un
+         return;
+     }
+ 
+-    Vdp1Point *origin = &primitive->points[0];
+-    unsigned width = source_width, height = source_height;
+-    bool mirror_x = false, mirror_y = false;
+-    if (type == 1 && !sprite_area(command, control, origin, &width, &height, &mirror_x, &mirror_y)) {
++    Vdp1Point *points = primitive->points;
++    if (!type) {
++        points[2] = (Vdp1Point){points[0].x + (int)source_width - 1, points[0].y + (int)source_height - 1};
++    } else if (!scale_sprite(command, control, points)) {
+         primitive->empty = true;
+         return;
+     }
+-    primitive->texture.flip_x ^= mirror_x;
+-    primitive->texture.flip_y ^= mirror_y;
+-    if ((mode & HIGH_SPEED_SHRINK) && width < source_width)
++    points[1] = (Vdp1Point){points[2].x, points[0].y};
++    points[3] = (Vdp1Point){points[0].x, points[2].y};
++    primitive->width = (unsigned)abs(points[2].x - points[0].x) + 1;
++    primitive->height = (unsigned)abs(points[2].y - points[0].y) + 1;
++    if ((mode & HIGH_SPEED_SHRINK) && primitive->width < source_width)
+         primitive->texture.terminate = false;
+-    primitive->width = width;
+-    primitive->height = height;
+-    const int right = origin->x + (int)width - 1, bottom = origin->y + (int)height - 1;
+-    primitive->points[1] = (Vdp1Point){right, origin->y};
+-    primitive->points[2] = (Vdp1Point){right, bottom};
+-    primitive->points[3] = (Vdp1Point){origin->x, bottom};
+ }
+ 
+ #ifndef SATURNLLR_GPU_VIDEO
+@@ -891,15 +909,21 @@ static void draw_sprite(SaturnVdp1 *video, const Vdp1Primitive *primitive, unsig
+         return;
+     }
+     const unsigned width = primitive->width, height = primitive->height;
+-    const Vdp1Point origin = primitive->points[0];
++    const Vdp1Point *points = primitive->points;
++    const int step_x = points[2].x < points[0].x ? -1 : 1, step_y = points[2].y < points[0].y ? -1 : 1;
+     for (unsigned y = 0; y < height; ++y) {
++        const int row = points[0].y + (int)y * step_y;
++        if (!texture->terminate && !video->wide_frames && line_outside(video, (Vdp1Point){points[0].x, row}, (Vdp1Point){points[2].x, row})) {
++            *dots += width;
++            continue;
++        }
+         const unsigned sample_y = y * texture->height / height;
+         Vdp1TexelRun run = {.last_x = texture->width};
+         const Vdp1Shade first = gouraud ? shade_at(corners[0], corners[3], (int)y, (int)height - 1) : (Vdp1Shade){0};
+         const Vdp1Shade last = gouraud ? shade_at(corners[1], corners[2], (int)y, (int)height - 1) : (Vdp1Shade){0};
+         for (unsigned x = 0; x < width; ++x) {
+             const unsigned sample_x = x * texture->width / width;
+-            const Vdp1Point point = {origin.x + (int)x, origin.y + (int)y};
++            const Vdp1Point point = {points[0].x + (int)x * step_x, row};
+             const Vdp1Shade shade = shade_at(first, last, (int)x, (int)width - 1);
+             ++*dots;
+             const Vdp1TexelResult result = draw_texel(video, texture, &run, point, NULL, sample_x, sample_y,
+@@ -920,18 +944,18 @@ static void set_coordinates(SaturnVdp1 *video, const uint8_t *command, unsigned
+ {
+     switch (type) {
+     case 8:
+-        video->user_left = coordinate(command, 0x0c);
+-        video->user_top = coordinate(command, 0x0e);
+-        video->user_right = coordinate(command, 0x14);
+-        video->user_bottom = coordinate(command, 0x16);
++        video->user_left = clip_coordinate(command, 0x0c);
++        video->user_top = clip_coordinate(command, 0x0e);
++        video->user_right = clip_coordinate(command, 0x14);
++        video->user_bottom = clip_coordinate(command, 0x16);
+         break;
+     case 9:
+-        video->system_right = coordinate(command, 0x14);
+-        video->system_bottom = coordinate(command, 0x16);
++        video->system_right = clip_coordinate(command, 0x14);
++        video->system_bottom = clip_coordinate(command, 0x16);
+         break;
+     case 10:
+-        video->local_x = coordinate(command, 0x0c);
+-        video->local_y = coordinate(command, 0x0e);
++        video->local_x = local_coordinate(command, 0x0c);
++        video->local_y = local_coordinate(command, 0x0e);
+         break;
+     default:
+         break;
+diff --git a/engine/vdp1_fine.inc b/engine/vdp1_fine.inc
+index f96776bac4d2604926eea7459276897a09bc4a1a..0b0f67466353e9dd54dca551cde1e2dfb68bbeb2 100644
+--- a/engine/vdp1_fine.inc
++++ b/engine/vdp1_fine.inc
+@@ -521,12 +521,15 @@ static void fine_sprite(const FineTarget *to, const Vdp1Primitive *primitive, co
+     const Vdp1Texture *texture = &primitive->texture;
+     const bool smooth = fine.filter != SATURN_TEXTURE_NEAREST && !fine_is_plain(primitive);
+     const int s = (int)fine.points, width = (int)primitive->width * s, height = (int)primitive->height * s;
+-    const Vdp1Point origin = {primitive->points[0].x * s, primitive->points[0].y * s};
++    /* From the first corner towards the opposite one, which may lie left of it or above it: the sprite is then inverted. */
++    const bool left = primitive->points[2].x < primitive->points[0].x, up = primitive->points[2].y < primitive->points[0].y;
++    const Vdp1Point origin = {primitive->points[0].x * s + (left ? s - 1 : 0), primitive->points[0].y * s + (up ? s - 1 : 0)};
+     FineRow rows[2] = {{.row = ~0u}, {.row = ~0u}};
+     FineRows around;
+     FinePaint paint;
+     for (int y = 0; y < height; ++y) {
+-        if (origin.y + y < to->top || origin.y + y > to->bottom)
++        const int row = up ? origin.y - y : origin.y + y;
++        if (row < to->top || row > to->bottom)
+             continue;
+         fine_choose_rows(data, texture, rows, (unsigned)y, (unsigned)height, smooth, &paint, &around);
+         Vdp1Shade first, last;
+@@ -534,7 +537,7 @@ static void fine_sprite(const FineTarget *to, const Vdp1Primitive *primitive, co
+             first = shade_at(primitive->shades[0], primitive->shades[3], y, height - 1);
+             last = shade_at(primitive->shades[1], primitive->shades[2], y, height - 1);
+         }
+-        fine_line(to, (Vdp1Point){origin.x, origin.y + y}, (Vdp1Point){origin.x + width - 1, origin.y + y}, &paint,
++        fine_line(to, (Vdp1Point){origin.x, row}, (Vdp1Point){left ? origin.x - width + 1 : origin.x + width - 1, row}, &paint,
+                   primitive->gouraud ? &first : NULL, primitive->gouraud ? &last : NULL);
+     }
+ }
+diff --git a/runner/shaders/vdp1.hlsl b/runner/shaders/vdp1.hlsl
+index 8d3bab69e9762b032b47093dfb21d448573df297..68592b99ed002ea0b84659335776044e80364bff 100644
+--- a/runner/shaders/vdp1.hlsl
++++ b/runner/shaders/vdp1.hlsl
+@@ -166,8 +166,10 @@ bool rasterize(SaturnVdp1GpuCommand cmd, float2 position, int2 dot_xy, out uint
+ 
+     float2 uv;
+     if (cmd.type < 2) {
+-        const float2 offset = position - corner(cmd, 0);
+-        const float2 extent = corner(cmd, 2) - corner(cmd, 0) + 1;
++        /* A scaled sprite's second corner can lie left of or above the first, where the character starts. */
++        const float2 span = corner(cmd, 2) - corner(cmd, 0);
++        const float2 offset = (position - corner(cmd, 0)) * float2(span.x < 0 ? -1 : 1, span.y < 0 ? -1 : 1);
++        const float2 extent = abs(span) + 1;
+         if (any(offset < -0.5) || any(offset >= extent - 0.5))
+             return false;
+         if (!sample_color(cmd, offset / extent, color))
+diff --git a/tests/board.c b/tests/board.c
+index 68d9b8322928ad7bbd080e05d9975fb4e6012a9a..e4bf95caec50b4600d118913e1e5d2c42aa2fb95 100644
+--- a/tests/board.c
++++ b/tests/board.c
+@@ -23,7 +23,7 @@ static int test_wide_projected_quad(void)
+     static const uint32_t commands[][8] = {
+         {[0] = 0x00090000, [5] = 0x015f00df}, /* System clip, 352 by 224. */
+         {0x00020000, 0x00e80000, 0x00200101,
+-         0x01600004, 0x041c0004, 0x041c0006, 0x01600006}, /* X = 352 to 1052. */
++         0x01600004, 0x11600004, 0x11600006, 0x01600006}, /* X = 352 to 4448, past 13 bits. */
+         {[0] = 0x80000000}
+     };
+     for (unsigned extended = 0; extended < 2; ++extended) {
+@@ -1674,8 +1674,8 @@ int main(void)
+     CHECK(saturn_vdp1_write(&sprites, 0x05c00000, 2, 6, 50));
+     CHECK(saturn_vdp1_write(&sprites, 0x05c00006, 2, 0x83e0, 50));
+     CHECK(saturn_vdp1_write(&sprites, 0x05c00004, 2, 0, 50));
+-    CHECK(saturn_vdp1_write(&sprites, 0x05c0000c, 4, 0x07ff0000, 50));
+-    CHECK(saturn_vdp1_write(&sprites, 0x05c00010, 4, 0x07ff0000, 50));
++    CHECK(saturn_vdp1_write(&sprites, 0x05c0000c, 4, 0xffff0000, 50));
++    CHECK(saturn_vdp1_write(&sprites, 0x05c00010, 4, 0xffff0000, 50));
+     CHECK(saturn_vdp1_write(&sprites, 0x05d00004, 2, 1, 50));
+     CHECK(saturn_vdp1_advance(&sprites, 100, false) == SATURN_VDP1_DRAW_END);
+     CHECK(saturn_vdp1_read(&sprites, 0x05c80000, 4, &value) && value == 0xfc00fc00);
+@@ -1702,8 +1702,8 @@ int main(void)
+     CHECK(saturn_vdp1_write(&sprites, 0x05c00014, 4, 0x01ff0000, 100)); /* Full-width top view. */
+     CHECK(saturn_vdp1_write(&sprites, 0x05c00020, 2, 6, 100));
+     CHECK(saturn_vdp1_write(&sprites, 0x05c00024, 4, 0x0600fc00, 100)); /* Draw outside that view. */
+-    CHECK(saturn_vdp1_write(&sprites, 0x05c0002c, 4, 0x07ff0000, 100));
+-    CHECK(saturn_vdp1_write(&sprites, 0x05c00030, 4, 0x07ff0001, 100));
++    CHECK(saturn_vdp1_write(&sprites, 0x05c0002c, 4, 0xffff0000, 100));
++    CHECK(saturn_vdp1_write(&sprites, 0x05c00030, 4, 0xffff0001, 100));
+     CHECK(saturn_vdp1_write(&sprites, 0x05c00040, 2, 0x8000, 100));
+     CHECK(saturn_vdp1_write(&sprites, 0x05d00004, 2, 1, 100));
+     CHECK(saturn_vdp1_advance(&sprites, 150, false) == SATURN_VDP1_DRAW_END);
+diff --git a/tests/fine.c b/tests/fine.c
+index a6d87e0d39bec0d9336e4694963c75241992d41c..ab917f355b16d74fcbdaa504d6c2835e4d5c9a52 100644
+--- a/tests/fine.c
++++ b/tests/fine.c
+@@ -244,6 +244,11 @@ static void upright_list(unsigned count, bool scaled)
+         if (scaled) {                                               /* two corners, in places 0 and 2 */
+             c.x[2] = right;
+             c.y[2] = bottom;
++        } else if (!kind && below(3) == 0) {                        /* a sprite at its own size, by its two corners, inverted or not */
++            const int across = (int)(c.size >> 8) * 8 - 1, down = (int)(c.size & 255) - 1;
++            c.control |= 1;
++            c.x[2] = below(2) ? x + across : x - across;
++            c.y[2] = below(2) ? y + down : y - down;
+         }
+         add(&chip, &c);
+     }
+diff --git a/tests/vdp1.c b/tests/vdp1.c
+new file mode 100644
+index 0000000000000000000000000000000000000000..3bdac43476640083b0479de7a7a2c542a242616a
+--- /dev/null
++++ b/tests/vdp1.c
+@@ -0,0 +1,365 @@
++/* VDP1 coordinates. The software build checks the drawn dots, the GPU build the commands its shader gets. */
++#include "vdp1.h"
++#ifdef SATURNLLR_GPU_VIDEO
++#include "vdp1_gpu_frame.h"
++#endif
++
++#include <stdio.h>
++#include <stdlib.h>
++#include <string.h>
++
++#define CHECK(test) do { if (!(test)) { fprintf(stderr, "%s: %s\n", scene, #test); return 1; } } while (0)
++
++enum { WIDTH = 352, HEIGHT = 224, LUT = 0x10000, CHARACTER = 0x20000, SOLID = 0x83e0, NO_LINK = 0, END = 0x3000 };
++enum { NORMAL, SCALED, DISTORTED, POLYGON = 4, POLYLINE, LINE, USER_CLIP_CORNERS = 8, SYSTEM_CLIP, LOCAL };
++enum { CLUT = 0x08, HALF_TRANSPARENT = 0x03, NO_END_CODES = 0x80, CLIPPED = 0x400 };
++
++typedef struct { int x, y; } Point;
++typedef uint16_t Words[16];
++
++static SaturnVdp1 video;
++static const char *scene = "";
++static unsigned next_command;
++
++static void store(unsigned address, unsigned word)
++{
++    video.vram[address] = (uint8_t)(word >> 8);
++    video.vram[address + 1] = (uint8_t)word;
++}
++
++static unsigned pen_at(unsigned column, unsigned row)
++{
++    return 1 + (column * 5 + row * 3) % 14; /* Neither transparent nor an end code. */
++}
++
++static void begin(const char *name)
++{
++    scene = name;
++    saturn_vdp1_power_on(&video);
++    next_command = 0;
++}
++
++static void add(const Words words)
++{
++    for (unsigned i = 0; i < 16; ++i)
++        store(next_command + i * 2, words[i]);
++    next_command += 32;
++}
++
++static void clip(unsigned right, unsigned bottom)
++{
++    add((Words){[0] = SYSTEM_CLIP, [10] = (uint16_t)right, [11] = (uint16_t)bottom});
++}
++
++/* The character and color table of a CLUT command, with a different pen at each neighboring dot. */
++static void texture(const Words words)
++{
++    const unsigned columns = (words[5] >> 8 & 63) * 8, rows = words[5] & 255;
++    for (unsigned row = 0; row < rows; ++row)
++        for (unsigned column = 0; column < columns; column += 2)
++            video.vram[words[4] * 8 + (row * columns + column) / 2] =
++                (uint8_t)(pen_at(column, row) << 4 | pen_at(column + 1, row));
++    for (unsigned pen = 0; pen < 16; ++pen)
++        store(words[3] * 8 + pen * 2, 0x8000 | pen << 6 | pen);
++}
++
++#ifdef SATURNLLR_GPU_VIDEO
++static SaturnVdp1GpuCommand drawn[8];
++static unsigned drawn_count;
++#endif
++
++static SaturnVdp1Result draw(void)
++{
++    store(next_command, 0x8000);
++#ifdef SATURNLLR_GPU_VIDEO
++    return saturn_vdp1_gpu_decode(&video, drawn, sizeof(drawn) / sizeof(*drawn), &drawn_count);
++#else
++    memset(video.framebuffer, 0, sizeof(video.framebuffer));
++    return saturn_vdp1_write(&video, 0x05d00004, 2, 1, 0) ? saturn_vdp1_advance(&video, UINT64_C(1) << 40, false)
++                                                         : SATURN_VDP1_UNSUPPORTED;
++#endif
++}
++
++#ifndef SATURNLLR_GPU_VIDEO
++static unsigned dot(int x, int y)
++{
++    const uint8_t *word = video.framebuffer[video.draw_buffer] + (y * 512 + x) * 2;
++    return (unsigned)(word[0] << 8 | word[1]);
++}
++#endif
++
++/* The only drawn command has these corners, and every dot follows from them. */
++static bool shows(const Words words, const Point corner[4])
++{
++    const unsigned type = words[0] & 15;
++#ifdef SATURNLLR_GPU_VIDEO
++    if (drawn_count != 1 || drawn[0].type != type)
++        return false;
++    for (unsigned i = 0; i < (type == LINE ? 2u : 4u); ++i)
++        if (drawn[0].x[i] != corner[i].x || drawn[0].y[i] != corner[i].y)
++            return false;
++    return true;
++#else
++    const Point a = corner[0], c = corner[2];
++    const int columns = abs(c.x - a.x) + 1, rows = abs(c.y - a.y) + 1;
++    for (int y = 0; y < HEIGHT; ++y) {
++        for (int x = 0; x < WIDTH; ++x) {
++            const int u = c.x < a.x ? a.x - x : x - a.x, v = c.y < a.y ? a.y - y : y - a.y;
++            const bool inside = u >= 0 && u < columns && v >= 0 && v < rows;
++            unsigned expected = 0;
++            if (type == LINE) {
++                expected = x - a.x == y - a.y ? SOLID : 0; /* Used at 45 degrees only. */
++            } else if (type == POLYLINE) {
++                expected = inside && (!u || u == columns - 1 || !v || v == rows - 1) ? SOLID : 0;
++            } else if (type == POLYGON) {
++                expected = inside ? SOLID : 0;
++            } else if (inside) {
++                const int width = (words[5] >> 8 & 63) * 8, height = words[5] & 255;
++                const int column = u * width / columns, row = v * height / rows;
++                const unsigned pen = pen_at((unsigned)(words[0] & 0x10 ? width - 1 - column : column),
++                                            (unsigned)(words[0] & 0x20 ? height - 1 - row : row));
++                expected = 0x8000 | pen << 6 | pen;
++            }
++            if (dot(x, y) != expected)
++                return fprintf(stderr, "dot %d,%d: %04x, expected %04x\n", x, y, dot(x, y), expected), false;
++        }
++    }
++    return true;
++#endif
++}
++
++/* Commands of NiGHTS stages, from VRAM dumped where they were rejected. Only their links are left out. */
++static int stage_sprites(void)
++{
++    static const struct { const char *name; Words words; Point a, c; } sprites[] = {
++        {"stage 1, field 1878", {0x0021, NO_LINK, 0x008b, 0x2380, 0x54e0, 0x051c, 0xfbfe, 0x0078, 0x005f, 0x0064, 0xfd0f, 0x0137},
++         {-1026, 120}, {-753, 311}},
++        {"stage 1, field 1898", {0x0001, NO_LINK, 0x008b, 0x2340, 0x54e0, 0x051c, 0x039a, 0x006c, 0x0076, 0xfffd, 0x0483, 0x0110},
++         {922, 108}, {1155, 272}},
++        {"stage 2, field 1902", {0x0001, NO_LINK, 0x008b, 0x2340, 0x5528, 0x051c, 0x0393, 0x00ab, 0x0006, 0x0006, 0x047e, 0x014f},
++         {915, 171}, {1150, 335}},
++        /* Display width 1225 and height 964 about a center. */
++        {"stage 1, field 2886", {0x0a01, NO_LINK, 0x1088, 0x2980, 0x6b70, 0x137a, 0x0181, 0xfe9b, 0x04c9, 0x03c4},
++         {385 - 612, -357 - 482}, {385 - 612 + 1225, -357 - 482 + 964}},
++    };
++    for (unsigned i = 0; i < sizeof(sprites) / sizeof(*sprites); ++i) {
++        const Point a = sprites[i].a, c = sprites[i].c;
++        begin(sprites[i].name);
++        clip(WIDTH - 1, HEIGHT - 1);
++        add(sprites[i].words);
++        texture(sprites[i].words);
++        CHECK(draw() == SATURN_VDP1_DRAW_END);
++        CHECK(shows(sprites[i].words, (const Point[4]){a, {c.x, a.y}, c, {a.x, c.y}}));
++        /* The same sprite moved into view: 11 bits would have wrapped it. */
++        begin(sprites[i].name);
++        clip(WIDTH - 1, HEIGHT - 1);
++        const int dx = 100 - a.x, dy = 50 - a.y;
++        if (dx > 1023 || dy > 1023)
++            continue;
++        add((Words){[0] = LOCAL, [6] = (uint16_t)dx, [7] = (uint16_t)dy});
++        add(sprites[i].words);
++        texture(sprites[i].words);
++        CHECK(draw() == SATURN_VDP1_DRAW_END);
++        CHECK(shows(sprites[i].words, (const Point[4]){{100, 50}, {c.x + dx, 50}, {c.x + dx, c.y + dy}, {100, c.y + dy}}));
++    }
++    return 0;
++}
++
++static int shape(const char *name, const Words words, const Point corner[4])
++{
++    begin(name);
++    clip(WIDTH - 1, HEIGHT - 1);
++    add(words);
++    if ((words[0] & 15) < POLYGON)
++        texture(words);
++    CHECK(draw() == SATURN_VDP1_DRAW_END);
++    CHECK(shows(words, corner));
++    return 0;
++}
++
++#define TEXTURED(control, size) (control), NO_LINK, CLUT | NO_END_CODES, LUT / 8, CHARACTER / 8, (size)
++#define FLAT(type) (type), NO_LINK, 0, SOLID, 0, 0
++#define W(value) (uint16_t)(value)
++
++/* Every drawing command takes 13-bit signed vertices, so each of these has an edge in view. */
++static int each_command(void)
++{
++    static const Point box[4] = {{-3000, -2000}, {100, -2000}, {100, 50}, {-3000, 50}};
++    static const Point far_box[4] = {{60, 40}, {4095, 40}, {4095, 4095}, {60, 4095}};
++    static const Point zoomed[4] = {{40, 30}, {4000, 30}, {4000, 3000}, {40, 3000}};
++    const Words scaled = {TEXTURED(SCALED, 0x0418), W(-3000), W(-2000), 0, 0, 100, 50};
++    const Words distorted = {TEXTURED(DISTORTED, 0x0418), W(-3000), W(-2000), 100, W(-2000), 100, 50, W(-3000), 50};
++    const Words polygon = {FLAT(POLYGON), W(-3000), W(-2000), 100, W(-2000), 100, 50, W(-3000), 50};
++    const Words polyline = {FLAT(POLYLINE), W(-3000), W(-2000), 100, W(-2000), 100, 50, W(-3000), 50};
++    CHECK(!shape("scaled sprite", scaled, box));
++    CHECK(!shape("distorted sprite", distorted, box));
++    CHECK(!shape("polygon", polygon, box));
++    CHECK(!shape("polyline", polyline, box));
++    /* The top three bits are not looked at. */
++    const Words unextended = {FLAT(POLYGON), 0x1448, 0x1830, 0xe064, 0x1830, 0x2064, 0x4032, 0x7448, 0x8032};
++    CHECK(!shape("upper bits", unextended, box));
++
++    const Words far_scaled = {TEXTURED(SCALED, 0x0418), 60, 40, 0, 0, 4095, 4095};
++    const Words far_distorted = {TEXTURED(DISTORTED, 0x0418), 60, 40, 4095, 40, 4095, 4095, 60, 4095};
++    const Words far_polygon = {FLAT(POLYGON), 60, 40, 4095, 40, 4095, 4095, 60, 4095};
++    CHECK(!shape("far scaled sprite", far_scaled, far_box));
++    CHECK(!shape("far distorted sprite", far_distorted, far_box));
++    CHECK(!shape("far polygon", far_polygon, far_box));
++    const Words diagonal = {FLAT(LINE), W(-4096), W(-4086), 4085, 4095};
++    CHECK(!shape("line", diagonal, (const Point[4]){{-4096, -4086}, {4085, 4095}, {0, 0}, {0, 0}}));
++
++    const Words upper_left = {TEXTURED(0x500 | SCALED, 0x0418), 40, 30, 3960, 2970};
++    const Words center = {TEXTURED(0xa00 | SCALED, 0x0418), 2020, 1515, 3960, 2970};
++    const Words lower_right = {TEXTURED(0xf00 | SCALED, 0x0418), 4000, 3000, 3960, 2970};
++    CHECK(!shape("zoom from upper left", upper_left, zoomed));
++    CHECK(!shape("zoom from center", center, zoomed));
++    CHECK(!shape("zoom from lower right", lower_right, zoomed));
++
++    /* A normal sprite has one vertex, so local coordinates bring it into view. */
++    static const Point placed[4] = {{100, 60}, {131, 60}, {131, 83}, {100, 83}};
++    const Words normal = {TEXTURED(NORMAL, 0x0418), 1100, W(-900)};
++    begin("normal sprite");
++    clip(WIDTH - 1, HEIGHT - 1);
++    add((Words){[0] = LOCAL, [6] = W(-1000), [7] = 960});
++    add(normal);
++    texture(normal);
++    CHECK(draw() == SATURN_VDP1_DRAW_END);
++    CHECK(shows(normal, placed));
++    begin("local coordinates");
++    clip(WIDTH - 1, HEIGHT - 1);
++    add((Words){[0] = LOCAL, [6] = 0x03ff, [7] = 0xfc00});
++    const Words moved = {TEXTURED(NORMAL, 0x0418), W(100 - 1023), 60 + 1024};
++    add(moved);
++    texture(moved);
++    CHECK(draw() == SATURN_VDP1_DRAW_END);
++    CHECK(shows(moved, placed));
++    return 0;
++}
++
++/* ST-013-R3, page 6: a second coordinate left of or above the first inverts the character, and the read
++   direction can invert it back. */
++static int inverted_sprites(void)
++{
++    static const Point a = {200, 150}, c[3] = {{61, 150 + 47}, {200 + 90, 33}, {61, 33}};
++    for (unsigned i = 0; i < 3; ++i)
++        for (unsigned flips = 0; flips < 4; ++flips) {
++            const Words words = {TEXTURED(SCALED | flips << 4, 0x0418), W(a.x), W(a.y), 0, 0, W(c[i].x), W(c[i].y)};
++            CHECK(!shape("inverted sprite", words, (const Point[4]){a, {c[i].x, a.y}, c[i], {a.x, c[i].y}}));
++        }
++    const Words offscreen = {TEXTURED(SCALED, 0x0418), 1100, 1200, 0, 0, W(-1300), W(-1100)};
++    CHECK(!shape("large inverted sprite", offscreen,
++                 (const Point[4]){{1100, 1200}, {-1300, 1200}, {-1300, -1100}, {1100, -1100}}));
++    return 0;
++}
++
++static int clipping(void)
++{
++    const Words polygon = {FLAT(POLYGON), 0, 0, 511, 0, 511, 255, 0, 255};
++    Words clipped;
++    memcpy(clipped, polygon, sizeof(clipped));
++    clipped[2] = CLIPPED;
++    begin("largest documented clip");
++    clip(1023, 511);
++    add((Words){[0] = USER_CLIP_CORNERS, [6] = 0, [7] = 0, [10] = 1023, [11] = 511});
++    add(clipped);
++    CHECK(draw() == SATURN_VDP1_DRAW_END);
++#ifdef SATURNLLR_GPU_VIDEO
++    CHECK(drawn_count == 1 && drawn[0].system_right == 1023 && drawn[0].system_bottom == 511 &&
++          !drawn[0].user_left && !drawn[0].user_top && drawn[0].user_right == 1023 && drawn[0].user_bottom == 511);
++#else
++    CHECK(dot(0, 0) == SOLID && dot(511, 255) == SOLID);
++#endif
++    begin("clip beyond 11 bits");
++    clip(0x1fff, 0xffff);
++    add((Words){[0] = USER_CLIP_CORNERS, [6] = 100, [7] = 50, [10] = 0x07ff, [11] = 0x1400});
++    add(clipped);
++    CHECK(draw() == SATURN_VDP1_DRAW_END);
++#ifdef SATURNLLR_GPU_VIDEO
++    CHECK(drawn_count == 1 && drawn[0].system_right == 0x1fff && drawn[0].system_bottom == 0x1fff &&
++          drawn[0].user_left == 100 && drawn[0].user_top == 50 && drawn[0].user_right == 0x7ff &&
++          drawn[0].user_bottom == 0x1400);
++#else
++    CHECK(!dot(99, 50) && !dot(100, 49) && dot(100, 50) == SOLID && dot(511, 255) == SOLID);
++#endif
++    return 0;
++}
++
++/* Nothing establishes what these draw: the list goes on past them. */
++static int not_established(void)
++{
++    static const struct { const char *name; int local_x, local_y; Words words; } cases[] = {
++        {"vertex and local X", 1000, 0, {FLAT(LINE), 3096, 0, 0, 0}},
++        {"vertex and local Y", 0, -1000, {FLAT(POLYGON), 0, 0, 10, 0, 10, W(-3097), 0, 0}},
++        {"distorted sprite and local X", -1000, 0, {TEXTURED(DISTORTED, 0x0418), W(-3097), 0, 9, 0, 9, 9, 0, 9}},
++        {"zoom past the vertex range", 0, 0, {TEXTURED(0x500 | SCALED, 0x0418), 2000, 0, 2096, 9}},
++        {"negative display width", 0, 0, {TEXTURED(0x500 | SCALED, 0x0418), 0, 0, W(-1), 9}},
++        {"negative display height", 0, 0, {TEXTURED(0xa00 | SCALED, 0x0418), 0, 0, 9, 0x1000}},
++        {"prohibited zoom point", 0, 0, {TEXTURED(0x100 | SCALED, 0x0418), 0, 0, 9, 9}},
++    };
++    for (unsigned i = 0; i < sizeof(cases) / sizeof(*cases); ++i) {
++        begin(cases[i].name);
++        clip(WIDTH - 1, HEIGHT - 1);
++        add((Words){[0] = LOCAL, [6] = W(cases[i].local_x), [7] = W(cases[i].local_y)});
++        add(cases[i].words);
++        add((Words){[0] = LOCAL});
++        add((Words){FLAT(LINE), 5, 6, 5, 6});
++        CHECK(draw() == SATURN_VDP1_DRAW_END);
++#ifndef SATURNLLR_GPU_VIDEO
++        CHECK(dot(5, 6) == SOLID);
++#endif
++    }
++    /* A line has no more than two vertices to add up. */
++    begin("sum at the limit");
++    clip(WIDTH - 1, HEIGHT - 1);
++    add((Words){[0] = LOCAL, [6] = 1000, [7] = W(-1000)});
++    add((Words){FLAT(LINE), 3095, W(-3096), 0, 0, 4095, W(-4096)});
++    CHECK(draw() == SATURN_VDP1_DRAW_END);
++    return 0;
++}
++
++#ifndef SATURNLLR_GPU_VIDEO
++/* Lines that cannot be seen are not walked, but the draw takes as long as if they were (as they are for the wide margins), with and without
++   pre-clipping. */
++static int offscreen_time(void)
++{
++    static const Words shapes[] = {
++        {TEXTURED(SCALED, 0x0418), 10, 20, 0, 0, 150, 101},
++        {TEXTURED(DISTORTED, 0x0418), 10, 20, 151, 33, 129, 140, 3, 97},
++        {FLAT(POLYGON), 10, 20, 151, 33, 129, 140, 3, 97},
++        {FLAT(POLYLINE), 10, 20, 151, 33, 129, 140, 3, 97},
++        {FLAT(LINE), 10, 20, 151, 33},
++    };
++    static const Point places[] = {{0, 0}, {-1000, 0}, {1000, 0}, {0, -1000}, {0, 1000}, {-90, 0}, {0, -80}, {430, 200}};
++    static uint8_t margins[2 * SATURN_VDP1_WIDE_FRAME_SIZE];
++    for (unsigned i = 0; i < 2 * sizeof(shapes) / sizeof(*shapes); ++i) {
++        uint64_t clocks = 0;
++        for (unsigned place = 0; place < 2 * sizeof(places) / sizeof(*places); ++place) {
++            const Point local = places[place / 2];
++            Words shape;
++            memcpy(shape, shapes[i / 2], sizeof(shape));
++            shape[2] |= i & 1 ? 0x0800 : 0;
++            begin("offscreen time");
++            video.wide_frames = place & 1 ? margins : NULL;
++            clip(WIDTH - 1, HEIGHT - 1);
++            add((Words){[0] = LOCAL, [6] = W(local.x), [7] = W(local.y)});
++            add(shape);
++            CHECK(draw() == SATURN_VDP1_DRAW_END);
++            if (!(place & 1))
++                clocks = video.draw_clock;
++            CHECK(clocks && video.draw_clock == clocks);
++        }
++    }
++    return 0;
++}
++#endif
++
++int main(void)
++{
++    if (stage_sprites() || each_command() || inverted_sprites() || clipping() || not_established())
++        return 1;
++#ifndef SATURNLLR_GPU_VIDEO
++    if (offscreen_time())
++        return 1;
++#endif
++    return 0;
++}

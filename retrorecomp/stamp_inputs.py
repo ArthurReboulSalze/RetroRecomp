@@ -505,6 +505,18 @@ RAW_FILES = frozenset(('native/saturn_machine/patches/01-word-lanes.patch', 'nat
                        'native/saturn_machine/patches/37-vdp1-change-of-field.patch', 'native/saturn_machine/patches/38-reserved-reads.patch', 'native/saturn_machine/patches/39-external-media.patch',
                        'native/saturn_machine/patches/40-loop-entries.patch', 'native/saturn_machine/patches/41-callers-wait.patch',
                        'native/saturn_machine/patches/42-switch-tables.patch',
+                       'native/saturn_machine/patches/43-put-sectors.patch',
+                       'native/saturn_machine/patches/44-two-rotations.patch',
+                       'native/saturn_machine/patches/45-fine-picture.patch',
+                       'native/saturn_machine/patches/46-pass-sectors.patch',
+                       'native/saturn_machine/patches/47-vertex-range.patch',
+                       'native/saturn_machine/patches/48-data-seek.patch',
+                       'native/saturn_machine/patches/49-old-cache-line.patch',
+                       'native/saturn_machine/patches/50-high-resolution-rules.patch',
+                       'native/saturn_machine/patches/51-match-digest.patch',
+                       'native/saturn_machine/patches/52-sound-check.patch',
+                       'native/saturn_machine/patches/53-copy-room.patch',
+                       'native/saturn_machine/patches/54-far-sprites.patch',
                        'assets/neogeo-catalogue.json', 'assets/cps1-catalogue.json', 'assets/cps2-catalogue.json', 'assets/konami-catalogue.json', 'assets/gx400-catalogue.json', 'assets/mitchell-catalogue.json',
                        'assets/sys16-catalogue.json', 'assets/sys18-catalogue.json', 'assets/sys32-catalogue.json', 'assets/xboard-catalogue.json', 'assets/yboard-catalogue.json', 'assets/sys24-catalogue.json',
                        # The ScummVM patch is applied byte for byte (-text) and the GPL text is pinned LF (.gitattributes).
@@ -1380,7 +1392,7 @@ SHARED_INPUTS = {
     # written over (native/save_read.h), and the notice that says so (host role, in HOST_NATIVE above).
     # One reading of a save file, and one end of a match, for them, for cart_save.c, for the PlayStation's memory card and for the saves of the
     # Neo Geo and the CPS boards (their own files); it names the helper that sets an unusable file aside.
-    ('shares:held_saves', 'psx', 'ng', 'cps1', 'cps2', *CART_SAVES): (
+    ('shares:held_saves', 'psx', 'saturn', 'ng', 'cps1', 'cps2', *CART_SAVES): (
         'native/save_read.h',
         'native/save_set_aside.h',
     ),
