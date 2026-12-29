@@ -25,7 +25,7 @@ BUILDS = {'whole': '', 'broken': 'RR_BREAK_CROSS', 'russian': 'RR_RUSSIAN_KEYBOA
 # Corrected: the 2,560 clocks of the picture out of the 2,800 a television shows in 4:3. With its edges the whole of them.
 SHAPES = {'aspect=0': (320, 240, 293), 'aspect=1': (320, 240, 320), 'aspect=2': (320, 240, 320), 'aspect=0,crop=2': (350, 240, 320), 'aspect=0,crop=1,resolution=1': (640, 480, 293)}
 HEADERS = ('boot_state.h', 'cdrom.h', 'execution_counts.h', 'fntrace.h', 'gpu.h', 'memcard.h', 'psx_video_timing.h', 'savestate.h', 'sio.h', 'spu.h',
-           'cpu_state.h', 'psx_cycles.h', 'gpu_gl_renderer.h', 'gpu_render.h', 'gpu_sw_renderer.h')
+           'cpu_state.h', 'psx_cycles.h', 'timers.h', 'gpu_gl_renderer.h', 'gpu_render.h', 'gpu_sw_renderer.h')
 
 
 def ready() -> str | None:
@@ -112,19 +112,21 @@ def check(out: Path) -> dict:
 
 
 def match(out: Path) -> dict:
-    """Two copies of the game in a match: no card anywhere, then a card on each seat. What each seat's folder holds after it."""
+    """Two copies of the game in a match: no card anywhere, a card on each seat, then the same with files the engine cannot open. What each seat's folder holds after it."""
     game, cards = out / 'build' / 'whole.exe', {name: bytes((i * step + i // 511) & 255 for i in range(131072)) for name, step in (('host', 7), ('guest', 11))}
     name = 'datas/psxrecomp/saves/Controls-c0c0c0c0c0c0.mcr'
     for who, data in cards.items():
         (out / f'{who}.mcr').write_bytes(data)
+    (out / 'blank.mcr').write_bytes(bytes(131072))          # what a room asks the host's game for, when its file cannot be opened
     answer = {}
-    for label, more in (('no card', ()), ('two cards', ('--host-save', out / 'host.mcr', '--save-name', name, '--seat-file', f'2:{out / "guest.mcr"}:{name}'))):
+    two = ('--host-save', out / 'host.mcr', '--save-name', name, '--seat-file', f'2:{out / "guest.mcr"}:{name}')
+    for label, more, lost in (('no card', (), {}), ('two cards', two, {}), ('cards that cannot be opened', (*two, '--save-image', out / 'blank.mcr'), {'CARD_LOST': '1'})):
         folder = out / f'match-{label.replace(" ", "-")}'
         shutil.rmtree(folder, ignore_errors=True)
         said = subprocess.run([sys.executable, '-B', str(ROOT / 'tools' / 'netplay_game_smoke.py'), str(game), '--machine', 'psx', '--frames', '600', '--delay', '2',
                                '--output', str(folder), *map(str, more)], capture_output=True, text=True, encoding='utf-8', errors='replace', timeout=300,
                               creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0),
-                              env={**os.environ, 'RR_PSXR_FILES': str(out / 'disc'), 'RR_PSXR_BIOS': str(out / 'disc' / 'bios.bin')})
+                              env={**os.environ, 'RR_PSXR_FILES': str(out / 'disc'), 'RR_PSXR_BIOS': str(out / 'disc' / 'bios.bin'), **lost})
         held = {seat: {path.name.rpartition('.')[2]: next((who for who, data in cards.items() if path.read_bytes() == data), 'other')
                        for path in (folder / f'seat{seat}').rglob('*.mcr*')} for seat in (1, 2)}
         answer[label] = {'passed': said.returncode == 0, 'cards': held,
@@ -134,9 +136,10 @@ def match(out: Path) -> dict:
     return answer
 
 
-# No card: the host's is made at the end, the guest makes none. Two: both play on the host's; the guest's own is as it was.
+# No card: the host's is made at the end, the guest makes none. Two: both play on the host's; the guest's own is as it was. Not opened: a blank one is played on, and no file is written.
 MATCHES = {'no card': {'passed': True, 'cards': {1: {'mcr': 'other'}, 2: {}}, 'ports': [1, 1]},
-           'two cards': {'passed': True, 'cards': {1: {'mcr': 'host', 'bak': 'host'}, 2: {'mcr': 'guest'}}, 'ports': [1, 1]}}
+           'two cards': {'passed': True, 'cards': {1: {'mcr': 'host', 'bak': 'host'}, 2: {'mcr': 'guest'}}, 'ports': [1, 1]},
+           'cards that cannot be opened': {'passed': True, 'cards': {1: {'mcr': 'host'}, 2: {'mcr': 'guest'}}, 'ports': [1, 1]}}
 
 
 def main() -> int:

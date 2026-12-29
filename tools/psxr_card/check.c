@@ -107,6 +107,28 @@ static void seams(int scale) {
     printf("a turned texture, dark outside of it: %.0f, on the console %.0f%s\n", card, console, card > 1.05 * console ? " (wrong)" : "");
 }
 /* A straight quad whose corners PGXP knows: the card draws two triangles, and the console's memory must hold the rectangle that it holds without PGXP. */
+static void slope(int scale) {     /* two halves of a wall whose seam goes down by a point or two over its length, each its own part of the texture, black around it in the memory.
+    * The lower one is upside down: its texture ends at the seam, so a point there that is wholly drawn but for its corner took the black row beside it (Tekken 3's dashes). */
+    static uint16_t texture[64 * 64];
+    int black[2] = {0, 0};
+    for (int i = 0; i < 64 * 64; ++i) texture[i] = i % 64 < 60 && i / 64 % 32 < 24 ? grey(20) : grey(0) | 0x8000;
+    glb_vram_transfer_in(0, 0, 64, 64, texture);
+    glb_set_color_modulation(128, 128, 128, 1);
+    for (int drop = 1; drop < 4; ++drop) {
+        send(20);
+        glb_draw_textured_triangle(100, 100, 0, 0, 163, 100, 60, 0, 100, 130, 0, 24, 0, 0, 0x100);
+        glb_draw_textured_triangle(163, 100, 60, 0, 163, 130 + drop, 60, 24, 100, 130, 0, 24, 0, 0, 0x100);
+        glb_draw_textured_triangle(100, 130, 0, 56, 163, 130 + drop, 60, 56, 100, 163, 0, 32, 0, 0, 0x100);
+        glb_draw_textured_triangle(163, 130 + drop, 60, 56, 163, 163, 60, 32, 100, 163, 0, 32, 0, 0, 0x100);
+        take(scale);
+        for (int y = 0; y < 60 * scale; ++y) for (int x = 0; x < 62 * scale; ++x) black[0] += (shown[y * SIDE * scale + x] >> 19 & 31) < 10;
+        for (int y = 0; y < 60; ++y) for (int x = 0; x < 62; ++x) black[1] += (image[(100 + y) * 1024 + 100 + x] & 31) < 10;
+    }
+    glb_set_color_modulation(128, 128, 128, 0);
+    const int bad = black[0] > black[1] * scale * scale;
+    wrong += bad;
+    printf("a sloping seam, black points: %d, on the console %d%s\n", black[0], black[1], bad ? " (wrong)" : "");
+}
 static void quad(void) {
     static uint16_t texture[64 * 64], plain[SIDE * SIDE];
     const int32_t vx[4] = {105, 158, 105, 158}, vy[4] = {104, 104, 151, 151};
@@ -216,6 +238,7 @@ int main(int argc, char **argv) {
     edge(real);
     seams(real);
     quad();
+    slope(real);
     if (real >= 4) filters(real);
 #endif
     gl_renderer_shutdown();

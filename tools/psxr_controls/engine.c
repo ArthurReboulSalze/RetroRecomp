@@ -47,12 +47,18 @@ void gpu_depth24_stage_scanout(const GpuDisplayInfo *info, uint32_t *out, uint32
 void psx_execution_counts(uint64_t *native, uint64_t *interpreted, uint64_t *missed) { if (native) *native = 0; if (interpreted) *interpreted = 0; if (missed) *missed = 0; }
 uint32_t spu_output_pop(int16_t *out, uint32_t frames) { (void)out; (void)frames; return 0; }
 void memcard_init_slots(const char *folder, const MemcardSlotConfig slots[2]);
-int memcard_is_present(int slot) { return !slot; }
+static int card_lost;       /* CARD_LOST: the card's file cannot be opened; a match's blank one can */
+int memcard_is_present(int slot) { return !slot && !card_lost; }
 /* For a match: a card in memory that starts as its file is, and a console whose memory follows both pads. */
 int rr_card_held;
 static uint8_t card[MEMCARD_SIZE], scratchpad[1024];
 uint8_t *g_psx_scratchpad = scratchpad;
 const uint8_t *spu_get_ram(void) { static uint8_t ram[512 << 10]; return ram; }
+void spu_get_voice_state(int voice, SpuVoiceState *out) { out->active = voice; }
+void spu_get_global_state(SpuGlobalState *out) { out->endx = 0; }
+void timers_get_snapshot(uint16_t counter[3], uint32_t mode[3], uint16_t target[3], int32_t line[3], uint32_t part[3]) { (void)counter; (void)mode; (void)target; (void)line; (void)part; }
+uint32_t cdrom_snapshot_bytes(void) { return 0; }
+void cdrom_snapshot_write(uint8_t *out) { (void)out; }
 int memcard_export_raw(int slot, uint8_t *to) { memcpy(to, card, sizeof card); return slot; }
 int memcard_import_raw(int slot, const uint8_t *from) { memcpy(card, from, sizeof card); return slot; }
 void memcard_flush_all(void) {}
@@ -130,6 +136,8 @@ int savestate_take_load_completed(void) { return 0; }
 bool rr_pack_open(const char *program, const char *folder) { (void)program; (void)folder; return false; }     /* the check names its files */
 void memcard_init_slots(const char *folder, const MemcardSlotConfig slots[2]) {
     (void)folder;
+    card_lost = getenv("CARD_LOST") && strcmp(slots[0].path, "match.mcr");
+    if (card_lost) return;
     FILE *f = slots[0].enabled ? fopen(slots[0].path, "rb") : NULL;
     if (f) { (void)!fread(card, 1, sizeof card, f); fclose(f); }
 }

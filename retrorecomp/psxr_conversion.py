@@ -37,6 +37,8 @@ EXE = 'RetroPsxr'
 SKIPPED_INTRODUCTION = 840
 TRACE = ('translated instructions', 'interpreted instructions', 'RAM', 'sound', 'pictures')     # a line of psxr_main.c's trace_frame
 CAPTURE_FRAMES = 60             # how often an observation run writes down the code it sees in RAM
+STEP_FRAMES = 60                # a hidden run plays this many frames at a time, then waits for the converter
+HELD = '1h'                     # PSX_X_DEBUG_PAUSE: the game answers to `pause` and `step`, and waits at its first frame (psxr_engine.FIXES)
 INTRODUCTION_FRAMES = 1200       # by then the BIOS has started the game (frame 789 with the SCPH-5501, 665 with the SCPH-5502)
 # The BIOS's shell, the program of its introduction: where LoadRunShell of the three version 3.0 images takes it, puts it and how much it copies;
 # its code ends before SHELL_CODE_BYTES (the window of the engine's profiles, bios/SCPH5501.toml), its tables and pictures follow.
@@ -295,6 +297,7 @@ def state_build() -> str:
 # What two games of one disc must share to play a match, beside the disc, the BIOS and the native files (simulation_identity): the code translated from the
 # disc, and what the engine is told of the game (`what_it_runs`). Beetle PSX's games have files of other names (systems/psx.py): neither core sees the other's.
 COMPUTES = 'computes.txt'
+DISC_RECORDS = 'psx_disc_records'
 SIMULATION_FILES = ('generated/*.c', 'generated/*.h', 'overlays/overlays_static*.c', COMPUTES)
 
 
@@ -303,19 +306,26 @@ def what_it_runs(description: str) -> str:
     return '\n'.join((state_build(), *(line for line in description.splitlines() if not line.startswith('name = ')))) + '\n'
 
 
+def disc_records(discs: Path) -> str | None:
+    """How many of the discs have the record of a protection (.sbi) beside them, and which: '1 (3fa91c2b)', None when none has. With it and without it the game does not
+    go the same way, and the disc's own digest does not tell. An option of the identity, so that the room names it (machine_cores.IDENTITY_LABELS)."""
+    records = [(path.name, hashlib.sha256(path.read_bytes()).hexdigest()) for path in sorted(discs.glob('*.sbi'))]
+    return f'{len(records)} ({hashlib.sha256(json.dumps(records).encode("ascii")).hexdigest()[:8]})' if records else None
+
+
 def match_identity(project: Path, disc: str, standard: str) -> dict:
     """The record the room compares before a match (simulation_identity), for a game of this core."""
     from . import simulation_identity
     from .machine_cores import option_name
-    from .systems import SimulationSource, find_profile
+    from .systems import OptionKey, SimulationSource, find_profile
 
     class Core:
-        id, emulated, option_keys = 'psx', '', find_profile('psx').option_keys
+        id, emulated, option_keys = 'psx', '', (*find_profile('psx').option_keys, OptionKey(DISC_RECORDS, kind='choice', changes_run=True))
 
         @staticmethod
         def simulation_files(_project):
             return tuple(map(SimulationSource, SIMULATION_FILES))
-    return simulation_identity.compute(Core, disc, {option_name('psx'): 'psxrecomp'}, project, standard=standard, unit='psxrecomp')
+    return simulation_identity.compute(Core, disc, {option_name('psx'): 'psxrecomp', DISC_RECORDS: disc_records(project / 'disc')}, project, standard=standard, unit='psxrecomp')
 
 
 def translated_files(said: str) -> int:
@@ -510,16 +520,24 @@ def parted(interpreted: dict, translated: dict) -> dict:
             'first_difference': {name: next((blank for blank in blanks if value(interpreted[blank]) != value(translated[blank])), None) for name, value in seen.items()}}
 
 
-def wait_for(now: int, then: int, seconds: float) -> float:
-    """How long to leave a game alone that made `now` frames in `seconds`, before asking whether it is at frame `then`: most of what it needs
-    at its own pace, so that few questions are asked and a frame is not missed by much."""
-    return min(POLL, max(0.02, 0.9 * (then - now) * seconds / now)) if now > 0 else 0.05
+def advance(link, now: int, target: int, clock=time.monotonic, patience: float = 600) -> None:
+    """The game, held at frame `now`, plays on to frame `target` and is held there: what is asked of it then does not depend on the PC's pace, so two conversions
+    of a game ask the same. The engine leaves a long step unanswered (the window's Pause, a very slow PC) and the game still stops at its frame."""
+    from . import core_budget
+    end = clock() + patience
+    with core_budget.parked():
+        link.ask('step', frames=target - now, wait=True)
+    while (at := int(link.ask('frame').get('frame', 0))) != target:
+        stop_when_asked()
+        if at > target or clock() > end:
+            raise ConversionError(f'PSXRecomp: the game is at frame {at}, it was to stop at frame {target}.')
+        time.sleep(POLL)
 
 
 def run_route(executable: Path, project: Path, bios: Path, folder: Path, frames: int, script: str, skipped: int, *, every: int = 0,
               observed: bool = False, environment: dict | None = None, sheet: str = '') -> dict:
-    """One hidden, silent, unhurried run of `frames` frames: its counts, its pictures every `every` frames (as close as the asking falls: the
-    run does not wait), its sound. `observed`: the code in RAM is written down every second as well, not at the end alone. `environment`: the
+    """One hidden, silent, unhurried run of `frames` frames: its counts, its pictures every `every` frames, its sound.
+    It plays from one fixed frame to the next and ends at frame `frames`. `observed`: the code in RAM is written down every second as well, not at the end alone. `environment`: the
     engine's own switches for this run. `sheet`: the disc the console starts on, when it is not the first."""
     from . import core_budget
     from .core import core_process
@@ -529,7 +547,7 @@ def run_route(executable: Path, project: Path, bios: Path, folder: Path, frames:
     folder.mkdir(parents=True, exist_ok=True)
     port = free_port()
     environment = {**os.environ, **QUIET, **frame_limit(2 * frames + 3600), CONVERTER: str(os.getpid()), 'PSX_HEADLESS': '1', 'PSX_DEBUG_SERVER': '1',
-                   'PSX_X_DEBUG_PAUSE': '1', 'RR_PSXR_TRACE': str((folder / 'trace.txt').resolve()), 'PSX_INTERNAL_RESOLUTION': INTERNAL_RESOLUTION,
+                   'PSX_X_DEBUG_PAUSE': HELD, 'RR_PSXR_TRACE': str((folder / 'trace.txt').resolve()), 'PSX_INTERNAL_RESOLUTION': INTERNAL_RESOLUTION,
                    **NO_SAMPLER, **(environment or {})}
     first, segments = route_segments(script, frames, skipped)
     if len(segments) >= STEP_LIMIT:
@@ -544,31 +562,30 @@ def run_route(executable: Path, project: Path, bios: Path, folder: Path, frames:
         core_process(process)                       # the window's Stop kills it, its Pause holds it
         try:
             link = Link(process, port, folder / 'run.log', clock)
-            if segments:                            # the game waits while it is given its route, or a slow PC would hear of a press too late
-                link.ask('pause')
+            now = int(link.ask('pause').get('frame', 0))            # held since its first frame (HELD): it is given its route there
+            if now >= STEP_FRAMES:
+                raise ConversionError(f'PSXRecomp: the game did not wait for its route (frame {now}).')
             for held, word in segments:
                 answer = link.ask('input_route_append', frames=held, buttons=word)
                 if not answer.get('ok'):
                     raise ConversionError(f'PSXRecomp: the route was refused ({answer.get("err") or answer}).')
             if segments:
+                if now >= first:
+                    raise ConversionError(f'PSXRecomp: the route came too late (frame {now}, its first press is at {first}).')
                 link.ask('input_route_start', at_frame=first)
-                if (at := int(link.ask('frame').get('frame', first))) >= first or not link.ask('continue').get('ok'):
-                    raise ConversionError(f'PSXRecomp: the route came too late (frame {at}, its first press is at {first}).')
-            following, look = every or frames + 1, CAPTURE_FRAMES if observed else frames + 1
-            while (now := int(link.ask('frame').get('frame', 0))) < frames:
-                if now >= following:
-                    target = folder / f'frame-{now:06d}.png'
-                    if link.ask('screenshot', path=target.resolve().as_posix()).get('ok'):
+            while now < frames:
+                target = min(frames, now - now % STEP_FRAMES + STEP_FRAMES, *([now - now % every + every] if every else []))
+                advance(link, now, target, clock)
+                now = target
+                if every and not now % every:
+                    picture = folder / f'frame-{now:06d}.png'
+                    if link.ask('screenshot', path=picture.resolve().as_posix()).get('ok'):
                         pictures.append(now)
-                    following = now - now % every + every
-                if now >= look:
+                if observed and not now % CAPTURE_FRAMES:
                     link.ask('overlay_capture_dump')
-                    look = now + CAPTURE_FRAMES
                 if clock() - started > 60 + frames:        # a frame a second: far below any machine this runs on
                     raise ConversionError(f'PSXRecomp: the route did not end (frame {now} of {frames}).')
                 stop_when_asked()
-                with core_budget.parked():
-                    time.sleep(wait_for(now, min(frames, following, look), clock() - started))
             sound = link.ask('audio_wav', path=(folder / 'sound.wav').resolve().as_posix(), tap=0)
             link.ask('quit')
             wait_for_end(process, 60, clock)
@@ -934,7 +951,7 @@ def trial(path: Path, *, title=None, psx_bios=None, frames: int = 3600, scan_lev
         'simulation_identity': match_identity(project, item.sha256, video_mode), 'engine_revision': psxr_engine.PSXRECOMP_REV, 'engine_with_our_corrections': psxr_engine.revision(), 'title': title,
         'serial': item.serial, 'identity': item.sha256, 'bios': bios.metadata() if bios else {'model': 'OpenBIOS', 'free': True}, 'video_mode': video_mode,
         'boot_program': {'name': boot, 'bytes': len(exe), 'starting_points': len(seeds)}, 'translation': generated, 'overlays': seen,
-        'executable': str(game), 'executable_bytes': game.stat().st_size, 'program_bytes': program.stat().st_size, 'holds': HOLDS, 'checked_executable': str(executable), 'final_checks': rows, 'before_the_overlays': observed,
+        'executable': game.name, 'build_executable': str(game), 'executable_bytes': game.stat().st_size, 'program_bytes': program.stat().st_size, 'holds': HOLDS, 'checked_executable': str(executable), 'final_checks': rows, 'before_the_overlays': observed,
         'counter_unit': 'retired instructions', 'phases_seconds': timings, 'wall_seconds': round(time.perf_counter() - began, 1),
         # Five measures, never one figure. The first is the only one measured here: the counts above are of the CPU's instructions alone.
         'measures': {

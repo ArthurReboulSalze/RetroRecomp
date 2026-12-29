@@ -8,6 +8,8 @@
  * Original RetroRecomp code: MIT. */
 #include "hostkit/hostkit_session.h"
 #include "psx_cycles.h"
+#include "timers.h"
+enum { DRIVE_BYTES = 1 << 18 };
 extern int rr_card_held;
 extern uint8_t *g_psx_scratchpad;       /* 1 KB */
 static wchar_t card_file[4096];         /* the player's card; empty: no place for one */
@@ -16,18 +18,27 @@ static bool in_match(void) { return rr_card_held != 0; }
 static bool match_asked(void) { const char *pipe = getenv(RRHK_SESSION_ENV); return pipe && *pipe; }
 
 /* The console as it stands at the end of a frame: its processors, clock, memories (the sound's and the picture's too), what its pads are and its card.
- * It reads and changes nothing. Left out: the devices' own registers and waits, which show in these within a few frames. Little-endian, as every PC here. */
-enum { PARTS = 11 };
+ * It reads and changes nothing. The devices: the timers, the disc drive as the engine writes it in a state (no time of the PC is in that), the sound's voices and its
+ * main registers. Left out: the film decoder, the DMA channels' and the pads' own waits, which show in these within a few frames. Little-endian, as every PC here. */
+enum { PARTS = 14 };
 static uint64_t digest_parts[PARTS];       /* the sum after each part, for the checks: which one is apart */
-static const char *const part_names[PARTS] = {"start", "clock and pads", "registers", "cop0", "gte data", "gte control", "ram", "scratchpad", "sound ram", "picture", "card"};
+static const char *const part_names[PARTS] = {"start", "clock and pads", "registers", "cop0", "gte data", "gte control", "ram", "scratchpad", "sound ram", "picture", "card", "timers", "drive", "voices"};
 static uint64_t console_digest(void) {
-    static uint8_t card[MEMCARD_SIZE];
+    static uint8_t card[MEMCARD_SIZE], drive[DRIVE_BYTES];
+    static struct { SpuVoiceState voice[24]; SpuGlobalState all; uint64_t end; } sound;
+    struct { uint16_t counter[3], target[3]; uint32_t mode[3], part[3]; int32_t line[3]; uint32_t end; } timer = {0};
+    timers_get_snapshot(timer.counter, timer.mode, timer.target, timer.line, timer.part);
+    const uint32_t drive_bytes = cdrom_snapshot_bytes();
+    if (drive_bytes <= DRIVE_BYTES - 8) cdrom_snapshot_write(drive);
+    for (int v = 0; v < 24; ++v) spu_get_voice_state(v, &sound.voice[v]);
+    spu_get_global_state(&sound.all);
     const CPUState *cpu = debug_cpu_ptr;
     uint64_t sum = DIGEST, own[4] = {psx_cycle_count, (uint64_t)sio_get_pad_analog(0) | (uint64_t)sio_get_pad_analog(1) << 32, (uint64_t)memcard_is_present(0), (uint64_t)cdrom_disc_selected()};
     const struct { const void *data; size_t bytes; } parts[] = {
         {own, sizeof own}, {cpu ? cpu->gpr : NULL, sizeof cpu->gpr}, {cpu ? cpu->cop0 : NULL, sizeof cpu->cop0}, {cpu ? cpu->gte_data : NULL, sizeof cpu->gte_data},
         {cpu ? cpu->gte_ctrl : NULL, sizeof cpu->gte_ctrl}, {memory_get_ram_ptr(), RAM}, {g_psx_scratchpad, 1024}, {spu_get_ram(), 512 << 10},
-        {gpu_get_vram(), 1 << 20}, {memcard_export_raw(0, card) ? NULL : card, sizeof card}};
+        {gpu_get_vram(), 1 << 20}, {memcard_export_raw(0, card) ? NULL : card, sizeof card},
+        {&timer, sizeof timer & ~(size_t)7}, {drive_bytes <= DRIVE_BYTES - 8 ? drive : NULL, (drive_bytes + 7u) & ~7u}, {&sound, sizeof sound & ~(size_t)7}};
     if (cpu) sum = digest(sum, (const uint32_t[]){cpu->pc, cpu->hi, cpu->lo}, 3);
     digest_parts[0] = sum;
     _Static_assert(sizeof parts / sizeof *parts == PARTS - 1, "a name for each part");
@@ -70,7 +81,7 @@ static bool match_card_put(const void *in, size_t size) {
 static bool match_card_commit(void) {
     static uint8_t card[MEMCARD_SIZE];
     unsigned tries = RR_SAVE_TRIES;
-    if (!card_file[0] || card_notice == 3 || memcard_export_raw(0, card) || !rr_save_replaceable(card_file, MEMCARD_SIZE, &tries, NULL)) return false;
+    if (!card_file[0] || card_notice > 1 || memcard_export_raw(0, card) || !rr_save_replaceable(card_file, MEMCARD_SIZE, &tries, NULL)) return false;
     make_folders(card_file);
     return rr_save_write_kept(card_file, card, MEMCARD_SIZE, &tries);
 }

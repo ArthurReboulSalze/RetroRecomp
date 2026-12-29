@@ -104,7 +104,7 @@ def main() -> int:
                 return 0
             print(f'{way}, {scale}x: exit {code}\n  ' + '\n  '.join(f'{scene}: {what}' for scene, what in said.items()))
             right &= code == (0 if way == 'corrected' else 1)
-    for scale, samples in ((1, 4), (2, 8), (4, 2), (4, 8)):
+    for scale, samples in ((1, 2), (1, 4), (2, 8), (4, 2), (4, 8)):
         code, said = drawn(ways['corrected'], scale, samples)
         print(f'corrected, {scale}x, {samples} samples: exit {code}\n  ' + '\n  '.join(f'{scene}: {what}' for scene, what in said.items()))
         right &= code == 0

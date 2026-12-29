@@ -84,12 +84,14 @@ THREE_POINT = ''.join(f'    "{line}\\n"\n' for line in (
     '    stp = whole > 0.0 ? (dot(w, vec3(float((t0 >> 15) & 1), float((t1 >> 15) & 1), float((t2 >> 15) & 1))) * 2.0 >= whole ? 1 : 0) : (is >> 15) & 1;'))
 
 
-# With several samples a point (MSAA, psxr_card.h) the engine's half-point shift is gone. A whole point takes the texel of its corner, as the console does; one
-# that the triangle covers in part, the texel of a place that it covers: its middle may be outside, where the texture is another picture's.
+# With several samples a point (MSAA, psxr_card.h) the engine's half-point shift is gone. A point takes the texel of its corner (a sixty-fourth inside it, as the engine
+# does), like the console, when the triangle covers that corner; else the texel of a place that it covers: outside, the texture is another picture's. All the samples of a
+# point may be covered and its corner not: thin black dashes in the background of Tekken 3 until 29 December 2026. `v_part` is the place of the point in its triangle,
+# by its three vertices. No tolerance: the corner is never on an edge, and two hundredths of a point were enough for a dark one.
 CORNER = ''.join(f'    "{line}\\n"\n' for line in (
     '  if (u_corner != 0.0) {',
-    '    vec2 covered = v_persp != 0 ? v_uv_in_p : v_uv_in, apart = abs(covered - uv);',
-    '    if (any(greaterThan(apart, 0.02 * (abs(dx) + abs(dy)) + vec2(0.0001)))) uv = covered;',
+    '    vec3 corner = v_part - (dFdx(v_part) + dFdy(v_part)) * u_corner;',
+    '    if (any(lessThan(corner, vec3(-0.000001)))) uv = v_persp != 0 ? v_uv_in_p : v_uv_in;',
     '    else if (fmode == 0) uv -= (dx + dy) * u_corner;',
     '  }'))
 
@@ -164,6 +166,8 @@ FIXES = (
                '                g_psx_dispatch_depth = 1;\n'
                '                if (!psx_game_text_native_ok(run_pc))\n'),
         (1055, '                g_psx_dispatch_depth = 0;\n'))),
+    ('runtime/src/debug_server.c', 'b3a06c93479027b7704914e320c86353d57f4ae71df4d28328b833b896637367', (      # a hidden run waits at its first frame, however fast the PC
+        (10602, '        s_paused = s_pause_enabled && e[1] == \'h\';\n'),)),
     ('runtime/src/gpu_sw_renderer.c', 'e382ff0fbc0e9f27aedff576bdb3a7ce71fcf48b079d5a0ae2ac587c4483a799', (
         (777, '#ifndef RR_REFERENCE\n#include "psxr_rows.h"\n#endif\n'),
         (803, _by_rows('rr_plain_row(t, y, sx, ex, NULL, color);')),
@@ -190,9 +194,9 @@ FIXES = (
     ('runtime/src/gpu_gl_renderer.c', '0299ec67d618f84765c6c9d18d7aaa6db2fb7b02ca37b77144a0829c9def3848', (
         (807, 'static int rr_card_samples;              /* more than 1: s_hr_fbo is ours, of that many samples, and s_hr_tex is what it gives (psxr_card.h) */\n'
               'static void rr_card_resolve(int x, int y, int w, int h);\nstatic void rr_card_line(int on);\n'),
-        (2101, '    "noperspective centroid out vec2 v_uv_in; smooth centroid out vec2 v_uv_in_p;\\n"\n'),
-        (2113, '    "  v_uv_in = a_uv; v_uv_in_p = a_uv;\\n"\n'),
-        (2154, '    "noperspective centroid in vec2 v_uv_in; smooth centroid in vec2 v_uv_in_p;\\n"\n'),
+        (2101, '    "noperspective centroid out vec2 v_uv_in; smooth centroid out vec2 v_uv_in_p; noperspective out vec3 v_part;\\n"\n'),
+        (2113, '    "  v_uv_in = a_uv; v_uv_in_p = a_uv; int own = gl_VertexID % 3; v_part = vec3(own == 0, own == 1, own == 2);\\n"\n'),
+        (2154, '    "noperspective centroid in vec2 v_uv_in; smooth centroid in vec2 v_uv_in_p; noperspective in vec3 v_part;\\n"\n'),
         (2179, '    "uniform float u_corner;\\n"\n'),
         (2358, CORNER),
         (2408, THREE_POINT),
