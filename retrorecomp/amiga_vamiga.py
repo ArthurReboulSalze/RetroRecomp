@@ -431,8 +431,9 @@ REPLACEMENTS = [
     ('Components/Memory/Memory.h',
      '        << agnusMemSrc\n        << dataBus;\n',
      '        << agnusMemSrc\n        << dataBus.v;\n\n'
-     '        // Retro-Recomp modification (MPL-2.0, like this file): a saved or loaded bus has no write still to come.\n'
-     '        dataBus.at = RrDataBus::NEVER;\n'),
+     '        // Retro-Recomp modification (MPL-2.0, like this file): a saved or loaded bus has no write still to come. One that is only\n'
+     '        // measured (size()) may have: a fetch of a batched line, late, that must not cover the word a later clock left there.\n'
+     '        if constexpr (!std::is_same_v<T, SerCounter>) dataBus.at = RrDataBus::NEVER;\n'),
     ('Components/Memory/Memory.cpp', 'hex(dataBus)', 'hex(dataBus.v)'),
     # The ROM overlay is over once the slave has started, as documented for the A600 and the A1200, where Gayle ends it at the first access
     # to a CIA and CIA-A's PA0 does not drive it (read, not measured here). vAmiga maps the ROM over the first 512 KiB each time PA0 goes high, as an

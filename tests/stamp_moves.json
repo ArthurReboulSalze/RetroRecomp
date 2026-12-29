@@ -1757,6 +1757,18 @@
    ],
    "why": "A picture drawn at a higher internal resolution than this PC follows is said once by the kit (rrhk_heavy.inc, HOST_KIT D72); the PlayStation's own copy is gone. Only a machine that says at which resolution it draws is watched.",
    "change": "docs/UPGRADES.md#a-resolution-too-heavy-for-the-pc-is-said-by-the-kit-1200"
+  },
+  {
+   "release": "1.15.7",
+   "machines": [
+    "a1200",
+    "amiga"
+   ],
+   "roles": [
+    "game"
+   ],
+   "why": "vAmiga's data bus keeps the clock of its last write when a state is only measured (amiga_vamiga.py): a match's digest spoilt that word. Every frame a game shows, plays and computes is the same.",
+   "change": "docs/UPGRADES.md#commodore-amiga-a-match-no-longer-stops-as-out-of-step-by-mistake-1157"
   }
  ]
 }

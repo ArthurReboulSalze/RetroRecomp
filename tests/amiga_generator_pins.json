@@ -3,12 +3,13 @@
  "digest_changes_without_a_new_revision": {
   "28 November 2026": "amiga_vamiga.py: how the vAmiga checkout is fetched, nothing generated",
   "3 December 2026": "amiga_vamiga.py: the ROM overlay is over once the slave runs (Memory.cpp). A RAM path is an instruction seen running from RAM; behind the overlay the CPU reads the ROM, so no path was ever recorded there and none can notice the change. Agreed by the lead, docs/AMIGA.md",
-  "27 December 2026": "amiga_vamiga.py: the two sides of the finished sound are exchanged (AudioPort.cpp). No program reads the sound output, so no path can notice; the same pictures, RAM and registers on five games. docs/AMIGA.md"
+  "27 December 2026": "amiga_vamiga.py: the two sides of the finished sound are exchanged (AudioPort.cpp). No program reads the sound output, so no path can notice; the same pictures, RAM and registers on five games. docs/AMIGA.md",
+  "29 December 2026": "amiga_vamiga.py: measuring a state leaves the data bus as it is (Memory.h, the only file of the adapted vAmiga that differs; Moira and every generated form are the same). A conversion measures no state while a route runs, so no path can notice; the same frames on two games"
  },
  "sources": {
   "retrorecomp/amiga_codegen.py": "21cb5b61fe99c3d8811ce28fa1425f737f0a8e4807226352de862e2714612387",
   "retrorecomp/amiga_translate.py": "7ae56859a443c6dade949073e9a168935d07eac0d08cba4eda9715cb15d33576",
-  "retrorecomp/amiga_vamiga.py": "b96c9151c6a9341333c35a60f64725ba878799f9836a2ed5c5e0e902df65cc89",
+  "retrorecomp/amiga_vamiga.py": "767de063d707edd5001967a3982615a25354aec63353b470874be634d73b764d",
   "retrorecomp/m68k_observed.py": "9c1c279d8bdd876374e22ec80e397a8529fb3d3d08c69253ba7ad2fa0e276440",
   "retrorecomp/m68020_lengths.py": "b7fed82386143eddc3b2d8d9dfa288a3b27e42272b249b430681ee0a100a62b0",
   "retrorecomp/m68k_record_walk.py": "e5a5020c94684761d94fa7dbd3855b1e369e79f1c63275c537728fe87e486529"
