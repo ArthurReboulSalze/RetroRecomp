@@ -79,7 +79,7 @@ class SecondCoreTests(unittest.TestCase):
         run.core, run.other_core, run.core_instead = SimpleNamespace(id='second' if other else 'first'), other, ''
         run.inherited = run.shared_used = run.known_used = None
         run.system, run.item, run.settings = SimpleNamespace(id='made-up'), SimpleNamespace(sha256='ab' * 32, title='Game'), {}
-        run.said, run.pending = [], False
+        run.said, run.pending, run.previous_executables = [], False, []
         run.publish_emit = run.emit = run.said.append
         return run
 
@@ -111,9 +111,39 @@ class SecondCoreTests(unittest.TestCase):
                 run.pending = True
                 run.carry_saves()
                 self.assertEqual((named.called, len(run.said)), (False, int(other)))
+        with patch.object(machine_cores, 'cores', return_value=cores), patch.object(machine_cores, '_function') as named, tempfile.TemporaryDirectory() as folder, \
+                patch('retrorecomp.player_copies.game_running', return_value=True) as asked:
+            run = self.conversion(folder, other=True, report={})        # found up to date, or replaced while it runs (Linux): `pending` does not say it is open
+            run.previous_executables = [Path(folder) / 'Old.exe']
+            run.carry_saves()
+            self.assertEqual((named.called, len(run.said), asked.call_args.args[0]), (False, 1, [run.target, *run.previous_executables]))
         with patch.object(machine_cores, 'cores', return_value=()), patch.object(machine_cores, '_function') as named, tempfile.TemporaryDirectory() as folder:
             self.conversion(folder, other=False, report={}).carry_saves()
             self.assertFalse(named.called)
+
+    def test_a_published_game_stays_a_success_whatever_the_copy_of_its_saves_meets(self):
+        import subprocess
+        from types import SimpleNamespace
+        from retrorecomp import machine_cores
+        cores = (SimpleNamespace(id='first'), SimpleNamespace(id='second', carry_saves='module:carry'))
+        for wrong in (ValueError('no card'), RuntimeError('odd'), AttributeError('no such function'), subprocess.TimeoutExpired('copy', 5), core.StopRequested()):
+            for made in (True, False):          # just published, or found up to date
+                with self.subTest(wrong=type(wrong).__name__, made=made), tempfile.TemporaryDirectory() as folder, patch.object(machine_cores, 'cores', return_value=cores), \
+                        patch.object(machine_cores, '_function', return_value=Mock(side_effect=wrong)), patch('retrorecomp.msu1_pack.place_for'), \
+                        patch('retrorecomp.core_records.keep_recording_choice'), patch('retrorecomp.batch.release_build'), \
+                        patch('retrorecomp.batch.fallback_summary', return_value={'video_standard': 'ntsc'}):
+                    run = self.conversion(folder, other=True, report={})
+                    run.result, run.report, run.game_output, run.stays = {}, {}, Path(folder), False
+                    run.system.id, run.item.path, run.position = 'made-up', Path('game.rom'), 1
+                    run.executable, run.item.also_build, run.replaced, run.verdict = run.target, None, None, None
+                    for name in ('other_bios_saves', 'tell_core', 'keep_core_told', 'place_launcher', 'is_current', 'earlier_left'):
+                        setattr(run, name, Mock(return_value=True))
+                    if made:
+                        run.finish()
+                    else:
+                        self.assertTrue(run.up_to_date())
+                    self.assertEqual(run.result['status'], 'success' if made else 'current')
+                    self.assertEqual(sum("saves of this game's other core" in line for line in run.said), 1, run.said)
 
 
 class StopFlagTests(unittest.TestCase):
