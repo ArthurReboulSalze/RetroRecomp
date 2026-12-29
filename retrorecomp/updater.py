@@ -812,6 +812,21 @@ def missing_build_tools() -> dict:
     return system_build_tools_missing()
 
 
+def tools_download_bytes(missing: dict) -> int:
+    """What `missing` (missing_build_tools) downloads here, from the pinned archives' sizes, the compiled-code cache and the prebuilt SDL2
+    that come with the compiler included. The system's packages are not counted: only their manager knows."""
+    from . import anvil, object_store, toolchain as pins
+    kit, windows_tools = bool(missing.get('anvil')), bool(missing.get('compiler'))
+    size = MINGIT_BYTES if missing.get('git') else 0
+    if windows_tools:
+        size += pins.CMAKE_BYTES + pins.NINJA_BYTES + pins.LLVM_MINGW_BYTES + anvil.WINDOWS_SDL_BYTES
+    if kit and not os.environ.get(anvil.ARCHIVE_VARIABLE):          # a local copy of the kit downloads nothing
+        size += anvil.LINUX_BYTES
+    if (kit or windows_tools) and object_store.executable() is None:
+        size += object_store.CCACHE_BYTES if windows_tools else object_store.CCACHE_LINUX_BYTES
+    return size
+
+
 def linux_kit_offered() -> bool:
     """Retro-Anvil is the build kit of this Linux computer: an x86-64 system, a kit this converter can fetch (published, or
     a local copy named by anvil.ARCHIVE_VARIABLE) or one already installed, and the system's tools not asked for by name."""

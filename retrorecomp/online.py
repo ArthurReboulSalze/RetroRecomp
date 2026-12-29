@@ -55,7 +55,7 @@ from .online_base import (  # noqa: F401
     BASE_IMPORT_BATCH, BASE_SITE_NAME, BASE_USE_NAME, BASE_DIRECT_HOSTS, BASE_DIRECT_SUFFIXES, BASE_DIRECT_PATH,
     _SHA256, _DELTA_FILE, _NETWORK_ERRORS, BASE_ERRORS, _is_count, _base_file, _text, _quarantined, _site_path, _site,
     _save_site, _manifest_full, _manifest_deltas, _read_manifest, _get_manifest, _stamp_updated, _error_code,
-    _error_facts, local_base_version, check_base, _direct_ok, _scratch_file, RESUME_DAYS, _resume_path, _fetch_full,
+    _error_facts, local_base_version, check_base, first_base_bytes, _direct_ok, _scratch_file, RESUME_DAYS, _resume_path, _fetch_full,
     _fetch_archive, _apply_archive, _plan, _update, _run_update, update_base, _update_due, _blank_use, _base_use,
     _save_base_use, sync_base, _apply_base, shared_paths, forget_shared, prepare_batch)
 from .online_reports import (  # noqa: F401

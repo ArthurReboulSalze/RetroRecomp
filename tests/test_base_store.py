@@ -571,6 +571,33 @@ class StoreTests(BaseHarness):
         online.update_base()
         self.assertEqual(online.check_base(force=True), {'local': 5, 'latest': 5, 'newer': False, 'error': None})
 
+    def test_the_size_of_a_first_base_is_read_from_the_manifest_alone(self):
+        """What the window says before the first conversion: nothing is downloaded for it, and no size is made up."""
+        built = entry(part(1, 'standard', (0x100,)))
+        games = {KEY: (built[0], [1])}
+        self.publish(3, games, entries=[built])
+        full = self.server.base['manifest']['full']['bytes']
+        self.assertEqual(online.first_base_bytes(), full)
+        self.assertEqual(self.gets(), ['base3'])
+        # A complete base older than the latest: the difference that follows it is downloaded too.
+        self.publish(5, games, full=3)
+        manifest = self.server.base['manifest']
+        self.assertEqual(online.first_base_bytes(), full + manifest['deltas']['3']['bytes'])
+        # The beginning an earlier, cut download left is not downloaded again.
+        kept = online._resume_path(manifest['full'])
+        kept.parent.mkdir(parents=True, exist_ok=True)
+        kept.write_bytes(b'x' * 10)
+        self.assertEqual(online.first_base_bytes(), full - 10 + manifest['deltas']['3']['bytes'])
+        self.server.base['fail'] = True
+        self.assertIsNone(online.first_base_bytes())
+        self.server.base['fail'] = False
+        self.stop_server()
+        self.assertIsNone(online.first_base_bytes(), 'offline')
+        with patch.dict(os.environ, {'RETRO_RECOMP_SERVICE': ''}):
+            self.assertEqual(online.first_base_bytes(), 0)
+        self.install(3, games, [built])
+        self.assertEqual(online.first_base_bytes(), 0, "the installer's copy is a base")
+
     def test_checking_is_silent_when_the_service_cannot_be_reached(self):
         built = entry(part(1, 'standard', (0x100,)))
         # No base anywhere and none published: nothing to offer.
