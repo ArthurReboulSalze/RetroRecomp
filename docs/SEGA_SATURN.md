@@ -8,8 +8,8 @@ Status: **experimental**, from 1.15.7, on Windows and Linux. Some discs play wel
   route ran; the rest is interpreted, and counted for each processor. Digital pad for two players, the console's battery memory, quick states and the shared menus.
 - **What to expect.** The discs of [section 1](#1-the-discs-tried) were tried. Another one may play, stop, or keep one picture on the screen while its sound goes on. The converter plays each game before it gives it to
   you: it refuses one that stays black, and warns about pictures the engine cannot draw.
-- **Why it is not « supported ».** No run is compared with an independent reference, the list of games is short, nobody finished a game on it, and no gate of the
-  [qualification list](QUALIFICATION.md#progress-through-the-qualification-list) is counted as met yet.
+- **Why it is not « supported ».** A part of the [qualification list](QUALIFICATION.md#sega-saturn-evidence-behind-its-column-29-december-2026) is met, not all: its table gives the proof and the gap for each gate. The list of games is
+  short, nobody finished a game on it, and nothing was compared with a real console.
 - **If a disc does not work,** [tell us which one](../README.md#community): its name, its product number and what you saw. Never send the disc or the BIOS.
 
 ## 1. The discs tried
@@ -107,8 +107,7 @@ after the vertical blank waits for the change of picture, and a processor that r
 What the route never reached is interpreted during play, and counted, and the native functions that called it wait for it (patch 41). The game comes back to native code at the next function it knows, at the head of a loop
 that lasts (patch 40), or when the unknown code returns. The cases of a `switch` are compiled whole, also those the route never took, where the program's table has a bound the converter can read (patch 42).
 
-**Interpreted instructions on that route**, by processor. Conversions of 25 to 27 December 2026; but for Guardian Heroes, PowerSlave, Quake, Sega Rally, Sonic R and Virtua Fighter Remix, by a version that checked the first
-3,600 of the 6,400 fields only:
+**Interpreted instructions on that route**, by processor. Conversions of 25 to 28 December 2026; two of them, not marked « all 6,400 fields », by a version that checked the first 3,600 only:
 
 | Game | Main SH-2 | Second SH-2 | Sound 68000 |
 |---|---|---|---|
@@ -117,9 +116,10 @@ that lasts (patch 40), or when the unknown code returns. The cases of a `switch`
 | Quake (all 6,400 fields) | 0.02 % | 0 | 0: an idle loop (below) |
 | Radiant Silvergun | 14.5 % | 152 instructions | 0.27 % |
 | Sega Rally Championship (all 6,400 fields) | 0.01 % | 0 | 0.01 % |
-| Sonic R (all 6,400 fields) | 0.07 % | 3,520 instructions | 0.02 % |
+| Sonic R (all 6,400 fields) | 0.11 % | 0 | 0.02 % |
 | Street Fighter Alpha 2 | 0.05 % | 20 instructions | 0.54 % |
 | Virtua Fighter Remix (all 6,400 fields) | 15 instructions | 262 instructions | 0 |
+| Virtual On: Cyber Troopers (all 6,400 fields) | 2.98 % | 20 instructions | 0 |
 
 These shares are of the route only: another level, or another character, can meet code the route never saw. The two DSPs are counted apart. Radiant Silvergun's first SH-2 stays at about 85 % native
 whatever the number of passes; the cause is not known yet. Quake leaves the 68000 in a loop of two instructions that does nothing:
@@ -130,7 +130,7 @@ whatever the number of passes; the cause is not known yet. Quake leaves the 6800
 | Measure | What is known |
 |---|---|
 | Native code | the table above, on the conversion's own route; nothing is known of a whole game |
-| CPU fidelity | not established. The native processors give the pictures of the engine's own interpreter on seven games over 2,400 fields; that interpreter has no independent test vectors here ([CPU_SH2.md](CPU_SH2.md)) |
+| CPU fidelity | not established. Both SH-2 agree with the engine's own interpreter wherever they were compared, stretch by stretch, on nine games (a sample of the route; all of it on PowerSlave); the sound 68000 was not compared, and that interpreter has no independent test vectors here ([CPU_SH2.md](CPU_SH2.md)). The figures are in the [qualification record](QUALIFICATION.md#sega-saturn-evidence-behind-its-column-29-december-2026) |
 | Hardware fidelity | not established. Some scenes were compared with MAME 0.289; nothing was compared with a real Saturn, and the assumptions of section 4 are counted |
 | Gameplay validation | the parts named in section 1, by scripts, and short play tests by the owner; no game to its end |
 | Physical latency | not measured |
