@@ -19,7 +19,12 @@ this repository. A conversion uses a staged copy:
   (Sega Rally), 30 gives the processor's DMA controller its 16-byte units (Radiant Silvergun), 31 and 32 initialize the
   processor's timer, DMA control and serial registers in standby, as its manual says, 43 lets a game write sectors into the CD block's
   buffer (Virtual On: Cyber Troopers), 44 draws a turned background with both rotation parameters, chosen dot by dot (Panzer Dragoon II
-  Zwei), 45 draws a finer picture beside the machine's own, for the player's eye only; 15, 16 and 21 are out (21 waits for the bus waits);
+  Zwei), 45 draws a finer picture beside the machine's own, for the player's eye only, 46 lets a game copy, move, describe and search the
+  sectors in the CD block's buffer, 47 is the engine author's own: corners past 11 bits (Virtua Fighter Remix), 48 makes a data read wait
+  before its first sector, 49 goes back to native code only when the cache does not hold the old program (Sonic 3D Blast), 50 writes 28's
+  high-resolution rules again from the manuals, 51 gives a network match its digest and its battery record, 52 holds the sound processor's
+  native code against the interpreter, 53 counts the room of a sector copy when it is made, 54 bounds the walk of a sprite outside the
+  picture; 15, 16 and 21 are out (21 waits for the bus waits);
   the preparation's pad pulses are the title's own `prepare.pad`, which the engine plays since 25be3b4);
 * with the adaptations below, each one checked to match exactly once: the build runs headless with our portable tools, in a build folder
   wherever the converter keeps them, and takes its revisions from us instead of from git (a staged copy is not a repository).
@@ -62,14 +67,15 @@ SERIES = (('01-word-lanes.patch', ''), ('02-sh2-dma.patch', ''), ('03-machine-st
           ('44-two-rotations.patch', ''), ('45-fine-picture.patch', ''),
           ('46-pass-sectors.patch', ''), ('47-vertex-range.patch', ''), ('48-data-seek.patch', ''),
           ('49-old-cache-line.patch', ''), ('50-high-resolution-rules.patch', ''),
-          ('51-match-digest.patch', ''), ('52-sound-check.patch', ''))
+          ('51-match-digest.patch', ''), ('52-sound-check.patch', ''),
+          ('53-copy-room.patch', ''), ('54-far-sprites.patch', ''))
 # The patches that change only how a finished picture is made or shown, or the released game's native code (the preparation runs the engine's
 # other processor model): what a preparation run captures does not depend on them.
 PRESENTATION = ('12-picture-bands.patch', '14-cheaper-episodes.patch', '17-slice-at-event.patch', '18-colour-coefficients.patch',
                 '19-native-check.patch', '22-linux-fibers.patch', '34-cell-scroll.patch', '35-cell-scroll-corrections.patch',
                 '36-sh2-signals.patch', '39-external-media.patch', '40-loop-entries.patch', '41-callers-wait.patch',
                 '42-switch-tables.patch', '44-two-rotations.patch', '45-fine-picture.patch', '49-old-cache-line.patch',
-                '51-match-digest.patch', '52-sound-check.patch')
+                '51-match-digest.patch', '52-sound-check.patch', '54-far-sprites.patch')
 MARKER = '.retrorecomp-staged'
 
 # (file of the engine, ((text found exactly once, its replacement), ...))

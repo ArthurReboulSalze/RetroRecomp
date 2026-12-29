@@ -55,6 +55,27 @@ def _share(shares: dict, name: str) -> tuple[int, int]:
     return int(entry.get('native', 0)), int(entry.get('interpreted', 0))
 
 
+def compared(result: dict) -> dict:
+    """What the check run held against the interpreter, in numbers: of each processor's native instructions, how many ran again. Never the whole
+    route on its own: each stretch starts from the native run's own state."""
+    rows = {}
+    for name in (MASTER, SLAVE, SOUND):
+        native, held = _share(result['shares'], name)[0], result['checked'].get(name) or {}
+        rows[name] = {'native_instructions': native, 'compared_instructions': held.get('instructions', 0),
+                      'compared_percent': round(100 * held.get('instructions', 0) / native, 3) if native else None, 'different': held.get('different', 0),
+                      'left_out': held.get('left_out', 0)}
+    return {'method': 'stretches of the native code run again by the interpreter, each from the native run\'s own state', 'whole_route': False, 'processors': rows}
+
+
+COMPARED_NAMES = {MASTER: 'main SH-2', SLAVE: 'second SH-2', SOUND: 'sound 68000'}
+
+
+def compared_in_words(checks: dict) -> str:
+    return 'stretches compared with the interpreter, not the whole route: ' + ', '.join(
+        f'{COMPARED_NAMES[name]} ' + ('no native code' if row['compared_percent'] is None else f'{row["compared_percent"]:g} %')
+        for name, row in checks['processors'].items())
+
+
 def check_row(name: str, frames: int, result: dict) -> dict:
     """One final-check row of the report: each processor's counts kept apart (never added together)."""
     shares = result['shares']
@@ -68,9 +89,11 @@ def check_row(name: str, frames: int, result: dict) -> dict:
             'processors': [{'role': 'device', 'name': label, 'emulated': _share(shares, key)[1]}
                            for key, label in DSPS if (shares.get(key) or {}).get('active')],
             'restarts_without_entry': len(result['misses']), 'liveness': result['liveness'],
-            # The native code against the interpreter, stretch by stretch along this route (`native_validation` says what and how much).
+            # No stretch differs from the interpreter; `checks` says how much of each processor's code that is. The pictures and the sound are
+            # the native run's own: they are held against the delivered file, never against the interpreter.
             'reference_match': bool(result['checked']) and not any(entry['different'] for entry in result['checked'].values()),
-            'image_hash': result['seen'], 'image_hash_of': f'one picture in {saturn_build.PICTURE_PERIOD}', 'pcm_hash': result['heard']}
+            'image_hash': result['seen'], 'image_hash_of': f'one picture in {saturn_build.PICTURE_PERIOD}', 'pcm_hash': result['heard'],
+            'checks': compared(result), 'hashes_from': 'the native run (not compared with the interpreter)'}
 
 
 def require_a_picture(seen: dict, not_drawn: int) -> None:
@@ -302,6 +325,7 @@ def convert(path, *, title=None, output=None, cover=None, use_cover=True, online
     window = window_check(exe, project / 'window')
     timings['window_check'] = round(time.perf_counter() - phase, 3)
     final = check_row('final', check_frames, result)
+    emit(f'Sega Saturn: no difference found; {compared_in_words(final["checks"])}.')
     native_coverage = not (final['interpreted_opcodes'] or final['sub_interpreted_opcodes'] or final['audio_interpreted_opcodes'])
     report = {
         'tool': 'Retro-Recomp', 'version': __version__, 'created_utc': datetime.now(timezone.utc).isoformat(),
@@ -329,7 +353,8 @@ def convert(path, *, title=None, output=None, cover=None, use_cover=True, online
         # Stretches of the native code run again by the interpreter from the same state (saturn_build.probe); a difference stopped the conversion.
         'native_validation': {'passed': True, 'scope': 'stretches of both SH-2\'s native code on the last check run: registers, work RAM, device accesses, and the clocks where '
                               'nothing is waited for; instructions of the sound processor\'s, one at a time: registers and every byte written',
-                              'compared': result['checked'], 'packed_reference_match': True,
+                              'compared': result['checked'], 'claim': f'no difference in the {compared_in_words(final["checks"])}; no independent CPU oracle',
+                              'packed_reference_match': True,
                               'packed_reference': 'the delivered file against the built game, the whole route from the disc and the BIOS it holds: instruction counts, '
                               f'one picture in {saturn_build.PICTURE_PERIOD}, the whole sound', 'not_compared': 'the pictures and the sound of a whole run; neither side charges the waits of the '
                               'memory bus, and the game\'s SCU copies take no time', 'reference_before_learning': False,

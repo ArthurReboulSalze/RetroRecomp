@@ -1,0 +1,153 @@
+A sprite's line outside the picture is not walked further than its time asks.
+
+A sprite whose lines may end at an end code was walked whole, even far outside: some seconds for one field, since corners keep their 13 bits
+(patch 47). With pre-clipping on, the chip gives such a line 4 clocks at most, and one that has left the clip area is over; the walk ends
+there too. A scaled sprite's outside lines that read the same row of texels are walked once. Pictures and times are the same as before.
+
+diff --git a/engine/vdp1.c b/engine/vdp1.c
+index de8aa766c39e3d940207dd5d983fba069d6ea9c9..fc2f9df27f4e8b973d23450ebd87e7048e2f1f3c 100644
+--- a/engine/vdp1.c
++++ b/engine/vdp1.c
+@@ -475,6 +475,14 @@ static unsigned line_clocks(const SaturnVdp1 *video, const Vdp1LineTime *time, u
+     return time->before && time->after ? time->before + time->within : time->within ? time->within : time->before;
+ }
+ 
++/* With pre-clipping on, may the walk of a line end here? One wholly outside has its answer after CLIPPED_LINE_CLOCKS dots; any other once it
++   has left the clip area, which a straight line does once. Nothing further is drawn or counted. (A sprite whose lines may end at an end code
++   is walked even outside, to find it.) */
++static bool line_is_over(const Vdp1LineTime *time, bool outside)
++{
++    return outside ? time->before >= CLIPPED_LINE_CLOCKS : time->after != 0;
++}
++
+ /* 8-bit dots (TVMR bit 0): 1,024 bytes a row, the colour code's low byte, no colour calculation. Double interlace: 512 lines, of which this
+    drawing makes the even or the odd ones, line y in row y / 2 (ST-013-R3, 4.2). Neither has side margins. */
+ static void plot_apart(SaturnVdp1 *video, Vdp1Point point, uint16_t mode, uint16_t color)
+@@ -775,7 +783,8 @@ static void draw_textured_quad(SaturnVdp1 *video, const Vdp1Point points[4], con
+         const int dx = abs(b.x - a.x), dy = abs(b.y - a.y);
+         const int sx = a.x < b.x ? 1 : -1, sy = a.y < b.y ? 1 : -1;
+         const int width = dx > dy ? dx : dy;
+-        if (!texture->terminate && !video->wide_frames && line_outside(video, a, b)) {
++        const bool outside = line_outside(video, a, b), pre_clipped = !video->wide_frames && !(texture->mode & PRE_CLIP_DISABLE);
++        if (!texture->terminate && !video->wide_frames && outside) {
+             *dots += skipped_clocks(a, b, texture->mode, true);
+             continue;
+         }
+@@ -796,7 +805,7 @@ static void draw_textured_quad(SaturnVdp1 *video, const Vdp1Point points[4], con
+             const Vdp1TexelResult result = draw_texel(video, texture, &run, point, fill_corner ? &corner : NULL,
+                                                       sample_x, sample_y,
+                                                       shades ? &shade : NULL);
+-            if (result == VDP1_TEXEL_END)
++            if (result == VDP1_TEXEL_END || (pre_clipped && line_is_over(&time, outside)))
+                 break;
+             previous = point;
+             const int twice = 2 * error;
+@@ -933,13 +942,16 @@ static void draw_sprite(SaturnVdp1 *video, const Vdp1Primitive *primitive, unsig
+     const unsigned width = primitive->width, height = primitive->height;
+     const Vdp1Point *points = primitive->points;
+     const int step_x = points[2].x < points[0].x ? -1 : 1, step_y = points[2].y < points[0].y ? -1 : 1;
++    unsigned walked_y = texture->height, walked = 0; /* the last texture row walked outside, and its dots up to its end code */
+     for (unsigned y = 0; y < height; ++y) {
+         const int row = points[0].y + (int)y * step_y;
+-        if (!texture->terminate && !video->wide_frames && line_outside(video, (Vdp1Point){points[0].x, row}, (Vdp1Point){points[2].x, row})) {
+-            *dots += width;
++        const unsigned sample_y = y * texture->height / height;
++        const bool outside = !video->wide_frames && line_outside(video, (Vdp1Point){points[0].x, row}, (Vdp1Point){points[2].x, row});
++        if (outside && (!texture->terminate || sample_y == walked_y)) {
++            *dots += texture->terminate ? walked : width;
+             continue;
+         }
+-        const unsigned sample_y = y * texture->height / height;
++        const unsigned before = *dots;
+         Vdp1TexelRun run = {.last_x = texture->width};
+         const Vdp1Shade first = gouraud ? shade_at(corners[0], corners[3], (int)y, (int)height - 1) : (Vdp1Shade){0};
+         const Vdp1Shade last = gouraud ? shade_at(corners[1], corners[2], (int)y, (int)height - 1) : (Vdp1Shade){0};
+@@ -953,6 +965,10 @@ static void draw_sprite(SaturnVdp1 *video, const Vdp1Primitive *primitive, unsig
+             if (result == VDP1_TEXEL_END)
+                 break;
+         }
++        if (outside) {
++            walked_y = sample_y;
++            walked = *dots - before;
++        }
+     }
+ }
+ #endif
+diff --git a/tests/vdp1.c b/tests/vdp1.c
+index 3bdac43476640083b0479de7a7a2c542a242616a..017c04e4de99bac3ae13545dcadd6426bedff9ce 100644
+--- a/tests/vdp1.c
++++ b/tests/vdp1.c
+@@ -353,12 +353,72 @@ static int offscreen_time(void)
+ }
+ #endif
+ 
++#ifndef SATURNLLR_GPU_VIDEO
++/* A sprite whose lines may end at an end code, wholly or partly out of the clip area. The far one is walked no further than its time asks, so
++   its time and its dots must be those of the whole walk: worked out here line by line. The character is 32 dots of 4 bits; its second end code
++   (15) is at column `end` of its even rows, or nowhere. The sprite has a dot for each texel along a line, and two lines for each row. */
++static int end_codes_outside(void)
++{
++    enum { WIDE = 32, ROWS = 12, LINES = 2 * ROWS };
++    static const struct { const char *name; int x, y; } places[] = {
++        {"left", -4000, 20}, {"right", 1000, 20}, {"above", 20, -4000}, {"below", 20, 1000}, {"inside", 20, 20}, {"entering", -10, 20}, {"leaving", WIDTH - 12, 20},
++    };
++    static const int ends[] = {1, 2, 3, 4, 17, WIDE};
++    for (unsigned type = SCALED; type <= DISTORTED; ++type)
++        for (unsigned place = 0; place < sizeof(places) / sizeof(*places); ++place)
++            for (unsigned e = 0; e < sizeof(ends) / sizeof(*ends); ++e)
++                for (unsigned whole = 0; whole < 2; ++whole) {
++                    const int x = places[place].x, y = places[place].y, end = ends[e], right = x + WIDE - 1, bottom = y + LINES - 1;
++                    const Words scaled = {SCALED, NO_LINK, CLUT, LUT / 8, CHARACTER / 8, 0x0400 | ROWS, W(x), W(y), 0, 0, W(right), W(bottom)};
++                    const Words distorted = {DISTORTED, NO_LINK, CLUT, LUT / 8, CHARACTER / 8, 0x0400 | ROWS, W(x), W(y), W(right), W(y), W(right), W(bottom), W(x), W(bottom)};
++                    Words words;
++                    uint64_t clocks[2];
++                    memcpy(words, type == SCALED ? scaled : distorted, sizeof(words));
++                    words[2] |= whole ? 0x0800 : 0; /* no pre-clipping */
++                    for (unsigned with = 0; with < 2; ++with) { /* the list without the sprite, then with it */
++                        begin(places[place].name);
++                        clip(WIDTH - 1, HEIGHT - 1);
++                        if (with)
++                            add(words);
++                        texture(words);
++                        for (int row = 0; row < ROWS && end < WIDE; row += 2)
++                            for (int column = 0; column < WIDE; ++column)
++                                if (column == 0 || column == end) {
++                                    uint8_t *pair = &video.vram[CHARACTER + (row * WIDE + column) / 2];
++                                    *pair |= column & 1 ? 0x0f : 0xf0;
++                                }
++                        CHECK(draw() == SATURN_VDP1_DRAW_END);
++                        clocks[with] = video.draw_clock;
++                    }
++                    unsigned expected = 16; /* what the chip reads a command in */
++                    const bool out = right < 0 || x >= WIDTH || bottom < 0 || y >= HEIGHT;
++                    for (int line = 0; line < LINES; ++line) {
++                        const int walked = end < WIDE && !(line / 2 & 1) ? end + 1 : WIDE;
++                        int before = 0, within = 0, after = 0;
++                        for (int column = 0; column < walked; ++column) {
++                            const bool in = !out && x + column >= 0 && x + column < WIDTH;
++                            *(in ? &within : within ? &after : &before) += 1;
++                        }
++                        if (type == SCALED || whole)
++                            expected += (unsigned)walked;
++                        else if (out)
++                            expected += walked < 4 ? (unsigned)walked : 4;
++                        else
++                            expected += (unsigned)(within ? within : before);
++                    }
++                    CHECK(clocks[1] - clocks[0] == expected);
++                    CHECK(out || end == WIDE || !dot(x + end + 1 < 0 ? 0 : x + end + 1 < WIDTH ? x + end + 1 : 0, y + 1));
++                }
++    return 0;
++}
++#endif
++
+ int main(void)
+ {
+     if (stage_sprites() || each_command() || inverted_sprites() || clipping() || not_established())
+         return 1;
+ #ifndef SATURNLLR_GPU_VIDEO
+-    if (offscreen_time())
++    if (offscreen_time() || end_codes_outside())
+         return 1;
+ #endif
+     return 0;

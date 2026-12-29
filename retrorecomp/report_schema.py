@@ -572,7 +572,9 @@ def _cpu_scenarios(shape, data, rows):
     keys = {'cpu': 'cpu_hash', 'ram': 'ram_hash', 'image': 'image_hash', 'pcm': 'pcm_hash',
             'hardware': 'hardware_hash', 'z80': 'z80_hash'}
     return [{'name': _scenario_name(row), 'frames': _count(row.get('frames')), 'match': _flag(row.get('reference_match')),
-             'checks': None, 'hashes': {name: row[key] for name, key in keys.items() if key in row}}
+             # A writer that compares less than the whole route says how much (Saturn), and whose digests these are.
+             'checks': _copy(row.get('checks')), 'hashes': {name: row[key] for name, key in keys.items() if key in row},
+             **({'hashes_from': row['hashes_from']} if row.get('hashes_from') else {})}
             for row in rows]
 
 
@@ -622,7 +624,7 @@ def _cpu_fidelity(shape, data, rows):
     elif oracle:
         claim = 'agreement with a reference the writer reports as independent, on the tested scenarios'
     else:
-        claim = 'agreement with the project\'s own reference on the tested scenarios; no independent CPU oracle'
+        claim = _first(validation.get('claim'), 'agreement with the project\'s own reference on the tested scenarios; no independent CPU oracle')
     return {'passed': passed, 'reference': _reference_kind(shape, data),
             'validated_flag': _flag(validation.get('cpu_fidelity_validated')),
             'independent_cpu_oracle': oracle, 'agreement': _flag(validation.get('cpu_agreement')),

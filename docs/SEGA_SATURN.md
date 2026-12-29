@@ -28,10 +28,10 @@ Status: **experimental**, from 1.15.7, on Windows and Linux. Some discs play wel
 | Panzer Dragoon II Zwei (USA) | plays: the opening movie, the title, a new game and the first stage; from a lone image, so its music tracks are a guess |
 | Die Hard Arcade (USA) | plays: the opening, the first fight, to its game over; from a lone image too |
 | Road Rash (USA) | plays: the movies, the menus and the start of a race; from a lone image too |
-| Sonic 3D Blast (USA) | plays: the movie, the map and Green Grove act 1; from a lone image too |
+| Sonic 3D Blast (USA) | plays: the movie, the map and Green Grove act 1; from a lone image too. Not converted from end to end yet: its conversion was refused at the second pass, and the game was finished by hand once the engine was corrected (patch 49) |
 
 **Tried on the engine for about a minute, not converted** (North American discs, 29 December 2026): Bug Too! goes through its menus, every picture drawn. Clockwork Knight 2, Mega Man X4, V.R. Virtua Racing and Sonic Jam start, then lack pictures or stop. Gex, Golden Axe: The Duel,
-The House of the Dead, NiGHTS into Dreams, Shining the Holy Ark, Tomb Raider and Virtua Cop 2 stop in their first seconds. The converter refuses such a game with its reason.
+The House of the Dead, NiGHTS into Dreams, Shining the Holy Ark, Tomb Raider and Virtua Cop 2 stop in their first seconds. A game that stops is refused, with its reason, and so is one with more than half of its pictures missing; with fewer missing (Clockwork Knight 2: 2 of the 60 looked at) it is converted, and the log and the report say how many.
 
 « Plays » means that a script reached the parts named here and that their pictures were looked at. The owner played some of the games made in December 2026 for a while and named one fault, a slowdown in
 PowerSlave that did not end; it is corrected, and he has not played the corrected game yet. No game was played to its end.
@@ -143,6 +143,8 @@ that lasts (patch 40), or when the unknown code returns. The cases of a `switch`
 | Virtua Fighter Remix (all 6,400 fields) | 15 instructions | 262 instructions | 0 |
 | Virtual On: Cyber Troopers (all 6,400 fields) | 2.98 % | 20 instructions | 0 |
 
+Sonic 3D Blast is not in the table: it has no conversion report yet.
+
 These shares are of the route only: another level, or another character, can meet code the route never saw. The two DSPs are counted apart. Radiant Silvergun's first SH-2 stays at about 85 % native
 whatever the number of passes; the cause is not known yet. Quake leaves the 68000 in a loop of two instructions that does nothing:
 47.9 million instructions on the route, native in the conversion of 27 December.
@@ -152,7 +154,7 @@ whatever the number of passes; the cause is not known yet. Quake leaves the 6800
 | Measure | What is known |
 |---|---|
 | Native code | the table above, on the conversion's own route; nothing is known of a whole game |
-| CPU fidelity | not established. Both SH-2 agree with the engine's own interpreter wherever they were compared, stretch by stretch, on nine games (a sample of the route; all of it on PowerSlave); the sound 68000 was held to its interpreter one instruction at a time on six, and that interpreter has no independent test vectors here ([CPU_SH2.md](CPU_SH2.md)). The figures are in the [qualification record](QUALIFICATION.md#sega-saturn-evidence-behind-its-column-29-december-2026) |
+| CPU fidelity | not established. Both SH-2 agree with the engine's own interpreter wherever they were compared, stretch by stretch, on nine games (6 to 7 % of each route in a separate check, all of it on PowerSlave; a conversion compares less, and its report gives the share of each processor); the sound 68000 was held to its interpreter one instruction at a time on six, and that interpreter has no independent test vectors here ([CPU_SH2.md](CPU_SH2.md)). The figures are in the [qualification record](QUALIFICATION.md#sega-saturn-evidence-behind-its-column-29-december-2026) |
 | Hardware fidelity | not established. Some scenes were compared with MAME 0.289; nothing was compared with a real Saturn, and the assumptions of section 4 are counted |
 | Gameplay validation | the parts named in section 1, by scripts, and short play tests by the owner; no game to its end |
 | Physical latency | not measured |

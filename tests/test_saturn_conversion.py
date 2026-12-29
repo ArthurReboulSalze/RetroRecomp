@@ -305,6 +305,28 @@ class ReportTests(unittest.TestCase):
         self.assertTrue(saturn_conversion.check_row('final', 1800, self._probe())['reference_match'])
         self.assertFalse(saturn_conversion.check_row('final', 1800, {**self._probe(), 'checked': {}})['reference_match'])
 
+    def test_a_match_says_how_much_was_compared(self):
+        """« match » never stands alone: the common report gives each processor's share, and whose digests those are."""
+        held = {'master-sh2': {'stretches': 4, 'instructions': 45, 'different': 0, 'left_out': 1, 'places': 7}}
+        row = saturn_conversion.check_row('final', 1800, {**self._probe(), 'checked': held})
+        checks = row['checks']
+        self.assertFalse(checks['whole_route'])
+        self.assertEqual(checks['processors']['master-sh2'],
+                         {'native_instructions': 900, 'compared_instructions': 45, 'compared_percent': 5.0, 'different': 0, 'left_out': 1})
+        self.assertEqual(checks['processors']['slave-sh2']['compared_instructions'], 0)      # nothing compared is said, not left out
+        self.assertIsNone(checks['processors']['sound-m68000']['compared_percent'])          # no native code there
+        words = saturn_conversion.compared_in_words(checks)
+        self.assertIn('not the whole route', words)
+        self.assertIn('main SH-2 5 %, second SH-2 0 %', words)
+        document = read_report(with_schema_v2({
+            'tool': 'Retro-Recomp', 'version': 'test', 'created_utc': '2026-12-29T00:00:00+00:00', 'target': 'windows-x64', 'rom': {'sha256': 'ab' * 32},
+            'system': {'id': 'saturn', 'name': 'Sega Saturn', 'status': 'experimental'}, 'saturn_checks': {}, 'final_checks': [row], 'audio_cpu': 'm68000',
+            'native_validation': {'passed': True, 'claim': words}}))
+        fidelity = document['validation']['cpu_fidelity']
+        self.assertEqual((fidelity['scenarios'][0]['match'], fidelity['scenarios'][0]['checks']), (True, checks))
+        self.assertIn('not compared with the interpreter', fidelity['scenarios'][0]['hashes_from'])
+        self.assertEqual(fidelity['claim'], words)
+
     def test_a_game_that_never_leaves_its_boot_is_refused(self):
         # PowerSlave on this engine: the master SH-2 runs native code for 1,800 frames but serves no interrupt (black screen, silence).
         stalled = RUN.replace('interrupts=1', 'interrupts=0')
