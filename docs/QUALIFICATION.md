@@ -1434,6 +1434,18 @@ PSXRecomp ([PLAYSTATION.md](PLAYSTATION.md)). Its own state, which counts for no
 | G15 | P | The report, the notices and the page claim no fidelity | Read again at an exit |
 | G16 | - | Not the machine's first core: it reads no shared path and sends none | |
 
+**Can a game meet the seven causes of G10?** Read on 29 December 2026 in the boot programs of eleven discs, word by word, and in the code three of them load later; what a game unpacks or loads beyond that was not read (Gran Turismo 2 unpacks most of its own). All seven are declared, none is corrected.
+
+| Cause | On a console | Can a game meet it? |
+|---|---|---|
+| An overflow raises nothing | ADD, ADDI and SUB stop the program | Games use these instructions, but one that overflowed would freeze its console: only a game that expects the exception would see a difference. None is known |
+| Translated code raises nothing for an address that is not aligned | The program stops | The same: a finished game does not do it |
+| BREAK does nothing in translated code | The program stops, unless the game has put its own handler there | Mostly the check compilers write after a division, for a divisor of zero, where a console freezes and this core goes on. **One game is known by the engine's authors to use its own handler: F1 2000**, which waits for the value it leaves. Not tried here: it may not start |
+| Translated code: a branch right after the load of its register reads the new value | The old value | Not one place in the eleven programs (thirteen look like it, each of them in data, not in code). Assemblers put an instruction between the two |
+| Translated code: the stack pointer loaded, then read at once | The old value | Not one place |
+| Interpreter: a branch no assembler writes is refused | It runs as one of the four known ones | Found in data only |
+| Interpreter: a jump to an address that is not aligned stops one step early; LWL and LWR on the register just loaded | One step later; the old address | The first freezes a console too. For the second, one place looks like it, in data |
+
 ## Commodore Amiga: evidence behind its column (8 November 2026)
 
 The Amiga is **supported since 1.7.5**, on the owner's decision of 14 November 2026 (open as experimental in 1.7.0; [AMIGA.md](AMIGA.md)): an Amiga 500 game installed for WHDLoad is converted, with the player's own Kickstart 1.x for the
