@@ -455,9 +455,9 @@ validation routes are longer (9,000 frames at least; 12,000 for a game of severa
 
 **In play**: **Ctrl+F5 held is fast loading** (a floppy game does it by itself, 2d): no pacing, no sound, a few pictures a second; not in a multiplayer match. A pad button can press a key of the machine, for a game played at the keyboard ([how](CONTROLS.md#a-key-of-the-computer-on-the-pad)).
 
-### A second core: RR-Chips (experimental, since 27 December 2026)
+### A second core: RR-Chips
 
-vAmiga is the Amiga's first core, and the one of every game made before there were two. A second one, still experimental, is **what a new game gets on « Automatic »**, the Options page's first choice (since 29 December 2026); either is
+vAmiga is the Amiga's first core, and the one of every game made before there were two. A second one, RR-Chips, supported like the first since 1.20.0, is **what a new game gets on « Automatic »**, the Options page's first choice (since 29 December 2026); either is
 named on that page, or by `--amiga-core chips|vamiga|automatic` (Amiga 500) and `--a1200-core chips|vamiga|automatic` (Amiga 1200): the games are then made again with it. For one game, right-click it in Compiled Games: « Reconvert with vAmiga… » or
 « Reconvert with RR-Chips… ». **A game already made keeps its core** on Automatic:
 its quick states, its last session and its matches are that core's. The same game in another archive is not made a second time either, whichever core the first has. The second core is the chips of the Amiga 500 (OCS) and of the Amiga 1200 (AGA), written by us in C++, MIT ([native/amiga_chips](../native/amiga_chips/README.md)), contributed by Lorenzo Castelletta: Agnus or
@@ -469,10 +469,15 @@ Its reference is our own machine with every instruction interpreted; picture, so
 Then the delivered game plays the same routes once more with the chips « like vAmiga », against vAmiga itself. The report's `vamiga_comparison` counts the frames that differ. This says how near two
 emulated machines are, not how near the real one. The game itself runs without that mode: in the five places its README lists the chips follow the published hardware where vAmiga does not.
 
-**What it cannot run yet** is converted with vAmiga, said before the conversion, on the row and in the report (`core_instead`): games on floppy disks, Amiga 500 installs that need a Kickstart.
-The chips have a floppy drive, on both machines, which only the developer measure below uses for now: no floppy game has been played by hand on it.
-An Amiga 1200 install that needs a Kickstart 3.1 runs with the player's own.
-It plays multiplayer matches (section 8). Both players need the same core.
+**What stays on vAmiga**, whatever is chosen:
+- **Games on floppy disks.** The chips have a floppy drive, on both machines, which only the developer measure below uses for now: no floppy game has been played by hand on it.
+- **Amiga 500 installs that need a Kickstart.** An Amiga 1200 install that needs a Kickstart 3.1 runs on RR-Chips, with the player's own.
+- **The Amiga CD32 and the Commodore CDTV**, which have one core, vAmiga.
+
+A game of the first two kinds is converted with vAmiga; the log says so before the conversion, then the row and the report (`core_instead`).
+
+**Multiplayer matches** are played with either core (section 8), and both players need the same one. Joining a match already under way is closed for the Amiga with both, and a game on floppy disks plays none.
+
 **The CPU's speed** (section 2, point 8) is the same row with the same values, kept in the same `cpu.cfg`, so a game keeps its choice from one core to the other. It is counted as on vAmiga: the CPU's own cycles are two or four
 times shorter, its memory and the ROM answer at that pace, and an access to chip RAM, slow RAM, the chips or the CIAs begins with a colour clock, waits for its slot and holds the CPU until that clock is over. The timers, the sound and the
 picture keep their rate. Compared with vAmiga at x2 and x4 (« like vAmiga », random play): the same pictures, memory, registers and number of instructions in every frame of the games tried, but for the start at x4 on the Amiga 500, two colour clocks
