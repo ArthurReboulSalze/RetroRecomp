@@ -449,7 +449,7 @@ its authors say; they are replacing it ([licenses/psxrecomp.md](../licenses/psxr
 again from the public hardware documentation ([UPSTREAMS.md](UPSTREAMS.md#playstation-second-core-what-is-taken-out-of-psxrecomp-and-written-again)).
 
 What it cannot make is said before anything is built: a game played with a light gun goes to Beetle PSX, with the reason in the log; a BIOS that is not a version 3.0
-stops the conversion with the three it knows. The engine is fetched at the first conversion (about 100 MB), at the pinned revision.
+stops the conversion with the three it knows. A game that uses the processor's BREAK instruction for itself is refused when a route comes to it (F1 2000 does, by the engine's own notes; not tried). The engine is fetched at the first conversion (about 100 MB), at the pinned revision.
 
 What it reads: every container of this machine, zipped or not, but a CloneCD image (our reader writes each disc as BIN/CUE for it), one disc or
 several,

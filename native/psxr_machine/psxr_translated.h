@@ -17,6 +17,16 @@
 #include "psx_cyc.h"
 #include "execution_counts.h"
 #include <stdatomic.h>
+
+/* A BREAK that is not the compiler's check of a division (psxr_conversion.keep_own_breaks puts this where the engine's translator writes a comment). The builds
+ * of the checks stop there and say it, as the engine's interpreter does: the conversion then refuses the game. In a finished game it does nothing. */
+#ifdef RR_CLOCK_CHECKED
+void psx_break(CPUState *cpu, uint32_t code, uint32_t pc);
+#define RR_OWN_BREAK(code, pc) psx_break(cpu, code, pc)
+#else
+#define RR_OWN_BREAK(code, pc) ((void)0)
+#endif
+
 #if !defined(RR_REFERENCE) && defined(PSX_ENABLE_BLOCK_CYCLES) && !defined(PSX_OVERLAY_DLL_BUILD) && !defined(PSX_COSIM) && !(defined(PSX_NATIVE_CPU_SPANS) && PSX_NATIVE_CPU_SPANS)
 #define RR_INLINE static inline __attribute__((always_inline, unused))
 enum { _psx_cyc_bb_guard = 0 };

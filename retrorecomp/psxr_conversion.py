@@ -190,6 +190,45 @@ def translated(said: str, sources) -> dict:
     return {'functions': functions, 'functions_left_as_a_stop': stops}
 
 
+# The checks compilers write after a division: `break 7` for a divisor of zero, `break 6` for a result too large. A console freezes there, and no finished game gets there.
+DIVISION_CHECKS = (6, 7, 6 << 10, 7 << 10)
+BREAK_COMMENT = re.compile(r'/\* break\((\d+)\) [^*]* \*/(?=  /\* 0x([0-9A-F]{8}): )')
+OWN_BREAK = ('This game uses the processor\'s BREAK instruction for itself (at 0x{pc}, code 0x{code}), and PSXRecomp does not do that in the code it translates. Convert it with Beetle PSX.')
+
+
+def keep_own_breaks(sources) -> int:
+    """The engine's translator writes nothing but a comment for BREAK. Where it is not a check of a division, the C of the game gets RR_OWN_BREAK there (psxr_translated.h), and
+    the checks see whether the game ever comes to it. Many programs hold one after their end, or have data that looks like one: only one that runs refuses a game. How many."""
+    kept = 0
+
+    def own(match):
+        nonlocal kept
+        if int(match[1]) in DIVISION_CHECKS:
+            return match[0]
+        kept += 1
+        return f'RR_OWN_BREAK(0x{int(match[1]):05X}u, 0x{match[2]}u);'
+    for source in sources:
+        text = source.read_text(encoding='utf-8', errors='surrogateescape')
+        if (marked := BREAK_COMMENT.sub(own, text)) != text:
+            source.write_text(marked, encoding='utf-8', errors='surrogateescape', newline='\n')
+    return kept
+
+
+def refuse_own_break(folder: Path, report: dict) -> None:
+    """After a route: it stopped at a BREAK, or the engine's interpreter gave one to the game's own handler, which translated code would not."""
+    entered = report.get('break_guest_vector') or {}
+    if entered.get('count'):
+        pc, code = entered['first_pc'], entered['first_code']
+    else:
+        said = (folder / 'run.log').read_text(encoding='utf-8', errors='replace') if (folder / 'run.log').is_file() else ''
+        if not (stop := re.search(r'^BREAK @ PC=(0x[0-9A-F]{8}), code=(0x[0-9A-F]{5})', said, re.M)):
+            return
+        pc, code = stop.groups()
+        if int(code, 16) in DIVISION_CHECKS:            # a division by zero, where a console stops too: nothing the other core would do better
+            return
+    raise ConversionError(OWN_BREAK.format(pc=pc[2:], code=code[2:]))
+
+
 def boot_program(path: Path) -> tuple[str, bytes]:
     """(the boot program's name on the disc, its bytes), as the disc reader identifies it."""
     from . import psx_disc
@@ -405,6 +444,7 @@ def overlay_code(engine: Path, tools: Path, project: Path, captures: Path, entri
             raise
     made = out / 'overlays_static.c'
     parts = sorted(out.glob('overlays_static_*.c'))
+    facts['breaks_of_its_own'] = keep_own_breaks([made, *parts] if made.is_file() else parts)
     return (made if made.is_file() and parts else None), {**facts, 'files': len(parts), 'bytes': sum(part.stat().st_size for part in parts)}
 
 
@@ -542,7 +582,7 @@ def run_route(executable: Path, project: Path, bios: Path, folder: Path, frames:
     It plays from one fixed frame to the next and ends at frame `frames`. `observed`: the code in RAM is written down every second as well, not at the end alone. `environment`: the
     engine's own switches for this run. `sheet`: the disc the console starts on, when it is not the first."""
     from . import core_budget
-    from .core import core_process
+    from .core import StopRequested, core_process
 
     def clock():
         return time.monotonic() - core_budget.paused_seconds()
@@ -591,6 +631,10 @@ def run_route(executable: Path, project: Path, bios: Path, folder: Path, frames:
             sound = link.ask('audio_wav', path=(folder / 'sound.wav').resolve().as_posix(), tap=0)
             link.ask('quit')
             wait_for_end(process, 60, clock)
+        except ConversionError as error:
+            if not isinstance(error, StopRequested):
+                refuse_own_break(folder, {})        # why the game stopped, when that is why
+            raise
         finally:
             try:
                 if process.poll() is None:
@@ -603,6 +647,7 @@ def run_route(executable: Path, project: Path, bios: Path, folder: Path, frames:
         share = report['native_share']
     except (OSError, ValueError, KeyError) as error:
         raise ConversionError(f'PSXRecomp: the game left no report of its route (exit {process.poll()}; {error}).') from None
+    refuse_own_break(folder, report)
     said = (folder / 'run.log').read_text(encoding='utf-8', errors='replace')
     used = next((line.rsplit('image=', 1)[1].strip() for line in said.splitlines() if 'bios_backend=' in line and 'image=' in line), None)
     detail = report.get('interp_detail', {}).get('per_address', {})
@@ -839,7 +884,7 @@ def trial(path: Path, *, title=None, psx_bios=None, frames: int = 3600, scan_lev
         log.unlink(missing_ok=True)
         said = run([psxr_engine.tool(tools, 'psxrecomp-game'), '--config', project / 'game.toml'], cwd=engine, log=log, timeout=1200)
         sources = sorted((project / 'generated').glob(f'{boot}_full_*.c'))
-        generated = {'files': len(sources), 'bytes': sum(source.stat().st_size for source in sources), **translated(said, sources)}
+        generated = {'breaks_of_its_own': keep_own_breaks(sources), 'files': len(sources), 'bytes': sum(source.stat().st_size for source in sources), **translated(said, sources)}
         lap('translation')
         images = {} if name == psxr_engine.OPEN_BIOS else {name: bios.path}
         cmake, generator = toolchain()

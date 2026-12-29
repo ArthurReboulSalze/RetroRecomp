@@ -294,6 +294,20 @@ class HiddenRun(unittest.TestCase):
                 self.assertEqual(registered, [True, False])
                 self.assertIsNotNone(game.poll(), 'the hidden game is still there')
 
+    def test_a_game_that_uses_break_for_itself_is_refused_by_name(self):
+        """In code translated, the checks' build stops at it (the engine's own words in the log); interpreted, the game's handler was entered (the engine's own report)."""
+        for code, words in ((0xFB42, '80010040, code 0x0FB42.*Beetle PSX'), (7 << 10, 'stopped during its route')):       # a division by zero: a console stops too
+            with patch.object(psxr_conversion, 'refuse_own_break', side_effect=lambda folder, report, real=psxr_conversion.refuse_own_break: (
+                    (Path(folder) / 'run.log').write_bytes(f'BREAK @ PC=0x80010040, code=0x{code:05X}\n'.encode()), real(folder, report))):
+                self.assertRaisesRegex(ConversionError, words, self.run_it, lambda command, game, **fields: {'frame': 5} if command == 'pause' else self.gone())
+        with tempfile.TemporaryDirectory() as folder:
+            psxr_conversion.refuse_own_break(Path(folder), {'break_guest_vector': {'count': 0, 'first_pc': '0x00000000', 'first_code': '0x00000'}})
+            self.assertRaisesRegex(ConversionError, 'at 0x80020000, code 0x0FB42', psxr_conversion.refuse_own_break, Path(folder),
+                                   {'break_guest_vector': {'count': 1, 'first_pc': '0x80020000', 'first_code': '0x0FB42'}})
+
+    def gone(self):
+        raise ConversionError('the game stopped during its route (exit 1)')
+
     def test_stop_ends_it(self):
         from retrorecomp import core
         with patch.object(core, 'stop_requested', return_value=True):
@@ -1403,6 +1417,25 @@ class Captures(unittest.TestCase):
     def test_the_last_word_of_a_page_can_be_an_entry(self):
         row, = self.merged(self.record([5, 6, 7], [1]), entries=(0x00114008, 0x0011400C))
         self.assertEqual(row['executed_pcs'], ['0x80114004', '0x80114008'])
+
+
+class OwnBreak(unittest.TestCase):
+    def test_only_a_break_that_is_no_check_of_a_division_is_kept(self):
+        """The translator's own line at the pin, written after a function's other lines and in the slot of a branch."""
+        def line(code, pc):
+            return f'    /* break({code}) \u2014 trap, no-op in recompiler */  /* 0x{pc:08X}: 0x{code << 6 | 13:08X} */\n'
+        with tempfile.TemporaryDirectory() as folder:
+            first, second = Path(folder) / 'game_full_00.c', Path(folder) / 'game_full_01.c'
+            checks = ''.join(line(code, 0x80010000 + code) for code in (6, 7, 6 << 10, 7 << 10))
+            first.write_text(checks, encoding='utf-8', newline='\n')
+            second.write_text(checks + line(0xFB42, 0x80010040) + line(1, 0x80010080), encoding='utf-8', newline='\n')
+            before = first.stat().st_mtime_ns
+            self.assertEqual(psxr_conversion.keep_own_breaks([first, second]), 2)
+            self.assertEqual((first.read_text(encoding='utf-8'), first.stat().st_mtime_ns), (checks, before))
+            said = second.read_text(encoding='utf-8')
+            self.assertIn('RR_OWN_BREAK(0x0FB42u, 0x80010040u);  /* 0x80010040:', said)
+            self.assertTrue(said.startswith(checks) and said.count('RR_OWN_BREAK(') == 2)
+            self.assertEqual(psxr_conversion.keep_own_breaks([second]), 0)
 
 
 class Shell(unittest.TestCase):
