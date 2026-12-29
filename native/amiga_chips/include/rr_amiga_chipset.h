@@ -3,8 +3,9 @@
 #define RR_AMIGA_CHIPSET_H
 #include <stddef.h>
 #include <stdint.h>
-/* The bytes of `*at` that no field holds, at 0. Nothing where the compiler does not know how (clang and GCC do). */
-#if defined(__has_builtin)
+/* The bytes of `*at` that no field holds, at 0. Nothing where the compiler does not know how. Clang does. GCC's builtin is left alone: 13.3 puts
+ * fields of a machine at 0 with them (Agnus::unit_last, some of Agnus::unit), and every snapshot then broke the machine it was taken of. */
+#if defined(__has_builtin) && defined(__clang__)
 #if __has_builtin(__builtin_clear_padding)
 #define RR_NO_PADDING(at) __builtin_clear_padding(at)
 #endif
