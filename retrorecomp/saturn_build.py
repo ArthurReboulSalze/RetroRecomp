@@ -338,6 +338,8 @@ CHECK_PERIOD = 256
 CHECKED = re.compile(r'^native_check processor=(\S+) stretches=(\d+) instructions=(\d+) different=(\d+) left_out=(\d+) places=(\d+)', re.M)
 # Their clocks, on the stretches that read no device and wait for nothing: one that differs is a difference.
 TIMED = re.compile(r'^native_time processor=(\S+) stretches=(\d+) native_clocks=(\d+)', re.M)
+# The sound processor is held one instruction at a time (52-sound-check.patch); an instruction of the same result in other cycles is counted, not refused.
+SOUND_CYCLES = re.compile(r'^sound_cycles instructions=\d+ different=(\d+)', re.M)
 DIFFERENCE = re.compile(r'^native_check_difference (.*)$', re.M)
 
 
@@ -361,10 +363,12 @@ def read_run(text: str, code: int, log: Path, drawn: int = 0) -> dict:
                for name, stretches, instructions, different, left, places in CHECKED.findall(text)}
     for name, stretches, clocks in TIMED.findall(text):
         checked.setdefault(name, {}).update(timed_stretches=int(stretches), clocks=int(clocks))
-    if any(row['different'] for row in checked.values()):
+    for cycles in SOUND_CYCLES.findall(text):
+        checked.setdefault('sound-m68000', {}).update(other_cycles=int(cycles))
+    if any(row.get('different') for row in checked.values()):
         found = DIFFERENCE.search(text)
         raise ConversionError(f'The native code of this Sega Saturn game does not do what the interpreter does ({found.group(1) if found else "see the log"}): {log}')
-    if not sum(row['stretches'] for row in checked.values()):
+    if not sum(row['stretches'] for name, row in checked.items() if name != 'sound-m68000'):
         raise ConversionError(f'The native code of this Sega Saturn game was not compared with the interpreter in its check run: {log}')
     if pictures['not_drawn'] > TOO_MANY_LOST * max(1, drawn):
         raise ConversionError('This Sega Saturn game cannot be converted yet: the engine cannot draw its picture '

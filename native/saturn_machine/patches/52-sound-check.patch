@@ -1,0 +1,419 @@
+The sound processor's native code is held against the interpreter, as the SH-2's.
+
+With --check-native, each native instruction of the 68000 is run again by the interpreter, the first three times and then one in a period:
+the same registers before, the same answers to its reads. Registers, status and every byte written must be the same. An instruction that
+takes another number of cycles than the interpreter's is counted apart. The machine itself is only read.
+
+diff --git a/engine/machine.c b/engine/machine.c
+index 4d6a9d6518d12d7bde7dd2eacf826295ca108f47..5430ca666347de6a91d2f43554bf6fa498e6ee76 100644
+--- a/engine/machine.c
++++ b/engine/machine.c
+@@ -850,6 +850,7 @@ void saturn_machine_destroy(SaturnMachine *machine)
+ #endif
+ #ifdef SATURNLLR_BLOCK_AUDIO
+         saturn_scsp_release_code(&machine->sound);
++        free(machine->sound.check);
+ #endif
+ #ifndef SATURNLLR_GPU_VIDEO
+         free(machine->vdp1.wide_frames);
+@@ -1258,8 +1259,12 @@ Sh2StepResult saturn_machine_power_on(SaturnMachine *machine)
+     machine->scu_dsp_status = SATURN_SCU_DSP_OK;
+ #ifdef SATURNLLR_BLOCK_AUDIO
+     saturn_scsp_release_code(&machine->sound);
++    struct SaturnSoundCheck *const sound_check = machine->sound.check;
+ #endif
+     saturn_scsp_power_on(&machine->sound, machine->sound_program);
++#ifdef SATURNLLR_BLOCK_AUDIO
++    machine->sound.check = sound_check;
++#endif
+     machine->sound.profile = machine->profile;
+     machine->sound.additional_programs = machine->additional_sound_programs;
+     machine->sound.additional_program_count = machine->additional_sound_program_count;
+@@ -2606,7 +2611,7 @@ bool saturn_machine_check_native(SaturnMachine *machine, unsigned period)
+         return false;
+     machine->native_check->period = period ? period : 4096;
+     machine->native_check->bios = machine->bios;
+-    return true;
++    return saturn_scsp_check_native(&machine->sound, machine->native_check->period);
+ }
+ 
+ SaturnNativeCheckStats saturn_machine_native_check(const SaturnMachine *machine, unsigned cpu)
+@@ -2615,6 +2620,11 @@ SaturnNativeCheckStats saturn_machine_native_check(const SaturnMachine *machine,
+     const struct SaturnNativeCheck *check = machine->native_check;
+     if (!check)
+         return stats;
++    if (cpu > SATURN_SLAVE) {
++        const SaturnSoundCheckStats sound = saturn_scsp_native_check(&machine->sound);
++        return (SaturnNativeCheckStats){.stretches = sound.instructions, .instructions = sound.instructions, .different = sound.different, .left_out = sound.left_out,
++            .places = sound.places, .timed = sound.instructions, .native_clocks = sound.other_cycles};
++    }
+     stats = check->stats[cpu != SATURN_MASTER];
+     for (unsigned bank = 0; bank < 3; ++bank)
+         for (size_t i = 0; i < sizeof(check->proved[bank]); ++i)
+@@ -3370,6 +3380,7 @@ bool saturn_machine_load_state(SaturnMachine *machine, const SaturnMachineState
+     /* The compiled sound lookup belongs to the live machine; its allocation stays here. */
+     const M68kStepEntry **const bound_code = machine->sound.bound_code;
+     const size_t bound_words = machine->sound.bound_words, bound_ram_bytes = machine->sound.bound_ram_bytes;
++    struct SaturnSoundCheck *const sound_check = machine->sound.check;
+ #endif
+ 
+     memcpy(machine, &state->machine, sizeof(*machine));
+@@ -3421,6 +3432,7 @@ bool saturn_machine_load_state(SaturnMachine *machine, const SaturnMachineState
+ #ifdef SATURNLLR_BLOCK_AUDIO
+     /* The compiled sound lookup belongs to the live machine; its allocation stays here. */
+     machine->sound.bound_code = bound_code;
++    machine->sound.check = sound_check;
+     machine->sound.bound_words = bound_words;
+     machine->sound.bound_ram_bytes = bound_ram_bytes;
+ #endif
+@@ -3700,6 +3712,7 @@ static const char *relocate_state(SaturnMachine *image, const SaturnMachine *liv
+     /* The lookup belongs to the machine that built it: a file carries no table, and the load
+        binds its entries again from the restored sound RAM. */
+     sound->bound_code = NULL;
++    sound->check = NULL;
+     sound->bound_words = sound->bound_ram_bytes = 0;
+ #else
+     memcpy(sound->dsp_steps, live->sound.dsp_steps, sizeof(sound->dsp_steps));
+diff --git a/engine/scsp.h b/engine/scsp.h
+index 4233492a8c1cbba3dde57baacf42ecab3ef8febe..bb0f3419969dac65796158bea01c3ff0fdf66202 100644
+--- a/engine/scsp.h
++++ b/engine/scsp.h
+@@ -68,6 +68,10 @@ typedef struct SaturnScspDspCatalog {
+     size_t program_count;
+ } SaturnScspDspCatalog;
+ 
++/* The native sound code held against the interpreter (scsp_check.inc): the instructions checked, how many different ones, those that did not come
++   out the same, those of the same result in another number of cycles, those with nothing to be held against. */
++typedef struct { uint64_t instructions, places, different, other_cycles, left_out; } SaturnSoundCheckStats;
++
+ struct SaturnScsp {
+     uint8_t ram[SATURN_SCSP_RAM_SIZE];
+     uint16_t slots[32][12];
+@@ -106,6 +110,7 @@ struct SaturnScsp {
+ #ifdef SATURNLLR_BLOCK_AUDIO
+     const M68kStepEntry **bound_code;
+     size_t bound_words, bound_ram_bytes;
++    struct SaturnSoundCheck *check;      /* NULL: nothing is checked */
+ #endif
+     uint64_t last_clock, target_cycles, clock_fraction, cpu_origin, next_sample;
+     unsigned clock_hz;
+@@ -126,6 +131,8 @@ unsigned saturn_scsp_ram_capacity(const SaturnScsp *sound);
+ bool saturn_scsp_bind_code(SaturnScsp *sound);
+ const M68kStepEntry *saturn_scsp_bound_entry(const SaturnScsp *sound, uint32_t pc);
+ void saturn_scsp_release_code(SaturnScsp *sound);
++bool saturn_scsp_check_native(SaturnScsp *sound, unsigned period);
++SaturnSoundCheckStats saturn_scsp_native_check(const SaturnScsp *sound);
+ void saturn_scsp_store_ram(SaturnScsp *sound, unsigned offset, unsigned bytes, uint32_t value);
+ M68kStepResult saturn_scsp_run_bound_code(SaturnScsp *sound, uint64_t until_cycle);
+ #endif
+diff --git a/engine/scsp_check.inc b/engine/scsp_check.inc
+new file mode 100644
+index 0000000000000000000000000000000000000000..2bc142bc2d16731d4390b97c2749293f8d9ead71
+--- /dev/null
++++ b/engine/scsp_check.inc
+@@ -0,0 +1,246 @@
++/* The sound processor's native code held against the interpreter, one instruction at a time, while a game runs (native_check.inc does it for the
++   SH-2). The native instruction runs in the machine; what it reads and writes on the bus is noted. The interpreter then runs the same instruction
++   from the registers of before: the same answers to its reads, and its writes go nowhere. Registers, status, program counter, both stack
++   pointers, the cycles and every byte written must come out the same. Checked: each instruction of the memory the first CHECK_EACH times, and
++   one in `period` beside them. The order of two halves of a long access is not compared, nor how the words of the program are fetched. */
++enum { CHECK_EACH = 3, CHECK_BYTES = 160, CHECK_SHOWN = 12, CHECK_PLACES = SATURN_SCSP_RAM_SIZE / 2 };
++
++typedef struct { uint32_t address; uint8_t value; bool seen; } CheckByte;
++typedef struct { unsigned count; CheckByte bytes[CHECK_BYTES]; } CheckBytes;
++
++struct SaturnSoundCheck {
++    SaturnSoundCheckStats stats;
++    unsigned period, tick, shown;
++    SaturnScsp *sound;
++    M68kStepBus bus;                     /* the machine's own, behind the one that notes */
++    CheckBytes read, written, again;     /* the native instruction's, then the interpreter's writes */
++    bool unclear;                        /* a wait, a reset, too many bytes or a read the native code did not make */
++    uint8_t places[CHECK_PLACES];
++};
++
++static void note(struct SaturnSoundCheck *check, CheckBytes *bytes, uint32_t address, uint8_t value)
++{
++    if (bytes->count == CHECK_BYTES)
++        check->unclear = true;
++    else
++        bytes->bytes[bytes->count++] = (CheckByte){address & 0xffffff, value, false};
++}
++
++static M68kStepBusResult note_result(struct SaturnSoundCheck *check, M68kStepBusResult result)
++{
++    check->unclear |= result != M68K_BUS_OK;
++    return result;
++}
++
++static M68kStepBusResult noted_read8(void *user, uint32_t address, uint8_t *value)
++{
++    struct SaturnSoundCheck *check = ((SaturnScsp *)user)->check;
++    const M68kStepBusResult result = check->bus.read8(user, address, value);
++    note(check, &check->read, address, *value);
++    return note_result(check, result);
++}
++
++static M68kStepBusResult noted_read16(void *user, uint32_t address, uint16_t *value)
++{
++    struct SaturnSoundCheck *check = ((SaturnScsp *)user)->check;
++    const M68kStepBusResult result = check->bus.read16(user, address, value);
++    note(check, &check->read, address, (uint8_t)(*value >> 8));
++    note(check, &check->read, address + 1, (uint8_t)*value);
++    return note_result(check, result);
++}
++
++static M68kStepBusResult noted_write8(void *user, uint32_t address, uint8_t value)
++{
++    struct SaturnSoundCheck *check = ((SaturnScsp *)user)->check;
++    note(check, &check->written, address, value);
++    return note_result(check, check->bus.write8(user, address, value));
++}
++
++static M68kStepBusResult noted_write16(void *user, uint32_t address, uint16_t value)
++{
++    struct SaturnSoundCheck *check = ((SaturnScsp *)user)->check;
++    note(check, &check->written, address, (uint8_t)(value >> 8));
++    note(check, &check->written, address + 1, (uint8_t)value);
++    return note_result(check, check->bus.write16(user, address, value));
++}
++
++/* The interpreter's side. A byte is answered as the native code read it: the first time it read it, then the second. */
++static uint8_t answered(struct SaturnSoundCheck *check, uint32_t address)
++{
++    for (unsigned i = 0; i < check->read.count; ++i) {
++        CheckByte *byte = &check->read.bytes[i];
++        if (!byte->seen && byte->address == (address & 0xffffff)) {
++            byte->seen = true;
++            return byte->value;
++        }
++    }
++    check->unclear = true;
++    return 0;
++}
++
++static M68kStepBusResult again_read8(void *user, uint32_t address, uint8_t *value)
++{
++    *value = answered(user, address);
++    return M68K_BUS_OK;
++}
++
++static M68kStepBusResult again_read16(void *user, uint32_t address, uint16_t *value)
++{
++    *value = (uint16_t)(answered(user, address) << 8);
++    *value |= answered(user, address + 1);
++    return M68K_BUS_OK;
++}
++
++static M68kStepBusResult again_write8(void *user, uint32_t address, uint8_t value)
++{
++    struct SaturnSoundCheck *check = user;
++    note(check, &check->again, address, value);
++    return M68K_BUS_OK;
++}
++
++static M68kStepBusResult again_write16(void *user, uint32_t address, uint16_t value)
++{
++    again_write8(user, address, (uint8_t)(value >> 8));
++    return again_write8(user, address + 1, (uint8_t)value);
++}
++
++static M68kStepBusResult again_fetch16(void *user, uint32_t address, uint16_t *word)
++{
++    struct SaturnSoundCheck *check = user;
++    return check->bus.fetch16(check->sound, address, word);
++}
++
++/* What the last write of each byte left, on one side and on the other. */
++static const char *writes_differ(const CheckBytes *native, const CheckBytes *interpreted, uint32_t *where)
++{
++    for (unsigned side = 0; side < 2; ++side) {
++        const CheckBytes *from = side ? interpreted : native, *to = side ? native : interpreted;
++        for (unsigned i = 0; i < from->count; ++i) {
++            int left = -1, other = -1;
++            for (unsigned n = 0; n < from->count; ++n)
++                if (from->bytes[n].address == from->bytes[i].address)
++                    left = from->bytes[n].value;
++            for (unsigned n = 0; n < to->count; ++n)
++                if (to->bytes[n].address == from->bytes[i].address)
++                    other = to->bytes[n].value;
++            if (left != other) {
++                *where = from->bytes[i].address;
++                return other < 0 ? side ? "a write of the interpreter's only" : "a write of the native code's only" : "a byte written";
++            }
++        }
++    }
++    return NULL;
++}
++
++static bool wanted(struct SaturnSoundCheck *check, uint32_t pc)
++{
++    const uint32_t place = pc / 2;
++    if (++check->tick >= check->period) {
++        check->tick = 0;
++        return true;
++    }
++    return place < CHECK_PLACES && check->places[place] < CHECK_EACH;
++}
++
++static M68kStepResult check_instruction(SaturnScsp *sound)
++{
++    struct SaturnSoundCheck *check = sound->check;
++    M68kStepContext again = sound->cpu;
++    const M68kStepState before = sound->cpu.state;
++    check->sound = sound;
++    check->bus = sound->cpu.bus;
++    check->read.count = check->written.count = check->again.count = 0;
++    check->unclear = false;
++    sound->cpu.bus.read8 = noted_read8;
++    sound->cpu.bus.read16 = noted_read16;
++    sound->cpu.bus.write8 = noted_write8;
++    sound->cpu.bus.write16 = noted_write16;
++    const M68kStepResult result = m68k_step_execute_bound_block(&sound->cpu, sound->bound_code, sound->bound_words, before.cycles + 1);
++    sound->cpu.bus = check->bus;
++    if (sound->cpu.state.instructions == before.instructions)
++        return result;                                                   /* no native code here */
++    /* An instruction that wrote over itself, or that a wait or a fault cut, has nothing to be held against. */
++    const uint32_t pc = before.regs.PC & 0xffffff;
++    for (unsigned i = 0; i < check->written.count; ++i)
++        check->unclear |= check->written.bytes[i].address - pc < sizeof(((M68kStepEntry *)0)->words);
++    if (result == M68K_STEP_OK && !check->unclear) {
++        again.user = check;
++        again.bus = (M68kStepBus){.read8 = again_read8, .read16 = again_read16, .write8 = again_write8, .write16 = again_write16, .fetch16 = again_fetch16};
++        again.fault_escape = NULL;
++        check->unclear = saturn_m68k_interpret(&again) != M68K_STEP_OK || check->unclear;
++    } else {
++        check->unclear = true;
++    }
++    if (check->unclear) {
++        ++check->stats.left_out;
++        return result;
++    }
++    ++check->stats.instructions;
++    if (pc / 2 < CHECK_PLACES) {
++        if (!check->places[pc / 2])
++            ++check->stats.places;
++        if (check->places[pc / 2] < CHECK_EACH)
++            ++check->places[pc / 2];
++    }
++    const M68kStepState *native = &sound->cpu.state, *interpreted = &again.state;
++    const char *what = NULL;
++    uint32_t one = 0, other = 0, where = 0;
++#define SAME(name, field) do { if (!what && native->field != interpreted->field) { what = name; one = (uint32_t)native->field; other = (uint32_t)interpreted->field; } } while (0)
++    for (unsigned i = 0; i < 8; ++i) {
++        SAME("a data register", regs.D[i]);
++        SAME("an address register", regs.A[i]);
++    }
++    SAME("SR", regs.SR);
++    SAME("PC", regs.PC);
++    if (native->regs.SR & 0x2000)            /* the stack pointer in use is A7; the other one is kept apart */
++        SAME("USP", regs.USP);
++    else
++        SAME("SSP", ssp);
++    SAME("stopped", stopped);
++#undef SAME
++    if (!what)
++        what = writes_differ(&check->written, &check->again, &where);
++    if (!what && native->cycles != interpreted->cycles) {
++        ++check->stats.other_cycles;
++        one = (uint32_t)(native->cycles - before.cycles);
++        other = (uint32_t)(interpreted->cycles - before.cycles);
++        if (check->shown++ < CHECK_SHOWN)
++            fprintf(stderr, "sound_check_cycles pc=%06x word=%04x native=%u interpreter=%u\n", (unsigned)pc, (unsigned)saturn_read_be(sound->ram + (pc & (SATURN_SCSP_RAM_SIZE - 1)), 2), one, other);
++        return result;
++    }
++    if (what) {
++        ++check->stats.different;
++        if (check->shown++ < CHECK_SHOWN)
++            fprintf(stderr, "native_check_difference processor=sound-m68000 from=%06x to=%06x what=\"%s\" at=%06x native=%08x interpreter=%08x\n",
++                    (unsigned)pc, (unsigned)native->regs.PC, what, (unsigned)where, (unsigned)one, (unsigned)other);
++    }
++    return result;
++}
++
++/* The block of m68k_step_execute_bound_block, one instruction at a time, and stopped where it stops. */
++static M68kStepResult run_checked_block(SaturnScsp *sound, uint64_t until_cycle)
++{
++    M68kStepContext *cpu = &sound->cpu;
++    M68kStepResult result = M68K_STEP_OK;
++    while (result == M68K_STEP_OK && cpu->state.cycles < until_cycle) {
++        const uint16_t mask = cpu->state.regs.SR & 0x0700;
++        result = wanted(sound->check, cpu->state.regs.PC & 0xffffff) ? check_instruction(sound) :
++                 m68k_step_execute_bound_block(cpu, sound->bound_code, sound->bound_words, cpu->state.cycles + 1);
++        if (cpu->block_stop || cpu->state.stopped || (cpu->state.regs.SR & 0x0700) != mask)
++            break;
++    }
++    return result;
++}
++
++bool saturn_scsp_check_native(SaturnScsp *sound, unsigned period)
++{
++    if (!sound->check && !(sound->check = calloc(1, sizeof(*sound->check))))
++        return false;
++    sound->check->period = period;
++    return true;
++}
++
++SaturnSoundCheckStats saturn_scsp_native_check(const SaturnScsp *sound)
++{
++    return sound->check ? sound->check->stats : (SaturnSoundCheckStats){0};
++}
+diff --git a/engine/scsp_code.c b/engine/scsp_code.c
+index c2bb7c84fedc8da2e344853564ef14059c4fa4b3..d637399213c59e35fa52966dc065efe8e1855744 100644
+--- a/engine/scsp_code.c
++++ b/engine/scsp_code.c
+@@ -1,6 +1,7 @@
+ #include "scsp.h"
+ #include "memory.h"
+ 
++#include <stdio.h>
+ #include <stdlib.h>
+ #include <string.h>
+ 
+@@ -135,13 +136,15 @@ static const M68kStepEntry *find_entry(const M68kStepModule *module, uint32_t pc
+     return NULL;
+ }
+ 
++#include "scsp_check.inc"
++
+ M68kStepResult saturn_scsp_run_bound_code(SaturnScsp *sound, uint64_t until_cycle)
+ {
+     if (sound->bound_ram_bytes != saturn_scsp_ram_capacity(sound) && !saturn_scsp_bind_code(sound))
+         return M68K_STEP_UNSUPPORTED;
+     const uint64_t before = sound->cpu.state.instructions;
+-    const M68kStepResult result = m68k_step_execute_bound_block(&sound->cpu, sound->bound_code,
+-                                                               sound->bound_words, until_cycle);
++    const M68kStepResult result = sound->check ? run_checked_block(sound, until_cycle) :
++                                  m68k_step_execute_bound_block(&sound->cpu, sound->bound_code, sound->bound_words, until_cycle);
+     sound->cpu_native_steps += sound->cpu.state.instructions - before;
+     if (sound->result != M68K_STEP_OK)
+         return sound->result;
+diff --git a/include/saturnllr/machine.h b/include/saturnllr/machine.h
+index b5ab278473940a8daa8c13a7e0c6c84d511a782e..c7b04f383752a26034c1512649a962ca2498b00d 100644
+--- a/include/saturnllr/machine.h
++++ b/include/saturnllr/machine.h
+@@ -189,6 +189,8 @@ typedef struct {
+     uint64_t timed, native_clocks, interpreter_clocks;  /* the stretches that wait for nothing: their clocks on both sides */
+ } SaturnNativeCheckStats;
+ bool saturn_machine_check_native(SaturnMachine *machine, unsigned period);
++/* `cpu` 2: the sound processor, held instruction by instruction (scsp_check.inc): `stretches` are its instructions, `native_clocks` those that took another
++   number of cycles than the interpreter's. */
+ SaturnNativeCheckStats saturn_machine_native_check(const SaturnMachine *machine, unsigned cpu);
+ #endif
+ SaturnScuDspStats saturn_machine_scu_dsp_stats(const SaturnMachine *machine);
+diff --git a/runner/bios.c b/runner/bios.c
+index efc5935fead5314ba60626f19f8da7b365c5d667..f70d02b752e8054b92312931e8b18b623d7acf7f 100644
+--- a/runner/bios.c
++++ b/runner/bios.c
+@@ -1550,6 +1550,11 @@ review_finished:
+         printf("native_time processor=%s stretches=%" PRIu64 " native_clocks=%" PRIu64 " interpreter_clocks=%" PRIu64 "\n",
+                processors[i], c.timed, c.native_clocks, c.interpreter_clocks);
+     }
++    if (check_native) {
++        const SaturnNativeCheckStats c = saturn_machine_native_check(machine, 2);
++        printf("native_check processor=sound-m68000 stretches=%" PRIu64 " instructions=%" PRIu64 " different=%" PRIu64 " left_out=%" PRIu64 " places=%" PRIu64 "\n"
++               "sound_cycles instructions=%" PRIu64 " different=%" PRIu64 "\n", c.stretches, c.instructions, c.different, c.left_out, c.places, c.timed, c.native_clocks);
++    }
+ #endif
+     for (unsigned i = 0; i < 2; ++i) {
+         const SaturnCpuStats *s = sh2_stats[i];

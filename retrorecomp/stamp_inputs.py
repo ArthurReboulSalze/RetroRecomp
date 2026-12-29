@@ -514,6 +514,7 @@ RAW_FILES = frozenset(('native/saturn_machine/patches/01-word-lanes.patch', 'nat
                        'native/saturn_machine/patches/49-old-cache-line.patch',
                        'native/saturn_machine/patches/50-high-resolution-rules.patch',
                        'native/saturn_machine/patches/51-match-digest.patch',
+                       'native/saturn_machine/patches/52-sound-check.patch',
                        'assets/neogeo-catalogue.json', 'assets/cps1-catalogue.json', 'assets/cps2-catalogue.json', 'assets/konami-catalogue.json', 'assets/gx400-catalogue.json', 'assets/mitchell-catalogue.json',
                        'assets/sys16-catalogue.json', 'assets/sys18-catalogue.json', 'assets/sys32-catalogue.json', 'assets/xboard-catalogue.json', 'assets/yboard-catalogue.json', 'assets/sys24-catalogue.json',
                        # The ScummVM patch is applied byte for byte (-text) and the GPL text is pinned LF (.gitattributes).

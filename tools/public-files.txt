@@ -1325,6 +1325,7 @@ native/saturn_machine/patches/48-data-seek.patch
 native/saturn_machine/patches/49-old-cache-line.patch
 native/saturn_machine/patches/50-high-resolution-rules.patch
 native/saturn_machine/patches/51-match-digest.patch
+native/saturn_machine/patches/52-sound-check.patch
 native/saturn_machine/saturn_bands.c
 native/saturn_machine/saturn_disc.c
 native/saturn_machine/saturn_disc_checks.c

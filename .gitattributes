@@ -105,3 +105,4 @@ native/saturn_machine/patches/48-data-seek.patch -text
 native/saturn_machine/patches/49-old-cache-line.patch -text
 native/saturn_machine/patches/50-high-resolution-rules.patch -text
 native/saturn_machine/patches/51-match-digest.patch -text
+native/saturn_machine/patches/52-sound-check.patch -text

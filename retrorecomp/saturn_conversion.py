@@ -328,10 +328,10 @@ def convert(path, *, title=None, output=None, cover=None, use_cover=True, online
         'final_checks': [final],
         # Stretches of the native code run again by the interpreter from the same state (saturn_build.probe); a difference stopped the conversion.
         'native_validation': {'passed': True, 'scope': 'stretches of both SH-2\'s native code on the last check run: registers, work RAM, device accesses, and the clocks where '
-                              'nothing is waited for',
+                              'nothing is waited for; instructions of the sound processor\'s, one at a time: registers and every byte written',
                               'compared': result['checked'], 'packed_reference_match': True,
                               'packed_reference': 'the delivered file against the built game, the whole route from the disc and the BIOS it holds: instruction counts, '
-                              f'one picture in {saturn_build.PICTURE_PERIOD}, the whole sound', 'not_compared': 'the pictures and the sound of a whole run, the sound processor; neither side charges the waits of the '
+                              f'one picture in {saturn_build.PICTURE_PERIOD}, the whole sound', 'not_compared': 'the pictures and the sound of a whole run; neither side charges the waits of the '
                               'memory bus, and the game\'s SCU copies take no time', 'reference_before_learning': False,
                               'reference_kind': 'the interpreter, from the same registers and memory, with the same answers from the devices', 'cpu_agreement': True,
                               'cpu_fidelity_validated': False, 'independent_cpu_oracle': False, 'hardware_fidelity_validated': False,

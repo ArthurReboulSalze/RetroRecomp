@@ -152,7 +152,7 @@ whatever the number of passes; the cause is not known yet. Quake leaves the 6800
 | Measure | What is known |
 |---|---|
 | Native code | the table above, on the conversion's own route; nothing is known of a whole game |
-| CPU fidelity | not established. Both SH-2 agree with the engine's own interpreter wherever they were compared, stretch by stretch, on nine games (a sample of the route; all of it on PowerSlave); the sound 68000 was not compared, and that interpreter has no independent test vectors here ([CPU_SH2.md](CPU_SH2.md)). The figures are in the [qualification record](QUALIFICATION.md#sega-saturn-evidence-behind-its-column-29-december-2026) |
+| CPU fidelity | not established. Both SH-2 agree with the engine's own interpreter wherever they were compared, stretch by stretch, on nine games (a sample of the route; all of it on PowerSlave); the sound 68000 was held to its interpreter one instruction at a time on five, and that interpreter has no independent test vectors here ([CPU_SH2.md](CPU_SH2.md)). The figures are in the [qualification record](QUALIFICATION.md#sega-saturn-evidence-behind-its-column-29-december-2026) |
 | Hardware fidelity | not established. Some scenes were compared with MAME 0.289; nothing was compared with a real Saturn, and the assumptions of section 4 are counted |
 | Gameplay validation | the parts named in section 1, by scripts, and short play tests by the owner; no game to its end |
 | Physical latency | not measured |

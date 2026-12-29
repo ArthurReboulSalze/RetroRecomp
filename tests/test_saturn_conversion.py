@@ -20,6 +20,8 @@ result=ok pc=06004400 native=900 interpreted=100 clocks=5 interrupts=1
 native_check processor=master-sh2 stretches=40 instructions=9000 different=0 left_out=1 places=700
 native_check processor=slave-sh2 stretches=0 instructions=0 different=0 left_out=0 places=700
 native_time processor=master-sh2 stretches=30 native_clocks=8000 interpreter_clocks=8000
+native_check processor=sound-m68000 stretches=70 instructions=70 different=0 left_out=2 places=50
+sound_cycles instructions=70 different=3
 native_share processor=master-sh2 native=900 interpreted=100 percent=90.000000 active=1
 native_share processor=slave-sh2 native=10 interpreted=990 percent=1.000000 active=1
 native_share processor=sound-m68000 native=0 interpreted=500 percent=0.000000 active=1
@@ -314,6 +316,12 @@ class ReportTests(unittest.TestCase):
     def test_native_code_that_differs_from_the_interpreter_refuses_the_conversion(self):
         self.assertEqual(saturn_build.read_run(RUN, 0, Path('check.log'))['checked']['master-sh2'],
                          {'stretches': 40, 'instructions': 9000, 'different': 0, 'left_out': 1, 'places': 700, 'timed_stretches': 30, 'clocks': 8000})
+        self.assertEqual(saturn_build.read_run(RUN, 0, Path('check.log'))['checked']['sound-m68000'],
+                         {'stretches': 70, 'instructions': 70, 'different': 0, 'left_out': 2, 'places': 50, 'other_cycles': 3})
+        with self.assertRaisesRegex(saturn_build.ConversionError, 'does not do what the interpreter does'):
+            saturn_build.read_run(RUN.replace('instructions=70 different=0', 'instructions=70 different=1'), 0, Path('check.log'))
+        with self.assertRaisesRegex(saturn_build.ConversionError, 'was not compared'):      # the sound processor's alone is no comparison of the game
+            saturn_build.read_run(RUN.replace('stretches=40 instructions=9000', 'stretches=0 instructions=0'), 0, Path('check.log'))
         wrong = RUN.replace('instructions=9000 different=0', 'instructions=9000 different=2') + 'native_check_difference processor=master-sh2 field=19 what="MACL"\n'
         with self.assertRaisesRegex(saturn_build.ConversionError, 'what="MACL"'):
             saturn_build.read_run(wrong, 0, Path('check.log'))
