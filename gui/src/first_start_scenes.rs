@@ -30,10 +30,10 @@ fn setup(step: usize) -> Setup {
     }
 }
 
-fn library(add: Option<bool>) -> Option<RomFolder> {
-    let machines = [("Mega Drive", 812), ("Super Nintendo", 1204), ("NES", 1130), ("Master System", 268), ("Game Boy", 583), ("Game Boy Advance", 912), ("PlayStation", 96), ("Neo Geo", 152),
-                    ("PC Engine", 287), ("PC Engine CD", 41), ("CPS-1", 148), ("Amiga 500", 341), ("MSX", 214), ("Game Gear", 247), ("ColecoVision", 126), ("Mega-CD", 38), ("Saturn", 27)];
-    Some(RomFolder { path: r"D:\Batocera\roms".into(), model: "Batocera".into(), machines: machines.map(|(name, count)| (name.to_string(), Some(count))).to_vec(), add })
+/// The names Batocera gives (assets/rom-folders.json).
+fn library() -> Option<RomFolder> {
+    let machines = [("Mega Drive", "megadrive"), ("Super Nintendo", "snes"), ("NES", "nes"), ("Master System", "mastersystem"), ("Game Boy", "gb"), ("Game Boy Advance", "gba"), ("PlayStation", "psx"), ("Neo Geo", "neogeo"), ("PC Engine", "pcengine"), ("PC Engine CD", "pcenginecd"), ("CPS-1", "fbneo"), ("Amiga 500", "amiga500"), ("MSX", "msx1"), ("Game Gear", "gamegear"), ("ColecoVision", "colecovision"), ("Mega-CD", "megacd"), ("Saturn", "saturn")];
+    Some(RomFolder { path: r"D:\Batocera\roms".into(), model: Some("Batocera".into()), machines: machines.map(|(name, folder)| (name.to_string(), folder.to_string())).to_vec() })
 }
 
 fn searched(setup: &mut Setup, search: Search) {
@@ -82,15 +82,15 @@ fn first_start_pictures() {
         ("2-colours-my-own", first, made(1, &|one| (one.theme, one.custom) = (crate::theme::CUSTOM.into(), (0x1b2430, 0x5ad1c4)))),
         ("2-colours-light", first, made(1, &|one| one.theme = "daylight".into())),
         ("3-roms", first, made(2, &|_| {})),
-        ("3-roms-chosen", first, made(2, &|one| one.roms = library(None))),
-        ("3-roms-chosen-with-the-list", first, made(2, &|one| one.roms = library(Some(false)))),
+        ("3-roms-chosen", first, made(2, &|one| one.roms = library())),
+        ("3-roms-chosen-other", first, made(2, &|one| one.roms = Some(RomFolder { path: r"\\nas\Games\Old consoles".into(), model: None, machines: Vec::new() }))),
         ("4-bios", first, made(3, &|_| {})),
         ("4-bios-searching", first, made(3, &|one| one.bios.search = Search::Running(1284, 0.1))),
         ("4-bios-found", first, made(3, &|one| searched(one, Search::Done(19)))),
         ("4-bios-copied", first, made(3, &|one| searched(one, Search::Copied(19)))),
         ("5-after-an-update", first, made(0, &|one| (one.updated, one.language, one.detected) = (Some("1.20.0".into()), "en".into(), "en".into()))),
         ("5-after-an-update-colours", first, made(1, &|one| (one.updated, one.theme) = (Some("1.20.0".into()), "ocean".into()))),
-        ("6-small-window", least, made(2, &|one| one.roms = library(None))),
+        ("6-small-window", least, made(2, &|one| one.roms = library())),
         ("6-small-window-my-own", least, made(1, &|one| (one.theme, one.custom) = (crate::theme::CUSTOM.into(), (0x1b2430, 0x5ad1c4)))),
         ("6-small-window-200", twice, made(3, &|_| {})),
         ("6-keyboard", least, made(0, &|one| (one.focus, one.language) = (Focus::Tile(4), "fr".into()))),

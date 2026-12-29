@@ -36,14 +36,13 @@ pub enum Search {
     Copied(u32),
 }
 
+/// The folder kept, and no more (Arthur, 30 December 2026: no scan of the ROMs, above all not here). Only the names of its direct subfolders
+/// are looked at, to know the family; a share that does not answer is kept as typed.
 pub struct RomFolder {
     pub path: String,
-    /// The family of folders recognised.
-    pub model: String,
-    /// The machines whose folder is there, with their games when they were counted in time.
-    pub machines: Vec<(String, Option<u32>)>,
-    /// « Also add these games to the list »: not decided (None: not offered).
-    pub add: Option<bool>,
+    /// The family of folders recognised, and the folder it gives each machine; none: the path alone is kept.
+    pub model: Option<String>,
+    pub machines: Vec<(String, String)>,
 }
 
 pub struct Bios {
@@ -157,7 +156,7 @@ fn heading(setup: &Setup) -> (String, String) {
         0 if setup.updated.is_some() => ("Your settings, at a glance", "New in this version: these four choices in one place. Yours are already selected, so going through them changes nothing."),
         0 => ("Welcome to Retro-Recomp", "Four quick choices and you are ready. First, your language."),
         1 => ("Pick your colours", "The window changes as you choose. You can also make your own from two colours."),
-        2 => ("Do you have a ROM folder?", "If all your games are already in one folder, show it here: each machine will find its own inside. If not, skip this and drop your games on the window whenever you like."),
+        2 => ("Do you have a ROM folder?", "If all your games are already in one folder, show it here and Retro-Recomp will remember it. If not, skip this and drop your games on the window whenever you like."),
         _ => ("BIOS files, if you have any", "Most machines need nothing from you: the Neo Geo starts with NeoFree BIOS, which is built in. The ones below ask for your own files."),
     };
     (title.into(), words.into())
@@ -398,7 +397,7 @@ fn roms(setup: &Setup, p: &mut Paint, body: Rect) {
     let pal = p.pal;
     let line = { let style = p.ui(9.0); p.text.line_height(style) };
     let foot = body.bottom() - line - p.px(16.0);
-    promise(p, body.x, foot, "Your folder is only read: nothing in it is moved, renamed or converted.");
+    promise(p, body.x, foot, "The folder is only remembered: none of your games is read or converted now.");
     let Some(folder) = &setup.roms else {
         // where a folder can be dropped, or chosen
         let area = Rect::new(body.x, body.y, body.w, foot - body.y - p.px(16.0));
@@ -429,44 +428,34 @@ fn roms(setup: &Setup, p: &mut Paint, body: Rect) {
     // what is in it
     let mut y = field.bottom() + p.px(16.0);
     let bold = p.bold(10.0);
-    let found = format!("{} machines found", folder.machines.len());
-    let width = p.text.draw(p.c, &found, body.x, y, bold, pal.text);
     let small = p.ui(9.0);
-    p.text.draw(p.c, &format!("Sorted as {} does", folder.model), body.x + width + p.px(12.0), y + p.px(1.5), small, pal.muted);
-    p.text_right(body.right() - p.px(10.0), y + p.px(1.5), p.px(140.0), "games", small, pal.muted);
+    let Some(model) = &folder.model else {
+        p.text.draw(p.c, "Folder remembered", body.x, y, bold, pal.text);
+        y += p.text.line_height(bold) + p.px(6.0);
+        let words = "Its subfolders are not sorted in a way Retro-Recomp knows. You can say later which machine uses which, with the ROM folders button of the toolbar.";
+        p.paragraph(Rect::new(body.x, y, body.w, foot - y), words, small, pal.muted);
+        return;
+    };
+    let width = p.text.draw(p.c, &format!("{} machines have their folder", folder.machines.len()), body.x, y, bold, pal.text);
+    p.text.draw(p.c, &format!("Sorted as {model} does"), body.x + width + p.px(12.0), y + p.px(1.5), small, pal.muted);
     y += p.text.line_height(bold) + p.px(10.0);
-    let (gap, chip) = (p.px(7.0), p.px(26.0));
-    let columns = 3;
+    let (gap, chip, columns) = (p.px(7.0), p.px(26.0), 3);
     let w = (body.w - (columns - 1) * gap) / columns;
-    let rows = ((foot - p.px(if folder.add.is_some() { 48.0 } else { 14.0 }) - y + gap) / (chip + gap)).clamp(1, 4);
+    let rows = ((foot - p.px(12.0) - y + gap) / (chip + gap)).clamp(1, 5);
     let fits = (rows * columns) as usize;
-    let more = folder.machines.len().saturating_sub(fits);
-    let shown = if more > 0 { fits - 1 } else { folder.machines.len() };
-    for at in 0..shown + usize::from(more > 0) {
+    let more = folder.machines.len() > fits;
+    let shown = if more { fits - 1 } else { folder.machines.len() };
+    for at in 0..shown + usize::from(more) {
         let rect = Rect::new(body.x + (at as i32 % columns) * (w + gap), y + (at as i32 / columns) * (chip + gap), w, chip);
         p.c.round_rect(rect, p.px(4.0), pal.panel);
-        let inside = rect.inset(p.px(10.0), 0);
-        let Some((name, count)) = folder.machines.get(at).filter(|_| at < shown) else {
-            p.text_left(inside, &format!("and {} more", more + 1), small, pal.muted);
+        let inside = rect.inset(p.px(8.0), 0);
+        let Some((name, own)) = folder.machines.get(at).filter(|_| at < shown) else {
+            p.text_left(inside, &format!("and {} more", folder.machines.len() - shown), small, pal.muted);
             continue;
         };
-        p.text_left(Rect::new(inside.x, inside.y, inside.w - p.px(44.0), inside.h), name, small, pal.text);
-        if let Some(count) = count {
-            let top = rect.y + (rect.h - p.text.line_height(small)) / 2;
-            p.text_right(inside.right(), top, p.px(60.0), &thousands(u64::from(*count)), small, pal.gold);
-        }
-    }
-    if let Some(on) = folder.add {
-        let top = foot - p.px(34.0);
-        let square = Rect::new(body.x, top, p.px(17.0), p.px(17.0));
-        p.c.round_rect(square, p.px(3.0), if on { pal.gold } else { pal.border });
-        if on {
-            tick(p, square.centre(), 10.0, pal.gold_text);
-        } else {
-            p.c.round_rect(square.inset(1, 1), p.px(2.0), pal.field);
-        }
-        let style = p.ui(9.5);
-        p.text_left(Rect::new(square.right() + p.px(9.0), top - p.px(4.0), body.w, p.px(25.0)), "Also put these games in the list, ready to convert", style, pal.text);
+        let top = rect.y + (rect.h - p.text.line_height(small)) / 2;
+        let words = p.text.draw(p.c, name, inside.x, top, small, pal.text);
+        p.text_right(inside.right(), top, inside.w - words - p.px(4.0), own, small, pal.muted);
     }
 }
 
