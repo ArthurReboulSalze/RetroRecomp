@@ -789,6 +789,7 @@ class _Conversion:
             emit(bios_choice.stays_line(self.system.id, item.title))
         from .msu1_pack import place_for
         place_for(self.system.id, item.path, target, item.title, item.sha256, emit)
+        self.carry_saves()
         self.other_bios_saves(made=False)
         self.result.update(status='current', executable=str(target), report=str(report_path), **_missing_hardware(report_path))
         self.tell_core()
@@ -955,7 +956,8 @@ class _Conversion:
             report['core'] = self.core.id     # the core the game was converted with: its identity, its stamps, the lobby's check
         if self.core_instead:
             report['core_instead'] = self.core_instead
-        report[simulation_identity.REPORT_KEY] = simulation_identity.for_conversion(self.system, self.item.sha256, self.settings, report)
+        if not (self.other_core and report.get(simulation_identity.REPORT_KEY)):       # a core with a converter of its own may have said it, from files the machine does not know
+            report[simulation_identity.REPORT_KEY] = simulation_identity.for_conversion(self.system, self.item.sha256, self.settings, report)
 
     def publish(self):
         """The build takes the place of the game there, or waits for it to close (`pending`); the report is finished first. With
@@ -1166,6 +1168,25 @@ class _Conversion:
                                    **({'core': self.core.id} if self.other_core else {})}
         self.report = _write_report(self.report_path, report)
 
+    def carry_saves(self):
+        """A machine whose cores keep a game's saves apart: the ones of the core it had are copied for the core it has now, where that one has none
+        (`machine_cores.Core.carry_saves`). The game is delivered already: what goes wrong here is said, never an error of the game. One that is being played may
+        still save: it is left alone, and the next conversion, which finds it up to date, does this."""
+        from . import machine_cores
+        place = next((core.carry_saves for core in machine_cores.cores(self.system.id) if getattr(core, 'carry_saves', '')), '')
+        if not place or self.core is None:
+            return
+        if self.pending:
+            if self.other_core:
+                self.emit(f'{self.item.title}: it is open, so the saves of its other core were not looked at: once it is closed, convert it again before you play.')
+            return
+        try:
+            said = machine_cores._function(place)(self.target.parent, self.item.title, self.item.sha256, self.core.id)
+        except OSError as exc:
+            said = f"the saves of this game's other core could not be copied ({exc}); they stay where they are."
+        if said:
+            self.emit(f'{self.item.title}: {said}')
+
     def finish(self):
         """The build's files leave, those the game reads beside it are placed, and the row gets its result."""
         item, system, target, emit, report = self.item, self.system, self.target, self.emit, self.report
@@ -1180,6 +1201,7 @@ class _Conversion:
         if self.other_core:
             from .core_records import keep_recording_choice
             keep_recording_choice(target.parent, system.id, item.sha256, self.core, self.replaced)
+        self.carry_saves()
         # Published: nothing reads the game's build project again.
         try:
             if item.also_build is not None:

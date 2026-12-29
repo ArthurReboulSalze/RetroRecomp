@@ -366,6 +366,10 @@ def main() -> int:
         # The Saturn engine's own build script, in a process of its own for each game (retrorecomp/saturn_script.py).
         from retrorecomp.saturn_script import main as saturn_build
         return saturn_build(sys.argv[2:])
+    if len(sys.argv) >= 3 and sys.argv[1] == '_psxr-overlays':
+        # PSXRecomp's own translation of the code a game loads from its disc, in a process of its own for each game (retrorecomp/psxr_script.py).
+        from retrorecomp.psxr_script import main as psxr_overlays
+        return psxr_overlays(sys.argv[2:])
     if len(sys.argv) == 3 and sys.argv[1] == '_recipe-convert':
         # The conversion of a multiplayer recipe (retrorecomp/netplay_recipe.py), started by `apply_recipe` with
         # recipe mode in its environment.

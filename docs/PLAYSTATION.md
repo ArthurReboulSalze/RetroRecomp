@@ -436,14 +436,20 @@ zeros give the R3000A's NOP, which real code holds too).
 Mouse, multitap, a second light gun, the hardware renderers, LibCrypt and other sub-channel protections, the PSP-derived BIOS. (CHD
 images were here until 1.10.0: section 1.)
 
-### A second core in development: PSXRecomp (since 22 December 2026, developer only)
+### A second core: PSXRecomp (experimental, on Windows, from 1.20.0)
 
-Beetle PSX is the PlayStation's core and the only one offered. A second one is being tried beside it, on Arthur's word: PSXRecomp
-(RetroPortingToolKit, mstan), which translates a disc's boot program and the BIOS to C ahead of time. It is declared in `machine_cores.py`,
-appears only where a developer names a checkout of it (`RETRO_RECOMP_PSXRECOMP`; the Options page then has « Core », whose « Automatic » is Beetle PSX), has stamps of its own (`psx/psxrecomp`) and
-publishes no game. Its licence is noncommercial and Beetle PSX's is the GPL, so one game is made by one core; and the engine's authors say
-that parts of its runtime still follow Beetle PSX's and DuckStation's source, which bars publication
-([licenses/psxrecomp.md](../licenses/psxrecomp.md)).
+Beetle PSX is the PlayStation's core and what « Automatic » gives a new game. A second one is offered beside it, on Arthur's word of 29 December 2026: PSXRecomp
+(RetroPortingToolKit, mstan), which translates a disc's boot program and the BIOS to C ahead of time. Options › Sony PlayStation › Core chooses it, or
+`--psx-core psxrecomp`. It is declared in `machine_cores.py`, has stamps of its own (`psx/psxrecomp`) and changes nothing of the other core's games. It is
+**experimental**: few games were tried, no route is compared with another emulator nor with a console, and section 5's gates are the other core's
+([QUALIFICATION.md](QUALIFICATION.md) has this one's state). It is built on Windows only, for 64-bit Intel and AMD: elsewhere it is not offered, and asking for it says why.
+
+Its licence is noncommercial and Beetle PSX's is the GPL, so one game is made by one core. Some of the engine's runtime still follows Beetle PSX's source, as
+its authors say; they are replacing it ([licenses/psxrecomp.md](../licenses/psxrecomp.md)). What they say follows DuckStation is not in our games: it is taken out when a game is built, and five small pieces were written
+again from the public hardware documentation ([UPSTREAMS.md](UPSTREAMS.md#playstation-second-core-what-is-taken-out-of-psxrecomp-and-written-again)).
+
+What it cannot make is said before anything is built: a game played with a light gun goes to Beetle PSX, with the reason in the log; a BIOS that is not a version 3.0
+stops the conversion with the three it knows. The engine is fetched at the first conversion (about 100 MB), at the pinned revision.
 
 What it reads: every container of this machine, zipped or not, but a CloneCD image (our reader writes each disc as BIN/CUE for it), one disc or
 several,
@@ -452,7 +458,7 @@ one title; the code a game loads later from the disc is seen on our routes, tran
 interpreter, counted. The routes skip the BIOS's introduction; one more run plays it, checks that the game is reached and counts it apart. The program of
 that introduction, the BIOS's shell, is translated at each conversion from the player's own BIOS (`psxr_conversion.shell_record`): the engine has no
 translation of it for these three BIOS versions. Like the code of a disc, that translation runs only while the RAM holds the words it was made from.
-Two corrections of ours are carried ([UPSTREAMS.md](UPSTREAMS.md)). A player's game always starts through
+Our corrections to the engine are listed in [UPSTREAMS.md](UPSTREAMS.md). A player's game always starts through
 that introduction and keeps the BIOS's own code for its services, where the routes start at the game on the engine's services: it may interpret more than
 they do. Tomba!: 8,496 instructions in its first 3,360 frames and 40,892 in 4,460, of 1.7 billion, against 94 on its route. The report has these counts beside theirs
 (`player_start`).
@@ -460,11 +466,12 @@ they do. Tomba!: 8,496 instructions in its first 3,360 frames and 40,892 in 4,46
 One clock for translated and interpreted code: by default the engine gives its translated code an approximate clock, one cycle an instruction and nothing
 for the instruction cache, while its interpreter counts them. The same code then took another time once translated. Our builds switch that off
 (`PSX_NATIVE_CPU_SPANS`), so both count the same way: the way the engine's authors transcribed from Beetle PSX, not measured on a console. What is left
-between the two is where an interrupt is taken: at the end of a run of instructions in translated code, at any instruction in the interpreter. The first runs and what they measured are in the specialist's notes until a game can be published.
+between the two is where an interrupt is taken: at the end of a run of instructions in translated code, at any instruction in the interpreter.
 
 Its game opens in Retro-Recomp's own window (`native/psxr_machine/psxr_main.c` over the host kit; the engine's front end never opens): the picture and its
 graphics rows (below), two pads with their sticks and rumble, sound, the kit's menus, and the memory card of port 1 as a raw `.mcr` file. That file is in
-`datas/psxrecomp/saves` beside the game, never in the other core's `datas/saves`, so a game in development cannot touch the saves of an export.
+`datas/psxrecomp/saves` beside the game, never in the other core's `datas/saves`: neither core touches the other's card. Both are raw images of a card, so a player who
+changes core can copy one by hand, under the name the other expects.
 The engine's own files (its notes, settings and mods) are in a folder of the disc under `datas/psxrecomp`, and beside the game it looks for
 nothing outside `datas`. The game is one file, which can be anywhere: its program, the player's BIOS in it, and its discs after it in the pack of the other
 core's games (`psx_pack.py`), an EBOOT's blocks still compressed. The engine opens a disc by its path with the C++ library's file stream; a header of ours forced into
@@ -485,7 +492,7 @@ engine also reads `game_options.toml` and a `translations` folder when there are
 sources: seven names of its `main.cpp`, one of its `boot_state.c` and one of its `savestate.c` are given to our file when it is compiled
 (`retrorecomp/psxr_window.py`; the three corrections we carry are in [UPSTREAMS.md](UPSTREAMS.md)). It is built twice from the same sources: the checks run a build with
 the engine's diagnostics and no window; the game a player opens is built in the engine's release mode, without its debug server and its
-diagnostic rings, and a conversion stops if the build says otherwise (`psxr_engine.check_player_build`). A conversion plays the same route in both and stops unless
+diagnostic rings, and a conversion stops if the build says otherwise (`psxr_engine.check_player_build`). A conversion plays every route in both and stops unless
 both did the same, by a digest of the RAM at every frame, of every picture and of every sample of sound, and by their instruction counts
 (`same_console`). A checked run waits at its first frame for its route, then plays sixty frames at a time and waits again: what is asked of it, the code that came from the disc
 above all, is asked at the same frames whatever the PC's pace. The engine's sampler of guest time is off in the checked one: it moves the moments at which the devices are looked
@@ -662,7 +669,7 @@ DualShock's own 8-bit precision), and the profile answers a session (`netplay_se
 Not shown yet: two PCs, a stretch of play whose run depends on the sticks, and a Linux graphics card with PGXP On (WSL has none
 the game accepts).
 
-### The other core, PSXRecomp (in development, 29 December 2026)
+### The other core, PSXRecomp (experimental, 29 December 2026)
 
 The same tier and the same kit; the engine's own network play is not in the build. `native/psxr_machine/psxr_match.inc` holds all of it.
 

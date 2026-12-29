@@ -95,8 +95,9 @@ static const char *const words[][RR_LANGUAGE_COUNT] = {
 
 /* ---- what the console did, for the checks: every TRACE_FRAMES blanks a line of the instructions run so far (translated, interpreted) and of
  * three running digests, of the RAM at every blank, of every sample of the sound and of every picture. The same input on the same console
- * gives the same lines, whatever the build. ---- */
+ * gives the same lines, whatever the build. Beside them, whether the picture and the sound live (`live`, in the report). ---- */
 static FILE *trace;
+static struct { uint64_t picture, last_change, last_sound; unsigned changes, not_black, with_sound; bool heard; } live;
 #define DIGEST 0xCBF29CE484222325u
 static uint64_t seen[3] = {DIGEST, DIGEST, DIGEST};
 static uint64_t digest(uint64_t sum, const void *data, size_t words) {
@@ -107,7 +108,16 @@ static uint64_t digest(uint64_t sum, const void *data, size_t words) {
 static void trace_frame(void) {
     if (!trace) return;
     seen[0] = digest(seen[0], memory_get_ram_ptr(), RAM / 4);
-    seen[2] = digest(seen[2], video_pixels(), (size_t)video_width() * (size_t)video_height());
+    const uint32_t *points = video_pixels();
+    const size_t count = (size_t)video_width() * (size_t)video_height();
+    const uint64_t picture = digest(DIGEST, points, count);
+    seen[2] = digest(seen[2], &picture, 2);
+    uint32_t lit = 0;
+    for (size_t i = 0; i < count; ++i) lit |= points[i] & 0xFFFFFF;
+    live.not_black += lit != 0;
+    if (live.picture && live.picture != picture) ++live.changes, live.last_change = frame;
+    live.picture = picture;
+    if (live.heard) ++live.with_sound, live.last_sound = frame, live.heard = false;
     if (frame % TRACE_FRAMES) return;
     uint64_t native = 0, fallback = 0;
     psx_execution_counts(&native, &fallback, NULL);
@@ -121,7 +131,10 @@ static int16_t taken[2 * SOUND];
 static uint32_t taken_count, played;
 uint32_t rr_psxr_sound(int16_t *out, uint32_t frames) {
     const uint32_t got = spu_output_pop(out, frames);
-    if (trace) seen[1] = digest(seen[1], out, got);
+    if (trace) {
+        seen[1] = digest(seen[1], out, got);
+        for (uint32_t i = 0; i < 2 * got && !live.heard; ++i) live.heard = out[i] != 0;
+    }
     if (!windowed) return got;
     if (played == taken_count) played = taken_count = 0;
     const uint32_t room = SOUND - taken_count, kept = got < room ? got : room;
@@ -653,8 +666,9 @@ static void report(void) {
     if (!f) return;
     fprintf(f, "{\"stage\":\"psxr\",");
     video_report(f);
-    fprintf(f, "\"states_loaded\":%u,\"states_refused\":%u,\"disc\":%d,\"discs\":%d,\"frames\":%llu,\"native_entries\":%llu,\"interpreted_opcodes\":%llu,\"width\":%d,\"height\":%d,\"shown_width\":%d,\"card_notice\":%u}\n",
-            states_loaded, states_refused, cdrom_disc_selected(), cdrom_disc_roster_count(), (unsigned long long)frame, (unsigned long long)native, (unsigned long long)fallback, video_width(), video_height(), video_display_width(), card_notice);
+    fprintf(f, "\"states_loaded\":%u,\"states_refused\":%u,\"disc\":%d,\"discs\":%d,\"frames\":%llu,\"native_entries\":%llu,\"interpreted_opcodes\":%llu,\"picture_changes\":%u,\"last_picture_change\":%llu,\"pictures_not_black\":%u,\"frames_with_sound\":%u,\"last_sound\":%llu,\"width\":%d,\"height\":%d,\"shown_width\":%d,\"card_notice\":%u}\n",
+            states_loaded, states_refused, cdrom_disc_selected(), cdrom_disc_roster_count(), (unsigned long long)frame, (unsigned long long)native, (unsigned long long)fallback,
+            live.changes, (unsigned long long)live.last_change, live.not_black, live.with_sound, (unsigned long long)live.last_sound, video_width(), video_height(), video_display_width(), card_notice);
     fclose(f);
 }
 

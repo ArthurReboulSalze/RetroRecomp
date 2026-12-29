@@ -59,7 +59,7 @@ EMULATOR_CORE_NOTE = (
 # The README's legend, short; docs/MACHINES.md has the full words.
 README_LEGEND = (
     "\\* Runs on a complete emulator core, with native code for the main CPU only: it is not fully recompiled, and its native share is not comparable with the others' "
-    "([how to read it](docs/ARCHITECTURE.md#machines-that-run-on-an-emulator-core)). On the Amiga 500 and 1200, a new game gets RR-Chips: our own chips in the place of that core's.",
+    "([how to read it](docs/ARCHITECTURE.md#machines-that-run-on-an-emulator-core)). On the Amiga 500 and 1200, a new game gets RR-Chips: our own chips in the place of that core's. On the PlayStation, PSXRecomp (by mstan), an experimental choice on Windows, translates the game's program ahead of time.",
     '',
     '**Qualification**: how much of our own checklist is met; not a quality score. **Multiplayer**: Advanced predicts and corrects, Standard waits for every '
     "player's buttons. **Windows, Linux**: computing time for one frame, out of 16.7 ms at 60 Hz; not latency. "

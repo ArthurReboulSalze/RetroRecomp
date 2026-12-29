@@ -5,9 +5,9 @@ import subprocess
 import tempfile
 from threading import Barrier, Event
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
-from retrorecomp import core
+from retrorecomp import batch, core
 from retrorecomp.batch import identify, convert_batch, system_output
 from retrorecomp.systems import discover_roms
 from retrorecomp.core import ConversionError, executable_name
@@ -66,6 +66,54 @@ class TimedOutResultTests(unittest.TestCase):
         row = self.row(ConversionError('reference mismatch'))
         self.assertEqual(row['status'], 'error')
         self.assertNotIn('timed_out', row)
+
+
+class SecondCoreTests(unittest.TestCase):
+    """What a machine's other core may bring of its own: the identity its converter wrote, and the saves of the core a game had."""
+
+    def conversion(self, folder, *, other, report):
+        from types import SimpleNamespace
+        run = object.__new__(batch._Conversion)
+        run.report_path, run.target = Path(folder) / 'conversion-report.json', Path(folder) / 'Game.exe'
+        run.report_path.write_text(json.dumps({'final_checks': [], **report}), encoding='utf-8')
+        run.core, run.other_core, run.core_instead = SimpleNamespace(id='second' if other else 'first'), other, ''
+        run.inherited = run.shared_used = run.known_used = None
+        run.system, run.item, run.settings = SimpleNamespace(id='made-up'), SimpleNamespace(sha256='ab' * 32, title='Game'), {}
+        run.said, run.pending = [], False
+        run.publish_emit = run.emit = run.said.append
+        return run
+
+    def test_the_identity_a_second_cores_converter_wrote_is_kept(self):
+        """The machine's own files say nothing of a game of another engine: the room would call two different games the same."""
+        from retrorecomp import simulation_identity
+        for other, written, expected in ((True, {'identity': 'its own'}, 'its own'), (True, None, "the machine's"), (False, {'identity': 'its own'}, "the machine's")):
+            with tempfile.TemporaryDirectory() as folder, patch('retrorecomp.route_verdict.verdict', return_value=None), \
+                    patch('retrorecomp.batch.fallback_summary', return_value={'interpreter_percent': None}), \
+                    patch.object(simulation_identity, 'for_conversion', return_value={'identity': "the machine's"}):
+                run = self.conversion(folder, other=other, report={simulation_identity.REPORT_KEY: written} if written else {})
+                run.complete_report()
+                self.assertEqual(run.report[simulation_identity.REPORT_KEY]['identity'], expected, (other, written))
+
+    def test_the_saves_of_the_core_a_game_had_are_offered_to_the_one_it_has(self):
+        from types import SimpleNamespace
+        from retrorecomp import machine_cores
+        cores = (SimpleNamespace(id='first'), SimpleNamespace(id='second', carry_saves='module:carry'))
+        for answer, said in ((lambda *given: ' '.join(map(str, given[1:])), 'Game: Game ' + 'ab' * 32 + ' first'), (lambda *given: '', None),
+                             (Mock(side_effect=OSError('held')), "Game: the saves of this game's other core could not be copied (held); they stay where they are.")):
+            with tempfile.TemporaryDirectory() as folder, patch.object(machine_cores, 'cores', return_value=cores), \
+                    patch.object(machine_cores, '_function', return_value=answer) as named:
+                run = self.conversion(folder, other=False, report={})       # back on the machine's first core: it asks too
+                run.carry_saves()
+                self.assertEqual((run.said, named.call_args.args), ([said] if said else [], ('module:carry',)))
+        with patch.object(machine_cores, 'cores', return_value=cores), patch.object(machine_cores, '_function') as named, tempfile.TemporaryDirectory() as folder:
+            for other in (True, False):         # the game is being played: its saves are not finished. Said to who chose a core, to nobody else
+                run = self.conversion(folder, other=other, report={})
+                run.pending = True
+                run.carry_saves()
+                self.assertEqual((named.called, len(run.said)), (False, int(other)))
+        with patch.object(machine_cores, 'cores', return_value=()), patch.object(machine_cores, '_function') as named, tempfile.TemporaryDirectory() as folder:
+            self.conversion(folder, other=False, report={}).carry_saves()
+            self.assertFalse(named.called)
 
 
 class StopFlagTests(unittest.TestCase):
