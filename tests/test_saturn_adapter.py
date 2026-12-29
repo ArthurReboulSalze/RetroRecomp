@@ -73,7 +73,9 @@ class PageToPictureTests(unittest.TestCase):
                                              'bool saturn_battery_seed_host_clock(SaturnMachine *);\n', encoding='utf-8')
             includes = ['-I', folder, '-I', ROOT / 'tools/saturn_page/engine', '-I', ROOT / 'native/saturn_machine']
             objects, called = [], set()
-            for source in (ROOT / 'native/hostkit/adapters/rrhk_saturn.c', ROOT / 'native/saturn_machine/saturn_host.c', ROOT / 'tools/saturn_page/checks.c'):
+            # Off Windows the files of a save go through platform_io.c: without it their functions answer 0, and no write is ever tried.
+            files = [] if sys.platform == 'win32' else [ROOT / 'native/platform_io.c']
+            for source in (ROOT / 'native/hostkit/adapters/rrhk_saturn.c', ROOT / 'native/saturn_machine/saturn_host.c', ROOT / 'tools/saturn_page/checks.c', *files):
                 text = source.read_text(encoding='utf-8')
                 for name, old, new in changes:
                     if name == source.name:
@@ -84,7 +86,7 @@ class PageToPictureTests(unittest.TestCase):
                 self.assertEqual(build.compile(copy, folder / f'{source.stem}.o', includes), '')
                 called |= build.functions(copy, includes)
                 objects.append(folder / f'{source.stem}.o')
-            # What none of the three has is a function that answers 0: nothing the picture goes through.
+            # What none of them has is a function that answers 0: nothing the picture goes through.
             defined = set(re.findall(r'^\w[^\n;=]*?\b(\w+)\([^;]*?\) \{', ''.join((folder / f'{part.stem}.c').read_text(encoding='utf-8') for part in objects), re.M))
             absent = sorted(name for name in called - defined if name.startswith(('rr', 'saturn_')))
             (folder / 'absent.c').write_text(''.join(f'unsigned long long {name}(void) {{ return 0; }}\n' for name in absent), encoding='utf-8')
