@@ -967,6 +967,9 @@ class Corrections(unittest.TestCase):
             self.assertEqual((row['label'], row['label_is_key'], row['here']), ('Disc protection files (.sbi)', False, '0'))
             self.assertRegex(row['there'], r'^1 \([0-9a-f]{8}\)$')
             other = game(f'{folder}/5', core='beetle')
+            for mine, theirs in ((other, protected), (protected, other)):       # Beetle PSX never says it: only « Core », no « 0 » for what is not known
+                (row,) = MultiplayerServices.mp_differs(None, lobby_check.option_differences(theirs.run_options, mine.run_options), 'psx')
+                self.assertEqual((row['name'], row['label_is_key']), ('psx_core', True))
             self.assertIn('options', lobby_check.reason_names(lobby_check.compare(host, other)))
             (option, here, there), = lobby_check.option_differences(host.run_options, other.run_options)
             self.assertEqual((option, *lobby_check.cores_named(option, here, there)), ('psx_core', 'Beetle PSX', 'PSXRecomp'))
