@@ -181,6 +181,12 @@ def _write_disc(path: Path, index: int, entries, folder: Path) -> None:
         disc.close()
 
 
+def read_too_early(sources) -> list[str]:
+    """Where translated code still gives an instruction the new value of a register loaded just before it, the console the old one: the addresses of the loads, as the translator, with
+    our lines in it, wrote them in the C (psxr_engine.AFTER_A_LOAD). Data taken for code can have the shape; no known game needs one of them."""
+    return sorted({f'0x{address}' for source in sources for address in psxr_engine.READ_TOO_EARLY.findall(source.read_text(encoding='utf-8', errors='replace'))})
+
+
 def translated(said: str, sources) -> dict:
     """How many functions the translator made, and how many of them it left as a stop: an address it could not translate strictly (most are
     data that looked like a function). A game that reaches one of those stops there, so the count is kept in the report."""
@@ -188,7 +194,7 @@ def translated(said: str, sources) -> dict:
     functions = max((int(number) for number in re.findall(r'Generated (\d+) functions', said)), default=None)
     stops = sum(len(re.findall(r'\{\s*psx_unknown_dispatch\(cpu, 0x', source.read_text(encoding='utf-8', errors='replace'))) for source in sources)
     return {'functions': functions, 'functions_left_as_a_stop': stops,
-            'loads_read_too_early': len(re.findall(r'\[load-delay\] UNMODELED', said))}       # the next instruction reads the new value, where the console gives it the old one
+            'loads_read_too_early': read_too_early(sources)}
 
 
 # The checks compilers write after a division: `break 7` for a divisor of zero, `break 6` for a result too large. A console freezes there, and no finished game gets there.
@@ -454,6 +460,7 @@ def overlay_code(engine: Path, tools: Path, project: Path, captures: Path, entri
             raise
     made = out / 'overlays_static.c'
     parts = sorted(out.glob('overlays_static_*.c'))
+    facts['loads_read_too_early'] = read_too_early([made, *parts] if made.is_file() else parts)
     facts['breaks_of_its_own'] = keep_own_breaks([made, *parts] if made.is_file() else parts)
     return (made if made.is_file() and parts else None), {**facts, 'files': len(parts), 'bytes': sum(part.stat().st_size for part in parts)}
 
@@ -957,6 +964,9 @@ def trial(path: Path, *, title=None, psx_bios=None, frames: int = 3600, scan_lev
         lap('observation')
         overlays, seen = overlay_code(engine, tools, project, captures, {pc for row in observed for pc in row['interpreted_entries']}, log,
                                       shell_record(bios.path.read_bytes()) if images else None)
+        if early := [*generated['loads_read_too_early'], *seen.get('loads_read_too_early', ())]:
+            emit(f'PlayStation (PSXRecomp): in {len(early)} places the translated code, or data that looks like code, gives the next instruction a value the console would give it later: '
+                 f'{", ".join(early[:12])}{"..." if len(early) > 12 else ""}.')
         if left := seen.get('images_left_to_the_interpreter'):
             emit(f'PlayStation (PSXRecomp): {left} of the {seen["captured_images"] + bool(images)} images of code could not be translated; that code is interpreted, and counted.')
         if overlays:

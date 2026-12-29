@@ -1169,7 +1169,7 @@ class Corrections(unittest.TestCase):
     @unittest.skipUnless(os.environ.get(psxr_engine.CHECKOUT), 'needs a checkout of PSXRecomp at the pin')
     def test_the_pin_is_corrected_as_it_was_tested(self):
         """The engine of 29 December 2026 with our corrections, and without what follows DuckStation: the files the drive's check and the panel are made from."""
-        tried = {'recompiler/src/code_generator.cpp': '7273d74e3fe6c49a819d21f85bc4fb339eae31c9da5f564185f27189f1fc342b',
+        tried = {'recompiler/src/code_generator.cpp': 'abc34c95833bf731df8036ee5eb48e2d8352049fec7ac1dcb0ccc638593561d2',
                  'runtime/include/display_scanout.h': '8ca047e1e943225a8d039767bb2e1bb90fddd01ffad080d2f435f7d28581a904',
                  'runtime/include/psx_cyc.h': 'ee2e1e15acb2983a76559a27ee10062e250336d8ba4d850e6f451526f752a678',
                  'runtime/src/cdrom.c': '702edd1cdab52288c1efc9d870b94300434bdcab77cb456b2a6b52622e3f072c',
@@ -1569,8 +1569,8 @@ class Programs(unittest.TestCase):
             source.write_text('void func_1(CPUState* cpu)\n{\n    psx_unknown_dispatch(cpu, 0x80010000u, 0x00010000u);\n}\n'
                               'void func_2(CPUState* cpu)\n{\n    cpu->pc = 0;\n}\n', encoding='utf-8')
             said = '✓ Generated 5 functions:\n...\n✓ Generated 7473 functions\n'
-            early = '  [load-delay] UNMODELED: delay-slot load 0x80010000 r8 read first at 0x80010008 (a load of r8); written back before the transfer\n'
-            self.assertEqual(psxr_conversion.translated(said + early, [source]), {'functions': 7473, 'functions_left_as_a_stop': 1, 'loads_read_too_early': 1})
+            source.write_text(source.read_text(encoding='utf-8') + '    cpu->gpr[29] = x;  /* Retro-Recomp: read too early: 0x80010008 */\n' * 2, encoding='utf-8')     # the translator writes a function twice at times
+            self.assertEqual(psxr_conversion.translated(said, [source]), {'functions': 7473, 'functions_left_as_a_stop': 1, 'loads_read_too_early': ['0x80010008']})
 
     def test_the_configuration_is_whole_paths_and_says_nothing_of_one_title(self):
         project = Path('C:/work/p')

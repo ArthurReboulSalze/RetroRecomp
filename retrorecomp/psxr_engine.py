@@ -140,18 +140,25 @@ KEPT_SETLOC = '        if (s_setloc_lba == drive_head_lba)         /* a Setloc s
 # A branch or a jump right after the load of the register it reads (recompiler/src/code_generator.cpp): the console, and the engine's interpreter, give it the old value. The
 # translator did it for every other instruction. Tekken 3's drawing tests a value of the GTE that way, from the slot of the branch before (0x800374FC, 0x80037728).
 AFTER_A_LOAD = (
+    (77, '/* Retro-Recomp: LWL or LWR that completes the register just loaded: the console gives it the new value. */\n'
+         'static bool rr_forwarded(uint32_t w, uint32_t r) { const uint32_t op = w >> 26; return (op == 0x22u || op == 0x26u) && ((w >> 16) & 31u) == r && ((w >> 21) & 31u) != r; }\n'
+         'static thread_local std::string rr_early;       /* the loads of the function in a branch\'s slot that its next instruction reads too early */\n'),
     (2881, '    uint32_t rr_held = 0u, rr_held_dest = 0u;       /* Retro-Recomp: a load whose next instruction is the branch that ends the block, and reads it */\n'),
-    (3083, '            if (addr + 4u == exit_branch_addr && !is_cf) {\n'
+    (3083, '            if (!is_cf) {\n'
            '                const uint32_t rr_op = instr >> 26;\n'
            '                const int rr_dest = rr_op == 0x22u || rr_op == 0x26u ? static_cast<int>((instr >> 16) & 31u) : delayed_gpr_dest(instr);\n'
            '                const auto rr_next = exe_.read_word(addr + 4u);\n'
-           '                if (rr_dest > 0 && rr_next.has_value() && ControlFlowAnalyzer::is_control_flow(*rr_next) &&\n'
+           '                if (addr + 4u == exit_branch_addr && rr_dest > 0 && rr_next.has_value() && ControlFlowAnalyzer::is_control_flow(*rr_next) &&\n'
            '                    insn_reads_gpr_cg(*rr_next, static_cast<uint32_t>(rr_dest))) {\n'
            '                    rr_held = addr; rr_held_dest = static_cast<uint32_t>(rr_dest);\n'
            '                    if (precision_region_body_) ss << region_flush();\n'
            '                    emitted = fmt::format("    const uint32_t rr_was_{0:08X} = cpu->gpr[{1}];\\n", addr, rr_dest) + emitted +\n'
            '                        fmt::format("\\n    const uint32_t rr_new_{0:08X} = cpu->gpr[{1}]; cpu->gpr[{1}] = rr_was_{0:08X};  /* the branch below reads the old one */", addr, rr_dest);\n'
            '                }\n'
+           '                /* What stays read too early is written in the C, where the conversion counts it: the pairs the translator does not hold back (a label between the two, the stack pointer). */\n'
+           '                if (rr_dest > 0 && rr_held != addr && !(delayed_load_active && delayed_load_addr == addr) && rr_next.has_value() &&\n'
+           '                    insn_reads_gpr_cg(*rr_next, static_cast<uint32_t>(rr_dest)) && !rr_forwarded(*rr_next, static_cast<uint32_t>(rr_dest)))\n'
+           '                    emitted += fmt::format("  /* Retro-Recomp: read too early: 0x{:08X} */", addr);\n'
            '            }\n'),
     (3182, '                const bool rr_slot_load = addr == block.start_addr && dsl_flush_at_.count(addr) != 0;      /* Retro-Recomp: a load in the slot of the branch before */\n'
            '                if (rr_slot_load) {\n'
@@ -166,7 +173,12 @@ AFTER_A_LOAD = (
            '                    else ss << config_.indent << fmt::format("(void)rr_new_{:08X};  /* the link wins */\\n", rr_held);\n'
            '                    rr_held = 0u;\n'
            '                }\n'),
+    (4263, '    rr_early.clear();\n'),
+    (4290, '                if (!rr_forwarded(*sw, site.rt)) rr_early += fmt::format("    /* Retro-Recomp: read too early: 0x{:08X} */\\n", ds);\n'),
+    (4307, '    out += rr_early;\n'),
     *psxr_parts.lines(((4283, 4283, '                !(sop >= 0x14u && sop <= 0x17u) &&       /* a branch too: see rr_slot_load */\n'),)))
+# What AFTER_A_LOAD writes in the C where a load is still read too early (its address).
+READ_TOO_EARLY = re.compile(r'/\* Retro-Recomp: read too early: 0x([0-9A-F]{8}) \*/')
 FIXES = (
     ('recompiler/src/code_generator.cpp', '161091986a137fba26b82dc8194a906b4366da67a4ed2723e0674638601c75fb', AFTER_A_LOAD),
     ('runtime/src/dirty_ram_interp.c', '420fe7994c9942f385abebb3b905376319c0f7e38eaeec8795c50a8760a4d6d8', (

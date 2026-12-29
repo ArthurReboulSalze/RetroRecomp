@@ -1434,7 +1434,7 @@ PSXRecomp ([PLAYSTATION.md](PLAYSTATION.md)). Its own state, which counts for no
 | G15 | P | The report, the notices and the page claim no fidelity | Read again at an exit |
 | G16 | - | Not the machine's first core: it reads no shared path and sends none | |
 
-**Can a game meet the eight causes of G10?** Read on 29 December 2026 in the boot programs of the panel's eleven discs, word by word, and in the code three of them load later; what a game unpacks or loads beyond that was not read (Gran Turismo 2 unpacks most of its own). All are declared, none is corrected. **A ninth was corrected that day:** a branch or a jump right after the load of the register it reads had the new value in translated code. Tekken 3 does it twice in its 3D drawing, and no other of the eleven discs does ([UPSTREAMS.md](UPSTREAMS.md)).
+**Can a game meet the eight causes of G10?** Read on 29 December 2026 in the boot programs of the panel's eleven discs, word by word, and in the code three of them load later; what a game unpacks or loads beyond that was not read (Gran Turismo 2 unpacks most of its own). All are declared, none is corrected. **A ninth was corrected that day:** a branch or a jump right after the load of the register it reads had the new value in translated code. Tekken 3 does it twice in its 3D drawing, and no other of the eleven discs does. What is still read too early is counted in the report, with each address: none in ten of the eleven boot programs, two in Gran Turismo 2's, in its packed data ([UPSTREAMS.md](UPSTREAMS.md)).
 
 | Cause | On a console | Can a game meet it? |
 |---|---|---|
