@@ -170,7 +170,7 @@ class Game:
         # end by STOP or a closed pipe; SDL's dummy drivers keep every window and sound device away.
         # The PC's own pads stay out of every scenario (the sticks one reads « centred: no pad here »): a pad switched on
         # beside the suite gave scenario 21 its sticks (4 December 2026).
-        from tools.hostkit_capabilities_selftest import REAL_PADS_OFF
+        from retrorecomp.hidden_runs import REAL_PADS_OFF
         env = dict(os.environ, SDL_VIDEODRIVER='dummy', SDL_AUDIODRIVER='dummy', SDL_RENDER_VSYNC='0', **REAL_PADS_OFF)
         for name in (ENV, 'RETRORECOMP_TIMING_REPORT', 'RETRORECOMP_HOST_TEST_NO_AUDIO', 'RETRORECOMP_HOST_TEST_FILTER',
                      'RETRORECOMP_HOST_TEST_FRAMES'):

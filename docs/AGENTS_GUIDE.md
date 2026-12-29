@@ -129,7 +129,8 @@ that converts a real game needs the player's own ROM, outside the repository.
 - **A test never shows a window.** The converter has no window of its own (no Tk); the Rust window's tests run its logic
   without one, and its pictures are drawn offscreen (`RETRO_RECOMP_PREVIEW`, [BUILDING.md](BUILDING.md#the-window)).
   A bridge started by a test takes a scratch data folder and never the installation's single instance. The owner works
-  at the PC while suites run.
+  at the PC while suites run. A game started hidden takes `REAL_PADS_OFF` of `retrorecomp/hidden_runs.py`, the one list of SDL's
+  switches: without a test frame count it hears the pad the owner plays with (`tests/test_hidden_runs.py`).
 - Do not push, publish or release without being asked.
 
 ## Command line

@@ -26,6 +26,7 @@ sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / 'tools'))
 
 import atarist_hardware_check as hardware   # noqa: E402
+from retrorecomp.hidden_runs import REAL_PADS_OFF   # noqa: E402
 
 WORK = ROOT / '.build' / 'atarist-display-rate-check'
 STAND_IN = ROOT / 'tools' / 'hostkit_screen_stand_in.c'
@@ -34,8 +35,6 @@ WRAPPED = ('SDL_OpenAudioDevice', 'SDL_PauseAudioDevice', 'SDL_ClearQueuedAudio'
 AUDIO_RATE = 44100
 QUEUE_BOUND_MS = 150            # a frame, a device period and the kit's largest reserve (60 ms) are 92 ms; the block just queued adds 20
 SETTLE = 1.0                    # seconds after a change of rate before the pace is judged
-# Only SDL's own devices: a pad plugged into the PC is neither read nor lit by the run.
-REAL_PADS_OFF = {name: '0' for name in ('SDL_JOYSTICK_HIDAPI', 'SDL_JOYSTICK_RAWINPUT', 'SDL_XINPUT_ENABLED', 'SDL_JOYSTICK_WGI', 'SDL_DIRECTINPUT_ENABLED')}
 LIT, DARK = 100_000, 400_000    # turns of a 20-clock loop: 0.25 s and 1 s of the machine's time
 FLASH_SECONDS = (LIT + DARK) * 20 / 8_021_247
 

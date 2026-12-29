@@ -25,6 +25,9 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
+
+from retrorecomp.hidden_runs import REAL_PADS_OFF   # noqa: E402
+
 LANGUAGES = ('en', 'fr', 'it', 'es', 'de')
 KIT = ROOT / 'native/hostkit'
 ADAPTERS = KIT / 'adapters'
@@ -232,8 +235,8 @@ class Build:
         return set(re.findall(r'^declare .*?@(\w+)\(', listing.read_text(encoding='utf-8'), re.M))
 
     def run_page(self, program: Path, *arguments, azerty: bool = False) -> subprocess.CompletedProcess:
-        env = dict(self.env, SDL_VIDEODRIVER='dummy', SDL_AUDIODRIVER='dummy', SDL_JOYSTICK_HIDAPI='0', SDL_JOYSTICK_RAWINPUT='0', SDL_XINPUT_ENABLED='0',
-                   SDL_JOYSTICK_WGI='0', SDL_DIRECTINPUT_ENABLED='0', RETRO_RECOMP_TESTING='1', **({'RR_F1_AZERTY': '1'} if azerty else {}))
+        env = dict(self.env, SDL_VIDEODRIVER='dummy', SDL_AUDIODRIVER='dummy', RETRO_RECOMP_TESTING='1', **REAL_PADS_OFF,
+                   **({'RR_F1_AZERTY': '1'} if azerty else {}))
         flags = {'creationflags': 0x08004000} if os.name == 'nt' else {}
         return subprocess.run([str(program), *map(str, arguments)], cwd=program.parent, env=env, capture_output=True, text=True, encoding='ascii', errors='replace', timeout=120, **flags)
 

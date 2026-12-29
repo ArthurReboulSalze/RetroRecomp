@@ -612,9 +612,8 @@ class PadMessages(unittest.TestCase):
         import ctypes.wintypes as w
         import threading
         from unittest import mock
+        from retrorecomp.hidden_runs import REAL_PADS_OFF
         from retrorecomp.player_gamepad import Controller
-        hidden = {'SDL_JOYSTICK_HIDAPI': '0', 'SDL_JOYSTICK_RAWINPUT': '0', 'SDL_XINPUT_ENABLED': '0', 'SDL_JOYSTICK_WGI': '0',
-                  'SDL_DIRECTINPUT_ENABLED': '0'}              # no real pad is opened
         opened, stop, state = threading.Event(), threading.Event(), {}
 
         def read():
@@ -635,7 +634,7 @@ class PadMessages(unittest.TestCase):
         user.FindWindowExW.argtypes = [w.HWND, w.HWND, w.LPCWSTR, w.LPCWSTR]
         user.SendMessageTimeoutW.restype = ctypes.c_ssize_t
         user.SendMessageTimeoutW.argtypes = [w.HWND, w.UINT, w.WPARAM, w.LPARAM, w.UINT, w.UINT, ctypes.POINTER(ctypes.c_size_t)]
-        with mock.patch.dict(os.environ, hidden):
+        with mock.patch.dict(os.environ, REAL_PADS_OFF):
             reader = threading.Thread(target=read, daemon=True)
             reader.start()
             try:

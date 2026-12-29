@@ -126,7 +126,7 @@ in the game's F2 Options) and the profile exists; `--profile` forces it, `--no-p
 machine's settings, `RETRO_RECOMP_SETTINGS_SHARED=1`). A game is never started in a multiplayer session from here. The game's output goes to
 `datas/logs/games/<title>-<date>.log` (the newest 20 are kept, each cut to 64 KB), whose path is printed.
 `--headless` sets SDL's offscreen video and dummy audio (`SDL_VIDEODRIVER=offscreen`, `SDL_AUDIODRIVER=dummy`): no window and no
-sound. `--timeout` stops the game after that many seconds (exit code 124).
+sound; the PC's gamepads are not read either, so that someone can play another game meanwhile. `--timeout` stops the game after that many seconds (exit code 124).
 
 **The exit code of `play` is the game's own**, not one of the table below.
 
@@ -307,7 +307,7 @@ do; nothing here needs the window.
 Safe defaults:
 
 - **No visible window.** Use `play --headless` (or set `SDL_VIDEODRIVER=offscreen SDL_AUDIODRIVER=dummy` for any game started
-  by hand) and always `--timeout`. Never open `gui` from an agent.
+  by hand, with the switches of `retrorecomp/hidden_runs.py`: without them such a game hears every press of the PC's pads) and always `--timeout`. Never open `gui` from an agent.
 - **Low priority for heavy work.** `--low-priority`, and `batch --jobs 1` or `2` (the default is automatic and can use the whole PC) while someone is using the PC.
   Conversions compile C code and take minutes.
 - **Never touch the player's real saves.** A game saves into `datas/` beside its executable. To test a game, copy the game

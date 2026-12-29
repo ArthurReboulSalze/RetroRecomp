@@ -28,8 +28,8 @@ import sys
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-REAL_PADS_OFF = {name: '0' for name in ('SDL_JOYSTICK_HIDAPI', 'SDL_JOYSTICK_RAWINPUT', 'SDL_XINPUT_ENABLED',
-                                        'SDL_JOYSTICK_WGI', 'SDL_DIRECTINPUT_ENABLED')}
+from retrorecomp.hidden_runs import REAL_PADS_OFF   # noqa: E402
+
 HANG_SECONDS = 120
 SOFTWARE_LINE = "[host] no graphics acceleration: SDL's software renderer scales the picture on the CPU (fallback)"
 CASES = {
