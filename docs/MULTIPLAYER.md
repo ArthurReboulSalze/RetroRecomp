@@ -129,7 +129,7 @@ match. On the PlayStation, a disc cannot be changed during a match.
 | Sega 32X | standard | 2, up to 4 for a cartridge that declares the Team Player | the host's battery memory is the match's save; F8 and F9 work; no BIOS is used, so none is compared; automatic runs on one PC and on two, not yet played by a person on two PCs |
 | Mega-CD | standard | 2 | the host's backup memory is the match's save; both players need the same BIOS and their own disc; a light-gun game is played in turns; automatic runs on one PC and on two (Final Fight CD and Sonic CD on a home network), not yet played by a person |
 | Philips CD-i | advanced | shared, up to 4 | **one pointer for everyone**, moved together or in turns: nobody has a pointer of their own, so a two-player game that needs the second controller cannot be played by two. The host's mouse moves it too; the player's battery memory is the match's save; automatic runs on one PC only |
-| Sega Saturn | standard | 2 | the host's battery memory, with the console's clock and language, is the match's; both players need the same BIOS and their own disc; each keeps their own picture settings; automatic runs on one PC only, on games linked again by hand, not on conversions |
+| Sega Saturn | standard | 2 | the host's battery memory, with the console's clock and language, is the match's; both players need the same BIOS and their own disc; each keeps their own picture settings; automatic runs on one PC only, on two converted games |
 | Adventure (ScummVM) | not offered | | one player |
 
 ## Networks
