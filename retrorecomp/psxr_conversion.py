@@ -395,9 +395,14 @@ def overlay_code(engine: Path, tools: Path, project: Path, captures: Path, entri
     out, given = project / 'overlays', project / 'overlays.json'
     shutil.rmtree(out, ignore_errors=True)          # the tool keeps an earlier result as it is, whatever it is given
     given.write_text(json.dumps(held), encoding='utf-8')
-    run([*psxr_script.command(engine), '--static', '--cps', '--captures', given, '--game-toml',
-         project / 'game.toml', '--recompiler', psxr_engine.tool(tools, 'psxrecomp-game'), '--runtime-include', engine / 'runtime' / 'include',
-         '--out-dir', out, '--gcc', compiler, *psxr_script.ONE_JOB], cwd=project, log=log, timeout=3600)
+    try:
+        run([*psxr_script.command(engine), '--static', '--cps', '--captures', given, '--game-toml',
+             project / 'game.toml', '--recompiler', psxr_engine.tool(tools, 'psxrecomp-game'), '--runtime-include', engine / 'runtime' / 'include',
+             '--out-dir', out, '--gcc', compiler, *psxr_script.ONE_JOB], cwd=project, log=log, timeout=3600)
+    except ConversionError as error:
+        facts['images_left_to_the_interpreter'] = psxr_script.left_out(str(error))
+        if not facts['images_left_to_the_interpreter']:
+            raise
     made = out / 'overlays_static.c'
     parts = sorted(out.glob('overlays_static_*.c'))
     return (made if made.is_file() and parts else None), {**facts, 'files': len(parts), 'bytes': sum(part.stat().st_size for part in parts)}
@@ -900,6 +905,8 @@ def trial(path: Path, *, title=None, psx_bios=None, frames: int = 3600, scan_lev
         if overlays:
             emit(f'PlayStation (PSXRecomp): linking the code that arrived from the disc ({seen["captured_images"]} images)'
                  + (' and the introduction of the BIOS.' if images else '.'))
+            if left := seen.get('images_left_to_the_interpreter'):
+                emit(f'PlayStation (PSXRecomp): {left} of them could not be translated; that code is interpreted, and counted.')
             make(overlays)
         lap('overlays')
         rows = play('routes')

@@ -1170,20 +1170,25 @@ class _Conversion:
 
     def carry_saves(self):
         """A machine whose cores keep a game's saves apart: the ones of the core it had are copied for the core it has now, where that one has none
-        (`machine_cores.Core.carry_saves`). The game is delivered already: what goes wrong here is said, never an error of the game. One that is being played may
+        (`machine_cores.Core.carry_saves`). The game is delivered already: what goes wrong here, Stop included, is said, never an error of the game. One that is being played may
         still save: it is left alone, and the next conversion, which finds it up to date, does this."""
-        from . import machine_cores
+        from . import machine_cores, player_copies
         place = next((core.carry_saves for core in machine_cores.cores(self.system.id) if getattr(core, 'carry_saves', '')), '')
         if not place or self.core is None:
             return
-        if self.pending:
+        said = ''
+        try:
+            open_now = bool(self.pending) or player_copies.game_running([self.target, *self.previous_executables])
+            if not open_now:
+                said = machine_cores._function(place)(self.target.parent, self.item.title, self.item.sha256, self.core.id)
+        except StopRequested:
+            open_now, said = False, "Stop was pressed: the saves of this game's other core were not copied; they stay where they are, and the next conversion looks at them again."
+        except Exception as exc:                # whatever a core's own function meets: the game is published, and its row says so
+            open_now, said = False, f"the saves of this game's other core could not be copied ({exc}); they stay where they are."
+        if open_now:
             if self.other_core:
                 self.emit(f'{self.item.title}: it is open, so the saves of its other core were not looked at: once it is closed, convert it again before you play.')
             return
-        try:
-            said = machine_cores._function(place)(self.target.parent, self.item.title, self.item.sha256, self.core.id)
-        except OSError as exc:
-            said = f"the saves of this game's other core could not be copied ({exc}); they stay where they are."
         if said:
             self.emit(f'{self.item.title}: {said}')
 

@@ -983,6 +983,42 @@ class CardsBetweenCores(unittest.TestCase):
                 self.assertIn('not a whole card', psxr_cards.carry(games, title, identity, core))
                 self.assertFalse(here.exists())
 
+    def test_a_copy_that_does_not_end_is_no_card_and_one_that_appeared_is_kept(self):
+        """As Windows does it (a rename refuses a file that is there), as Linux does (a link does), and on a disk without links."""
+        from retrorecomp import psx_cards, psxr_cards
+
+        def windows(source, target):
+            if Path(target).exists():
+                raise FileExistsError(target)
+            os.replace(source, target)
+
+        def without_links(source, target):
+            raise PermissionError(source)
+        name = psx_cards.card_file(Path(), 'Game', 'ab' * 32).name
+        other, newer = bytes([*psx_cards.blank()[:-1], 7]), psx_cards.blank()
+        for ways in ({'name': 'nt', 'rename': windows}, {'name': 'posix', 'link': os.link, 'rename': os.replace}, {'name': 'posix', 'link': without_links, 'rename': os.replace}):
+            system = SimpleNamespace(path=os.path, **ways)
+            for happens in ('nothing', 'a card appears', 'the disk is full'):
+                with self.subTest(ways=ways, happens=happens), tempfile.TemporaryDirectory() as folder, patch.object(psxr_cards, 'os', system):
+                    games = Path(folder)
+                    there, here = games / psxr_cards.PLACES['beetle'] / name, games / psxr_cards.PLACES['psxrecomp'] / name
+                    there.parent.mkdir(parents=True)
+                    there.write_bytes(other)
+
+                    def meanwhile(source, target):
+                        if happens == 'a card appears':
+                            here.write_bytes(newer)
+                        elif happens == 'the disk is full':
+                            raise OSError(28, 'No space left on device')
+                    with patch.object(psxr_cards.shutil, 'copystat', side_effect=meanwhile):
+                        if happens == 'the disk is full':
+                            self.assertRaises(OSError, psxr_cards.carry, games, 'Game', 'ab' * 32, 'psxrecomp')
+                        else:
+                            self.assertEqual('was copied' in psxr_cards.carry(games, 'Game', 'ab' * 32, 'psxrecomp'), happens == 'nothing')
+                    self.assertEqual({file.name: file.read_bytes() for file in here.parent.iterdir()},
+                                     {'nothing': {name: other}, 'a card appears': {name: newer}, 'the disk is full': {}}[happens])
+                    self.assertEqual(there.read_bytes(), other)
+
     def test_the_folders_are_the_ones_the_games_use(self):
         from retrorecomp import psxr_cards
         for core, source, said in (('beetle', 'psx_machine/psx_main.c', '"saves"'), ('psxrecomp', 'psxr_machine/psxr_main.c', '"psxrecomp\\\\saves"')):
@@ -1407,6 +1443,23 @@ class Shell(unittest.TestCase):
         self.assertEqual(made[0], (None, {'captured_images': 0, 'captured_bytes': 0}))          # the free BIOS: no introduction to translate
         self.assertEqual((made[1][1]['captured_images'], made[1][1]['bios_introduction_functions']), (0, 2))
         self.assertEqual(given['records'], [shell])
+
+    def test_code_the_tool_cannot_translate_is_left_to_the_interpreter(self):
+        """The words of the tool at the pin, on the 31 hardware test programs of 29 December 2026: one holds instructions of a chip the console has not."""
+        from retrorecomp import psxr_script
+        said = ('Commande interrompue (2).\n=== SHARD BUILD SUMMARY ===\n  built OK : 30\n  FAILED   : {n}\n    - audit: 1\n{more}'
+                '    ! [audit] overlay 0x80010000 crc 06FF3435: 0 unknown_bad, 17 unsupported\nPSX_SHARD_RESULT ok=30 failed={n} skipped=1 capacity_fastpath=0\nDone.\n')
+        shell = psxr_conversion.shell_record(self.image({0x80030000: 0x0C00C010}))
+        for words, left in ((said.format(n=1, more=''), 1), (said.format(n=2, more='    - compile: 1\n'), 0), ('Commande interrompue (1).\nTraceback', 0)):
+            self.assertEqual(psxr_script.left_out(words), left)
+            with tempfile.TemporaryDirectory() as folder, patch('retrorecomp.core.run', side_effect=ConversionError(words)), \
+                    patch.object(psxr_conversion.psxr_engine, 'tool', lambda *a: 'x'), patch('retrorecomp.platforms.cmake_target_args', lambda: []):
+                place = Path(folder)
+                ask = lambda: psxr_conversion.overlay_code(place, place, place, place / 'none.json', (), place / 'log', shell)
+                if left:
+                    self.assertEqual(ask()[1]['images_left_to_the_interpreter'], 1)
+                else:
+                    self.assertRaises(ConversionError, ask)
 
 
 class Programs(unittest.TestCase):

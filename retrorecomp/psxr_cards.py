@@ -26,16 +26,28 @@ def carry(games: Path, title: str, identity: str, core: str) -> str:
     if len(data) != CARD_BYTES or not valid(data):
         return f'the memory card of the other core is not a whole card: it stays in {other.relative_to(games).as_posix()} and this core starts with a new one.'
     wanted.parent.mkdir(parents=True, exist_ok=True)
-    part = wanted.with_name(wanted.name + '.part')
-    part.write_bytes(data)
-    shutil.copystat(other, part)
+    part = wanted.with_name(wanted.name + '.part')          # no core reads that name: a copy that stops half way is no card
     try:
-        os.link(part, wanted)           # never over a card that appeared meanwhile, as os.replace would
-    except FileExistsError:
+        part.write_bytes(data)
+        shutil.copystat(other, part)
+        _name(part, wanted)
+    except FileExistsError:                                 # a card that appeared meanwhile is the one to keep
         return ''
-    except OSError:                     # a file system without links
-        with open(wanted, 'xb') as made:
-            made.write(data)
     finally:
         part.unlink(missing_ok=True)
     return f"the other core's memory card was copied for this one ({wanted.relative_to(games).as_posix()}); the first stays where it was."
+
+
+def _name(part: Path, wanted: Path) -> None:
+    """The whole copy takes the card's name, in one step and never over a file: FileExistsError."""
+    if os.name == 'nt':
+        os.rename(part, wanted)
+        return
+    try:
+        os.link(part, wanted)                               # os.rename would write over it there
+    except FileExistsError:
+        raise
+    except OSError:                                         # a disk without links
+        if os.path.lexists(wanted):
+            raise FileExistsError(wanted) from None
+        os.rename(part, wanted)
