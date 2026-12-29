@@ -433,16 +433,19 @@ class WholeRunTests(ChoiceCase):
                                   (('batch', str(self.root / 'roms')), False), (('batch', '--rom-dir', str(self.root / 'roms')), False)):
             (self.root / 'roms').mkdir(exist_ok=True)
             (self.root / 'roms/other.neo').write_bytes(self.cartridge.read_bytes())
-            given = []
+            given, resolved, resolve = [], [], Path.resolve
             record = {'games': [], 'succeeded': 0, 'requested': 1, 'failed': 0, 'current': 1, 'existing': 0, 'pending': 0}
             with mock.patch('sys.argv', ['RetroRecomp.py', *arguments, '--output', str(self.games)]), \
                     mock.patch('retrorecomp.cli_commands.ensure_build_tools'), mock.patch('retrorecomp.conversion_counts.after_run'), \
                     mock.patch('retrorecomp.cli_commands.place_folder_icons'), \
+                    mock.patch.object(Path, 'resolve', lambda path, *more: resolved.append(path.name) or resolve(path, *more)), \
                     mock.patch('RetroRecomp.convert_batch', side_effect=lambda items, *_, **__: given.extend(items) or record), \
                     mock.patch('retrorecomp.shared_batch.prepare', return_value={'paths': {}, 'summary': None, 'error': None, 'base': None}), \
                     contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()) as said:
                 self.assertEqual(RetroRecomp.main(), 0, said.getvalue())
             self.assertEqual([item.picked for item in given], [picked], arguments)
+            if not picked:
+                self.assertEqual(resolved.count('other.neo'), 2, 'the list and the reading of the file, none for the mark')
 
     def test_a_reconversion_from_compiled_games(self):
         """The window's « Reconvert » hands the batch the player's own BIOS, or the game's own taken back from it."""

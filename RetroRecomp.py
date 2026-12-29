@@ -783,10 +783,15 @@ def main() -> int:
                 for sentence in sentences:
                     print(sentence, file=sys.stderr)
                 # A file that holds several games (an Amiga archive of two installs) gives one item per game.
-                items = [item for p in paths for item in identify_all(p, None if args.system == 'auto' else args.system)]
-                named = {source.resolve() for source in args.roms}      # these very games, not what a folder holds
-                for item in items:
-                    item.picked = item.path.resolve() in named
+                # The files named are picked (batch.BatchItem.picked), not what a folder holds: `paths` are resolved already, so no game of
+                # a library is asked of the disk again.
+                named, items = {source.resolve() for source in args.roms}, []
+                for p in paths:
+                    found = identify_all(p, None if args.system == 'auto' else args.system)
+                    if p in named:
+                        for item in found:
+                            item.picked = True
+                    items += found
                 machine = {**machine_keywords(args), **asked_cores(args, items, parser)}
                 tell_unavailable_cores(args, items)
                 # After the games and the options are checked (a wrong one stops first). Whether a game is already up to date
