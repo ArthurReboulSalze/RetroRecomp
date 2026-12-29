@@ -141,6 +141,16 @@ static void rr_pgxp_follow(void) {
 # Before the line where the end of a seek forgets the place that was asked for (cdrom.c). With our rule for second answers (clean/psxr_drive.h) that end is still told when a Setloc
 # came meanwhile, and that Setloc is for the next command.
 KEPT_SETLOC = '        if (s_setloc_lba == drive_head_lba)         /* a Setloc sent during the seek stays, for the next command (Retro-Recomp) */\n'
+# The drive's answer to a command and its interrupt come together, as on the console (cdrom.c). The engine fills the flags and holds the interrupt for CDROM_IRQ_PRESENT_DELAY: what a
+# game read or acknowledged in between never had its interrupt. Resident Evil 2 empties the drive (PsyQ's CdFlush) at that moment and stayed black, its library waiting for the answer it
+# had thrown away. Until the interrupt is due, the flags, the response and the bit that says there is one show nothing, and an acknowledge leaves them. No interrupt moves.
+TOLD_TOGETHER = (
+    (3180, '/* Retro-Recomp: an answer whose interrupt is not due yet: the game cannot see it. */\n'
+           'static int rr_not_told(void) { return irq_flag && psx_cycle_count < cdrom_irq_present_due; }\n\n'),
+    (3194, '        if (rr_not_told()) s &= (uint8_t)~(1 << 5);         /* seen with its interrupt, not before (Retro-Recomp) */\n'),
+    (3204, '        if (rr_not_told()) break;\n'),
+    (3216, '        if (rr_not_told() && (index_reg & 1)) { ret = 0xE0; break; }\n'),
+    (3287, '            if (rr_not_told()) val &= (uint8_t)~0x1Fu;      /* what was not seen is not acknowledged (Retro-Recomp) */\n'))
 # The instruction right after a load still has the old value of the register, on the console and in the engine's interpreter (recompiler/src/code_generator.cpp). The translator holds
 # back the loads it finds simple, and wrote the others at once: before a branch or a jump, before a second load of the same register, two such pairs in a row, LWL and LWR, the
 # stack pointer. Tekken 3's drawing tests a value of the GTE that way, from the slot of the branch before (0x800374FC, 0x80037728). Here those of a block are held as well: the new
@@ -231,6 +241,7 @@ FIXES = (
                '            break;\n'
                '        }\n'),
         (2860, KEPT_SETLOC),
+        *TOLD_TOGETHER,
         # A sector that arrives in the small delay after an acknowledge waits for its end, as one that was there before: told at once, it took the place of the sector the game was
         # about to copy, or passed before the one that waited.
         *psxr_parts.lines(((3005, 3005, '        if (irq_flag == 0 && !pending_present_due) {\n'), (3013, 3013, '        } else if (irq_flag != 0 && dma_cdrom_transfer_active()) {\n'))))),

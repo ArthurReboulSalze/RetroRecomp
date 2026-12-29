@@ -120,8 +120,75 @@ static const Suite SUITES[] = {
     /* a game that is late: the sector that waited is told after it has acknowledged, and it copies the right one, also when another arrives at that moment */
     {"@1000 06 wait late wait wait wait", NULL}, {"@1000 06 wait late wait wait late wait wait wait", NULL}, {"@1000 1B wait late 01 wait wait late 11 wait wait wait", NULL}};
 
+/* ---- an answer and its interrupt come together ---- */
+static void begin(uint8_t enabled) {
+    psx_cycle_count = 1000000;
+    cdrom_init("authored");
+    bank(1); cdrom_write(STATUS + 2, enabled); bank(0);
+    command(0x0A, 0);
+    answer(PATIENT); answer(PATIENT);
+    run(8192);                                  /* the last acknowledge's own delays */
+    i_stat = 0;
+}
+/* What PsyQ's CdFlush does: acknowledge whatever the flags show. */
+static bool flush(void) { const bool shown = interrupt() != 0; if (shown) acknowledge(); return shown; }
+/* The game empties the drive `at` cycles after a command. The answer has to reach it by its interrupt all the same, or it had been told already. */
+static bool flushed_and_lost(uint8_t code, uint32_t at) {
+    bool heard = false, taken = false;
+    begin(0x1F);
+    command(code, 0);
+    for (uint32_t cycles = 0; cycles < 80000; cycles += STEP) {
+        if (i_stat) { i_stat = 0; heard = true; flush(); }
+        if (cycles == at) taken = flush();
+        run(STEP);
+    }
+    return taken && !heard;
+}
+/* A game that uses no interrupt: it looks at the flags (`by` 0), or at the bit that says a response is there (1), reads the response and acknowledges once, every `pace` cycles.
+ * How many of these commands it saw the end of; each is sent when the one before has given all its answers. */
+static const struct { uint8_t code, answers; } POLLED[] = {{0x01, 1}, {0x1A, 2}, {0x01, 1}, {0x0A, 2}, {0x11, 1}, {0x09, 2}, {0x13, 1}, {0x01, 1}};
+static unsigned polled(int by, uint8_t enabled, uint32_t pace) {
+    begin(enabled);
+    for (unsigned n = 0; n < sizeof POLLED / sizeof *POLLED; ++n) {
+        command(POLLED[n].code, 0);
+        for (unsigned got = 0; got < POLLED[n].answers; ++got) {
+            uint32_t waited_for = 0;
+            for (;; waited_for += pace) {
+                if (waited_for > PATIENT) return n;
+                run(pace);
+                bank(1);
+                if (by ? cdrom_read(STATUS) & 0x20 : cdrom_read(STATUS + 3) & 7) break;
+            }
+            while (cdrom_read(STATUS) & 0x20) (void)cdrom_read(STATUS + 1);
+            acknowledge();
+        }
+    }
+    return sizeof POLLED / sizeof *POLLED;
+}
+static unsigned told_together(unsigned *tried) {
+    static const uint8_t CODES[] = {0x01, 0x0A, 0x11, 0x13, 0x1A};
+    static const uint32_t PACES[] = {64, 192, 1024, 4992, 5056, 20032};
+    unsigned failed = 0;
+    for (size_t n = 0; n < sizeof CODES; ++n) {
+        unsigned lost = 0;
+        uint32_t first = 0, last = 0;
+        for (uint32_t at = 0; at < 40000; at += 5 * STEP) if (flushed_and_lost(CODES[n], at)) { if (!lost++) first = at; last = at; }
+        ++*tried;
+        if (lost) { ++failed; printf("BAD  %02X: its answer is thrown away without its interrupt at %u moments (%u to %u cycles after the command)\n", CODES[n], lost, first, last); }
+    }
+    for (int by = 0; by < 2; ++by) for (int enabled = 0; enabled < 2; ++enabled) for (size_t n = 0; n < sizeof PACES / sizeof *PACES; ++n) {
+        const unsigned ended = polled(by, enabled ? 0x1F : 0, PACES[n]);
+        ++*tried;
+        if (ended != sizeof POLLED / sizeof *POLLED) {
+            ++failed;
+            printf("BAD  no interrupt used, the %s looked at every %u cycles, interrupts %s: command %u never ends\n", by ? "response bit" : "flags", PACES[n], enabled ? "on" : "off", ended);
+        }
+    }
+    return failed;
+}
+
 int main(void) {
-    unsigned failed = 0, tried = 0;
+    unsigned tried = 0, failed = told_together(&tried);
     for (size_t n = 0; n < sizeof SUITES / sizeof *SUITES; ++n) for (uint32_t busy = 2 * SECTOR + STEP; busy < 3 * SECTOR; busy += SUITES[n].reads ? SECTOR : 640) {
         char line[256], reads[256] = "";
         psx_cycle_count = 1000000;

@@ -204,6 +204,9 @@ OWN_BREAK = 'This game needs Beetle PSX: PSXRecomp does not run its BREAK instru
 OWN_BREAK_DETAIL = 'This game uses the processor\'s BREAK instruction for itself (at 0x{pc}, code 0x{code}), and PSXRecomp does not do that in the code it translates. Convert it with Beetle PSX.'
 
 
+NOTHING_SHOWN = 'This game needs Beetle PSX: on PSXRecomp it shows no picture and plays no sound.'
+
+
 class NeedsOtherCore(ConversionError):
     """The short sentence is the game's, for its row; `detail` is the log's."""
 
@@ -244,6 +247,14 @@ def refuse_own_break(folder: Path, report: dict) -> None:
         if int(code, 16) in DIVISION_CHECKS:            # a division by zero, where a console stops too: nothing the other core would do better
             return
     raise NeedsOtherCore(OWN_BREAK, OWN_BREAK_DETAIL.format(pc=pc[2:], code=code[2:]))
+
+
+def refuse_nothing_shown(disc: int, played: dict[str, dict]) -> None:
+    """`played`: what the finished game counted on each route that starts on disc `disc`. No picture that is not black and no sound either, on every one of them: the game never began
+    (Resident Evil 2 on 29 December 2026, while its other disc played: hence a disc at a time). One of the two signs is no fault: a game may open in the dark, or in silence."""
+    if played and not any(row['pictures_not_black'] or row['frames_with_sound'] for row in played.values()):
+        raise NeedsOtherCore(NOTHING_SHOWN, f'From disc {disc}, every picture is black and nothing is heard on ' + ', '.join(f'{name} ({row["frames"]} frames)' for name, row in played.items())
+                             + ': the game does not start on PSXRecomp. Convert it with Beetle PSX.')
 
 
 def boot_program(path: Path) -> tuple[str, bytes]:
@@ -1010,6 +1021,8 @@ def trial(path: Path, *, title=None, psx_bios=None, frames: int = 3600, scan_lev
             checked = read_trace(project / 'routes' / label / 'trace.txt')
             row['same_console'] = same_console(checked, read_trace(folder / label / 'trace.txt'), read_trace(idle) if idle else {}, count - skipped)
             digests[label] = checked[max(checked)]
+        refuse_nothing_shown(1, finished)
+        for label, row in finished.items():
             require_moving_picture({'distinct_pictures': row['picture_changes'] + 1}, lambda: ConversionError(
                 f'PSXRecomp: the picture never changed during the route {label}; the game is stuck.'))
         emit(f'PlayStation (PSXRecomp): the game in our window did what the checked runs did; the presses: {row["same_console"]["the_presses"]}.')
@@ -1023,6 +1036,7 @@ def trial(path: Path, *, title=None, psx_bios=None, frames: int = 3600, scan_lev
             row = run_window(game, folder, count - skipped, script, skipped, {'RR_PSXR_DISC': str(disc)})
             if row['disc'] != disc:
                 raise ConversionError(f'PSXRecomp: the game started on disc {row["disc"]} after a change to disc {disc}.')
+            refuse_nothing_shown(disc, {label: row})
             checked = read_trace(project / 'routes' / label / 'trace.txt')
             compared = same_console(checked, read_trace(folder / 'trace.txt'), {}, count - skipped)
             finished[label], digests[label] = row, checked[max(checked)]
@@ -1087,6 +1101,9 @@ HARDWARE_DIFFERENCES = (
 
 LARGEST = 1 << 32               # Windows starts no program of 4 GiB
 LIGHT_GUN = 'is played with a light gun, which this core does not read yet'
+# The build translates the first disc's program. Another one, at the same place in RAM, is interpreted: 93 % of the instructions of Resident Evil 2's second disc, at 51 frames a second on
+# the reference PC where a console gives 60 (29 December 2026). To translate it too is for later.
+OTHER_PROGRAM = 'has another program on its disc {disc}, which this core would interpret, below full speed'
 
 
 def refusal(system: str, path, variant: str = '') -> str:
@@ -1096,10 +1113,12 @@ def refusal(system: str, path, variant: str = '') -> str:
     from .disc_zip import disc_path
     from .psx import playable
     try:
-        serials = {identity.serial for identity in psx_disc.describe(playable(disc_path(Path(path))))}
+        discs = list(psx_disc.describe(playable(disc_path(Path(path)))))
     except Exception:           # the readers raise what they meet, and the conversion that follows meets the same
         return ''
-    return LIGHT_GUN if any(psx_guns.gun_port(serial) and not psx_guns.choice(serial) for serial in serials) else ''
+    if any(psx_guns.gun_port(disc.serial) and not psx_guns.choice(disc.serial) for disc in discs):
+        return LIGHT_GUN
+    return next((OTHER_PROGRAM.format(disc=n) for n, disc in enumerate(discs[1:], 2) if disc.exe_sha256 != discs[0].exe_sha256), '')
 
 
 def bars() -> list[str]:
