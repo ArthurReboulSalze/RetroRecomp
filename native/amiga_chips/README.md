@@ -23,7 +23,7 @@ These chips are emulated, clock by clock, in our own code: they are not a transl
 - `python -B check/games.py --rr <Retro-Recomp source folder> vAmiga=<player> chips=<player>`: what a frame costs, in scenes made like games: nine for the Amiga 500, and with `--a1200` fifteen for the Amiga 1200.
 - `python -B check/floppy.py <folder> vAmiga=<player> chips=<player>`: a game on two floppy disks written for the purpose, with a boot ROM of its own in the place of a Kickstart, on both players; `--a1200` for the Amiga 1200.
 - A game: convert it with `--amiga-core chips`. An install whose name says NTSC gets the 60 Hz machine, an Amiga 1200's too; `RR_ECS=1` gives any of them the ECS Denise. For an Amiga 1200 install: `--a1200-core chips`.
-- A game on floppy disks: a player's is converted with vAmiga (`amiga_chips_game.refusal`); `amiga_chips.convert` measures one on these chips and publishes nothing, with the player's Kickstart (3.1 on the Amiga 1200).
+- A game on floppy disks: the same, with the player's Kickstart (`--amiga-kickstart FILE`, or `--a1200-kickstart FILE` with a 3.1). `amiga_chips.convert` measures one and publishes nothing.
 - `RR_CLOCK_BY_CLOCK=1` makes such a game run its machine clock by clock instead of in stretches (`rr_machine_by_clock`): the same picture, sound and RAM, much slower. When a game goes wrong, it tells a fault of the stretches from one of the chips.
 
 ## Two versions, one behaviour
@@ -145,7 +145,7 @@ Compared with vAmiga on Linux, 27 December 2026, « like vAmiga »:
 
 The sound is not in these comparisons of whole games: the two resample it in their own way. The programs that differ see an interrupt of the disk a clock earlier or later, where the CPU uses the bus in the very clock of the disk's event. On the Amiga 1200 most of
 them read the paddles' counters in the eight lines in which a start empties them. The six floppy games of the Amiga 1200, interpreted, took 78 to 97 % of vAmiga's time (1,500 frames, median of three runs, Linux). Of the six only Hoi Remix wrote on its disk, and
-none was played by a person yet.
+none was played by a person yet. Traps 'n' Treasures, Devious Designs and Gravity Force were, by Arthur on Windows, 29 December 2026: all three play well.
 ## The Amiga 1200
 
 `rr_machine_init_1200` (`Machine::make_1200`) makes the other machine: Alice (`agnus.cpp`, `copper.cpp`, `blitter.cpp`: fetches of one, two and four words, eight planes, scan doubling), Lisa (`lisa.cpp`: 256 colours of 24 bits, HAM8, the extended scroll and window, wide
