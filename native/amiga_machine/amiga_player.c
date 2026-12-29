@@ -647,7 +647,7 @@ int main(int argc, char **argv) {
       game.session = !headless && pipes && *pipes;
    }
    /* This run plays on the player's own saves: a last session of the other core may no longer bring back older ones. Not in a match: a guest
-      writes none, and the host's, once written back, set older sessions aside by their mark. */
+      writes none, and the host's are written back at its end (the closing below). */
    const bool own_saves = !slot && !save_dir_arg && !game.session;
    if (own_saves) {
       const int aside = rr_amiga_other_session(game_dir, RR_AMIGA_OTHER_STATE_FILE);
@@ -696,7 +696,8 @@ int main(int argc, char **argv) {
 #else
       result = player_run_windowed("Retro-Recomp Amiga (development)", game.ntsc);
 #endif
-      if (own_saves) rr_amiga_other_session(game_dir, RR_AMIGA_OTHER_STATE_FILE);     /* one it left while this game was open */
+      if (own_saves || a_saves_written_back)     /* one it left while this game was open, or from before the saves of the match */
+         rr_amiga_other_session(game_dir, RR_AMIGA_OTHER_STATE_FILE);
       player_store_exit();
       rr_amiga_finish(session);     /* what a floppy game wrote on its disks just before the window closed */
       rr_feedback_finish();

@@ -123,7 +123,7 @@ struct MatchSaves {
 
     // The host's written back at the match's clean end: the last entry of every name, to the save folder, the previous files kept in
     // "<save folder>.bak" (commit_folder). `held`: files another program held at the start: the match began without them, so their saves are not these.
-    template <class Names> bool commit(const std::filesystem::path &folder, const Names &held) const {
+    template <class Names> bool commit(const std::filesystem::path &folder, const Names &held, bool *changed) const {
         std::map<std::string, std::optional<std::vector<uint8_t>>> last;
         walk([&](const std::string &name, bool removed, const uint8_t *at, uint32_t n) {
             if (removed) last[name] = std::nullopt;
@@ -133,7 +133,7 @@ struct MatchSaves {
         backup += ".bak";
         size_t left = 0;
         for (const std::string &name : held) left += last.erase(name);
-        return commit_folder(folder, backup, last) && !left;
+        return commit_folder(folder, backup, last, changed) && !left;
     }
 };
 

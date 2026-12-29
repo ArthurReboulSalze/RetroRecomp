@@ -2217,9 +2217,11 @@ extern "C" void rr_amiga_side_effects(RrAmigaSession *s, int allowed) { s->effec
 // The session's saves as one image, those of the host in their place, and the host's written back at the match's clean end (amiga_match_saves.h).
 extern "C" size_t rr_amiga_session_save(RrAmigaSession *s, void *out, size_t capacity) { return s->session ? s->match.image(out, capacity) : 0; }
 
-extern "C" int rr_amiga_session_save_commit(RrAmigaSession *s) {
-    if (!s->session || s->save_dir.empty() || s->folder_gone) return 0;
-    return s->match.commit(s->save_dir, s->held_files) ? 1 : 0;
+extern "C" int rr_amiga_session_save_commit(RrAmigaSession *s, int *changed) {
+    bool wrote = false;
+    const bool ok = s->session && !s->save_dir.empty() && !s->folder_gone && s->match.commit(s->save_dir, s->held_files, &wrote);
+    if (changed && wrote) *changed = 1;
+    return ok;
 }
 
 extern "C" int rr_amiga_session_save_put(RrAmigaSession *s, const void *in, size_t size) { return s->session && s->match.take(in, size) ? 1 : 0; }

@@ -137,13 +137,15 @@ static int commit_check(const std::vector<uint8_t> &slave, const std::vector<uin
     const auto final_score = std::find_if(last.begin(), last.end(), [](auto &e) { return e.first == "score"; });
     if (final_score == last.end() || final_score->second.size() != 64 || final_score->second == before_score) fail_check("commit_game_saved", 0);
     if (host) {
-        if (!rr_amiga_session_save_commit(s)) fail_check("commit_written", 0);
+        int changed = 0;
+        if (!rr_amiga_session_save_commit(s, &changed) || !changed) fail_check("commit_written", 0);
         for (auto &e : last)
             if (read_file((saves + "/" + e.first).c_str()) != e.second) fail_check(("commit_file_" + e.first).c_str(), 0);
         if (read_file((backup + "/score").c_str()) != before_score) fail_check("commit_backup", 0);
         if (read_file((saves + "/keep").c_str()) != before_keep || exists(backup + "/keep")) fail_check("commit_unchanged_left", 0);
         if (exists(saves + "/score.tmp") || exists(backup + "/score.tmp")) fail_check("commit_temporary", 0);
-        if (!rr_amiga_session_save_commit(s) || read_file((backup + "/score").c_str()) != before_score) fail_check("commit_again", 0);
+        changed = 0;
+        if (!rr_amiga_session_save_commit(s, &changed) || changed || read_file((backup + "/score").c_str()) != before_score) fail_check("commit_again", 0);
     } else {
         if (read_file((saves + "/score").c_str()) != before_score || read_file((saves + "/keep").c_str()) != before_keep ||
             read_file((backup + "/score").c_str()) != before_backup || exists(saves + "/score.tmp"))

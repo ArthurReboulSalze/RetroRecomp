@@ -395,14 +395,16 @@ int main(int, char **argv) {
           replace_file(saves / "dir/c", bytes("to remove")) && replace_file(backup / "a", bytes("older a")));
     std::map<std::string, std::optional<std::vector<uint8_t>>> last = {
         {"a", bytes("new a")}, {"b", bytes("same")}, {"dir/c", std::nullopt}, {"e", bytes("new file")}, {"f", std::nullopt}};
-    CHECK(commit_folder(saves, backup, last));
+    bool changed = false;
+    CHECK(commit_folder(saves, backup, last, &changed) && changed);
     CHECK(read(saves / "a") == "new a" && read(backup / "a") == "old a");                  // one step: the older backup goes
     CHECK(read(saves / "b") == "same" && !fs::exists(backup / "b"));                       // unchanged: neither written nor kept
     CHECK(!fs::exists(saves / "dir/c") && read(backup / "dir/c") == "to remove");          // removed by the game: kept, then gone
     CHECK(read(saves / "e") == "new file" && !fs::exists(backup / "e"));                   // new: nothing to keep
     CHECK(!fs::exists(saves / "f") && !fs::exists(backup / "f"));
     CHECK(!fs::exists(saves / "a.tmp") && !fs::exists(backup / "a.tmp"));
-    CHECK(commit_folder(saves, backup, last));                                             // the same again: nothing moves
+    changed = false;
+    CHECK(commit_folder(saves, backup, last, &changed) && !changed);                       // the same again: nothing moves
     CHECK(read(saves / "a") == "new a" && read(backup / "a") == "old a");
     // A save that can be read and not replaced, nor removed: it stays, and so does the backup of the match before, until the new one has its place.
     for (const bool removed : {false, true}) {

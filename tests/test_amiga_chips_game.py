@@ -405,7 +405,9 @@ class TwoCoreSavesTests(unittest.TestCase):
         # In a match neither call is made: a guest writes no save, and keeps the last session of the game it has on the other core.
         self.assertIn('const bool own_saves = !slot && !save_dir_arg && !game.session;', player)
         self.assertLess(player.index('game.session = !headless'), player.index('const bool own_saves'))
-        self.assertEqual(len(re.findall(r'if \(own_saves\)[^;]*rr_amiga_other_session\(', player)), 2)
+        self.assertEqual(len(re.findall(r'if \(own_saves\)[^;]*rr_amiga_other_session\(', player)), 1)
+        # The host's saves written back are newer than that session, which an exe that knows no mark (1.15.6) would resume.
+        self.assertRegex(player[closing:], r'if \(own_saves \|\| a_saves_written_back\)[^\n]*\n\s*rr_amiga_other_session\(')
         adapter = (ROOT / 'native/hostkit/adapters/rrhk_amiga.inc').read_text(encoding='utf-8')
         self.assertIn('rrhk_notice(rr_tr("Last session is from another version: new start"), 4000);', adapter)       # said in the game, in the kit's words
 
