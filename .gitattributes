@@ -102,3 +102,5 @@ native/saturn_machine/patches/45-fine-picture.patch -text
 native/saturn_machine/patches/46-pass-sectors.patch -text
 native/saturn_machine/patches/47-vertex-range.patch -text
 native/saturn_machine/patches/48-data-seek.patch -text
+native/saturn_machine/patches/49-old-cache-line.patch -text
+native/saturn_machine/patches/50-high-resolution-rules.patch -text

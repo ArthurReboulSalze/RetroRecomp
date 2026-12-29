@@ -26,6 +26,12 @@ Status: **experimental**, from 1.15.7, on Windows and Linux. Some discs play wel
 | Virtua Fighter Remix (USA) | plays: the demo and a whole fight; from a lone image, so its music tracks are a guess |
 | Virtual On: Cyber Troopers (USA) | plays: the title, the machine select and the first fight; from a lone image too. About 3 % of its main processor's code is interpreted |
 | Panzer Dragoon II Zwei (USA) | plays: the opening movie, the title, a new game and the first stage; from a lone image, so its music tracks are a guess |
+| Die Hard Arcade (USA) | plays: the opening, the first fight, to its game over; from a lone image too |
+| Road Rash (USA) | plays: the movies, the menus and the start of a race; from a lone image too |
+| Sonic 3D Blast (USA) | plays: the movie, the map and Green Grove act 1; from a lone image too |
+
+**Tried on the engine for about a minute, not converted** (North American discs, 29 December 2026): Bug Too! goes through its menus, every picture drawn. Clockwork Knight 2, Mega Man X4, V.R. Virtua Racing and Sonic Jam start, then lack pictures or stop. Gex, Golden Axe: The Duel,
+The House of the Dead, NiGHTS into Dreams, Shining the Holy Ark, Tomb Raider and Virtua Cop 2 stop in their first seconds. The converter refuses such a game with its reason.
 
 « Plays » means that a script reached the parts named here and that their pictures were looked at. The owner played some of the games made in December 2026 for a while and named one fault, a slowdown in
 PowerSlave that did not end; it is corrected, and he has not played the corrected game yet. No game was played to its end.
@@ -116,9 +122,11 @@ that lasts (patch 40), or when the unknown code returns. The cases of a `switch`
 |---|---|---|---|
 | Guardian Heroes (all 6,400 fields) | 0.04 % | 6 instructions | 0.23 % |
 | Panzer Dragoon II Zwei (all 6,400 fields) | 0.03 % | 4 instructions | 0.02 % |
+| Die Hard Arcade (all 6,400 fields) | 3 instructions | 0 | all of it: 90 million instructions (its driver is compiled since) |
 | PowerSlave (all 6,400 fields) | 0.06 % | 0 | all of it: 342,280 instructions |
 | Quake (all 6,400 fields) | 0.02 % | 0 | 0: an idle loop (below) |
 | Radiant Silvergun | 14.5 % | 152 instructions | 0.27 % |
+| Road Rash (all 6,400 fields) | 0.01 % | not used | 0 |
 | Sega Rally Championship (all 6,400 fields) | 0.01 % | 0 | 0.01 % |
 | Sonic R (all 6,400 fields) | 0.11 % | 0 | 0.02 % |
 | Street Fighter Alpha 2 | 0.05 % | 20 instructions | 0.54 % |
