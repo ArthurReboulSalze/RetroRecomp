@@ -100,14 +100,20 @@ def refused_in_time(core, game, report=None) -> str:
     from .machine_cores import refused_before
     key = (core.id, game.system, game.identity)
     if key not in _refusals and game.source:
-        place = (os.path.normcase(os.path.abspath(game.source)), game.identity)
+        # one archive may be a game of two machines, each with its own answer
+        place = (os.path.normcase(os.path.abspath(game.source)), game.system, game.identity)
         with _refusal_lock:
             reader = _refusal_readers.get(place)
             if reader is None:
-                reader = _refusal_readers[place] = threading.Thread(target=_read_refusals, args=(place, game.system, game.identity, Path(game.source)),
-                                                                    daemon=True, name='retro-recomp-core-refusal')
-                reader.start()
-        reader.join(REFUSAL_WAIT)
+                starting = threading.Thread(target=_read_refusals, args=(place, game.system, game.identity, Path(game.source)),
+                                            daemon=True, name='retro-recomp-core-refusal')
+                try:
+                    starting.start()
+                    reader = _refusal_readers[place] = starting         # only once it runs: it forgets itself when it ends
+                except RuntimeError as error:                           # no thread to be had now: the next click tries again
+                    swallowed('core refusal', error)
+        if reader is not None:
+            reader.join(REFUSAL_WAIT)
     return _refusals[key] if key in _refusals else refused_before(core, report)
 
 

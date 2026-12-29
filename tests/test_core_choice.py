@@ -275,6 +275,35 @@ class MenuTests(unittest.TestCase):
             self.assertEqual(ask(), 'needs a Kickstart', 'and its answer serves the next one')
             self.assertEqual((len(reading), self.games._refusal_readers), (1, {}))
 
+    def test_one_archive_made_for_two_machines_is_read_for_each(self):
+        """While the first is being read, the other machine's question waits for a reader of its own, and has its own answer."""
+        import threading
+        free, reading = threading.Event(), []
+        self.addCleanup(free.set)
+        def asleep(path):
+            reading.append(threading.current_thread())
+            return len(reading) > 1 or free.wait(20)
+        games = {system: Game(str(self.root / f'{system}.exe'), system, 'a' * 64, 'Game', source=str(self.source)) for system in ('amiga', 'a1200')}
+        item = SimpleNamespace(error='', sha256='a' * 64, variant='')
+        said = lambda system, path, variant: f'is refused on {system}'
+        with patch.object(Path, 'is_file', asleep), patch('retrorecomp.batch.identify', return_value=item), patch('retrorecomp.amiga_chips_game.refusal', side_effect=said):
+            with patch.object(self.games, 'REFUSAL_WAIT', 0.02):
+                self.assertEqual(self.games.refused_in_time(core('amiga', 'chips'), games['amiga']), '')
+            with patch.object(self.games, 'REFUSAL_WAIT', 20):
+                self.assertEqual(self.games.refused_in_time(core('a1200', 'chips'), games['a1200']), 'is refused on a1200')
+                free.set()
+                self.assertEqual(self.games.refused_in_time(core('amiga', 'chips'), games['amiga']), 'is refused on amiga')
+        self.assertEqual(self.games._refusal_readers, {})
+
+    def test_a_reader_that_cannot_start_is_tried_again(self):
+        game = Game(str(self.root / 'Game.exe'), 'amiga', 'a' * 64, 'Game', source=str(self.source))
+        report = {'core_instead': 'RR-Chips cannot run this game: it needs a Kickstart.'}
+        with patch('threading.Thread.start', side_effect=RuntimeError("can't start new thread")), patch('retrorecomp.game_logs.record_failure'):
+            self.assertEqual(self.games.refused_in_time(core('amiga', 'chips'), game, report), report['core_instead'])
+        item = SimpleNamespace(error='', sha256='a' * 64, variant='')
+        with patch('retrorecomp.batch.identify', return_value=item), patch('retrorecomp.amiga_chips_game.refusal', return_value='needs a disk drive'):
+            self.assertEqual(self.games.refused_in_time(core('amiga', 'chips'), game, report), 'needs a disk drive')
+
     def test_a_game_the_core_refuses_has_no_row_and_is_asked_once(self):
         self.assertEqual(self.cores('amiga', {'core': 'vamiga'}, refusal='needs a Kickstart'), [])
         self.assertEqual(self.asked.call_count, 1)

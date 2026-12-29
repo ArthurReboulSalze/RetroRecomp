@@ -50,6 +50,7 @@ impl App {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::extras_app::Panel;
     use crate::games_app::GPending;
     use crate::i18n::Strings;
     use crate::overlay::Outcome;
@@ -120,6 +121,21 @@ mod tests {
         says(&mut app, "/g/s");
         assert!(matches!(app.ui.overlay, Some(Overlay::Dialog(_))));
         app.ui.overlay = None;
+        // every other thing that covers the list (App::quiet): Help, the credits, the game memory, the leaderboard
+        for panel in [Panel::Help(Default::default()), Panel::Credits(Box::new(crate::credits::Credits::new("")))] {
+            app.ui.extras.panels.push(panel);
+            says(&mut app, "/g/s");
+            assert!(app.ui.overlay.is_none());
+            app.ui.extras.panels.clear();
+        }
+        app.ui.memory = Some(Default::default());
+        says(&mut app, "/g/s");
+        assert!(app.ui.overlay.is_none());
+        app.ui.memory = None;
+        app.ui.board = Some(crate::board::Board::new(std::path::Path::new("nowhere")));
+        says(&mut app, "/g/s");
+        assert!(app.ui.overlay.is_none());
+        app.ui.board = None;
         app.ui.games.open = false;
         says(&mut app, "/g/s");
         assert!(app.ui.overlay.is_none());
