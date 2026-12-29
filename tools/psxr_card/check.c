@@ -107,7 +107,8 @@ static void seams(int scale) {
     printf("a turned texture, dark outside of it: %.0f, on the console %.0f%s\n", card, console, card > 1.05 * console ? " (wrong)" : "");
 }
 /* A straight quad whose corners PGXP knows: the card draws two triangles, and the console's memory must hold the rectangle that it holds without PGXP. */
-static void slope(int scale) {     /* two halves of a wall whose seam goes down by a point or two over its length, each its own part of the texture, black around it in the memory */
+static void slope(int scale) {     /* two halves of a wall whose seam goes down by a point or two over its length, each its own part of the texture, black around it in the memory.
+    * The lower one is upside down: its texture ends at the seam, so a point there that is wholly drawn but for its corner took the black row beside it (Tekken 3's dashes). */
     static uint16_t texture[64 * 64];
     int black[2] = {0, 0};
     for (int i = 0; i < 64 * 64; ++i) texture[i] = i % 64 < 60 && i / 64 % 32 < 24 ? grey(20) : grey(0) | 0x8000;
@@ -117,8 +118,8 @@ static void slope(int scale) {     /* two halves of a wall whose seam goes down 
         send(20);
         glb_draw_textured_triangle(100, 100, 0, 0, 163, 100, 60, 0, 100, 130, 0, 24, 0, 0, 0x100);
         glb_draw_textured_triangle(163, 100, 60, 0, 163, 130 + drop, 60, 24, 100, 130, 0, 24, 0, 0, 0x100);
-        glb_draw_textured_triangle(100, 130, 0, 32, 163, 130 + drop, 60, 32, 100, 163, 0, 56, 0, 0, 0x100);
-        glb_draw_textured_triangle(163, 130 + drop, 60, 32, 163, 163, 60, 56, 100, 163, 0, 56, 0, 0, 0x100);
+        glb_draw_textured_triangle(100, 130, 0, 56, 163, 130 + drop, 60, 56, 100, 163, 0, 32, 0, 0, 0x100);
+        glb_draw_textured_triangle(163, 130 + drop, 60, 56, 163, 163, 60, 32, 100, 163, 0, 32, 0, 0, 0x100);
         take(scale);
         for (int y = 0; y < 60 * scale; ++y) for (int x = 0; x < 62 * scale; ++x) black[0] += (shown[y * SIDE * scale + x] >> 19 & 31) < 10;
         for (int y = 0; y < 60; ++y) for (int x = 0; x < 62; ++x) black[1] += (image[(100 + y) * 1024 + 100 + x] & 31) < 10;

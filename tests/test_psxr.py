@@ -885,7 +885,7 @@ class Corrections(unittest.TestCase):
                  'runtime/src/traps.c': 'b30b5ad63642fb84f2ff459e2d3134609ac5889a0890f1fbbd3762b2af72f3e8',
                  'runtime/src/debug_server.c': '24852751b2c3f3a1490849ba86870145a0b25a42a6a8ed07cb96dd0418f0cfae',       # two conversions of Tekken 3, 29 December
                  'runtime/src/gpu.c': '47d9a1e3cf51bfd37a634892d8a43862a027b03dcaad0e445317d57a7741248b',       # psxr_display.h after its last line, and the quad of rr_quad_for_cpu
-                 'runtime/src/gpu_gl_renderer.c': '83c9c55036a93ba2789a818cecd4a7c75d330d1322643eef1ebe28a780ad396c',      # tools/psxr_card_selftest.py, 29 December
+                 'runtime/src/gpu_gl_renderer.c': '45861b361727d9e9c8d8da2e6b8fb48868e3eda2d22c04d00753d962e90bf12f',      # tools/psxr_card_selftest.py, 29 December
                  # the race of WipEout 2097 and a fight of Tekken 3 on the evening of the same day, RAM, sound and picture against the engine's own loops
                  'runtime/src/execution_counts.c': '6573983c82710b2fd158b5c866e52cef23c054d3c058741d4c84fe0511861e4c',
                  'runtime/src/memcard.c': '8c9c43f5fd241635c0cbd666605fce6a4dc18fa4ba2c5894cf8fa7f1946bad41',
@@ -945,7 +945,7 @@ class Corrections(unittest.TestCase):
             (project / 'disc').mkdir()
             if record is not None:
                 (project / 'disc' / 'disc1.sbi').write_bytes(record)
-            (project / psxr_conversion.COMPUTES).write_text(psxr_conversion.what_it_runs(described.format(title), project / 'disc'))
+            (project / psxr_conversion.COMPUTES).write_text(psxr_conversion.what_it_runs(described.format(title)))
             told = psxr_conversion.match_identity(project, 'a' * 64, 'ntsc')
             if core != 'psxrecomp':         # the primary core names itself nowhere (simulation_identity.run_options)
                 told = {**told, 'options': {name: value for name, value in told['options'].items() if name != 'psx_core'}}
@@ -958,7 +958,14 @@ class Corrections(unittest.TestCase):
             self.assertEqual(lobby_check.compare(host, game(f'{folder}/2', title='Tekken Three')), 0)
             self.assertEqual(lobby_check.reason_names(lobby_check.compare(host, game(f'{folder}/3', code='int b;'))), ['learned paths'])
             self.assertEqual(lobby_check.reason_names(lobby_check.compare(host, game(f'{folder}/4', bios='c' * 64))), ['firmware'])
-            self.assertEqual(lobby_check.reason_names(lobby_check.compare(host, game(f'{folder}/6', record=b'SBI'))), ['learned paths'])      # a protection's record beside the disc
+            protected = game(f'{folder}/6', record=b'SBI')          # the record of a protection beside the disc: its own words, not « learned paths »
+            self.assertEqual(lobby_check.reason_names(lobby_check.compare(host, protected)), ['options'])
+            self.assertEqual(lobby_check.compare(protected, game(f'{folder}/7', record=b'SBI')), 0)
+            self.assertNotEqual(lobby_check.compare(protected, game(f'{folder}/8', record=b'SBJ')), 0)
+            from retrorecomp.ui_bridge_multiplayer import MultiplayerServices
+            (row,) = MultiplayerServices.mp_differs(None, lobby_check.option_differences(protected.run_options, host.run_options), 'psx')
+            self.assertEqual((row['label'], row['label_is_key'], row['here']), ('Disc protection files (.sbi)', False, '0'))
+            self.assertRegex(row['there'], r'^1 \([0-9a-f]{8}\)$')
             other = game(f'{folder}/5', core='beetle')
             self.assertIn('options', lobby_check.reason_names(lobby_check.compare(host, other)))
             (option, here, there), = lobby_check.option_differences(host.run_options, other.run_options)

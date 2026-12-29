@@ -297,29 +297,35 @@ def state_build() -> str:
 # What two games of one disc must share to play a match, beside the disc, the BIOS and the native files (simulation_identity): the code translated from the
 # disc, and what the engine is told of the game (`what_it_runs`). Beetle PSX's games have files of other names (systems/psx.py): neither core sees the other's.
 COMPUTES = 'computes.txt'
+DISC_RECORDS = 'psx_disc_records'
 SIMULATION_FILES = ('generated/*.c', 'generated/*.h', 'overlays/overlays_static*.c', COMPUTES)
 
 
-def what_it_runs(description: str, discs: Path) -> str:
-    """The engine, our corrections to it, the settings it is built with, its description of the game without the title, which a player may write otherwise, and the
-    record of a protection (.sbi) that lies beside a disc: with it and without it, the game does not go the same way, and the disc's own digest does not tell."""
-    records = (f'{path.name} {hashlib.sha256(path.read_bytes()).hexdigest()}' for path in sorted(discs.glob('*.sbi')))
-    return '\n'.join((state_build(), *(line for line in description.splitlines() if not line.startswith('name = ')), *records)) + '\n'
+def what_it_runs(description: str) -> str:
+    """The engine, our corrections to it, the settings it is built with, and its description of the game without the title, which a player may write otherwise."""
+    return '\n'.join((state_build(), *(line for line in description.splitlines() if not line.startswith('name = ')))) + '\n'
+
+
+def disc_records(discs: Path) -> str | None:
+    """How many of the discs have the record of a protection (.sbi) beside them, and which: '1 (3fa91c2b)', None when none has. With it and without it the game does not
+    go the same way, and the disc's own digest does not tell. An option of the identity, so that the room names it (machine_cores.IDENTITY_LABELS)."""
+    records = [(path.name, hashlib.sha256(path.read_bytes()).hexdigest()) for path in sorted(discs.glob('*.sbi'))]
+    return f'{len(records)} ({hashlib.sha256(json.dumps(records).encode("ascii")).hexdigest()[:8]})' if records else None
 
 
 def match_identity(project: Path, disc: str, standard: str) -> dict:
     """The record the room compares before a match (simulation_identity), for a game of this core."""
     from . import simulation_identity
     from .machine_cores import option_name
-    from .systems import SimulationSource, find_profile
+    from .systems import OptionKey, SimulationSource, find_profile
 
     class Core:
-        id, emulated, option_keys = 'psx', '', find_profile('psx').option_keys
+        id, emulated, option_keys = 'psx', '', (*find_profile('psx').option_keys, OptionKey(DISC_RECORDS, kind='choice', changes_run=True))
 
         @staticmethod
         def simulation_files(_project):
             return tuple(map(SimulationSource, SIMULATION_FILES))
-    return simulation_identity.compute(Core, disc, {option_name('psx'): 'psxrecomp'}, project, standard=standard, unit='psxrecomp')
+    return simulation_identity.compute(Core, disc, {option_name('psx'): 'psxrecomp', DISC_RECORDS: disc_records(project / 'disc')}, project, standard=standard, unit='psxrecomp')
 
 
 def translated_files(said: str) -> int:
@@ -841,7 +847,7 @@ def trial(path: Path, *, title=None, psx_bios=None, frames: int = 3600, scan_lev
 
         sdl, image = sdl_install(), bios.path if bios else engine / 'bios' / 'openbios.bin'
         described = game_config(None, item, title, boot, exe, sheets, None)
-        write_if_changed(project / COMPUTES, what_it_runs(described, project / 'disc').encode('utf-8'))
+        write_if_changed(project / COMPUTES, what_it_runs(described).encode('utf-8'))
         window = psxr_window.stage(project, title=title, identity=item.sha256, description=described, sheets=sheets)
         write_if_changed(project / BIOS_RC, f'{BIOS_RESOURCE} RCDATA "{image.as_posix()}"\n'.encode('utf-8'))
 

@@ -39,6 +39,10 @@ EXPERIMENTAL_KEY = 'option_core_experimental'
 # A machine whose cores differ in a way one line can say has a tooltip of its own instead of HINT_KEY.
 HINTS = {'sms': 'option_core_hint_sega8', 'gg': 'option_core_hint_sega8', 'amiga': 'option_core_hint_amiga', 'a1200': 'option_core_hint_amiga'}
 
+# What a core's simulation identity holds that is no choice of the player's, and the words the room names it with when two games differ by it (ui_bridge_multiplayer.mp_differs);
+# nothing there reads « 0 ».
+IDENTITY_LABELS = {'psx_disc_records': 'Disc protection files (.sbi)'}
+
 
 @dataclass(frozen=True)
 class Core:

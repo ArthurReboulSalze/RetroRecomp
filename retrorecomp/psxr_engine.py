@@ -84,13 +84,14 @@ THREE_POINT = ''.join(f'    "{line}\\n"\n' for line in (
     '    stp = whole > 0.0 ? (dot(w, vec3(float((t0 >> 15) & 1), float((t1 >> 15) & 1), float((t2 >> 15) & 1))) * 2.0 >= whole ? 1 : 0) : (is >> 15) & 1;'))
 
 
-# With several samples a point (MSAA, psxr_card.h) the engine's half-point shift is gone. A point takes the texel of its corner, as the console does, when the
-# triangle covers that corner; else the texel of a place that it covers: outside, the texture is another picture's. All the samples of a point may be covered and its corner
-# not: two thin black dashes in the background of Tekken 3 until 29 December 2026. `v_part` is the place of the point in its triangle, by its three vertices.
+# With several samples a point (MSAA, psxr_card.h) the engine's half-point shift is gone. A point takes the texel of its corner (a sixty-fourth inside it, as the engine
+# does), like the console, when the triangle covers that corner; else the texel of a place that it covers: outside, the texture is another picture's. All the samples of a
+# point may be covered and its corner not: thin black dashes in the background of Tekken 3 until 29 December 2026. `v_part` is the place of the point in its triangle,
+# by its three vertices. No tolerance: the corner is never on an edge, and two hundredths of a point were enough for a dark one.
 CORNER = ''.join(f'    "{line}\\n"\n' for line in (
     '  if (u_corner != 0.0) {',
-    '    vec3 bx = dFdx(v_part), by = dFdy(v_part), corner = v_part - (bx + by) * u_corner;',
-    '    if (any(lessThan(corner, -0.02 * (abs(bx) + abs(by)) - vec3(0.00001)))) uv = v_persp != 0 ? v_uv_in_p : v_uv_in;',
+    '    vec3 corner = v_part - (dFdx(v_part) + dFdy(v_part)) * u_corner;',
+    '    if (any(lessThan(corner, vec3(-0.000001)))) uv = v_persp != 0 ? v_uv_in_p : v_uv_in;',
     '    else if (fmode == 0) uv -= (dx + dy) * u_corner;',
     '  }'))
 

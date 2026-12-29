@@ -673,7 +673,8 @@ The same tier and the same kit; the engine's own network play is not in the buil
   with PGXP as two triangles, whose points take other texels. The digest showed it. The CPU is now given the rectangle it draws without PGXP ([UPSTREAMS.md](UPSTREAMS.md)).
 - **The memory card** is the host's, in memory, as on the other core. In a match no seat makes nor writes a card file; the host's is written once at a clean end, its former one kept as `.bak`.
   A host's card that is in use, or that cannot be opened, leaves the match a blank one, and the game says so.
-- **A protection's record** (`.sbi`) beside a disc is part of what the game runs: the room refuses two copies when one has it and the other not.
+- **A protection's record** (`.sbi`) beside a disc is part of what the game runs: the room refuses two copies when one has it and the other not, and says so (« Disc protection files (.sbi) »,
+  with how many each side has). The one without it puts the file beside the disc and converts again.
 - **Refused in a match:** Restart (it starts the program again), Analog and Change disc (they are not in what a match carries), and joining under way.
 - **Shown on one PC**, Tekken 3: 3,000 frames with the same input give the same 50 digests, on the CPU at 1x and at 4x and on the card at 1x, 2x, 4x and 8x, with PGXP, MSAA 8x, Supersampling and each filter;
   with the digest off, the same instructions, RAM, sound and picture; with other input, 39 digests of 50 differ. Two copies in a match (`tools/netplay_game_smoke.py`): 4,900 frames, the
