@@ -1,0 +1,203 @@
+Sprites of 16-bit dots under a screen of 640 or 704 dots.
+
+Sega's manuals pair these screens with 8-bit sprites only. Sonic Jam's menu of games uses the others. Each word covers two dots across, each line
+two lines of double density: seen from outside in another program running the game, not a rule of the manual. Test: tests/high_resolution.c.
+
+diff --git a/engine/vdp2_render.c b/engine/vdp2_render.c
+index 6631b324aa25f92d30f9fb95a0f3b21b4821b80c..9918411102ef5c65ba17dab8b107383d34c62671 100644
+--- a/engine/vdp2_render.c
++++ b/engine/vdp2_render.c
+@@ -898,6 +898,7 @@ typedef struct {
+     const uint8_t *sprites, *wide_sprites;
+     const uint8_t *sprite_fields[2];   /* double density: the frame buffer that has the even lines of the picture, then the odd ones */
+     bool eight_bit, double_density, high_resolution;
++    unsigned sprite_wide;              /* 1: a word of the frame buffer is two dots of the picture wide (sprites_known) */
+     const SaturnWideHudLayout *hud;
+     uint8_t *rgb;
+     Vdp2Scene scene;
+@@ -947,8 +948,11 @@ static bool sprites_known(const SaturnVdp2 *video, unsigned control, const Satur
+ {
+     /* Sprite types 8 to F are bytes and 0 to 7 words; bytes have no direct colours (ST-058-R2, 9.1, pages 200, 207 and 208). */
+     const bool format = ((control & 8) != 0) == sprites->eight_bit && !(sprites->eight_bit && (control & RGB_SPRITES));
+-    /* 320 and 352 dots go with a word frame buffer, 640 and 704 with a byte one (ST-013-R3, 1.2 and table 4.2). */
+-    const bool dots = ((video->tvmd & 2) != 0) == sprites->eight_bit;
++    /* 320 and 352 dots go with a word frame buffer, 640 and 704 with a byte one (ST-013-R3, 1.2 and table 4.2). Words under 640 dots are in
++       neither manual; an observation, not a rule: Sonic Jam's menu (640 x 448, words, no double interlace of the VDP1) fills the width of the
++       screen in the right shape, seen in another program running it. So a word is two dots wide, and a row two lines high in double density.
++       With double interlace of the VDP1 as well, nothing was seen. */
++    const bool high = (video->tvmd & 2) != 0, dots = high == sprites->eight_bit || (high && !sprites->double_interlace);
+     /* Double interlace doubles the lines of an interlaced picture (ST-013-R3, 4.2): it goes with double density. The first screen after DIE
+        changes is not guaranteed there: the last one of double interlace is let through. */
+     const bool lines = !sprites->double_interlace || saturn_vdp2_double_density(video) || sprites->interlace_ends;
+@@ -996,7 +1000,7 @@ bool saturn_vdp2_render_frames(const SaturnVdp2 *video, const SaturnVdp2Sprites
+ 
+     RowJob job = {.video = video, .sprites = sprites->shown, .wide_sprites = wide_sprites, .hud = active_hud(video, margin),
+                   .sprite_fields = {sprites->shown, sprites->shown}, .eight_bit = sprites->eight_bit,
+-                  .double_density = double_density, .high_resolution = high_resolution,
++                  .double_density = double_density, .high_resolution = high_resolution, .sprite_wide = high_resolution && !sprites->eight_bit,
+                   .rgb = rgb, .native_width = native_width, .margin = margin, .side_layers = side_layers,
+                   .width = *width, .height = *height, .bands = band_count};
+     if (!prepare_scene(video, &job.scene))
+@@ -1023,10 +1027,11 @@ bool saturn_vdp2_render_frames(const SaturnVdp2 *video, const SaturnVdp2Sprites
+     return true;
+ }
+ 
+-/* The VDP1 dot under dot (x, y) of the picture, a word or a byte (`eight_bit`). A dot of the frame buffer is a dot of the picture across
+-   (sprites_known); down, double density takes row y / 2 of the field's frame buffer. */
++/* The VDP1 dot under dot (x, y) of the picture, a word or a byte (`eight_bit`). A dot of the frame buffer is a dot of the picture across,
++   or two (`sprite_wide`); down, double density takes row y / 2 of the field's frame buffer. */
+ static unsigned sprite_dot(const RowJob *job, unsigned x, unsigned y)
+ {
++    x >>= job->sprite_wide;
+     if (job->double_density | job->eight_bit) {
+         const uint8_t *row = (job->double_density ? job->sprite_fields[y & 1] : job->sprites) +
+                              (size_t)(y >> job->double_density) * SPRITE_FRAME_WIDTH * 2;
+diff --git a/tests/high_resolution.c b/tests/high_resolution.c
+index f807150f1dfeffab4b0eae919f0aa10deedefe6f..62da728b1da3be7ca1ac1c5e584294f4a5576dd3 100644
+--- a/tests/high_resolution.c
++++ b/tests/high_resolution.c
+@@ -627,7 +627,8 @@ static uint32_t sprite_color(unsigned data, bool eight_bit)
+ static int test_which_dot(void)
+ {
+     /* Every size of the picture with every kind of frame buffer. The pairs of the manuals (ST-013, 1.2, 4.1, 4.2): 320 and 352 dots with words,
+-       640 and 704 with bytes; double interlace with double density. The others are refused, unless no sprite dot can be there. */
++       640 and 704 with bytes; double interlace with double density. Words under 640 and 704, two dots wide, are an observation (sprites_known)
++       made without double interlace. The others are refused, unless no sprite dot can be there. */
+     static const unsigned interlaces[] = {0, SINGLE, DOUBLE};
+     for (unsigned i = 0; i < sizeof(frames); i += 2) {
+         const unsigned value = below(4) ? 0x8000 | below(0x8000) : 0;
+@@ -643,7 +644,8 @@ static int test_which_dot(void)
+                     const bool twice = interlaces[interlace] == DOUBLE;
+                     screen(mode | interlaces[interlace] | tall << 4, bytes ? 8 : 0x20);
+                     const SaturnVdp2Sprites sprites = {frames[0], second ? frames[1] : NULL, bytes, fields, odd, ends};
+-                    const bool known = ((mode & 2) != 0) == bytes && (!fields || twice || ends);
++                    const bool wide = (mode & 2) && !bytes;
++                    const bool known = wide ? !fields : ((mode & 2) != 0) == bytes && (!fields || twice || ends);
+                     CHECK(render(&sprites) == known);
+                     CHECK(width == (mode & 2 ? 640u : 320u) + (mode & 1 ? (mode & 2 ? 64u : 32u) : 0) && height == (tall ? 240u : 224u) * (twice ? 2 : 1));
+                     if (!known)
+@@ -654,11 +656,12 @@ static int test_which_dot(void)
+                         const unsigned row = twice ? y / 2 : y;
+                         const uint8_t *from = twice && second && (y & 1) != odd ? frames[1] : frames[0];
+                         for (unsigned x = 0; x < width; ++x)
+-                            CHECK(at(x, y) == sprite_color(dot_of(from, bytes ? BYTES : WORDS, x, row), bytes));
++                            CHECK(at(x, y) == sprite_color(dot_of(from, bytes ? BYTES : WORDS, wide ? x / 2 : x, row), bytes));
+                     }
+                 }
+-    /* Of the 16 kinds with the right dots: 8 without double interlace in each mode, 8 with it in double density, 4 of these elsewhere. */
+-    CHECK(pairs == 4 * 2 * (16 + 12 + 12));
++    /* Of the 16 kinds with the right dots: 8 without double interlace in each mode, 8 with it in double density, 4 of these elsewhere. Of the 16
++       with words under 640 or 704: the 8 without double interlace. */
++    CHECK(pairs == 4 * 2 * (16 + 12 + 12) + 2 * 2 * 3 * 8);
+ 
+     /* The sprite type must be one of the frame buffer's size (ST-058, page 208), and bytes have no direct colours (page 207). */
+     const SaturnVdp2Sprites words = {.shown = frames[0]}, bytes = {.shown = frames[0], .eight_bit = true};
+@@ -666,7 +669,7 @@ static int test_which_dot(void)
+         screen(NORMAL, type);
+         CHECK(render(&words) == (type < 8));
+         screen(HIGH, type);
+-        CHECK(render(&bytes) == (type >= 8));
++        CHECK(render(&bytes) == (type >= 8) && render(&words) == (type < 8));
+         set(0x0e0, type | 0x20);
+         CHECK(!render(&bytes));
+         set(0x000, 0x0102);             /* The display off: the back screen, whatever the sprites are. */
+@@ -684,18 +687,86 @@ static int test_which_dot(void)
+     empty[sizeof(empty) - 1] = 0;
+     nothing.previous = frames[1];
+     CHECK(!render(&nothing));
+-    CHECK(!render(&words));
++    const SaturnVdp2Sprites interlaced = {.shown = frames[0], .double_interlace = true};
++    CHECK(!render(&interlaced));
+     for (unsigned i = 0; i < 4; ++i)
+         set(0x0f0 + 2 * i, 0xf8f8);
+-    CHECK(render(&words) && at(300, 100) == rgb555(BACK));
++    CHECK(render(&interlaced) && at(300, 100) == rgb555(BACK));
+     for (unsigned i = 0; i < 8; ++i) {
+         set(0x0f0 + (i & 6), 1u << (8 * (i & 1)));
+-        CHECK(!render(&words));
++        CHECK(!render(&interlaced));
+         set(0x0f0 + (i & 6), 0);
+     }
+     return 0;
+ }
+ 
++/* Words under 640 or 704 dots: the picture is that of 320 or 352 dots with each dot twice as wide, and twice as high in double density, when the
++   plane is stretched as much. So the types, priorities, conditions, ratios, shadow codes, offsets and windows are those of normal resolution. */
++static int test_wide_words(void)
++{
++    static uint16_t some[64];
++    unsigned blended = 0;
++    for (unsigned scene = 0; scene < 160; ++scene) {
++        const unsigned size = below(2) | below(2) << 4, twice = below(2), type = below(8), interlace = twice ? DOUBLE : below(2) ? SINGLE : 0;
++        const SaturnVdp2Sprites words = {.shown = frames[0]};
++        for (unsigned i = 0; i < 64; ++i)       /* the shadow codes of the types among them (page 257) */
++            some[i] = (uint16_t)(i < 16 ? 0 : i < 24 ? 0x7fe : i < 28 ? 0x3fe | below(16) << 12 : i < 32 ? 0x1fe | below(16) << 12 : below(0x10000));
++        for (unsigned i = 0; i < sizeof(frames[0]); i += 2) {
++            const unsigned value = some[below(64)];
++            frames[0][i] = (uint8_t)(value >> 8);
++            frames[0][i + 1] = (uint8_t)value;
++        }
++        screen(size, 0);
++        bitmap(0, below(8));
++        set(0x00e, 0);
++        for (unsigned i = 0; i < 2048; ++i)
++            put(2 * below(512 * 256), below(4) ? 0x8000 | below(0x8000) : 0);
++        put(BACK_TABLE, BACK);
++        set(0x0e0, type | below(2) << 5 | below(4) << 12 | below(8) << 8);
++        set(0x0e6, below(8) << 4);
++        set(0x0ec, (below(4) ? 0x40 : 0) | below(2) | below(4) << 8);
++        for (unsigned i = 0; i < 4; ++i) {
++            set(0x0f0 + 2 * i, below(8) | below(8) << 8);
++            set(0x100 + 2 * i, below(32) | below(32) << 8);
++        }
++        set(0x108, below(32));
++        set(0x10e, below(32) << 8);
++        set(0x110, below(0x80));
++        set(0x112, below(0x80));
++        for (unsigned i = 0x114; i < 0x120; i += 2)
++            set(i, below(0x200));
++        const unsigned left = below(200), right = left + below(100), top = below(120), bottom = top + below(100);
++        set(0x0d0, below(3) ? 2 | below(2) : 0);
++        set(0x0c0, 2 * left);
++        set(0x0c2, top);
++        set(0x0c4, 2 * right + 1);
++        set(0x0c6, bottom);
++        CHECK(render(&words));
++        const unsigned narrow = width, low = height;
++        memcpy(other, rgb, (size_t)width * height * 3);
++        set(0x000, 0x8000 | HIGH | interlace | size);
++        set(0x078, 0);
++        set(0x07a, 0x8000);
++        if (twice) {
++            set(0x07c, 0);
++            set(0x07e, 0x8000);
++            set(0x0c2, 2 * top);
++            set(0x0c6, 2 * bottom);
++        }
++        CHECK(render(&words) && width == 2 * narrow && height == low << twice);
++        for (unsigned y = 0; y < height; ++y)
++            for (unsigned x = 0; x < width; ++x)
++                CHECK(!memcmp(rgb + (y * width + x) * 3, other + ((y >> twice) * narrow + x / 2) * 3, 3));
++        const bool calculates = video.registers[0x0ec / 2] & 0x40;
++        set(0x0ec, video.registers[0x0ec / 2] & ~0x40u);
++        memcpy(other, rgb, (size_t)width * height * 3);
++        CHECK(render(&words));
++        blended += calculates && memcmp(rgb, other, (size_t)width * height * 3);
++    }
++    CHECK(blended > 40);
++    return 0;
++}
++
+ static int test_color_calculation(void)
+ {
+     /* High resolution (ST-058, page 236, table 12.1): in colour RAM modes 1 and 2 no calculation on a second image in palette format; page 238:
+@@ -1125,7 +1196,8 @@ int main(void)
+         {"a drawing held for the change", test_a_drawing_held_for_the_change}, {"clip, mesh and mix", test_clip_mesh_and_mix},
+         {"erase", test_erase}, {"the field before", test_the_field_before}, {"the field", test_the_field}, {"reads ahead", test_reads_ahead},
+         {"the vertical counter", test_the_vertical_counter}, {"sprite types", test_sprite_types}, {"window edges", test_window_edges},
+-        {"which dot", test_which_dot}, {"colour calculation", test_color_calculation}, {"mosaic in double density", test_mosaic_in_double_density},
++        {"which dot", test_which_dot}, {"wide words", test_wide_words}, {"colour calculation", test_color_calculation},
++        {"mosaic in double density", test_mosaic_in_double_density},
+         {"rotation in high resolution", test_rotation_in_high_resolution}, {"both fields", test_both_fields}, {"random bands", test_random_bands}, {"the finer picture stays off", test_the_finer_picture_stays_off},
+         {"a machine", test_a_machine}
+     };

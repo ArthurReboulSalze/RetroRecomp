@@ -83,5 +83,20 @@ class PictureTests(unittest.TestCase):
         both = read('held_draws count=1 field=9\nreserved_reads count=2 first=8606a3a2 field=7 answer=0\n')
         self.assertEqual([one['id'] for one in both], ['sh2_reserved_reads', 'vdp1_held_draws'])
 
+    def test_a_lost_sound_processor_code_in_the_picture_memory_and_single_bytes_are_said(self):
+        read = lambda text: saturn_build.read_run(RUN + text, 0, Path('check.log'))['assumptions']
+        self.assertEqual(read('sound_lost count=0 first=00000000 field=0\nvdp2_byte_writes count=0 first=00000000 field=0\nvdp2_byte_reads count=0 first=00000000 field=0\n'), [])
+        found = read('sound_lost count=2 first=00100000 field=7\n'
+                     'vdp2_code processor=master-sh2 instructions=900 first=05e3c7e0 field=12\n'
+                     'vdp2_code processor=slave-sh2 instructions=3 first=25e00000 field=15\n'
+                     'vdp2_byte_writes count=5 first=05f8010a field=11\nvdp2_byte_reads count=1 first=05f80005 field=9\n')
+        self.assertEqual([(one['id'], one['count'], one['first_address'], one['first_field']) for one in found],
+                         [('sound_68000_lost', 2, '00100000', 7), ('vdp2_byte_writes', 5, '05f8010a', 11), ('vdp2_byte_reads', 1, '05f80005', 9),
+                          ('vdp2_code', 900, '05e3c7e0', 12), ('vdp2_code', 3, '25e00000', 15)])
+        self.assertEqual([one.get('processor') for one in found[3:]], ['master-sh2', 'slave-sh2'])
+        words = [saturn_limits.assumption_in_words(one) for one in found]
+        for text, part in zip(words, ('lost 2 times', 'wrote 5 single bytes', 'read 1 single bytes', '900 instructions of master-sh2', '3 instructions of slave-sh2')):
+            self.assertIn(part, text)
+
 if __name__ == '__main__':
     unittest.main()

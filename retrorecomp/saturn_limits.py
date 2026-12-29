@@ -14,6 +14,9 @@ PICTURE = re.compile(r'^Cannot render the current VDP2 configuration((?: [0-9a-f
 RESERVED = re.compile(r'^reserved_reads count=(\d+) first=([0-9a-f]+) field=(\d+)', re.M)
 HELD_DRAWS = re.compile(r'^held_draws count=(\d+) field=(\d+)', re.M)
 OWN_WORDS = re.compile(r'^own_words from=([0-9a-f]+) bytes=(\d+)', re.M)
+SOUND_LOST = re.compile(r'^sound_lost count=(\d+) first=([0-9a-f]+) field=(\d+)', re.M)
+VDP2_CODE = re.compile(r'^vdp2_code processor=(\S+) instructions=(\d+) first=([0-9a-f]+) field=(\d+)', re.M)
+VDP2_BYTES = re.compile(r'^vdp2_byte_(write|read)s count=(\d+) first=([0-9a-f]+) field=(\d+)', re.M)
 
 # Physical addresses (the SH-2's cache bits put aside), end exclusive.
 PLACES = ((0x00000000, 0x00100000, 'the BIOS'), (0x00100000, 0x00180000, 'the SMPC (pads, clock, resets)'),
@@ -65,6 +68,23 @@ def assumptions(text: str) -> list[dict]:
                       'note': 'both SH-2 use these words of the work RAM at the same time, each behind its cache, which native code does not have; the second one has '
                               'its own copy of them, read again when the game empties its cache. On the console a line can also leave the cache by itself, and what '
                               'that processor writes there reaches the memory too'})
+    lost = SOUND_LOST.search(text)
+    if lost is not None and int(lost.group(1)):
+        found.append({'id': 'sound_68000_lost', 'count': int(lost.group(1)), 'first_address': lost.group(2), 'first_field': int(lost.group(3)),
+                      'status': 'assumption, not a fact',
+                      'note': "the sound 68000 ran to an address where no memory answers, as when a game starts it before it has loaded the sound program; the engine "
+                              'holds it there until its next reset and the rest goes on; what a console does with it meanwhile is not known'})
+    for way, count, first, field in VDP2_BYTES.findall(text):
+        if int(count):
+            found.append({'id': f'vdp2_byte_{way}s', 'count': int(count), 'first_address': first, 'first_field': int(field), 'status': 'assumption, not a fact',
+                          'note': "the VDP2 manual forbids single bytes in its registers and does not say what one does; the engine "
+                                  + ('changes that byte of the register' if way == 'write' else 'answers with that byte of the register')})
+    for processor, count, first, field in VDP2_CODE.findall(text):
+        if int(count):
+            found.append({'id': 'vdp2_code', 'processor': processor, 'count': int(count), 'first_address': first, 'first_field': int(field),
+                          'status': 'interpreted, never native',
+                          'note': "the game runs code it copied into the VDP2's memory; the interpreter runs it, and these instructions are counted among the interpreted "
+                                  'ones of this processor'})
     return found
 
 
@@ -76,6 +96,16 @@ def assumption_in_words(used: dict) -> str:
     if used['id'] == 'vdp1_held_draws':
         return (f'this game asked for {used["count"]} drawings just before a change of picture (the first in field {used["first_field"]}); the engine begins them '
                 'at the change, an assumption: what a console does is not known.')
+    if used['id'] == 'sound_68000_lost':
+        return (f'the sound processor got lost {used["count"]} times (first at {used["first_address"]}, field {used["first_field"]}); the engine holds it until the game '
+                'resets it, an assumption: what a console does is not known.')
+    if used['id'] in ('vdp2_byte_writes', 'vdp2_byte_reads'):
+        way = 'wrote' if used['id'] == 'vdp2_byte_writes' else 'read'
+        return (f'this game {way} {used["count"]} single bytes in the VDP2 registers (first {used["first_address"]}); the engine takes each for that byte alone, an assumption: '
+                'what a console does is not known.')
+    if used['id'] == 'vdp2_code':
+        return (f'{used["count"]} instructions of {used["processor"]} ran from the VDP2 memory (first {used["first_address"]}), in the interpreter: code there is never '
+                'made native.')
     return (f'this game read {used["count"]} times at reserved addresses (first {used["first_address"]}); the engine answers 0, an assumption: '
             'what a console answers is not known.')
 

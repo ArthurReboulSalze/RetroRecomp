@@ -1,0 +1,165 @@
+The direct start takes any stack inside the high work RAM.
+
+A disc's header gives each SH-2 its first stack. One under the end of the Initial Program was refused; Shining the Holy Ark asks for 06002000 and
+06001000, and with the real firmware its main processor enters the program with that value. Written by an agent that had opened no emulator's
+source, as patches 60 to 65. Test: test_direct_boot_stacks (tests/board.c).
+
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 09fab3c6ae4034c896303228982ad0f3cd500622..60ab81d138f613416942247ddc2061f45bd6e8d9 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -549,6 +549,9 @@ if(BUILD_TESTING AND SATURNLLR_CPU STREQUAL "catalog" AND SATURNLLR_VIDEO STREQU
+     if(SATURNLLR_AUDIO STREQUAL "block")
+         target_compile_definitions(saturn-board-test PRIVATE SATURNLLR_BLOCK_AUDIO)
+     endif()
++    if(SATURNLLR_BOOT STREQUAL "direct")
++        target_compile_definitions(saturn-board-test PRIVATE SATURNLLR_DIRECT_BOOT)
++    endif()
+     if(SATURNLLR_M68K_FALLBACK)
+         target_compile_definitions(saturn-board-test PRIVATE SATURNLLR_M68K_FALLBACK)
+     endif()
+diff --git a/engine/boot_direct.c b/engine/boot_direct.c
+index bdbb644db98237e8edd7660b5f724582fdb3e6de..f2b67783a250ae850c67b0ca03765167aa7ca399 100644
+--- a/engine/boot_direct.c
++++ b/engine/boot_direct.c
+@@ -70,6 +70,25 @@ static const char *load_first_read(const SaturnDiscSource *disc, uint8_t *high_r
+     return NULL;
+ }
+ 
++/* 0 leaves the firmware's own stack. The end of the RAM is one too: the first push goes below it. */
++static bool valid_stack(uint32_t stack)
++{
++    return !stack || (stack >= HIGH_RAM && stack <= HIGH_RAM_END && !(stack & 3));
++}
++
++const char *saturn_boot_stacks(const uint8_t *header, uint8_t *high_ram, Sh2State *master)
++{
++    /* A stack may start anywhere in the high work RAM, below or inside the Initial Program too: Shining the Holy Ark asks for 0x06002000 and
++       0x06001000, both under its Initial Program, and with the firmware its main processor enters the program with that R15. */
++    const uint32_t master_stack = saturn_read_be(header + 0xe8, 4);
++    if (!valid_stack(master_stack) || !valid_stack(saturn_read_be(header + 0xec, 4)))
++        return "invalid SH-2 stack address in Saturn System ID";
++    master->r[15] = master_stack ? master_stack : HIGH_RAM + IP_OFFSET;
++    /* The firmware keeps the header's last 32 bytes here: the second processor's start routine finds its stack at 0x060002ac. */
++    memcpy(high_ram + 0x2a0, header + 0xe0, 0x20);
++    return NULL;
++}
++
+ const char *saturn_boot_direct(const SaturnDiscSource *disc, const uint8_t *bios,
+                                uint8_t *high_ram, Sh2State *master)
+ {
+@@ -121,21 +140,15 @@ const char *saturn_boot_direct(const SaturnDiscSource *disc, const uint8_t *bios
+     if (!matching_area)
+         return "missing North American Saturn IP area block";
+ 
+-    const uint32_t master_stack = saturn_read_be(ip + 0xe8, 4);
+-    const uint32_t slave_stack = saturn_read_be(ip + 0xec, 4);
+-    /* A stack may start anywhere above the Initial Program, as long as it is in the high work RAM: Panzer Dragoon II Zwei puts the
+-       master's just under its first file (0x06008000) and the slave's at 0x06004000. */
+-    const uint32_t lowest = HIGH_RAM + IP_OFFSET + ip_size;
+-    if ((master_stack && (master_stack < lowest || master_stack > HIGH_RAM_END || (master_stack & 3))) ||
+-        (slave_stack && (slave_stack < lowest || slave_stack > HIGH_RAM_END || (slave_stack & 3))))
+-        return "invalid SH-2 stack address in Saturn System ID";
+     /* Master/slave vectors, WRAM system service entry points and their ROM
+        code. The firmware stays the owner of services used after boot. */
+     memcpy(high_ram, bios + 0x600, 0xb00);
+     memcpy(high_ram + 0x1100, bios + 0x1100, 0x700);
+     memcpy(high_ram + 0x20000, bios + 0x40000, 0x1000);
+     memcpy(high_ram + 0xc00, ip, SYSTEM_ID_BYTES);
+-    memcpy(high_ram + 0x2a0, ip + 0xe0, 0x20);
++    const char *stacks = saturn_boot_stacks(ip, high_ram, master);
++    if (stacks)
++        return stacks;
+     /* The ROM template holds the SCU dispatch stubs and priority masks,
+        while reset installs the default handlers for vectors 0x40–0x5f. */
+     const uint32_t spurious_interrupt = saturn_read_be(high_ram + 0x308, 4);
+@@ -166,7 +179,6 @@ const char *saturn_boot_direct(const SaturnDiscSource *disc, const uint8_t *bios
+     saturn_write_be(high_ram + 0x328, 4, 0x04c8);
+     saturn_write_be(high_ram + 0x32c, 4, 0x1800);
+     master->pc = entry;
+-    master->r[15] = master_stack ? master_stack : HIGH_RAM + IP_OFFSET;
+     master->vbr = HIGH_RAM;
+     /* The AIP enables display interrupts through the SCU mask. The reset
+        mask in SR would prevent its installed handlers from running. */
+diff --git a/engine/boot_direct.h b/engine/boot_direct.h
+index 54bd231c6482a98461fdd4e716af4c6bba6e71b9..9cdbbe9449d138df95195c61595e9824d626d095 100644
+--- a/engine/boot_direct.h
++++ b/engine/boot_direct.h
+@@ -8,4 +8,8 @@
+ const char *saturn_boot_direct(const SaturnDiscSource *disc, const uint8_t *bios,
+                                uint8_t *high_ram, Sh2State *master);
+ 
++/* Give each processor the first stack the disc's header (its System ID, 100h bytes) asks for: the main one in R15, the second one where the
++   firmware's start routine takes it. A returned message: one of the two is no stack, and nothing is changed. */
++const char *saturn_boot_stacks(const uint8_t *header, uint8_t *high_ram, Sh2State *master);
++
+ #endif
+diff --git a/tests/board.c b/tests/board.c
+index a4e62dfe347a6d2644cdf125b0097d3bde2ba817..0f124e256749fba19bcf5210ad7a1a0bffb23e02 100644
+--- a/tests/board.c
++++ b/tests/board.c
+@@ -1,3 +1,6 @@
++#ifdef SATURNLLR_DIRECT_BOOT
++#include "boot_direct.h"
++#endif
+ #include "cd_block.h"
+ #include "clock.h"
+ #include "scsp.h"
+@@ -16,6 +19,47 @@
+ 
+ #define CHECK(test) do { if (!(test)) { fputs(#test "\n", stderr); return 1; } } while (0)
+ 
++#ifdef SATURNLLR_DIRECT_BOOT
++static void put_header_stacks(uint8_t header[256], uint32_t master, uint32_t slave)
++{
++    for (unsigned i = 0; i < 256; ++i)
++        header[i] = (uint8_t)i;
++    for (unsigned i = 0; i < 4; ++i) {
++        header[0xe8 + i] = (uint8_t)(master >> (24 - 8 * i));
++        header[0xec + i] = (uint8_t)(slave >> (24 - 8 * i));
++    }
++}
++
++/* The first stacks of the disc's header: any longword address of the high work RAM, its end included, reaches its processor as it stands. */
++static int test_direct_boot_stacks(void)
++{
++    static const uint32_t taken[][2] = {{0x06002000, 0x06001000}, {0x06100000, 0x06100000}, {0x06008000, 0x06004000}, {0x06000004, 0x060ffffc},
++                                        {0, 0}, {0, 0x06001000}, {0x06002000, 0}};
++    static const uint32_t refused[] = {0x06002002, 0x06001001, 0x06100004, 0x05fffffc, 0x26002000, 0x00202000, 0xfffffffc, 4};
++    static uint8_t ram[1024 * 1024], before[sizeof(ram)];
++    uint8_t header[256];
++    for (unsigned i = 0; i < sizeof(taken) / sizeof(*taken); ++i) {
++        Sh2State master = {.r[15] = 1};
++        memset(ram, 0x55, sizeof(ram));
++        put_header_stacks(header, taken[i][0], taken[i][1]);
++        CHECK(!saturn_boot_stacks(header, ram, &master));
++        CHECK(master.r[15] == (taken[i][0] ? taken[i][0] : 0x06002000));
++        CHECK(!memcmp(ram + 0x2a0, header + 0xe0, 32) && ram[0x29f] == 0x55 && ram[0x2c0] == 0x55);
++        const uint32_t second = (uint32_t)ram[0x2ac] << 24 | (uint32_t)ram[0x2ad] << 16 | (uint32_t)ram[0x2ae] << 8 | ram[0x2af];
++        CHECK(second == taken[i][1]);
++    }
++    memset(ram, 0x55, sizeof(ram));
++    memcpy(before, ram, sizeof(ram));
++    for (unsigned i = 0; i < 2 * sizeof(refused) / sizeof(*refused); ++i) {
++        Sh2State master = {.r[15] = 1};
++        put_header_stacks(header, i % 2 ? 0x06002000 : refused[i / 2], i % 2 ? refused[i / 2] : 0x06001000);
++        const char *reason = saturn_boot_stacks(header, ram, &master);
++        CHECK(reason && strstr(reason, "stack") && master.r[15] == 1 && !memcmp(ram, before, sizeof(ram)));
++    }
++    return 0;
++}
++#endif
++
+ static int test_wide_projected_quad(void)
+ {
+     static SaturnVdp1 video;
+@@ -1803,6 +1847,9 @@ int main(void)
+     const unsigned below = side + SATURN_VDP1_WIDE_WIDTH * 2;
+     CHECK(offscreen[side] == 0 && offscreen[side + 1] == 0);
+     CHECK(offscreen[below] == 0xfc && offscreen[below + 1] == 0);
++#ifdef SATURNLLR_DIRECT_BOOT
++    CHECK(test_direct_boot_stacks() == 0);
++#endif
+     CHECK(test_wide_projected_quad() == 0);
+     CHECK(test_indirect_count() == 0);
+     CHECK(test_scu_copies_in_a_row() == 0);

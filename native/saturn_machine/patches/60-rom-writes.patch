@@ -1,0 +1,219 @@
+A processor's write to the firmware's ROM ends and changes nothing.
+
+Virtua Racing writes to 0000002C. A line of the cache that holds the address takes the value (SH7604 Hardware Manual, 8.4.2, page 219). An SCU
+transfer to the ROM stays refused. The check of the native code (19) knows it. Tests: tests/board.c, tests/shared_words.c.
+
+diff --git a/engine/machine.c b/engine/machine.c
+index 81858ff73d639e09258d497f86d4a9e57fb8a0e8..2567308bec17758b193ebc3e60d970a6bcedf030 100644
+--- a/engine/machine.c
++++ b/engine/machine.c
+@@ -787,6 +787,14 @@ static Sh2BusResult write_data(void *user, uint32_t address, unsigned size, uint
+                 sh7604_cache_write(&cpu->cache, &cpu->system, address, size, value);
+             return SH2_BUS_OK;
+         }
++        if (rom_address(machine, physical)) {
++            /* A ROM takes no write: the bus cycle ends and nothing changes (Virtua Racing writes to 0x0000002c). The processor puts the value in
++               a line of its cache that holds the address all the same: it compares the tag and writes the data array whatever answers outside,
++               and brings no line in on a miss (SH7604 Hardware Manual, 8.4.2, page 219). */
++            if (cached_address(address))
++                sh7604_cache_write(&cpu->cache, &cpu->system, address, size, value);
++            return SH2_BUS_OK;
++        }
+         if (physical >= 0x00180000 && physical < 0x00200000) {
+             for (unsigned i = size; i != 0; --i) {
+                 const uint32_t lane = physical + i - 1;
+@@ -1203,6 +1211,8 @@ static bool scu_dma_write(void *user, uint32_t address, unsigned size, uint32_t
+     if (address >= 0x05fe0000 && address < 0x06000000)
+         return false; /* The DMA destination cannot be the SCU's own registers. */
+     SaturnMachine *machine = ((SaturnCpu *)user)->machine;
++    if (rom_address(machine, address & ~EXTERNAL_MIRRORS))
++        return false; /* Nor the firmware's ROM: only a processor's write there is known to end like any other. */
+     const bool nested = machine->scu_dma_access;
+     machine->scu_dma_access = true;
+     const bool ok = write_data(user, address | 0x20000000, size, value) == SH2_BUS_OK;
+diff --git a/engine/native_check.inc b/engine/native_check.inc
+index 43b2dd504b90fbebdae60caef1cd24b09c169ee4..55fd7b9fea6aee4369b33089988ffb62b711b7c2 100644
+--- a/engine/native_check.inc
++++ b/engine/native_check.inc
+@@ -142,8 +142,9 @@ static Sh2BusResult check_bus(struct SaturnNativeCheck *check, uint32_t address,
+             *value = saturn_read_be(bytes, size);
+         return SH2_BUS_OK;
+     }
+-    if (!write && external_address(address, &physical) && physical < 0x00100000) {
+-        *value = saturn_read_be(check->bios + (physical & (SATURN_BIOS_SIZE - 1)), size);
++    if (external_address(address, &physical) && physical < 0x00100000) {
++        if (!write)                                          /* a ROM: a write changes nothing, and was not noted */
++            *value = saturn_read_be(check->bios + (physical & (SATURN_BIOS_SIZE - 1)), size);
+         return SH2_BUS_OK;
+     }
+     const CheckAccess *noted = &check->accesses[check->next];
+diff --git a/tests/board.c b/tests/board.c
+index 0f124e256749fba19bcf5210ad7a1a0bffb23e02..149e6577eaa60d9b2a4cf5a252bb29f034fc4896 100644
+--- a/tests/board.c
++++ b/tests/board.c
+@@ -1569,6 +1569,97 @@ static int test_mirror_cache(void)
+     return 0;
+ }
+ 
++/* The firmware's ROM takes no write, of any size, at any of its addresses, by either SH-2. A line of the cache that holds the address takes it
++   (SH7604 manual, 8.4.2, page 219) until it is purged; a write that finds no line brings none in. */
++static int test_rom_writes(void)
++{
++    static uint8_t bios[SATURN_BIOS_SIZE], before[SATURN_BIOS_SIZE];
++    static const Sh2Catalog catalog = {NULL, 0};
++    for (unsigned i = 0; i < 16; ++i) {
++        const uint32_t address = (i / 2) << 27 | (i % 2 ? SATURN_BIOS_SIZE : 0) | 0x2c; /* both halves of the eight areas */
++        const uint32_t pool[] = {address, 0x11223344, 0x2000002c, 0xfffffe92, 0x2010001f};
++        const uint32_t rom = 0x9abcdef0;
++        uint16_t program[48];
++        unsigned at = 0;
++        program[at++] = 0xa010; /* bra over 0x2c */
++        program[at++] = 0x0009;
++        while (at < 18)
++            program[at++] = 0x0009;
++        program[14] = rom >> 16;
++        program[15] = rom & 0xffff;
++        LOAD(1, 0), LOAD(2, 1), LOAD(3, 2), LOAD(5, 3), LOAD(13, 4);
++        program[at++] = 0x2120; /* mov.b r2,@r1 */
++        program[at++] = 0x2121; /* mov.w r2,@r1 */
++        program[at++] = 0x2122; /* mov.l r2,@r1 */
++        program[at++] = 0x6412; /* mov.l @r1,r4 */
++        program[at++] = 0xe001; /* mov #1,r0 */
++        program[at++] = 0x2500; /* mov.b r0,@r5: cache on */
++        program[at++] = 0x2122; /* mov.l r2,@r1: no line for it */
++        program[at++] = 0x6612; /* mov.l @r1,r6: brings it in */
++        program[at++] = 0x2120; /* mov.b r2,@r1 */
++        program[at++] = 0x6712; /* mov.l @r1,r7 */
++        program[at++] = 0x2121; /* mov.w r2,@r1 */
++        program[at++] = 0x6812; /* mov.l @r1,r8 */
++        program[at++] = 0x2122; /* mov.l r2,@r1 */
++        program[at++] = 0x6912; /* mov.l @r1,r9 */
++        program[at++] = 0x2332; /* mov.l r3,@r3: past the cache */
++        program[at++] = 0x6a32; /* mov.l @r3,r10 */
++        program[at++] = 0x6b12; /* mov.l @r1,r11 */
++        program[at++] = 0xe011; /* mov #0x11,r0 */
++        program[at++] = 0x2500; /* mov.b r0,@r5: all lines go */
++        program[at++] = 0x6c12; /* mov.l @r1,r12 */
++        program[at++] = 0xe002; /* mov #2,r0 */
++        program[at++] = 0x2d00; /* mov.b r0,@r13: the second SH-2 on, which does the same */
++        program[at++] = 0xee01; /* mov #1,r14 */
++        program[at++] = 0xaffe;
++        program[at++] = 0x0009;
++        boot_dmac_guest(bios, program, at, pool, sizeof(pool) / sizeof(*pool), 0);
++        memcpy(before, bios, sizeof(bios));
++        SaturnMachine *machine = saturn_machine_create(bios, sizeof(bios), &catalog, NULL, 0);
++        CHECK(machine);
++        CHECK(saturn_machine_power_on(machine) == SH2_STEP_OK && run_guest(machine, 2000) == SH2_STEP_OK);
++        const bool cached = address < 0x20000000;
++        for (unsigned cpu = SATURN_MASTER; cpu <= SATURN_SLAVE; ++cpu) {
++            const uint32_t *r = saturn_machine_cpu_state(machine, cpu)->r;
++            CHECK(r[14] == 1 && r[4] == rom && r[6] == rom && r[10] == rom && r[12] == rom);
++            CHECK(r[7] == (cached ? 0x44bcdef0 : rom) && r[8] == (cached ? 0x3344def0 : rom));
++            CHECK(r[9] == (cached ? 0x11223344 : rom) && r[11] == r[9]);
++        }
++        CHECK(!memcmp(bios, before, sizeof(bios)));
++        saturn_machine_destroy(machine);
++    }
++    return 0;
++}
++
++/* The SCU's own transfer to the ROM stays an illegal one: no manual at hand says what it does. */
++static int test_scu_transfer_to_rom(void)
++{
++    static uint8_t bios[SATURN_BIOS_SIZE];
++    static const Sh2Catalog catalog = {NULL, 0};
++    static const uint32_t pool[] = {0x25fe0000, 0x06000100, 0x2c, 4, 0x101, 7, 0x25fe00a4};
++    uint16_t program[48];
++    unsigned at = 0;
++    LOAD(1, 0), LOAD(2, 1), LOAD(3, 2), LOAD(4, 3), LOAD(5, 4), LOAD(6, 5), LOAD(7, 6);
++    program[at++] = 0x2122; /* mov.l r2,@r1: level 0's source, then its destination, count, steps, start by a write, and start */
++    program[at++] = 0x1131;
++    program[at++] = 0x1142;
++    program[at++] = 0x1153;
++    program[at++] = 0x1165;
++    program[at++] = 0x1154;
++    for (unsigned i = 0; i < 16; ++i)
++        program[at++] = 0x0009;
++    program[at++] = 0x6872; /* mov.l @r7,r8: IST */
++    program[at++] = 0xaffe;
++    program[at++] = 0x0009;
++    boot_dmac_guest(bios, program, at, pool, sizeof(pool) / sizeof(*pool), 0);
++    SaturnMachine *machine = saturn_machine_create(bios, sizeof(bios), &catalog, NULL, 0);
++    CHECK(machine);
++    CHECK(saturn_machine_power_on(machine) == SH2_STEP_OK && run_guest(machine, 100) == SH2_STEP_OK);
++    CHECK(saturn_machine_cpu_state(machine, SATURN_MASTER)->r[8] & SCU_IRQ_DMA_ILLEGAL);
++    saturn_machine_destroy(machine);
++    return 0;
++}
++
+ /* The other areas are inside the SH-2, and an unused external address has no repeats either. */
+ static int test_unmapped_areas(void)
+ {
+@@ -2163,6 +2254,8 @@ int main(void)
+     CHECK(test_dmac_completion(0x10000000, 0x38000000) == 0);
+     CHECK(test_address_mirrors() == 0);
+     CHECK(test_mirror_cache() == 0);
++    CHECK(test_rom_writes() == 0);
++    CHECK(test_scu_transfer_to_rom() == 0);
+     CHECK(test_unmapped_areas() == 0);
+     CHECK(test_dmac_bus_error() == 0);
+     CHECK(test_dmac_refused_device_write() == 0);
+diff --git a/tests/shared_words.c b/tests/shared_words.c
+index bd1b75452dd668e6a6c718dec70e56af7f863567..99bdd013673d17b00890bdaae8fc9c7bfba15496 100644
+--- a/tests/shared_words.c
++++ b/tests/shared_words.c
+@@ -55,6 +55,7 @@ static int run(unsigned purge, bool own)
+     CHECK(rounds > 100 && !lost && stats.native_steps && !stats.interpreted_steps);
+     CHECK(own ? !changed && !others : changed && others);
+     CHECK(!own || !word(machine, SHARED_WORDS + 4));
++    CHECK(!word(machine, SIGNAL_DATA + 4 * SHARED_ROM) && !saturn_machine_bus_fault(machine)->write);
+     const SaturnNativeCheckStats checked = saturn_machine_native_check(machine, SATURN_SLAVE);     /* the interpreter agrees, with the same copy */
+     CHECK(checked.stretches - checked.left_out > 50 && !checked.different);
+     saturn_machine_destroy(machine);
+diff --git a/tests/shared_words_program.h b/tests/shared_words_program.h
+index 940e167f1af912f1dfbb84ee3ca953f6a7d2acb7..754334b1a53b906d12dea97e1b225b1c0c17f571 100644
+--- a/tests/shared_words_program.h
++++ b/tests/shared_words_program.h
+@@ -5,16 +5,17 @@
+ 
+ /* An authored SH-2 program: two processors use the same words at the same time, each safe behind its cache. The master counts up in the first word
+    without end and wants the second one to stay 0; the slave empties its cache, reads the first word twice with a moment in between, and uses the
+-   second as its own. */
++   second as its own. Each round the slave also writes to the ROM, in the three sizes, and wants it unchanged. */
+ enum {
+     SHARED_START = SIGNAL_START, SHARED_WORDS = 0x06002000, SHARED_BYTES = 32,
+-    SHARED_ROUNDS = 0, SHARED_CHANGED = 1, SHARED_LOST = 2, SHARED_SEEN = 3, SHARED_OTHERS = 4,      /* words at SIGNAL_DATA */
++    SHARED_ROUNDS = 0, SHARED_CHANGED = 1, SHARED_LOST = 2, SHARED_SEEN = 3, SHARED_OTHERS = 4, SHARED_ROM = 5,      /* words at SIGNAL_DATA */
++    SHARED_ROM_WORD = 0x2c,                                                                            /* 0 in this program */
+     SHARED_PURGES = 3                                                                                  /* the ways to empty the cache */
+ };
+ 
+ static bool shared_program(uint8_t *bios, unsigned purge)
+ {
+-    enum { TO_MASTER, SLAVE, UP, ZERO, ZERO_TOO, ROUND, MOMENT, SAME, KEPT, LINES };
++    enum { TO_MASTER, SLAVE, UP, ZERO, ZERO_TOO, ROUND, MOMENT, SAME, KEPT, ROM_KEPT, LINES };
+     static SignalAssembler assembler;
+     SignalAssembler *a = &assembler;
+     *a = (SignalAssembler){.bios = bios, .ok = true};
+@@ -40,6 +41,9 @@ static bool shared_program(uint8_t *bios, unsigned purge)
+     literal(a, 8, SHARED_WORDS);
+     literal(a, 10, 0xfffffe92);                                      /* CCR */
+     literal(a, 11, purge == 1 ? 0x40000000 | SHARED_WORDS : 0x60000000);
++    literal(a, 14, SHARED_ROM_WORD);
++    literal(a, 7, 0x20000000 | SHARED_ROM_WORD);
++    op(a, 0xe500);                                                   /* R5: the ROM changed */
+     op(a, 0xe600); op(a, 0xed00); op(a, 0xec00);                     /* R6: rounds, R13: the word changed, R12: its own was lost */
+     op(a, 0xe001); op(a, 0x2a00);                                    /* MOV #1,R0; MOV.B R0,@R10: the cache on */
+     a->label[ROUND] = a->pc;
+@@ -68,6 +72,11 @@ static bool shared_program(uint8_t *bios, unsigned purge)
+     op(a, 0x7c01); op(a, 0x19c2);                                    /* ADD #1,R12; MOV.L R12,@(8,R9) */
+     a->label[KEPT] = a->pc;
+     op(a, 0x1933); op(a, 0x7601); op(a, 0x2962);                     /* MOV.L R3,@(12,R9); ADD #1,R6; MOV.L R6,@R9 */
++    op(a, 0x2e62); op(a, 0x2e61); op(a, 0x2e60);                     /* MOV.L R6,@R14; MOV.W R6,@R14; MOV.B R6,@R14 */
++    op(a, 0x2762);                                                   /* MOV.L R6,@R7, past the cache */
++    op(a, 0x6072); op(a, 0x2008); jump(a, BT, ROM_KEPT);             /* MOV.L @R7,R0; TST R0,R0; BT */
++    op(a, 0x7501); op(a, 0x1955);                                    /* ADD #1,R5; MOV.L R5,@(20,R9) */
++    a->label[ROM_KEPT] = a->pc;
+     jump(a, BRA, ROUND);
+     link(a);
+     return a->ok;

@@ -1,0 +1,280 @@
+The VDP1's rotated frame buffer of 16-bit dots (TVMR 2).
+
+Sonic Jam asks for it during two fields, between two screens. The VDP1 draws as in mode 0 (ST-013-R3, table 4.2); the VDP2 reads the buffer from
+the start point of rotation parameter A by its increments (ST-058-R2, page 159). High resolution and double interlace with it stay refused
+(ST-013-R3, page 15). Test: tests/high_resolution.c.
+
+diff --git a/engine/vdp1.c b/engine/vdp1.c
+index fc2f9df27f4e8b973d23450ebd87e7048e2f1f3c..0acc10cebbec1fc2706c5a8329ea2683fe64bd4f 100644
+--- a/engine/vdp1.c
++++ b/engine/vdp1.c
+@@ -12,7 +12,7 @@
+ 
+ enum {
+     VDP1_VRAM = 0x05c00000, VDP1_FRAME = 0x05c80000, VDP1_REGISTERS = 0x05d00000,
+-    FRAME_WIDTH = 512, FRAME_HEIGHT = 256, EIGHT_BIT_FRAME = 1, DOUBLE_INTERLACE = 8, INTERLACE_LINE = 4,
++    FRAME_WIDTH = 512, FRAME_HEIGHT = 256, EIGHT_BIT_FRAME = 1, ROTATED_FRAME = 2, DOUBLE_INTERLACE = 8, INTERLACE_LINE = 4,
+     ERASE_IN_VBLANK = 8, MANUAL_CHANGE = 2, REQUEST_CHANGE = 1,
+     DRAW_ON_WRITE = 1, DRAW_ON_CHANGE = 2,
+     DRAW_END = 0x8000, DRAW_DONE = 2, COMMAND_BYTES = 32, COMMAND_FETCH_CLOCKS = 16,
+@@ -218,8 +218,10 @@ static bool write_register(SaturnVdp1 *video, uint32_t address, uint16_t value,
+         if (value & 7)
+             return false; /* Other frame buffer formats need their own pixel path. */
+ #else
+-        if (value & 6)
+-            return false; /* The rotation and HDTV frame buffers need their own pixel path; 8-bit dots (bit 0) are drawn. */
++        /* Mode 2, rotation 16, has the frame buffer of mode 0, 512 x 256 words (ST-013-R3, table 4.2): only the VDP2 reads it otherwise. Rotation 8
++           is 512 x 512 bytes, and HDTV has its own timing: neither is drawn. */
++        if ((value & 4) || (value & 3) == (ROTATED_FRAME | EIGHT_BIT_FRAME))
++            return false;
+ #endif
+         video->display_mode = value & 15;
+         choose_plot(video);
+diff --git a/engine/vdp1_fine.inc b/engine/vdp1_fine.inc
+index 0b0f67466353e9dd54dca551cde1e2dfb68bbeb2..aa772a0b80a4ed4bf9046b819ffa014395334ae9 100644
+--- a/engine/vdp1_fine.inc
++++ b/engine/vdp1_fine.inc
+@@ -81,7 +81,7 @@ void saturn_vdp1_fine_end(const SaturnVdp1 *video)
+ 
+ bool saturn_vdp1_fine(const SaturnVdp1 *video, SaturnFineSprites *shown)
+ {
+-    if (fine.owner != video || (video->display_mode & EIGHT_BIT_FRAME) || (video->frame_control & DOUBLE_INTERLACE))
++    if (fine.owner != video || (video->display_mode & (EIGHT_BIT_FRAME | ROTATED_FRAME)) || (video->frame_control & DOUBLE_INTERLACE))
+         return false;
+     const unsigned buffer = video->draw_buffer ^ 1;
+     if (fine.stale[buffer])
+diff --git a/engine/vdp2.h b/engine/vdp2.h
+index 0f502c8a2bf3fddc6c63368a5cbb9c0091ea67a9..18e4b4fa723715f16bc9718eb9e50ace4b346cc8 100644
+--- a/engine/vdp2.h
++++ b/engine/vdp2.h
+@@ -62,6 +62,7 @@ typedef struct {
+     const uint8_t *shown, *previous;
+     bool eight_bit, double_interlace, shown_odd;
+     bool interlace_ends;                   /* DIE is already taken back: the last screen of double interlace */
++    bool rotated;                          /* VDP1 TVMR 2: read along rotation parameter A */
+ } SaturnVdp2Sprites;
+ #ifndef SATURNLLR_GPU_VIDEO
+ SaturnVdp2Sprites saturn_vdp1_shown(const SaturnVdp1 *sprites);
+diff --git a/engine/vdp2_render.c b/engine/vdp2_render.c
+index 9918411102ef5c65ba17dab8b107383d34c62671..4ce127f34257fd46970eaeeafedf66e8470f0bd9 100644
+--- a/engine/vdp2_render.c
++++ b/engine/vdp2_render.c
+@@ -899,6 +899,8 @@ typedef struct {
+     const uint8_t *sprite_fields[2];   /* double density: the frame buffer that has the even lines of the picture, then the odd ones */
+     bool eight_bit, double_density, high_resolution;
+     unsigned sprite_wide;              /* 1: a word of the frame buffer is two dots of the picture wide (sprites_known) */
++    bool sprites_turned;               /* the frame buffer is read along rotation parameter A: from `turned_start`, by dot and by line (16.16) */
++    int turned_start[2], turned_across[2], turned_down[2];
+     const SaturnWideHudLayout *hud;
+     uint8_t *rgb;
+     Vdp2Scene scene;
+@@ -923,7 +925,7 @@ SaturnVdp2Sprites saturn_vdp1_shown(const SaturnVdp1 *sprites)
+     const SaturnVdp1Lines lines = sprites->lines[shown], other = sprites->lines[2];
+     return (SaturnVdp2Sprites){.shown = sprites->framebuffer[shown],
+                                .previous = lines.interlaced && other.interlaced && other.odd != lines.odd ? sprites->other_field : NULL,
+-                               .eight_bit = (sprites->display_mode & 1) != 0,
++                               .eight_bit = (sprites->display_mode & 1) != 0, .rotated = (sprites->display_mode & 2) != 0,
+                                .double_interlace = lines.interlaced, .shown_odd = lines.odd,
+                                .interlace_ends = lines.interlaced && !(sprites->frame_control & 8)};
+ }
+@@ -956,7 +958,9 @@ static bool sprites_known(const SaturnVdp2 *video, unsigned control, const Satur
+     /* Double interlace doubles the lines of an interlaced picture (ST-013-R3, 4.2): it goes with double density. The first screen after DIE
+        changes is not guaranteed there: the last one of double interlace is let through. */
+     const bool lines = !sprites->double_interlace || saturn_vdp2_double_density(video) || sprites->interlace_ends;
+-    return (format && dots && lines) || sprites_absent(video, sprites);
++    /* Rotation is prohibited in high resolution and in double interlace (ST-013-R3, page 15). */
++    const bool turned = !sprites->rotated || !(high || sprites->double_interlace || saturn_vdp2_double_density(video));
++    return (format && dots && lines && turned) || sprites_absent(video, sprites);
+ }
+ 
+ static SaturnBandRunner band_runner;
+@@ -1010,6 +1014,15 @@ bool saturn_vdp2_render_frames(const SaturnVdp2 *video, const SaturnVdp2Sprites
+     /* Without double interlace, each field shows the same rows (ST-013-R3, figure 4.1); so does its first field, which has no other yet. */
+     if (sprites->double_interlace && sprites->previous)
+         job.sprite_fields[!sprites->shown_odd] = sprites->previous;
++    if (sprites->rotated) {
++        const unsigned table = table_address(video, 0x0bc) & ~0x83u;
++        job.sprites_turned = true;
++        for (unsigned axis = 0; axis < 2; ++axis) {
++            job.turned_start[axis] = signed_field(vram_at(video, table + 4 * axis, 4) & ~63u, 29);
++            job.turned_down[axis] = signed_field(vram_at(video, table + 0x0c + 4 * axis, 4) & ~63u, 19);
++            job.turned_across[axis] = signed_field(vram_at(video, table + 0x14 + 4 * axis, 4) & ~63u, 19);
++        }
++    }
+     if (video->profile && video->profile->latest_field) {
+         unsigned side_count = 0;
+         for (unsigned n = 0; n < job.scene.count; ++n)
+@@ -1042,6 +1055,24 @@ static unsigned sprite_dot(const RowJob *job, unsigned x, unsigned y)
+     return x < SPRITE_FRAME_WIDTH ? saturn_read_be(job->sprites + (y * SPRITE_FRAME_WIDTH + x) * 2, 2) : 0;
+ }
+ 
++/* The same for a rotated frame buffer (ST-058-R2, 6.3, "Rotation Read Out of the Frame Buffer", page 159): it is read at Xst + dXst * line +
++   dX * dot, and so for Y, by rotation parameter A without its matrix. The line's left end keeps a sign, 10 bits and 9 of fraction, the step
++   along the line a sign, 2 bits and 9 of fraction. Outside its 512 x 256 dots there is nothing (ST-013-R3, page 36). The manual does not say
++   when the tenth bit of the fraction goes, before or after the sum over the lines: here after. Nor does it give the sum along a line a size:
++   here it does not wrap. The wide picture's side columns go on along the line. */
++static unsigned turned_sprite_dot(const RowJob *job, int x, unsigned y)
++{
++    enum { DROPPED = 7, FRACTION = 9, START_BITS = 20, STEP_BITS = 12 };
++    int at[2];
++    for (unsigned axis = 0; axis < 2; ++axis) {
++        const int start = signed_field((unsigned)(job->turned_start[axis] + (int)y * job->turned_down[axis]) >> DROPPED, START_BITS);
++        at[axis] = start + x * signed_field((unsigned)job->turned_across[axis] >> DROPPED, STEP_BITS);
++    }
++    const unsigned column = (unsigned)at[0] >> FRACTION, row = (unsigned)at[1] >> FRACTION;  /* below 0: far past the last one */
++    return column < SPRITE_FRAME_WIDTH && row < SATURN_VDP1_FRAME_SIZE / (2 * SPRITE_FRAME_WIDTH) ?
++           saturn_read_be(job->sprites + (row * SPRITE_FRAME_WIDTH + column) * 2, 2) : 0;
++}
++
+ static void compose_rows(const RowJob *job, unsigned first, unsigned end)
+ {
+     const SaturnVdp2 *video = job->video;
+@@ -1128,7 +1159,9 @@ static void compose_rows(const RowJob *job, unsigned first, unsigned end)
+             }
+             if (scene.sprites_enabled) {
+                 unsigned sprite = 0;
+-                if (side && wide_sprites) {
++                if (job->sprites_turned) {
++                    sprite = turned_sprite_dot(job, x, y);
++                } else if (side && wide_sprites) {
+                     const unsigned column = (unsigned)(x + SATURN_WIDE_MAX_MARGIN);
+                     sprite = saturn_read_be(wide_sprites + (y * SATURN_VDP1_WIDE_WIDTH + column) * 2, 2);
+                 } else if (x >= 0) {
+diff --git a/tests/high_resolution.c b/tests/high_resolution.c
+index 62da728b1da3be7ca1ac1c5e584294f4a5576dd3..11b1eda2ee318e7a6005b52793426444fcbc660e 100644
+--- a/tests/high_resolution.c
++++ b/tests/high_resolution.c
+@@ -41,7 +41,8 @@ int main(void)
+     video.tvmd = 0x80c0;
+     CHECK(!prepares());
+     saturn_vdp1_power_on(&chip);
+-    CHECK(saturn_vdp1_write(&chip, 0x05d00000, 2, 0, 0) && !saturn_vdp1_write(&chip, 0x05d00000, 2, 1, 0));
++    CHECK(saturn_vdp1_write(&chip, 0x05d00000, 2, 0, 0) && !saturn_vdp1_write(&chip, 0x05d00000, 2, 1, 0) &&
++          !saturn_vdp1_write(&chip, 0x05d00000, 2, 2, 0));
+     CHECK(saturn_vdp1_write(&chip, 0x05d00002, 2, 3, 0) && !saturn_vdp1_write(&chip, 0x05d00002, 2, 8, 0) &&
+           !saturn_vdp1_write(&chip, 0x05d00002, 2, 12, 0));
+     puts("high resolution: the GPU refuses what its shader does not draw");
+@@ -767,6 +768,113 @@ static int test_wide_words(void)
+     return 0;
+ }
+ 
++/* TVMR 2, rotation 16: the VDP1 makes in it what it makes in mode 0 (ST-013, table 4.2: 512 x 256 words). HDTV and rotation 8 are refused. */
++static int test_rotated_drawing(void)
++{
++    static uint8_t made[2][2][SATURN_VDP1_FRAME_SIZE];
++    for (unsigned rotated = 0; rotated < 2; ++rotated) {
++        start(WORDS);
++        CHECK(control(0, rotated ? 2 : 0) && control(0, rotated ? 10 : 8) && control(0, rotated ? 2 : 0));
++        lines_list(399, 239, 239, 390, 5);
++        CHECK(change(0) && draw() && change(FCM | FCT));
++        const SaturnVdp2Sprites shown = saturn_vdp1_shown(&chip);
++        CHECK(shown.rotated == (rotated != 0) && !shown.eight_bit && rows_are(shown.shown, WORDS, 0, 1, 239, 390, 5));
++        memcpy(made[rotated][0], shown.shown, SATURN_VDP1_FRAME_SIZE);
++        /* The erase of 64 to 255 across and 16 to 99 down, then the change. */
++        CHECK(control(6, 0x1234) && control(8, 8 << 9 | 16) && control(10, 32 << 9 | 99) && change(FCM) && change(FCM | FCT));
++        memcpy(made[rotated][1], drawing(), SATURN_VDP1_FRAME_SIZE);
++        uint32_t status = 0;
++        CHECK(saturn_vdp1_read(&chip, 0x05d00016, 2, &status) && (status & 7) == (rotated ? 2 : 0));
++    }
++    CHECK(!memcmp(made[0], made[1], sizeof(made[0])) && dot_of(made[1][1], WORDS, 100, 50) == 0x1234 && memcmp(made[1][0], made[1][1], SATURN_VDP1_FRAME_SIZE));
++    for (unsigned mode = 3; mode < 8; ++mode)
++        CHECK(!control(0, mode) && !control(0, 8 | mode));
++    /* The finer picture has no rotated frame buffer: the console's is shown. */
++    SaturnFineSprites fine;
++    start(WORDS);
++    CHECK(saturn_vdp1_set_fine(&chip, 2, SATURN_TEXTURE_NEAREST));
++    CHECK(saturn_vdp1_fine(&chip, &fine) && control(0, 2) && !saturn_vdp1_fine(&chip, &fine) && control(0, 0) && saturn_vdp1_fine(&chip, &fine));
++    saturn_vdp1_set_fine(&chip, 1, SATURN_TEXTURE_NEAREST);
++    return 0;
++}
++
++/* How the VDP2 reads it (ST-058, page 159): along rotation parameter A's start and two increments, in 512ths of a dot here, without its matrix. */
++static int test_rotated_reading(void)
++{
++    enum { PARAMETERS = 0x7e000, DOT = 512, MARGIN = 40 };
++    static const struct { int start[2], down[2], across[2]; } ways[] = {
++        {{0, 0}, {0, DOT}, {DOT, 0}},                                   /* straight on */
++        {{-30 * DOT, 20 * DOT}, {0, DOT}, {DOT, 0}},                    /* moved, with nothing at the left and at the bottom */
++        {{255 * DOT, 0}, {-DOT, 0}, {0, DOT}},                          /* a quarter turn */
++        {{511 * DOT, 255 * DOT}, {0, -DOT}, {-DOT, 0}},                 /* half a turn */
++        {{100 * DOT + 77, 60 * DOT + 300}, {-111, 200}, {201, 113}},    /* nearer and inclined */
++        {{-1024 * DOT, -700 * DOT}, {3 * DOT, 2 * DOT + 5}, {4 * DOT - 1, 3 * DOT}}, /* the ends of the fields */
++        {{1000 * DOT, 900 * DOT}, {-3 * DOT, -4 * DOT}, {-4 * DOT, 7}},
++        {{900 * DOT, 3 * DOT}, {3 * DOT, DOT}, {4 * DOT - 1, 7}}        /* a left end past the last of its 20 bits: from the first again */
++    };
++    static uint8_t wide[(352 + 2 * MARGIN) * 240 * 3];
++    unsigned inside = 0, outside = 0;
++    for (unsigned i = 0; i < sizeof(frames[0]); i += 2) {
++        const unsigned value = below(8) ? 0x8000 | below(0x8000) : 0;
++        frames[0][i] = (uint8_t)(value >> 8);
++        frames[0][i + 1] = (uint8_t)value;
++    }
++    SaturnVdp2Sprites sprites = {.shown = frames[0], .rotated = true};
++    for (unsigned size = 0; size < 4; ++size)
++        for (unsigned way = 0; way < sizeof(ways) / sizeof(*ways); ++way) {
++            screen((size & 1) | (size & 2) << 3 | (way & 1 ? SINGLE : 0), 0x20);
++            set(0x0bc, PARAMETERS >> 17);
++            set(0x0be, (PARAMETERS >> 1 & 0xffff) | 0x40);              /* bit 6 is ignored (page 159) */
++            for (unsigned i = 0; i < 0x100; i += 2)
++                put(PARAMETERS + i, below(0x10000));                    /* parameter B and the matrix have no part in it */
++            for (unsigned axis = 0; axis < 2; ++axis) {
++                const uint32_t from = (uint32_t)ways[way].start[axis] << 7, down = (uint32_t)ways[way].down[axis] << 7, across = (uint32_t)ways[way].across[axis] << 7;
++                /* What figure 6.2 (page 153) shades is ignored. */
++                put(PARAMETERS + 4 * axis, (from >> 16 & 0x1fff) | below(8) << 13);
++                put(PARAMETERS + 4 * axis + 2, from | below(64));
++                put(PARAMETERS + 0x0c + 4 * axis, (down >> 16 & 7) | below(0x2000) << 3);
++                put(PARAMETERS + 0x0e + 4 * axis, down | below(64));
++                put(PARAMETERS + 0x14 + 4 * axis, (across >> 16 & 7) | below(0x2000) << 3);
++                put(PARAMETERS + 0x16 + 4 * axis, across | below(64));
++            }
++            CHECK(render(&sprites));
++            unsigned whole, tall;
++            CHECK(saturn_vdp2_render_frames(&video, &sprites, NULL, MARGIN, 0, wide, sizeof(wide), &whole, &tall));
++            for (unsigned y = 0; y < height; ++y)
++                for (int x = -MARGIN; x < (int)width + MARGIN; ++x) {
++                    int u = ways[way].start[0] + (int)y * ways[way].down[0], v = ways[way].start[1] + (int)y * ways[way].down[1];
++                    u = (u + (1 << 19) & 0xfffff) - (1 << 19);          /* 20 bits at the line's left end */
++                    v = (v + (1 << 19) & 0xfffff) - (1 << 19);
++                    u += x * ways[way].across[0];
++                    v += x * ways[way].across[1];
++                    const bool in = u >= 0 && v >= 0 && u < 512 * DOT && v < 256 * DOT;
++                    const uint32_t right = sprite_color(in ? dot_of(frames[0], WORDS, (unsigned)u / DOT, (unsigned)v / DOT) : 0, false);
++                    const uint8_t *dot = wide + (y * whole + (unsigned)(x + MARGIN)) * 3;
++                    CHECK((dot[0] | dot[1] << 8 | (uint32_t)dot[2] << 16) == right);
++                    if (x < 0 || x >= (int)width)
++                        continue;
++                    CHECK(at((unsigned)x, y) == right);
++                    inside += in;
++                    outside += !in;
++                }
++        }
++    CHECK(inside > 200000 && outside > 200000);
++    /* Not in high resolution, nor in either double interlace (ST-013, page 15), unless no sprite dot can be there. */
++    static uint8_t empty[SATURN_VDP1_FRAME_SIZE];
++    for (unsigned mode = 0; mode < 4; ++mode) {
++        screen(mode == 1 ? HIGH : mode == 2 ? DOUBLE : NORMAL, 0x20);
++        sprites.double_interlace = mode == 3;
++        sprites.shown = frames[0];
++        CHECK(render(&sprites) == (mode == 0));
++        sprites.shown = empty;
++        CHECK(render(&sprites) && at(9, 9) == rgb555(BACK));
++        sprites.shown = frames[0];
++        set(0x000, 0x0100 | (video.tvmd & 0xff));                       /* the display off */
++        CHECK(render(&sprites) && at(9, 9) == rgb555(BACK));
++    }
++    return 0;
++}
++
+ static int test_color_calculation(void)
+ {
+     /* High resolution (ST-058, page 236, table 12.1): in colour RAM modes 1 and 2 no calculation on a second image in palette format; page 238:
+@@ -1196,7 +1304,8 @@ int main(void)
+         {"a drawing held for the change", test_a_drawing_held_for_the_change}, {"clip, mesh and mix", test_clip_mesh_and_mix},
+         {"erase", test_erase}, {"the field before", test_the_field_before}, {"the field", test_the_field}, {"reads ahead", test_reads_ahead},
+         {"the vertical counter", test_the_vertical_counter}, {"sprite types", test_sprite_types}, {"window edges", test_window_edges},
+-        {"which dot", test_which_dot}, {"wide words", test_wide_words}, {"colour calculation", test_color_calculation},
++        {"which dot", test_which_dot}, {"wide words", test_wide_words}, {"a rotated drawing", test_rotated_drawing}, {"a rotated reading", test_rotated_reading},
++        {"colour calculation", test_color_calculation},
+         {"mosaic in double density", test_mosaic_in_double_density},
+         {"rotation in high resolution", test_rotation_in_high_resolution}, {"both fields", test_both_fields}, {"random bands", test_random_bands}, {"the finer picture stays off", test_the_finer_picture_stays_off},
+         {"a machine", test_a_machine}

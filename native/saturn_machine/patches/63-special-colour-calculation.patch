@@ -1,0 +1,1283 @@
+Special colour calculation by character and by dot (VDP2, modes 1 and 2).
+
+For NBG0 to NBG3 and RBG0, tiles and bitmaps, and the finer picture (ST-058-R2, pages 69 to 78, 112, 115, 220 to 222, 245 to 247). Megaman X4 and
+Gex ask for them. Direct colours by dot, four images with a line colour, and the sprite and line windows of the colour calculation stay refused.
+Every picture drawn before comes out the same. Test: tests/colour_calculation.c.
+
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index b3f20e2cb90159f301826c05cdf0c429c067702a..3d09eeed0ee99ca958e36da07c95585e39567d97 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -450,6 +450,15 @@ if(BUILD_TESTING)
+         add_test(NAME saturn_rotation_${provider} COMMAND saturn-rotation-${provider}-test)
+     endforeach()
+     target_compile_definitions(saturn-rotation-gpu-test PRIVATE SATURNLLR_GPU_VIDEO)
++    # Special colour calculation, in the same two ways.
++    foreach(provider software gpu)
++        add_executable(saturn-colour-calculation-${provider}-test tests/colour_calculation.c engine/vdp2.c engine/vdp2_render.c)
++        target_include_directories(saturn-colour-calculation-${provider}-test PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/engine")
++        target_compile_definitions(saturn-colour-calculation-${provider}-test PRIVATE SATURNLLR_DEBUG_RINGS=0)
++        target_link_libraries(saturn-colour-calculation-${provider}-test PRIVATE saturnllr::machine)
++        add_test(NAME saturn_colour_calculation_${provider} COMMAND saturn-colour-calculation-${provider}-test)
++    endforeach()
++    target_compile_definitions(saturn-colour-calculation-gpu-test PRIVATE SATURNLLR_GPU_VIDEO)
+     add_subdirectory(external/sh2-recomp-core/tests sh2-tests)
+     add_subdirectory(external/m68k-recomp-core/tests/step m68k-step-tests)
+ endif()
+diff --git a/engine/vdp2_fine.inc b/engine/vdp2_fine.inc
+index 5931d89a92ed3037d11cc9b24a274729696e2773..78898e6fc7d62ae5ec71fd5df23c3d8bbc392b38 100644
+--- a/engine/vdp2_fine.inc
++++ b/engine/vdp2_fine.inc
+@@ -34,8 +34,9 @@ typedef struct { uint32_t tag, address, rank; uint16_t palette, flips; } FineCel
+ typedef struct {
+     const Vdp2Layer *layer;
+     unsigned index;
+-    uint32_t rank[2];                      /* by the special priority bit; 0: priority 0, not shown */
++    uint32_t rank[4];                      /* by the special function bits, with FINE_CALCULATES when they choose; 0: priority 0, not shown */
+     uint32_t calculate, calculate_special;  /* FINE_CALCULATES when every dot, or each dot whose colour says so, takes part */
++    uint32_t codes[16];                    /* what is left of the rank word for a dot's colour code: no FINE_CALCULATES when not chosen */
+     int64_t wrap_u, wrap_v;                /* the map's size where it repeats, else 0 */
+     bool dots, mosaic, offset;
+     FineLine lines[FINE_LINES];
+@@ -196,14 +197,21 @@ static void fine_prepare_lines(const SaturnVdp2 *video, FinePlane *plane, unsign
+ static void fine_prepare_plane(const FineJob *job, FinePlane *plane, const Vdp2Layer *layer, unsigned index)
+ {
+     const bool calculates = (job->scene.color_calculation & (1u << index)) != 0, repeats = !layer->screen_over;
++    /* special_takes_part, cut in what the special function bits, the colour code and the colour say. */
++    const bool by_bits = layer->special_color == 1 || layer->special_color == 2;
++    const bool by_color = layer->special_color == 3 && !(job->scene.special_units && layer->color_mode >= 3);
+     plane->layer = layer;
+     plane->index = index;
+-    for (unsigned special = 0; special < 2; ++special) {
++    for (unsigned special = 0; special < 4; ++special) {
+         const unsigned priority = pixel_priority(layer, special);
+         plane->rank[special] = priority ? (priority * 8 + tie_order[index]) << FINE_RANK_SHIFT : 0;
++        if (priority && by_bits && (special & SPECIAL_CALCULATION))
++            plane->rank[special] |= FINE_CALCULATES;
+     }
+-    plane->calculate = calculates && !layer->special_color ? FINE_CALCULATES : 0;
+-    plane->calculate_special = calculates && layer->special_color ? FINE_CALCULATES : 0;
++    for (unsigned code = 0; code < 16; ++code)
++        plane->codes[code] = layer->special_color == 2 && !(layer->special_codes >> (code / 2) & 1) ? ~(uint32_t)FINE_CALCULATES : UINT32_MAX;
++    plane->calculate = calculates && !by_bits && !by_color ? FINE_CALCULATES : 0;
++    plane->calculate_special = calculates && by_color ? FINE_CALCULATES : 0;
+     plane->wrap_u = repeats ? (int64_t)layer->width << FINE_BITS : 0;
+     plane->wrap_v = repeats ? (int64_t)layer->height << FINE_BITS : 0;
+     plane->dots = layer->rotates && layer->rotation.coefficient_bytes && layer->rotation.coefficient_dx;
+@@ -267,7 +275,7 @@ static inline __attribute__((always_inline)) uint32_t fine_read(const FineJob *j
+     }
+     if (!code && !layer->opaque)
+         return 0;
+-    return fine_colored(plane, job->palette[(palette + code) & 2047], rank);
++    return fine_colored(plane, job->palette[(palette + code) & 2047], rank & plane->codes[code & 15]);
+ }
+ 
+ static const FineCell *fine_cell(const FineJob *job, const FinePlane *plane, FineCell *cells, unsigned x, unsigned y, bool beyond)
+@@ -279,7 +287,7 @@ static const FineCell *fine_cell(const FineJob *job, const FinePlane *plane, Fin
+         unsigned palette = plane->layer->palette, pixel, special;
+         cell->address = tile_pixel_address(job->video, plane->layer, x & ~7u, y & ~7u, beyond, &palette, &pixel, &special);
+         cell->tag = tag;
+-        cell->rank = plane->rank[special & 1];
++        cell->rank = plane->rank[special];
+         cell->palette = (uint16_t)palette;
+         cell->flips = (uint16_t)pixel;
+     }
+@@ -299,7 +307,7 @@ static inline __attribute__((always_inline)) uint32_t fine_texel(const FineJob *
+     }
+     const unsigned x = (unsigned)u & (layer->width - 1), y = (unsigned)v & (layer->height - 1);
+     if (layer->bitmap) {
+-        const uint32_t rank = plane->rank[layer->bitmap_special_bit];
++        const uint32_t rank = plane->rank[layer->bitmap_special];
+         return rank ? fine_read(job, plane, layer->base, y * layer->width + x, layer->palette, rank) : 0;
+     }
+     const FineCell *cell = fine_cell(job, plane, cells, x, y, beyond);
+@@ -315,7 +323,7 @@ static void fine_decode(const FineJob *job, const FinePlane *plane, FineCell *ce
+     while (count) {
+         const unsigned room = layer->bitmap ? layer->width - x : 8 - (x & 7), run = count < room ? count : room;
+         if (layer->bitmap) {
+-            const uint32_t rank = plane->rank[layer->bitmap_special_bit];
++            const uint32_t rank = plane->rank[layer->bitmap_special];
+             for (unsigned i = 0; i < run; ++i)
+                 to[i] = rank ? fine_read(job, plane, layer->base, y * layer->width + x + i, layer->palette, rank) : 0;
+         } else {
+@@ -845,33 +853,36 @@ static void fine_parameters(const FineJob *job, const FineDots *const tables[2],
+     }
+ }
+ 
+-/* The colour calculation of compose_rows (12.1, 12.2, 11.3) on a row. */
+-static void fine_calculate(const FineJob *job, FineBand *work, uint32_t line_color)
++/* The colour calculation of compose_rows (12.1, 12.2, 11.3) on points `first` to `end` of a row. */
++static void fine_calculate(const FineJob *job, FineBand *work, uint32_t line_color, unsigned first, unsigned end)
+ {
+     const Vdp2Scene *scene = &job->scene;
+-    const unsigned control = scene->color_calculation, count = job->dots * job->points;
++    const unsigned control = scene->color_calculation;
+     const bool below_too = (control & 0x400) != 0, any_below = !(job->video->ram_control & 0x3000), second = (control & 0x200) != 0, add = (control & 0x100) != 0;
+     unsigned ratios[8] = {32 - ((scene->line_mix >> 8) & 31)};
+-    bool direct[8] = {true}, line[8] = {false};
++    bool direct[8] = {true}, line[8] = {false}, whole[8] = {false};  /* whole: under the top image every dot takes part (12.3) */
+     for (unsigned i = 0; i < SPRITE_LAYER; ++i) {
+         ratios[tie_order[i]] = scene->layers[i].mix;
+         direct[tie_order[i]] = scene->layers[i].color_mode >= 3;
+         line[tie_order[i]] = (scene->line_enabled & (1u << i)) != 0;
++        whole[tie_order[i]] = scene->special_units && (control & (1u << i));
+     }
+     line[6] = (scene->line_enabled & (1u << SPRITE_LAYER)) != 0;
+-    for (unsigned i = 0; i < count; ++i) {
++    for (unsigned i = first; i < end; ++i) {
+         const uint32_t top = work->front[0][i];
+         if (!(top & FINE_CALCULATES))
+             continue;
+         uint32_t next = work->front[1][i], below = work->front[2][i];
+         const unsigned layer = top >> FINE_RANK_SHIFT & 7, sprite = work->sprite_mix[i];
+         unsigned next_layer = next >> FINE_RANK_SHIFT & 7, ratio = next_layer == 6 ? sprite & 63 : ratios[next_layer];
++        bool calculates = (next & FINE_CALCULATES) || whole[next_layer];
+         if (line[layer]) {
+             below = next;
+-            next = line_color | ((control & 0x20) ? FINE_CALCULATES : 0);
++            next = line_color;
++            calculates = (control & 0x20) != 0;
+             ratio = 32 - (scene->line_mix & 31);
+         }
+-        if (below_too && (next & FINE_CALCULATES)) {
++        if (below_too && calculates) {
+             const unsigned below_layer = below >> FINE_RANK_SHIFT & 7;
+             if (any_below || (below_layer == 6 ? sprite >> 7 : direct[below_layer]))
+                 next = blend(next, below, 16, false);
+@@ -906,7 +917,8 @@ static void fine_line(const FineJob *job, FineBand *work, unsigned y)
+     const unsigned points = job->points, count = job->dots * points;
+     uint32_t back_color, line_color;
+     backdrop_colors(video, scene, y, &back_color, &line_color);
+-    unsigned runs[SPRITE_LAYER][FINE_RUNS][2], run_count[SPRITE_LAYER] = {0};
++    unsigned runs[SPRITE_LAYER][FINE_RUNS][2], run_count[SPRITE_LAYER] = {0}, calculated[FINE_RUNS][2];
++    const unsigned calculated_count = job->calculates ? fine_runs(scene, scene->calculation_window, job->dots, y, calculated) : 0;
+     uint8_t which[FINE_DOTS];
+     bool turned = false;
+     for (unsigned n = 0; n < scene->count; ++n) {
+@@ -961,8 +973,8 @@ static void fine_line(const FineJob *job, FineBand *work, unsigned y)
+             fine_sprite_row(job, work, y * points + s);
+             fine_layer(job, work, work->sprites, 0, count);
+         }
+-        if (job->calculates)
+-            fine_calculate(job, work, line_color);
++        for (unsigned r = 0; r < calculated_count; ++r)
++            fine_calculate(job, work, line_color, calculated[r][0] * points, calculated[r][1] * points);
+         if (!job->halve)
+             fine_put(job->pixels + (size_t)(y * points + s) * job->pitch, work->front[0], count);
+         else if (!(s & 1))
+diff --git a/engine/vdp2_render.c b/engine/vdp2_render.c
+index 194538ff05878c6fadcfbffedd63d5bbdbf60792..6631b324aa25f92d30f9fb95a0f3b21b4821b80c 100644
+--- a/engine/vdp2_render.c
++++ b/engine/vdp2_render.c
+@@ -30,8 +30,9 @@ typedef struct {
+ typedef struct {
+     unsigned base, map[16], width, height, cell_size, name_bytes, pages_wide, pages_high, maps_wide;
+     unsigned palette, bits_per_pixel, color_mode, priority, mix, scroll_flags, scroll_table;
+-    unsigned screen_over, screen_over_name, special_color;
+-    unsigned special_priority, bitmap_special_bit, window;
++    unsigned screen_over, screen_over_name;
++    unsigned special_color, special_codes; /* the special colour calculation mode, 0 without colour calculation; mode 2's function code */
++    unsigned special_priority, bitmap_special, window; /* bitmap_special: a bitmap's special function bits */
+     unsigned mosaic_x, mosaic_y;
+     unsigned cell_table, cell_words;   /* Vertical cell scroll: the layer's first word and the words of a column; 0 words when off. */
+     int scroll_x, scroll_y, step_x, step_y, color_offset[3];
+@@ -185,7 +186,7 @@ static bool prepare_layer(const SaturnVdp2 *video, unsigned index, unsigned sele
+         return false;
+     layer->special_priority = (reg(video, 0x0ea) >> (2 * index)) & 3;
+     if (layer->special_priority > 1)
+-        return false; /* Per-dot special priority (mode 2) needs the special function codes. */
++        return false; /* Per-dot special priority (mode 2) is not drawn. */
+     const unsigned coefficient = rotates ? reg(video, 0x0b4) >> (8 * select) : 0;
+     if ((coefficient & 1) && (video->ram_control & 0x8000) && (video->ram_control & 0x3000) != 0x1000)
+         return false; /* A table in the colour memory is read in its plain 2,048-colour layout only (Quake). */
+@@ -215,8 +216,9 @@ static bool prepare_layer(const SaturnVdp2 *video, unsigned index, unsigned sele
+     layer->mix = 32;
+     if (reg(video, 0x0ec) & (1u << index)) {
+         layer->special_color = (reg(video, 0x0ee) >> (2 * index)) & 3;
+-        if (layer->special_color == 1 || layer->special_color == 2)
+-            return false;
++        if (layer->special_color == 2 && depth >= 3)
++            return false; /* A code chosen by the dot's colour code: direct colours have none, the setting is forbidden (12.3, table 12.3). */
++        layer->special_codes = (reg(video, 0x026) >> ((reg(video, 0x024) & (1u << index)) ? 8 : 0)) & 0xff;
+         layer->mix -= rotates ? reg(video, 0x10c) & 31 :
+                       (reg(video, 0x108 + (index & 2)) >> (8 * (index & 1))) & 31;
+     }
+@@ -232,7 +234,7 @@ static bool prepare_layer(const SaturnVdp2 *video, unsigned index, unsigned sele
+         layer->base = map_bank * 0x20000;
+         const unsigned bitmap_palette = rotates ? reg(video, 0x02e) : reg(video, 0x02c) >> (8 * index);
+         layer->palette += (bitmap_palette & 7) * 256;
+-        layer->bitmap_special_bit = (bitmap_palette >> 5) & 1;
++        layer->bitmap_special = (bitmap_palette >> 4) & 3;
+     } else {
+         layer->pattern_control = reg(video, 0x030 + 2 * index);
+         layer->name_bytes = (layer->pattern_control & 0x8000) ? 2 : 4;
+@@ -423,9 +425,12 @@ static bool source_coordinates(const SaturnVdp2 *video, const Vdp2Layer *layer,
+     return true;
+ }
+ 
++/* The special function bits of a character, or of a whole bitmap (VDP2 manual, 4.6 and 4.9). */
++enum { SPECIAL_CALCULATION = 1, SPECIAL_PRIORITY = 2 };
++
+ static unsigned tile_pixel_address(const SaturnVdp2 *video, const Vdp2Layer *layer,
+                                    unsigned x, unsigned y, bool repeat_name, unsigned *palette, unsigned *pixel,
+-                                   unsigned *special_bit)
++                                   unsigned *special_bits)
+ {
+     const unsigned plane_width = layer->pages_wide * 512;
+     const unsigned plane_height = layer->pages_high * 512;
+@@ -444,10 +449,10 @@ static unsigned tile_pixel_address(const SaturnVdp2 *video, const Vdp2Layer *lay
+         character = vram_at(video, address + 2, 2) & 0x7fff;
+         flip = name >> 14;
+         palette_number = name & 0x7f;
+-        *special_bit = (name >> 13) & 1;
++        *special_bits = (name >> 12) & 3;
+     } else {
+         const unsigned auxiliary = layer->pattern_control & 0x1f;
+-        *special_bit = (layer->pattern_control >> 9) & 1;
++        *special_bits = (layer->pattern_control >> 8) & 3;
+         const bool twelve_bits = (layer->pattern_control & 0x4000) != 0;
+         const unsigned low = name & (twelve_bits ? 0x0fff : 0x03ff);
+         flip = twelve_bits ? 0 : (name >> 10) & 3;
+@@ -478,7 +483,8 @@ static uint32_t rgb555(unsigned word)
+     return high | ((high >> 5) & 0x070707);
+ }
+ 
+-typedef struct { uint32_t rgb; bool special; } Vdp2Color;
++/* special: the top bit of the colour data; code: the lowest four bits of the dot's colour code, 0 for a direct colour. */
++typedef struct { uint32_t rgb; bool special; uint8_t code; } Vdp2Color;
+ 
+ static Vdp2Color palette_color(const SaturnVdp2 *video, unsigned index)
+ {
+@@ -495,7 +501,7 @@ static Vdp2Color palette_color(const SaturnVdp2 *video, unsigned index)
+ }
+ 
+ static bool background_pixel(const SaturnVdp2 *video, const Vdp2Layer *layer,
+-                             int64_t sx, int64_t sy, Vdp2Color *color, unsigned *special_bit)
++                             int64_t sx, int64_t sy, Vdp2Color *color, unsigned *special_bits)
+ {
+     const unsigned size_x = layer->screen_over == 3 ? 512 : layer->width;
+     const unsigned size_y = layer->screen_over == 3 ? 512 : layer->height;
+@@ -506,9 +512,9 @@ static bool background_pixel(const SaturnVdp2 *video, const Vdp2Layer *layer,
+     const unsigned x = (unsigned)sx & (layer->width - 1), y = (unsigned)sy & (layer->height - 1);
+     unsigned palette = layer->palette;
+     unsigned pixel = y * layer->width + x;
+-    *special_bit = layer->bitmap_special_bit;
++    *special_bits = layer->bitmap_special;
+     const unsigned source = layer->bitmap ? layer->base :
+-                            tile_pixel_address(video, layer, x, y, repeat_name, &palette, &pixel, special_bit);
++                            tile_pixel_address(video, layer, x, y, repeat_name, &palette, &pixel, special_bits);
+     if (layer->color_mode >= 2) {
+         const unsigned bytes = layer->bits_per_pixel / 8;
+         const uint32_t data = vram_at(video, source + pixel * bytes, bytes);
+@@ -517,11 +523,12 @@ static bool background_pixel(const SaturnVdp2 *video, const Vdp2Layer *layer,
+             if (!index && !layer->opaque)
+                 return false;
+             *color = palette_color(video, palette + index);
++            color->code = index & 15;
+         } else {
+             const bool special = (data & (UINT32_C(1) << (layer->bits_per_pixel - 1))) != 0;
+             if (!special && !layer->opaque)
+                 return false;
+-            *color = (Vdp2Color){layer->color_mode == 3 ? rgb555(data) : data & 0xffffff, special};
++            *color = (Vdp2Color){layer->color_mode == 3 ? rgb555(data) : data & 0xffffff, special, 0};
+         }
+         return true;
+     }
+@@ -535,6 +542,7 @@ static bool background_pixel(const SaturnVdp2 *video, const Vdp2Layer *layer,
+     if (pen == 0 && !layer->opaque)
+         return false;
+     *color = palette_color(video, palette + pen);
++    color->code = pen & 15;
+     return true;
+ }
+ 
+@@ -553,6 +561,7 @@ typedef struct {
+     uint32_t color;
+     unsigned rank, ratio, layer;
+     bool direct, calculate;
++    bool held;                             /* as the top image it is not calculated: only the special colour calculation holds a dot */
+ } Vdp2Pixel;
+ 
+ static void insert_pixel(Vdp2Pixel stack[3], Vdp2Pixel pixel)
+@@ -649,8 +658,9 @@ typedef struct {
+     unsigned color_calculation, sprite_control, line_enabled, line_mix, back_table, line_table;
+     unsigned window_left[2], window_top[2], window_right[2], window_bottom[2];
+     int back_offset[3], sprite_offset[3];
+-    unsigned parameter_window;
++    unsigned parameter_window, calculation_window;
+     bool sprites_enabled, back_per_line, line_per_line, two_parameters;
++    bool special_units;                    /* a screen has its colour calculation by character or by dot: see special_takes_part */
+ } Vdp2Scene;
+ 
+ static const unsigned tie_order[] = {4, 3, 2, 1, 5};
+@@ -687,10 +697,24 @@ static bool prepare_scene(const SaturnVdp2 *video, Vdp2Scene *scene)
+         if (rotates && scene->two_parameters &&
+             !prepare_parameter_b(video, parameter_mode, &scene->layers[i], &scene->parameter_b))
+             return false;
++        scene->special_units = scene->special_units || scene->layers[i].special_color == 1 || scene->layers[i].special_color == 2;
+         /* With the special priority bit, a layer at priority 0 or 1 can still show priority-1 characters. */
+         if (scene->layers[i].priority || scene->layers[i].special_priority)
+             scene->active[scene->count++] = i;
+     }
++    if (scene->special_units) {
++        /* Extended calculation under an inserted line colour is one of four images (table 12.2), of which three are drawn. */
++        const unsigned control = scene->color_calculation, calculating = (control & enabled & 0x1f) | (control & 0x40) >> 1;
++        if ((control & 0x420) == 0x420 && !(video->tvmd & 2) && (reg(video, 0x0e8) & calculating))
++            return false;
++        const unsigned window = reg(video, 0x0d6) >> 8;
++        if (window & window_enables & ~0x0au)
++            return false; /* The sprite window. */
++        for (unsigned w = 0; w < 2; ++w)
++            if ((window & (2u << (2 * w))) && (reg(video, 0x0d8 + 4 * w) & 0x8000))
++                return false; /* Line windows, as above. */
++        scene->calculation_window = window & LAYER_WINDOWS;
++    }
+     /* The edges are counter values (VDP2 manual, 8.1). Across, normal resolution has the dot in bits 9 to 1 and high resolution in bits 9 to 0
+        (table 8.1). Down, double density has the line of each field in bits 8 to 1 and leaves out bit 0 (table 8.2): an edge falls on the
+        same line of both fields, a pair of lines of the picture, whole. */
+@@ -729,10 +753,26 @@ static bool window_hides(const Vdp2Scene *scene, unsigned window, int x, unsigne
+     return (window & 0x80) ? all : any;
+ }
+ 
+-static unsigned pixel_priority(const Vdp2Layer *layer, unsigned special_bit)
++static unsigned pixel_priority(const Vdp2Layer *layer, unsigned special_bits)
+ {
+     /* Special priority mode 1: the character's special priority bit replaces the priority's low bit. */
+-    return layer->special_priority ? (layer->priority & 6) | special_bit : layer->priority;
++    return layer->special_priority ? (layer->priority & 6) | !!(special_bits & SPECIAL_PRIORITY) : layer->priority;
++}
++
++/* Special colour calculation (VDP2 manual, 12.3): whether a dot of a screen that calculates takes part as the top image. By character
++   (mode 1), its special colour calculation bit; by dot (mode 2), that bit and the function code's bit for the dot's colour code, one for two
++   codes (10.3); by the colour data (mode 3), its top bit. Under the top image a screen goes by its own enable bit, as in mode 0.
++   Pictures with mode 3 alone were drawn before modes 1 and 2 were, and stay as they are: there the top bit also decides for a second image, and
++   for the direct colours shown without transparency, which should all be calculated; and the colour calculation window (8.2) is left out.
++   `units` (Vdp2Scene.special_units) is false for them. */
++static bool special_takes_part(const Vdp2Layer *layer, unsigned special_bits, Vdp2Color color, bool units)
++{
++    switch (layer->special_color) {
++    case 0: return true;
++    case 1: return (special_bits & SPECIAL_CALCULATION) != 0;
++    case 2: return (special_bits & SPECIAL_CALCULATION) && (layer->special_codes >> (color.code / 2) & 1);
++    default: return color.special || (units && layer->color_mode >= 3);
++    }
+ }
+ 
+ static void backdrop_colors(const SaturnVdp2 *video, const Vdp2Scene *scene, unsigned y,
+@@ -784,6 +824,8 @@ bool saturn_vdp2_gpu_prepare(const SaturnVdp2 *video, unsigned margin, unsigned
+         return false; /* The shader reads the words of sprite types 0 to 7. */
+     if (scene.two_parameters)
+         return false; /* The shader has one rotation parameter a layer. */
++    if (scene.special_units)
++        return false; /* The shader knows a screen's enable bit and the top bit of the colours. */
+     for (unsigned n = 0; n < scene.count; ++n)
+         if (scene.layers[scene.active[n]].rotation.coefficient_colors)
+             return false; /* The shader reads its coefficients in VRAM only. */
+@@ -832,7 +874,7 @@ bool saturn_vdp2_gpu_prepare(const SaturnVdp2 *video, unsigned margin, unsigned
+             .scale_x = (float)rot->scale[0] / FIXED_ONE, .scale_y = (float)rot->scale[1] / FIXED_ONE,
+             .translation_x = (float)rot->translation[0] / FIXED_ONE,
+             .translation_y = (float)rot->translation[1] / FIXED_ONE,
+-            .special_priority = layer->special_priority | layer->bitmap_special_bit << 2,
++            .special_priority = layer->special_priority | !!(layer->bitmap_special & SPECIAL_PRIORITY) << 2,
+             .window = layer->window
+         };
+         for (unsigned m = 0; m < 16; ++m)
+@@ -1007,7 +1049,7 @@ static void compose_rows(const RowJob *job, unsigned first, unsigned end)
+     /* High resolution (VDP2 manual, 12.1): no extended calculation, and in colour RAM modes 1 and 2 none at all on a second image in palette
+        format (table 12.1), the top image is shown as it is. */
+     const bool extended = (color_calculation & 0x400) && !job->high_resolution;
+-    const bool direct_only = job->high_resolution && (video->ram_control & 0x3000) != 0;
++    const bool direct_only = job->high_resolution && (video->ram_control & 0x3000) != 0, units = scene.special_units;
+     uint8_t *rgb = job->rgb + (size_t)first * job->width * 3;
+     for (unsigned y = first; y < end; ++y) {
+         /* Only keep the regions intersecting this scanline. */
+@@ -1062,7 +1104,7 @@ static void compose_rows(const RowJob *job, unsigned first, unsigned end)
+                 }
+                 int64_t sx, sy;
+                 Vdp2Color color;
+-                unsigned special_bit = 0, priority;
++                unsigned special_bits = 0, priority;
+                 bool shown;
+                 for (;;) { /* A second time for parameter B only, whose own layer never switches. */
+                     shown = !scan->transparent && source_coordinates(video, layer, scan, sample_x, &sx, &sy);
+@@ -1071,11 +1113,13 @@ static void compose_rows(const RowJob *job, unsigned first, unsigned end)
+                     layer = &scene.parameter_b;
+                     scan = &line_b;
+                 }
+-                if (shown && background_pixel(video, layer, sx, sy, &color, &special_bit) &&
+-                    (priority = pixel_priority(layer, special_bit)) != 0)
++                if (shown && background_pixel(video, layer, sx, sy, &color, &special_bits) &&
++                    (priority = pixel_priority(layer, special_bits)) != 0) {
++                    const bool takes_part = special_takes_part(layer, special_bits, color, units);
+                     insert_pixel(stack, (Vdp2Pixel){adjusted_color(color.rgb, layer->color_offset),
+                                  priority * 8 + tie_order[i], layer->mix, i, layer->color_mode >= 3,
+-                                 (color_calculation & (1u << i)) && (!layer->special_color || color.special)});
++                                 (color_calculation & (1u << i)) && (takes_part || units), !takes_part});
++                }
+             }
+             if (scene.sprites_enabled) {
+                 unsigned sprite = 0;
+@@ -1091,7 +1135,7 @@ static void compose_rows(const RowJob *job, unsigned first, unsigned end)
+             }
+             const Vdp2Pixel top = stack[0];
+             uint32_t color = top.color;
+-            if (top.calculate) {
++            if (top.calculate && !top.held && !(scene.calculation_window && window_hides(&scene, scene.calculation_window, x, y))) {
+                 Vdp2Pixel next = stack[1], below = stack[2];
+                 if (scene.line_enabled & (1u << top.layer)) {
+                     below = next;
+diff --git a/tests/colour_calculation.c b/tests/colour_calculation.c
+new file mode 100644
+index 0000000000000000000000000000000000000000..ddc50f40b60a918d66fc57c9e3bcbc325d42ee21
+--- /dev/null
++++ b/tests/colour_calculation.c
+@@ -0,0 +1,849 @@
++/* Special colour calculation (VDP2 manual, 12.3): by character, by dot with the special function codes (10.3) and by the top bit of the colours, on
++   the five scroll screens, with what goes with it: special priority, ratios, addition, extended calculation, the line colour, the colour offset,
++   the colour calculation window, high resolution. The memory is authored noise; every dot is compared with the manual's rules worked out here on
++   their own from the registers and the memory, and the finer picture with the console's. Prints the name of each case that fails.
++   With "time", how long pictures take. */
++#include "vdp1.h"
++#include "vdp2.h"
++#ifdef SATURNLLR_GPU_VIDEO
++#include "vdp2_gpu_frame.h"
++#endif
++
++#include <stdio.h>
++#include <string.h>
++#include <time.h>
++
++enum {
++    SCREENS = 5, NBG0 = 0, NBG1, NBG2, NBG3, RBG0, WIDEST = 704, HIGHEST = 480, VRAM_MASK = SATURN_VDP2_VRAM_BYTES - 1,
++    TABLES = 0x7f000, BACK_TABLE = TABLES + 0x200, LINE_TABLE = TABLES + 0x210, PITCH = 1408, ROWS = 960, RANDOM_SCENES = 500,
++    BY_SCREEN = 0, BY_CHARACTER, BY_DOT, BY_COLOR,
++    TWO_WORDS = 0, ONE_WORD, ONE_WORD_LONG, BITMAP, SHAPES
++};
++
++static SaturnVdp2 video;
++static uint8_t frame[SATURN_VDP1_FRAME_SIZE], picture[WIDEST * HIGHEST * 3];
++static unsigned failures, width, height;
++static int map_shift;                      /* RBG0: how far the map is moved to the right */
++/* Top images of a screen that calculates, by mode, format, shape, and whether the dot is calculated. */
++static unsigned seen[4][5][SHAPES][2];
++
++static uint32_t next_random(void)
++{
++    static uint32_t state = 0x2f6e2b1;
++    state ^= state << 13; state ^= state >> 17; state ^= state << 5;
++    return state;
++}
++static unsigned below(unsigned count) { return (next_random() >> 8) % count; }
++
++static void set(unsigned offset, unsigned value)
++{
++    if (!saturn_vdp2_write(&video, 0x05f80000 + offset, 2, value & 0xffff))
++        printf("register %03x refuses %04x\n", offset, value);
++}
++static unsigned get(unsigned offset) { return offset == 0x00e ? video.ram_control : video.registers[offset / 2]; }
++static unsigned half(unsigned address) { return video.vram[address & VRAM_MASK] << 8 | video.vram[(address + 1) & VRAM_MASK]; }
++static void put(unsigned address, uint32_t value)
++{
++    for (unsigned i = 0; i < 4; ++i)
++        video.vram[address + i] = (uint8_t)(value >> (24 - 8 * i));
++}
++
++static void check(const char *name, bool passed)
++{
++    if (!passed) {
++        printf("FAIL %s\n", name);
++        ++failures;
++    }
++}
++
++/* ---- the manual's picture ---- */
++
++typedef struct {
++    bool there, as_top, under, direct;     /* calculated as the top image, and under it (12.3: the special modes are for top images) */
++    uint32_t color;
++    unsigned order, ratio, screen;
++} Image;
++
++static uint32_t widened(unsigned word)
++{
++    uint32_t color = 0;
++    for (unsigned i = 0; i < 3; ++i) {
++        const unsigned level = word >> (5 * i) & 31;
++        color |= (level << 3 | level >> 2) << (8 * i);
++    }
++    return color;
++}
++
++static uint32_t color_memory(unsigned index, bool *top_bit)
++{
++    const unsigned mode = get(0x00e) >> 12 & 3, at = (index & (mode == 1 ? 2047 : 1023)) * 2;
++    const unsigned word = video.cram[at] << 8 | video.cram[at + 1];
++    *top_bit = word >> 15;
++    return mode == 2 ? (uint32_t)(word & 255) << 16 | video.cram[0x800 + at] << 8 | video.cram[0x801 + at] : widened(word);
++}
++
++static unsigned format_of(unsigned n)
++{
++    return n == NBG0 ? get(0x028) >> 4 & 7 : n == NBG1 ? get(0x028) >> 12 & 3 : n == NBG2 ? get(0x02a) >> 1 & 1 : n == NBG3 ? get(0x02a) >> 5 & 1 :
++           get(0x02a) >> 12 & 7;
++}
++static unsigned control_of(unsigned n) /* bit 0: characters of two by two cells; bit 1: a bitmap */
++{
++    return n == NBG0 ? get(0x028) & 3 : n == NBG1 ? get(0x028) >> 8 & 3 : n == NBG2 ? get(0x02a) & 1 : n == NBG3 ? get(0x02a) >> 4 & 1 : get(0x02a) >> 8 & 3;
++}
++static unsigned shape_of(unsigned n)
++{
++    return (control_of(n) & 2) ? BITMAP : !(get(0x030 + 2 * n) & 0x8000) ? TWO_WORDS : (get(0x030 + 2 * n) & 0x4000) ? ONE_WORD_LONG : ONE_WORD;
++}
++static bool enabled(unsigned n) { return get(0x020) >> n & 1; }
++static bool calculates(unsigned n) { return get(0x0ec) >> n & 1; }
++static unsigned mode_of(unsigned n) { return get(0x0ee) >> (2 * n) & 3; }
++static bool high(void) { return video.tvmd & 2; }
++
++static Image screen_image(unsigned n, int x, int y)
++{
++    static const unsigned bits[] = {4, 8, 16, 16, 32};
++    const unsigned format = format_of(n), control = control_of(n), names = get(0x030 + 2 * n);
++    Image image = {.screen = n, .direct = format >= 3};
++    if (!enabled(n))
++        return image;
++    if (n == RBG0)
++        x = (high() ? x / 2 : x) - map_shift;   /* a dot of RBG0 is two of the picture (6.2) */
++    unsigned address, dot, special, palette = 0;
++    if (control & 2) {
++        const unsigned numbers = n == RBG0 ? get(0x02e) : get(0x02c) >> (8 * n);
++        special = numbers >> 4 & 3;             /* page 112: BMPR above BMCC */
++        palette = (numbers & 7) << 4;
++        address = 0;
++        dot = ((unsigned)y & 255) * 512 + ((unsigned)x & 511);
++    } else {
++        const bool outside = n == RBG0 && x < 0 && (get(0x03a) >> 10 & 3) == 1, two_words = !(names & 0x8000) && !outside;
++        const unsigned cell = control & 1 ? 16 : 8, side = 512 / cell, bytes = (names & 0x8000) ? 2 : 4;
++        const unsigned page = get(n == RBG0 ? 0x050 : 0x040 + 4 * n) & 63;
++        const unsigned at = page * side * side * bytes + (((unsigned)y & 511) / cell * side + ((unsigned)x & 511) / cell) * bytes;
++        const unsigned word = outside ? get(0x0b8) : half(at);
++        unsigned character, flips = 0;
++        if (two_words) {                        /* figure 4.9 */
++            special = word >> 12 & 3;
++            flips = word >> 14;
++            palette = word & 127;
++            character = half(at + 2) & 0x7fff;
++        } else {                                /* figure 4.10 */
++            special = names >> 8 & 3;
++            palette = format ? word >> 8 & 0x70 : word >> 12 | (names >> 5 & 7) << 4;
++            character = names & 0x4000 ? word & 0xfff : word & 0x3ff;
++            if (!(names & 0x4000))
++                flips = word >> 10 & 3;
++            const unsigned length = names & 0x4000 ? 12 : 10;
++            if (cell == 8)
++                character |= (names & 31) >> (length - 10) << length;
++            else
++                character = character << 2 | (names & 3) | (names & 31) >> (length - 8) << (length + 2);
++        }
++        unsigned px = (unsigned)x & (cell - 1), py = (unsigned)y & (cell - 1);
++        if (flips & 1)
++            px = cell - 1 - px;
++        if (flips & 2)
++            py = cell - 1 - py;
++        address = character * 32 + (py / 8 * 2 + px / 8) * 8 * bits[format];
++        dot = py % 8 * 8 + px % 8;
++    }
++    unsigned code = half(address + dot * bits[format] / 8);
++    const bool shown_all = get(0x020) >> (8 + n) & 1;
++    bool top_bit;
++    if (format >= 3) {
++        const uint32_t data = format == 3 ? code : (uint32_t)code << 16 | half(address + dot * 4 + 2);
++        top_bit = code >> 15;
++        image.there = top_bit || shown_all;
++        image.color = format == 3 ? widened(data) : data & 0xffffff;
++    } else {
++        code = format == 0 ? code >> (dot & 1 ? 8 : 12) & 15 : format == 1 ? code >> 8 : code & 0x7ff;
++        const unsigned offset = n == RBG0 ? get(0x0e6) & 7 : get(0x0e4) >> (4 * n) & 7;
++        const unsigned number = format == 0 ? palette * 16 : format == 1 ? (palette & 0x70) * 16 : (control & 2) ? (palette & 0x70) * 16 : 0;
++        image.there = code || shown_all;
++        image.color = color_memory(offset * 256 + number + code, &top_bit);
++    }
++    unsigned priority = n == RBG0 ? get(0x0fc) & 7 : get(0x0f8 + (n & 2)) >> (8 * (n & 1)) & 7;
++    if (get(0x0ea) >> (2 * n) & 3)
++        priority = (priority & 6) | special >> 1; /* table 11.2 */
++    image.there = image.there && priority;
++    image.order = priority * 8 + (n == RBG0 ? 5 : 4 - n);
++    image.ratio = 32 - (calculates(n) ? (n == RBG0 ? get(0x10c) : get(0x108 + (n & 2)) >> (8 * (n & 1))) & 31 : 0);
++    image.under = image.as_top = calculates(n);
++    if (image.as_top)
++        switch (mode_of(n)) {                   /* table 12.3 */
++        case BY_CHARACTER: image.as_top = special & 1; break;
++        case BY_DOT: image.as_top = (special & 1) && (get(0x026) >> ((get(0x024) >> n & 1) * 8 + (code & 15) / 2) & 1); break;
++        case BY_COLOR: image.as_top = format >= 3 || top_bit; break;
++        default: break;
++        }
++    return image;
++}
++
++/* Sprites of type 0, all of the first priority and ratio, and calculated up to a priority (9.1, 9.2). */
++static Image sprite_image(int x, int y)
++{
++    const unsigned at = ((unsigned)y * 512 + (unsigned)x) * 2, word = high() ? 0 : frame[at] << 8 | frame[at + 1], priority = get(0x0f0) & 7;
++    bool top_bit;
++    Image image = {.there = word && priority, .order = priority * 8 + 6, .ratio = 32 - (get(0x100) & 31), .screen = SCREENS};
++    image.color = color_memory((get(0x0e6) >> 4 & 7) * 256 + word, &top_bit);
++    image.as_top = image.under = (get(0x0ec) & 0x40) && priority <= (get(0x0e0) >> 8 & 7);
++    return image;
++}
++
++static uint32_t mixed(uint32_t a, uint32_t b, unsigned ratio, bool add)
++{
++    uint32_t out = 0;
++    for (unsigned i = 0; i < 24; i += 8) {
++        unsigned level = (a >> i & 255) * (add ? 32 : ratio) + (b >> i & 255) * (add ? 32 : 32 - ratio);
++        level /= 32;
++        out |= (level > 255 ? 255 : level) << i;
++    }
++    return out;
++}
++
++static bool in_window(unsigned w, int x, int y)
++{
++    const unsigned at = 0x0c0 + 8 * w;
++    const int left = (int)get(at), right = (int)get(at + 4), dot = high() ? x : 2 * x + 1;
++    return dot >= (left & (high() ? ~0 : ~1)) && dot <= (right | !high()) && y >= (int)get(at + 2) && y <= (int)get(at + 6);
++}
++
++/* 8.1 and 8.2: nothing is calculated in the window's active area. */
++static bool window_closes(int x, int y)
++{
++    const unsigned control = get(0x0d6) >> 8;
++    bool any = false, all = true;
++    for (unsigned w = 0; w < 2; ++w)
++        if (control >> (2 * w) & 2) {
++            const bool active = in_window(w, x, y) != (control >> (2 * w) & 1);
++            any |= active;
++            all &= active;
++        }
++    return control & 0x80 ? all : any;
++}
++
++static uint32_t moved(uint32_t color, unsigned screen)
++{
++    static const unsigned enables[] = {0, 1, 2, 3, 4, 6, 5}; /* the back screen last */
++    uint32_t out = 0;
++    for (unsigned i = 0; i < 3; ++i) {
++        int level = color >> (8 * i) & 255;
++        if (get(0x110) >> enables[screen] & 1)
++            level += (int)(get(0x114 + 2 * i) & 511) - (int)(get(0x114 + 2 * i) & 256) * 2;
++        out |= (uint32_t)(level < 0 ? 0 : level > 255 ? 255 : level) << (8 * i);
++    }
++    return out;
++}
++
++static uint32_t expected(int x, int y)
++{
++    const unsigned control = get(0x0ec), memory = get(0x00e) >> 12 & 3;
++    Image images[4];
++    const Image back = {.there = true, .direct = true, .color = widened(half(BACK_TABLE)), .ratio = 32 - (get(0x10e) >> 8 & 31), .screen = SCREENS + 1};
++    for (unsigned i = 0; i < 4; ++i)
++        images[i] = back;
++    for (unsigned n = 0; n <= SCREENS; ++n) {
++        Image image = n < SCREENS ? screen_image(n, x, y) : sprite_image(x, y);
++        for (unsigned i = 0; image.there && i < 4; ++i)
++            if (image.order > images[i].order) {
++                const Image other = images[i];
++                images[i] = image;
++                image = other;
++            }
++    }
++    const Image top = images[0];
++    if (top.screen < SCREENS && calculates(top.screen))
++        ++seen[mode_of(top.screen)][format_of(top.screen)][shape_of(top.screen)][top.as_top];
++    if (!top.as_top || window_closes(x, y))
++        return moved(top.color, top.screen);
++    Image second = images[1], third = images[2];
++    if (top.screen <= SCREENS && (get(0x0e8) >> top.screen & 1)) {
++        bool top_bit;
++        third = second;
++        second = (Image){.color = color_memory(half(LINE_TABLE) & 0x7ff, &top_bit), .ratio = 32 - (get(0x10e) & 31), .under = control >> 5 & 1};
++    }
++    if ((control & 0x400) && !high() && second.under && (!memory || third.direct))
++        second.color = mixed(second.color, third.color, 16, false); /* table 12.2 */
++    if (high() && memory && !second.direct)
++        return moved(top.color, top.screen);    /* table 12.1 */
++    return moved(mixed(top.color, second.color, (control & 0x200) ? second.ratio : top.ratio, control & 0x100), top.screen);
++}
++
++/* ---- comparing ---- */
++
++static bool render(void)
++{
++    const SaturnVdp2Sprites sprites = {.shown = frame};
++    return saturn_vdp2_render_frames(&video, &sprites, NULL, 0, 0, picture, sizeof(picture), &width, &height);
++}
++
++static uint32_t shown(unsigned x, unsigned y)
++{
++    const uint8_t *dot = picture + (y * width + x) * 3;
++    return dot[0] | dot[1] << 8 | (uint32_t)dot[2] << 16;
++}
++
++#ifndef SATURNLLR_GPU_VIDEO
++static uint32_t pixels[PITCH * ROWS];
++static uint16_t words[512 * 4 * 256 * 4];
++
++static bool finer(unsigned points, SaturnTextureFilter filter)
++{
++    for (unsigned y = 0; y < 256 * points; ++y)
++        for (unsigned x = 0; x < 512 * points; ++x) {
++            const unsigned at = (y / points * 512 + x / points) * 2;
++            words[y * 512 * points + x] = (uint16_t)(frame[at] << 8 | frame[at + 1]);
++        }
++    const SaturnFineSprites sprites = {words, NULL, points, filter};
++    unsigned wide, tall;
++    return saturn_vdp2_render_fine(&video, &sprites, false, pixels, PITCH, ROWS, &wide, &tall);
++}
++
++static uint32_t point(unsigned x, unsigned y)
++{
++    const uint32_t pixel = pixels[y * PITCH + x];
++    return (pixel >> 16 & 255) | (pixel & 0xff00) | (pixel & 255) << 16;
++}
++
++/* Everything here is shown dot for dot: the finer picture is the console's in bigger dots. */
++static bool finer_matches(unsigned points, SaturnTextureFilter filter)
++{
++    if (!finer(points, filter))
++        return false;
++    for (unsigned y = 0; y < height * points; ++y)
++        for (unsigned x = 0; x < width * points; ++x)
++            if (point(x, y) != shown(x / points, y / points)) {
++                printf("point %u, %u of %u to a dot: %06x, the console's dot %06x\n", x, y, points, point(x, y), shown(x / points, y / points));
++                return false;
++            }
++    return true;
++}
++#endif
++
++static bool matches(void)
++{
++    if (!render())
++        return puts("refused"), false;
++    for (unsigned y = 0; y < height; ++y)
++        for (unsigned x = 0; x < width; ++x) {
++            const uint32_t right = expected((int)x, (int)y);
++            if (shown(x, y) != right) {
++                printf("dot %u, %u: %06x, not %06x\n", x, y, shown(x, y), right);
++                return false;
++            }
++        }
++    return true;
++}
++
++static void compare(const char *name)
++{
++    const bool right = matches();
++    check(name, right);
++#ifndef SATURNLLR_GPU_VIDEO
++    static unsigned turn;
++    ++turn;
++    if (right && !(video.tvmd & 0xc2) && !finer_matches(turn % 8 ? 2 : 4, (SaturnTextureFilter)(turn % 3))) {
++        printf("FAIL the finer picture of %s\n", name);
++        ++failures;
++    }
++#endif
++}
++
++static void refuses(const char *name)
++{
++    bool refused = !render();
++#ifndef SATURNLLR_GPU_VIDEO
++    refused = refused && ((video.tvmd & 0xc2) || !finer(2, SATURN_TEXTURE_NEAREST));
++#endif
++    check(name, refused);
++}
++
++/* ---- scenes ---- */
++
++static void noise(void)
++{
++    /* A quarter of the bytes 0, in pairs and fours: holes in every format. */
++    for (unsigned at = 0; at < SATURN_VDP2_VRAM_BYTES; at += 4)
++        put(at, next_random() & (below(4) ? 0xffffffff : below(2) ? 0xffff : 0));
++    for (unsigned at = 0; at < SATURN_VDP2_CRAM_BYTES; ++at)
++        video.cram[at] = (uint8_t)(next_random() >> 9);
++    memset(frame, 0, sizeof(frame));
++    for (unsigned at = 0; at < sizeof(frame); at += 16)
++        if (!below(6))
++            for (unsigned i = 0; i < 16; i += 2)
++                frame[at + i] = (uint8_t)below(4), frame[at + i + 1] = (uint8_t)(1 + below(254));
++    /* RBG0 lies straight on the screen (6.1). */
++    for (unsigned at = TABLES; at < TABLES + 0x100; at += 4)
++        put(at, 0);
++    put(TABLES + 0x10, 1 << 16);
++    put(TABLES + 0x14, 1 << 16);
++    put(TABLES + 0x1c, 1 << 16);
++    put(TABLES + 0x2c, 1 << 16);
++    put(TABLES + 0x4c, 1 << 16);
++    put(TABLES + 0x50, 1 << 16);
++    put(BACK_TABLE, 0x2d4b << 16);
++    put(LINE_TABLE, 0x0155 << 16);
++}
++
++static void field(unsigned offset, unsigned shift, unsigned bits, unsigned value)
++{
++    const unsigned mask = ((1u << bits) - 1) << shift;
++    set(offset, (get(offset) & ~mask) | (value << shift & mask));
++}
++
++/* The registers: every screen off, 2,048 colours. */
++static void start(void)
++{
++    for (unsigned offset = 0x010; offset < 0x120; offset += 2)
++        set(offset, 0);
++    set(0x000, 0x8000);
++    set(0x00e, 0x1000);
++    set(0x078, 1); set(0x07c, 1); set(0x088, 1); set(0x08c, 1);
++    set(0x0ac, BACK_TABLE >> 17); set(0x0ae, BACK_TABLE / 2 & 0xffff);
++    set(0x0a8, LINE_TABLE >> 17); set(0x0aa, LINE_TABLE / 2 & 0xffff);
++    set(0x0bc, TABLES >> 17); set(0x0be, TABLES / 2 & 0xffff);
++    put(TABLES + 0x44, 0);
++    map_shift = 0;
++    set(0x10e, 0x0c14);
++}
++
++static void show(unsigned n, unsigned format, unsigned shape, bool big, unsigned page, unsigned priority)
++{
++    static const struct { uint16_t offset; uint8_t size, format, bits; } at[] = {{0x028, 0, 4, 3}, {0x028, 8, 12, 2}, {0x02a, 0, 1, 1}, {0x02a, 4, 5, 1}, {0x02a, 8, 12, 3}};
++    field(0x020, n, 1, 1);
++    field(at[n].offset, at[n].size, n == NBG2 || n == NBG3 ? 1 : 2, shape == BITMAP ? 2 : big);
++    field(at[n].offset, at[n].format, at[n].bits, format);
++    field(0x030 + 2 * n, 14, 2, shape == ONE_WORD ? 2 : shape == ONE_WORD_LONG ? 3 : 0);
++    for (unsigned i = 0; i < (n == RBG0 ? 16u : 4u); i += 2)
++        set((n == RBG0 ? 0x050 : 0x040 + 4 * n) + i, page << 8 | page);
++    field(n == RBG0 ? 0x0fc : 0x0f8 + (n & 2), n == RBG0 ? 0 : 8 * (n & 1), 3, priority);
++}
++
++/* The two special function bits a screen has for all its characters: one-word names and bitmaps. */
++static void whole_bits(unsigned n, unsigned bits)
++{
++    field(0x030 + 2 * n, 8, 2, bits);
++    if (n < 2 || n == RBG0)
++        field(n == RBG0 ? 0x02e : 0x02c, n == RBG0 ? 4 : 4 + 8 * n, 2, bits);
++}
++
++static void calculate(unsigned n, unsigned mode, unsigned ratio)
++{
++    field(0x0ec, n, 1, 1);
++    field(0x0ee, 2 * n, 2, mode);
++    field(n == RBG0 ? 0x10c : 0x108 + (n & 2), n == RBG0 ? 0 : 8 * (n & 1), 5, ratio);
++}
++
++static bool allowed(unsigned n, unsigned format, unsigned shape)
++{
++    static const unsigned formats[] = {5, 4, 2, 2, 5};
++    return format < formats[n] && (shape != BITMAP || (n != NBG2 && n != NBG3));
++}
++
++/* One screen over another and the back screen, in every mode, format and shape. */
++static void each_kind(void)
++{
++    static const char *const screens[] = {"NBG0", "NBG1", "NBG2", "NBG3", "RBG0"}, *const modes[] = {"", "by character", "by dot", "by the top bit"};
++    static const char *const formats[] = {"16 colours", "256 colours", "2,048 colours", "32,768 colours", "16 million colours"};
++    static const char *const shapes[] = {"two words", "one word", "one word, long numbers", "a bitmap"};
++    unsigned turn = 0;
++    for (unsigned mode = BY_CHARACTER; mode <= BY_COLOR; ++mode)
++        for (unsigned n = 0; n < SCREENS; ++n)
++            for (unsigned format = 0; format < 5; ++format)
++                for (unsigned shape = 0; shape < SHAPES; ++shape) {
++                    if (!allowed(n, format, shape) || (mode == BY_DOT && format >= 3))
++                        continue;
++                    /* Names and bitmaps with one pair of bits for the whole screen: each of the four in turn. */
++                    for (unsigned bits = 0; bits < (shape == TWO_WORDS ? 1u : 4u); ++bits, ++turn) {
++                        start();
++                        set(0x00e, turn % 3 << 12);
++                        /* The other screen lies between this one's two special priorities. */
++                        const bool special_priority = turn / 3 % 2;
++                        show(n, format, shape, turn / 2 % 2, 8 + n, special_priority ? 4 + turn % 2 : 5);
++                        show(n == NBG2 ? NBG3 : NBG2, turn % 2, TWO_WORDS, false, 13, n == NBG3 ? 4 : 5);
++                        whole_bits(n, bits);
++                        calculate(n, mode, 5 + turn % 23);
++                        set(0x024, turn % 4 == 0 ? 0 : 1u << n);  /* code A, or B for this screen alone */
++                        set(0x026, turn % 4 == 0 ? 0x93 : 0x4c93);
++                        field(0x0ea, 2 * n, 2, special_priority);
++                        field(0x0e4, 4 * (n & 3), 3, turn);
++                        char name[128];
++                        snprintf(name, sizeof(name), "%s %s, %s, %s, bits %u%s", screens[n], modes[mode], formats[format], shapes[shape], bits,
++                                 special_priority ? ", special priority" : "");
++                        compare(name);
++                    }
++                }
++}
++
++/* Each bit of both function codes on its own, on 16, 256 and 2,048 colours. */
++static void each_code(void)
++{
++    for (unsigned bit = 0; bit < 16; ++bit) {
++        start();
++        show(NBG0, bit % 3, BITMAP, false, 0, 4);
++        show(NBG3, 0, TWO_WORDS, false, 9, 2);
++        whole_bits(NBG0, 1);
++        calculate(NBG0, BY_DOT, 11);
++        set(0x026, 1u << bit);
++        set(0x024, bit / 8);
++        char name[32];
++        snprintf(name, sizeof(name), "function code bit %u", bit);
++        compare(name);
++        /* Dots that are not transparent, code 0 among them. */
++        field(0x020, 8, 1, 1);
++        compare("the same without transparency");
++    }
++}
++
++/* NBG0 by character, NBG1 by dot, NBG2 by the top bit, NBG3 whole, special priority on two of them. */
++static void four_screens(void)
++{
++    start();
++    show(NBG0, 1, TWO_WORDS, false, 8, 5);
++    show(NBG1, 0, TWO_WORDS, true, 30, 4);
++    show(NBG2, 1, ONE_WORD, false, 21, 4);
++    show(NBG3, 0, ONE_WORD_LONG, false, 27, 2);
++    calculate(NBG0, BY_CHARACTER, 9);
++    calculate(NBG1, BY_DOT, 20);
++    calculate(NBG2, BY_COLOR, 14);
++    calculate(NBG3, BY_SCREEN, 26);
++    set(0x026, 0x1ce5);
++    set(0x024, 2);
++    set(0x0ea, 0x0005);
++    set(0x0f0, 3);
++    set(0x100, 7);
++}
++
++static void combinations(void)
++{
++    four_screens();
++    compare("four screens and sprites");
++    field(0x0ec, 9, 1, 1);
++    compare("the ratio of the second image");
++    field(0x0ec, 9, 1, 0);
++    field(0x0ec, 8, 1, 1);
++    compare("addition");
++    for (unsigned memory = 0; memory < 3; ++memory) {
++        four_screens();
++        set(0x00e, memory << 12);
++        field(0x0ec, 10, 1, 1);
++        compare("extended calculation");
++        show(NBG1, 3, BITMAP, false, 0, 4);
++        calculate(NBG1, BY_COLOR, 20);
++        compare("extended calculation over direct colours");
++        field(0x0ec, 6, 1, 1);
++        field(0x0e0, 8, 3, 7);
++        compare("extended calculation, sprites too");
++        four_screens();
++        set(0x00e, memory << 12);
++        set(0x0e8, 0x0003);
++        compare("the line colour");
++        field(0x0ec, 5, 1, 1);
++        compare("the line colour, its enable bit alone");
++        field(0x0ec, 5, 1, 0);
++        field(0x0ec, 10, 1, 1);
++        compare("the line colour in extended calculation, not calculated itself");
++        field(0x0ec, 5, 1, 1);
++        refuses("four images: refused");
++        set(0x0e8, 0x0010);
++        compare("the line colour of a screen that is off");
++    }
++
++    /* The same offset for all, and colours it does not carry past an end: before or after the calculation (13.1), it is the same sum. */
++    uint8_t held[SATURN_VDP2_CRAM_BYTES];
++    memcpy(held, video.cram, sizeof(held));
++    for (unsigned at = 0; at < SATURN_VDP2_CRAM_BYTES; at += 2) {
++        const unsigned word = (next_random() & 0x8000) | (10 + below(12)) << 10 | (10 + below(12)) << 5 | (10 + below(12));
++        video.cram[at] = (uint8_t)(word >> 8);
++        video.cram[at + 1] = (uint8_t)word;
++    }
++    four_screens();
++    set(0x110, 0x007f);
++    set(0x114, 60); set(0x116, 0x1c4); set(0x118, 33);
++    compare("the colour offset");
++    memcpy(video.cram, held, sizeof(held));
++
++    static const uint8_t windows[] = {0x02, 0x03, 0x08, 0x0c, 0x0a, 0x8a, 0x0b, 0x8e, 0x80, 0x05};
++    for (unsigned i = 0; i < sizeof(windows); ++i) {
++        four_screens();
++        set(0x0c0, 40 * 2); set(0x0c2, 30); set(0x0c4, 200 * 2); set(0x0c6, 150);
++        set(0x0c8, 121 * 2 + 1); set(0x0ca, 100); set(0x0cc, 300 * 2); set(0x0ce, 210);
++        set(0x0d6, windows[i] << 8);
++        char name[48];
++        snprintf(name, sizeof(name), "colour calculation window %02x", windows[i]);
++        compare(name);
++        if (i == 4) {
++            set(0x0d8, 0x8000);
++            refuses("a line window: refused");
++            set(0x0d8, 0);
++            set(0x0d6, 0x2200);
++            set(0x0e0, 0x0010);
++            refuses("the sprite window: refused");
++        }
++    }
++
++    four_screens();
++    show(RBG0, 1, TWO_WORDS, false, 12, 6);
++    calculate(RBG0, BY_DOT, 16);
++    set(0x024, 0x12);
++    compare("RBG0 above them");
++    /* Beyond the map's left edge RBG0 repeats a character: a one-word name, with the bits of the control register (4.10, page 115). */
++    put(TABLES + 0x44, (uint32_t)-(150 << 16));
++    map_shift = 150;
++    set(0x03a, 0x0400);
++    set(0x0b8, 0x2ab3);
++    for (unsigned bits = 0; bits < 4; ++bits) {
++        set(0x038, bits << 8);
++        set(0x0ea, 0x0100);
++        calculate(RBG0, bits & 1 ? BY_DOT : BY_CHARACTER, 16);
++        compare("RBG0 beyond its map");
++    }
++
++#ifdef SATURNLLR_GPU_VIDEO
++    static const uint16_t displays[] = {0x8002, 0x8003};  /* that build has no interlace */
++#else
++    static const uint16_t displays[] = {0x8002, 0x8003, 0x80c0, 0x80c2};
++#endif
++    for (unsigned i = 0; i < sizeof(displays) / sizeof(*displays); ++i)
++        for (unsigned memory = 0; memory < 3; ++memory) {
++            four_screens();
++            set(0x0f0, 0);
++            set(0x000, displays[i]);
++            set(0x00e, memory << 12);
++            compare("high resolution or double density");
++            show(NBG1, 3, BITMAP, false, 0, 4);
++            calculate(NBG1, BY_CHARACTER, 20);
++            show(RBG0, 1, TWO_WORDS, false, 12, 5);
++            calculate(RBG0, BY_DOT, 16);
++            field(0x0ec, 10, 1, displays[i] & 2);
++            compare("high resolution or double density over direct colours");
++        }
++    set(0x000, 0x8000);
++
++    /* Mode 3 alone, where nothing but its top images is asked. */
++    four_screens();
++    calculate(NBG0, BY_COLOR, 9);
++    calculate(NBG1, BY_COLOR, 20);
++    compare("by the top bit alone");
++
++    for (unsigned format = 3; format < 5; ++format) {
++        start();
++        show(NBG0, format, BITMAP, false, 0, 4);
++        calculate(NBG0, BY_DOT, 9);
++        refuses("direct colours by dot: refused");
++        field(0x0ec, 0, 1, 0);
++        compare("the same without calculation");
++        show(NBG2, 1, TWO_WORDS, false, 9, 5);
++        calculate(NBG2, BY_CHARACTER, 9);
++        calculate(NBG0, BY_COLOR, 9);
++        field(0x020, 8, 1, 1);
++        field(0x0f8, 0, 3, 6);
++        compare("direct colours by the top bit, without transparency: all calculated");
++    }
++    start();
++    show(NBG0, 1, TWO_WORDS, false, 9, 5);
++    calculate(NBG0, BY_CHARACTER, 9);
++    set(0x0ea, 2);
++    refuses("special priority by dot: refused");
++}
++
++static void backwards(void (*band)(void *user, unsigned index), void *user, unsigned count)
++{
++    while (count--)
++        band(user, count);
++}
++
++/* Whether the manual or the engine has no picture for it. */
++static bool to_refuse(void)
++{
++    unsigned lines = 0;
++    for (unsigned n = 0; n < SCREENS; ++n) {
++        if (enabled(n) && calculates(n) && mode_of(n) == BY_DOT && format_of(n) >= 3)
++            return true;
++        lines |= (enabled(n) && calculates(n)) << n;
++    }
++    lines |= (get(0x0ec) >> 6 & 1) << SCREENS;
++    return (get(0x0ec) & 0x420) == 0x420 && !high() && (get(0x0e8) & lines);
++}
++
++static void random_scenes(void)
++{
++    unsigned refused = 0;
++    for (unsigned scene = 0; scene < RANDOM_SCENES; ++scene) {
++        if (scene % 50 == 49)
++            noise();
++        start();
++        set(0x000, 0x8000 | (below(5) ? 0 : 2) | below(2) | (below(3) ? 0 : 0x10));
++        set(0x00e, below(3) << 12);
++        bool special = false;
++        while (!special)
++            for (unsigned n = 0; n < SCREENS; ++n) {
++                unsigned format = below(5), shape = below(SHAPES);
++                if (!below(3) || !allowed(n, format, shape))
++                    continue;
++                show(n, format, shape, below(2), below(64), below(8));
++                whole_bits(n, below(4));
++                field(0x020, 8 + n, 1, below(4) == 0);
++                field(0x030 + 2 * n, 0, 8, below(256));
++                field(0x0ea, 2 * n, 2, below(2));
++                if (below(4))
++                    calculate(n, format >= 3 && below(8) ? BY_COLOR - 2 * below(2) : below(4), below(32));
++                special = special || (calculates(n) && (mode_of(n) == BY_CHARACTER || mode_of(n) == BY_DOT));
++            }
++        set(0x02c, (get(0x02c) & 0x3030) | below(8) << 8 | below(8));
++        set(0x02e, (get(0x02e) & 0x0030) | below(8));
++        set(0x024, below(32));
++        set(0x026, next_random());
++        set(0x0e0, below(8) << 8);
++        set(0x0e4, next_random() & 0x7777);
++        set(0x0e6, next_random() & 0x0077);
++        set(0x0f0, high() ? 0 : below(8));
++        set(0x100, below(32));
++        set(0x10e, next_random() & 0x1f1f);
++        set(0x0e8, below(2) ? 0 : below(64));
++        set(0x0ec, get(0x0ec) | (next_random() & 0x0760 & next_random()) | (below(3) ? 0 : 0x0400));
++        for (unsigned i = 0x0c0; i < 0x0d0; i += 2)
++            set(i, i & 2 ? below(240) : below(high() ? 704 : 1024));
++        set(0x0d6, below(2) ? 0 : next_random() & 0x8f00);
++        char name[32];
++        snprintf(name, sizeof(name), "random scene %u", scene);
++        if (to_refuse()) {
++            refuses(name);
++            ++refused;
++            continue;
++        }
++        compare(name);
++        if (scene % 10 == 0) {
++            saturn_vdp2_set_band_runner(backwards, 7);
++            compare("the same in bands");
++            saturn_vdp2_set_band_runner(NULL, 1);
++        }
++    }
++    printf("random scenes: %u drawn, %u refused\n", RANDOM_SCENES - refused, refused);
++}
++
++#ifndef SATURNLLR_GPU_VIDEO
++/* A stretched plane, smoothed: white dots over a black back screen, so that a point is grey where its dot is calculated and white where not. */
++static void smoothed_choice(void)
++{
++    memset(video.cram, 0, sizeof(video.cram));
++    for (unsigned at = 0; at < SATURN_VDP2_CRAM_BYTES; at += 2) {
++        video.cram[at] = (uint8_t)(0x7f | (next_random() & 0x80));
++        video.cram[at + 1] = 0xff;
++    }
++    put(BACK_TABLE, 0);
++    memset(frame, 0, sizeof(frame));
++    for (unsigned turn = 0; turn < 36; ++turn) {
++        const unsigned mode = BY_CHARACTER + turn % 3, points = turn / 3 % 2 ? 4 : 2, n = turn / 6 % 2 ? RBG0 : NBG0;
++        start();
++        show(n, turn / 12 % 2, TWO_WORDS, false, 8, 4);
++        calculate(n, mode, 16);
++        set(0x026, 0x00a6);
++        set(0x078, 0); set(0x07a, 0x8000); set(0x07c, 0); set(0x07e, 0x8000);  /* NBG0 at half a dot a dot (5.2) */
++        put(TABLES + 0x4c, 1 << 15); put(TABLES + 0x50, 1 << 15);             /* RBG0 the same (6.1) */
++        bool right = finer(points, (SaturnTextureFilter)(turn % 9 / 3)), both[2] = {false, false};
++        for (unsigned y = 0; right && y < 224 * points; ++y)
++            for (unsigned x = 0; x < 320 * points; ++x) {
++                const Image image = screen_image(n, (int)(x / (2 * points)), (int)(y / (2 * points)));
++                const uint32_t color = !image.there ? 0 : image.as_top ? 0x7f7f7f : 0xffffff;
++                both[image.there && image.as_top] = true;
++                if (point(x, y) != color) {
++                    printf("point %u, %u of %u to a dot: %06x, not %06x\n", x, y, points, point(x, y), color);
++                    right = false;
++                    break;
++                }
++            }
++        char name[64];
++        snprintf(name, sizeof(name), "the choice on a stretched plane, turn %u", turn);
++        check(name, right && both[0] && both[1]);
++    }
++    put(TABLES + 0x4c, 1 << 16);
++    put(TABLES + 0x50, 1 << 16);
++}
++#else
++static void gpu_refusals(void)
++{
++    static SaturnVdp2GpuFrame gpu;
++    for (unsigned mode = 0; mode < 4; ++mode) {
++        four_screens();
++        for (unsigned n = 0; n < 4; ++n)
++            calculate(n, n == 1 ? mode : BY_SCREEN, 9);
++        check("the GPU draws modes 0 and 3 only", saturn_vdp2_gpu_prepare(&video, 0, 0, &gpu) == (mode == BY_SCREEN || mode == BY_COLOR));
++    }
++    /* The bitmap's special priority bit has a place of its own there, next to the colour calculation bit it must not be mistaken for. */
++    for (unsigned bits = 0; bits < 4; ++bits) {
++        start();
++        show(NBG0, 1, BITMAP, false, 0, 4);
++        whole_bits(NBG0, bits);
++        set(0x0ea, 1);
++        check("the GPU's special priority bit", saturn_vdp2_gpu_prepare(&video, 0, 0, &gpu) && gpu.layers[NBG0].special_priority == (1 | bits >> 1 << 2));
++    }
++}
++#endif
++
++static double seconds(void)
++{
++    struct timespec now;
++    timespec_get(&now, TIME_UTC);
++    return (double)now.tv_sec + now.tv_nsec * 1e-9;
++}
++
++/* The four screens of these cases, each with the same mode: the best of many pictures. */
++static void time_all(void)
++{
++    for (unsigned mode = 0; mode < 4; ++mode) {
++        double own = 1e9, fine = 1e9;
++        four_screens();
++        for (unsigned n = 0; n < 4; ++n)
++            calculate(n, mode, 9);
++        for (unsigned turn = 0; turn < 300; ++turn) {
++            const double begin = seconds();
++            if (!render())
++                own = -1;
++            const double end = seconds();
++            own = end - begin < own ? end - begin : own;
++#ifndef SATURNLLR_GPU_VIDEO
++            if (turn % 10)
++                continue;
++            finer(2, SATURN_TEXTURE_NEAREST);
++            const SaturnFineSprites sprites = {words, NULL, 2, SATURN_TEXTURE_NEAREST};
++            unsigned wide, tall;
++            const double again = seconds();
++            if (!saturn_vdp2_render_fine(&video, &sprites, false, pixels, PITCH, ROWS, &wide, &tall))
++                fine = -1;
++            const double last = seconds();
++            fine = last - again < fine ? last - again : fine;
++#endif
++        }
++        printf("mode %u: a picture %.3f ms, a finer one %.3f ms\n", mode, own * 1e3, fine * 1e3);
++    }
++}
++
++int main(int argc, char **argv)
++{
++    saturn_vdp2_power_on(&video);
++    noise();
++    if (argc > 1 && !strcmp(argv[1], "time"))
++        return time_all(), 0;
++    each_kind();
++    each_code();
++    combinations();
++    random_scenes();
++#ifndef SATURNLLR_GPU_VIDEO
++    smoothed_choice();
++#else
++    gpu_refusals();
++#endif
++    /* Both answers were met on each kind of screen. */
++    for (unsigned mode = BY_CHARACTER; mode <= BY_COLOR; ++mode)
++        for (unsigned format = 0; format < (mode == BY_DOT ? 3u : 5u); ++format)
++            for (unsigned shape = 0; shape < SHAPES; ++shape)
++                if (!seen[mode][format][shape][1] || (!seen[mode][format][shape][0] && !(mode == BY_COLOR && format >= 3))) {
++                    printf("FAIL never met: mode %u, format %u, shape %u\n", mode, format, shape);
++                    ++failures;
++                }
++    if (!failures)
++        puts("colour calculation: every case passes");
++    return failures != 0;
++}

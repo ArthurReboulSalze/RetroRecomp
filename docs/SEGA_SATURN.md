@@ -108,7 +108,8 @@ The converter fetches it at a pinned revision when a conversion needs it and app
 [saturn-engine.md](../licenses/saturn-engine.md), which goes with each game.
 
 **Assumptions about the hardware.** Where neither a manual nor a console settles a point, the engine takes one answer, counts each use, and the report names it (`hardware_assumptions`): a drawing asked for in the first line
-after the vertical blank waits for the change of picture, and a processor that reads an address the SH-2 reserves gets 0.
+after the vertical blank waits for the change of picture; a processor that reads an address the SH-2 reserves gets 0; a sound 68000 that runs out of its memory stands still until the game resets it (Tomb Raider starts it too early);
+and a single byte written to a VDP2 register, which Sega's manual forbids, changes that half of it (Virtua Cop 2). Code a game runs from the VDP2's memory is always interpreted, and its instructions are counted apart (`vdp2_code`).
 One more is not counted, because every game meets it: **the time the CD drive takes to get to its place** before a data read, about 9 milliseconds (250,000 clocks). It is our choice, between the limits of two games; no manual read
 here gives one and no console was measured. The data that follow come at once, much faster than a real drive's: loadings are shorter than on the console.
 
@@ -117,7 +118,8 @@ here gives one and no console was measured. The data that follow come at once, m
 report of such a game names it (`sh2_own_words`). Eleven other games were counted with the interpreter, which has the caches: six have no such word; two have one or two reads; in Quake and PowerSlave the copy changed nothing worth it; Panzer Dragoon II Zwei is
 not settled.
 
-Among the patches, one is mstan's own work, taken from a later revision of saturnllr with his permission: sprites whose corners lie past the range Sega documents (`47-vertex-range.patch`, his commit `48541a8`).
+Among the patches, three are mstan's own work, taken from later revisions of saturnllr with his permission: sprites whose corners lie past the range Sega documents (`47-vertex-range.patch`, his commit `48541a8`), byte accesses to the SCU's interrupt
+registers (`57-byte-accesses.patch`, `e3d5988`) and addresses that repeat every 128 MB (`58-address-mirrors.patch`, `ac88e78`).
 
 ## 5. A conversion
 

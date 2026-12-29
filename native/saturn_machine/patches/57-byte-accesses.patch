@@ -1,0 +1,116 @@
+Byte and word accesses to the SCU's interrupt mask and status, and a byte written at FFFFFE30.
+
+By Matthew Stanley (saturnllr e3d5988), taken from his later version; the test is ours. NiGHTS and Sonic Jam read and write single bytes of the
+interrupt status, and NiGHTS writes a byte where the SH-2 has no register while it prepares a transfer.
+
+diff --git a/engine/machine.c b/engine/machine.c
+index 71ddea1ac13eccdb5ccedf2ed93b3dc2496ce050..1745b5d60adfd577ef0d8fc7ce774677a0b53f78 100644
+--- a/engine/machine.c
++++ b/engine/machine.c
+@@ -623,6 +623,10 @@ static bool write_internal(SaturnCpu *cpu, uint32_t address, unsigned size, uint
+     }
+     if (address >= SH7604_SERIAL_MODE && address <= SH7604_SERIAL_RX)
+         sh7604_system_advance_serial(&cpu->system, cpu->stats.elapsed_clocks);
++    /* The 7604 has no register at FE30, between the timer and INTC.
++       A byte store here during DMA initialization has no receiver. */
++    if (size == 1 && address == UINT32_C(0xfffffe30))
++        return true;
+     if (sh7604_dmac_write(&cpu->dmac, address, size, value))
+         return true;
+     if (sh7604_cache_address_write(&cpu->cache, &cpu->system, address, size, value) ||
+diff --git a/engine/scu.c b/engine/scu.c
+index a6686df26e6692ed2bdbdb212176ac9f9f0dd282..f4e37efab2e457831fce06fdc85e10db12dfec92 100644
+--- a/engine/scu.c
++++ b/engine/scu.c
+@@ -38,9 +38,15 @@ void saturn_scu_ack_interrupt(SaturnScu *scu, uint8_t vector)
+ 
+ bool saturn_scu_read(SaturnScu *scu, uint32_t address, unsigned size, uint32_t *value)
+ {
++    const unsigned offset = address - SCU_BASE;
++    /* The SH-2 can test individual big-endian lanes of IMS and IST. */
++    if (offset >= 0xa0 && offset < 0xa8 && (size == 1 || (size == 2 && !(offset & 1)))) {
++        const uint32_t reg = offset < 0xa4 ? scu->irq_mask : scu->irq_pending;
++        *value = (reg >> (8 * (4 - size - (offset & 3)))) & (size == 1 ? 0xffu : 0xffffu);
++        return true;
++    }
+     if (size != 4)
+         return false;
+-    const unsigned offset = address - SCU_BASE;
+     if (offset < 0x60 && !(offset & 3) && (offset & 0x1f) <= 8) {
+         *value = scu->dma_config[offset >> 5][(offset & 0x1f) >> 2];
+         return true;
+@@ -90,6 +96,16 @@ static void update_dma_starts(SaturnScu *scu)
+ bool saturn_scu_write(SaturnScu *scu, uint32_t address, unsigned size, uint32_t value)
+ {
+     const uint32_t offset = address - SCU_BASE;
++    if (offset >= 0xa0 && offset < 0xa8 && (size == 1 || (size == 2 && !(offset & 1)))) {
++        const unsigned shift = 8 * (4 - size - (offset & 3));
++        const uint32_t mask = (size == 1 ? 0xffu : 0xffffu) << shift;
++        /* IST clears on zero. Preserve all other lanes, including pending requests. */
++        if (offset < 0xa4)
++            scu->irq_mask = ((scu->irq_mask & ~mask) | ((value << shift) & mask)) & 0xbfff;
++        else
++            scu->irq_pending &= ~mask | (value << shift);
++        return true;
++    }
+     if (size != 4 || (offset & 3))
+         return false;
+     if (offset < 0x60) {
+diff --git a/tests/board.c b/tests/board.c
+index 577e302ec3eae549835466d4c72010cd28a1b3aa..91bac2817c4983eeb730a98ee7625dd33d62873d 100644
+--- a/tests/board.c
++++ b/tests/board.c
+@@ -403,6 +403,45 @@ static int test_dmac_completion(void)
+     return 0;
+ }
+ 
++/* The SCU's interrupt mask and status by bytes and words, big-endian: each part answers for itself and a write leaves the others. A bit of the
++   status goes when 0 is written to it. The SH-2 takes a byte write at FFFFFE30, where it has no register. NiGHTS does all three. */
++static int test_partial_interrupt_accesses(void)
++{
++    SaturnScu scu;
++    uint32_t value;
++    saturn_scu_power_on(&scu);
++    scu.irq_mask = 0xbfff;
++    CHECK(saturn_scu_write(&scu, 0x05fe00a3, 1, 0x12) && scu.irq_mask == 0xbf12);
++    CHECK(saturn_scu_write(&scu, 0x05fe00a2, 1, 0xff) && scu.irq_mask == 0xbf12); /* bit 14 is not kept */
++    CHECK(saturn_scu_write(&scu, 0x05fe00a2, 2, 0x8001) && scu.irq_mask == 0x8001);
++    CHECK(saturn_scu_read(&scu, 0x05fe00a2, 1, &value) && value == 0x80);
++    CHECK(saturn_scu_read(&scu, 0x05fe00a2, 2, &value) && value == 0x8001);
++    scu.irq_pending = 0x00013355;
++    CHECK(saturn_scu_read(&scu, 0x05fe00a5, 1, &value) && value == 0x01);
++    CHECK(saturn_scu_read(&scu, 0x05fe00a7, 1, &value) && value == 0x55);
++    CHECK(saturn_scu_write(&scu, 0x05fe00a7, 1, 0xfe) && scu.irq_pending == 0x00013354);
++    CHECK(saturn_scu_write(&scu, 0x05fe00a6, 2, 0xf0ff) && scu.irq_pending == 0x00013054);
++    CHECK(!saturn_scu_read(&scu, 0x05fe00a5, 2, &value) && !saturn_scu_write(&scu, 0x05fe00a5, 2, 0));
++
++    static uint8_t bios[SATURN_BIOS_SIZE];
++    static const Sh2Catalog catalog = {NULL, 0};
++    static const uint16_t program[] = {
++        0xd123, 0xd424, 0xd224, 0x2140, /* r4 to r1, a byte */
++        0x6520, 0x2240,                 /* r5 from r2, r4 to r2, a byte each */
++        0xaffe, 0x0009
++    };
++    static const uint32_t pool[] = {UINT32_C(0xfffffe30), UINT32_C(0xffffffff), UINT32_C(0x25fe00a7)};
++    boot_dmac_guest(bios, program, sizeof(program) / sizeof(*program), pool, sizeof(pool) / sizeof(*pool), 0);
++    SaturnMachine *machine = saturn_machine_create(bios, sizeof(bios), &catalog, NULL, 0);
++    CHECK(machine);
++    CHECK(saturn_machine_power_on(machine) == SH2_STEP_OK);
++    for (unsigned steps = 0; steps < 12; ++steps)
++        CHECK(saturn_machine_step(machine) == SH2_STEP_OK);
++    CHECK(saturn_machine_cpu_state(machine, SATURN_MASTER)->r[5] == 0);
++    saturn_machine_destroy(machine);
++    return 0;
++}
++
+ static const uint16_t scu_copies_program[] = {
+     0xd123, 0xd424, 0xd524, 0x2452, /* r1: the SCU; r4: the source, whose first word is r5 */
+     0xd224, 0xd325, 0xd625, 0xd726, 0xd826, 0xd927,
+@@ -1946,6 +1985,7 @@ int main(void)
+     CHECK(output.left == 0x0900 && output.right == 0x0900);
+     CHECK(test_machine_word_lanes() == 0);
+     CHECK(test_dmac_completion() == 0);
++    CHECK(test_partial_interrupt_accesses() == 0);
+     CHECK(test_dmac_bus_error() == 0);
+     CHECK(test_dmac_refused_device_write() == 0);
+     CHECK(test_standby_initializes_modules() == 0);

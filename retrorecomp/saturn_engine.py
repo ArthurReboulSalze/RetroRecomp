@@ -69,7 +69,16 @@ SERIES = (('01-word-lanes.patch', ''), ('02-sh2-dma.patch', ''), ('03-machine-st
           ('49-old-cache-line.patch', ''), ('50-high-resolution-rules.patch', ''),
           ('51-match-digest.patch', ''), ('52-sound-check.patch', ''),
           ('53-copy-room.patch', ''), ('54-far-sprites.patch', ''),
-          ('55-cached-wait.patch', ''), ('56-own-words.patch', ''))
+          ('55-cached-wait.patch', ''), ('56-own-words.patch', ''),
+          ('57-byte-accesses.patch', ''),
+          ('58-address-mirrors.patch', ''),
+          ('59-start-stacks.patch', ''),
+          ('60-rom-writes.patch', ''),
+          ('61-lost-sound-processor.patch', ''),
+          ('62-vdp2-memory-code.patch', ''),
+          ('63-special-colour-calculation.patch', ''),
+          ('64-word-sprites-high-resolution.patch', ''),
+          ('65-rotated-frame-buffer.patch', ''))
 # The patches that change only how a finished picture is made or shown, or the released game's native code (the preparation runs the engine's
 # other processor model): what a preparation run captures does not depend on them.
 PRESENTATION = ('12-picture-bands.patch', '14-cheaper-episodes.patch', '17-slice-at-event.patch', '18-colour-coefficients.patch',
@@ -77,7 +86,8 @@ PRESENTATION = ('12-picture-bands.patch', '14-cheaper-episodes.patch', '17-slice
                 '36-sh2-signals.patch', '39-external-media.patch', '40-loop-entries.patch', '41-callers-wait.patch',
                 '42-switch-tables.patch', '44-two-rotations.patch', '45-fine-picture.patch', '49-old-cache-line.patch',
                 '51-match-digest.patch', '52-sound-check.patch', '54-far-sprites.patch',
-                '55-cached-wait.patch', '56-own-words.patch')
+                '55-cached-wait.patch', '56-own-words.patch',
+                '63-special-colour-calculation.patch', '64-word-sprites-high-resolution.patch')
 MARKER = '.retrorecomp-staged'
 
 # (file of the engine, ((text found exactly once, its replacement), ...))

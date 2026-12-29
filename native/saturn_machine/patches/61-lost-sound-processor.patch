@@ -1,0 +1,515 @@
+A sound 68000 that runs out of the memory stops alone.
+
+Tomb Raider starts it on an empty memory, then loads its sound program and resets it. An instruction fetch no memory answers holds the 68000 until
+its next reset; the sound chip and the rest go on. What a real one does meanwhile is not known: an assumption, counted (sound_lost). A data access
+that is refused still stops the run. Test: tests/sound_lost.c.
+
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 60ab81d138f613416942247ddc2061f45bd6e8d9..b3f20e2cb90159f301826c05cdf0c429c067702a 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -504,6 +504,15 @@ if(BUILD_TESTING)
+     target_include_directories(saturn-cd-pass-test PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/engine")
+     target_link_libraries(saturn-cd-pass-test PRIVATE saturnllr::machine)
+     add_test(NAME saturn_cd_pass COMMAND saturn-cd-pass-test)
++    if(NOT SATURNLLR_STOP_ON_MISS)
++        add_executable(saturn-sound-lost-test tests/sound_lost.c)
++        target_include_directories(saturn-sound-lost-test PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/engine")
++        target_link_libraries(saturn-sound-lost-test PRIVATE saturnllr::machine)
++        if(SATURNLLR_AUDIO STREQUAL "block")
++            target_compile_definitions(saturn-sound-lost-test PRIVATE SATURNLLR_BLOCK_AUDIO)
++        endif()
++        add_test(NAME saturn_sound_lost COMMAND saturn-sound-lost-test)
++    endif()
+ endif()
+ if(BUILD_TESTING AND SATURNLLR_VIDEO STREQUAL "software")
+     add_executable(saturn-fine-test tests/fine.c)
+diff --git a/engine/digest.inc b/engine/digest.inc
+index 4391dd47d9a45cc3bea0ac078288ca0f1d0169a9..60d9daa750687167d477ecbd9ab7a8db20a0bd76 100644
+--- a/engine/digest.inc
++++ b/engine/digest.inc
+@@ -170,7 +170,7 @@ static void take_sound(Digest *digest, const SaturnScsp *sound)
+     TAKE_ARRAY(digest, cpu->regs.A);
+     const uint64_t fields[] = {cpu->regs.SR, cpu->regs.PC, cpu->regs.USP, cpu->ssp, cpu->cycles, cpu->stopped, cpu->irq_pins,
+         sound->control, sound->dsp_ring, sound->monitor_slot, sound->fm_position, sound->dsp.counter, sound->dsp.accumulator,
+-        sound->sound_irq.enabled, sound->sound_irq.pending, sound->main_irq.enabled, sound->main_irq.pending, sound->running,
++        sound->sound_irq.enabled, sound->sound_irq.pending, sound->main_irq.enabled, sound->main_irq.pending, sound->running | sound->lost << 1,
+         sound->last_clock, sound->target_cycles, sound->clock_fraction, sound->cpu_origin, sound->next_sample, sound->clock_hz};
+     TAKE_ARRAY(digest, fields);
+ }
+diff --git a/engine/machine.c b/engine/machine.c
+index 2567308bec17758b193ebc3e60d970a6bcedf030..04ea967e75e698936ff568166b2b02dee1f3ef7b 100644
+--- a/engine/machine.c
++++ b/engine/machine.c
+@@ -156,6 +156,7 @@ struct SaturnMachine {
+     SaturnBusFault fault;
+     SaturnHeldDraws held_draws;
+     SaturnReservedReads reserved_reads;
++    SaturnLostSound lost_sound;
+     SaturnProfiler *profile;
+     SaturnExecutionMap *execution;
+ };
+@@ -322,6 +323,23 @@ static bool read_internal(SaturnCpu *cpu, uint32_t address, unsigned size, bool
+     return true;
+ }
+ 
++/* A 68000 that was lost in the turn just taken (scsp.c, lose_cpu): each time is counted, and the first one kept with its field. */
++static void count_lost_sound(SaturnMachine *machine, bool lost_before)
++{
++    if (lost_before || !machine->sound.lost || machine->lost_sound.count++)
++        return;
++    machine->lost_sound.first_address = machine->sound.cpu.state.fault_address;
++    machine->lost_sound.first_field = machine->frames;
++}
++
++static M68kStepResult advance_sound(SaturnMachine *machine, uint64_t clocks)
++{
++    const bool lost = machine->sound.lost;
++    const M68kStepResult result = saturn_scsp_advance(&machine->sound, clocks);
++    count_lost_sound(machine, lost);
++    return result;
++}
++
+ static bool scu_dma_read(void *user, uint32_t address, unsigned size, uint32_t *value);
+ static bool scu_dma_write(void *user, uint32_t address, unsigned size, uint32_t value);
+ 
+@@ -426,7 +444,7 @@ static Sh2BusResult read(SaturnCpu *cpu, uint32_t address, unsigned size, bool i
+             saturn_profile_bucket(profile, bucket);
+ #if defined(SATURNLLR_BLOCK_AUDIO) && !defined(SATURNLLR_FUNCTION_CPU)
+             if (bucket == SATURN_PERF_BUS_SCSP && cpu->stats.elapsed_clocks > machine->sound.last_clock)
+-                saturn_scsp_advance(&machine->sound, cpu->stats.elapsed_clocks);
++                advance_sound(machine, cpu->stats.elapsed_clocks);
+ #endif
+             const bool ok = saturn_smpc_read(&machine->smpc, physical, size, value) ||
+                             saturn_cd_read(&machine->cd, physical, size, value) ||
+@@ -836,7 +854,7 @@ static Sh2BusResult write_data(void *user, uint32_t address, unsigned size, uint
+         saturn_profile_bucket(profile, bucket);
+ #if defined(SATURNLLR_BLOCK_AUDIO) && !defined(SATURNLLR_FUNCTION_CPU)
+         if (bucket == SATURN_PERF_BUS_SCSP && cpu->stats.elapsed_clocks > machine->sound.last_clock)
+-            saturn_scsp_advance(&machine->sound, cpu->stats.elapsed_clocks);
++            advance_sound(machine, cpu->stats.elapsed_clocks);
+ #endif
+         const bool ok = saturn_smpc_write(&machine->smpc, physical, size, value, cpu->stats.elapsed_clocks) ||
+                         saturn_cd_write(&machine->cd, physical, size, value, cpu->stats.elapsed_clocks) ||
+@@ -1388,6 +1406,7 @@ Sh2StepResult saturn_machine_power_on(SaturnMachine *machine)
+     machine->fault = (SaturnBusFault){0};
+     machine->held_draws = (SaturnHeldDraws){0};
+     machine->reserved_reads = (SaturnReservedReads){0};
++    machine->lost_sound = (SaturnLostSound){0};
+     for (unsigned i = 0; i < 2; ++i) {
+         SaturnCpu *cpu = &machine->cpu[i];
+         cpu->machine = machine;
+@@ -1698,8 +1717,11 @@ static Sh2StepResult advance_board(SaturnMachine *machine, uint64_t clocks, Sh2S
+         &machine->smpc, pads, machine->sound.running, clocks);
+     if (system_event == SATURN_SMPC_INTERRUPT)
+         machine->scu.irq_pending |= SCU_IRQ_SMPC;
+-    if (system_event == SATURN_SMPC_SOUND_START || system_event == SATURN_SMPC_SOUND_STOP)
++    if (system_event == SATURN_SMPC_SOUND_START || system_event == SATURN_SMPC_SOUND_STOP) {
++        const bool lost = machine->sound.lost;
+         saturn_scsp_run_cpu(&machine->sound, system_event == SATURN_SMPC_SOUND_START, clocks);
++        count_lost_sound(machine, lost);
++    }
+     if (system_event == SATURN_SMPC_SLAVE_STOP) {
+ #ifdef SATURNLLR_FRT_WAIT_HLE
+         wake_slave_wait(machine, clocks);
+@@ -1718,7 +1740,7 @@ static Sh2StepResult advance_board(SaturnMachine *machine, uint64_t clocks, Sh2S
+         const bool wide = system_event == SATURN_SMPC_CLOCK_352;
+         const unsigned hz = wide ? SATURN_NTSC_352_HZ : SATURN_NTSC_320_HZ;
+         saturn_profile_bucket(profile, SATURN_PERF_SOUND_CPU);
+-        const M68kStepResult sound_result = saturn_scsp_advance(&machine->sound, clocks);
++        const M68kStepResult sound_result = advance_sound(machine, clocks);
+         saturn_profile_bucket(profile, SATURN_PERF_SMPC);
+         if (sound_result != M68K_STEP_OK)
+             return sound_result == M68K_STEP_MISS ? SH2_STEP_NATIVE_MISS : SH2_STEP_UNSUPPORTED;
+@@ -1755,7 +1777,7 @@ static Sh2StepResult advance_board(SaturnMachine *machine, uint64_t clocks, Sh2S
+          (machine->cd.drive_deadline && machine->cd.drive_deadline <= clocks))) {
+         /* Preserve the PCM that predates changes to the CD audio queue. */
+         saturn_profile_bucket(profile, SATURN_PERF_SOUND_CPU);
+-        const M68kStepResult sound_result = saturn_scsp_advance(&machine->sound, clocks - 1);
++        const M68kStepResult sound_result = advance_sound(machine, clocks - 1);
+         if (sound_result != M68K_STEP_OK)
+             return sound_result == M68K_STEP_MISS ? SH2_STEP_NATIVE_MISS : SH2_STEP_UNSUPPORTED;
+     }
+@@ -1824,7 +1846,7 @@ static Sh2StepResult advance_board(SaturnMachine *machine, uint64_t clocks, Sh2S
+             return SH2_STEP_UNSUPPORTED;
+         }
+         saturn_profile_bucket(profile, SATURN_PERF_SOUND_CPU);
+-        const M68kStepResult sound_result = saturn_scsp_advance(&machine->sound, clocks);
++        const M68kStepResult sound_result = advance_sound(machine, clocks);
+         saturn_profile_bucket(profile, SATURN_PERF_BOARD);
+         const bool sound_irq = saturn_scsp_main_irq(&machine->sound);
+         if (sound_irq && !machine->sound_irq_line) {
+@@ -2144,7 +2166,7 @@ static bool function_memory(void *user, uint32_t address, unsigned size, bool wr
+         SaturnProfiler *profile = machine->profile;
+         const SaturnPerfBucket parent = profile->bucket;
+         saturn_profile_bucket(profile, SATURN_PERF_SOUND_CPU);
+-        const M68kStepResult result = saturn_scsp_advance(&machine->sound, cpu->stats.elapsed_clocks);
++        const M68kStepResult result = advance_sound(machine, cpu->stats.elapsed_clocks);
+         saturn_profile_bucket(profile, parent);
+         if (result != M68K_STEP_OK) {
+             cpu->miss_pc = cpu->function.pc;
+@@ -3038,6 +3060,11 @@ SaturnReservedReads saturn_machine_reserved_reads(const SaturnMachine *machine)
+     return machine->reserved_reads;
+ }
+ 
++SaturnLostSound saturn_machine_lost_sound(const SaturnMachine *machine)
++{
++    return machine->lost_sound;
++}
++
+ uint64_t saturn_machine_sound_dsp_word(const SaturnMachine *machine, unsigned step)
+ {
+     if (step >= SATURN_SCSP_DSP_PROGRAM_STEPS)
+@@ -3561,6 +3588,7 @@ bool saturn_machine_load_state(SaturnMachine *machine, const SaturnMachineState
+     const SaturnWideHudLayout *const wide_hud = machine->vdp2.wide_hud;
+     const SaturnHeldDraws held_draws = machine->held_draws; /* of the whole run, whatever is loaded */
+     const SaturnReservedReads reserved_reads = machine->reserved_reads; /* of the whole run, whatever is loaded */
++    const SaturnLostSound lost_sound = machine->lost_sound;
+ #ifdef SATURNLLR_FUNCTION_CPU
+     /* The compiled-code tables belong to the live machine; only the saved contents come back. */
+     const Sh2FunctionCode *const *const function_code = machine->functions.code;
+@@ -3614,6 +3642,7 @@ bool saturn_machine_load_state(SaturnMachine *machine, const SaturnMachineState
+     machine->vdp2.wide_hud = wide_hud;
+     machine->held_draws = held_draws;
+     machine->reserved_reads = reserved_reads;
++    machine->lost_sound = lost_sound;
+ #ifdef SATURNLLR_FUNCTION_CPU
+     machine->functions.code = function_code;
+     machine->functions.count = function_count;
+diff --git a/engine/scsp.c b/engine/scsp.c
+index c96bcbb3e81e2860adb7746e507fe4f212daaa96..b8cccea7778562a8d8596f543309cd4905fe6280 100644
+--- a/engine/scsp.c
++++ b/engine/scsp.c
+@@ -340,7 +340,11 @@ static M68kStepBusResult sound_write16(void *user, uint32_t address, uint16_t va
+ 
+ static M68kStepBusResult sound_fetch16(void *user, uint32_t address, uint16_t *word)
+ {
+-    return saturn_scsp_fetch(user, address, word) ? M68K_BUS_OK : M68K_BUS_FAULT;
++    SaturnScsp *sound = user;
++    if (saturn_scsp_fetch(sound, address, word))
++        return M68K_BUS_OK;
++    sound->fetch_refused = true;
++    return M68K_BUS_FAULT;
+ }
+ 
+ static void reset_sound_cpu(SaturnScsp *sound)
+@@ -402,6 +406,7 @@ void saturn_scsp_run_cpu(SaturnScsp *sound, bool running, uint64_t clocks)
+ #endif
+     sound->running = running;
+     if (running) {
++        sound->lost = false;
+         advance_clock(sound, clocks);
+         sound->cpu_origin = sound->target_cycles;
+         sound->result = m68k_step_reset(&sound->cpu);
+@@ -550,7 +555,7 @@ uint64_t saturn_scsp_deadline(const SaturnScsp *sound)
+ {
+ #ifndef SATURNLLR_BLOCK_AUDIO
+     uint64_t next = sound->next_sample;
+-    if (sound->running) {
++    if (sound->running && !sound->lost) {
+         const uint64_t cpu_time = sound->cpu_origin + sound->cpu.state.cycles;
+         if (cpu_time < next)
+             next = cpu_time + 1;
+@@ -561,15 +566,30 @@ uint64_t saturn_scsp_deadline(const SaturnScsp *sound)
+ #endif
+ }
+ 
++/* A 68000 that fetches where no memory answers stops alone: Tomb Raider starts it on an empty memory, which it runs through to 0x100000, then
++   loads its sound program and resets it. What a real one does there is not known here; standing still until its reset is our assumption, so
++   the run counts it (SaturnLostSound). A data access that is refused still stops the machine: the program meant it. */
++static M68kStepResult lose_cpu(SaturnScsp *sound, M68kStepResult result)
++{
++    if (!sound->fetch_refused)
++        return result;
++    sound->fetch_refused = false;
++    if (result != M68K_STEP_BUS_ERROR)
++        return result;
++    sound->lost = true;
++    return M68K_STEP_OK;
++}
++
+ M68kStepResult saturn_scsp_advance(SaturnScsp *sound, uint64_t clocks)
+ {
+     advance_clock(sound, clocks);
+     while (sound->result == M68K_STEP_OK) {
++        const bool runs = sound->running && !sound->lost;
+         const uint64_t cpu_time = sound->cpu_origin + sound->cpu.state.cycles;
+ #ifdef SATURNLLR_BLOCK_AUDIO
+         const uint64_t event = sample_event(sound);
+         const uint64_t next = event < sound->target_cycles ? event : sound->target_cycles;
+-        if (!sound->running || cpu_time >= next) {
++        if (!runs || cpu_time >= next) {
+             render_samples(sound, next);
+             if (next == sound->target_cycles)
+                 break;
+@@ -577,11 +597,11 @@ M68kStepResult saturn_scsp_advance(SaturnScsp *sound, uint64_t clocks)
+         }
+ #else
+         if (sound->next_sample <= sound->target_cycles &&
+-            (!sound->running || sound->next_sample <= cpu_time)) {
++            (!runs || sound->next_sample <= cpu_time)) {
+             tick_sample(sound);
+             continue;
+         }
+-        if (!sound->running || cpu_time >= sound->target_cycles)
++        if (!runs || cpu_time >= sound->target_cycles)
+             break;
+         const uint64_t next = sound->next_sample < sound->target_cycles ?
+                               sound->next_sample : sound->target_cycles;
+@@ -595,9 +615,9 @@ M68kStepResult saturn_scsp_advance(SaturnScsp *sound, uint64_t clocks)
+                 sound->cpu.state.cycles = next - sound->cpu_origin;
+             } else {
+ #ifdef SATURNLLR_BLOCK_AUDIO
+-                sound->result = saturn_scsp_run_bound_code(sound, next - sound->cpu_origin);
++                sound->result = lose_cpu(sound, saturn_scsp_run_bound_code(sound, next - sound->cpu_origin));
+ #else
+-                sound->result = sound_step(sound);
++                sound->result = lose_cpu(sound, sound_step(sound));
+ #endif
+             }
+         }
+diff --git a/engine/scsp.h b/engine/scsp.h
+index bb0f3419969dac65796158bea01c3ff0fdf66202..1a1639967d7f712764746af6002d9407800edfda 100644
+--- a/engine/scsp.h
++++ b/engine/scsp.h
+@@ -102,6 +102,8 @@ struct SaturnScsp {
+     SaturnScspTimer timers[3];
+     SaturnScspIrq sound_irq, main_irq;
+     bool running;
++    bool lost;                           /* the 68000's program left the memory: it stands still until its next reset (saturn_scsp_advance) */
++    bool fetch_refused;                  /* no memory answered the fetch under way */
+     M68kStepResult result;
+     M68kStepContext cpu;
+     const M68kStepModule *program;
+diff --git a/engine/scsp_check.inc b/engine/scsp_check.inc
+index 2bc142bc2d16731d4390b97c2749293f8d9ead71..28169a62aa38a82b4ff8913635992d05a5d6d64a 100644
+--- a/engine/scsp_check.inc
++++ b/engine/scsp_check.inc
+@@ -107,7 +107,7 @@ static M68kStepBusResult again_write16(void *user, uint32_t address, uint16_t va
+ static M68kStepBusResult again_fetch16(void *user, uint32_t address, uint16_t *word)
+ {
+     struct SaturnSoundCheck *check = user;
+-    return check->bus.fetch16(check->sound, address, word);
++    return saturn_scsp_fetch(check->sound, address, word) ? M68K_BUS_OK : M68K_BUS_FAULT;     /* not the machine's own: nothing is lost here */
+ }
+ 
+ /* What the last write of each byte left, on one side and on the other. */
+diff --git a/include/saturnllr/machine.h b/include/saturnllr/machine.h
+index 5a7ba070c0dcab6073d404ced302e9c239a8af51..f3742aa3707870a56e0c4220944560c6832a40cb 100644
+--- a/include/saturnllr/machine.h
++++ b/include/saturnllr/machine.h
+@@ -58,6 +58,12 @@ typedef struct {
+     uint32_t first_address;
+ } SaturnReservedReads;
+ 
++/* How often the sound processor's program ran out of the memory, and where first (its own address): it stands still until its next reset. */
++typedef struct {
++    uint64_t count, first_field;
++    uint32_t first_address;
++} SaturnLostSound;
++
+ typedef enum {
+     SATURN_MISS_NO_ENTRY, SATURN_MISS_UNBOUND_BRANCH, SATURN_MISS_UNBOUND_INDIRECT,
+     SATURN_MISS_MODULE_MISMATCH, SATURN_MISS_UNIMPLEMENTED, SATURN_MISS_CODE_WRITE,
+@@ -205,6 +211,7 @@ void saturn_machine_scu_dsp_program(const SaturnMachine *machine, uint8_t progra
+ const SaturnBusFault *saturn_machine_bus_fault(const SaturnMachine *machine);
+ SaturnHeldDraws saturn_machine_held_draws(const SaturnMachine *machine);
+ SaturnReservedReads saturn_machine_reserved_reads(const SaturnMachine *machine);
++SaturnLostSound saturn_machine_lost_sound(const SaturnMachine *machine);
+ void saturn_machine_cd_registers(const SaturnMachine *machine, uint16_t command[4], uint16_t response[4],
+                                  uint16_t *irq, uint16_t *mask);
+ bool saturn_machine_fetch_word(const SaturnMachine *machine, uint32_t pc, uint16_t *word);
+diff --git a/runner/bios.c b/runner/bios.c
+index fff3682788a992f82e2a1fcae6e499e27fe43e68..72a4ca8f8872828dc7eb32bd7d9df50561d60d7b 100644
+--- a/runner/bios.c
++++ b/runner/bios.c
+@@ -1552,6 +1552,8 @@ review_finished:
+     printf("held_draws count=%" PRIu64 " field=%" PRIu64 "\n", held.count, held.first_field);
+     const SaturnReservedReads reserved = saturn_machine_reserved_reads(machine);
+     printf("reserved_reads count=%" PRIu64 " first=%08" PRIx32 " field=%" PRIu64 " answer=0\n", reserved.count, reserved.first_address, reserved.first_field);
++    const SaturnLostSound lost_sound = saturn_machine_lost_sound(machine);
++    printf("sound_lost count=%" PRIu64 " first=%08" PRIx32 " field=%" PRIu64 "\n", lost_sound.count, lost_sound.first_address, lost_sound.first_field);
+ #ifdef SATURNLLR_FUNCTION_CPU
+     if (own_from)
+         printf("own_words from=%08" PRIx32 " bytes=%lu\n", (uint32_t)strtoul(own_from, NULL, 0), strtoul(own_bytes, NULL, 0));
+diff --git a/tests/sound_lost.c b/tests/sound_lost.c
+new file mode 100644
+index 0000000000000000000000000000000000000000..e47be6e289f83c9fea51a18272c153baecd64c2e
+--- /dev/null
++++ b/tests/sound_lost.c
+@@ -0,0 +1,175 @@
++#include "saturnllr/machine.h"
++#include "saturnllr/mods.h"
++#include "scsp.h"
++
++#include <stdio.h>
++#include <string.h>
++
++/* A sound processor whose program runs out of the memory: it stands still alone, the sound chip and the rest of the machine go on, and its next
++   reset starts it as usual. Any other failure of it still stops the run. */
++#define CHECK(test) do { if (!(test)) { fprintf(stderr, "sound lost: line %d: %s\n", __LINE__, #test); return 1; } } while (0)
++
++enum { SOUND_OFF = 7, SOUND_ON = 6, ORDER = 0x06001000, SOUND_RAM = 0x05a00000, WINDOW_END = 0x100000, SAMPLES_A_FIELD = 700 };
++
++/* The SH-2 gives the SMPC each command it finds at ORDER, for ever. */
++static const uint16_t program[] = {
++    0xd107, /* 0x200 mov.l @(0x220),r1 */
++    0xd208, /* 0x202 mov.l @(0x224),r2 */
++    0xe300, /* 0x204 mov #0,r3 */
++    0x6012, /* 0x206 mov.l @r1,r0 */
++    0x2008, /* 0x208 tst r0,r0 */
++    0x89fc, /* 0x20a bt 0x206 */
++    0x2200, /* 0x20c mov.b r0,@r2 */
++    0x2132, /* 0x20e mov.l r3,@r1 */
++    0xaff9, /* 0x210 bra 0x206 */
++    0x0009
++};
++/* MOVE.W #$CAFE,$700.W; BRA to itself. */
++static const uint8_t store[] = {0x31, 0xfc, 0xca, 0xfe, 0x07, 0x00, 0x60, 0xfe};
++
++static bool put(SaturnMachine *machine, uint32_t address, const void *bytes, size_t size)
++{
++    if (!saturn_machine_mod_begin(machine))
++        return false;
++    const bool ok = saturn_machine_mod_write(machine, address, bytes, size);
++    saturn_machine_mod_finish(machine, ok);
++    return ok;
++}
++
++static bool put_long(SaturnMachine *machine, uint32_t address, uint32_t value)
++{
++    const uint8_t bytes[] = {(uint8_t)(value >> 24), (uint8_t)(value >> 16), (uint8_t)(value >> 8), (uint8_t)value};
++    return put(machine, address, bytes, sizeof(bytes));
++}
++
++static Sh2StepResult play(SaturnMachine *machine, unsigned fields)
++{
++    Sh2StepResult result = SH2_STEP_OK;
++    while (fields-- && result == SH2_STEP_OK)
++        result = saturn_machine_run_frame(machine);
++    return result;
++}
++
++static Sh2StepResult order(SaturnMachine *machine, unsigned command)
++{
++    return put_long(machine, ORDER, command) ? play(machine, 1) : SH2_STEP_UNSUPPORTED;
++}
++
++/* The 68000's first stack, its first address and the code there; then its reset. */
++static Sh2StepResult start(SaturnMachine *machine, uint32_t pc, const uint8_t *code, size_t size)
++{
++    if (order(machine, SOUND_OFF) != SH2_STEP_OK || !put_long(machine, SOUND_RAM, 0xa000) || !put_long(machine, SOUND_RAM + 4, pc) ||
++        !put(machine, SOUND_RAM + (pc & ~1u), code, size))
++        return SH2_STEP_UNSUPPORTED;
++    return order(machine, SOUND_ON);
++}
++
++static bool stored(const SaturnMachine *machine)
++{
++    uint16_t word;
++    return saturn_machine_sound_word(machine, 0x700, &word) && word == 0xcafe;
++}
++
++static SaturnMachine *make(void)
++{
++    static uint8_t bios[SATURN_BIOS_SIZE];
++    static const Sh2Catalog none = {0};
++    static const uint32_t words[][2] = {{0, 0x20000200}, {4, 0x06002000}, {0x220, 0x20000000 | ORDER}, {0x224, 0x2010001f}};
++    for (unsigned i = 0; i < sizeof(words) / sizeof(*words); ++i)
++        for (unsigned n = 0; n < 4; ++n)
++            bios[words[i][0] + n] = (uint8_t)(words[i][1] >> (24 - 8 * n));
++    for (unsigned i = 0; i < sizeof(program) / sizeof(*program); ++i) {
++        bios[0x200 + 2 * i] = (uint8_t)(program[i] >> 8);
++        bios[0x201 + 2 * i] = (uint8_t)program[i];
++    }
++    SaturnMachine *machine = saturn_machine_create(bios, sizeof(bios), &none, NULL, 0);
++    return machine && saturn_machine_power_on(machine) == SH2_STEP_OK ? machine : NULL;
++}
++
++static int test_machine(void)
++{
++    SaturnMachine *machine = make();
++    uint64_t audible;
++    CHECK(machine && play(machine, 1) == SH2_STEP_OK);
++    CHECK(order(machine, SOUND_ON) == SH2_STEP_OK && play(machine, 5) == SH2_STEP_OK && !saturn_machine_lost_sound(machine).count);
++    /* An empty memory: ORI.B #0,D0 again and again, 262,144 of them, 8 clocks each: about 11 fields. */
++    CHECK(play(machine, 8) == SH2_STEP_OK);
++    SaturnLostSound lost = saturn_machine_lost_sound(machine);
++    CHECK(lost.count == 1 && lost.first_address == WINDOW_END && lost.first_field >= 11 && lost.first_field <= 14);
++    CHECK(saturn_machine_sound_status(machine) == M68K_STEP_OK && saturn_machine_sound_state(machine)->regs.PC == WINDOW_END);
++    const uint64_t field = lost.first_field, instructions = saturn_machine_sound_state(machine)->instructions;
++    const uint64_t samples = saturn_machine_audio_samples(machine, &audible);
++    CHECK(instructions == WINDOW_END / 4);
++    CHECK(play(machine, 4) == SH2_STEP_OK && saturn_machine_audio_samples(machine, &audible) > samples + 4 * SAMPLES_A_FIELD);
++    CHECK(saturn_machine_sound_state(machine)->instructions == instructions);
++
++    /* A state from here goes on the same, by itself and through a file. */
++    static const SaturnStateIdentity identity = {"sound", "lost", "test"};
++    const char *reason = NULL;
++    SaturnMachineState *state = saturn_machine_save_state(machine);
++    FILE *file = tmpfile();
++    CHECK(state && file && saturn_machine_write_state_file(machine, state, &identity, file));
++    rewind(file);
++    SaturnMachineState *from_file = saturn_machine_read_state_file(machine, &identity, file, &reason);
++    fclose(file);
++    CHECK(from_file);
++    CHECK(play(machine, 3) == SH2_STEP_OK);
++    const uint64_t digest = saturn_machine_digest(machine);
++    for (unsigned round = 0; round < 3; ++round) {
++        CHECK(!stored(machine) && start(machine, 0x1000, store, sizeof(store)) == SH2_STEP_OK && play(machine, 1) == SH2_STEP_OK);
++        CHECK(stored(machine) && saturn_machine_sound_state(machine)->instructions > instructions / 100 && saturn_machine_lost_sound(machine).count == 1);
++        if (round < 2) {
++            CHECK(saturn_machine_load_state(machine, round ? from_file : state) && saturn_machine_lost_sound(machine).count == 1);
++            CHECK(play(machine, 3) == SH2_STEP_OK && saturn_machine_digest(machine) == digest);
++        }
++    }
++
++    /* The rest of an instruction past the end too: MOVE.W #...,$700.W in the last word. The second time is counted, the first is kept. */
++    static const uint8_t cut[] = {0x31, 0xfc};
++    CHECK(start(machine, WINDOW_END - 2, cut, sizeof(cut)) == SH2_STEP_OK && play(machine, 2) == SH2_STEP_OK);
++    lost = saturn_machine_lost_sound(machine);
++    CHECK(lost.count == 2 && lost.first_address == WINDOW_END && lost.first_field == field);
++    CHECK(start(machine, 0x1000, store, sizeof(store)) == SH2_STEP_OK && saturn_machine_lost_sound(machine).count == 2);
++    CHECK(saturn_machine_load_state(machine, state) && saturn_machine_lost_sound(machine).count == 2);
++
++    /* A data access that is refused, and a first address that is odd: the run stops as ever. MOVE.W #1,$200000. */
++    static const uint8_t refused[] = {0x33, 0xfc, 0x00, 0x01, 0x00, 0x20, 0x00, 0x00};
++    CHECK(start(machine, 0x1000, refused, sizeof(refused)) == SH2_STEP_UNSUPPORTED);
++    CHECK(saturn_machine_sound_status(machine) == M68K_STEP_BUS_ERROR && saturn_machine_lost_sound(machine).count == 2);
++    CHECK(saturn_machine_load_state(machine, state) && start(machine, 0x1001, store, sizeof(store)) == SH2_STEP_UNSUPPORTED);
++    CHECK(saturn_machine_sound_status(machine) == M68K_STEP_ADDRESS_ERROR && saturn_machine_lost_sound(machine).count == 2);
++    CHECK(saturn_machine_power_on(machine) == SH2_STEP_OK && !saturn_machine_lost_sound(machine).count);
++    saturn_machine_free_state(from_file);
++    saturn_machine_free_state(state);
++    saturn_machine_destroy(machine);
++    return 0;
++}
++
++/* The chip by itself: its timers still flag, and it asks for no turn of the lost processor. */
++static int test_chip(void)
++{
++    static SaturnScsp sound;
++    uint32_t value;
++    saturn_scsp_power_on(&sound, NULL);
++    CHECK(saturn_scsp_write(&sound, SOUND_RAM + 4, 4, WINDOW_END));
++    saturn_scsp_run_cpu(&sound, true, 0);
++    CHECK(saturn_scsp_advance(&sound, 5000) == M68K_STEP_OK && sound.lost && sound.running);
++    CHECK(saturn_scsp_deadline(&sound) > 5000 + 10 && saturn_scsp_sample_deadline(&sound) > 5000);
++    CHECK(saturn_scsp_write(&sound, 0x05b00422, 2, 0x07ff) && saturn_scsp_write(&sound, 0x05b00418, 2, 0x00f0));
++    CHECK(saturn_scsp_advance(&sound, 30000) == M68K_STEP_OK && saturn_scsp_read(&sound, 0x05b00420, 2, &value) && (value & 0x40));
++    CHECK(!sound.cpu.state.instructions);
++    saturn_scsp_clock_reset(&sound, 28636360);
++    CHECK(!sound.lost && !sound.running);
++#ifdef SATURNLLR_BLOCK_AUDIO
++    saturn_scsp_release_code(&sound);
++#endif
++    return 0;
++}
++
++int main(void)
++{
++    const int failed = test_machine() | test_chip();
++    if (!failed)
++        puts("a lost sound processor: right");
++    return failed;
++}

@@ -1,0 +1,728 @@
+Code in the VDP2's video memory runs in the interpreter, and the VDP2's registers take single bytes.
+
+Virtua Cop 2 copies code there and runs it, and writes single bytes to the registers. Such code is never native, and its instructions are counted
+apart (vdp2_code); every other fetch outside the work RAM and the ROM stays a stop. The manual allows the reads (ST-058-R2, page 3) and forbids
+byte accesses to the registers without saying what one does (page 4): that half of the register changes, an assumption, counted
+(vdp2_byte_writes, vdp2_byte_reads). Tests: tests/board.c, tests/callee.c.
+
+diff --git a/engine/machine.c b/engine/machine.c
+index 04ea967e75e698936ff568166b2b02dee1f3ef7b..47e5be9f4c8bb269686151d58a06eabad5f171a7 100644
+--- a/engine/machine.c
++++ b/engine/machine.c
+@@ -80,6 +80,10 @@ typedef struct {
+ #endif
+ } SaturnCpu;
+ 
++typedef struct {
++    SaturnVdp2Use code[2], byte_writes, byte_reads;
++} SaturnVdp2Uses;
++
+ struct SaturnMachine {
+     bool mod_transaction;
+ #ifdef SATURNLLR_SH2_DIAGNOSTIC_FALLBACK
+@@ -154,6 +158,7 @@ struct SaturnMachine {
+     SaturnScuDspResult scu_dsp_status;
+     SaturnCpu cpu[2];
+     SaturnBusFault fault;
++    SaturnVdp2Uses vdp2_uses;
+     SaturnHeldDraws held_draws;
+     SaturnReservedReads reserved_reads;
+     SaturnLostSound lost_sound;
+@@ -251,6 +256,28 @@ static Sh2BusResult fault(SaturnCpu *cpu, uint32_t address, unsigned size, uint3
+     return SH2_BUS_FAULT;
+ }
+ 
++static void count_vdp2_use(const SaturnMachine *machine, SaturnVdp2Use *use, uint32_t address)
++{
++    if (!use->count++) {
++        use->first_address = address;
++        use->first_field = machine->frames;
++    }
++}
++
++/* An instruction the interpreter has run: one from the VDP2's video memory is counted. */
++static void count_vdp2_code(SaturnCpu *cpu, uint32_t pc)
++{
++    SaturnMachine *machine = cpu->machine;
++    uint32_t physical;
++    if (external_address(pc, &physical) && saturn_vdp2_vram_at(&machine->vdp2, physical))
++        count_vdp2_use(machine, &machine->vdp2_uses.code[cpu != &machine->cpu[SATURN_MASTER]], pc);
++}
++
++static bool vdp2_register(uint32_t physical)
++{
++    return physical >= 0x05f80000 && physical < 0x05fc0000;
++}
++
+ static SaturnPerfBucket external_bus_bucket(uint32_t physical)
+ {
+     if (physical < 0x05800000)
+@@ -431,6 +458,18 @@ static Sh2BusResult read(SaturnCpu *cpu, uint32_t address, unsigned size, bool i
+             }
+             return SH2_BUS_OK;
+         }
++        const uint8_t *code = instruction ? saturn_vdp2_vram_at(&machine->vdp2, physical) : NULL;
++        if (code) {
++            /* Virtua Cop 2 copies code to the VDP2's video memory and runs it. The manual lets the processor read that memory at any time, and in
++               every size (ST-058-R2, page 3), and the SH-2 uses its cache for the whole cache area (SH7604 Hardware Manual, table 8.2, page 216).
++               A line it holds needs no bus. */
++            if (cached_address(address) && sh7604_cache_read(&cpu->cache, &cpu->system, address, size, true, NULL, value))
++                return SH2_BUS_OK;
++            wait_scu_dma(cpu);
++            if (!cached_address(address) || !sh7604_cache_read(&cpu->cache, &cpu->system, address, size, true, code - (address & 15), value))
++                *value = saturn_read_be(code, size);
++            return SH2_BUS_OK;
++        }
+         if (physical >= 0x02000000 && physical < 0x05fe0000)
+             wait_scu_dma(cpu);
+         if (!instruction && physical >= 0x02000000 && physical < 0x05000000) {
+@@ -459,6 +498,8 @@ static Sh2BusResult read(SaturnCpu *cpu, uint32_t address, unsigned size, bool i
+             saturn_profile_bucket(profile, parent);
+             if (ok) {
+                 ++profile->live.mmio[bucket - SATURN_PERF_BUS_SMPC];
++                if (size == 1 && vdp2_register(physical))
++                    count_vdp2_use(machine, &machine->vdp2_uses.byte_reads, address);
+                 if (!dma && physical >= 0x05c80000 && physical < 0x05d00000)
+                     ++profile->live.vdp1_framebuffer_reads;
+                 return SH2_BUS_OK;
+@@ -865,7 +906,12 @@ static Sh2BusResult write_data(void *user, uint32_t address, unsigned size, uint
+         saturn_profile_bucket(profile, parent);
+         if (ok) {
+             ++profile->live.mmio[bucket - SATURN_PERF_BUS_SMPC];
+-            if (physical >= 0x05f80000 && physical < 0x05fc0000 &&
++            if (size == 1 && vdp2_register(physical))
++                count_vdp2_use(machine, &machine->vdp2_uses.byte_writes, address);
++            /* A line of code that this processor has from there takes its write, as in the work RAM. */
++            if (cached_address(address) && saturn_vdp2_vram_at(&machine->vdp2, physical))
++                sh7604_cache_write(&cpu->cache, &cpu->system, address, size, value);
++            if (vdp2_register(physical) &&
+                 !machine->vblank && (machine->vdp2.tvmd & 0x8000))
+                 ++profile->live.vdp2_visible_register_writes;
+ #ifdef SATURNLLR_BOARD_DEADLINES
+@@ -1404,6 +1450,7 @@ Sh2StepResult saturn_machine_power_on(SaturnMachine *machine)
+     saturn_vdp2_power_on(&machine->vdp2);
+     machine->vdp2.profile = machine->profile;
+     machine->fault = (SaturnBusFault){0};
++    machine->vdp2_uses = (SaturnVdp2Uses){0};
+     machine->held_draws = (SaturnHeldDraws){0};
+     machine->reserved_reads = (SaturnReservedReads){0};
+     machine->lost_sound = (SaturnLostSound){0};
+@@ -1592,6 +1639,7 @@ static Sh2StepResult step_cpu(SaturnMachine *machine, unsigned index)
+     const Sh2StepResult result = sh2_step_with_fallback(context, NULL, &interpreted);
+     if (result == SH2_STEP_OK && interpreted) {
+         ++cpu->stats.interpreted_steps;
++        count_vdp2_code(cpu, pc);
+         saturn_profile_bucket(profile, SATURN_PERF_EXECUTION_MAP);
+         uint32_t physical;
+         if (cpu->fetched_pc == pc && external_address(pc, &physical))
+@@ -1661,6 +1709,7 @@ static Sh2StepResult step_cpu(SaturnMachine *machine, unsigned index)
+             saturn_profile_bucket(profile, SATURN_PERF_EXECUTION_MAP);
+             if (result == SH2_STEP_OK && interpreted) {
+                 ++cpu->stats.interpreted_steps;
++                count_vdp2_code(cpu, pc);
+                 if (context->state.delay_pending)
+                     record_control_transfer(machine->execution, pc, word, context->state.delay_target);
+             }
+@@ -3050,6 +3099,21 @@ const SaturnBusFault *saturn_machine_bus_fault(const SaturnMachine *machine)
+ 
+ #include "digest.inc"
+ 
++SaturnVdp2Use saturn_machine_vdp2_code(const SaturnMachine *machine, unsigned cpu)
++{
++    return machine->vdp2_uses.code[cpu != SATURN_MASTER];
++}
++
++SaturnVdp2Use saturn_machine_vdp2_byte_writes(const SaturnMachine *machine)
++{
++    return machine->vdp2_uses.byte_writes;
++}
++
++SaturnVdp2Use saturn_machine_vdp2_byte_reads(const SaturnMachine *machine)
++{
++    return machine->vdp2_uses.byte_reads;
++}
++
+ SaturnHeldDraws saturn_machine_held_draws(const SaturnMachine *machine)
+ {
+     return machine->held_draws;
+@@ -3106,6 +3170,8 @@ bool saturn_machine_fetch_word(const SaturnMachine *machine, uint32_t pc, uint16
+         bytes = machine->high_ram + (physical & (WORK_RAM_SIZE - 1));
+     else if (physical >= 0x00200000 && physical < 0x00400000)
+         bytes = machine->low_ram + (physical & (WORK_RAM_SIZE - 1));
++    if (!bytes)
++        bytes = saturn_vdp2_vram_at(&machine->vdp2, physical);
+     if (!bytes)
+         return false;
+     *word = (uint16_t)saturn_read_be(bytes, 2);
+@@ -3269,12 +3335,8 @@ bool saturn_machine_peek_vdp2_register(const SaturnMachine *machine, unsigned of
+     const SaturnVdp2 *video = &machine->vdp2;
+     if ((offset & 1) || offset >= sizeof(video->registers))
+         return false;
+-    switch (offset) {
+-    case 0: *value = video->tvmd; return true;
+-    case 2: *value = video->external_enable; return true;
+-    case 0x0e: *value = video->ram_control; return true;
+-    default: *value = video->registers[offset / 2]; return true;
+-    }
++    *value = saturn_vdp2_register(video, offset);
++    return true;
+ }
+ 
+ bool saturn_machine_render_frame(const SaturnMachine *machine, uint8_t *rgb, size_t capacity,
+@@ -3586,6 +3648,7 @@ bool saturn_machine_load_state(SaturnMachine *machine, const SaturnMachineState
+     void *const gpu_user = machine->vdp1.gpu_user;
+ #endif
+     const SaturnWideHudLayout *const wide_hud = machine->vdp2.wide_hud;
++    const SaturnVdp2Uses vdp2_uses = machine->vdp2_uses; /* of the whole run, whatever is loaded */
+     const SaturnHeldDraws held_draws = machine->held_draws; /* of the whole run, whatever is loaded */
+     const SaturnReservedReads reserved_reads = machine->reserved_reads; /* of the whole run, whatever is loaded */
+     const SaturnLostSound lost_sound = machine->lost_sound;
+@@ -3640,6 +3703,7 @@ bool saturn_machine_load_state(SaturnMachine *machine, const SaturnMachineState
+     machine->vdp1.gpu_user = gpu_user;
+ #endif
+     machine->vdp2.wide_hud = wide_hud;
++    machine->vdp2_uses = vdp2_uses;
+     machine->held_draws = held_draws;
+     machine->reserved_reads = reserved_reads;
+     machine->lost_sound = lost_sound;
+diff --git a/engine/vdp2.c b/engine/vdp2.c
+index 38b39af62780adc862d3fb119cb3147beb83897e..c1b1c0857882ca19a36d4d1749f4b8fcd8953142 100644
+--- a/engine/vdp2.c
++++ b/engine/vdp2.c
+@@ -28,6 +28,23 @@ static bool memory_span(const SaturnVdp2 *video, uint32_t address, unsigned size
+     return true;
+ }
+ 
++const uint8_t *saturn_vdp2_vram_at(const SaturnVdp2 *video, uint32_t address)
++{
++    bool color;
++    unsigned offset;
++    return memory_span(video, address, 1, &color, &offset) ? video->vram + offset : NULL; /* a byte: never the colour memory */
++}
++
++uint16_t saturn_vdp2_register(const SaturnVdp2 *video, unsigned offset)
++{
++    switch (offset) {
++    case 0x00: return video->tvmd;
++    case 0x02: return video->external_enable;
++    case 0x0e: return video->ram_control;
++    default: return video->registers[offset / 2];
++    }
++}
++
+ static unsigned cram_word_offset(const SaturnVdp2 *video, unsigned offset)
+ {
+     if (video->ram_control & 0x2000)
+@@ -201,13 +218,15 @@ bool saturn_vdp2_read_at(SaturnVdp2 *video, uint32_t address, unsigned size, uin
+         }
+         return true;
+     }
+-    if ((size != 2 && size != 4) || (address & (size - 1)) ||
++    if ((size != 1 && size != 2 && size != 4) || (address & (size - 1)) ||
+         address < VDP2_BASE || address >= VDP2_END)
+         return false;
+     offset = (address - VDP2_BASE) & 0x1ff;
+     const RasterPosition raster = raster_at(video, clocks);
+-    if (!read_register(video, &raster, offset, value))
++    if (!read_register(video, &raster, offset & ~1u, value))
+         return false;
++    if (size == 1)
++        *value = *value >> (offset & 1 ? 0 : 8) & 0xff; /* that half of the word: see saturn_vdp2_write */
+     if (size == 4) {
+         uint32_t low;
+         if (!read_register(video, &raster, offset + 2, &low))
+@@ -296,10 +315,19 @@ bool saturn_vdp2_write(SaturnVdp2 *video, uint32_t address, unsigned size, uint3
+         }
+         return true;
+     }
+-    if ((size != 2 && size != 4) || (address & (size - 1)) ||
++    if ((size != 1 && size != 2 && size != 4) || (address & (size - 1)) ||
+         address < VDP2_BASE || address >= VDP2_END)
+         return false;
+     offset = (address - VDP2_BASE) & 0x1ff;
++    if (size == 1) {
++        /* The registers take words and longwords only, "Access in bytes is not allowed" (ST-058-R2, page 4), and the manual does not say what one
++           does. Virtua Cop 2 writes single bytes all the same. The simplest reading is our assumption: that half of the register changes and
++           the other one stays. The machine counts them. */
++        const unsigned shift = offset & 1 ? 0 : 8;
++        offset &= ~1u;
++        return offset < sizeof(video->registers) &&
++               write_register(video, offset, (uint16_t)((saturn_vdp2_register(video, offset) & ~(0xffu << shift)) | (value & 0xff) << shift));
++    }
+     if (size == 4)
+         return write_register(video, offset, (uint16_t)(value >> 16)) &&
+                write_register(video, offset + 2, (uint16_t)value);
+diff --git a/engine/vdp2.h b/engine/vdp2.h
+index e7f61ff735b8e57105589bcfbf062e4756e1bf49..0f502c8a2bf3fddc6c63368a5cbb9c0091ea67a9 100644
+--- a/engine/vdp2.h
++++ b/engine/vdp2.h
+@@ -42,6 +42,10 @@ uint32_t saturn_vdp2_field_clocks(const SaturnVdp2 *video);
+ bool saturn_vdp2_read(SaturnVdp2 *video, uint32_t address, unsigned size, uint32_t *value);
+ bool saturn_vdp2_read_at(SaturnVdp2 *video, uint32_t address, unsigned size, uint64_t clocks, uint32_t *value);
+ bool saturn_vdp2_write(SaturnVdp2 *video, uint32_t address, unsigned size, uint32_t value);
++/* The video memory's byte at `address`, as reads and writes decode it; NULL for the colour memory, the registers and anywhere else. */
++const uint8_t *saturn_vdp2_vram_at(const SaturnVdp2 *video, uint32_t address);
++/* What a register holds, those a program cannot read too; 0 for those that hold nothing. `offset`: even, below the last one. */
++uint16_t saturn_vdp2_register(const SaturnVdp2 *video, unsigned offset);
+ #ifdef SATURNLLR_GPU_VIDEO
+ void saturn_vdp2_mark_vram(SaturnVdp2 *video, unsigned offset, unsigned bytes);
+ #endif
+diff --git a/include/saturnllr/machine.h b/include/saturnllr/machine.h
+index f3742aa3707870a56e0c4220944560c6832a40cb..8b1b6db7a265b1257ce4507506e07df21abbba02 100644
+--- a/include/saturnllr/machine.h
++++ b/include/saturnllr/machine.h
+@@ -47,6 +47,13 @@ typedef struct {
+     bool write, instruction;
+ } SaturnBusFault;
+ 
++/* What programs do with the VDP2 that its manual does not foresee: instructions run from its video memory (always by the interpreter), and
++   single bytes written to its registers, or read there. How many, and the first one's address and field. */
++typedef struct {
++    uint64_t count, first_field;
++    uint32_t first_address;
++} SaturnVdp2Use;
++
+ /* Drawings a program asked for just before a change of field, begun at the change (vdp1.c, hold_draw). */
+ typedef struct {
+     uint64_t count, first_field;
+@@ -209,6 +216,9 @@ SaturnNativeCheckStats saturn_machine_native_check(const SaturnMachine *machine,
+ SaturnScuDspStats saturn_machine_scu_dsp_stats(const SaturnMachine *machine);
+ void saturn_machine_scu_dsp_program(const SaturnMachine *machine, uint8_t program[4 * SATURN_SCU_DSP_PROGRAM_STEPS]);
+ const SaturnBusFault *saturn_machine_bus_fault(const SaturnMachine *machine);
++SaturnVdp2Use saturn_machine_vdp2_code(const SaturnMachine *machine, unsigned cpu);
++SaturnVdp2Use saturn_machine_vdp2_byte_writes(const SaturnMachine *machine);
++SaturnVdp2Use saturn_machine_vdp2_byte_reads(const SaturnMachine *machine);
+ SaturnHeldDraws saturn_machine_held_draws(const SaturnMachine *machine);
+ SaturnReservedReads saturn_machine_reserved_reads(const SaturnMachine *machine);
+ SaturnLostSound saturn_machine_lost_sound(const SaturnMachine *machine);
+diff --git a/runner/bios.c b/runner/bios.c
+index 72a4ca8f8872828dc7eb32bd7d9df50561d60d7b..9d20dfef390b36efe68e454630cd48db696bf3af 100644
+--- a/runner/bios.c
++++ b/runner/bios.c
+@@ -1548,6 +1548,15 @@ review_finished:
+                processors[i], native_counts[i], interpreted_counts[i],
+                total ? 100.0 * (double)native_counts[i] / total : 0.0, total != 0.0);
+     }
++    for (unsigned i = 0; i < 2; ++i) {
++        const SaturnVdp2Use code = saturn_machine_vdp2_code(machine, i);
++        if (code.count)
++            printf("vdp2_code processor=%s instructions=%" PRIu64 " first=%08" PRIx32 " field=%" PRIu64 "\n",
++                   processors[i], code.count, code.first_address, code.first_field);
++    }
++    const SaturnVdp2Use byte_writes = saturn_machine_vdp2_byte_writes(machine), byte_reads = saturn_machine_vdp2_byte_reads(machine);
++    printf("vdp2_byte_writes count=%" PRIu64 " first=%08" PRIx32 " field=%" PRIu64 "\n", byte_writes.count, byte_writes.first_address, byte_writes.first_field);
++    printf("vdp2_byte_reads count=%" PRIu64 " first=%08" PRIx32 " field=%" PRIu64 "\n", byte_reads.count, byte_reads.first_address, byte_reads.first_field);
+     const SaturnHeldDraws held = saturn_machine_held_draws(machine);
+     printf("held_draws count=%" PRIu64 " field=%" PRIu64 "\n", held.count, held.first_field);
+     const SaturnReservedReads reserved = saturn_machine_reserved_reads(machine);
+diff --git a/tests/board.c b/tests/board.c
+index 149e6577eaa60d9b2a4cf5a252bb29f034fc4896..841dcc1c3e879e01e8accbc9d35dff08593aa53c 100644
+--- a/tests/board.c
++++ b/tests/board.c
+@@ -1483,6 +1483,31 @@ static uint16_t load(unsigned address, unsigned reg, unsigned literal)
+     return (uint16_t)(0xd000 | reg << 8 | (0xa0 + 4 * literal - ((address & ~3u) + 4)) / 4);
+ }
+ 
++/* Single bytes to and from the VDP2's registers: half of the word, the other half as it was. What the engine refuses in a word it refuses here. */
++static int test_vdp2_register_bytes(void)
++{
++    static SaturnVdp2 video;
++    uint32_t value;
++    saturn_vdp2_power_on(&video);
++    CHECK(saturn_vdp2_write(&video, 0x05f8010a, 2, 0x1234));
++    CHECK(saturn_vdp2_write(&video, 0x05f8010a, 1, 0x05) && saturn_vdp2_register(&video, 0x10a) == 0x0534);
++    CHECK(saturn_vdp2_write(&video, 0x05f8010b, 1, 0x1f) && saturn_vdp2_register(&video, 0x10a) == 0x051f);
++    CHECK(saturn_vdp2_write(&video, 0x05fa010b, 1, 0) && saturn_vdp2_register(&video, 0x10a) == 0x0500); /* the registers' repeat */
++    CHECK(!saturn_vdp2_register(&video, 0x108) && !saturn_vdp2_register(&video, 0x10c));
++    CHECK(saturn_vdp2_write(&video, 0x05f80001, 1, 0x03) && saturn_vdp2_write(&video, 0x05f80000, 1, 0x80));
++    CHECK(saturn_vdp2_read(&video, 0x05f80000, 2, &value) && value == 0x8003);
++    CHECK(saturn_vdp2_read(&video, 0x05f80000, 1, &value) && value == 0x80 && saturn_vdp2_read(&video, 0x05f80001, 1, &value) && value == 3);
++    CHECK(!saturn_vdp2_write(&video, 0x05f80001, 1, 0x40) && saturn_vdp2_register(&video, 0) == 0x8003);
++    CHECK(saturn_vdp2_write(&video, 0x05f8000e, 1, 0x20) && saturn_vdp2_write(&video, 0x05f8000f, 1, 0x1b) && saturn_vdp2_register(&video, 0xe) == 0x201b);
++    CHECK(!saturn_vdp2_write(&video, 0x05f8000e, 1, 0x30) && saturn_vdp2_register(&video, 0xe) == 0x201b);
++    CHECK(saturn_vdp2_write(&video, 0x05f80002, 1, 2) && saturn_vdp2_write(&video, 0x05f80003, 1, 2) && saturn_vdp2_register(&video, 2) == 0x0202);
++    CHECK(saturn_vdp2_read(&video, 0x05f80005, 1, &value) && value == 2);             /* TVSTAT: ODD */
++    CHECK(!saturn_vdp2_read(&video, 0x05f8010a, 1, &value) && !saturn_vdp2_read(&video, 0x05f8010a, 2, &value)); /* written only */
++    CHECK(!saturn_vdp2_write(&video, 0x05f80120, 1, 0) && !saturn_vdp2_write(&video, 0x05f801ff, 1, 0));
++    CHECK(!saturn_vdp2_write(&video, 0x05f00000, 1, 0) && !saturn_vdp2_read(&video, 0x05f00000, 1, &value)); /* the colour memory */
++    return 0;
++}
++
+ /* Run up to steps instructions, or to an SH-2 that spins at the program's last branch. */
+ static Sh2StepResult run_guest(SaturnMachine *machine, unsigned steps)
+ {
+@@ -1690,6 +1715,168 @@ static int test_unmapped_areas(void)
+     }
+     return 0;
+ }
++
++/* The board counts the single bytes to and from the VDP2's registers, for the whole run. */
++static int test_vdp2_bytes_counted(void)
++{
++    static uint8_t bios[SATURN_BIOS_SIZE];
++    static const Sh2Catalog catalog = {NULL, 0};
++    static const uint32_t pool[] = {0x25f8010a, 0x05f8010b, 0x25f80005, 0x12};
++    uint16_t program[16];
++    unsigned at = 0;
++    LOAD(1, 0), LOAD(2, 1), LOAD(3, 2), LOAD(4, 3);
++    program[at++] = 0x2140; /* mov.b r4,@r1 */
++    program[at++] = 0x2240; /* mov.b r4,@r2 */
++    program[at++] = 0x6530; /* mov.b @r3,r5 */
++    program[at++] = 0xaffe;
++    program[at++] = 0x0009;
++    boot_dmac_guest(bios, program, at, pool, sizeof(pool) / sizeof(*pool), 0);
++    SaturnMachine *machine = saturn_machine_create(bios, sizeof(bios), &catalog, NULL, 0);
++    CHECK(machine);
++    CHECK(saturn_machine_power_on(machine) == SH2_STEP_OK);
++    SaturnMachineState *before = saturn_machine_save_state(machine);
++    CHECK(before && run_guest(machine, at + 8) == SH2_STEP_OK);
++    CHECK(saturn_machine_load_state(machine, before));
++    SaturnVdp2Use writes = saturn_machine_vdp2_byte_writes(machine), reads = saturn_machine_vdp2_byte_reads(machine);
++    CHECK(writes.count == 2 && writes.first_address == 0x25f8010a && !writes.first_field);
++    CHECK(reads.count == 1 && reads.first_address == 0x25f80005 && !reads.first_field);
++    CHECK(run_guest(machine, at + 8) == SH2_STEP_OK && saturn_machine_vdp2_byte_writes(machine).count == 4);
++    uint16_t word;
++    CHECK(saturn_machine_peek_vdp2_register(machine, 0x10a, &word) && word == 0x1212);
++    CHECK(saturn_machine_cpu_state(machine, SATURN_MASTER)->r[5] == 0xa);                 /* blank, the display off, and ODD */
++    CHECK(saturn_machine_power_on(machine) == SH2_STEP_OK && !saturn_machine_vdp2_byte_writes(machine).count && !saturn_machine_vdp2_byte_reads(machine).count);
++    saturn_machine_free_state(before);
++    saturn_machine_destroy(machine);
++    return 0;
++}
++
++/* Code in the VDP2's video memory runs, for either SH-2, at each address of it. The cache holds it as it holds the work RAM's: a line stays until
++   it is purged, whatever is written past the cache, and takes what this processor writes through it. */
++static int test_vdp2_code(void)
++{
++    static uint8_t bios[SATURN_BIOS_SIZE];
++    static const Sh2Catalog catalog = {NULL, 0};
++    static const uint32_t places[] = {0x05e3c7e0, 0x05ebc7e0, 0x15e3c7e0, 0x25e3c7e0, 0x3debc7e0};
++    for (unsigned i = 0; i < 2 * sizeof(places) / sizeof(*places); ++i) {
++        const uint32_t place = places[i / 2];
++        const unsigned player = i % 2;
++        /* mov #5,r10; rts; and nop for its slot. */
++        const uint32_t pool[] = {place, 0x25e3c7e0, 0xea05000b, 0x00090009, 0xfffffe92, 0xffffffe0, 0x8000, 0x2010001f};
++        uint16_t program[64];
++        unsigned at = 0;
++        LOAD(1, 5), LOAD(2, 6), LOAD(3, 7);
++        program[at++] = 0x6112; /* mov.l @r1,r1: BCR1, whose bit 15 is set on the second SH-2 */
++        program[at++] = 0x2128; /* tst r2,r1 */
++        program[at++] = player ? 0x8b04 : 0x8904; /* bf, or bt, to the program */
++        program[at++] = 0xe002; /* mov #2,r0 */
++        program[at++] = 0x2300; /* mov.b r0,@r3: the other one on */
++        program[at++] = 0xaffe;
++        program[at++] = 0x0009;
++        program[at++] = 0x0009;
++        LOAD(1, 0), LOAD(2, 1), LOAD(3, 2), LOAD(0, 3), LOAD(9, 4);
++        program[at++] = 0x2232; /* mov.l r3,@r2: past the cache */
++        program[at++] = 0x1201; /* mov.l r0,@(4,r2) */
++        program[at++] = 0xe001; /* mov #1,r0 */
++        program[at++] = 0x2900; /* mov.b r0,@r9: cache on */
++        program[at++] = 0x410b; /* jsr @r1 */
++        program[at++] = 0x0009;
++        program[at++] = 0x64a3; /* mov r10,r4: 5 */
++        program[at++] = 0xe006; /* mov #6,r0 */
++        program[at++] = 0x8021; /* mov.b r0,@(1,r2): 6 instead, past the cache */
++        program[at++] = 0x410b;
++        program[at++] = 0x0009;
++        program[at++] = 0x65a3; /* mov r10,r5: the line's 5, or 6 */
++        program[at++] = 0xe007; /* mov #7,r0 */
++        program[at++] = 0x8011; /* mov.b r0,@(1,r1): 7, through the cache */
++        program[at++] = 0x410b;
++        program[at++] = 0x0009;
++        program[at++] = 0x66a3; /* mov r10,r6: 7 */
++        program[at++] = 0xe008; /* mov #8,r0 */
++        program[at++] = 0x8021; /* 8, past the cache */
++        program[at++] = 0xe011; /* mov #0x11,r0 */
++        program[at++] = 0x2900; /* all lines go */
++        program[at++] = 0x410b;
++        program[at++] = 0x0009;
++        program[at++] = 0x67a3; /* mov r10,r7: 8 */
++        program[at++] = 0xaffe;
++        program[at++] = 0x0009;
++        CHECK(at <= sizeof(program) / sizeof(*program));
++        boot_dmac_guest(bios, program, at, pool, sizeof(pool) / sizeof(*pool), 0);
++        SaturnMachine *machine = saturn_machine_create(bios, sizeof(bios), &catalog, NULL, 0);
++        CHECK(machine);
++        CHECK(saturn_machine_power_on(machine) == SH2_STEP_OK && run_guest(machine, 3000) == SH2_STEP_OK);
++        const uint32_t *r = saturn_machine_cpu_state(machine, player)->r;
++        CHECK(r[4] == 5 && r[5] == (place < 0x20000000 ? 5 : 6) && r[6] == 7 && r[7] == 8);
++        const SaturnVdp2Use code = saturn_machine_vdp2_code(machine, player);
++        CHECK(code.count == 4 * 3 && code.first_address == place && !code.first_field && !saturn_machine_vdp2_code(machine, !player).count);
++        SaturnMachineState *state = saturn_machine_save_state(machine);
++        CHECK(state && saturn_machine_load_state(machine, state) && saturn_machine_vdp2_code(machine, player).count == code.count);
++        uint16_t word;
++        CHECK(saturn_machine_fetch_word(machine, place, &word) && word == 0xea08);
++        CHECK(saturn_machine_power_on(machine) == SH2_STEP_OK && !saturn_machine_vdp2_code(machine, player).count);
++        saturn_machine_free_state(state);
++        saturn_machine_destroy(machine);
++    }
++    return 0;
++}
++
++/* No other device answers a fetch: the colour memory (also met at the end of the video memory), the registers, the VDP1, the sound memory. */
++static int test_vdp2_code_only(void)
++{
++    static uint8_t bios[SATURN_BIOS_SIZE];
++    static const Sh2Catalog catalog = {NULL, 0};
++    static const uint32_t places[][2] = {{0x05f00100, 0x05f00100}, {0x25f00100, 0x25f00100}, {0x25f80100, 0x25f80100}, {0x05f80000, 0x05f80000},
++                                         {0x25c00100, 0x25c00100}, {0x05c80100, 0x05c80100}, {0x25a00100, 0x25a00100}, {0x05dffffe, 0x05dffffe},
++                                         {0x25effffc, 0x25f00000}, {0x05effffc, 0x05f00000}};
++    for (unsigned i = 0; i < sizeof(places) / sizeof(*places); ++i) {
++        const uint32_t pool[] = {places[i][0], 0x25effffc, 0x00090009};
++        uint16_t program[16];
++        unsigned at = 0;
++        LOAD(1, 0), LOAD(2, 1), LOAD(3, 2);
++        program[at++] = 0x2232; /* mov.l r3,@r2: nop; nop */
++        program[at++] = 0x412b; /* jmp @r1 */
++        program[at++] = 0x0009;
++        boot_dmac_guest(bios, program, at, pool, sizeof(pool) / sizeof(*pool), 0);
++        SaturnMachine *machine = saturn_machine_create(bios, sizeof(bios), &catalog, NULL, 0);
++        CHECK(machine);
++        CHECK(saturn_machine_power_on(machine) == SH2_STEP_OK && run_guest(machine, 16) == SH2_STEP_BUS_FAULT);
++        const SaturnBusFault *stop = saturn_machine_bus_fault(machine);
++        CHECK(stop->instruction && !stop->write && stop->address == places[i][1]);
++        CHECK(saturn_machine_vdp2_code(machine, SATURN_MASTER).count == (places[i][0] == places[i][1] ? 0 : 2));
++        saturn_machine_destroy(machine);
++    }
++    return 0;
++}
++
++/* Code that the SCU still copies there: the fetch waits for the end of the transfer, as a read does, the cache on too. */
++static int test_vdp2_code_after_transfer(void)
++{
++    static uint8_t bios[SATURN_BIOS_SIZE];
++    static const Sh2Catalog catalog = {NULL, 0};
++    static const uint32_t pool[] = {0x25fe0000, 0x06000100, 0x05e00000, 0x200, 0x101, 7, 0x060002f0, 0xea05affe, 0x00090009, 0x05e001f0, 0xfffffe92};
++    uint16_t program[48];
++    unsigned at = 0;
++    LOAD(1, 0), LOAD(2, 1), LOAD(3, 2), LOAD(4, 3), LOAD(5, 4), LOAD(6, 5), LOAD(7, 6), LOAD(8, 7), LOAD(9, 8), LOAD(11, 9), LOAD(12, 10);
++    program[at++] = 0x2782; /* mov.l r8,@r7: the code, at the end of the copied words */
++    program[at++] = 0x1791; /* mov.l r9,@(4,r7) */
++    program[at++] = 0xe001;
++    program[at++] = 0x2c00; /* mov.b r0,@r12: cache on */
++    program[at++] = 0x2122; /* level 0's source, destination, count, steps, start by a write, and start */
++    program[at++] = 0x1131;
++    program[at++] = 0x1142;
++    program[at++] = 0x1153;
++    program[at++] = 0x1165;
++    program[at++] = 0x1154;
++    program[at++] = 0x4b2b; /* jmp @r11 */
++    program[at++] = 0x0009;
++    boot_dmac_guest(bios, program, at, pool, sizeof(pool) / sizeof(*pool), 0);
++    SaturnMachine *machine = saturn_machine_create(bios, sizeof(bios), &catalog, NULL, 0);
++    CHECK(machine);
++    CHECK(saturn_machine_power_on(machine) == SH2_STEP_OK && run_guest(machine, at + 12) == SH2_STEP_OK);
++    CHECK(saturn_machine_cpu_state(machine, SATURN_MASTER)->r[10] == 5);
++    saturn_machine_destroy(machine);
++    return 0;
++}
+ #undef LOAD
+ 
+ int main(void)
+@@ -2260,6 +2447,11 @@ int main(void)
+     CHECK(test_dmac_bus_error() == 0);
+     CHECK(test_dmac_refused_device_write() == 0);
+     CHECK(test_standby_initializes_modules() == 0);
++    CHECK(test_vdp2_register_bytes() == 0);
++    CHECK(test_vdp2_bytes_counted() == 0);
++    CHECK(test_vdp2_code() == 0);
++    CHECK(test_vdp2_code_only() == 0);
++    CHECK(test_vdp2_code_after_transfer() == 0);
+ 
+     CHECK(test_sound_state() == 0);
+     CHECK(test_state_load_failure() == 0);
+diff --git a/tests/callee.c b/tests/callee.c
+index 0eb23803dbce7e68d8afc3316997ed7bbb358aed..80e82b2e46961b88971174465475a3418529304d 100644
+--- a/tests/callee.c
++++ b/tests/callee.c
+@@ -11,9 +11,12 @@ enum { FIELDS = 120, AFTER = 2 };
+ 
+ extern const Sh2FunctionCode callee_plain_master_image, callee_goes_on_master_image, callee_writes_code_master_image, callee_plain_slave_image,
+     callee_goes_on_slave_image, callee_writes_code_slave_image, callee_old_line_master_image,
+-    callee_old_line_slave_image, callee_known_image;
+-static const Sh2FunctionCode *const callers[][CALLEE_KINDS] = {{&callee_plain_master_image, &callee_goes_on_master_image, &callee_writes_code_master_image, &callee_old_line_master_image},
+-                                                    {&callee_plain_slave_image, &callee_goes_on_slave_image, &callee_writes_code_slave_image, &callee_old_line_slave_image}};
++    callee_old_line_slave_image, callee_known_image,
++    callee_in_vdp2_master_image, callee_in_vdp2_slave_image, callee_vdp2_jumps_master_image, callee_vdp2_jumps_slave_image;
++static const Sh2FunctionCode *const callers[][CALLEE_KINDS] = {{&callee_plain_master_image, &callee_goes_on_master_image, &callee_writes_code_master_image, &callee_old_line_master_image,
++                                                     &callee_in_vdp2_master_image, &callee_vdp2_jumps_master_image},
++                                                    {&callee_plain_slave_image, &callee_goes_on_slave_image, &callee_writes_code_slave_image, &callee_old_line_slave_image,
++                                                     &callee_in_vdp2_slave_image, &callee_vdp2_jumps_slave_image}};
+ 
+ static uint32_t word(SaturnMachine *machine, unsigned index)
+ {
+@@ -43,7 +46,7 @@ static int run(unsigned player, CalleeKind kind, bool saves, bool loads)
+     callee_memory(known, kind);
+     CHECK(saturn_machine_mod_begin(machine) && saturn_machine_mod_write(machine, CALLEE_KNOWN, known, sizeof(known)));
+     saturn_machine_mod_finish(machine, true);
+-    for (unsigned field = 0; field < (kind == CALLEE_OLD_LINE ? 12 : FIELDS); ++field) { /* interpreted from end to end: slow */
++    for (unsigned field = 0; field < (kind >= CALLEE_OLD_LINE ? 12 : FIELDS); ++field) { /* the last kinds: few fields are enough */
+         CHECK(play(machine, 1));
+         if (!saves)
+             continue;
+@@ -62,6 +65,14 @@ static int run(unsigned player, CalleeKind kind, bool saves, bool loads)
+            (unsigned)word(machine, CALLEE_CALLS), (unsigned)word(machine, CALLEE_WRONG), (unsigned long long)stats.native_steps, (unsigned long long)stats.interpreted_steps);
+     CHECK(word(machine, CALLEE_CALLS) > FIELDS && stats.native_steps && stats.interpreted_steps);
+     CHECK(!word(machine, CALLEE_WRONG));
++    const SaturnVdp2Use video = saturn_machine_vdp2_code(machine, player);
++    if (kind == CALLEE_IN_VDP2 || kind == CALLEE_VDP2_JUMPS) {       /* the interpreter runs its five instructions, and nothing else */
++        CHECK(video.count >= 5 * (uint64_t)word(machine, CALLEE_CALLS) && video.first_address == CALLEE_VIDEO && !video.first_field);
++        CHECK(saves || video.count == stats.interpreted_steps);
++    } else {
++        CHECK(!video.count);
++    }
++    CHECK(!saturn_machine_vdp2_code(machine, !player).count);
+     saturn_machine_destroy(machine);
+     return 0;
+ }
+diff --git a/tests/callee_program.h b/tests/callee_program.h
+index 4ccb0143435fe1ad1ee064c9e805d3fac3b11590..bb08bccdddb54f124431ecb820c852e93666b0cf 100644
+--- a/tests/callee_program.h
++++ b/tests/callee_program.h
+@@ -10,6 +10,7 @@
+    slave's; the other processor then does nothing. */
+ enum {
+     CALLEE_START = SIGNAL_START, CALLEE_UNKNOWN = 0x400, CALLEE_KNOWN = 0x06004000, CALLEE_KNOWN_SIZE = 16,
++    CALLEE_VIDEO = 0x05e3c7e0, CALLEE_STUB = 0x600, /* in the VDP2's video memory, through the cache; the native function that jumps there */
+     CALLEE_DATA = 0x06001000, CALLEE_WRONG = 1, CALLEE_CALLS = 2 /* words of it; the first is the one counted up */
+ };
+ typedef enum {
+@@ -17,9 +18,11 @@ typedef enum {
+     CALLEE_GOES_ON,           /* it ends with a jump to a function that has a body */
+     CALLEE_WRITES_CODE,       /* the delay slot of its return writes over that function, which the loop calls too */
+     CALLEE_OLD_LINE,          /* it is a loop in the cache, which writes over itself the words of a function that has a body: the loop goes on */
++    CALLEE_IN_VDP2,           /* it is in the VDP2's video memory, where the loop has copied it, and returns */
++    CALLEE_VDP2_JUMPS,        /* there too: a native function ends with a jump to it, and it ends with a jump to a function that has a body */
+     CALLEE_KINDS
+ } CalleeKind;
+-static const char *const callee_names[] = {"plain", "goes_on", "writes_code", "old_line"}, *const callee_players[] = {"master", "slave"};
++static const char *const callee_names[] = {"plain", "goes_on", "writes_code", "old_line", "in_vdp2", "vdp2_jumps"}, *const callee_players[] = {"master", "slave"};
+ 
+ static void callee_words(uint8_t *bytes, const uint16_t *words, unsigned count)
+ {
+@@ -31,7 +34,7 @@ static void callee_words(uint8_t *bytes, const uint16_t *words, unsigned count)
+ 
+ static bool callee_program(uint8_t *bios, uint8_t *known, CalleeKind kind, bool on_slave)
+ {
+-    enum { LOOP, RIGHT, TO_MASTER, SLAVE, IDLE, OVER };
++    enum { LOOP, RIGHT, TO_MASTER, SLAVE, IDLE, OVER, STUB };
+     static SignalAssembler assembler;
+     SignalAssembler *a = &assembler;
+     *a = (SignalAssembler){.bios = bios, .ok = true};
+@@ -42,7 +45,8 @@ static bool callee_program(uint8_t *bios, uint8_t *known, CalleeKind kind, bool
+         jump(a, BRA, IDLE);
+     }
+     a->label[SLAVE] = a->pc;
+-    literal(a, 10, CALLEE_UNKNOWN);
++    const bool video = kind == CALLEE_IN_VDP2 || kind == CALLEE_VDP2_JUMPS;
++    literal(a, 10, video ? CALLEE_VIDEO : CALLEE_UNKNOWN);
+     literal(a, 8, 0x20000000 | CALLEE_KNOWN);
+     literal(a, 12, 0x7700);
+     literal(a, 11, CALLEE_KNOWN);
+@@ -55,11 +59,24 @@ static bool callee_program(uint8_t *bios, uint8_t *known, CalleeKind kind, bool
+         a->label[OVER] = a->pc;
+         jump(a, BRA, OVER);
+     }
++    if (video) {                                                     /* the words of plain, or of goes_on, and the cache on */
++        const uint32_t code[] = {0x61927101, kind == CALLEE_IN_VDP2 ? 0x2912000b : 0x29124b2b, 0x00090009};
++        for (unsigned i = 0; i < 3; ++i) {
++            literal(a, 1, code[i]);
++            op(a, 0x1a10 | i);                                       /* MOV.L R1,@(4i,R10) */
++        }
++        literal(a, 1, 0xfffffe92);
++        op(a, 0xe001); op(a, 0x2100);                                /* MOV #1,R0; MOV.B R0,@R1 */
++    }
+     op(a, 0xe500);                                                   /* MOV #0,R5: calls */
+     op(a, 0xe600);                                                   /* MOV #0,R6: wrong counts */
+     a->label[LOOP] = a->pc;
+     op(a, 0x7501);                                                   /* ADD #1,R5 */
+-    op(a, 0x4a0b); op(a, 0x0009);                                    /* JSR @R10; NOP */
++    if (kind == CALLEE_VDP2_JUMPS) {
++        jump(a, BSR, STUB);
++    } else {
++        op(a, 0x4a0b); op(a, 0x0009);                                /* JSR @R10; NOP */
++    }
+     op(a, 0x6192); op(a, 0x3150); jump(a, BT, RIGHT);            /* MOV.L @R9,R1; CMP/EQ R5,R1; BT */
+     op(a, 0x7601); op(a, 0x1961); op(a, 0x6513);                     /* ADD #1,R6; MOV.L R6,@(4,R9); MOV R1,R5 */
+     a->label[RIGHT] = a->pc;
+@@ -67,15 +84,20 @@ static bool callee_program(uint8_t *bios, uint8_t *known, CalleeKind kind, bool
+         op(a, 0x4b0b); op(a, 0x0009);                                /* JSR @R11; NOP */
+     }
+     op(a, 0x1952); jump(a, BRA, LOOP);                            /* MOV.L R5,@(8,R9); BRA */
++    if (kind == CALLEE_VDP2_JUMPS) {
++        a->ok &= a->pc <= CALLEE_STUB;
++        a->pc = a->label[STUB] = CALLEE_STUB;
++        op(a, 0x4a2b); op(a, 0x0009);                                /* JMP @R10; NOP */
++    }
+     link(a);
+-    a->ok &= a->pc <= CALLEE_UNKNOWN;
++    a->ok &= video || a->pc <= CALLEE_UNKNOWN;
+     /* MOV.L @R9,R1; ADD #1,R1; MOV.L R1,@R9; then RTS; NOP, or JMP @R11; NOP, or
+        MOV #1,R2; AND R1,R2; ADD R12,R2; RTS; MOV.W R2,@R8. */
+     static const uint16_t plain[] = {0x6192, 0x7101, 0x2912, 0x000b, 0x0009}, goes_on[] = {0x6192, 0x7101, 0x2912, 0x4b2b, 0x0009},
+                           writes[] = {0x6192, 0x7101, 0x2912, 0xe201, 0x2219, 0x32cc, 0x000b, 0x2821};
+     if (kind == CALLEE_WRITES_CODE)
+         callee_words(bios + CALLEE_UNKNOWN, writes, 8);
+-    else
++    else if (!video)
+         callee_words(bios + CALLEE_UNKNOWN, kind == CALLEE_GOES_ON ? goes_on : plain, 5);
+     static const uint16_t body[] = {0x7700, 0x000b, 0x0009};         /* ADD #0,R7; RTS; NOP */
+     memset(known, 0, CALLEE_KNOWN_SIZE);
+diff --git a/tests/generate_callee.c b/tests/generate_callee.c
+index e1019417c1b01848ba7c89c1a9077ecc80ecf113..4dcb9ee6512acd60335e0b6875945a01855f8771 100644
+--- a/tests/generate_callee.c
++++ b/tests/generate_callee.c
+@@ -12,10 +12,12 @@ int main(int argc, char **argv)
+     for (unsigned program = 0; program < 2 * CALLEE_KINDS; ++program) {
+         const CalleeKind kind = (CalleeKind)(program / 2);
+         static const uint32_t start[] = {CALLEE_START};
++        static const Sh2ObservedTarget jump = {CALLEE_STUB, CALLEE_VIDEO};      /* the generator wants a jump's target, and has no body for it */
+         char name[32];
+         memset(bios, 0, sizeof(bios));
+         snprintf(name, sizeof(name), "callee_%s_%s", callee_names[kind], callee_players[program & 1]);
+-        const Sh2FunctionImage image = {.bytes = bios, .size = sizeof(bios), .entries = start, .entry_count = 1, .alias_mask = 0x20000000};
++        const Sh2FunctionImage image = {.bytes = bios, .size = sizeof(bios), .entries = start, .entry_count = 1, .alias_mask = 0x20000000,
++                                        .targets = &jump, .target_count = kind == CALLEE_VDP2_JUMPS};
+         ok = ok && callee_program(bios, known, kind, program & 1) && sh2_emit_functions(out, stderr, name, &image);
+     }
+     static const uint32_t entry[] = {CALLEE_KNOWN};
+diff --git a/tests/signal_program.h b/tests/signal_program.h
+index c624f48a1255ce889e80da1a8c8b6b42887c6625..666f334d09230ebdc75aa6049fa56dc7a34a45d5 100644
+--- a/tests/signal_program.h
++++ b/tests/signal_program.h
+@@ -30,12 +30,12 @@ static void op(SignalAssembler *a, unsigned word)
+     a->bios[a->pc++] = (uint8_t)word;
+ }
+ 
+-static void jump(SignalAssembler *a, unsigned word, unsigned label)      /* BT, BF or BRA; a BRA's slot is a NOP */
++static void jump(SignalAssembler *a, unsigned word, unsigned label)      /* BT, BF, BRA or BSR; the slot of the last two is a NOP */
+ {
+     a->jump[a->jumps].pc = a->pc;
+     a->jump[a->jumps++].label = label;
+     op(a, word);
+-    if (word == 0xa000)
++    if (word == 0xa000 || word == 0xb000)
+         op(a, 0x0009);
+ }
+ 
+@@ -55,8 +55,8 @@ static void link(SignalAssembler *a)
+     for (unsigned i = 0; i < a->jumps; ++i) {
+         const uint32_t pc = a->jump[i].pc;
+         const int distance = ((int)a->label[a->jump[i].label] - (int)pc - 4) / 2;
+-        if ((a->bios[pc] & 0xf0) == 0xa0) {
+-            a->bios[pc] = (uint8_t)(0xa0 | (distance >> 8 & 15));
++        if ((a->bios[pc] & 0xe0) == 0xa0) {
++            a->bios[pc] = (uint8_t)((a->bios[pc] & 0xf0) | (distance >> 8 & 15));
+             a->ok &= distance >= -2048 && distance < 2048;
+         } else {
+             a->ok &= distance >= -128 && distance < 128;
+@@ -65,7 +65,7 @@ static void link(SignalAssembler *a)
+     }
+ }
+ 
+-enum { BT = 0x8900, BF = 0x8b00, BRA = 0xa000, NOP = 0x0009 };
++enum { BT = 0x8900, BF = 0x8b00, BRA = 0xa000, BSR = 0xb000, NOP = 0x0009 };
+ 
+ /* R9: the data. R3: what the slave last read, R4: the work it has done. Returns after one look at the list. */
+ static void look(SignalAssembler *a, unsigned again, unsigned first)
