@@ -442,10 +442,21 @@ fn the_strip_says_what_is_made_for_the_phone_from_the_first_second_to_the_last()
     assert_eq!(app.sent.last().unwrap().0, "phone");
     app.strip_cancel();
     assert_eq!(app.sent.last().unwrap().0, "phone_stop");
+    // the same line for every style of the window, with nothing drawn
+    use crate::strip::{Fill, Line, Opens};
+    assert_eq!(app.ui.strip_line(), None, "stopped: gone at once");
+    app.on_event("phone_work", &json(r#"{"on":true,"title":"Kirby's Dream Land 2","step":"building","number":2,"count":5,"done":31,"total":62,"stop":true}"#));
+    let said = Line { tag: crate::strip::PHONE, text: words.clone(), figures: "2 of 5 · building 50 %".into(), fill: Fill::ShareMoving(0.5), stoppable: true, opens: Some(Opens::Phone), more: 0 };
+    assert_eq!(app.ui.strip_line(), Some(said.clone()));
+    app.on_event("transfer", &json(r#"{"kind":"covers","name":"","done":0,"total":0,"on":true}"#));
+    assert_eq!(app.ui.strip_line().unwrap().more, 1);
+    app.on_event("transfer", &json(r#"{"kind":"covers","name":"","done":0,"total":0,"on":false}"#));
+    app.ui.strip.tick(Instant::now() + Duration::from_secs(3));
     // one that fails says so before everything else, for the time to read it; the next one is behind
     app.on_event("phone_work", &json(r#"{"on":true,"title":"Kirby's Dream Land 2","step":"converting","number":3,"count":5}"#));
     app.on_event("phone_failed", &json(r#"{"title":"Zelda","why":"no room"}"#));
     assert_eq!(line(&app).0, "Zelda for the phone: failed (no room)");
+    assert_eq!(app.ui.strip_line().map(|line| (line.fill, line.stoppable, line.opens, line.figures)), Some((Fill::Failed, false, Some(Opens::Phone), String::new())));
     assert_eq!(app.ui.strip.whole(), crate::strip::Whole { share: None, bytes: None, count: 1 }, "no part of the total");
     assert!(!app.ui.strip.tick(Instant::now() + Duration::from_secs(4)) && app.ui.strip.tick(Instant::now() + Duration::from_secs(7)));
     assert_eq!(line(&app).0, words);

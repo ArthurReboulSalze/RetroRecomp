@@ -207,6 +207,42 @@ pub fn place(s: crate::paint::Scale, left: i32, right: i32, top: i32, h: i32) ->
     (w > 0).then(|| Rect::new(left + (room - w) / 2, top, w, h))
 }
 
+/// How the bar of a line is filled.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Fill {
+    /// How far it is, 0 to 1.
+    Share(f32),
+    /// The same, for a work that can stand still a long while at one share: something moves along what is left.
+    ShareMoving(f32),
+    /// Nothing known: something moves along the whole bar.
+    Moving,
+    /// It failed: the whole bar, in the colour of an error.
+    Failed,
+}
+
+/// What a click on the line opens, its × apart.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Opens {
+    /// « My phone » (phone_app::PAct::Open).
+    Phone,
+}
+
+/// What the strip says now, for every style of the window: it draws nothing and knows no place. The bar is the total of all that goes on, the words
+/// those of the one shown.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Line {
+    pub tag: &'static str,
+    pub text: String,
+    /// « 12,3 / 40,0 MB », « 2 of 5 · pass 2/4 », or nothing.
+    pub figures: String,
+    pub fill: Fill,
+    /// Its × (App::strip_cancel).
+    pub stoppable: bool,
+    pub opens: Option<Opens>,
+    /// How many others go on behind it (« +1 »).
+    pub more: usize,
+}
+
 /// How a line fits its strip: the words as shown (shortened with an ellipsis when needed, possibly none), where the figures
 /// start (they are never cut), the room the line and the bar take, and the « +1 » pill when another job waits.
 pub struct Fit {
@@ -215,9 +251,10 @@ pub struct Fit {
     pub room: i32,
     pub pill: Option<Rect>,
 }
-pub fn fit(p: &mut Paint, rect: Rect, item: &Item, more: usize) -> Fit {
+pub fn fit(p: &mut Paint, rect: Rect, line: &Line) -> Fit {
+    let more = line.more;
     let cancel = cancel_box(p.s, rect);
-    let mut room_right = if item.cancel { cancel.x - p.px(6.0) } else { rect.right() };
+    let mut room_right = if line.stoppable { cancel.x - p.px(6.0) } else { rect.right() };
     let mut pill = None;
     if more > 0 {
         let style = Style::bold(p.s.pt(8.0));
@@ -229,9 +266,9 @@ pub fn fit(p: &mut Paint, rect: Rect, item: &Item, more: usize) -> Fit {
     }
     let style = p.ui(9.0);
     let room = (room_right - rect.x).max(0);
-    let detail_w = if item.detail.is_empty() { 0 } else { p.text.width(&item.detail, style) };
+    let detail_w = if line.figures.is_empty() { 0 } else { p.text.width(&line.figures, style) };
     let gap = if detail_w > 0 { p.px(8.0) } else { 0 };
-    let words = p.text.elide(&item.text, (room - detail_w - gap).max(0), style);
+    let words = p.text.elide(&line.text, (room - detail_w - gap).max(0), style);
     let words_w = if words.is_empty() { 0 } else { p.text.width(&words, style) + gap };
     Fit { words, figures_x: rect.x + words_w, room, pill }
 }
@@ -243,51 +280,36 @@ pub fn cancel_box(s: crate::paint::Scale, rect: Rect) -> Rect {
 }
 
 pub fn paint(ui: &Ui, rect: Rect, p: &mut Paint, hover: bool) {
-    let Some(item) = ui.strip.shown() else { return };
-    let whole = ui.strip.whole();
-    if item.failed {
-        let line = fit(p, rect, item, 0);
-        let style = p.ui(9.0);
-        let h = p.text.line_height(style);
-        p.text.draw(p.c, &line.words, rect.x, rect.y + p.px(3.0), style, p.pal.error);
-        let bar_h = p.px(3.0).max(2);
-        let bar = Rect::new(rect.x, (rect.y + p.px(8.0) + h).min(rect.bottom() - bar_h - p.px(2.0)), line.room, bar_h);
-        p.c.round_rect(bar, bar_h / 2, p.pal.error);
-        return;
-    }
-    let item = &match (whole.count, whole.bytes, whole.share) {
-        (0 | 1, None, _) | (_, None, None) => item.clone(),
-        // several: the figures of the bar, which is their total
-        (_, Some((done, total)), _) => Item { detail: figures(&ui.strings, &ui.language, done, total), ..item.clone() },
-        (_, None, Some(share)) => Item { detail: format!("{} %", (share * 100.0) as i64), ..item.clone() },
-    };
+    let Some(line) = ui.strip_line() else { return };
     let pal = p.pal;
     let cancel = cancel_box(p.s, rect);
-    let more = whole.count.saturating_sub(1);
-    let line = fit(p, rect, item, more);
+    let Fit { words, figures_x, room, pill } = fit(p, rect, &line);
+    let failed = line.fill == Fill::Failed;
     // « +1 » left of the ×, when another waits
-    if let Some(pill) = line.pill {
+    if let Some(pill) = pill {
         let style = Style::bold(p.s.pt(8.0));
         p.c.round_rect(pill, pill.h / 2, crate::theme::mix(pal.background, pal.gold, 0.22));
-        p.text.draw(p.c, &format!("+{more}"), pill.x + p.px(5.0), pill.y + p.px(2.0), style, pal.gold);
+        p.text.draw(p.c, &format!("+{}", line.more), pill.x + p.px(5.0), pill.y + p.px(2.0), style, pal.gold);
     }
     // the line: the words shortened first, the figures whole
     let style = p.ui(9.0);
     let line_h = p.text.line_height(style);
     let text_y = rect.y + p.px(3.0);
-    let room = line.room;
-    if !line.words.is_empty() {
-        p.text.draw(p.c, &line.words, rect.x, text_y, style, pal.text);
+    if !words.is_empty() {
+        p.text.draw(p.c, &words, rect.x, text_y, style, if failed { pal.error } else { pal.text });
     }
-    if !item.detail.is_empty() {
-        p.text.draw(p.c, &item.detail, line.figures_x, text_y, style, pal.muted);
+    if !line.figures.is_empty() {
+        p.text.draw(p.c, &line.figures, figures_x, text_y, style, pal.muted);
     }
     // the bar under it, the width of the line's room
     let bar_h = p.px(3.0).max(2);
     let bar = Rect::new(rect.x, (text_y + line_h + p.px(5.0)).min(rect.bottom() - bar_h - p.px(2.0)), room, bar_h);
-    p.c.round_rect(bar, bar_h / 2, pal.subtle_border);
-    let full = whole.share.map(|share| ui.strip.drawn(share.clamp(0.0, 1.0)));
-    if full.is_none() || item.lively {
+    p.c.round_rect(bar, bar_h / 2, if failed { pal.error } else { pal.subtle_border });
+    let full = match line.fill {
+        Fill::Share(share) | Fill::ShareMoving(share) => Some(ui.strip.drawn(share)),
+        Fill::Moving | Fill::Failed => None,
+    };
+    if matches!(line.fill, Fill::Moving | Fill::ShareMoving(_)) {
         // no size known: slanted stripes along the whole bar, one step a second and a half; dim behind a share that can stand still
         let ink = if full.is_some() { crate::theme::mix(pal.subtle_border, pal.gold, 0.35) } else { pal.gold };
         let (stripe, step) = (p.px(14.0), p.px(24.0));
@@ -306,7 +328,7 @@ pub fn paint(ui: &Ui, rect: Rect, p: &mut Paint, hover: bool) {
         p.c.round_rect(Rect::new(bar.x, bar.y, ((bar.w as f32 * share).round() as i32).max(bar_h), bar_h), bar_h / 2, pal.gold);
     }
     // the ×
-    if !item.cancel {
+    if !line.stoppable {
         return;
     }
     if hover {
@@ -320,6 +342,28 @@ pub fn paint(ui: &Ui, rect: Rect, p: &mut Paint, hover: bool) {
 }
 
 impl Ui {
+    /// What the strip says now; None: nothing goes on.
+    pub fn strip_line(&self) -> Option<Line> {
+        let item = self.strip.shown()?;
+        let whole = self.strip.whole();
+        let opens = matches!(item.tag, PHONE | PHONE_FAILED).then_some(Opens::Phone);
+        if item.failed {
+            return Some(Line { tag: item.tag, text: item.text.clone(), figures: String::new(), fill: Fill::Failed, stoppable: false, opens, more: 0 });
+        }
+        let figures = match (whole.count, whole.bytes, whole.share) {
+            (0 | 1, None, _) | (_, None, None) => item.detail.clone(),
+            // several: the figures of the bar, which is their total
+            (_, Some((done, total)), _) => figures(&self.strings, &self.language, done, total),
+            (_, None, Some(share)) => format!("{} %", (share * 100.0) as i64),
+        };
+        let fill = match whole.share.map(|share| share.clamp(0.0, 1.0)) {
+            None => Fill::Moving,
+            Some(share) if item.lively => Fill::ShareMoving(share),
+            Some(share) => Fill::Share(share),
+        };
+        Some(Line { tag: item.tag, text: item.text.clone(), figures, fill, stoppable: item.cancel, opens, more: whole.count.saturating_sub(1) })
+    }
+
     /// The downloaded update's question may be asked now: it waits, no line runs and no other card is open. Taken once.
     pub(crate) fn restart_due(&mut self) -> bool {
         if !self.extras.update_waiting || self.converting || self.overlay.is_some() || crate::first_start_app::shown(self).is_some() {
@@ -703,8 +747,8 @@ mod tests {
         let mut shortened = false;
         {
             for (key, words) in lines {
-                let item = Item { tag: BASE, text: words.clone(), detail: detail.clone(), share: Some(0.3), cancel: true, ..Item::default() };
-                let line = fit(&mut paint, rect, &item, 1);       // « +1 » too: the narrowest line
+                let item = Line { tag: BASE, text: words.clone(), figures: detail.clone(), fill: Fill::Share(0.3), stoppable: true, opens: None, more: 1 };
+                let line = fit(&mut paint, rect, &item);       // « +1 » too: the narrowest line
                 let figures_w = paint.text.width(&detail, style);
                 let cross = cancel_box(s, rect);
                 assert!(line.figures_x + figures_w <= rect.x + line.room, "{key} « {words} »: the figures are cut");
