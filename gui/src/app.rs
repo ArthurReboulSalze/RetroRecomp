@@ -600,24 +600,36 @@ impl App {
                 }
             }
             Incoming::Closed(why) => {
-                self.bridge = None;
-                self.ui.extras.tools_checking = false;          // its answer will not come
-                self.ui.jobs = Default::default();
                 if self.close_when_idle {
                     event_loop.exit();
                     return;
                 }
-                if !self.ui.ready {
-                    self.ui.failure.get_or_insert(why);
-                } else {
-                    self.ui.converting = false;
-                    self.ui.ready = false;
-                    self.ui.failure = Some(why);
-                }
+                self.bridge_closed(why);
             }
         }
         self.setup_first();
         self.redraw();
+    }
+
+    /// The converter is gone: why is said in the window, and nothing goes on turning for a job whose end nobody will tell.
+    pub(crate) fn bridge_closed(&mut self, why: String) {
+        self.bridge = None;
+        // the front-end shows its covers without the converter, and in full screen would hide the reason
+        self.leave_front_end();
+        let ui = &mut self.ui;
+        ui.extras.tools_checking = false;           // its answer will not come, nor those of the others
+        ui.jobs = Default::default();
+        ui.strip = Default::default();
+        (ui.wall.quiet_refresh, ui.wall.searching, ui.wall.search_now) = (None, None, None);
+        ui.wall.search_queue.clear();
+        (ui.games.working, ui.games.looking_up, ui.games.reconverting, ui.games.card.pending, ui.games.explored_asking) = (false, false, false, false, false);
+        ui.options.cleaning = false;
+        ui.options.actions.retain(|_, (phase, _)| phase != "working");
+        if !ui.ready {
+            ui.failure.get_or_insert(why);
+        } else {
+            (ui.converting, ui.ready, ui.failure) = (false, false, Some(why));
+        }
     }
 }
 

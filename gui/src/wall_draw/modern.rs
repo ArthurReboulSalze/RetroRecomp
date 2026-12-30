@@ -36,6 +36,20 @@ fn at(p: &mut Paint, s: Scale, draw: impl FnOnce(&mut Paint)) {
     p.s = kept;
 }
 
+/// What parts two places of the front-end: the thin line of the pages (modern/page.rs), the accent at its left, fading to the right.
+fn parting(p: &mut Paint, area: Rect, y: i32) {
+    let t = p.tones();
+    p.shaded(Rect::new(area.x, y, area.w, hair(p.s)), false, &[(0.0, t.accent, 255), (0.3, t.line, 255), (1.0, t.line, 0)]);
+}
+
+/// The edge over the foot: over the line of what goes on when there is one, which a fainter line then parts from the details.
+pub(super) fn paint_foot_edge(p: &mut Paint, details: Rect, work: Option<Rect>) {
+    let Some(work) = work else { return parting(p, details, details.y) };
+    parting(p, work, work.y);
+    let line = p.tones().line;
+    p.shaded(Rect::new(details.x, details.y, details.w, hair(p.s)), false, &[(0.0, line, 200), (1.0, line, 0)]);
+}
+
 fn lit(ui: &Ui, hit: WHit) -> bool {
     ui.hover == Some(Target::Wall(hit))
 }
@@ -51,8 +65,7 @@ pub(super) fn switch(ui: &Ui, text: &mut Text, z: &Sizes, area: Rect, strip: Rec
 
 pub(super) fn paint_strip(ui: &Ui, l: &WallLayout, z: &Sizes, p: &mut Paint) {
     at(p, bars_scale(z), |p| {
-        let line = hair(p.s);
-        p.c.fill(Rect::new(l.area.x, l.strip.bottom() - line, l.area.w, line), p.pal.subtle_border);
+        parting(p, l.area, l.strip.bottom() - hair(p.s));
         p.view_switch(l.cross, true, lit(ui, WHit::Tool(Tool::Close)), (&ui.tr("view_list"), &ui.tr("front_end")));
         paint_tools(ui, l, z, p);
         paint_entries(ui, l, z, p);
@@ -76,15 +89,17 @@ fn paint_tools(ui: &Ui, l: &WallLayout, z: &Sizes, p: &mut Paint) {
         if on {
             p.filled(rect, kit::LINE, t.soft);
         }
-        let ink = if on { t.accent } else if hover { t.text } else { t.muted };
+        // a picture alone takes the accent under the pointer, as everywhere (kit.rs, `thin_tool`)
+        let (ink, state) = (if on || hover { t.accent } else { t.muted }, State { hover, ..State::default() });
         match tool {
-            Tool::Search => p.thin_tool_on(rect, Thin::Search, on, hover),
+            Tool::Search if on => p.thin(Thin::Search, ink, SIGN, rect.centre()),
+            Tool::Search => p.thin_tool(rect, Thin::Search, SIGN, false, state),
             Tool::Favorites => {
                 p.thin_ground(rect, on, hover);
                 p.thin_whole(Thin::Star, ink, SIGN, rect.centre(), on);
             }
             Tool::Scan => match turning(ui) {
-                None => p.thin_tool_on(rect, Thin::Scan, false, hover),
+                None => p.thin_tool(rect, Thin::Scan, SIGN, false, state),
                 Some(turn) => {
                     p.thin_ground(rect, false, hover);
                     p.thin_turned(Thin::Scan, t.accent, SIGN, rect.centre(), turn);
@@ -94,7 +109,7 @@ fn paint_tools(ui: &Ui, l: &WallLayout, z: &Sizes, p: &mut Paint) {
                 p.thin_ground(rect, false, hover);
                 inward(p, rect.centre(), ink);
             }
-            Tool::Screen => p.thin_tool_on(rect, Thin::Expand, false, hover),
+            Tool::Screen => p.thin_tool(rect, Thin::Expand, SIGN, false, state),
             Tool::Status => {
                 let style = z.status();
                 p.text_right(rect.right() - p.px(6.0), middle - p.text.line_height(style) / 2 - hair(p.s), rect.w, &ui.tr("front_end_scanning"), style, t.muted);
@@ -123,17 +138,12 @@ fn paint_tools(ui: &Ui, l: &WallLayout, z: &Sizes, p: &mut Paint) {
 const SIGN: f32 = 18.0;
 
 impl Paint<'_, '_> {
+    /// The ground of `thin_tool`, for the pictures drawn otherwise: filled, turned, the corners turned in.
     fn thin_ground(&mut self, rect: Rect, on: bool, hover: bool) {
         if hover && !on {
             let ground = self.tones().bar_lit;
             self.filled(rect, kit::LINE, ground);
         }
-    }
-
-    fn thin_tool_on(&mut self, rect: Rect, icon: Thin, on: bool, hover: bool) {
-        let t = self.tones();
-        self.thin_ground(rect, on, hover);
-        self.thin(icon, if on { t.accent } else if hover { t.text } else { t.muted }, SIGN, rect.centre());
     }
 }
 
@@ -177,7 +187,7 @@ fn paint_entries(ui: &Ui, l: &WallLayout, z: &Sizes, p: &mut Paint) {
         }
         let ink = if chosen { t.accent } else if hover { t.text } else { t.muted };
         if bare(ui, index) {
-            p.thin(Thin::Search, ink, 16.0, button.centre());
+            p.thin(Thin::Search, if hover { t.accent } else { ink }, 16.0, button.centre());
             continue;
         }
         if chosen && wall.on_magnifier() {
@@ -288,7 +298,8 @@ fn tile(ui: &Ui, l: &WallLayout, p: &mut Paint, index: usize, chosen: bool, cut:
     let titles = if grid.title_lines == 0 { Vec::new() } else { clamp_lines(p.text, &game.title, grid.cover_w + grid.gap / 2, style, grid.title_lines) };
     let text_y = slot.bottom() + p.px(8.0);
     let hover = !chosen && lit(ui, WHit::Tile(index));
-    let mut ground = t.page;
+    let wall_ground = super::ground(&p.pal, true);
+    let mut ground = wall_ground;
     if chosen || hover {
         // the edge stands round the cover and its title, in the room between two covers
         let pad = p.px(7.0).min(grid.gap / 2);
@@ -310,14 +321,15 @@ fn tile(ui: &Ui, l: &WallLayout, p: &mut Paint, index: usize, chosen: bool, cut:
             p.thin(Thin::Plus, if chosen { t.accent } else { t.muted }, 32.0, place.centre());
         }
         None => {
-            p.boxed(place, COVER, t.line, t.inset);
+            // inside the edge of the chosen one, or of the one under the pointer, no edge of its own (Arthur, 30 December 2026)
+            if chosen || hover { p.filled(place, COVER, t.inset) } else { p.boxed(place, COVER, t.line, t.inset) }
             if without {
                 bare_tile(ui, p, game, place, chosen, grid.title_lines > 0);
             }
         }
     }
     if away {
-        p.c.fill_alpha(place, t.page, 170);         // its drive does not answer: greyed, the line at the bottom says why
+        p.c.fill_alpha(place, wall_ground, 170);         // its drive does not answer: greyed, the line at the bottom says why
         if is_other(game) {
             let band = Rect::new(place.x, place.y + place.h / 2 - line, place.w, 2 * line);
             p.c.fill(band, t.over);
@@ -406,12 +418,15 @@ pub(super) fn paint_box(p: &mut Paint, z: &Sizes, rect: Rect) {
     });
 }
 
-/// The field of what is searched, over the keys.
+/// The field of what is searched, over the keys: no edge of its own inside the box's, a short line of the accent under what is written.
 pub(super) fn paint_words_field(p: &mut Paint, z: &Sizes, rect: Rect, pad: i32) {
     at(p, wall_scale(z), |p| {
         let t = p.tones();
         let high = p.px(34.0);
-        p.boxed(Rect::new(rect.x + pad - p.px(8.0), rect.y + pad + p.px(8.0) - high / 2, rect.w - 2 * pad + p.px(16.0), high), kit::FIELD, t.line, t.inset);
+        let field = Rect::new(rect.x + pad - p.px(8.0), rect.y + pad + p.px(8.0) - high / 2, rect.w - 2 * pad + p.px(16.0), high);
+        p.filled(field, kit::FIELD, t.inset);
+        let (margin, wide) = (p.px(kit::FIELD), hair(p.s));
+        p.shaded(Rect::new(field.x + margin, field.bottom() - wide, field.w - 2 * margin, wide), false, &[(0.0, t.accent, 255), (0.6, t.accent, 0), (1.0, t.accent, 0)]);
     });
 }
 

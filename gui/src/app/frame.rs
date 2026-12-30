@@ -207,15 +207,15 @@ impl App {
         if self.ui.converting && !self.ui.held || self.option_spinning() || self.ui.games.open && self.ui.games.spinning() {
             moving(50);
         }
-        // what else goes on (doing.rs): only « Moderne » shows it
+        // what else goes on (doing.rs): « Moderne » shows it, and the front-end's line in both styles (wall_period asks its frames)
         let (changed, due) = self.ui.doing_tick(Instant::now());
-        if self.ui.modern() {
+        if self.ui.modern() || self.ui.wall.open {
             wake = wake.into_iter().chain(due).min();
             if changed {
                 self.redraw();
             }
         }
-        if self.ui.doing_turns() {
+        if self.ui.doing_turns() && !self.ui.wall.open {
             moving(50);
         }
         if let Some(period) = self.wall_period() {

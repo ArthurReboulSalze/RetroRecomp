@@ -99,7 +99,7 @@ pub struct WallLayout {
     pub shoulders: (i32, i32),
     pub keyboard: Option<(Rect, i32, i32, i32)>,
     pub magnifier: Option<Rect>,
-    /// What goes on, over the details line: its row and its pieces side by side; None while nothing runs.
+    /// What goes on, over the details line: its row, and its pieces side by side or one over the other; None while nothing runs.
     pub work: Option<(Rect, Vec<work::Piece>)>,
     pub keys: Vec<(Rect, usize, usize)>,
     pub menu: Option<MenuBox>,
@@ -249,7 +249,7 @@ pub fn layout(ui: &Ui, text: &mut Text, s: Scale, area: Rect) -> WallLayout {
         z.cx(44.0)
     };
     l.details = Rect::new(area.x, area.bottom() - foot, area.w, foot);
-    l.work = work::layout(ui, &z, l.details);
+    l.work = work::layout(ui, text, &z, l.details);
     let bar = s.px(12.0);
     let top = l.strip.bottom();
     let bottom = l.work.as_ref().map_or(l.details.y, |(row, _)| row.y);
@@ -557,10 +557,22 @@ fn entry_colour(pal: &Palette, distance: usize) -> Rgb {
     }
 }
 
+/// What the wall stands on; « Moderne »: the one ground of its pages, which the covers' corners are cut with too (modern.rs, `Cut`).
+fn ground(pal: &Palette, modern: bool) -> Rgb {
+    if modern { crate::modern::kit::Tones::of(pal).page } else { pal.background }
+}
+
+/// How many lines what goes on takes over the details line.
+pub fn work_lines(l: &WallLayout) -> usize {
+    l.work.as_ref().map_or(0, |(_, pieces)| work::lines(pieces))
+}
+
+pub use work::says_doing;
+
 pub fn paint(ui: &Ui, l: &WallLayout, p: &mut Paint) {
     let pal = p.pal;
     let z = Sizes::over(ui, p.s, l.area);
-    p.c.fill(l.area, pal.background);
+    p.c.fill(l.area, ground(&pal, z.modern));
     if z.modern { modern::paint_strip(ui, l, &z, p) } else { paint_strip(ui, l, &z, p) }
     let (text, icons, s) = (&mut *p.text, &mut *p.icons, p.s);
     p.c.clipped(l.wall, |c| {
@@ -569,6 +581,9 @@ pub fn paint(ui: &Ui, l: &WallLayout, p: &mut Paint) {
     });
     let total = l.grid.height(ui.wall.games.len()).max(l.wall.h) as f32;
     p.scrollbar(l.bar, ui.wall.scroll as f32, l.wall.h as f32, total, ui.hover == Some(crate::view::Target::Wall(WHit::Bar)));
+    if let Some((row, _)) = &l.work {
+        work::paint_ground(*row, &z, p);
+    }
     paint_details(ui, l, &z, p);
     if let Some((row, pieces)) = &l.work {
         work::paint(ui, *row, pieces, &z, p);
@@ -1297,8 +1312,12 @@ fn paint_details(ui: &Ui, l: &WallLayout, z: &Sizes, p: &mut Paint) {
     let pal = p.pal;
     let wall = &ui.wall;
     let d = l.details;
-    p.c.fill(d, pal.header);
-    p.c.fill(Rect::new(d.x, d.y, d.w, 1), pal.subtle_border);
+    p.c.fill(d, if z.modern { ground(&pal, true) } else { pal.header });
+    if z.modern {
+        modern::paint_foot_edge(p, d, l.work.as_ref().map(|(row, _)| *row));
+    } else {
+        p.c.fill(Rect::new(d.x, d.y, d.w, 1), pal.subtle_border);
+    }
     let middle = d.y + d.h / 2;
     let (hint, title_style, facts_style) = z.details();
     let hint_line = p.text.line_height(hint);

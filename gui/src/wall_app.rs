@@ -373,6 +373,13 @@ impl App {
         (top, top + grid.tile_h + px(8.0))
     }
 
+    /// Its cover and its title are all in a wall `view_h` high; the empty gap under the title does not count.
+    fn seen_whole(&self, index: usize, view_h: i32) -> bool {
+        let wall = &self.ui.wall;
+        let y = wall.grid.origin(index).1 - wall.scroll;
+        y >= 0 && y + wall.grid.tile_h - wall.grid.gap <= view_h
+    }
+
     pub(crate) fn wall_step(&mut self, dx: i32, dy: i32) {
         let now = self.now();
         let wall = &mut self.ui.wall;
@@ -829,9 +836,10 @@ impl App {
         }
         // the line of what goes on (wall_draw/work.rs), and « Moderne »'s Refresh picture that turns
         let line = ui.strip.moving().then_some(33);
+        let doing = (crate::wall_draw::says_doing(ui) && ui.doing().is_some_and(|doing| doing.turns)).then_some(50);
         let turns = (ui.modern() && (ui.games.working || wall.refresh_turn(now).is_some())).then_some(33);
         let own = wall.animated(now).then(|| if wall.badge.0 > 0 && !wall.strip.moving(now) { 50 } else { 16 });
-        own.into_iter().chain(line).chain(turns).min()
+        own.into_iter().chain(line).chain(doing).chain(turns).min()
     }
 
     pub(crate) fn wall_tick(&mut self) -> Option<Instant> {
@@ -840,7 +848,8 @@ impl App {
         }
         let now = self.now();
         if let Some(l) = &self.layout.wall {
-            let (grid, view_h, worked) = (l.grid, l.wall.h, l.work.is_some());
+            let (grid, view_h, worked) = (l.grid, l.wall.h, crate::wall_draw::work_lines(l));
+            let painted = self.ui.wall.scroll;
             let wall = &mut self.ui.wall;
             let bound = (grid.cover_w, grid.cover_h);
             if grid != wall.grid {
@@ -853,11 +862,11 @@ impl App {
                 wall.grid = grid;
             }
             // the line of what goes on takes its height from the wall: the chosen cover, seen whole before, still is
-            let (comes, before) = (worked && !wall.worked, wall.view_h);
+            let (comes, before) = (worked > wall.worked, wall.view_h);
             (wall.view_h, wall.worked) = (view_h, worked);
             if comes {
-                let end = self.tile_span(self.ui.wall.focus).1 - self.ui.wall.scroll;
-                self.ui.wall.see_after_layout |= end > view_h && end <= before;
+                let focus = self.ui.wall.focus;
+                self.ui.wall.see_after_layout |= self.seen_whole(focus, before) && self.tile_span(focus).1 - self.ui.wall.scroll > view_h;
             }
             let wall = &mut self.ui.wall;
             let most = (grid.height(wall.games.len()) - view_h).max(0);
@@ -866,6 +875,9 @@ impl App {
                 wall.see_after_layout = false;
                 let focus = wall.focus;
                 self.wall_see(focus);
+            }
+            if self.ui.wall.scroll != painted {
+                self.redraw();              // the frame on the screen has the other place: a click would not find what it shows
             }
             self.wall_covers(bound);
         }
