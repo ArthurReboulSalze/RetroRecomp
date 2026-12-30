@@ -180,7 +180,7 @@ INTERFACE_MODULES = frozenset(('__init__', 'i18n', 'interface_strings',
                                # finished games in a session and drives them through their pipes; no conversion
                                # reads it and it changes nothing a game is or does.
                                'netplay', 'session_pipe', 'session_game', 'input_records', 'session_transport',
-                               'link_simulator', 'lockstep', 'time_sync', 'worker_channel', 'worker', 'worker_client',
+                               'link_simulator', 'lockstep', 'link_measure', 'time_sync', 'worker_channel', 'worker', 'worker_client',
                                'scripted_inputs', 'launch',
                                # How a light-gun game is played in a match (the lobby's modes and the reviewed table by dump).
                                'gun_modes',

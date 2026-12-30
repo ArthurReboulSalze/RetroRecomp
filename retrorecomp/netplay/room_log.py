@@ -66,6 +66,10 @@ class RoomLog:
     def match(self, match_id: int, text: str) -> None:
         self._write(f'match {int(match_id)}: {_plain(text)}')
 
+    def delay(self, match_id: int, text: str) -> None:
+        """The input delay of a match and what was measured for it (lockstep.delay_note): times and counts, never an address."""
+        self._write(f'match {int(match_id)}: {_plain(text, 600)}')
+
     def over(self, match_id: int, text: str) -> None:
         """How a match ended on this PC: the outcome, the game's exit code and its own reason line (game_logs.reason_line,
         a line of the converted game's stderr, never the room's secrets), longer than the other lines."""
