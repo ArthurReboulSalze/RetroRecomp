@@ -1032,23 +1032,26 @@ static void run_selftest(void) {
 
 }  // extern "C"
 
-// A game that holds emibios (LGPL-3.0-or-later) carries emibios's source: --write-sources FOLDER writes it there.
+// A game that holds emibios (LGPL-3.0-or-later) carries emibios's source, and its notice among the game's: --write-sources FOLDER writes both there.
 static int write_sources(const char* folder) {
-    size_t size = 0;
-    const void* data = RR_GBA_SOURCES_RESOURCE ? rr_resource(RR_GBA_SOURCES_RESOURCE, &size) : nullptr;
-    if (!data || !size) {
+    if (!RR_GBA_SOURCES_RESOURCE) {
         puts("This game carries no third-party source archive (it holds the player's own BIOS).");
         return 0;
     }
-    const std::filesystem::path path = std::filesystem::path(folder) / RR_GBA_SOURCES_NAME;
-    std::ofstream file(path, std::ios::binary);
-    file.write(static_cast<const char*>(data), static_cast<std::streamsize>(size));
-    file.close();
-    if (!file) {
-        fprintf(stderr, "Cannot write the source archive\n");
-        return 1;
+    const struct { int resource; const char* name; } files[] = {{RR_GBA_NOTICES_RESOURCE, "NOTICES.txt"}, {RR_GBA_SOURCES_RESOURCE, RR_GBA_SOURCES_NAME}};
+    for (const auto& one : files) {
+        size_t size = 0;
+        const void* data = rr_resource(one.resource, &size);
+        const std::filesystem::path path = std::filesystem::path(folder) / one.name;
+        std::ofstream file(path, std::ios::binary);
+        if (data) file.write(static_cast<const char*>(data), static_cast<std::streamsize>(size));
+        file.close();
+        if (!data || !size || !file) {
+            fprintf(stderr, "Cannot write %s\n", one.name);
+            return 1;
+        }
+        printf("%s\n", path.string().c_str());
     }
-    printf("%s\n", path.string().c_str());
     return 0;
 }
 

@@ -2,6 +2,7 @@
 what a game that holds emibios carries. No BIOS of a player and no ROM: other files are authored."""
 import hashlib
 import io
+import json
 import lzma
 from pathlib import Path
 import struct
@@ -112,7 +113,7 @@ class ChoiceTests(BiosCase):
         self.assertEqual(bios_choice.kept('gba', options, marks, None)['gba_bios'], self.free)
 
     def test_a_game_of_an_earlier_version_says_its_bios_by_the_file_it_holds(self):
-        """Its report has no `bios`: the exe is read, and one that cannot be told counts as the player's."""
+        """No report and no identity record: the exe is read, and one that cannot be told counts as the player's."""
         game = self.file('Game.exe', b'authored')
         held = {'original': ORIGINAL, 'free': EMIBIOS}
         for name, data in held.items():
@@ -121,6 +122,34 @@ class ChoiceTests(BiosCase):
                 self.assertEqual(bios_choice.made_with_own('gba', {}, [game]), name == 'original')
         with mock.patch('retrorecomp.firmware_back.complete', return_value=SimpleNamespace(options={'gba_bios': ''})):
             self.assertTrue(bios_choice.made_with_own('gba', {}, [game]))
+
+    def test_a_report_from_before_the_free_one_is_a_game_made_with_the_own_bios_and_no_exe_is_unpacked(self):
+        """1.15.6 wrote a version and no `bios`, in the report and in the exe's identity record. Unpacking an exe takes seconds, for each game of a library."""
+        from retrorecomp.ui_bridge_bios import BiosServices
+        old, exe = {'version': '1.15.6', 'system': {'id': 'gba'}}, self.file('Renamed.exe', b'authored')
+        report = self.file('old.json', json.dumps(old).encode())
+        bridge = BiosServices()
+        bridge.saved, bridge.line, bridge.tr = {}, None, lambda key: key
+        bridge.chosen_games = lambda keys: [SimpleNamespace(system='gba', identity=str(n), report=str(report), executable=str(exe)) for n in range(20)]
+        with mock.patch('retrorecomp.firmware_back.complete', side_effect=AssertionError('an exe was unpacked')):
+            asked = bridge.op_firmware_question(['all'], 'games')
+            self.assertEqual((asked['ask'], asked['machine'], asked['games']), (True, 'gba', 20))
+            self.assertEqual(bridge.firmware_of(bridge.chosen_games([])[0])['firmware']['id'], 'own')
+            with mock.patch('retrorecomp.compiled_games.trailer_record', return_value=old):        # the exe was renamed: its report is not found
+                self.assertTrue(bios_choice.made_with_own('gba', None, [exe]))
+
+    def test_such_a_game_whose_exe_was_deleted_is_not_made_again_with_the_free_one_unasked(self):
+        own = str(self.file('gba_bios.bin', ORIGINAL))
+        options = run_options({'gba_bios': own})
+        marks, gone = options.pop(bios_choice.UNASKED), [self.root / 'gone.exe']
+        self.assertEqual(bios_choice.kept('gba', options, marks, {'version': '1.15.6'}, gone)['gba_bios'], own)
+        self.assertEqual(bios_choice.kept('gba', options, marks, {}, gone)['gba_bios'], self.free)              # never made
+        self.assertIsNone(bios_choice.of_report('ng', {'version': '1.15.6'}))                                  # the Neo Geo's always named theirs
+
+    def test_a_folder_named_after_the_free_one_does_not_hide_it(self):
+        """Whoever cloned emibios to build their own has one."""
+        (self.root / 'emibios').mkdir()
+        self.assertEqual(bios_choice.apply({'gba_bios': self.root / 'emibios'}, {}, {'gba_bios'})['gba_bios'], self.free)
 
     def test_the_folder_search_proposes_no_free_one(self):
         from retrorecomp import firmware_search
@@ -157,7 +186,9 @@ class GameTests(BiosCase):
             header, resources, notices = self.header(data)
             self.assertIn(f'#define RR_GBA_SOURCES_NAME "{Path(gba_emibios.SOURCE).name}"', header)
             self.assertIn(f'{gba_player.SOURCES_RESOURCE} RCDATA', resources)
-            for text in ('GNU LESSER GENERAL PUBLIC LICENSE', 'GNU GENERAL PUBLIC LICENSE', 'DenSinH and fleroviux', '--write-sources', 'Your own version of emibios'):
+            self.assertIn(f'#define RR_GBA_NOTICES_RESOURCE {gba_player.NOTICES_RESOURCE}\n', header)       # --write-sources writes both
+            self.assertIn(f'{gba_player.NOTICES_RESOURCE} RCDATA', resources)
+            for text in ('GNU LESSER GENERAL PUBLIC LICENSE', 'GNU GENERAL PUBLIC LICENSE', 'DenSinH and fleroviux', '--write-sources', 'Your own version of emibios', 'https://github.com/ArthurReboulSalze/RetroRecomp'):
                 self.assertIn(text, notices)
         header, resources, notices = self.header(ORIGINAL)
         self.assertIn('#define RR_GBA_SOURCES_RESOURCE 0\n', header)

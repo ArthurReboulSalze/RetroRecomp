@@ -177,7 +177,7 @@ def _convert(path: Path, *, output: Path | None = None, title: str | None = None
     data = read_bytes(path)
     image = firmware.read(gba_bios)
     if image is None:
-        raise ConversionError('This Game Boy Advance conversion was given no BIOS: choose emibios, the free one, or your own (gba_bios.bin) in Options.')
+        raise ConversionError('This Game Boy Advance conversion was given no BIOS, or its file is gone: choose emibios, the free one, or your own (gba_bios.bin) in Options.')
     try:
         bios_record = firmware.record(image)
     except ValueError as error:

@@ -12,10 +12,12 @@ under the GNU Lesser General Public License, version 3 or later. It started from
   `tools/prepare_publication.py` refuses any other content under its name.
 * **Its source** is that version's (commit `32fe90ff9b9c2c0c47147abe6401ccafe2c18a4b`), in `assets/emibios/emibios-0.2.2-src.tar.xz`. One file
   is left out, a cartridge's logo that the author's test ROM alone reads; a note in the archive says so. With Zig 0.17, `zig build` makes the
-  same file again. A game that holds emibios carries this archive and writes it into a folder of your choice when started as
+  same file again. A game that holds emibios carries this archive and writes it, with this notice, into a folder of your choice when started as
   `Game.exe --write-sources FOLDER` (the name of the game's own executable in place of `Game.exe`).
-* **Your own version of emibios.** Build it, choose the file in Options > Machines > Game Boy Advance > My own BIOS (or `--gba-bios FILE`), and
-  convert the game again: the new game holds your version. Its report says that this BIOS is neither the original nor the one that comes with
+* **Your own version of emibios.** The game is made again with Retro-Recomp, free of charge, 1.20.0 or later:
+  <https://github.com/ArthurReboulSalze/RetroRecomp>. Build your emibios, choose the file in Options > Machines > Game Boy Advance > My own BIOS (or
+  `--gba-bios FILE`), and convert the game again: the new game holds your version. Reconvert, in Compiled Games, takes the cartridge back from the
+  game when its file is no longer there. The new game's report says that this BIOS is neither the original nor the one that comes with
   Retro-Recomp, with its SHA-256. It is recognised by how it is laid out: a version whose table of calls has moved is refused. The source such
   a game carries is that of release 0.2.2: whoever passes it on adds the source of their changes.
 * **Whoever passes on such a game** passes on this notice and that source with it: the game carries both. A game also holds its cartridge: it

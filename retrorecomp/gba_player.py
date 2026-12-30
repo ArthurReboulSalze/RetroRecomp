@@ -27,7 +27,7 @@ SUPPORT = ('platform_io.c', 'platform_io.h', 'embedded_resources.h', 'retro_menu
            'console16_video.h', 'runtime_feedback.h', 'runtime_feedback.c', 'runtime_feedback_sdl.h',
            'gba_machine.h', 'gba_machine.cpp', 'state_envelope.h', 'state_io.h', 'gamestate.h', 'save_read.h', 'save_misspelled.h', 'save_set_aside.h', 'save_set_aside.c')
 ROM_RESOURCE, BIOS_RESOURCE, NOTICES_RESOURCE, IDENTITY_RESOURCE = 201, 202, 203, 205
-SOURCES_RESOURCE = 297     # emibios's source, in a game that holds it: the game writes it out with --write-sources (as an Atari ST game with EmuTOS)
+SOURCES_RESOURCE = 297     # emibios's source, in a game that holds it: the game writes it and its notices out with --write-sources
 EMIBIOS_NOTICE = ('licenses/emibios.md',)
 
 CMAKE = '''cmake_minimum_required(VERSION 3.20)
@@ -112,10 +112,10 @@ def prepare(player: Path, stage: Path, game: Path, bios_code: Path, rom_file: Pa
     write_if_changed(player / 'gba_game.h', ('#pragma once\n#define RR_GBA_TITLE %s\n#define RR_GBA_NAME %s\n#define RR_GBA_ROM_SHA1 "%s"\n'
                                               '#define RR_GBA_ROM_RESOURCE %d\n#define RR_GBA_BIOS_RESOURCE %d\n#define RR_GBA_SAVE_LIMIT %d\n#define RR_GBA_ROM_SHA256 "%s"\n'
                                               '#define RR_GBA_LINK_SEATS %d\n#define RR_GBA_BIOS_SHA1 "%s"\n#define RR_GBA_BIOS_STATE %du\n'
-                                              '#define RR_GBA_SOURCES_RESOURCE %d\n#define RR_GBA_SOURCES_NAME "%s"\n'
+                                              '#define RR_GBA_NOTICES_RESOURCE %d\n#define RR_GBA_SOURCES_RESOURCE %d\n#define RR_GBA_SOURCES_NAME "%s"\n'
                                               % (json.dumps(title), json.dumps(name), sha1, ROM_RESOURCE, BIOS_RESOURCE, save_limit, sha256,
                                                  gba_link.seats(sha256), bios_sha1, gba_bios.state_number(bios_record),
-                                                 SOURCES_RESOURCE if emibios else 0, Path(gba_emibios.SOURCE).name if emibios else '')).encode('utf-8'))
+                                                 NOTICES_RESOURCE, SOURCES_RESOURCE if emibios else 0, Path(gba_emibios.SOURCE).name if emibios else '')).encode('utf-8'))
     write_if_changed(player / 'runtime_feedback_config.h', f'#define RR_FEEDBACK_SYSTEM "gba"\n#define RR_FEEDBACK_IDENTITY "{sha256}"\n'.encode('ascii'))
     from .notices import notice_text
     # The submodule's own licence file at the pin, beside the page that quotes it (licenses/gbarecomp.md).

@@ -15,11 +15,11 @@ Retro-Recomp. Drop a game, press Convert.
 - **In a multiplayer match, both players need the same BIOS.** When they differ, the room now says that, instead of "reconvert (firmware)". This
   sentence is new for every machine whose BIOS can differ.
 - **Your own version of emibios** is accepted as your BIOS file: the LGPL gives you the right to change it and to use the change. A game made
-  with emibios carries its licences and its source, and writes the source out with `Game.exe --write-sources FOLDER`.
+  with emibios carries its licences and its source, and writes both out with `Game.exe --write-sources FOLDER`.
 - **Known limit.** About ten games play their music with the sound driver of the BIOS. We could run none of them with emibios. If one sounds wrong,
   choose your own BIOS for it. What was checked, and how, is in [GAME_BOY_ADVANCE.md](GAME_BOY_ADVANCE.md#the-bios).
 
-**What moves:** the **game** and **host stamps** of the Game Boy Advance, which other changes of this release move already. The BIOS a game was made with is part of
-that game's own request: no game is marked "to reconvert" because of the choice.
+**What moves:** the **game** and **host stamps** of the Game Boy Advance, and the **host stamp** of the Neo Geo, whose notice said that
+NeoFree BIOS was the only ROM in Retro-Recomp. Other changes of this release move all three already. The BIOS a game was made with is part of that game's own request: no game is marked "to reconvert" because of the choice.
 
 **Proof:** `tests/test_gba_bios.py`, `tests/test_bios_choice.py`, and the window's own (`gui/src/firmware_app.rs`).
