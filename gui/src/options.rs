@@ -98,6 +98,8 @@ pub enum Act {
     BrowseOutput,
     /// The « ROM folders » sheet (roms.rs), also under the machine list.
     RomFolders,
+    /// The first start's panels again (first_start.rs), once Options is saved and closed.
+    Setup,
     Browse { key: String, folder: bool },
     CheckFirmware(String),
     Default(String),
@@ -1052,7 +1054,7 @@ mod tests {
     fn every_option_is_in_exactly_one_part() {
         const PLACES: [(Part, &str); 8] = [
             (Part::General, "custom_output output BrowseOutput RomFolders write_gamelist WriteGamelist folder_icons Language internet_warning show_tips
-                load_roms_at_start restore_queue_at_start use_shared_base startup_update_check beta_channel start_front_end start_front_end_fullscreen
+                load_roms_at_start restore_queue_at_start use_shared_base startup_update_check beta_channel Setup start_front_end start_front_end_fullscreen
                 front_end_menu pad_light"),
             (Part::Firmware, "FirmwareSearch"),
             (Part::Conversion, "overwrite force low_priority_conversions compress_games passes frames jobs"),

@@ -314,6 +314,13 @@ def _comes_with_us(option: str) -> bool:
     return any(choice.path == option and of(system) is not None for system, choice in CHOICES.items())
 
 
+def _fetched(option: str) -> bool:
+    """Every machine that reads it starts without the player's (registry.FIRMWARE_NEED): the Amstrad CPC's are fetched."""
+    from .systems.registry import FIRMWARE_NEED, NOTHING
+    needs = {need[0] for need in FIRMWARE_NEED.values() if option in need[1:]}
+    return needs == {NOTHING}
+
+
 def replaceable(option: str) -> bool:
     """A firmware whose empty field can be the player's choice: a free replacement takes its place, or the machine does without."""
     return option in REPLACED or optional(option)
@@ -360,7 +367,7 @@ def rows(result, lines, current: dict, language: str, tree=None) -> list:
             elif option in tree:
                 state, name, ticked = 'set', Path(tree[option]).name, False
             else:
-                state, name, ticked = ('optional' if optional(option) or _comes_with_us(option) else 'missing'), '', False
+                state, name, ticked = ('optional' if optional(option) or _comes_with_us(option) or _fetched(option) else 'missing'), '', False
             items.append({'kind': 'item', 'option': option, 'state': state, 'name': name, 'what': what, 'ticked': ticked})
         if not items:
             continue

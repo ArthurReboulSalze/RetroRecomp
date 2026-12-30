@@ -281,7 +281,7 @@ results (one game: its result, as before).
 
 | What | Where |
 |---|---|
-| The converter's data folder | `datas/` beside the converter (`Export/datas` from sources); `RETRO_RECOMP_DATA_DIR` moves it. The first start of 1.20.0 puts the files of an older version in the two folders below, also there, but not while a window of the installation is open |
+| The converter's data folder | `datas/` beside the converter (`Export/datas` from sources); `RETRO_RECOMP_DATA_DIR` moves it. The first start of 1.20.0 puts the files of an older version in the two folders below, also there, but not while a window of the installation is open. Two installations, or two computers, that share one data folder do not see each other: close the older one first |
 | Settings (`Retro-Recomp.json`), list of games, queue, front end, what is remembered of the ROM files | `datas/settings/` |
 | Account, leaderboard, shop, reports sent, portraits and frames | `datas/online/` |
 | Compiled games | `Games/<console>/` in the games folder, each with `datas/reports/<game>/conversion-report.json` |

@@ -11,10 +11,12 @@ from __future__ import annotations
 import json
 
 
-def discoveries_collector(inventory, options, known, cancel, progress=None, log=None):
+def discoveries_collector(inventory, options, known, cancel, progress=None, log=None, search=True):
     """A function collecting the shareable discoveries of `inventory` (the Compiled Games list), for the interface's send
     and the command line's. `options`: the saved preferences (their ROM folders locate the sources); `known`: more
     entries (games of the queue) that help to find a moved ROM; `progress(stage, done, total)` follows the slow part;
+    `search` False: for a send that nobody asked for (after a batch, at a start). A ROM that moved is then not looked for in the player's ROM
+    folders, and the game is not remembered as one whose ROM is missing: the next count the player asks for looks for it.
     `log(text)` gets one diagnostic line after a count: why games were counted again (`knowledge_exchange.recount_line`)."""
     from .compiled_games import refresh_changed
     from .knowledge_exchange import collect_knowledge, recount_line
@@ -22,7 +24,7 @@ def discoveries_collector(inventory, options, known, cancel, progress=None, log=
 
     def locate(pending):
         from .rom_sources import RomSources
-        pairs = RomSources().resolve(pending, options, known=known, cancel=cancel)
+        pairs = RomSources().resolve(pending, options, known=known, cancel=cancel, search=search)
         return {(game.system, game.identity): source for game, source in pairs if source}
 
     def collect():
@@ -33,7 +35,7 @@ def discoveries_collector(inventory, options, known, cancel, progress=None, log=
         # the saved preferences write a folder inside Export relative, the window's fields hold it absolute.
         from .rom_sources import rom_folders
         context = json.dumps({system: str(path) for system, path in rom_folders(options).items()}, sort_keys=True)
-        collected = collect_knowledge(inventory.snapshot(), locate, context, progress)
+        collected = collect_knowledge(inventory.snapshot(), locate, context, progress, keep_missing=search)
         if log is not None:
             log(recount_line(collected['recount']))
         return collected

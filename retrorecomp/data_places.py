@@ -200,7 +200,7 @@ class Report:
         path, lasting = file(SAID, data), {'held': sorted(map(list, self.held)), 'double': self.double, 'waiting': self.waiting}
         try:
             said = json.loads(path.read_text(encoding='utf-8'))
-        except (OSError, ValueError):
+        except (OSError, ValueError, RecursionError):
             said = None
         if said == lasting:
             return self.done()
@@ -246,7 +246,7 @@ def _rename(old: Path, new: Path) -> None:
             if call(here, os.fsencode(old), here, os.fsencode(new), no_replace) == 0:
                 return
             code = ctypes.get_errno()
-            if code not in (errno.EINVAL, errno.ENOSYS, errno.EOPNOTSUPP):
+            if code not in (errno.EINVAL, errno.ENOSYS, errno.EOPNOTSUPP, errno.EPERM):        # EPERM: a sandbox that refuses the call
                 raise OSError(code, os.strerror(code), str(old))
     os.rename(old, new)
 
@@ -254,10 +254,10 @@ def _rename(old: Path, new: Path) -> None:
 def _move(old: Path, new: Path, deadline: float) -> str:
     """'' once `old` is at `new`, 'gone' when another start took it meanwhile, 'double', else why it stays. On Windows two starts that
     move one file at the same moment may both have '': it was moved once."""
-    if old.is_symlink():
-        return 'a link'                 # what it points to may be written relative to its folder
     if _there(new):
         return 'double' if _there(old) else 'gone'
+    if old.is_symlink():
+        return 'a link'                 # what it points to may be written relative to its folder
     try:
         new.parent.mkdir(parents=True, exist_ok=True)
     except OSError as error:
@@ -305,9 +305,11 @@ def at_start() -> Report:
     two computers, that share one data folder do not see each other."""
     from .paths import data_directory, running_tests
     data = data_directory()
-    if not loose(data):
+    names = loose(data)
+    if not names:
         return Report()
-    if not running_tests():
+    # a copy left at the root for ever asks nobody: on a computer whose port is reserved the answer takes two seconds
+    if not running_tests() and any(not _there(data / place(name) / name) and not (data / name).is_symlink() for name in names):
         from .window import another_open, instance_token
         if another_open():
             return Report(waiting=instance_token()[1])

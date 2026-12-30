@@ -65,7 +65,7 @@ impl App {
             Pending::SaveOptions => {
                 if let Some(error) = error {
                     // a number out of its range, an empty games folder, a locked keyring: the page stays open
-                    (self.ui.then_front_end, self.ui.then_home) = (false, false);
+                    (self.ui.then_front_end, self.ui.then_home, self.ui.extras.setup_again) = (false, false, false);
                     // the part that holds what was refused is shown; the keyring's words are about the box art's passwords
                     let keyring = (error == self.ui.tr("cover_unlock_failed")).then_some((Part::BoxArt, None));
                     if let Some((part, machine)) = self.ui.options.refused().or(keyring) {
@@ -446,7 +446,7 @@ impl App {
         }
     }
 
-    fn option_act(&mut self, act: Act) {
+    pub(crate) fn option_act(&mut self, act: Act) {
         let t = |app: &App, key: &str| app.ui.strings.t(key);
         match act {
             Act::Close => self.save_options(),
@@ -455,6 +455,10 @@ impl App {
                 self.path_picker("output".into(), true, Vec::new(), title);
             }
             Act::RomFolders => self.roms_open(),
+            Act::Setup => {
+                self.ui.extras.setup_again = true;
+                self.save_options();
+            }
             Act::WriteGamelist => self.request("gamelists_write", obj([]), Pending::Ignore),
             Act::Browse { key, folder } => {
                 let option = self.ui.options.current().and_then(|machine| machine.options.iter().find(|option| option.name == key)).cloned();
