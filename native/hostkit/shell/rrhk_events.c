@@ -561,11 +561,11 @@ bool rrhk_step_look(RrhkRun *run, int step) {
 }
 bool rrhk_curve_toggle(RrhkRun *run) {
     if (!rrhk_crt_shown()) return true;
-    if (!rrhk_set_filter(run, rrhk_crt_curved() ? RR_FILTER_CRT_FLAT : RR_FILTER_CRT_CURVED)) return false;
+    const bool on = !rrhk_crt_curved();
     char named[80];
-    snprintf(named, sizeof named, rr_tr("Curved screen: %s"), rr_tr(rrhk_crt_curved() ? "ON" : "OFF"));
-    rrhk_notice(named, 1800);
-    return true;
+    snprintf(named, sizeof named, rr_tr("Curved screen: %s"), rr_tr(on ? "ON" : "OFF"));
+    rrhk_notice(named, 1800);       /* first: « Config unavailable » takes its place when the choice cannot be kept */
+    return rrhk_set_filter(run, on ? RR_FILTER_CRT_CURVED : RR_FILTER_CRT_FLAT);
 }
 
 /* The options list on its first row, the first graphics row (D57), or closed (rrhk_open_graphics: a machine's own way in). Opened from

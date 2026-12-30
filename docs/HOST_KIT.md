@@ -876,7 +876,7 @@ X68000 too, without asking again**.
       his pick of 6 December 2026) (`rr_scanline_alpha_at`; the same formula at 85 gives the
       shell's strong scanlines exactly, 6 pictures of three games at 1080p and 4K, 0 pixel apart). F3 walks **looks**
       (`retro_menu.h` `rr_menu_look_*`), each a filter and, for a CRT look, the style it sets, in Arthur's order: sharp,
-      Scale2x, xBR, light scanlines, strong scanlines, then the CRT styles, each flat then curved, in the order Arthur set on
+      Scale2x, xBR, light scanlines, strong scanlines, then the CRT styles (each flat then curved until 30 December 2026, one form since: « Curved screen », below), in the order Arthur set on
       7 December 2026: Light, Soft, Sharp, Arcade (the plain picture's mean brightness kept on the three games: Light 91-96 %,
       Soft 66-75 %, Sharp 68-77 %, Arcade with the strongest mask and gaps), then the LCD screen on a handheld, then sharp again. The 3D
       machines' Filter row walks the same looks without Scale2x and xBR. The CRT style row stays; the look F3 stands on is
@@ -916,7 +916,7 @@ X68000 too, without asking again**.
       two differ by at most 1 of 255, except at exact integer scales (Sonic 2 at 9x), where the original's own column
       rounding leaves seams and ours alternates everywhere. As the original is written, on an NVIDIA card it reads mostly
       the row above (its coordinate falls between two rows and the card's rounding chooses); ours reads the row it draws.
-      In F3 since the same day (Arthur): the CRT looks go by strength, light, soft, sharp, Hyllian, arcade, flat then curved
+      In F3 since the same day (Arthur): the CRT looks go by strength, light, soft, sharp, Hyllian, arcade, flat then curved (one form only since 30 December 2026)
       in each, and the « CRT style » row and Previous look (backwards) walk the same order; the stored numbers do not move
       (`crt_style` 4 stays Hyllian). Without the pass (Direct3D 12, software, a refused shader) stage 1 draws its
       stand-in, strong scanlines and a half-dark mask, at the same place in the walk. A 3D machine's picture keeps its internal
