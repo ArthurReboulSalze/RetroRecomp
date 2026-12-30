@@ -822,12 +822,12 @@ impl App {
         self.redraw();
     }
 
-    /// Tab goes over the band's tiles and the radio's switch, Enter or Space presses the one lit, Escape leaves them. False when
-    /// the key is not theirs.
+    /// Tab goes over the band's tiles and the radio's switch (« Moderne »: over its bar), Enter or Space presses the one lit, Escape
+    /// leaves them. False when the key is not theirs.
     fn band_key(&mut self, key: &Key, event_loop: &ActiveEventLoop) -> bool {
         let Key::Named(named) = key else { return false };
         match (named, self.ui.band_focus) {
-            (NamedKey::Tab, at) => self.ui.band_focus = crate::band::next(at, self.mods.shift_key(), self.ui.phone.offered),
+            (NamedKey::Tab, at) => self.ui.band_focus = crate::band::next_in(&self.ui, &self.layout, at, self.mods.shift_key()),
             (NamedKey::Enter | NamedKey::Space, Some(btn)) if self.ui.enabled(btn) => self.act(Action::Btn(btn), event_loop),
             (NamedKey::Escape, Some(_)) => self.ui.band_focus = None,
             _ => return false,

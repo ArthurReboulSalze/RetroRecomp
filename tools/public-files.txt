@@ -407,6 +407,7 @@ gui/src/modern/kit.rs
 gui/src/modern/page.rs
 gui/src/modern/pictures.rs
 gui/src/modern/side.rs
+gui/src/modern/tests.rs
 gui/src/modern_scenes.rs
 gui/src/mp.rs
 gui/src/mp_app.rs

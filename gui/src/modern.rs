@@ -8,6 +8,8 @@ mod kit;
 mod page;
 pub mod pictures;
 mod side;
+#[cfg(test)]
+mod tests;
 
 use crate::app::Ui;
 use crate::gfx::Rect;
@@ -31,6 +33,7 @@ pub struct Placed {
     pub page: Rect,
     /// The page's name, its count behind it, and the line under them.
     pub title: Rect,
+    pub name_px: f32,
     pub head: Rect,
     /// The page's buttons that keep their word (the others are their picture alone, their hint says it).
     pub worded: Vec<Btn>,
@@ -69,12 +72,28 @@ pub fn layout(ui: &Ui, text: &mut Text, s: Scale, size: (i32, i32)) -> Layout {
     l
 }
 
+/// The buttons the Tab key goes over, in order: the three parts, the front-end where its button shows, the network's and the phone's signs; « More » has their
+/// place where a low bar, folded, has room for neither.
+pub fn stops(l: &Layout) -> Vec<Btn> {
+    let shown = |btn: &Btn| l.buttons.iter().any(|(one, _)| one == btn);
+    let last = if shown(&Btn::Visible) { [Btn::Visible, Btn::Phone] } else { [Btn::More; 2] };
+    let mut stops: Vec<Btn> = side::PARTS.iter().map(|(btn, _, _)| *btn).chain([Btn::FrontEnd]).chain(last).filter(shown).collect();
+    stops.dedup();
+    stops
+}
+
 /// What only this style has under the pointer: the bar's pieces that answer on every page.
 pub fn hit(l: &Layout, m: &Placed, x: i32, y: i32) -> Option<Target> {
     if l.tip.is_some() && l.tip_arrow.inset(-4, -4).contains(x, y) {
         return Some(Target::TipArrow);
     }
-    m.glance.as_ref().is_some_and(|glance| !glance.info.is_empty() && glance.info.inset(-4, -4).contains(x, y)).then_some(Target::TimeInfo)
+    // the time's « i »; without it (a low window, the bar folded) the figures themselves give its hint
+    let told = match (&m.glance, m.ring) {
+        (Some(glance), _) if !glance.info.is_empty() => glance.info.inset(-4, -4),
+        (Some(glance), _) => glance.rect,
+        (None, ring) => ring.unwrap_or_default(),
+    };
+    told.contains(x, y).then_some(Target::TimeInfo)
 }
 
 pub fn paint(ui: &mut Ui, l: &Layout, m: &Placed, p: &mut Paint) {

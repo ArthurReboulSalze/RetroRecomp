@@ -12,6 +12,7 @@ use crate::looks::title_in;
 use crate::paint::{Paint, Scale, State};
 use crate::progress;
 use crate::text::Text;
+use crate::theme::Rgb;
 use crate::view::{Btn, Layout, Target};
 
 /// The heights at which the bar tightens (design pixels of the whole window).
@@ -140,7 +141,7 @@ pub fn layout(ui: &Ui, text: &mut Text, s: Scale, l: &mut Layout, m: &mut Placed
         foot = top;
     }
     // --- between them: the page's own buttons, then what goes on
-    y = page_buttons(ui, s, l, m, (x, w), y, at, middle, height);
+    y = page_buttons(ui, text, s, l, m, (x, w), y, at, middle, height);
     let room = foot - s.px(8.0) - y;
     ui.carded.set(!ui.queue.rows.is_empty());       // before the running line is measured: with the figures beside it, it says them no more
     if m.folded {
@@ -165,7 +166,7 @@ pub fn layout(ui: &Ui, text: &mut Text, s: Scale, l: &mut Layout, m: &mut Placed
 
 /// The page's own buttons under the line; the height reached.
 #[allow(clippy::too_many_arguments)]
-fn page_buttons(ui: &Ui, s: Scale, l: &mut Layout, m: &Placed, (x, w): (i32, i32), top: i32, at: Steps, middle: bool, height: f32) -> i32 {
+fn page_buttons(ui: &Ui, text: &mut Text, s: Scale, l: &mut Layout, m: &Placed, (x, w): (i32, i32), top: i32, at: Steps, middle: bool, height: f32) -> i32 {
     let gap = s.px(at.gap);
     let mut y = top;
     let row = |l: &mut Layout, y: &mut i32, btn: Btn, h: f32| {
@@ -197,9 +198,15 @@ fn page_buttons(ui: &Ui, s: Scale, l: &mut Layout, m: &Placed, (x, w): (i32, i32
     let h = s.px(at.plain);
     let apart = s.px(8.0);
     let small = if middle { 0 } else { s.px(36.0) + apart };
+    // a long « Resume » takes from « Stop », then from what is between them; « Pause » is as wide, so that a click on it moves nothing
+    let mut wide = |key: &str| kit::button_width(text, s, &ui.strings.t(key), None) - 2 * s.px(5.0);
+    let (first, last) = (wide("pause_word").max(wide("resume_word")), wide("stop"));
+    let apart = if first + last + apart + small > w { s.px(4.0) } else { apart };
+    let small = if small > 0 { s.px(36.0) + apart } else { 0 };
     let half = (w - small - apart) / 2;
-    l.buttons.push((Btn::Pause, Rect::new(x, y, half, h)));
-    l.buttons.push((Btn::Stop, Rect::new(x + half + apart, y, half, h)));
+    let first = first.min(2 * half - last).max(half);
+    l.buttons.push((Btn::Pause, Rect::new(x, y, first, h)));
+    l.buttons.push((Btn::Stop, Rect::new(x + first + apart, y, 2 * half - first, h)));
     if small > 0 {
         l.buttons.push((Btn::Retry, Rect::new(x + w - s.px(36.0), y, s.px(36.0), h)));
     }
@@ -455,6 +462,45 @@ pub fn paint(ui: &mut Ui, l: &Layout, m: &Placed, p: &mut Paint) {
     paint_player(ui, l, m, p);
 }
 
+/// How a button of the page's group looks, its picture, its word and the count behind it; None: another of the bar's.
+pub(super) fn face(ui: &Ui, btn: Btn, ground: Rgb) -> Option<(Kind, Thin, &'static str, Option<String>)> {
+    let count = |many: usize| (many > 0).then(|| many.to_string());
+    Some(match btn {
+        Btn::ConvertAll => (Kind::Primary, Thin::ConvertAll, "start_all_word", None),
+        Btn::Convert => (Kind::Tinted, Thin::Convert, "start_word", count(ui.queue.selected.len())),
+        Btn::Pause if ui.paused => (Kind::Outlined(ground), Thin::Resume, "resume_word", None),
+        Btn::Pause => (Kind::Outlined(ground), Thin::Pause, "pause_word", None),
+        Btn::Stop | Btn::GamesStop => (Kind::Outlined(ground), Thin::Stop, "stop", None),
+        Btn::Retry => (Kind::Outlined(ground), Thin::Retry, "retry", count(ui.queue.failed_keys().len())),
+        Btn::Play => (Kind::Primary, Thin::Play, "play", None),
+        _ => return None,
+    })
+}
+
+/// The size of its word.
+pub(super) fn word_size(kind: Kind) -> f32 {
+    if kind == Kind::Primary { 14.5 } else { BODY }
+}
+
+/// A button too narrow for its word is its picture alone (« Retry » beside Pause and Stop in a low window).
+pub(super) fn wordless(m: &Placed, s: Scale, btn: Btn, rect: Rect) -> bool {
+    m.folded || btn == Btn::Retry && rect.w < s.px(60.0)
+}
+
+/// What goes on in a part, said on it from every page: the line's figures, or the players near; then whether a room stays open there
+/// while its page is away.
+pub(super) fn doing(ui: &Ui, btn: Btn) -> (Option<String>, bool) {
+    let near = if ui.visible { ui.nearby_count.min(99) } else { 0 };
+    let figures = || progress::said(ui).map(|said| format!("{}/{}", said.done, said.total));
+    let count = match btn {
+        Btn::Queue if ui.queue_converting() => figures(),
+        Btn::Library if ui.converting && ui.games.reconverting => figures(),
+        Btn::Multiplayer if near > 0 => Some(near.to_string()),
+        _ => None,
+    };
+    (count, btn == Btn::Multiplayer && ui.mp.role.is_some() && !crate::band::present(ui, btn))
+}
+
 fn button(ui: &Ui, m: &Placed, p: &mut Paint, btn: Btn, rect: Rect) {
     let t = p.tones();
     let state = state_of(ui, btn);
@@ -463,17 +509,11 @@ fn button(ui: &Ui, m: &Placed, p: &mut Paint, btn: Btn, rect: Rect) {
     if let Some((_, icon, key)) = PARTS.into_iter().find(|(part, _, _)| *part == btn) {
         return part(ui, m, p, btn, rect, (icon, &word(key)), state, focused);
     }
-    let selected = ui.queue.selected.len();
-    let failed = ui.queue.failed_keys().len();
-    let count = |many: usize| (many > 0).then(|| many.to_string());
-    let (kind, icon, key, count) = match btn {
-        Btn::ConvertAll => (Kind::Primary, Thin::ConvertAll, "start_all_word", None),
-        Btn::Convert => (Kind::Tinted, Thin::Convert, "start_word", count(selected)),
-        Btn::Pause if ui.paused => (Kind::Outlined(t.window), Thin::Resume, "resume_word", None),
-        Btn::Pause => (Kind::Outlined(t.window), Thin::Pause, "pause_word", None),
-        Btn::Stop | Btn::GamesStop => (Kind::Outlined(t.window), Thin::Stop, "stop", None),
-        Btn::Retry => (Kind::Outlined(t.window), Thin::Retry, "retry", count(failed)),
-        Btn::Play => (Kind::Primary, Thin::Play, "play", None),
+    if let Some((kind, icon, key, count)) = face(ui, btn, t.window) {
+        let words = if wordless(m, p.s, btn, rect) { String::new() } else { word(key) };
+        return p.thin_button(rect, kind, state, focused, &Said { icon, word: &words, count, px: word_size(kind) });
+    }
+    match btn {
         Btn::Visible | Btn::Phone => {
             let (icon, on, lit) = if btn == Btn::Visible { (Thin::Antenna, ui.visible, ui.visible) } else { (Thin::Phone, ui.phone.serving, ui.phone.here()) };
             p.thin_tool(rect, icon, 18.0, on, state);
@@ -483,7 +523,6 @@ fn button(ui: &Ui, m: &Placed, p: &mut Paint, btn: Btn, rect: Rect) {
             if focused {
                 p.focus_ring(rect, 9.0);
             }
-            return;
         }
         Btn::More => {
             // its own menu is open: the one that stands beside it (acts.rs)
@@ -509,7 +548,6 @@ fn button(ui: &Ui, m: &Placed, p: &mut Paint, btn: Btn, rect: Rect) {
             if focused {
                 p.focus_ring(rect, 10.0);
             }
-            return;
         }
         Btn::Board | Btn::Sign => {
             let filled = btn == Btn::Sign && !ui.player.signed;
@@ -523,20 +561,14 @@ fn button(ui: &Ui, m: &Placed, p: &mut Paint, btn: Btn, rect: Rect) {
             let ink = if state.disabled { t.disabled } else { t.text };
             p.thin(icon, if state.disabled { t.disabled } else { t.muted }, 15.0, (x + p.px(7.5), rect.y + rect.h / 2));
             p.text_left(Rect::new(x + p.px(20.0), rect.y, rect.right() - x - p.px(20.0), rect.h), &words, style, ink);
-            return;
         }
         Btn::Account => {
             if state.hover {
                 p.filled(rect, 10.0, t.bar_lit);
             }
-            return;
         }
-        _ => return,
-    };
-    let small = btn == Btn::Retry && !m.folded && rect.w < p.px(60.0);
-    let words = if small { String::new() } else { word(key) };
-    let px = if kind == Kind::Primary { 14.5 } else { BODY };
-    p.thin_button(rect, kind, state, focused, &Said { icon, word: &words, count, px });
+        _ => {}
+    }
 }
 
 /// A line of the bar: its ground when it is chosen, held or under the pointer, and the accent's rail beside a chosen one.
@@ -562,40 +594,38 @@ fn part(ui: &Ui, m: &Placed, p: &mut Paint, btn: Btn, rect: Rect, (icon, word): 
     }
     let ink = if chosen { t.accent } else { t.muted };
     let behind = if chosen { t.control } else if state.hover { t.bar_lit } else { t.window };
-    // what goes on there, said from every page
-    let near = if ui.visible { ui.nearby_count.min(99) } else { 0 };
-    let kept = ui.mp.role.is_some() && !crate::band::present(ui, Btn::Multiplayer);
-    let count = match btn {
-        Btn::Queue if ui.queue_converting() => progress::said(ui).map(|said| format!("{}/{}", said.done, said.total)),
-        Btn::Library if ui.converting && ui.games.reconverting => progress::said(ui).map(|said| format!("{}/{}", said.done, said.total)),
-        Btn::Multiplayer if near > 0 => Some(near.to_string()),
-        _ => None,
-    };
+    let (count, kept) = doing(ui, btn);
     let running = matches!(btn, Btn::Queue | Btn::Library) && count.is_some();
     // a line paused is dim, on the count as on the dot
-    let colour = if kept && btn == Btn::Multiplayer { t.green } else if running && ui.paused { t.muted } else { t.accent };
+    let colour = if kept { t.green } else if running && ui.paused { t.muted } else { t.accent };
     if m.folded {
         p.thin(icon, ink, 18.0, rect.centre());
-        if count.is_some() || kept && btn == Btn::Multiplayer {
+        if count.is_some() || kept {
             p.dot((rect.right() - p.px(11.0), rect.y + p.px(11.0)), colour, behind);
         }
         return;
     }
     p.thin(icon, ink, 18.0, (rect.x + p.px(20.0), rect.y + rect.h / 2));
     let mut right = rect.right() - p.px(11.0);
-    if kept && btn == Btn::Multiplayer {
+    if kept {
         p.dot((right - p.px(4.0), rect.y + rect.h / 2), t.green, behind);
         right -= p.px(14.0);
     }
+    let x = rect.x + p.px(40.0);
     if let Some(count) = count {
         let style = plain(p.s, 11.0);
         let (w, h) = (p.text.width(&count, style) + 2 * p.px(7.0), p.text.line_height(style) + p.px(2.0));
+        if x + p.text.width(word, plain(p.s, BODY)) > right - w - p.px(6.0) {
+            // no room for the figures after a long name: the folded bar's dot (its hint says them)
+            p.dot((right - p.px(4.0), rect.y + rect.h / 2), colour, behind);
+            p.text_left(Rect::new(x, rect.y, right - p.px(14.0) - x, rect.h), word, plain(p.s, BODY), t.text);
+            return;
+        }
         let place = Rect::new(right - w, rect.y + (rect.h - h) / 2, w, h);
         p.c.round_rect(place, h / 2, t.soft);
         p.text_centred(place, &count, style, if running && ui.paused { t.muted } else { t.accent });
         right -= w + p.px(6.0);
     }
-    let x = rect.x + p.px(40.0);
     let style = plain(p.s, BODY);
     p.text_left(Rect::new(x, rect.y, right - x, rect.h), word, style, t.text);
 }

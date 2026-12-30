@@ -14,6 +14,8 @@ use crate::text::Text;
 use crate::view::{Btn, Layout, Target};
 
 const HEAD: f32 = 60.0;
+/// The sizes of the page's name, the largest that fits.
+const NAMES: [f32; 4] = [19.0, 17.0, 15.0, 14.0];
 const TOOL: f32 = 34.0;
 const FIELD: f32 = 34.0;
 const ROW: f32 = 38.0;
@@ -34,9 +36,8 @@ fn tools(ui: &Ui) -> Vec<Option<Btn>> {
     }
     let mut tools = if ui.games.open { vec![Some(Btn::ScanGames), Some(Btn::ScanFolder)] } else { vec![Some(Btn::AddRoms), Some(Btn::AddFolder)] };
     tools.extend(folders);
-    if !ui.games.open {
-        tools.extend([None, Some(Btn::Clear)]);
-    }
+    // the front-end is the other view of the games made
+    tools.extend([None, Some(if ui.games.open { Btn::FrontEnd } else { Btn::Clear })]);
     tools
 }
 
@@ -49,6 +50,7 @@ fn face(btn: Btn) -> (Thin, &'static str) {
         Btn::RomFolders => (Thin::RomFolder, "roms_title"),
         Btn::OpenFolder => (Thin::Folder, "output"),
         Btn::NewPaths => (Thin::Paths, "new_paths_word"),
+        Btn::FrontEnd => (Thin::FrontEnd, "front_end"),
         _ => (Thin::Clear, "clear"),
     }
 }
@@ -60,7 +62,7 @@ fn waiting_paths(ui: &Ui) -> Option<String> {
 }
 
 /// The page's name.
-fn title(ui: &Ui) -> &'static str {
+pub(super) fn title(ui: &Ui) -> &'static str {
     if ui.options_open { "options" } else if ui.multi_shown() { "mp_title" } else if ui.games.open { "compiled_games" } else { "start_word" }
 }
 
@@ -68,17 +70,22 @@ pub fn layout(ui: &Ui, text: &mut Text, s: Scale, l: &mut Layout, m: &mut Placed
     let page = m.page;
     m.head = Rect::new(page.x + hair(s), page.y + hair(s), page.w - 2 * hair(s), s.px(HEAD));
     let middle = m.head.y + m.head.h / 2;
-    let fold = s.px(32.0);
-    l.buttons.push((Btn::Fold, Rect::new(m.head.x + s.px(14.0), middle - fold / 2, fold, fold)));
-    // --- the page's buttons from the right: the last ones lose their words first, then the name gives way
+    // (upright, the bar is folded whatever the player asks: no button for it, its room is the name's)
+    let mut from = m.head.x + s.px(14.0);
+    if !l.narrow {
+        let fold = s.px(32.0);
+        l.buttons.push((Btn::Fold, Rect::new(from, middle - fold / 2, fold, fold)));
+        from += fold + s.px(10.0);
+    }
+    // --- the page's buttons from the right: the last ones lose their words first (the front-end's after them all), then the name gives way
     let name = ui.strings.t(title(ui));
-    let (name_font, count_font) = (strong(s, 19.0), plain(s, BODY));
-    let name_w = text.width(&name, name_font);
+    let count_font = plain(s, BODY);
+    m.name_px = NAMES[0];
+    let name_w = text.width(&name, strong(s, m.name_px));
     let count_w = text.width(&count(ui), count_font);
-    let from = m.head.x + s.px(14.0) + fold + s.px(10.0);
     let right = m.head.right() - s.px(16.0);
     let tools = tools(ui);
-    let (gap, apart, side) = (s.px(8.0), s.px(5.0), s.px(TOOL));
+    let (mut gap, apart, side) = (s.px(8.0), s.px(5.0), s.px(TOOL));
     let mut widths: Vec<i32> = tools.iter().map(|tool| match tool {
         None => apart,
         Some(btn) => {
@@ -87,16 +94,23 @@ pub fn layout(ui: &Ui, text: &mut Text, s: Scale, l: &mut Layout, m: &mut Placed
         }
     }).collect();
     let room = right - from - name_w - s.px(10.0) - if count_w > 0 { count_w + s.px(10.0) } else { 0 };
-    let sum = |widths: &[i32]| widths.iter().sum::<i32>() + gap * (widths.len() as i32 - 1).max(0);
-    for index in (0..tools.len()).rev() {
-        if sum(&widths) <= room {
+    let sum = |widths: &[i32], gap: i32| widths.iter().sum::<i32>() + gap * (widths.len() as i32 - 1).max(0);
+    let kept = tools.iter().position(|tool| *tool == Some(Btn::FrontEnd));
+    for index in (0..tools.len()).rev().filter(|index| Some(*index) != kept).chain(kept) {
+        if sum(&widths, gap) <= room {
             break;
         }
         if tools[index].is_some() {
             widths[index] = side;
         }
     }
-    let mut x = right - sum(&widths);
+    // upright, the pictures alone leave little to the name: they stand closer, then it is written smaller
+    let named = |gap: i32| right - sum(&widths, gap) - s.px(10.0) - from;
+    if named(gap) < name_w {
+        gap = s.px(4.0);
+        m.name_px = NAMES.into_iter().find(|px| text.width(&name, strong(s, *px)) <= named(gap)).unwrap_or(NAMES[NAMES.len() - 1]);
+    }
+    let mut x = right - sum(&widths, gap);
     m.title = Rect::new(from, m.head.y, (x - s.px(10.0) - from).max(0), m.head.h);
     for (tool, w) in tools.iter().zip(&widths) {
         match tool {
@@ -245,12 +259,16 @@ pub fn paint(ui: &mut Ui, l: &Layout, m: &Placed, p: &mut Paint) {
     let t = p.tones();
     // --- the head
     p.c.fill(Rect::new(m.head.x, m.head.bottom() - hair(p.s), m.head.w, hair(p.s)), t.line);
-    let name_font = strong(p.s, 19.0);
+    let name_font = strong(p.s, m.name_px);
     let count_font = plain(p.s, BODY);
     let name = p.text.elide(&ui.strings.t(title(ui)), m.title.w, name_font);
     p.text_left(m.title, &name, name_font, t.text);
     let from = m.title.x + p.text.width(&name, name_font) + p.px(10.0);
-    p.text_left(Rect::new(from, m.title.y + p.px(3.0), m.title.right() - from, m.title.h), &count(ui), count_font, t.muted);
+    // (whole or not at all: upright, the name takes its room)
+    let count = count(ui);
+    if from + p.text.width(&count, count_font) <= m.title.right() {
+        p.text_left(Rect::new(from, m.title.y + p.px(3.0), m.title.right() - from, m.title.h), &count, count_font, t.muted);
+    }
     for split in m.splits.iter().filter(|split| split.x >= m.bar.right()) {
         p.c.fill(*split, t.line);
     }
