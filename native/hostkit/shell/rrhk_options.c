@@ -241,8 +241,8 @@ static bool control_free(int control) { return rrhk_free_key(control / RRHK_MAX_
  * Down or Backspace, the kit's own chords, and a function key (with Ctrl, or on a computer at all). A row on them would never act. Asked for the swap everywhere, for
  * the other rows where they can be moved. */
 static bool chord_taken(int row, const int keys[3]) {
-    static const int own[] = {SDL_SCANCODE_H, SDL_SCANCODE_O, SDL_SCANCODE_Q, SDL_SCANCODE_K, SDL_SCANCODE_F, SDL_SCANCODE_M, SDL_SCANCODE_Y, SDL_SCANCODE_RETURN,
-                              SDL_SCANCODE_PAGEUP, SDL_SCANCODE_PAGEDOWN, SDL_SCANCODE_BACKSPACE};
+    /* by letter, as the adapters read them (x_event): on a French keyboard Q and M are elsewhere */
+    static const SDL_Keycode own[] = {SDLK_h, SDLK_o, SDLK_q, SDLK_k, SDLK_f, SDLK_m, SDLK_y, SDLK_RETURN, SDLK_PAGEUP, SDLK_PAGEDOWN, SDLK_BACKSPACE};
     const RrhkMachine *m = rrhk.machine;
     if (!m->guest_keys || (row != RR_COMBO_SWAP && rr_options.keys_fixed)) return false;
     Uint16 mod = 0;
@@ -255,7 +255,7 @@ static bool chord_taken(int row, const int keys[3]) {
         if (!k || rr_modifier_key(k)) continue;
         if (k >= SDL_SCANCODE_F1 && k <= SDL_SCANCODE_F12 && ((mod & KMOD_CTRL) || row == RR_COMBO_SWAP)) return true;
         if (rrhk_kit_chord(m, k, mod) || (m->kit_keys_alt && (mod & KMOD_CTRL) && (mod & KMOD_ALT) && k == SDL_SCANCODE_C)) return true;
-        for (int o = 0; o < (int)(sizeof own / sizeof own[0]); ++o) if (k == own[o] && (mod & KMOD_CTRL) && (mod & KMOD_ALT)) return true;
+        for (int o = 0; o < (int)(sizeof own / sizeof own[0]); ++o) if (SDL_GetKeyFromScancode((SDL_Scancode)k) == own[o] && (mod & KMOD_CTRL) && (mod & KMOD_ALT)) return true;
     }
     return false;
 }
@@ -344,6 +344,7 @@ bool rrhk_hotkey_moved(int row) {
     return row >= 0 && row < RR_COMBO_ROWS && !rr_same_keys(rr_options.combo[row].key, rr_options.key_default[row]) &&
            (rr_key_count(rr_options.combo[row].key) || rr_key_count(rr_options.key_default[row]));
 }
+bool rrhk_moved_key(SDL_Scancode key, Uint16 mod) { return rrhk_hotkey_moved(rrhk_hotkey_row(key, mod)); }
 int rrhk_hotkey_key(int row) { return row >= 0 && row < RR_COMBO_ROWS ? (int)rr_combo_info[row].fixed_key : 0; }
 /* The keys the player gave a row, as every text names them (« Ctrl+J », « Shift+F5 »; nothing when cleared). False: the row keeps its
  * default keys, and the text its own name for them (with the computers' Ctrl, rrhk_ctrl_keys). */

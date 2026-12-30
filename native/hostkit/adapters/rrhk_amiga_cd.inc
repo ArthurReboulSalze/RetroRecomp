@@ -101,7 +101,7 @@ static void cd_pad_mode_apply(int mode) { cd_pad_choice = mode; x_pad_mouse = mo
 static void cd_pad_mode_set(int mode) {
     static wchar_t path[PATH_CAP];
     FILE *f;
-    if (mode == RR_CD_PAD_MOUSE && port1_choice == RR_AMIGA_PORT1_JOYSTICK) cd_port1_set(RR_AMIGA_PORT1_FOLLOW);
+    if (mode != RR_CD_PAD_JOYSTICK && port1_choice == RR_AMIGA_PORT1_JOYSTICK)      /* « Both » is the mouse too */ cd_port1_set(RR_AMIGA_PORT1_FOLLOW);
     cd_pad_mode_apply(mode);
     if (!x_pad_mode_path(path, PATH_CAP) || !(f = rr_fopen(path, L"wb"))) return;
     fprintf(f, "pad=%d\n", mode);
@@ -136,7 +136,8 @@ static bool cd_function_key(void) {
 }
 /* A key the kit acts on by itself on a console is not typed into the game too. */
 static bool cd_kit_letter(int k) {
-    return !guest_keyboard && !ca.pad_key[k] && (k == SDL_SCANCODE_M || k == SDL_SCANCODE_TAB || k == SDL_SCANCODE_GRAVE);
+    return !guest_keyboard && !ca.pad_key[k] && (k == SDL_SCANCODE_M || k == SDL_SCANCODE_TAB || k == SDL_SCANCODE_GRAVE ||
+                                                 rrhk_moved_key((SDL_Scancode)k, (Uint16)SDL_GetModState()));      /* or one the player gave a row of the kit (P for Quick save) */
 }
 static bool cd_event(const SDL_Event *e, bool *running) {
     const int n = e->type == SDL_KEYDOWN || e->type == SDL_KEYUP ? (int)e->key.keysym.scancode - SDL_SCANCODE_F1 : -1;
