@@ -5,7 +5,7 @@ from pathlib import Path
 from unittest import mock
 
 from retrorecomp import saturn, saturn_build, saturn_conversion, saturn_guns, saturn_title
-from retrorecomp.netplay import gun_modes
+from retrorecomp.netplay import gun_modes, session_pipe as pipe
 from tests.test_saturn_disc import header, write_disc
 
 
@@ -85,6 +85,23 @@ class SaturnGunTests(unittest.TestCase):
     def test_a_match_knows_its_two_guns(self):
         self.assertEqual(gun_modes.guns_of_report({'light_guns': saturn_guns.describe('JG', 'MK-81043')}), 2)
         self.assertEqual(gun_modes.guns_of_report({'light_guns': saturn_guns.describe('J', 'MK-81043')}), 0)
+        self.assertEqual(gun_modes.of_report({'light_guns': saturn_guns.describe('JG', 'MK-81043')}, 'saturn'), gun_modes.TWO_GUNS)
+
+    def test_a_game_that_starts_with_the_pads_is_offered_as_a_pad_game(self):
+        """The host's own way of sharing stands, the turns too; it stays on the « Shoot » shelf."""
+        report = {'light_guns': saturn_guns.describe('JG', 'T-00000')}
+        mode = gun_modes.of_report(report, 'saturn')
+        self.assertEqual((mode, gun_modes.has_gun(report), gun_modes.choices(mode, 'saturn')), (gun_modes.NONE, True, ()))
+        self.assertEqual([gun_modes.sharing(mode, chosen) for chosen in range(3)], [0, 1, 2])
+        self.assertFalse(gun_modes.pads_first({'light_guns': {'port1': 'GunCon', 'port2': 'GunCon', 'gun_choice': {'default': 'DualShock'}}}))
+        hello = lambda own: pipe.Hello(pipe.ABI, 2, pipe.CAP_DIGEST | pipe.CAP_POINTER, 0, 59826, 'Sega Saturn', own, 0, 2)
+        for shared in ({'shared': True}, {'shared': True, 'turns': True}):
+            pipe.check_hello(hello('ports=pads\n'), 2, **shared)
+            pipe.check_hello(hello('ports=guns\n'), 2, options='ports=pads', **shared)          # a guest that kept its guns: the host's word is the match's
+            for own, match in (('ports=guns\n', ''), ('ports=pads\n', 'ports=guns'), ('', '')):
+                with self.assertRaisesRegex(pipe.Refused, 'one controller per player'):
+                    pipe.check_hello(hello(own), 2, options=match, **shared)
+        pipe.check_hello(hello('ports=guns\n'), 2)
 
 
 if __name__ == '__main__':

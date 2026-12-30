@@ -114,7 +114,7 @@ class PageToPictureTests(unittest.TestCase):
                        ('rrhk_saturn.c', '!in->offscreen && across', 'across'), ('rrhk_saturn.c', 'in->x * 65535 / (across - 1)', 'in->x * 65535 / across'),
                        ('rrhk_saturn.c', 'if (RR_SATURN_GUN) plug(host_guns >= 0 ? host_guns != 0 : RR_SATURN_GUN == 1);', ''),
                        ('rrhk_saturn.c', 'if (kept >= 0) plug(kept != 0);', ''), ('rrhk_saturn.c', 'if (in_match) { wanted_guns = guns; return true; }', ''),
-                       ('rrhk_saturn.c', 'if (in_match && rrhk_session_guest())', 'if (0)'), ('saturn_host.c', 'chosen ? "guns" : "pads"', '"guns"'), ('rrhk_saturn.c', 'pads[port] & SATURN_PAD_START', 'pads[0] & SATURN_PAD_START')):
+                       ('rrhk_saturn.c', 'if (!ran && PORTS_CHOICE', 'if (0 && PORTS_CHOICE'), ('rrhk_saturn.c', 'if (in_match && rrhk_session_guest())', 'if (0)'), ('saturn_host.c', 'chosen ? "guns" : "pads"', '"guns"'), ('rrhk_saturn.c', 'pads[port] & SATURN_PAD_START', 'pads[0] & SATURN_PAD_START')):
             with self.subTest(change[1]):
                 self.assertNotEqual(self.run_checks(change, config=config)[0], 0)
 

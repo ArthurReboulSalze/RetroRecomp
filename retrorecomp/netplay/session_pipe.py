@@ -239,9 +239,13 @@ def save_in(data: bytes) -> list[bytes]:
             for offset in range(0, len(data), SAVE_CHUNK)]
 
 
-def check_hello(hello: Hello, seats: int, shared: bool = False, link: bool = False, turns: bool = False) -> None:
+PADS_IN = 'ports=pads'           # a run option: a game that can take two guns plays this match with its pads (the Sega Saturn's adapter)
+
+
+def check_hello(hello: Hello, seats: int, shared: bool = False, link: bool = False, turns: bool = False, options: str = '') -> None:
     """Refuses what the delay tier of stage 1 cannot do; the reason is a sentence for the lobby. In input sharing the seats
-    all drive the same controls, so the game's own players only have to be one: the seats are bounded by the room, not by it."""
+    all drive the same controls, so the game's own players only have to be one: the seats are bounded by the room, not by it.
+    `options`: the match's, the host's on every seat; the game's own where none came."""
     if hello.abi != ABI:
         raise Refused(f'the game speaks session ABI {hello.abi}, this Retro-Recomp speaks {ABI}')
     if not hello.caps & CAP_DIGEST:
@@ -255,7 +259,7 @@ def check_hello(hello: Hello, seats: int, shared: bool = False, link: bool = Fal
         raise Refused('a game with one light gun is played turn by turn: choose « turns » for the match')
     if hello.guns == 1 and not shared and not link and not hello.caps & CAP_GUN_PAD:
         raise Refused('this game reads one light gun and no pad beside it: it is played turn by turn')
-    if hello.guns == 2 and (shared or link):
+    if hello.guns == 2 and (shared or link) and PADS_IN not in (options or hello.options).splitlines():
         raise Refused('a game with two light guns is played one controller per player')
     if link:                     # the link cable: one console per seat, the game says it runs linked consoles
         if not hello.caps & CAP_LINK:

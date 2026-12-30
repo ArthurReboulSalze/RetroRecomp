@@ -632,7 +632,7 @@ class LockstepDriver(LateJoin):
         try:
             pipe.check_hello(hello, self.seats, shared=seat_map.shared(self.settings.sharing),
                              link=self.settings.sharing == seat_map.LINK,
-                             turns=self.settings.sharing == seat_map.SHARED_TURNS)
+                             turns=self.settings.sharing == seat_map.SHARED_TURNS, options=self.settings.options)
             reason = self._tier_refusal(hello)
             if reason:
                 raise pipe.Refused(reason)

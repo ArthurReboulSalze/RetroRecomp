@@ -70,6 +70,8 @@ static int row(const char *name) {
 
 /* ---- the light gun, in a game that takes one (saturn_game_config.h: RR_SATURN_GUN) and in the others ---- */
 static SaturnGun plugged[2];
+static bool stops;                  /* the machine meets what the engine does not have */
+Sh2StepResult saturn_machine_run_frame(SaturnMachine *machine) { (void)machine; return stops ? (Sh2StepResult)(SH2_STEP_OK + 1) : SH2_STEP_OK; }
 static unsigned fed;                /* the engine opens the ports to the program at the first gun it is told of, plugged or not */
 bool saturn_machine_set_gun(SaturnMachine *machine, unsigned port, SaturnGun gun) { (void)machine; CHECK(port == 1 || port == 2); plugged[port - 1] = gun; ++fed; return true; }
 const char *rr_tr(const char *english) { return english; }      /* the words of a row, in the language the game speaks */
@@ -120,6 +122,17 @@ static void guns(void) {
         CHECK(rr_saturn_keep_ports(!now));                                          /* as an earlier start left it */
         page->settings_loaded(&ui);
         ports_are(!now);
+    }
+    /* Stopped with the ports the player chose: the next start has the game's own. Stopped with its own: nothing is written. */
+    for (int own = 0; own < 2; ++own) {
+        const bool guns_there = (RR_SATURN_GUN == 1) == own;
+        CHECK(rr_saturn_keep_ports(guns_there));
+        page->settings_loaded(&ui);
+        stops = true;
+        CHECK(!page->run_frame(0, 0) && rr_saturn_ports_kept() == (RR_SATURN_GUN == 1));
+        stops = false;
+        page->settings_loaded(&ui);
+        ports_are(RR_SATURN_GUN == 1);
     }
     CHECK(rr_saturn_keep_ports(true));
     page->settings_loaded(&ui);

@@ -30,13 +30,13 @@ Status: **experimental**, from 1.15.7, on Windows and Linux. Some discs play wel
 | Road Rash (USA) | plays: the movies, the menus and the start of a race; from a lone image too |
 | Sonic 3D Blast (USA) | plays: the movie, the map and Green Grove act 1; from a lone image too |
 | Gex (USA) | plays: The Dome and the start of the cemetery |
-| Virtua Cop 2 (USA) | plays: the first shoot-out, with the light gun or the pad |
+| Virtua Cop 2 (USA) | plays: the first shoot-out, with the pad; the light gun is new and is looked at once the game is converted again |
 | Sonic Jam (USA) | plays: Sonic 1, Sonic 2, Sonic 3 and Sonic & Knuckles, each at full speed for one player in its first level. **Sonic World is far too slow to play**; other parts slow down ([below](#sonic-jam-what-is-slow)) |
 
 **Tried on the engine's interpreter for 70 seconds of play, not converted yet** (North American discs, 29 December 2026; one picture a second looked at, all drawn where nothing else is said): Shining the Holy Ark to its
 first scene, Tomb Raider into its first level, played with a script. V.R. Virtua Racing into its race. Christmas NiGHTS into its dream (NiGHTS into Dreams is another disc, never tried), Clockwork Knight 2 into its first room, Mega Man X4 to its first briefing.
 Bug Too! goes through its menus. Golden Axe: The Duel and The House of the Dead stop in
-their first seconds: they read the pads straight from the ports, which the engine does for a light gun only; with one, The House of the Dead gets lost a moment later, for a reason not known. Virtua Cop goes with the gun as far as its stage select. A game that stops is refused, with its reason, and so is one with more than half of its pictures missing; with fewer missing it is converted, and the log and the report say how many.
+their first seconds: the first reads the pads straight from the ports, which the engine does for a light gun only, and the second writes to registers that can only be read, which the engine refuses. Virtua Cop goes with the gun as far as its stage select. A game that stops is refused, with its reason, and so is one with more than half of its pictures missing; with fewer missing it is converted, and the log and the report say how many.
 
 « Plays » means that a script reached the parts named here and that their pictures were looked at. The owner played some of the games made in December 2026 for a while and named one fault, a slowdown in
 PowerSlave that did not end; it is corrected, and he has not played the corrected game yet. No game was played to its end.
@@ -97,8 +97,8 @@ One executable: your disc is at its end, compressed without loss, and your BIOS 
 Every control can be changed in the game (F2); the other keys are [those of every machine](CONTROLS.md#keys-of-every-game).
 
 **The light gun.** A game whose disc names Sega's Virtua Gun (the Stunner in North America) has one in each port: Virtua Cop 2 here; Virtua Cop, The House of the Dead and Crypt Killer name it too. The mouse aims, or a pad's stick, or a real gun that acts as a mouse; the first button is the
-trigger, the second one a shot beside the picture, which reloads. Player 2 has the second gun, from pad 2 or a second mouse. The F2 page has the aim's settings, and its row **Ports** gives the pads back to the game; the choice is kept for that game. Those four start with the guns, and only Virtua Cop 2, seen to play with the pads too, has that row. Any other game whose disc names the gun starts with the pads, since it may use the gun in a part of it only, and the row plugs the guns. A shot lands on the crosshair in Virtua Cop and Virtua Cop 2, where the delay each
-game expects from the gun was read; another game may need its own page to adjust the aim. A real gun sees nothing where the picture is dark, and ours does. In a match the host's choice, guns or pads, is everyone's; changed during the match, it starts it again.
+trigger, the second one a shot beside the picture, which reloads. Player 2 has the second gun, from pad 2 or a second mouse. The F2 page has the aim's settings, and its row **Ports** gives the pads back to the game; the choice is kept for that game. Those four start with the guns, and only Virtua Cop 2, seen to play with the pads too, has that row. Any other game whose disc names the gun starts with the pads, since it may use the gun in a part of it only, and the row plugs the guns. In Virtua Cop and Virtua Cop 2 the delay each
+game expects from the gun was read in its memory, so that a shot lands on the crosshair; another game may need its own page to adjust the aim. A real gun sees nothing where the picture is dark, and ours does. In a match the host's choice, guns or pads, is everyone's; changed during the match, it starts it again.
 
 - **Saves.** The console's 32 KiB of battery memory is written to `datas/saves` soon after the game changes it, and again when you quit. Read back by a new start of the game (Sonic R).
 - **Quick states.** F8 keeps and F9 loads the whole machine. A state belongs to the very game it was made with: after a new conversion the old ones are refused, with a message. Keep using the game's own saves.

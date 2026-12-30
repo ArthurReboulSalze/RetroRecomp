@@ -76,6 +76,14 @@ def guns_of_report(raw) -> int:
     return min(guns, 2) if isinstance(guns, int) and not isinstance(guns, bool) and guns >= 1 else 1
 
 
+def pads_first(raw) -> bool:
+    """Whether a two-gun game starts with a pad in both ports, the guns being the player's choice (a Sega Saturn disc that only names the gun:
+    saturn_guns.describe). It is offered as a pad game, turns included; its own options say what the ports hold in the match."""
+    ports = raw.get('light_guns') if isinstance(raw, dict) else None
+    choice = ports.get('gun_choice') if isinstance(ports, dict) else None
+    return isinstance(choice, dict) and choice.get('default') == 'Pad' and guns_of_report(raw) == 2
+
+
 def gun_on_port2(raw) -> bool:
     """Whether a conversion report says its one gun is port 2's, port 1 holding a pad (the PlayStation's `light_guns`: Die Hard
     Trilogy 2, Gunfighter). The holder then plays the pad and the gun as one player does on the console, and port 2 has no pad
@@ -92,10 +100,10 @@ def has_gun(raw) -> bool:
 
 
 def of_report(raw, machine: str | None = None) -> int:
-    """The mode a game is offered in, from its conversion report: NONE without a gun, TWO_GUNS for two, else the reviewed table's
+    """The mode a game is offered in, from its conversion report: NONE without a gun or when its two guns are only a choice, TWO_GUNS for two, else the reviewed table's
     for its dump when its machine can play it (`choices`), else TURNS."""
     guns = guns_of_report(raw)
-    if not guns:
+    if not guns or pads_first(raw):
         return NONE
     if guns >= 2:
         return TWO_GUNS

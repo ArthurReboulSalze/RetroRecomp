@@ -439,10 +439,10 @@ index 21f2074eb7046c5890d9fa5e1c725a13a4cf4b0f..40847c82ef5f20d9c6cced82f7fbb673
  #endif
 diff --git a/tests/gun.c b/tests/gun.c
 new file mode 100644
-index 0000000000000000000000000000000000000000..157c461b8d5134c593935a05e9369df7e7204fa5
+index 0000000000000000000000000000000000000000..340aede2dd63ea0983f81c8122e0370c0ffc6538
 --- /dev/null
 +++ b/tests/gun.c
-@@ -0,0 +1,228 @@
+@@ -0,0 +1,288 @@
 +#include "saturnllr/machine.h"
 +#include "saturnllr/mods.h"
 +#include "signal_program.h"
@@ -664,9 +664,69 @@ index 0000000000000000000000000000000000000000..157c461b8d5134c593935a05e9369df7
 +    return 0;
 +}
 +
++/* Reads one word where it is told, writes one value to PDR1, and forgets both: two copies told differently differ in nothing else. */
++static bool told_program(void)
++{
++    enum { TO_MASTER, SLAVE, LOOP };
++    static SignalAssembler assembler;
++    SignalAssembler *a = &assembler;
++    memset(bios, 0, sizeof(bios));
++    *a = (SignalAssembler){.bios = bios, .ok = true};
++    begin(a, TO_MASTER, SLAVE);
++    literal(a, 8, 0x25f80000);
++    literal(a, 2, 0x8000); op(a, 0x2821);                               /* the display on */
++    op(a, 0xe002); op(a, 0x4018); op(a, 0x8181);                        /* EXLTEN */
++    literal(a, 7, 0x20100075);
++    op(a, 0xe001); op(a, 0x8078); op(a, 0x807a);                        /* IOSEL, EXLE */
++    a->label[LOOP] = a->pc;
++    op(a, 0x5191); op(a, 0x2118); jump(a, BT, LOOP);                    /* MOV.L @(4,R9),R1; TST R1,R1 */
++    op(a, 0x6011); op(a, 0x5092); op(a, 0x2700);                        /* MOV.W @R1,R0; MOV.L @(8,R9),R0; MOV.B R0,@R7 */
++    op(a, 0xe000); op(a, 0xe100); op(a, 0x1901); op(a, 0x1902);
++    jump(a, BRA, LOOP);
++    a->label[SLAVE] = a->pc;
++    jump(a, BRA, SLAVE);
++    link(a);
++    return a->ok;
++}
++
++/* The number a match compares, after such a program was told to read `where` and to write `lines`; 0: it did not run. */
++static uint64_t told(uint32_t where, uint8_t lines)
++{
++    static const Sh2Catalog none = {0};
++    SaturnMachine *machine = saturn_machine_create(bios, sizeof(bios), &none, NULL, 0);
++    uint64_t number = 0;
++    const uint8_t words[8] = {(uint8_t)(where >> 24), (uint8_t)(where >> 16), (uint8_t)(where >> 8), (uint8_t)where, 0, 0, 0, lines};
++    bool ok = machine && saturn_machine_set_gun(machine, 1, (SaturnGun){.across = 9000, .down = 9000, .connected = true, .aimed = true}) &&
++              saturn_machine_power_on(machine) == SH2_STEP_OK;
++    for (unsigned i = 0; ok && i < 6; ++i)
++        ok = saturn_machine_run_frame(machine) == SH2_STEP_OK;          /* the light is seen, and nothing asks */
++    ok = ok && saturn_machine_set_gun(machine, 1, (SaturnGun){.connected = true}) && saturn_machine_mod_begin(machine);
++    if (ok) {
++        ok = saturn_machine_mod_write(machine, SIGNAL_DATA + 4, words, sizeof(words));
++        saturn_machine_mod_finish(machine, ok);
++    }
++    for (unsigned i = 0; ok && i < 3; ++i)
++        ok = saturn_machine_run_frame(machine) == SH2_STEP_OK;
++    if (ok && !word(machine, 1) && !word(machine, 2))
++        number = saturn_machine_digest(machine);
++    saturn_machine_destroy(machine);
++    return number;
++}
++
++static int digest_test(void)
++{
++    CHECK(told_program());
++    const uint64_t number = told(0x25f80008, 0x15);
++    CHECK(number && told(0x25f80008, 0x15) == number);
++    const uint64_t other_lines = told(0x25f80008, 0x2a), light_read = told(0x25f80004, 0x15);
++    CHECK(other_lines && other_lines != number);                        /* what the program drives on the port */
++    CHECK(light_read && light_read != number);                          /* a light seen and not yet asked for (EXLTFG) */
++    return 0;
++}
++
 +int main(void)
 +{
-+    if (ports() || beam() || machine_test() || pads_from_the_start())
++    if (ports() || beam() || machine_test() || pads_from_the_start() || digest_test())
 +        return 1;
 +    puts("gun: known, read and seen");
 +    return 0;

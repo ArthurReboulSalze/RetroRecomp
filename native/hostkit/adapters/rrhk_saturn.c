@@ -171,6 +171,8 @@ static bool run_frame(uint16_t p1, uint16_t p2) {
     feed_guns((const uint16_t[2]){p1, p2});
     static bool said;
     bool ran = rr_saturn_frame(p1, p2);
+    /* A game stopped with the ports the player chose: the next start has its own again, or it would stop at each one. */
+    if (!ran && PORTS_CHOICE && !in_match && !rr_saturn_save_stopped && guns_in != (RR_SATURN_GUN == 1)) rr_saturn_keep_ports(RR_SATURN_GUN == 1);
     if (!said && rr_saturn_media_fault()) {
         said = true;
         rrhk_notice(rrhk_tr("The disc in this game file is damaged: convert it again.",
