@@ -609,6 +609,7 @@
     "RetroRecomp - Help": "RetroRecomp - 帮助",
     "RetroRecomp - Pause": "RetroRecomp - 暂停",
     "Rewind": "倒带",
+    "Rewind is off: %s": "倒带已关闭：%s",
     "Rewind: %s": "倒带：%s",
     "Rewind: nothing further back": "倒带：无法再往前",
     "Rewinding: %d s": "倒带中：%d 秒",
