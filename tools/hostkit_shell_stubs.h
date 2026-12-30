@@ -48,6 +48,11 @@ bool rrhk_gun_button(int p,int button) {(void)p;(void)button;return false;}
 void rrhk_resume_fresh_child(void) {}
 bool rrhk_start_again(const char *argument) { (void)argument; return true; }
 void rrhk_environment(const char *name, const char *value) { (void)name; (void)value; }
+/* the pads' signs (D73) and the picture's shape (D74): no menu drawn, no window sized in a check */
+void rr_menu_pad_signs(bool on) {(void)on;}
+SDL_Window *rrhk_window(void) {return NULL;}
+int rrhk_shown_width(void) {return rrhk.machine->display_width?rrhk.machine->display_width():rrhk.machine->max_width;}
+void rrhk_window_shape_changed(void) {}
 /* « Fit the picture » (D65, D67): no bar in a check, so no stick or trigger is held back from the game */
 bool rrhk_fit_kept(int p) {(void)p;return false;}
 /* the CRT and LCD looks (HOST_KIT D35) */

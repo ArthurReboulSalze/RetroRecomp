@@ -119,8 +119,14 @@ class ControlTests(unittest.TestCase):
         import re
         ui = (ROOT / 'native/hostkit/adapters/rrhk_cps1.c').read_text(encoding='utf-8')
         self.assertIn('enum { A, B, C, X, Y, Z, START, COIN, UP, DOWN, LEFT, RIGHT, ACTIONS };', ui)
-        self.assertEqual([int(bit) for bit in re.findall(r'\{"[^"]+", L"[^"]+", (\d+),', ui)],
-                         [1, 2, 4, 8, 16, 32, 64, 128, 256, 512, 1024, 2048])
+        def bits(text):
+            return [int(bit) for bit in re.findall(r'\{"[^"]+", L"[^"]+", (\d+),', text)]
+        shared = re.search(r'#define SYSTEM_AND_DIRECTIONS \\\n((?:.*\\\n)*.*)', ui)[1]
+        self.assertEqual(bits(shared), [64, 128, 256, 512, 1024, 2048])
+        # the usual table, and the six-button panel by place (HOST_KIT D73): the same bits, only the pad's buttons differ
+        for name in ('actions', 'six_actions'):
+            table = re.search(rf'RrhkAction {name}\[ACTIONS\] = \{{(.*?)SYSTEM_AND_DIRECTIONS\}};', ui, re.S)[1]
+            self.assertEqual(bits(table), [1, 2, 4, 8, 16, 32], name)
         host = (ROOT / 'native/cps1_host.h').read_text(encoding='utf-8')
         self.assertIn('RR_CPS1_START, RR_CPS1_COIN, RR_CPS1_UP, RR_CPS1_DOWN, RR_CPS1_LEFT, RR_CPS1_RIGHT', host)
 
