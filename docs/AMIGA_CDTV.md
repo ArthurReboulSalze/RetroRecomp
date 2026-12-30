@@ -78,8 +78,11 @@ A game's reference is our own machine, interpreted: it proves that the native co
 
 As on the Amiga CD32 ([there](AMIGA_CD32.md#a-second-core-rr-chips), with what the comparison leaves out): vAmiga is this machine's core and what « Automatic » gives; **RR-Chips** is the second choice, experimental, on the Options page, with
 `--cdtv-core chips`, or « Reconvert with RR-Chips… » on one game. The chips are those of our Amiga 500, with the Agnus of 1 MiB and OCS Denise, 1 MiB of chip RAM and no floppy drive; the board, the CR-511 drive, the port chip and the CD's sound are
-the same files as on vAmiga. A game's 2 KiB of battery memory is the same file for both cores. No commercial disc has been converted with it yet.
+the same files as on vAmiga. A game's 2 KiB of battery memory is the same file for both cores. No commercial disc has gone through a whole conversion with it yet; three have played its routes, below.
 
 `tools/amiga_cd32_chips_selftest.py --machine cdtv` compares the two machines on random programs of its own, with no ROM: the controller's and the 6525's registers, the drive's commands and transfers, the interrupts, code in the extended ROM
 and RESET. On 30 December 2026 (Linux, GCC), 200 programs of 100 frames, half at 50 Hz and half at 60 Hz: the same registers, clock, RAM and picture in all. As on the CD32, a button held and the mouse's counters across a RESET are forgotten
 by vAmiga and kept here.
+
+**With commercial discs**, the same day (Linux, the player's own ROMs, every instruction interpreted, the chips « like vAmiga »): Lemmings, SimCity and Turrican on the conversion's three routes, 12,000 frames each at 50 Hz and as many at 60 Hz.
+Picture, RAM and registers are the same in all 72,000. Processor time a frame: Turrican as much as vAmiga, Lemmings 93 % and SimCity 85 %.
