@@ -1145,7 +1145,7 @@ X68000 too, without asking again**.
       its A went to a gun nobody read, for the second player of « a gun and a pad » too.
     * **Player 2's and 3's Start is their pad's or their own key's** (`start_word`; 30 December 2026). A two-gun game does not read port 2's word, so until 1.20.0 a player 2 with a
       second mouse and no pad had no Start: the key of F2's keyboard page did nothing there. Only a gun with a Start is concerned (the Justifiers of the Mega Drive, the Mega-CD and
-      the Super Nintendo); the PlayStation's guns have none of their own but the mouse's buttons, and the arcade boards read player 2's word already. Alone only: in a match each PC
+      the Super Nintendo); the PlayStation's guns have none of their own but the mouse's buttons, and the arcade boards read player 2's word already. It is there before anything has aimed that gun, the pad's too. Alone only: in a match each PC
       reads its one player. Self-test: `tools/hostkit_guns_selftest.py`, case `two`.
     * The reticles are drawn in the colour chosen and the next one.
     * `rrhk_pointer_local(player, pad, frame)` gives a gun's aim whatever its source, and `rrhk_pointer_apply(player, aim)`

@@ -203,7 +203,12 @@ static void hold_key(SDL_Scancode key, bool down) { ((Uint8 *)SDL_GetKeyboardSta
 static void two_script(uint16_t p1, uint16_t p2) {
     RrhkUi *ui = rrhk_ui();
     switch (step) {
-    case 0: ui->pads[0] = pad[0]; ui->pads[1] = pad[1]; start_frame = frames; ++step; break;
+    case 0:   /* before anything aimed gun 2, no pad 2: player 2's key is its Start already, the gun aims at nothing */
+        if (!wait_until) { ui->pads[1] = NULL; hold_key(SDL_SCANCODE_KP_7, true); wait_until = (int)frames + 2; }
+        if ((int)frames < wait_until) break;
+        CHECK(seen[1].start && seen[1].offscreen && !seen[1].fire && !seen[0].start);
+        hold_key(SDL_SCANCODE_KP_7, false);
+        ui->pads[0] = pad[0]; ui->pads[1] = pad[1]; start_frame = frames; ++step; break;
     case 1:   /* pad 2 aims gun 2 alone */
         if (steer(1, 1, 60, 150)) { gun2_x = ui->gun[1].x; ++step; }
         else if (frames - start_frame > 150) { CHECK(!"gun 2 reached its target"); ++step; }
@@ -254,8 +259,9 @@ static void two_script(uint16_t p1, uint16_t p2) {
         ui->pads[1] = NULL; hold_key(SDL_SCANCODE_KP_7, true); ++step; break;
     case 12:
         CHECK(seen[1].start && !seen[1].fire && !seen[1].offscreen && !seen[0].start && !p1 && !p2);
-        rrhk_session_on = true;           /* a match: this PC reads its one player, whose Start is player 1's key; player 2's is nobody's */
-        CHECK(!rrhk_pointer_local(0, 0, frames).start);
+        CHECK(rrhk_pointer_local(1, 0, frames).start);
+        rrhk_session_on = true;           /* a match: this PC reads its one player, player 1 here; player 2's key gives nothing, asked for either gun */
+        CHECK(!rrhk_pointer_local(0, 0, frames).start && !rrhk_pointer_local(1, 0, frames).start);
         rrhk_session_on = false;
         rrhk_hide_key(SDL_SCANCODE_KP_7); ++step; break;                /* pressed for a menu: not the gun's until let go */
     case 13: CHECK(!seen[1].start); hold_key(SDL_SCANCODE_KP_7, false); hold_key(SDL_SCANCODE_RETURN, true); ++step; break;

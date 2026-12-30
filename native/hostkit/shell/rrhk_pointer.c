@@ -271,10 +271,10 @@ static RrhkPointer mouse_aim(SDL_Window *window, SDL_Renderer *renderer, uint16_
 
 /* Player 2's or 3's Start, read on its own pad and on its own key of F2's keyboard page (that player's pad word is not sampled here: autofire
  * keeps its own state there). The key is for a player who holds a second mouse or a second gun and no pad: a game with two guns does not read
- * port 2's word (reads_port2). Playing alone only: in a match each PC reads its one player, player 1 here. */
+ * port 2's word (reads_port2). Playing alone only: in a match each PC reads its one player, player 1 here, and no key is another's. */
 static uint16_t start_word(int player) {
     const RrhkMachine *m = rrhk.machine;
-    if (!rrhk_script_on && (!m->keyboard_pad || m->keyboard_pad()) && rrhk_control_key(rrhk_keyboard_state(), player, m->start)) return m->actions[m->start].bit;
+    if (!rrhk_session_on && !rrhk_script_on && (!m->keyboard_pad || m->keyboard_pad()) && rrhk_control_key(rrhk_keyboard_state(), player, m->start)) return m->actions[m->start].bit;
     SDL_GameController *pad = rrhk.pads[player];
     const int button = rrhk.buttons[player][m->start];
     return pad && button >= 0 && button < SDL_CONTROLLER_BUTTON_MAX && !rrhk_options_hidden(player, button) &&
@@ -356,7 +356,7 @@ static RrhkPointer local(SDL_Window *window, SDL_Renderer *renderer, int player,
     case SOURCE_PAD: return pad_aim(player, controller, word, frame);
     case SOURCE_DEVICE: return device_aim(window, renderer, player, &device, word);
     case SOURCE_MOUSE: return mouse;
-    default: return off;
+    default: off.start = (word & rrhk.machine->actions[rrhk.machine->start].bit) != 0; return off;      /* not aimed yet: Start is there, as on the console */
     }
 }
 
