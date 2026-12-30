@@ -224,7 +224,7 @@ pub fn layout(ui: &Ui, text: &mut Text, s: Scale, l: &mut Layout, m: &mut Placed
         // no scrollbar: the rows go to the card's edge, and answer there
         (l.body.w, l.table_bar) = (inner.w, Rect::new(inner.right(), l.body.y, 0, l.body.h));
     }
-    l.columns = columns(ui, l.heading.w, s).fitting(l.heading.w, s);
+    l.columns = columns(ui, text, l.heading.w, s).fitting(l.heading.w, s);
     if ui.queue.rows.is_empty() {
         l.empty = Some(inner);
         // what a first visit needs, in the middle of the list: the head's own two buttons again
@@ -257,13 +257,27 @@ pub fn layout(ui: &Ui, text: &mut Text, s: Scale, l: &mut Layout, m: &mut Placed
 
 /// The queue's columns as the player set them; those he never touched are as wide as this style's larger text and its signs ask, and the file's
 /// comes only where the others keep their words whole.
-fn columns(ui: &Ui, room: i32, s: Scale) -> crate::columns::Own {
+fn columns(ui: &Ui, text: &mut Text, room: i32, s: Scale) -> crate::columns::Own {
     use crate::columns::ListColumn;
     let mut own = ui.queue_columns.clone();
     let touched = own != crate::columns::Own::default();
     let large = room >= s.px(888.0);
-    let widths = if large { [178.0, 112.0, 126.0, 66.0, 76.0, 176.0] } else { [178.0, 110.0, 118.0, 64.0, 72.0, 160.0] };
+    let widths: [f32; 6] = if large { [178.0, 112.0, 126.0, 66.0, 76.0, 176.0] } else { [178.0, 110.0, 118.0, 64.0, 72.0, 160.0] };
+    // the language decides too: a column is never narrower than its caption, nor the picture's than its usual words (« NTSC · geschätzt »)
+    let (body, caption) = (plain(s, BODY), plain(s, SMALL));
+    let pads = 2.0 * CELL + 2.0;
+    let mut needs = |column: Column| {
+        let named = if column == Column::Size { ui.strings.t(column.words()) } else { column.caption().0.map(|key| ui.strings.t(key)).unwrap_or_default() };
+        let mut wide = text.width(&named, caption);
+        if column == Column::Video {
+            for key in ["video_guess", "video_selected"] {
+                wide = wide.max(text.width(&ui.strings.f(key, &[("standard", "NTSC".into())]), body));
+            }
+        }
+        wide as f32 / s.0 + pads
+    };
     for (column, wide) in [Column::Title, Column::System, Column::Video, Column::Size, Column::Cover, Column::Status].into_iter().zip(widths) {
+        let wide = if matches!(column, Column::Video | Column::Size | Column::Cover | Column::System) { wide.max(needs(column).min(wide * 1.5)) } else { wide };
         own.widths.entry(column.name().to_string()).or_insert(wide);
     }
     if !touched && !large {
@@ -271,6 +285,10 @@ fn columns(ui: &Ui, room: i32, s: Scale) -> crate::columns::Own {
         // upright, the reports' column comes when there is one
         if room < s.px(560.0) && ui.queue.rows.iter().all(|row| row.reported.is_empty()) {
             own.hidden.insert(Column::Report.name().to_string());
+        }
+        // and what a game's conversion says matters more there than the size of its ROM
+        if room < s.px(560.0) {
+            own.hidden.insert(Column::Size.name().to_string());
         }
     }
     own
