@@ -85,12 +85,38 @@ fn state(ui: &mut Ui, name: &str) {
     }
 }
 
+/// What is open over the page: « More », its languages, how to stop, the player in short.
+fn over(ui: &Ui, name: &str, size: (i32, i32), scale: f32) -> Option<Overlay> {
+    let beside = |items| {
+        let s = Scale(scale);
+        Menu::new((s.px(262.0), size.1 - s.px(if name == "player" { 40.0 } else { 160.0 })), items).rising()
+    };
+    match name {
+        "more" | "more-least" => Some(Overlay::Menu(beside(crate::modern::acts::more_items(ui)))),
+        "language" => {
+            let items = crate::modern::acts::more_items(ui);
+            let at = items.len() - 2;
+            let mut menu = beside(items);
+            let mut text = Text::load(&PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../assets"), false).unwrap();
+            let (mut icons, mut pixels) = (Icons::default(), vec![0u32; (size.0 * size.1) as usize]);
+            let mut canvas = Canvas::new(&mut pixels, size.0, size.1);
+            ui.dress(&mut canvas);
+            menu.paint(&mut Paint { c: &mut canvas, text: &mut text, icons: &mut icons, pal: ui.pal, s: Scale(scale) }, size);
+            menu.open(at);
+            Some(Overlay::Menu(menu))
+        }
+        "player" => Some(Overlay::Menu(beside(crate::modern::acts::player_items(ui)))),
+        "stop" => Some(Overlay::Dialog(stop_card(ui, ui.tr("stop_title"), Action::StopNow, Action::StopWait))),
+        _ => None,
+    }
+}
+
 pub(super) fn draw(ui: &mut Ui, text: &mut Text, icons: &mut Icons, size: (i32, i32), scale: f32) -> Vec<u32> {
     let s = Scale(scale);
     let layout = view::layout(ui, text, s, size);
     let mut pixels = vec![0u32; (size.0 * size.1) as usize];
     let mut canvas = Canvas::new(&mut pixels, size.0, size.1);
-    canvas.corners = ui.drawn_corners();
+    ui.dress(&mut canvas);
     let pal = ui.pal;
     view::paint(ui, &layout, &mut Paint { c: &mut canvas, text, icons, pal, s });
     pixels
@@ -110,12 +136,14 @@ fn modern_pictures() {
         ("running", "running", (1500, 950), 1.0), ("ready", "ready", (1500, 950), 1.0), ("paused", "paused", (1500, 950), 1.0), ("failed", "failed", (1500, 950), 1.0),
         ("empty", "empty", (1500, 950), 1.0), ("folded", "folded", (1500, 950), 1.0), ("arthur", "running", (1113, 932), 1.0), ("small", "running", (1060, 720), 1.0),
         ("small-folded", "folded", (1060, 720), 1.0), ("least", "running", (1060, 530), 1.0), ("least-folded", "folded", (1060, 530), 1.0), ("upright", "running", (554, 940), 1.0),
-        ("125", "running", (1400, 1175), 1.25), ("200", "running", (2240, 1880), 2.0),
+        ("more", "running", (1500, 950), 1.0), ("more-least", "running", (1060, 530), 1.0), ("language", "ready", (1500, 950), 1.0), ("stop", "running", (1500, 950), 1.0),
+        ("player", "running", (1060, 720), 1.0), ("125", "running", (1400, 1175), 1.25), ("200", "running", (2240, 1880), 2.0),
     ] {
         if !only.is_empty() && !only.split(',').any(|start| name.starts_with(start)) {
             continue;
         }
         state(&mut ui, scene);
+        ui.overlay = over(&ui, name, size, scale);
         let pixels = draw(&mut ui, &mut text, &mut icons, size, scale);
         let mut file = std::io::BufWriter::new(std::fs::File::create(folder.join(format!("modern-{name}-{language}.ppm"))).unwrap());
         write!(file, "P6\n{} {}\n255\n", size.0, size.1).unwrap();

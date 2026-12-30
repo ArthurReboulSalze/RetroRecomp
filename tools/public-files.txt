@@ -425,6 +425,7 @@ gui/src/other_card.rs
 gui/src/other_scenes.rs
 gui/src/other_tests.rs
 gui/src/overlay.rs
+gui/src/overlay/modern.rs
 gui/src/paint.rs
 gui/src/phone.rs
 gui/src/phone_app.rs

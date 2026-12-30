@@ -150,14 +150,15 @@ impl CoverWindow {
 
     pub fn paint(&mut self, p: &mut Paint, strings: &Strings, window: (i32, i32)) {
         let pal = p.pal;
-        p.c.fill_alpha(Rect::new(0, 0, window.0, window.1), 0x000000, 110);
+        p.veil(window, 110);
         let width = p.px(680.0).min(window.0 - p.px(24.0));
         let (pad_x, pad_y) = (p.px(22.0), p.px(18.0));
         let inner = width - 2 * pad_x;
-        let (heading, body, bold) = (p.bold(9.0), p.ui(9.0), p.bold(10.0));
+        let (body, bold) = (p.body(), p.bold(10.0));
         let line = p.text.line_height(body);
         let missing = self.missing();
         let title = strings.t(if missing { "cover_ask_title" } else { "cover_pick_title" });
+        let heading = p.title_style(&title, inner);
         let note = p.text.wrap(&strings.t(if missing { "cover_ask_note" } else { "cover_pick_note" }), inner, body);
         let status = if self.status.is_empty() { Vec::new() } else { p.text.wrap(&self.status, inner, body) };
         let zone = p.px(THUMBNAIL);
@@ -176,7 +177,7 @@ impl CoverWindow {
         p.card(frame, pal.gold, pal.panel);
         let x = frame.x + pad_x;
         let mut y = frame.y + pad_y;
-        p.text.draw(p.c, &title.to_uppercase(), x, y, heading, pal.gold);
+        p.title(&title, x, y, heading);
         y += p.text.line_height(heading) + p.px(10.0);
         for text in &note {
             p.text.draw(p.c, text, x, y, body, pal.muted);
@@ -199,7 +200,11 @@ impl CoverWindow {
             };
             let zone_rect = Rect::new(x, top + p.px(4.0), zone, zone);
             self.zones.push((index, zone_rect));
-            p.c.fill(zone_rect, pal.field);
+            if p.modern() {
+                p.boxed(zone_rect, 10.0, pal.subtle_border, pal.field);
+            } else {
+                p.c.fill(zone_rect, pal.field);
+            }
             let thumb_path = self.rows[index].thumb.clone();
             let picture = thumb_path.and_then(|path| self.picture(&path, zone - p.px(6.0)).cloned());
             match picture {
@@ -209,7 +214,12 @@ impl CoverWindow {
                 }
                 None => {
                     let lit = self.hover == Some(Hit::Zone(index));
-                    p.c.dashed_frame(zone_rect.inset(p.px(3.0), p.px(3.0)), if lit { pal.gold_hover } else { pal.gold }, p.px(4.0).max(2));
+                    let ink = if lit { pal.gold_hover } else { pal.gold };
+                    if p.modern() {
+                        p.dashes(zone_rect.inset(p.px(4.0), p.px(4.0)), 7.0, if lit { ink } else { pal.border });
+                    } else {
+                        p.c.dashed_frame(zone_rect.inset(p.px(3.0), p.px(3.0)), ink, p.px(4.0).max(2));
+                    }
                     let small = p.ui(8.0);
                     let small_line = p.text.line_height(small);
                     let words = p.text.wrap(&strings.t("cover_ask_drop_here"), zone - p.px(12.0), small);
@@ -246,7 +256,8 @@ impl CoverWindow {
                 let rect = Rect::new(bx, by, buttons_w, bh);
                 let st = State { hover: self.hover == Some(hit), disabled: !enabled, ..State::default() };
                 p.button_face(rect, Look::Plain, st);
-                p.text_centred(rect.inset(p.px(4.0), 0), &label, body, if enabled { pal.text } else { pal.disabled });
+                let small = if p.text.width(&label, body) > rect.w - 2 * p.px(4.0) { p.ui(9.0) } else { body };
+                p.text_centred(rect.inset(p.px(4.0), 0), &label, small, if enabled { pal.text } else { pal.disabled });
                 if enabled {
                     buttons.push((hit, rect));
                 }
@@ -268,8 +279,7 @@ impl CoverWindow {
                 let typed = self.typed.clone();
                 p.text_field(self.field, &typed, false, body, st, self.editing.as_mut());
                 let st = State { hover: self.hover == Some(Hit::Go), ..State::default() };
-                p.button_face(go, Look::Primary, st);
-                p.text_centred(go, &strings.t("cover_title_search"), body, pal.gold_text);
+                p.button(go, &strings.t("cover_title_search"), Look::Primary, st, body);
                 self.buttons.push((Hit::Go, go));
                 top += title_band;
             }
@@ -293,8 +303,7 @@ impl CoverWindow {
             let w = (p.text.width(&label, body) + p.px(28.0)).max(p.px(90.0));
             let rect = Rect::new(right - w, top, w, button_h);
             let st = State { hover: self.hover == Some(hit), ..State::default() };
-            p.button_face(rect, Look::Plain, st);
-            p.text_centred(rect, &label, body, pal.text);
+            p.button(rect, &label, Look::Plain, st, body);
             self.buttons.push((hit, rect));
             right -= w + p.px(8.0);
         }

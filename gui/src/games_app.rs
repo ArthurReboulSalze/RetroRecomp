@@ -1223,10 +1223,10 @@ impl App {
             }
             Target::GSearch if !right => {
                 let search = self.ui.games.search.clone();
-                let (s, shift) = (self.gs(), self.mods.shift_key());
+                let (s, shift, modern) = (self.gs(), self.mods.shift_key(), self.ui.modern());
                 let edit = self.ui.games.editing.get_or_insert_with(|| crate::form::Editing::new("search".into(), &search));
                 if let Some(text) = &mut self.text {
-                    edit.place(&search, &search, x - l.search.x - s.px(6.0), text, crate::text::Style::ui(s.pt(9.0)), shift);
+                    edit.place(&search, &search, x - l.search.x - crate::form::field_pad(s, modern), text, crate::games::field_style(s, modern), shift);
                 }
             }
             Target::GHeadingEdge(edge) if !right => self.columns_pressed(true, edge, x),

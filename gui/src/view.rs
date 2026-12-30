@@ -1111,6 +1111,9 @@ fn paint_file(p: &mut Paint, path: &str, cell: Rect, ink: crate::theme::Rgb, dim
 pub fn paint_heading(p: &mut Paint, heading: Rect, bar: Rect, captions: &[(String, i32, i32)], hovered: Option<usize>,
                      sorted: Option<(usize, bool)>) {
     let pal = p.pal;
+    if p.modern() {
+        return paint_heading_modern(p, heading, bar, captions, hovered, sorted);
+    }
     let style = p.ui(9.0);
     p.c.fill(heading, pal.panel);
     p.c.fill(Rect::new(bar.x, heading.y, bar.w, heading.h), pal.panel);
@@ -1135,6 +1138,28 @@ pub fn paint_heading(p: &mut Paint, heading: Rect, bar: Rect, captions: &[(Strin
             let (tip, base) = if reverse { (cy + size / 2.0, cy - size / 2.0) } else { (cy - size / 2.0, cy + size / 2.0) };
             p.c.line((cx - size, base), (cx, tip), p.s.0 * 1.5, pal.gold);
             p.c.line((cx, tip), (cx + size, base), p.s.0 * 1.5, pal.gold);
+        }
+    }
+}
+
+/// The same in « Moderne »: quiet captions on the list's own ground, the sorted one lit, a thin line under them.
+fn paint_heading_modern(p: &mut Paint, heading: Rect, bar: Rect, captions: &[(String, i32, i32)], hovered: Option<usize>, sorted: Option<(usize, bool)>) {
+    use crate::modern::kit;
+    let (t, hair, k) = (p.tones(), kit::hair(p.s), p.s.0);
+    p.c.fill(Rect::new(heading.x, heading.bottom() - hair, bar.right() - heading.x, hair), t.line);
+    let style = kit::plain(p.s, kit::SMALL);
+    let pad = p.px(crate::games::cell_pad(true));
+    for (index, (caption, at, w)) in captions.iter().enumerate() {
+        let reverse = sorted.filter(|(column, _)| *column == index).map(|(_, reverse)| reverse);
+        let mark = if reverse.is_some() { p.px(14.0) } else { 0 };
+        let shown = p.text.elide(caption, w - 2 * pad - mark, style);
+        let ink = if hovered == Some(index) || reverse.is_some() { t.text } else { t.muted };
+        p.text_left(Rect::new(heading.x + at + pad, heading.y, w - 2 * pad, heading.h), &shown, style, ink);
+        if let Some(reverse) = reverse {
+            let (x, y) = ((heading.x + at + pad + p.text.width(&shown, style) + p.px(9.0)) as f32, (heading.y + heading.h / 2) as f32);
+            let (tip, base) = if reverse { (y + 1.8 * k, y - 1.8 * k) } else { (y - 1.8 * k, y + 1.8 * k) };
+            p.c.line((x - 3.5 * k, base), (x, tip), 1.5 * k, t.accent);
+            p.c.line((x, tip), (x + 3.5 * k, base), 1.5 * k, t.accent);
         }
     }
 }
@@ -1254,10 +1279,10 @@ fn paint_footer(ui: &Ui, l: &Layout, p: &mut Paint) {
 }
 
 fn paint_tooltip(p: &mut Paint, text: &str, at: (i32, i32), size: (i32, i32)) {
-    let pal = p.pal;
-    let style = p.ui(9.0);
-    let (pad_x, pad_y) = (p.px(14.0), p.px(10.0));
-    let room = p.px(420.0).min(size.0 - 2 * pad_x - p.px(8.0));
+    let (pal, modern) = (p.pal, p.modern());
+    let style = if modern { crate::modern::kit::plain(p.s, 12.5) } else { p.ui(9.0) };
+    let (pad_x, pad_y) = if modern { (p.px(11.0), p.px(8.0)) } else { (p.px(14.0), p.px(10.0)) };
+    let room = p.px(if modern { 330.0 } else { 420.0 }).min(size.0 - 2 * pad_x - p.px(8.0));
     let lines = p.text.wrap(text, room, style);
     let line = p.text.line_height(style);
     let w = lines.iter().map(|text| p.text.width(text, style)).max().unwrap_or(0) + 2 * pad_x + 2;
@@ -1272,7 +1297,12 @@ fn paint_tooltip(p: &mut Paint, text: &str, at: (i32, i32), size: (i32, i32)) {
         y = (at.1 - h - p.px(8.0)).max(4);
     }
     let rect = Rect::new(x, y, w, h);
-    p.card(rect, pal.gold, pal.field);
+    if modern {
+        let t = p.tones();
+        p.boxed(rect, 10.0, t.line_strong, t.over);
+    } else {
+        p.card(rect, pal.gold, pal.field);
+    }
     let mut top = y + 1 + pad_y;
     for text in &lines {
         p.text.draw(p.c, text, x + 1 + pad_x, top, style, pal.text);

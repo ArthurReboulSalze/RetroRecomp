@@ -532,12 +532,33 @@ const CARD_GRIP: f32 = 14.0;
 /// The closed cover's tab, at the window's edge.
 const CARD_TAB: f32 = 18.0;
 
-fn field_style(s: Scale) -> Style {
-    Style::ui(s.pt(9.0))
+pub fn field_style(s: Scale, modern: bool) -> Style {
+    crate::paint::body_style(s, modern)
 }
 
-fn small_style(s: Scale) -> Style {
-    Style::ui(s.pt(8.0))
+fn small_style(s: Scale, modern: bool) -> Style {
+    crate::paint::small_style(s, modern)
+}
+
+/// The margins of a list's cells.
+pub fn cell_pad(modern: bool) -> f32 {
+    if modern { 12.0 } else { 8.0 }
+}
+
+/// The card's title.
+fn title_style(s: Scale, modern: bool) -> Style {
+    if modern { crate::modern::kit::strong(s, 17.0) } else { Style::bold(s.pt(12.0)) }
+}
+
+/// The columns as the player set them; in « Moderne » those he never touched are as wide as its larger text and its margins ask.
+fn own_columns(ui: &Ui) -> crate::columns::Own {
+    let mut own = ui.games.columns.clone();
+    if ui.modern() {
+        for (column, wide) in [(GCol::Title, 240.0), (GCol::System, 122.0), (GCol::Level, 80.0), (GCol::Version, 88.0), (GCol::Hints, 112.0)] {
+            own.widths.entry(column.name().to_string()).or_insert(wide);
+        }
+    }
+    own
 }
 
 pub fn console_entries(ui: &Ui) -> Vec<String> {
@@ -641,14 +662,17 @@ fn status_turns(ui: &Ui) -> bool {
 pub fn layout(ui: &Ui, text: &mut Text, s: Scale, area: Rect, narrow: bool) -> GamesLayout {
     let games = &ui.games;
     let mut l = GamesLayout::default();
-    let field = field_style(s);
-    let small = small_style(s);
-    let field_h = text.line_height(field) + s.px(8.0);
+    // a size of today's page, or the one « Moderne » has in its place
+    let modern = ui.modern();
+    let size = |today: f32, modern_one: f32| s.px(if modern { modern_one } else { today });
+    let field = field_style(s, modern);
+    let small = small_style(s, modern);
+    let field_h = if modern { s.px(34.0) } else { text.line_height(field) + s.px(8.0) };
     // --- the filters
     l.under = narrow;
     let widest = |text: &mut Text, entries: Vec<String>| entries.iter().map(|entry| text.width(entry, field)).max().unwrap_or(0);
-    let console_w = (widest(text, console_entries(ui)) + s.px(32.0)).clamp(s.px(110.0), s.px(190.0));
-    let state_w = (widest(text, state_entries(ui)) + s.px(32.0)).clamp(s.px(130.0), s.px(240.0));
+    let console_w = (widest(text, console_entries(ui)) + s.px(32.0)).clamp(s.px(110.0), size(190.0, 206.0));
+    let state_w = (widest(text, state_entries(ui)) + s.px(32.0)).clamp(s.px(130.0), size(240.0, 260.0));
     let mut x = area.x;
     l.console = Rect::new(x, area.y, console_w, field_h);
     x += console_w + s.px(8.0);
@@ -657,7 +681,8 @@ pub fn layout(ui: &Ui, text: &mut Text, s: Scale, area: Rect, narrow: bool) -> G
     let favorites_w = s.px(15.0) + s.px(7.0) + text.width(&ui.strings.t("favorites_only"), field) + s.px(4.0);
     l.favorites = Rect::new(x, area.y + (field_h - s.px(15.0).max(text.line_height(field))) / 2, favorites_w, s.px(15.0).max(text.line_height(field)));
     x += favorites_w + s.px(14.0);
-    let label_w = text.width(&ui.strings.t("search"), field);
+    // « Moderne » says it in the field itself
+    let label_w = if modern { -s.px(6.0) } else { text.width(&ui.strings.t("search"), field) };
     l.search_label = (x, area.y + (field_h - text.line_height(field)) / 2);
     x += label_w + s.px(6.0);
     let summary = games.summary(&ui.strings);
@@ -665,6 +690,8 @@ pub fn layout(ui: &Ui, text: &mut Text, s: Scale, area: Rect, narrow: bool) -> G
     let right = area.right();
     let least = s.px(140.0);
     let summary_room = (right - x - least - s.px(12.0)).clamp(0, summary_w);
+    // « Moderne » counts the games beside the page's name: here whole, or not at all
+    let summary_room = if modern && summary_room < summary_w { 0 } else { summary_room };
     l.search = Rect::new(x, area.y, (right - x - if summary_room > 0 { summary_room + s.px(12.0) } else { 0 }).max(s.px(60.0)), field_h);
     l.summary = Rect::new(right - summary_room, area.y, summary_room, field_h);
     // an upright window has the two lists on a line, the favourites and the search on the next
@@ -695,7 +722,7 @@ pub fn layout(ui: &Ui, text: &mut Text, s: Scale, area: Rect, narrow: bool) -> G
     l.detail_y = l.status.y;
     let body_bottom = l.status.y - s.px(if status_h > 0 { 8.0 } else { 4.0 });
     // --- the list and the card side by side
-    let top = area.y + filters_h + s.px(8.0);
+    let top = area.y + filters_h + size(8.0, 12.0);
     let height = (body_bottom - top).max(s.px(80.0));
     let gap = s.px(CARD_GAP);
     l.card_edge = area.right();
@@ -703,6 +730,8 @@ pub fn layout(ui: &Ui, text: &mut Text, s: Scale, area: Rect, narrow: bool) -> G
     let beside = if ui.multi.open { PANE_EASE } else { LIST_LEAST };
     // never wider than usual: the player makes it narrower (Arthur, 14 December 2026)
     l.card_most = (area.w - gap - s.px(beside)).min(s.px(usual)).max(s.px(least));
+    // beside the bar the page is narrower: the cover takes less until the player says otherwise
+    let usual = if !modern { usual } else if area.w < s.px(900.0) { 236.0 } else { 300.0 };
     let wanted = if games.card_width > 0.0 { games.card_width } else { usual };
     let card_w = if games.card_closed { 0 } else { s.px(wanted).clamp(s.px(least), l.card_most) };
     l.table = Rect::new(area.x, top, area.w - card_w - if games.card_closed { s.px(CARD_TAB) } else { gap }, height);
@@ -724,12 +753,14 @@ pub fn layout(ui: &Ui, text: &mut Text, s: Scale, area: Rect, narrow: bool) -> G
     }
     let bar = s.px(12.0);
     let inner = l.table.inset(1, 1);
-    l.heading = Rect::new(inner.x, inner.y, inner.w - bar, s.px(26.0));
+    l.heading = Rect::new(inner.x, inner.y, inner.w - bar, size(26.0, 36.0));
     l.body = Rect::new(inner.x, inner.y + l.heading.h, inner.w - bar, inner.h - l.heading.h);
     l.bar = Rect::new(inner.right() - bar, l.body.y, bar, l.body.h);
-    l.row = s.px(24.0);
+    // closer in a low list, to show more than two games
+    l.row = size(24.0, if l.body.h < s.px(4.0 * 38.0) { 30.0 } else { 38.0 });
     l.rows_shown = (l.body.h / l.row.max(1)).max(1) as usize;
-    l.columns = if l.under { games.columns.fitting(l.heading.w, s) } else { games.columns.place(l.heading.w, s) };
+    let columns = own_columns(ui);
+    l.columns = if l.under || modern { columns.fitting(l.heading.w, s) } else { columns.place(l.heading.w, s) };
     // --- the card: its title, its cover at the pane's width, its details, the notice and the buttons
     if games.card_closed {
         return l;
@@ -745,7 +776,7 @@ pub fn layout(ui: &Ui, text: &mut Text, s: Scale, area: Rect, narrow: bool) -> G
     }
     let c = l.card;
     l.card_text = c.x;
-    let title = Style::bold(s.pt(12.0));
+    let title = title_style(s, modern);
     let title_text = games.card.key.as_deref().and_then(|key| games.game(key)).map_or_else(|| ui.strings.t("card_select"), |game| game.title.clone());
     let mut title_lines = text.wrap(&title_text, c.w, title);
     if title_lines.len() > 2 {
@@ -756,15 +787,16 @@ pub fn layout(ui: &Ui, text: &mut Text, s: Scale, area: Rect, narrow: bool) -> G
     let title_h = title_lines.len() as i32 * text.line_height(title);
     l.card_title = title_lines;
     // two buttons a line where their words hold, else one
-    let (button_h, between) = (s.px(26.0), s.px(4.0));
-    let half = (c.w - s.px(6.0)) / 2;
+    let (button_h, between) = (size(26.0, 34.0), size(4.0, 8.0));
+    let beside = size(6.0, 8.0);
+    let half = (c.w - beside) / 2;
     let widest = ["card_choose_cover", "card_find_cover"].iter().map(|key| text.width(&ui.strings.t(key), small)).max().unwrap_or(0);
     let lines = if widest + s.px(12.0) <= half { 2 } else { 3 };
     let buttons_top = c.bottom() - lines * button_h - (lines - 1) * between;
     let at = |line: i32| buttons_top + line * (button_h + between);
     l.card_buttons = if lines == 2 {
         vec![(CardBtn::Choose, Rect::new(c.x, at(0), half, button_h)),
-             (CardBtn::Find, Rect::new(c.x + half + s.px(6.0), at(0), c.w - half - s.px(6.0), button_h)), (CardBtn::Fetch, Rect::new(c.x, at(1), c.w, button_h))]
+             (CardBtn::Find, Rect::new(c.x + half + beside, at(0), c.w - half - beside, button_h)), (CardBtn::Fetch, Rect::new(c.x, at(1), c.w, button_h))]
     } else {
         [CardBtn::Choose, CardBtn::Find, CardBtn::Fetch].into_iter().zip(0..).map(|(btn, line)| (btn, Rect::new(c.x, at(line), c.w, button_h))).collect()
     };
@@ -793,19 +825,20 @@ pub fn layout(ui: &Ui, text: &mut Text, s: Scale, area: Rect, narrow: bool) -> G
 /// The card of an upright window: the cover at the left, as high as the band; the title, the details, the notice and the three buttons on a
 /// line beside it.
 fn card_under(ui: &Ui, text: &mut Text, s: Scale, l: &mut GamesLayout) {
-    let (games, c, small) = (&ui.games, l.card, small_style(s));
+    let modern = ui.modern();
+    let (games, c, small) = (&ui.games, l.card, small_style(s, modern));
     let cover_w = c.w * 3 / 10;
     let (w, h) = games.card.cover.as_ref().map_or((cover_w, c.h.min(cover_w * 4 / 3)), |cover| cover_size(cover, cover_w, c.h));
     l.cover = Rect::new(c.x + (cover_w - w) / 2, c.y, w, h);
     l.card_text = c.x + cover_w + s.px(12.0);
     let room = c.right() - l.card_text;
-    let title = Style::bold(s.pt(12.0));
+    let title = title_style(s, modern);
     let words = games.card.key.as_deref().and_then(|key| games.game(key)).map_or_else(|| ui.strings.t("card_select"), |game| game.title.clone());
     l.card_title = vec![text.elide(&words, room, title)];
     // the buttons as wide as their words need; two lines where one does not hold them
-    let (button_h, between) = (s.px(26.0), s.px(4.0));
+    let (button_h, between) = if modern { (s.px(32.0), s.px(8.0)) } else { (s.px(26.0), s.px(4.0)) };
     let wide = [(CardBtn::Choose, "card_choose_cover"), (CardBtn::Find, "card_find_cover"), (CardBtn::Fetch, "card_fetch_info")]
-        .map(|(btn, key)| (btn, text.width(&ui.strings.t(key), Style::bold(s.pt(8.0))) + s.px(16.0)));
+        .map(|(btn, key)| (btn, text.width(&ui.strings.t(key), Style { bold: true, ..small }) + s.px(16.0)));
     let total = wide.iter().map(|(_, w)| w).sum::<i32>() + 2 * between;
     let bottom = c.bottom() - button_h;
     let top = if total <= room {
@@ -891,8 +924,9 @@ pub fn hit(ui: &Ui, l: &GamesLayout, x: i32, y: i32) -> Option<Target> {
 
 pub fn paint(ui: &mut Ui, l: &GamesLayout, p: &mut Paint) {
     let pal = p.pal;
-    let field = field_style(p.s);
-    let small = small_style(p.s);
+    let modern = p.modern();
+    let field = field_style(p.s, modern);
+    let small = small_style(p.s, modern);
     // the filters
     let consoles = console_entries(ui);
     let states = state_entries(ui);
@@ -903,10 +937,18 @@ pub fn paint(ui: &mut Ui, l: &GamesLayout, p: &mut Paint) {
     }
     let state = State { hover: ui.hover == Some(Target::GFavorites), ..State::default() };
     p.check_box(l.favorites, &ui.strings.t("favorites_only"), ui.games.favorites, field, state);
-    p.text.draw(p.c, &ui.strings.t("search"), l.search_label.0, l.search_label.1, field, pal.text);
+    if !modern {
+        p.text.draw(p.c, &ui.strings.t("search"), l.search_label.0, l.search_label.1, field, pal.text);
+    }
     let state = State { hover: ui.hover == Some(Target::GSearch), ..State::default() };
     let search = ui.games.search.clone();
     p.text_field(l.search, &search, false, field, state, ui.games.editing.as_mut());
+    if modern && search.is_empty() {
+        let pad = crate::form::field_pad(p.s, modern);
+        let words = Rect::new(l.search.x + pad + p.px(2.0), l.search.y, l.search.w - pad - p.px(34.0), l.search.h);
+        p.text_left(words, &ui.strings.t("search"), field, pal.disabled);
+        p.thin(crate::modern::pictures::Thin::Search, pal.muted, 16.0, (l.search.right() - p.px(18.0), l.search.centre().1));
+    }
     if l.summary.w > 0 {
         let summary = ui.games.summary(&ui.strings);
         let line = p.text.line_height(small);
@@ -919,7 +961,7 @@ pub fn paint(ui: &mut Ui, l: &GamesLayout, p: &mut Paint) {
     }
     paint_card(ui, l, p);
     // the foot: two small lines at most; the circle turns before the first while this page works
-    let small = Style::ui(p.s.pt(8.0));
+    let small = small_style(p.s, modern);
     let mono = Style::mono(p.s.pt(8.0));
     let line = p.text.line_height(small).max(p.text.line_height(mono));
     if status_turns(ui) && !l.status_lines.is_empty() {
@@ -933,10 +975,9 @@ pub fn paint(ui: &mut Ui, l: &GamesLayout, p: &mut Paint) {
 }
 
 fn paint_list(ui: &Ui, l: &GamesLayout, p: &mut Paint) {
-    let pal = p.pal;
-    let style = p.ui(9.0);
-    p.c.fill(l.table, pal.border);
-    p.c.fill(l.table.inset(1, 1), pal.field);
+    let (pal, modern) = (p.pal, p.modern());
+    let style = p.body();
+    let under = p.list_ground(l.table, pal.border);
     let captions: Vec<(String, i32, i32)> = l.columns.iter().map(|&(column, at, w)| {
         (if column == GCol::Favorite { String::new() } else { ui.strings.t(column.words()) }, at, w)
     }).collect();
@@ -952,15 +993,18 @@ fn paint_list(ui: &Ui, l: &GamesLayout, p: &mut Paint) {
     let games = &ui.games;
     let body = l.body;
     let row_h = l.row;
-    let pad = p.px(8.0);
-    let star = p.px(13.0);
-    let small_star = p.px(11.0);
-    p.c.clipped(body, |c| {
+    let pad = p.px(cell_pad(modern));
+    let star = p.px(if modern { 16.0 } else { 13.0 });
+    let small_star = p.px(if modern { 13.0 } else { 11.0 });
+    // no scrollbar there: « Moderne »'s rows go to the card's edge
+    let scrolls = games.shown.len() > l.rows_shown;
+    let wide = if modern && !scrolls { Rect { w: body.w + l.bar.w, ..body } } else { body };
+    p.c.clipped(wide, |c| {
         let mut paint = Paint { c, text: p.text, icons: p.icons, pal, s: p.s };
         for slot in 0..=l.rows_shown {
             let index = games.first + slot;
             let Some(game) = games.shown_game(index) else { break };
-            let rect = Rect::new(body.x, body.y + slot as i32 * row_h, body.w, row_h);
+            let rect = Rect::new(body.x, body.y + slot as i32 * row_h, wide.w, row_h);
             let (tint, ink) = match game.row_tag() {
                 "new_hints" | "reportless" => (Some(pal.tint_new), pal.gold_hover),
                 "fallback" | "changed" | "unreadable" => (Some(pal.tint_bad), pal.error),
@@ -968,7 +1012,17 @@ fn paint_list(ui: &Ui, l: &GamesLayout, p: &mut Paint) {
                 "covered" => (Some(pal.tint_covered), pal.success),
                 _ => (None, pal.text),
             };
-            if games.selected.contains(&game.key) {
+            let chosen = games.selected.contains(&game.key);
+            if modern {
+                if let Some(tint) = tint.filter(|_| !chosen) {
+                    paint.c.fill(rect, tint);
+                }
+                paint.row_ground(rect, chosen, ui.hover == Some(Target::GRow(index)), false);
+                if chosen {
+                    let mark = Rect::new(rect.x, rect.y + paint.px(9.0), paint.px(3.0).max(2), rect.h - paint.px(18.0));
+                    paint.filled(mark, 1.5, pal.gold);
+                }
+            } else if chosen {
                 // a gold edge sets the selection apart from the rows tinted by their state
                 paint.c.fill(rect, pal.selected);
                 paint.c.fill(Rect::new(rect.x, rect.y, paint.px(3.0), rect.h), pal.gold);
@@ -1015,6 +1069,9 @@ fn paint_list(ui: &Ui, l: &GamesLayout, p: &mut Paint) {
                             value = format!("{}{}", paint.text.elide(head, room, style), game.tag);
                         }
                         let (mut x, mut ink) = (cell.x + pad, ink);
+                        if modern && !matches!(column, GCol::Title | GCol::System) && ink == pal.text {
+                            ink = pal.muted;
+                        }
                         if game.is_bundle() {
                             if game.status != "missing" && column != GCol::Title {
                                 ink = pal.muted;
@@ -1031,8 +1088,9 @@ fn paint_list(ui: &Ui, l: &GamesLayout, p: &mut Paint) {
         }
     });
     p.scrollbar(l.bar, games.first as f32, l.rows_shown as f32, games.shown.len() as f32, ui.hover == Some(Target::GBar));
+    p.list_end(l.table, under);
     if games.shown.is_empty() {
-        let hint = p.ui(9.0);
+        let hint = p.body();
         let words = if games.loaded { ui.strings.t("compiled_empty") } else { ui.strings.t("scanning_games") };
         let line = p.text.line_height(hint);
         let lines = p.text.wrap(&words, body.w - p.px(40.0), hint);
@@ -1077,8 +1135,9 @@ fn paint_card(ui: &mut Ui, l: &GamesLayout, p: &mut Paint) {
         return;
     }
     let pal = p.pal;
-    let small = small_style(p.s);
-    let title = Style::bold(p.s.pt(12.0));
+    let modern = p.modern();
+    let small = small_style(p.s, modern);
+    let title = title_style(p.s, modern);
     let title_line = p.text.line_height(title);
     let mut y = l.card.y;
     for text in &l.card_title {
@@ -1093,10 +1152,23 @@ fn paint_card(ui: &mut Ui, l: &GamesLayout, p: &mut Paint) {
             card.scaled = Some((w, h, crate::png::resize(cover, w as usize, h as usize)));
         }
         if let Some((w, h, image)) = &card.scaled {
-            p.c.image(image, l.cover.x + (l.cover.w - w) / 2, l.cover.y + (l.cover.h - h) / 2);
+            let at = Rect::new(l.cover.x + (l.cover.w - w) / 2, l.cover.y + (l.cover.h - h) / 2, *w, *h);
+            let under = modern.then(|| p.c.corners_under(at, p.px(8.0)));
+            p.c.image(image, at.x, at.y);
+            if let Some(under) = under {
+                p.c.round_off(&under);
+            }
         }
     } else if card.key.is_some() && card.message.is_empty() {
-        p.text_centred(l.cover, &ui.strings.t("card_no_cover"), p.ui(9.0), pal.disabled);
+        if modern {
+            // the place of a cover, its words under a picture of one
+            p.boxed(l.cover, 12.0, pal.subtle_border, pal.field);
+            let (x, y) = l.cover.centre();
+            p.thin(crate::modern::pictures::Thin::Image, pal.disabled, 28.0, (x, y - p.px(12.0)));
+            p.text_centred(Rect::new(l.cover.x, y + p.px(6.0), l.cover.w, p.px(18.0)), &ui.strings.t("card_no_cover"), small, pal.disabled);
+        } else {
+            p.text_centred(l.cover, &ui.strings.t("card_no_cover"), p.ui(9.0), pal.disabled);
+        }
     }
     // the details: a few quiet lines, scrolled by the wheel or by themselves
     let info = card_info(ui);
@@ -1131,7 +1203,7 @@ fn paint_card(ui: &mut Ui, l: &GamesLayout, p: &mut Paint) {
         let usable = if *btn == CardBtn::Fetch && ui.games.info.is_some() { true } else { enabled };
         let state = State { hover: ui.hover == Some(Target::Card(*btn)), disabled: !usable, ..State::default() };
         p.button_face(*rect, Look::Plain, state);
-        let style = if primary { Style::bold(p.s.pt(8.0)) } else { small };
+        let style = if primary && !modern { Style::bold(p.s.pt(8.0)) } else { small };
         let ink = if usable { pal.text } else { pal.disabled };
         p.text_centred(rect.inset(p.px(4.0), 0), &label, style, ink);
     }
@@ -1189,7 +1261,7 @@ mod tests {
         let l = crate::view::layout(&ui, text, Scale(scale), size).games.unwrap();
         let widest = l.card_buttons.iter().map(|(btn, rect)| {
             let key = match btn { CardBtn::Choose => "card_choose_cover", CardBtn::Find => "card_find_cover", CardBtn::Fetch => "card_fetch_info" };
-            let style = if *btn == CardBtn::Fetch { Style::bold(Scale(scale).pt(8.0)) } else { small_style(Scale(scale)) };
+            let style = if *btn == CardBtn::Fetch { Style::bold(Scale(scale).pt(8.0)) } else { small_style(Scale(scale), false) };
             text.width(&ui.strings.t(key), style) - rect.w
         }).max().unwrap_or(0);
         (ui, l, widest)

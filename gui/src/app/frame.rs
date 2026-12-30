@@ -28,14 +28,13 @@ impl App {
         if self.ui.converting && !self.ui.held || spinning || self.ui.games.open && self.ui.games.spinning() {
             self.ui.spin = (self.started.elapsed().as_secs_f32() * 1.1).fract();
         }
-        let corners = self.ui.drawn_corners();
         let pal = self.ui.pal;
         let layout = self.layout.clone();
         // the window under the credits is drawn and veiled once, then copied: their frames cost their own card only
         let top = if alone { self.ui.extras.panels.pop() } else { None };
         if top.is_none() || stale || self.backdrop.len() != buffer.len() {
             let mut canvas = Canvas::new(&mut buffer, dimensions.0, dimensions.1);
-            canvas.corners = corners;
+            self.ui.dress(&mut canvas);
             let mut paint = Paint { c: &mut canvas, text, icons: &mut self.icons, pal, s };
             view::paint(&mut self.ui, &layout, &mut paint);
             if top.is_some() {
@@ -51,7 +50,7 @@ impl App {
                     buffer.copy_from_slice(&self.backdrop);
                 }
                 let mut canvas = Canvas::new(&mut buffer, dimensions.0, dimensions.1);
-                canvas.corners = corners;
+                self.ui.dress(&mut canvas);
                 let mut paint = Paint { c: &mut canvas, text, icons: &mut self.icons, pal, s };
                 let stage = credits.paint(&mut paint, dimensions, &self.ui.strings, &self.ui.version, self.ui.logo.as_ref());
                 self.ui.extras_stage = stage.or(self.ui.extras_stage);
@@ -88,7 +87,7 @@ impl App {
         }
         let s = Scale(self.scale);
         let mut canvas = Canvas::new(&mut buffer, dimensions.0, dimensions.1);
-        canvas.corners = self.ui.drawn_corners();
+        self.ui.dress(&mut canvas);
         let whole = canvas.clip;
         let mut damage = Vec::new();
         for part in self.ui.band_motion.moving() {

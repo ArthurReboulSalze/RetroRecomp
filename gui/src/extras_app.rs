@@ -1355,7 +1355,7 @@ pub(crate) fn firmware_sheet(ui: &Ui, lines: &[Json], summary: &str) -> (Sheet, 
 
 /// The veil a panel puts over the window under it.
 pub(crate) fn dim(p: &mut Paint, size: (i32, i32)) {
-    p.c.fill_alpha(crate::gfx::Rect::new(0, 0, size.0, size.1), 0x000000, 110);
+    p.veil(size, 110);
 }
 
 fn panel_period(top: Option<&Panel>, seen: bool) -> Option<u64> {

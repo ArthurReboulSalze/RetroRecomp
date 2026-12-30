@@ -474,7 +474,8 @@ fn action_card(k: &mut Kit, mp: &mut Mp, words: &Words, room: &Room, rect: Rect,
             y += k.px(4.0);
             let rect = Rect::new(x + k.px(10.0), y, w - k.px(20.0), bh);
             if mine.asked == want {
-                k.p.c.round_rect(rect.inset(-2, -2), bh / 2 + 2, pal.gold);
+                let radius = if k.p.modern() { k.px(10.0) + 2 } else { bh / 2 + 2 };
+                k.p.c.round_rect(rect.inset(-2, -2), radius, pal.gold);
             }
             k.button(rect, &label, Kind::Soft, hit, true, None);
             y += bh;
@@ -1102,7 +1103,7 @@ pub fn details(k: &mut Kit, mp: &mut Mp, words: &Words, size: (i32, i32)) {
     let Some(room) = mp.room.clone() else { return };
     let pal = k.p.pal;
     let c = colours(k.p);
-    k.p.c.fill_alpha(Rect::new(0, 0, size.0, size.1), 0x000000, 90);
+    k.p.veil(size, 90);
     let width = k.px(520.0).min(size.0 - k.px(24.0));
     let pad = k.px(18.0);
     let x0 = 0;

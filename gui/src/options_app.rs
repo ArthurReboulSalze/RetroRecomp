@@ -316,7 +316,7 @@ impl App {
         if let Some(measure) = self.text.as_mut() {
             let style = crate::text::Style::ui(s.pt(9.0));
             let shown = crate::form::shown_text(&text, secret);
-            edit.place(&text, &shown, x - rect.x - s.px(6.0), measure, style, shift);
+            edit.place(&text, &shown, x - rect.x - crate::form::field_pad(s, self.ui.modern()), measure, style, shift);
         }
         self.ui.options.editing = Some(edit);
     }

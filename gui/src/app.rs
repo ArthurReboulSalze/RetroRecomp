@@ -315,10 +315,14 @@ pub(crate) fn failure_log_of(answer: &Json) -> Option<String> {
 
 /// The choice of a running line: stop it now, or let the games in hand end (the Stop button, and closing while a line runs).
 fn stop_card(ui: &Ui, title: String, now: Action, wait: Action) -> Dialog {
-    let choices = vec![
+    let mut choices = vec![
         Choice { label: ui.tr("stop_now"), note: ui.tr("stop_now_note"), primary: false, action: now },
         Choice { label: ui.tr("stop_wait"), note: ui.tr("stop_wait_note"), primary: true, action: wait },
     ];
+    if ui.modern() {
+        // its approved mock-up has a way back written on the card; a press beside it does the same in both styles
+        choices.push(Choice { label: ui.tr("close"), note: String::new(), primary: false, action: Action::None });
+    }
     // how long the batch has run against its usual time, so a long step is not taken for a frozen conversion
     Dialog::new(title, ui.extras.clock_stop.clone(), choices, Action::None)
 }

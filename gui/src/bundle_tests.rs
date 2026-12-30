@@ -88,7 +88,7 @@ fn paint(app: &mut App, size: (i32, i32)) -> Vec<u32> {
     let mut text = app.text.take().unwrap();
     app.layout = crate::view::layout(&app.ui, &mut text, Scale(1.0), size);
     let mut canvas = Canvas::new(&mut pixels, size.0, size.1);
-    canvas.corners = app.ui.drawn_corners();
+    app.ui.dress(&mut canvas);
     let pal = app.ui.pal;
     let mut paint = Paint { c: &mut canvas, text: &mut text, icons: &mut app.icons, pal, s: Scale(1.0) };
     crate::view::paint(&mut app.ui, &app.layout, &mut paint);

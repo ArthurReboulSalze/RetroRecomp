@@ -3,8 +3,8 @@
 //! the app acts on, so nothing a button does is written twice. `side.rs` is the bar at the left, `page.rs` what stands beside it, `kit.rs` the
 //! drawing pieces, `pictures.rs` the icons. Today's style never comes here.
 
-mod acts;
-mod kit;
+pub mod acts;
+pub mod kit;
 mod page;
 pub mod pictures;
 mod side;

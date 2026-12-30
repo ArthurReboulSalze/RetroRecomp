@@ -220,9 +220,9 @@ impl Card {
     }
 
     /// The cursor put where the name's field was pressed.
-    pub fn place(&mut self, x: i32, text: &mut crate::text::Text, s: crate::paint::Scale, shift: bool) {
+    pub fn place(&mut self, x: i32, text: &mut crate::text::Text, s: crate::paint::Scale, shift: bool, modern: bool) {
         if let Some((field, _)) = self.hits.iter().find(|(_, hit)| *hit == Hit::Name) {
-            self.editing.place(&self.name, &self.name, x - field.x - s.px(6.0), text, crate::text::Style::ui(s.pt(9.0)), shift);
+            self.editing.place(&self.name, &self.name, x - field.x - crate::form::field_pad(s, modern), text, crate::paint::body_style(s, modern), shift);
         }
     }
 
@@ -259,7 +259,7 @@ impl Card {
     }
 
     pub fn paint(&mut self, p: &mut Paint, strings: &Strings, language: &str, window: (i32, i32)) {
-        p.c.fill_alpha(Rect::new(0, 0, window.0, window.1), 0, 110);
+        p.veil(window, 110);
         self.hits.clear();
         if self.made.is_some() {
             self.paint_made(p, strings, language, window);
@@ -273,7 +273,7 @@ impl Card {
         let width = p.px(600.0).min(window.0 - p.px(24.0));
         let pad = p.px(22.0);
         let inner = width - 2 * pad;
-        let (heading, body, small) = (p.bold(9.0), p.ui(9.0), p.ui(8.0));
+        let (heading, body, small) = (p.title_style(&strings.t("bundle_new"), inner), p.body(), p.small());
         let (line, small_line) = (p.text.line_height(body), p.text.line_height(small));
         let kept = self.entries.iter().filter(|entry| entry.refused.is_empty()).count();
         // under the list: what goes wrong, what goes on, else what stays
@@ -295,7 +295,7 @@ impl Card {
         p.card(frame, pal.gold, pal.panel);
         let x = frame.x + pad;
         let mut y = frame.y + p.px(22.0);
-        p.text.draw(p.c, &strings.t("bundle_new").to_uppercase(), x, y, heading, pal.gold);
+        p.title(&strings.t("bundle_new"), x, y, heading);
         y += p.text.line_height(heading) + p.px(12.0);
 
         // the icon as it will be, then the name
@@ -334,8 +334,7 @@ impl Card {
         y += line + p.px(6.0);
         let list = Rect::new(x, y, inner, self.shown as i32 * row_h + 2);
         self.list = list;
-        p.c.fill(list, pal.subtle_border);
-        p.c.fill(list.inset(1, 1), pal.field);
+        let under = p.list_ground(list, pal.subtle_border);
         let bar = if self.entries.len() > self.shown { p.px(12.0) } else { 0 };
         for (slot, index) in (self.first..self.first + self.shown).enumerate() {
             let rect = Rect::new(list.x + 1, list.y + 1 + slot as i32 * row_h, list.w - 2 - bar, row_h);
@@ -345,6 +344,7 @@ impl Card {
         if bar > 0 {
             p.scrollbar(self.bar, self.first as f32, self.shown as f32, self.entries.len() as f32, false);
         }
+        p.list_end(list, under);
         y = list.bottom() + p.px(10.0);
         for text in &foot {
             p.text.draw(p.c, text, x, y, small, foot_ink);
@@ -356,12 +356,12 @@ impl Card {
 
     fn paint_row(&mut self, p: &mut Paint, strings: &Strings, language: &str, rect: Rect, index: usize, kept: usize) {
         let pal = p.pal;
-        let (body, bold, small) = (p.ui(9.0), p.bold(10.0), p.ui(8.0));
+        let (body, bold, small) = (p.body(), p.bold(10.0), p.small());
         let entry = &mut self.entries[index];
         let out = !entry.refused.is_empty();
         let lit = matches!(self.hover, Some(Hit::Row(at) | Hit::Up(at) | Hit::Down(at)) if at == index);
         if lit {
-            p.c.fill(rect, pal.hover);
+            p.c.fill(rect, if p.modern() { p.tones().row_lit } else { pal.hover });
         }
         if index > self.first {
             p.c.fill(Rect::new(rect.x + p.px(8.0), rect.y, rect.w - p.px(16.0), 1), pal.subtle_border);
@@ -413,7 +413,7 @@ impl Card {
         let pal = p.pal;
         let width = p.px(500.0).min(window.0 - p.px(24.0));
         let pad = p.px(22.0);
-        let (heading, body, big, small) = (p.bold(9.0), p.ui(9.0), p.bold(14.0), p.ui(8.0));
+        let (heading, body, big, small) = (p.title_style(&strings.t("bundle_made_title"), width - 2 * pad), p.body(), p.bold(14.0), p.small());
         let line = p.text.line_height(body);
         let icon = p.px(112.0);
         let box_h = p.px(44.0);
@@ -425,7 +425,7 @@ impl Card {
         p.card(frame, pal.gold, pal.panel);
         let x = frame.x + pad;
         let mut y = frame.y + p.px(22.0);
-        p.text.draw(p.c, &strings.t("bundle_made_title").to_uppercase(), x, y, heading, pal.gold);
+        p.title(&strings.t("bundle_made_title"), x, y, heading);
         y += p.text.line_height(heading) + p.px(12.0);
         paint_picture(p, &mut made.picture, Rect::new(x, y, icon, icon));
         let tx = x + icon + p.px(20.0);
@@ -443,7 +443,7 @@ impl Card {
         y += icon + p.px(16.0);
         for (index, (title, reason)) in made.refused.iter().take(LEFT_OUT).enumerate() {
             let out = Rect::new(x, y, width - 2 * pad, box_h);
-            p.c.round_rect(out, p.px(4.0), pal.tint_bad);
+            p.c.round_rect(out, p.px(if p.modern() { 10.0 } else { 4.0 }), pal.tint_bad);
             let more = made.refused.len() - LEFT_OUT.min(made.refused.len());
             let mut words = strings.f("bundle_left_title", &[("title", title.as_str().into())]);
             if more > 0 && index + 1 == LEFT_OUT {
@@ -461,15 +461,13 @@ impl Card {
     }
 
     fn paint_buttons(&mut self, p: &mut Paint, pad: i32, all: &[(String, Look, bool)]) {
-        let body = p.ui(9.0);
+        let body = p.body();
         let h = p.px(32.0);
         let w = all.iter().map(|(label, ..)| p.text.width(label, body) + p.px(32.0)).max().unwrap_or(0).max(p.px(104.0));
         let mut right = self.frame.right() - pad;
         for (index, (label, look, usable)) in all.iter().enumerate().rev() {
             let rect = Rect::new(right - w, self.frame.bottom() - p.px(20.0) - h, w, h);
-            p.button_face(rect, *look, State { hover: self.hover == Some(Hit::Button(index)), disabled: !usable, ..State::default() });
-            let ink = if !usable { p.pal.disabled } else if *look == Look::Primary { p.pal.gold_text } else { p.pal.text };
-            p.text_centred(rect, label, body, ink);
+            p.button(rect, label, *look, State { hover: self.hover == Some(Hit::Button(index)), disabled: !usable, ..State::default() }, body);
             self.hits.push((rect, Hit::Button(index)));
             right -= w + p.px(8.0);
         }
