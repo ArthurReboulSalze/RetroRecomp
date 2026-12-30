@@ -1130,6 +1130,11 @@ bool rrhk_alt_enter(const SDL_Event *event) {
     return true;
 }
 
+/* The key of player p's control `a` is down in `state`. Either Shift is Select/Coin (retro_keyboard.h). */
+bool rrhk_control_key(const Uint8 *state, int p, int a) {
+    return rr_keyboard_held(state, rrhk.keys[p][a], &rrhk.keys[0][0], (int)(sizeof rrhk.keys / sizeof rrhk.keys[0][0]));
+}
+
 uint16_t rrhk_local_pad_word(int p, uint64_t frame) {
     if (rrhk_script_on) return rrhk_script_word(p, frame);      /* a hidden-window test run with a script: rrhk_script.inc */
     const RrhkMachine *m = rrhk.machine;
@@ -1138,8 +1143,7 @@ uint16_t rrhk_local_pad_word(int p, uint64_t frame) {
     const bool keyboard = !m->keyboard_pad || m->keyboard_pad();
     for (int a = 0; a < m->action_count; ++a) {
         const RrhkAction *action = &m->actions[a];
-        /* Enter is Start and either Shift is Select/Coin (retro_keyboard.h). */
-        bool down = (keyboard && rr_keyboard_held(state, rrhk.keys[p][a], &rrhk.keys[0][0], (int)(sizeof rrhk.keys / sizeof rrhk.keys[0][0]))) ||
+        bool down = (keyboard && rrhk_control_key(state, p, a)) ||
             (pad_held(p, rrhk.pads[p], rrhk.buttons[p][a]) && !rrhk_gun_button(p, rrhk.buttons[p][a]) && !wheel_button(p, rrhk.buttons[p][a])) ||
             (m->action_held && m->action_held(p, a));
         if (action->group == RRHK_FACE) down = rr_autofire(&fire_state[p][a], down, rrhk.autofire != 0, frame);

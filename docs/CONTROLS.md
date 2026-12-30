@@ -555,6 +555,7 @@ with this version yet. Its trigger is the left button; the right, middle and sid
 - **One gun and a mouse:** both move the same cursor, so the one that moved last aims. A gun with a camera reports all the time, so it wins over a mouse at rest.
 - **Two guns:** pull the trigger of the first gun in the game, then of the second. Each aims where it points when the system sees two
   absolute mice (Windows, or Linux in an X11 session). **Mice** on the same page swaps them or forgets them.
+- **Player 2's Start without a pad** (1.20.0), with a second mouse or a second gun: player 2's Start key, keypad 7 on the Mega Drive, the Mega-CD and the Super Nintendo; F2 › **Controls** › player 2's keyboard moves it.
 - **Recoil** is the gun's own: nothing is sent to it.
 - **A plain mouse** plays every gun game ([HOST_KIT D49](HOST_KIT.md#d49)): left is the trigger, right the gun's second button, and a turn of the **wheel** is the
   shot off the screen, the reload of most gun games (the side button does it too).
