@@ -31,6 +31,7 @@ class PhoneServices:
     phone_progress = android_build.Progress()       # of the game that is made for a phone's tick now
     phone_notice = ''                               # which side is to be updated: phone_app_old, phone_pc_old
     phone_timer = None
+    phone_theme = None                              # the window's colours, for the app of a phone (phone_link.theme)
     phone_work = phone_work.Work(None)              # what the window shows of the game made now; the bridge's own from phone_setup on
     phone_judged: dict = {}                         # {game: (what was read, whether its version here is older)}
     phone_rows_told: dict = {}                      # what the rows of both lists were last told
@@ -64,6 +65,11 @@ class PhoneServices:
 
     def op_phone(self):
         return {'available': self.phone_available(), **self.phone_state(), 'work': self.phone_work.state()}
+
+    def op_phone_colours(self, name, colours):
+        """The window's theme, as it draws it: the app wears it when it follows this computer. Said with the list of games, to a paired phone only."""
+        self.phone_theme = phone_link.theme(name, colours)
+        return {}
 
     def phone_waiting(self) -> list:
         """The games asked for here and not made yet, but for the rows of the queue: those wait in the queue, which shows them."""
@@ -623,7 +629,8 @@ class PhoneServices:
                 self.phone_work.over(row['key'])
                 self.phone_ask_end(row['key'], 'making')
         try:
-            phone_link.Transfer(phone_link.Link(phone), rows, copy, make, told, stop, progress=lambda: self.phone_progress.told(), version=lambda: copies.version).run()
+            phone_link.Transfer(phone_link.Link(phone), rows, copy, make, told, stop, progress=lambda: self.phone_progress.told(), version=lambda: copies.version,
+                                theme=lambda: self.phone_theme).run()
         except phone_link.Refused:                  # the app was installed again, or its data erased: the number is asked again
             with self.phone_lock:
                 if not any((one.id, one.token) == (phone.id, phone.token) for one in phone_link.known()):

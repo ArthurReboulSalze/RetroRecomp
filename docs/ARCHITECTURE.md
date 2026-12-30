@@ -430,6 +430,7 @@ credits' list). The bridge opens only the addresses it must work out: the FAQ, t
 | Rust module | Responsibility |
 | --- | --- |
 | `app.rs`, `view.rs`, `model.rs` | the state of the window, its layout and painting, the queue's rows |
+| `app/` | what the app does, by kind: `state.rs` (words, status, what may be pressed), `answers.rs` (the services' answers and events), `acts.rs` (buttons, menus, conversions), `input.rs` (mouse and keyboard), `frame.rs` (when to draw what, the window's size), `run.rs` (the window's own events), `tests.rs` |
 | `paint.rs`, `raster.rs`, `text.rs`, `gfx.rs`, `icons.rs`, `png.rs` | drawing: shapes, text layout, the toolbar's pictures, PNG reading |
 | `overlay.rs`, `prompt.rs`, `sheet.rs`, `form.rs`, `bars.rs` | menus, dialogs, the file picker, lists of choices, text fields, the drag of their scrollbars |
 | `options*.rs`, `games*.rs`, `covers.rs`, `memory.rs` | Options, Compiled Games, box art, Game memory |

@@ -511,7 +511,7 @@ class BridgeTests(Kept):
         self.owner.phone_served['A'] = stop
 
         class Transfer:
-            def __init__(this, link, rows, copy, make, told, stop, progress, version):
+            def __init__(this, link, rows, copy, make, told, stop, progress, version, theme):
                 this.parts = rows, copy, make, told
 
             def run(this):
@@ -521,6 +521,22 @@ class BridgeTests(Kept):
         with patch.object(phone_link, 'Transfer', Transfer):
             self.owner.phone_visit(phone, stop)
         return self.states()
+
+    def test_the_window_s_colours_are_the_ones_said_to_a_phone(self):
+        colours, given = dict.fromkeys(phone_link.COLOURS, 5), []
+        self.owner.op_phone_colours('custom', colours)
+
+        class Transfer:
+            def __init__(self, *_, theme, **__):
+                self.theme = theme
+
+            def run(self):
+                given.append(self.theme())
+        with patch.object(phone_link, 'Transfer', Transfer):
+            self.owner.phone_visit(phone_link.Phone('A', 'Galaxy', 'w' * 32, '192.0.2.7'), threading.Event())
+            self.owner.op_phone_colours('custom', {'gold': 5})
+            self.owner.phone_visit(phone_link.Phone('A', 'Galaxy', 'w' * 32, '192.0.2.7'), threading.Event())
+        self.assertEqual(given, [{'name': 'custom', 'colours': colours}, None])
 
     def test_a_visit_what_is_here_is_sent_and_what_is_ticked_is_made_and_kept(self):
         self.game('a')

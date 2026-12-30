@@ -34,6 +34,7 @@ final class Link extends Calls {
             @Override public int contract() { return Games.CONTRACT; }
             @Override public org.json.JSONObject card(String console, String file) { return library.card(console, file); }
             @Override public List<String> files(String console) { return library.files(console); }
+            @Override public void look(String colours) { if (!colours.equals(library.kept("pc_theme"))) library.keep("pc_theme", colours); }
             @Override public List<String> addresses() { return Link.addresses(); }
             @Override public void changed() { screen.post(heard::changed); }
             @Override public void note(String what, Throwable why) { Log.w("Retro-Recomp", why == null ? what : what + ": " + why); }

@@ -74,6 +74,21 @@ impl App {
         }
     }
 
+    /// The window's own colours, told at the start and each time they change: the app of the player's phone can wear them, « My colours » and a random
+    /// theme included. Not while Options is open: a theme looked at there is not chosen yet.
+    pub(crate) fn phone_colours(&mut self) {
+        if !self.ui.phone.offered || !self.ui.ready || self.ui.options_open {
+            return;
+        }
+        let now = (self.ui.theme.clone(), crate::phone::colours(&self.ui.pal));
+        if self.ui.phone.colours_told.as_ref() == Some(&now) {
+            return;
+        }
+        let colours = Json::Obj(crate::phone::COLOURS.iter().zip(now.1).map(|(name, colour)| (name.to_string(), Json::Num(colour as f64))).collect());
+        self.request("phone_colours", obj([("name", now.0.as_str().into()), ("colours", colours)]), Pending::Ignore);
+        self.ui.phone.colours_told = Some(now);
+    }
+
     pub(crate) fn phone_act(&mut self, act: PAct) {
         let nothing = || Json::Obj(Vec::new());
         match act {

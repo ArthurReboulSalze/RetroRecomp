@@ -629,7 +629,7 @@ pub fn hit(ui: &Ui, l: &Layout, x: i32, y: i32) -> Option<Target> {
             return Some(Target::StripCancel);
         }
     }
-    if l.strip.is_some_and(|strip| strip.contains(x, y)) && ui.strip.shown().is_some_and(|item| item.tag.starts_with(crate::strip::PHONE)) {
+    if l.strip.is_some_and(|strip| strip.contains(x, y)) && ui.strip_line().is_some_and(|line| line.opens == Some(crate::strip::Opens::Phone)) {
         return Some(Target::StripPhone);
     }
     if l.header.contains(x, y) {

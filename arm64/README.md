@@ -69,7 +69,7 @@ on a PC, unchanged. Nothing here is released, signed for others or offered to pl
 | `build_game.sh` | a converted game's own project built for Android with Google's NDK, by hand; the converter does it by itself (below). What turns the project into a game of the app is in `assets/android/`, which the converter carries |
 | `fetch_kit.sh`, `pack_kit.py` | the one archive a computer needs to do the same with its own compiler (`retrorecomp/android_kit.py`): Android's headers and libraries out of its public source repositories, the SDL2 of `build_sdl.sh`, and the terms of each. The same bytes each time |
 | `check_link.py`, in `app/` | the app's own network code (`Calls.java`) run on a computer against the converter's: what a computer that was not paired can do, where a file can land. Needs a JDK and org.json |
-| `check_screens.py`, in `app/` | the app's own first screen (`Games.java`) run and drawn on a computer, with no phone: the list of systems by finger, Back, a controller, on a phone that is turned, in the eight languages. Needs a JDK and Robolectric |
+| `check_screens.py`, in `app/` | the app's own first screen (`Games.java`) run and drawn on a computer, with no phone: the list of systems by finger, Back, a controller, the computer's theme and the readability of each, on a phone that is turned, in the eight languages. Needs a JDK and Robolectric |
 | `start.c` | starts a game inside the app, or from a shell for a trial |
 | `Games.java`, `Wall.java`, `Sheet.java` | the front-end: the machines in a strip, their covers, the panels (a game's actions, the menu, the questions) |
 | `Link.java`, `FromPc.java` | the transfer from the computer: the phone's side of `retrorecomp/phone_link.py`; its page and the bar under the covers |
@@ -122,7 +122,7 @@ Termux's PulseAudio. It needs root (Magisk). Installing or starting anything on 
 | `build_app.sh`, `app/` | the icon of the home screen: its source, our signatures of the few Android classes it uses, the signer |
 | `phone.sh`, `install.sh`, `install_games.sh`, `update.sh`, `source_tar.sh` | put files on the phone; refused while its screen is on, or while Retro-Recomp is open. `update.sh` brings a phone to a new version in one go (`device/change.sh` keeps what the player has there) and `update.sh avant` takes the earlier one back |
 | `trial.sh`, `trial_pack.py`, `trial.py`, `convert_there.sh`, `open_there.sh` | the bench's runs, a conversion, and the real window on the phone |
-| `pc_screen.sh`, `tests/` | the phone's root on a hidden screen of the PC; the scripts, the update and the way back on a simulated phone (`scripts.sh`, `update.sh`, `change.sh`); the pad, two models (`pad_window.sh`, `read_pad.sh`, `arm_filter.sh`, `virtual_pad.py`, `pad_window.py`, `pad_trace.py`, `read_pad.py`); the pad on the screen and the window under fingers, the screen turned (`touch_pad.sh`, `touch_pad.py`, `touch_window.py`, `touch_screen.py`); `xwd.py` |
+| `pc_screen.sh`, `tests/` | the phone's root on a hidden screen of the PC; the scripts, the update and the way back on a simulated phone (`scripts.sh`, `update.sh`, `change.sh`); the pad, two models (`pad_window.sh`, `read_pad.sh`, `arm_filter.sh`, `virtual_pad.py`, `pad_window.py`, `pad_trace.py`, `read_pad.py`); the pad on the screen and the window under fingers, the screen turned and a light-gun game aimed with a finger (`touch_pad.sh`, `touch_pad.py`, `touch_gun.py`, `touch_window.py`, `touch_screen.py`); `xwd.py` |
 
 ## Licences and origins
 

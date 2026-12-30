@@ -77,6 +77,8 @@ pub struct Phone {
     pub copies: Vec<Copy>,
     /// `phone_work`, as the converter last said it: what is made for the phone now. None: nothing.
     pub work: Option<Json>,
+    /// The theme's name and colours the converter was last told, for the phone's app to wear the same.
+    pub colours_told: Option<(String, [Rgb; 12])>,
     /// `copies` are older than what the converter last said of them.
     pub stale: bool,
     /// The number was asked for by itself once in this run: a player without a phone near is not asked at every game.
@@ -128,6 +130,13 @@ impl Phone {
     pub fn plays(&self, system: &str) -> bool {
         self.systems.iter().any(|known| known == system)
     }
+}
+
+/// The colours the phone's app draws with, by the names of the window's themes (arm64/android/app/src/Calls.java, COLOURS).
+pub const COLOURS: [&str; 12] = ["background", "header", "panel", "button", "border", "subtle_border", "text", "muted", "disabled", "gold", "gold_text", "selected"];
+
+pub fn colours(pal: &crate::theme::Palette) -> [Rgb; 12] {
+    [pal.background, pal.header, pal.panel, pal.button, pal.border, pal.subtle_border, pal.text, pal.muted, pal.disabled, pal.gold, pal.gold_text, pal.selected]
 }
 
 /// « Convert for Android » for `count` games of `total`: greyed when the machine is not there yet; how many it takes when it cannot take them all.

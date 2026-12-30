@@ -54,9 +54,27 @@ class Calls {
         int contract();                                                 // the games it can start (android_build.CONTRACT)
         JSONObject card(String console, String file);                   // what a computer said of a game that is here; empty for one put here by hand, null when there is none
         List<String> files(String console);                             // the games of a console that are here
+        void look(String colours);                                      // the computer's own (look), to be kept
         List<String> addresses();                                       // this phone's own, on a local network
         void changed();
         void note(String what, Throwable why);
+    }
+
+    /** The computer's colours, by the names of its themes (phone_link.COLOURS). */
+    static final String[] COLOURS = {"background", "header", "panel", "button", "border", "subtle_border", "text", "muted", "disabled", "gold", "gold_text", "selected"};
+    /** What is kept of the colours a computer says: the twelve of them, each a colour, and nothing else; null when they are not that. */
+    static String look(JSONObject told) {
+        JSONObject given = told == null ? null : told.optJSONObject("colours"), colours = new JSONObject();
+        if (given == null) return null;
+        try {
+            for (String one : COLOURS) {
+                Object value = given.opt(one);
+                if (!(value instanceof Integer) || (Integer)value < 0 || (Integer)value > 0xFFFFFF) return null;
+                colours.put(one, value);
+            }
+            String name = told.optString("name");
+            return new JSONObject().put("name", name.matches("[a-z]{1,20}") ? name : "").put("colours", colours).toString();
+        } catch (JSONException e) { return null; }
     }
 
     private final Keeper keeper;
@@ -320,7 +338,8 @@ class Calls {
                 state(o, one, there);
                 found.add(o);
             }
-            String name = told.optString("pc", "PC");
+            String name = told.optString("pc", "PC"), colours = look(told.optJSONObject("theme"));
+            if (colours != null) keeper.look(colours);
             synchronized (Calls.this) { computer = name.substring(0, Math.min(60, name.length())); offers.clear(); offers.addAll(found); listed = true; ++lists; }
         }
         /** Where a game of the list goes on this phone, and what it is to it: known by its dump, whatever its file is called on the computer, and never in the place of another game. What is

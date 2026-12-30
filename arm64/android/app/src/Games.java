@@ -68,7 +68,7 @@ public class Games extends Activity {
     private Runnable reopen;                                         // the panel on the screen, for a screen that is drawn again
     private EditText typed;
     private TextView none, noneText, infoTitle, infoText;
-    private String shelf = "", before = "", pictureFor;
+    private String shelf = "", before = "", pictureFor, worn = "";  // worn: the computer's colours, as they were last read
     private Insets edges = Insets.NONE;
     private boolean quick, xHeld, yHeld;                             // the list of the systems is on the screen; the two buttons that open it together, as on the PC
     private boolean pad, starting, launched, read;                // launched: a second tap before the game covers the wall starts nothing
@@ -80,13 +80,16 @@ public class Games extends Activity {
         library = new Library(getFilesDir());
         library.phoneName = Link.name(this);
         try { library.app = getPackageManager().getPackageInfo(getPackageName(), 0).versionName; } catch (PackageManager.NameNotFoundException e) { /* it is this app */ }
-        Shared.choose(library.kept("language"), library.kept("theme"));
+        dress();
         if (state != null) { pictureFor = state.getString("picture"); shelf = state.getString("shelf", ""); }
         build();
     }
     @Override protected void onSaveInstanceState(Bundle state) { super.onSaveInstanceState(state); state.putString("picture", pictureFor); state.putString("shelf", launched || !shelf.equals("all") ? shelf : ""); }
     @Override protected void onResume() { super.onResume(); launched = false; look(); }
-    @Override public void onConfigurationChanged(android.content.res.Configuration now) { super.onConfigurationChanged(now); if (library.kept("language").isEmpty()) Shared.choose("", library.kept("theme")); Runnable panel = sheet == null ? null : reopen; boolean had = page != null; java.util.Set<String> ticked = had ? page.ticked() : null; build(); fill(false); if (panel != null) panel.run(); if (had) fromPc(ticked); }
+    @Override public void onConfigurationChanged(android.content.res.Configuration now) { super.onConfigurationChanged(now); if (library.kept("language").isEmpty()) dress(); redraw(); }
+    private void dress() { worn = library.kept("pc_theme"); Shared.choose(library.kept("language"), library.kept("theme"), worn); }
+    /** The same screen in other colours, or turned: what was open on it is open again. */
+    private void redraw() { Runnable panel = sheet == null ? null : reopen; boolean had = page != null; java.util.Set<String> ticked = had ? page.ticked() : null; build(); fill(false); if (panel != null) panel.run(); if (had) fromPc(ticked); }
 
     /** Reads the folder again, away from the screen: a game may have come or gone. */
     private void look() {
@@ -487,10 +490,11 @@ public class Games extends Activity {
     }
     private void chooseTheme() {
         Sheet t = new Sheet(this, false, null, Shared.say("theme"), null, this::shut);
-        for (String one : Shared.themes) {
+        List<String> all = new ArrayList<>(Shared.themes); all.add(0, Shared.PC);
+        for (String one : all) {
             android.graphics.drawable.GradientDrawable colours = Sheet.plate(this, Shared.colourOf(one, "gold"), 0, 11);
             colours.setStroke(dp(6), Shared.colourOf(one, "background")); colours.setBounds(0, 0, dp(22), dp(22));
-            mark(t, Shared.say("theme_" + one), one.equals(Shared.theme), () -> { library.keep("theme", one); again(); }).setCompoundDrawables(null, null, colours, null);
+            mark(t, Shared.say("theme_" + one), one.equals(Shared.theme), () -> { library.keep("theme", one.equals(Shared.PC) ? "" : one); again(); }).setCompoundDrawables(null, null, colours, null);
         }
         open(t, this::chooseTheme);
     }
@@ -532,7 +536,7 @@ public class Games extends Activity {
         return set;
     }
     /** Another theme or language: the same screen, drawn again. */
-    private void again() { Shared.choose(library.kept("language"), library.kept("theme")); sheet = null; build(); fill(false); }
+    private void again() { dress(); sheet = null; build(); fill(false); }
     private void say(String word) { Toast.makeText(this, Shared.say(word), Toast.LENGTH_LONG).show(); }
 
     /** The picture the player chose becomes the game's cover, at the size the PC keeps its own. */
@@ -598,6 +602,7 @@ public class Games extends Activity {
     /** The computer said something, or a second went by. */
     private void heard() {
         if (link == null || isDestroyed()) return;
+        if (!worn.equals(library.kept("pc_theme"))) { dress(); if (Shared.theme.equals(Shared.PC)) redraw(); }          // another theme on the computer: here too, at once
         if (page != null) page.changed();
         if (flow != null && !flow.changed()) { link.close(); root.setKeepScreenOn(false); }        // all came: its bar stays until it is closed
         if (link.arrived() != heard) { heard = link.arrived(); look(); }

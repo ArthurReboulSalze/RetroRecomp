@@ -165,6 +165,7 @@ arm64/phone/tests/pad_window.sh
 arm64/phone/tests/read_pad.py
 arm64/phone/tests/read_pad.sh
 arm64/phone/tests/scripts.sh
+arm64/phone/tests/touch_gun.py
 arm64/phone/tests/touch_pad.py
 arm64/phone/tests/touch_pad.sh
 arm64/phone/tests/touch_screen.py
@@ -351,6 +352,13 @@ gui/Cargo.toml
 gui/src/account.rs
 gui/src/account_app.rs
 gui/src/app.rs
+gui/src/app/acts.rs
+gui/src/app/answers.rs
+gui/src/app/frame.rs
+gui/src/app/input.rs
+gui/src/app/run.rs
+gui/src/app/state.rs
+gui/src/app/tests.rs
 gui/src/band.rs
 gui/src/band_motion.rs
 gui/src/bars.rs
