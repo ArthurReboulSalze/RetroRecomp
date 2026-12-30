@@ -1,6 +1,6 @@
 # Commodore CDTV
 
-Experimental (`cdtv`, new in 1.15.7, by sanviler): the window and the command line convert the discs, with **the player's own two ROMs** chosen in Options (a folder that
+Experimental (`cdtv`, new in 1.20.0, by sanviler): the window and the command line convert the discs, with **the player's own two ROMs** chosen in Options (a folder that
 holds them, one file with both, or either file with the other beside it; `--cdtv-roms`). They are never supplied. Nothing was compared with a real
 console: no time of its CD drive is known, and those are the first to check.
 
@@ -20,8 +20,9 @@ CDTV's: the machine cannot run it.
 
 - **vAmiga's Amiga 500** with 1 MiB of chip RAM and an ECS Agnus, no floppy drive, no clock, the extended ROM at `$F00000`.
 - **The controller** (`cdtv_board.cpp`): the autoconfiguration board, the transfer of sectors into memory, its interrupts, the volume of the
-  CD, the 2 KiB of battery memory at `$DC8000`. A copy waits while the console speaks to the drive, and loses no byte: that wait is newer than the games converted below, its own check holds it, and no real disc has run it. Written from what the machine's own `cdtv.device` does with it.
-- **The drive** (`cr511.h`, `cr511.cpp`) and **the port chip** (`tpi6525.h`): MAME's, rewritten ([notice](../licenses/mame-cdtv.md)).
+  CD, the 2 KiB of battery memory at `$DC8000`. A copy waits while the console speaks to the drive, and loses no byte: its own check holds it, and the three discs converted on 25 December 2026 (Battlestorm, Defender of the Crown II, Psycho Killer) ran with it. Written from what the machine's own `cdtv.device` does with it.
+- **The drive** (`cr511.h`, `cr511.cpp`) and **the port chip** (`tpi6525.h`): MAME's, rewritten ([notice](../licenses/mame-cdtv.md)). One thing is not MAME's: a stop of the music is told twice, under way
+  then over. The ROM's `cdtv.device` 35.9 gives back the play it stops only then; told once, every read of the disc after it waited for ever, and Defender of the Crown II stayed at its map (30 December 2026).
 - **The player's two ROMs**, Kickstart 1.3 (34.5) and extended ROM 1.0, 256 KiB each: told by their SHA-1, never supplied. The extended ROMs
   2.x are not taken: none was tried.
 
@@ -42,7 +43,6 @@ The CD's sound was compared with the disc in five games (Battlestorm, Defender o
 channels, correlation above 0.99 wherever nothing else plays. On 27 December 2026 Paula's two
 sides were exchanged ([why](AMIGA.md#left-and-right)); the disc's stay where they were (Battlestorm, 5,000 frames, whose music is the disc's: the same samples). The battery memory the ROM writes is accepted at the next start.
 
-Not done: the memory card, the clock, the front panel, a drive's real times (an answer takes four lines, a seek the time of a CD32's).
 
 ## 3. The conversion
 
@@ -56,7 +56,8 @@ The routes hold the joystick and the mouse together, since some titles listen to
 control: Enter, 1 and Play. Every check of a CD32's conversion runs, on the CDTV's own machine and its 2 KiB of battery memory. The whole
 conversion of an authored program, without a ROM, is `python -B tools/amiga_cd32_selftest.py --machine cdtv`.
 On 24 December 2026 it passed on Windows and on a Debian 13 PC, with the same count of instructions on both. The same day the console was started from the real
-ROMs with no disc on the two systems: the pictures of frames 200, 500 and 900 are the same files. No commercial disc has been converted on Linux yet.
+ROMs with no disc on the two systems: the pictures of frames 200, 500 and 900 are the same files.
+On 30 December 2026 Defender of the Crown II was converted on Windows and on Debian 13 with Retro-Anvil: every frame of its three routes is the same.
 
 **The game** (`hostkit/adapters/rrhk_cdtv.c`, with `rrhk_amiga_cd.inc`, which the CD32 shares) is played as on the Amiga 500: the joystick
 (arrows, S button A, D button B), the pad's Start as the remote control's Enter, the whole keyboard (Enter is the Amiga's Return), and the PC's mouse, taken by a click and freed by the middle button or Ctrl+Alt+M. Retro-Recomp's
@@ -66,10 +67,19 @@ routes of the conversion showed that the disc hears one of them only or stops on
 the Escape key after Ctrl+Alt+K; Play, Stop, Forward and Reverse have no key. Player 2's pad is a joystick in the mouse's port.
 
 **Converted by its author on 23 December 2026**, on Windows, 4 to 6 minutes each: Turrican, Tie Break, Defender of the Crown, Lemmings, SimCity, Battlestorm, The Town
-With No Name and Trivial Pursuit (two discs, two games). Start sent Return then; it sends the remote's Enter since, tried on no disc yet, like the wait of a copy while the drive is spoken to. Every check passed and no instruction was interpreted on the three routes. Their pictures show play in Turrican, SimCity,
+With No Name and Trivial Pursuit (two discs, two games). Start sent Return then; it sends the remote's Enter since. Every check passed and no instruction was interpreted on the three routes. Their pictures show play in Turrican, SimCity,
 Battlestorm and, with clicks chosen by hand, the first level of Lemmings, which listens to the mouse only; longer runs of it still interpret some code.
 
 **Known:** Tie Break stays on a black screen when the mouse is clicked several times while it starts, native or interpreted; with the joystick alone it reaches its tournament
 menu. Whether a real CDTV does the same is not known.
+
+## 4. What is missing
+
+- What the CD32 lacks too: several discs in one game, a disc in a ZIP, covers looked up online, two players on two PCs (not planned for 1.20.0) ([AMIGA_CD32.md](AMIGA_CD32.md#4-what-is-missing)).
+- **The drive's real times**: an answer takes four lines and a seek the time of a CD32's. No time of this drive is known.
+- The memory card, the clock and the front panel; Play, Stop, Forward and Reverse of the remote control have no key.
+- The extended ROMs 2.x: none was tried.
+
+## 5. The five measures
 
 A game's reference is our own machine, interpreted: it proves that the native code changes nothing, not that the machine is the console's.
