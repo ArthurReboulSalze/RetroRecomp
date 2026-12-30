@@ -165,6 +165,7 @@ arm64/phone/tests/pad_window.sh
 arm64/phone/tests/read_pad.py
 arm64/phone/tests/read_pad.sh
 arm64/phone/tests/scripts.sh
+arm64/phone/tests/touch_gun.py
 arm64/phone/tests/touch_pad.py
 arm64/phone/tests/touch_pad.sh
 arm64/phone/tests/touch_screen.py
