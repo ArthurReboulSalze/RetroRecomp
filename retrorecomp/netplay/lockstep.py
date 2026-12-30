@@ -927,7 +927,7 @@ class LockstepDriver(LateJoin):
                 return
             hold = min(packet.hold_ms, wire.MAX_HOLD_MS)
             self._set_delay(packet.delay, now + max(0.0, hold - self._one_way_ms[HOST]) / 1000.0)
-            self.delay_note = f'delay {self.delay} frames, chosen by the host' + self._links_note()
+            self.delay_note = f'{self._frames()}, chosen by the host' + self._links_note()
         if source == HOST and self._catch_up:
             self._host_said = max(self._host_said, packet.sender_frame)    # a spectator catching up: how far to go silently
         near = abs(packet.sender_frame - self.next_run) <= FRAME_WINDOW     # a frame far from ours is not believed
@@ -1452,7 +1452,7 @@ class LockstepDriver(LateJoin):
                 return
             self._hold_ms = hold
             self._set_delay(self._preset, now + self._hold_ms / 1000.0)
-            self.delay_note = f'delay {self.delay} frames, given at the launch' + self._links_note()
+            self.delay_note = f'{self._frames()}, given at the launch' + self._links_note()
         else:
             if measured is None or not all(seat in self._measures for seat in self.guests):
                 return
@@ -1461,9 +1461,12 @@ class LockstepDriver(LateJoin):
             self.chosen_from = (one_way, jitter)        # what the delay was chosen for (tests check it covers that)
             # the host starts once its word reached the farthest guest
             self._set_delay(self._delay_for(one_way, jitter), now + self._hold_ms / 1000.0)
-            self.delay_note = (f'delay {self.delay} frames of {self.hello.frame_seconds * 1000.0:.1f} ms, chosen for {one_way:.0f} ms one way '
+            self.delay_note = (f'{self._frames()} of {self.hello.frame_seconds * 1000.0:.1f} ms, chosen for {one_way:.0f} ms one way '
                                f'and {jitter:.0f} ms of jitter{self._guessed_note()}' + self._links_note())
         self._send_inputs(now)
+
+    def _frames(self) -> str:
+        return f'delay {self.delay} frame{"s" if self.delay > 1 else ""}'
 
     def _guessed_note(self) -> str:
         """What else covers the link, for the log (the rollback tier: the frames it may guess)."""

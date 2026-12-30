@@ -247,7 +247,7 @@ class DelayTests(unittest.TestCase):
                                           r'2\.\d s, half within \d+ ms, nine in ten within \d+ ms, slowest \d+ ms, 0 late; '
                                           r'one pause of \d{3} ms not counted \(\d+ answers held\); seat 2 measured 3\d ms one way')
         self.assertRegex(guest.delay_note, r'^delay 4 frames, chosen by the host; seat 1: \d+ answers')
-        self.assertIn('less the 5 frames that may be guessed', play(GOOD)[2].delay_note)
+        self.assertRegex(play(GOOD)[2].delay_note, r'^delay 1 frame of 20\.0 ms, .* \(up to 5 more frames are guessed\); seat 2: ')
         shaky = play(bad_wifi, rollback=False)[2].delay_note
         self.assertTrue('stood still' in shaky or 'irregular link' in shaky, shaky)
 

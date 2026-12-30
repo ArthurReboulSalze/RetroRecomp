@@ -188,7 +188,7 @@ class RollbackDriver(LockstepDriver):
         return rollback_delay(one_way_ms, jitter_ms, self.hello.frame_seconds * 1000.0, self.cap)
 
     def _guessed_note(self) -> str:
-        return f' less the {self.cap} frames that may be guessed' if self.rolling else super()._guessed_note()
+        return f' (up to {self.cap} more frames are guessed)' if self.rolling else super()._guessed_note()
 
     def _preset_hold(self) -> int | None:
         """A game that does not wait for records is not aligned by them: even with a delay given the host measures its
