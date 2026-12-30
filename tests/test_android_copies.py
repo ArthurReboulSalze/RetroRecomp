@@ -437,6 +437,16 @@ class BridgeTests(Kept):
             self.owner.phone_rows_joined(self.owner.phone_rows_asked(['r1']), self.line)
             self.assertEqual(self.states(), left)
 
+    def test_convert_all_during_a_run_marks_no_row_the_line_has_finished(self):
+        rows = {name: self.row(letter, name=name) for name, letter in (('r1', 'a'), ('r2', 'b'), ('r3', 'c'), ('r4', 'd'))}
+        self.owner.op_row_android(['r4'])           # its own right-click stays
+        self.owner.active, self.line.held = list(rows), {1}         # r1, r3 and r4 are finished, r2 waits
+        self.owner.phone_ask_set(key('c'), 'C', 'nes', 'making')    # and the phone's game of r3 is made alone now
+        self.owner.convert_rows, self.owner.copies_answered = Mock(return_value={}), Mock()
+        self.owner.op_convert(list(rows), new_only=True, android=True)
+        self.assertEqual([self.owner.phone_row(item).get('android', False) for item in rows.values()], [False, True, False, True])
+        self.assertEqual(self.states(), {'B': 'waiting', 'C': 'making'})
+
     def test_a_refusal_leaves_nothing_waiting_while_another_line_runs(self):
         item = self.row()
         self.owner.active, self.line.held = ['another'], {0}
