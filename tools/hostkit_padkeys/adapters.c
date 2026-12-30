@@ -194,10 +194,13 @@ bool rr_cd32_frame(unsigned pad, unsigned second) {
 }
 void rr_cd32_mouse(int dx, int dy, unsigned buttons) { given[202] = (uint8_t)dx; given[203] = (uint8_t)dy; given[204] = (uint8_t)buttons; }
 void rr_cd32_key(unsigned code, bool down) { given[code] = down; }
-int rr_cd32_port1_device(void) { return 0; }
+static int cd_port1_holder, cd_first_mode;          /* which device has the mouse's port; what the conversion says of the pad */
+int rr_cd32_port1_device(void) { return cd_port1_holder; }
+int rr_cd32_pad_mode(void) { return cd_first_mode; }
 void rr_cd32_port1(int mode) { (void)mode; }
 int rr_cd32_full_width(void) { return 720; }
 int rr_cd32_full_rows(void) { return 568; }
+double rr_cd32_frame_seconds(void) { return 1.0 / 49.92; }
 bool rr_cd32_ntsc(void) { return false; }
 #ifdef PADKEYS_CDTV
 #include "hostkit/adapters/rrhk_cdtv.c"
@@ -535,6 +538,7 @@ static void fkeys(Uint8 *held, const uint8_t *unused) {
 #endif
 #ifdef RR_CD_HARNESS
 #include "cd_pad_mouse.inc"
+#include "cd_keys.inc"
 #endif
 #include "mouse_held.inc"
 static int check(Uint8 *held) {
@@ -702,6 +706,15 @@ static int check(Uint8 *held) {
         const uint8_t *usual = rrhk_adapter()->pad_key_defaults;
         for (int player = 0; player < 2; ++player)
             if (!usual || usual[player * C_ACTIONS + C_KEY1] != SDL_SCANCODE_ESCAPE) { fprintf(stderr, "FAIL C64 RUN/STOP on player %d's pad\n", player + 1); ++failures; }
+        /* the two ports change on Ctrl+Alt+J, the row the Amiga and the Atari ST use for their pad (RrhkMachine.swap) */
+        const bool port = sa.port1;
+        const RrhkSwap *swap = rrhk_adapter()->swap;
+        rrhk_options_init(L"Padkeys");
+        if (!swap || !rrhk_swap_key(SDL_SCANCODE_J, (Uint16)(KMOD_LCTRL | KMOD_LALT)) || key_event(SDL_KEYDOWN, SDL_SCANCODE_J, (SDL_Keymod)(KMOD_LCTRL | KMOD_LALT))) {
+            fprintf(stderr, "FAIL C64 Ctrl+Alt+J is not the kit's\n"); ++failures;
+        }
+        key_event(SDL_KEYUP, SDL_SCANCODE_J, KMOD_NONE);
+        if (swap) { swap->press(); if (sa.port1 == port) { fprintf(stderr, "FAIL C64 the ports did not change\n"); ++failures; } swap->press(); }
         if (c_actions[C_KEY1].pad[0] != SDL_CONTROLLER_BUTTON_X) { fprintf(stderr, "FAIL C64 RUN/STOP is not on X\n"); ++failures; }
     }
 #endif
@@ -728,7 +741,12 @@ static int check(Uint8 *held) {
     if (rrc_save_held_notice(1, true)) { fprintf(stderr, "FAIL a held save is told twice\n"); ++failures; }
     rrhk_ui()->status[0] = 0;
 #endif
+#ifdef RR_CD_HARNESS
+    cd_keys_checks(held);           /* a console's keys, a computer's only while the player types */
+    (void)fkeys;
+#else
     fkeys(held, rest);
+#endif
     mouse_held_checks(held);
     /* not with the focus elsewhere nor in a menu */
     map_one(0, up, SDL_SCANCODE_A);

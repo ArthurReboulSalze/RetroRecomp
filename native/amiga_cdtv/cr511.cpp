@@ -47,7 +47,7 @@ void Cr511::change(uint8_t next, int64_t now) {
 }
 
 void Cr511::stop_play() {
-    sound_at = NEVER;
+    sound_at = still_at = NEVER;
     paused = sounding = false;
     status &= (uint8_t)~PLAYING;
     sound.stop();
@@ -63,6 +63,7 @@ void Cr511::advance(int64_t now) {
     if (tick_at <= now) { tick_at += second / 75; ticked = true; }
     if (sector_at <= now) sector_due(now);
     if (sound_at <= now) sound_due(now);
+    if (still_at <= now) { still_at = NEVER; change(status & (uint8_t)~(PLAYING | MOTOR), now); }
 }
 
 void Cr511::sector_due(int64_t now) {
@@ -134,12 +135,18 @@ void Cr511::answer_with(int length, int64_t now) {
 void Cr511::play(int32_t from, int32_t to, int64_t now) {
     left = data_at = data_size = 0;
     sector_at = NEVER;
-    if (!from && !to) {                                 // stop
-        const uint8_t before = status;
+    if (!from && !to) {
+        // A stop is told twice: at once, done and still playing, then without the play once the disc is still. cdtv.device (35.9) needs both: its CD_STOPPLAY no longer minds the end of the play, and
+        // only a status that still plays makes it mind again. Told once, the end is missed, the CD_PLAY it stops is never given back, and every read of the disc after it waits for ever
+        // (Defender of the Crown II, once its music has faded). How long the disc takes is not known: a sector's time.
+        const bool playing = status & PLAYING;
         stop_play();
         play_state = 0x15;
-        status = before;
-        change((uint8_t)((status & ~(PLAYING | MOTOR)) | (before & PLAYING ? DONE : 0)), now);
+        if (playing) {
+            still_at = now + second / 75;
+            change(status | PLAYING | DONE, now);
+            told = true;
+        } else change(status & (uint8_t)~MOTOR, now);
         return;
     }
     if (from < 0) from = 0;
@@ -168,7 +175,7 @@ void Cr511::contents(int64_t now) {
 
 void Cr511::place(int64_t now) {
     answer[0] = play_state == 0x11 && paused ? 0x12 : play_state;
-    if (disc && (status & PLAYING)) {
+    if (disc && (status & PLAYING) && still_at == NEVER) {
         const Disc::Track &track = disc->track_of(last_sector);
         const bool msf = command[1] & 2, pregap = last_sector < track.start;
         const int32_t inside = std::abs(last_sector - track.start);

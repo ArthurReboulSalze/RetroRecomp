@@ -5,7 +5,8 @@
  * the adapter writes the row, on x_pad_modes and the three functions below). As the mouse the pad is what a mouse game's is on every
  * computer (rrhk_computer.inc: mouse_game): its stick and its directions move the pointer, Button A and Button B are the left and the
  * right button, Start stays Return, and a control that holds a key stays that key. Player 2's joystick is not concerned. Kept per game,
- * one line "pad=N" in pad-mode.cfg beside the game's player.cfg.
+ * one line "pad=N" in pad-mode.cfg beside the game's player.cfg. Ctrl+Alt+J, or the combination of the pad the player gives it, changes the row in play
+ * (x_pad_swap, the machine's RrhkMachine.swap; its row says `swapped`).
  *
  * The adapter calls x_pad_mode_load before its window opens, sets `mouse_game = x_pad_is_mouse()` at each frame's inputs, gives
  * x_pad_session_mouse as its session_mouse, and in a match leaves player 1's joystick at rest while x_pad_run_mouse says so. */
@@ -72,3 +73,18 @@ static const char *x_pad_mouse_label(int player, int action) {
    if (action == RRC_BUTTON_B) return rr_tr("Right click");
    return action == RRC_UP || action == RRC_DOWN || action == RRC_LEFT || action == RRC_RIGHT ? rr_tr("Mouse") : NULL;
 }
+
+/* The next value of the row, in play, and a plate that says it. In a match each player's pad is their own; a guest who has a port of their own is a joystick there. */
+static void x_pad_swap(void) {
+   static const char *const now[] = {"Pad: joystick", "Pad: mouse", "Pad: both"};      /* as the row's values stand */
+   const RrhkMachine *m = rrhk_adapter();
+   if (rrhk_session_active() && rrhk_session_guest() && rrhk_session_ports() > 1) { player_notice("Not during a multiplayer game"); return; }
+   for (int i = 0; i < m->pad_row_count; ++i) {
+      const RrhkPadRow *row = &m->pad_rows[i];
+      if (!row->swapped) continue;
+      row->set((row->get() + 1) % row->count);
+      player_notice(now[row->get()]);
+      return;
+   }
+}
+static const RrhkSwap x_pad_swap_row = {"Pad or mouse", "Press: pad as joystick or mouse", x_pad_swap};

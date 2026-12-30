@@ -50,11 +50,12 @@ int rrhk_pad_rows_here(void) {
 int rrhk_action_row(void) { return rrhk.row - rrhk_pad_rows_here(); }
 /* Player 1's combinations: the nine every machine has, Rewind (D53) where it is offered, then the look and the display mode (Arthur,
  * 15 December 2026); the table keeps Rewind's place where it is not shown. */
-int rrhk_combo_rows(void) { return RRHK_COMBO_ROWS + (rrhk_rewind_offered() ? 1 : 0) + 4; }      /* + Picture, Previous look, Display, Frame (D68) */
+int rrhk_combo_rows(void) { return RRHK_COMBO_ROWS + (rrhk_rewind_offered() ? 1 : 0) + 4 + (rrhk.machine->swap ? 1 : 0); }      /* + Picture, Previous look, Display, Frame (D68), the machine's own swap */
 int rrhk_combo_at(int shown) {
     if (shown < 0 || shown >= rrhk_combo_rows()) return -1;
     const int at = shown < RRHK_COMBO_ROWS || rrhk_rewind_offered() ? shown : shown + 1;
     /* the previous look under the next one (16 December 2026): the table keeps it last, the page shows it second of the four */
+    if (at == RRHK_COMBO_SWAP) return at;       /* the last on both */
     return at <= RRHK_COMBO_LOOK ? at : at == RRHK_COMBO_LOOK + 1 ? RRHK_COMBO_BACK : at - 1;
 }
 /* The selected row is one of player 1's combinations on a control page (the pad's Y puts it back to its defaults there). */
@@ -780,8 +781,9 @@ static void menu_draw(SDL_Renderer *ren) {
                 if (r == rrhk.row) rr_menu_text(ren, ox, oy, unit, 14, y, ">", RR_MENU_ACCENT);
                 if (r == rrhk.row) rr_menu_text_plain(ren, ox, oy, unit, NAME_X, y, VALUE_X - NAME_X - 4, rr_tr(own->label), RR_MENU_ACCENT);
                 else rr_menu_text_plain(ren, ox, oy, unit, NAME_X, y, VALUE_X - NAME_X - 4, rr_tr(own->label), RR_MENU_GOLD);
-                rr_menu_text_plain(ren, ox, oy, unit, VALUE_X + 2, y, 240 - VALUE_X,
-                                   rr_tr(own->values[v >= 0 && v < own->count ? v : 0]), RR_MENU_GOLD);
+                char body[96], named[128];      /* « Mouse (Ctrl+Alt+J) »: the key that changes it in play, as the player set it */
+                snprintf(body, sizeof body, own->swapped && m->swap ? "%s (Ctrl+Alt+J)" : "%s", rr_tr(own->values[v >= 0 && v < own->count ? v : 0]));
+                rr_menu_text_plain(ren, ox, oy, unit, VALUE_X + 2, y, 240 - VALUE_X, own->swapped ? rrhk_swap_key_text(body, named, sizeof named) : body, RR_MENU_GOLD);
                 continue;
             }
             const char *name;
@@ -949,7 +951,7 @@ void rrhk_menu_icon(const RrhkMenuCtx *ctx, int x, int y, int icon) {
 int rrhk_combo_icon(int index) {
     static const int icons[] = {RR_ICON_ROW_QUIT, RR_ICON_ROW_RESTART, RR_ICON_ROW_SAVE, RR_ICON_ROW_LOAD, RR_ICON_ROW_SPEED,
                                 RR_ICON_ROW_MAXSPEED, RR_ICON_ROW_SLIDERS, RR_ICON_ROW_CAMERA, RR_ICON_ROW_AUTOFIRE, RR_ICON_ROW_RESTART,
-                                RR_ICON_ROW_FILTER, RR_ICON_ROW_DISPLAY, RR_ICON_ROW_DISPLAY};
+                                RR_ICON_ROW_FILTER, RR_ICON_ROW_DISPLAY, RR_ICON_ROW_DISPLAY, RR_ICON_ROW_GENERIC, RR_ICON_ROW_PORT_JOYSTICK};
     return index >= 0 && index < (int)(sizeof icons / sizeof icons[0]) ? icons[index] : RR_ICON_ROW_GENERIC;
 }
 

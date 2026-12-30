@@ -10,7 +10,6 @@ static const char *const rr_words_c64[][5] = {
     {"Esc / pad X  RUN/STOP | pad B  SPACE","Echap / pad X  RUN/STOP | pad B  ESPACE","Esc / pad X  RUN/STOP | pad B  SPAZIO","Esc / pad X  RUN/STOP | pad B  ESPACIO","Esc / Pad X  RUN/STOP | Pad B  LEERTASTE"},
     {"Esc, pad X","Echap, pad X","Esc, pad X","Esc, pad X","Esc, Pad X"},
     {"F1-F8 alone: the C64's f1-f8; pad Select: f1","F1-F8 seules : f1-f8 du C64 ; pad Select : f1","F1-F8 da sole: f1-f8 del C64; pad Select: f1","F1-F8 solas: f1-f8 del C64; pad Select: f1","F1-F8 allein: f1-f8 des C64; Pad Select: f1"},
-    {"Joystick port 1 or 2","Port manette 1 ou 2","Porta joystick 1 o 2","Puerto mando 1 o 2","Joystickport 1 oder 2"},
     {"Key above Tab","Touche au-dessus de Tab","Tasto sopra Tab","Tecla sobre Tab","Taste ueber Tab"},
     {"Loading the disk at its real speed","Chargement a la vitesse reelle","Caricamento a velocita reale","Carga a velocidad real","Laden in Originalgeschwindigkeit"},
     {"Loading the disk, sped up","Chargement accelere","Caricamento accelerato","Carga acelerada","Laden beschleunigt"},
@@ -18,9 +17,11 @@ static const char *const rr_words_c64[][5] = {
     {"Page Up","Page prec.","Pag su","Re Pag","Bild auf"},
     {"Player 1's joystick: port %s","Manette du joueur 1 : port %s","Joystick del giocatore 1: porta %s","Mando del jugador 1: puerto %s","Joystick von Spieler 1: Port %s"},
     {"Player 1's port (Ctrl+Alt+J): %s","Port du joueur 1 (Ctrl+Alt+J) : %s","Porta giocatore 1 (Ctrl+Alt+J): %s","Puerto jugador 1 (Ctrl+Alt+J): %s","Port Spieler 1 (Ctrl+Alt+J): %s"},
+    {"Press: swap the joystick ports","Appui : echanger les ports manette","Premi: scambia le porte joystick","Pulsa: cambia los puertos de mando","Druecken: Joystickports tauschen"},
     {"RUN/STOP","RUN/STOP","RUN/STOP","RUN/STOP","RUN/STOP"},
     {"S, pad A","S, pad A","S, pad A","S, pad A","S, Pad A"},
     {"Save disk in the drive","Disquette de sauvegarde dans le lecteur","Disco di salvataggio nel drive","Disco de guardado en la unidad","Speicherdiskette im Laufwerk"},
+    {"Swap ports","Echanger ports","Scambia porte","Cambiar puerto","Ports tauschen"},
 };
 #define RR_WORDS_C64_ROWS (&rr_words_c64[0][0])
 #define RR_WORDS_C64_COUNT (sizeof(rr_words_c64)/sizeof(rr_words_c64[0]))

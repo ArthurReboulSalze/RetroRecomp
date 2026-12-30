@@ -16,7 +16,7 @@ static void pad_mouse_checks(void) {
     const RrhkPadRow *row = pm_row(1), *port = pm_row(2);
     PM_CHECK(port && port->count == 3);
 #ifdef PADKEYS_CD32
-    PM_CHECK(!row && !x_pad_is_mouse());                                    /* no row on a CD32 install: its pad keeps its seven buttons */
+    PM_CHECK(!row && !x_pad_is_mouse() && !rrhk_adapter()->swap && !rrhk_swap_key(SDL_SCANCODE_J, (Uint16)(KMOD_LCTRL | KMOD_LALT)));                                    /* no row on a CD32 install: its pad keeps its seven buttons */
 #else
     const RrhkPointer still = {.x = -1, .y = -1, .offscreen = true};
     RrhkPointer moved, other;
@@ -108,6 +108,7 @@ static void pad_mouse_checks(void) {
     pm_axis(0); in_session = is_guest = false; ports = 2; run_pointer = still; a_boot_used = 0;
     x_pad_mouse = mouse_game = false; remove("pad-mode.cfg"); a_set_port1_mode(RR_AMIGA_PORT1_FOLLOW, false);
     memset(&port1, 0, sizeof port1);
+    pm_swap_checks(2); remove("pad-mode.cfg");
     pm_unplug();
     for (int a = 0; a <= A_START; ++a) rrhk_ui()->buttons[0][a] = SDL_CONTROLLER_BUTTON_INVALID;
     frame(0, 0);

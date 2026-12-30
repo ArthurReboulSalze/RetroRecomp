@@ -90,7 +90,7 @@ the second. In a match a load is always at the drive's speed.
 
 | Control | What it does |
 |---|---|
-| Joystick | **Port 2 is player 1** (where games for one player read it), port 1 is player 2. **Ctrl+Alt+J** swaps the ports, kept per game |
+| Joystick | **Port 2 is player 1** (where games for one player read it), port 1 is player 2. **Ctrl+Alt+J** swaps the ports, kept per game; the row **Swap ports** of F2's combinations moves the key or gives it a button of the pad (1.20.0) |
 | Ctrl+Alt+K | The full keyboard: every key goes to the machine |
 | Ctrl+Alt+Page Up / Page Down | Next or previous disk of the set, and a blank save disk after the last one |
 | Escape, X on the pad | RUN/STOP ("to start" on the first page of many disks) |

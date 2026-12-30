@@ -1,6 +1,6 @@
 # Amiga CD32
 
-Experimental (`cd32`, new in 1.15.7, by sanviler): the window and the command line convert the discs, with **the player's own two ROMs** chosen in Options (a folder that
+Experimental (`cd32`, new in 1.20.0, by sanviler): the window and the command line convert the discs, with **the player's own two ROMs** chosen in Options (a folder that
 holds them, one file with both, or either file with the other beside it; `--cd32-roms`). They are never supplied. Nothing was compared with a real console: the
 times of the CD drive and of Akiko's transfers are modelled, and are the first ones to check. WHDLoad installs of CD32 games are another road and already convert, for the
 Amiga 1200 ([AMIGA.md](AMIGA.md#1-what-is-converted-and-what-is-not)).
@@ -49,7 +49,8 @@ and a raw dump of the same disc are two, since the first has left out what the s
   `retrorecomp/amiga_cd32_vamiga.py` gives a copy of the Core one port at `$B80000`; the Core of the Amiga 500 and 1200 has none of it. The copy differs in two more
   things games showed: the ROM stays hidden once the Kickstart has hidden it (the bit that maps it on an Amiga 500 mutes the CD here),
   and the internal floppy drive is really absent, which leaves its memory to the game. The blitter busy from the write that starts it is the
-  Amiga 1200's too (`amiga_vamiga.py`).
+  Amiga 1200's too (`amiga_vamiga.py`). Since 30 December 2026 the copy also counts the second playfield's colours from the pixel they are moved at: Dangerous Streets
+  moves them at the start of each line and had its backgrounds in wrong colours above one straight line; the same stage in MAME 0.289 has the colours the game has now.
 - **Akiko** (`akiko.h`, `akiko.cpp`): the identifier, the chunky-to-planar converter, the 1 KiB memory of the saves and the drive with
   its controller: the table of contents, seeks, reading at one and two times the speed, the transfer of sectors, the subcode, and the play
   of a sound track with its pauses and its position. Rewritten from CopperScreen (MIT), whose author names
@@ -107,9 +108,9 @@ player's own ROMs, from the start of the console; nothing of it is replaced or c
 
 **The game** (`cd32_game.cpp`, `hostkit/adapters/rrhk_cd32.c`) is the host kit's window with two pads of seven buttons. It shows the display window the program opens,
 in the middle and with no less around it than a standard screen (`cd32_view.h`); the machine's own picture, which the checks compare, stays whole. On the keyboard: S red, D blue, A yellow,
-W green, E forward, Q reverse, Enter play, as on the Amiga 1200. On a pad the four colours stand as on the console's own: red at the bottom, blue right, green left, yellow top (since 1.20.0). **A game made for the mouse** is played with the pad too: the row **Acts as** at the top of player 1's
-gamepad page makes it the mouse (stick and directions move the pointer, A and B click; Play and the four other buttons stay the console's), kept per game. The other keys and the PC's mouse are the console's keyboard and mouse, F1 to F10 included: Retro-Recomp's keys are
-under Ctrl, and Ctrl+Alt+K gives every key to the game (`rrhk_amiga_cd.inc`, [CONTROLS.md](CONTROLS.md#computer-function-keys-the-computers)). Ctrl+F8 and Ctrl+F9 take and give back the whole machine, with the drive and the sound in play. The console's 1 KiB of saves is a file
+W green, E forward, Q reverse, Enter play, as on the Amiga 1200. On a pad the four colours stand as on the console's own: red at the bottom, blue right, green left, yellow top (since 1.20.0). **A game made for the mouse** is played with the pad too, without a setting: the conversion has a route with the mouse alone, and where the disc hears it and not the pad, the pad is the mouse
+(stick and directions move the pointer, A and B click; Play and the four other buttons stay the console's). **Ctrl+Alt+J**, or **Acts as** at the top of player 1's gamepad page, changes it, per game. Retro-Recomp's keys are direct, as on a console (F1 help, F2 menu; since 1.20.0); the game gets the Amiga's F1 to F10 with Ctrl, or every key with
+Ctrl+Alt+K (`rrhk_amiga_cd.inc`, [CONTROLS.md](CONTROLS.md#the-amiga-cd32-and-the-cdtv)). F8 and F9 take and give back the whole machine, with the drive and the sound in play. The console's 1 KiB of saves is a file
 beside the game (`datas/saves`), written when a game writes it; a restart keeps it.
 
 The seven buttons of both pads reach the game: read one by one, as `lowlevel.library` does, and red and blue as the two buttons of a joystick.
@@ -119,7 +120,8 @@ A game is named after its file. It gives back the ROMs and the disc it was made 
 
 `tools/amiga_cd32_selftest.py` does the whole conversion of an authored program and an authored disc: no ROM is needed.
 On 24 December 2026 it passed on Windows and on a Debian 13 PC, with the same count of instructions on both. The same day the console was started from the real
-ROMs with no disc on the two systems: the pictures of frames 200, 500 and 900 are the same files. No commercial disc has been converted on Linux yet.
+ROMs with no disc on the two systems: the pictures of frames 200, 500 and 900 are the same files.
+On 30 December 2026 Dangerous Streets was converted on Windows and on Debian 13 with Retro-Anvil: processor, memory, picture and sound of every frame of its three routes are the same.
 
 **Converted by its author on 23 December 2026**, on Windows, 4 to 10 minutes each, every check above passed. He played four of them by hand: Banshee, Ultimate Super Skidmarks, Jim Power in Mutant Planet and Alien Breed 3D, past its question for the manual's code:
 
@@ -137,9 +139,12 @@ it was not compared with another emulator. Ultimate Super Skidmarks takes about 
 
 ## 4. What is missing
 
+- **Several discs in one game**: each disc is a game of its own. The five other points below are the CDTV's too.
+- **A disc kept in a ZIP** is not read: unpack it first. The converter's common reader (`disc_zip.py`, a CUE sheet and its BIN files) does it for four other machines and is not called here.
+- **Covers looked up online**: none; a game takes the player's own picture, or the Retro-Recomp cartridge. Public folders of covers exist for both consoles and none is declared yet.
+- **Two players on two PCs**: not planned for 1.20.0. Two pads on one PC work.
+- **A comparison with a real console**: the times of the drive, of a seek and of Akiko's transfers are modelled.
 - The time-of-day clock of CIA-A follows the picture; on the console Akiko drives it.
-- A disc kept in a ZIP is not read: unpack it first.
-- More games played by hand, Linux with a real game, multiplayer over a network, covers looked up online, sets of several discs in one game.
 
 Not planned: the Digital Video (FMV) module.
 

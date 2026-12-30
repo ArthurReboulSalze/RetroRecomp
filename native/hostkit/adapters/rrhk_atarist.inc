@@ -97,7 +97,7 @@ static struct {
 } sa;
 
 /* Player 1's pad is the joystick of port 1 or the mouse (rrhk_pad_mouse.inc): the row at the top of player 1's gamepad page. */
-static const RrhkPadRow s_pad_rows[1] = {{1, "Acts as", 2, x_pad_modes, x_pad_mode, x_pad_mode_set, x_pad_mode_icon}};
+static const RrhkPadRow s_pad_rows[1] = {{1, "Acts as", 2, x_pad_modes, x_pad_mode, x_pad_mode_set, x_pad_mode_icon, true}};
 
 static unsigned s_joystick_bits(uint16_t pad) {
    unsigned bits = 0;
@@ -401,7 +401,7 @@ const RrhkMachine *rrhk_adapter(void) {
       machine.session_keys = x_session_keys;
       machine.session_mouse = x_pad_session_mouse;
       machine.words = RR_WORDS_ATARIST_ROWS; machine.word_count = RR_WORDS_ATARIST_COUNT;
-      machine.pad_rows = s_pad_rows; machine.pad_row_count = 1;      /* « Acts as » on player 1's gamepad page */
+      machine.pad_rows = s_pad_rows; machine.pad_row_count = 1; machine.swap = &x_pad_swap_row;      /* « Acts as » on player 1's gamepad page */
       machine.session_save = s_session_save; machine.session_save_put = s_session_save_put; machine.session_save_commit = s_save_commit; machine.save_notice = s_save_notice;
       rrc_pad_key_table(&machine, s_guest_keys, sizeof s_guest_keys / sizeof s_guest_keys[0], S_KEY_COLUMNS, S_KEY1, s_pad_default);
    }

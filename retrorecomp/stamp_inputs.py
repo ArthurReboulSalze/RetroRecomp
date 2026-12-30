@@ -1213,6 +1213,7 @@ SHARED_INPUTS = {
         'native/amiga_cd32/cd32_code.cpp',
         'native/amiga_cd32/cd32_code.h',
         'native/amiga_cd32/cd32_disc.cpp',
+        'native/amiga_cd32/cd32_beat.h',
         'native/amiga_cd32/cd32_disc.h',
         'native/amiga_cd32/cd32_game.cpp',
         'native/amiga_cd32/cd32_host.h',

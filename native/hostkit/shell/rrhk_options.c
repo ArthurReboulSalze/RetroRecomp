@@ -13,7 +13,7 @@
  * other files of the kit use these names. A mismatch is a negative array size. */
 typedef char rrhk_menu_numbers_follow_game_options[
     (RRHK_MENU_CONTROLS == RR_CONTROLS_MENU && RRHK_MENU_PAGE == RR_GUN_MENU &&
-     RRHK_MENU_OPTIONS == RR_OPTIONS_MENU && RRHK_COMBO_ROWS + 5 == RR_COMBO_ROWS && RRHK_COMBO_FRAME == RR_COMBO_FRAME && RRHK_COMBO_REWIND == RR_COMBO_REWIND && RRHK_COMBO_ALL == RR_COMBO_ROWS &&
+     RRHK_MENU_OPTIONS == RR_OPTIONS_MENU && RRHK_COMBO_ROWS + 6 == RR_COMBO_ROWS && RRHK_COMBO_SWAP == RR_COMBO_SWAP && RRHK_COMBO_FRAME == RR_COMBO_FRAME && RRHK_COMBO_REWIND == RR_COMBO_REWIND && RRHK_COMBO_ALL == RR_COMBO_ROWS &&
      RRHK_COMBO_LOOK == RR_COMBO_LOOK && RRHK_COMBO_MODE == RR_COMBO_MODE && RRHK_COMBO_BACK == RR_COMBO_BACK &&
      RRHK_COMBO_L2 == RR_PAD_L2 && RRHK_COMBO_R2 == RR_PAD_R2 && RRHK_COMBO_SHOT == RR_COMBO_SHOT && RRHK_COMBO_FAST == RR_COMBO_FAST && RRHK_COMBO_MAX == RR_COMBO_MAX && RRHK_COMBO_OPTIONS == RR_COMBO_OPTIONS && RRHK_COMBO_FIRE == RR_COMBO_FIRE && RRHK_COMBO_SAVE == RR_COMBO_SAVE && RRHK_COMBO_LOAD == RR_COMBO_LOAD) ? 1 : -1];
 
@@ -89,8 +89,18 @@ static void frame_default(void) {
     if (m && m->kit_keys_alt) { keys[1] = SDL_SCANCODE_LALT; keys[2] = SDL_SCANCODE_C; }
     else if (m && rrhk_fkeys_guest()) { keys[1] = SDL_SCANCODE_LSHIFT; keys[2] = SDL_SCANCODE_F4; }     /* as it acts now (review M9) */
     if (memcmp(keys, rr_options.key_default[RR_COMBO_FRAME], sizeof keys)) rr_options_key_default(RR_COMBO_FRAME, keys);
-    /* a computer's or an arcade board's keys: the defaults, whatever a save holds (Arthur, 16 December 2026) */
-    rr_options.keys_fixed = keys_fixed_here();
+    /* the machine's own swap: Ctrl+Alt+J where it is offered, no key, no button and no name where it is not (another game of the same file may have it) */
+    const RrhkSwap *swap = m ? m->swap : NULL;
+    const int chord[3] = {swap ? SDL_SCANCODE_LCTRL : 0, swap ? SDL_SCANCODE_LALT : 0, swap ? SDL_SCANCODE_J : 0};
+    rr_options.swap_label = swap ? swap->label : NULL;
+    rr_options.swap_hint = swap ? swap->hint : NULL;
+    if (memcmp(chord, rr_options.key_default[RR_COMBO_SWAP], sizeof chord)) rr_options_key_default(RR_COMBO_SWAP, chord);
+    if (!swap) { memset(rr_options.combo[RR_COMBO_SWAP].key, 0, sizeof chord); rr_options.combo[RR_COMBO_SWAP].pad = 0; }
+    /* a computer's or an arcade board's keys: the defaults, whatever a save holds (Arthur, 16 December 2026). A disc console whose whole keyboard was the game's for a
+     * while (Ctrl+Alt+K) is a console again after it: the player's keys come back */
+    const bool fixed = keys_fixed_here();
+    if (rr_options.keys_fixed && !fixed) rr_options_read_keys();
+    rr_options.keys_fixed = fixed;
     for (int c = 0; c < RR_COMBO_ROWS && rr_options.keys_fixed; ++c)
         if (rr_combo_fixed(c, false)) memcpy(rr_options.combo[c].key, rr_options.key_default[c], sizeof rr_options.combo[c].key);
 }
@@ -227,7 +237,29 @@ static const char *control_label(int control) {
     return named;
 }
 static bool control_free(int control) { return rrhk_free_key(control / RRHK_MAX_ACTIONS, control % RRHK_MAX_ACTIONS); }
-static RrComboHost combo_host = {0, action_pad, action_label, action_set, keys_taken, fixed_keys, key_control, control_label, control_free};
+/* The shortcuts a computer's adapter (and the disc consoles, on the same code: guest_keys) answers before the kit: Ctrl+Alt with H, O, Q, K, F, M, Y, Enter, Page Up, Page
+ * Down or Backspace, the kit's own chords, and a function key (with Ctrl, or on a computer at all). A row on them would never act. Asked for the swap everywhere, for
+ * the other rows where they can be moved. */
+static bool chord_taken(int row, const int keys[3]) {
+    static const int own[] = {SDL_SCANCODE_H, SDL_SCANCODE_O, SDL_SCANCODE_Q, SDL_SCANCODE_K, SDL_SCANCODE_F, SDL_SCANCODE_M, SDL_SCANCODE_Y, SDL_SCANCODE_RETURN,
+                              SDL_SCANCODE_PAGEUP, SDL_SCANCODE_PAGEDOWN, SDL_SCANCODE_BACKSPACE};
+    const RrhkMachine *m = rrhk.machine;
+    if (!m->guest_keys || (row != RR_COMBO_SWAP && rr_options.keys_fixed)) return false;
+    Uint16 mod = 0;
+    for (int i = 0; i < 3; ++i) {
+        if (keys[i] == SDL_SCANCODE_LCTRL || keys[i] == SDL_SCANCODE_RCTRL) mod |= KMOD_LCTRL;
+        if (keys[i] == SDL_SCANCODE_LALT || keys[i] == SDL_SCANCODE_RALT) mod |= KMOD_LALT;
+    }
+    for (int i = 0; i < 3; ++i) {
+        const int k = keys[i];
+        if (!k || rr_modifier_key(k)) continue;
+        if (k >= SDL_SCANCODE_F1 && k <= SDL_SCANCODE_F12 && ((mod & KMOD_CTRL) || row == RR_COMBO_SWAP)) return true;
+        if (rrhk_kit_chord(m, k, mod) || (m->kit_keys_alt && (mod & KMOD_CTRL) && (mod & KMOD_ALT) && k == SDL_SCANCODE_C)) return true;
+        for (int o = 0; o < (int)(sizeof own / sizeof own[0]); ++o) if (k == own[o] && (mod & KMOD_CTRL) && (mod & KMOD_ALT)) return true;
+    }
+    return false;
+}
+static RrComboHost combo_host = {0, action_pad, action_label, action_set, keys_taken, fixed_keys, key_control, control_label, control_free, chord_taken};
 
 /* ---- 16 December 2026: the table's keyboard keys, as the kit's own keys (rrhk_events.c) ---- */
 /* `key` completes this row's keys: one of them, the others held (a modifier as `mod` says, the others as seen). How many it has, 0: no. */
@@ -350,6 +382,7 @@ const char *rrhk_key_text(const char *text, const char *key, int row, char *out,
 }
 /* For an adapter's own texts (hostkit.h): the menu's key in a text that names F2, as the player set it. */
 const char *rrhk_menu_key_text(const char *text, char *out, size_t size) { return rrhk_key_text(text, "F2", RR_COMBO_OPTIONS, out, size); }
+const char *rrhk_swap_key_text(const char *text, char *out, size_t size) { return rrhk_key_text(text, "Ctrl+Alt+J", RR_COMBO_SWAP, out, size); }
 /* The row's keys hold Ctrl or Alt (a chord: never a game control's key alone). */
 bool rrhk_hotkey_chord(int row) {
     for (int i = 0; i < 3 && row >= 0 && row < RR_COMBO_ROWS; ++i) {
@@ -470,6 +503,7 @@ bool rrhk_options_look(int menu) { return acted(RR_COMBO_LOOK, player1_only(rr_o
 bool rrhk_options_display(int menu) { return acted(RR_COMBO_MODE, player1_only(rr_options_display, menu)); }
 bool rrhk_options_frame(int menu) { return acted(RR_COMBO_FRAME, player1_only(rr_options_frame, menu)); }
 bool rrhk_options_look_back(int menu) { return acted(RR_COMBO_BACK, player1_only(rr_options_look_back, menu)); }
+bool rrhk_options_swap(int menu) { return acted(RR_COMBO_SWAP, player1_only(rr_options_swap, menu)); }
 /* Screenshot (D43). On a computer the guest may have the key: with the function keys handed to it or the full typing, only Ctrl+F1 to F12 are ours
  * (rr_options_host_fkey's rule), and no other key with the full typing. */
 bool rrhk_options_screenshot(int menu) {
@@ -1080,6 +1114,7 @@ void rrhk_combo_restore(bool gamepad) {
     for (int c = 0; c < RR_COMBO_ROWS; ++c) {
         if (rr_combo_fixed(c, gamepad)) continue;
         if (c == RR_COMBO_REWIND && !rrhk_rewind_offered()) continue;     /* D53: no rewind_pad written where it is not offered */
+        if (c == RR_COMBO_SWAP && !rrhk.machine->swap) continue;          /* the same */
         RrCombo *combo = &rr_options.combo[c];
         if (!gamepad) {
             const wchar_t *const *entries = rr_combo_info[c].keys;
