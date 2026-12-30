@@ -55,6 +55,12 @@ pub enum Thin {
     Tray,
     Play,
     User,
+    // Options' parts and its themes' disk, which the mock-up did not draw
+    Sliders,
+    Swap,
+    Palette,
+    Drive,
+    Disk,
 }
 
 /// The box the shapes are written in, and the usual width of a stroke in it.
@@ -63,7 +69,7 @@ const STROKE: f32 = 1.6;
 
 impl Thin {
     #[cfg(test)]
-    pub const ALL: [Thin; 52] = [Thin::ConvertAll, Thin::Convert, Thin::Games, Thin::FrontEnd, Thin::Multi, Thin::Pause, Thin::Resume, Thin::Stop, Thin::Retry, Thin::AddRom, Thin::AddFolder, Thin::Folder, Thin::RomFolder, Thin::Clear, Thin::Paths, Thin::More, Thin::Antenna, Thin::Phone, Thin::Options, Thin::Download, Thin::Help, Thin::Info, Thin::Report, Thin::Community, Thin::Knowledge, Thin::Globe, Thin::Trophy, Thin::SignOut, Thin::SignIn, Thin::Sidebar, Thin::Down, Thin::Right, Thin::Left, Thin::Search, Thin::Star, Thin::List, Thin::Grid, Thin::Copy, Thin::Columns, Thin::Pc, Thin::Check, Thin::Cross, Thin::Image, Thin::Minus, Thin::Plus, Thin::Expand, Thin::Scan, Thin::External, Thin::Bulb, Thin::Tray, Thin::Play, Thin::User];
+    pub const ALL: [Thin; 57] = [Thin::ConvertAll, Thin::Convert, Thin::Games, Thin::FrontEnd, Thin::Multi, Thin::Pause, Thin::Resume, Thin::Stop, Thin::Retry, Thin::AddRom, Thin::AddFolder, Thin::Folder, Thin::RomFolder, Thin::Clear, Thin::Paths, Thin::More, Thin::Antenna, Thin::Phone, Thin::Options, Thin::Download, Thin::Help, Thin::Info, Thin::Report, Thin::Community, Thin::Knowledge, Thin::Globe, Thin::Trophy, Thin::SignOut, Thin::SignIn, Thin::Sidebar, Thin::Down, Thin::Right, Thin::Left, Thin::Search, Thin::Star, Thin::List, Thin::Grid, Thin::Copy, Thin::Columns, Thin::Pc, Thin::Check, Thin::Cross, Thin::Image, Thin::Minus, Thin::Plus, Thin::Expand, Thin::Scan, Thin::External, Thin::Bulb, Thin::Tray, Thin::Play, Thin::User, Thin::Sliders, Thin::Swap, Thin::Palette, Thin::Drive, Thin::Disk];
 
     /// `class="f"`: filled, not stroked.
     fn shapes(self) -> &'static str {
@@ -120,6 +126,11 @@ impl Thin {
             Thin::Tray => r#"<path d="M10 3v8M6.8 8L10 11.2 13.2 8M3.5 12.5V15A1.5 1.5 0 0 0 5 16.5h10a1.5 1.5 0 0 0 1.5-1.5v-2.5"/>"#,
             Thin::Play => r#"<path d="M6.5 4v12l10-6z"/>"#,
             Thin::User => r#"<circle cx="10" cy="7" r="3"/><path d="M4 17c0-3.3 2.7-5.5 6-5.5s6 2.2 6 5.5"/>"#,
+            Thin::Sliders => r#"<path d="M3 5.5h5.6M12.4 5.5H17M3 10h8.6M15.4 10H17M3 14.5h2.6M9.4 14.5H17"/><circle cx="10.5" cy="5.5" r="1.9"/><circle cx="13.5" cy="10" r="1.9"/><circle cx="7.5" cy="14.5" r="1.9"/>"#,
+            Thin::Swap => r#"<path d="M4.5 7h11M12.7 4.2L15.5 7l-2.8 2.8M15.5 13h-11M7.3 10.2L4.5 13l2.8 2.8"/>"#,
+            Thin::Palette => r#"<path d="M10 3a7 7 0 1 0 0 14c1.3 0 1.8-.9 1.4-1.9-.5-1.3.3-2.4 1.6-2.4h1.7c1.4 0 2.3-1 2.3-2.5C17 6.2 13.9 3 10 3z"/><circle cx="6.6" cy="10" r=".9" class="f"/><circle cx="8.4" cy="6.7" r=".9" class="f"/><circle cx="12.2" cy="6.8" r=".9" class="f"/>"#,
+            Thin::Drive => r#"<path d="M5.6 4.5h8.8L17 11.5V14A1.5 1.5 0 0 1 15.5 15.5h-11A1.5 1.5 0 0 1 3 14v-2.5zM3 11.5h14"/><circle cx="14" cy="13.5" r=".8" class="f"/>"#,
+            Thin::Disk => r#"<path d="M5 3.5h8.5l3 3V15A1.5 1.5 0 0 1 15 16.5H5A1.5 1.5 0 0 1 3.5 15V5A1.5 1.5 0 0 1 5 3.5zM7 3.5v3.6h5V3.5M6.5 16.5v-5h7v5"/>"#,
         }
     }
 }

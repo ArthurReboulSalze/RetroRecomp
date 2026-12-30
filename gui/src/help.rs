@@ -6,6 +6,7 @@ use crate::extras::{button, button_width, Hits, Scene, XAct};
 use crate::gfx::{Image, Rect};
 use crate::i18n::Strings;
 use crate::icons::Icon;
+use crate::modern::kit;
 use crate::paint::{thumb, Paint};
 use crate::text::Style;
 use crate::theme::Rgb;
@@ -79,8 +80,8 @@ impl Pen<'_, '_, '_> {
         let w = self.p.text.width(words, style) + self.p.px(12.0);
         let h = self.p.text.line_height(style) + self.p.px(2.0);
         let rect = Rect::new(x, y, w, h);
-        self.p.c.fill(rect, scene.tile);
-        self.p.c.fill(rect.inset(1, 1), scene.background);
+        let edge = if self.p.modern() { self.p.pal.border } else { scene.tile };
+        self.p.block(rect, edge, scene.background, 5.0);
         self.p.text_centred(rect, words, style, scene.gold);
         (w, h)
     }
@@ -100,12 +101,12 @@ impl Help {
             self.logo = Some((side, crate::looks::logo(&crate::png::resize(logo, width as usize, side as usize), &p.pal)));
         }
         let scene = Scene::of(&p.pal);
-        p.c.fill_alpha(Rect::new(0, 0, size.0, size.1), 0x000000, 110);
+        p.veil(size, 110);
         let width = p.px(WIDTH).min(size.0 - p.px(24.0));
         let most_h = size.1 - p.px(24.0);
         let height = if self.content_h > 0 { self.content_h.min(most_h) } else { most_h };
         let frame = Rect::new((size.0 - width) / 2, (size.1 - height) / 2, width, height);
-        let under = p.c.corners_under(frame, p.px(crate::paint::CARD_RADIUS));
+        let under = p.c.corners_under(frame, p.card_radius());
         p.card(frame, scene.gold, scene.background);
         self.hits.card = frame;
         let bar_w = p.px(10.0);
@@ -148,7 +149,7 @@ impl Help {
             pen.p.c.image(logo, pen.x, top + ((block_h - logo_h) / 2).max(0));
         }
         pen.y = top + ((logo_h - block_h) / 2).max(0);
-        pen.p.text.draw(pen.p.c, &t("help_title").to_uppercase(), pen.x + aside, pen.y, title, scene.gold);
+        pen.p.title(&t("help_title"), pen.x + aside, pen.y, title);
         pen.y += pen.p.text.line_height(title) + pen.p.px(2.0);
         pen.y += pen.lines(&t("help_intro"), x + aside, room - aside, style, scene.text);
         pen.y = pen.y.max(top + logo_h) + pen.p.px(12.0);
@@ -215,8 +216,7 @@ impl Help {
         let badge_h = p.px(4.0) + p.px(42.0) * buttons.len() as i32;
         let h = 2 * pad + text_h.max(badge_h);
         let card = Rect::new(pen.x, pen.y, pen.room, h);
-        p.c.fill(card, scene.edge);
-        p.c.fill(card.inset(1, 1), scene.card);
+        p.block(card, scene.edge, scene.card, kit::LIST);
         let number_style = p.bold(9.0);
         p.text.draw(p.c, &number.to_string(), card.x + pad + p.px(2.0), card.y + pad, number_style, scene.gold);
         let mut top = card.y + pad + p.px(2.0);
@@ -224,9 +224,16 @@ impl Help {
             // one face for all, as wide as the band's tiles need (Arthur, 14 Dec 2026); the gold ones stand out by their edge
             let tile = matches!(icon, Icon::TilePlay | Icon::TileFrontEnd);
             let face = Rect::new(card.x + pad + p.px(14.0), top, p.px(48.0), p.px(36.0));
-            p.c.fill(face, if *gold { scene.gold } else { scene.rim });
             let edge = if *gold { p.px(2.0) } else { p.px(1.0) }.max(1);
-            p.c.fill(face.inset(edge, edge), scene.face);
+            if p.modern() {
+                p.filled(face, kit::FIELD, scene.face);
+                if *gold {
+                    p.focus_ring(face, kit::FIELD);
+                }
+            } else {
+                p.c.fill(face, if *gold { scene.gold } else { scene.rim });
+                p.c.fill(face.inset(edge, edge), scene.face);
+            }
             // a width: the cabinet is taller than wide, its height is what the face holds
             let size = p.px(if *icon == Icon::TileFrontEnd { 22.0 } else if tile { 38.0 } else if *gold { 32.0 } else { 26.0 });
             p.icon(*icon, if *gold { scene.gold } else { scene.text }, size, false, face.centre());
@@ -279,8 +286,8 @@ impl Help {
         let h = 2 * pad + pen.p.text.line_height(head) + pen.p.px(3.0) + lead_h + rows.len() as i32 * row_h + pen.p.px(2.0)
             + note.len() as i32 * pen.p.text.line_height(small);
         let card = Rect::new(pen.x, start, pen.room, h);
-        pen.p.c.fill(card, scene.tile);
-        pen.p.c.fill(card.inset(1, 1), scene.card);
+        let edge = if pen.p.modern() { pen.p.pal.subtle_border } else { scene.tile };
+        pen.p.block(card, edge, scene.card, kit::LIST);
         let x0 = card.x + pad;
         let mut y = card.y + pad;
         pen.p.text.draw(pen.p.c, &strings.t(title), x0, y, head, scene.gold);
@@ -319,8 +326,8 @@ impl Help {
         let lines = pen.p.text.wrap(&text, room, body).len() as i32;
         let title_h = pen.p.text.line_height(head) + pen.p.px(3.0);
         let card = Rect::new(pen.x, pen.y, pen.room, 2 * pad + title_h + lines * pen.p.text.line_height(body));
-        pen.p.c.fill(card, scene.tile);
-        pen.p.c.fill(card.inset(1, 1), scene.card);
+        let edge = if pen.p.modern() { pen.p.pal.subtle_border } else { scene.tile };
+        pen.p.block(card, edge, scene.card, kit::LIST);
         pen.p.text.draw(pen.p.c, &strings.t("help_saves"), card.x + pad, card.y + pad, head, scene.gold);
         pen.y = card.y + pad + title_h;
         pen.lines(&text, card.x + pad, room, body, scene.text);
@@ -337,8 +344,8 @@ impl Help {
         let measure = self.together_body(pen, scene, strings, x0, room, start + pad, false);
         let h = measure - start + pad;
         let card = Rect::new(pen.x, start, pen.room, h);
-        pen.p.c.fill(card, scene.tile);
-        pen.p.c.fill(card.inset(1, 1), scene.card);
+        let edge = if pen.p.modern() { pen.p.pal.subtle_border } else { scene.tile };
+        pen.p.block(card, edge, scene.card, kit::LIST);
         self.together_body(pen, scene, strings, x0, room, start + pad, true);
         pen.y = card.bottom();
     }

@@ -1108,7 +1108,7 @@ impl App {
                 let style = if mono { Style::mono(s.pt(10.0)) } else { Style::ui(s.pt(10.0)) };
                 let shown = crate::form::shown_text(&text, secret);
                 if let Some(measure) = self.text.as_mut() {
-                    edit.place(&text, &shown, x - rect.x - s.px(6.0), measure, style, self.mods.shift_key());
+                    edit.place(&text, &shown, x - rect.x - crate::form::field_pad(s, self.ui.modern()), measure, style, self.mods.shift_key());
                 }
                 self.ui.mp.editing = Some(edit);
             }

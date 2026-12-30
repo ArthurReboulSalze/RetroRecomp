@@ -4,6 +4,7 @@
 //! text box of several lines (`Memo`). What a click means is the window's (extras_app.rs): a panel only names it (`XAct`).
 
 use crate::gfx::Rect;
+use crate::modern::kit;
 use crate::paint::{thumb, Look, Paint, State};
 use crate::text::{Style, Text};
 use crate::theme::{mix, Palette, Rgb};
@@ -189,9 +190,8 @@ impl Hits {
 /// A button of a panel: its face, its words centred, and its place among the hits.
 pub fn button(p: &mut Paint, hits: &mut Hits, rect: Rect, words: &str, act: XAct, primary: bool, disabled: bool) {
     let hover = hits.is(&act);
-    p.button_face(rect, if primary { Look::Primary } else { Look::Plain }, State { hover, disabled, ..State::default() });
-    let ink = if disabled { p.pal.disabled } else if primary { p.pal.gold_text } else { p.pal.text };
-    p.text_centred(rect, words, p.ui(9.0), ink);
+    let style = p.body();
+    p.button(rect, words, if primary { Look::Primary } else { Look::Plain }, State { hover, disabled, ..State::default() }, style);
     if !disabled {
         hits.push(rect, act);
     }
@@ -199,7 +199,7 @@ pub fn button(p: &mut Paint, hits: &mut Hits, rect: Rect, words: &str, act: XAct
 
 /// A button's width for its words.
 pub fn button_width(p: &mut Paint, words: &str) -> i32 {
-    p.text.width(words, p.ui(9.0)) + p.px(32.0)
+    p.text.width(words, p.body()) + p.px(32.0)
 }
 
 /// Buttons laid from the right edge leftwards, `gap` between them; returns the left edge of the last.
@@ -216,7 +216,7 @@ pub fn buttons_right(p: &mut Paint, hits: &mut Hits, right: i32, y: i32, h: i32,
 
 /// The modal frame of a panel: the window dimmed, a card with a gold edge, `width` × `height` design px at most.
 pub fn frame(p: &mut Paint, size: (i32, i32), width: f32, height: i32, background: Rgb) -> Rect {
-    p.c.fill_alpha(Rect::new(0, 0, size.0, size.1), 0x000000, 110);
+    p.veil(size, 110);
     let w = p.px(width).min(size.0 - p.px(24.0));
     let h = height.min(size.1 - p.px(24.0));
     let rect = Rect::new((size.0 - w) / 2, (size.1 - h) / 2, w, h);
@@ -250,7 +250,7 @@ impl TextView {
     }
 
     fn style(&self, p: &Paint) -> Style {
-        if self.mono { Style::mono(p.s.pt(9.0)) } else { p.ui(9.0) }
+        if self.mono { Style::mono(p.s.pt(9.0)) } else { p.body() }
     }
 
     pub fn paint(&mut self, p: &mut Paint, rect: Rect, background: Rgb, ink: Rgb) {
@@ -262,8 +262,7 @@ impl TextView {
             self.lines = p.text.wrap(&self.text.replace('\t', "    ").replace('\r', ""), room.max(10), style);
             self.wrapped_for = (room, style.px.to_bits());
         }
-        p.c.fill(rect, background);
-        p.c.frame(rect, p.pal.border, 1);
+        p.block(rect, p.pal.border, background, kit::LIST);
         let line = p.text.line_height(style);
         self.area = Rect::new(rect.x, rect.y, rect.w - bar_w, rect.h);
         self.bar = Rect::new(rect.right() - bar_w - 1, rect.y + 1, bar_w, rect.h - 2);
@@ -397,8 +396,7 @@ impl Memo {
         let pal = p.pal;
         let style = p.ui(9.0);
         let pad = p.px(8.0);
-        p.c.fill(rect, if self.focused { pal.gold } else { pal.border });
-        p.c.fill(rect.inset(1, 1), background);
+        p.block(rect, if self.focused { pal.gold } else { pal.border }, background, kit::FIELD);
         self.ranges = Memo::wrap(p.text, &self.text, rect.w - 2 * pad, style);
         let line = p.text.line_height(style);
         let shown = ((rect.h - 2 * pad) / line.max(1)).max(1) as usize;
@@ -533,7 +531,7 @@ impl Progress {
         let width = p.px(500.0).min(size.0 - p.px(24.0));
         let pad = p.px(22.0);
         let room = width - 2 * pad;
-        let (title, body, small) = (p.bold(10.0), p.ui(9.0), p.ui(8.0));
+        let (title, body, small) = (if p.modern() { p.title_style(&self.title, width - 2 * pad) } else { p.bold(10.0) }, p.body(), p.small());
         let step_lines = p.text.wrap(&self.step, room, body);
         let detail_lines = p.text.wrap(&self.detail, room, small);
         let note_lines = if self.note.is_empty() { Vec::new() } else { p.text.wrap(&self.note, room, small) };
@@ -547,7 +545,7 @@ impl Progress {
         let rect = frame(p, size, 500.0, height, pal.panel);
         let x = rect.x + pad;
         let mut y = rect.y + pad;
-        p.text.draw(p.c, &self.title.to_uppercase(), x, y, title, pal.gold);
+        p.title(&self.title, x, y, title);
         y += title_h + p.px(10.0);
         for line in &step_lines {
             p.text.draw(p.c, line, x, y, body, pal.text);
@@ -555,15 +553,20 @@ impl Progress {
         }
         y += p.px(6.0);
         let track = Rect::new(x, y, room, bar_h);
-        p.c.fill(track, pal.field);
+        if p.modern() {
+            p.c.round_rect(track, bar_h / 2, pal.button);
+        } else {
+            p.c.fill(track, pal.field);
+        }
         match self.share {
+            Some(share) if p.modern() => p.track(track, share.clamp(0.0, 1.0), 0.0),
             Some(share) => p.c.fill(Rect::new(x, y, (room as f32 * share.clamp(0.0, 1.0)).round() as i32, bar_h), pal.gold),
             None => {
                 let block = room / 4;
                 let phase = (self.started.elapsed().as_secs_f32() * 0.6) % 1.0;
                 let travel = (phase * 2.0 - 1.0).abs();
                 let left = x + ((room - block) as f32 * (1.0 - travel)) as i32;
-                p.c.fill(Rect::new(left, y, block, bar_h), pal.gold);
+                p.c.round_rect(Rect::new(left, y, block, bar_h), if p.modern() { bar_h / 2 } else { 0 }, pal.gold);
             }
         }
         y += bar_h + p.px(6.0);
@@ -608,7 +611,8 @@ impl Notes {
         let used = p.paragraph(Rect::new(inner.x, inner.y, inner.w, inner.h / 3), &self.question, body, pal.text);
         let mut y = inner.y + used + p.px(12.0);
         let heading = p.bold(9.0);
-        p.text.draw(p.c, words.0, inner.x, y, heading, pal.gold);
+        let ink = p.title_ink();
+        p.text.draw(p.c, words.0, inner.x, y, heading, ink);
         y += p.text.line_height(heading) + p.px(4.0);
         let button_h = p.px(30.0);
         let foot = inner.bottom() - button_h;
@@ -680,14 +684,19 @@ impl Notices {
         let body = p.ui(10.0);
         let list_w = (self.files.iter().map(|name| p.text.width(name, body)).max().unwrap_or(0) + p.px(24.0)).min(inner.w / 3);
         self.list = Rect::new(inner.x, top, list_w, foot - p.px(12.0) - top);
-        p.c.fill(self.list, pal.panel);
+        let under = if p.modern() { p.list_ground(self.list, pal.border) } else { None };
+        if !p.modern() {
+            p.c.fill(self.list, pal.panel);
+        }
         self.row_h = p.text.line_height(body) + p.px(6.0);
         let shown = (self.list.h / self.row_h.max(1)).max(1) as usize;
         self.first = self.first.min(self.files.len().saturating_sub(shown));
         for (offset, name) in self.files.iter().enumerate().skip(self.first).take(shown) {
             let row = Rect::new(self.list.x, self.list.y + (offset - self.first) as i32 * self.row_h, self.list.w, self.row_h);
             let hover = self.hits.is(&XAct::Notice(offset));
-            if offset == self.chosen {
+            if p.modern() {
+                p.row_ground(row, offset == self.chosen, hover, false);
+            } else if offset == self.chosen {
                 p.c.fill(row, pal.border);
             } else if hover {
                 p.c.fill(row, pal.hover);
@@ -695,8 +704,9 @@ impl Notices {
             p.text_left(Rect::new(row.x + p.px(8.0), row.y, row.w - p.px(12.0), row.h), name, body, pal.text);
             self.hits.push(row, XAct::Notice(offset));
         }
+        p.list_end(self.list, under);
         let view = Rect::new(self.list.right() + p.px(10.0), top, inner.right() - self.list.right() - p.px(10.0), self.list.h);
-        self.view.paint(p, view, pal.panel, pal.text);
+        self.view.paint(p, view, if p.modern() { pal.field } else { pal.panel }, pal.text);
         let upx = words.1.to_string();
         let w = button_width(p, &upx);
         button(p, &mut self.hits, Rect::new(inner.x, foot, w, button_h), &upx, XAct::Open(UPX_SOURCE_URL), false, false);
@@ -754,7 +764,8 @@ impl Report {
         let pad = p.px(22.0);
         let width = p.px(620.0).min(size.0 - p.px(24.0));
         let room = width - 2 * pad;
-        let (title, body, bold, small, mono) = (p.bold(9.0), p.ui(9.0), p.bold(9.0), p.ui(8.0), Style::mono(p.s.pt(9.0)));
+        let title = p.title_style(&strings.t("report_title"), width - 2 * pad);
+        let (body, bold, small, mono) = (p.body(), p.bold(9.0), p.small(), Style::mono(p.s.pt(9.0)));
         // the lines above the preview, in their styles and colours
         let mut lines: Vec<(Vec<String>, Style, Rgb, i32)> = Vec::new();
         let intro = strings.t(if self.kind == "conversion" { "report_intro" } else { "report_intro_manual" });
@@ -818,7 +829,7 @@ impl Report {
         self.hits.card = rect;
         let x = rect.x + pad;
         let mut y = rect.y + pad;
-        p.text.draw(p.c, &strings.t("report_title").to_uppercase(), x, y, title, pal.gold);
+        p.title(&strings.t("report_title"), x, y, title);
         y += title_h;
         for (wrapped, style, colour, gap) in &lines {
             y += gap;

@@ -9,6 +9,7 @@ use crate::gfx::Rect;
 use crate::icons::Icon;
 use crate::i18n::{Arg, Strings};
 use crate::json::Json;
+use crate::modern::kit;
 use crate::paint::{Look, Paint, State};
 use crate::view::Target;
 use std::collections::{HashMap, HashSet};
@@ -736,8 +737,14 @@ pub fn space_words(ui: &Ui, part: &str) -> (String, String, bool) {
 pub fn paint(ui: &mut Ui, placed: &Placed, p: &mut Paint) {
     let pal = p.pal;
     let style = p.ui(9.0);
-    p.card(placed.list, pal.subtle_border, pal.panel);
-    p.card(placed.panel, pal.subtle_border, pal.background);
+    let modern = p.modern();
+    if modern {
+        // the parts stand on the page itself, the panel in a card of its own
+        p.boxed(placed.panel, kit::CARD, pal.subtle_border, pal.background);
+    } else {
+        p.card(placed.list, pal.subtle_border, pal.panel);
+        p.card(placed.panel, pal.subtle_border, pal.background);
+    }
     let rule = Rect::new(placed.panel.x + p.px(18.0), placed.panel.y + placed.heading_h - 1, placed.panel.w - p.px(36.0), 1);
     p.c.fill(rule, pal.subtle_border);
     for (number, column) in placed.columns.iter().enumerate() {
@@ -753,11 +760,12 @@ pub fn paint(ui: &mut Ui, placed: &Placed, p: &mut Paint) {
             let title_style = p.bold(9.0);
             let half = p.text.line_height(title_style) / 2;
             let frame = Rect::new(rect.x, rect.y + half, rect.w, rect.h - half);
-            p.c.round_frame(frame, p.px(4.0), 1, pal.subtle_border);
+            p.c.round_frame(frame, p.px(if modern { kit::LIST } else { 4.0 }), 1, pal.subtle_border);
             let words = p.text.elide(title, rect.w - p.px(24.0), title_style);
             let w = p.text.width(&words, title_style);
             p.c.fill(Rect::new(rect.x + p.px(8.0), rect.y, w + p.px(8.0), half * 2), pal.background);
-            p.text.draw(p.c, &words, rect.x + p.px(12.0), rect.y, title_style, pal.gold);
+            let ink = p.title_ink();
+            p.text.draw(p.c, &words, rect.x + p.px(12.0), rect.y, title_style, ink);
         }
         for (index, widget) in column.widgets.iter().enumerate() {
             let rect = Rect::new(widget.rect.x, widget.rect.y - scroll, widget.rect.w, widget.rect.h);
@@ -771,26 +779,31 @@ pub fn paint(ui: &mut Ui, placed: &Placed, p: &mut Paint) {
                 Kind::Section(_) => {}
                 Kind::Part { part, name } => {
                     let shown = ui.options.part == *part;
-                    let radius = p.px(4.0);
-                    if shown || state.hover {
+                    let radius = p.px(if modern { kit::FIELD } else { 4.0 });
+                    if modern && (shown || state.hover) {
+                        // as a line of the side bar: its ground, and the accent's mark at its edge
+                        p.c.round_rect(rect, radius, if shown { pal.button } else { crate::theme::mix(pal.background, pal.button, 0.55) });
+                    } else if shown || state.hover {
                         p.c.round_rect(rect, radius, if shown { pal.selected } else { pal.hover });
                     }
                     if shown {
                         // the mark of the part shown, clear of the corners however round they are
-                        p.c.fill(Rect::new(rect.x + p.px(4.0), rect.y + rect.h / 4, p.px(3.0), rect.h - rect.h / 4 * 2), pal.gold);
+                        let mark = Rect::new(rect.x + p.px(4.0), rect.y + rect.h / 4, p.px(3.0), rect.h - rect.h / 4 * 2);
+                        p.c.round_rect(mark, if modern { p.px(1.5) } else { 0 }, pal.gold);
                     }
                     if shown && ui.options.list_focus {
                         p.c.round_frame(rect, radius, p.px(1.0).max(1), pal.gold);
                     }
                     let start = rect.x + p.px(crate::options_page::PART_TEXT);
-                    let ink = if shown || state.hover { pal.gold } else { pal.muted };
-                    p.icon(part.icon(), ink, p.px(24.0), false, (rect.x + p.px(26.0), rect.y + rect.h / 2));
+                    let ink = if shown || state.hover && !modern { pal.gold } else { pal.muted };
+                    p.icon(part.icon(), ink, p.px(if modern { 20.0 } else { 24.0 }), false, (rect.x + p.px(26.0), rect.y + rect.h / 2));
                     let words = if shown { p.bold(9.0) } else { style };
                     p.text_left(Rect::new(start, rect.y, rect.right() - start - p.px(6.0), rect.h), name, words, pal.text);
                 }
                 Kind::Title(title) => {
                     let style = p.bold(crate::options_page::TITLE);
-                    p.text_left(rect, title, style, pal.gold);
+                    let ink = p.title_ink();
+                    p.text_left(rect, title, style, ink);
                 }
                 Kind::Text { lines, muted } => {
                     let line = p.text.line_height(style);
@@ -833,13 +846,14 @@ pub fn paint(ui: &mut Ui, placed: &Placed, p: &mut Paint) {
                 }
                 Kind::Icon { icon, .. } => {
                     p.button_face(rect, Look::Plain, state);
-                    let ink = if widget.enabled { pal.gold } else { pal.disabled };
+                    let ink = if !widget.enabled { pal.disabled } else if modern { pal.muted } else { pal.gold };
                     p.icon(*icon, ink, p.px(18.0), false, rect.centre());
                 }
                 Kind::Swatch { key } => {
                     let colour = crate::theme::parse_colour(ui.options.text(key));
-                    p.c.round_rect(rect, p.px(4.0), colour.unwrap_or(pal.field));
-                    p.c.round_frame(rect, p.px(4.0), 1, pal.border);
+                    let radius = p.px(if modern { 6.0 } else { 4.0 });
+                    p.c.round_rect(rect, radius, colour.unwrap_or(pal.field));
+                    p.c.round_frame(rect, radius, 1, pal.border);
                 }
                 Kind::Spinner => {
                     let radius = (rect.h as f32 / 2.0 - p.px(5.0) as f32).max(3.0);

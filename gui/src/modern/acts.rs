@@ -4,48 +4,126 @@
 use crate::account_app::{knowledge_items, site_items, AAct};
 use crate::app::{Action, App, Pending, Ui};
 use crate::json::obj;
+use crate::extras::XAct;
+use crate::games_app::GAct;
+use crate::modern::pictures::Thin;
 use crate::overlay::{Item, Menu, Overlay};
 use crate::theme::WindowStyle;
-use crate::view::Btn;
+use crate::view::{Btn, Target};
 
-/// « More »: what today's toolbar has at its right, the network's sign, the phone's and its switch, the language.
-fn more_items(ui: &Ui) -> Vec<Item> {
-    let button = |btn: Btn, key: &str| Item::Command { label: ui.tr(key), enabled: ui.enabled(btn), action: Action::Btn(btn) };
-    let on = |key: &str, on: bool| format!("{} · {}", ui.tr(key), ui.tr(if on { "switch_on" } else { "switch_off" }));
-    let news = if ui.extras.news() && ui.enabled(Btn::Update) { format!("{} · {}", ui.tr("updates_word"), ui.tr("new_word")) } else { ui.tr("updates_word") };
+/// The picture of a menu's line, by what the line does, in every menu of this style; and whether it takes away something that is not there
+/// any more afterwards (its words are red).
+pub fn picture(action: &Action) -> (Option<Thin>, bool) {
+    let picture = match action {
+        Action::Btn(btn) => match btn {
+            Btn::ConvertAll => Thin::ConvertAll,
+            Btn::Convert => Thin::Convert,
+            Btn::Options => Thin::Options,
+            Btn::Update => Thin::Download,
+            Btn::Visible => Thin::Antenna,
+            Btn::Phone | Btn::PhoneServe => Thin::Phone,
+            Btn::Help => Thin::Help,
+            Btn::Report => Thin::Report,
+            Btn::Discord => Thin::Community,
+            Btn::Credits => Thin::Info,
+            Btn::Board => Thin::Trophy,
+            _ => return (None, false),
+        },
+        Action::Retry => Thin::Retry,
+        Action::AutoCover => Thin::Scan,
+        Action::LogCopy => Thin::Copy,
+        Action::LogSelectAll | Action::SelectAll => Thin::List,
+        Action::OpenRomFolder => Thin::RomFolder,
+        Action::OpenGameFolder => Thin::Folder,
+        Action::OpenConversionLog => Thin::List,
+        Action::RemoveSelected => Thin::Minus,
+        Action::Clear => Thin::Clear,
+        Action::ColumnsReset(_) => Thin::Retry,
+        Action::Extra(XAct::ReportRow(_) | XAct::ReportRows(_) | XAct::ReportGame(_)) => Thin::Report,
+        Action::Extra(XAct::Patch(..)) => Thin::Plus,
+        Action::Phone(crate::phone_app::PAct::Remove(_)) => Thin::Minus,
+        Action::Phone(_) => Thin::Phone,
+        Action::Bundle(crate::bundle_app::BAct::Delete) => return (Some(Thin::Cross), true),
+        Action::Bundle(crate::bundle_app::BAct::Folder(_)) => Thin::Folder,
+        Action::Bundle(crate::bundle_app::BAct::Make) => Thin::ConvertAll,
+        Action::Games(act) => match act {
+            GAct::Play => Thin::Play,
+            GAct::Host => Thin::Multi,
+            GAct::Favorite => Thin::Star,
+            GAct::FetchInfo => Thin::Info,
+            GAct::Covers | GAct::QueueCovers | GAct::ApplyCovers => Thin::Image,
+            GAct::UndoCover => Thin::Left,
+            GAct::RemoveCover => Thin::Minus,
+            GAct::Reconvert | GAct::ReconvertWith(..) => Thin::Retry,
+            GAct::Rescan => Thin::Search,
+            GAct::Further(_) => Thin::Paths,
+            GAct::OpenFolder => Thin::Folder,
+            GAct::CustomReset => Thin::Retry,
+            GAct::Delete => return (Some(Thin::Cross), true),
+            _ => return (None, false),
+        },
+        Action::Account(act) => match act {
+            AAct::Sync => Thin::Scan,
+            AAct::Import => Thin::Download,
+            AAct::Export | AAct::Site(_) => Thin::External,
+            AAct::Memory => Thin::Knowledge,
+            AAct::Name | AAct::Pseudonym => Thin::User,
+            AAct::SignOut => Thin::SignOut,
+            _ => return (None, false),
+        },
+        _ => return (None, false),
+    };
+    (Some(picture), false)
+}
+
+/// A line with something at its right, under its own picture (`picture`).
+fn ended(item: Item, right: String, news: bool) -> Item {
+    Item::With { icon: None, right, news, hint: None, item: Box::new(item) }
+}
+
+/// « More »: what today's toolbar has at its right, the network's sign, the phone's and its switch, the language. What stands at the right of a
+/// line is a state read as the menu opens: every line that changes one closes the menu.
+pub(crate) fn more_items(ui: &Ui) -> Vec<Item> {
+    let line = |btn: Btn, label: String, enabled: bool, right: String, news: bool| Item::With {
+        // « Options… » in a toolbar's hint is « Options » in a list
+        icon: None, right, news, hint: ui.tooltip_for(Target::Button(btn)).filter(|_| ui.tips),
+        item: Box::new(Item::Command { label: label.trim_end_matches(['…', '.']).to_string(), enabled, action: Action::Btn(btn) }),
+    };
+    let button = |btn: Btn, key: &str, right: String| line(btn, ui.tr(key), ui.enabled(btn), right, false);
+    let switch = |on: bool| ui.tr(if on { "switch_on" } else { "switch_off" }).to_lowercase();
+    let news = ui.extras.news() && ui.enabled(Btn::Update);
+    let cascade = |icon: Thin, key: &str, enabled: bool, right: String, items: Vec<Item>| Item::With {
+        icon: Some(icon), right, news: false, hint: None, item: Box::new(Item::Cascade { label: ui.tr(key), enabled, items }),
+    };
     let mut items = vec![
-        if ui.options_open { Item::Command { label: ui.tr("options_close"), enabled: true, action: Action::Btn(Btn::Options) } } else { button(Btn::Options, "options") },
-        Item::Command { label: news, enabled: ui.enabled(Btn::Update), action: Action::Btn(Btn::Update) },
-        Item::Cascade { label: ui.tr("knowledge"), enabled: ui.enabled(Btn::Knowledge), items: knowledge_items(ui) },
-        Item::Separator,
-        Item::Command { label: on("mp_visible", ui.visible), enabled: true, action: Action::Btn(Btn::Visible) },
+        if ui.options_open { line(Btn::Options, ui.tr("options_close"), true, String::new(), false) } else { button(Btn::Options, "options", String::new()) },
+        line(Btn::Update, ui.tr("updates_word"), ui.enabled(Btn::Update), if news { ui.tr("new_word") } else { String::new() }, news),
     ];
     if ui.phone.offered {
-        items.push(button(Btn::Phone, "phone_title"));
-        items.push(Item::Command { label: on("phone_serve", ui.phone.serving), enabled: true, action: Action::Btn(Btn::PhoneServe) });
+        items.push(button(Btn::Phone, "phone_title", ui.phone.first().map_or(String::new(), |known| known.name.clone())));
+        items.push(line(Btn::PhoneServe, ui.tr("phone_serve"), true, switch(ui.phone.serving), false));
     }
-    items.extend([Item::Separator, button(Btn::Help, "help")]);
+    items.push(line(Btn::Visible, ui.tr("mp_visible"), true, switch(ui.visible), false));
+    items.push(cascade(Thin::Knowledge, "knowledge", ui.enabled(Btn::Knowledge), String::new(), knowledge_items(ui)));
+    items.extend([Item::Separator, button(Btn::Help, "help_key_help", String::new())]);
     if ui.sending_available {
-        items.push(button(Btn::Report, "report_title"));
+        items.push(button(Btn::Report, "report_title", String::new()));
     }
     let languages = ui.languages.iter().enumerate().map(|(index, (code, name))| {
         Item::Radio { label: name.clone(), checked: *code == ui.language, enabled: true, action: Action::LanguagePicked(index) }
     }).collect();
-    items.extend([button(Btn::Discord, "discord"), button(Btn::Credits, "credits"), Item::Separator, Item::Cascade { label: ui.tr("language"), enabled: true, items: languages }]);
-    for item in &mut items {
-        // « Options… » in a toolbar's hint is « Options » in a list
-        if let Item::Command { label, .. } = item {
-            *label = label.trim_end_matches(['…', '.']).to_string();
-        }
-    }
+    let spoken = ui.languages.iter().find(|(code, _)| *code == ui.language).map_or(String::new(), |(_, name)| name.clone());
+    let version = if ui.version.is_empty() { String::new() } else { format!("v{}", ui.version) };
+    items.extend([button(Btn::Discord, "discord", String::new()), Item::Separator, cascade(Thin::Globe, "language", true, spoken, languages),
+                  button(Btn::Credits, "credits", version)]);
     items
 }
 
 /// The player in short form: all that a click on his corner gives in a high window.
-fn player_items(ui: &Ui) -> Vec<Item> {
+pub(crate) fn player_items(ui: &Ui) -> Vec<Item> {
     let act = |label: String, enabled: bool, act: AAct| Item::Command { label, enabled, action: Action::Account(act) };
     let player = &ui.player;
-    let mut items: Vec<Item> = player.numbers(ui).into_iter().map(|(value, word)| act(format!("{value} {word}"), false, AAct::Close)).collect();
+    let mut items: Vec<Item> = player.numbers(ui).into_iter().map(|(value, word)| ended(act(word, false, AAct::Close), value, false)).collect();
     if !items.is_empty() {
         items.push(Item::Separator);
     }
@@ -58,7 +136,9 @@ fn player_items(ui: &Ui) -> Vec<Item> {
         items.extend(site_items(ui).into_iter().take(if player.may_choose() { 2 } else { 3 }));
         items.push(Item::Separator);
     }
-    items.push(Item::Command { label: ui.tr(if player.signed { "account_sign_out" } else { "account_sign_in" }), enabled: ui.enabled(Btn::Sign), action: Action::Btn(Btn::Sign) });
+    let (word, icon) = if player.signed { ("account_sign_out", Thin::SignOut) } else { ("account_sign_in", Thin::SignIn) };
+    items.push(Item::With { icon: Some(icon), right: String::new(), news: false, hint: None,
+                            item: Box::new(Item::Command { label: ui.tr(word), enabled: ui.enabled(Btn::Sign), action: Action::Btn(Btn::Sign) }) });
     items
 }
 
@@ -67,14 +147,14 @@ impl App {
         let Some(placed) = self.layout.modern.clone() else { return };
         let place = self.layout.buttons.iter().find(|(one, _)| *one == btn).map(|(_, rect)| *rect).unwrap_or_default();
         // a menu of the bar stands beside it, its foot at the button's
-        let beside = (placed.bar.right() - 2, place.bottom());
+        let beside = |items: Vec<Item>| Some(Overlay::Menu(Menu::new((placed.bar.right() - 2, place.bottom()), items).rising()));
         match btn {
             Btn::Fold => {
                 self.ui.bar_closed = Some(!placed.folded);
                 self.request("preferences", obj([("values", obj([("bar_closed", (!placed.folded).into())]))]), Pending::Ignore);
             }
-            Btn::More => self.ui.overlay = Some(Overlay::Menu(Menu::new(beside, more_items(&self.ui)))),
-            Btn::Account => self.ui.overlay = Some(Overlay::Menu(Menu::new(beside, player_items(&self.ui)))),
+            Btn::More => self.ui.overlay = beside(more_items(&self.ui)),
+            Btn::Account => self.ui.overlay = beside(player_items(&self.ui)),
             Btn::Columns => self.columns_menu(false),
             Btn::LogCopy => {
                 // what is chosen, else the whole log; the choice stays as it was

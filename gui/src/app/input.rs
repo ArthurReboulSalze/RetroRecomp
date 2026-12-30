@@ -144,9 +144,14 @@ impl App {
             }
         }
         if let Some(overlay) = &mut self.ui.overlay {
-            let mut list_tip = None;
+            let (mut list_tip, mut beside) = (None, None);
             let changed = match overlay {
-                Overlay::Menu(menu) => menu.hover(x, y),
+                Overlay::Menu(menu) => {
+                    let changed = menu.hover(x, y);
+                    beside = menu.tip().map(|(_, place)| place);
+                    list_tip = Some(menu.tip().map(|(words, _)| words.to_string()));
+                    changed
+                }
                 Overlay::Dropdown(list) => {
                     let changed = list.hover(x, y);
                     list_tip = Some(list.tip().map(str::to_string));
@@ -188,7 +193,7 @@ impl App {
             };
             // a list's item with a word of its own (the Neo Geo's): its tooltip while the pointer is on it
             let tip_changed = list_tip.is_some_and(|tip| {
-                let tip = tip.map(|words| (words, self.mouse));
+                let tip = tip.map(|words| (words, beside.unwrap_or(self.mouse)));
                 let moved = tip.as_ref().map(|(words, _)| words) != self.ui.tooltip.as_ref().map(|(words, _)| words);
                 if moved || tip.is_some() {
                     self.ui.tooltip = tip;

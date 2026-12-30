@@ -81,7 +81,11 @@ pub fn paint(ui: &Ui, grip: Grip, rect: Rect, p: &mut Paint) {
     let (long, thick) = (p.px(LONG), p.px(THICK).max(2));
     let (w, h) = if grip.upright() { (thick, long) } else { (long, thick) };
     let (x, y) = rect.centre();
-    let colour = if lit { p.pal.gold_hover } else { p.pal.gold };
+    let colour = match (p.modern(), lit) {
+        (true, false) => p.pal.border,          // quiet until the pointer is on it, as the log's (modern/page.rs)
+        (true, true) | (false, false) => p.pal.gold,
+        (false, true) => p.pal.gold_hover,
+    };
     p.c.round_rect(Rect::new(x - w / 2, y - h / 2, w, h), thick / 2, colour);
 }
 

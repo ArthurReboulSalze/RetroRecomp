@@ -26,6 +26,12 @@ impl Ui {
         if self.modern() { crate::gfx::CORNERS_USUAL } else { self.corners }
     }
 
+    /// A canvas dressed for the window's style before anything is drawn on it: its corners, and which face the shared pieces take.
+    pub fn dress(&self, canvas: &mut crate::gfx::Canvas) {
+        canvas.corners = self.drawn_corners();
+        canvas.modern = self.modern();
+    }
+
     pub(crate) fn new() -> Ui {
         let seed = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.subsec_nanos() as usize);
         Ui {

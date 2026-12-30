@@ -89,6 +89,8 @@ pub struct Canvas<'a> {
     /// Options › « Corners » (Arthur, 17 December 2026): how round every rounded shape is, CORNERS_SQUARE (square) to
     /// CORNERS_PILL (each radius as large as the shape allows: pills), CORNERS_USUAL the radius each drawer asks.
     pub corners: u8,
+    /// The window is in « Moderne » (modern.rs): the pieces every page shares (paint.rs, form.rs, overlay.rs) wear that style.
+    pub modern: bool,
 }
 
 /// What `Canvas::corners_under` kept: each pixel's place, its colour and the share of it that shows again.
@@ -131,7 +133,7 @@ const CORNERS_GROWTH: f32 = 24.0;
 impl<'a> Canvas<'a> {
     pub fn new(pixels: &'a mut [u32], width: i32, height: i32) -> Canvas<'a> {
         debug_assert!(pixels.len() >= (width * height) as usize);
-        Canvas { pixels, width, clip: Rect::new(0, 0, width, height), corners: CORNERS_USUAL }
+        Canvas { pixels, width, clip: Rect::new(0, 0, width, height), corners: CORNERS_USUAL, modern: false }
     }
 
     /// Run `draw` with the clip narrowed to `rect`, then put the clip back.

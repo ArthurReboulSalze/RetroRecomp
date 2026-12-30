@@ -256,12 +256,13 @@ impl Roms {
         self.hits.card = card;
         let pad = p.px(20.0);
         let inner = card.inset(pad, pad);
-        let (title, body, small) = (p.bold(12.0), p.ui(9.0), p.ui(8.0));
+        let (title, body, small) = (p.bold(12.0), p.body(), p.small());
         let (line, small_line) = (p.text.line_height(body), p.text.line_height(small));
         let control = line + p.px(10.0);
         let ready = self.before.is_some();
         // the main folder
-        p.text.draw(p.c, &t("roms_title"), inner.x, inner.y, title, pal.gold);
+        let ink = p.title_ink();
+        p.text.draw(p.c, &t("roms_title"), inner.x, inner.y, title, ink);
         let mut y = inner.y + p.text.line_height(title) + p.px(10.0);
         p.text.draw(p.c, &t("roms_root"), inner.x, y, small, pal.muted);
         if ready && !self.root.is_empty() && !self.root_ok {
@@ -367,9 +368,7 @@ impl Roms {
                 let (index, top) = (*index, here);
                 let machine = &self.machines[index];
                 let row = Rect::new(view.x, top, view.w, row_h);
-                if index % 2 == 1 {
-                    p.c.fill(row, pal.odd_row);
-                }
+                p.row_ground(row, false, false, index % 2 == 1);
                 let inset = p.px(4.0) + if makers { p.px(20.0) } else { 0 };
                 let name_room = folder_x - inset - p.px(10.0);
                 let shown = if machine.label.is_empty() { &machine.name } else { &machine.label };

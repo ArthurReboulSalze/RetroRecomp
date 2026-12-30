@@ -563,7 +563,7 @@ impl Setup {
         let card = Rect::new((size.0 - w) / 2, (size.1 - h) / 2, w, h);
         self.hits.card = card;
         let pal = p.pal;
-        let under = p.c.corners_under(card, p.px(crate::paint::CARD_RADIUS));
+        let under = p.c.corners_under(card, p.card_radius());
         p.c.fill(card, pal.background);
         let side = Rect::new(card.x, card.y, p.px(SIDE), card.h);
         self.sidebar(p, side, v);

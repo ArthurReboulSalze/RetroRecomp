@@ -3,7 +3,8 @@
 
 use super::pictures::Thin;
 use crate::gfx::Rect;
-use crate::paint::{Paint, Scale, State};
+use crate::icons::Icon;
+use crate::paint::{Look, Paint, Scale, State};
 use crate::text::{Style, Text};
 use crate::theme::{mix, Palette, Rgb};
 
@@ -34,6 +35,8 @@ pub struct Tones {
     pub soft_line: Rgb,
     pub bar_lit: Rgb,
     pub row_lit: Rgb,
+    /// What opens over the page: a menu, a list, a hint.
+    pub over: Rgb,
     pub error: Rgb,
     pub green: Rgb,
 }
@@ -45,7 +48,7 @@ impl Tones {
             line: pal.subtle_border, line_strong: pal.border, faint: mix(pal.field, pal.subtle_border, 0.5), bar_faint: mix(pal.header, pal.subtle_border, 0.6),
             text: pal.text, muted: pal.muted, disabled: pal.disabled, accent: pal.gold, accent_lit: pal.gold_hover, on_accent: pal.gold_text,
             soft: pal.selected, soft_lit: mix(pal.selected, pal.gold, 0.12), soft_line: mix(pal.selected, pal.gold, 0.35),
-            bar_lit: mix(pal.header, pal.button, 0.55), row_lit: mix(pal.field, pal.button, 0.4), error: pal.error, green: pal.green,
+            bar_lit: mix(pal.header, pal.button, 0.55), row_lit: mix(pal.field, pal.button, 0.4), over: mix(pal.background, pal.button, 0.45), error: pal.error, green: pal.green,
         }
     }
 }
@@ -62,6 +65,51 @@ pub fn strong(s: Scale, px: f32) -> Style {
 /// The body's size, and the small one of captions.
 pub const BODY: f32 = 13.0;
 pub const SMALL: f32 = 12.0;
+
+/// The radius of what the pages share: a card over the window, a list inside one, a button or a field, a line of a menu.
+pub const CARD: f32 = 14.0;
+pub const LIST: f32 = 12.0;
+pub const FIELD: f32 = 10.0;
+pub const LINE: f32 = 9.0;
+
+/// The thin picture that stands for one of the window's, and whether its outline is filled; None: the window's own is kept.
+pub fn thin_of(icon: Icon) -> Option<(Thin, bool)> {
+    Some((match icon {
+        Icon::AddRoms => Thin::AddRom,
+        Icon::Folder => Thin::Folder,
+        Icon::RomFolder => Thin::RomFolder,
+        Icon::AddRomFolder | Icon::AddExeFolder => Thin::AddFolder,
+        Icon::Clear => Thin::Clear,
+        Icon::NewPaths => Thin::Paths,
+        Icon::Options => Thin::Options,
+        Icon::Info => Thin::Info,
+        Icon::Help => Thin::Help,
+        Icon::Download => Thin::Download,
+        Icon::Report => Thin::Report,
+        Icon::BookIn => Thin::Knowledge,
+        Icon::Stop => Thin::Stop,
+        Icon::Pause => Thin::Pause,
+        Icon::Resume => Thin::Resume,
+        Icon::RetryFailed => Thin::Retry,
+        Icon::Play => Thin::Play,
+        Icon::Refresh => Thin::Scan,
+        Icon::Star => return Some((Thin::Star, true)),
+        Icon::StarOutline => Thin::Star,
+        Icon::Loupe => Thin::Search,
+        Icon::Floppy => Thin::Disk,
+        Icon::Cross => Thin::Cross,
+        Icon::Globe => Thin::Globe,
+        Icon::Sliders => Thin::Sliders,
+        Icon::Chip => Thin::Convert,
+        Icon::Swap => Thin::Swap,
+        Icon::Palette => Thin::Palette,
+        Icon::Picture => Thin::Image,
+        Icon::Machine => Thin::Games,
+        Icon::Drive => Thin::Drive,
+        Icon::Person => Thin::User,
+        _ => return None,
+    }, false))
+}
 
 /// One pixel of an edge at every scale.
 pub fn hair(s: Scale) -> i32 {
@@ -113,6 +161,25 @@ impl Paint<'_, '_> {
     pub fn filled(&mut self, rect: Rect, radius: f32, inside: Rgb) {
         let radius = self.px(radius);
         self.c.round_rect(rect, radius, inside);
+    }
+
+    /// The face of a button of the shared pages (`Paint::button_face`): what is behind a plain one shows through it.
+    pub fn modern_face(&mut self, rect: Rect, look: Look, state: State) {
+        let (t, live) = (self.tones(), !state.disabled);
+        let lit = live && (state.hover || state.pressed);
+        match look {
+            Look::Bare if lit => self.filled(rect, LINE, if state.pressed { t.control } else { t.bar_lit }),
+            Look::Bare => {}
+            Look::Primary => self.filled(rect, FIELD, if !live { t.control } else if lit { t.accent_lit } else { t.accent }),
+            Look::Convert if live => self.boxed(rect, FIELD, t.soft_line, if lit { t.soft_lit } else { t.soft }),
+            _ => {
+                if lit {
+                    self.filled(rect, FIELD, if state.pressed { t.control_lit } else { t.control });
+                }
+                let (radius, wide) = (self.px(FIELD), hair(self.s));
+                self.c.round_frame(rect, radius, wide, if live { if lit { t.line_strong } else { t.line } } else { mix(t.page, t.line, 0.6) });
+            }
+        }
     }
 
     /// The keyboard's or the pad's place: an edge of two pixels in the accent, along the button's own corners.
