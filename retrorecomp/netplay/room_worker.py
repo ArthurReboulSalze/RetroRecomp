@@ -67,7 +67,7 @@ from . import session_pipe as pipe
 from . import worker_channel as channel
 from .lan_transport import RoomError, RoomGuest, RoomHost
 from .launch import Refusal, game_arguments, launch_settings, merge_options
-from .session_pipe import LINK_ENV
+from .session_pipe import HOST_ENV, LINK_ENV
 from .lobby import game_from_dict
 from .lockstep import LockstepDriver, Settings
 from . import late_join
@@ -79,7 +79,8 @@ from .worker import result_message
 
 STATUS_EVERY = 0.1
 END_WAIT = 20.0
-HELLO_WAIT = 20.0                # seconds the host waits for its own game's HELLO before it launches (a game that starts slowly)
+HELLO_WAIT = 45.0                # seconds the host waits for its own game's HELLO before it launches (a game that starts slowly; a gun game that
+                                 # sets its guns first, once: 2,755 frames of Alien3, 8 s on a busy PC, more on an old one)
 SLOW_LINK = 8                    # a measured delay above this on a local room is applied with a lobby line (decision of 17 Nov)
 TEST_FIELDS = ('local_source', 'words_filter', 'clock_ppm', 'keep_history', 'last_frame', 'waiting_after', 'drop_after',
                'packet_rate', 'probe_seconds', 'pace', 'desync_confirm')
@@ -571,7 +572,7 @@ class RoomWorker:
         if bad is not None:                 # refused before any game is started
             raise RoomError(bad.reason)
         try:
-            session = self._open_game(game)
+            session = self._open_game({**game, 'env': {**(game.get('env') or {}), HOST_ENV: '1'}})
         except OSError as error:            # a missing or unreadable executable: said, never a silent end of the room
             raise RoomError(f'the game could not be started ({error.strerror or type(error).__name__})') from None
         try:

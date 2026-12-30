@@ -12,6 +12,7 @@ sys.path.insert(0, str(ROOT / 'tools'))
 from retrorecomp import arcade_conversion, arcade_game, arcade_regions
 from retrorecomp.arcade_machine import Build, CpuRow
 from retrorecomp.core import ConversionError
+from retrorecomp.netplay import session_pipe
 
 import arcade_player_selftest as selftest
 
@@ -191,6 +192,27 @@ class LoopTests(unittest.TestCase):
         self.assertEqual(names('quick'), ['play'])
         self.assertEqual(names('standard')[:2], ['attract', 'play'])
         self.assertGreater(len(names('extended')), 2)
+
+
+class FirstStartInAMatchTests(unittest.TestCase):
+    """30 December 2026, two PCs: a match of Line of Fire closed at its first frame when a PC had never started the game. The adapter is compiled by a
+    conversion only; what its source must keep saying is read here."""
+    TEXT = (ROOT / 'native/hostkit/adapters/rrhk_arcade.c').read_text(encoding='utf-8')
+
+    def body(self, name):
+        start = self.TEXT.index(name)
+        return self.TEXT[start:self.TEXT.index('\n}\n', start)]
+
+    def test_the_adjustment_is_never_played_inside_a_match_and_never_ends_the_game(self):
+        self.assertNotIn('return false', self.body('static bool setting_frame(void)'))       # the kit reads it as « the machine stopped »
+        self.assertIn('if (match_asked()) match_guns(); else setting_begin();', self.body('int arcade_window(void)'))
+
+    def test_the_host_alone_plays_it_before_the_match(self):
+        self.assertIn(f'getenv("{session_pipe.HOST_ENV}")', self.body('static void match_guns(void)'))
+
+    def test_a_memory_whose_guns_are_not_set_is_never_written(self):
+        line = next(line for line in self.TEXT.splitlines() if line.startswith('static bool saves_commit(void)'))
+        self.assertIn('{ return !half_set && arcade_saves_commit(); }', line)
 
 
 class NativeTests(unittest.TestCase):

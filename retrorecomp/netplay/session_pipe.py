@@ -28,6 +28,7 @@ ENV = 'RETRORECOMP_NETPLAY_PIPE'
 # A link session's game is started with this in its environment (the consoles it may run: SETUP's ports say how many it has):
 # a machine that builds its consoles before HELLO (the Game Boy Advance's engine) learns it there; the others read SETUP_LINK.
 LINK_ENV = 'RETRORECOMP_NETPLAY_LINK'
+HOST_ENV = 'RETRORECOMP_NETPLAY_HOST'        # 1: this game is the match's host, whose own save every seat plays on (rrhk_arcade.c match_guns)
 MAX_PLAYERS = 4              # RRHK_MAX_PLAYERS: the port words a RUN may carry
 
 # game -> worker
