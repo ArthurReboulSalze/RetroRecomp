@@ -200,6 +200,7 @@ int rr_cd32_pad_mode(void) { return cd_first_mode; }
 void rr_cd32_port1(int mode) { (void)mode; }
 int rr_cd32_full_width(void) { return 720; }
 int rr_cd32_full_rows(void) { return 568; }
+double rr_cd32_frame_seconds(void) { return 1.0 / 49.92; }
 bool rr_cd32_ntsc(void) { return false; }
 #ifdef PADKEYS_CDTV
 #include "hostkit/adapters/rrhk_cdtv.c"
