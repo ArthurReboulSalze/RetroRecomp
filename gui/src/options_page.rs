@@ -40,6 +40,7 @@ enum Piece {
 }
 
 struct Flow<'a> {
+    modern: bool,
     text: &'a mut Text,
     s: Scale,
     style: Style,
@@ -115,7 +116,8 @@ impl Flow<'_> {
     fn halves(&mut self, first: impl FnOnce(&mut Self), second: impl FnOnce(&mut Self)) {
         let (left, right, top) = (self.left, self.right, self.y);
         let half = (right - left - self.px(HALVES)) / 2;
-        if half < self.px(240.0) {
+        // (« Moderne » writes larger, beside its own bar: one under the other sooner, so that no name is cut)
+        if half < self.px(if self.modern { 400.0 } else { 240.0 }) {
             first(self);
             second(self);
             return;
@@ -247,7 +249,7 @@ fn entries(values: &[String], words: impl Fn(&str) -> String, chosen: &str) -> (
 
 /// Place the page in `area` (the room under the toolbar).
 pub fn build(ui: &Ui, text: &mut Text, s: Scale, area: Rect) -> Placed {
-    let style = Style::ui(s.pt(9.0));
+    let style = crate::paint::body_style(s, ui.modern());
     let line = text.line_height(style);
     let control = line + s.px(10.0);
     let foot = control + s.px(12.0);
@@ -257,7 +259,7 @@ pub fn build(ui: &Ui, text: &mut Text, s: Scale, area: Rect) -> Placed {
     let mut stays: Vec<Widget> = Vec::new();
     // the list: every part, as wide as its longest name in the language; the lines closer in a small window
     let names = Part::ALL.map(|part| ui.strings.t(part.name()));
-    let widest = names.iter().map(|name| text.width(name, Style::bold(s.pt(9.0)))).max().unwrap_or(0);
+    let widest = names.iter().map(|name| text.width(name, Style { bold: true, ..style })).max().unwrap_or(0);
     let list_w = (widest + s.px(PART_TEXT + 22.0)).clamp(s.px(176.0), s.px(250.0));
     let row = s.px(40.0).min((height - 2 * s.px(LIST_PAD)) / Part::ALL.len() as i32);
     for (index, (part, name)) in Part::ALL.into_iter().zip(names).enumerate() {
@@ -274,7 +276,7 @@ pub fn build(ui: &Ui, text: &mut Text, s: Scale, area: Rect) -> Placed {
     let title_w = text.width(&title, title_style).min(panel.w - s.px(36.0));
     stays.push(Widget { rect: Rect::new(left, panel.y + s.px(8.0), title_w, control), kind: Kind::Title(title), enabled: true, tip: None });
     let mut flow = Flow { text: &mut *text, s, style, line, control, left: left + title_w + s.px(18.0), right: panel.right() - s.px(18.0),
-                          y: panel.y + s.px(8.0), widgets: stays, sections: Vec::new() };
+                          y: panel.y + s.px(8.0), widgets: stays, sections: Vec::new(), modern: ui.modern() };
     if o.part == Part::Machines {
         let titles: Vec<String> = o.machines.iter().map(|machine| machine.title(&ui.strings)).collect();
         let chosen = o.machines.iter().position(|machine| machine.id == o.machine).unwrap_or(0);
@@ -290,7 +292,7 @@ pub fn build(ui: &Ui, text: &mut Text, s: Scale, area: Rect) -> Placed {
     let view = Rect::new(panel.x + 1, panel.y + heading_h, panel.w - 2, panel.h - heading_h - s.px(4.0));
     let bar_w = s.px(10.0);
     let right = (view.right() - bar_w - s.px(12.0)).min(left + s.px(WIDEST));
-    let mut flow = Flow { text, s, style, line, control, left, right, y: view.y + s.px(10.0), widgets: Vec::new(), sections: Vec::new() };
+    let mut flow = Flow { text, s, style, line, control, left, right, y: view.y + s.px(10.0), widgets: Vec::new(), sections: Vec::new(), modern: ui.modern() };
     match o.part {
         Part::General => general(ui, &mut flow),
         Part::Firmware => firmware(ui, &mut flow),

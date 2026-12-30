@@ -736,7 +736,7 @@ pub fn space_words(ui: &Ui, part: &str) -> (String, String, bool) {
 
 pub fn paint(ui: &mut Ui, placed: &Placed, p: &mut Paint) {
     let pal = p.pal;
-    let style = p.ui(9.0);
+    let style = crate::paint::body_style(p.s, p.modern());
     let modern = p.modern();
     if modern {
         // the parts stand on the page itself, the panel in a card of its own
@@ -757,7 +757,7 @@ pub fn paint(ui: &mut Ui, placed: &Placed, p: &mut Paint) {
         for widget in column.widgets.iter().filter(|widget| matches!(widget.kind, Kind::Section(_))) {
             let rect = Rect::new(widget.rect.x, widget.rect.y - scroll, widget.rect.w, widget.rect.h);
             let Kind::Section(title) = &widget.kind else { continue };
-            let title_style = p.bold(9.0);
+            let title_style = crate::text::Style { bold: true, ..style };
             let half = p.text.line_height(title_style) / 2;
             let frame = Rect::new(rect.x, rect.y + half, rect.w, rect.h - half);
             p.c.round_frame(frame, p.px(if modern { kit::LIST } else { 4.0 }), 1, pal.subtle_border);
@@ -797,7 +797,7 @@ pub fn paint(ui: &mut Ui, placed: &Placed, p: &mut Paint) {
                     let start = rect.x + p.px(crate::options_page::PART_TEXT);
                     let ink = if shown || state.hover && !modern { pal.gold } else { pal.muted };
                     p.icon(part.icon(), ink, p.px(if modern { 20.0 } else { 24.0 }), false, (rect.x + p.px(26.0), rect.y + rect.h / 2));
-                    let words = if shown { p.bold(9.0) } else { style };
+                    let words = if shown { crate::text::Style { bold: true, ..style } } else { style };
                     p.text_left(Rect::new(start, rect.y, rect.right() - start - p.px(6.0), rect.h), name, words, pal.text);
                 }
                 Kind::Title(title) => {
@@ -839,6 +839,11 @@ pub fn paint(ui: &mut Ui, placed: &Placed, p: &mut Paint) {
                 Kind::Choice { entries, chosen, .. } => {
                     let shown = entries.get(*chosen).cloned().unwrap_or_default();
                     p.dropdown_field(rect, &shown, style, state, pal.field);
+                }
+                // the one bright button of the page: what ends it
+                Kind::Button { act: Act::Close, label } if modern => {
+                    let bold = crate::text::Style { bold: true, ..style };
+                    p.button(rect, label, Look::Primary, state, bold);
                 }
                 Kind::Button { label, .. } => {
                     p.button_face(rect, Look::Plain, state);
