@@ -1372,6 +1372,7 @@ native/saturn_machine/patches/72-sprite-layer-window.patch
 native/saturn_machine/patches/73-line-colour-by-dot.patch
 native/saturn_machine/patches/74-screens-without-room.patch
 native/saturn_machine/patches/75-lost-sound-counted.patch
+native/saturn_machine/patches/76-dsp-next-address.patch
 native/saturn_machine/saturn_bands.c
 native/saturn_machine/saturn_disc.c
 native/saturn_machine/saturn_disc_checks.c

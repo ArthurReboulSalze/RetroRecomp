@@ -23,7 +23,7 @@ Status: **experimental**, from 1.15.7, on Windows and Linux. Some discs play wel
 | Sega Rally Championship (USA) | plays: the demo, then races |
 | Sonic R (USA) | plays: the menus and a race |
 | Street Fighter Alpha 2 (USA) | plays: the opening movie, the menus and fights |
-| Virtua Fighter Remix (USA) | plays: the demo and a whole fight; from a lone image, so its music tracks are a guess |
+| Virtua Fighter Remix (USA) | plays: the demo and a whole fight; hits and pushes from far away are corrected in a game converted from 1.20.0 on; from a lone image, so its music tracks are a guess |
 | Virtual On: Cyber Troopers (USA) | plays: the title, the machine select and the first fight; from a lone image too. About 3 % of its main processor's code is interpreted |
 | Panzer Dragoon II Zwei (USA) | plays: the opening movie, the title, a new game and the first stage; from a lone image, so its music tracks are a guess |
 | Die Hard Arcade (USA) | plays: the opening, the first fight, to its game over; from a lone image too |
@@ -143,6 +143,10 @@ One more is not counted, because every game meets it: **the time the CD drive ta
 here gives one and no console was measured. The data that follow come at once, much faster than a real drive's: loadings are shorter than on the console.
 Another is **when the pads' state reaches the game**: from the end of the vertical blank on, as Sega's SMPC manual says, about 1 millisecond later. That millisecond is the engine's (the manual gives none), and the later moment
 of a console that spaces the collections out (its `OPE` bit left at 0), close to the next blank, is not done.
+
+**Corrected in 1.20.0: hits from far away in Virtua Fighter Remix.** The game works out its collisions in a program of the SCU's DSP, which writes the address of its next transfer while the one before still moves; the engine wiped that address at the end of the transfer. A body part was then
+compared with another one's place, or with the middle of the ring. On three scripted fights 18 of 19 parts said to be touched were not, and 10 real touches were missed; after the correction (`76-dsp-next-address.patch`) 185 are touched, none wrongly, none missed, against the same geometry worked out
+outside the engine. This is inferred: Sega's manual is silent about such a write, and what speaks for it is the game's own program and that geometry. Of the other games made so far only Sonic R and Quake use that processor on their route, and the programs they load there do not do this; those they may load later were not seen.
 
 **A known difference: the caches of the two SH-2.** Native code reads the memory itself, where each processor of the console goes on with what its cache holds. It shows only where both use the same words at the same time. Virtua Fighter Remix does
 (its 3D matrices), and a fighter vanished now and then; its second SH-2 has its own copy of those words, each line read again at its first use after the game empties it. That is close to the console, not the same, so it is a list by game (`retrorecomp/saturn_words.py`), and the
