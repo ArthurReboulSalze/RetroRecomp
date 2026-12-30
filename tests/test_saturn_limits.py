@@ -133,6 +133,14 @@ class PictureTests(unittest.TestCase):
         self.assertEqual(asked('0d6=0800 0dc=8000 0d0=0002 0d8=8000 0d4=0300'), [])                     # drawn since 71 and 72
         self.assertEqual(asked('0d4=2000 0e0=0010'), ['a window made of sprites'])
 
+    def test_a_hidden_layer_can_be_the_cause_of_a_refusal(self):
+        """NBG2 by character, hidden by the colours of NBG0 (74): the engine still mixes the picture by the manual, and refuses what it does not mix."""
+        asked = lambda registers: saturn_limits.pictures(lost(16, '000=8010 020=0005 028=0020 0ee=0010 ' + registers), 4)['asked_for']
+        self.assertEqual(asked('0ec=0004 0d6=2000 0e0=0010'), ['a window made of sprites'])
+        self.assertEqual(asked('0ec=0425 0e8=0001'), ['four images mixed in one dot'])
+        self.assertEqual(asked('0ec=0001 0d6=2000 0e0=0010'), [])                          # it does not calculate
+        self.assertEqual(asked('0ec=0004 0ee=0020 02a=0002'), [])                          # its own settings refuse nothing
+
     def test_what_the_engine_draws_since_1_20_is_not_named(self):
         """The registers of the three games it left out (71 to 73), then what 73 keeps refusing, and a screen without room (74)."""
         asked = lambda registers: saturn_limits.pictures(lost(16, registers), 4)['asked_for']
