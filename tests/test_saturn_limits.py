@@ -140,7 +140,9 @@ class PictureTests(unittest.TestCase):
         self.assertEqual(asked('000=8001 020=0101 028=0111 02a=0001 0d0=0303 0d2=0303 0d4=0303 0d8=92f0 0e0=0020'), [])
         world = '000=8000 00e=134b 020=1016 028=0011 02a=1100 03a=3700 0b0=0003 0b4=7171 0d6=0008 0dc=92f2 0e0=1520 0e8=0010 0ec=0110 0ee=0030'
         self.assertEqual(asked(world), [])
-        self.assertEqual(asked(world + ' 022=0010'), ['blocks of dots in a rotating layer with its own line colour'])
+        self.assertEqual(asked(world + ' 022=0310'), ['blocks of dots in a rotating layer with its own line colour'])
+        self.assertEqual(asked(world + ' 022=0010'), [])                                                                    # blocks of one dot
+        self.assertEqual(asked((world + ' 022=0310').replace('0b0=0003 0b4=7171', '0b4=7100')), [])                          # B's table, which mode 0 does not read
         self.assertEqual(asked(world.replace('0e8=0010 0ec=0110', '0e8=0012 0ec=0112')), ['two layers that both add the line colour'])
         self.assertEqual(asked('000=8010 020=000f 028=0042 0ea=0020 0d2=2000'), [])
         self.assertEqual(asked('000=8010 020=000f 028=0010 0ea=0020'), ['a priority that changes with the dot'])

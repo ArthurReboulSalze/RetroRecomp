@@ -111,6 +111,22 @@ class RouteTests(unittest.TestCase):
                       self.assertRaisesRegex(ConversionError, said)):
                     saturn_conversion.convert(write_disc(Path(folder), product, header(product=product)))
 
+    def test_a_file_the_build_left_out_is_named(self):
+        """The engine's build says « Unentered native image » and goes on: the player's log must say which file it is, for this pass only."""
+        from retrorecomp import saturn_files
+        pieces = [saturn_files.Placement(name, 0x00200000, bytes([n]) * 16, 'linked', 9) for n, name in enumerate(('STAGE1.BIN;1', 'STAGE2.BIN;1', 'STAGE3.BIN;1'))]
+        said = [f'Unentered native image: {saturn_title.file_symbol(item)}\n'.encode() for item in pieces]
+        with tempfile.TemporaryDirectory() as folder:
+            log = Path(folder) / 'build.log'
+            self.assertEqual(saturn_build.files_not_compiled(log, 0, pieces), [])
+            log.write_bytes(said[0] + b'Unentered native image: span_06010000\n')
+            before = log.stat().st_size
+            self.assertEqual(saturn_build.files_not_compiled(log, 0, pieces), ['STAGE1.BIN;1'])
+            log.write_bytes(log.read_bytes() + said[2])
+            self.assertEqual(saturn_build.files_not_compiled(log, before, pieces), ['STAGE3.BIN;1'])
+            log.write_bytes(said[1])                                                                # the log started again
+            self.assertEqual(saturn_build.files_not_compiled(log, before, pieces), ['STAGE2.BIN;1'])
+
     def test_a_processor_the_route_never_starts_is_not_shown_as_interpreted(self):
         self.assertEqual((saturn_conversion._percent(3, 1), saturn_conversion._percent(0, 0)), ('75.00 %', 'not used (0 instructions)'))
 

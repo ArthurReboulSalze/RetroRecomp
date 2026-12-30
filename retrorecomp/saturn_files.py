@@ -18,7 +18,6 @@ from __future__ import annotations
 import bisect
 from collections import Counter, defaultdict
 from dataclasses import dataclass
-from functools import lru_cache
 import re
 
 from . import psx_disc
@@ -32,6 +31,8 @@ CACHE_THROUGH = 0x20000000
 ANCHOR = 16                                    # bytes of executed code looked for in the files
 ANCHORS_PER_PAGE = 4
 MIN_NEW = 64                                   # executed words a placement must explain that no better one did
+MOST_ENTRIES = 2400                            # of one file: the generator takes them on its command line (about 3,000 on Windows)
+MOST_CALLS = 1500                              # of one file that vote for its address: Sonic Jam's largest program has 542
 MOST_BASES = 200                               # the addresses with the most calls that are looked at
 MIN_CALLS = 8                                  # absolute calls that must land on function starts for a linked base
 LINK_SHARE = 0.5                               # of the calls that would fall inside the file at that base
@@ -249,11 +250,16 @@ def _call_targets(data: bytes) -> list[int]:
     return [address for address in absolute_calls(data) if not address & 1 and any(first <= address < end for first, end in BANKS)]
 
 
-@lru_cache(maxsize=2 * MAX_FILES)
+def _voters(data: bytes) -> list[int]:
+    """The called addresses that vote for a file's own address: all of them, or a part spread over them where a file is made of calls."""
+    targets = sorted(_call_targets(data))
+    return targets[::-(-len(targets) // MOST_CALLS) or 1]
+
+
 def link_base(data: bytes, known: tuple = ()) -> tuple[int, int] | None:
     """(base, calls that land on a function start) of a program file, from its own absolute calls; None when they do not agree. `known`:
     bases other files of the disc already proved, where a small piece with few calls is accepted on fewer, more consistent ones."""
-    targets = _call_targets(data)
+    targets = _voters(data)
     if len(targets) < (KNOWN_CALLS if known else MIN_CALLS):
         return None
     starts = function_starts(data)
@@ -279,19 +285,27 @@ def link_base(data: bytes, known: tuple = ()) -> tuple[int, int] | None:
     return best and best[:2]
 
 
-def find(evidence: dict | None, files: dict[str, bytes]) -> list[Placement]:
+def find(evidence: dict | None, files: dict[str, bytes], answers: dict | None = None) -> list[Placement]:
     """Every placement of the disc's files: the ones seen in the preparation run (none before it ran), then the ones linked for an
-    address, the second look given to the small pieces that go where a surer one goes."""
+    address, the second look given to the small pieces that go where a surer one goes. `answers` keeps what `link_base` said of each file from one
+    call to the next, for the same `files`."""
+    answers = {} if answers is None else answers
+
+    def linked_at(name: str, known: tuple = ()):
+        if (name, known) not in answers:
+            answers[name, known] = link_base(files[name], known)
+        return answers[name, known]
+
     seen = place(executed_words(evidence), files) if evidence else []
     names = {item.name for item in seen}
     linked = {}
-    for name, data in files.items():
-        if name not in names and (found := link_base(data)):
+    for name in files:
+        if name not in names and (found := linked_at(name)):
             linked[name] = found
     slots = tuple(sorted({item.base for item in seen} | {base for base, _ in linked.values()}))
     if slots:
-        for name, data in files.items():
-            if name not in names and name not in linked and (found := link_base(data, slots)):
+        for name in files:
+            if name not in names and name not in linked and (found := linked_at(name, slots)):
                 linked[name] = found
     return seen + sorted((Placement(name, base, files[name], 'linked', weight) for name, (base, weight) in linked.items()),
                          key=lambda item: (item.base, item.name))
@@ -312,19 +326,26 @@ def _pointer(data: bytes, at: int) -> int | None:
     return None
 
 
-def entries(images: list[tuple[int, bytes]]) -> dict[int, list[int]]:
+def entries(images: list[tuple[int, bytes]], left_out: dict[int, int] | None = None) -> dict[int, list[int]]:
     """The function entries the program's own code and tables name, for each image (its index): an absolute call from any of the images, or an
     aligned pointer from any of them, that lands on a function start (a table of pointers is no function: Sonic Jam reaches most of its
-    objects by such tables). `images`: (base, bytes), some of them alternatives at one address; a pointer is checked against each image that
-    holds its target. A place taken for code by mistake costs a little of the build: it is never entered."""
-    called, pointed = set(), set()
-    for _, data in images:
-        called.update(_call_targets(data))
-        pointed.update(address for at in range(0, len(data) - 3, 4) if (address := _pointer(data, at)) is not None)
+    objects by such tables). `images`: (base, bytes), some of them alternatives at one address. Two that lie over one another are never in memory
+    together, so one names a place in the other at a usual prologue only: a hundred pieces at one address, full of pictures, would name thousands
+    of places in each other (Clockwork Knight 2). A place taken for code by mistake is never entered; it costs a little of the build.
+    `left_out` receives, by index, how many were past MOST_ENTRIES: the called ones and the prologues are kept first."""
+    named = [(set(_call_targets(data)), {address for at in range(0, len(data) - 3, 4) if (address := _pointer(data, at)) is not None}) for _, data in images]
     out = {}
     for index, (base, data) in enumerate(images):
-        starts, size = function_starts(data), len(data)
-        out[index] = sorted({address for address in called if 0 <= address - base < size and address - base in starts} |
-                            {address for address in pointed if 0 <= address - base < size - 3 and address - base in starts and
-                             _pointer(data, address - base) is None})
+        end, starts, prologues = base + len(data), function_starts(data), _prologues(data)
+        sure, more = set(), set()
+        for other, (called, pointed) in enumerate(named):
+            over = other != index and images[other][0] < end and base < images[other][0] + len(images[other][1])
+            sure.update(address for address in called if base <= address < end and address - base in (prologues if over else starts))
+            for address in pointed:
+                if base <= address < end - 3 and address - base in (prologues if over else starts) and _pointer(data, address - base) is None:
+                    (sure if address - base in prologues else more).add(address)
+        found = sorted(sure) + sorted(more - sure)
+        if len(found) > MOST_ENTRIES and left_out is not None:
+            left_out[index] = len(found) - MOST_ENTRIES
+        out[index] = sorted(found[:MOST_ENTRIES])
     return out

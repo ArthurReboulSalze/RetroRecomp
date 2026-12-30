@@ -167,8 +167,10 @@ def program_files(item, project: Path, held: dict, roots=()) -> tuple[list, list
         finally:
             disc.close()
     evidence = saturn_build.execution_evidence(project)
-    placed = [found for found in saturn_files.find(evidence, held['files']) if found.base != saturn_title.IP_BASE]     # the IP has its module
-    named = list(saturn_files.entries([(header.first_read_address, held['first']), *((found.base, found.data) for found in placed)]).values())
+    placed = [found for found in saturn_files.find(evidence, held['files'], held.setdefault('answers', {})) if found.base != saturn_title.IP_BASE]     # the IP has its module
+    cut: dict[int, int] = {}
+    named = list(saturn_files.entries([(header.first_read_address, held['first']), *((found.base, found.data) for found in placed)], cut).values())
+    held['cut'] = {(placed[index - 1].name if index else 'the first file'): count for index, count in cut.items()}
     words = saturn_files.executed_words(evidence) if evidence and roots else {}
     for index, found in enumerate(placed):
         met = {address for address in roots if found.base <= address < found.end
@@ -281,6 +283,8 @@ def convert(path, *, title=None, output=None, cover=None, use_cover=True, online
     for attempt in range(MORE_PASSES):
         phase = time.perf_counter()
         emit(f'Sega Saturn: {len(files)} other program files of the disc placed in memory.')
+        for named_file, count in held['cut'].items():
+            emit(f'Sega Saturn: {named_file}: {count} places that may start a function are left to the interpreter, more than the generator takes for one file.')
         emit(f'Sega Saturn: building {title} (pass {attempt + 1}; the engine\'s preparation run, then the game).')
         for _ in range(saturn_title.CAPTURES_TOTAL + 1):
             try:

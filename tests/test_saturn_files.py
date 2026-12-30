@@ -6,6 +6,7 @@ import shutil
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from retrorecomp import saturn, saturn_disc, saturn_files, saturn_title
 from tests.test_saturn_disc import header, write_disc
@@ -113,6 +114,44 @@ class PlacementTests(unittest.TestCase):
         caller = b'\x06\x06\x00\x00' + bytes(12)                              # a table in another file points to its first function
         only = program(0x06060000, 10)[:0x10] + bytes(0x100)                  # the function alone, its calls cut off
         self.assertEqual(saturn_files.entries([(0x06004000, caller), (0x06060000, only)])[1], [0x06060000])
+
+    def test_files_that_take_turns_at_one_place_name_only_usual_prologues_in_each_other(self):
+        """They are never in memory together: what a word of one says about the other is a guess (Clockwork Knight 2 has a hundred at one place)."""
+        one, two, beside = by_hand(0x06060000, 11), by_hand(0x06060000, 12), by_hand(0x06080000, 13)
+        inside = 0x06060000 + hand_starts(12, 24)[7]
+        pointer = inside.to_bytes(4, 'big')
+        alone = saturn_files.entries([(0x06060000, two[:16] + two[16:]), (0x06080000, beside + bytes(-len(beside) % 4))])[0]
+        over = saturn_files.entries([(0x06060000, two), (0x06060000, one + bytes(-len(one) % 4) + pointer)])[0]
+        near = saturn_files.entries([(0x06060000, two), (0x06080000, beside + bytes(-len(beside) % 4) + pointer)])[0]
+        self.assertEqual(over, alone)
+        self.assertEqual(set(near), set(alone) | {inside})
+
+    def test_a_file_with_too_many_places_keeps_the_sure_ones_and_says_so(self):
+        code, starts = by_hand(0x06060000, 14, 40), hand_starts(14, 40)
+        table = b''.join((0x06060000 + at).to_bytes(4, 'big') for at in starts)
+        every = saturn_files.entries([(0x06060000, code), (0x06090000, table)])[0]
+        left_out = {}
+        with mock.patch.object(saturn_files, 'MOST_ENTRIES', 5):
+            kept = saturn_files.entries([(0x06060000, code), (0x06090000, table)], left_out)[0]
+        self.assertEqual((len(kept), left_out), (5, {0: len(every) - 5}))
+        self.assertTrue(set(kept) <= set(every))
+
+    def test_a_file_made_of_calls_lets_a_part_of_them_vote(self):
+        """One megabyte of calls took hours: every call was tried with every function start."""
+        data = by_hand(0x06038000, 15, 60)
+        every = saturn_files._voters(data)
+        self.assertEqual(len(every), 60)
+        with mock.patch.object(saturn_files, 'MOST_CALLS', 25):
+            some = saturn_files._voters(data)
+            self.assertEqual(saturn_files.link_base(data)[0], 0x06038000)
+        self.assertTrue(20 <= len(some) <= 25 and set(some) < set(every) and max(some) > every[50])
+
+    def test_what_was_said_of_a_file_is_kept_by_its_name_for_the_next_pass(self):
+        files, answers = {'A': program(0x06060000, 1), 'B': program(0x06080000, 5)}, {}
+        first = saturn_files.find(None, files, answers)
+        with mock.patch.object(saturn_files, 'link_base', side_effect=AssertionError('asked again')):
+            self.assertEqual(saturn_files.find(None, files, answers), first)
+        self.assertFalse(any(isinstance(part, bytes) for key in answers for part in key))
 
     def test_a_table_leads_to_functions_without_a_prologue_and_is_none_itself(self):
         code = by_hand(0x06060000, 10)

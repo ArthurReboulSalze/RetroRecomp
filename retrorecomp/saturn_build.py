@@ -232,8 +232,10 @@ def build(project: Path, identity: saturn_disc.DiscIdentity, disc: Path, digest:
         command.append('--rr-configure=' + value)       # the equals form: the value itself starts with a dash
     for name in ('prepare.log', 'prepare-images.log'):     # an earlier build's verdict must not be read as this one's
         (project / 'build' / 'native-inputs' / name).unlink(missing_ok=True)
+    log = project / 'build.log'
+    before = log.stat().st_size if log.exists() else 0
     try:
-        core.run(command, cwd=project, log=project / 'build.log', emit=emit, timeout=BUILD_TIMEOUT)
+        core.run(command, cwd=project, log=log, emit=emit, timeout=BUILD_TIMEOUT)
     except ConversionError:
         missed = captures_not_reached(project)
         if missed:
@@ -245,7 +247,21 @@ def build(project: Path, identity: saturn_disc.DiscIdentity, disc: Path, digest:
     exe = project / 'build' / 'saturnllr' / ('game.exe' if sys.platform == 'win32' else 'game')
     if not exe.is_file():
         raise ConversionError(f'The Sega Saturn build left no game at {exe}.')
+    for name in files_not_compiled(log, before, files):
+        emit(f'Sega Saturn: {name} was refused by the generator and is not compiled: its code will be interpreted.')
     return exe
+
+
+NOT_COMPILED = re.compile(r'^Unentered native image: (\S+)', re.M)
+
+
+def files_not_compiled(log: Path, before: int, files) -> list[str]:
+    """The disc's program files that the build left out, from what it wrote past `before` (the log grows from pass to pass, or starts again)."""
+    if not log.exists():
+        return []
+    written = log.read_bytes()
+    said = set(NOT_COMPILED.findall(written[before if len(written) >= before else 0:].decode('utf-8', errors='replace')))
+    return [item.name for item in files if saturn_title.file_symbol(item) in said]
 
 
 class CaptureNotReached(ConversionError):

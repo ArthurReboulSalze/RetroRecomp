@@ -177,8 +177,9 @@ def _settings(registers: dict[int, int]) -> list[str]:
     if any(window & 0x20 for window in windows) or (mixing & 0x20 and get(0x0E0, 0) & 0x10):
         found.append('a window made of sprites')
     # A line colour by dot is drawn (73-line-colour-by-dot.patch), but for these cases.
-    if 4 in layers and any(get(0x0B4, 0) >> 8 * side & 0x13 == 0x11 for side in range(2)) and adding:
-        if get(0x022, 0) & 0x10:
+    sides = {0: (0,), 1: (1,), 2: (0,), 3: (0, 1)}[get(0x0B0, 0) & 3]                                      # the tables the rotation mode reads it from (6.4)
+    if 4 in layers and any(get(0x0B4, 0) >> 8 * side & 0x13 == 0x11 for side in sides) and adding:
+        if get(0x022, 0) & 0x10 and get(0x022, 0) & 0x0F00:                                                # a block of one dot is none
             found.append('blocks of dots in a rotating layer with its own line colour')
         if adding & ~0x10:
             found.append('two layers that both add the line colour')
