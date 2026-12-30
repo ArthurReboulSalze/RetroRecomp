@@ -917,6 +917,7 @@ native/hostkit/shell/rrhk_motion.inc
 native/hostkit/shell/rrhk_options.c
 native/hostkit/shell/rrhk_pack.inc
 native/hostkit/shell/rrhk_padkeys.inc
+native/hostkit/shell/rrhk_place.inc
 native/hostkit/shell/rrhk_pointer.c
 native/hostkit/shell/rrhk_profile_switch.inc
 native/hostkit/shell/rrhk_refresh.inc
@@ -2802,6 +2803,7 @@ tests/test_other_programs.py
 tests/test_packaging_excludes.py
 tests/test_packed_fallback.py
 tests/test_packing.py
+tests/test_pad_places.py
 tests/test_path_tables_snapshot.py
 tests/test_paths_exchange.py
 tests/test_paths_schema.py
@@ -3251,6 +3253,7 @@ tools/hostkit_players/checks.c
 tools/hostkit_players/cps1_stub.h
 tools/hostkit_players/dial.c
 tools/hostkit_players/hotplug.c
+tools/hostkit_players/place.c
 tools/hostkit_players_selftest.py
 tools/hostkit_profiles/checks.c
 tools/hostkit_profiles_selftest.py

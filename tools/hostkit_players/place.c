@@ -1,0 +1,290 @@
+/* The pad's default buttons by place, and the player's own left alone (HOST_KIT D73; tools/hostkit_players_selftest.py).
+ *
+ * The kit's shell around two made-up machines: one whose defaults moved (the Super Nintendo's table, with its former one) and one whose
+ * defaults did not (a six-button row's first four). The pads are SDL virtual controllers whose raw buttons are known by PLACE (0 bottom,
+ * 1 right, 2 left, 3 top): an Xbox pad, a Nintendo pad that SDL names by its letters (a mapping with the hint, as the gamepad database
+ * writes it) and the pad drawn on a phone. It checks
+ *   - untouched, both machines answer by place on the Xbox and on the Nintendo pad, for players 1 and 2, and the page shows the letter
+ *     printed on the pad in hand; nothing is written at a start;
+ *   - for every way of having bound one to four face buttons before, each place of each pad does what it did (compared with the rule of
+ *     the versions before, written here apart);
+ *   - one button bound now keeps the other three where they stand, at the next start too; « Restore defaults » gives the page back;
+ *   - the gun's buttons follow the same rules; the drawn pad keeps the former letters;
+ *   - which pads are named by letters (rrhk_pad_letters_of), from their GUIDs.
+ * No ROM, no visible window, no sound device. Original RetroRecomp code: MIT. */
+#define SDL_MAIN_HANDLED
+#include <SDL.h>
+#include <stdbool.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <string.h>
+#include <wchar.h>
+#include "retro_console16.h"
+#include "console16_state.h"
+#include "platform_io.h"
+#include "retro_keyboard.h"
+#include "hostkit/hostkit_internal.h"
+
+static int failures;
+#define CHECK(condition) do { if (!(condition)) { if (++failures < 40) fprintf(stderr, "FAIL %s:%d: %s\n", __FILE__, __LINE__, #condition); } } while (0)
+#include "cps1_stub.h"
+bool rr16_frame(uint16_t p1, uint16_t p2) { (void)p1; (void)p2; return false; }
+
+enum { BOTTOM, RIGHT, LEFT, TOP, PLACES };
+enum { XBOX, NINTENDO, DRAWN, FILLER, FILLER_2, PADS_MADE };
+enum { MISSING = -1000000 };
+static SDL_Joystick *handle[PADS_MADE];
+
+#define BOTH(button) {SDL_CONTROLLER_BUTTON_##button, SDL_CONTROLLER_BUTTON_##button}
+#define REST {"L", L"L", 16, RRHK_SYSTEM, 0, {0}, BOTH(LEFTSHOULDER)}, {"Start", L"Start", 32, RRHK_SYSTEM, 0, {0}, BOTH(START)}, \
+    {"Up", L"Up", 64, RRHK_DIR, 0, {0}, BOTH(DPAD_UP)}, {"Down", L"Down", 128, RRHK_DIR, 0, {0}, BOTH(DPAD_DOWN)}, \
+    {"Left", L"Left", 256, RRHK_DIR, 0, {0}, BOTH(DPAD_LEFT)}, {"Right", L"Right", 512, RRHK_DIR, 0, {0}, BOTH(DPAD_RIGHT)}
+enum { A, B, X, Y, L, ACTIONS = 10 };
+static const RrhkAction moved[ACTIONS] = {
+    {"A", L"A", 1, RRHK_FACE, 0, {0}, BOTH(B), NULL, 0, RRHK_FORMER_PAD(SDL_CONTROLLER_BUTTON_A)},
+    {"B", L"B", 2, RRHK_FACE, 0, {0}, BOTH(A), NULL, 0, RRHK_FORMER_PAD(SDL_CONTROLLER_BUTTON_B)},
+    {"X", L"X", 4, RRHK_FACE, 0, {0}, BOTH(Y), NULL, 0, RRHK_FORMER_PAD(SDL_CONTROLLER_BUTTON_X)},
+    {"Y", L"Y", 8, RRHK_FACE, 0, {0}, BOTH(X), NULL, 0, RRHK_FORMER_PAD(SDL_CONTROLLER_BUTTON_Y)}, REST};
+static const RrhkAction kept[ACTIONS] = {
+    {"1", L"A", 1, RRHK_FACE, 0, {0}, BOTH(A)}, {"2", L"B", 2, RRHK_FACE, 0, {0}, BOTH(B)},
+    {"3", L"X", 4, RRHK_FACE, 0, {0}, BOTH(X)}, {"4", L"Y", 8, RRHK_FACE, 0, {0}, BOTH(Y)}, REST};
+static RrhkMachine machine[2];
+static const wchar_t *const page[2] = {L"Placed.Gamepad.Player1", L"Placed.Gamepad.Player2"};
+
+static void plug(int k) {
+    static const char *const names[PADS_MADE] = {"Pad with Xbox letters", "Nintendo Switch Pro Controller", "Retro-Recomp touch pad", "Filler", "Second filler"};
+    SDL_VirtualJoystickDesc desc;
+    SDL_zero(desc);
+    desc.version = SDL_VIRTUAL_JOYSTICK_DESC_VERSION;
+    desc.type = SDL_JOYSTICK_TYPE_GAMECONTROLLER;
+    desc.naxes = SDL_CONTROLLER_AXIS_MAX; desc.nbuttons = SDL_CONTROLLER_BUTTON_MAX;
+    desc.vendor_id = (Uint16)(k == NINTENDO ? 0x057e : 0x1111 * (k + 1)); desc.product_id = (Uint16)(k == NINTENDO ? 0x2009 : k + 1);
+    desc.name = names[k];
+    const int index = SDL_JoystickAttachVirtualEx(&desc);
+    CHECK(index >= 0);
+    if (index < 0) return;
+    if (k == NINTENDO) {        /* as the database's two lines: by letter with the hint, by place without it */
+        static const char *const line[2] = {"a:b1,b:b0,x:b3,y:b2", "a:b0,b:b1,x:b2,y:b3"};
+        char guid[40], text[500];
+        SDL_JoystickGetGUIDString(SDL_JoystickGetDeviceGUID(index), guid, sizeof guid);
+        for (int i = 0; i < 2; ++i) {
+            snprintf(text, sizeof text, "%s,%s,%s,back:b4,start:b6,leftshoulder:b9,rightshoulder:b10,dpup:b11,dpdown:b12,dpleft:b13,dpright:b14,"
+                     "hint:%sSDL_GAMECONTROLLER_USE_BUTTON_LABELS:=1,", guid, names[k], line[i], i ? "!" : "");
+            CHECK(SDL_GameControllerAddMapping(text) >= 0);
+        }
+    }
+    handle[k] = SDL_JoystickOpen(index);
+    CHECK(handle[k] != NULL);
+}
+static void unplug(int k) {
+    const SDL_JoystickID id = SDL_JoystickInstanceID(handle[k]);
+    SDL_JoystickClose(handle[k]); handle[k] = NULL;
+    for (int i = 0; i < SDL_NumJoysticks(); ++i) if (SDL_JoystickGetDeviceInstanceID(i) == id) { SDL_JoystickDetachVirtual(i); return; }
+}
+/* The players hold these pads (-1: none), as after a plug. A pad that comes back takes the player it left: two others come and go first. */
+static void deal(int first, int second) {
+    for (int k = 0; k < PADS_MADE; ++k) if (handle[k]) unplug(k);
+    rrhk_open_pads();
+    plug(FILLER); plug(FILLER_2); rrhk_open_pads();
+    unplug(FILLER); unplug(FILLER_2); rrhk_open_pads();
+    if (first >= 0) plug(first);
+    rrhk_open_pads();
+    if (second >= 0) plug(second);
+    rrhk_open_pads();
+    SDL_FlushEvents(SDL_FIRSTEVENT, SDL_LASTEVENT);
+    CHECK((rrhk_ui()->pads[0] != NULL) == (first >= 0) && (rrhk_ui()->pads[1] != NULL) == (second >= 0));
+}
+
+/* The actions a place of the player's pad presses, as bits. */
+static unsigned pressed(int k, int p, int at) {
+    unsigned bits = 0;
+    SDL_JoystickSetVirtualButton(handle[k], at, 1); SDL_GameControllerUpdate();
+    for (int a = 0; a < ACTIONS; ++a) if (rrhk_action_held(p, a)) bits |= machine[0].actions[a].bit;
+    SDL_JoystickSetVirtualButton(handle[k], at, 0); SDL_GameControllerUpdate();
+    return bits;
+}
+static bool places_are(int k, int p, unsigned bottom, unsigned right, unsigned left, unsigned top) {
+    const unsigned want[PLACES] = {bottom, right, left, top};
+    bool same = true;
+    for (int at = 0; at < PLACES; ++at) {
+        const unsigned got = pressed(k, p, at);
+        if (got != want[at]) { same = false; if (failures < 40) fprintf(stderr, "  pad %d, player %d, place %d: %x, expected %x\n", k, p + 1, at, got, want[at]); }
+    }
+    return same;
+}
+static int saved(int p, const wchar_t *key) { return rr_ini_int(page[p], key, MISSING, rrhk_ui()->read_file); }
+static void put(int p, const wchar_t *key, int value) {
+    wchar_t text[16];
+    swprintf(text, 16, L"%d", value);
+    CHECK(rrhk_write_ready() && rr_ini_set(page[p], key, text, rrhk_ui()->ini_file));
+}
+static void forget(void) {
+    for (int p = 0; p < 2; ++p) for (int a = 0; a <= L; ++a) put(p, moved[a].ini_key, MISSING);
+}
+static void start(int m) { rrhk_bind(&machine[m]); rrhk_load_bindings(); }
+
+static void untouched(void) {
+    RrhkUi *ui = rrhk_ui();
+    for (int m = 0; m < 2; ++m) {
+        start(m);
+        /* pads after the preferences (a start), then the preferences again with the pads in hand (F2's « This game ») */
+        for (int round = 0; round < 2; ++round) {
+            if (!round) deal(XBOX, NINTENDO); else start(m);
+            for (int p = 0; p < 2; ++p) CHECK(m ? places_are(p, p, 1, 2, 4, 8) : places_are(p, p, 2, 1, 8, 4));
+        }
+        CHECK(!strcmp(rrhk_pad_binding_name(ui->buttons[0][A]), m ? "A" : "B"));       /* the letters printed on the pad in hand */
+        CHECK(!strcmp(rrhk_pad_binding_name(ui->buttons[1][A]), m ? "B" : "A"));
+        CHECK(!strcmp(rrhk_pad_binding_name(ui->buttons[1][X]), m ? "Y" : "X"));
+        deal(NINTENDO, XBOX);         /* the pads change hands: the places stay */
+        for (int p = 0; p < 2; ++p) CHECK(m ? places_are(!p, p, 1, 2, 4, 8) : places_are(!p, p, 2, 1, 8, 4));
+        for (int p = 0; p < 2; ++p) for (int a = 0; a < ACTIONS; ++a) CHECK(saved(p, moved[a].ini_key) == MISSING);
+    }
+    /* SDL asked for places (a player's own setting of the system): its answer is the place already */
+    SDL_SetHint(SDL_HINT_GAMECONTROLLER_USE_BUTTON_LABELS, "0");
+    start(0); deal(NINTENDO, -1);
+    CHECK(places_are(NINTENDO, 0, 2, 1, 8, 4));
+    SDL_SetHint(SDL_HINT_GAMECONTROLLER_USE_BUTTON_LABELS, "1");
+}
+
+/* The rule of 1.15.6 and before: SDL's letters, the table of before, the saved entries over it. */
+static unsigned before(int m, int k, int at, const int file[4]) {
+    static const int nintendo[PLACES] = {SDL_CONTROLLER_BUTTON_B, SDL_CONTROLLER_BUTTON_A, SDL_CONTROLLER_BUTTON_Y, SDL_CONTROLLER_BUTTON_X};
+    const int letter = k == NINTENDO ? nintendo[at] : at;
+    unsigned bits = 0;
+    (void)m;            /* both tables were A, B, X, Y on SDL's A, B, X, Y */
+    for (int a = A; a <= Y; ++a) if ((file[a] == MISSING ? a : file[a]) == letter) bits |= 1u << a;
+    return bits;
+}
+static void bound_before(void) {
+    int cases = 0;
+    for (int m = 0; m < 2; ++m) {
+        start(m); deal(XBOX, NINTENDO);
+        /* each face button: not in the file, one of the four letters, or cleared */
+        for (int code = 1; code < 6 * 6 * 6 * 6; ++code) {
+            int file[4], n = code, twice = 0;
+            for (int a = 0; a < 4; ++a, n /= 6) file[a] = n % 6 == 0 ? MISSING : n % 6 == 5 ? -1 : n % 6 - 1;
+            for (int a = 0; a < 4; ++a) for (int b = 0; b < a; ++b) if (file[a] >= 0 && file[a] == file[b]) twice = 1;
+            if (twice || (code % 7 && cases > 400)) continue;       /* F2 never saves one button twice; a sample is enough */
+            for (int p = 0; p < 2; ++p) for (int a = 0; a < 4; ++a) put(p, moved[a].ini_key, file[a]);
+            start(m);
+            for (int p = 0; p < 2; ++p) for (int at = 0; at < PLACES; ++at) CHECK(pressed(p, p, at) == before(m, p, at, file));
+            for (int p = 0; p < 2; ++p) for (int a = 0; a < 4; ++a) CHECK(saved(p, moved[a].ini_key) == file[a]);      /* and the file is as it was */
+            ++cases;
+        }
+        forget();
+    }
+    CHECK(cases > 400);
+    printf("place: %d saved pages compared with the former rule\n", cases);
+    /* a trigger on a face button's control is a choice of the page too; a shoulder alone is not */
+    put(0, L"A", (int)RRHK_PAD_LEFT_TRIGGER); start(0); deal(XBOX, -1);
+    CHECK(places_are(XBOX, 0, 0, 2, 4, 8));
+    forget(); put(0, L"L", (int)RRHK_PAD_LEFT_TRIGGER); start(0);
+    CHECK(places_are(XBOX, 0, 2, 1, 8, 4) && (int)rrhk_ui()->buttons[0][L] == (int)RRHK_PAD_LEFT_TRIGGER);
+    forget();
+}
+
+static void bound_now(void) {
+    RrhkUi *ui = rrhk_ui();
+    for (int k = XBOX; k <= NINTENDO; ++k) {
+        start(0); deal(k, -1);
+        rrhk_assign(0, L, true, SDL_CONTROLLER_BUTTON_RIGHTSHOULDER);       /* no face button: the page stays the kit's */
+        CHECK(saved(0, L"A") == MISSING && saved(0, L"L") == SDL_CONTROLLER_BUTTON_RIGHTSHOULDER);
+        rrhk_assign(0, A, true, ui->buttons[0][B]);                         /* A and B swap places */
+        for (int round = 0; round < 2; ++round) {
+            CHECK(places_are(k, 0, 1, 2, 8, 4));
+            for (int a = A; a <= Y; ++a) CHECK(saved(0, moved[a].ini_key) == (int)ui->buttons[0][a]);
+            CHECK(saved(1, L"A") == MISSING);                               /* player 2's page is still the kit's */
+            start(0);
+        }
+        /* cleared: the others stay */
+        ui->player = 0; ui->gamepad_page = 1; ui->row = X;
+        rrhk_clear_binding(); start(0);
+        CHECK(places_are(k, 0, 1, 2, 8, 0));
+        /* Restore defaults: by place, on this pad and on another, and the file says « the default » */
+        ui->player = 0; ui->gamepad_page = 1;
+        rrhk_restore_page();
+        CHECK(places_are(k, 0, 2, 1, 8, 4) && saved(0, L"A") == MISSING && saved(0, L"L") == SDL_CONTROLLER_BUTTON_LEFTSHOULDER);
+        start(0);
+        CHECK(places_are(k, 0, 2, 1, 8, 4));
+        deal(k == XBOX ? NINTENDO : XBOX, -1);
+        CHECK(places_are(k == XBOX ? NINTENDO : XBOX, 0, 2, 1, 8, 4));
+        forget();
+    }
+    /* a page never touched, cleared by its first row: the three others are written as they stand */
+    start(0); deal(NINTENDO, -1);
+    ui->player = 0; ui->gamepad_page = 1; ui->row = B;
+    rrhk_clear_binding(); start(0);
+    CHECK(places_are(NINTENDO, 0, 0, 1, 8, 4));
+    forget();
+}
+
+static void drawn_pad(void) {
+    start(0); deal(DRAWN, XBOX);
+    CHECK(places_are(DRAWN, 0, 1, 2, 4, 8));       /* its « A » sends SDL's A, and is A */
+    CHECK(places_are(XBOX, 1, 2, 1, 8, 4));
+    start(1);
+    CHECK(places_are(DRAWN, 0, 1, 2, 4, 8));
+}
+
+static void gun(void) {
+    RrhkUi *ui = rrhk_ui();
+    const wchar_t *gun_page = L"Placed.Gun";
+    start(0); deal(XBOX, NINTENDO);
+    CHECK(rrhk_gun_role_button(0, RRHK_GUN_PAD_FIRE) == SDL_CONTROLLER_BUTTON_A && rrhk_gun_role_button(1, RRHK_GUN_PAD_FIRE) == SDL_CONTROLLER_BUTTON_B);
+    CHECK(rrhk_gun_role_button(1, RRHK_GUN_PAD_AUX) == SDL_CONTROLLER_BUTTON_A && rrhk_gun_role_button(1, RRHK_GUN_PAD_RELOAD) == SDL_CONTROLLER_BUTTON_X);
+    CHECK(rrhk_gun_role_button(1, RRHK_GUN_PAD_PRECISE) == SDL_CONTROLLER_BUTTON_LEFTSHOULDER);
+    CHECK(rr_ini_set(gun_page, L"pad_aux", L"10", ui->ini_file));      /* bound before: every gun button is as it was */
+    start(0);
+    CHECK(rrhk_gun_role_button(1, RRHK_GUN_PAD_FIRE) == SDL_CONTROLLER_BUTTON_A && rrhk_gun_role_button(1, RRHK_GUN_PAD_AUX) == SDL_CONTROLLER_BUTTON_RIGHTSHOULDER);
+    CHECK(rr_ini_set(gun_page, L"pad_aux", L"-1000000", ui->ini_file));
+    start(0); deal(NINTENDO, XBOX);
+    CHECK(rrhk_gun_buttons_theirs() == ((1u << RRHK_GUN_PAD_FIRE) | (1u << RRHK_GUN_PAD_AUX) | (1u << RRHK_GUN_PAD_SECONDARY) | (1u << RRHK_GUN_PAD_RELOAD)));
+    CHECK(ui->pointer_pad[RRHK_GUN_PAD_FIRE] == SDL_CONTROLLER_BUTTON_B && rrhk_gun_role_button(1, RRHK_GUN_PAD_FIRE) == SDL_CONTROLLER_BUTTON_B);
+}
+
+static int named(int vendor, int product, char driver, int data, SDL_GameControllerType type, const char *mapping, bool labels) {
+    SDL_JoystickGUID guid;
+    SDL_zero(guid);
+    guid.data[0] = 3; guid.data[4] = (Uint8)vendor; guid.data[5] = (Uint8)(vendor >> 8); guid.data[8] = (Uint8)product; guid.data[9] = (Uint8)(product >> 8);
+    guid.data[14] = (Uint8)driver; guid.data[15] = (Uint8)data;
+    return rrhk_pad_letters_of(guid, type, "a pad", mapping, labels);
+}
+static void which_pads(void) {
+    const SDL_GameControllerType pro = SDL_CONTROLLER_TYPE_NINTENDO_SWITCH_PRO, none = SDL_CONTROLLER_TYPE_UNKNOWN;
+    const char *plain = "03,*,a:b0,b:b1,", *by_letter = "03,8BitDo SN30 Pro,a:b0,hint:SDL_GAMECONTROLLER_USE_BUTTON_LABELS:=1,",
+               *by_place = "03,8BitDo SN30 Pro,a:b1,hint:!SDL_GAMECONTROLLER_USE_BUTTON_LABELS:=1,";
+    CHECK(named(0x057e, 0x2009, 'h', 3, pro, plain, true) == RRHK_LETTERS_NINTENDO && named(0x057e, 0x2009, 'h', 3, pro, plain, false) == RRHK_LETTERS_XBOX);
+    CHECK(named(0x0f0d, 0x00c1, 'h', 0, pro, plain, true) == RRHK_LETTERS_NINTENDO);                       /* another maker's Switch pad */
+    CHECK(named(0x057e, 0x2008, 'h', 0, SDL_CONTROLLER_TYPE_NINTENDO_SWITCH_JOYCON_PAIR, plain, true) == RRHK_LETTERS_NINTENDO);
+    CHECK(named(0x057e, 0x2017, 'h', 11, none, plain, true) == RRHK_LETTERS_NINTENDO);                     /* the online Super Nintendo pad */
+    CHECK(named(0x057e, 0x2007, 'h', 9, none, plain, false) == RRHK_LETTERS_NINTENDO);                     /* the NES's: whatever the hint says */
+    CHECK(named(0x057e, 0x2019, 'h', 12, none, plain, true) == RRHK_LETTERS_XBOX && named(0x057e, 0x201e, 'h', 13, none, plain, true) == RRHK_LETTERS_XBOX);
+    CHECK(named(0x057e, 0x0330, 'h', 131, none, plain, true) == RRHK_LETTERS_NINTENDO && named(0x057e, 0x0306, 'h', 128, none, plain, true) == RRHK_LETTERS_XBOX);
+    CHECK(named(0x057e, 0x0337, 'h', 0, none, plain, true) == RRHK_LETTERS_GAMECUBE);
+    CHECK(named(0x054c, 0x09cc, 'h', 0, SDL_CONTROLLER_TYPE_PS4, plain, true) == RRHK_LETTERS_XBOX);
+    CHECK(named(0x045e, 0x0b12, 'r', 0, SDL_CONTROLLER_TYPE_XBOXONE, plain, true) == RRHK_LETTERS_XBOX);
+    CHECK(named(0x2dc8, 0x6101, 0, 0, none, by_letter, true) == RRHK_LETTERS_NINTENDO && named(0x2dc8, 0x6101, 0, 0, none, by_place, false) == RRHK_LETTERS_XBOX);
+    CHECK(named(0x2dc8, 0x0650, 0, 0, none, "03,8BitDo M30 Gamepad,a:b0,hint:SDL_GAMECONTROLLER_USE_BUTTON_LABELS:=1,", true) == RRHK_LETTERS_XBOX);
+    CHECK(named(0x0079, 0x1843, 0, 0, none, "03,Nintendo GameCube Controller,a:b1,hint:SDL_GAMECONTROLLER_USE_BUTTON_LABELS:=1,", true) == RRHK_LETTERS_GAMECUBE);
+    CHECK(rrhk_letter_at(RRHK_LETTERS_GAMECUBE, SDL_CONTROLLER_BUTTON_B) == SDL_CONTROLLER_BUTTON_X && rrhk_letter_at(RRHK_LETTERS_GAMECUBE, SDL_CONTROLLER_BUTTON_Y) == SDL_CONTROLLER_BUTTON_Y);
+    CHECK(rrhk_letter_at(RRHK_LETTERS_NINTENDO, SDL_CONTROLLER_BUTTON_START) == SDL_CONTROLLER_BUTTON_START && rrhk_letter_at(RRHK_LETTERS_NINTENDO, -1) == -1);
+}
+
+int main(int argc, char **argv) {
+    (void)argc; (void)argv;
+    SDL_SetMainReady();
+    if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMECONTROLLER) != 0) { fprintf(stderr, "SDL: %s\n", SDL_GetError()); return 2; }
+    for (int m = 0; m < 2; ++m) {
+        machine[m] = *rrhk_adapter();
+        machine[m].ini_section = L"Placed";
+        machine[m].actions = m ? kept : moved; machine[m].action_count = ACTIONS;
+        machine[m].start = 5; machine[m].up = 6; machine[m].down = 7; machine[m].left = 8; machine[m].right = 9;
+        machine[m].host_pause = machine[m].host_media = 0; machine[m].combo_actions = 0;
+    }
+    untouched(); bound_before(); bound_now(); drawn_pad(); gun(); which_pads();
+    rrhk_close_pads();
+    for (int k = 0; k < PADS_MADE; ++k) if (handle[k]) SDL_JoystickClose(handle[k]);
+    SDL_Quit();
+    printf("%s: buttons by place, %d failure(s)\n", failures ? "FAIL" : "PASS", failures);
+    return failures ? 1 : 0;
+}

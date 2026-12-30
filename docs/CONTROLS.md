@@ -367,6 +367,20 @@ typing (Ctrl+Alt+K) the keyboard belongs to the computer, and the options page s
 loading, held; unthrottled and silent) is unchanged. On the F1 page Tab turns the menu's pages.
 The preferences are `audio_volume`, `audio_muted` and `audio_device` under `[<Console>.Options]` of `datas/Retro-Recomp.ini`.
 
+## Pad buttons by place
+
+A game's default buttons stand by their place on the pad, not by the letter printed on it (1.20.0). On the Super Nintendo the bottom button is B, the
+right one A, the left one Y and the top one X, as on the console's own pad, whether yours is an Xbox, a PlayStation or a Nintendo pad. On the NES the
+bottom button is B and the right one A.
+
+- **A Nintendo pad**, or one with Nintendo's letters (many 8BitDo pads): the same places as any other pad, on every machine. F2 shows the letter
+  printed on your pad. In the menus A still accepts and B still goes back, as printed. A pad whose buttons are not in a diamond (the Nintendo 64's,
+  the Mega Drive's, 8BitDo's M30) stays as it was.
+- **Buttons you chose in F2 do not move**, on any pad: once you have bound one of the four buttons of a player's page, the whole page is yours.
+- **To have the new places on a page you had changed:** F2, that player's gamepad page, **Restore defaults** (the last row).
+- **To go back to the former ones:** on the same page, choose A and press the button you want, then the next.
+- The pad drawn on a phone's screen shows its own letters and works as before.
+
 ## Sticks, vibration, graphics and discs
 
 Since 1.7.0 the games can have analog sticks, rumble, a 3D renderer or several discs. Each row below shows on the machines that use it, the PlayStation and the Nintendo 64
