@@ -120,8 +120,8 @@ of a console that spaces the collections out (its `OPE` bit left at 0), close to
 
 **A known difference: the caches of the two SH-2.** Native code reads the memory itself, where each processor of the console goes on with what its cache holds. It shows only where both use the same words at the same time. Virtua Fighter Remix does
 (its 3D matrices), and a fighter vanished now and then; its second SH-2 has its own copy of those words, each line read again at its first use after the game empties it. That is close to the console, not the same, so it is a list by game (`retrorecomp/saturn_words.py`), and the
-report of such a game names it (`sh2_own_words`). Eleven other games were counted with the interpreter, which has the caches: six have no such word; two have one or two reads; in Quake and PowerSlave the copy changed nothing worth it; Panzer Dragoon II Zwei is
-not settled.
+report of such a game names it (`sh2_own_words`). Eleven other games were counted with the interpreter, which has the caches: six have no such word; two have one or two reads; in Quake and PowerSlave the copy changed nothing worth it; Panzer Dragoon II Zwei
+has one, in its drawing lists, and is on the list too: on 4,000 fields of the interpreter 936 differ without the cache, none with the copy.
 
 Among the patches, three are mstan's own work, taken from later revisions of saturnllr with his permission: sprites whose corners lie past the range Sega documents (`47-vertex-range.patch`, his commit `48541a8`), byte accesses to the SCU's interrupt
 registers (`57-byte-accesses.patch`, `e3d5988`) and addresses that repeat every 128 MB (`58-address-mirrors.patch`, `ac88e78`).

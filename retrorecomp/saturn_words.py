@@ -10,7 +10,8 @@ A game is known by the SHA-256 of its first program, as the disc's header has it
 disc. An entry is reviewed by hand. Counted on 29 December 2026 with the engine's interpreter, which has the caches, over 4,000 to 5,000 fields of
 the converter's route: Sonic R, Road Rash, Die Hard Arcade, Guardian Heroes, Street Fighter Alpha 2 and Virtual On have no such word; Sega Rally one
 read and Sonic 3D Blast two; Quake and PowerSlave three words (the place of the eye) that changed nothing worth it in their drawing lists; Panzer
-Dragoon II Zwei one word, not settled."""
+Dragoon II Zwei one word, listed below: on 4,000 fields of the interpreter, without the cache 936 have another picture memory (VDP1) than with it, and none
+once the second processor has its own copy of that word."""
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -28,6 +29,8 @@ class OwnWords:
 GAMES = {
     'be368795b418f2522827fa75849c055d1ac19efbde5fcb6524f9c62ed7f7af6f':
         OwnWords('Virtua Fighter Remix (North America, V0.003)', 0x06049600, 0x650, 'the stack of 3D matrices and its pointer'),
+    'bea6689d91555667e5ba3567701b6ee7a018e4c8417cdf52295f26f37b4489fd':
+        OwnWords('Panzer Dragoon II Zwei (North America, V1.000)', 0x06073e80, 0x10, 'a word its drawing lists are made with'),
 }
 
 
