@@ -48,6 +48,8 @@ pub struct Placed {
     /// The account in its short form: a click opens its small panel.
     pub short: bool,
     pub log_head: Rect,
+    /// « List | Front-end » in the head of Compiled Games (kit.rs, view_switch): the whole of it; its front-end half is the button.
+    pub switch: Option<Rect>,
     /// What goes on besides the queue (doing.rs): its line over « More », a sign alone when the bar is folded.
     pub voice: Option<Rect>,
     /// The machines of the games made, in the open bar.

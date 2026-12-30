@@ -99,7 +99,14 @@ pub fn layout(ui: &Ui, text: &mut Text, s: Scale, l: &mut Layout, m: &mut Placed
     let tools = tools(ui);
     let (mut gap, apart, side) = (s.px(8.0), s.px(5.0), s.px(TOOL));
     // whole words with fair margins, else closer; then, from the last one, short words, then the pictures alone (their hint says the name)
+    let switch = |ui: &Ui| (ui.strings.t("view_list"), ui.strings.t("front_end"));
     let wide = |text: &mut Text, btn: Btn, key: &str, tight: bool| {
+        if btn == Btn::FrontEnd && !l.narrow {
+            // the way to the front-end is the other half of a switch whose first half is this list (the front-end has the same); a window held
+            // upright has room for its picture alone
+            let (list, wall) = switch(ui);
+            return super::kit::view_switch_width(text, s, (&list, &wall));
+        }
         let count = if btn == Btn::NewPaths { waiting_paths(ui) } else { None };
         button_width(text, s, ui.strings.t(key).trim_end_matches('…'), count.as_deref(), tight)
     };
@@ -111,6 +118,10 @@ pub fn layout(ui: &Ui, text: &mut Text, s: Scale, l: &mut Layout, m: &mut Placed
     let order: Vec<usize> = (0..tools.len()).rev().filter(|index| Some(*index) != kept).chain(kept).collect();
     if sum(&widths, gap) > room {
         (widths, gap) = (whole(text, true), s.px(6.0));
+        // the switch's two pictures say it without words: it gives its words up before any button does
+        if let Some(index) = kept.filter(|_| !l.narrow && sum(&widths, gap) > room) {
+            widths[index] = super::kit::view_switch_width(text, s, ("", ""));
+        }
         for &index in &order {
             if sum(&widths, gap) <= room {
                 break;
@@ -127,7 +138,9 @@ pub fn layout(ui: &Ui, text: &mut Text, s: Scale, l: &mut Layout, m: &mut Placed
             if sum(&widths, gap) <= room {
                 break;
             }
-            if tools[index].is_some() {
+            if tools[index] == Some(Btn::FrontEnd) && !l.narrow {
+                widths[index] = super::kit::view_switch_width(text, s, ("", ""));
+            } else if tools[index].is_some() {
                 widths[index] = side;
             }
         }
@@ -142,6 +155,12 @@ pub fn layout(ui: &Ui, text: &mut Text, s: Scale, l: &mut Layout, m: &mut Placed
     m.title = Rect::new(from, m.head.y, (x - s.px(10.0) - from).max(0), m.head.h);
     for (tool, w) in tools.iter().zip(&widths) {
         match tool {
+            Some(Btn::FrontEnd) if !l.narrow => {
+                let whole = Rect::new(x, middle - side / 2, *w, side);
+                let (list, wall) = switch(ui);
+                l.buttons.push((Btn::FrontEnd, super::kit::view_switch_halves(text, s, whole, (&list, &wall)).1));
+                m.switch = Some(whole);
+            }
             Some(btn) => {
                 l.buttons.push((*btn, Rect::new(x, middle - side / 2, *w, side)));
             }
@@ -405,6 +424,16 @@ fn button(ui: &Ui, m: &Placed, p: &mut Paint, btn: Btn, rect: Rect, ground: u32)
     match btn {
         Btn::Fold => {
             p.thin_tool(rect, Thin::Sidebar, 18.0, false, state);
+        }
+        Btn::FrontEnd if m.switch.is_some() => {
+            let (whole, words) = (m.switch.unwrap_or_default(), (ui.strings.t("view_list"), ui.strings.t("front_end")));
+            p.view_switch(whole, false, state.hover && !state.disabled, (&words.0, &words.1));
+            if state.hover && !state.disabled {
+                p.lit_line(rect, 8.0, t.accent);
+            }
+            if focused {
+                p.focus_ring(rect, 8.0);
+            }
         }
         Btn::Columns => {
             let word = if rect.w > rect.h + p.px(4.0) { ui.strings.t("columns_word") } else { String::new() };
