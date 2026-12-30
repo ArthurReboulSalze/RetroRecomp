@@ -15,7 +15,7 @@ from tests.test_amiga_same_game import Machine, archive
 from tests.test_machine_cores import command_line
 
 AMIGAS = ('amiga', 'a1200')
-EVERY = ('sms', 'gg', *AMIGAS, 'cd32')           # the machines with several cores for a player
+EVERY = ('sms', 'gg', *AMIGAS, 'cd32', 'cdtv')           # the machines with several cores for a player
 UNCHOSEN = 'cores_unchosen'
 
 
@@ -63,7 +63,7 @@ class OldGamesTests(unittest.TestCase):
         from dataclasses import replace
         with patch.dict(machine_cores.CORES, {'amiga': (first, replace(second, developer_only=True))}):
             self.assertEqual(machine_cores.default('amiga').id, 'vamiga')
-            self.assertEqual(machine_cores.apply_default({})[UNCHOSEN], ('sms', 'gg', 'a1200', 'cd32'), 'one core here: nothing to choose')
+            self.assertEqual(machine_cores.apply_default({})[UNCHOSEN], ('sms', 'gg', 'a1200', 'cd32', 'cdtv'), 'one core here: nothing to choose')
 
 
 class OptionsTests(unittest.TestCase):
@@ -99,11 +99,12 @@ class OptionsTests(unittest.TestCase):
         for system in machine_cores.CORES:
             self.assertEqual(machine_cores.label(system, 'automatic', words), 'Automatic · recommended')
             self.assertFalse([core.label for core in machine_cores.cores(system) if 'recommended' in machine_cores.label(system, core.id, words)])
-        said = {core.id: machine_cores.label(system, core.id, words) for system in machine_cores.CORES if system != 'cd32' for core in machine_cores.cores(system)}
+        said = {core.id: machine_cores.label(system, core.id, words) for system in machine_cores.CORES if system not in ('cd32', 'cdtv') for core in machine_cores.cores(system)}
         self.assertEqual({core for core, text in said.items() if 'experimental' in text}, {'functions', 'psxrecomp'})
         self.assertEqual((said['chips'], said['vamiga']), ('RR-Chips', 'vAmiga (Dirk W. Hoffmann)'))
-        # The CD32's second choice is one: vAmiga is what a new disc gets.
-        self.assertEqual([machine_cores.label('cd32', core, words) for core in ('vamiga', 'chips')], ['vAmiga (Dirk W. Hoffmann)', 'RR-Chips · experimental'])
+        # The two consoles' second choice is one: vAmiga is what a new disc gets.
+        for system in ('cd32', 'cdtv'):
+            self.assertEqual([machine_cores.label(system, core, words) for core in ('vamiga', 'chips')], ['vAmiga (Dirk W. Hoffmann)', 'RR-Chips · experimental'])
 
 
 class EdgeTests(unittest.TestCase):
@@ -116,7 +117,7 @@ class EdgeTests(unittest.TestCase):
                      lambda saved: reconvert_options(conversion_preferences(saved))[0]):
             new, asked = read({}), read({'amiga_core': 'vamiga', 'a1200_core': 'chips'})
             self.assertEqual((new['amiga_core'], new['a1200_core'], new['sms_core'], new[UNCHOSEN]), ('chips', 'chips', 'banked', EVERY))
-            self.assertEqual((asked['amiga_core'], asked['a1200_core'], asked[UNCHOSEN]), ('vamiga', 'chips', ('sms', 'gg', 'cd32')))
+            self.assertEqual((asked['amiga_core'], asked['a1200_core'], asked[UNCHOSEN]), ('vamiga', 'chips', ('sms', 'gg', 'cd32', 'cdtv')))
             self.assertNotIn('psx_core', new, 'one core offered: nothing to choose')
 
     def test_a_saved_core_that_is_gone_is_no_choice(self):

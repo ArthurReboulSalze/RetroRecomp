@@ -45,8 +45,8 @@ TO_REVIEW = {
     # emu2413's pin record (upstreams.py reads it; the build compiles the two sources beside it).
     **{('native/msx_machine/emu2413/revision.json', system): 'upstream pin' for system in ('msx', 'msx2', 'msx2plus')},
     # The second core of the two Amigas is one folder of C++, which amiga_chips.py names whole (CHIPS); its CMakeLists.txt and its session the scan does see.
-    # The CD32's build names that folder too (native/amiga_cd32/CMakeLists.txt), and the one file of the session it compiles.
-    **{(name, system): 'built as a folder' for name in inputs.INPUTS[('amiga/chips', 'a1200/chips', 'cd32/chips')] if name.startswith('native/') and name != 'native/amiga_chips/CMakeLists.txt' and '/session/' not in name for system in ('amiga', 'a1200', 'cd32')},
+    # The build of the CD32 and the CDTV names that folder too (native/amiga_cd32/CMakeLists.txt), and the one file of the session it compiles.
+    **{(name, system): 'built as a folder' for name in inputs.INPUTS[('amiga/chips', 'a1200/chips', 'cd32/chips', 'cdtv/chips')] if name.startswith('native/') and name != 'native/amiga_chips/CMakeLists.txt' and '/session/' not in name for system in ('amiga', 'a1200', 'cd32', 'cdtv')},
     **{('native/amiga_chips/session/RrBlitterShape.h', system): 'built as a folder' for system in ('amiga', 'a1200')},
 }
 # Modules shared by several machines that take a machine's own branch: what they name or import for one machine is that machine's

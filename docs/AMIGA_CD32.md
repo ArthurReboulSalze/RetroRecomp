@@ -104,7 +104,7 @@ on the Options page, with `--cd32-core chips`, or « Reconvert with RR-Chips… 
 `tools/amiga_cd32_chips_selftest.py` compares the two machines on random programs of its own, with no ROM: Akiko's registers in bytes, words and longs, its converter, the drive's commands and transfers, the interrupts, code in the
 extended ROM and RESET. On 30 December 2026 (Linux, GCC), 200 programs of 100 frames, half at 50 Hz and half at 60 Hz: the same registers, clock, RAM and picture in all. These programs do not read CIA A's event counter:
 vAmiga lets an idle CIA sleep and shows a new count late, ours at once. In 100 others that read it six differed, all by that count. Left out of the comparison: the clock of the first frame (it ends before the first instruction), the picture of a frame a RESET cuts short (vAmiga has none) and the sound, which two mixers never give alike.
-Buttons held while the program executes RESET are forgotten by vAmiga and kept here.
+A button held and the mouse's counters across a RESET are forgotten by vAmiga and kept here.
 
 **With commercial discs**, the same day (Linux, the player's own ROMs, every instruction interpreted, the chips « like vAmiga »): Banshee, Shadow Fighter, Super Stardust and Ultimate Super SkidMarks on the conversion's routes, 7,500 frames each at 50 Hz and
 4,500 at 60 Hz. The RAM is the same in all 48,000. The picture differs in one frame of each start, while the ROM's logo goes out: FMODE changes in the middle of a line (about 1,000 of its 204,480 pixels, half of them on one line); vAmiga works such a line out again from its beginning. At 60 Hz it differs in one more,

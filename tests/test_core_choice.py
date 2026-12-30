@@ -77,8 +77,8 @@ class SavedTests(unittest.TestCase):
         with everything_offered():
             options = run_options({'psx_core': None, 'sms_core': 'functions'})
             self.assertEqual({system: options[f'{system}_core'] for system in machine_cores.CORES},
-                             {'sms': 'functions', 'gg': 'banked', 'psx': 'beetle', 'amiga': 'chips', 'a1200': 'chips', 'cd32': 'vamiga'})
-            self.assertEqual(options[UNCHOSEN], ('gg', 'psx', 'amiga', 'a1200', 'cd32'))
+                             {'sms': 'functions', 'gg': 'banked', 'psx': 'beetle', 'amiga': 'chips', 'a1200': 'chips', 'cd32': 'vamiga', 'cdtv': 'vamiga'})
+            self.assertEqual(options[UNCHOSEN], ('gg', 'psx', 'amiga', 'a1200', 'cd32', 'cdtv'))
         self.assertNotIn('psx_core', run_options({}), 'one core offered here')
         self.assertIsNone(machine_cores.apply_default({'psx_core': AUTOMATIC})['psx_core'])
 

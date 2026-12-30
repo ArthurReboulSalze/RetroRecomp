@@ -1,4 +1,4 @@
-"""The Amiga CD32's second core, RR-Chips (retrorecomp/amiga_cd32_chips.py): what it answers to the conversion, and its comparison with vAmiga."""
+"""The second core of the Amiga CD32 and the CDTV, RR-Chips (retrorecomp/amiga_cd32_chips.py): what it answers to the conversion, and its comparison with vAmiga."""
 import tempfile
 import unittest
 from pathlib import Path
@@ -56,6 +56,15 @@ class CoreTests(unittest.TestCase):
         self.assertIsInstance(first.kwargs['engine'], Chips)
         self.assertEqual(second.kwargs['amiga_kickstart'], 'given')
         self.assertIs(machine_cores.converter(amiga_cd32_chips.core('cd32'), CD32.profile), convert)
+
+    def test_the_cdtv_has_the_same_second_core(self):
+        with patch.object(amiga_cd32_conversion, 'convert') as machine:
+            convert('disc.chd', system='cdtv', cdtv_roms='roms')
+        given = machine.call_args.kwargs
+        self.assertEqual((given['system'], given['amiga_kickstart'], given['engine'].console.system), ('cdtv', 'roms', 'cdtv'))
+        self.assertIn('native/amiga_chips/src/amiga.cpp', given['engine'].sources)
+        self.assertIn('## rr-chips\n', given['engine'].notices())
+        self.assertIs(machine_cores.converter(amiga_cd32_chips.core('cdtv'), amiga_cd32_build.CONSOLES['cdtv'].profile), convert)
 
     def test_the_two_cores_share_no_quick_state_nor_record(self):
         class Roms:

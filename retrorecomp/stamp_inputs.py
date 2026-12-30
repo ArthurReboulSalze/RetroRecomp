@@ -1159,8 +1159,13 @@ SHARED_INPUTS = {
         'native/amiga_chips/session/session.cpp',
         'native/amiga_chips/session/session.h',
     ),
-    # The chips themselves, which the second core of the Amiga CD32 is made of too, with the processor's side of them.
-    ('amiga/chips', 'a1200/chips', 'cd32/chips'): (
+    # The second core of the Amiga CD32 and of the CDTV (machine_cores.py): RR-Chips in the place of vAmiga's chips.
+    ('cd32/chips', 'cdtv/chips'): (
+        'native/amiga_cd32/cd32_chips.cpp',
+        'retrorecomp.amiga_cd32_chips',
+    ),
+    # The chips themselves, which those two are made of too, with the processor's side of them.
+    ('amiga/chips', 'a1200/chips', 'cd32/chips', 'cdtv/chips'): (
         'licenses/rr-chips.md',
         'native/amiga_chips/CMakeLists.txt',
         'native/amiga_chips/check/cpu68000/SubComponent.h',

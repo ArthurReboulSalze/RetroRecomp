@@ -1,8 +1,8 @@
-"""A game of the second core of the Amiga CD32, RR-Chips (machine_cores.py): what it gives the machine's own conversion (`amiga_cd32_conversion.VAmiga`, the
+"""A game of the second core of the Amiga CD32 and the CDTV, RR-Chips (machine_cores.py): what it gives the machine's own conversion (`amiga_cd32_conversion.VAmiga`, the
 interface) so that the finished game runs on our Amiga chips (native/amiga_chips) and not on vAmiga. The board, its drive, the sound of the CD and the window are
 the same files for both. Retro-Recomp's own code, MIT.
 
-The conversion and its proofs are the ones every CD32 game has: a fresh reference run, here of our own machine with every instruction interpreted, then the native
+The conversion and its proofs are the ones every game of the two consoles has: a fresh reference run, here of our own machine with every instruction interpreted, then the native
 game, its compressed copy, its quick states, its restart and its saves against it. What this module adds is one comparison, as for the Amiga 500 and 1200
 (amiga_chips_game.py): the delivered game's routes once more with the chips « like vAmiga » (native/amiga_chips/README.md) against vAmiga's interpreted reference. Its figures
 go into the report (`vamiga_comparison`) and are told. They say how near the two emulated machines are, nothing of the real one.
@@ -19,7 +19,7 @@ from .amiga_cd32_conversion import VAmiga
 
 CHIPS = 'chips'
 CHIP = 'emulated clock by clock by RR-Chips, our own code: not translated from a program'
-# The picture vAmiga gives of a frame it did not finish, because the 68EC020 executed RESET in it: a pattern of its own, PAL and NTSC, by its number in a trace.
+# The picture vAmiga gives of a frame it did not finish, because the processor executed RESET in it: a pattern of its own, PAL and NTSC, by its number in a trace.
 UNFINISHED = ('6c388c0040ec0233', '33e129cd805f56b1')
 
 

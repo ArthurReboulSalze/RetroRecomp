@@ -8,9 +8,4 @@ INPUTS = {
         'native/amiga_cd32/cd32_board.cpp',
         'native/hostkit/words/cd32.inc',        # its adapter's own game-menu words (tools/build_languages.word_file)
     ),
-    # Its second core (machine_cores.py): RR-Chips in the place of vAmiga's chips.
-    ('cd32/chips',): (
-        'native/amiga_cd32/cd32_chips.cpp',
-        'retrorecomp.amiga_cd32_chips',
-    ),
 }

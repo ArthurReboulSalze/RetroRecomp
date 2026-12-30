@@ -25,6 +25,7 @@ for place in (ROOT, ROOT / 'tools'):
         sys.path.insert(0, str(place))
 
 from amiga_display_selftest import Assembler  # noqa: E402
+from retrorecomp.amiga_cd32_chips import UNFINISHED  # noqa: E402
 
 CODE, LOG, SCREEN, DISC_BLOCKS, RINGS, STACK, LIST = 0x10000, 0x8000, 0x20000, 0x60000, 0x70000, 0x100000, 0x9000
 CUSTOM, AKIKO, DMAC = 0xDFF000, 0xB80000, 0xE90000
@@ -359,13 +360,13 @@ def disc_pack_of(folder: Path) -> Path:
 def differences(ours: str, reference: str) -> list[str]:
     """What differs, by column: how many frames, and the first.
 
-    vAmiga has no picture of a frame a RESET cuts short, and shows a pattern of its own. Every program's first RESET is in the second frame."""
+    vAmiga has no picture of a frame a RESET cuts short, and shows a pattern of its own (`UNFINISHED`)."""
     rows = [[line.split() for line in text.splitlines()] for text in (ours, reference)]
     if len(rows[0]) != len(rows[1]) or not rows[0]:
         return [f'{len(rows[0])} frames, and {len(rows[1])} of the reference']
-    out, undrawn = [], rows[1][min(1, len(rows[1]) - 1)][2]
+    out = []
     for column, name in enumerate(COLUMNS):
-        bad = [n + 1 for n, (one, other) in enumerate(zip(*rows)) if one[column] != other[column] and (n or column) and not (name == 'picture' and other[column] == undrawn)]
+        bad = [n + 1 for n, (one, other) in enumerate(zip(*rows)) if one[column] != other[column] and (n or column) and not (name == 'picture' and other[column] in UNFINISHED)]
         if bad:
             out.append(f'{name}: {len(bad)} frames, the first is {bad[0]}')
     return out

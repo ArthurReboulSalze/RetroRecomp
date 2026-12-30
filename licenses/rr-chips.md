@@ -1,11 +1,11 @@
 # RR-Chips and Moira
 
-A Commodore Amiga 500, Amiga 1200 or Amiga CD32 game converted with the RR-Chips core ([AMIGA.md](../docs/AMIGA.md)) runs on Retro-Recomp's own Amiga
-chips (`native/amiga_chips/`): Agnus and Denise on the Amiga 500, Alice and Lisa on the Amiga 1200 and the CD32, each with its Copper and its Blitter, and on
+A Commodore Amiga 500, Amiga 1200, CDTV or Amiga CD32 game converted with the RR-Chips core ([AMIGA.md](../docs/AMIGA.md)) runs on Retro-Recomp's own Amiga
+chips (`native/amiga_chips/`): Agnus and Denise on the Amiga 500 and the CDTV, Alice and Lisa on the Amiga 1200 and the CD32, each with its Copper and its Blitter, and on
 all Paula, the two CIAs, the keyboard and the control ports. They are original code under Retro-Recomp's MIT licence, contributed by Lorenzo Castelletta.
 
 One third-party component is compiled into such a game: Moira, the CPU core of [vAmiga](https://github.com/dirkwhoffmann/vAmiga) by
-Dirk W. Hoffmann (`Core/Components/CPU/Moira`; the Amiga 500's 68000 and the 68EC020 of the other two), at the revision pinned in `retrorecomp/amiga_vamiga.py` (`VAMIGA_REV`), with the changes that
+Dirk W. Hoffmann (`Core/Components/CPU/Moira`; the 68000 of the Amiga 500 and the CDTV, and the 68EC020 of the other two), at the revision pinned in `retrorecomp/amiga_vamiga.py` (`VAMIGA_REV`), with the changes that
 script lists. No other file of vAmiga is in the game; the converter runs vAmiga beside it, to compare the two ([its notice](vamiga.md)).
 
 ## MIT License (Moira)
