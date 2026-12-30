@@ -7,10 +7,10 @@
    "describe": "v1.4.368-0-g88487f6",
    "submodules": []
   },
-  "RetroPortingToolKit/psxrecomp@30537de6b07401a9a3b5b39c84edda30a01068d4": {
-   "digest": "b2eeeab46d99c3687c57788205d8559ea191b6f3fe85ebf5e35af344e3857bb6",
-   "files": 3220,
-   "describe": "nightly-116-g30537de6",
+  "RetroPortingToolKit/psxrecomp@a7a8041eb18f6962dadd0dc36c76561c0d74777d": {
+   "digest": "0c318dae8824162933077968d7d55c874be9b957e981aaed41cbe2428c54ab94",
+   "files": 3238,
+   "describe": "nightly-4-ga7a8041e",
    "submodules": [
     {
      "path": "external/shared-cores/mips-recomp-core",
