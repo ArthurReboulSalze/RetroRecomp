@@ -13,6 +13,7 @@
  * Then the window: a game that takes another shape in its first moments, after a quick or a slow opening, ends in one of a whole scale.
  * Then the row: where it is, its words, what it writes, that the window follows at once and keeps its height, that the next start opens so, that
  * 16:9 comes first, that a match lets each player choose, and that a machine without it has no row and reads nothing.
+ * Last, a screenshot whose frame cannot be read back: the same file in both shapes, 512 columns with their rows doubled.
  * SDL's dummy drivers, a hidden window, no sound; the mouse is made up by the linker's --wrap. Original Retro-Recomp code: MIT. */
 #define SDL_MAIN_HANDLED
 #include <SDL.h>
@@ -45,6 +46,11 @@ static const char *where = "";
 static int mouse_x = -1, mouse_y = -1;
 Uint32 __real_SDL_GetWindowFlags(SDL_Window *window);
 Uint32 __wrap_SDL_GetWindowFlags(SDL_Window *window) { return __real_SDL_GetWindowFlags(window) | (mouse_x >= 0 ? SDL_WINDOW_INPUT_FOCUS | SDL_WINDOW_MOUSE_FOCUS : 0); }
+static bool unreadable;                              /* a card that gives no picture back: the screenshot is then the machine's own */
+int __real_SDL_RenderReadPixels(SDL_Renderer *renderer, const SDL_Rect *rect, Uint32 format, void *pixels, int pitch);
+int __wrap_SDL_RenderReadPixels(SDL_Renderer *renderer, const SDL_Rect *rect, Uint32 format, void *pixels, int pitch) {
+    return unreadable ? -1 : __real_SDL_RenderReadPixels(renderer, rect, format, pixels, pitch);
+}
 Uint32 __wrap_SDL_GetMouseState(int *x, int *y) { if (x) *x = mouse_x; if (y) *y = mouse_y; return mouse_x >= 0 ? SDL_BUTTON_LMASK : 0; }
 
 /* ---- the consoles ---- */
@@ -56,7 +62,7 @@ static const struct { const char *name; int pointer, columns, told, rows; } cons
     {"Master System, left column blanked", RRHK_POINTER_PHASER, 248, 248, 192}};
 static int console;
 static bool pal;
-static uint32_t picture[320 * 240];
+static uint32_t picture[512 * 240];
 static uint64_t frames, all_frames;
 static bool stop;
 static RrhkPointer seen;
@@ -65,7 +71,8 @@ static SDL_Rect crop, full_crop;                    /* the Master System adapter
 #define SMS_CYC_PER_FRAME (228 * (pal ? 313 : 262))
 #include "shape_sms.h"                              /* its tv_width and game_rect, cut from rrhk_sms.c: sms_tv_width, sms_game_rect */
 
-static int width(void) { return consoles[console].columns; }
+static int columns_now;                              /* a Super Nintendo's 512 columns; 0: the console's */
+static int width(void) { return columns_now ? columns_now : consoles[console].columns; }
 static int rows_now;                                 /* a game that changed its number of lines; 0: the console's */
 static int height(void) { return rows_now ? rows_now : consoles[console].rows; }
 static int told(void) { return consoles[console].told; }
@@ -103,7 +110,7 @@ static void be_rows(int which, bool fifty, int rows) {
     machine.pointer = consoles[which].pointer;
     machine.game_rect = sms() ? sms_game_rect : NULL;
     full_crop = (SDL_Rect){0, 0, 256, height()}; crop = (SDL_Rect){256 - width(), 0, width(), height()};
-    for (int y = 0; y < height(); ++y) for (int x = 0; x < width(); ++x) picture[y * 320 + x] = 0xff000000u | (uint32_t)(x << 8) | (uint32_t)y;
+    for (int y = 0; y < height(); ++y) for (int x = 0; x < width(); ++x) picture[y * machine.max_width + x] = 0xff000000u | (uint32_t)(x << 8) | (uint32_t)y;
 }
 static void be(int which, bool fifty) { be_rows(which, fifty, 0); }
 static void run(void (*next)(void)) { script = next; stop = false; frames = 0; mouse_x = -1; rrhk_main(&machine, "Shape", 2); }
@@ -303,6 +310,28 @@ static void without_script(void) {                                         /* th
     stop = true;
 }
 
+/* A screenshot whose frame cannot be read back (always so in a build with RRHK_SHOT_RAW): the self-test's Python half reads the files' sizes. */
+static void shot_script(void) {
+    if (!frames) { rrhk_ui()->filter = 0; unreadable = true; }
+    if (frames != 2 && frames != 5) { if (frames == 60) { unreadable = false; stop = true; } return; }     /* the run's end waits for the file */
+    SDL_Event press;                                                       /* held for a few turns, as a real press is */
+    SDL_zero(press);
+    press.type = frames == 2 ? SDL_KEYDOWN : SDL_KEYUP; press.key.state = frames == 2 ? SDL_PRESSED : SDL_RELEASED;
+    press.key.keysym.scancode = SDL_SCANCODE_F10; press.key.keysym.sym = SDLK_F10;
+    SDL_PushEvent(&press);
+}
+static void shots(void) {
+    static const struct { int columns; bool tv; const char *title; } taken[] = {{512, true, "512 TV"}, {512, false, "512 square"}, {256, true, "256 TV"}, {256, false, "256 square"}};
+    machine.max_width = 512;
+    for (int n = 0; n < (int)SDL_arraysize(taken); ++n) {
+        rr_ini_set(L"TestShape.Video", L"picture_shape", taken[n].tv ? L"1" : L"0", rrhk_ui()->ini_file);
+        columns_now = taken[n].columns; be(SNES, true); script = shot_script; stop = false; frames = 0; mouse_x = -1;
+        rrhk_main(&machine, taken[n].title, 2);
+        CHECK(!unreadable && rrhk_ui()->tv_shape == taken[n].tv);
+    }
+    machine.max_width = 320; columns_now = 0;
+}
+
 int main(int argc, char **argv) {
     SDL_SetMainReady();
     if (argc > 1) {                          /* another start of the program, on what the first one kept: no window before it */
@@ -311,6 +340,7 @@ int main(int argc, char **argv) {
         printf("%d checks, %d failure(s), the next start\n", checks, failures);
         return failures ? 1 : 0;
     }
+    wchar_t kept_shape[8];
     CHECK(rrhk_tv_width(256, 256, false) == 293 && rrhk_tv_width(256, 256, true) == 355 && rrhk_tv_width(248, 256, false) == 283 && rrhk_tv_width(1, 1, false) == 293);
     for (int which = 0; which < CONSOLES; ++which) for (int fifty = 0; fifty < 2; ++fifty) { be(which, fifty != 0); run(places_script); }
     if (SDL_InitSubSystem(SDL_INIT_GAMECONTROLLER) == 0) {
@@ -332,6 +362,9 @@ int main(int argc, char **argv) {
         early_at = n % (int)SDL_arraysize(early); early_tv = n / (int)SDL_arraysize(early) & 1; early_slow = n >= 2 * (int)SDL_arraysize(early);
         be_rows(early[early_at].from, early[early_at].fifty, early[early_at].from_rows); run(early_script);
     }
+    rr_ini_get(L"TestShape.Video", L"picture_shape", L"0", kept_shape, 8, rrhk_ui()->ini_file);
+    shots();
+    rr_ini_set(L"TestShape.Video", L"picture_shape", kept_shape, rrhk_ui()->ini_file);              /* the next starts read what the row left */
     printf("%d checks, %d failure(s)\n", checks, failures);
     return failures ? 1 : 0;
 }
