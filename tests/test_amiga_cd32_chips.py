@@ -66,6 +66,11 @@ class CoreTests(unittest.TestCase):
         self.assertIn('## rr-chips\n', given['engine'].notices())
         self.assertIs(machine_cores.converter(amiga_cd32_chips.core('cdtv'), amiga_cd32_build.CONSOLES['cdtv'].profile), convert)
 
+    def test_the_first_core_has_its_machine_s_status(self):
+        # vAmiga is what a new disc gets: the day a machine leaves the experimental ones, its first core does with it, and RR-Chips on its own proofs.
+        for system, console in amiga_cd32_build.CONSOLES.items():
+            self.assertEqual(machine_cores.primary(system).status, console.profile.status, system)
+
     def test_the_two_cores_share_no_quick_state_nor_record(self):
         class Roms:
             kickstart = extended = b''
