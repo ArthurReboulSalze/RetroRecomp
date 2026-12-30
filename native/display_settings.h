@@ -4,7 +4,8 @@
 #define RR_DISPLAY_MODES 4
 /* filter: 0 sharp pixels, 1 xBR, 2 Scale2x, 3 scanlines (the strong ones), 4 CRT flat, 5 CRT curved, 6 LCD screen (HOST_KIT D35; the handhelds only; its style, grid or real screen, is lcd_style),
  * 7 light scanlines (G8, the next release). The numbers never change; an unknown value is sharp pixels, so an older release
- * reads 4 to 6 (before 1.12) or 7 (before the next release) as sharp pixels. F3's order is retro_menu.h's. */
+ * reads 4 to 6 (before 1.12) or 7 (before the next release) as sharp pixels. F3's order is retro_menu.h's. A CRT look's own number
+ * says whether the screen is curved; crt_curved (0, 1) keeps it while another look is shown. */
 #define RR_FILTERS 8
 #define RR_FILTER_SCANLINES 3
 #define RR_FILTER_CRT_FLAT 4
