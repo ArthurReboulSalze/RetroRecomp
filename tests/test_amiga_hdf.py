@@ -144,7 +144,7 @@ class HdfTest(unittest.TestCase):
     def test_lists_every_file_under_the_volume_name_as_the_install_folder(self):
         blob = self.install().image()
         names = [m.name for m in amiga_hdf.members(blob)]
-        self.assertEqual(names, ['Superfrog/data/level1', 'Superfrog/data/sub/empty', 'Superfrog/game.slave', 'Superfrog/Superfrog.info'])
+        self.assertEqual(names, ['Superfrog/data/', 'Superfrog/data/level1', 'Superfrog/data/sub/', 'Superfrog/data/sub/empty', 'Superfrog/game.slave', 'Superfrog/Superfrog.info'])
         self.assertEqual(amiga_hdf.volume_name(blob), 'Superfrog')
 
     def test_extracts_the_bytes_with_size_comment_and_crc(self):
