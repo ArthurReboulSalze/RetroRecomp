@@ -2247,8 +2247,8 @@ processor's generator and vAmiga's Core. The owner alone decides the exit (G14).
 The author of the two profiles converted twelve more CD32 discs and eight CDTV titles on 23 December 2026 (the lists are on both pages); their reports are not kept here.
 
 **What the owner's play of 30 December 2026 found**, each corrected the same day on `spec/amiga-cd-exit`: the backgrounds of Dangerous Streets in wrong colours above a line (the second playfield's colours, `04d8cc9f0`); Defender of
-the Crown II without control, for two reasons (a mouse game with the pad as a joystick, `a3e2a3b8f`; and the CDTV's drive told a stop once where `cdtv.device` waits for two, so that the game slept for ever at its map, `9b3f894a4`); and the sound of a CDTV game cut again and again once he had left its window (`70378436e`: the window kept the time of 313 lines for a game of 312, which left the
-sound under half of its reserve; that this is all of what he heard is not proved).
+the Crown II without control, for two reasons (a mouse game with the pad as a joystick, `a3e2a3b8f`; and the CDTV's drive told a stop once where `cdtv.device` waits for two, so that the game slept for ever at its map, `9b3f894a4`); and its sound cut again and again (a click on
+its first picture takes the console to 60 Hz, and the window kept 50: reproduced with one press, found from the quick state he left; a first correction, `70378436e`, had only followed 312 lines for 313).
 
 | Gate | cd32 | cdtv | Evidence | What is missing |
 |---|---|---|---|---|

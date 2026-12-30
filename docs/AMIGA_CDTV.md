@@ -23,6 +23,7 @@ CDTV's: the machine cannot run it.
   CD, the 2 KiB of battery memory at `$DC8000`. A copy waits while the console speaks to the drive, and loses no byte: its own check holds it, and the three discs converted on 25 December 2026 (Battlestorm, Defender of the Crown II, Psycho Killer) ran with it. Written from what the machine's own `cdtv.device` does with it.
 - **The drive** (`cr511.h`, `cr511.cpp`) and **the port chip** (`tpi6525.h`): MAME's, rewritten ([notice](../licenses/mame-cdtv.md)). One thing is not MAME's: a stop of the music is told twice, under way
   then over. The ROM's `cdtv.device` 35.9 gives back the play it stops only then; told once, every read of the disc after it waited for ever, and Defender of the Crown II stayed at its map (30 December 2026).
+- **A program may change the screen's rate** (`BEAMCON0`): a click or a button on Defender of the Crown II's first picture changes it between 50 and 60 Hz, as often as it is pressed. The window follows (`cd32_beat.h`).
 - **The player's two ROMs**, Kickstart 1.3 (34.5) and extended ROM 1.0, 256 KiB each: told by their SHA-1, never supplied. The extended ROMs
   2.x are not taken: none was tried.
 
