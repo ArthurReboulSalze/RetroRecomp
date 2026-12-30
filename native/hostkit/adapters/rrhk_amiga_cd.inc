@@ -212,6 +212,7 @@ static bool cd_run_frame(uint16_t p1, uint16_t p2) {
     /* Every key on every frame: a key already as it is asked costs nothing, and a loaded quick state may hold another. */
     for (unsigned code = 0; code < 128; code++) rr_cd32_key(code, held[code] != 0);
     const bool going = rr_cd32_frame(one, two);
+    cd_table.frame_seconds = rr_cd32_frame_seconds();
     if (rr_cd32_port1_device() != port1_shown) {
         port1_shown = !port1_shown;
         player_notice(port1_shown ? "Mouse port: pad 2" : "Mouse port: mouse");
@@ -247,7 +248,7 @@ static RrhkMachine *cd_machine(void) {
             .actions = cd_actions, .action_count = ACTIONS,
             .up = UP, .down = DOWN, .left = LEFT, .right = RIGHT, .start = START,
             .max_width = rr_cd32_full_width(), .max_height = rr_cd32_full_rows(),
-            .frame_seconds = rr_cd32_ntsc() ? 1.0 / 59.94 : 1.0 / 49.92,
+            .frame_seconds = rr_cd32_frame_seconds(),
             .audio_model = RRHK_AUDIO_RING, .audio_rate = RR_AMIGA_AUDIO_RATE, .audio_enable = cd_audio_enable, .audio_channels = 2,
             .reset = cd_reset, .run_frame = cd_run_frame, .pause = cd_pause,
             .pixels = rr_cd32_picture, .visible_width = rr_cd32_width, .visible_height = rr_cd32_rows,

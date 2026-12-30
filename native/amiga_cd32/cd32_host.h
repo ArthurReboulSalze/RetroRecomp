@@ -28,6 +28,7 @@ int rr_cd32_rows(void);                                              /* of the l
 int rr_cd32_lines(void);                                             /* of the screen */
 int rr_cd32_full_width(void);                                        /* the most either can be */
 int rr_cd32_full_rows(void);
+double rr_cd32_frame_seconds(void);                                  /* how long a frame lasts, the last second's (cd32_beat.h) */
 size_t rr_cd32_take_audio(int16_t *out, size_t capacity);            /* the last frame's samples, left and right, once */
 uint64_t rr_cd32_interpreted(void);
 size_t rr_cd32_session_save(void *out, size_t capacity);             /* the memory of the saves as it is now, read only; `out` NULL: its size */

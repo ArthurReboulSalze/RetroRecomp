@@ -163,6 +163,28 @@ int main(int argc, char **argv) {
 }
 """
 
+# A minute of frames of so many lines each, then the frames a second the window is given.
+BEAT_MAIN = """#include "cd32_beat.h"
+#include <cstdio>
+#include <initializer_list>
+int main(void) {
+    for (const bool ntsc : {false, true}) for (int kind = 0; kind < 4; kind++) {
+        rr_cd32::Beat beat(ntsc, 48000);
+        const double most = ntsc ? 263 : 313, line = ntsc ? 227.5 * 8 / 28636360.0 : 227.0 * 8 / 28375160.0;
+        double owed = 0, made = 0, played = 0;
+        for (int n = 0; n < 3000; n++) {
+            const double lines = kind == 0 ? most : kind == 1 ? most - 1 : kind == 2 ? most - n % 2 : 0;       /* 3: a machine that is still */
+            owed += lines * line * 48000;
+            const auto samples = (size_t)owed;
+            owed -= (double)samples;
+            beat.frame(samples);
+            if (n >= 100) made += lines * line, played += beat.seconds();
+        }
+        std::printf("%.3f %d\\n", 1 / beat.seconds(), kind == 3 || (made / played > 0.99999 && made / played < 1.00001));
+    }
+}
+"""
+
 
 class NativeTests(unittest.TestCase):
     """Parts of native/amiga_cd32 built alone: no Core, no ROM."""
@@ -186,6 +208,14 @@ class NativeTests(unittest.TestCase):
             program = self.build(Path(folder), 'akiko_checks', [f'{native}/akiko_checks.cpp', f'{native}/akiko.cpp', f'{native}/cd32_sound.cpp'])
             result = subprocess.run([str(program)], capture_output=True, text=True)
         self.assertEqual((result.returncode, result.stdout.strip()), (0, 'passed'))
+
+    def test_the_window_keeps_the_time_of_the_games_own_frames(self):
+        native = (ROOT / 'native' / 'amiga_cd32').as_posix()
+        with tempfile.TemporaryDirectory() as folder:
+            (Path(folder) / 'main.cpp').write_text(BEAT_MAIN, encoding='utf-8')
+            program = self.build(Path(folder), 'beat', ['main.cpp'], f'target_include_directories(beat PRIVATE "{native}")\n')
+            result = subprocess.run([str(program)], capture_output=True, text=True)
+        self.assertEqual(result.stdout.split('\n')[:-1], ['49.920 1', '50.080 1', '50.000 1', '50.080 1', '59.826 1', '60.054 1', '59.940 1', '60.054 1'])
 
     def test_the_board_of_a_cdtv_and_its_drive(self):
         native = (ROOT / 'native').as_posix()

@@ -18,6 +18,7 @@ extern "C" {
 #endif
 #include <SDL.h>
 
+#include "cd32_beat.h"
 #include "cd32_disc.h"
 #include "cd32_game_config.h"
 #include "cd32_pad_config.h"
@@ -40,6 +41,7 @@ static std::unique_ptr<Machine> machine;
 static std::string fault;
 static bool headless, reference, save_failed;
 static size_t audio_taken;
+static rr_cd32::Beat beat(RR_CD32_NTSC != 0, RR_AMIGA_AUDIO_RATE);
 
 static std::wstring wide(const std::string &text) {
     std::vector<wchar_t> out(text.size() + 1);
@@ -99,6 +101,7 @@ bool rr_cd32_frame(unsigned pad, unsigned second) {
         return false;
     }
     audio_taken = 0;
+    beat.frame(machine->sound().size() / 2);
     if (!headless) saves_flush(false);
     return true;
 }
@@ -108,6 +111,7 @@ void rr_cd32_port1(int mode) { machine->port1(mode); }
 int rr_cd32_port1_device(void) { return machine->port1_device(); }
 void rr_cd32_restart(void) { machine->restart(); audio_taken = machine->sound().size(); }
 unsigned rr_cd32_frame_index(void) { return (unsigned)machine->frames(); }
+double rr_cd32_frame_seconds(void) { return beat.seconds(); }
 bool rr_cd32_ntsc(void) { return RR_CD32_NTSC != 0; }
 int rr_cd32_pad_mode(void) { return RR_CD_PAD_MODE; }
 static const int full_lines = RR_CD32_NTSC ? rr_cd32::PICTURE_LINES_NTSC : rr_cd32::PICTURE_LINES_PAL;
