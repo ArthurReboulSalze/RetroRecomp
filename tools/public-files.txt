@@ -375,6 +375,8 @@ gui/src/cover_cache.rs
 gui/src/covers.rs
 gui/src/credits.rs
 gui/src/display.rs
+gui/src/doing.rs
+gui/src/doing_tests.rs
 gui/src/earlier.rs
 gui/src/extras.rs
 gui/src/extras_app.rs
@@ -402,6 +404,14 @@ gui/src/main.rs
 gui/src/match_rig.rs
 gui/src/memory.rs
 gui/src/model.rs
+gui/src/modern.rs
+gui/src/modern/acts.rs
+gui/src/modern/kit.rs
+gui/src/modern/page.rs
+gui/src/modern/pictures.rs
+gui/src/modern/side.rs
+gui/src/modern/tests.rs
+gui/src/modern_scenes.rs
 gui/src/mp.rs
 gui/src/mp_app.rs
 gui/src/mp_draw.rs
@@ -419,6 +429,7 @@ gui/src/other_card.rs
 gui/src/other_scenes.rs
 gui/src/other_tests.rs
 gui/src/overlay.rs
+gui/src/overlay/modern.rs
 gui/src/paint.rs
 gui/src/phone.rs
 gui/src/phone_app.rs
@@ -443,6 +454,9 @@ gui/src/wall.rs
 gui/src/wall_app.rs
 gui/src/wall_decode.rs
 gui/src/wall_draw.rs
+gui/src/wall_draw/modern.rs
+gui/src/wall_draw/tests.rs
+gui/src/wall_draw/work.rs
 gui/src/wall_input.rs
 gui/src/welcome.rs
 gui/src/wheel_pick.rs
@@ -1718,6 +1732,7 @@ retrorecomp/amiga_vamiga_display.py
 retrorecomp/amiga_vamiga_ports.py
 retrorecomp/amiga_vamiga_session.py
 retrorecomp/amiga_whdload.py
+retrorecomp/android_app.py
 retrorecomp/android_build.py
 retrorecomp/android_copies.py
 retrorecomp/android_kit.py
@@ -2452,6 +2467,7 @@ tests/test_amiga_translate.py
 tests/test_amiga_vamiga_display.py
 tests/test_amiga_vectors.py
 tests/test_amiga_whdload.py
+tests/test_android_app.py
 tests/test_android_build.py
 tests/test_android_copies.py
 tests/test_announcement.py
@@ -3000,6 +3016,7 @@ tests/test_vulkan_picture.py
 tests/test_wide_digest.py
 tests/test_window_icon.py
 tests/test_window_notices.py
+tests/test_window_style.py
 tests/test_x68000_adpcm.py
 tests/test_x68000_availability.py
 tests/test_x68000_cmake.py

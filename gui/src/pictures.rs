@@ -281,6 +281,7 @@ fn options_fit_in_every_language_for_every_machine() {
         ui.options.account = (true, Some("player@example.org".into()));
         ui.options.coins = Some(1_250);
         ui.options.set_text("theme", crate::theme::CUSTOM.into());
+        (ui.ready, ui.options_open) = (true, true);
         let mut text = Text::load(&root.join("assets"), language == "zh").unwrap();
         let machines: Vec<String> = ui.options.machines.iter().map(|machine| machine.id.clone()).collect();
         assert!(machines.len() > 30, "the machines of the converter");
@@ -291,13 +292,15 @@ fn options_fit_in_every_language_for_every_machine() {
                 ui.options.show(part);
                 for machine in machines.iter().take(if part == Part::Machines { machines.len() } else { 1 }) {
                     ui.options.machine = machine.clone();
-                    let placed = crate::options_page::build(&ui, &mut text, s, area);
+                    // (« Moderne », RETRO_RECOMP_PREVIEW_STYLE=modern: in its page, beside its bar)
+                    let placed = if ui.modern() { view::layout(&ui, &mut text, s, (width, height)).options.unwrap() } else { crate::options_page::build(&ui, &mut text, s, area) };
                     let panel = &placed.columns[PANEL];
                     let mut said = |what: String| wrong.push(format!("{language} {width}x{height} {part:?} {machine}: {what}"));
-                    if panel.scrolls && height == 940 {
+                    if panel.scrolls && height == 940 && !ui.modern() {
                         said("scrolls in the first window".into());
                     }
-                    let (style, bold) = (Style::ui(s.pt(9.0)), Style::bold(s.pt(9.0)));
+                    let style = crate::paint::body_style(s, ui.modern());
+                    let bold = Style { bold: true, ..style };
                     for (index, widget) in panel.widgets.iter().enumerate() {
                         let rect = widget.rect;
                         if rect.x < panel.view.x || rect.right() > panel.view.right() {

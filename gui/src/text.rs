@@ -21,17 +21,22 @@ pub struct Style {
     pub face: Face,
     pub px: f32,
     pub bold: bool,
+    /// A bold of whole pixels, for the sizes « Moderne » writes at: the usual one adds half a pixel there, a grey ghost beside each letter.
+    pub heavy: bool,
 }
 
 impl Style {
     pub fn ui(px: f32) -> Style {
-        Style { face: Face::Ui, px, bold: false }
+        Style { face: Face::Ui, px, bold: false, heavy: false }
     }
     pub fn bold(px: f32) -> Style {
-        Style { face: Face::Ui, px, bold: true }
+        Style { face: Face::Ui, px, bold: true, heavy: false }
+    }
+    pub fn heavy(px: f32) -> Style {
+        Style { heavy: true, ..Style::bold(px) }
     }
     pub fn mono(px: f32) -> Style {
-        Style { face: Face::Mono, px, bold: false }
+        Style { face: Face::Mono, px, bold: false, heavy: false }
     }
 }
 
@@ -47,7 +52,7 @@ struct Glyph {
 pub struct Text {
     fonts: Vec<Font>,           // 0: the interface face of the language, 1: the other CJK subset, 2: mono, then the system's
     kerning: Vec<Option<Kerning>>,
-    cache: HashMap<(u8, u16, u32, bool), Glyph>,
+    cache: HashMap<(u8, u16, u32, bool, bool), Glyph>,
     chosen: HashMap<(Face, char), (u8, u16)>,
     /// The system faces still to try, in order, for a character the bundled ones lack.
     fallbacks: Vec<PathBuf>,
@@ -193,13 +198,13 @@ impl Text {
 
     fn glyph(&mut self, font: u8, index: u16, style: Style) -> &Glyph {
         let px = style.px;
-        let key = (font, index, (px * 8.0).round() as u32, style.bold);
+        let key = (font, index, (px * 8.0).round() as u32, style.bold, style.heavy);
         let fonts = &self.fonts;
         self.cache.entry(key).or_insert_with(|| {
             let (metrics, mut bitmap) = fonts[font as usize].rasterize_indexed(index, px);
             let (mut width, mut advance) = (metrics.width, metrics.advance_width);
             if style.bold {
-                let strength = bold_strength(px);
+                let strength = if style.heavy { (px / 14.0).round().max(1.0) } else { bold_strength(px) };
                 if width > 0 {
                     (bitmap, width) = embolden(&bitmap, metrics.width, metrics.height, strength);
                 }

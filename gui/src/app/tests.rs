@@ -103,6 +103,29 @@ fn a_change_of_size_scale_or_view_makes_the_layout_stale() {
     assert_ne!(base, front_end, "the front-end opened");
     ui.wall.fullscreen = true;
     assert_ne!(front_end, layout_key(&ui, (1120, 800), 1.0), "full screen switched on at the same size");
+    let mut ui = Ui::new();
+    ui.style = crate::theme::WindowStyle::Modern;
+    let modern = layout_key(&ui, (1120, 800), 1.0);
+    assert_ne!(base, modern, "the other style, as soon as it is picked");
+    ui.bar_closed = Some(true);
+    assert_ne!(modern, layout_key(&ui, (1120, 800), 1.0), "its bar folded");
+}
+
+#[test]
+fn the_style_comes_with_each_hello_and_a_bar_folded_meanwhile_stays_so() {
+    let Some(mut app) = App::for_tests() else { return };
+    let hello = |style: &str, closed: &str| Json::parse(&format!(r#"{{"protocol":1,"window_style":{style},"bar_closed":{closed}}}"#)).unwrap();
+    app.ui.ready = false;
+    app.hello(&hello(r#""modern""#, "false"));
+    assert_eq!((app.ui.style.name(), app.ui.bar_closed), ("modern", Some(false)), "the start's own");
+    app.ui.bar_closed = Some(true);         // folded before the converter answered
+    app.hello(&hello(r#""modern""#, "false"));
+    assert_eq!((app.ui.style.name(), app.ui.bar_closed), ("modern", Some(true)));
+    for (style, closed) in [("null", "null"), (r#""x""#, r#""x""#)] {
+        app.ui.ready = false;
+        app.hello(&hello(style, closed));
+        assert_eq!((app.ui.style.name(), app.ui.bar_closed), ("classic", None), "{style}");
+    }
 }
 
 #[test]
@@ -332,4 +355,23 @@ fn a_message_with_no_words_is_no_dialog() {
     assert!(Dialog::notice("Retro-Recomp".into(), String::new(), "OK".into()).is_none());
     assert!(Dialog::notice("Retro-Recomp".into(), "  \n ".into(), "OK".into()).is_none());
     assert!(Dialog::notice("Retro-Recomp".into(), "A line to read".into(), "OK".into()).is_some());
+}
+
+/// The one word that makes the Android app's panel and button exist (first_start.rs, phone_app.rs): `phone_app` of the hello.
+#[test]
+fn the_hello_says_whether_the_android_app_can_be_had_and_a_download_goes_on_through_a_second_one() {
+    use crate::phone::Fetch;
+    let Some(mut app) = App::for_tests() else { return };
+    let hello = |app: &str| Json::parse(&format!(r#"{{"protocol":1,"phone":true,"phone_app":{app}}}"#)).unwrap();
+    for none in ["false", "null"] {
+        app.hello(&hello(none));
+        assert!(app.ui.phone.app.is_none(), "{none}");
+    }
+    app.hello(&hello("true"));
+    assert_eq!(app.ui.phone.app.as_ref().map(|app| app.fetch), Some(Fetch::Before));
+    app.ui.phone.app.as_mut().unwrap().fetch = Fetch::Running(0.4);
+    app.hello(&hello("true"));
+    assert_eq!(app.ui.phone.app.as_ref().map(|app| app.fetch), Some(Fetch::Running(0.4)));
+    app.hello(&hello("false"));
+    assert!(app.ui.phone.app.is_none());
 }

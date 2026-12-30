@@ -138,15 +138,21 @@ impl App {
                     window.set_cursor(CursorIcon::Default);
                 }
                 if changed {
+                    self.lit_now();
                     self.redraw();
                 }
                 return;
             }
         }
         if let Some(overlay) = &mut self.ui.overlay {
-            let mut list_tip = None;
+            let (mut list_tip, mut beside) = (None, None);
             let changed = match overlay {
-                Overlay::Menu(menu) => menu.hover(x, y),
+                Overlay::Menu(menu) => {
+                    let changed = menu.hover(x, y);
+                    beside = menu.tip().map(|(_, place)| place);
+                    list_tip = Some(menu.tip().map(|(words, _)| words.to_string()));
+                    changed
+                }
                 Overlay::Dropdown(list) => {
                     let changed = list.hover(x, y);
                     list_tip = Some(list.tip().map(str::to_string));
@@ -188,7 +194,7 @@ impl App {
             };
             // a list's item with a word of its own (the Neo Geo's): its tooltip while the pointer is on it
             let tip_changed = list_tip.is_some_and(|tip| {
-                let tip = tip.map(|words| (words, self.mouse));
+                let tip = tip.map(|words| (words, beside.unwrap_or(self.mouse)));
                 let moved = tip.as_ref().map(|(words, _)| words) != self.ui.tooltip.as_ref().map(|(words, _)| words);
                 if moved || tip.is_some() {
                     self.ui.tooltip = tip;
@@ -196,18 +202,24 @@ impl App {
                 moved
             });
             if changed || tip_changed {
+                // (a menu's or a list's rows passed over grow nothing)
+                if changed && !matches!(self.ui.overlay, Some(Overlay::Menu(_) | Overlay::Dropdown(_) | Overlay::Sheet(_))) {
+                    self.lit_now();
+                }
                 self.redraw();
             }
             return;
         }
         if self.ui.mp.modal() {
             if self.mp_hover(x, y) {
+                self.lit_now();
                 self.redraw();
             }
             return;
         }
         if let Some(memory) = &mut self.ui.memory {
             if memory.hover(x, y) {
+                self.lit_now();
                 self.redraw();
             }
             return;
@@ -221,6 +233,7 @@ impl App {
                 self.redraw();
             }
             if changed {
+                self.lit_now();
                 self.redraw();
             }
             return;
@@ -230,14 +243,38 @@ impl App {
                 if let Some(win) = &self.window {
                     win.set_cursor(if window.hover == Some(crate::covers::Hit::Field) { CursorIcon::Text } else { CursorIcon::Default });
                 }
+                self.lit_now();
                 self.redraw();
             }
             return;
         }
         let main = self.main_hover(x, y);
-        if self.multi_hover(x, y) || main {
+        let pane = self.multi_hover(x, y);
+        if pane {
+            self.lit_now();
+        }
+        if pane || main {
             self.redraw();
         }
+    }
+
+    /// « Moderne »: the pointer came on something that grows a line (a live button or list, a row of the bar): what asks for its few frames.
+    fn grows(&self, target: Option<Target>) -> bool {
+        use crate::options::Kind;
+        match target {
+            Some(Target::Button(btn)) => self.ui.enabled(btn) && !matches!(btn, Btn::Fold | Btn::Visible | Btn::Phone | Btn::Account),
+            Some(Target::SystemField) => !(self.ui.converting || self.ui.scanning.is_some()),
+            Some(Target::VideoField) => self.ui.video_choice().is_some(),
+            Some(Target::FormatField | Target::GConsole | Target::GState | Target::GFavorites | Target::Card(_)) => true,
+            Some(Target::Opt(column, index)) => self.layout.options.as_ref().and_then(|placed| placed.widget(column, index))
+                .is_some_and(|widget| widget.enabled && matches!(widget.kind, Kind::Button { .. } | Kind::Icon { .. } | Kind::Choice { .. })),
+            _ => false,
+        }
+    }
+
+    /// « Moderne »: the pointer came on another piece of what is open over the window; its line grows.
+    fn lit_now(&mut self) {
+        self.ui.lit_since = self.ui.modern().then(Instant::now);
     }
 
     /// Hit-tests the main view at (x, y) and updates the hover target and cursor; true when the target changed.
@@ -250,6 +287,8 @@ impl App {
         self.ui.hover = target;
         self.ui.tooltip = None;
         self.hover_since = target.map(|_| Instant::now());
+        // « Moderne »: a button's line grows; a list's rows passed over ask no frames of their own
+        self.ui.lit_since = self.hover_since.filter(|_| self.ui.modern() && self.grows(target));
         let field = self.option_field_at(target);
         if let Some(window) = &self.window {
             window.set_cursor(match target {
@@ -453,7 +492,7 @@ impl App {
         }
         if self.ui.games.open && !self.ui.options_open {
             match (button, target) {
-                (MouseButton::Left, Some(target @ (Target::Button(_) | Target::SystemField | Target::LanguageField))) => self.press(target),
+                (MouseButton::Left, Some(target @ (Target::Button(_) | Target::SystemField | Target::LanguageField | Target::TipArrow))) => self.press(target),
                 (MouseButton::Left, Some(target)) => self.games_press(target, false),
                 (MouseButton::Right, Some(target)) => self.games_press(target, true),
                 (_, None) => self.ui.games.editing = None,
@@ -822,12 +861,12 @@ impl App {
         self.redraw();
     }
 
-    /// Tab goes over the band's tiles and the radio's switch, Enter or Space presses the one lit, Escape leaves them. False when
-    /// the key is not theirs.
+    /// Tab goes over the band's tiles and the radio's switch (« Moderne »: over its bar), Enter or Space presses the one lit, Escape
+    /// leaves them. False when the key is not theirs.
     fn band_key(&mut self, key: &Key, event_loop: &ActiveEventLoop) -> bool {
         let Key::Named(named) = key else { return false };
         match (named, self.ui.band_focus) {
-            (NamedKey::Tab, at) => self.ui.band_focus = crate::band::next(at, self.mods.shift_key(), self.ui.phone.offered),
+            (NamedKey::Tab, at) => self.ui.band_focus = crate::band::next_in(&self.ui, &self.layout, at, self.mods.shift_key()),
             (NamedKey::Enter | NamedKey::Space, Some(btn)) if self.ui.enabled(btn) => self.act(Action::Btn(btn), event_loop),
             (NamedKey::Escape, Some(_)) => self.ui.band_focus = None,
             _ => return false,

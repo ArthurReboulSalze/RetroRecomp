@@ -81,6 +81,29 @@ const PRESETS: &[(&str, [Rgb; 18])] = &[
               0x00e5ff, 0x6ff0ff, 0x06101f, 0x3a2470, 0x8fe8b8, 0xff8fb0, 0x3ee09a]),
 ];
 
+/// The window's style, Options › Appearance: today's (« Rétro ») or « Moderne » (modern.rs). The preferences keep its name; an unknown one is today's.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum WindowStyle {
+    #[default]
+    Classic,
+    Modern,
+}
+
+impl WindowStyle {
+    pub const ALL: [WindowStyle; 2] = [WindowStyle::Classic, WindowStyle::Modern];
+
+    pub fn read(name: &str) -> WindowStyle {
+        if name == "modern" { WindowStyle::Modern } else { WindowStyle::Classic }
+    }
+
+    pub fn name(self) -> &'static str {
+        match self {
+            WindowStyle::Classic => "classic",
+            WindowStyle::Modern => "modern",
+        }
+    }
+}
+
 /// `foreground` blended over `base`, `visibility` 0 to 1 (themes.mix: each channel rounded).
 pub fn mix(base: Rgb, foreground: Rgb, visibility: f32) -> Rgb {
     let channel = |colour: Rgb, shift: u32| ((colour >> shift) & 0xff) as f32;

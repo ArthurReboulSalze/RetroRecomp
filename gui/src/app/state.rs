@@ -2,10 +2,43 @@
 
 use super::*;
 
+/// How long the line under the pointer takes to grow.
+pub const LIT_SECONDS: f32 = 0.16;
+
 impl Ui {
     /// What Options just saved that other views follow: the front-end's actions menu, the wheel or the whole list.
     pub(crate) fn follow_options(&mut self) {
         self.wall.list_menu = self.options.text("front_end_menu") == "list";
+    }
+
+    /// The style before the preferences are read: today's. The pictures drawn by the tests take the one RETRO_RECOMP_PREVIEW_STYLE names.
+    fn first_style() -> crate::theme::WindowStyle {
+        #[cfg(test)]
+        if let Ok(name) = std::env::var("RETRO_RECOMP_PREVIEW_STYLE") {
+            return crate::theme::WindowStyle::read(&name);
+        }
+        Default::default()
+    }
+
+    pub fn modern(&self) -> bool {
+        self.style == crate::theme::WindowStyle::Modern
+    }
+
+    /// The corners' strength the window is drawn with: « Moderne » has its own, fixed; the player's stays kept for the other style.
+    pub fn drawn_corners(&self) -> u8 {
+        if self.modern() { crate::gfx::CORNERS_USUAL } else { self.corners }
+    }
+
+    /// A canvas dressed for the window's style before anything is drawn on it: its corners, and which face the shared pieces take.
+    pub fn dress(&self, canvas: &mut crate::gfx::Canvas) {
+        canvas.corners = self.drawn_corners();
+        canvas.modern = self.modern();
+        canvas.lit = self.lit();
+    }
+
+    /// « Moderne »: the line under the pointer grows for a sixth of a second, fast then slower (Arthur, 30 December 2026: light, a small line).
+    pub fn lit(&self) -> f32 {
+        self.lit_since.map_or(1.0, |since| 1.0 - (1.0 - (since.elapsed().as_secs_f32() / LIT_SECONDS).min(1.0)).powi(3))
     }
 
     pub(crate) fn new() -> Ui {
@@ -17,10 +50,10 @@ impl Ui {
             sending_available: false, phone: Default::default(), ready: false, failure: None, queue: Queue::default(), log: Log::default(),
             status: ("ready".into(), Vec::new()), before_prep: None, converting: false, stopping: false, paused: false, held: false, counts: (0, 0, 0),
             scanning: None, scan: ScanWatch::default(), log_share: crate::grip::LOG_USUAL, queue_columns: Default::default(), log_hidden: false, tip: seed % DAILY_TIPS, table_first: 0, hover: None, pressed: None, overlay: None,
-            tooltip: None, spin: 0.0, discord: None, logo: None, options: Options::default(), options_open: false, then_front_end: false, then_home: false, corners: crate::gfx::CORNERS_SQUARE, tips: true, picker_for: None,
+            tooltip: None, spin: 0.0, discord: None, logo: None, options: Options::default(), options_open: false, then_front_end: false, then_home: false, corners: crate::gfx::CORNERS_SQUARE, style: Ui::first_style(), bar_closed: None, machines_down: 0, lit_since: None, bar_folded: Default::default(), bar_logo: None, tips: true, picker_for: None,
             games: Default::default(), covers: None, target: String::new(), player: Default::default(), trophy: None, board: None, memory: None,
             clock: Instant::now(), knowledge: Default::default(), wall: Default::default(), mp: Default::default(),
-            mp_pictures: Default::default(), visible: false, nearby_count: 0, extras: Default::default(), extras_stage: None, gripped: None, multi: Default::default(), multi_held: false, strip: Default::default(),
+            mp_pictures: Default::default(), visible: false, nearby_count: 0, extras: Default::default(), extras_stage: None, gripped: None, multi: Default::default(), multi_held: false, strip: Default::default(), jobs: Default::default(),
         }
     }
 
@@ -148,6 +181,7 @@ impl Ui {
     /// A scan of the queue starts. `silent`: one nobody asked for now (the start's, a queue read again), which speaks only once it lasts.
     pub(crate) fn scan_started(&mut self, silent: bool, now: Instant) {
         self.scanning = Some((0, 0, 0));
+        self.jobs.scan_dropped = false;
         (self.scan.silent_until, self.scan.before) = (silent.then(|| now + SILENT_SCAN), None);
         if !silent {
             self.set_status("import_scanning", vec![("count", 0usize.into())]);
@@ -188,6 +222,7 @@ impl Ui {
     /// The scan ended: the status a silent one spoke over comes back.
     pub(crate) fn scan_over(&mut self) {
         self.scanning = None;
+        self.jobs.scan_dropped = false;
         self.import_end();
         self.scan.silent_until = None;
         if let Some(status) = self.scan.before.take() {
@@ -204,6 +239,7 @@ impl Ui {
         self.table_first = 0;
         if self.scanning.is_some() {
             self.import_end();
+            self.jobs.scan_dropped = true;
             (self.scan.silent_until, self.scan.before) = (None, None);
             self.set_status("ready", Vec::new());
         }
@@ -313,6 +349,11 @@ impl Ui {
         self.scanning.is_none() && !self.stopping && !self.options.cleaning && !self.knowledge.busy
     }
 
+    /// Games already made may be made again.
+    pub fn may_reconvert(&self) -> bool {
+        !self.games.looking_up && !self.options.cleaning && !self.stopping && self.scanning.is_none()
+    }
+
     /// A line of the queue runs (not only reconversions of Compiled Games).
     pub fn queue_converting(&self) -> bool {
         self.converting && !self.games.reconverting
@@ -343,7 +384,11 @@ impl Ui {
             Btn::Board => self.player.available,
             Btn::FrontEnd => true,
             Btn::Sign => self.player.available && !self.busy(),
-            Btn::Multiplayer | Btn::Visible | Btn::Phone | Btn::PhoneServe | Btn::Help | Btn::Credits => true,
+            Btn::Multiplayer | Btn::Visible | Btn::Phone | Btn::PhoneServe | Btn::Help | Btn::Credits | Btn::Fold | Btn::More | Btn::Columns | Btn::Account => true,
+            Btn::LogCopy => !self.log.lines.is_empty(),
+            Btn::Reconvert => !self.games.working && self.may_reconvert() && self.games.chosen().iter().any(|game| !game.is_bundle()),
+            Btn::MpHost => self.mp.role.is_none() && self.mp.open_ready() && crate::mp_pane::hostable(self).is_some(),
+            Btn::MpJoin => self.mp.role.is_none(),
             Btn::Update => !self.extras.updating && !self.busy(),
             Btn::Report => self.sending_available,
         }
@@ -365,9 +410,14 @@ impl Ui {
     }
 
     /// The « i » beside the console field: what Automatic does, and what Convert all does with what it finds.
+    /// The pointer is over the portrait, or over the player's short corner in « Moderne », which holds it.
+    pub fn over_portrait(&self) -> bool {
+        self.hover == Some(Target::Portrait) || self.modern() && self.hover == Some(Target::Button(Btn::Account))
+    }
+
     /// The portrait animation bought in the shop, while the pointer is over the portrait: how far it is.
     pub fn portrait_play(&self) -> Option<(crate::looks::Effect, f32)> {
-        let effect = self.player.looks.effect.filter(|_| self.player.signed && self.hover == Some(Target::Portrait))?;
+        let effect = self.player.looks.effect.filter(|_| self.player.signed && self.over_portrait())?;
         // since the pointer came over it; a picture drawn without that moment (the previews) takes the window's clock
         let over = self.portrait_since.map_or(self.clock.elapsed(), |since| since.elapsed());
         Some((effect, crate::account::effect_at(over.as_secs_f32(), effect.seconds())))
@@ -382,6 +432,17 @@ impl Ui {
         format!("{}\n{}\n\n{}\n{}", self.tr("console_format"), self.tr("tip_console_format"), self.tr("start_all_word"), self.tr("tip_start"))
     }
 
+    /// A line that runs, in one sentence: its state and figures, since when.
+    pub(crate) fn running_line(&self) -> String {
+        let carded = self.carded.replace(false);        // its figures are wanted here, whatever a card shows beside
+        let mut words = self.pill_text().unwrap_or_default();
+        self.carded.set(carded);
+        if !self.extras.times.elapsed.is_empty() {
+            words = format!("{words} · {}", self.extras.times.elapsed);
+        }
+        words
+    }
+
     pub(crate) fn tooltip_for(&self, target: Target) -> Option<String> {
         let text = match target {
             Target::Wall(crate::wall_draw::WHit::Tool(tool)) => crate::wall_draw::tool_tip(self, tool, self.wall.grid.columns),
@@ -391,6 +452,21 @@ impl Ui {
             Target::Button(Btn::Multiplayer) if self.mp.role.is_some() && !self.mp_shown() => {
                 format!("{}\n{}", self.tr("mp_title"), self.tr("mp_room_kept"))
             }
+            // « Moderne »: what goes on, said on the part it belongs to, from every page and with the bar folded
+            Target::Button(btn @ (Btn::Queue | Btn::Library)) if self.modern() => {
+                let (name, tip) = (if btn == Btn::Queue { "start_word" } else { "compiled_games" }, btn.words(false).1);
+                let running = if self.converting && (btn == Btn::Library) == self.games.reconverting { self.running_line() } else { String::new() };
+                let pad = self.strings.f("pad_tip", &[("buttons", btn.pad_buttons().unwrap_or_default().into())]);
+                [self.tr(name), running, self.tr(tip), pad].into_iter().filter(|line| !line.is_empty()).collect::<Vec<_>>().join("\n")
+            }
+            Target::Button(Btn::Fold) => self.tr(if self.bar_folded.get() { "bar_open" } else { "bar_close" }),
+            Target::Button(Btn::More) if self.extras.news() && self.enabled(Btn::Update) => format!("{}\n{}", self.tr("more_word"), crate::app::App::news_lines(self).join("\n")),
+            Target::Button(Btn::NewPaths) if self.modern() => {
+                let many = self.games.new_paths(&self.target).len();
+                let count = if many > 0 { format!(" · {many}") } else { String::new() };
+                format!("{}{count}\n{}", self.tr("new_paths_word"), self.tr("tip_recompile_new_paths"))
+            }
+            Target::Button(Btn::Account) => std::iter::once(self.player.shown_name(self)).chain([self.player.details(self)]).chain(self.player.notes(self)).filter(|line| !line.is_empty()).collect::<Vec<_>>().join("\n"),
             Target::Button(btn) => {
                 let (name, tip) = btn.words(self.paused);
                 let mut tip = self.tr(tip);
@@ -421,6 +497,7 @@ impl Ui {
             Target::TipArrow => self.tr("daily_tip_next"),
             Target::Grip(crate::grip::Grip::Card) if self.games.card_closed => self.tr("card_show"),
             // what the time left is worth: the reference PC, the other players' paths, the running line's own words
+            Target::Doing => self.doing().map(|doing| doing.words).unwrap_or_default(),
             Target::TimeInfo => [self.clock_line(), &self.extras.estimate].into_iter().filter(|text| !text.is_empty()).collect::<Vec<_>>().join("\n\n"),
             _ => return None,
         };

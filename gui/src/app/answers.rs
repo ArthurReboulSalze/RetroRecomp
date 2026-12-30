@@ -3,7 +3,8 @@
 use super::*;
 
 impl App {
-    pub(super) fn on_answer(&mut self, pending: Pending, answer: Json, error: Option<String>) {
+    pub(crate) fn on_answer(&mut self, pending: Pending, answer: Json, error: Option<String>) {
+        self.ui.jobs.answered(&pending);
         match pending {
             Pending::Hello => {
                 if let Some(error) = error {
@@ -95,6 +96,7 @@ impl App {
                 Some(error) => {
                     if new_line {
                         self.ui.converting = false;
+                        self.ui.stopping = false;           // Stop pressed meanwhile: no line to end it
                         for (key, status) in before {
                             if let Some(row) = self.ui.queue.get_mut(&key) {
                                 row.status = status;
@@ -149,6 +151,7 @@ impl App {
     }
 
     pub(super) fn hello(&mut self, answer: &Json) {
+        self.show_style(crate::theme::WindowStyle::read(answer.get("window_style").str()));
         let ui = &mut self.ui;
         ui.version = answer.get("version").display();
         ui.platform = answer.get("platform").display();
@@ -183,6 +186,7 @@ impl App {
             ui.log_share = if split >= 0.999 { crate::grip::LOG_USUAL } else { split.clamp(0.05, crate::grip::LOG_MOST as f64) as f32 };
             ui.games.card_width = answer.get("card_width").opt_num().filter(|width| (100.0..=4000.0).contains(width)).unwrap_or(0.0) as f32;
             ui.games.card_closed = answer.get("card_closed").bool();
+            ui.bar_closed = match answer.get("bar_closed") { Json::Bool(closed) => Some(*closed), _ => None };
             ui.multi.open = answer.get("multi_open").bool();
             ui.queue_columns = crate::columns::Own::read::<crate::model::Column>(answer.get("queue_columns"));
             ui.games.columns = crate::columns::Own::read::<crate::games::GCol>(answer.get("games_columns"));
@@ -190,6 +194,8 @@ impl App {
         }
         ui.sending_available = answer.get("sending_available").bool();
         ui.phone.offered = answer.get("phone").bool();
+        // where the app stands is asked with what shows it; one being fetched goes on
+        ui.phone.app = answer.get("phone_app").bool().then(|| ui.phone.app.take().unwrap_or_default());
         ui.phone.colours_told = None;               // this converter knows none yet
         ui.phone.systems = answer.get("android_systems").arr().iter().map(|id| id.str().to_string()).collect();
         ui.phone.both = answer.get(crate::phone::BOTH_KEY).bool();
@@ -313,12 +319,19 @@ impl App {
             "prep" => {
                 self.ui.preparation(event.get("stage"), event.get("figures"));
                 self.ui.base_progress(event);
+                self.ui.jobs.preparing(event);
             }
             "notice" => self.message(event.get("text").display()),
+            // of a line that has ended: they crossed its end
+            "counts" if event.get("line").opt_num().is_some_and(|line| line > 0.0 && line <= self.ui.jobs.line_over) => {}
             "counts" => {
                 self.ui.counts = (event.get("running").num() as usize, event.get("done").num() as usize, event.get("total").num() as usize);
                 self.ui.paused = event.get("paused").bool();
                 self.ui.held = event.get("held").bool();
+                // a reconversion put off opens its line later, by itself: the window learns it here, and gives Pause and Stop
+                if event.get("converting").bool() && event.get("reconverting").bool() && !(self.ui.converting && self.ui.games.reconverting) {
+                    self.reconversion_began();
+                }
                 if event.get("stopping").bool() {
                     self.ui.stopping = true;
                 }
@@ -328,6 +341,7 @@ impl App {
                 self.ui.stopping = false;
                 self.ui.paused = false;
                 self.ui.held = false;
+                self.ui.jobs.line_done(event.get("line"));
                 for key in event.get("unfinished").arr() {
                     if let Some(row) = self.ui.queue.get_mut(key.str()) {
                         row.status = "waiting".into();
@@ -353,7 +367,7 @@ impl App {
                 }
             }
             _ => {
-                if !self.extra_event(name, event) && !self.mp_event(name, event) && !self.account_event(name, event) && !self.phone_event(name, event) && !self.wall_event(name, event)
+                if !self.ui.jobs.told(name, event) && !self.extra_event(name, event) && !self.mp_event(name, event) && !self.account_event(name, event) && !self.phone_event(name, event) && !self.wall_event(name, event)
                     && !self.games_event(name, event) {
                     self.options_event(name, event);
                 }

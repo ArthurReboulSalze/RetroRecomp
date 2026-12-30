@@ -57,10 +57,49 @@ pub struct Copy {
     pub older: bool,
 }
 
+/// How far the Android app's own file is.
+#[derive(Clone, Copy, Default, Debug, PartialEq)]
+pub enum Fetch {
+    #[default]
+    Before,
+    /// The share that arrived.
+    Running(f32),
+    There,
+    Failed,
+}
+
+/// The Android app's file on this PC, for the player to put on the phone (retrorecomp/android_app.py).
+#[derive(Clone, Default, Debug, PartialEq)]
+pub struct AppFile {
+    /// Where it is, or will be.
+    pub file: String,
+    pub bytes: f64,
+    pub fetch: Fetch,
+}
+
+impl AppFile {
+    /// Its folder and its name, whichever system's converter said them.
+    fn parts(&self) -> (&str, &str) {
+        self.file.rfind(['/', '\\']).map_or(("", self.file.as_str()), |at| (&self.file[..at], &self.file[at + 1..]))
+    }
+
+    pub fn folder(&self) -> String {
+        self.parts().0.to_string()
+    }
+
+    pub fn name(&self) -> String {
+        self.parts().1.to_string()
+    }
+}
+
 #[derive(Default)]
 pub struct Phone {
     /// This converter can make a phone's game: its kit is here, or can be fetched.
     pub offered: bool,
+    /// The app's own file; None where it cannot be had: nothing of it shows.
+    pub app: Option<AppFile>,
+    /// The number of the last download of it asked for.
+    pub app_asked: u32,
     /// The machines whose games run on Android.
     pub systems: Vec<String>,
     /// « For: PC + Android ».

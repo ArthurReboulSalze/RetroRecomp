@@ -65,7 +65,7 @@ INTERFACE_MODULES = frozenset(('__init__', 'i18n', 'interface_strings',
                                'anvil_git',
                                # A game made once more for the Android app from its own conversion: it writes no game of the PC, and a
                                # phone's game has a mark of its own (android_build.made).
-                               'android_kit', 'android_build', 'android_copies', 'phone_link', 'phone_work',
+                               'android_kit', 'android_app', 'android_build', 'android_copies', 'phone_link', 'phone_work',
                                # How many compiler jobs and side-by-side processes a conversion may use right now: it
                                # changes how long a conversion takes, never what it builds or checks.
                                'core_budget',

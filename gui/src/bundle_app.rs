@@ -104,9 +104,9 @@ impl App {
             }
             BAct::Named => self.bundle_named(),
             BAct::PlaceCursor => {
-                let (x, shift, scale) = (self.mouse.0, self.mods.shift_key(), crate::paint::Scale(self.scale));
+                let (x, shift, scale, modern) = (self.mouse.0, self.mods.shift_key(), crate::paint::Scale(self.scale), self.ui.modern());
                 if let (Some(Overlay::Bundle(card)), Some(text)) = (&mut self.ui.overlay, &mut self.text) {
-                    card.place(x, text, scale, shift);
+                    card.place(x, text, scale, shift, modern);
                 }
             }
             BAct::Copy(text) => self.request("clipboard_set", obj([("text", text.into())]), Pending::Ignore),

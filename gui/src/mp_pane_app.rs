@@ -103,6 +103,14 @@ impl App {
         self.mp_folded();
     }
 
+    /// B in the front-end's window with a room open: the covers again, and the room goes on as it does under a pane folded, or when the front-end opens over
+    /// the pane. « Multiplayer » in the front-end's menu brings it back.
+    pub(crate) fn mp_put_away(&mut self) {
+        self.ui.mp.move_to(false);
+        self.mp_folded();
+        self.redraw();
+    }
+
     fn mp_folded(&mut self) {
         self.ui.mp.editing = None;
         self.ui.mp.hover = None;

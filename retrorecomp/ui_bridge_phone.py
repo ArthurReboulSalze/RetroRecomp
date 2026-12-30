@@ -10,8 +10,9 @@ import threading
 import time
 from pathlib import Path
 
-from . import android_build, android_copies, android_kit, phone_link, phone_work
+from . import android_app, android_build, android_copies, android_kit, phone_link, phone_work
 from .i18n import english_of, log_text
+from .throttle import Throttle
 from .ui_bridge_bundles import background
 
 EVERY = 3.0
@@ -38,6 +39,8 @@ class PhoneServices:
     phone_rows_lock = threading.Lock()
     phone_asks: dict = {}                           # {game: what happens to it now}, in the order of the card
     phone_state_lock = threading.RLock()            # phone_asks and the timer; nothing else is taken under it
+    phone_app_lock = threading.Lock()               # one download of the app at a time: the next one waits for the end of the one stopped
+    phone_app_stopped = 0                           # the last download of the app that was stopped, by its number
 
     def phone_setup(self):
         self.phone_stop = threading.Event()
@@ -504,6 +507,36 @@ class PhoneServices:
     def phone_behind(version: int) -> str:
         """Which side is behind, when the app and this converter do not speak the same way."""
         return '' if version == phone_link.VERSION else 'phone_app_old' if version < phone_link.VERSION else 'phone_pc_old'
+
+    # --- the app itself, for the player to put on the phone (android_app.py)
+
+    def op_phone_app(self):
+        """Whether the app can be had here, whether its file is already there, where it is or will be, and its size."""
+        if not android_app.available():
+            return {'available': False, 'here': False, 'file': '', 'bytes': 0}
+        return {'available': True, 'here': android_app.here(), 'file': str(android_app.place()), 'bytes': android_app.wanted()[0]}
+
+    @background
+    def op_phone_app_get(self, number):
+        """The app's file in the data folder: {'file'}, {'cancelled'} once stopped, or {'said': what to say}, its reason in the log. `number` grows
+        with each request; the event `phone_app` tells how far that one is."""
+        every, closing = Throttle(0.2), getattr(self, 'phone_stop', None)
+
+        def told(done, total):
+            if every.due(final=done >= total):
+                self.channel.event('phone_app', number=number, done=done, total=total)
+        try:
+            with self.phone_app_lock:
+                return {'file': str(android_app.get(told, lambda: self.phone_app_stopped >= number or closing is not None and closing.is_set()))}
+        except InterruptedError:
+            return {'cancelled': True}
+        except Exception as error:
+            self.log(f'Android app: {str(error) or type(error).__name__}')
+            return {'said': 'setup_phone_failed'}
+
+    def op_phone_app_stop(self, number):
+        self.phone_app_stopped = max(self.phone_app_stopped, number)
+        return {}
 
     # --- the thread
 

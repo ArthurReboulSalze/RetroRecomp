@@ -177,6 +177,13 @@ pub struct ScanWatch {
     before: Option<(String, Vec<(String, Arg)>)>,
 }
 
+impl ScanWatch {
+    /// It runs, and nobody asked for it now: nothing says it yet.
+    pub fn silent(&self) -> bool {
+        self.silent_until.is_some()
+    }
+}
+
 /// Everything the window shows.
 pub struct Ui {
     pub strings: Strings,
@@ -233,6 +240,16 @@ pub struct Ui {
     pub then_home: bool,
     /// Options › « Corners »: how round the window's shapes are (gfx::CORNERS_SQUARE to gfx::CORNERS_PILL).
     pub corners: u8,
+    /// The window's style (modern.rs), whether the player folded « Moderne »'s side bar (None: by the window's width), its logo as drawn.
+    pub style: crate::theme::WindowStyle,
+    pub bar_closed: Option<bool>,
+    /// How far its list of machines is scrolled, in pixels.
+    pub machines_down: i32,
+    /// « Moderne »: since when the pointer is on what it is on now, while its line grows (None: grown).
+    pub lit_since: Option<Instant>,
+    /// The bar as last laid out, for the hint of its button.
+    pub bar_folded: std::cell::Cell<bool>,
+    pub bar_logo: Option<((i32, u32, u32), Image)>,
     /// Options › « Tips »: the card at the foot of the left panel (on unless turned off; Arthur, 18 December 2026).
     pub tips: bool,
     /// The value a file picker opened by Options fills (None: the picker adds ROMs to the queue).
@@ -293,6 +310,8 @@ pub struct Ui {
     pub multi_held: bool,
     /// The downloads under way, in the toolbar's strip (strip.rs).
     pub strip: crate::strip::Strip,
+    /// What else the program is busy with (doing.rs).
+    pub jobs: crate::doing::Jobs,
 }
 
 
@@ -309,10 +328,14 @@ pub(crate) fn failure_log_of(answer: &Json) -> Option<String> {
 
 /// The choice of a running line: stop it now, or let the games in hand end (the Stop button, and closing while a line runs).
 fn stop_card(ui: &Ui, title: String, now: Action, wait: Action) -> Dialog {
-    let choices = vec![
+    let mut choices = vec![
         Choice { label: ui.tr("stop_now"), note: ui.tr("stop_now_note"), primary: false, action: now },
         Choice { label: ui.tr("stop_wait"), note: ui.tr("stop_wait_note"), primary: true, action: wait },
     ];
+    if ui.modern() {
+        // its approved mock-up has a way back written on the card; a press beside it does the same in both styles
+        choices.push(Choice { label: ui.tr("close"), note: String::new(), primary: false, action: Action::None });
+    }
     // how long the batch has run against its usual time, so a long step is not taken for a frozen conversion
     Dialog::new(title, ui.extras.clock_stop.clone(), choices, Action::None)
 }
@@ -358,7 +381,7 @@ pub struct App {
     pub(crate) icons: Icons,
     pub(crate) layout: Layout,
     /// What the layout was built for (size, scale, the views that decide its shape): a click or a hover on another one rebuilds it first.
-    layout_key: (i32, i32, u32, [bool; 7]),
+    layout_key: (i32, i32, u32, [bool; 10]),
     pub(crate) bridge: Option<Bridge>,
     pub(crate) pending: HashMap<u64, Pending>,
     pub(crate) assets: PathBuf,
@@ -451,6 +474,7 @@ impl App {
         match root {
             None => app.ui.failure = Some("The converter (RetroRecomp.py or Retro-Recomp) was not found beside this program (RETRO_RECOMP_ROOT names its folder).".into()),
             Some(root) => {
+                app.ui.style = crate::local::saved_style(&crate::local::data_folder(&root));      // when there is no hello to open with
                 // drawn at once from what the converter left last time; its hello, below, comes a moment later
                 if let Some(answer) = crate::local::start_answer(&crate::local::data_folder(&root), PROTOCOL) {
                     app.hello(&answer);
@@ -503,7 +527,7 @@ impl App {
             .or_else(|| crate::runtime::get().map(|runtime| runtime.assets()).filter(|folder| folder.is_dir()))
             .or_else(|| root.as_ref().map(|root| root.join("assets"))).unwrap_or_else(|| PathBuf::from("assets"));
         let mut app = App {
-            ui: Ui::new(), text: None, icons: Icons::default(), layout: Layout::default(), layout_key: (0, 0, 0, [false; 7]), bridge: None, pending: HashMap::new(),
+            ui: Ui::new(), text: None, icons: Icons::default(), layout: Layout::default(), layout_key: (0, 0, 0, [false; 10]), bridge: None, pending: HashMap::new(),
             assets, proxy, context: None, window: None, surface: None, scale: 1.0, mouse: (-1, -1), finger: None, press_began: None, mods: ModifiersState::empty(),
             drag: None, columns_click: None, hover_since: None, anim_next: None, backdrop: Vec::new(), stale: std::cell::Cell::new(true), band_frame: Default::default(), band_next: None, names_frame: Default::default(), names_next: None, names_whole: false, dropped: Vec::new(), waiting_scans: Vec::new(), scan_quiet: false, scan_added: Vec::new(),
             reload: None, close_when_idle: false, started: Instant::now(), chinese: false, rom_patterns: Vec::new(),
@@ -534,6 +558,7 @@ impl App {
     pub(crate) fn request(&mut self, op: &str, fields: Json, pending: Pending) {
         #[cfg(test)]
         self.sent.push((op.to_string(), fields.clone()));
+        self.ui.jobs.asked(op, &fields);
         if crate::local::serves(op) {
             // answered here, on a thread (a clipboard tool may take a moment), through the same path as the bridge's answers
             let number = self.local_next;
@@ -577,6 +602,7 @@ impl App {
             Incoming::Closed(why) => {
                 self.bridge = None;
                 self.ui.extras.tools_checking = false;          // its answer will not come
+                self.ui.jobs = Default::default();
                 if self.close_when_idle {
                     event_loop.exit();
                     return;
@@ -646,11 +672,15 @@ fn icon_size(side: f64) -> u32 {
     DRAWN.into_iter().find(|size| f64::from(*size) >= side.round()).unwrap_or(256)
 }
 
-fn layout_key(ui: &Ui, size: (i32, i32), scale: f32) -> (i32, i32, u32, [bool; 7]) {
+fn layout_key(ui: &Ui, size: (i32, i32), scale: f32) -> (i32, i32, u32, [bool; 10]) {
     (size.0, size.1, scale.to_bits(), [ui.wall.open, ui.wall.fullscreen, ui.options_open, ui.games.open, ui.games.card_closed,
                                       ui.multi.open,
                                       // the upright window gives the downloads' strip a line of its own while one shows
-                                      view::narrow(size, Scale(scale)) && ui.strip.shown().is_some()])
+                                      // (« Moderne » gives it one at every width), and its side bar moves everything
+                                      (ui.modern() || view::narrow(size, Scale(scale))) && ui.strip.shown().is_some(),
+                                      ui.modern(), ui.modern() && crate::modern::folded(ui, size, Scale(scale)),
+                                      // « Moderne »: the line that says a silent job takes its room in the bar
+                                      ui.modern() && ui.doing().is_some()])
 }
 
 #[cfg(test)]
