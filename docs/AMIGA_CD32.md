@@ -107,8 +107,8 @@ vAmiga lets an idle CIA sleep and shows a new count late, ours at once. In 100 o
 Buttons held while the program executes RESET are forgotten by vAmiga and kept here.
 
 **With commercial discs**, the same day (Linux, the player's own ROMs, every instruction interpreted, the chips « like vAmiga »): Banshee, Shadow Fighter, Super Stardust and Ultimate Super SkidMarks on the conversion's routes, 7,500 frames each at 50 Hz and
-4,500 at 60 Hz. The RAM is the same in all 48,000. The picture differs in one frame of each start, while the ROM's logo goes out: FMODE changes in the middle of a line and vAmiga works that line out again from its beginning. At 60 Hz it differs in one more,
-where the program goes to 50 Hz and vAmiga shows its own chequerboard for a frame. The registers with the clock differ in four to six of the first frames, before the first picture. After that change to 50 Hz vAmiga also takes the 50 Hz crystal, ours keeps the 60 Hz one,
+4,500 at 60 Hz. The RAM is the same in all 48,000. The picture differs in one frame of each start, while the ROM's logo goes out: FMODE changes in the middle of a line (about 1,000 of its 204,480 pixels, half of them on one line); vAmiga works such a line out again from its beginning. At 60 Hz it differs in one more,
+where the program goes to 50 Hz and vAmiga shows its own chequerboard for a frame. The registers with the clock differ in some of the first eight frames, before the first picture. After that change to 50 Hz vAmiga also takes the 50 Hz crystal, ours keeps the 60 Hz one,
 as a console would: the sound of the same frames is 0.9 % shorter. Processor time a frame: 67 to 93 % of vAmiga's.
 
 ## 3. The conversion
