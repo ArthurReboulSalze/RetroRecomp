@@ -348,6 +348,35 @@ static void binding_entry(wchar_t *sec, wchar_t *key, int p, int action, bool pa
         swprintf(key, 48, L"%ls", rrhk.machine->actions[action].ini_key);
     }
 }
+/* The second gamepad page of a console (RrhkMachine.second_pad_page): the CPS games with six buttons, whose layout is not that of the others.
+ * What it reads until it has entries of its own is the page they all shared before 1.20.0, so a choice made then is kept. The first change made to
+ * either page writes it whole as it reads at that moment: a change of one page then never reaches the other. */
+static bool second_own[RRHK_MAX_PLAYERS];      /* it has entries of its own in the file in use */
+static void second_entry(wchar_t *sec, wchar_t *key, int p, int action) {
+    section(sec, p, true);
+    swprintf(key, 48, L"%ls%ls", rrhk.machine->second_pad_page, rrhk.machine->actions[action].ini_key);
+}
+static bool second_present(int p, const wchar_t *file) {
+    enum { ABSENT = PAD_DEFAULT - 1 };         /* « the default » is an entry: a page given back to the kit is still its own */
+    wchar_t sec[64], key[48];
+    for (int a = 0; rrhk.machine->second_pad_page && file[0] && a < rrhk.machine->action_count; ++a) {
+        second_entry(sec, key, p, a);
+        if (rr_ini_int(sec, key, ABSENT, file) != ABSENT) return true;
+    }
+    return false;
+}
+static void second_give(int p) {               /* the file can be written (rrhk_write_ready) */
+    if (!rrhk.machine->second_pad_page || second_own[p]) return;
+    second_own[p] = true;
+    if (second_present(p, rrhk.ini_file)) return;
+    wchar_t sec[64], key[48], value[16];
+    for (int a = 0; a < rrhk.machine->action_count; ++a) {
+        binding_entry(sec, key, p, a, true);
+        swprintf(value, 16, L"%d", rr_ini_int(sec, key, PAD_DEFAULT, rrhk.ini_file));
+        second_entry(sec, key, p, a);
+        rr_ini_set(sec, key, value, rrhk.ini_file);
+    }
+}
 
 static void load_choice(int p);
 static void load_capabilities(void);
@@ -495,8 +524,10 @@ void rrhk_load_bindings(void) {
      * (rrhk_assign), and the Delete of a clearable machine (X68000) writes it too. A missing entry keeps the default. */
     enum { MISSING = PAD_DEFAULT };
     for (int p = 0; p < m->players(); ++p) for (int mode = 0; mode < 2; ++mode) {
+        if (mode) second_own[p] = second_present(p, rrhk.read_file);
         for (int a = 0; a < m->action_count; ++a) {
-            binding_entry(sec, entry, p, a, mode != 0);
+            if (mode && m->on_second_pad_page && second_own[p]) second_entry(sec, entry, p, a);
+            else binding_entry(sec, entry, p, a, mode != 0);
             const int value = rr_ini_int(sec, entry, MISSING, rrhk.read_file);
             if (mode && value != MISSING) saved_button[p][a] = true;
             if (mode && RRHK_PAD_IS_COMBO(value) && rrhk_action_combines(a)) rrhk_combo_load(p, a, value);      /* D44 */
@@ -590,7 +621,9 @@ void rrhk_key_rows_settle(void) {
 static bool write_entry(int p, int action, bool pad, int number) {
     if (!rrhk_write_ready()) return false;
     wchar_t sec[64], entry[48], value[16];
-    binding_entry(sec, entry, p, action, pad);
+    if (pad) second_give(p);
+    if (pad && rrhk.machine->on_second_pad_page) second_entry(sec, entry, p, action);
+    else binding_entry(sec, entry, p, action, pad);
     swprintf(value, 16, L"%d", number);
     return rr_ini_set(sec, entry, value, rrhk.ini_file) != 0;
 }
@@ -700,7 +733,7 @@ void rrhk_restore_page(void) {
         if (!pad) kit_key[p][a] = wanted_kit[a];
     }
     if (pad) {      /* D73: the page is the kit's again, by place on this pad and on the next one */
-        for (int a = 0; a < m->action_count; ++a) if (layout(p, a)) { placed[p][a] = true; saved_button[p][a] = false; write_entry(p, a, true, PAD_DEFAULT); }
+        for (int a = 0; a < m->action_count; ++a) { placed[p][a] = layout(p, a); saved_button[p][a] = false; write_entry(p, a, true, PAD_DEFAULT); }
         place_follow(p);
     }
     if (p == 0) rrhk_combo_restore(pad);

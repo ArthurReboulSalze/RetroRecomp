@@ -1895,11 +1895,16 @@ X68000 too, without asking again**.
     none of the three moves and there is nothing to migrate. Where the system sets it to 0, SDL gives the places itself and the kit adds nothing.
   * **What a player bound never moves, and a start writes nothing.** A page with a face button in the file is the player's: its other face buttons keep the defaults of the
     version that wrote it, by letter, as before. The first face button bound from now on writes the page's others as they stand, where the next start would not give them anyway. « Restore defaults » gives the page back: its
-    face buttons are written -1000000, which every version since 1.7.0 reads as an entry that is not there. Files, profiles (D36) and bundles need nothing: there is no new key.
+    buttons are written -1000000, which every version since 1.7.0 reads as an entry that is not there. Files, profiles (D36) and bundles need nothing: there is no new key (but the CPS boards', below).
   * **The « Key » rows of a computer** (D48) are settled again each time the pads are dealt, after the places: a row whose default a combination or another control uses has no button, by
     the letters of the pad in hand. Such a dropped row is never written as the player's choice, and one the player bound stays.
   * **The gun's buttons** (`RrhkUi.pointer_pad`) follow the same rules, each player's pad with its own letters (`rrhk_gun_role_button`).
   * **The pad drawn on a phone** (known by its name) keeps the former defaults: it sends the letters it shows, by the table of before, to games of any version.
+  * **Two gamepad pages on the CPS boards** (`RrhkMachine.second_pad_page`). Their games share one section of the file, and the two kinds of page are laid out differently: one choice made in
+    Final Fight would have moved Street Fighter II, and the reverse. The six-button page has entries of its own in the same section, the action's name after `Six` (`SixB1`). Until it has one it
+    reads the shared page, so a choice of an earlier version is kept in both kinds of game. The first change made to either page (by a game of this version) writes the six-button page whole
+    as it reads at that moment, « the default » included; from then on no change of one reaches the other. For each player, and in a game's own settings (D36), whose copy takes both. The keyboard,
+    the gamepad choice and the dead zone stay shared. « Restore defaults » writes « the default » on every row of its page, shoulders included.
   * **A PlayStation pad's signs.** `rr_menu_pad_name` and the A, B, X and Y of a hint's keys become four signs drawn in the font's own cells (`retro_menu.c`, characters 1 to 4), so that a line
     keeps its width at every size. By the pad in hand (SDL's type: PS3, PS4, PS5): player 1's for the menus and notices, a page's own player's on it (`rrhk_pad_signs`). Names on the screen
     only: nothing saved, no key changes.

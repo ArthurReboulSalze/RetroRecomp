@@ -313,6 +313,11 @@ typedef struct RrhkMachine {
     const wchar_t *video_section;     /* section of filter and display mode, NULL: <ini_section>.Video */
     const wchar_t *autofire_section;  /* section of the autofire key, NULL: Manettes */
     bool indexed_bindings;            /* bindings are [<ini_section>] p<player>_key<action index> / p<player>_pad<action index> */
+    /* D73: two kinds of games of one console whose pads are laid out differently (the CPS boards: six buttons, or fewer) share a gamepad section and
+     * have a page each in it. The second page's entries are the action's own name after this prefix; both kinds of machine name it, NULL: one page.
+     * A second page with nothing of its own reads the first; the first change of either page gives it a copy of what it reads (rrhk_input.c). */
+    const wchar_t *second_pad_page;
+    bool on_second_pad_page;          /* this game's page is the second */
     int machine_fkeys;                /* a computer's own F1..Fn: the options page offers to hand them to the guest, 0: none */
     /* D55: the kit's own keys on a computer whose keyboard uses Ctrl as a guest key (the Spectrum: SYMBOL SHIFT, Right Ctrl the
      * default Fire): Ctrl+Alt+S (sound), Ctrl+Alt+`, Ctrl+Alt+T held (turbo), Ctrl+Alt+R held instead of the Ctrl forms
