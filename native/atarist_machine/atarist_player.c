@@ -41,7 +41,7 @@ static double aspect_ratio = 4.0 / 3.0;
 static char player_config[PATH_CAP], state_slot[PATH_CAP];
 static RrStSession *session;
 static unsigned frame_limit, frame_number;
-static bool quit_requested, restart_requested, failed, verbose;
+static bool quit_requested, failed, verbose;
 static unsigned dump_at;
 static const char *dump_path, *opcode_map_path, *opcode_lengths_path;
 static char writes_path[PATH_CAP];
@@ -431,17 +431,6 @@ static int run_headless(const char *trace_path, const char *report_path, const c
    return stopped ? 2 : 0;
 }
 
-static void restart_self(void) {
-#ifdef _WIN32
-   STARTUPINFOW si;
-   PROCESS_INFORMATION pi;
-   wchar_t *line = _wcsdup(GetCommandLineW());
-   memset(&si, 0, sizeof si); si.cb = sizeof si;
-   if (line && CreateProcessW(NULL, line, NULL, NULL, FALSE, 0, NULL, NULL, &si, &pi)) { CloseHandle(pi.hThread); CloseHandle(pi.hProcess); }
-   free(line);
-#endif
-}
-
 /* ---- the game: embedded (an exported game) or read from files (the conversion's reference build) ---- */
 #ifdef RR_ST_LINKED
 static bool embedded_game(RrStGame *game, RrStDisk *disks) {
@@ -602,7 +591,7 @@ int main(int argc, char **argv) {
 #ifdef RR_ST_LINKED
       rr_feedback_finish();
 #endif
-      if (restart_requested) restart_self();
+      if (!rrhk_start_again_now()) failed = true;       /* a restart: every file is written */
    }
 #ifdef RR_ST_LINKED
    rr_feedback_finish();     /* The exit below runs no exit handler. */

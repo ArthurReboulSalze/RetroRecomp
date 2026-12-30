@@ -43,6 +43,7 @@ SHELL_INCLUDED = ('shell/rrhk_session.inc', 'shell/rrhk_chat.inc',   # rrhk_sess
                   'shell/rrhk_icon.inc',    # rrhk_main.c: the window's icon, unpacked beside the opening (elsewhere than on Windows)
                   'shell/rrhk_resume.inc',   # rrhk_main.c: « Resume last session » (D38, 29 November 2026)
                   'shell/rrhk_last_session.inc',   # rrhk_resume.inc: one that a newer save makes past, kept with its date (28 December 2026)
+                  'shell/rrhk_restart.inc',   # rrhk_main.c: a game that starts itself again comes back in front (D71)
                   'shell/rrhk_script.inc')   # rrhk_main.c: a test run's controls from a script (3 December 2026)
 # The adapter file of each machine on the kit, below native/hostkit: the profile's `host_adapter` (the Master
 # System and the Game Gear share one; an adapter an engine's own platform file includes, `.inc`, is staged but

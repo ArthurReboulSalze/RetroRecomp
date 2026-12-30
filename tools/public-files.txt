@@ -920,6 +920,7 @@ native/hostkit/shell/rrhk_padkeys.inc
 native/hostkit/shell/rrhk_pointer.c
 native/hostkit/shell/rrhk_profile_switch.inc
 native/hostkit/shell/rrhk_refresh.inc
+native/hostkit/shell/rrhk_restart.inc
 native/hostkit/shell/rrhk_resume.inc
 native/hostkit/shell/rrhk_rewind.inc
 native/hostkit/shell/rrhk_ring.c
@@ -2665,6 +2666,7 @@ tests/test_hostkit_padkeys.py
 tests/test_hostkit_players.py
 tests/test_hostkit_profiles.py
 tests/test_hostkit_renderer.py
+tests/test_hostkit_restart.py
 tests/test_hostkit_resume.py
 tests/test_hostkit_rewind.py
 tests/test_hostkit_session.py
@@ -3256,6 +3258,8 @@ tools/hostkit_profiles/checks.c
 tools/hostkit_profiles_selftest.py
 tools/hostkit_renderer/checks.c
 tools/hostkit_renderer_selftest.py
+tools/hostkit_restart/checks.c
+tools/hostkit_restart_selftest.py
 tools/hostkit_resume/checks.c
 tools/hostkit_resume_selftest.py
 tools/hostkit_screen_stand_in.c

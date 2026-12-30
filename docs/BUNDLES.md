@@ -98,7 +98,7 @@ said on the screen, which stays.
 use behind the others.
 - On Windows, a right given to another process is lost at the player's next input that is not its own, so the choice is made
   when Enter or A is let go. The game the player leaves, which still has the foreground, then lets the launcher take it on
-  (`AllowSetForegroundWindow`), and once more just before its window closes; the launcher lets the new game do so before it runs,
+  (`AllowSetForegroundWindow`), and once more just before its window closes; the launcher lets the new game do so as soon as it has begun,
   and the new game brings its window to the front once it is shown (`SDL_RaiseWindow`). Each refusal is written in the log. No
   simulated keys, no attached input, no always-on-top. Full screen takes the same way.
 - On Linux the new game raises its window once (`SDL_RaiseWindow`). On X11 that is a raise and a `_NET_ACTIVE_WINDOW` request with

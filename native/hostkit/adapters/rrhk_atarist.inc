@@ -247,8 +247,7 @@ static void s_reset(void) {
       memset(sa.held, 0, sizeof sa.held);
       return;
    }
-   restart_requested = true; quit_requested = true;
-   rrhk_resume_fresh_child();      /* D38: the process this one starts again begins fresh, and this stop saves nothing */
+   if (rrhk_start_again(NULL)) quit_requested = true;
 }
 static uint64_t s_zero(void) { return 0; }
 static uint64_t s_interpreted(void) { return rr_st_interpreted_count(session); }

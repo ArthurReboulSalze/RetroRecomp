@@ -46,7 +46,15 @@ int SDL_main(int argc, char *argv[]) {
     rr_psxr_vblank(end_of_frame);
     /* RR_SLOW: how long each frame takes, in thousandths of a second: a PC that does not follow */
     const int slow = SDL_getenv("RR_SLOW") ? SDL_atoi(SDL_getenv("RR_SLOW")) : 0;
-    for (int frame = 0; frame < 8000; ++frame, SDL_Delay((Uint32)slow)) vblank();        /* psxr_main.c ends the process at the last frame of a check */
+    for (int frame = 0; frame < 8000; ++frame, SDL_Delay((Uint32)slow)) {
+        if (frame == 40 && SDL_getenv("RR_RESTART") && SDL_getenv("RR_RESTART")[0]) {       /* RR_RESTART: Shift+F1 there, once: the program that follows finds it empty */
+            SDL_Event event = {.type = SDL_KEYDOWN};
+            event.key.keysym.scancode = SDL_SCANCODE_F1; event.key.keysym.mod = KMOD_LSHIFT;
+            SDL_setenv("RR_RESTART", "", 1);
+            SDL_PushEvent(&event);
+        }
+        vblank();                               /* psxr_main.c ends the process at the last frame of a check */
+    }
     return 9;
 }
 void gpu_set_vblank_callback(gpu_vblank_cb callback) { vblank = callback; }
