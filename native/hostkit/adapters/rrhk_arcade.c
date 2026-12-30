@@ -14,6 +14,7 @@
 #include "retro_menu.h"
 #include "platform_io.h"
 #include "hostkit/hostkit.h"
+#include "hostkit/hostkit_session.h"
 
 /* The first twelve are the CPS boards' rows, keys and pad buttons included, so that a player's habits hold. The last two are the buttons inside the cabinet, under the names written there
  * and in the games' own menus (not translated, as the DIP switches): keys 0 and 9, no pad button until the player binds one. Buttons 7 and 8 have no row yet. */
@@ -87,19 +88,18 @@ static void pointer_input(int player, RrhkPointer p)
     trigger[player] = (uint16_t)((p.fire ? 1 << ARCADE_B1 : 0) | (p.aux ? 1 << ARCADE_B2 : 0) | (p.secondary ? 1 << ARCADE_B3 : 0) | (p.start ? 1 << ARCADE_START : 0));
 }
 /* D49: a gun set's first start plays its own adjustment, a few frames at a time, before the game: the picture stays dark, nothing is heard, a notice says it.
- * Each window frame spends about SETTING_MS on it. In a match it is left for the next start alone (the host's saved memory is the match's anyway). */
+ * Each window frame spends about SETTING_MS on it. Alone only: a match is set before its window opens (match_guns). */
 #define SETTING_MS 14
 static bool setting;
 /* Until the adjustment has run to its end the board's memory is half set: nothing of it is kept (the save file, a state, the last session), so that a game closed
  * during it plays it again at the next start instead of keeping empty limits for ever. */
 static bool half_set;
-/* The kit's write (a match's end; a phone's player who leaves the screen): alone, no memory whose guns are only half set. */
-static bool saves_commit(void) { return (!half_set || rrhk_session_active()) && arcade_saves_commit(); }
+/* The kit's write (a match's end; a phone's player who leaves the screen): never a memory whose guns are not set, or no later start would set them. */
+static bool saves_commit(void) { return !half_set && arcade_saves_commit(); }
 static void setting_begin(void) { setting = half_set = arcade_set_guns_begin(arcade_game.gun_setting, GUN_SETTING_SETTLE); }
 static bool state_ready(void) { return !setting && rr16_state_ready(); }
 static bool setting_frame(void)
 {
-    if (rrhk_session_active()) { setting = false; return false; }
     const Uint64 begun = SDL_GetPerformanceCounter(), budget = SDL_GetPerformanceFrequency() * SETTING_MS / 1000;
     int done;
     do done = arcade_set_guns_step(20); while (done >= 0 && done < 100 && SDL_GetPerformanceCounter() - begun < budget);
@@ -333,13 +333,38 @@ const RrhkMachine *rrhk_adapter(void)
     return &machine;
 }
 
+/* A gun set that never ran, in a match. Its host plays the adjustment here, before the window and before the game says its save: every seat then starts from
+ * guns that are set. A guest has nothing to play: it starts from the host's memory, and its own next start alone will set its guns. The converter says which
+ * one this game is (RETRORECOMP_NETPLAY_HOST=1, netplay/session_game.py); an older one says nothing, and the match runs as the cabinet first starts.
+ * 30 December 2026: the adjustment was left to the first frame of the match, which ended the game there (Line of Fire, on two PCs). */
+static bool match_asked(void) { const char *pipes = getenv(RRHK_SESSION_ENV); return pipes && *pipes; }
+/* The adjustment, then the board as a guest's stands: just started, and given what the adjustment wrote. The board of before the adjustment is taken whole and put
+ * back: a restart is not enough, since a 68000's reset leaves its registers as they were, and the match would be refused (another start on each PC). */
+static bool match_guns_set(void)
+{
+    const size_t board = arcade_snap_bytes(), size = arcade_saves_session(NULL, 0);
+    uint8_t *const start = board && size ? malloc(board + size) : NULL, *const set = start ? start + board : NULL;
+    if (!start) return false;
+    arcade_snap_save(start);
+    bool ok = arcade_set_guns(arcade_game.gun_setting, GUN_SETTING_SETTLE) && arcade_saves_session(set, size) == size;
+    ok = arcade_snap_load(start, board) && ok && arcade_saves_session_put(set, size);
+    free(start);
+    return ok;
+}
+static void match_guns(void)
+{
+    const char *host = getenv("RETRORECOMP_NETPLAY_HOST");
+    half_set = !(host && !strcmp(host, "1") && match_guns_set());
+    fprintf(stderr, half_set ? "[host] a first start in a match: the guns of this PC's own game stay to be set\n" : "[host] guns set by the game's own adjustment (a first start, before the match)\n");
+}
+
 int arcade_window(void)
 {
     arcade_saves_begin(NULL);                                             /* false: the game plays on without saving, and says it */
     /* D49: a gun set on its first start (no saved memory yet) plays its own adjustment, a few frames a window frame with a notice (setting_frame), so that a
      * player alone with a mouse is not stopped by it (Laser Ghost asks for two players' buttons together, Alien3 its test menu for the gun limits a blank
      * EEPROM lacks). The saved memory keeps it from then on. */
-    if (arcade_saves_fresh() && arcade_game.gun_setting) setting_begin();
+    if (arcade_saves_fresh() && arcade_game.gun_setting) { if (match_asked()) match_guns(); else setting_begin(); }
     int result = rrhk_main(rrhk_adapter(), arcade_game.title, sideways() ? 2 : 3);
     if (half_set) arcade_saves_side_effects(false);
     if (!arcade_saves_close()) { fprintf(stderr, "The cabinet's saved memory could not be written.\n"); result = result ? result : 3; }

@@ -1502,7 +1502,8 @@ X68000 too, without asking again**.
     saved memory keeps it from then on. A conversion's runs never do it (they have no saved memory to begin with and play their own routes); `--set-guns` does it
     in a headless run (ARCADE_PLAYER.md). It is done at the first start rather than at the conversion: nothing is added to the executable, and it is the machine's
     own path. Laser Ghost used this until 13 December 2026; its board now starts adjusted
-    (SEGA_SYSTEM16.md).
+    (SEGA_SYSTEM16.md). In a match (30 December 2026) the host's game plays it before its window opens, then gives its board back as it was just started, with
+    the memory the adjustment wrote; a guest's plays none and starts from that memory. The converter says which one is the host's (`RETRORECOMP_NETPLAY_HOST`).
 * <a id="d50"></a>**D50 — What the F1 page says of the special controls** (Arthur's G11 and U15, 6 December 2026). `rrhk_special_now`
   (`rrhk_pointer.c`, with `rrhk_wheel_now` from `rrhk_wheel.inc`) fills an `RrhkSpecialNow`: the guns the game reads now, what aimed each one
   last (`RRHK_AIM_NONE`, `_MOUSE`, `_PAD`, `_DEVICE`: its own mouse or a real gun), whether that pad's gyro and touchpad rows are on and the
