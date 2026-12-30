@@ -1,6 +1,6 @@
 # The Amiga's OCS, ECS and AGA chips in C++ (RR-Chips)
 
-The second core of the Amiga 500 and of the Amiga 1200, supported, and the one a new game gets (`retrorecomp/machine_cores.py`, [AMIGA.md](../../docs/AMIGA.md#a-second-core-rr-chips), which says what stays on vAmiga). One small MIT library of our own in C++20, no
+The second core of the Amiga 500 and of the Amiga 1200, supported, and the one a new game gets; of the Amiga CD32 too, experimental and the player's to choose ([AMIGA_CD32.md](../../docs/AMIGA_CD32.md#a-second-core-rr-chips)) (`retrorecomp/machine_cores.py`, [AMIGA.md](../../docs/AMIGA.md#a-second-core-rr-chips), which says what stays on vAmiga). One small MIT library of our own in C++20, no
 dependency, with a C interface (`include/rr_amiga_chipset.h`): Agnus (OCS/ECS) or the Amiga 1200's Alice, PAL and NTSC, with their Copper and their Blitter, Denise (OCS/ECS) or Lisa, Paula with the Amiga 500's two filters, the two
 CIAs, the floppy drive with its controller, the keyboard and the control ports, and `machine`, which joins them with the memory map and the CPU's bus. Written with an AI (Claude) for Lorenzo Castelletta.
 
@@ -13,9 +13,12 @@ generated for the game are compiled unchanged. A snapshot of it (a multiplayer m
 
 These chips are emulated, clock by clock, in our own code: they are not a translated program, and no figure here says hardware fidelity or latency.
 
+**Another board beside the chips** (`RrBoard`, in `RrMemory`): the Amiga CD32's Akiko and its drive are one, in `native/amiga_cd32`. The chips ask it for what is at its addresses (32 KiB at a time, words or longs) and read its ROM; they tell it of every line, with bit 0 of CIA A's port A,
+and of the 68000's RESET, and hear its level 2 interrupt on CIA A's line. Its state is its owner's. With it the machine may have no floppy drive, and a ROM that leaves address 0 for good. Without a board nothing of this is asked.
+
 ## Try it
 
-- `python -B tools/amiga_chips_selftest.py --chips-only` (from Retro-Recomp's root): the chips' own tests, a hundred and seven short ones, with nothing but CMake and a compiler.
+- `python -B tools/amiga_chips_selftest.py --chips-only` (from Retro-Recomp's root): the chips' own tests, a hundred and sixteen short ones, with nothing but CMake and a compiler.
 - The same without `--chips-only`: an authored WHDLoad install, no game and no ROM, converted and played on both machines; `--a1200` for the Amiga 1200, `--ntsc` for 60 Hz.
 - `python -B tools/amiga_rollback_selftest.py --chips`: what a multiplayer match asks of the session, on an authored install, then with the compiler's guards what an image may hold: crafted ones, and machines bent field by field (`check/images.cpp`, `check/bent.h`); `--all-images` damages each byte in turn too, most of an hour.
 - `python -B check/run.py --rr <Retro-Recomp source folder>`: each chip and the whole machine against vAmiga (Retro-Recomp's pinned one) on random scenes and programs. It writes
@@ -280,7 +283,7 @@ CIAs and keyboard:
   counts for a sprite's collision.
 - The two ports take CD32 pads instead of joysticks (`rr_machine_pad`): the buttons one by one on the second button's line, a place for each pulse the program gives on the fire line. `tools/amiga_cd32_pad_selftest.py --chips` checks them.
 - One drive, df0, for double-density disks. An image is laid out as AmigaDOS does, so a protection that is not in the image is not there. The speed of the motor does not vary. Nothing is connected to the serial port. Nothing is ever attached to the paddles' pins: POTxDAT counts lines from a start on, for ever. A write to VPOSW sets LOF and does not move the beam; VHPOSW does nothing.
-- After the 68000's RESET instruction the beam goes on; vAmiga's starts a new frame.
+- After the 68000's RESET instruction the beam goes on: the CIAs start again, the interrupts and the DMA are off, the screen is empty. vAmiga's starts a new frame with every chip as when the power comes on. With the chips « like vAmiga » (`Machine::from_the_top`) they do too, but for the buttons held, which vAmiga forgets.
 - The Amiga 500 runs a Kickstart for games on floppy disks only: an install that needs one is refused there.
 - A program can keep the beam from the place where a frame ends (lines of 18 clocks or fewer: BEAMCON0, HTOTAL). The caller then gets its frame after the longest one a beam can make, 2,049 lines of 257 clocks, so that a game's window goes on answering; it shows nothing new. No game known does it.
 - The two filters follow the circuit's component values and are tested against its formula, within 3 %. They were not compared with vAmiga's or with a real Amiga. The change of rate is

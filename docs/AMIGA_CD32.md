@@ -89,6 +89,23 @@ Pinball Illusions, 6,000 frames, every sample of Paula's is exchanged.
 `native/amiga_cd32` starts the machine by itself because the Amiga's session starts WHDLoad installs only. The two are meant to become
 one when that session starts from a Kickstart.
 
+### A second core: RR-Chips
+
+vAmiga is this machine's core and what « Automatic » gives. **RR-Chips**, our own Amiga chips ([native/amiga_chips](../native/amiga_chips/README.md), MIT, contributed by Lorenzo Castelletta), is the second choice, experimental:
+on the Options page, with `--cd32-core chips`, or « Reconvert with RR-Chips… » on one game. No commercial disc has been converted with it yet.
+
+- `cd32_chips.cpp` is a second machine behind `cd32_machine.h`: the chips of our Amiga 1200 with this console's board. Akiko, the drive, the CD's sound, the disc and the window are the same files as on vAmiga;
+  what both make of a frame is in `cd32_frame.h`. `RR_CD_CORE` chooses at build time.
+- The chips have a door for such a board (`RrBoard`): its ROM, its addresses, a call per line, the level 2 interrupt, RESET, and no floppy drive.
+- The conversion is the one of section 3, on our machine: the reference, the native game, its compressed copy, its quick states, its restart and its saves. Then the delivered game plays the same routes once more with the chips « like vAmiga »,
+  against vAmiga (`retrorecomp/amiga_cd32_chips.py`); the report's `vamiga_comparison` counts the frames that differ. This says how near two emulated machines are, not how near the real one.
+- A game's 1 KiB of saves is the same file for both cores. Quick states are each core's own, and so is the play record (`cd32-<game>.chips.rrfb`).
+
+`tools/amiga_cd32_chips_selftest.py` compares the two machines on random programs of its own, with no ROM: Akiko's registers in bytes, words and longs, its converter, the drive's commands and transfers, the interrupts, code in the
+extended ROM and RESET. On 30 December 2026 (Linux, GCC), 200 programs of 100 frames, half at 50 Hz and half at 60 Hz: the same registers, clock, RAM and picture in all. In 100 others of 150 frames, two had one point of the picture different
+in one frame; the cause was not found. Left out of the comparison: the clock of the first frame (it ends before the first instruction), the picture of a frame a RESET cuts short (vAmiga has none) and the sound, which two mixers never give alike.
+Buttons held while the program executes RESET are forgotten by vAmiga and kept here.
+
 ## 3. The conversion
 
 `retrorecomp/amiga_cd32_conversion.py` (`tools/amiga_cd32_convert.py --roms FOLDER --out FOLDER IMAGE...` converts several discs in one go for a developer). The game's own program runs on the
@@ -117,7 +134,7 @@ The seven buttons of both pads reach the game: read one by one, as `lowlevel.lib
 A game is named after its file. It gives back the ROMs and the disc it was made from when they are no longer on the PC, for a new conversion
 (`firmware_back.py`, `rom_from_export.py`).
 
-`tools/amiga_cd32_selftest.py` does the whole conversion of an authored program and an authored disc: no ROM is needed.
+`tools/amiga_cd32_selftest.py` does the whole conversion of an authored program and an authored disc: no ROM is needed (`--core chips` for RR-Chips).
 On 24 December 2026 it passed on Windows and on a Debian 13 PC, with the same count of instructions on both. The same day the console was started from the real
 ROMs with no disc on the two systems: the pictures of frames 200, 500 and 900 are the same files. No commercial disc has been converted on Linux yet.
 

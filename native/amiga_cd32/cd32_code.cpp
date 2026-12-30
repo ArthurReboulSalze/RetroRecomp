@@ -1,11 +1,16 @@
 // The code the CD32 runs (see cd32_code.h). Original Retro-Recomp code, MIT; the Core it hooks is MPL-2.0.
+#ifdef RR_CD32_CHIPS
+#include "game_cpu.h"                                           // the machine on our own chips (cd32_chips.cpp): the same processor
+#else
 #include "vaconfig.h"
 #include "Emulator.h"
 #include "Amiga.h"
+#endif
 
 #include "cd32_code.h"
 #include "cd_board.h"
 
+#include <algorithm>
 #include <cstdio>
 #include <stdexcept>
 
@@ -13,7 +18,13 @@ using namespace vamiga;
 
 // The Core's hooks (retrorecomp/amiga_vamiga.py).
 namespace vamiga::moira { extern bool (*rr_moira_native)(Moira &, u32 pc, u16 opcode); }
+#ifdef RR_CD32_CHIPS
+// Our own Blitter runs every blit by itself: it asks for no code and leaves none midway.
+static void (*(*rr_blit_begin)(uint16_t, uint16_t, uint32_t))(void *);
+static constexpr uint64_t rr_blit_left_midway = 0;
+#else
 namespace vamiga { extern void (*(*rr_blit_begin)(u16 con0, u16 con1, u32 size))(void *); extern u64 rr_blit_left_midway; }
+#endif
 
 #ifdef RR_CD32_NATIVE
 // What the generator writes for a game: its instructions, their counters and its blits.
@@ -33,11 +44,26 @@ namespace rr_cd32 {
 
 static Code *the_code = nullptr;
 
+// Where the machine keeps what its processor reads.
+#ifdef RR_CD32_CHIPS
+static const uint32_t *run_flags(Amiga &amiga) { return &amiga.pending; }
+static uint32_t chip_size(const Amiga &amiga) { return amiga.memory->chip_size; }
+static const uint8_t *chip_ram(const Amiga &amiga) { return amiga.memory->chip; }
+static const uint8_t *kickstart(const Amiga &amiga) { return amiga.memory->rom; }
+static const uint8_t *extended(const Amiga &amiga) { return amiga.memory->board->rom; }
+#else
+static const uint32_t *run_flags(Amiga &amiga) { return amiga.rrRunFlags(); }
+static uint32_t chip_size(const Amiga &amiga) { return (uint32_t)amiga.mem.chipRamSize(); }
+static const uint8_t *chip_ram(const Amiga &amiga) { return amiga.mem.chip; }
+static const uint8_t *kickstart(const Amiga &amiga) { return amiga.mem.rom; }
+static const uint8_t *extended(const Amiga &amiga) { return amiga.mem.ext; }
+#endif
+
 Code::Code(Amiga &machine) : amiga(machine) {
     if (the_code) throw std::logic_error("One Amiga CD32 per process.");
     the_code = this;
 #ifdef RR_CD32_NATIVE
-    rr_amiga_run_flags = amiga.rrRunFlags();
+    rr_amiga_run_flags = run_flags(amiga);
     rr_amiga_native_total = rr_amiga_translated_total = rr_amiga_swept_total = rr_amiga_kick_total = 0;
     rr_amiga_kick_base = model.extended;                      // counted with the Kickstart, whose window the generator knows
     rr_amiga_kick_size = (uint32_t)model.rom_bytes;
@@ -75,14 +101,14 @@ bool Code::instruction([[maybe_unused]] void *cpu, uint32_t pc, uint16_t opcode)
     if (is_native) if (RrAmigaCode run = rr_amiga_lookup(pc, opcode)) { run(cpu); return true; }
 #endif
     pc &= 0xFFFFFF;                                     // 24 address lines
-    const uint32_t CHIP = (uint32_t)amiga.mem.chipRamSize(), EXTENDED = model.extended, ROM = (uint32_t)model.rom_bytes;
+    const uint32_t CHIP = chip_size(amiga), EXTENDED = model.extended, ROM = (uint32_t)model.rom_bytes;
     const uint8_t *from = nullptr;
     uint32_t left = 0;
-    if (pc < CHIP) { game++; from = amiga.mem.chip + pc; left = CHIP - pc; }
+    if (pc < CHIP) { game++; from = chip_ram(amiga) + pc; left = CHIP - pc; }
     else {
         rom++;
-        if (pc >= 0x1000000 - ROM) { from = amiga.mem.rom + (pc & (ROM - 1)); left = 0x1000000 - pc; }
-        else if (pc >= EXTENDED && pc < EXTENDED + ROM) { from = amiga.mem.ext + (pc - EXTENDED); left = EXTENDED + ROM - pc; }
+        if (pc >= 0x1000000 - ROM) { from = kickstart(amiga) + (pc & (ROM - 1)); left = 0x1000000 - pc; }
+        else if (pc >= EXTENDED && pc < EXTENDED + ROM) { from = extended(amiga) + (pc - EXTENDED); left = EXTENDED + ROM - pc; }
     }
     /* An odd address is a program that crashed (Alien Breed 3D does it on purpose after a wrong code of its manual): no native code is made there. */
     if (pc & 1) left = 0;

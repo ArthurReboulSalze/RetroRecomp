@@ -36,7 +36,12 @@ static constexpr auto PLACES = [] {
     for (int n = 0; n < 256; n++) of[n] = n >= 0xa0 && n < 0xc0 ? CIAS : n == 0xdc ? CLOCK : n == 0xdd || n == 0xde ? ALONE : n < 0x20 || (n >= 0xc0 && n < 0xe0) ? CHIPS : ALONE;
     return of;
 }();
-static Place place(u32 address) { return PLACES[address >> 16 & 0xff]; }
+static Place place(const Amiga &amiga, u32 address) {
+    const Place where = PLACES[address >> 16 & 0xff];
+    // Another board among the CIAs' addresses, or past the clock's: it answers at once.
+    if (where > CHIPS && amiga.memory->board && amiga.memory->board->banks[address >> 15 & 511]) return ALONE;
+    return where;
+}
 // One function for each size, to read and to write: `kind` is rr_machine_access's.
 enum { WRITE = 8 };
 // A 68000's have one copy of the machine's part for all of them: it has its words of RAM from `read16`, and the processor's cache more room for the rest.
@@ -45,7 +50,7 @@ RR_APART static u32 any_access(Amiga &amiga, u32 address, u32 owed, u32 kind, Rr
 }
 template <u32 kind> static u32 access(Moira *cpu, i64 &clock, Amiga &amiga, u32 address, u32 value) {
     const bool quick = amiga.wide || amiga.pace > 1; // the 68EC020, or a faster 68000, which waits for the start of a colour clock
-    Place where = place(address);
+    Place where = place(amiga, address);
     if (where == CLOCK) where = kind & WRITE ? CHIPS : ALONE;
     i64 now = clock;
     if (quick && where != ALONE) now = amiga.to_clock(now);
@@ -95,7 +100,8 @@ void Moira::write32(u32 addr, u32 val) const {
 // How wide the 68EC020 finds what it talks to: 0 for 32 bits, 1 for 16, 2 for 8.
 u8 Moira::dsack(u32 addr) const {
     if (amiga.narrow_kick && (addr & 0xffffff) >= 0xf80000) return 1;
-    const Place where = place(addr);
+    if (amiga.memory->board && amiga.memory->board->banks[addr >> 15 & 511]) return amiga.memory->board->wide ? 0 : 1;
+    const Place where = place(amiga, addr);
     return where == CIAS ? 2 : where == CHIPS && (addr & 0xffffff) >= 0xc00000 ? 1 : 0;
 }
 u16 Moira::readIrqUserVector(u8) const { return 0; }

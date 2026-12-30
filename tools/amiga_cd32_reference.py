@@ -19,19 +19,21 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 
-def build(work: Path, vamiga: Path | None = None, machine: str = 'cd32') -> Path:
+def build(work: Path, vamiga: Path | None = None, machine: str = 'cd32', core: str = 'vamiga') -> Path:
+    """`core`: the chips, vAmiga's or RR-Chips (RR_CD_CORE)."""
     from retrorecomp import amiga_cd32_vamiga, amiga_vamiga, disc_pack
     from retrorecomp.core import run, toolchain
     from retrorecomp.platforms import build_executable, build_jobs, cmake_target_args
     work.mkdir(parents=True, exist_ok=True)
-    core = amiga_cd32_vamiga.adapt(vamiga or amiga_vamiga.source(), work / 'vamiga')
+    adapted = amiga_cd32_vamiga.adapt(vamiga or amiga_vamiga.source(), work / 'vamiga')
     decoder = work / 'decoder'
     decoder.mkdir(exist_ok=True)
     disc_pack.stage_decoder(decoder)
-    folder, log = work / ('build' if machine == 'cd32' else f'build-{machine}'), work / 'build.log'
+    name = '-'.join(('build', *([machine] if machine != 'cd32' else []), *([core] if core != 'vamiga' else [])))
+    folder, log = work / name, work / f'{name}.log'
     cmake, generator = toolchain()
     run([cmake, '-S', ROOT / 'native' / 'amiga_cd32', '-B', folder, '-G', generator, *cmake_target_args(), '-DCMAKE_BUILD_TYPE=Release', f'-DRR_CD_MACHINE={machine}',
-         f'-DRR_VAMIGA_CORE={core.as_posix()}', f'-DRR_DISC_DECODER={decoder.as_posix()}'], log=log, cwd=work)
+         f'-DRR_CD_CORE={core}', f'-DRR_VAMIGA_CORE={adapted.as_posix()}', f'-DRR_DISC_DECODER={decoder.as_posix()}'], log=log, cwd=work)
     run([cmake, '--build', folder, '--parallel', build_jobs(), '--target', 'cd32_reference'], log=log, timeout=7200, cwd=work)
     return build_executable(folder, 'cd32_reference')
 

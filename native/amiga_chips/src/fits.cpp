@@ -152,8 +152,8 @@ bool Disk::fits(const Disk &now_there, const RrDisk *disk, uint8_t wanted) const
 bool Pad::fits() const { return flags(there, serial, clock) && place <= 8; }
 
 bool Machine::fits(const Machine &now, const RrMemory &memory) const {
-    if (byte_of(aga) != byte_of(now.aga) || byte_of(has_sound) != byte_of(now.has_sound) || clocks_drawn != now.clocks_drawn || byte_of(by_clock) != byte_of(now.by_clock)) return false;
-    if (!flags(frame_over, overlay_over, remembered, data_owed)) return false;
+    if (byte_of(aga) != byte_of(now.aga) || byte_of(begun_again) > 1 || byte_of(is_ntsc) != byte_of(now.is_ntsc) || byte_of(has_sound) != byte_of(now.has_sound) || clocks_drawn != now.clocks_drawn || byte_of(by_clock) != byte_of(now.by_clock)) return false;
+    if (!flags(frame_over, overlay_over, remembered, data_owed, board_asks) || (byte_of(board_asks) && !memory.board)) return false;
     // Nothing is owed between two frames.
     if (frame_ends_by <= agnus.now || frame_ends_by - agnus.now > LONGEST_FRAME) return false;
     if (quiet || late || data_owed || ahead_at || tick > 5 || missed > Agnus::CPU_PATIENCE || samples > memory.sample_room) return false;

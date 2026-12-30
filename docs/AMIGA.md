@@ -471,7 +471,7 @@ emulated machines are, not how near the real one. The game itself runs without t
 
 **What stays on vAmiga**, whatever is chosen:
 - **Amiga 500 installs that need a Kickstart.** An Amiga 1200 install that needs a Kickstart 3.1 runs on RR-Chips, with the player's own.
-- **The Amiga CD32 and the Commodore CDTV**, which have one core, vAmiga.
+- **The Commodore CDTV**, which has one core, vAmiga. The Amiga CD32 has both, vAmiga first ([AMIGA_CD32.md](AMIGA_CD32.md#a-second-core-rr-chips)).
 
 Such an Amiga 500 install is converted with vAmiga; the log says so before the conversion, then the row and the report (`core_instead`).
 

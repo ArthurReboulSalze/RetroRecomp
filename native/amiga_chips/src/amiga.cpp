@@ -13,7 +13,7 @@ constexpr uint32_t PICTURE_LINES = 313;
 constexpr uint16_t ROW_START = 0x12;
 constexpr uint32_t ROW_CLOCKS = PAL_CLOCKS + 1;
 
-constexpr uint32_t FAST_BASE = 0x200000, SLOW_BASE = 0xc00000;
+constexpr uint32_t FAST_BASE = 0x200000, SLOW_BASE = 0xc00000, BOARD_ROM_WINDOW = 0x80000;
 // The event counters' pulses: CIA A's once a frame, CIA B's once a line.
 constexpr uint16_t FRAME_PULSE_LINE = 5, FRAME_PULSE = 0x54, LINE_PULSE = 0x66;
 // Where a caller's frame ends, on line 0: the last line's borders are drawn by then. It is where vAmiga ends one, so that frames compare.
@@ -33,6 +33,7 @@ Machine::Machine(uint16_t v, uint16_t h, uint8_t first_tick, uint32_t rate) : ha
 
 void Machine::model(bool ecs, bool ntsc) {
     denise.ecs = ecs && !aga;
+    is_ntsc = ntsc;
     if (ntsc) agnus.make_ntsc(), sound = sound.at_clock_rate(CLOCK_RATE_NTSC);
     clocks_drawn = denise.ecs || ntsc ? ROW_CLOCKS : PAL_CLOCKS;
 }
@@ -192,13 +193,21 @@ void Machine::others(const RrMemory &memory) {
         if (h == FRAME_END) end_frame(memory);
     }
     if (agnus.now >= frame_ends_by) end_frame(memory);
+    if (memory.board && h == ROW_START) {
+        if (agnus.blitter.owes()) agnus.blitter.pay({memory.chip, memory.chip_size});
+        memory.board->line(memory.board->self, agnus.now, cia[0].pins(0) & 1);
+        board_asks = memory.board->interrupt(memory.board->self);
+    }
     const uint16_t from_disk = agnus.now >= disk.next || bus.owner == OWNER_DISK || disk_news ? disk_clock(memory) : uint16_t{0};
     if (tick == 0) {
         tick = E_CLOCK;
         cia[0].tick(), cia[1].tick();
     }
     tick--;
-    if (h == FRAME_PULSE && v == FRAME_PULSE_LINE && frames > 0) cia[0].count_event();
+    if (h == FRAME_PULSE && v == FRAME_PULSE_LINE && frames > 0) {
+        if (!begun_again) cia[0].count_event();
+        begun_again = false;
+    }
     if (h == WINDOW_NOTED && agnus.window_is_open()) {
         // Denise has to be there only if she has heard of another window; the news take her two clocks, so once more on the next line.
         if (window_news) draw(memory), window_news--;
@@ -206,7 +215,7 @@ void Machine::others(const RrMemory &memory) {
     }
     if (h == LINE_PULSE) cia[1].count_event();
     if (const int bit = keyboard.clock(cia[0].holds_serial_line()); bit >= 0) cia[0].serial_bit(bit);
-    const auto lines = static_cast<uint16_t>(cia[0].interrupts() << 3 | cia[1].interrupts() << 13);
+    const auto lines = static_cast<uint16_t>((cia[0].interrupts() | board_asks) << 3 | cia[1].interrupts() << 13);
     sound_requests(paula.clock(h, bus.reg, bus.data, agnus.interrupts() | from_disk | lines));
     if (bus.reg == 0x034) follow_pads();
     if (has_sound) {
@@ -217,7 +226,7 @@ void Machine::others(const RrMemory &memory) {
     if (by_clock)
         draw(memory);
     else
-        quiet = quiet_clocks(lines);
+        quiet = quiet_clocks(lines, memory.board);
 }
 
 // The caller gets its frame, whole or not (`frame_ends_by`).
@@ -246,7 +255,7 @@ void Machine::insert_disk(const RrMemory &memory, bool there, bool read_only) {
 }
 
 // How many clocks can go by before `others` has something to do.
-uint32_t Machine::quiet_clocks(uint16_t raised) const {
+uint32_t Machine::quiet_clocks(uint16_t raised, bool every_line) const {
     const uint64_t paulas = paula.quiet_clocks(raised);
     if (paulas == 0) return 0;
     uint32_t most = keyboard.quiet_clocks(cia[0].holds_serial_line());
@@ -256,7 +265,7 @@ uint32_t Machine::quiet_clocks(uint16_t raised) const {
     const uint16_t h = agnus.h;
     most = std::min<uint32_t>(most, agnus.clocks() - h - 1);
     const uint16_t pulse = agnus.v == FRAME_PULSE_LINE ? FRAME_PULSE : LINE_PULSE;
-    for (const uint16_t place : {clocks_drawn != PAL_CLOCKS || agnus.v == 0 ? ROW_START : pulse, pulse, LINE_PULSE, WINDOW_NOTED, agnus.clocks()})
+    for (const uint16_t place : {clocks_drawn != PAL_CLOCKS || agnus.v == 0 || every_line ? ROW_START : pulse, pulse, LINE_PULSE, WINDOW_NOTED, agnus.clocks()})
         if (place > h) return std::min<uint32_t>(most, place - h - 1);
     return 0;
 }
@@ -303,6 +312,10 @@ Machine::Place Machine::place(const RrMemory &memory, uint32_t address) const {
     if (address < 0x200000) {
         const bool overlay = address < 0x100000 && memory.rom_size && !overlay_over && (cia[0].pins(0) & 1);
         return overlay ? Place::Rom : Place::Chip;
+    }
+    if (memory.board) {
+        if (memory.board->banks[address >> 15]) return Place::Board;
+        if (memory.board->rom && address - memory.board->rom_at < BOARD_ROM_WINDOW) return Place::BoardRom;
     }
     // The ROM's chip select leaves A19 and A20 out of it: the last 512 KiB are at $E00000 too.
     if (address >= 0xf80000 || address >> 19 == 0xe00000 >> 19) return memory.rom_size ? Place::Rom : Place::Nowhere;
@@ -388,6 +401,8 @@ uint16_t Machine::get(const RrMemory &memory, Place where, uint32_t address, boo
     case Place::Slow: word = from(memory.slow, address - SLOW_BASE, memory.slow_size), on_bus(word); break;
     case Place::Fast: word = from(memory.fast, address - FAST_BASE, memory.fast_size); break;
     case Place::Rom: word = from(memory.rom, address & (memory.rom_size - 1), memory.rom_size); break;
+    case Place::BoardRom: word = from(memory.board->rom, address & (memory.board->rom_size - 1), memory.board->rom_size); break;
+    case Place::Board: return static_cast<uint16_t>(board_access(memory, odd, byte ? 1 : 2, false, 0));
     case Place::Cia: word = cia_read(memory, odd, byte); break;
     case Place::Custom: word = custom_read(memory, address & 0x1fe), on_bus(word); break;
     case Place::Nowhere:
@@ -409,7 +424,26 @@ uint32_t Machine::write(const RrMemory &memory, uint32_t address, uint16_t value
     return waited;
 }
 
+// Another board: the CPU sees at once what its access does to the line.
+RR_APART uint32_t Machine::board_access(const RrMemory &memory, uint32_t address, uint32_t bytes, bool write, uint32_t value) {
+    const RrBoard &board = *memory.board;
+    settle();
+    if (agnus.blitter.owes()) agnus.blitter.pay({memory.chip, memory.chip_size});
+    if (write)
+        board.write(board.self, address, bytes, value, agnus.now);
+    else
+        value = board.read(board.self, address, bytes, agnus.now);
+    board_done(board);
+    return value;
+}
+
+void Machine::board_done(const RrBoard &board) {
+    board_asks = board.interrupt(board.self);
+    paula.hold(static_cast<uint16_t>((cia[0].interrupts() | board_asks) << 3 | cia[1].interrupts() << 13));
+}
+
 void Machine::put(const RrMemory &memory, Place where, uint32_t address, uint16_t value, bool byte) {
+    if (where == Place::Board) return static_cast<void>(board_access(memory, address, byte ? 1 : 2, true, byte ? value & 0xff : value));
     if (byte) value = static_cast<uint16_t>((value & 0xff) * 0x101);
     const auto to = [=](uint8_t *ram, uint32_t at, uint32_t size) {
         ram[at] = static_cast<uint8_t>(value >> 8);
@@ -426,11 +460,12 @@ void Machine::put(const RrMemory &memory, Place where, uint32_t address, uint16_
     case Place::Fast: to(memory.fast, address - FAST_BASE, memory.fast_size); break;
     case Place::Cia: cia_write(memory, address, value); break;
     case Place::Custom: custom_write(memory, address & 0x1fe, value), on_bus(value); break;
-    case Place::Rom: case Place::Nowhere: break;
+    case Place::Rom: case Place::Nowhere: case Place::Board: case Place::BoardRom: break;
     }
 }
 
 uint32_t Machine::read_long(const RrMemory &memory, uint32_t address, uint32_t &waited) {
+    if (place(memory, address & 0xffffff) == Place::Board) return waited = 0, board_access(memory, address & 0xffffff, 4, false, 0);
     const uint32_t high = read(memory, address, false, waited);
     same_slot(memory, address);
     uint32_t none;
@@ -440,6 +475,7 @@ uint32_t Machine::read_long(const RrMemory &memory, uint32_t address, uint32_t &
 }
 
 uint32_t Machine::write_long(const RrMemory &memory, uint32_t address, uint32_t value) {
+    if (place(memory, address & 0xffffff) == Place::Board) return board_access(memory, address & 0xffffff, 4, true, value), 0;
     const uint32_t waited = write(memory, address, static_cast<uint16_t>(value >> 16), false);
     same_slot(memory, address);
     write(memory, address + 2, static_cast<uint16_t>(value), false);
@@ -464,15 +500,15 @@ RR_INTO_CALLER RR_FLATTEN uint32_t Machine::access(const RrMemory &memory, uint3
 inline int Machine::ahead(const RrMemory &memory, uint32_t address, uint32_t clocks, uint32_t bytes, bool write, uint32_t &value) {
     address &= 0xffffff;
     const Place where = place(memory, address);
-    if (where == Place::Fast || where == Place::Rom) {
+    if (where == Place::Fast || where == Place::Rom || where == Place::BoardRom) {
         // The CPU's alone. A word that begins on a memory's last byte goes on at its first.
-        const bool fast = where == Place::Fast;
-        const uint32_t size = fast ? memory.fast_size : memory.rom_size, at = fast ? address - FAST_BASE : address & (size - 1);
+        const bool fast = where == Place::Fast, board = where == Place::BoardRom;
+        const uint32_t size = fast ? memory.fast_size : board ? memory.board->rom_size : memory.rom_size, at = fast ? address - FAST_BASE : address & (size - 1);
         if (at + bytes > size) return -1;
         if (fast)
             touch(memory.fast + at, address, bytes, write, value);
         else if (!write)
-            touch(const_cast<uint8_t *>(memory.rom) + at, address, bytes, false, value);
+            touch(const_cast<uint8_t *>(board ? memory.board->rom : memory.rom) + at, address, bytes, false, value);
         return 0;
     }
     // How far the bus is certain, and the first clock it is free in.
@@ -554,7 +590,9 @@ RR_APART uint32_t Machine::access_now(const RrMemory &memory, uint32_t address, 
     // The 68EC020 sees at once what its access changes.
     if (!aga) with.state = state() | (address < 0xa00000 ? still() << 8 : 0);
     uint32_t &value = with.value;
-    if (write) {
+    if (where == Place::Board && bytes == 4) {
+        value = board_access(memory, address, bytes, write, value);
+    } else if (write) {
         if (bytes == 4) put(memory, where, address, static_cast<uint16_t>(value >> 16), false);
         put(memory, where, bytes == 4 ? address + 2 : address, static_cast<uint16_t>(value), bytes == 1);
     } else {
@@ -602,10 +640,11 @@ void Machine::cia_write(const RrMemory &memory, uint32_t address, uint16_t value
     if (!(address & 0x1000)) {
         cia[0].write(reg, static_cast<uint8_t>(value));
         if (!(reg & 1)) follow_pads();       // port A and its directions
+        if (memory.board && memory.board->overlay_ends && !(cia[0].pins(0) & 1)) overlay_over = true;
     }
     if (!(address & 0x2000)) {
         cia[1].write(reg, static_cast<uint8_t>(value >> 8));
-        if (reg == 1 || reg == 3) disk.control(agnus.now, memory.disk, cia[1].pins(1));
+        if ((reg == 1 || reg == 3) && !(memory.board && memory.board->no_drive)) disk.control(agnus.now, memory.disk, cia[1].pins(1));
     }
 }
 
@@ -620,8 +659,35 @@ void Machine::restart(const RrMemory &memory) {
         fresh.like_vamiga = cia[n].like_vamiga;
         cia[n] = fresh;
     }
-    disk.control(agnus.now, memory.disk, cia[1].pins(1));
+    if (memory.board) {
+        if (memory.board->overlay_ends) overlay_over = false;
+        memory.board->reset(memory.board->self, agnus.now);
+        board_asks = memory.board->interrupt(memory.board->self);
+    }
+    if (!(memory.board && memory.board->no_drive)) disk.control(agnus.now, memory.disk, cia[1].pins(1));
+    if (agnus.like_vamiga) from_the_top(memory);
     follow_pads();
+}
+
+// What vAmiga's RESET does beyond that: every chip and the keyboard as when they get their power, and the beam at the top of a new frame.
+RR_APART void Machine::from_the_top(const RrMemory &memory) {
+    draw(memory);
+    for (Cia &one : cia) one.count_from_zero();
+    Agnus first;
+    if (aga) first.make_alice();
+    if (is_ntsc) first.make_ntsc();
+    first.now = agnus.now, first.like_vamiga = true;
+    Denise blank;
+    blank.ecs = denise.ecs, blank.like_vamiga = denise.like_vamiga;
+    Lisa dark;
+    dark.habits = lisa.habits;
+    Paula silent;
+    silent.prompt = paula.prompt, silent.like_vamiga = paula.like_vamiga, silent.buttons = paula.buttons;
+    Keyboard asleep{false};
+    asleep.like_vamiga = keyboard.like_vamiga;
+    agnus = first, denise = blank, lisa = dark, paula = silent, keyboard = asleep, bus = Bus{};
+    frames++, frame_lines = undrawn_line + 1;
+    undrawn = heard = 0, undrawn_from = undrawn_line = 0, remembered = true, missed = 0, window_news = 2, ahead_at = 0, begun_again = true;
 }
 
 void Machine::follow_pads() {
@@ -631,9 +697,9 @@ void Machine::follow_pads() {
         const int output = paula.pot_pins() >> (8 + 4 * n) & 3;      // OUTLX and DATLX, OUTRX and DATRX
         pad.lines(output == 2, cia[0].drives_high(6 + n), paula.like_vamiga);
         const uint8_t red = static_cast<uint8_t>(0x40 << n);
-        const uint16_t blue = static_cast<uint16_t>(0x400 << 4 * n);
+        const uint16_t mode = static_cast<uint16_t>(0x100 << 4 * n), blue = static_cast<uint16_t>(0x400 << 4 * n);
         cia[0].outside[0] = static_cast<uint8_t>(pad.pin6_low() ? cia[0].outside[0] & ~red : cia[0].outside[0] | red);
-        paula.buttons = static_cast<uint16_t>(pad.pin9_low() ? paula.buttons | blue : paula.buttons & ~blue);
+        paula.buttons = static_cast<uint16_t>((paula.buttons & ~(mode | blue)) | (pad.pin5_low() ? mode : 0) | (pad.pin9_low() ? blue : 0));
     }
 }
 

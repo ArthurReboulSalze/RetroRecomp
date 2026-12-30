@@ -47,6 +47,7 @@ public:
         serial = pin5_low, clock = pin6_high;
     }
     bool fits() const;          // fits.cpp
+    bool pin5_low() const { return serial; }
     bool pin6_low() const { return !serial && (held & RED); }
     bool pin9_low() const { return serial ? place == 8 || (place < 7 && (caught >> place & 1)) : held & BLUE; }
 

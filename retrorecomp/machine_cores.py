@@ -144,7 +144,12 @@ AMIGA = (Core('vamiga', 'vAmiga (Dirk W. Hoffmann)', origin='Dirk W. Hoffmann', 
 # The Amiga 1200 has the same two: one machine of ours, with Alice, Lisa and a 68EC020 in the place of the first chips. A switch of its own:
 # `developer_only=True, available='retrorecomp.amiga_chips:offered'` here takes it from the players and leaves the Amiga 500's.
 AMIGA_1200 = (AMIGA[0], replace(AMIGA[1], converter='retrorecomp.amiga_chips_game:convert_1200'))
-CORES: dict[str, tuple[Core, ...]] = {'sms': SEGA8, 'gg': SEGA8, 'psx': PLAYSTATION, 'amiga': AMIGA, 'a1200': AMIGA_1200}
+# The Amiga CD32 (30 December 2026): vAmiga stays the primary core and the one « Automatic » gives. RR-Chips, the Amiga 1200's of our machine with the console's own board,
+# is the second choice. Both keep a game's saves in the same file.
+CD32 = (replace(AMIGA[0], status='experimental'),       # the machine's own status
+        Core('chips', 'RR-Chips', status='experimental', about='core_about_chips', made_of='core_made_of_chips', imported=False,
+             converter='retrorecomp.amiga_cd32_chips:convert'))
+CORES: dict[str, tuple[Core, ...]] = {'sms': SEGA8, 'gg': SEGA8, 'psx': PLAYSTATION, 'amiga': AMIGA, 'a1200': AMIGA_1200, 'cd32': CD32}
 
 
 def cores(system: str) -> tuple[Core, ...]:
