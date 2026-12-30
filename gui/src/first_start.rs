@@ -1,5 +1,6 @@
 //! The panels of a first start (Arthur, 29 December 2026; drawn for his word on the 30th): the language, the colours, the style, the ROM
-//! folder, the BIOS, over the real window; the same five once after the update that brings them, each on the player's present choice, and again from Options.
+//! folder, the BIOS, and the Android app where it can be had, over the real window; the same once after the update that brings them, each on the player's present
+//! choice, and again from Options. A new player may skip them all from the first one.
 //! This file holds them and draws them; first_start_app.rs asks the converter (retrorecomp/ui_bridge_setup.py) and applies what is chosen, at
 //! once. The ROM folder is only kept: nothing here, nor behind, looks at a game.
 
@@ -13,6 +14,7 @@ use crate::icons::Icon;
 use crate::json::Json;
 use crate::options::Part;
 use crate::paint::{Look, Paint, Scale, State};
+use crate::phone::{AppFile, Fetch};
 use crate::text::Style;
 use crate::theme::{hex, parse_colour, Palette, Rgb, WindowStyle, CUSTOM};
 use winit::keyboard::{Key, NamedKey};
@@ -29,9 +31,10 @@ pub const COLOURS: usize = 1;
 pub const STYLE: usize = 2;
 pub const ROMS: usize = 3;
 pub const BIOS: usize = 4;
-/// The panels in their order; their count is asked of this list alone.
-pub const STEPS: [(&str, Icon); 5] = [("setup_language", Icon::Globe), ("setup_colours", Icon::Palette), ("setup_style", Icon::Window), ("setup_roms", Icon::Folder),
-                                      ("setup_bios", Icon::Chip)];
+pub const PHONE: usize = 5;
+/// The panels in their order, the phone's among them only where the app can be had: `Setup::steps`, which their count is asked of.
+const STEPS: [(&str, Icon); 6] = [("setup_language", Icon::Globe), ("setup_colours", Icon::Palette), ("setup_style", Icon::Window), ("setup_roms", Icon::Folder),
+                                      ("setup_bios", Icon::Chip), ("setup_phone", Icon::Phone)];
 
 /// What a press asks.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -49,10 +52,15 @@ pub enum SAct {
     BiosFolder,
     BiosStop,
     BiosCopy,
+    PhoneGet,
+    PhoneStop,
+    PhoneShow,
     Back,
     Skip,
     Next,
     Keep,
+    /// The first panel's way out of all of them, for a new player: as « Skip and finish » on the last one.
+    SkipAll,
 }
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -109,6 +117,8 @@ pub struct Setup {
     /// The folder just given, while its names are read.
     pub looking: Option<String>,
     pub bios: Bios,
+    /// The Android app's file, as the window knows it (phone_app.rs says each change). None: it cannot be had, and it has no panel.
+    pub app: Option<AppFile>,
     /// One line about what was just dropped, until something else is done.
     pub note: Option<&'static str>,
     /// What the keyboard and the gamepad are on; None while the mouse is used.
@@ -127,9 +137,9 @@ fn rows(value: &Json) -> Vec<(String, bool)> {
 }
 
 impl Setup {
-    pub fn new(updated: Option<String>, again: bool, custom: (Rgb, Rgb)) -> Setup {
+    pub fn new(updated: Option<String>, again: bool, custom: (Rgb, Rgb), app: Option<AppFile>) -> Setup {
         Setup {
-            step: 0, updated, again, pc: String::new(), asked: None, colours: [hex(custom.0), hex(custom.1)], editing: None, no_chooser: false, roms: None, looking: None,
+            step: 0, updated, again, app, pc: String::new(), asked: None, colours: [hex(custom.0), hex(custom.1)], editing: None, no_chooser: false, roms: None, looking: None,
             bios: Bios { folder: None, search: Search::Before, own: Vec::new(), some: Vec::new() },
             note: None, focus: None, hits: Hits::default(), places: Vec::new(), logo: ((0, 0, None), Image::default()),
             #[cfg(test)]
@@ -171,16 +181,33 @@ impl Setup {
         }
     }
 
+    pub fn steps(&self) -> &'static [(&'static str, Icon)] {
+        if self.app.is_some() { &STEPS } else { &STEPS[..PHONE] }
+    }
+
+    /// Where the app's file stands.
+    fn fetch(&self) -> Fetch {
+        self.app.as_ref().map_or(Fetch::Before, |app| app.fetch)
+    }
+
+    /// The way out of all of them: a new player's, on the first one. Later, « Keep my settings » is it.
+    fn may_skip_all(&self) -> bool {
+        self.step == LANGUAGE && self.updated.is_none() && !self.again
+    }
+
     /// Whether this panel's choice is made: always for the language, the colours and the style.
     fn settled(&self) -> bool {
         match self.step {
+            LANGUAGE | COLOURS | STYLE => true,
             ROMS => self.roms.is_some(),
             BIOS => matches!(self.bios.search, Search::Copied { copied: 1.., .. } | Search::Done { found: 0, already: 1.., choose: 0, .. }),
-            _ => true,
+            // asked for: it goes on by itself once they are closed
+            PHONE => matches!(self.fetch(), Fetch::Running(_) | Fetch::There),
+            step => unreachable!("panel {step}"),
         }
     }
 
-    /// The panel's main button, what Enter is for while nothing is chosen with the keyboard: none while a search or a copy runs. The last
+    /// The panel's main button, what Enter is for while nothing is chosen with the keyboard: none while a search, a copy or a download runs. The last
     /// panel's « Skip and finish » is never it.
     fn main(&self) -> Option<SAct> {
         match (self.step, &self.bios.search) {
@@ -189,14 +216,19 @@ impl Setup {
             (BIOS, Search::Before) if self.bios.folder.is_some() => Some(SAct::BiosSearch),
             (BIOS, Search::Done { found: 1.., .. }) => Some(SAct::BiosCopy),
             (BIOS, _) if !self.settled() => Some(SAct::BiosFolder),
+            (PHONE, _) => match self.fetch() {
+                Fetch::Before | Fetch::Failed => Some(SAct::PhoneGet),
+                Fetch::Running(_) => None,
+                Fetch::There => Some(SAct::PhoneShow),
+            },
             _ => Some(SAct::Next),
         }
     }
 
-    /// Enter with nothing lit. What a search or a copy left may have come under the player's finger: the first press only lights its button.
+    /// Enter with nothing lit. What a search, a copy or a download left may have come under the player's finger: the first press only lights its button.
     fn enter_pressed(&mut self) -> Option<SAct> {
         let main = self.main();
-        if self.step == BIOS && self.bios.search != Search::Before {
+        if self.step == BIOS && self.bios.search != Search::Before || self.step == PHONE && self.fetch() != Fetch::Before {
             self.focus = main;
             return None;
         }
@@ -211,6 +243,11 @@ impl Setup {
 
     pub fn moved(&mut self, x: i32, y: i32) -> bool {
         self.hits.moved(x, y)
+    }
+
+    /// The word under the pointer.
+    pub fn tip(&self) -> Option<&'static str> {
+        self.hits.is(&XAct::Setup(SAct::SkipAll)).then_some("tip_setup_skip_all")
     }
 
     pub fn press(&mut self, x: i32, y: i32) -> Option<XAct> {
@@ -245,6 +282,7 @@ impl Setup {
             COLOURS if ui.1 == CUSTOM => Some(SAct::Own),
             COLOURS => crate::theme::names().position(|name| name == ui.1).map(SAct::Theme),
             STYLE => WindowStyle::ALL.iter().position(|style| *style == ui.2).map(SAct::Style),
+            // ROMS, BIOS, PHONE: nothing to choose among, their main button
             _ => None,
         };
         self.focus = chosen.or_else(|| self.main()).or(Some(SAct::Next));
@@ -311,6 +349,11 @@ fn tick(p: &mut Paint, centre: (i32, i32), size: f32, colour: Rgb) {
     let width = p.s.0 * 1.8;
     p.c.line((x - 0.5 * s, y), (x - 0.12 * s, y + 0.38 * s), width, colour);
     p.c.line((x - 0.12 * s, y + 0.38 * s), (x + 0.52 * s, y - 0.36 * s), width, colour);
+}
+
+/// How wide an icon is drawn in a place this high: the first style's phone is upright, 12 by 20, and its size is its width.
+fn icon_size(p: &Paint, icon: Icon, high: f32) -> i32 {
+    p.px(if icon == Icon::Phone && !p.modern() { high * 0.6 } else { high })
 }
 
 /// The gold disc with a tick: what is chosen.
@@ -581,7 +624,9 @@ impl Setup {
             COLOURS => self.theme(p, body, v),
             STYLE => self.styles(p, body, v),
             ROMS => self.rom_folder(p, body, v),
-            _ => self.firmware(p, body, v),
+            BIOS => self.firmware(p, body, v),
+            PHONE => self.phone(p, body, v),
+            step => unreachable!("panel {step}"),
         }
         self.footer(p, Rect::new(side.right(), card.bottom() - p.px(FOOT), card.w - side.w, p.px(FOOT)), v);
         p.close_card(card, pal.gold, &under);
@@ -595,7 +640,9 @@ impl Setup {
             COLOURS => ("setup_colours_title", "setup_colours_words"),
             STYLE => ("setup_style_title", "setup_style_words"),
             ROMS => ("setup_roms_title", "setup_roms_words"),
-            _ => ("setup_bios_title", "setup_bios_words"),
+            BIOS => ("setup_bios_title", "setup_bios_words"),
+            PHONE => ("setup_phone_title", "setup_phone_words"),
+            step => unreachable!("panel {step}"),
         };
         (v.t(title), v.t(words))
     }
@@ -622,14 +669,16 @@ impl Setup {
             }
             p.c.image(&self.logo.1, left, side.y + p.px(26.0));
         }
-        let (node, pitch, top) = (p.px(30.0), p.px(58.0), side.y + p.px(112.0));
+        // six stand closer: « Version … » is under them after an update
+        let steps = self.steps();
+        let (node, pitch, top) = (p.px(30.0), p.px(if steps.len() > 5 { 50.0 } else { 58.0 }), side.y + p.px(112.0));
         let x = left + node / 2;
         let trace = p.px(2.0).max(1);
-        for at in 0..STEPS.len() - 1 {
+        for at in 0..steps.len() - 1 {
             let from = top + at as i32 * pitch + node;
             p.c.fill(Rect::new(x - trace / 2, from, trace, pitch - node), if at < self.step { pal.gold } else { pal.border });
         }
-        for (at, (name, icon)) in STEPS.iter().enumerate() {
+        for (at, (name, icon)) in steps.iter().enumerate() {
             let y = top + at as i32 * pitch;
             let rect = Rect::new(left, y, node, node);
             let (here, done) = (at == self.step, at < self.step);
@@ -643,8 +692,8 @@ impl Setup {
             if done {
                 tick(p, rect.centre(), 11.0, pal.gold);
             } else {
-                let icon_size = p.px(18.0);
-                p.icon(*icon, if here { pal.gold_text } else { pal.muted }, icon_size, false, rect.centre());
+                let size = icon_size(p, *icon, 18.0);
+                p.icon(*icon, if here { pal.gold_text } else { pal.muted }, size, false, rect.centre());
             }
             let style = if here { p.bold(10.0) } else { p.ui(10.0) };
             let words = Rect::new(rect.right() + p.px(12.0), y, side.right() - rect.right() - p.px(16.0), node);
@@ -671,8 +720,16 @@ impl Setup {
         p.c.fill(Rect::new(foot.x, foot.y, foot.w, 1), pal.subtle_border);
         let (h, y) = (p.px(32.0), foot.y + p.px(15.0));
         // the last panel has one way out, which says so when something is left aside; the ROM folder's Next waits for a folder
-        let (last, settled) = (self.step == STEPS.len() - 1, self.settled());
+        let (last, settled) = (self.step == self.steps().len() - 1, self.settled());
         let mut left_end = foot.x + p.px(PAD);
+        let mut skip_all = None;
+        if self.may_skip_all() {
+            // a link where the other panels have Back: the button beside it stays the way on
+            let (words, style) = (v.t("setup_skip_all"), p.ui(9.5));
+            let rect = Rect::new(left_end - p.px(8.0), y, p.text.width(&words, style) + p.px(16.0), h);
+            left_end = rect.right() + p.px(14.0);
+            skip_all = Some((rect, words, style));
+        }
         if self.step > 0 {
             let (left, back, style) = (foot.x + p.px(PAD), v.t("setup_back"), p.ui(9.5));
             let rect = Rect::new(left - p.px(8.0), y, p.text.width(&back, style) + p.px(32.0), h);
@@ -702,6 +759,11 @@ impl Setup {
             self.words(p, room, &words, style, pal.gold);
         }
         self.button(p, rect, &next, SAct::Next, if settled { Look::Primary } else { Look::Plain }, !settled && !last);
+        // the last place a key comes to
+        if let Some((rect, words, style)) = skip_all {
+            let hover = self.place(p, rect, SAct::SkipAll);
+            p.text_left(Rect::new(rect.x + p.px(8.0), y, rect.w, h), &words, style, if hover { pal.gold } else { pal.muted });
+        }
     }
 
     fn language(&mut self, p: &mut Paint, body: Rect, v: &View) {
@@ -1064,12 +1126,94 @@ impl Setup {
         self.words(p, Rect::new(body.x, y + p.px(1.0), body.w, body.bottom() - y), &words, style, pal.muted);
     }
 
+    /// The app: its file and what is done with it, then the way to the phone, which is the player's.
+    fn phone(&mut self, p: &mut Paint, body: Rect, v: &View) {
+        let pal = p.pal;
+        let app = self.app.clone().unwrap_or_default();
+        let there = app.fetch == Fetch::There;
+        let card = Rect::new(body.x, body.y, body.w, p.px(66.0));
+        p.c.round_rect(card, p.px(6.0), pal.panel);
+        p.c.round_frame(card, p.px(6.0), 1, pal.subtle_border);
+        let (label, act, look) = match app.fetch {
+            Fetch::Before | Fetch::Failed => ("setup_phone_get", SAct::PhoneGet, Look::Convert),
+            Fetch::Running(_) => ("setup_bios_stop", SAct::PhoneStop, Look::Plain),
+            Fetch::There => ("setup_phone_show", SAct::PhoneShow, Look::Convert),
+        };
+        let (h, middle, label) = (p.px(32.0), card.centre().1, v.t(label));
+        let w = wide(p, &label);
+        let right = card.right() - p.px(13.0) - w;
+        self.button(p, Rect::new(right, middle - h / 2, w, h), &label, act, look, false);
+        let icon_at = (card.x + p.px(28.0), middle);
+        if there {
+            p.c.disc(icon_at.0 as f32, icon_at.1 as f32, 12.0 * p.s.0, pal.success);
+            tick(p, icon_at, 12.0, pal.background);
+        } else {
+            let size = icon_size(p, Icon::Phone, 28.0);
+            p.icon(Icon::Phone, pal.gold, size, false, icon_at);
+        }
+        let (style, small) = (p.bold(9.5), p.ui(8.5));
+        let (line, below) = (p.text.line_height(style), p.text.line_height(small));
+        let x = card.x + p.px(54.0);
+        let room = right - x - p.px(12.0);
+        if app.fetch == Fetch::Failed {
+            let words = v.t("setup_phone_failed");
+            let high = p.text.wrap(&words, room, small).len() as i32 * below;
+            self.words(p, Rect::new(x, middle - high / 2, room, card.bottom() - middle + high / 2), &words, small, pal.text);
+        } else {
+            let y = middle - (line + below + p.px(2.0)) / 2;
+            // a file's name, a folder: cut in the middle, not in a word
+            let name = p.text.elide_folder(&app.name(), room, style);
+            p.text.draw(p.c, &name, x, y, style, if there { pal.success } else { pal.text });
+            let y = y + line + p.px(2.0);
+            match app.fetch {
+                Fetch::Running(share) => {
+                    let words = v.strings.f("phone_share", &[("share", Arg::N((share * 100.0).floor() as f64))]);
+                    let (number, high) = (p.px(42.0), p.px(4.0).max(2));
+                    self.whole(p, &words, number, small);
+                    p.text_right(x + room, y, number, &words, small, pal.muted);
+                    let bar = Rect::new(x, y + (below - high) / 2, room - number, high);
+                    p.c.round_rect(bar, high / 2, pal.border);
+                    let done = Rect { w: ((bar.w as f32 * share) as i32).clamp(high, bar.w), ..bar };
+                    p.c.round_rect(done, high / 2, pal.gold);
+                }
+                Fetch::There => {
+                    let folder = p.text.elide_folder(&app.folder(), room, small);
+                    p.text.draw(p.c, &folder, x, y, small, pal.muted);
+                }
+                _ if app.bytes > 0.0 => {
+                    let size = crate::bundle::megabytes(v.strings, v.language, app.bytes);
+                    self.line(p, Rect::new(x, y, room, below), &size, small, pal.muted);
+                }
+                _ => {}
+            }
+        }
+        // the three things to do, on one trace as the panels are; lit once the file is there to be moved
+        let (disc, pitch, top) = (p.px(26.0), p.px(48.0), card.bottom() + p.px(26.0));
+        let (style, number) = (p.ui(10.5), p.bold(9.5));
+        let (edge, thick) = (if there { pal.gold } else { pal.border }, p.px(2.0).max(1));
+        for at in 0..3 {
+            let rect = Rect::new(body.x + p.px(15.0), top + at * pitch, disc, disc);
+            let (cx, cy) = rect.centre();
+            if at < 2 {
+                p.c.fill(Rect::new(cx - thick / 2, rect.bottom(), thick, pitch - disc), edge);
+            }
+            p.c.disc(cx as f32, cy as f32, disc as f32 / 2.0, edge);
+            p.c.disc(cx as f32, cy as f32, disc as f32 / 2.0 - thick as f32, pal.background);
+            p.text_centred(rect, &(at + 1).to_string(), number, if there { pal.gold } else { pal.muted });
+            let x = body.x + p.px(54.0);
+            self.line(p, Rect::new(x, rect.y, body.right() - x, disc), &v.t(&format!("setup_phone_{}", at + 1)), style, pal.text);
+        }
+        let y = top + 2 * pitch + disc + p.px(24.0);
+        let x = body.x + p.px(54.0);
+        self.words(p, Rect::new(x, y, body.right() - x, body.bottom() - y), &v.t("setup_phone_note"), small, pal.muted);
+    }
+
     #[cfg(test)]
     pub fn places(&self) -> Vec<(SAct, Rect)> {
         self.places.clone()
     }
 
-    /// The period of what moves on this panel.
+    /// The period of what moves on this panel; a download's events draw it again themselves.
     pub fn moving(&self) -> Option<u64> {
         (self.step == BIOS && matches!(self.bios.search, Search::Running(_) | Search::Copying)).then_some(40)
     }

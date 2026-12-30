@@ -108,6 +108,7 @@ pub fn thin_of(icon: Icon) -> Option<(Thin, bool)> {
         Icon::Machine => Thin::Games,
         Icon::Drive => Thin::Drive,
         Icon::Person => Thin::User,
+        Icon::Phone => Thin::Phone,
         _ => return None,
     }, false))
 }

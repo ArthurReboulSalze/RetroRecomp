@@ -27,7 +27,7 @@ alert.
 
 ## The first start
 
-Five panels open over the window the first time, and once after the update to 1.20.0. Each applies at once and can be changed later in
+A few panels open over the window the first time, and once after the update to 1.20.0. Each applies at once and can be changed later in
 Options:
 
 1. **The language**, the installer's or your computer's already chosen.
@@ -41,11 +41,13 @@ Options:
    so ([ROM folders](#rom-folders)).
 5. **The BIOS files**, for the machines whose games need yours: it looks in a folder when you ask, and copies what it finds when you ask,
    never what you had set elsewhere. When several files fit one machine, you choose in Options › Machines ([below](#files-some-machines-need-from-you)).
+6. **Your Android phone**, only when this version comes with the Android app: it downloads the app when you ask, shows you the file, and says how to put it on
+   the phone ([ANDROID.md](ANDROID.md)). The same button is on the card of **My phone** where the phone's number is typed.
 
-**Skip** changes nothing. Closed before the end (Escape, or the window), they come back at the next start with what you had chosen. After an update
+**Skip setup**, on the first panel of a new player, ends them all with the language shown; everything can be set later. **Skip** changes nothing. Closed before the end (Escape, or the window), they come back at the next start with what you had chosen. After an update
 they show your present settings, and **Keep my settings** ends them at once, with the language, the colours, the style and the ROM folder as they were (BIOS files
 you had copied stay). Your list and a batch that was interrupted are behind them and there afterwards, and games dropped on them join the list when they
-end. A folder dropped on the fourth panel is the ROM folder, on the fifth the folder to search (a BIOS file dropped there stands for its folder). The keyboard (arrows, Tab, Enter) and the gamepad (directions, A, B to go back) work
+end. A folder dropped on the ROM folder's panel is the ROM folder, on the BIOS panel the folder to search (a BIOS file dropped there stands for its folder). The keyboard (arrows, Tab, Enter) and the gamepad (directions, A, B to go back) work
 too. To see them again: Options › General › **First-start panels…**. The command line never shows them.
 
 ## Your first game

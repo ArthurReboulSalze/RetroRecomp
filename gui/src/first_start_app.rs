@@ -4,10 +4,11 @@
 
 use crate::app::{Action, App, Pending, Ui};
 use crate::extras_app::{Panel, XPending};
-use crate::first_start::{SAct, Search, Setup, BIOS, LANGUAGE, ROMS, STEPS};
+use crate::first_start::{SAct, Search, Setup, BIOS, LANGUAGE, ROMS};
 use crate::form::{Edit, Editing};
 use crate::json::{obj, Json};
 use crate::overlay::{Overlay, Picker, PickerWords};
+use crate::phone_app::PAct;
 use crate::theme::{hex, Palette, WindowStyle, CUSTOM};
 use winit::keyboard::Key;
 
@@ -29,7 +30,7 @@ fn waits(overlay: &Overlay) -> bool {
 }
 
 impl App {
-    fn setup(&mut self) -> Option<&mut Setup> {
+    pub(crate) fn setup(&mut self) -> Option<&mut Setup> {
         match self.ui.extras.panels.last_mut() {
             Some(Panel::Setup(setup)) => Some(setup),
             _ => None,
@@ -48,10 +49,11 @@ impl App {
 
     pub(crate) fn setup_open(&mut self, updated: Option<String>, again: bool) {
         self.ui.tooltip = None;
-        self.ui.extras.panels.push(Panel::Setup(Box::new(Setup::new(updated, again, crate::theme::CUSTOM_START))));
+        self.ui.extras.panels.push(Panel::Setup(Box::new(Setup::new(updated, again, crate::theme::CUSTOM_START, self.ui.phone.app.clone()))));
         self.x_request("setup", Json::Obj(Vec::new()), XPending::Setup);
         self.setup_roms(None);
         self.x_request("setup_bios", Json::Obj(Vec::new()), XPending::SetupBios);
+        self.phone_app_look();
     }
 
     /// What opened by itself since the last event waits behind the panels.
@@ -99,6 +101,7 @@ impl App {
 
     pub(crate) fn setup_act(&mut self, act: SAct) {
         let by_pad = self.ui.wall.other.by_pad;
+        self.ui.tooltip = None;
         let Some(setup) = self.setup() else { return };
         let step = setup.step;
         match act {
@@ -161,20 +164,31 @@ impl App {
                 setup.bios.search = Search::Copying;
                 self.x_request("setup_copy", Json::Obj(Vec::new()), XPending::SetupCopy);
             }
+            SAct::PhoneGet => self.phone_act(PAct::AppGet),
+            SAct::PhoneStop => self.phone_act(PAct::AppStop),
+            SAct::PhoneShow => self.phone_act(PAct::AppShow),
             SAct::Back => setup.go(step.saturating_sub(1)),
             // nothing is set by a skip: what was there stays
             SAct::Skip => setup.go(step + 1),
-            SAct::Next if step + 1 < STEPS.len() => {
+            SAct::Next if step + 1 < setup.steps().len() => {
                 setup.go(step + 1);
                 if step == LANGUAGE {
-                    // the language the window opened in is the player's from now on, for the command line and the games too
-                    let language = setup.asked.clone().unwrap_or_else(|| self.ui.language.clone());
-                    self.request("preferences", obj([("values", obj([("language", language.into())]))]), Pending::Ignore);
+                    self.setup_language_kept();
                 }
+            }
+            SAct::SkipAll => {
+                self.setup_language_kept();
+                self.setup_close(Some(false));
             }
             SAct::Next => self.setup_close(Some(false)),
             SAct::Keep => self.setup_close(Some(true)),
         }
+    }
+
+    /// The language the window opened in, or the one just chosen, is the player's from now on, for the command line and the games too.
+    fn setup_language_kept(&mut self) {
+        let language = self.setup().and_then(|setup| setup.asked.clone()).unwrap_or_else(|| self.ui.language.clone());
+        self.request("preferences", obj([("values", obj([("language", language.into())]))]), Pending::Ignore);
     }
 
     fn setup_pick(&mut self, purpose: &str, title: &str, start: Option<String>) {

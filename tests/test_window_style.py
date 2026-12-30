@@ -65,7 +65,7 @@ class WindowStyle(unittest.TestCase):
         self.assertIn('window_style', CHANGED)
         self.assertEqual(set(UNSET), set(CHANGED))
         self.assertEqual(window_style(UNSET), 'classic')
-        self.assertEqual(first_start.NUMBER, 1, 'no player has seen the panels yet: 1.20.0 brings all five')
+        self.assertEqual(first_start.NUMBER, 1, 'no player has seen the panels yet: 1.20.0 brings them all')
 
     def test_short_words_and_a_hint_in_the_eight_languages(self):
         for code in LANGUAGES:
