@@ -230,18 +230,20 @@ index b21f70388db5da9c98f7bbd3a9bffb70b0d0c355..a6aea7035c59305c3301199f5dff0fbe
              sound->fm_stack[sound->fm_position] = (uint16_t)sample;
          sound->fm_position = (sound->fm_position + 1) & 63;
 diff --git a/tests/board.c b/tests/board.c
-index 0555a183b201548ecf2ce77958fd262e7e102e4e..a63d20d934f0106d1b1c027ca9d9de4c18945dcf 100644
+index 0555a183b201548ecf2ce77958fd262e7e102e4e..1876ebe19822e3ef77ecbaaa2cbac4c608068a52 100644
 --- a/tests/board.c
 +++ b/tests/board.c
-@@ -12,6 +12,7 @@
+@@ -12,7 +12,9 @@
  #include "saturnllr/machine.h"
  #include "sh2_recomp/operations.h"
  
 +#include <math.h>
  #include <stdio.h>
++#include <stdlib.h>
  #include <string.h>
  #include "saturnllr/mods.h"
-@@ -109,6 +110,180 @@ static void sound_sample(void *user, int16_t left, int16_t right)
+ #include "sh2_recomp/operations.h"
+@@ -109,6 +111,180 @@ static void sound_sample(void *user, int16_t left, int16_t right)
      *sample = (AudioSample){left, right};
  }
  
@@ -422,7 +424,7 @@ index 0555a183b201548ecf2ce77958fd262e7e102e4e..a63d20d934f0106d1b1c027ca9d9de4c
  static void dsp_multiply(SaturnScsp *sound)
  {
      saturn_scsp_dsp_execute(sound, UINT64_C(0x0000a00000020000));
-@@ -579,7 +754,7 @@ static int test_scsp_timer_goes_on_past_ff(void)
+@@ -579,7 +755,7 @@ static int test_scsp_timer_goes_on_past_ff(void)
  
  static int test_scsp_zero_source(void)
  {
@@ -431,7 +433,7 @@ index 0555a183b201548ecf2ce77958fd262e7e102e4e..a63d20d934f0106d1b1c027ca9d9de4c
      static SaturnScsp sound;
      AudioSample output = {0x1111, 0x1111};
      saturn_scsp_power_on(&sound, NULL);
-@@ -591,7 +766,6 @@ static int test_scsp_zero_source(void)
+@@ -591,7 +767,6 @@ static int test_scsp_zero_source(void)
      CHECK(saturn_scsp_write(&sound, 0x05b00006, 2, 4));
      CHECK(saturn_scsp_write(&sound, 0x05b0000c, 2, 0x0100));
      CHECK(saturn_scsp_write(&sound, 0x05b00016, 2, 0xe000));
@@ -439,7 +441,7 @@ index 0555a183b201548ecf2ce77958fd262e7e102e4e..a63d20d934f0106d1b1c027ca9d9de4c
      CHECK(saturn_scsp_write(&sound, 0x05b00000, 2, 0x1910));           /* zero data */
      CHECK(sound.voices[0].stage != SATURN_VOICE_OFF);
      CHECK(saturn_scsp_advance(&sound, 611) == M68K_STEP_OK);
-@@ -2134,6 +2308,9 @@ int main(void)
+@@ -2134,6 +2309,9 @@ int main(void)
      CHECK(test_break_unit_is_kept_and_never_armed() == 0);
      CHECK(test_scsp_timer_goes_on_past_ff() == 0);
      CHECK(test_scsp_zero_source() == 0);
