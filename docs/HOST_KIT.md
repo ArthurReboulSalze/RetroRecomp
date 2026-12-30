@@ -1866,7 +1866,11 @@ X68000 too, without asking again**.
 * <a id="d73"></a>**D73 — A pad's default buttons stand by place** (Arthur, 30 December 2026, « Oui, par position »; issue 49: on a DualShock 4 the four buttons of
   the Super Nintendo were all in the wrong place, the defaults following SDL's letters).
   * **The table is a table of places.** `RrhkAction.pad` names a face button by the Xbox pad's letter at that place (A bottom, B right, X left, Y top). Super Nintendo: B
-    bottom, A right, Y left, X top; NES: B bottom, A right, as on the Game Boy. The former default of a row that moved is in `RrhkAction.former_pad`.
+    bottom, A right, Y left, X top; NES: B bottom, A right, as on the Game Boy. The same day, « Oui, pareil partout »: Mega Drive, Mega-CD, 32X and Saturn A left, B bottom, C right, X on L1,
+    Y top, Z on R1; the CPS boards' six-button games punches left, top, L1 and kicks bottom, right, R1; the CD32 green left, yellow top. The former default of a row that moved is in
+    `RrhkAction.former_pad`; such a row is part of the page's layout even where it now stands on a shoulder.
+  * **Which CPS games have six buttons** is the catalogue's word: the adapter reads buttons 1 to 6 of player 1 in the game's own input table (`RR_CPS1_INPUT_TABLE`), so no set is named
+    and no generated file changes. One set of the catalogue has the six of its console's pad and plays with two: Tenchi wo Kurau II on the CPS Changer.
   * **Nintendo's pads** (`shell/rrhk_place.inc`): SDL gives their face buttons by letter. A default nobody touched becomes, on the pad in hand, the letter at the wanted place;
     it follows the pad when players change pads. The pads are known by the mapping SDL chose (the gamepad database's hint line) or, for SDL's own HID drivers, by the driver's
     list. GameCube pads have an order of their own; a pad without a diamond (Nintendo 64, Mega Drive, 8BitDo's M30) keeps SDL's letters.
@@ -1880,10 +1884,13 @@ X68000 too, without asking again**.
     the letters of the pad in hand. Such a dropped row is never written as the player's choice, and one the player bound stays.
   * **The gun's buttons** (`RrhkUi.pointer_pad`) follow the same rules, each player's pad with its own letters (`rrhk_gun_role_button`).
   * **The pad drawn on a phone** (known by its name) keeps the former defaults: it sends the letters it shows, by the table of before, to games of any version.
+  * **A PlayStation pad's signs.** `rr_menu_pad_name` and the A, B, X and Y of a hint's keys become four signs drawn in the font's own cells (`retro_menu.c`, characters 1 to 4), so that a line
+    keeps its width at every size. By the pad in hand (SDL's type: PS3, PS4, PS5): player 1's for the menus and notices, a page's own player's on it (`rrhk_pad_signs`). Names on the screen
+    only: nothing saved, no key changes.
   * **A match** carries each machine's pad words, never the pad's buttons: two players may have different pads and pages.
-  * **Proof:** `tools/hostkit_players_selftest.py`, program `place` (virtual pads whose raw buttons are known by place: both kinds of table, two players, pads changing hands; 528
-    saved pages compared with the former rule on both pads; one bind, a clear, Restore defaults; the gun; the drawn pad; the list of pads), `tests/test_pad_places.py` (the two
-    tables). **Not proved:** a real Nintendo, GameCube or 8BitDo pad, on either system.
+  * **Proof:** `tools/hostkit_players_selftest.py`, program `place` (virtual pads whose raw buttons are known by place: both kinds of table, two players, pads changing hands; more than 300
+    saved pages compared with the former rule on both pads, a six-button page included; one bind, a clear, Restore defaults; the gun; the drawn pad; the list of pads), `tests/test_pad_places.py` (each
+    table that moved, and the sets with six buttons). The CD32's colours: photograph « Amiga-CD32-Controller-Flat.jpg » on Wikimedia Commons. **Not proved:** a real Nintendo, GameCube or 8BitDo pad, on either system.
 * <a id="d72"></a>**D72 — A resolution too heavy for this PC is said** (28 December 2026; the PlayStation's own notice since 1.7.7, asked for its second core by the
   review of its graphics rows). A machine that draws above the console's resolution, by the player's choice, says how much in `RrhkMachine.drawn_scale`. The kit
   (`native/hostkit/shell/rrhk_heavy.inc`) counts five seconds of play: 8 % behind the console's rate, and one notice, until the resolution changes, asks to lower it, with F2 (the

@@ -305,7 +305,7 @@ One launch of the last run stopped at once (code 2) before a room opened, and wa
 The pads were scripted and no one has played. **Not done: the Internet, Windows with Linux, the gun games on two PCs, Lethal Enforcers' two guns (no disc here).** When two machines' digests differ, the kit stops the match and says so, as on every machine.
 
 **Keys.** Player 1: S, D and F are A, B and C, Enter is Start, the arrows move; player 2 has the numeric keypad (8, 9, 6; 7; 5, 2, 1, 3). With a six-button disc, E, R and T are X, Y and Z and the
-right Shift is Mode (keypad 0, the dot, Enter and 4). On a pad: A, B and X are A, B and C; Y and the two shoulders are X, Y and Z; Back is Mode. F2 moves them all ([CONTROLS.md](CONTROLS.md)).
+right Shift is Mode (keypad 0, the dot, Enter and 4). On a pad, by place since 1.20.0: A left, B bottom, C right; X on L1, Y top, Z on R1; Back is Mode ([by place](CONTROLS.md#pad-buttons-by-place)). F2 moves them all ([CONTROLS.md](CONTROLS.md)).
 
 **Pads.** A disc whose header names the six-button pad (`6` at `0x190`: ten of the 64 US disc images, Eternal Champions among them) gets six-button pads in both ports, as our Mega Drive games; every other
 disc gets three-button ones. The header's `M` (mouse) is read and not used yet.

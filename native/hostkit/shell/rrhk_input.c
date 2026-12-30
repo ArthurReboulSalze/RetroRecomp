@@ -594,11 +594,11 @@ static bool write_entry(int p, int action, bool pad, int number) {
 }
 static bool store_entry(int p, int action, bool pad) {
     if (pad) {
-        const bool layout = face(place[p][action]) || face((int)rrhk.buttons[p][action]);
+        const bool moves = layout(p, action) || face((int)rrhk.buttons[p][action]);
         placed[p][action] = false; saved_button[p][action] = true;
         /* D73: the page is the player's, as it stands. What the next start gives anyway is not written, nor a « Key » row that was dropped: it is
          * still no choice of the player's (D48). */
-        if (layout) for (int a = 0; a < rrhk.machine->action_count; ++a) if (placed[p][a]) {
+        if (moves) for (int a = 0; a < rrhk.machine->action_count; ++a) if (placed[p][a]) {
             const bool dropped = rrhk.machine->key_rows && a >= rrhk.machine->key_rows - 1 && (int)rrhk.buttons[p][a] < 0;
             placed[p][a] = false;
             if (dropped || rrhk.buttons[p][a] == former_place(p, a)) continue;
@@ -698,7 +698,7 @@ void rrhk_restore_page(void) {
         if (!pad) kit_key[p][a] = wanted_kit[a];
     }
     if (pad) {      /* D73: the page is the kit's again, by place on this pad and on the next one */
-        for (int a = 0; a < m->action_count; ++a) if (face(place[p][a])) { placed[p][a] = true; saved_button[p][a] = false; write_entry(p, a, true, PAD_DEFAULT); }
+        for (int a = 0; a < m->action_count; ++a) if (layout(p, a)) { placed[p][a] = true; saved_button[p][a] = false; write_entry(p, a, true, PAD_DEFAULT); }
         place_follow(p);
     }
     if (p == 0) rrhk_combo_restore(pad);

@@ -107,7 +107,7 @@ player's own ROMs, from the start of the console; nothing of it is replaced or c
 
 **The game** (`cd32_game.cpp`, `hostkit/adapters/rrhk_cd32.c`) is the host kit's window with two pads of seven buttons. It shows the display window the program opens,
 in the middle and with no less around it than a standard screen (`cd32_view.h`); the machine's own picture, which the checks compare, stays whole. On the keyboard: S red, D blue, A yellow,
-W green, E forward, Q reverse, Enter play, as on the Amiga 1200. **A game made for the mouse** is played with the pad too: the row **Acts as** at the top of player 1's
+W green, E forward, Q reverse, Enter play, as on the Amiga 1200. On a pad the four colours stand as on the console's own: red at the bottom, blue right, green left, yellow top (since 1.20.0). **A game made for the mouse** is played with the pad too: the row **Acts as** at the top of player 1's
 gamepad page makes it the mouse (stick and directions move the pointer, A and B click; Play and the four other buttons stay the console's), kept per game. The other keys and the PC's mouse are the console's keyboard and mouse, F1 to F10 included: Retro-Recomp's keys are
 under Ctrl, and Ctrl+Alt+K gives every key to the game (`rrhk_amiga_cd.inc`, [CONTROLS.md](CONTROLS.md#computer-function-keys-the-computers)). Ctrl+F8 and Ctrl+F9 take and give back the whole machine, with the drive and the sound in play. The console's 1 KiB of saves is a file
 beside the game (`datas/saves`), written when a game writes it; a restart keeps it.

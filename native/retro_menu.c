@@ -8,7 +8,7 @@
 
 /* Layout stays on the 256x192 grid; text uses five by ten cells, so every
  * function key gets its own help line and controls fit on one page. */
-enum { GW = 5, GH = 10, FONT_COLUMNS = 16, FONT_ROWS = 6, FONT_MAX_UNIT = 16 };
+enum { GW = 5, GH = 10, FONT_COLUMNS = 16, FONT_ROWS = 7, FONT_MAX_UNIT = 16 };      /* six rows of characters, one of signs */
 /* Atlas cell width in pixels: at 1x the 6x10 bitmap keeps its spacing column
  * and is narrowed to five pixels when drawn. */
 static int cell_width(int unit) { return unit < 2 ? 6 : GW * unit; }
@@ -71,6 +71,23 @@ const char *rr_translate(int id, const char *en, const char *fr) {
 }
 const char *rr_tr(const char *en) { return rr_translate(language_id,en,NULL); }
 
+/* The signs of a PlayStation pad's face buttons (D73), in SDL's order A, B, X, Y: Cross, Circle, Square, Triangle. Drawn for this program in the two fonts'
+ * cells, so that they stand in a line of text at every size: one character each, codes 1 to 4 (RR_MENU_SIGN). */
+enum { SIGNS = 4 };
+static const unsigned char sign6x10[SIGNS][10] = {
+    {0x00, 0x00, 0x11, 0x0a, 0x04, 0x0a, 0x11, 0x00, 0x00, 0x00},
+    {0x00, 0x00, 0x0e, 0x11, 0x11, 0x11, 0x0e, 0x00, 0x00, 0x00},
+    {0x00, 0x00, 0x1f, 0x11, 0x11, 0x11, 0x1f, 0x00, 0x00, 0x00},
+    {0x00, 0x00, 0x04, 0x0a, 0x0a, 0x11, 0x1f, 0x00, 0x00, 0x00}};
+static const unsigned short sign10x20[SIGNS][20] = {
+    {0x000, 0x000, 0x000, 0x000, 0x000, 0x303, 0x186, 0x0cc, 0x078, 0x030, 0x078, 0x0cc, 0x186, 0x303, 0x201, 0x000, 0x000, 0x000, 0x000, 0x000},
+    {0x000, 0x000, 0x000, 0x000, 0x000, 0x078, 0x1fe, 0x186, 0x303, 0x303, 0x303, 0x303, 0x186, 0x1fe, 0x078, 0x000, 0x000, 0x000, 0x000, 0x000},
+    {0x000, 0x000, 0x000, 0x000, 0x000, 0x3ff, 0x3ff, 0x303, 0x303, 0x303, 0x303, 0x303, 0x303, 0x3ff, 0x3ff, 0x000, 0x000, 0x000, 0x000, 0x000},
+    {0x000, 0x000, 0x000, 0x000, 0x000, 0x030, 0x030, 0x078, 0x078, 0x0cc, 0x0cc, 0x186, 0x186, 0x3ff, 0x3ff, 0x000, 0x000, 0x000, 0x000, 0x000}};
+static const char *const sign_text[SIGNS] = {"\1", "\2", "\3", "\4"};
+static bool pad_signs;
+void rr_menu_pad_signs(bool on) { pad_signs = on; }
+
 /* Strict UTF-8 decoding keeps damaged settings/key names from consuming the
  * following byte. Games draw ASCII only: Latin-1 letters lose their accents
  * and any other character becomes '?', one cell each. */
@@ -91,7 +108,7 @@ static uint32_t next_code(const char **text) {
 }
 static char ascii_code(uint32_t c) {
     static const char latin1[] = "AAAAAAACEEEEIIIIDNOOOOOxOUUUUYTsaaaaaaaceeeeiiiidnooooo/ouuuuyty";
-    if(c>=32 && c<127) return (char)c;
+    if((c>=32 && c<127) || (c>=1 && c<=SIGNS)) return (char)c;
     if(c>=0xc0 && c<=0xff) return latin1[c-0xc0];
     return '?';
 }
@@ -131,11 +148,13 @@ static SDL_Texture *build_font(SDL_Renderer *renderer, int unit) {
     int cw=cell_width(unit), ch=GH*unit, w=FONT_COLUMNS*cw, h=FONT_ROWS*ch;
     uint32_t *pixels=SDL_calloc((size_t)w*h,sizeof(uint32_t));
     if(!pixels) return NULL;
-    for(int c=32;c<128;++c) {
+    for(int c=32;c<128+SIGNS;++c) {
         int ox=((c-32)%FONT_COLUMNS)*cw, oy=((c-32)/FONT_COLUMNS)*ch;
+        const unsigned char *small=c<128?rr_font6x10[c-32]:sign6x10[c-128];
+        const unsigned short *large=c<128?rr_font10x20[c-32]:sign10x20[c-128];
         if(unit<2) {
             for(int y=0;y<10;++y) for(int x=0;x<cw;++x)
-                if(rr_font6x10[c-32][y]&(1u<<x)) pixels[(oy+y)*w+ox+x]=0xffffffffu;
+                if(small[y]&(1u<<x)) pixels[(oy+y)*w+ox+x]=0xffffffffu;
             continue;
         }
         /* Source pixel sx spans [sx*cw,(sx+1)*cw) and target pixel tx spans
@@ -143,7 +162,7 @@ static SDL_Texture *build_font(SDL_Renderer *renderer, int unit) {
         for(int ty=0;ty<ch;++ty) for(int tx=0;tx<cw;++tx) {
             unsigned area=0;
             for(int sy=ty*20/ch;sy<20 && sy*ch<(ty+1)*20;++sy) {
-                unsigned short row=rr_font10x20[c-32][sy];
+                unsigned short row=large[sy];
                 if(!row) continue;
                 int top=SDL_max(sy*ch,ty*20), bottom=SDL_min((sy+1)*ch,(ty+1)*20);
                 for(int sx=tx*10/cw;sx<10 && sx*cw<(tx+1)*10;++sx) if(row&(1u<<sx)) {
@@ -271,7 +290,8 @@ void rr_menu_text_plain(SDL_Renderer *r, int ox, int oy, int unit, int x, int y,
     int cw=cell_width(font_unit), ch=GH*font_unit;
     while(*s) {
         char c=ascii_code(next_code(&s));
-        SDL_Rect source={((c-32)%FONT_COLUMNS)*cw,((c-32)/FONT_COLUMNS)*ch,cw,ch};
+        const int cell=c<=SIGNS?96+c-1:c-32;
+        SDL_Rect source={(cell%FONT_COLUMNS)*cw,(cell/FONT_COLUMNS)*ch,cw,ch};
         int left=(int)(offset*unit*fit),right=(int)((offset+GW)*unit*fit);
         int height=SDL_max(1,(int)(GH*unit*fit));
         SDL_Rect dest={ox+x*unit+left,oy+y*unit+(GH*unit-height)/2,SDL_max(1,right-left),height};
@@ -693,6 +713,23 @@ static int hint_parts(const char *text, HintPart *parts, int capacity) {
     }
     return count;
 }
+/* The A, B, X and Y of a hint's keys are the pad's (« Enter / A », « Del/X »): a PlayStation pad in hand shows its signs, one character for one. A letter
+ * after a « + » is a key of the keyboard (« Ctrl + X »). */
+static const char *hint_signs(const char *text, char *out, size_t size) {
+    static const char names[] = "ABXY";
+    HintPart parts[6];
+    if (!pad_signs || strlen(text) >= size) return text;
+    strcpy(out, text);
+    const int count = hint_parts(text, parts, 6);
+    for (int i = 0; i < count; ++i) for (size_t k = 0; k < parts[i].key_length; ++k) {
+        const char *key = parts[i].key, *at = strchr(names, key[k]);
+        size_t before = k, after = k + 1;
+        while (before && key[before - 1] == ' ') --before;
+        while (after < parts[i].key_length && key[after] == ' ') ++after;
+        if (at && (!before || key[before - 1] == '/') && (after == parts[i].key_length || key[after] == '/')) out[key + k - text] = sign_text[at - names][0];
+    }
+    return out;
+}
 static int hint_width(const HintPart *parts, int count) {
     int width = 0;
     for (int i = 0; i < count; ++i)
@@ -723,6 +760,7 @@ static int hint_key(const char *key, size_t length) {
     for (int whole = 1; whole >= 0; --whole) {
         size_t n = length;
         if (!whole) for (n = 0; n < length && key[n] != '/' && key[n] != ' '; ++n) {}      /* « Enter / A »: the first way */
+        if (n == 1 && key[0] >= 1 && key[0] <= SIGNS) return RR_MENU_HOT_PAD(SDL_CONTROLLER_BUTTON_A + key[0] - 1);
         for (size_t i = 0; i < sizeof names / sizeof *names; ++i)
             if (strlen(names[i].name) == n && !strncmp(names[i].name, key, n))
                 return names[i].key;
@@ -780,7 +818,8 @@ static void hint_buttons(SDL_Renderer *r, int ox, int oy, int unit, int x, int y
 }
 void rr_menu_hints(SDL_Renderer *r, int ox, int oy, int unit, int x, int y, int available, const char *text, int red, int green, int blue) {
     HintPart parts[6];
-    text = rr_tr(text);
+    char signed_text[256];
+    text = hint_signs(rr_tr(text), signed_text, sizeof signed_text);
     const int count = hint_parts(text, parts, 6);
     if (by_touch) for (int i = 0; i < count; ++i)
         if (parts[i].key && parts[i].word_length && hint_key(parts[i].key, parts[i].key_length)) { hint_buttons(r, ox, oy, unit, x, y, available, parts, count); return; }
@@ -841,6 +880,7 @@ void rr_menu_header_compact(SDL_Renderer *r, int ox, int oy, int unit, const cha
 /* A gamepad button as a player reads it on the pad, not SDL's identifier ("leftstick"): L3. The four directions are
  * translated. */
 const char *rr_menu_pad_name(int button) {
+    if (pad_signs && button >= SDL_CONTROLLER_BUTTON_A && button <= SDL_CONTROLLER_BUTTON_Y) return sign_text[button - SDL_CONTROLLER_BUTTON_A];
     switch (button) {
     case SDL_CONTROLLER_BUTTON_A: return "A";
     case SDL_CONTROLLER_BUTTON_B: return "B";
