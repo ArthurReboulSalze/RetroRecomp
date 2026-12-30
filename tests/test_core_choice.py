@@ -186,7 +186,7 @@ class WordsTests(unittest.TestCase):
     """The approved words (Human exanges/machine/rr-chips/6-core-by-default-texts.png), each said only where it is true."""
 
     def test_the_tooltip(self):
-        amiga = ('Automatic: a new game gets RR-Chips, a game you have keeps its core. RR-Chips: our own chips, by Lorenzo Castelletta. '
+        amiga = ('Automatic: a new game gets RR-Chips, a game you have keeps its core. RR-Chips: our own chips, by sanviler. '
                  'vAmiga: every game. If you choose one, your games are made again with it.')
         self.assertEqual({machine_cores.hint_words(system, english) for system in ('amiga', 'a1200')}, {amiga})
         self.assertEqual(machine_cores.hint_words('psx', english), 'Automatic: a new game gets Beetle PSX, a game you have keeps its core. '
