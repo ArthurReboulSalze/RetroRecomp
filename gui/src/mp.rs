@@ -32,6 +32,11 @@ pub const REASONS: [(&str, &str); 7] = [("converter version", "mp_reason_convert
 pub const FIREWALL_CAUSES: [&str; 7] = ["block_all", "block_rule", "profile", "remote", "no_rule", "no_profile", "firewalld"];
 /// The rooms' usual port, the one the installer's rule opens (netplay/invitation.py DEFAULT_PORT).
 pub const USUAL_PORT: i64 = 24611;
+
+/// Whether the installer's rule would let the guests of a closed room in: it opens the usual port on private networks only.
+pub fn installer_opens(cause: &str, network: &str, port: i64) -> bool {
+    cause == "no_rule" && network == "private" && port == USUAL_PORT
+}
 pub const PATHS: [&str; 3] = ["lan", "ipv4", "ipv6"];
 pub const CHAT_MAX: usize = 80;
 pub const NAME_MAX: usize = 16;
@@ -954,6 +959,16 @@ mod tests {
             ("mp_check_same".to_string(), "Same game".to_string()),
         ]));
         strings
+    }
+
+    #[test]
+    fn the_installer_is_named_only_where_its_rule_opens_the_room() {
+        assert!(installer_opens("no_rule", "private", USUAL_PORT));
+        assert!(!installer_opens("no_rule", "public", USUAL_PORT), "its rule is for private networks");
+        assert!(!installer_opens("no_rule", "domain", USUAL_PORT));
+        assert!(!installer_opens("no_rule", "", USUAL_PORT), "a hotspot without a profile");
+        assert!(!installer_opens("no_rule", "private", USUAL_PORT + 1), "its rule names one port");
+        assert!(!installer_opens("block_rule", "private", USUAL_PORT), "a rule that blocks wins");
     }
 
     #[test]

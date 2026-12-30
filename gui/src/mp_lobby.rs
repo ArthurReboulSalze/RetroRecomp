@@ -5,7 +5,7 @@
 
 use crate::gfx::Rect;
 use crate::i18n::Arg;
-use crate::mp::{shared_only, Area, Field, Hit, Mp, Player, Room, Tone, Words, BACKS, BLOCKING, FIREWALL_CAUSES, GUN_MODES, LIST_WATCHING, SEAT_COLOURS, USUAL_PORT};
+use crate::mp::{shared_only, Area, Field, Hit, Mp, Player, Room, Tone, Words, BACKS, BLOCKING, FIREWALL_CAUSES, GUN_MODES, LIST_WATCHING, SEAT_COLOURS, installer_opens};
 use crate::mp_draw::{begin, colours, end, head, sharing_choice, Glyph, Kind, Kit};
 use crate::text::Style;
 use crate::theme::Rgb;
@@ -992,7 +992,7 @@ pub fn invite_card(k: &mut Kit, mp: &mut Mp, words: &Words, room: &Room, rect: R
                 let text = words.f(&key, &[("network", network.into()), ("port", port.to_string().into())]);
                 let colour = if room.firewall.as_deref() == Some("blocked") { pal.error } else { pal.gold_hover };
                 y += k.para(x, y, w, &text, small, colour);
-                if k.windows && cause == "no_rule" && port == USUAL_PORT {
+                if k.windows && installer_opens(cause, &room.firewall_network, port) {
                     y += k.para(x, y, w, &words.t("mp_fw_installer"), small, pal.muted);
                 }
                 if k.windows {
