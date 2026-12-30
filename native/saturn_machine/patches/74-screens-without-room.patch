@@ -1,8 +1,10 @@
-VDP2: the backgrounds that the colours of NBG0 and NBG1 leave no room for.
+VDP2: the backgrounds that the colours and the reduction of NBG0 and NBG1 leave no room for.
 
 NBG0 at 2,048 or 32,768 colours: NBG2 "can no longer be displayed"; at 16,770,000: NBG1 to NBG3; NBG1 at 2,048 or 32,768: NBG3 (ST-058-R2, 4.5, page
-61). Such a screen is off for the whole picture, and its own settings refuse nothing. NBG0 and NBG1 count only while they are on, which is our reading.
-Mega Man X4's film was striped: the engine drew three empty backgrounds over it. Tests: tests/vdp2_windows.c, tests/normal_resolution.c.
+61). The same for NBG2 when NBG0 may be reduced up to 1/4 with 16 colours or up to 1/2 with 256, and for NBG3 by NBG1 (5.2, table 5.2, page 130): the
+setting counts, not the reduction in use. Such a screen is off for the whole picture, and its own settings refuse nothing. Two answers are ours: NBG0
+and NBG1 count only while they are on; and 256 colours reduced up to 1/4, which the manual forbids, hides as 16 do. Mega Man X4's film was striped: the
+engine drew three empty backgrounds over it. Tests: tests/vdp2_windows.c, tests/colour_calculation.c, tests/normal_resolution.c, tests/rotation.c.
 
 diff --git a/CMakeLists.txt b/CMakeLists.txt
 index 625b40ca9b84c4331e7479ab80369330e6b529e3..2ec865da24c7c6383851f77eae03211f063b2a19 100644
@@ -18,27 +20,38 @@ index 625b40ca9b84c4331e7479ab80369330e6b529e3..2ec865da24c7c6383851f77eae03211f
      target_include_directories(saturn-vdp2-windows-test PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/engine")
      target_link_libraries(saturn-vdp2-windows-test PRIVATE saturnllr::machine)
 diff --git a/engine/vdp2_render.c b/engine/vdp2_render.c
-index 5998d990f4af01e2c2310e845e0a068e69a8e69c..e79ca3f1115784ebff6d867f0e3b0eeb1b9e1493 100644
+index 5998d990f4af01e2c2310e845e0a068e69a8e69c..fa2799b3640dc9eb47e5eeb649cab61fd9950d45 100644
 --- a/engine/vdp2_render.c
 +++ b/engine/vdp2_render.c
-@@ -691,10 +691,28 @@ static bool prepare_line_colors(const SaturnVdp2 *video, unsigned enabled, unsig
+@@ -691,10 +691,39 @@ static bool prepare_line_colors(const SaturnVdp2 *video, unsigned enabled, unsig
      return true;
  }
  
-+/* The screens of BGON (4.1) that can be displayed. The colours of NBG0 and NBG1 take the place of others (VDP2 manual, 4.5, page 61): NBG0
-+   with 2,048 or 32,768 colours that of NBG2, with 16,770,000 that of NBG1 to NBG3; NBG1 with 2,048 or 32,768 that of NBG3. No TV mode is
-+   named, so this holds in all. The bit of a screen that can no longer be displayed "should be set to 0" (4.1, page 49): such a screen is off
-+   for everything here, priority, calculation and line colour, and its settings are not looked at.
-+   An assumption: NBG0 and NBG1 count when they are on. Page 61 speaks of their setting alone, but what fills the place is the reading of
-+   their dots, 4 or 8 accesses in a cycle (3.3, table 3.3), which is not made for a screen that is off (3.3, page 36, and 4.1, page 49). */
++/* Whether NBG0 or NBG1, by its number of colours (CHCTLA) and its two bits of ZMCTL, takes the place of the screen two after it: with 2,048 or
++   more colours (VDP2 manual, 4.5, page 61), with 256 and a reduction allowed up to 1/2, or with one allowed up to 1/4 (5.2, table 5.2, page
++   130). It is what the bits allow that counts, whatever the increment is: "depending on the reduction setting". The table has bitmaps too, and
++   names no TV mode. An assumption: it has no line for 256 colours and 1/4, a forbidden setting (page 129), which is taken as it is with 16;
++   with that bit the map has the other screen's planes for its own lower half (4.8, page 85, figure 4.16). */
++static bool takes_another_place(unsigned colors, unsigned reduction)
++{
++    enum { UP_TO_HALF = 1, UP_TO_QUARTER = 2 };
++    return colors >= 2 || (reduction & UP_TO_QUARTER) || (colors == 1 && (reduction & UP_TO_HALF));
++}
++
++/* The screens of BGON (4.1) that can be displayed. NBG0 and NBG1 can take the place of NBG2 and NBG3, and NBG0 with 16,770,000 colours that of
++   all three (4.5, page 61). No TV mode is named, so this holds in all. The bit of a screen that can no longer be displayed "should be set to 0"
++   (4.1, page 49): such a screen is off for everything here, priority, calculation and line colour, and its settings are not looked at.
++   An assumption: NBG0 and NBG1 count when they are on. Pages 61 and 130 speak of their settings alone, but what fills the place is the reading
++   of their dots, 4 or 8 accesses in a cycle (3.3, table 3.3), which is not made for a screen that is off (3.3, page 36, and 4.1, page 49). */
 +static unsigned displayed_screens(const SaturnVdp2 *video)
 +{
 +    enum { NBG0 = 1, NBG1 = 2, NBG2 = 4, NBG3 = 8 };
 +    const unsigned screens = reg(video, 0x020), nbg0_colors = (reg(video, 0x028) >> 4) & 7, nbg1_colors = (reg(video, 0x028) >> 12) & 3;
++    const unsigned reduction = reg(video, 0x098);
 +    unsigned hidden = 0;
-+    if ((screens & NBG0) && nbg0_colors >= 2)
++    if ((screens & NBG0) && takes_another_place(nbg0_colors, reduction & 3))
 +        hidden = nbg0_colors == 4 ? NBG1 | NBG2 | NBG3 : NBG2;
-+    if ((screens & NBG1) && nbg1_colors >= 2)
++    if ((screens & NBG1) && takes_another_place(nbg1_colors, (reduction >> 8) & 3))
 +        hidden |= NBG3;
 +    return screens & ~hidden;
 +}
@@ -51,15 +64,230 @@ index 5998d990f4af01e2c2310e845e0a068e69a8e69c..e79ca3f1115784ebff6d867f0e3b0eeb
      scene->color_calculation = reg(video, 0x0ec);
      scene->sprite_control = reg(video, 0x0e0);
      const unsigned window_enables = (scene->sprite_control & SPRITE_WINDOW) ? 0x2a : 0x0a;
+@@ -716,8 +745,13 @@ static bool prepare_scene(const SaturnVdp2 *video, Vdp2Scene *scene)
+ 
+     unsigned used_windows = scene->sprite_window;
+     for (unsigned i = 0; i < SPRITE_LAYER; ++i) {
+-        if (!(enabled & (1u << i)))
++        if (!(enabled & (1u << i))) {
++            /* A screen that others hide still says that the picture is not one of mode 3 alone (special_takes_part). */
++            const unsigned special = (reg(video, 0x0ee) >> (2 * i)) & 3;
++            if (scene->sprites_enabled && (reg(video, 0x020) & scene->color_calculation & (1u << i)) && (special == 1 || special == 2))
++                scene->special_units = true;
+             continue;
++        }
+         const unsigned window = (reg(video, 0x0d0 + (i & ~1u)) >> (8 * (i & 1))) & 0xff;
+         const bool rotates = i == ROTATION_LAYER;
+         if ((window & window_enables & ~0x0au) ||
+diff --git a/runner/bios.c b/runner/bios.c
+index 866cb48f972060fa9e41e7a7489955a66f0f36ce..21f2074eb7046c5890d9fa5e1c725a13a4cf4b0f 100644
+--- a/runner/bios.c
++++ b/runner/bios.c
+@@ -307,7 +307,7 @@ static bool render_frame(const SaturnMachine *machine, FrameImage *image)
+     if (!saturn_runner_video(machine, image->rgb, image->capacity,
+                              &image->width, &image->height, &native_width)) {
+         static const unsigned registers[] = {0x000, 0x00e, 0x020, 0x022, 0x028, 0x02a, 0x03a,
+-                                             0x0b0, 0x0b4, 0x0d0, 0x0d2, 0x0d4, 0x0d6, 0x0d8, 0x0dc,
++                                             0x098, 0x0b0, 0x0b4, 0x0d0, 0x0d2, 0x0d4, 0x0d6, 0x0d8, 0x0dc,
+                                              0x0e0, 0x0e2, 0x0e8, 0x0ea, 0x0ec, 0x0ee};
+         fputs("Cannot render the current VDP2 configuration", stderr);
+         for (unsigned i = 0; i < sizeof(registers) / sizeof(*registers); ++i) {
+diff --git a/tests/colour_calculation.c b/tests/colour_calculation.c
+index ddc50f40b60a918d66fc57c9e3bcbc325d42ee21..b7f2836cfcec7cbbb8a4e0bcbb74170f3e96e724 100644
+--- a/tests/colour_calculation.c
++++ b/tests/colour_calculation.c
+@@ -1,6 +1,6 @@
+ /* Special colour calculation (VDP2 manual, 12.3): by character, by dot with the special function codes (10.3) and by the top bit of the colours, on
+    the five scroll screens, with what goes with it: special priority, ratios, addition, extended calculation, the line colour, the colour offset,
+-   the colour calculation window, high resolution. The memory is authored noise; every dot is compared with the manual's rules worked out here on
++   the windows, high resolution, and the screens that others leave no room for. The memory is authored noise; every dot is compared with the manual's rules worked out here on
+    their own from the registers and the memory, and the finer picture with the console's. Prints the name of each case that fails.
+    With "time", how long pictures take. */
+ #include "vdp1.h"
+@@ -95,7 +95,23 @@ static unsigned shape_of(unsigned n)
+ {
+     return (control_of(n) & 2) ? BITMAP : !(get(0x030 + 2 * n) & 0x8000) ? TWO_WORDS : (get(0x030 + 2 * n) & 0x4000) ? ONE_WORD_LONG : ONE_WORD;
+ }
+-static bool enabled(unsigned n) { return get(0x020) >> n & 1; }
++static bool switched_on(unsigned n) { return get(0x020) >> n & 1; }
++/* Page 61 (4.5): NBG0 "at 2048 or 32,768 colors, NBG2 can no longer be displayed", "at 16,770,000 colors, NBG1 to NBG3"; NBG1 "at 2048 or 32,768
++   colors, NBG3". Table 5.2 (page 130), "by setting of reduction enable bit": NBG0 with 16 colours and "up to 1/4", or 256 and "up to 1/2", NBG2;
++   NBG1 the same, NBG3. The setting (page 129): 0 none, 1 up to 1/2, 2 and 3 up to 1/4, which 256 colours are not allowed to have: they are
++   taken as 16 there. Said of screens that are on. Such a screen is off for everything (page 49). */
++static bool enabled(unsigned n)
++{
++    static const bool reduced[2][4] = {{false, false, true, true}, {false, true, true, true}};  /* table 5.2: by colours, by setting */
++    if (!switched_on(n))
++        return false;
++    if (n >= NBG1 && n <= NBG3 && switched_on(NBG0) && format_of(NBG0) == 4)
++        return false;
++    if (n != NBG2 && n != NBG3)
++        return true;
++    const unsigned by = n - 2, colors = format_of(by);
++    return !switched_on(by) || (colors < 2 && !reduced[colors][get(0x098) >> (8 * by) & 3]);
++}
+ static bool calculates(unsigned n) { return get(0x0ec) >> n & 1; }
+ static unsigned mode_of(unsigned n) { return get(0x0ee) >> (2 * n) & 3; }
+ static bool high(void) { return video.tvmd & 2; }
+@@ -202,17 +218,18 @@ static uint32_t mixed(uint32_t a, uint32_t b, unsigned ratio, bool add)
+     return out;
+ }
+ 
++/* 8.1: a line window has its edges across in a table, two words of ten bits for each line of the screen. */
+ static bool in_window(unsigned w, int x, int y)
+ {
+-    const unsigned at = 0x0c0 + 8 * w;
+-    const int left = (int)get(at), right = (int)get(at + 4), dot = high() ? x : 2 * x + 1;
++    const unsigned at = 0x0c0 + 8 * w, table = ((get(0x0d8 + 4 * w) & 7) << 16 | (get(0x0da + 4 * w) & 0xfffe)) * 2 + 4 * (unsigned)y;
++    const bool by_line = get(0x0d8 + 4 * w) & 0x8000;
++    const int left = (int)(by_line ? half(table) & 1023 : get(at)), right = (int)(by_line ? half(table + 2) & 1023 : get(at + 4)), dot = high() ? x : 2 * x + 1;
+     return dot >= (left & (high() ? ~0 : ~1)) && dot <= (right | !high()) && y >= (int)get(at + 2) && y <= (int)get(at + 6);
+ }
+ 
+-/* 8.1 and 8.2: nothing is calculated in the window's active area. */
+-static bool window_closes(int x, int y)
++/* 8.1 and 8.2: the active area of a window control byte. Nothing is calculated in the one, the screens and the sprites are not there in theirs. */
++static bool window_closes(unsigned control, int x, int y)
+ {
+-    const unsigned control = get(0x0d6) >> 8;
+     bool any = false, all = true;
+     for (unsigned w = 0; w < 2; ++w)
+         if (control >> (2 * w) & 2) {
+@@ -245,6 +262,7 @@ static uint32_t expected(int x, int y)
+         images[i] = back;
+     for (unsigned n = 0; n <= SCREENS; ++n) {
+         Image image = n < SCREENS ? screen_image(n, x, y) : sprite_image(x, y);
++        image.there = image.there && !window_closes(n < SCREENS ? get(0x0d0 + (n & ~1u)) >> (8 * (n & 1)) : get(0x0d4) >> 8, x, y);
+         for (unsigned i = 0; image.there && i < 4; ++i)
+             if (image.order > images[i].order) {
+                 const Image other = images[i];
+@@ -255,7 +273,7 @@ static uint32_t expected(int x, int y)
+     const Image top = images[0];
+     if (top.screen < SCREENS && calculates(top.screen))
+         ++seen[mode_of(top.screen)][format_of(top.screen)][shape_of(top.screen)][top.as_top];
+-    if (!top.as_top || window_closes(x, y))
++    if (!top.as_top || window_closes(get(0x0d6) >> 8, x, y))
+         return moved(top.color, top.screen);
+     Image second = images[1], third = images[2];
+     if (top.screen <= SCREENS && (get(0x0e8) >> top.screen & 1)) {
+@@ -458,10 +476,11 @@ static void each_kind(void)
+                     for (unsigned bits = 0; bits < (shape == TWO_WORDS ? 1u : 4u); ++bits, ++turn) {
+                         start();
+                         set(0x00e, turn % 3 << 12);
+-                        /* The other screen lies between this one's two special priorities. */
++                        /* The other screen lies between this one's two special priorities: one that this one's colours leave room for. */
+                         const bool special_priority = turn / 3 % 2;
++                        const unsigned other = n == NBG0 && format == 4 ? RBG0 : n == NBG0 || n == NBG2 ? NBG3 : NBG2;
+                         show(n, format, shape, turn / 2 % 2, 8 + n, special_priority ? 4 + turn % 2 : 5);
+-                        show(n == NBG2 ? NBG3 : NBG2, turn % 2, TWO_WORDS, false, 13, n == NBG3 ? 4 : 5);
++                        show(other, turn % 2, TWO_WORDS, false, 13, n == NBG3 || other == RBG0 ? 4 : 5);
+                         whole_bits(n, bits);
+                         calculate(n, mode, 5 + turn % 23);
+                         set(0x024, turn % 4 == 0 ? 0 : 1u << n);  /* code A, or B for this screen alone */
+@@ -564,6 +583,19 @@ static void combinations(void)
+     compare("the colour offset");
+     memcpy(video.cram, held, sizeof(held));
+ 
++    /* NBG2 is hidden by NBG0's reduction (table 5.2), and is all there is to calculate by character: the window closes for NBG0 all the same. */
++    start();
++    show(NBG0, 1, TWO_WORDS, false, 8, 4);
++    show(NBG2, 0, TWO_WORDS, false, 21, 6);
++    show(NBG3, 0, TWO_WORDS, false, 27, 2);
++    calculate(NBG0, BY_COLOR, 9);
++    calculate(NBG2, BY_CHARACTER, 9);
++    set(0x0c0, 40 * 2); set(0x0c2, 30); set(0x0c4, 200 * 2); set(0x0c6, 150);
++    set(0x0d6, 0x0200);
++    compare("NBG2 by character over NBG0 by the top bit");
++    set(0x098, 0x0001);
++    compare("the same, NBG2 hidden by NBG0's reduction");
++
+     static const uint8_t windows[] = {0x02, 0x03, 0x08, 0x0c, 0x0a, 0x8a, 0x0b, 0x8e, 0x80, 0x05};
+     for (unsigned i = 0; i < sizeof(windows); ++i) {
+         four_screens();
+@@ -574,9 +606,16 @@ static void combinations(void)
+         snprintf(name, sizeof(name), "colour calculation window %02x", windows[i]);
+         compare(name);
+         if (i == 4) {
+-            set(0x0d8, 0x8000);
+-            refuses("a line window: refused");
++            set(0x0d8, 0x8000);                 /* edges of noise: some lines have none inside */
++            set(0x0da, 0x1235);
++            compare("a line window");
++            set(0x0dc, 0x8003);
++            compare("two line windows");
++            set(0x0d0, 0x8b02); set(0x0d2, 0x0c0b); set(0x0d4, 0x0800);
++            compare("and on the screens and the sprites");
++            set(0x0d0, 0); set(0x0d2, 0); set(0x0d4, 0);
+             set(0x0d8, 0);
++            set(0x0dc, 0);
+             set(0x0d6, 0x2200);
+             set(0x0e0, 0x0010);
+             refuses("the sprite window: refused");
+@@ -639,7 +678,10 @@ static void combinations(void)
+         calculate(NBG0, BY_COLOR, 9);
+         field(0x020, 8, 1, 1);
+         field(0x0f8, 0, 3, 6);
+-        compare("direct colours by the top bit, without transparency: all calculated");
++        compare("direct colours by the top bit, without transparency, NBG2 hidden by them: all calculated");
++        show(RBG0, 1, TWO_WORDS, false, 9, 5);
++        calculate(RBG0, BY_CHARACTER, 9);
++        compare("the same over RBG0");
+     }
+     start();
+     show(NBG0, 1, TWO_WORDS, false, 9, 5);
+@@ -669,7 +711,7 @@ static bool to_refuse(void)
+ 
+ static void random_scenes(void)
+ {
+-    unsigned refused = 0;
++    unsigned refused = 0, crowded = 0;
+     for (unsigned scene = 0; scene < RANDOM_SCENES; ++scene) {
+         if (scene % 50 == 49)
+             noise();
+@@ -706,8 +748,24 @@ static void random_scenes(void)
+         for (unsigned i = 0x0c0; i < 0x0d0; i += 2)
+             set(i, i & 2 ? below(240) : below(high() ? 704 : 1024));
+         set(0x0d6, below(2) ? 0 : next_random() & 0x8f00);
++        /* Windows on the screens and the sprites, and the edges by line, in every other scene. The logic bit alone, which takes a whole screen
++           away (page 194), is not asked of the sprites: the engine leaves them. */
++        for (unsigned i = 0; i < 3 && scene % 2; ++i)
++            set(0x0d0 + 2 * i, next_random() & 0x8f8f & (below(2) ? 0xffff : 0xff00) & (below(2) ? 0xffff : 0x00ff));
++        if (!(get(0x0d4) & 0x0a00))
++            set(0x0d4, get(0x0d4) & 0xff);
++        for (unsigned w = 0; w < 2 && scene % 2; ++w) {
++            set(0x0d8 + 4 * w, below(2) ? 0 : 0x8000 | below(8));
++            set(0x0da + 4 * w, next_random());
++        }
++        if (scene % 4 < 2)
++            set(0x098, next_random() & 0x0303);
+         char name[32];
+         snprintf(name, sizeof(name), "random scene %u", scene);
++        bool hides = false;
++        for (unsigned n = 0; n < SCREENS; ++n)
++            hides = hides || (switched_on(n) && !enabled(n));
++        crowded += hides;
+         if (to_refuse()) {
+             refuses(name);
+             ++refused;
+@@ -720,7 +778,8 @@ static void random_scenes(void)
+             saturn_vdp2_set_band_runner(NULL, 1);
+         }
+     }
+-    printf("random scenes: %u drawn, %u refused\n", RANDOM_SCENES - refused, refused);
++    printf("random scenes: %u drawn, %u refused, %u with a screen that others hide\n", RANDOM_SCENES - refused, refused, crowded);
++    check("screens that others hide were met", crowded > RANDOM_SCENES / 10);
+ }
+ 
+ #ifndef SATURNLLR_GPU_VIDEO
 diff --git a/tests/normal_resolution.c b/tests/normal_resolution.c
-index 58a1242b5c03dfc336358686fe26f7c7f4b7beb7..c59dcf3fdbb15bad2edd5b1a58bc6c76e9334a04 100644
+index 58a1242b5c03dfc336358686fe26f7c7f4b7beb7..5b34e8c785689051e623f542f82adca250cf0875 100644
 --- a/tests/normal_resolution.c
 +++ b/tests/normal_resolution.c
 @@ -1,5 +1,6 @@
  /* Normal resolution without interlace, on random lists and scenes: the frame buffers, the pictures and the raster registers, folded into
 -   three numbers that were taken from the engine before high resolution and interlace were added. With "time", how long the pictures take. */
 +   three numbers. The first and the third were taken from the engine before high resolution and interlace were added, the second (the pictures)
-+   before it left out the screens that others hide by their colours, which are off in these scenes. With "time", how long the pictures take. */
++   before it left out the screens that others hide by their colours or their reduction, which are off in these scenes. With "time", how long the pictures take. */
  #include "vdp1.h"
  #include "vdp2.h"
  
@@ -68,32 +296,219 @@ index 58a1242b5c03dfc336358686fe26f7c7f4b7beb7..c59dcf3fdbb15bad2edd5b1a58bc6c76
  
  enum { LISTS = 400, SCENES = 700, READS = 60000 };
 -static const uint64_t expected[3] = {UINT64_C(0xb0e98458120ea6b0), UINT64_C(0x23ee48d414c1381a), UINT64_C(0x77a04cbda81b7ef3)};
-+static const uint64_t expected[3] = {UINT64_C(0xb0e98458120ea6b0), UINT64_C(0x9bc5053e590755a6), UINT64_C(0x77a04cbda81b7ef3)};
++static const uint64_t expected[3] = {UINT64_C(0xb0e98458120ea6b0), UINT64_C(0xc1519f54254b495d), UINT64_C(0x77a04cbda81b7ef3)};
  
  static SaturnVdp1 chip;
  static SaturnVdp2 video;
-@@ -162,6 +163,9 @@ static void random_scene(void)
+@@ -162,6 +163,15 @@ static void random_scene(void)
      set(0x022, below(3) ? 0 : next());
      roll();
      set(0x028, char_modes[dice[0] % 14] | char_modes[dice[1] % 13] << 8);
-+    /* The screens that the colours of NBG0 and NBG1 leave no room for (VDP2 manual, 4.5) are off: each picture is what its other screens show. */
-+    const unsigned on = video.registers[0x020 / 2], colors = video.registers[0x028 / 2];
-+    set(0x020, on & ~((on & 1) && (colors & 0x70) == 0x40 ? 14u : (on & 1) && (colors & 0x60) ? 4u : 0u) & ~((on & 2) && (colors & 0x2000) ? 8u : 0u));
++    /* The screens that NBG0 and NBG1 leave no room for (VDP2 manual, 4.5, page 61, and table 5.2) are off: each picture is what its other
++       screens show. */
++    const unsigned on = video.registers[0x020 / 2], colors = video.registers[0x028 / 2], reduction = video.registers[0x098 / 2];
++    unsigned left = on;
++    if ((on & 1) && ((colors & 0x60) || (reduction & 2) || ((colors & 0x10) && (reduction & 1))))
++        left &= (colors & 0x70) == 0x40 ? ~14u : ~4u;
++    if ((on & 2) && ((colors & 0x2000) || (reduction & 0x200) || ((colors & 0x1000) && (reduction & 0x100))))
++        left &= ~8u;
++    set(0x020, left);
      set(0x02a, (dice[2] & 0x33) | char_modes[dice[3] % 14] << 8);
      set(0x03a, dice[4] & dice[5] & 0x5555);
      for (unsigned i = 0; i < 2; ++i) {
+diff --git a/tests/rotation.c b/tests/rotation.c
+index b735aeaf6172b1834bb73473281fb06b8d2655e1..a1ade6d232a9697453aff521474546a938c6a1ed 100644
+--- a/tests/rotation.c
++++ b/tests/rotation.c
+@@ -13,7 +13,7 @@
+ enum {
+     WIDTH = 320, HEIGHT = 224, MARGIN = 40, BACK = 0x7fff,
+     /* Characters, tables and pattern names, each in a VRAM bank of its own: A0, A1 and B0 with B1. */
+-    PARAMETERS = 0x10000, BACK_TABLE = 0x11000, LINE_TABLE = 0x11002, TABLE_A = 0x20000, TABLE_B = 0x28000, TABLE_B_ELSEWHERE = 0x18000,
++    PARAMETERS = 0x10000, BACK_TABLE = 0x11000, LINE_TABLE = 0x11002, WINDOW_TABLE = 0x12000, TABLE_A = 0x20000, TABLE_B = 0x28000, TABLE_B_ELSEWHERE = 0x18000,
+     FIRST_PAGE_A = 32, FIRST_PAGE_B = 48, PAGE_BYTES = 0x2000, TABLE_ENTRIES = 2048,
+     CHARACTER_A = 2, CHARACTER_B = 4, CHARACTER_OVER = 6, SCREEN_OVER_PALETTE = 3
+ };
+@@ -237,6 +237,27 @@ static int expected_color(unsigned mode, const Parameter *a, const Parameter *b,
+     return bit || color < 0 ? BACK : color;
+ }
+ 
++/* The same with the line colour added to RBG0 (6.4 and 11.3; CCMD 1). Its place in the colour memory is `line`, the line colour screen's word, or
++   the upper four bits of that and the seven of a coefficient: A's in modes 0 and 2, for the dots of both parameters, B's in mode 1, in mode
++   3 each one's own. `with`: bit 0 for a table of A that has them, bit 1 for B's. */
++static unsigned expected_sum(unsigned mode, const Parameter *a, const Parameter *b, Active window, unsigned line, unsigned with, int x, int y)
++{
++    const int color = expected_color(mode, a, b, window, x, y);
++    if (color == BACK)
++        return BACK;
++    const unsigned select = mode == 1 || (mode == 3 && window(x, y));
++    const Parameter *p = select ? b : a;
++    unsigned place = line & 0x7ff;
++    if (with >> select & 1)
++        place = (place & 0x780) | ((p->first + p->down_entries * (unsigned)y + (p->each_dot ? (unsigned)((int)p->right_entries * x) : 0)) & 0x7f);
++    unsigned sum = 0;                      /* colour i of the memory is the number i */
++    for (unsigned shift = 0; shift < 15; shift += 5) {
++        const unsigned one = (unsigned)color >> shift & 31, two = place >> shift & 31, level = (one << 3 | one >> 2) + (two << 3 | two >> 2);
++        sum |= (level > 255 ? 31 : level >> 3) << shift;
++    }
++    return sum;
++}
++
+ static void check(const char *name, bool passed)
+ {
+     if (!passed) {
+@@ -275,12 +296,29 @@ static void compare(const char *name, unsigned mode, const Parameter *a, const P
+     check(name, matches(mode, a, b, NULL, 0, 1));
+ }
+ 
++static void compare_line_color(const char *name, unsigned mode, const Parameter *a, const Parameter *b, Active window, unsigned margin, unsigned with)
++{
++    const unsigned line = 0x51b;
++    put(LINE_TABLE, 2, line);
++    set(0x0b4, video.registers[0x0b4 / 2] | (with & 1) << 4 | (with & 2) << 11);
++    set(0x0e8, 0x0010);
++    set(0x0ec, 0x0110);
++    bool same = render(margin);
++    for (int y = 0; same && y < HEIGHT; ++y)
++        for (int x = -(int)margin; x < WIDTH + (int)margin; ++x)
++            same &= shown_color(margin, x, y) == expected_sum(mode, a, b, window, line, with, x, y);
++    check(name, same);
++}
++
+ static bool window_0(int x, int y) { return x >= 40 && x <= 200 && y >= 30 && y <= 150; }
+ static bool window_1(int x, int y) { return x >= 120 && x <= 300 && y >= 100 && y <= 210; }
+ static bool active_inside_0(int x, int y) { return window_0(x, y); }
+ static bool active_outside_0(int x, int y) { return !window_0(x, y); }
+ static bool active_either(int x, int y) { return window_0(x, y) || window_1(x, y); }
+ static bool active_both(int x, int y) { return !window_0(x, y) && window_1(x, y); }
++static int line_left(int y) { return 25 + y * 7 % 90; }
++static int line_right(int y) { return 100 + y * 5 % 170; } /* before the left edge on some lines: nothing is inside (8.1) */
++static bool active_by_line(int x, int y) { return x >= line_left(y) && x <= line_right(y) && y >= 30 && y <= 150; }
+ static bool active_none(int x, int y) { (void)x, (void)y; return false; }
+ static bool active_all(int x, int y) { (void)x, (void)y; return true; }
+ 
+@@ -386,7 +424,30 @@ int main(void)
+     set(0x0b4, video.registers[0x0b4 / 2] | 0x1010);
+     check("line colour bits with no line colour screen", matches(2, &line_a, &plain_b, NULL, 0, 1));
+     set(0x0e8, 0x0010);
+-    check("line colour bits with one: refused", !render(0));
++    check("line colour bits with one that nothing calculates", matches(2, &line_a, &plain_b, NULL, 0, 1));
++    compare_line_color("the line colour with A's coefficients, a line each", 2, &line_a, &plain_b, NULL, 0, 3);
++    set_scene(2, &dot_a, &line_b);
++    compare_line_color("the line colour with A's coefficients, a dot each", 2, &dot_a, &line_b, NULL, MARGIN, 3);
++    set_scene(2, &dot_a, &line_b);
++    compare_line_color("the line colour in mode 2, B's bit alone", 2, &dot_a, &line_b, NULL, 0, 2);
++    set_scene(0, &dot_a, &plain_b);
++    compare_line_color("the line colour in mode 0", 0, &dot_a, &plain_b, NULL, 0, 1);
++    set_scene(1, &plain_a, &dot_b);
++    compare_line_color("the line colour in mode 1", 1, &plain_a, &dot_b, NULL, 0, 2);
++    for (unsigned with = 0; with < 4; ++with) {
++        set_scene(3, &dot_a, &dot_b);
++        set_windows(0x02);
++        compare_line_color("the line colour in mode 3", 3, &dot_a, &dot_b, active_inside_0, 0, with);
++    }
++    set_scene(2, &line_a, &plain_b);
++    set(0x0b4, video.registers[0x0b4 / 2] | 0x0010);
++    set(0x0e8, 0x0030);
++    set(0x0ec, 0x0150);
++    check("line colour bits, and the sprites insert it too: refused", !render(0));
++    set(0x0e8, 0x0010);
++    check("line colour bits, the sprites calculate without it", render(0));
++    set(0x022, 0x0310);
++    check("line colour bits and a mosaic: refused", !render(0));
+     a = line_a, a.words = 1;
+     set_scene(2, &a, &plain_b);
+     set(0x0b4, video.registers[0x0b4 / 2] | 0x0010);
+@@ -437,8 +498,13 @@ int main(void)
+     set_scene(3, &plain_a, &dot_b);
+     set_windows(0x02);
+     check("window, A without a table", matches(3, &plain_a, &dot_b, active_inside_0, MARGIN, 1));
+-    set(0x0d8, 0x8000);
+-    check("line window: refused", !render(0));
++    set(0x0d8, 0x8000 | WINDOW_TABLE >> 17);
++    set(0x0da, WINDOW_TABLE / 2);
++    for (int y = 0; y < HEIGHT; ++y) {
++        put(WINDOW_TABLE + 4 * (unsigned)y, 2, (unsigned)line_left(y) * 2);
++        put(WINDOW_TABLE + 4 * (unsigned)y + 2, 2, (unsigned)line_right(y) * 2);
++    }
++    check("line window", matches(3, &plain_a, &dot_b, active_by_line, MARGIN, 1));
+     set_scene(2, &line_a, &plain_b);
+     set_windows(0x02);
+     check("window outside mode 3: refused", !render(0));
 diff --git a/tests/vdp2_windows.c b/tests/vdp2_windows.c
-index dc0eb72f8d17824e41595b5ac4b60fb0a5cb1327..aa1f9845d537ed2830f360f82d536605b4214dab 100644
+index dc0eb72f8d17824e41595b5ac4b60fb0a5cb1327..4c7b6e579761d8b3b3b923576de1288538c49fe1 100644
 --- a/tests/vdp2_windows.c
 +++ b/tests/vdp2_windows.c
 @@ -1,4 +1,5 @@
 -/* The VDP2's line windows, the window on its sprites and the line colour that comes with RBG0's coefficients, in both software renderers, on scenes whose dots are worked out from the manual (ST-058-R2) by the test itself. Built
 +/* The VDP2's line windows, the window on its sprites and the line colour that comes with RBG0's coefficients, and the
-+   screens that others hide by their colours, in both software renderers, on scenes whose dots are worked out from the manual (ST-058-R2) by the test itself. Built
++   screens that others hide by their colours or their reduction, in both software renderers, on scenes whose dots are worked out from the manual (ST-058-R2) by the test itself. Built
     as the GPU video provider has it (SATURNLLR_GPU_VIDEO), it checks that this one refuses them. */
  #include "vdp2.h"
  #ifdef SATURNLLR_GPU_VIDEO
-@@ -677,6 +678,84 @@ static int test_line_color_left_open(void)
+@@ -24,6 +25,7 @@ static unsigned width, height;
+ 
+ static bool written = true;                 /* no register refused what a test gave it */
+ static void set(unsigned offset, unsigned value) { written &= saturn_vdp2_write(&video, 0x05f80000 + offset, 2, value & 0xffff); }
++static unsigned get(unsigned offset) { return video.registers[offset / 2]; }
+ static void word(unsigned address, unsigned value) { video.vram[address] = (uint8_t)(value >> 8); video.vram[address + 1] = (uint8_t)value; }
+ static void both(unsigned address, uint32_t value) { word(address, value >> 16); word(address + 2, value & 0xffff); }
+ static void color(unsigned index, unsigned value) { video.cram[2 * index] = (uint8_t)(value >> 8); video.cram[2 * index + 1] = (uint8_t)value; }
+@@ -61,29 +63,31 @@ static bool same_when_finer(void)
+     static uint16_t words[512 * 4 * 256 * 4];
+     if (video.tvmd & 0xc2)
+         return true;
+-    for (unsigned points = 1; points <= 4; points *= 2)
+-        for (unsigned bands = 1; bands <= 5; bands += 4) {
+-            unsigned wide, high;
+-            for (unsigned y = 0; y < 256 * points; ++y)
+-                for (unsigned x = 0; x < 512 * points; ++x) {
+-                    const uint8_t *at = frame + (y / points * 512 + x / points) * 2;
+-                    words[y * 512 * points + x] = (uint16_t)(at[0] << 8 | at[1]);
+-                }
+-            const SaturnFineSprites sprites = {words, NULL, points, SATURN_TEXTURE_NEAREST};
+-            saturn_vdp2_set_band_runner(bands > 1 ? reversed : NULL, bands);
+-            const bool made = saturn_vdp2_render_fine(&video, &sprites, false, pixels, PITCH, 960, &wide, &high);
+-            saturn_vdp2_set_band_runner(NULL, 0);
+-            if (!made || wide != width * points || high != height * points)
+-                return false;
+-            for (unsigned y = 0; y < high; ++y)
+-                for (unsigned x = 0; x < wide; ++x) {
+-                    const uint8_t *at = rgb + (y / points * width + x / points) * 3;
+-                    if (pixels[y * PITCH + x] != (0xff000000u | (uint32_t)at[0] << 16 | (uint32_t)at[1] << 8 | at[2])) {
+-                        fprintf(stderr, "%u points: point %u, %u\n", points, x, y);
+-                        return false;
+-                    }
++    static unsigned turn;                   /* in one piece or in bands, in turn */
++    ++turn;
++    for (unsigned points = 1; points <= 4; points *= 2) {
++        const unsigned bands = (turn + points / 2) % 2 ? 5 : 1;
++        unsigned wide, high;
++        for (unsigned y = 0; y < 256 * points; ++y)
++            for (unsigned x = 0; x < 512 * points; ++x) {
++                const uint8_t *at = frame + (y / points * 512 + x / points) * 2;
++                words[y * 512 * points + x] = (uint16_t)(at[0] << 8 | at[1]);
++            }
++        const SaturnFineSprites sprites = {words, NULL, points, SATURN_TEXTURE_NEAREST};
++        saturn_vdp2_set_band_runner(bands > 1 ? reversed : NULL, bands);
++        const bool made = saturn_vdp2_render_fine(&video, &sprites, false, pixels, PITCH, 960, &wide, &high);
++        saturn_vdp2_set_band_runner(NULL, 0);
++        if (!made || wide != width * points || high != height * points)
++            return false;
++        for (unsigned y = 0; y < high; ++y)
++            for (unsigned x = 0; x < wide; ++x) {
++                const uint8_t *at = rgb + (y / points * width + x / points) * 3;
++                if (pixels[y * PITCH + x] != (0xff000000u | (uint32_t)at[0] << 16 | (uint32_t)at[1] << 8 | at[2])) {
++                    fprintf(stderr, "%u points: point %u, %u\n", points, x, y);
++                    return false;
+                 }
+-        }
++            }
++    }
+ #endif
+     return true;
+ }
+@@ -677,6 +681,125 @@ static int test_line_color_left_open(void)
      return 0;
  }
  
@@ -126,7 +541,7 @@ index dc0eb72f8d17824e41595b5ac4b60fb0a5cb1327..aa1f9845d537ed2830f360f82d536605
 +{
 +    static const unsigned own[4] = {RED, GREEN, YELLOW, CYAN}, modes[] = {0, 1, HIGH, SINGLE_DENSITY, DOUBLE_DENSITY};
 +    for (unsigned m = 0; m < 5; ++m)
-+        for (unsigned on = 1; on < 16; ++on)
++        for (unsigned on = m ? 15 : 1; on < 16; ++on)
 +            for (unsigned colors0 = 0; colors0 < (modes[m] & HIGH ? 4u : 5u); ++colors0)    /* 16,770,000 are for normal resolution */
 +                for (unsigned colors1 = 0; colors1 < 4; ++colors1)
 +                    for (unsigned front = 0; front < 4; ++front) {
@@ -139,8 +554,49 @@ index dc0eb72f8d17824e41595b5ac4b60fb0a5cb1327..aa1f9845d537ed2830f360f82d536605
 +                        CHECK(drawn());
 +                        const bool shown = (on & (1u << front)) && !hidden_screen(front, on, colors0, colors1);
 +                        CHECK((dot(0, 0) == own[front]) == shown && dot(width - 1, height - 1) == dot(0, 0));
-+                        CHECK(m || front || same_when_finer());
++                        CHECK(m || front || (on + colors0 + colors1) % 5 || same_when_finer());
 +                    }
++    return 0;
++}
++
++/* Table 5.2 (page 130): NBG0 of 16 colours that can be reduced up to 1/4, and of 256 up to 1/2, leaves no NBG2; NBG1 the same for NBG3. By ZMCTL's
++   two bits for the screen: 0 not at all, 1 up to 1/2, 2 and 3 up to 1/4 (page 129). The table has no line for 256 colours and 1/4. */
++static int test_hidden_by_reduction(void)
++{
++    static const bool hides[2][4] = {{0, 0, 1, 1}, {0, 1, 1, 1}};
++    static const unsigned own[4] = {RED, GREEN, YELLOW, CYAN}, modes[] = {0, 1, HIGH};
++    for (unsigned m = 0; m < 3; ++m)
++        for (unsigned n = 0; n < 2; ++n)
++            for (unsigned colors = 0; colors < 2; ++colors)
++                for (unsigned setting = 0; setting < 4; ++setting)
++                    for (unsigned way = 0; way < 8; ++way)      /* cells or a bitmap, the screen on or off, an increment of 1 or 2 */
++                        for (unsigned front = 0; front < 4; ++front) {
++                            const unsigned on = way & 2 ? 15u & ~(1u << n) : 15;
++                            four_screens(modes[m], on, n ? 0 : colors, n ? colors : 0);
++                            if (way & 1)
++                                set(0x028, get(0x028) & ~0x0202u);
++                            set(0x098, setting << (8 * n));
++                            set(0x078 + 16 * n, way & 4 ? 2 : 1);   /* what counts is what the setting allows, not what is done */
++                            set(0x0f8 + (front & 2), front & 1 ? 0x0702 : 0x0207);
++                            CHECK(drawn());
++                            const bool hidden = front == n + 2 && !(way & 2) && hides[colors][setting];
++                            if ((dot(0, 0) == own[front]) != ((on & (1u << front)) && !hidden) || dot(width - 1, height - 1) != dot(0, 0)) {
++                                fprintf(stderr, "NBG%u, colours %u, setting %u, way %u: NBG%u in front\n", n, colors, setting, way, front);
++                                return 1;
++                            }
++                            CHECK(m || way || front != n + 2 || same_when_finer());
++                        }
++    /* By hand: both screens at once, each by a line of its own. */
++    four_screens(0, 15, 0, 1);
++    set(0x0fa, 0x0607);
++    set(0x098, 0x0101);
++    CHECK(drawn() && dot(9, 9) == YELLOW);
++    set(0x0fa, 0x0706);
++    CHECK(drawn() && dot(9, 9) == YELLOW);      /* NBG3 is not there, NBG2 is */
++    set(0x098, 0x0102);
++    CHECK(drawn() && dot(9, 9) == RED);         /* neither is */
++    set(0x098, 0);
++    CHECK(drawn() && dot(9, 9) == CYAN);
 +    return 0;
 +}
 +
@@ -178,7 +634,7 @@ index dc0eb72f8d17824e41595b5ac4b60fb0a5cb1327..aa1f9845d537ed2830f360f82d536605
  #ifdef SATURNLLR_GPU_VIDEO
  static int test_left_to_software(void)
  {
-@@ -696,6 +775,10 @@ static int test_left_to_software(void)
+@@ -696,6 +819,13 @@ static int test_left_to_software(void)
      CHECK(saturn_vdp2_gpu_prepare(&video, 0, 0, &gpu));
      set(0x0b4, 0x0011);
      CHECK(!saturn_vdp2_gpu_prepare(&video, 0, 0, &gpu));
@@ -186,16 +642,19 @@ index dc0eb72f8d17824e41595b5ac4b60fb0a5cb1327..aa1f9845d537ed2830f360f82d536605
 +    CHECK(saturn_vdp2_gpu_prepare(&video, 0, 0, &gpu) && gpu.registers.enabled == 15);
 +    four_screens(0, 15, 4, 1);
 +    CHECK(saturn_vdp2_gpu_prepare(&video, 0, 0, &gpu) && gpu.registers.enabled == 1);
++    four_screens(0, 15, 1, 0);
++    set(0x098, 0x0101);
++    CHECK(saturn_vdp2_gpu_prepare(&video, 0, 0, &gpu) && gpu.registers.enabled == 11);
      return 0;
  }
  #endif
-@@ -713,8 +796,9 @@ int main(void)
+@@ -713,8 +843,9 @@ int main(void)
          test_parameter_window() || test_calculation_window() || test_not_used() ||
          test_sprite_windows() || test_sprites_and_backgrounds() || test_no_sprite_under_a_screen() || test_sprites_in_high_resolution() ||
          test_other_sprite_settings() || test_line_color_by_dot() || test_line_color_by_line() || test_line_color_from_color_memory() ||
 -        test_line_color_in_high_resolution() || test_line_color_left_open())
 +        test_line_color_in_high_resolution() || test_line_color_left_open() ||
-+        test_hidden_screens() || test_hidden_is_off())
++        test_hidden_screens() || test_hidden_by_reduction() || test_hidden_is_off())
          return 1;
 -    puts("windows and line colours: right");
 +    puts("windows, line colours and hidden screens: right");

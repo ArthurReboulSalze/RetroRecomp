@@ -153,9 +153,11 @@ def _settings(registers: dict[int, int]) -> list[str]:
     """The features a refused picture's VDP2 registers ask for, the layers shown only; what the engine draws is not named."""
     get = registers.get
     shown = get(0x020, 0)
-    first, second = (get(0x028, 0) >> 4 & 7 if shown & 1 else 0), (get(0x028, 0) >> 12 & 3 if shown & 2 else 0)
-    # Many colours in NBG0 or NBG1 leave no room for other backgrounds (74-screens-without-room.patch).
-    shown &= ~((0b1110 if first == 4 else 0b0100 if first in (2, 3) else 0) | (0b1000 if second in (2, 3) else 0))
+    # NBG0 or NBG1 with many colours, or allowed to be reduced, leaves no room for other backgrounds (74-screens-without-room.patch).
+    colours = get(0x028, 0) >> 4 & 7, get(0x028, 0) >> 12 & 3
+    crowded = [shown >> index & 1 and (colours[index] >= 2 or reduced & 2 or colours[index] == 1 and reduced & 1)
+               for index, reduced in ((0, get(0x098, 0)), (1, get(0x098, 0) >> 8))]
+    shown &= ~((0b1110 if colours[0] == 4 else 0b0100) if crowded[0] else 0) & ~(0b1000 if crowded[1] else 0)
     layers = [index for index in range(4) if shown & 1 << index] + ([4] if shown & 0x10 else [])
     found = []
     if shown & 0x20:

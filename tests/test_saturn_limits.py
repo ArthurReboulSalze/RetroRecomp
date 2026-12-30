@@ -146,6 +146,10 @@ class PictureTests(unittest.TestCase):
         self.assertEqual(asked(world.replace('0e8=0010 0ec=0110', '0e8=0012 0ec=0112')), ['two layers that both add the line colour'])
         self.assertEqual(asked('000=8010 020=000f 028=0042 0ea=0020 0d2=2000'), [])
         self.assertEqual(asked('000=8010 020=000f 028=0010 0ea=0020'), ['a priority that changes with the dot'])
+        for registers, hidden in (('028=0010 098=0001', True), ('028=0000 098=0001', False), ('028=0000 098=0002', True), ('028=0010 098=0100', False),
+                                  ('028=0011 020=000e 098=0001', False)):
+            with self.subTest(registers):                               # the reduction of NBG0 hides NBG2, whose dots change their priority
+                self.assertEqual(asked('000=8010 020=000f 0ea=0020 ' + registers), [] if hidden else ['a priority that changes with the dot'])
 
 if __name__ == '__main__':
     unittest.main()
