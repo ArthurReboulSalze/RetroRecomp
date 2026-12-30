@@ -701,6 +701,8 @@ impl Ui {
             Target::Portrait if self.player.available => self.tr(if self.player.signed { "tip_portrait" } else { "tip_account" }),
             Target::Wordmark => self.tr("tip_home"),
             Target::StripCancel => self.tr("knowledge_cancel"),
+            // the line's words, whole: a failure's reason above all
+            Target::StripPhone => format!("{}\n{}", self.strip.shown()?.text, self.tr("phone_work_tip")),
             Target::PlayerLines => self.player.details(self),
             Target::TipArrow => self.tr("daily_tip_next"),
             Target::Grip(crate::grip::Grip::Card) if self.games.card_closed => self.tr("card_show"),
@@ -2095,7 +2097,7 @@ impl App {
                 Some(Target::Grip(_)) => CursorIcon::NsResize,
                 Some(Target::HeadingEdge(_) | Target::GHeadingEdge(_)) => CursorIcon::EwResize,
                 Some(Target::Log) if !self.ui.log.lines.is_empty() => CursorIcon::Text,
-                Some(Target::Wordmark) | Some(Target::StripCancel) | Some(Target::EmptyState) | Some(Target::TipArrow) | Some(Target::SystemInfo) => CursorIcon::Pointer,
+                Some(Target::Wordmark) | Some(Target::StripCancel | Target::StripPhone) | Some(Target::EmptyState) | Some(Target::TipArrow) | Some(Target::SystemInfo) => CursorIcon::Pointer,
                 Some(Target::Portrait) if self.ui.player.available => CursorIcon::Pointer,
                 Some(Target::PlayerName) if self.ui.player.may_choose() => CursorIcon::Pointer,
                 _ => CursorIcon::Default,
@@ -2227,6 +2229,13 @@ impl App {
         if target == Some(Target::StripCancel) {
             if button == MouseButton::Left {
                 self.strip_cancel();
+            }
+            self.redraw();
+            return;
+        }
+        if target == Some(Target::StripPhone) {
+            if button == MouseButton::Left {
+                self.phone_act(crate::phone_app::PAct::Open);
             }
             self.redraw();
             return;

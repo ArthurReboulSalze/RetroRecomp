@@ -65,7 +65,7 @@ INTERFACE_MODULES = frozenset(('__init__', 'i18n', 'interface_strings',
                                'anvil_git',
                                # A game made once more for the Android app from its own conversion: it writes no game of the PC, and a
                                # phone's game has a mark of its own (android_build.made).
-                               'android_kit', 'android_build', 'android_copies', 'phone_link',
+                               'android_kit', 'android_build', 'android_copies', 'phone_link', 'phone_work',
                                # How many compiler jobs and side-by-side processes a conversion may use right now: it
                                # changes how long a conversion takes, never what it builds or checks.
                                'core_budget',
@@ -180,7 +180,7 @@ INTERFACE_MODULES = frozenset(('__init__', 'i18n', 'interface_strings',
                                # finished games in a session and drives them through their pipes; no conversion
                                # reads it and it changes nothing a game is or does.
                                'netplay', 'session_pipe', 'session_game', 'input_records', 'session_transport',
-                               'link_simulator', 'lockstep', 'time_sync', 'worker_channel', 'worker', 'worker_client',
+                               'link_simulator', 'lockstep', 'link_measure', 'time_sync', 'worker_channel', 'worker', 'worker_client',
                                'scripted_inputs', 'launch',
                                # How a light-gun game is played in a match (the lobby's modes and the reviewed table by dump).
                                'gun_modes',

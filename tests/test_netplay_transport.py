@@ -843,7 +843,8 @@ class WorkerRoomTests(unittest.TestCase):
                     sent.append((kind, json.loads(payload)))
                     return True
             worker = room_worker.RoomWorker({'room': {'role': 'host'}}, channel.Reader(), Writer(), 0)
-            driver = types.SimpleNamespace(delay=delay, settings=types.SimpleNamespace(delay=preset), snapshot=lambda: {'seat': 0})
+            driver = types.SimpleNamespace(delay=delay, delay_note=f'delay {delay} frames', settings=types.SimpleNamespace(delay=preset),
+                                           snapshot=lambda: {'seat': 0})
             match = room_worker._Match(5, driver, None, True)
             with mock.patch.object(room_worker, 'STATUS_EVERY', 0.005):
                 thread = threading.Thread(target=worker._report, args=(match,))
@@ -856,6 +857,7 @@ class WorkerRoomTests(unittest.TestCase):
                 thread.join(5)
             events = [item[1] for item in sent if item[0] == channel.EVENT]
             self.assertEqual(len(events), told, (delay, preset, events))
+            self.assertEqual([line.split(' ', 2)[2] for line in worker.log.lines], [f'match 5: delay {delay} frames'])     # once, whatever the delay
             if told:
                 self.assertEqual((events[0]['event'], events[0]['delay'], events[0]['detail']),
                                  ('slow_link', delay, f'Slow link: delay of {delay} frames'))

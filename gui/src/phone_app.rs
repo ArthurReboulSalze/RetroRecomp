@@ -14,6 +14,8 @@ pub enum PAct {
     Open,
     /// The band's switch, or the card's.
     Switch,
+    /// The strip's ×: the game made for the phone, and those that wait behind it.
+    Stop,
     /// Another phone's number.
     Another,
     /// The number typed.
@@ -42,6 +44,8 @@ pub(crate) enum PPending {
     Convert(String),
     /// Something that answers the state, or an error to say.
     Done,
+    /// The events say what came of it.
+    Ignored,
 }
 
 /// The number the phone shows, typed once; its address too, asked when the phone was not found by itself. `lead`: the game just asked for.
@@ -81,6 +85,7 @@ impl App {
                 self.ui.phone.serving = on;             // shown at once: the converter's answer comes with the rest
                 self.phone_request("phone_serve", obj([("on", on.into())]), PPending::Done);
             }
+            PAct::Stop => self.phone_request("phone_stop", nothing(), PPending::Ignored),
             PAct::Another => self.ui.overlay = Some(Overlay::Prompt(number_card(&self.ui, None))),
             PAct::Go => self.phone_go(),
             PAct::Close => self.ui.overlay = None,
@@ -102,6 +107,7 @@ impl App {
 
     pub(crate) fn phone_answer(&mut self, pending: PPending, answer: &Json, error: Option<String>) {
         match pending {
+            PPending::Ignored => return,
             PPending::Pair => return self.phone_paired(answer, error),
             PPending::Copies => {
                 if error.is_none() {
@@ -126,6 +132,9 @@ impl App {
             return;
         }
         self.ui.phone.take(answer);
+        if matches!(pending, PPending::State) {
+            self.ui.phone_work_told(answer.get("work"));       // a window that starts in the middle of it
+        }
         if matches!(pending, PPending::Open) {
             self.ui.overlay = Some(if self.ui.phone.known.is_empty() {
                 Overlay::Prompt(number_card(&self.ui, None))
@@ -172,6 +181,8 @@ impl App {
                 }
                 self.phone_follow();
             }
+            "phone_work" => self.ui.phone_work_told(event),
+            "phone_failed" => self.ui.phone_failed_told(event),
             // the rows that changed only
             "games_android" => {
                 for (key, android) in event.get("rows").obj() {

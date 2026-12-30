@@ -224,6 +224,8 @@ pub enum Target {
     Wordmark,
     /// The × of the downloads' strip in the toolbar.
     StripCancel,
+    /// The strip while it tells of the phone: a click opens « My phone ».
+    StripPhone,
     // the header's account corner: the portrait, the name, the lines under it
     Portrait,
     PlayerName,
@@ -626,6 +628,9 @@ pub fn hit(ui: &Ui, l: &Layout, x: i32, y: i32) -> Option<Target> {
         if crate::strip::cancel_box(Scale(l.strip_scale), strip).contains(x, y) {
             return Some(Target::StripCancel);
         }
+    }
+    if l.strip.is_some_and(|strip| strip.contains(x, y)) && ui.strip.shown().is_some_and(|item| item.tag.starts_with(crate::strip::PHONE)) {
+        return Some(Target::StripPhone);
     }
     if l.header.contains(x, y) {
         if let Some(btn) = l.band.hit(x, y).filter(|_| ui.ready) {

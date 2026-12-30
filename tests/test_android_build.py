@@ -90,7 +90,7 @@ class MakeTests(Folder):
             item.also_build({'simulation_identity': {'identity': 'same'}}, reports / 'conversion-report.json')
             return {'status': 'success'}
 
-        def build(system, report, folder, emit=print):
+        def build(system, report, folder, emit=print, compiled=None):
             if trouble:
                 raise trouble
             folder.mkdir(parents=True)
