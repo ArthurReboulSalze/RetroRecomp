@@ -821,6 +821,8 @@ static SnapHead snap_head(RrAmigaSession *s) {
     s->cpu->save(head.cpu);
     return head;
 }
+// Its gaps are the four below. Another size: look for a new one (-Wpadded), then write the new size here.
+static_assert(sizeof(RrResload) == 4936);
 static RrResload snap_resload(const RrAmigaSession *s) {
     RrResload rl;
     memcpy((void *)&rl, &s->rl, sizeof rl);

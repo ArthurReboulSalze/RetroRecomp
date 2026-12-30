@@ -476,7 +476,8 @@ emulated machines are, not how near the real one. The game itself runs without t
 Such an Amiga 500 install is converted with vAmiga; the log says so before the conversion, then the row and the report (`core_instead`).
 
 **Games on floppy disks** run on it like the others, on both machines, with the player's Kickstart as the ROM (section 2d): everything said there holds for either core, and the files that keep what a game writes on its disks
-(`disk1.rrdisk`...) are the same for both. Traps 'n' Treasures, Devious Designs and Gravity Force were played by hand on Windows on this drive (Arthur, 29 December 2026). It is one double-density drive whose motor
+(`disk1.rrdisk`...) are the same for both. Traps 'n' Treasures, Devious Designs and Gravity Force, three Amiga 500 games, were played by hand on Windows on this drive (Arthur, 29 December 2026); no Amiga 1200 game on floppy disks
+was played by a person yet. It is one double-density drive whose motor
 never varies; what differs from vAmiga is in [its README](../native/amiga_chips/README.md#the-floppy-drive).
 
 **Multiplayer matches** are played with either core (section 8), and both players need the same one. Joining a match already under way is closed for the Amiga with both, and a game on floppy disks plays none.

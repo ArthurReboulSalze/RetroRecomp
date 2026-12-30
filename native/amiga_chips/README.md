@@ -145,8 +145,8 @@ Compared with vAmiga on Linux, 27 December 2026, « like vAmiga »:
 | Fire & Ice converted by Retro-Recomp, with its translated code: the two routes of the conversion | 24,000 frames | the same frame's registers; 0 instructions interpreted |
 
 The sound is not in these comparisons of whole games: the two resample it in their own way. The programs that differ see an interrupt of the disk a clock earlier or later, where the CPU uses the bus in the very clock of the disk's event. On the Amiga 1200 most of
-them read the paddles' counters in the eight lines in which a start empties them. The six floppy games of the Amiga 1200, interpreted, took 78 to 97 % of vAmiga's time (1,500 frames, median of three runs, Linux). Of the six only Hoi Remix wrote on its disk, and
-none was played by a person yet. Traps 'n' Treasures, Devious Designs and Gravity Force were, by Arthur on Windows, 29 December 2026: all three play well.
+them read the paddles' counters in the eight lines in which a start empties them. The six floppy games of the Amiga 1200, interpreted, took 78 to 97 % of vAmiga's time (1,500 frames, median of three runs, Linux). Of the six only Hoi Remix wrote on its disk.
+No floppy game of the Amiga 1200 was played by a person yet. Three of the Amiga 500 were, by Arthur on Windows, 29 December 2026: Traps 'n' Treasures, Devious Designs and Gravity Force, and all three play well.
 ## The Amiga 1200
 
 `rr_machine_init_1200` (`Machine::make_1200`) makes the other machine: Alice (`agnus.cpp`, `copper.cpp`, `blitter.cpp`: fetches of one, two and four words, eight planes, scan doubling), Lisa (`lisa.cpp`: 256 colours of 24 bits, HAM8, the extended scroll and window, wide
