@@ -111,18 +111,23 @@ class CoreLayerTests(unittest.TestCase):
             if rel != 'Components/Memory/Memory.h' and not old.startswith('#include'):
                 self.assertRegex(added, r'if \(rr_akiko_bus\.(read|line|irq|reset|cd32)\b', rel)
 
-    @unittest.skipUnless(at_pin(), 'the pinned vAmiga is not in this tree')
     def test_every_build_of_vamiga_takes_its_build_stamp_with_the_linux_kit(self):
         root = Path(__file__).resolve().parents[1] / 'native'       # Retro-Anvil's clang refuses __DATE__ under vAmiga's -Werror: no disc converted with it
         for build in ('amiga_machine', 'amiga_cd32'):
             self.assertIn('PRIVATE -Wno-error=date-time', (root / build / 'CMakeLists.txt').read_text(encoding='utf-8'), build)
 
+    @unittest.skipUnless(at_pin(), 'the pinned vAmiga is not in this tree')
     def test_every_replacement_applies_once_above_the_amiga_layers(self):
         with tempfile.TemporaryDirectory() as folder:
             core = amiga_cd32_vamiga.adapt(PINNED.parent, Path(folder))
             self.assertTrue((core / amiga_vamiga_session.MARKER).is_file())
             text = (core / 'Components/Memory/Memory.cpp').read_text(encoding='utf-8')
             self.assertEqual(text.count('rr_akiko_bus.banks[addr >> 15]'), 7)
+            # the second playfield's colours: nothing reads the register at the moment the line is drawn, which is in the next one (Dangerous Streets)
+            denise = (core / 'Components/Denise/Denise.cpp').read_text(encoding='utf-8')
+            self.assertNotIn('pf2of()', denise)
+            self.assertEqual(denise.count('pf2of(initialBplcon3)'), 2)
+            self.assertEqual(denise.count('pf2of(change.value)'), 1)
 
 
 # What the reader of a disc pack asks of the pinned decoders, for a pack of version 1, which compresses nothing.
