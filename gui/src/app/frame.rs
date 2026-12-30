@@ -25,7 +25,7 @@ impl App {
         crate::options::clamp_scrolls(&mut self.ui.options, &self.layout);
         let last = self.ui.queue.rows.len().saturating_sub(self.layout.rows_shown);
         self.ui.table_first = self.ui.table_first.min(last);
-        if self.ui.converting && !self.ui.held || spinning || self.ui.games.open && self.ui.games.spinning() {
+        if self.ui.converting && !self.ui.held || spinning || self.ui.games.open && self.ui.games.spinning() || self.ui.doing_turns() {
             self.ui.spin = (self.started.elapsed().as_secs_f32() * 1.1).fract();
         }
         let pal = self.ui.pal;
@@ -205,6 +205,17 @@ impl App {
             moving(if since < crate::band_motion::PLAY { 16 } else { 50 });
         }
         if self.ui.converting && !self.ui.held || self.option_spinning() || self.ui.games.open && self.ui.games.spinning() {
+            moving(50);
+        }
+        // what else goes on (doing.rs): only « Moderne » shows it
+        let (changed, due) = self.ui.doing_tick(Instant::now());
+        if self.ui.modern() {
+            wake = wake.into_iter().chain(due).min();
+            if changed {
+                self.redraw();
+            }
+        }
+        if self.ui.doing_turns() {
             moving(50);
         }
         if let Some(period) = self.wall_period() {

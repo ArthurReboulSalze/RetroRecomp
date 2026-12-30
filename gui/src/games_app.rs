@@ -70,6 +70,8 @@ pub enum GPending {
     CoversApply(Vec<String>),
     CoverRemove(Vec<String>),
     CoverGive,
+    /// Box art to write into games, its question answered yes.
+    CoversWritten,
     MetaSave,
     /// A bundle's (bundle_app.rs).
     Bundle(crate::bundle_app::BPending),
@@ -106,7 +108,10 @@ impl App {
     pub(crate) fn games_request(&mut self, op: &str, fields: Json, pending: GPending) {
         if op.starts_with("lookup_") {
             self.lookup_question = None;
+            self.ui.jobs.asks_folder = false;
         }
+        // Compiled Games and the front-end ask it alike
+        let pending = if op == "covers_apply" && fields.get("go").bool() { GPending::CoversWritten } else { pending };
         self.request(op, fields, Pending::Games(pending));
     }
 
@@ -292,7 +297,7 @@ impl App {
                     self.ui.games.search_due = Some(Instant::now() + SEARCH_DELAY);
                 }
             }
-            GPending::Custom | GPending::Plain | GPending::CoverGive => {
+            GPending::Custom | GPending::Plain | GPending::CoverGive | GPending::CoversWritten => {
                 if let Some(error) = error {
                     self.message(error);
                 }
@@ -446,12 +451,10 @@ impl App {
             "lookup_ask" => self.lookup_ask(event),
             "lookup_end" => {
                 self.lookup_question = None;
+                self.ui.jobs.asks_folder = false;
                 self.ui.games.looking_up = false;
                 if event.get("started").bool() {
-                    self.ui.games.reconverting = true;
-                    self.ui.converting = true;
-                    self.ui.games.log.clear();
-                    self.ui.games.note = Some(self.ui.tr("reconverting_games"));
+                    self.reconversion_began();
                 } else if self.ui.games.note.as_deref() == Some(self.ui.tr("rom_searching").as_str()) {
                     self.ui.games.note = None;
                 }
@@ -479,6 +482,14 @@ impl App {
             _ => return false,
         }
         true
+    }
+
+    /// A line holds reconversions: asked for just now, or put off until something in their way ended.
+    pub(crate) fn reconversion_began(&mut self) {
+        self.ui.games.reconverting = true;
+        self.ui.converting = true;
+        self.ui.games.log.clear();
+        self.ui.games.note = Some(self.ui.tr("reconverting_games"));
     }
 
     /// The end of a line that held reconversions: their summary in the status line (gui_conversion.line_finished).
@@ -1100,6 +1111,7 @@ impl App {
 
     fn lookup_ask(&mut self, event: &Json) {
         self.lookup_question = Some(event.clone());
+        self.ui.jobs.asks_folder = true;
         let ui = &self.ui;
         let console = event.get("console").str().to_string();
         let count = event.get("count").num() as usize;

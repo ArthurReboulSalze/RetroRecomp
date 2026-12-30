@@ -151,6 +151,7 @@ class Removal(unittest.TestCase):
             done = owner.op_delete()
         self.assertEqual(done['done'], 0)
         self.assertIn('locked', done['errors'][0])
+        owner.channel.event.assert_called_once_with('deleting', done=0, total=1)
         owner.compiled_inventory.forget.assert_not_called()
 
 

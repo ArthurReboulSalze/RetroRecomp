@@ -44,7 +44,7 @@ impl Ui {
             tooltip: None, spin: 0.0, discord: None, logo: None, options: Options::default(), options_open: false, then_front_end: false, then_home: false, corners: crate::gfx::CORNERS_SQUARE, style: Ui::first_style(), bar_closed: None, bar_folded: Default::default(), bar_logo: None, tips: true, picker_for: None,
             games: Default::default(), covers: None, target: String::new(), player: Default::default(), trophy: None, board: None, memory: None,
             clock: Instant::now(), knowledge: Default::default(), wall: Default::default(), mp: Default::default(),
-            mp_pictures: Default::default(), visible: false, nearby_count: 0, extras: Default::default(), extras_stage: None, gripped: None, multi: Default::default(), multi_held: false, strip: Default::default(),
+            mp_pictures: Default::default(), visible: false, nearby_count: 0, extras: Default::default(), extras_stage: None, gripped: None, multi: Default::default(), multi_held: false, strip: Default::default(), jobs: Default::default(),
         }
     }
 
@@ -172,6 +172,7 @@ impl Ui {
     /// A scan of the queue starts. `silent`: one nobody asked for now (the start's, a queue read again), which speaks only once it lasts.
     pub(crate) fn scan_started(&mut self, silent: bool, now: Instant) {
         self.scanning = Some((0, 0, 0));
+        self.jobs.scan_dropped = false;
         (self.scan.silent_until, self.scan.before) = (silent.then(|| now + SILENT_SCAN), None);
         if !silent {
             self.set_status("import_scanning", vec![("count", 0usize.into())]);
@@ -212,6 +213,7 @@ impl Ui {
     /// The scan ended: the status a silent one spoke over comes back.
     pub(crate) fn scan_over(&mut self) {
         self.scanning = None;
+        self.jobs.scan_dropped = false;
         self.import_end();
         self.scan.silent_until = None;
         if let Some(status) = self.scan.before.take() {
@@ -228,6 +230,7 @@ impl Ui {
         self.table_first = 0;
         if self.scanning.is_some() {
             self.import_end();
+            self.jobs.scan_dropped = true;
             (self.scan.silent_until, self.scan.before) = (None, None);
             self.set_status("ready", Vec::new());
         }

@@ -3,7 +3,8 @@
 use super::*;
 
 impl App {
-    pub(super) fn on_answer(&mut self, pending: Pending, answer: Json, error: Option<String>) {
+    pub(crate) fn on_answer(&mut self, pending: Pending, answer: Json, error: Option<String>) {
+        self.ui.jobs.answered(&pending);
         match pending {
             Pending::Hello => {
                 if let Some(error) = error {
@@ -95,6 +96,7 @@ impl App {
                 Some(error) => {
                     if new_line {
                         self.ui.converting = false;
+                        self.ui.stopping = false;           // Stop pressed meanwhile: no line to end it
                         for (key, status) in before {
                             if let Some(row) = self.ui.queue.get_mut(&key) {
                                 row.status = status;
@@ -315,12 +317,19 @@ impl App {
             "prep" => {
                 self.ui.preparation(event.get("stage"), event.get("figures"));
                 self.ui.base_progress(event);
+                self.ui.jobs.preparing(event);
             }
             "notice" => self.message(event.get("text").display()),
+            // of a line that has ended: they crossed its end
+            "counts" if event.get("line").opt_num().is_some_and(|line| line > 0.0 && line <= self.ui.jobs.line_over) => {}
             "counts" => {
                 self.ui.counts = (event.get("running").num() as usize, event.get("done").num() as usize, event.get("total").num() as usize);
                 self.ui.paused = event.get("paused").bool();
                 self.ui.held = event.get("held").bool();
+                // a reconversion put off opens its line later, by itself: the window learns it here, and gives Pause and Stop
+                if event.get("converting").bool() && event.get("reconverting").bool() && !(self.ui.converting && self.ui.games.reconverting) {
+                    self.reconversion_began();
+                }
                 if event.get("stopping").bool() {
                     self.ui.stopping = true;
                 }
@@ -330,6 +339,7 @@ impl App {
                 self.ui.stopping = false;
                 self.ui.paused = false;
                 self.ui.held = false;
+                self.ui.jobs.line_done(event.get("line"));
                 for key in event.get("unfinished").arr() {
                     if let Some(row) = self.ui.queue.get_mut(key.str()) {
                         row.status = "waiting".into();
@@ -355,7 +365,7 @@ impl App {
                 }
             }
             _ => {
-                if !self.extra_event(name, event) && !self.mp_event(name, event) && !self.account_event(name, event) && !self.phone_event(name, event) && !self.wall_event(name, event)
+                if !self.ui.jobs.told(name, event) && !self.extra_event(name, event) && !self.mp_event(name, event) && !self.account_event(name, event) && !self.phone_event(name, event) && !self.wall_event(name, event)
                     && !self.games_event(name, event) {
                     self.options_event(name, event);
                 }

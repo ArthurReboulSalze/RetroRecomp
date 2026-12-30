@@ -108,6 +108,25 @@ class WindowWorkers(unittest.TestCase):
             Applier().start_cover_apply([(SimpleNamespace(title='x'), b'image')])
             self.assertTrue(seen.get(timeout=30))
 
+    def test_a_run_of_covers_says_how_far_it_is_and_that_it_is_over_whatever_ended_it(self):
+        class Applier(CoverApplier):
+            def __init__(self):
+                self.messages = queue.Queue()
+
+            tr = tr_en = staticmethod(lambda key, **values: key)
+
+        jobs = [(SimpleNamespace(title=name), image) for name, image in (('a', b'image'), ('b', None), ('c', b'image'))]
+        for fails, steps in ((None, [(0, 3), (1, 3), (2, 3), (3, 3)]), (OSError('gone'), [(0, 3), (3, 3)])):
+            owner, told = Applier(), []
+            with patch('retrorecomp.cover_apply.apply_cover', side_effect=fails or (lambda game, *_, **__: Outcome(game, True))), \
+                    patch('threading.excepthook'):
+                owner.start_cover_apply(jobs)
+                while not told or told[-1] != (3, 3):
+                    kind, *rest = owner.messages.get(timeout=30)
+                    if kind == 'covers_writing':
+                        told.append(tuple(rest))
+            self.assertEqual(told, steps)
+
     def test_a_machines_long_task_too_and_not_while_converting(self):
         seen = queue.Queue()
         profile = SimpleNamespace(option_keys=[SimpleNamespace(kind='action', name='pack', label='pack')],
