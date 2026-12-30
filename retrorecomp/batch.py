@@ -75,6 +75,8 @@ class BatchItem:
 
     # Not a field (no queue keeps it): the player asked for this very game, not for all of them or a folder (bios_choice.STAYS).
     picked = False
+    # Nor is it kept: the same as `also_for`, asked by the list « For » and not by this row's own menu. The list's present choice decides it again.
+    also_by_list = False
     # Not a field either: what else is built from this game's project, given its report and that report's file before the project goes (android_build).
     also_build = None
 

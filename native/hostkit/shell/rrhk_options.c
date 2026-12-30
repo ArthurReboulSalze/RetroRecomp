@@ -477,6 +477,22 @@ bool rrhk_options_screenshot(int menu) {
     if (combo->key[0] < SDL_SCANCODE_F1 || combo->key[0] > SDL_SCANCODE_F12) return !typing;
     return rr_options_host_fkey(combo->key[0], mod, false) && (!typing || ctrl);
 }
+/* The game itself has one of these buttons on player 1's pad: a control, a trigger a control is on, a button of its gun. */
+static bool combo_is_games(Uint32 mask) {
+    for (int a = 0; a < rrhk.machine->action_count; ++a) {
+        const int button = (int)rrhk.buttons[0][a];
+        if (button >= 0 && button < SDL_CONTROLLER_BUTTON_MAX && (mask & (1u << button))) return true;
+    }
+    if (((mask & RR_PAD_R2) && rrhk_trigger_bound(0)) || ((mask & RR_PAD_L2) && rrhk_trigger_bound(1))) return true;
+    for (int b = 0; b < SDL_CONTROLLER_BUTTON_MAX; ++b) if ((mask & (1u << b)) && rrhk_gun_button(0, b)) return true;
+    return false;
+}
+/* A command that cannot act now (Rewind off, a pace in a match) says so when it is pressed; not when it is one button that the game has:
+ * each press of it in play is the game's. Several buttons together are no press of the game. */
+bool rrhk_combo_may_speak(int index) {
+    const Uint32 mask = (Uint32)rr_options.combo[index].pad;
+    return (mask & (mask - 1)) || !combo_is_games(mask);
+}
 /* Issue 8 (3 December 2026): Quick save or Quick load let go before its hold was over, in play: one short notice says to hold longer.
  * Not when the game itself has one of these buttons on player 1's pad: there a short press is the game's. */
 void rrhk_options_let_go(bool playing) {
@@ -484,12 +500,7 @@ void rrhk_options_let_go(bool playing) {
     rr_options.let_go = 0;
     if (!playing || (index != RR_COMBO_SAVE && index != RR_COMBO_LOAD)) return;
     const Uint32 mask = (Uint32)rr_options.combo[index].pad;
-    for (int a = 0; a < rrhk.machine->action_count; ++a) {
-        const int button = (int)rrhk.buttons[0][a];
-        if (button >= 0 && button < SDL_CONTROLLER_BUTTON_MAX && (mask & (1u << button))) return;
-    }
-    if (((mask & RR_PAD_R2) && rrhk_trigger_bound(0)) || ((mask & RR_PAD_L2) && rrhk_trigger_bound(1))) return;
-    for (int b = 0; b < SDL_CONTROLLER_BUTTON_MAX; ++b) if ((mask & (1u << b)) && rrhk_gun_button(0, b)) return;
+    if (combo_is_games(mask)) return;
     rrhk_notice(rr_tr(rr_combo_info[index].hint), 1800);
 }
 bool rrhk_options_fast_forward(int menu) { return player1_only(rr_options_fast_forward, menu); }

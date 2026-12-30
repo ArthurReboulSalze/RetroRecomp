@@ -16,6 +16,7 @@ import struct
 
 FORMAT = 1
 METHODS = ('-lh0-', '-lh5-', '-lh6-', '-lh7-')
+FOLDER = '-lhd-'         # a folder's own entry
 # Dictionary bits of the LZSS window per method; the distance code table has (bits + 1) symbols.
 _DICT_BITS = {'-lh5-': 13, '-lh6-': 15, '-lh7-': 16}
 _NC, _NT, _TBIT, _CBIT = 510, 19, 5, 9
@@ -99,7 +100,9 @@ def members(source: bytes | str | Path) -> list[Member]:
         if packed < 0 or data + packed > len(blob):
             raise LhaError('member payload outside the archive')
         name, comment = _split_name(raw, directory)
-        if method != '-lhd-':      # a directory's own entry: no bytes, and the files below it name it in their path
+        if method == FOLDER:        # without a byte; its name ends in '/', as that of a folder stored as an empty file
+            name = name.rstrip('/') + '/'
+        if method != FOLDER or name != '/':
             out.append(Member(name, comment, method, packed, size, crc, level, data))
         pos = data + packed
     return out
@@ -296,7 +299,7 @@ def extract(source: bytes | str | Path, member: Member) -> bytes:
     """The bytes of one member, checked against its stored CRC-16."""
     blob = source if isinstance(source, bytes) else Path(source).read_bytes()
     payload = blob[member.data_offset:member.data_offset + member.packed_size]
-    if member.method == '-lh0-':
+    if member.method in ('-lh0-', FOLDER):
         data = payload[:member.size]
     elif member.method in _DICT_BITS:
         data = _lzh(payload, member.size, _DICT_BITS[member.method])

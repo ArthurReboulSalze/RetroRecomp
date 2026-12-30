@@ -4372,6 +4372,25 @@ static void rewind_refused_script(void) {
         stop = true;
     }
 }
+/* The same with Rewind on L1, which the game has: a press is the game's and says nothing. Select + L1 is no press of the game: it says so.
+ * In a match the pace combinations ask the same question (rrhk_combo_may_speak). */
+static bool own_speaks;
+static void rewind_own_button_script(void) {
+    RrhkUi *ui = rrhk_ui();
+    const int s = step++;
+    if (s == 1) {
+        CHECK(ui->buttons[0][A_L1] == SDL_CONTROLLER_BUTTON_LEFTSHOULDER && !rrhk_rewind_on());
+        CHECK(rrhk_combo_may_speak(RRHK_COMBO_REWIND) == own_speaks);
+        CHECK(rrhk_combo_may_speak(RRHK_COMBO_FAST));      /* R2: this machine has nothing on it */
+        ui->status[0] = 0;
+        if (own_speaks) button(SDL_CONTROLLER_BUTTON_BACK, true);
+        button(SDL_CONTROLLER_BUTTON_LEFTSHOULDER, true);
+    } else if (s == 5) {
+        CHECK(!strcmp(ui->status, own_speaks ? refused_way : "") && !ui->rewind_hold);
+        if (strcmp(ui->status, own_speaks ? refused_way : "")) fprintf(stderr, "  said \"%s\"\n", ui->status);
+        pad_hold(SDL_CONTROLLER_BUTTON_BACK, SDL_CONTROLLER_BUTTON_LEFTSHOULDER, false);
+    } else if (s == 8) stop = true;
+}
 static void rewind_nothing_script(void) {      /* a build without a copy (a bound of 0): turned on, it says « Not with this game » */
     const int s = step++;
     if (s == 1) {
@@ -5771,7 +5790,17 @@ int main(int argc, char **argv) {
             CHECK(rrhk_main(&off, "Capabilities", 2) == 0);
             CHECK(step >= 31);
             rewind_bound_calls = 0;
-            CHECK(rr_ini_set(L"Test3D.Options", L"options_key0", L"59", ini_file) && rr_ini_set(L"Test3D.Options", L"rewind_pad", L"0", ini_file) &&
+            CHECK(rr_ini_set(L"Test3D.Options", L"options_key0", L"59", ini_file));
+            for (int both = 0; both < 2; ++both) {
+                own_speaks = both != 0;
+                refused_way = "Rewind is off: F2 > Options > Rewind";
+                CHECK(rr_ini_set(L"Test3D.Options", L"rewind_pad", both ? L"528" : L"512", ini_file));      /* L1, then Select + L1 */
+                begin(rewind_own_button_script);
+                CHECK(rrhk_main(&off, "Capabilities", 2) == 0);
+                CHECK(step >= 9);
+                rewind_bound_calls = 0;
+            }
+            CHECK(rr_ini_set(L"Test3D.Options", L"rewind_pad", L"0", ini_file) &&
                   rr_ini_set(L"Test3D.Options", L"max_speed_pad", L"16777216", ini_file));      /* the defaults */
         }
         begin(rewind_script);

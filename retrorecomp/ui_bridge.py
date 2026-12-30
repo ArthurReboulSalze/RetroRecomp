@@ -738,6 +738,8 @@ class Bridge(RunHost, SharedBaseRun, OptionsServices, GamesServices, OnlineServi
 
     def op_preferences(self, values):
         self.set_preferences(values)
+        if 'convert_android' in values:
+            self.phone_list_chosen(values['convert_android'] is True)
         return {}
 
     def set_preferences(self, values: dict, wanted=None):
@@ -1284,19 +1286,16 @@ class Bridge(RunHost, SharedBaseRun, OptionsServices, GamesServices, OnlineServi
         """Convert these rows (the window's order): a new line, or the rows join the running one. `new_only` (« Convert all »
         during a run): a running line takes only the rows it does not hold yet, or that failed in it. `copies`: the question asked
         before (op_copies), `remove_copies`: it was answered « Remove them ». `picked`: whether these are rows the player selected
-        (batch.BatchItem.picked), for those this request adds; None (« Retry »): each stays what it was asked as. `android`:
-        « For: PC + Android », these rows make both; else those that were asked so (op_row_android)."""
-        if android:
-            self.op_row_android(keys, True)
-        for_phone, taken = self.phone_rows_asked(keys), ()
+        (batch.BatchItem.picked), for those this request adds; None (« Retry »): each stays what it was asked as. `android`: what
+        the list « For » says now, for these rows; those that their own menu asked for Android (op_row_android) make both whatever it says."""
+        self.phone_list_marks(keys, android)
+        for_phone = self.phone_rows_asked(keys)
         asked = self.copies_answered(copies, remove_copies)
         try:
-            answer = self.convert_rows(keys, new_only, asked, picked)
-            taken = answer.get('keys', keys)
-            return answer
+            return self.convert_rows(keys, new_only, asked, picked)
         finally:
             if for_phone:
-                self.phone_rows_joined(for_phone, taken, self.line)
+                self.phone_rows_joined(for_phone, self.line)
             asked.rest(self.log)            # nothing left in it when a line took the rows
 
     def convert_rows(self, keys, new_only, asked, picked=None):

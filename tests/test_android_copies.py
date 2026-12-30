@@ -128,7 +128,10 @@ class Line:
     """The window's line of conversions: runs what it is given when told to."""
 
     def __init__(self):
-        self.tasks = []
+        self.tasks, self.held = [], {0}             # `held`: the rows it has not finished
+
+    def pending_rows(self):
+        return self.held
 
     def add_tasks(self, tasks):
         self.tasks += tasks
@@ -152,6 +155,7 @@ class BridgeTests(Kept):
                             compiled_inventory=SimpleNamespace(snapshot=lambda: list(self.games.values()), gun_games=lambda games: set()))
         self.owner.phone_setup()
         self.owner.phone_copies = self.copies
+        self.owner.active, self.owner.running = ['r1'], set()
         self.owner.chosen_games = lambda keys: [self.games[one] for one in keys]
         self.owner.phone_make_now = self.make
         self.fails = None
@@ -315,8 +319,8 @@ class BridgeTests(Kept):
 
     # --- « PC and Android »
 
-    def row(self, letter='a', system='nes'):
-        item = self.owner.items['r1'] = BatchItem(self.root / 'a.nes', letter.upper(), system, dump(letter))
+    def row(self, letter='a', system='nes', name='r1'):
+        item = self.owner.items[name] = BatchItem(self.root / 'a.nes', letter.upper(), system, dump(letter))
         return item
 
     def test_the_choice_is_kept_with_the_row(self):
@@ -376,7 +380,7 @@ class BridgeTests(Kept):
     def test_a_row_whose_pc_game_was_up_to_date_gets_its_android_version(self):
         item, game = self.row(), self.game('a')
         self.owner.op_row_android(['r1'])
-        self.owner.phone_rows_joined(self.owner.phone_rows_asked(['r1']), ['r1'], self.line)
+        self.owner.phone_rows_joined(self.owner.phone_rows_asked(['r1']), self.line)
         with patch('retrorecomp.compiled_games.game_from_report', return_value=game):
             for _ in range(2):                      # the second time it is there
                 self.owner.android_after(item, {'status': 'current', 'report': 'r', 'executable': game.executable})
@@ -421,23 +425,71 @@ class BridgeTests(Kept):
         self.row()
         self.owner.op_row_android(['r1'])
         self.owner.phone_ask_set(key('a'), 'A', 'nes', 'failed', line=object())
-        self.owner.phone_rows_joined(self.owner.phone_rows_asked(['r1']), ['r1'], self.line)
+        self.owner.phone_rows_joined(self.owner.phone_rows_asked(['r1']), self.line)
         self.owner.phone_line_over(self.line)
         self.assertEqual(self.states(), {})
 
-    def test_a_row_the_line_had_finished_already_waits_for_nothing(self):
-        self.row()                                  # « Convert all » during a run: the line takes only what it does not hold yet
+    def test_a_row_the_line_does_not_hold_waits_for_nothing(self):
+        self.row()                                  # finished in it already (« Convert all » during a run), or refused by it (a BIOS that is missing)
         self.owner.op_row_android(['r1'])
-        for results, left in (({'r1': {'status': 'success'}}, {}), ({}, {'A': 'waiting'})):
-            self.owner.results = results
-            self.owner.phone_rows_joined(self.owner.phone_rows_asked(['r1']), [], self.line)
+        for held, left in ((set(), {}), ({0}, {'A': 'waiting'})):
+            self.line.held = held
+            self.owner.phone_rows_joined(self.owner.phone_rows_asked(['r1']), self.line)
             self.assertEqual(self.states(), left)
+
+    def test_a_refusal_leaves_nothing_waiting_while_another_line_runs(self):
+        item = self.row()
+        self.owner.active, self.line.held = ['another'], {0}
+        self.owner.convert_rows, self.owner.copies_answered = Mock(side_effect=ValueError('no BIOS')), Mock()
+        with self.assertRaises(ValueError):
+            self.owner.op_convert(['r1'], android=True)
+        self.assertEqual((self.states(), item.also_by_list), ({}, True))
+
+    # --- « For »
+
+    def test_pc_again_takes_the_list_s_mark_off_what_has_not_begun(self):
+        rows = {name: self.row(letter, name=name) for name, letter in (('r1', 'a'), ('r2', 'b'), ('r3', 'c'))}
+        self.owner.op_row_android(['r2'])           # its own right-click
+        self.owner.active, self.line.held = list(rows), {0, 1, 2}
+        self.owner.convert_rows, self.owner.copies_answered = Mock(return_value={}), Mock()
+        self.owner.op_convert(list(rows), android=True)
+        self.assertEqual(self.states(), {'A': 'waiting', 'B': 'waiting', 'C': 'waiting'})
+        self.assertEqual([item.also_for for item in rows.values()], [(), ('android',), ()], 'the queue keeps the row\'s own choice only')
+        for item in rows.values():
+            self.owner.android_also(item)           # the line has taken them already
+        self.owner.running = {'r3'}
+        self.owner.op_preferences({'convert_android': False})
+        self.assertEqual({name: self.owner.phone_row(item).get('android', False) for name, item in rows.items()}, {'r1': False, 'r2': True, 'r3': True})
+        self.assertEqual(self.states(), {'B': 'waiting', 'C': 'waiting'})
+        rows['r1'].also_build({}, None)             # nothing is made
+        self.assertEqual(self.copies.all(), {})
+        # the one that ran has ended: the list decides again
+        self.owner.running = set()
+        self.owner.android_after(rows['r3'], {'status': 'error'})
+        self.assertFalse(self.owner.phone_wants(rows['r3']))
+        self.owner.op_convert(list(rows))
+        self.assertEqual([self.owner.phone_wants(item) for item in rows.values()], [False, True, False])
+
+    def test_pc_again_leaves_what_compiled_games_asked_for(self):
+        self.row()
+        self.game('a')
+        self.convert('a')
+        self.owner.phone_list_marks(['r1'], True)
+        self.owner.op_preferences({'convert_android': False})
+        self.assertEqual(self.states(), {'A': 'waiting'})
+
+    def test_both_chosen_during_a_run_is_for_the_rows_that_wait_in_it(self):
+        rows = {name: self.row(letter, name=name) for name, letter in (('r1', 'a'), ('r2', 'b'), ('r3', 'c'))}
+        self.owner.active, self.owner.running, self.line.held = ['r1', 'r2'], {'r1'}, {0, 1}
+        self.owner.op_preferences({'convert_android': True})
+        self.assertEqual([item.also_by_list for item in rows.values()], [False, True, False])
+        self.assertEqual(self.states(), {'B': 'waiting'})
 
     def test_rows_no_line_took_wait_for_nothing(self):
         self.row()
         self.owner.op_row_android(['r1'])
         self.owner.phone_ask_set(key('b'), 'B', 'nes', 'making')        # a phone's own tick
-        self.owner.phone_rows_joined(self.owner.phone_rows_asked(['r1']), (), None)
+        self.owner.phone_rows_joined(self.owner.phone_rows_asked(['r1']), None)
         self.assertEqual(self.states(), {'B': 'making'})
 
     # --- a visit

@@ -1521,7 +1521,7 @@ X68000 too, without asking again**.
     with this game », « This game writes its save all the time: no rewind ». Nothing is turned on: the copies take memory (`rrhk_rewind_refused`).
     The same rule holds for the kit's other commands: in a match Rewind, Fast forward and a computer's fast loading say « Not during a multiplayer game »,
     the pad's Max speed « Set by the host in multiplayer » as its key did, and Change disc with no disc « Not with this game ». A button the game itself has stays the
-    game's, without a word. Self-tests: `rewind_refused_script`, and the match's tiles in `tools/hostkit_session_selftest.py`.
+    game's, without a word; several buttons together are no press of the game, and speak (`rrhk_combo_may_speak`). Self-tests: `rewind_refused_script`, `rewind_own_button_script`, and the match's tiles in `tools/hostkit_session_selftest.py`.
   * **Off, nothing runs.** The size of a copy (`snap_bound`, one snapshot on some machines) is asked only once the option is on; a
     build without a copy (a bound of 0) then reads « Not with this game ». Every reset forgets the copies: Shift+F1 and the pad's
     Restart (`rrhk_rewind_forget`), a quick load, a resumed session.
