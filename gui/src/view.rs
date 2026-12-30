@@ -131,7 +131,7 @@ impl Btn {
             Btn::Sign => (None, "tip_account"),
             Btn::Fold => (None, "bar_close"),
             Btn::More => (Some("more_word"), "tip_more"),
-            Btn::Columns => (Some("columns_word"), "tip_columns"),
+            Btn::Columns => (Some("columns_word"), "tip_columns_button"),
             Btn::LogCopy => (Some("log_copy"), "tip_log_copy"),
             Btn::Account => (None, "tip_account"),
         }
@@ -740,6 +740,9 @@ pub fn hit(ui: &Ui, l: &Layout, x: i32, y: i32) -> Option<Target> {
     if l.log_bar.contains(x, y) {
         return Some(Target::LogBar);
     }
+    if l.modern.as_ref().is_some_and(|placed| placed.log_head.contains(x, y)) {
+        return None;            // the log's title: nothing to select there
+    }
     if l.log.contains(x, y) {
         return Some(Target::Log);
     }
@@ -1212,7 +1215,7 @@ pub fn paint_log_text(ui: &Ui, l: &Layout, p: &mut Paint) {
                 if let Some(seconds) = ui.log.stamp(row.line.wrapping_sub(ui.log.dropped)) {
                     let words = crate::model::clock_text(seconds);
                     let w = p.text.width(&words, style);
-                    p.text.draw(c, &words, area.x - stamp_gap - w, row.y, style, pal.subtle_border);
+                    p.text.draw(c, &words, area.x - stamp_gap - w, row.y, style, if ui.modern() { pal.disabled } else { pal.subtle_border });
                 }
             }
             // the welcome resting at the top keeps its colours: the logo in gold, the message's prefix in gold and its words in the text's

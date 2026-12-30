@@ -23,7 +23,7 @@ const HEADING: f32 = 36.0;
 const STRIP: f32 = 40.0;
 const LOG_HEAD: f32 = 34.0;
 /// The cells' margins, and the picture before a conversion's words.
-pub const CELL: f32 = 12.0;
+pub const CELL: f32 = 10.0;
 const BAR: f32 = 12.0;
 const LIST_LEAST: f32 = 110.0;
 const TALL_AREA: f32 = 520.0;
@@ -53,6 +53,18 @@ fn face(btn: Btn) -> (Thin, &'static str) {
         Btn::FrontEnd => (Thin::FrontEnd, "front_end"),
         _ => (Thin::Clear, "clear"),
     }
+}
+
+/// The same in a word, for a line too short for all of them whole; none: no shorter way to say it. Its hint starts with the whole name.
+fn short(btn: Btn) -> Option<&'static str> {
+    Some(match btn {
+        Btn::AddFolder | Btn::ScanFolder => "folder_short",
+        Btn::RomFolders => "roms_short",
+        Btn::OpenFolder => "games_short",
+        Btn::NewPaths => "paths_short",
+        Btn::Clear => "clear_short",
+        _ => return None,
+    })
 }
 
 /// How many games wait for paths found since they were made: the count on its button.
@@ -86,22 +98,38 @@ pub fn layout(ui: &Ui, text: &mut Text, s: Scale, l: &mut Layout, m: &mut Placed
     let right = m.head.right() - s.px(16.0);
     let tools = tools(ui);
     let (mut gap, apart, side) = (s.px(8.0), s.px(5.0), s.px(TOOL));
-    let mut widths: Vec<i32> = tools.iter().map(|tool| match tool {
-        None => apart,
-        Some(btn) => {
-            let count = if *btn == Btn::NewPaths { waiting_paths(ui) } else { None };
-            button_width(text, s, &ui.strings.t(face(*btn).1), count.as_deref())
-        }
-    }).collect();
+    // whole words with fair margins, else closer; then, from the last one, short words, then the pictures alone (their hint says the name)
+    let wide = |text: &mut Text, btn: Btn, key: &str, tight: bool| {
+        let count = if btn == Btn::NewPaths { waiting_paths(ui) } else { None };
+        button_width(text, s, ui.strings.t(key).trim_end_matches('…'), count.as_deref(), tight)
+    };
+    let whole = |text: &mut Text, tight: bool| -> Vec<i32> { tools.iter().map(|tool| tool.map_or(apart, |btn| wide(text, btn, face(btn).1, tight))).collect() };
+    let mut widths = whole(text, false);
     let room = right - from - name_w - s.px(10.0) - if count_w > 0 { count_w + s.px(10.0) } else { 0 };
     let sum = |widths: &[i32], gap: i32| widths.iter().sum::<i32>() + gap * (widths.len() as i32 - 1).max(0);
     let kept = tools.iter().position(|tool| *tool == Some(Btn::FrontEnd));
-    for index in (0..tools.len()).rev().filter(|index| Some(*index) != kept).chain(kept) {
-        if sum(&widths, gap) <= room {
-            break;
+    let order: Vec<usize> = (0..tools.len()).rev().filter(|index| Some(*index) != kept).chain(kept).collect();
+    if sum(&widths, gap) > room {
+        (widths, gap) = (whole(text, true), s.px(6.0));
+        for &index in &order {
+            if sum(&widths, gap) <= room {
+                break;
+            }
+            if let Some((btn, key)) = tools[index].and_then(|btn| Some((btn, short(btn)?))) {
+                let less = wide(text, btn, key, true);
+                if less < widths[index] {
+                    widths[index] = less;
+                    m.shortened.push(btn);
+                }
+            }
         }
-        if tools[index].is_some() {
-            widths[index] = side;
+        for &index in &order {
+            if sum(&widths, gap) <= room {
+                break;
+            }
+            if tools[index].is_some() {
+                widths[index] = side;
+            }
         }
     }
     // upright, the pictures alone leave little to the name: they stand closer, then it is written smaller
@@ -116,9 +144,6 @@ pub fn layout(ui: &Ui, text: &mut Text, s: Scale, l: &mut Layout, m: &mut Placed
         match tool {
             Some(btn) => {
                 l.buttons.push((*btn, Rect::new(x, middle - side / 2, *w, side)));
-                if *w > side {
-                    m.worded.push(*btn);
-                }
             }
             None => m.splits.push(Rect::new(x + w / 2, middle - s.px(11.0), hair(s), s.px(22.0))),
         }
@@ -158,7 +183,9 @@ pub fn layout(ui: &Ui, text: &mut Text, s: Scale, l: &mut Layout, m: &mut Placed
         // the log at its usual size is lower here: about a fifth of a high window (the mock-up's 188 of 950)
         shared = shared.max(room - s.px(188.0)).min(room - s.px(LOG_HEAD) - 5 * text.line_height(crate::view::mono_style(s)));
     }
-    let list_h = if ui.log_hidden { room.max(least) } else { shared.max(least).min((room - s.px(crate::grip::Grip::Log.sizes().1)).max(least)) };
+    // pulled down as far as it goes, the log keeps its title and two whole lines
+    let log_least = s.px(LOG_HEAD) + s.px(16.0) + 2 * hair(s) + 2 * text.line_height(crate::view::mono_style(s));
+    let list_h = if ui.log_hidden { room.max(least) } else { shared.max(least).min((room - log_least).max(least)) };
     (l.split_room, l.split_reference) = (room, reference as i32);
     l.table = Rect::new(area.x, area.y, area.w, list_h);
     if strip_h > 0 {
@@ -173,14 +200,28 @@ pub fn layout(ui: &Ui, text: &mut Text, s: Scale, l: &mut Layout, m: &mut Placed
     l.table_bar = Rect::new(inner.right() - bar, l.body.y, bar, l.body.h);
     l.row = s.px(ROW);
     l.rows_shown = (l.body.h / l.row.max(1)).max(1) as usize;
-    l.columns = columns(ui).fitting(l.heading.w, s);
+    if ui.queue.rows.len() <= l.rows_shown {
+        // no scrollbar: the rows go to the card's edge, and answer there
+        (l.body.w, l.table_bar) = (inner.w, Rect::new(inner.right(), l.body.y, 0, l.body.h));
+    }
+    l.columns = columns(ui, l.heading.w, s).fitting(l.heading.w, s);
     if ui.queue.rows.is_empty() {
         l.empty = Some(inner);
+        // what a first visit needs, in the middle of the list: the head's own two buttons again
+        let block = blank(text, s, inner);
+        let words = [Btn::AddRoms, Btn::AddFolder].map(|btn| (btn, button_width(text, s, &ui.strings.t(face(btn).1), None, false)));
+        let mut x = inner.x + (inner.w - words[0].1 - words[1].1 - s.px(8.0)) / 2;
+        if x > inner.x + s.px(20.0) {
+            for (btn, w) in words {
+                l.buttons.push((btn, Rect::new(x, block.buttons, w, s.px(36.0))));
+                x += w + s.px(8.0);
+            }
+        }
     }
     let log = l.log.inset(hair(s), hair(s));
     m.log_head = Rect::new(log.x, log.y, log.w, s.px(LOG_HEAD).min(log.h));
     if log.h > s.px(LOG_HEAD) {
-        let copy = button_width(text, s, &ui.strings.t("log_copy"), None) - s.px(8.0);
+        let copy = button_width(text, s, &ui.strings.t("log_copy"), None, false) - s.px(8.0);
         l.buttons.push((Btn::LogCopy, Rect::new(log.right() - s.px(6.0) - copy, log.y + s.px(4.0), copy, s.px(26.0))));
     }
     let under = Rect::new(log.x, m.log_head.bottom(), log.w, log.bottom() - m.log_head.bottom());
@@ -194,14 +235,43 @@ pub fn layout(ui: &Ui, text: &mut Text, s: Scale, l: &mut Layout, m: &mut Placed
     l.log_rows = (l.log_text.h / text.line_height(crate::view::mono_style(s)).max(1)).max(1) as usize;
 }
 
-/// The queue's columns as the player set them; those he never touched are as wide as this style's larger text and its signs ask.
-fn columns(ui: &Ui) -> crate::columns::Own {
+/// The queue's columns as the player set them; those he never touched are as wide as this style's larger text and its signs ask, and the file's
+/// comes only where the others keep their words whole.
+fn columns(ui: &Ui, room: i32, s: Scale) -> crate::columns::Own {
     use crate::columns::ListColumn;
     let mut own = ui.queue_columns.clone();
-    for (column, wide) in [(Column::System, 118.0), (Column::Video, 134.0), (Column::Size, 68.0), (Column::Cover, 80.0), (Column::Status, 182.0)] {
+    let touched = own != crate::columns::Own::default();
+    let large = room >= s.px(888.0);
+    let widths = if large { [178.0, 112.0, 126.0, 66.0, 76.0, 176.0] } else { [178.0, 110.0, 118.0, 64.0, 72.0, 160.0] };
+    for (column, wide) in [Column::Title, Column::System, Column::Video, Column::Size, Column::Cover, Column::Status].into_iter().zip(widths) {
         own.widths.entry(column.name().to_string()).or_insert(wide);
     }
+    if !touched && !large {
+        own.hidden.insert(Column::File.name().to_string());
+        // upright, the reports' column comes when there is one
+        if room < s.px(560.0) && ui.queue.rows.iter().all(|row| row.reported.is_empty()) {
+            own.hidden.insert(Column::Report.name().to_string());
+        }
+    }
     own
+}
+
+/// The empty list's block, from its top: the picture when there is room for it, the title, the sentence, the two buttons.
+struct Blank {
+    art: Option<i32>,
+    title: i32,
+    hint: i32,
+    buttons: i32,
+}
+
+fn blank(text: &Text, s: Scale, area: Rect) -> Blank {
+    let (title_h, hint_h, tile) = (text.line_height(strong(s, 18.0)), text.line_height(plain(s, 14.0)), s.px(54.0));
+    let words = title_h + s.px(8.0) + hint_h + s.px(20.0) + s.px(36.0);
+    let art = area.h >= words + tile + s.px(16.0) + s.px(64.0);
+    let mut y = area.y + (area.h - words - if art { tile + s.px(16.0) } else { 0 }) / 2;
+    let picture = art.then_some(y);
+    y += if art { tile + s.px(16.0) } else { 0 };
+    Blank { art: picture, title: y, hint: y + title_h + s.px(8.0), buttons: y + title_h + s.px(8.0) + hint_h + s.px(20.0) }
 }
 
 /// The count behind the page's name: nothing for an empty list.
@@ -212,15 +282,16 @@ fn count(ui: &Ui) -> String {
 /// Machine and its « i », Screen and its « i », For; the columns' button at the right.
 fn fields(ui: &Ui, text: &mut Text, s: Scale, l: &mut Layout, area: Rect) {
     let style = plain(s, BODY);
-    let (h, mark, gap) = (s.px(FIELD), s.px(24.0), s.px(8.0));
+    let (h, mark, gap) = (s.px(FIELD), s.px(24.0), s.px(if l.narrow { 4.0 } else { 8.0 }));
+    let around = s.px(if l.narrow { 43.0 } else { 46.0 });
     let mut said: Vec<Vec<String>> = vec![crate::view::system_display(ui).to_vec(), crate::view::video_display(ui).to_vec()];
     if ui.phone.offered {
         said.push(crate::phone::format_display(ui));
     }
     // the columns' button is its picture alone when the line is short
-    let word = button_width(text, s, &ui.strings.t("columns_word"), None);
+    let word = button_width(text, s, &ui.strings.t("columns_word"), None, false);
     let marks = 2 * (mark + s.px(4.0));
-    let wide = |text: &mut Text, at: usize| -> Vec<i32> { said.iter().map(|words| text.width(&words[at.min(words.len() - 1)], style) + s.px(46.0)).collect() };
+    let wide = |text: &mut Text, at: usize| -> Vec<i32> { said.iter().map(|words| text.width(&words[at.min(words.len() - 1)], style) + around).collect() };
     let total = |widths: &[i32]| widths.iter().sum::<i32>() + marks + gap * widths.len() as i32;
     let mut widths = wide(text, 0);
     let mut columns = word;
@@ -230,12 +301,12 @@ fn fields(ui: &Ui, text: &mut Text, s: Scale, l: &mut Layout, area: Rect) {
     if total(&widths) + columns > area.w {
         widths = wide(text, 1);
     }
-    let over = total(&widths) + columns - area.w;
-    if over > 0 {
-        let sum: i32 = widths.iter().sum();
-        for w in &mut widths {
-            *w = (*w - (over * *w + sum - 1) / sum.max(1)).max(s.px(56.0));
-        }
+    // what is still missing comes from the widest: a short word stays whole
+    let mut over = total(&widths) + columns - area.w;
+    while over > 0 {
+        let Some(widest) = widths.iter_mut().max().filter(|w| **w > s.px(56.0)) else { break };
+        *widest -= 1;
+        over -= 1;
     }
     let mut x = area.x;
     let mut fields = widths.iter().map(|w| *w);
@@ -267,13 +338,13 @@ pub fn paint(ui: &mut Ui, l: &Layout, m: &Placed, p: &mut Paint) {
     // (whole or not at all: upright, the name takes its room)
     let count = count(ui);
     if from + p.text.width(&count, count_font) <= m.title.right() {
-        p.text_left(Rect::new(from, m.title.y + p.px(3.0), m.title.right() - from, m.title.h), &count, count_font, t.muted);
+        p.text_left(Rect::new(from, m.title.y + p.px(2.0), m.title.right() - from, m.title.h), &count, count_font, t.muted);
     }
     for split in m.splits.iter().filter(|split| split.x >= m.bar.right()) {
         p.c.fill(*split, t.line);
     }
-    for (btn, rect) in l.buttons.iter().filter(|(_, rect)| rect.x >= m.bar.right()) {
-        button(ui, m, p, *btn, *rect);
+    for (btn, rect) in l.buttons.iter().filter(|(_, rect)| rect.x >= m.bar.right() && !l.table.contains(rect.x, rect.y)) {
+        button(ui, m, p, *btn, *rect, t.page);
     }
     footer(ui, l, p);
     if let Some(strip) = l.strip {
@@ -305,7 +376,7 @@ pub fn paint(ui: &mut Ui, l: &Layout, m: &Placed, p: &mut Paint) {
     for (rect, target) in [(l.system_info, Target::SystemInfo), (l.video_info, Target::VideoInfo)] {
         p.thin(Thin::Info, if ui.hover == Some(target) { t.text } else { t.muted }, 16.0, rect.centre());
     }
-    table(ui, l, p);
+    table(ui, l, m, p);
     // --- the handle and the log
     let lit = ui.hover == Some(Target::Grip(crate::grip::Grip::Log)) || ui.gripped == Some(crate::grip::Grip::Log);
     let (cx, cy) = l.handle.centre();
@@ -317,7 +388,7 @@ pub fn paint(ui: &mut Ui, l: &Layout, m: &Placed, p: &mut Paint) {
         p.text_left(Rect::new(head.x + p.px(14.0), head.y, head.w / 2, head.h), &ui.strings.t("log_word"), style, t.muted);
         p.c.fill(Rect::new(head.x, head.bottom() - hair(p.s), head.w, hair(p.s)), t.faint);
         if let Some((btn, rect)) = l.buttons.iter().find(|(btn, _)| *btn == Btn::LogCopy) {
-            button(ui, m, p, *btn, *rect);
+            button(ui, m, p, *btn, *rect, t.inset);
         }
         if l.log_text.h > 0 {
             crate::view::paint_log_text(ui, l, p);
@@ -325,7 +396,8 @@ pub fn paint(ui: &mut Ui, l: &Layout, m: &Placed, p: &mut Paint) {
     }
 }
 
-fn button(ui: &Ui, m: &Placed, p: &mut Paint, btn: Btn, rect: Rect) {
+/// `ground`: what the button lies on.
+fn button(ui: &Ui, m: &Placed, p: &mut Paint, btn: Btn, rect: Rect, ground: u32) {
     let t = p.tones();
     let state = state_of(ui, btn);
     let focused = ui.band_focus == Some(btn);
@@ -345,15 +417,21 @@ fn button(ui: &Ui, m: &Placed, p: &mut Paint, btn: Btn, rect: Rect) {
             let words = ui.strings.t("log_copy");
             let x = rect.right() - p.px(8.0) - p.text.width(&words, style);
             p.thin(Thin::Copy, t.muted, 14.0, (x - p.px(13.0), rect.y + rect.h / 2));
-            p.text_left(Rect::new(x, rect.y, rect.right() - x, rect.h), &words, style, t.text);
+            p.line_left(Rect::new(x, rect.y, rect.right() - x, rect.h), &words, style, t.text);
         }
         _ => {
             let (icon, key) = face(btn);
-            let worded = m.worded.contains(&btn);
+            let worded = rect.w > rect.h + p.px(6.0);
+            // (in the empty list the words are always whole)
+            let key = short(btn).filter(|_| m.shortened.contains(&btn) && ground == t.page).unwrap_or(key);
             let word = if worded { ui.strings.t(key).trim_end_matches('…').to_string() } else { String::new() };
-            let count = if btn == Btn::NewPaths && worded { waiting_paths(ui) } else { None };
-            let kind = if matches!(btn, Btn::AddRoms | Btn::ScanGames) { Kind::Filled } else { Kind::Outlined(t.page) };
-            p.thin_button(rect, kind, state, focused, &Said { icon, word: &word, count, px: BODY });
+            let count = if btn == Btn::NewPaths { waiting_paths(ui) } else { None };
+            let kind = if matches!(btn, Btn::AddRoms | Btn::ScanGames) { Kind::Filled } else { Kind::Outlined(ground) };
+            let waits = count.is_some() && !worded && !state.disabled;
+            p.thin_button(rect, kind, state, focused, &Said { icon, word: &word, count: count.filter(|_| worded), px: BODY });
+            if waits {
+                p.dot((rect.right() - p.px(8.0), rect.y + p.px(8.0)), t.accent, ground);
+            }
         }
     }
 }
@@ -385,21 +463,21 @@ fn paint_strip(ui: &Ui, rect: Rect, p: &mut Paint) {
     let failed = line.fill == Fill::Failed;
     let share = match line.fill { Fill::Share(share) | Fill::ShareMoving(share) => Some(ui.strip.drawn(share.clamp(0.0, 1.0))), _ => None };
     let figures = if line.figures.is_empty() { share.map(|share| format!("{} %", (share * 100.0) as i32)).unwrap_or_default() } else { line.figures.clone() };
-    if !figures.is_empty() {
-        let room = (right - rect.x) / 2;
-        right -= p.text_right(right, rect.y + (rect.h - p.text.line_height(style)) / 2, room, &figures, style, t.text) + p.px(12.0);
-    }
-    // the bar takes what the words leave, never less than a sixth of the line nor more than 280
-    let most = p.px(280.0).min((right - rect.x) / 2);
+    let gap = p.px(12.0);
+    let counted = if figures.is_empty() { 0 } else { p.text.width(&figures, style).min((right - rect.x) / 2) + gap };
+    // the words, then the bar beside them, then its figures: together at the left; a long sentence leaves the bar a sixth of the line
+    let room = (right - rect.x - counted).max(0);
+    let most = p.px(280.0).min(room / 2);
     let wanted = p.text.width(&line.text, style);
-    let bar = if failed { 0 } else { (right - rect.x - wanted - p.px(12.0)).clamp((right - rect.x) / 6, most) };
-    let words = Rect::new(rect.x, rect.y, (right - rect.x - bar - p.px(12.0)).max(0), rect.h);
-    p.text_left(words, &line.text, style, if failed { t.error } else { t.muted });
+    let bar = if failed { 0 } else { (room - wanted - gap).clamp((room / 6).min(most), most) };
+    let said = wanted.min((room - bar - if failed { 0 } else { gap }).max(0));
+    p.line_left(Rect::new(rect.x, rect.y, said, rect.h), &line.text, style, if failed { t.error } else { t.muted });
     if bar == 0 {
         return;
     }
-    let track = Rect::new(right - bar, rect.y + (rect.h - p.px(6.0)) / 2, bar, p.px(6.0));
-    p.c.round_rect(track, track.h / 2, t.control);
+    let track = Rect::new(rect.x + said + gap, rect.y + (rect.h - p.px(6.0)) / 2, bar, p.px(6.0));
+    p.line_left(Rect::new(track.right() + gap, rect.y, counted, rect.h), &figures, style, t.text);
+    p.c.round_rect(track, track.h / 2, t.line);
     if !matches!(line.fill, Fill::Share(_)) {
         // something goes along the bar: alone when nothing is known, dim behind a share that can stand still a while
         let ink = if share.is_some() { t.soft_line } else { t.accent };
@@ -416,12 +494,16 @@ fn paint_strip(ui: &Ui, rect: Rect, p: &mut Paint) {
     }
 }
 
-fn table(ui: &Ui, l: &Layout, p: &mut Paint) {
+fn table(ui: &Ui, l: &Layout, m: &Placed, p: &mut Paint) {
     let t = p.tones();
     p.boxed(l.table, 14.0, t.line, t.inset);
     let inner = l.table.inset(hair(p.s), hair(p.s));
     if let Some(area) = l.empty {
-        return empty(ui, area, p);
+        empty(ui, area, p);
+        for (btn, rect) in l.buttons.iter().filter(|(btn, rect)| matches!(btn, Btn::AddRoms | Btn::AddFolder) && area.contains(rect.x, rect.y)) {
+            button(ui, m, p, *btn, *rect, t.inset);
+        }
+        return;
     }
     let radius = p.px(14.0) - hair(p.s);
     let under = p.c.corners_under(inner, radius);
@@ -455,17 +537,15 @@ fn table(ui: &Ui, l: &Layout, p: &mut Paint) {
     let texts = RowTexts { strings: &ui.strings, systems: &ui.systems };
     let (body, first) = (l.body, ui.table_first);
     let pal = p.pal;
-    // the rows go to the card's edge when no scrollbar stands there
-    let scrolls = rows.len() > l.rows_shown;
-    let wide = Rect::new(body.x, body.y, body.w + if scrolls { 0 } else { l.table_bar.w }, body.h);
-    p.c.clipped(wide, |c| {
+    let scrolls = !l.table_bar.is_empty();
+    p.c.clipped(body, |c| {
         let mut paint = Paint { c, text: p.text, icons: p.icons, pal, s: p.s };
         let p = &mut paint;
         let (style, line) = (plain(p.s, BODY), hair(p.s));
         for slot in 0..=l.rows_shown {
             let index = first + slot;
             let Some(row) = rows.get(index) else { break };
-            let rect = Rect::new(body.x, body.y + slot as i32 * l.row, wide.w, l.row);
+            let rect = Rect::new(body.x, body.y + slot as i32 * l.row, body.w, l.row);
             let selected = ui.queue.selected.contains(&row.key);
             let ground = if selected { t.soft } else if ui.hover == Some(Target::Row(index)) { t.row_lit } else { t.inset };
             p.c.fill(rect, ground);
@@ -489,14 +569,15 @@ fn table(ui: &Ui, l: &Layout, p: &mut Paint) {
                             p.text_centred(Rect::new(rect.x + at, rect.y, w, rect.h), "R", bold, if row.reported == "sent" { t.accent } else { t.muted });
                         }
                     }
-                    Column::File => file(p, row.place(), cell, t.text, t.disabled),
-                    Column::Status => status(ui, p, row, &texts.column(row, column, rows), cell, runs, tint),
+                    Column::File => file(p, row.place(), cell, t.text, if selected { t.muted } else { t.disabled }),
+                    Column::Status => status(ui, p, row, &texts.column(row, column, rows), cell, (runs, selected), tint),
                     _ => {
                         let mut value = texts.column(row, column, rows);
                         if column == Column::System && p.text.width(&value, style) > cell.w {
                             value = texts.systems.get(&row.system).map_or(value, |system| system.label.clone());
                         }
-                        let ink = if row.error.is_some() || matches!(row.tint(), Tint::Error) { t.error } else if matches!(column, Column::Title | Column::System) { t.text } else { t.muted };
+                        // (a failure is said in its own cell, not all along the row)
+                        let ink = if matches!(column, Column::Title | Column::System) { t.text } else { t.muted };
                         p.text_left(cell, &value, style, ink);
                     }
                 }
@@ -523,15 +604,31 @@ fn file(p: &mut Paint, path: &str, cell: Rect, ink: u32, dim: u32) {
     p.text_left(Rect::new(cell.x + used, cell.y, (cell.w - used).max(0), cell.h), &folder, style, dim);
 }
 
+/// A row that is done or failed keeps the PC's sign where the others have theirs: its words start where theirs do.
+fn signed(ui: &Ui, row: &crate::model::Row) -> bool {
+    ui.phone.offered && matches!(row.tint(), Tint::Success | Tint::Error)
+}
+
+/// What stands before a conversion's words: the dot, the signs.
+pub fn signs_width(ui: &Ui, row: &crate::model::Row, s: Scale) -> i32 {
+    let signs = match crate::phone::row_way(ui, row) {
+        Some(way) => s.px(16.0) * if way.phone == Stage::Never { 1 } else { 2 } + s.px(5.0),
+        None if signed(ui, row) => s.px(21.0),
+        None => 0,
+    };
+    s.px(20.0) + signs
+}
+
 /// The conversion's cell: a dot in its colour (it turns while the row runs), the PC's and the phone's signs, the words.
-fn status(ui: &Ui, p: &mut Paint, row: &crate::model::Row, words: &str, cell: Rect, runs: bool, tint: u32) {
+fn status(ui: &Ui, p: &mut Paint, row: &crate::model::Row, words: &str, cell: Rect, (runs, selected): (bool, bool), tint: u32) {
     let t = p.tones();
+    let dim = if selected { t.muted } else { t.disabled };
     let middle = cell.y + cell.h / 2;
     let done = matches!(row.tint(), Tint::Success);
     if runs {
         p.turning((cell.x + p.px(6.5), middle), 13.0, (!ui.held).then_some(ui.spin), t.accent, t.soft_line);
     } else {
-        let colour = if done { t.green } else if matches!(row.tint(), Tint::Error) { t.error } else { t.disabled };
+        let colour = if done { t.green } else if matches!(row.tint(), Tint::Error) { t.error } else { dim };
         p.c.disc((cell.x + p.px(6.5)) as f32, middle as f32, 3.5 * p.s.0, colour);
     }
     let mut x = cell.x + p.px(20.0);
@@ -540,11 +637,11 @@ fn status(ui: &Ui, p: &mut Paint, row: &crate::model::Row, words: &str, cell: Re
     let mut ink = if runs { t.accent } else if row.status == "waiting" { t.muted } else { tint };
     if let Some(way) = &way {
         let colour = |stage: Stage| match stage {
-            Stage::Waits => t.disabled,
+            Stage::Waits => dim,
             Stage::Runs => t.accent,
             Stage::Done => t.green,
             Stage::Failed => t.error,
-            Stage::Never => t.disabled,
+            Stage::Never => dim,
         };
         for (icon, stage) in [(Thin::Pc, way.pc), (Thin::Phone, way.phone)] {
             if stage == Stage::Never && icon == Thin::Phone {
@@ -558,6 +655,9 @@ fn status(ui: &Ui, p: &mut Paint, row: &crate::model::Row, words: &str, cell: Re
             said = ui.strings.t(way.words);
             ink = match way.phone { Stage::Waits => t.text, Stage::Never => t.muted, stage => colour(stage) };
         }
+    } else if signed(ui, row) {
+        p.thin(Thin::Pc, if done { t.green } else { dim }, 14.0, (x + p.px(7.0), middle));
+        x += p.px(21.0);
     }
     let style = plain(p.s, BODY);
     p.text_left(Rect::new(x, cell.y, cell.right() - x, cell.h), &said, style, ink);
@@ -570,21 +670,19 @@ fn empty(ui: &Ui, area: Rect, p: &mut Paint) {
     let frame = area.inset(p.px(14.0), p.px(14.0));
     p.dashes(frame, 12.0, if lit { t.accent } else { t.line_strong });
     let (title, hint) = (strong(p.s, 18.0), plain(p.s, 14.0));
-    let (title_h, hint_h, tile) = (p.text.line_height(title), p.text.line_height(hint), p.px(54.0));
-    let art = frame.h >= tile + title_h + hint_h + p.px(60.0);
-    let block = if art { tile + p.px(16.0) } else { 0 } + title_h + p.px(8.0) + hint_h;
-    let mut y = frame.y + (frame.h - block) / 2;
-    if art {
+    let block = blank(p.text, p.s, area);
+    if let Some(y) = block.art {
+        let tile = p.px(54.0);
         let at = Rect::new(frame.x + (frame.w - tile) / 2, y, tile, tile);
         p.filled(at, 16.0, t.control);
         p.thin(Thin::Tray, t.accent, 26.0, at.centre());
-        y += tile + p.px(16.0);
     }
     let room = frame.inset(p.px(16.0), 0);
-    p.text_centred(Rect::new(room.x, y, room.w, title_h), &ui.strings.t("empty_title"), title, t.text);
-    y += title_h + p.px(8.0);
+    let line = p.text.line_height(title);
+    p.text_centred(Rect::new(room.x, block.title, room.w, line), &ui.strings.t("empty_title"), title, t.text);
     let words = ui.strings.t(if crate::display::drops_off() { "empty_hint_no_drop" } else { "empty_hint" });
-    p.text_centred(Rect::new(room.x, y, room.w, hint_h), &words, hint, t.muted);
+    let line = p.text.line_height(hint);
+    p.text_centred(Rect::new(room.x, block.hint, room.w, line), &words, hint, t.muted);
 }
 
 /// The window's last line: how the fallback is told, or what is counted; the motto, the version.

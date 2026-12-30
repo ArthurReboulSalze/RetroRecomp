@@ -130,7 +130,7 @@ impl App {
             (at, led) => at.or(led.map(|(_, due)| due)),
         };
         // the portrait's animation is a part of the band like a tile's play: under the pointer only, from its start
-        match (self.ui.hover == Some(Target::Portrait), self.ui.portrait_since) {
+        match (self.ui.over_portrait(), self.ui.portrait_since) {
             (true, None) => self.ui.portrait_since = Some(now),
             (false, Some(_)) => self.ui.portrait_since = None,
             _ => {}
@@ -323,8 +323,10 @@ impl App {
             return (!rows.get(index)?.reported.is_empty()).then(|| self.ui.tr("report_mark"));
         }
         let value = RowTexts { strings: &self.ui.strings, systems: &self.ui.systems }.column(rows.get(index)?, column, rows);
-        let room = width - 2 * Scale(self.scale).px(8.0);
-        (text.width(&value, crate::text::Style::ui(Scale(self.scale).pt(9.0))) > room).then_some(value)
+        // (as the row draws it: its margins, its text, and in « Moderne » the signs before the conversion's words)
+        let s = Scale(self.scale);
+        let (room, style) = if self.ui.modern() { crate::modern::cell_room(&self.ui, rows.get(index)?, column, width, s) } else { (width - 2 * s.px(8.0), crate::text::Style::ui(s.pt(9.0))) };
+        (text.width(&value, style) > room).then_some(value)
     }
 
     /// The program's icon drawn for `side` pixels: the small ones have their own drawing (the large one shrunk by the system into

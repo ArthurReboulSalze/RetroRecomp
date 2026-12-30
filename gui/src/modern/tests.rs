@@ -221,7 +221,9 @@ fn nothing_lies_on_anything_else_and_every_button_answers_where_it_is() {
                             faults.push(format!("{at}: {piece} leaves the window: {rect:?}"));
                         }
                         for (other, over) in &pieces[index + 1..] {
-                            if !rect.intersect(*over).is_empty() {
+                            // an empty list holds the two buttons that fill it, whole
+                            let offered = other == "table" && ui.queue.rows.is_empty() && matches!(piece.as_str(), "AddRoms" | "AddFolder") && rect.intersect(*over) == *rect;
+                            if !rect.intersect(*over).is_empty() && !offered {
                                 faults.push(format!("{at}: {piece} {rect:?} and {other} {over:?} overlap"));
                             }
                         }
@@ -327,6 +329,7 @@ fn led_to(ui: &Ui, items: &[Item]) -> HashSet<String> {
     let mut found = HashSet::new();
     for item in items {
         match item {
+            Item::With { item, .. } => found.extend(led_to(ui, std::slice::from_ref(item))),
             Item::Command { action: Action::Btn(btn), enabled, label } => {
                 assert_eq!(*enabled, ui.enabled(*btn), "« {label} »");
                 found.insert(format!("{btn:?}"));

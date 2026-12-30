@@ -51,7 +51,12 @@ impl App {
                     Btn::Help | Btn::Credits | Btn::Update | Btn::Report => self.extra_button(btn),
                     // « Moderne » (modern/acts.rs): its own buttons, and a list that is one part, its pane another
                     Btn::Fold | Btn::More | Btn::Columns | Btn::LogCopy | Btn::Account => self.modern_button(btn),
-                    Btn::Library if self.ui.modern() && self.ui.multi_shown() => self.mp_fold(),
+                    Btn::Library if self.ui.modern() => {
+                        self.show_games(true);
+                        if self.ui.multi.open && self.ui.games.open {
+                            self.mp_fold();
+                        }
+                    }
                     _ => self.games_button(btn),
                 }
             }

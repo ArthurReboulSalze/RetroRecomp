@@ -59,7 +59,7 @@ pub fn plain(s: Scale, px: f32) -> Style {
 }
 
 pub fn strong(s: Scale, px: f32) -> Style {
-    Style::bold(px * s.0)
+    Style::heavy(px * s.0)
 }
 
 /// The body's size, and the small one of captions.
@@ -111,6 +111,11 @@ pub fn thin_of(icon: Icon) -> Option<(Thin, bool)> {
     }, false))
 }
 
+/// Small words with room between them: letters move by whole pixels, and at this size a space is no wider than the gap of two letters.
+pub fn airy(s: Scale, words: &str) -> String {
+    if s.0 < 1.25 { words.replace(' ', "  ") } else { words.to_string() }
+}
+
 /// One pixel of an edge at every scale.
 pub fn hair(s: Scale) -> i32 {
     s.px(1.0).max(1)
@@ -141,9 +146,10 @@ const GAP: f32 = 8.0;
 const COUNT: f32 = 11.5;
 
 /// The width a page's button needs to say its word whole.
-pub fn button_width(text: &mut Text, s: Scale, word: &str, count: Option<&str>) -> i32 {
+/// `tight`: closer margins, where the line is short.
+pub fn button_width(text: &mut Text, s: Scale, word: &str, count: Option<&str>, tight: bool) -> i32 {
     let counted = count.map_or(0, |count| s.px(GAP) + text.width(count, plain(s, COUNT)) + 2 * s.px(6.0));
-    2 * s.px(13.0) + s.px(PICTURE) + s.px(GAP) + text.width(word, plain(s, BODY)) + counted
+    2 * s.px(if tight { 10.0 } else { 13.0 }) + s.px(PICTURE) + s.px(GAP) + text.width(word, plain(s, BODY)) + counted
 }
 
 impl Paint<'_, '_> {
@@ -239,7 +245,7 @@ impl Paint<'_, '_> {
         self.thin(said.icon, picture, PICTURE, (x + side / 2, middle));
         x += side + gap;
         let line = self.text.line_height(style);
-        x += self.text.draw(self.c, &word, x, rect.y + (rect.h - line) / 2, style, ink);
+        x += self.text.draw(self.c, &word, x, rect.y + (rect.h - line) / 2 - hair(self.s), style, ink);
         if let Some((count, w)) = chip {
             let h = self.text.line_height(small);
             let place = Rect::new(x + gap, middle - h / 2, w, h);
@@ -256,6 +262,11 @@ impl Paint<'_, '_> {
         }
         let ink = if state.disabled { t.disabled } else if on || state.hover { t.text } else { t.muted };
         self.thin(icon, ink, size, rect.centre());
+    }
+
+    /// A word beside its picture, its middle at the picture's (a line's height has a spare pixel under it).
+    pub fn line_left(&mut self, rect: Rect, words: &str, style: Style, colour: Rgb) {
+        self.text_left(Rect { y: rect.y - hair(self.s), ..rect }, words, style, colour);
     }
 
     /// A small dot with a ring of what is behind it: something is on, or new.
@@ -300,7 +311,7 @@ impl Paint<'_, '_> {
     /// A bar and how much of it is full, the failures' part behind the rest.
     pub fn track(&mut self, rect: Rect, good: f32, done: f32) {
         let t = self.tones();
-        self.c.round_rect(rect, rect.h / 2, t.control);
+        self.c.round_rect(rect, rect.h / 2, t.line);
         for (share, colour) in [(if done > good { done } else { 0.0 }, t.error), (good, t.accent)] {
             if share > 0.0 {
                 let w = ((rect.w as f32 * share.min(1.0)).round() as i32).max(rect.h);

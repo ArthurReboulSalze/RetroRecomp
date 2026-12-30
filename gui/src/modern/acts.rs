@@ -124,6 +124,7 @@ pub(crate) fn player_items(ui: &Ui) -> Vec<Item> {
     let act = |label: String, enabled: bool, act: AAct| Item::Command { label, enabled, action: Action::Account(act) };
     let player = &ui.player;
     let mut items: Vec<Item> = player.numbers(ui).into_iter().map(|(value, word)| ended(act(word, false, AAct::Close), value, false)).collect();
+    items.extend(player.notes(ui).into_iter().map(|note| act(note, false, AAct::Close)));
     if !items.is_empty() {
         items.push(Item::Separator);
     }

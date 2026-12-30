@@ -199,7 +199,7 @@ fn page_buttons(ui: &Ui, text: &mut Text, s: Scale, l: &mut Layout, m: &Placed, 
     let apart = s.px(8.0);
     let small = if middle { 0 } else { s.px(36.0) + apart };
     // a long « Resume » takes from « Stop », then from what is between them; « Pause » is as wide, so that a click on it moves nothing
-    let mut wide = |key: &str| kit::button_width(text, s, &ui.strings.t(key), None) - 2 * s.px(5.0);
+    let mut wide = |key: &str| kit::button_width(text, s, &ui.strings.t(key), None, false) - 2 * s.px(5.0);
     let (first, last) = (wide("pause_word").max(wide("resume_word")), wide("stop"));
     let apart = if first + last + apart + small > w { s.px(4.0) } else { apart };
     let small = if small > 0 { s.px(36.0) + apart } else { 0 };
@@ -301,11 +301,15 @@ fn tip(ui: &Ui, text: &mut Text, s: Scale, l: &mut Layout, room: Rect) {
 #[allow(clippy::too_many_arguments)]
 fn player(ui: &Ui, text: &mut Text, s: Scale, l: &mut Layout, m: &mut Placed, (x, w): (i32, i32), bottom: i32, full: bool) -> i32 {
     let player = &ui.player;
+    // the portrait in its cell: smaller in a frame bought in the shop, so that both hold there (as in today's corner)
     let side = s.px(42.0);
+    let hole = player.frame.as_ref().filter(|_| player.signed).map(|(_, hold)| hold.hole);
+    let (portrait, _) = crate::account::portrait_size(s, hole, (50.0, 42.0));
+    let centred = |x: i32, y: i32| Rect::new(x + (side - portrait) / 2, y + (side - portrait) / 2, portrait, portrait);
     let mut corner = Corner { name_size: 0.0, ..Corner::default() };
     if m.folded {
         let top = bottom - side - s.px(4.0);
-        corner.portrait = Rect::new(x + (w - side) / 2, top, side, side);
+        corner.portrait = centred(x + (w - side) / 2, top);
         m.account = Rect::new(x, top - s.px(4.0), w, side + s.px(8.0));
         l.buttons.push((Btn::Account, m.account));
         l.corner = corner;
@@ -350,8 +354,8 @@ fn player(ui: &Ui, text: &mut Text, s: Scale, l: &mut Layout, m: &mut Placed, (x
         }
     }
     let head = Rect::new(left, y - s.px(50.0), right - left, s.px(50.0));
-    corner.portrait = Rect::new(head.x + s.px(4.0), head.y + s.px(4.0), side, side);
-    let from = corner.portrait.right() + s.px(10.0);
+    corner.portrait = centred(head.x + s.px(4.0), head.y + s.px(4.0));
+    let from = head.x + s.px(4.0) + side + s.px(10.0);
     let room = head.right() - s.px(4.0) - from;
     let (name_font, title_font) = (strong(s, 14.0), plain(s, 11.5));
     let place = player.place().map(|place| place.to_string());
@@ -360,7 +364,7 @@ fn player(ui: &Ui, text: &mut Text, s: Scale, l: &mut Layout, m: &mut Placed, (x
     let badges = if looks.badges.is_empty() { 0 } else { crate::looks::badges_width(text, &looks.badges, strong(s, 9.5), s.0) + s.px(10.0) };
     let title = if player.signed { title_in(&player.title, &ui.language) } else { String::new() };
     // the pseudonym's hint stands where the title would, until the player has chosen one
-    let second = if !title.is_empty() { title } else if player.signed { player.notes(ui).into_iter().next().unwrap_or_default() } else { String::new() };
+    let second = if !title.is_empty() { title } else if player.signed && corner.notes.is_empty() { player.notes(ui).into_iter().next().unwrap_or_default() } else { String::new() };
     let (name_h, title_h) = (text.line_height(name_font), text.line_height(title_font));
     let second_h = if second.is_empty() && looks.pin.is_none() { 0 } else { title_h + s.px(1.0) };
     let top = head.y + (head.h - name_h - second_h) / 2;
@@ -424,7 +428,8 @@ pub fn paint(ui: &mut Ui, l: &Layout, m: &Placed, p: &mut Paint) {
     }
     if let Some(at) = m.motto.filter(|_| ui.ready) {
         let style = plain(p.s, 10.5);
-        p.text_centred(at, &ui.strings.t("brand_tagline"), style, t.muted);
+        let words = kit::airy(p.s, &ui.strings.t("brand_tagline"));
+        p.text_centred(at, &words, style, t.muted);
     }
     for split in m.splits.iter().filter(|split| split.x < m.bar.right()) {
         p.c.fill(*split, t.line);
@@ -442,7 +447,7 @@ pub fn paint(ui: &mut Ui, l: &Layout, m: &Placed, p: &mut Paint) {
         paint_ring(ring, &said, p);
     }
     if let Some(cell) = l.tip {
-        p.filled(cell, 12.0, t.bar_lit);
+        p.boxed(cell, 12.0, t.bar_faint, t.bar_lit);
         let head = Rect::new(cell.x + p.px(12.0), cell.y + p.px(10.0), cell.w - p.px(24.0), p.px(24.0));
         p.thin(Thin::Bulb, t.accent, 15.0, (head.x + p.px(7.5), head.y + head.h / 2));
         let style = plain(p.s, BODY);
@@ -539,7 +544,7 @@ fn button(ui: &Ui, m: &Placed, p: &mut Paint, btn: Btn, rect: Rect) {
                 let style = plain(p.s, BODY);
                 let x = rect.x + p.px(40.0);
                 let words = p.text.elide(&ui.strings.t("more_word"), rect.right() - x - p.px(20.0), style);
-                p.text_left(Rect::new(x, rect.y, rect.right() - x, rect.h), &words, style, t.text);
+                p.line_left(Rect::new(x, rect.y, rect.right() - x, rect.h), &words, style, t.text);
                 if news {
                     let at = x + p.text.width(&words, style) + p.px(11.0);
                     p.dot((at, rect.y + rect.h / 2), t.accent, if state.hover { t.bar_lit } else { t.window });
@@ -560,7 +565,7 @@ fn button(ui: &Ui, m: &Placed, p: &mut Paint, btn: Btn, rect: Rect) {
             let x = rect.x + (rect.w - wide) / 2;
             let ink = if state.disabled { t.disabled } else { t.text };
             p.thin(icon, if state.disabled { t.disabled } else { t.muted }, 15.0, (x + p.px(7.5), rect.y + rect.h / 2));
-            p.text_left(Rect::new(x + p.px(20.0), rect.y, rect.right() - x - p.px(20.0), rect.h), &words, style, ink);
+            p.line_left(Rect::new(x + p.px(20.0), rect.y, rect.right() - x - p.px(20.0), rect.h), &words, style, ink);
         }
         Btn::Account => {
             if state.hover {
@@ -618,7 +623,7 @@ fn part(ui: &Ui, m: &Placed, p: &mut Paint, btn: Btn, rect: Rect, (icon, word): 
         if x + p.text.width(word, plain(p.s, BODY)) > right - w - p.px(6.0) {
             // no room for the figures after a long name: the folded bar's dot (its hint says them)
             p.dot((right - p.px(4.0), rect.y + rect.h / 2), colour, behind);
-            p.text_left(Rect::new(x, rect.y, right - p.px(14.0) - x, rect.h), word, plain(p.s, BODY), t.text);
+            p.line_left(Rect::new(x, rect.y, right - p.px(14.0) - x, rect.h), word, plain(p.s, BODY), t.text);
             return;
         }
         let place = Rect::new(right - w, rect.y + (rect.h - h) / 2, w, h);
@@ -627,7 +632,7 @@ fn part(ui: &Ui, m: &Placed, p: &mut Paint, btn: Btn, rect: Rect, (icon, word): 
         right -= w + p.px(6.0);
     }
     let style = plain(p.s, BODY);
-    p.text_left(Rect::new(x, rect.y, right - x, rect.h), word, style, t.text);
+    p.line_left(Rect::new(x, rect.y, right - x, rect.h), word, style, t.text);
 }
 
 fn paint_glance(ui: &Ui, g: &Glance, p: &mut Paint) {
@@ -654,7 +659,7 @@ fn paint_glance(ui: &Ui, g: &Glance, p: &mut Paint) {
     }
     if let Some(y) = g.running {
         let ink = if ui.paused { t.muted } else { t.accent };
-        p.turning((left + p.px(6.5), y + line / 2), 13.0, (!ui.held).then_some(ui.spin), ink, if ui.paused { t.control } else { t.soft_line });
+        p.turning((left + p.px(6.5), y + line / 2), 13.0, (!ui.held).then_some(ui.spin), ink, if ui.paused { t.line } else { t.soft_line });
         let x = left + p.px(20.0);
         let taken = said.elapsed.as_ref().map_or(0, |elapsed| p.text_right(right, y, right - x, elapsed, words, ink) + p.px(8.0));
         let shown = p.text.elide(&ui.pill_text().unwrap_or_default(), right - x - taken, words);
@@ -675,7 +680,7 @@ fn paint_ring(at: Rect, said: &progress::Said, p: &mut Paint) {
     let t = p.tones();
     let (x, y) = (at.x as f32 + at.w as f32 / 2.0, at.y as f32 + at.h as f32 / 2.0);
     let (radius, wide) = (16.0 * p.s.0, 4.0 * p.s.0);
-    p.c.ring(x, y, radius + wide / 2.0, wide, t.control);
+    p.c.ring(x, y, radius + wide / 2.0, wide, t.line);
     for (share, colour) in [(if said.share > said.good { said.share } else { 0.0 }, t.error), (said.good, t.accent)] {
         if share > 0.0 {
             p.arc((x, y), radius, wide, -0.25, share.min(1.0), colour);
@@ -699,9 +704,14 @@ fn paint_player(ui: &mut Ui, l: &Layout, m: &Placed, p: &mut Paint) {
     let behind = if m.short && ui.hover == Some(Target::Button(Btn::Account)) { t.bar_lit } else { t.window };
     let looks = if player.signed { player.looks.over(behind) } else { crate::looks::Looks::default() };
     if let Some((place, rect)) = &corner.medal {
-        let line = (1.5 * p.s.0).round().max(1.0) as i32;
-        p.c.round_rect(*rect, rect.h / 2, t.accent);
-        p.c.round_rect(rect.inset(line, line), rect.h / 2 - line, behind);
+        if rect.w == rect.h {
+            let (x, y) = (rect.x as f32 + rect.w as f32 / 2.0, rect.y as f32 + rect.h as f32 / 2.0);
+            p.c.ring(x, y, rect.w as f32 / 2.0, 1.5 * p.s.0, t.accent);
+        } else {
+            let line = hair(p.s);
+            p.c.round_rect(*rect, rect.h / 2, t.accent);
+            p.c.round_rect(rect.inset(line, line), rect.h / 2 - line, behind);
+        }
         let style = strong(p.s, 10.5);
         p.text_centred(*rect, place, style, t.accent);
     }
@@ -720,7 +730,8 @@ fn paint_player(ui: &mut Ui, l: &Layout, m: &Placed, p: &mut Paint) {
     }
     for (value, word, value_at, word_at) in &corner.numbers {
         p.text_left(*value_at, value, strong(p.s, BODY), t.text);
-        p.text_left(*word_at, word, plain(p.s, 10.5), t.muted);
+        let word = kit::airy(p.s, word);
+        p.text_left(*word_at, &word, plain(p.s, 10.5), t.muted);
     }
     for (note, rect) in &corner.notes {
         p.text.draw(p.c, note, rect.x, rect.y, kit::plain(p.s, SMALL), t.muted);

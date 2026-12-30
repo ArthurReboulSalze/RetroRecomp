@@ -61,6 +61,8 @@ pub(super) fn modern(root: &std::path::Path, language: &str) -> Ui {
 
 /// One state of the page Convert.
 fn state(ui: &mut Ui, name: &str) {
+    // « -open »: the bar as the player opened it in a small window
+    let (name, open) = name.strip_suffix("-open").map_or((name, false), |name| (name, true));
     (ui.converting, ui.paused, ui.held) = (false, false, false);
     ui.extras.times = Default::default();
     ui.bar_closed = None;
@@ -71,7 +73,10 @@ fn state(ui: &mut Ui, name: &str) {
             (ui.paused, ui.held) = (name == "paused", name == "paused");
             ui.extras.times = crate::progress::Times { low: 700.0, high: 1500.0, elapsed: "3:12".into() };
             ui.bar_closed = (name == "folded").then_some(true);
-            ui.strip.set(crate::strip::Item { tag: "phone", text: "Kirby's Dream Land".into(), detail: "2 / 5".into(), share: Some(0.48), cancel: true, lively: true, ..Default::default() });
+ui.phone_work_told(&Json::parse(r#"{"on":true,"title":"Kirby's Dream Land","system":"gb","step":"converting","pass":2,"passes":4,"done":48,"total":100,"number":2,"count":5,"stop":true}"#).unwrap());
+            if let Some(row) = ui.queue.rows.iter_mut().find(|row| row.status == "converting") {
+                row.clock = "1:12".into();
+            }
         }
         "failed" => queue(ui, 7, false, 2),
         "empty" => ui.queue.rows.clear(),
@@ -79,6 +84,9 @@ fn state(ui: &mut Ui, name: &str) {
             queue(ui, 0, false, 0);
             ui.queue.selected.insert("m2".into());
         }
+    }
+    if open {
+        ui.bar_closed = Some(false);
     }
     if !matches!(name, "running" | "folded" | "paused") {
         ui.strip = Default::default();
@@ -134,8 +142,8 @@ fn modern_pictures() {
     let mut icons = Icons::default();
     for (name, scene, size, scale) in [
         ("running", "running", (1500, 950), 1.0), ("ready", "ready", (1500, 950), 1.0), ("paused", "paused", (1500, 950), 1.0), ("failed", "failed", (1500, 950), 1.0),
-        ("empty", "empty", (1500, 950), 1.0), ("folded", "folded", (1500, 950), 1.0), ("arthur", "running", (1113, 932), 1.0), ("small", "running", (1060, 720), 1.0),
-        ("small-folded", "folded", (1060, 720), 1.0), ("least", "running", (1060, 530), 1.0), ("least-folded", "folded", (1060, 530), 1.0), ("upright", "running", (554, 940), 1.0),
+        ("empty", "empty", (1500, 950), 1.0), ("folded", "folded", (1500, 950), 1.0), ("arthur", "running", (1113, 932), 1.0), ("small", "running-open", (1060, 720), 1.0), ("wide", "folded", (1920, 1030), 1.0), ("ready-arthur", "ready", (1113, 932), 1.0), ("failed-least", "failed-open", (1060, 530), 1.0), ("empty-least", "empty-open", (1060, 530), 1.0), ("ready-upright", "ready", (554, 940), 1.0), ("empty-upright", "empty", (554, 940), 1.0), ("failed-520", "failed", (520, 800), 1.0),
+        ("small-folded", "folded", (1060, 720), 1.0), ("least", "running-open", (1060, 530), 1.0), ("least-folded", "folded", (1060, 530), 1.0), ("upright", "running", (554, 940), 1.0),
         ("more", "running", (1500, 950), 1.0), ("more-least", "running", (1060, 530), 1.0), ("language", "ready", (1500, 950), 1.0), ("stop", "running", (1500, 950), 1.0),
         ("player", "running", (1060, 720), 1.0), ("125", "running", (1400, 1175), 1.25), ("200", "running", (2240, 1880), 2.0),
     ] {

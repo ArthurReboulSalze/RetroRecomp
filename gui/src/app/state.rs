@@ -390,9 +390,14 @@ impl Ui {
     }
 
     /// The « i » beside the console field: what Automatic does, and what Convert all does with what it finds.
+    /// The pointer is over the portrait, or over the player's short corner in « Moderne », which holds it.
+    pub fn over_portrait(&self) -> bool {
+        self.hover == Some(Target::Portrait) || self.modern() && self.hover == Some(Target::Button(Btn::Account))
+    }
+
     /// The portrait animation bought in the shop, while the pointer is over the portrait: how far it is.
     pub fn portrait_play(&self) -> Option<(crate::looks::Effect, f32)> {
-        let effect = self.player.looks.effect.filter(|_| self.player.signed && self.hover == Some(Target::Portrait))?;
+        let effect = self.player.looks.effect.filter(|_| self.player.signed && self.over_portrait())?;
         // since the pointer came over it; a picture drawn without that moment (the previews) takes the window's clock
         let over = self.portrait_since.map_or(self.clock.elapsed(), |since| since.elapsed());
         Some((effect, crate::account::effect_at(over.as_secs_f32(), effect.seconds())))
@@ -436,7 +441,12 @@ impl Ui {
             }
             Target::Button(Btn::Fold) => self.tr(if self.bar_folded.get() { "bar_open" } else { "bar_close" }),
             Target::Button(Btn::More) if self.extras.news() && self.enabled(Btn::Update) => format!("{}\n{}", self.tr("more_word"), crate::app::App::news_lines(self).join("\n")),
-            Target::Button(Btn::Account) => [self.player.shown_name(self), self.player.details(self)].into_iter().filter(|line| !line.is_empty()).collect::<Vec<_>>().join("\n"),
+            Target::Button(Btn::NewPaths) if self.modern() => {
+                let many = self.games.new_paths(&self.target).len();
+                let count = if many > 0 { format!(" · {many}") } else { String::new() };
+                format!("{}{count}\n{}", self.tr("new_paths_word"), self.tr("tip_recompile_new_paths"))
+            }
+            Target::Button(Btn::Account) => std::iter::once(self.player.shown_name(self)).chain([self.player.details(self)]).chain(self.player.notes(self)).filter(|line| !line.is_empty()).collect::<Vec<_>>().join("\n"),
             Target::Button(btn) => {
                 let (name, tip) = btn.words(self.paused);
                 let mut tip = self.tr(tip);

@@ -35,8 +35,8 @@ pub struct Placed {
     pub title: Rect,
     pub name_px: f32,
     pub head: Rect,
-    /// The page's buttons that keep their word (the others are their picture alone, their hint says it).
-    pub worded: Vec<Btn>,
+    /// The page's buttons in short words, where the whole ones do not fit.
+    pub shortened: Vec<Btn>,
     /// The thin lines between groups, of the bar and of the page's head.
     pub splits: Vec<Rect>,
     /// The bar's words under the name, when the window is high enough.
@@ -94,6 +94,12 @@ pub fn hit(l: &Layout, m: &Placed, x: i32, y: i32) -> Option<Target> {
         (None, ring) => ring.unwrap_or_default(),
     };
     told.contains(x, y).then_some(Target::TimeInfo)
+}
+
+/// The room a queue's cell has for its words, and how they are written: what its hint measures (app/frame.rs, `cut_cell`).
+pub fn cell_room(ui: &Ui, row: &crate::model::Row, column: crate::model::Column, width: i32, s: Scale) -> (i32, crate::text::Style) {
+    let signs = if column == crate::model::Column::Status { page::signs_width(ui, row, s) } else { 0 };
+    (width - 2 * s.px(page::CELL) - signs, kit::plain(s, kit::BODY))
 }
 
 pub fn paint(ui: &mut Ui, l: &Layout, m: &Placed, p: &mut Paint) {

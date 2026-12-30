@@ -263,12 +263,13 @@ impl Corner {
 }
 
 /// The portrait's diameter, its shop frame (when it has one) taking FRAMED, and the room the frame's ring takes on each side.
-fn portrait_size(s: Scale, hole: Option<f64>) -> (i32, i32) {
-    let full = s.px(FRAMED);
-    let framed = hole.and_then(|hole| {
+/// (« Moderne » has less room for both.)
+pub fn portrait_size(s: Scale, hole: Option<f64>, (framed, bare): (f32, f32)) -> (i32, i32) {
+    let full = s.px(framed);
+    let fitted = hole.and_then(|hole| {
         (s.px(16.0)..=full).rev().find_map(|size| crate::looks::frame_side(hole, size).filter(|side| *side <= full).map(|side| (size, (side - size) / 2)))
     });
-    framed.unwrap_or((s.px(BARE), 0))
+    fitted.unwrap_or((s.px(bare), 0))
 }
 
 /// The Leaderboard and Sign in buttons alone, one over the other at the right: the corner of the upright window (view.rs, `narrow`).
@@ -296,7 +297,7 @@ pub fn layout(ui: &Ui, text: &mut Text, s: Scale, header: Rect, divider: i32, le
     let mut corner = buttons_alone(ui, text, s, header, divider);
     corner.bare = false;
     let player = &ui.player;
-    let (size, ring) = portrait_size(s, player.frame.as_ref().filter(|_| player.signed).map(|(_, hold)| hold.hole));
+    let (size, ring) = portrait_size(s, player.frame.as_ref().filter(|_| player.signed).map(|(_, hold)| hold.hole), (FRAMED, BARE));
     let account = corner.board.x - s.px(12.0) - ring;
     corner.portrait = Rect::new(account - size, header.y + (header.h - size) / 2, size, size);
     let text_right = corner.portrait.x - s.px(8.0) - ring;
