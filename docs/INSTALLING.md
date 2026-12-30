@@ -37,12 +37,13 @@ Options:
    Batocera, Recalbox, RetroPie and RetroBat use). A network folder that does not answer within three seconds is kept as you gave it. One
    exception, said on the panel: Retro-Recomp's own `ROMS` folder, whose games join the list at each start because an option of its own says
    so ([ROM folders](#rom-folders)).
-4. **The BIOS files**, for the machines whose games need yours: it looks in a folder when you ask, and copies what it finds when you ask
-   ([below](#files-some-machines-need-from-you)).
+4. **The BIOS files**, for the machines whose games need yours: it looks in a folder when you ask, and copies what it finds when you ask,
+   never what you had set elsewhere. When several files fit one machine, you choose in Options › Machines ([below](#files-some-machines-need-from-you)).
 
 **Skip** changes nothing. Closed before the end (Escape, or the window), they come back at the next start with what you had chosen. After an update
-they show your present settings, and **Keep my settings** ends them at once, with everything as it was. Your list, a batch that was interrupted and files
-dropped on the window are behind them and there afterwards. The keyboard (arrows, Tab, Enter) and the gamepad (directions, A, B to go back) work
+they show your present settings, and **Keep my settings** ends them at once, with the language, the colours and the ROM folder as they were (BIOS files
+you had copied stay). Your list and a batch that was interrupted are behind them and there afterwards, and so are files dropped on the first three
+panels. A folder dropped on the third is the ROM folder, on the fourth the folder to search. The keyboard (arrows, Tab, Enter) and the gamepad (directions, A, B to go back) work
 too. To see them again: Options › General › **First-start panels…**. The command line never shows them.
 
 ## Your first game

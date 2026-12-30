@@ -14,34 +14,20 @@ use crate::theme::{hex, Palette, CUSTOM};
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
-/// The converter's own words on an authored folder: Batocera's names for some machines, empty folders.
-const ANSWERS: &str = r#"
-import json, os, sys, tempfile
-from pathlib import Path
-from retrorecomp import first_start
-from retrorecomp.rom_folder_map import table
-language, answers = sys.argv[1], {}
-some = ('md', 'snes', 'nes', 'sms', 'gg', 'gb', 'gba', 'psx', 'ng', 'pce', 'pcecd', 'cps1', 'amiga', 'msx', 'coleco', 'megacd', 'n64')
-with tempfile.TemporaryDirectory() as place:
-    roms, other = Path(place, 'roms'), Path(place, 'other')
-    for name in {table()['machines'][system]['batocera'][0] for system in some}:
-        (roms / name).mkdir(parents=True)
-    Path(place, 'bios').mkdir(); (other / 'My games').mkdir(parents=True)
-    names = first_start.subfolders(roms)
-    saved = {'rom_root': str(roms), 'rom_model': first_start.recognise(names, roms)}
-    answers['roms'] = {**first_start.rom_folder(saved, language), 'root': 'D:\\Batocera\\roms', 'bios': 'D:\\Batocera\\bios'}
-    answers['other'] = {**first_start.rom_folder({'rom_root': str(other)}, language), 'root': '\\\\nas\\Games\\Old consoles'}
-answers['silent'] = {'root': '\\\\nas\\Games\\Old consoles', 'answered': False, 'model': '', 'machines': [], 'bios': ''}
-answers['own'] = {**answers['roms'], 'root': 'D:\\Retro-Recomp\\ROMS', 'listed_at_start': True}
-held = {'coleco_bios', 'pcecd_system_card', 'megacd_bios', 'gba_bios', 'qsound_rom', 'c64_kernal', 'c64_basic', 'c64_chars', 'c64_drive', 'amiga_kickstart', 'a1200_kickstart', 'msx_bios'}
-answers['bios'], answers['found'] = ({'machines': first_start.bios_machines(language, held)} for held in (set(), held))
-sys.stdout.reconfigure(encoding='utf-8'); print(json.dumps(answers))
-"#;
+/// What the converter answers in each language, on an authored folder with Batocera's names: written by `python -B -m tests.test_first_start
+/// --write`, and compared with the converter by that same test.
+const WORDS: &str = include_str!("first_start_words.json");
 
-fn answers(root: &Path, language: &str) -> Json {
-    let output = crate::process::command(if cfg!(windows) { "python" } else { "python3" }).args(["-B", "-c", ANSWERS, language]).current_dir(root)
-        .env("RETRO_RECOMP_DATA_DIR", std::env::temp_dir().join("retro-recomp-preview-data")).output().unwrap();
-    Json::parse(String::from_utf8_lossy(&output.stdout).trim()).unwrap_or_else(|| panic!("{}", String::from_utf8_lossy(&output.stderr)))
+fn answers(language: &str) -> Json {
+    let Json::Obj(mut said) = Json::parse(WORDS).unwrap().get(language).clone() else { panic!("{language}: no words") };
+    let folder = |path: &str, answered: bool| Json::Obj(vec![("root".into(), path.into()), ("answered".into(), answered.into())]);
+    let mut own = said[0].1.clone();
+    if let Json::Obj(fields) = &mut own {
+        fields.retain(|(name, _)| name != "root" && name != "listed_at_start");
+        fields.extend([("root".into(), r"D:\Retro-Recomp\ROMS".into()), ("listed_at_start".into(), true.into())]);
+    }
+    said.extend([("own".into(), own), ("other".into(), folder(r"\\nas\Games\Old consoles", true)), ("silent".into(), folder(r"\\nas\Games\Old consoles", false))]);
+    Json::Obj(said)
 }
 
 const LANGUAGES: [(&str, &str); 8] = [("en", "English"), ("fr", "Français"), ("it", "Italiano"), ("es", "Español"), ("de", "Deutsch"), ("zh", "中文（简体）"), ("ja", "日本語"), ("ru", "Русский")];
@@ -98,17 +84,23 @@ fn paint(app: &mut App, size: (i32, i32), scale: f32) -> Vec<u32> {
     pixels
 }
 
+/// An answer about the BIOS: `more` fields, then the machines.
+fn machines(said: &Json, held: &str, more: &str) -> Json {
+    Json::parse(&format!(r#"{{{more}"machines":{}}}"#, said.get(held))).unwrap()
+}
+
 /// A panel in one of its states, reached by the answers the converter gives.
 fn scene(app: &mut App, said: &Json, name: &str) {
-    let answer = |app: &mut App, pending: XPending, answer: &Json| app.extra_answer(pending, answer, None);
-    answer(app, XPending::SetupBios, said.get("bios"));
+    app.extra_answer(XPending::SetupBios, &machines(said, "bios", ""), None);
     let step = match name.as_bytes()[0] { b'1' => 0, b'2' => COLOURS, b'3' => ROMS, b'4' => BIOS, _ => 0 };
     setup(app).go(step);
     let roms = match name { "3-roms" => None, "3-roms-chosen-other" => Some("other"), "3-roms-silent" => Some("silent"), "3-roms-own" => Some("own"), _ => Some("roms") };
     if let Some(roms) = roms {
-        answer(app, XPending::SetupRoms, said.get(roms));
+        let number = app.ui.extras.setup_roms;
+        app.extra_answer(XPending::SetupRoms(number), said.get(roms), None);
     }
-    let done = |found: usize, already: usize| Json::parse(&format!(r#"{{"found":{found},"already":{already},"machines":{}}}"#, said.get(if found > 0 { "found" } else { "bios" }).get("machines"))).unwrap();
+    let done = |found: usize, already: usize, choose: usize, limited: usize| machines(said, if found > 0 { "found" } else { "bios" },
+        &format!(r#""found":{found},"already":{already},"choose":{choose},"limited":{limited},"#));
     let search = |app: &mut App, result: Json| {
         app.setup_act(SAct::BiosSearch);
         app.setup_progress(1284);
@@ -117,20 +109,32 @@ fn scene(app: &mut App, said: &Json, name: &str) {
             app.extra_answer(XPending::SetupSearch(asked), &result, None);
         }
     };
-    let copied = |failed: usize| Json::parse(&format!(r#"{{"copied":16,"failed":{failed},"machines":{}}}"#, said.get("found").get("machines"))).unwrap();
+    let copied = |failed: usize| machines(said, "found", &format!(r#""copied":16,"failed":{failed},"#));
     match name {
         "3-roms-looking" => setup(app).looking = Some(r"\\nas\Games\Old consoles".into()),
         "4-bios-no-folder" => setup(app).bios.folder = None,
         "4-bios-searching" => search(app, Json::Null),
-        "4-bios-found" => search(app, done(16, 0)),
-        "4-bios-none" => search(app, done(0, 0)),
-        "4-bios-nothing-new" => search(app, done(0, 5)),
+        "4-bios-found" => search(app, done(16, 0, 0, 0)),
+        "4-bios-found-some" => search(app, done(16, 0, 2, 0)),
+        "4-bios-none" => search(app, done(0, 0, 0, 0)),
+        "4-bios-nothing-new" => search(app, done(0, 5, 0, 0)),
+        "4-bios-choose" => search(app, done(0, 5, 2, 0)),
+        "4-bios-limited" => search(app, done(0, 0, 0, 100_000)),
+        "4-bios-search-failed" => {
+            search(app, Json::Null);
+            let asked = app.ui.extras.setup_search;
+            app.extra_answer(XPending::SetupSearch(asked), &Json::Null, Some("gone".into()));
+        }
+        "4-bios-copy-failed" => {
+            search(app, done(16, 0, 0, 0));
+            app.extra_answer(XPending::SetupCopy, &Json::Null, Some("disk full".into()));
+        }
         "4-bios-copying" => {
-            search(app, done(16, 0));
+            search(app, done(16, 0, 0, 0));
             app.setup_act(SAct::BiosCopy);
         }
         "4-bios-copied" | "4-bios-failed" => {
-            search(app, done(16, 0));
+            search(app, done(16, 0, 0, 0));
             app.extra_answer(XPending::SetupCopy, &copied(usize::from(name == "4-bios-failed")), None);
         }
         _ => {}
@@ -146,11 +150,11 @@ fn first_start_pictures() {
     let only = std::env::var("RETRO_RECOMP_PREVIEW_ONLY").unwrap_or_default();
     let language = std::env::var("RETRO_RECOMP_PREVIEW_LANGUAGE").unwrap_or_else(|_| "en".into());
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
-    let said = answers(&root, &language);
+    let said = answers(&language);
     let (first, least, twice) = ((1120, 940, 1.0f32), (1060, 530, 1.0), (2120, 1060, 2.0));
     let start = crate::theme::CUSTOM_START;
     // the picture's name, the panel's state, the window, the theme, its two colours, after an update
-    let scenes: [(&str, &str, (i32, i32, f32), &str, (u32, u32), bool); 22] = [
+    let scenes: [(&str, &str, (i32, i32, f32), &str, (u32, u32), bool); 25] = [
         ("1-language", "1-language", first, "retro", start, false), ("2-colours", "2-colours", first, "retro", start, false),
         ("2-colours-my-own", "2-colours", first, CUSTOM, OWN, false), ("2-colours-light", "2-colours", first, "daylight", start, false),
         ("3-roms", "3-roms", first, "retro", start, false), ("3-roms-chosen", "3-roms-chosen", first, "retro", start, false),
@@ -158,6 +162,8 @@ fn first_start_pictures() {
         ("3-roms-own", "3-roms-own", first, "retro", start, false), ("4-bios", "4-bios", first, "retro", start, false),
         ("4-bios-no-folder", "4-bios-no-folder", first, "retro", start, false), ("4-bios-searching", "4-bios-searching", first, "retro", start, false),
         ("4-bios-found", "4-bios-found", first, "retro", start, false), ("4-bios-none", "4-bios-none", first, "retro", start, false),
+        ("4-bios-nothing-new", "4-bios-nothing-new", first, "retro", start, false), ("4-bios-choose", "4-bios-choose", first, "retro", start, false),
+        ("4-bios-failed", "4-bios-search-failed", first, "retro", start, false),
         ("4-bios-copied", "4-bios-copied", first, "retro", start, false), ("5-after-an-update", "1-language", first, "retro", start, true),
         ("5-after-an-update-colours", "2-colours", first, "ocean", start, true), ("6-small-window", "3-roms-chosen", least, "retro", start, false),
         ("6-small-window-my-own", "2-colours", least, CUSTOM, OWN, false), ("6-small-window-200", "4-bios", twice, "retro", start, false),
@@ -172,7 +178,7 @@ fn first_start_pictures() {
         paint(&mut app, (width, height), scale);        // the places a key goes to are those of the last drawing
         if name == "6-keyboard" {
             for key in [winit::keyboard::NamedKey::Tab, winit::keyboard::NamedKey::ArrowRight] {
-                app.setup_key(&winit::keyboard::Key::Named(key), None);
+                app.setup_key(&winit::keyboard::Key::Named(key), None, false);
             }
         }
         let pixels = paint(&mut app, (width, height), scale);
@@ -183,30 +189,44 @@ fn first_start_pictures() {
 }
 
 /// Every panel in every state, the eight languages, the least window at 100, 125 and 200 %: no word is cut, nothing leaves the card, no two
-/// places to press share a pixel. The machines' names among them: a tick has its own room.
+/// places to press share a pixel. The machines' names among them: a tick has its own room. Laid out as it is drawn, without the pixels.
 #[test]
-#[ignore = "asks the converter for its words (Python)"]
 fn first_start_fits_in_every_language() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
     let mut wrong = Vec::new();
     for (language, _) in LANGUAGES {
-        let said = answers(&root, language);
-        for state in ["1-language", "2-colours", "3-roms", "3-roms-chosen", "3-roms-chosen-other", "3-roms-silent", "3-roms-own", "3-roms-looking", "4-bios", "4-bios-no-folder",
-                      "4-bios-searching", "4-bios-found", "4-bios-none", "4-bios-nothing-new", "4-bios-copying", "4-bios-copied", "4-bios-failed"] {
-            for (updated, theme) in [(false, "retro"), (true, CUSTOM)] {
-                let Some(mut app) = window(&root, language, theme, OWN, updated) else { return };
+        let mut said = answers(language);
+        // a list half as long again as today's: it is set closer
+        let long: Vec<Json> = (0..16).map(|at| vec![Json::from("Game Boy Advance"), (at % 2 == 0).into()].into()).collect();
+        if let Json::Obj(fields) = &mut said {
+            fields.push(("long".into(), Json::Obj(vec![("own".into(), long.clone().into()), ("some".into(), long[..12].to_vec().into())])));
+        }
+        let Some(mut app) = window(&root, language, "retro", OWN, false) else { return };
+        app.ui.logo = None;             // no word in it, and its size is made again at each scale
+        for updated in [false, true] {
+            app.ui.theme = if updated { CUSTOM } else { "retro" }.into();
+            for state in ["1-language", "2-colours", "3-roms", "3-roms-chosen", "3-roms-chosen-other", "3-roms-silent", "3-roms-own", "3-roms-looking", "4-bios", "4-bios-no-folder",
+                          "4-bios-searching", "4-bios-found", "4-bios-found-some", "4-bios-none", "4-bios-nothing-new", "4-bios-choose", "4-bios-limited", "4-bios-search-failed",
+                          "4-bios-copy-failed", "4-bios-copying", "4-bios-copied", "4-bios-failed", "4-bios-long"] {
+                app.ui.extras.panels.clear();
+                app.setup_open(updated.then(|| "1.20.0".to_string()), false);
+                setup(&mut app).pc = language.into();
                 scene(&mut app, &said, state);
+                if state == "4-bios-long" {
+                    app.extra_answer(XPending::SetupBios, &machines(&said, "long", ""), None);
+                }
                 for (width, height, scale) in [(1060, 530, 1.0f32), (1325, 663, 1.25), (2120, 1060, 2.0)] {
                     // the panel alone: the window under it says nothing here
                     let Some(Panel::Setup(mut panel)) = app.ui.extras.panels.pop() else { panic!("the panels") };
                     panel.cut.clear();
-                    let (mut pixels, mut text, mut icons, pal) = (vec![0u32; (width * height) as usize], app.text.take().unwrap(), crate::icons::Icons::default(), app.ui.pal);
-                    let mut canvas = Canvas::new(&mut pixels, width, height);
+                    let (mut text, mut icons, pal) = (app.text.take().unwrap(), crate::icons::Icons::default(), app.ui.pal);
+                    let mut canvas = Canvas { pixels: &mut [], width, clip: crate::gfx::Rect::default(), corners: app.ui.corners };
                     panel.paint(&mut Paint { c: &mut canvas, text: &mut text, icons: &mut icons, pal, s: Scale(scale) }, (width, height), &app.ui);
                     app.text = Some(text);
                     let whose = format!("{language} {state} {width}x{height}{}", if updated { ", updated" } else { "" });
                     wrong.extend(panel.cut.iter().map(|words| format!("{whose}: « {words} »")));
                     let places = panel.places();
+                    assert!(!places.is_empty() || state == "4-bios-copying", "{whose}: nothing to press");
                     for (at, (act, rect)) in places.iter().enumerate() {
                         if rect.intersect(panel.hits.card) != *rect {
                             wrong.push(format!("{whose}: {act:?} leaves the card"));

@@ -7,14 +7,14 @@ import tempfile
 import threading
 import time
 import unittest
-from types import SimpleNamespace
 from unittest.mock import patch
 
 from retrorecomp import base_sync, data_places, first_start, paths, rom_folder_map, rom_sources
 from retrorecomp.compiled_games import Game, Inventory
-from retrorecomp.systems import ALL_PROFILES, PROFILES
-from retrorecomp.systems.registry import FIRMWARE_NEED, NOTHING, OWN, SOME, firmware_need
+from retrorecomp.systems import ALL_PROFILES
+from retrorecomp.systems.registry import FIRMWARE_NEED, NOTHING, OWN, SOME, firmware_need, in_development
 from tests.bridge_host import bridge
+from tests.test_firmware_search import msx_main
 
 SHA = 'cd' * 32
 
@@ -43,16 +43,16 @@ class NeedTests(unittest.TestCase):
     def test_the_groups_of_the_panel(self):
         groups = first_start.bios_machines('en', {'gba_bios', 'c64_kernal'})
         names = {need: [name for name, _ in rows] for need, rows in groups.items()}
-        self.assertEqual(sorted(names[OWN]), ['C64', 'CD-i', 'CPS-2', 'ColecoVision', 'Game Boy Advance', 'Mega-CD', 'PC Engine CD'])
+        self.assertEqual(sorted(names[OWN]), ['Amiga CD32', 'C64', 'CD-i', 'CDTV', 'CPS-2', 'ColecoVision', 'Game Boy Advance', 'Mega-CD', 'PC Engine CD',
+                                              'Saturn', 'X68000'])
         self.assertEqual(sorted(names[SOME]), ['Amiga 1200', 'Amiga 500', 'CPS-1', 'MSX', 'MSX2', 'MSX2+'])
         self.assertEqual(dict(groups[OWN])['Game Boy Advance'], True)
         self.assertEqual(dict(groups[OWN])['C64'], False, 'one ROM of four is not enough')
-        # experimental, or not offered: not there; the CPC's are fetched
+        # every machine a player can be offered, experimental or waiting for these files; one in development is not there, nor the CPC: its are fetched
         shown = {name for rows in groups.values() for name, _ in rows}
         from retrorecomp.console_menu import menu_label
         for profile in ALL_PROFILES:
-            if profile.status != 'supported' or profile not in PROFILES or profile.id == 'cpc':
-                self.assertNotIn(menu_label(profile, 'en'), shown)
+            self.assertEqual(menu_label(profile, 'en') in shown, not in_development(profile) and firmware_need(profile.id)[0] in (OWN, SOME), profile.id)
 
     def test_the_firmware_dialog_calls_the_fetched_ones_optional(self):
         from retrorecomp import bios_tree
@@ -225,7 +225,7 @@ class RomFolderTests(Scratch):
             waiting = threading.Thread(target=lambda: answers.append(self.ask(host, 'setup_roms', root=str(first))))
             waiting.start()
             deadline = time.monotonic() + 10
-            while host.setup_asked < 1 and time.monotonic() < deadline:
+            while host.setup_number < 1 and time.monotonic() < deadline:
                 time.sleep(0.01)
             self.ask(host, 'setup_roms', root=str(second))
             slow.set()
@@ -316,31 +316,206 @@ class ChoiceTests(Scratch):
         self.ask(host, 'setup')
         self.assertEqual(self.ask(host, 'setup_end', keep=True), {'language': 'en'}, 'a random theme on the screen stays')
 
-    def test_the_search_counts_what_it_is_sure_of_and_the_copy_sets_it(self):
-        held = self.root / 'held.bin'
-        held.write_bytes(b'authored')
-        paths.save_preferences({'coleco_bios': str(held)})
+    def players(self):
+        """The settings of a player who has everything the panels may change."""
+        one = self.roms('nes', 'snes', place='One/roms')
+        before = {'language': 'en', 'theme': 'ocean', 'theme_random': False, 'theme_custom': ['#101820', '#F2AA4C'], 'rom_root': str(one), 'rom_model': 'batocera', 'jobs': 3}
+        paths.save_preferences(before)
+        return before
+
+    def kept(self):
+        return {name: value for name, value in paths.load_preferences().items() if name != 'setup'}
+
+    def test_a_folder_still_looked_at_writes_nothing_after_keep(self):
+        """F1a. The slow folder's family never lands beside the player's own folder."""
+        before, slow, other = self.players(), threading.Event(), self.roms('My games', place='Two')
+        self.addCleanup(slow.set)
+        host, asked, real, answers = self.host(), threading.Event(), first_start.subfolders, []
+        self.ask(host, 'setup')
+        with patch.object(first_start, 'subfolders', side_effect=lambda root: (asked.set() or slow.wait(20)) and real(root)), patch.object(first_start, 'WAIT', 30):
+            waiting = threading.Thread(target=lambda: answers.append(self.ask(host, 'setup_roms', root=str(other), number=2)))
+            waiting.start()
+            self.assertTrue(asked.wait(10))
+            self.assertEqual(paths.load_preferences()['rom_root'], str(other))
+            self.ask(host, 'setup_end', keep=True)
+            slow.set()
+            waiting.join(20)
+        self.assertEqual((answers, self.kept()), ([{'late': True}], before))
+        self.assertEqual({name: host.saved[name] for name in before}, before)
+        # one whose worker had not even begun
+        self.assertEqual(self.ask(host, 'setup_roms', root=str(other), number=3), {'late': True})
+        self.assertEqual(self.kept(), before)
+
+    def test_settings_that_could_not_be_read_are_not_touched_by_keep(self):
+        """F1b. The file is held when the window opens, and free again later."""
+        before = {**self.players(), 'setup': {'number': 0, 'new': False}}
+        paths.save_preferences(before)
+        held = patch.object(paths, 'preferences_file', return_value=self.root)          # a folder: it cannot be read as the file
+        held.start()
         host = self.host()
-        line = lambda option, ticked, same=False: SimpleNamespace(option=option, ticked=ticked, same=same)
+        self.assertEqual(host.saved, {})
+        self.assertIsNone(host.setup_due(), 'nothing is due when nothing can be read')
+        self.assertEqual(host.preferences_pending, {}, 'nor marked as shown')
+        self.ask(host, 'setup')
+        held.stop()
+        self.ask(host, 'setup_end', keep=True)
+        self.assertEqual(paths.load_preferences(), before, 'nothing written, nothing taken away')
+        # the same, and a choice went into the file meanwhile: it is what the file said before that choice that comes back
+        held.start()
+        host = self.host()
+        self.ask(host, 'setup')
+        held.stop()
+        host.set_preferences({'theme': 'lava'})
+        self.assertEqual(paths.load_preferences()['theme'], 'lava')
+        self.ask(host, 'setup_end', keep=True)
+        self.assertEqual(self.kept(), {name: value for name, value in before.items() if name != 'setup'})
 
-        def searched(folder, current):
-            self.assertEqual((folder, current['coleco_bios']), ('D:/bios', str(held)))
-            host.firmware_lines = [line('gba_bios', True), line('megacd_bios', False), line('coleco_bios', False, same=True)]
-            return {'lines': [], 'summary': ''}
-        host.op_firmware_search = searched
-        answer = self.ask(host, 'setup_search', folder='D:/bios')
-        own = dict(answer['machines'][OWN])
-        self.assertEqual((answer['found'], answer['already']), (1, 1))
-        self.assertEqual((own['Game Boy Advance'], own['Mega-CD'], own['ColecoVision']), (True, False, True), 'two candidates: the player chooses later')
-        self.assertNotIn('gba_bios', paths.load_preferences(), 'nothing is set before the copy')
+    def test_a_file_that_was_read_later_and_says_they_are_done_brings_nothing(self):
+        paths.save_preferences({'setup': {'number': first_start.NUMBER}})
+        host = self.host()
+        host.saved = {}
+        self.assertIsNone(host.setup_due())
 
-        def fetched(ticked):
-            self.assertEqual(ticked, {'gba_bios': True, 'megacd_bios': False, 'coleco_bios': False})
-            return {'values': {'gba_bios': str(held)}, 'copied': 1, 'same': 0, 'failed': ['x']}
-        host.op_firmware_fetch = fetched
+    def refusing(self, host):
+        """The settings file reads but cannot be written, until the patch stops."""
+        host.preferences_refused = lambda error: None
+        refused = patch.object(paths, '_write_preferences', side_effect=PermissionError('read only'))
+        refused.start()
+        return refused
+
+    def test_choices_the_file_refused_are_forgotten_by_keep(self):
+        """F1c. They waited for the next save that works: the one of « Keep my settings » itself."""
+        before, other = self.players(), self.roms('My games', place='Two')
+        host = self.host()
+        self.ask(host, 'setup')
+        refused = self.refusing(host)
+        host.set_preferences({'theme': 'lava', 'jobs': 5})
+        self.ask(host, 'setup_roms', root=str(other))
+        self.assertEqual(host.preferences_pending['theme'], 'lava')
+        refused.stop()
+        self.assertEqual(self.ask(host, 'setup_end', keep=True)['theme'], 'ocean')
+        self.assertEqual(self.kept(), {**before, 'jobs': 5}, 'what is not the panels\' stays waited for')
+        self.assertEqual(host.preferences_pending, {})
+
+    def test_keep_with_a_file_that_is_never_written(self):
+        before, other = self.players(), self.roms('My games', place='Two')
+        host = self.host()
+        self.ask(host, 'setup')
+        host.set_preferences({'theme': 'lava', 'theme_saved_name': 'Mine'})             # this one went in
+        refused = self.refusing(host)
+        self.ask(host, 'setup_roms', root=str(other))
+        self.assertEqual(self.ask(host, 'setup_end', keep=True)['theme'], 'ocean')
+        self.assertEqual({name: host.saved[name] for name in before}, before, 'this run shows them again')
+        refused.stop()
+        host.set_preferences({'jobs': 4})
+        kept = self.kept()
+        self.assertEqual({name: kept[name] for name in before}, {**before, 'jobs': 4}, 'and the next save that works writes them')
+        self.assertFalse(kept['theme_saved_name'])
+
+    def test_a_language_never_saved_is_not_saved_by_keep(self):
+        paths.save_preferences({'theme': 'ocean'})
+        host = self.host()
+        self.ask(host, 'setup')
+        with patch('retrorecomp.batch.system_output', return_value=self.root / 'none'):
+            self.ask(host, 'strings', language='fr')
+            answer = self.ask(host, 'setup_end', keep=True)
+        self.assertEqual((answer['language'], self.kept()), ('en', {'theme': 'ocean'}))
+
+    def test_a_late_first_answer_says_so(self):
+        """F7. The folder kept until now is slow to answer, and another one is given meanwhile."""
+        before, slow, other = self.players(), threading.Event(), self.roms('gb', place='Two')
+        self.addCleanup(slow.set)
+        host, real, answers, asked = self.host(), first_start.subfolders, [], threading.Event()
+        old = Path(before['rom_root'])
+        with patch.object(first_start, 'subfolders', side_effect=lambda root: (Path(root) != old or asked.set() or slow.wait(20)) and real(root)), \
+                patch.object(first_start, 'WAIT', 30):
+            waiting = threading.Thread(target=lambda: answers.append(self.ask(host, 'setup_roms', number=1)))
+            waiting.start()
+            self.assertTrue(asked.wait(10))
+            self.assertEqual(self.ask(host, 'setup_roms', root=str(other), number=2)['root'], str(other))
+            slow.set()
+            waiting.join(20)
+        self.assertEqual(answers, [{'late': True}])
+
+
+class BiosTests(Scratch):
+    """The search and the copy as they are, on authored images (tests/test_firmware_search.py)."""
+
+    def setUp(self):
+        super().setUp()
+        self.folder = self.root / 'my bios'
+        self.folder.mkdir()
+
+    def image(self, name, generation, fill=0):
+        path = self.root / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(msx_main(generation, fill))
+        return path
+
+    def search(self, host, folder=None):
+        answer = self.ask(host, 'setup_search', folder=str(folder or self.folder))
+        return tuple(answer[name] for name in ('found', 'already', 'choose', 'limited')), dict(answer['machines'][SOME])
+
+    def test_what_is_found_is_copied_and_then_said_to_be_there(self):
+        original = self.image('my bios/msx.rom', 0)
+        host = self.host()
+        self.assertEqual(self.search(host)[0], (1, 0, 0, 0))
+        self.assertFalse(paths.load_preferences().get('msx_bios'), 'nothing is set before the copy')
         answer = self.ask(host, 'setup_copy')
-        self.assertEqual((answer['copied'], answer['failed'], dict(answer['machines'][OWN])['Game Boy Advance']), (1, 1, True))
-        self.assertEqual(paths.load_preferences()['gba_bios'], str(held))
+        self.assertEqual((answer['copied'], answer['failed'], dict(answer['machines'][SOME])['MSX']), (1, 0, True))
+        self.assertTrue(original.is_file())
+        self.assertNotEqual(Path(paths.load_preferences()['msx_bios']), original)
+        self.assertEqual(self.search(host), ((0, 1, 0, 0), dict(answer['machines'][SOME])), 'F3: the folder holds it, and the machine has it')
+
+    def test_a_part_of_a_set_is_no_bios_the_machine_has(self):
+        from retrorecomp import firmware_search
+        mine = self.image('mine/msx.rom', 0)
+        with patch.object(firmware_search, 'incomplete', side_effect=lambda option, value: option == 'msx_bios'):
+            self.assertNotIn('msx_bios', first_start.held_firmware({'msx_bios': str(mine)}))
+        self.assertIn('msx_bios', first_start.held_firmware({'msx_bios': str(mine)}))
+
+    def test_two_that_differ_are_the_players_to_choose(self):
+        self.image('my bios/a.rom', 0)
+        self.image('my bios/b.rom', 0, fill=5)
+        host = self.host()
+        counts, machines = self.search(host)
+        self.assertEqual((counts, machines['MSX']), ((0, 0, 1, 0), False))
+
+    def test_the_copy_leaves_what_was_set_elsewhere(self):
+        """F4. One found, one set in a folder of the player's: one is copied."""
+        mine = self.image('mine/my msx.rom', 0)
+        self.image('my bios/msx2.rom', 1)
+        paths.save_preferences({'msx_bios': str(mine), 'bios_free': ['psx_bios']})
+        host = self.host()
+        self.assertEqual(self.search(host)[0][0], 1)
+        self.assertEqual(self.ask(host, 'setup_copy')['copied'], 1)
+        kept = paths.load_preferences()
+        self.assertEqual((Path(kept['msx_bios']), kept['bios_free']), (mine, ['psx_bios']))
+        from retrorecomp.firmware_store import store_directory
+        self.assertEqual([path.name for path in store_directory().rglob('*') if path.is_file()], ['msx2.rom'])
+
+    def test_a_folder_that_cannot_be_read_and_a_copy_that_fails_say_so(self):
+        """F10. An error for the panel, and its reason in the log."""
+        host = self.host()
+        with self.assertRaises(OSError):
+            self.search(host, self.root / 'gone')
+        self.assertIn('gone', host.lines[-1])
+        self.image('my bios/msx.rom', 0)
+        self.search(host)
+        from retrorecomp import bios_tree
+        with patch.object(bios_tree, 'fetch', side_effect=OSError('disk full')), self.assertRaises(OSError):
+            self.ask(host, 'setup_copy')
+        self.assertIn('disk full', host.lines[-1])
+        with patch.object(bios_tree, 'copy_file', side_effect=OSError('disk full')):
+            answer = self.ask(host, 'setup_copy')
+        self.assertEqual((answer['copied'], answer['failed']), (0, 1))
+
+    def test_a_search_that_stops_before_the_end_says_how_far_it_went(self):
+        from retrorecomp import firmware_search
+        for name in 'abc':
+            (self.folder / name).write_bytes(b'authored')
+        with patch.object(firmware_search, 'MAX_FILES', 2):
+            self.assertEqual(self.search(self.host())[0], (0, 0, 0, 2))
 
     def test_a_search_stopped_says_so(self):
         host = self.host()
@@ -348,5 +523,37 @@ class ChoiceTests(Scratch):
         self.assertEqual(self.ask(host, 'setup_search', folder='x'), {'cancelled': True})
 
 
+# --- the converter's words for the window's own test and pictures (gui/src/first_start_scenes.rs) -------------------------------
+
+WORDS = Path(__file__).resolve().parents[1] / 'gui' / 'src' / 'first_start_words.json'
+
+
+def window_words() -> dict:
+    """{language: what the converter answers the panels}: Batocera's names for some machines, in authored empty folders, and every machine
+    of the BIOS panel. The window's test draws them in the eight languages with each `cargo test`, without the converter."""
+    from retrorecomp.languages import LANGUAGES
+    table, words = rom_folder_map.table(), {}
+    some = ('md', 'snes', 'nes', 'sms', 'gg', 'gb', 'gba', 'psx', 'ng', 'pce', 'pcecd', 'cps1', 'amiga', 'msx', 'coleco', 'megacd', 'n64')
+    names = sorted({table['machines'][system]['batocera'][0] for system in some})
+    root = os.path.abspath('Batocera/roms')         # not the installation's own
+    held = {'coleco_bios', 'pcecd_system_card', 'megacd_bios', 'gba_bios', 'qsound_rom', 'c64_kernal', 'c64_basic', 'c64_chars', 'c64_drive', 'amiga_kickstart', 'a1200_kickstart',
+            'msx_bios', 'cd32_roms', 'saturn_bios'}
+    for language in LANGUAGES:
+        with patch.object(first_start, 'bios_beside', return_value='D:\\Batocera\\bios'):
+            roms = first_start.rom_folder({'rom_root': root, 'rom_model': first_start.recognise(names, root)}, language, names, True)
+        words[language] = {'roms': {**roms, 'root': 'D:\\Batocera\\roms'}, 'bios': first_start.bios_machines(language, set()), 'found': first_start.bios_machines(language, held)}
+    return words
+
+
+class WindowWordsTests(unittest.TestCase):
+    def test_the_windows_own_test_has_the_converters_words(self):
+        self.assertEqual(json.loads(WORDS.read_text(encoding='utf-8')), window_words(), 'python -B -m tests.test_first_start --write, then cargo test in gui/')
+
+
 if __name__ == '__main__':
-    unittest.main()
+    import sys
+    if '--write' in sys.argv:
+        rows = [f'{json.dumps(code)}: {json.dumps(words, ensure_ascii=False)}' for code, words in window_words().items()]
+        WORDS.write_text('{\n' + ',\n'.join(rows) + '\n}\n', encoding='utf-8', newline='\n')
+    else:
+        unittest.main()

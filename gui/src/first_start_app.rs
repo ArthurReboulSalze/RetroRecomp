@@ -4,7 +4,7 @@
 
 use crate::app::{Action, App, Pending, Ui};
 use crate::extras_app::{Panel, XPending};
-use crate::first_start::{SAct, Search, Setup, LANGUAGE, ROMS};
+use crate::first_start::{SAct, Search, Setup, BIOS, LANGUAGE, ROMS};
 use crate::form::{Edit, Editing};
 use crate::json::{obj, Json};
 use crate::overlay::{Overlay, Picker, PickerWords};
@@ -21,11 +21,11 @@ pub(crate) fn shown(ui: &Ui) -> Option<&Setup> {
     }
 }
 
-/// A card that is not the panels' own to have over them: a picker they opened, the window's closing question, a player's call.
+/// Whether a card waits behind the panels. Not a picker they opened, nor the window's closing question, nor a player's call.
 fn waits(overlay: &Overlay) -> bool {
     match overlay {
         Overlay::Picker(_) => false,
-        Overlay::Dialog(dialog) => !dialog.choices.iter().any(|choice| matches!(choice.action, Action::Mp(_))),
+        Overlay::Dialog(dialog) => !dialog.choices.iter().any(|choice| matches!(choice.action, Action::Mp(_) | Action::CloseNow | Action::CloseWait)),
         _ => true,
     }
 }
@@ -52,7 +52,7 @@ impl App {
         self.ui.tooltip = None;
         self.ui.extras.panels.push(Panel::Setup(Box::new(Setup::new(updated, again, crate::theme::CUSTOM_START))));
         self.x_request("setup", Json::Obj(Vec::new()), XPending::Setup);
-        self.x_request("setup_roms", Json::Obj(Vec::new()), XPending::SetupRoms);
+        self.setup_roms(None);
         self.x_request("setup_bios", Json::Obj(Vec::new()), XPending::SetupBios);
     }
 
@@ -63,18 +63,27 @@ impl App {
         }
     }
 
-    /// The panels are over: what waited comes, one card at a time. And the panels asked for in Options, once it is saved and closed.
+    /// The panels are over: what waited comes, one card at a time, then the files dropped on them. And the panels asked for in Options, once it
+    /// is saved and closed.
     pub(crate) fn setup_due(&mut self) -> bool {
         if self.ui.extras.setup_again && !self.ui.options_open && self.quiet() {
             self.ui.extras.setup_again = false;
             self.setup_open(None, true);
             return true;
         }
-        if self.ui.extras.setup_waiting.is_empty() || !self.quiet() {
+        if !self.quiet() {
             return false;
         }
-        self.ui.overlay = Some(self.ui.extras.setup_waiting.remove(0));
-        true
+        if !self.ui.extras.setup_waiting.is_empty() {
+            self.ui.overlay = Some(self.ui.extras.setup_waiting.remove(0));
+            return true;
+        }
+        let dropped = std::mem::take(&mut self.ui.extras.setup_dropped);
+        if !dropped.is_empty() {
+            self.ui.games.open &= self.ui.options_open;         // the queue is shown, as for a drop on Compiled Games
+            self.scan(dropped, false);
+        }
+        false
     }
 
     /// Closed: at once with `ended`, else to come back at the next start, on the first panel.
@@ -94,7 +103,16 @@ impl App {
         let Some(setup) = self.setup() else { return };
         let step = setup.step;
         match act {
-            SAct::Language(at) => self.pick_language(at),
+            // told from the last one asked for: its words may not be there yet
+            SAct::Language(at) => {
+                let now = setup.asked.clone().unwrap_or_else(|| self.ui.language.clone());
+                if let Some((code, _)) = self.ui.languages.get(at).cloned().filter(|(code, _)| *code != now) {
+                    if let Some(setup) = self.setup() {
+                        setup.asked = Some(code.clone());
+                    }
+                    self.request("strings", obj([("language", code.clone().into())]), Pending::Strings(code));
+                }
+            }
             SAct::Theme(at) => {
                 if let Some(name) = crate::theme::names().nth(at) {
                     self.setup_theme(name);
@@ -142,7 +160,7 @@ impl App {
                 setup.go(step + 1);
                 if step == LANGUAGE {
                     // the language the window opened in is the player's from now on, for the command line and the games too
-                    let language = self.ui.language.clone();
+                    let language = setup.asked.clone().unwrap_or_else(|| self.ui.language.clone());
                     self.request("preferences", obj([("values", obj([("language", language.into())]))]), Pending::Ignore);
                 }
             }
@@ -166,8 +184,10 @@ impl App {
         if purpose == "setup_roms" {
             self.setup_root(folder);
         } else {
-            if let Some(setup) = self.setup() {
-                setup.bios.folder = Some((folder.clone(), false));
+            // not under a copy: the folder it copies from stays the one shown
+            match self.setup() {
+                Some(setup) if setup.bios.search != Search::Copying => setup.bios.folder = Some((folder.clone(), false)),
+                _ => return,
             }
             self.setup_search(Some(folder));
         }
@@ -176,24 +196,39 @@ impl App {
     fn setup_root(&mut self, folder: String) {
         let Some(setup) = self.setup() else { return };
         setup.looking = Some(folder.clone());
-        self.x_request("setup_roms", obj([("root", folder.into())]), XPending::SetupRoms);
+        self.setup_roms(Some(folder));
     }
 
-    /// A folder dropped on the ROM folder's panel is the one to keep; anything else, or anywhere else, joins the queue behind as ever.
+    /// The ROM folder kept, `root` first when there is one. Numbered: only the last one's answer is shown, and only the last one writes.
+    fn setup_roms(&mut self, root: Option<String>) {
+        self.ui.extras.setup_roms += 1;
+        let number = self.ui.extras.setup_roms;
+        let mut fields = vec![("number".to_string(), Json::Num(f64::from(number)))];
+        fields.extend(root.map(|root| ("root".to_string(), root.into())));
+        self.x_request("setup_roms", Json::Obj(fields), XPending::SetupRoms(number));
+    }
+
+    /// What is dropped while the panels show: a folder is the ROM folder on its panel, the folder to search on the BIOS panel; nothing joins
+    /// the list. Files dropped on the other panels wait, and join it once the panels are over.
     pub(crate) fn setup_drop(&mut self, paths: &[String]) -> bool {
-        let folder = paths.first().filter(|path| paths.len() == 1 && std::path::Path::new(path).is_dir()).cloned();
-        match (self.setup().map(|setup| setup.step), folder) {
-            (Some(ROMS), Some(folder)) => {
-                self.setup_root(folder);
-                true
-            }
-            _ => false,
+        let Some(step) = self.setup().map(|setup| setup.step) else { return false };
+        let folder = |path: &&String| std::path::Path::new(path).is_dir();
+        match (step, paths) {
+            (ROMS, [root]) if folder(&root) => self.setup_root(root.clone()),
+            (BIOS, [place]) if folder(&place) => self.setup_picked("setup_bios", vec![place.clone()]),
+            (BIOS, _) => {}
+            _ => self.ui.extras.setup_dropped.extend(paths.iter().filter(|path| !folder(path)).cloned()),
         }
+        true
     }
 
     fn setup_search(&mut self, folder: Option<String>) {
         let (Some(folder), Some(setup)) = (folder, self.setup()) else { return };
+        let running = matches!(setup.bios.search, Search::Running(_));
         setup.bios.search = Search::Running(0);
+        if running {
+            self.request("firmware_cancel", Json::Obj(Vec::new()), Pending::Ignore);
+        }
         self.ui.extras.setup_search += 1;
         let asked = self.ui.extras.setup_search;
         self.x_request("setup_search", obj([("folder", folder.into())]), XPending::SetupSearch(asked));
@@ -227,7 +262,10 @@ impl App {
         }
     }
 
-    pub(crate) fn setup_key(&mut self, key: &Key, typed: Option<&str>) {
+    pub(crate) fn setup_key(&mut self, key: &Key, typed: Option<&str>, repeat: bool) {
+        if repeat && self.setup().is_some_and(|setup| !setup.takes_repeat(key)) {
+            return;
+        }
         let (control, shift) = (self.mods.control_key() || self.mods.super_key(), self.mods.shift_key());
         let (language, theme) = (self.ui.language.clone(), self.ui.theme.clone());
         let languages = std::mem::take(&mut self.ui.languages);
@@ -255,7 +293,7 @@ impl App {
             }
             return;
         }
-        let asked = self.ui.extras.setup_search;
+        let (asked, last) = (self.ui.extras.setup_search, self.ui.extras.setup_roms);
         let Some(setup) = self.setup() else { return };
         match pending {
             XPending::Setup => {
@@ -264,18 +302,21 @@ impl App {
                     setup.colours = [hex(background), hex(accent)];
                 }
             }
-            XPending::SetupRoms if error.is_some() => setup.looking = None,
-            XPending::SetupRoms if answer.get("late").bool() => {}
-            XPending::SetupRoms => setup.take_roms(answer),
+            // about a folder that another one replaced since
+            XPending::SetupRoms(number) if number != last || answer.get("late").bool() => {}
+            XPending::SetupRoms(_) if error.is_some() => setup.roms_silent(),
+            XPending::SetupRoms(_) => setup.take_roms(answer),
             XPending::SetupBios => setup.take_machines(answer),
             // one that was stopped since says nothing any more
             XPending::SetupSearch(number) if number != asked => {}
-            XPending::SetupSearch(_) if error.is_some() || answer.get("cancelled").bool() => setup.bios.search = Search::Before,
+            XPending::SetupSearch(_) if error.is_some() => setup.bios.search = Search::Failed { copy: false },
+            XPending::SetupSearch(_) if answer.get("cancelled").bool() => setup.bios.search = Search::Before,
             XPending::SetupSearch(_) => {
                 setup.take_machines(answer);
-                setup.bios.search = Search::Done { found: answer.get("found").num() as usize, already: answer.get("already").num() as usize };
+                let count = |name: &str| answer.get(name).num() as usize;
+                setup.bios.search = Search::Done { found: count("found"), already: count("already"), choose: count("choose"), limited: count("limited") };
             }
-            XPending::SetupCopy if error.is_some() => setup.bios.search = Search::Before,
+            XPending::SetupCopy if error.is_some() => setup.bios.search = Search::Failed { copy: true },
             XPending::SetupCopy => {
                 setup.take_machines(answer);
                 setup.bios.search = Search::Copied { copied: answer.get("copied").num() as usize, failed: answer.get("failed").num() as usize };

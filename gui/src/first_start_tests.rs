@@ -61,7 +61,7 @@ fn press(app: &mut App, act: SAct) -> bool {
 
 fn key(app: &mut App, named: NamedKey) {
     drawn(app, (1060, 530), 1.0);
-    assert!(app.panel_key(&Key::Named(named), None));
+    assert!(app.panel_key(&Key::Named(named), None, false));
 }
 
 fn sent(app: &App, op: &str) -> Vec<Json> {
@@ -74,6 +74,19 @@ fn values(app: &App) -> Vec<(String, Json)> {
 
 fn answered(app: &mut App, pending: XPending, answer: &str) {
     app.extra_answer(pending, &json(answer), None);
+}
+
+/// The last question about the ROM folder, answered.
+fn roms(app: &mut App, answer: &str) {
+    let number = app.ui.extras.setup_roms;
+    answered(app, XPending::SetupRoms(number), answer);
+}
+
+fn overlay_of(app: &App) -> String {
+    match &app.ui.overlay {
+        Some(Overlay::Dialog(dialog)) => dialog.message.clone(),
+        _ => String::new(),
+    }
 }
 
 const NEW: &str = r#"{"setup":{"updated":""}}"#;
@@ -118,7 +131,7 @@ fn each_step_chosen_with_the_pointer() {
     app.picker_picked(vec![r"D:\roms".into()]);
     assert_eq!(sent(&app, "setup_roms").last().unwrap().get("root").str(), r"D:\roms");
     assert_eq!(panel(&mut app).looking.as_deref(), Some(r"D:\roms"));
-    answered(&mut app, XPending::SetupRoms, ROM);
+    roms(&mut app, ROM);
     press(&mut app, SAct::Next);
     // the BIOS folder beside it is proposed; nothing is searched before it is asked, nothing copied before it is said
     assert_eq!((step(&app), panel(&mut app).bios.folder.clone()), (Some(BIOS), Some((r"D:\bios".to_string(), true))));
@@ -158,7 +171,7 @@ fn each_step_skipped_changes_nothing() {
 #[test]
 fn back_goes_back_and_forgets_nothing() {
     let Some(mut app) = started(NEW) else { return };
-    answered(&mut app, XPending::SetupRoms, ROM);
+    roms(&mut app, ROM);
     for _ in 0..3 {
         press(&mut app, SAct::Next);
     }
@@ -181,7 +194,7 @@ fn closed_in_the_middle_nothing_says_they_are_done() {
     assert_eq!(app.ui.theme, ocean);
     // the next start: the first panel, with what was chosen
     let Some(mut app) = started(NEW) else { return };
-    answered(&mut app, XPending::SetupRoms, ROM);
+    roms(&mut app, ROM);
     assert_eq!((step(&app), panel(&mut app).roms.is_some()), (Some(LANGUAGE), true));
     // a press around the card closes nothing
     drawn(&mut app, (1060, 530), 1.0);
@@ -216,7 +229,6 @@ fn what_opens_by_itself_waits_until_the_end_one_card_at_a_time() {
 #[test]
 fn a_picker_and_a_players_call_are_not_put_behind() {
     let Some(mut app) = started(NEW) else { return };
-    app.ui.extras.panels.last_mut().map(|_| ()).unwrap();
     press(&mut app, SAct::Next);
     press(&mut app, SAct::Next);
     press(&mut app, SAct::RomFolder);
@@ -252,13 +264,13 @@ fn the_players_own_colours_are_typed_pasted_or_chosen() {
     press(&mut app, SAct::Field(1));
     let saved = values(&app).len();
     for typed in ["#", "1"] {
-        app.panel_key(&Key::Character(typed.into()), Some(typed));
+        app.panel_key(&Key::Character(typed.into()), Some(typed), false);
     }
     assert_eq!(values(&app).len(), saved, "half a colour is no colour");
     app.setup_paste("ff0000");
     assert_eq!(panel(&mut app).colours[1], "#1ff0000");
     for _ in 0..8 {
-        app.panel_key(&Key::Named(NamedKey::Backspace), None);
+        app.panel_key(&Key::Named(NamedKey::Backspace), None, true);
     }
     app.setup_paste(" #5AD1C4 ");
     assert_eq!(app.ui.pal.gold, 0x5ad1c4);
@@ -276,7 +288,7 @@ fn the_players_own_colours_are_typed_pasted_or_chosen() {
 #[test]
 fn a_search_that_was_stopped_says_nothing_any_more() {
     let Some(mut app) = started(NEW) else { return };
-    answered(&mut app, XPending::SetupRoms, ROM);
+    roms(&mut app, ROM);
     panel(&mut app).go(BIOS);
     press(&mut app, SAct::BiosSearch);
     let first = app.ui.extras.setup_search;
@@ -301,7 +313,7 @@ fn a_folder_that_does_not_answer_is_kept_and_the_panel_goes_on() {
     drawn(&mut app, (1060, 530), 1.0);
     assert!(press(&mut app, SAct::Back) && step(&app) == Some(COLOURS), "nothing is held while it is looked at");
     press(&mut app, SAct::Next);
-    answered(&mut app, XPending::SetupRoms, r#"{"root":"\\\\nas\\Games","answered":false,"model":"","machines":[],"bios":""}"#);
+    roms(&mut app, r#"{"root":"\\\\nas\\Games","answered":false,"model":"","machines":[],"bios":""}"#);
     let folder = panel(&mut app).roms.clone().unwrap();
     assert_eq!((folder.path.as_str(), folder.answered), (r"\\nas\Games", false));
     assert!(press(&mut app, SAct::Next) && step(&app) == Some(BIOS));
@@ -309,14 +321,154 @@ fn a_folder_that_does_not_answer_is_kept_and_the_panel_goes_on() {
 }
 
 #[test]
-fn a_folder_dropped_on_its_panel_is_kept_and_anything_else_joins_the_list() {
+fn what_is_dropped_on_them_is_for_them_and_nothing_joins_the_list() {
     let Some(mut app) = started(NEW) else { return };
     let folder = std::env::temp_dir().to_string_lossy().into_owned();
-    assert!(!app.setup_drop(std::slice::from_ref(&folder)), "the language's panel takes none");
+    let one = std::slice::from_ref(&folder);
+    let game = "a game.nes".to_string();
+    for step in [LANGUAGE, COLOURS] {
+        panel(&mut app).go(step);
+        assert!(app.setup_drop(one), "a folder there is nobody's");
+    }
     panel(&mut app).go(ROMS);
-    assert!(!app.setup_drop(&["no such folder".into()]) && !app.setup_drop(&[folder.clone(), folder.clone()]));
-    assert!(app.setup_drop(std::slice::from_ref(&folder)));
+    let asked = sent(&app, "setup_roms").len();
+    assert!(app.setup_drop(&[game.clone(), folder.clone()]));
+    assert_eq!(sent(&app, "setup_roms").len(), asked, "one folder alone is the ROM folder");
+    assert!(app.setup_drop(one));
     assert_eq!(sent(&app, "setup_roms").last().unwrap().get("root").str(), folder);
+    roms(&mut app, ROM);
+    panel(&mut app).go(BIOS);
+    assert!(app.setup_drop(std::slice::from_ref(&"bios.zip".to_string())) && sent(&app, "setup_search").is_empty());
+    assert!(app.setup_drop(one));
+    assert_eq!(sent(&app, "setup_search")[0].get("folder").str(), folder);
+    assert_eq!(panel(&mut app).bios.folder, Some((folder.clone(), false)));
+    // another one while it is searched: the first search is stopped
+    assert!(app.setup_drop(one));
+    assert_eq!((sent(&app, "setup_search").len(), sent(&app, "firmware_cancel").len()), (2, 1));
+    // under a copy, nothing
+    panel(&mut app).bios.search = Search::Copying;
+    assert!(app.setup_drop(one));
+    assert_eq!((sent(&app, "setup_search").len(), panel(&mut app).bios.search), (2, Search::Copying));
+    assert!(sent(&app, "scan").is_empty() && !app.setup_due());
+    // the files dropped before join the list once they are over, the folders do not
+    app.setup_close(Some(false));
+    app.setup_due();
+    let scans = sent(&app, "scan");
+    assert_eq!((scans.len(), scans[0].get("paths").to_string()), (1, r#"["a game.nes"]"#.to_string()));
+    app.setup_due();
+    assert_eq!(sent(&app, "scan").len(), 1);
+    assert!(!app.setup_drop(one), "the window's own again");
+}
+
+#[test]
+fn next_right_after_a_language_keeps_that_language() {
+    let Some(mut app) = started(NEW) else { return };
+    press(&mut app, SAct::Language(1));
+    press(&mut app, SAct::Next);
+    assert_eq!((app.ui.language.as_str(), values(&app)), ("en", vec![("language".to_string(), "fr".into())]), "its words are not there yet");
+    // changed twice before any answer: the last one asked for
+    let Some(mut app) = started(NEW) else { return };
+    for at in [1, 1, 0] {
+        press(&mut app, SAct::Language(at));
+    }
+    assert_eq!(sent(&app, "strings").iter().map(|fields| fields.get("language").str().to_string()).collect::<Vec<_>>(), ["fr", "en"]);
+    press(&mut app, SAct::Next);
+    assert_eq!(values(&app), vec![("language".to_string(), "en".into())]);
+}
+
+#[test]
+fn enter_held_or_pressed_again_stops_no_search_and_ends_nothing() {
+    let Some(mut app) = started(UPDATED) else { return };
+    roms(&mut app, ROM);
+    let enter = Key::Named(NamedKey::Enter);
+    drawn(&mut app, (1060, 530), 1.0);
+    assert!(app.panel_key(&enter, None, false));
+    for _ in 0..20 {
+        drawn(&mut app, (1060, 530), 1.0);
+        assert!(app.panel_key(&enter, None, true));
+    }
+    assert_eq!(step(&app), Some(COLOURS), "held: one panel");
+    panel(&mut app).go(BIOS);
+    for _ in 0..5 {
+        key(&mut app, NamedKey::Enter);
+    }
+    assert_eq!((sent(&app, "setup_search").len(), sent(&app, "firmware_cancel").len(), panel(&mut app).bios.search), (1, 0, Search::Running(0)));
+    // its answer comes between two presses: the next one only lights the button
+    let asked = app.ui.extras.setup_search;
+    answered(&mut app, XPending::SetupSearch(asked), r#"{"found":1,"already":0,"machines":{"own":[],"some":[]}}"#);
+    key(&mut app, NamedKey::Enter);
+    assert_eq!((panel(&mut app).focus, sent(&app, "setup_copy").len()), (Some(SAct::BiosCopy), 0));
+    for _ in 0..3 {
+        key(&mut app, NamedKey::Enter);
+    }
+    assert_eq!((sent(&app, "setup_copy").len(), panel(&mut app).bios.search), (1, Search::Copying));
+    answered(&mut app, XPending::SetupCopy, r#"{"copied":1,"failed":0}"#);
+    key(&mut app, NamedKey::Enter);
+    assert_eq!((step(&app), panel(&mut app).focus), (Some(BIOS), Some(SAct::Next)));
+    key(&mut app, NamedKey::Enter);
+    assert_eq!((step(&app), sent(&app, "setup_end").len()), (None, 1));
+    // nothing found: Enter alone is not « Skip and finish »
+    let Some(mut app) = started(NEW) else { return };
+    panel(&mut app).go(BIOS);
+    for search in [Search::Done { found: 0, already: 0, choose: 0, limited: 0 }, Search::Done { found: 0, already: 1, choose: 2, limited: 0 }, Search::Failed { copy: false }] {
+        (panel(&mut app).bios.search, panel(&mut app).focus) = (search, None);
+        key(&mut app, NamedKey::Enter);
+        assert_eq!(panel(&mut app).focus, Some(SAct::BiosFolder), "{search:?}");
+    }
+    // a held Escape that closed a card over them does not close them too
+    assert!(app.panel_key(&Key::Named(NamedKey::Escape), None, true) && step(&app).is_some());
+}
+
+#[test]
+fn the_closing_question_stays_until_it_is_answered() {
+    let Some(mut app) = started(NEW) else { return };
+    for (now, line) in [("update", false), ("line", true)] {
+        let mut card = crate::app::closing_card(&app.ui, false);
+        card.message = now.into();
+        if line {
+            card.choices[1].action = crate::app::Action::CloseWait;
+        }
+        app.ui.overlay = Some(Overlay::Dialog(card));
+        for _ in 0..3 {
+            app.extra_event("update_progress", &json(r#"{"done":1,"total":2}"#));
+            app.setup_first();
+        }
+        assert_eq!(overlay_of(&app), now);
+        app.ui.overlay = None;
+    }
+}
+
+#[test]
+fn a_late_answer_never_shows_an_old_folder() {
+    let Some(mut app) = started(NEW) else { return };
+    let first = app.ui.extras.setup_roms;
+    panel(&mut app).go(ROMS);
+    app.setup_picked("setup_roms", vec![r"E:\new".into()]);
+    answered(&mut app, XPending::SetupRoms(first), ROM);
+    assert_eq!((panel(&mut app).looking.clone(), panel(&mut app).roms.clone()), (Some(r"E:\new".to_string()), None));
+    roms(&mut app, r#"{"late":true}"#);
+    assert_eq!(panel(&mut app).looking.as_deref(), Some(r"E:\new"));
+    // one that could not even be asked about is shown as it was given
+    let last = app.ui.extras.setup_roms;
+    app.extra_answer(XPending::SetupRoms(last), &Json::Null, Some("gone".into()));
+    let folder = panel(&mut app).roms.clone().unwrap();
+    assert_eq!((folder.path.as_str(), folder.answered, panel(&mut app).looking.is_none()), (r"E:\new", false, true));
+}
+
+#[test]
+fn a_search_or_a_copy_that_fails_says_so_on_the_panel() {
+    let Some(mut app) = started(NEW) else { return };
+    roms(&mut app, ROM);
+    panel(&mut app).go(BIOS);
+    press(&mut app, SAct::BiosSearch);
+    let asked = app.ui.extras.setup_search;
+    app.extra_answer(XPending::SetupSearch(asked), &Json::Null, Some("gone".into()));
+    assert_eq!(panel(&mut app).bios.search, Search::Failed { copy: false });
+    assert!(press(&mut app, SAct::BiosFolder), "another folder can be chosen");
+    app.ui.overlay = None;
+    panel(&mut app).bios.search = Search::Copying;
+    app.extra_answer(XPending::SetupCopy, &Json::Null, Some("disk full".into()));
+    assert_eq!(panel(&mut app).bios.search, Search::Failed { copy: true });
 }
 
 #[test]
@@ -392,7 +544,7 @@ fn asked_for_in_options_they_come_once_it_is_closed() {
 #[test]
 fn the_whole_card_is_in_every_window() {
     let Some(mut app) = started(UPDATED) else { return };
-    answered(&mut app, XPending::SetupRoms, ROM);
+    roms(&mut app, ROM);
     for (size, scale) in [((1060, 530), 1.0f32), ((2120, 1060), 2.0), ((1325, 663), 1.25), ((554, 980), 1.0), ((1280, 720), 2.0), ((3840, 2160), 1.0)] {
         for at in [LANGUAGE, COLOURS, ROMS, BIOS] {
             panel(&mut app).go(at);

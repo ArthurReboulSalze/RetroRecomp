@@ -2533,7 +2533,7 @@ impl App {
             self.redraw();
             return;
         }
-        if self.panel_key(key, typed) {
+        if self.panel_key(key, typed, repeat) {
             self.redraw();
             return;
         }

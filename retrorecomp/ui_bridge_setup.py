@@ -3,27 +3,46 @@
 Each choice is kept as it is made, with the settings' own names, so a player who closes the panels in the middle keeps it. The panels ask:
 
 * `setup` {} -> {language: the one of this PC or of the installer, and the theme as in the hello}; what the settings were is remembered for `setup_end`;
-* `setup_roms` {root?} -> the ROM folder kept (`first_start.rom_folder`), `root` kept first when it is given. No game is looked at;
+* `setup_roms` {root?, number} -> the ROM folder kept (`first_start.rom_folder`), `root` kept first when it is given. No game is looked at.
+  `number` grows with each request: one that a later one overtook writes nothing and answers `late`;
 * `setup_bios` {} -> the machines that need the player's own BIOS, and which have one (`first_start.bios_machines`);
-* `setup_search` {folder} -> the same after a search of that folder, with `found` and `already` (Options' own search, `firmware_progress` events);
-* `setup_copy` {} -> the same once what was found is copied into the converter's BIOS folder and set;
+* `setup_search` {folder} -> the same after a search of that folder (Options' own search, `firmware_progress` events), with how many machines'
+  BIOS it `found` and may copy, how many are there `already`, how many the player must `choose` in Options, and `limited`, the files looked at when
+  the search stopped before the end of the folder. A folder that cannot be read is an error;
+* `setup_copy` {} -> the same once what was found is copied into the converter's BIOS folder and set; no other BIOS setting is touched;
 * `setup_end` {keep?} -> they are not shown again. `keep`: the settings are put back as `setup` found them.
 """
 from __future__ import annotations
 
 from . import first_start
-from .paths import data_directory, path_option_names, update_preferences
+from .paths import _PREFERENCES_LOCK, PreferencesUnreadable, data_directory, path_option_names, preferences_set, read_preferences, update_preferences
 from .ui_bridge_games import background
 
-# What the panels may change, put back by « Keep my settings ».
+# What the panels may change, put back by « Keep my settings » (BIOS files that were copied stay).
 CHANGED = ('language', 'theme', 'theme_random', 'theme_custom', 'theme_saved_name', 'rom_root', 'rom_model')
+
+
+def changed_part(values: dict) -> dict:
+    return {name: values[name] for name in CHANGED if name in values}
+
+
+def others(values: dict) -> dict:
+    return {name: value for name, value in values.items() if name not in CHANGED}
+
+
+# What stands for a setting that was not there, in a file that cannot be written now.
+UNSET = {'language': '', 'theme': '', 'theme_random': False, 'theme_custom': None, 'theme_saved_name': '', 'rom_root': '', 'rom_model': ''}
 
 
 class SetupServices:
     """The first start's panels (op_setup*); `self` is the Bridge."""
 
-    setup_before: dict | None = None
-    setup_asked = 0                         # the last folder given: a slower answer about an earlier one writes nothing
+    setup_open = False                      # from `setup` to `setup_end`
+    setup_before: dict | None = None        # what the settings file said of CHANGED; None while it could not be read
+    setup_memory = ({}, {})                 # the same of this run's settings and of those that wait for the file
+    setup_number = 0                        # the last folder asked about: a slower answer about an earlier one writes nothing
+    setup_put_back = False                  # « Keep my settings » was the end: nothing asked before it writes any more
+    setup_found = ()                        # the firmware options the last search found, for the copy
 
     def setup_new(self) -> bool:
         """The player never had a window of this installation before the panels were first due (asked before the first hello is kept)."""
@@ -34,8 +53,14 @@ class SetupServices:
 
     def setup_due(self) -> dict | None:
         """For the hello: {'updated': the version a player who had an earlier one now has, '' for a new player}; None when nothing is to be
-        shown. Never beside the player's own window (a test, a scratch run)."""
+        shown. Never beside the player's own window (a test, a scratch run), nor while the settings cannot be read: they may say the panels
+        were gone through, and « Keep my settings » would have nothing to keep. The next start asks again."""
         if not first_start.installation_only() or not first_start.due(self.saved):
+            return None
+        try:
+            if not first_start.due(read_preferences()):
+                return None
+        except PreferencesUnreadable:
             return None
         new = self.setup_new()
         if 'new' not in first_start.state(self.saved):
@@ -44,24 +69,37 @@ class SetupServices:
         return {'updated': '' if new else version_text()}
 
     def op_setup(self):
-        self.setup_before = {name: self.saved[name] for name in CHANGED if name in self.saved}
+        self.setup_open, self.setup_put_back = True, False
+        self.setup_memory = (changed_part(self.saved), changed_part(self.preferences_pending))
+        try:
+            self.setup_before = {**changed_part(read_preferences()), **self.setup_memory[1]}
+        except PreferencesUnreadable:
+            self.setup_before = None
         return {'language': first_start.first_language() or '', **self.setup_theme()}
 
+    def setup_seen(self, latest: dict):
+        """The settings file just before a write (Bridge.set_preferences, under the file's lock): what it said, when `setup` could not read it."""
+        if self.setup_open and self.setup_before is None:
+            self.setup_before = {**changed_part(latest), **self.setup_memory[1]}
+
     @background
-    def op_setup_roms(self, root=None):
-        self.setup_asked += 1
-        asked = self.setup_asked
-        if root is None:
-            return first_start.rom_folder(self.saved, self.language)
-        # kept before anything is looked at: a share that does not answer is kept all the same
-        self.set_preferences({'rom_root': str(root).strip()})
+    def op_setup_roms(self, root=None, number=None):
+        number = self.setup_number + 1 if number is None else number
+        self.setup_number = max(self.setup_number, number)
+        wanted = lambda: number == self.setup_number and not self.setup_put_back
+        names = None
+        if root is not None:
+            # kept before anything is looked at: a share that does not answer is kept all the same
+            self.set_preferences({'rom_root': str(root).strip()}, wanted)
         folder = first_start.rom_folder_path(self.saved)
-        names = first_start.within(first_start.WAIT, lambda: first_start.subfolders(folder)) if folder else None
-        if asked != self.setup_asked:
+        if wanted() and folder:
+            names = first_start.within(first_start.WAIT, lambda: first_start.subfolders(folder))
+        if root is not None and names is not None:
+            self.set_preferences({'rom_model': first_start.recognise(names, folder)}, wanted)
+        if not wanted():
             return {'late': True}
-        if names is not None:
-            self.set_preferences({'rom_model': first_start.recognise(names, folder)})
-        return first_start.rom_folder(self.saved, self.language, names, names is not None)
+        answer = first_start.rom_folder(self.saved, self.language, names, names is not None)
+        return answer if wanted() else {'late': True}
 
     # --- the BIOS --------------------------------------------------------------------------------------------------------------
     def setup_machines(self, more=()):
@@ -73,44 +111,81 @@ class SetupServices:
 
     @background
     def op_setup_search(self, folder):
-        """The search of Options, in this folder alone and the BIOS folders beside it; only what it is sure of is counted."""
+        """The search of Options, in this folder alone and the BIOS folders beside it. Every BIOS it recognises is told: the ones that may be
+        copied, the ones there is a file for already, and the ones only the player can choose (two that differ, or a part of a set)."""
+        self.setup_found = ()
         current = {name: str(self.saved.get(name) or '') for name in path_option_names()}
-        answer = self.op_firmware_search(folder, current)
-        if answer.get('cancelled'):
-            return answer
-        found = {line.option for line in self.firmware_lines if line.ticked and not line.same}
-        return {'found': len(found), 'already': sum(1 for line in self.firmware_lines if line.same), 'machines': self.setup_machines(found)}
+        try:
+            answer = self.op_firmware_search(folder, current)
+            if answer.get('cancelled'):
+                return answer
+            looked = self.firmware_result
+            if looked.unreadable and not looked.files:
+                raise OSError(f'{folder} cannot be read')
+        except Exception as error:
+            self.log(f'BIOS search: {error}')
+            raise
+        held = first_start.held_firmware(self.saved)
+        # a ticked line whose field says something is one to replace (C-BIOS, a part of a set): the review says so
+        found = {line.option for line in self.firmware_lines if line.ticked and (line.current or line.option not in held)}
+        rest = {line.option for line in self.firmware_lines} - found
+        self.setup_found = found
+        return {'found': len(found), 'already': len(rest & held), 'choose': len(rest - held), 'limited': looked.files if looked.limited else 0,
+                'machines': self.setup_machines(found)}
 
     @background
     def op_setup_copy(self):
-        from .bios_tree import free_choices
-        done = self.op_firmware_fetch({line.option: bool(line.ticked) for line in self.firmware_lines})
-        values = done['values']
-        if values:
-            self.set_preferences({**values, 'bios_free': free_choices(self.saved, {**{name: self.saved.get(name) for name in path_option_names()}, **values})})
-        return {'copied': done['copied'] + done['same'], 'failed': len(done['failed']), 'machines': self.setup_machines()}
+        """Copies what the search found and nothing else: a BIOS the player set elsewhere stays where it is, and its setting too."""
+        from . import bios_tree
+        try:
+            done = bios_tree.fetch(self.firmware_lines, {}, ticked={line.option: line.option in self.setup_found for line in self.firmware_lines})
+            for option, error in done.failed:
+                self.log(f'{option}: {error}')
+            if done.values:
+                fields = {name: self.saved.get(name) for name in path_option_names()}
+                self.set_preferences({**done.values, 'bios_free': bios_tree.free_choices(self.saved, {**fields, **done.values})})
+        except Exception as error:
+            self.log(f'BIOS copy: {error}')
+            raise
+        return {'copied': len(done.values), 'failed': len(done.failed), 'machines': self.setup_machines()}
 
     # --- the end ---------------------------------------------------------------------------------------------------------------
     def op_setup_end(self, keep=False):
-        before, self.setup_before = self.setup_before, None
-        answer = {}
-        if keep and before is not None:
-            language, shown = self.language, self.setup_theme()
+        answer = self.setup_keep() if keep and self.setup_open else {}
+        if not keep or self.setup_before is not None:
+            self.set_preferences({first_start.PREFERENCE: {**first_start.state(self.saved), 'number': first_start.NUMBER}})
+        self.setup_open, self.setup_before = False, None
+        return answer
 
-            def put_back(latest):
-                return {**{name: value for name, value in latest.items() if name not in CHANGED}, **before}
-            try:
-                self.saved = update_preferences(put_back)
-            except OSError as error:
-                self.preferences_refused(error)
-            from .languages import language_code
-            wanted = language_code(before.get('language') or self.setup_language or language)
-            if wanted != language:
-                answer = self.op_strings(wanted)
-            answer['language'] = self.language
-            if self.setup_theme() != shown:         # a random one that nobody touched stays the one on the screen
-                answer.update(self.setup_theme())
-        self.set_preferences({first_start.PREFERENCE: {**first_start.state(self.saved), 'number': first_start.NUMBER}})
+    def setup_keep(self) -> dict:
+        """« Keep my settings »: the file, this run and what waits for the file say again what they said before the panels. With a file that
+        could not be read then and that nothing was written to since, there is nothing to put back in it: it is not touched."""
+        from .languages import language_code
+        self.setup_put_back = True              # a folder still being looked at writes nothing after this
+        shown, answer = self.setup_theme(), {}
+        wanted = language_code((self.setup_before or self.setup_memory[0]).get('language') or self.setup_language or self.language)
+        if wanted != self.language:
+            answer = self.op_strings(wanted)    # the games' folders too; it writes `language`, put back below with the rest
+        wait = others(self.preferences_pending)
+        waiting = preferences_set(wait)         # its paths normalised before the lock
+        with _PREFERENCES_LOCK:
+            before = self.setup_before
+            if before is None:
+                self.saved = {**others(self.saved), **self.setup_memory[0]}
+                self.preferences_pending = {**wait, **self.setup_memory[1]}
+            else:
+                try:
+                    self.saved = update_preferences(lambda latest: {**others(latest), **waiting({}), **before})
+                    self.preferences_pending = {}
+                except OSError as error:
+                    # the file keeps what it has for now: the next save that works puts them back, one that was not there as if it were not
+                    gone = {name: UNSET[name] for name in CHANGED if name in self.saved and name not in before}
+                    self.saved = {**others(self.saved), **before}
+                    self.preferences_pending = {**wait, **gone, **before}
+                    self.preferences_refused(error)
+        answer['language'] = self.language
+        if self.setup_theme() != shown:         # a random one that nobody touched stays the one on the screen
+            answer.update(self.setup_theme())
         return answer
 
     setup_language = None                   # the language the window opened in

@@ -115,6 +115,10 @@ pub struct Extras {
     pub setup_again: bool,
     /// The last search of BIOS files they asked for: an earlier one's answer is not theirs.
     pub setup_search: u32,
+    /// The same of the ROM folder they asked about.
+    pub setup_roms: u32,
+    /// Files dropped on them: they join the queue when they end.
+    pub setup_dropped: Vec<String>,
 }
 
 impl Extras {
@@ -155,7 +159,7 @@ pub(crate) enum XPending {
     EarlierRemove,
     /// The first start's panels.
     Setup,
-    SetupRoms,
+    SetupRoms(u32),
     SetupBios,
     SetupSearch(u32),
     SetupCopy,
@@ -331,7 +335,7 @@ impl App {
         true
     }
 
-    pub(crate) fn panel_key(&mut self, key: &Key, typed: Option<&str>) -> bool {
+    pub(crate) fn panel_key(&mut self, key: &Key, typed: Option<&str>, repeat: bool) -> bool {
         let control = self.mods.control_key() || self.mods.super_key();
         let step = crate::paint::Scale(self.scale).px(35.0);
         let escape = matches!(key, Key::Named(winit::keyboard::NamedKey::Escape));
@@ -366,7 +370,7 @@ impl App {
                 None
             }
             Panel::Setup(_) => {
-                self.setup_key(key, typed);
+                self.setup_key(key, typed, repeat);
                 None
             }
         };
@@ -605,7 +609,7 @@ impl App {
             }
             XPending::RomsSaved(count) => self.roms_bios_saved(count, error),
             XPending::RomsPaste => self.roms_paste(answer.get("text").str()),
-            pending @ (XPending::Setup | XPending::SetupRoms | XPending::SetupBios | XPending::SetupSearch(_) | XPending::SetupCopy | XPending::SetupColour(_)
+            pending @ (XPending::Setup | XPending::SetupRoms(_) | XPending::SetupBios | XPending::SetupSearch(_) | XPending::SetupCopy | XPending::SetupColour(_)
                        | XPending::SetupPaste | XPending::SetupEnd) => self.setup_answer(pending, answer, error),
             XPending::Paste => {
                 if let Some(Panel::Report(report)) = self.ui.extras.panels.last_mut() {

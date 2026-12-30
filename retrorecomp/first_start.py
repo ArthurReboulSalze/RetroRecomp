@@ -199,14 +199,14 @@ def bios_beside(root) -> str:
 # --- the BIOS --------------------------------------------------------------------------------------------------------------
 
 def bios_machines(language: str, held) -> dict:
-    """{'own': [[label, held]], 'some': [...]}: the offered machines whose games need the player's own BIOS, all of them or some. A machine in
-    development or still experimental is left out. `held`: the firmware options there is a file for."""
+    """{'own': [[label, held]], 'some': [...]}: the machines whose games need the player's own BIOS, all of them or some; every machine a player
+    can be offered, the experimental ones and the X68000 (it waits for these very files) too. `held`: the firmware options there is a file for."""
     from .console_menu import alphabetical, menu_label
-    from .systems import PROFILES
-    from .systems.registry import OWN, SOME, firmware_need
+    from .systems import ALL_PROFILES
+    from .systems.registry import OWN, SOME, firmware_need, in_development
     groups = {OWN: [], SOME: []}
     shown = lambda profile: menu_label(profile, language)
-    for profile in alphabetical([profile for profile in PROFILES if profile.status == 'supported'], shown):
+    for profile in alphabetical([profile for profile in ALL_PROFILES if not in_development(profile)], shown):
         need, options = firmware_need(profile.id)
         if need in groups:
             groups[need].append([shown(profile), all(option in held for option in options)])
@@ -217,5 +217,6 @@ def held_firmware(saved: dict) -> set:
     """The firmware options that have a file already: named in the settings, or lying in the converter's own BIOS folder."""
     from . import bios_tree, firmware_search
     from .paths import path_option_names
-    named = {name for name in path_option_names() if firmware_search.present(name, str(saved.get(name) or ''))}
+    value = lambda name: str(saved.get(name) or '')
+    named = {name for name in path_option_names() if firmware_search.present(name, value(name)) and not firmware_search.incomplete(name, value(name))}
     return named | set(bios_tree.lookup([name for name in path_option_names() if name not in named]))

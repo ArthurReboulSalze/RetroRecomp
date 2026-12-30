@@ -55,8 +55,11 @@ pub enum Search {
     Before,
     /// The files looked at so far.
     Running(u64),
-    /// What was found and may be copied, and what was set already.
-    Done { found: usize, already: usize },
+    /// The machines whose BIOS was found and may be copied, those that have theirs already, those whose BIOS the player must choose; and the
+    /// files looked at when the search stopped before the end of the folder, else 0.
+    Done { found: usize, already: usize, choose: usize, limited: usize },
+    /// The search, or the copy, ended on an error: the log says which.
+    Failed { copy: bool },
     Copying,
     Copied { copied: usize, failed: usize },
 }
@@ -90,6 +93,8 @@ pub struct Setup {
     pub again: bool,
     /// The language of this PC, or of its installer.
     pub pc: String,
+    /// The language asked for here: the window takes it when its words arrive.
+    pub asked: Option<String>,
     /// The two colours as typed.
     pub colours: [String; 2],
     pub editing: Option<(usize, Editing)>,
@@ -116,7 +121,7 @@ fn rows(value: &Json) -> Vec<(String, bool)> {
 impl Setup {
     pub fn new(updated: Option<String>, again: bool, custom: (Rgb, Rgb)) -> Setup {
         Setup {
-            step: 0, updated, again, pc: String::new(), colours: [hex(custom.0), hex(custom.1)], editing: None, no_chooser: false, roms: None, looking: None,
+            step: 0, updated, again, pc: String::new(), asked: None, colours: [hex(custom.0), hex(custom.1)], editing: None, no_chooser: false, roms: None, looking: None,
             bios: Bios { folder: None, search: Search::Before, own: Vec::new(), some: Vec::new() },
             focus: None, hits: Hits::default(), places: Vec::new(), logo: Image::default(),
             #[cfg(test)]
@@ -144,6 +149,13 @@ impl Setup {
         }
     }
 
+    /// The folder just given could not be asked about: it was kept before anything else, and is shown as one that does not answer.
+    pub fn roms_silent(&mut self) {
+        if let Some(path) = self.looking.take() {
+            self.roms = Some(RomFolder { path, ..RomFolder::default() });
+        }
+    }
+
     pub fn take_machines(&mut self, answer: &Json) {
         let machines = answer.get("machines");
         if !machines.is_null() {
@@ -155,19 +167,32 @@ impl Setup {
     fn settled(&self) -> bool {
         match self.step {
             ROMS => self.roms.is_some(),
-            BIOS => matches!(self.bios.search, Search::Copied { copied, .. } if copied > 0),
+            BIOS => matches!(self.bios.search, Search::Copied { copied: 1.., .. } | Search::Done { found: 0, already: 1.., choose: 0, .. }),
             _ => true,
         }
     }
 
-    /// What Enter does while nothing is chosen with the keyboard: the panel's main button.
-    fn main(&self) -> SAct {
+    /// The panel's main button, what Enter is for while nothing is chosen with the keyboard: none while a search or a copy runs. The last
+    /// panel's « Skip and finish » is never it.
+    fn main(&self) -> Option<SAct> {
         match (self.step, &self.bios.search) {
-            (ROMS, _) if self.roms.is_none() => SAct::RomFolder,
-            (BIOS, Search::Before) if self.bios.folder.is_some() => SAct::BiosSearch,
-            (BIOS, Search::Done { found, .. }) if *found > 0 => SAct::BiosCopy,
-            _ => SAct::Next,
+            (ROMS, _) if self.roms.is_none() => Some(SAct::RomFolder),
+            (BIOS, Search::Running(_) | Search::Copying) => None,
+            (BIOS, Search::Before) if self.bios.folder.is_some() => Some(SAct::BiosSearch),
+            (BIOS, Search::Done { found: 1.., .. }) => Some(SAct::BiosCopy),
+            (BIOS, _) if !self.settled() => Some(SAct::BiosFolder),
+            _ => Some(SAct::Next),
         }
+    }
+
+    /// Enter with nothing lit. What a search or a copy left may have come under the player's finger: the first press only lights its button.
+    fn enter_pressed(&mut self) -> Option<SAct> {
+        let main = self.main();
+        if self.step == BIOS && self.bios.search != Search::Before {
+            self.focus = main;
+            return None;
+        }
+        main
     }
 
     /// Another panel: nothing of the last one is held.
@@ -213,7 +238,16 @@ impl Setup {
             COLOURS => crate::theme::names().position(|name| name == ui.1).map(SAct::Theme),
             _ => None,
         };
-        self.focus = Some(chosen.unwrap_or_else(|| self.main()));
+        self.focus = chosen.or_else(|| self.main()).or(Some(SAct::Next));
+    }
+
+    /// Whether a held key counts: to move, and to type; one press of anything else is one action.
+    pub fn takes_repeat(&self, key: &Key) -> bool {
+        match key {
+            Key::Named(NamedKey::ArrowLeft | NamedKey::ArrowRight | NamedKey::ArrowUp | NamedKey::ArrowDown | NamedKey::Tab) => true,
+            Key::Named(NamedKey::Enter | NamedKey::Escape | NamedKey::BrowserBack) => false,
+            _ => self.editing.is_some(),
+        }
     }
 
     /// A key: what it asks. `Err`: what the field being typed wants of the clipboard, or that its colour changed.
@@ -238,7 +272,7 @@ impl Setup {
         let Key::Named(named) = key else { return Ok(None) };
         match named {
             NamedKey::Escape => return Ok(Some(XAct::Close)),
-            NamedKey::Enter | NamedKey::Space => return act(if self.lit() { self.focus.unwrap_or(SAct::Next) } else { self.main() }),
+            NamedKey::Enter | NamedKey::Space => return Ok(self.focus.filter(|_| self.lit()).or_else(|| self.enter_pressed()).map(XAct::Setup)),
             NamedKey::BrowserBack if self.step > 0 => return act(SAct::Back),
             NamedKey::Tab => {
                 let at = self.places.iter().position(|(place, _)| Some(*place) == self.focus);
@@ -743,9 +777,15 @@ impl Setup {
                                         vec![("setup_bios_search", SAct::BiosSearch, Look::Convert), ("setup_bios_other", SAct::BiosFolder, Look::Plain)]),
             Search::Before => (v.t("setup_bios_any"), by_content, vec![("setup_choose_folder", SAct::BiosFolder, Look::Convert)]),
             Search::Running(files) => (v.count("setup_bios_searching", files as usize), path, vec![("setup_bios_stop", SAct::BiosStop, Look::Plain)]),
-            Search::Done { found: 0, already: 0 } => (v.t("setup_bios_none"), v.t("setup_bios_none_words"), vec![("setup_bios_other", SAct::BiosFolder, Look::Convert)]),
-            Search::Done { found: 0, .. } => (v.t("setup_bios_nothing_new"), v.t("setup_bios_already"), vec![("setup_bios_other", SAct::BiosFolder, Look::Plain)]),
-            Search::Done { found, .. } => (v.count("setup_bios_found", found), v.t("setup_bios_found_words"),
+            Search::Done { found: 0, choose: choose @ 1.., .. } => (v.count("setup_bios_choose", choose), v.strings.f("setup_bios_choose_words", &[("place", v.place(Part::Machines))]),
+                                                                    vec![("setup_bios_other", SAct::BiosFolder, Look::Convert)]),
+            Search::Done { found: 0, already: 1.., .. } => (v.t("setup_bios_nothing_new"), v.t("setup_bios_already"), vec![("setup_bios_other", SAct::BiosFolder, Look::Plain)]),
+            Search::Done { found: 0, limited: limited @ 1.., .. } => (v.count("setup_bios_limited", limited), v.t("setup_bios_limited_words"),
+                                                                      vec![("setup_bios_other", SAct::BiosFolder, Look::Convert)]),
+            Search::Done { found: 0, .. } => (v.t("setup_bios_none"), v.t("setup_bios_none_words"), vec![("setup_bios_other", SAct::BiosFolder, Look::Convert)]),
+            Search::Failed { copy } => (v.t(if copy { "setup_bios_copy_failed" } else { "setup_bios_search_failed" }), v.t("setup_bios_log"),
+                                        vec![("setup_bios_other", SAct::BiosFolder, Look::Convert)]),
+            Search::Done { found, choose, .. } => (v.count("setup_bios_found", found), if choose > 0 { v.count("setup_bios_choose_also", choose) } else { v.t("setup_bios_found_words") },
                                            vec![("setup_bios_copy", SAct::BiosCopy, Look::Primary), ("setup_bios_other", SAct::BiosFolder, Look::Plain)]),
             Search::Copying => (v.t("setup_bios_copying"), v.t("setup_bios_found_words"), Vec::new()),
             Search::Copied { copied, failed } => (v.count("setup_bios_copied", copied), if failed > 0 { v.count("setup_bios_failed", failed) } else { v.t("setup_bios_copied_words") },
@@ -784,8 +824,14 @@ impl Setup {
             p.text.draw(p.c, &shown, x, y, style, ink);
         }
         // the machines, on one board that the search fills
-        let looked = !matches!(search, Search::Before | Search::Running(_));
+        let looked = !matches!(search, Search::Before | Search::Running(_) | Search::Failed { .. });
         let mut y = card.bottom() + p.px(13.0);
+        // the rows stand as far apart as they may: a longer list is set closer
+        let (small, columns) = (p.ui(8.5), 4);
+        let line = p.text.line_height(small);
+        let rows = |machines: &[(String, bool)]| (machines.len() as i32 + columns - 1) / columns;
+        let room = body.bottom() - y - 2 * (line + p.px(9.0)) - line - p.px(2.0);
+        let pitch = (room / (rows(&self.bios.own) + rows(&self.bios.some)).max(1)).clamp(p.px(19.0), p.px(34.0));
         for (title, machines) in [("setup_bios_own", self.bios.own.clone()), ("setup_bios_some", self.bios.some.clone())] {
             if machines.is_empty() {
                 continue;
@@ -794,10 +840,10 @@ impl Setup {
             let line = p.text.line_height(style);
             self.line(p, Rect::new(body.x, y, body.w, line), &v.t(title), style, pal.muted);
             y += line + p.px(5.0);
-            let (gap, chip, columns) = (p.px(7.0), p.px(27.0), 4);
-            let w = (body.w - (columns - 1) * gap) / columns;
+            let gap = p.px(7.0);
+            let (chip, w) = (pitch - gap.min(pitch / 5), (body.w - (columns - 1) * gap) / columns);
             for (at, (name, held)) in machines.iter().enumerate() {
-                let rect = Rect::new(body.x + (at as i32 % columns) * (w + gap), y + (at as i32 / columns) * (chip + gap), w, chip);
+                let rect = Rect::new(body.x + (at as i32 % columns) * (w + gap), y + (at as i32 / columns) * pitch, w, chip);
                 let radius = p.px(4.0);
                 let missing = looked && !held;
                 if missing {
@@ -811,7 +857,7 @@ impl Setup {
                     tick(p, (rect.right() - p.px(12.0), rect.centre().1), 9.0, pal.success);
                 }
             }
-            y += (machines.len() as i32 + columns - 1) / columns * (chip + gap) + p.px(4.0);
+            y += rows(&machines) * pitch + p.px(4.0);
         }
         let words = v.strings.f(if looked { "setup_bios_rest" } else { "setup_bios_add" }, &[("place", v.place(Part::Machines))]);
         let style = p.ui(8.5);

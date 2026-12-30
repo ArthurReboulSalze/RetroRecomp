@@ -30,7 +30,7 @@ from .i18n import STRINGS, catalog, english_of, game_boy_validation_default, log
 from .languages import LANGUAGE_NAMES, LANGUAGES, language_code
 from .packing import compression_from_preferences, set_compression
 from .paths import (
-    ROOT, ASSETS, PreferencesUnreadable, console_options, data_directory, feedback_search_paths, load_preferences, pad_light_choice,
+    ROOT, ASSETS, _PREFERENCES_LOCK, PreferencesUnreadable, console_options, data_directory, feedback_search_paths, load_preferences, pad_light_choice,
     preferences_file, preferred_games_root, preferences_set, read_preferences, selected_bios_path, update_preferences,
 )
 from .platforms import open_local
@@ -738,19 +738,28 @@ class Bridge(RunHost, SharedBaseRun, OptionsServices, GamesServices, OnlineServi
         self.set_preferences(values)
         return {}
 
-    def set_preferences(self, values: dict):
+    def set_preferences(self, values: dict, wanted=None):
         """The window's preferences changed: merged into the file as it is on disk. When that file cannot be read (save_preferences
         refuses it) or written (a read-only folder, a lock), nothing is written: this run keeps the values, they wait in
-        `preferences_pending` for the next save that works (this one or the Options save), and the player is told once."""
+        `preferences_pending` for the next save that works (this one or the Options save), and the player is told once. `wanted()`
+        False once the file is this writer's: what was asked is no longer wanted (first start's panels), and nothing is kept."""
         pending = {**self.preferences_pending, **values}
-        try:
-            saved = update_preferences(preferences_set(pending))      # its paths normalised before the lock
-        except OSError as error:
-            self.preferences_pending = pending
-            self.saved = {**self.saved, **values}
-            self.preferences_refused(error)
-            return
-        self.saved, self.preferences_pending = saved, {}
+        change = preferences_set(pending)       # its paths normalised before the lock
+
+        def write(latest):
+            self.setup_seen(latest)
+            return change(latest)
+        with _PREFERENCES_LOCK:                 # what the run keeps changes with the file, in the same order
+            if wanted is not None and not wanted():
+                return
+            try:
+                saved = update_preferences(write)
+            except OSError as error:
+                self.preferences_pending = pending
+                self.saved = {**self.saved, **values}
+                self.preferences_refused(error)
+                return
+            self.saved, self.preferences_pending = saved, {}
 
     def start_language(self) -> str | None:
         """The language the window last showed (its start file), for a start whose preferences name none: a settings file that

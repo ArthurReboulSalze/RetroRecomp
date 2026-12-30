@@ -375,6 +375,7 @@ gui/src/first_start.rs
 gui/src/first_start_app.rs
 gui/src/first_start_scenes.rs
 gui/src/first_start_tests.rs
+gui/src/first_start_words.json
 gui/src/form.rs
 gui/src/games.rs
 gui/src/games_app.rs
