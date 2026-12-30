@@ -155,7 +155,89 @@ pub fn button_width(text: &mut Text, s: Scale, word: &str, count: Option<&str>, 
     2 * s.px(if tight { 10.0 } else { 13.0 }) + s.px(PICTURE) + s.px(GAP) + text.width(word, plain(s, BODY)) + counted
 }
 
+/// « List | Front-end », the two views of the compiled games: the page of the games and the front-end draw the same one. Its height, one half's,
+/// and in a half the margin, the picture and the gap before the word.
+pub const SWITCH: f32 = 34.0;
+const HALF: f32 = 28.0;
+const HALF_MARGIN: f32 = 10.0;
+const HALF_PICTURE: f32 = 15.0;
+const HALF_GAP: f32 = 7.0;
+
+/// The width of the switch with these words; empty ones: its two pictures alone.
+pub fn view_switch_width(text: &mut Text, s: Scale, words: (&str, &str)) -> i32 {
+    let mut half = |word: &str| 2 * s.px(HALF_MARGIN) + s.px(HALF_PICTURE) + if word.is_empty() { 0 } else { s.px(HALF_GAP) + text.width(word, plain(s, BODY)) };
+    half(words.0) + half(words.1) + 3 * s.px(2.0) + 2 * hair(s)
+}
+
+/// Its two halves in `rect`: what a click answers in. A place too narrow for the words has the pictures alone.
+pub fn view_switch_halves(text: &mut Text, s: Scale, rect: Rect, words: (&str, &str)) -> (Rect, Rect) {
+    let first = if rect.w < view_switch_width(text, s, words) { "" } else { words.0 };
+    let (height, around) = (s.px(HALF), hair(s) + s.px(2.0));
+    let left = 2 * s.px(HALF_MARGIN) + s.px(HALF_PICTURE) + if first.is_empty() { 0 } else { s.px(HALF_GAP) + text.width(first, plain(s, BODY)) };
+    let list = Rect::new(rect.x + around, rect.y + (rect.h - height) / 2, left, height);
+    let other = list.right() + s.px(2.0);
+    (list, Rect::new(other, list.y, rect.right() - around - other, height))
+}
+
 impl Paint<'_, '_> {
+    /// « List | Front-end » (`words`), the half that is on filled; `hover_other`: the pointer is on the other one.
+    pub fn view_switch(&mut self, rect: Rect, front_end: bool, hover_other: bool, words: (&str, &str)) {
+        let t = self.tones();
+        let whole = rect.w >= view_switch_width(self.text, self.s, words);
+        let (list, wall) = view_switch_halves(self.text, self.s, rect, words);
+        self.boxed(rect, FIELD, t.line, t.page);
+        for (half, icon, word, on) in [(list, Thin::List, words.0, !front_end), (wall, Thin::FrontEnd, words.1, front_end)] {
+            if on || hover_other {
+                self.filled(half, 8.0, if on { t.control } else { t.bar_lit });
+            }
+            let ink = if on || hover_other { t.text } else { t.muted };
+            let side = self.px(HALF_PICTURE);
+            let word = if whole { word } else { "" };
+            let left = if word.is_empty() { half.x + (half.w - side) / 2 } else { half.x + self.px(HALF_MARGIN) };
+            self.thin(icon, ink, HALF_PICTURE, (left + side / 2, half.y + half.h / 2));
+            let from = left + side + self.px(HALF_GAP);
+            self.line_left(Rect::new(from, half.y, half.right() - from, half.h), word, plain(self.s, BODY), ink);
+        }
+    }
+
+    /// `thin`, turned by `turn` of a whole turn: a picture that goes round while its work does.
+    pub fn thin_turned(&mut self, icon: Thin, colour: Rgb, size: f32, centre: (i32, i32), turn: f32) {
+        let side = self.px(size).max(8);
+        // read from the same picture three times as large, so that its lines stay as fine at every angle
+        const FINER: i32 = 3;
+        let large = side * FINER;
+        let mask = self.icons.thin(icon, large as usize, false);
+        let (sin, cos) = (turn * std::f32::consts::TAU).sin_cos();
+        let middle = large as f32 / 2.0;
+        for y in 0..side {
+            for x in 0..side {
+                let mut sum = 0;
+                for at in 0..FINER * FINER {
+                    let (dx, dy) = ((x * FINER + at % FINER) as f32 + 0.5 - middle, (y * FINER + at / FINER) as f32 + 0.5 - middle);
+                    let (from_x, from_y) = ((dx * cos + dy * sin + middle).floor() as i32, (dy * cos - dx * sin + middle).floor() as i32);
+                    if (0..large).contains(&from_x) && (0..large).contains(&from_y) {
+                        sum += mask[(from_y * large + from_x) as usize] as u32;
+                    }
+                }
+                let alpha = sum / (FINER * FINER) as u32;
+                if alpha > 0 {
+                    self.c.blend_pixel(centre.0 - side / 2 + x, centre.1 - side / 2 + y, colour, alpha);
+                }
+            }
+        }
+    }
+
+    /// Something goes along a bar: alone while nothing is known, dim behind a share that can stand still a while; `seconds`: the window's clock.
+    pub fn going(&mut self, track: Rect, known: bool, seconds: f32) {
+        let t = self.tones();
+        let way = track.w as f32 + track.w as f32 / 3.0;
+        let from = (track.x as f32 + (seconds / 1.6).fract() * way - track.w as f32 / 3.0).round() as i32;
+        let piece = Rect::new(from, track.y, track.w / 3, track.h).intersect(track);
+        if piece.w >= track.h {
+            self.c.round_rect(piece, track.h / 2, if known { t.soft_line } else { t.accent });
+        }
+    }
+
     pub fn tones(&self) -> Tones {
         Tones::of(&self.pal)
     }

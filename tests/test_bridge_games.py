@@ -218,6 +218,27 @@ class ScanQueue(unittest.TestCase):
             time.sleep(0.01)
         services.op_games_refresh.assert_called_once_with(systems=['md'], every=20)
 
+    def test_a_quiet_refresh_says_when_it_begins_and_when_it_is_over(self):
+        # the front-end turns its Refresh picture meanwhile (wall_draw/modern.rs), even when nothing changed
+        from retrorecomp.ui_bridge_games import GamesServices
+        told, over = [], threading.Event()
+
+        def event(name, **fields):
+            told.append((name, fields))
+            if fields.get('on') is False:
+                over.set()
+        services = GamesServices.__new__(GamesServices)
+        services.channel, services.compiled_inventory, services.saved, services.line = Mock(event=event), Mock(), {}, None
+        services.games_running, services.games_refreshed_at, services.games_pending = False, {}, None
+        services.games_lock = threading.Lock()
+        for failed in (False, True):
+            over.clear()
+            with patch('retrorecomp.ui_bridge.conversion_preferences', return_value={}), patch('retrorecomp.ui_bridge_games.swallowed'), \
+                    patch('retrorecomp.ui_bridge_games.refresh_changed', side_effect=OSError() if failed else None, return_value=0):
+                services.op_games_refresh()
+                self.assertTrue(over.wait(10))
+        self.assertEqual(told, [('games_refreshing', {'on': True}), ('games_refreshing', {'on': False})] * 2)
+
 
 class Thumbnails(unittest.TestCase):
     """The box-art cache (Options › Disk space): one size for the services' thumbnails and the window's scaled covers, the

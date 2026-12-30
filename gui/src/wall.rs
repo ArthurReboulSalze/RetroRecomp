@@ -10,7 +10,7 @@
 use crate::games::Game;
 use crate::gfx::Image;
 use std::collections::{HashMap, HashSet, VecDeque};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 pub const FAVORITES: &str = "favorites";
 pub const SEARCH: &str = "search";
@@ -40,6 +40,9 @@ pub const FOCUS_GROWTH: f32 = 1.08;
 /// bound of the window's memory, apart from the box-art cache of Options › Disk space, which bounds the files on disk
 /// (cover_cache.rs, box_art_cache.py).
 const MEMORY_BYTES: usize = 96 << 20;
+/// The Refresh picture goes round once in this long; a quiet refresh turns it only when it lasts longer than TURNS_AFTER: most are over at once.
+pub const TURN: Duration = Duration::from_millis(1200);
+pub const TURNS_AFTER: Duration = Duration::from_millis(300);
 pub const MENU_SLOTS: usize = 7;
 pub const MAX_QUERY: usize = 40;
 /// The search's keyboard (gamepad, mouse): letters in order, digits, then space (two cells), delete and done.
@@ -669,6 +672,8 @@ pub struct FrontEnd {
     pub covers: Covers,
     pub aspects: HashMap<String, f32>,
     pub refreshing: HashSet<String>,
+    /// The services read the machine shown again by themselves (`games_refreshing`): since when, and when they were done.
+    pub quiet_refresh: Option<(Instant, Option<Instant>)>,
     pub searching: Option<(usize, usize, usize)>,
     pub search_result: Option<(usize, usize, usize)>,
     pub search_queue: VecDeque<Search>,
@@ -684,6 +689,8 @@ pub struct FrontEnd {
     /// The last layout's grid and the wall's height: the keys move and page with them.
     pub grid: Grid,
     pub view_h: i32,
+    /// The line of what goes on was over the details line then.
+    pub worked: bool,
     /// The layout changed what the focused tile's place is: scroll to it once laid out.
     pub see_after_layout: bool,
     /// Games given to the box-art window: their covers are read again once it closes.
@@ -855,6 +862,27 @@ impl FrontEnd {
         true
     }
 
+    /// A quiet refresh of the machine shown began, or is over.
+    pub fn refresh_told(&mut self, on: bool, now: Instant) {
+        self.quiet_refresh = match self.quiet_refresh {
+            // one after another: the picture goes on turning
+            Some((since, over)) if on && (over.is_none() || self.refresh_turn(now).is_some()) => Some((since, None)),
+            _ if on => Some((now, None)),
+            known => known.map(|(since, over)| (since, over.or(Some(now)))),
+        };
+    }
+
+    /// How far the Refresh picture is in its turn for a quiet refresh; the turn begun when it is over goes to its end.
+    pub fn refresh_turn(&self, now: Instant) -> Option<f32> {
+        let (since, over) = self.quiet_refresh?;
+        let turns = |at: Instant| at.checked_duration_since(since + TURNS_AFTER).map(|gone| gone.as_secs_f32() / TURN.as_secs_f32());
+        let at = turns(now)?;
+        if over.is_some_and(|over| turns(over).is_none_or(|last| at >= last.ceil())) {
+            return None;
+        }
+        Some(at.fract())
+    }
+
     pub fn animated(&self, now: Instant) -> bool {
         self.strip.moving(now) || self.menu.as_ref().is_some_and(|menu| menu.glide.moving(now))
             || self.badge.0 > 0 || self.badge.1.is_some_and(|until| until > now)
@@ -1014,6 +1042,29 @@ mod tests {
         assert_eq!(menu_slots(40, 1000, 20), MENU_SLOTS);
         assert_eq!(menu_slots(40, 100, 20), 5);
         assert!(menu_fade(3.0, 3) < menu_fade(1.0, 3));
+    }
+
+    #[test]
+    fn a_quiet_refresh_turns_the_picture_when_it_lasts_and_ends_on_a_whole_turn() {
+        let (now, ms) = (Instant::now(), Duration::from_millis);
+        let mut wall = FrontEnd::default();
+        wall.refresh_told(false, now);
+        assert_eq!((wall.quiet_refresh, wall.refresh_turn(now)), (None, None), "nothing began");
+        // over before it could be seen: no turn
+        wall.refresh_told(true, now);
+        wall.refresh_told(false, now + ms(200));
+        assert!((0..40).all(|step| wall.refresh_turn(now + ms(step * 50)).is_none()));
+        wall.quiet_refresh = None;
+        wall.refresh_told(true, now);
+        assert_eq!(wall.refresh_turn(now + ms(299)), None);
+        assert!(wall.refresh_turn(now + ms(900)).is_some_and(|turn| (turn - 0.5).abs() < 0.01));
+        // done in the middle of its second turn: that one goes to its end
+        wall.refresh_told(false, now + ms(300 + 1800));
+        assert!(wall.refresh_turn(now + ms(300 + 2300)).is_some());
+        assert_eq!(wall.refresh_turn(now + ms(300 + 2401)), None);
+        // another began meanwhile: it goes on
+        wall.refresh_told(true, now + ms(2200));
+        assert!(wall.refresh_turn(now + ms(300 + 2700)).is_some());
     }
 
     #[test]
