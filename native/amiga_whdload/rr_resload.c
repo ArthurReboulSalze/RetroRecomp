@@ -152,6 +152,7 @@ static void describe_abort(RrResload *r) {
 static int find(RrResload *r, const char *name, const uint8_t **data, uint32_t *size) {
     *data = NULL;
     *size = 0;
+    if (*name && name[strlen(name) - 1] == '/') return 0;     /* the install's empty folders are listed so: no file has such a name */
     return r->host.file && r->host.file(r->host.user, name, data, size);
 }
 

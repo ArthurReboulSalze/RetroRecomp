@@ -1860,6 +1860,18 @@
    ],
    "why": "resload_ListFiles answers an empty list for a folder that is not there when the program has WHDLF_NoError (rr_resload.c): it ended the game before. Every other call is the same.",
    "change": "docs/UPGRADES.md#commodore-amiga-an-empty-save-folder-no-longer-ends-a-game-1157"
+  },
+  {
+   "release": "1.15.7",
+   "machines": [
+    "a1200",
+    "amiga"
+   ],
+   "roles": [
+    "game"
+   ],
+   "why": "An install's empty folders reach the game (names that end in '/', without a byte): Pinball Fantasies AGA looks for its high scores' one at its start and stopped without it. An install that has none gives the same game.",
+   "change": "docs/UPGRADES.md#commodore-amiga-500-and-1200-an-installs-empty-folders-are-kept-1157"
   }
  ]
 }

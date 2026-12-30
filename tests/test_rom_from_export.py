@@ -348,11 +348,13 @@ class DiscAndDiskTests(unittest.TestCase):
         icon = b''.join(struct.pack('>I', len(t) + 1) + t + b'\0' for t in (b'CUSTOM1=3', b'PRIVATE'))
         archive = self.folder / 'Authored (NTSC).lha'
         archive.write_bytes(level0('Game/Game.slave', slave) + level0('Game/Game.info', icon)
-                            + level0('Game/data/Main', authored(900)) + level0('Game/data/s/More', b'') + b'\0')
+                            + level0('Game/data/Main', authored(900)) + level0('Game/data/s/More', b'') + level0('Game/data/Save/', b'') + b'\0')
         source = amiga.read_input(archive)
         extracted = amiga_conversion.extract_install(source, self.folder / 'install')
         record = amiga_conversion.recovery_record(source, extracted, self.folder / 'install')
         self.assertEqual(record['tooltypes'], ['CUSTOM1=3'])                    # no other byte of the icon
+        self.assertEqual(record['folders'], ['Save/'])                          # an empty folder comes back too
+        self.assertIn('file Save/\tfiles/folder\n', (self.folder / 'install/install.txt').read_text('utf-8'))
         files = [(self.folder / 'install' / stored).read_bytes() for _, stored in sorted(extracted['files'].items())]
         exe = self.folder / 'amiga.exe'
         exe.write_bytes(pe_with_resources({300: slave, **{301 + n: data for n, data in enumerate(files)}}))
@@ -363,6 +365,7 @@ class DiscAndDiskTests(unittest.TestCase):
         self.assertNotEqual(digest(target.read_bytes()), source.sha256)
         rebuilt = amiga_conversion.extract_install(again, self.folder / 'again')
         self.assertEqual((rebuilt['custom'], sorted(rebuilt['files'])), (extracted['custom'], sorted(extracted['files'])))
+        self.assertEqual(rebuilt['install'].folders, ('Save/',))
         del report['recovery']                                                 # an older export: its archive is asked for
         self.assertEqual(self.refused(self.game('amiga', exe, source.sha256, report)), ['rom_export_old'])
 
