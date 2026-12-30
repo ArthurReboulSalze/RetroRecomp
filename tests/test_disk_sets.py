@@ -63,7 +63,7 @@ class DiskSetTests(unittest.TestCase):
         self.assertEqual(grouped_files(handwritten), [], "a player's own playlist is the file to show")
         self.assertEqual(grouped_files(other), [])
         self.assertEqual(grouped_files(self.root / 'gone.m3u'), [])
-        bridge = SimpleNamespace(next_key=0, items={}, results={}, language='en', reported=lambda item: '')
+        bridge = SimpleNamespace(next_key=0, items={}, results={}, language='en', reported=lambda item: '', phone_row=lambda item: {})
         row = lambda path: Bridge.row(bridge, {'item': SimpleNamespace(path=path, cover=None, error=''), 'status': 'waiting'})
         self.assertEqual((row(playlist)['path'], row(playlist)['files']), (str(playlist), [str(first), str(second)]))
         self.assertEqual((row(other)['path'], row(other)['files']), (str(other), []))
