@@ -594,9 +594,9 @@ static bool write_entry(int p, int action, bool pad, int number) {
 }
 static bool store_entry(int p, int action, bool pad) {
     if (pad) {
-        const bool layout = face(place[p][action]) || face((int)rrhk.buttons[p][action]);
+        const bool moves = layout(p, action) || face((int)rrhk.buttons[p][action]);
         placed[p][action] = false;
-        if (layout) for (int a = 0; a < rrhk.machine->action_count; ++a) if (placed[p][a]) {      /* D73: the page is the player's, as it stands */
+        if (moves) for (int a = 0; a < rrhk.machine->action_count; ++a) if (placed[p][a]) {      /* D73: the page is the player's, as it stands */
             placed[p][a] = false;
             write_entry(p, a, true, (int)rrhk.buttons[p][a]);
         }
@@ -693,7 +693,7 @@ void rrhk_restore_page(void) {
         if (!pad) kit_key[p][a] = wanted_kit[a];
     }
     if (pad) {      /* D73: the page is the kit's again, by place on this pad and on the next one */
-        for (int a = 0; a < m->action_count; ++a) if (face(place[p][a])) { placed[p][a] = true; write_entry(p, a, true, PAD_DEFAULT); }
+        for (int a = 0; a < m->action_count; ++a) if (layout(p, a)) { placed[p][a] = true; write_entry(p, a, true, PAD_DEFAULT); }
         place_follow(p);
     }
     if (p == 0) rrhk_combo_restore(pad);

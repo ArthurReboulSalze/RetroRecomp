@@ -71,8 +71,8 @@ One executable: your disc is at its end, compressed without loss, and your BIOS 
 | Control | Keyboard, player 1 | Gamepad |
 |---|---|---|
 | Directions | arrows | D-pad |
-| A, B, C | S, D, F | A, B, right shoulder |
-| X, Y, Z | E, R, T | X, Y, left shoulder |
+| A, B, C | S, D, F | left, bottom, right button ([by place](CONTROLS.md#pad-buttons-by-place)) |
+| X, Y, Z | E, R, T | left shoulder, top button, right shoulder |
 | L, R | Q, W | left trigger, right trigger |
 | Start | Enter | Start |
 

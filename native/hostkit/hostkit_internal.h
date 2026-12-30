@@ -296,6 +296,7 @@ enum { RRHK_LETTERS_XBOX, RRHK_LETTERS_NINTENDO, RRHK_LETTERS_GAMECUBE, RRHK_LET
 int rrhk_pad_letters_of(SDL_JoystickGUID guid, SDL_GameControllerType type, const char *name, const char *mapping, bool labels);
 int rrhk_letter_at(int order, int button);
 int rrhk_gun_role_button(int p, int role);
+void rrhk_pad_signs(int p);
 unsigned rrhk_gun_buttons_theirs(void);
 const char *rrhk_pad_binding_name(int value);     /* "A", "L2", "L stick up" (English, for rr_tr), NULL for none */   /* L2/R2 as a button: game_options.h's one reading (threshold, hysteresis) */
 bool rrhk_options_fast_forward(int menu);   /* 1.7.6: player 1's pad combination held (R2 by default) */

@@ -246,7 +246,9 @@ static void help_kit_pad(RrhkHelp *h) {
             char name[96], cap[80];
             if (players > 1) snprintf(name, sizeof name, "%s (%s)", rr_tr(m->actions[a].name), rr_tr(p ? "P2" : "P1"));
             else snprintf(name, sizeof name, "%s", rr_tr(m->actions[a].name));
+            rrhk_pad_signs(p);
             rrhk_pad_names(cap, sizeof cap, rrhk_action_pad(p, a));
+            rrhk_pad_signs(0);
             rrhk_help_input(h, RRHK_HELP_PAD, cap, name);
         }
 }

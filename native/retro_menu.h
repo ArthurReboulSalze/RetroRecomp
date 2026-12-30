@@ -188,6 +188,8 @@ bool rr_menu_more(bool below);                     /* the list goes on past its 
 void rr_menu_plate(SDL_Renderer *renderer, int ox, int oy, int unit, int y, const char *text, int icon);
 void rr_menu_header(SDL_Renderer *renderer, int ox, int oy, int unit, const char *title, const char *subtitle);
 void rr_menu_header_compact(SDL_Renderer *renderer, int ox, int oy, int unit, const char *title, int icon);
+/* D73: the pad in hand is a PlayStation's: its face buttons are named by their signs, in the names and in the hints. */
+void rr_menu_pad_signs(bool on);
 const char *rr_menu_pad_name(int button);   /* "L3", "Select", "D-pad up" (translated) */
 /* The converter injects this version at build time, never from user settings. */
 const char *rr_menu_build_label(void);

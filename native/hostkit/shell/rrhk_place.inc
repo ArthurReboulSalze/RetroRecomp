@@ -17,6 +17,7 @@ enum { FACE_BUTTONS = 4 };          /* SDL's A, B, X, Y: 0..3 */
 static SDL_GameControllerButton place[RRHK_MAX_PLAYERS][RRHK_MAX_ACTIONS];     /* the table's, by place */
 static bool placed[RRHK_MAX_PLAYERS][RRHK_MAX_ACTIONS];      /* still the kit's to place */
 static bool gun_placed[RRHK_GUN_PAD_ROLES];
+static bool signs[RRHK_MAX_PLAYERS];                         /* the pad each player holds is a PlayStation's: its buttons are signs */
 static int letters[RRHK_MAX_PLAYERS];                        /* RRHK_LETTERS_*: of the pad each player holds */
 
 static bool face(int button) { return button >= 0 && button < FACE_BUTTONS; }
@@ -53,6 +54,9 @@ int rrhk_pad_letters_of(SDL_JoystickGUID guid, SDL_GameControllerType type, cons
     if (!mapping || !strstr(mapping, "hint:" SDL_HINT_GAMECONTROLLER_USE_BUTTON_LABELS)) return RRHK_LETTERS_XBOX;
     return strstr(mapping, "M30") ? RRHK_LETTERS_XBOX : strstr(mapping, "GameCube") ? RRHK_LETTERS_GAMECUBE : RRHK_LETTERS_NINTENDO;
 }
+/* The names of the pad's buttons that follow are those of player p's (D73): a PlayStation pad's signs, letters on any other. The menus speak to
+ * player 1's pad; a player's own page, to that player's. */
+void rrhk_pad_signs(int p) { rr_menu_pad_signs(p >= 0 && p < RRHK_MAX_PLAYERS && signs[p]); }
 static int pad_letters(SDL_GameController *pad) {
     if (!pad) return RRHK_LETTERS_XBOX;
     char *mapping = SDL_GameControllerMapping(pad);
@@ -62,6 +66,9 @@ static int pad_letters(SDL_GameController *pad) {
     return order;
 }
 
+/* A control of the page's layout: a face button by default, now or before D73 (a six-button page moves its shoulders with them). */
+static bool layout(int p, int a) { return face((int)place[p][a]) || rrhk.machine->actions[a].former_pad; }
+
 /* The default a version before D73 gave this control: the table's, unless the row says it moved. */
 static SDL_GameControllerButton former_place(int p, int a) {
     const int former = rrhk.machine->actions[a].former_pad;
@@ -70,7 +77,10 @@ static SDL_GameControllerButton former_place(int p, int a) {
 
 /* The defaults of one player on the pad that player holds; every pad change and every reading of the preferences ends here. */
 static void place_follow(int p) {
+    const SDL_GameControllerType type = rrhk.pads[p] ? SDL_GameControllerGetType(rrhk.pads[p]) : SDL_CONTROLLER_TYPE_UNKNOWN;
     letters[p] = pad_letters(rrhk.pads[p]);
+    signs[p] = type == SDL_CONTROLLER_TYPE_PS3 || type == SDL_CONTROLLER_TYPE_PS4 || type == SDL_CONTROLLER_TYPE_PS5;
+    if (p == 0) rrhk_pad_signs(0);
     for (int a = 0; a < rrhk.machine->action_count; ++a) if (placed[p][a])
         rrhk.buttons[p][a] = letters[p] == RRHK_LETTERS_DRAWN ? former_place(p, a) : (SDL_GameControllerButton)rrhk_letter_at(letters[p], place[p][a]);
 }
@@ -85,9 +95,9 @@ static void place_settle(void) {
     for (int p = 0; p < RRHK_MAX_PLAYERS; ++p) {
         bool theirs = false;
         for (int a = 0; a < rrhk.machine->action_count; ++a)
-            if (saved_button[p][a] && (face(place[p][a]) || face((int)rrhk.buttons[p][a]))) theirs = true;
+            if (saved_button[p][a] && (layout(p, a) || face((int)rrhk.buttons[p][a]))) theirs = true;
         for (int a = 0; a < rrhk.machine->action_count; ++a) {
-            placed[p][a] = !theirs && !saved_button[p][a] && face(place[p][a]);
+            placed[p][a] = !theirs && !saved_button[p][a] && layout(p, a);
             if (theirs && !saved_button[p][a]) rrhk.buttons[p][a] = former_place(p, a);
         }
         place_follow(p);

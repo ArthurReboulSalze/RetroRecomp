@@ -128,8 +128,9 @@ F1 in a game lists the keys of that game, as you set them (its last section, **T
 
 Arrows move; S/D/F are buttons 1–3 and E/R/T buttons 4–6 (Light Punch to
 Heavy Kick in Street Fighter II). Enter is Start and Shift (or Back on a
-controller) inserts a coin. On a controller, A/B/X/Y and the two shoulder
-buttons are buttons 1–6. Player 2 uses the numeric keypad or the second
+controller) inserts a coin. On a controller, buttons 1 to 4 are the bottom, right, left and top ones. A game with
+six buttons has the arcade's two rows since 1.20.0: buttons 1 to 3 (the punches) on the left one, the top one and L1, buttons 4 to 6 (the
+kicks) on the bottom one, the right one and R1 ([by place](#pad-buttons-by-place)). Player 2 uses the numeric keypad or the second
 controller. Only the buttons a game reads do anything; its F2 page still lists
 all six. Three- and four-player boards (Captain Commando, The King of Dragons,
 Knights of the Round, Mercs) add F2 pages for players 3 and 4, played with
@@ -188,7 +189,7 @@ menu (Configuration, System, *Chute type* in Shadow over Mystara) is set to more
 
 Sega's System 16, 18, 24, 32, X Board and Y Board, Konami's 68000 and GX400 boards, and Mitchell's board from 1.15.7, share one player:
 
-- **Keys and pad**: the [CPS-1's](#capcom-cps-1) (arrows, S/D/F then E/R/T for the buttons, Enter for Start, Shift or Back for a coin), a page in F2 for each of up to four players.
+- **Keys and pad**: those of a [CPS-1](#capcom-cps-1) game with fewer than six buttons (arrows, S/D/F then E/R/T for the buttons, Enter for Start, Shift or Back for a coin), a page in F2 for each of up to four players.
 - **Test** (key 0) and **Service** (key 9) are the buttons inside the cabinet: Test opens the game's own menu, Service often moves in it. They have no pad button until you give them one. A board that reads its test switch
   at power-on wants the key held while you restart (Shift+F1).
 - **DIP switches** are a page of F2, with MAME's names: Up/Down choose one, Enter or A the next setting. Most boards read them at power-on: restart with Shift+F1. The choice is kept per game;
@@ -369,16 +370,25 @@ The preferences are `audio_volume`, `audio_muted` and `audio_device` under `[<Co
 
 ## Pad buttons by place
 
-A game's default buttons stand by their place on the pad, not by the letter printed on it (1.20.0). On the Super Nintendo the bottom button is B, the
-right one A, the left one Y and the top one X, as on the console's own pad, whether yours is an Xbox, a PlayStation or a Nintendo pad. On the NES the
-bottom button is B and the right one A.
+A game's default buttons stand by their place on the pad, not by the letter printed on it (1.20.0), as on the console's own pad or the arcade's panel, whether yours is an Xbox, a
+PlayStation or a Nintendo pad:
+
+| Machine | Left | Bottom | Right | Top | L1 | R1 |
+|---|---|---|---|---|---|---|
+| Super Nintendo | Y | B | A | X | L | R |
+| NES | | B | A | | | |
+| Mega Drive, Mega-CD, 32X | A | B | C | Y | X | Z |
+| Saturn (L and R on the triggers) | A | B | C | Y | X | Z |
+| CPS-1 and CPS-2, games with six buttons | light punch | light kick | medium kick | medium punch | heavy punch | heavy kick |
+| CD32 | green | red | blue | yellow | reverse | forward |
 
 - **A Nintendo pad**, or one with Nintendo's letters (many 8BitDo pads): the same places as any other pad, on every machine. F2 shows the letter
   printed on your pad. In the menus A still accepts and B still goes back, as printed. A pad whose buttons are not in a diamond (the Nintendo 64's,
   the Mega Drive's, 8BitDo's M30) stays as it was.
-- **Buttons you chose in F2 do not move**, on any pad: once you have bound one of the four buttons of a player's page, the whole page is yours.
+- **A PlayStation pad**: the menus, the gamepad page and the notices show its signs (cross, circle, square, triangle).
+- **Buttons you chose in F2 do not move**, on any pad: once you have bound one of these buttons on a player's page, the whole page is yours.
 - **To have the new places on a page you had changed:** F2, that player's gamepad page, **Restore defaults** (the last row).
-- **To go back to the former ones:** on the same page, choose A and press the button you want, then the next.
+- **To go back to the former ones:** on the same page, choose a button of the game and press the one you want, then the next.
 - The pad drawn on a phone's screen shows its own letters and works as before.
 
 ## Sticks, vibration, graphics and discs
@@ -654,8 +664,8 @@ needs it (Auto, Mouse or Pad 2, kept per game). Player 2's keys and buttons are 
 
 ### The CD32's pad (Amiga 1200)
 
-A CD32 install is played with the console's seven-button pad ([AMIGA.md](AMIGA.md#7-the-amiga-1200-a1200)). On a gamepad, A is the red button, B the blue one, X the yellow one and Y the
-green one; L1 and R1 are Reverse and Forward, and **Start** is Play. On the keyboard: S red, D blue, A yellow,
+A CD32 install is played with the console's seven-button pad ([AMIGA.md](AMIGA.md#7-the-amiga-1200-a1200)). On a gamepad, the bottom button is the red one, the right one blue, the left one green and the top
+one yellow, as on the console's own pad (since 1.20.0; before, green and yellow were the other way); L1 and R1 are Reverse and Forward, and **Start** is Play. On the keyboard: S red, D blue, A yellow,
 W green, Q reverse, E forward, Enter play. F2 names them and moves them like any other control.
 
 ## Game options (1.1.8)

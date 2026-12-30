@@ -767,6 +767,7 @@ static void menu_draw(SDL_Renderer *ren) {
         rr_menu_scroll_marks(ren, ox, oy, unit, RR_MENU_FIRST_LINE, RR_MENU_FIRST_LINE + (shown - 1) * RR_MENU_LINE, first > 0,
                              first + shown < rows);
         const int extra = rrhk_pad_rows_here();
+        rrhk_pad_signs(rrhk.player);       /* this page's buttons are those of its player's pad (D73) */
         for (int r = first; r < first + shown; ++r) {
             const int a = r - extra;       /* the action or combination of the row; below 0, a machine row */
             int y = RR_MENU_FIRST_LINE + (r - first) * RR_MENU_LINE;
@@ -848,6 +849,7 @@ static void menu_draw(SDL_Renderer *ren) {
             else if (waiting) rr_menu_text_plain(ren, ox, oy, unit, VALUE_X + 2, y, 240 - VALUE_X, value, RR_MENU_ACCENT);
             else rr_menu_text_plain(ren, ox, oy, unit, VALUE_X + 2, y, right - 2 - VALUE_X, value, greyed ? RR_MENU_HINT : RR_MENU_GOLD);
         }
+        rrhk_pad_signs(0);
         {
             /* 1.7.6: Delete, Backspace or the pad's X clears any binding or combination; the hold a combination needs is said
              * on the status line below. */
