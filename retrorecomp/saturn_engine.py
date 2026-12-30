@@ -29,6 +29,7 @@ this repository. A conversion uses a staged copy:
   its cache, 57 and 58 are the engine author's own: single bytes of the interrupt status, and addresses that repeat (NiGHTS, Gex), 59 starts
   a disc whose header puts the first stacks lower in the work RAM (Shining the Holy Ark), 60 lets a write to the firmware's ROM change nothing
   (Virtua Racing), 61 holds a sound processor that ran out of the memory until its reset (Tomb Raider) and 67 says whether it started again,
+  69 is his too: voices made of noise or shaken by it (Virtua Racing), 70 lets no missing sound stop a game,
   62 interprets code in the picture memory (Virtua Cop 2), 63 draws a transparency by character or by dot (Gex), 64 16-bit sprites under a
   640-dot screen and 65 a rotated frame buffer (Sonic Jam); 15, 16 and 21 are out (21 waits for the bus waits);
   the preparation's pad pulses are the title's own `prepare.pad`, which the engine plays since 25be3b4);
@@ -87,7 +88,9 @@ SERIES = (('01-word-lanes.patch', ''), ('02-sh2-dma.patch', ''), ('03-machine-st
           ('65-rotated-frame-buffer.patch', ''),
           ('66-own-words-by-line.patch', ''),
           ('67-sound-started-again.patch', ''),
-          ('68-pads-after-the-blank.patch', ''))
+          ('68-pads-after-the-blank.patch', ''),
+          ('69-noise-voices.patch', ''),
+          ('70-silent-voices.patch', ''))
 # The patches that change only how a finished picture is made or shown, or the released game's native code (the preparation runs the engine's
 # other processor model): what a preparation run captures does not depend on them.
 PRESENTATION = ('12-picture-bands.patch', '14-cheaper-episodes.patch', '17-slice-at-event.patch', '18-colour-coefficients.patch',

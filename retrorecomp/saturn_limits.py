@@ -14,7 +14,16 @@ PICTURE = re.compile(r'^Cannot render the current VDP2 configuration((?: [0-9a-f
 RESERVED = re.compile(r'^reserved_reads count=(\d+) first=([0-9a-f]+) field=(\d+)', re.M)
 HELD_DRAWS = re.compile(r'^held_draws count=(\d+) field=(\d+)', re.M)
 OWN_WORDS = re.compile(r'^own_words from=([0-9a-f]+) bytes=(\d+)', re.M)
-SOUND_LOST = re.compile(r'^sound_lost count=(\d+) first=([0-9a-f]+) field=(\d+) still=([01])', re.M)
+SOUND_LOST = re.compile(r'^sound_lost count=(\d+) first=([0-9a-f]+) field=(\d+) still=([01]) reason=(\S+)', re.M)
+SOUND_MISSED = re.compile(r'^sound_missed what=(voice|transfer|register) count=(\d+) first=([0-9a-f]+) value=([0-9a-f]+) field=(\d+)', re.M)
+# What the engine did without in the sound (70-silent-voices.patch): the report's id, what happened, and the same for the log.
+MISSED_SOUNDS = {
+    'voice': ('sound_silent_voices', 'the game started a voice with settings the sound chip\'s manual forbids or guarantees nothing for; the engine leaves it silent and '
+              'the rest goes on; what a console plays then is not known', 'voices stayed silent, for settings the sound chip\'s manual forbids'),
+    'transfer': ('sound_dma_not_made', 'the game asked the sound chip for a copy by its own DMA, which the engine does not make: it says at once that it has ended. The sound '
+                 'may lack what was to be copied', 'copies by the sound chip\'s own DMA were not made'),
+    'register': ('sound_unknown_registers', 'the game used addresses of the sound chip where its manual has no register; the engine answers 0 and a write is lost; what a '
+                 'console does is not known', 'accesses to the sound chip met no register')}
 VDP2_CODE = re.compile(r'^vdp2_code processor=(\S+) instructions=(\d+) first=([0-9a-f]+) field=(\d+)', re.M)
 VDP2_BYTES = re.compile(r'^vdp2_byte_(write|read)s count=(\d+) first=([0-9a-f]+) field=(\d+)', re.M)
 
@@ -73,10 +82,16 @@ def assumptions(text: str) -> list[dict]:
         back = lost.group(4) == '0'
         found.append({'id': 'sound_68000_lost', 'count': int(lost.group(1)), 'first_address': lost.group(2), 'first_field': int(lost.group(3)),
                       'started_again': back, 'status': 'assumption, not a fact',
-                      'note': "the sound 68000 ran to an address where no memory answers, as when a game starts it before it has loaded the sound program; the engine "
-                              'holds it there until its next reset and the rest goes on; what a console does with it meanwhile is not known. '
+                      'reason': lost.group(5),
+                      'note': ('the sound 68000 met an odd address' if lost.group(5) == 'odd-address' else 'the sound 68000 could not go on' if lost.group(5) == 'other' else
+                               'the sound 68000 met an address nobody answers, as when a game starts it before it has loaded the sound program')
+                              + '; the engine holds it there until its next reset and the rest goes on; what a console does with it meanwhile is not known. '
                               + ('The game started it again: it ran at the end of this run' if back else
                                  'The game had not started it again at the end of this run: its sound program plays nothing from there on')})
+    for what, count, first, value, field in SOUND_MISSED.findall(text):
+        if int(count):
+            found.append({'id': MISSED_SOUNDS[what][0], 'count': int(count), 'first_address': first, 'first_value': value, 'first_field': int(field),
+                          'status': 'missing, not a fact about the console', 'note': MISSED_SOUNDS[what][1]})
     for way, count, first, field in VDP2_BYTES.findall(text):
         if int(count):
             found.append({'id': f'vdp2_byte_{way}s', 'count': int(count), 'first_address': first, 'first_field': int(field), 'status': 'assumption, not a fact',
@@ -103,6 +118,9 @@ def assumption_in_words(used: dict) -> str:
         return (f'the sound processor got lost {used["count"]} times (first at {used["first_address"]}, field {used["first_field"]}); the engine holds it until the game '
                 'resets it, an assumption: what a console does is not known. '
                 + ('The game started it again.' if used['started_again'] else 'The game had NOT started it again at the end of this run: its sound may stay silent.'))
+    for name, _, words in MISSED_SOUNDS.values():
+        if used['id'] == name:
+            return f'{used["count"]} {words} (the first in field {used["first_field"]}, {used["first_address"]}: {used["first_value"]}); the game goes on without.'
     if used['id'] in ('vdp2_byte_writes', 'vdp2_byte_reads'):
         way = 'wrote' if used['id'] == 'vdp2_byte_writes' else 'read'
         return (f'this game {way} {used["count"]} single bytes in the VDP2 registers (first {used["first_address"]}); the engine takes each for that byte alone, an assumption: '

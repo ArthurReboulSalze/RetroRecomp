@@ -85,6 +85,8 @@ INPUTS = {
         'native/saturn_machine/patches/66-own-words-by-line.patch',
         'native/saturn_machine/patches/67-sound-started-again.patch',
         'native/saturn_machine/patches/68-pads-after-the-blank.patch',
+        'native/saturn_machine/patches/69-noise-voices.patch',
+        'native/saturn_machine/patches/70-silent-voices.patch',
         'native/saturn_machine/saturn_disc.c',
         'native/saturn_machine/saturn_game.c',
         'native/saturn_machine/saturn_host.c',
