@@ -212,10 +212,12 @@ pub fn row_way(ui: &Ui, row: &Row) -> Option<RowWay> {
         return None;
     }
     let pc = match row.status.as_str() {
-        "created" | "existing" | "current" => Stage::Done,
+        "created" | "created_look" | "created_experimental" | "pending_install" | "existing" | "current" => Stage::Done,
         "converting" => Stage::Runs,
         "waiting" => Stage::Waits,
-        _ => return None,                   // an error, a duplicate: its own words say more
+        // stopped, in error, a duplicate: its own words say more, but a row marked for Android always shows it
+        status if row.android => if status == "error" { Stage::Failed } else { Stage::Waits },
+        _ => return None,
     };
     let fresh = pc != Stage::Done;
     if !ui.phone.plays(&row.system) {

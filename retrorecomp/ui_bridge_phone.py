@@ -137,7 +137,7 @@ class PhoneServices:
         with self.phone_state_lock:
             ask = self.phone_asks.get(key, {})
         state = ask['state'] if ask.get('state') in (*PENDING, 'failed') else 'ready' if self.phone_copies is not None and self.phone_copies.get(key) is not None else ''
-        return {**({'android': True} if 'android' in item.also_for else {}), **({'android_state': state} if state else {}), **({'android_why': ask.get('why', '')} if state == 'failed' else {})}
+        return {**({'android': True} if self.phone_wants(item) else {}), **({'android_state': state} if state else {}), **({'android_why': ask.get('why', '')} if state == 'failed' else {})}
 
     def phone_ask_set(self, key, title, system, state, **values):
         """One line of the card; `line`: the line of conversions it waits on."""
@@ -239,8 +239,8 @@ class PhoneServices:
         key = str(key)
         if not self.phone_ask_end(key, 'failed', 'there') and self.phone_ask_end(key, 'waiting'):
             for item in list(self.items.values()):
-                if item.also_for and android_copies.key_of(item.system, item.sha256) == key:
-                    item.also_for = ()
+                if self.phone_wants(item) and android_copies.key_of(item.system, item.sha256) == key:
+                    item.also_for, item.also_by_list = (), False
                     self.queue_changed()
         return self.op_phone()
 
@@ -281,40 +281,83 @@ class PhoneServices:
 
     # --- « PC and Android »: the queue's rows, and a game converted again
 
+    @staticmethod
+    def phone_wants(item) -> bool:
+        """This row makes both games: its own menu asked for it (kept with the row), or the list « For » did."""
+        return 'android' in item.also_for or item.also_by_list
+
+    def phone_can(self, item) -> bool:
+        return not item.error and item.system in android_build.MACHINES and self.phone_available()
+
     def op_row_android(self, keys, on=True):
-        """The choice kept with these rows of the queue; a machine that is not on Android keeps none."""
+        """« Convert for Android » in a row's own menu: kept with the row, whatever the list « For » says later; a machine that is not on Android keeps none."""
         for key in keys:
             item = self.items.get(key)
             if item is not None:
-                item.also_for = ('android',) if on and not item.error and item.system in android_build.MACHINES and self.phone_available() else ()
+                item.also_for = ('android',) if on and self.phone_can(item) else ()
         self.queue_changed()
+        self.phone_changed()
         return {}
+
+    def phone_list_marks(self, keys, on):
+        """What the list « For » says for these rows; one that is being converted now goes on as it began."""
+        for key in keys:
+            item = self.items.get(key)
+            if item is None or key in self.running:
+                continue
+            item.also_by_list = bool(on) and self.phone_can(item)
+            if not self.phone_wants(item):
+                self.phone_row_left(android_copies.key_of(item.system, item.sha256))
+        self.phone_changed()
+
+    def phone_row_left(self, game):
+        """A row's line leaves the card when it has not begun; one that Compiled Games or a phone asked for stays."""
+        with self.phone_state_lock:
+            ask = self.phone_asks.get(game)
+            if ask is not None and ask['state'] == 'waiting' and ask.get('row'):
+                del self.phone_asks[game]
+
+    def phone_list_chosen(self, on):
+        """The list « For » changed. « PC »: no row that has not begun makes both any more, but those marked by their own menu. « PC + Android »: the rows a
+        line holds and has not begun make both too, as their signs say."""
+        if not on:
+            self.phone_list_marks(list(self.items), False)
+            return
+        from .ui_bridge_games import LINE_LOCK
+        with LINE_LOCK:
+            if (line := self.line) is None:
+                return
+            keys = [self.active[index] for index in sorted(line.pending_rows()) if index < len(self.active) and self.active[index] not in self.running]
+            self.phone_list_marks(keys, True)
+            self.phone_rows_joined(self.phone_rows_asked(keys), line)
 
     def phone_rows_asked(self, keys) -> dict:
         """The rows about to join the line that make both games: {row: its game}, each now waiting on the card."""
         asked = {}
         for key in keys:
             item = self.items.get(key)
-            if item is None or 'android' not in item.also_for:
+            if item is None or not self.phone_wants(item):
                 continue
             game = android_copies.key_of(item.system, item.sha256)
             with self.phone_state_lock:
                 if self.phone_asks.get(game, {}).get('state') in PENDING:
                     continue
-            self.phone_ask_set(game, item.title, item.system, 'waiting', line=None)
+            self.phone_ask_set(game, item.title, item.system, 'waiting', line=None, row=True)
             asked[key] = game
         return asked
 
-    def phone_rows_joined(self, asked, taken, line):
-        """What the line did with them. A row it held already, and had finished, is not made again (« Convert all » during a run)."""
-        taken = set(taken)
+    def phone_rows_joined(self, asked, line):
+        """What the line did with them: the rows it holds and has not finished wait on it. One that it refused, or had finished already (« Convert
+        all » during a run), waits for nothing."""
+        held = set() if line is None else {self.active[index] for index in line.pending_rows() if index < len(self.active)}
         with self.phone_state_lock:
             for game in asked.values():
                 if (ask := self.phone_asks.get(game)) is not None and ask['line'] is None:
                     ask['line'] = line
         for key, game in asked.items():
-            if line is None or key not in taken and key in self.results:
-                self.phone_ask_end(game, *PENDING)
+            if key not in held:
+                self.phone_row_left(game)
+        self.phone_changed()
         if line is None:                            # no line took them
             return
         if self.line is not line:
@@ -327,13 +370,13 @@ class PhoneServices:
         if self.phone_copies is None or item.error or item.system not in android_build.MACHINES or not self.phone_available():
             return
         key = android_copies.key_of(item.system, item.sha256)
-        if 'android' in item.also_for or self.phone_copies.get(key) is not None:
+        if self.phone_wants(item) or self.phone_copies.get(key) is not None:
             item.also_build = lambda report, path: self.android_beside(item, key, report, path)
 
     def android_beside(self, item, key, report, path):
         """The PC's game is published: nothing here may spoil its conversion."""
-        if 'android' not in item.also_for and self.phone_copies.get(key) is None:
-            return                                  # its cross was touched since the line took it
+        if not self.phone_wants(item) and self.phone_copies.get(key) is None:
+            return                                  # its cross was touched, or « For: PC » chosen, since the line took it
         def make():
             from .compiled_games import game_from_report
             from .special_controls import is_gun_game
@@ -347,7 +390,8 @@ class PhoneServices:
     def android_after(self, item, result):
         """A row of the queue ended. « PC and Android » without its Android version: the PC's game was up to date, or the choice came while it was
         converted. It is made alone then, from a thread of its own: the line's lock is held here."""
-        if self.phone_copies is None or 'android' not in item.also_for:
+        wanted, item.also_by_list = self.phone_wants(item), False          # the list decides again at the next conversion
+        if self.phone_copies is None or not wanted:
             return
         key = android_copies.key_of(item.system, item.sha256)
         if result.get('status') not in ('success', 'current', 'existing') or self.cancel.is_set():      # after a Stop nothing is begun again

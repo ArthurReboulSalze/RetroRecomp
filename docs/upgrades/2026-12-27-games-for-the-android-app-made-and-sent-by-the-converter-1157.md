@@ -26,6 +26,7 @@ published yet.
 - **What moves:** the **host stamp** of every machine, for the « Touch pad » row (with the menus by finger, above). Nothing else: the new
   modules and `assets/android/` are in no stamp.
 - **From Android 10 on,** tried on a phone that is not rooted (Android 10) and on Android 15.
+- **« For » is read as it stands:** back on « PC », the rows that have not begun make the PC's game alone, but those marked by their own right-click. A marked row always shows its sign.
 - **On a row of the queue** the choice is kept with the row from the press on: the build tools to install, a BIOS or the copies to answer for cannot lose it.
 - **Tried** from the real window, on Windows and on Linux, to a real phone; each of the twelve machines made on Windows and started there.
 - **Not tried:** an Android from 11 to 14, games on several discs, the machines outside `android_build.MACHINES`.
