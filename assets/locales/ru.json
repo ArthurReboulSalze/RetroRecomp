@@ -609,6 +609,7 @@
     "RetroRecomp - Help": "RetroRecomp - Справка",
     "RetroRecomp - Pause": "RetroRecomp - Пауза",
     "Rewind": "Перемотка назад",
+    "Rewind is off: %s": "Перемотка назад выключена: %s",
     "Rewind: %s": "Перемотка назад: %s",
     "Rewind: nothing further back": "Перемотка: дальше назад нельзя",
     "Rewinding: %d s": "Перемотка: %d с",
