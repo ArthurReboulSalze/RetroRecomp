@@ -42,7 +42,7 @@ own, with its cartridge, not to be passed on. No high-level emulation of the BIO
   asks (`--gba-bios FILE`, or `--gba-bios emibios`). The report and the game's card name its BIOS.
 * **What a player sees.** For about four and a half seconds a game starts on emibios's own screen, which shows the cartridge's title and code.
 * **Saves** are the same file whatever the BIOS. **Quick states** belong to one BIOS, since a state is often taken inside its code: one of another BIOS
-  is refused, the game says why and goes on. Those made before 1.20.0 are taken as the original's. **In a match** both players need the same BIOS: the
+  is refused, the game says why and goes on. One made before 1.20.0 counts as made with the original. **In a match** both players need the same BIOS: the
   room says so, and which choice to make.
 * **A changed emibios** is accepted as the player's own file (`gba_bios.layout` tells it by how it is laid out). The report says that it is
   neither the original nor the one that comes with us, with its SHA-256. Any other file is refused.
@@ -53,7 +53,9 @@ own, with its cartridge, not to be passed on. No high-level emulation of the BIO
 * **What was checked** (30 December 2026, Windows, our engine). emibios's own test program, whose expected results, registers and timings are those of the
   original: 531 of 531 with each of the two BIOSes. jsmolka's BIOS test: passed with each. Metroid Fusion over 27,000 frames of one route, against the
   same game with the original BIOS: after the start-up, the same pictures but seven, the same save file, and the notes as close as two runs on the same BIOS.
-  The owner played both and saw no notable difference. emibios's author reports the whole commercial library tried, not each game to its end.
+  Three games of one test program (the original, emibios, an emibios changed and built from the source we ship): each loads its own quick state and refuses
+  the two others, two seats of the same one pass over the link cable and on a shared console, and the room tells any two of them apart.
+  The owner played both copies of Metroid Fusion and saw no notable difference. emibios's author reports the whole commercial library tried, not each game to its end.
 * **Known limit: the BIOS's sound driver** (calls 0x1A to 0x1E, 0x28 and 0x29), which plays the music of about ten games that emibios's author lists. We have
   run no game that uses it, and emibios's test program covers the two other sound calls only (note frequency and sound bias). Of the 206 cartridges we
   could read, none calls 0x1A to 0x1E where we looked (the library's own call stubs); five hold a call to 0x28 or 0x29: Ninja Five-0, Kirby - Nightmare

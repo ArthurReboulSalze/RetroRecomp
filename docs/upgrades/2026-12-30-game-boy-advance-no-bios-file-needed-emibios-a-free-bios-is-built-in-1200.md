@@ -10,8 +10,8 @@ Retro-Recomp. Drop a game, press Convert.
   emibios**. Close it and nothing is converted. The rule is the Neo Geo's, for both machines now
   ([NEOGEO.md](NEOGEO.md#neofree-bios)); with games of both waiting, each has its own card.
 - **What you will notice:** a game starts on emibios's own screen for about four and a half seconds, in place of the original's.
-- **Your saved games stay.** Quick states (F8) belong to one BIOS: a game refuses one made with another BIOS, says why and goes on. Those of your
-  games made with your own BIOS still load as long as they keep it.
+- **Your saved games stay.** Quick states (F8) belong to one BIOS: a game refuses one made with another BIOS, says why and goes on. For a game that
+  keeps your own BIOS, this changes nothing.
 - **In a multiplayer match, both players need the same BIOS.** When they differ, the room now says that, instead of "reconvert (firmware)". This
   sentence is new for every machine whose BIOS can differ.
 - **Your own version of emibios** is accepted as your BIOS file: the LGPL gives you the right to change it and to use the change. A game made
