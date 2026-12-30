@@ -1,8 +1,10 @@
-"""The transfer of a game to the phone, against a phone that is a small server on this computer: what is sent, what is checked, and that the computer's
-own copy goes in the end and never before the phone holds the game whole."""
+"""The transfer of a game to the phone, against a phone that is a small server on this computer: what is sent, what is checked, and that the version
+kept on the computer stays there."""
+import contextlib
 import hashlib
 import hmac
 import json
+import shutil
 import socket
 import tempfile
 import threading
@@ -24,6 +26,7 @@ class FakePhone:
     def __init__(self, code='482915', wanted=()):
         self.code, self.token, self.wanted, self.offered = code, WORD, [list(one) for one in wanted], None
         self.steps, self.files, self.told, self.pieces, self.cut, self.spoil, self.lose, self.full = [], {}, [], {}, 0, 0, 0, False
+        self.dumps = {}                 # which game a name was when it was ticked, when the list says another since
         phone = self
 
         class Handler(BaseHTTPRequestHandler):
@@ -37,41 +40,45 @@ class FakePhone:
                 self.end_headers()
                 self.wfile.write(data)
 
-            def body(self):
-                return json.loads(self.rfile.read(int(self.headers['Content-Length'])))
-
             def asked(self):
-                return {'wanted': [{'console': c, 'file': f} for c, f in phone.wanted], 'listed': phone.offered is not None}
+                return {'wanted': [{'console': c, 'file': f, 'identity': phone.dumps.get(f, f)} for c, f in phone.wanted], 'listed': phone.offered is not None}
 
-            def known(self):
-                if self.headers.get('X-Token') == phone.token:
+            def known(self, digest):
+                number, _, proof = self.headers.get('X-Proof', ' ').partition(' ')
+                if self.headers.get('X-Pc') != phone_link.pc_of(phone.token):
+                    self.answer(401, {'nonce': 'n1', 'last': 0, 'known': False})
+                    return False
+                if hmac.compare_digest(proof, hmac.new(phone.token.encode(), f'n1|{number}|{self.command}|{self.path}|{digest}'.encode(), hashlib.sha256).hexdigest()):
                     return True
-                self.answer(401, {})
+                self.answer(401, {'nonce': 'n1', 'last': 0, 'known': True})
                 return False
 
             def do_POST(self):
-                body = self.body()
+                raw = self.rfile.read(int(self.headers['Content-Length']))
+                body = json.loads(raw)
                 if self.path == '/pair':
                     good = body['code'] == phone.code
-                    return self.answer(200 if good else 403, {'id': 'phone-1', 'name': 'Galaxy', 'token': phone.token} if good else {})
-                if not self.known():
+                    return self.answer(200 if good else 403, {'id': 'phone-1', 'name': 'Galaxy', 'token': phone.token, 'rr': phone_link.VERSION} if good else {})
+                if not self.known(hashlib.sha256(raw).hexdigest()):
                     return None
                 if self.path == '/games':
                     phone.offered = body['games']
                     phone.lists = getattr(phone, 'lists', 0) + 1
                     return self.answer(200, self.asked())
                 phone.told.append((body['state'], body['file'], body['why']))
+                if body['state'] == 'making' and getattr(phone, 'reopened', False):
+                    phone.offered, phone.reopened = None, False
                 phone.steps.append((body['step'], body['lines']) if 'step' in body else None)
                 if body['state'] == 'failed' and [body['console'], body['file']] in phone.wanted:
                     phone.wanted.remove([body['console'], body['file']])
-                return self.answer(200, {})
+                return self.answer(200, self.asked())
 
             def do_GET(self):
-                if self.known():
+                if self.known(hashlib.sha256(b'').hexdigest()):
                     self.answer(200, self.asked())
 
             def do_PUT(self):
-                if not self.known():
+                if not self.known(self.headers['X-SHA256']):
                     return
                 console, file, part = (unquote(one) for one in self.path.split('/')[2:])
                 size = int(self.headers['Content-Length'])
@@ -130,23 +137,29 @@ class PhoneLinkTests(unittest.TestCase):
         return phone_link.Link(phone_link.Phone('phone-1', 'Galaxy', token, '127.0.0.1'), phone.port, timeout=5)
 
     def make(self, row):
-        folder = self.root / f'nes-{len(self.made)}' / 'phone'
-        folder.mkdir(parents=True)
-        (folder / row['file']).write_bytes(b'\x7fELF' + row['file'].encode() * 40000)
-        (folder / 'card.json').write_text('{}', encoding='utf-8')
+        folder = self.root / row['key']
+        folder.mkdir()
+        (folder / 'game').write_bytes(b'\x7fELF' + row['file'].encode() * 40000)
+        (folder / 'card.json').write_text('{"file": "game"}', encoding='utf-8')
         (folder / 'cover.png').write_bytes(b'png')
-        self.made.append(folder)
-        return folder
+        self.made.append(row['file'])
 
-    def transfer(self, phone, rows=None, make=None):
-        rows = rows or [{'console': 'Nintendo NES', 'file': name, 'title': name} for name in ('Dr. Mario', 'Pokémon')]
+    @contextlib.contextmanager
+    def copy(self, row):
+        yield self.root / row['key'] if (self.root / row['key']).is_dir() else None
+
+    def rows(self, **more):
+        return [{'key': f'nes-{number}', 'system': 'nes', 'identity': name, 'console': 'Nintendo NES', 'file': name, 'title': name, 'ready': True, 'size': 0, **more} for number, name in enumerate(('Dr. Mario', 'Pokémon'))]
+
+    def transfer(self, phone, rows=None, make=None, **more):
+        rows = rows or self.rows()
         stop = threading.Event()
 
         def told(state, row=None, **values):
             self.seen.append((state, row and row['file']))
             if state == 'connected':
                 self.addCleanup(stop.set)
-        transfer = phone_link.Transfer(self.link(phone), lambda: rows, make or self.make, told, stop, find=lambda: '127.0.0.1', pause=0.02, lost_seconds=10, progress=getattr(self, 'progress', dict))
+        transfer = phone_link.Transfer(self.link(phone), rows if callable(rows) else lambda: rows, self.copy, make or self.make, told, stop, find=lambda: '127.0.0.1', pause=0.02, lost_seconds=10, progress=getattr(self, 'progress', dict), **more)
         out = []
         thread = threading.Thread(target=lambda: out.append(transfer.run()), daemon=True)
         thread.start()
@@ -161,7 +174,7 @@ class PhoneLinkTests(unittest.TestCase):
         return out[0]
 
     def left(self):
-        return [path for path in self.root.rglob('*') if path.is_file()]
+        return sorted(path.name for path in self.root.iterdir())
 
     def test_the_number_is_asked_once(self):
         phone, path = self.phone(), self.root / 'phones.json'
@@ -191,13 +204,69 @@ class PhoneLinkTests(unittest.TestCase):
         with self.assertRaises(phone_link.Refused):
             self.link(self.phone(), 'another').offer([])
 
-    def test_games_arrive_whole_and_leave_the_computer(self):
+    def test_games_arrive_whole_and_stay_on_the_computer(self):
         phone = self.phone(('Nintendo NES', 'Dr. Mario'), ('Nintendo NES', 'Pokémon'))
         self.assertEqual(self.transfer(phone), 2)
         self.assertEqual(sorted(phone.files), [('Nintendo NES', 'Dr. Mario'), ('Nintendo NES', 'Pokémon')])
         self.assertEqual(set(phone.files['Nintendo NES', 'Pokémon']), {'card', 'cover', 'game'})
-        self.assertEqual(self.left(), [])
+        self.assertEqual(self.left(), ['nes-0', 'nes-1'])
         self.assertIn(('received', 'Pokémon'), self.seen)
+
+    def test_what_is_here_goes_before_what_is_to_be_made(self):
+        rows = self.rows()
+        self.make(rows[1])
+        rows[1].update(size=9)
+        phone = self.phone(('Nintendo NES', 'Dr. Mario'), ('Nintendo NES', 'Pokémon'))
+        self.assertEqual(self.transfer(phone, rows), 2)
+        self.assertEqual([file for _, file in phone.files], ['Pokémon', 'Dr. Mario'])
+        self.assertNotIn(('making', 'Pokémon'), self.seen)
+
+    def test_a_game_that_is_ready_meanwhile_is_listed_again(self):
+        phone = self.phone(('Nintendo NES', 'Dr. Mario'))
+        self.assertEqual(self.transfer(phone, lambda: [{**row, 'size': 9 * (row['file'] in self.made)} for row in self.rows()], version=lambda: len(self.made)), 1)
+        self.assertEqual((phone.lists, [row['size'] for row in phone.offered], self.seen.count(('connected', None))), (2, [9, 0], 1))
+
+    def test_a_version_that_is_not_here_any_more_is_said(self):
+        phone = self.phone(('Nintendo NES', 'Dr. Mario'))
+        self.assertEqual(self.transfer(phone, self.rows(size=9)), 0)
+        self.assertEqual(phone.told[-1], ('failed', 'Dr. Mario', 'its Android version is not here any more'))
+
+    def test_a_game_is_the_one_that_was_ticked_whatever_the_list_calls_it_now(self):
+        phone = self.phone(('Nintendo NES', 'Sonic (2)'))
+        phone.dumps = {'Sonic (2)': 'Dr. Mario'}
+        self.assertEqual(self.transfer(phone, make=lambda row: self.make({**row, 'file': row['identity']})), 1)
+        self.assertEqual({file: parts['game'][4:13] for (_, file), parts in phone.files.items()}, {'Sonic (2)': b'Dr. Mario'})
+
+    def test_a_ticked_game_that_left_the_computer_is_said(self):
+        phone = self.phone(('Nintendo NES', 'Gone'), ('Nintendo NES', 'Pokémon'))
+        self.assertEqual(self.transfer(phone), 1)
+        self.assertIn(('failed', 'Gone', 'it is not on the computer any more'), phone.told)
+
+    def test_a_page_opened_again_while_a_game_is_made_has_its_list(self):
+        phone = self.phone(('Nintendo NES', 'Dr. Mario'))
+
+        def make(row):
+            phone.reopened = True
+            for _ in range(80):
+                if phone.lists > 1:
+                    return self.make(row)
+                threading.Event().wait(0.1)
+            raise AssertionError('it waits for the end of the making')
+        self.assertEqual(self.transfer(phone, make=make), 1)
+
+    def test_a_phone_that_came_back_is_first_asked_a_small_thing(self):
+        link, calls = self.link(self.phone()), []
+        transfer = phone_link.Transfer(link, list, None, None, find=lambda: '127.0.0.1')
+        transfer.gone = True
+        with unittest.mock.patch.object(link, 'wanted', side_effect=lambda: calls.append('small')):
+            transfer._ask(lambda: calls.append('large'))
+        self.assertEqual(calls, ['small', 'large'])
+
+    def test_a_phone_that_takes_no_proof_is_not_forgotten(self):
+        link = self.link(self.phone())
+        with unittest.mock.patch.object(link, '_proof', return_value={'X-Pc': phone_link.pc_of(WORD), 'X-Proof': '1 0'}), self.assertRaises(phone_link.Lost):
+            link.wanted()
+        self.assertEqual(link.wanted(), {'wanted': [], 'listed': False})
 
     def test_nothing_is_made_that_was_not_asked(self):
         phone = self.phone()
@@ -211,7 +280,8 @@ class PhoneLinkTests(unittest.TestCase):
                 setattr(phone, trouble, 1)
                 self.assertEqual(self.transfer(phone), 1)
                 self.assertEqual(phone.files['Nintendo NES', 'Dr. Mario']['game'][:4], b'\x7fELF')
-                self.assertEqual(self.left(), [])
+                self.assertEqual(self.left(), ['nes-0'])
+                shutil.rmtree(self.root / 'nes-0')
 
     def test_a_game_that_cannot_be_made_does_not_stop_the_next_one(self):
         def make(row):
@@ -228,7 +298,7 @@ class PhoneLinkTests(unittest.TestCase):
         phone.full = True
         self.assertEqual(self.transfer(phone), 0)
         self.assertIn(('failed', 'Dr. Mario'), self.seen)
-        self.assertEqual((len(self.made), self.left()), (1, []))
+        self.assertEqual((len(self.made), self.left()), (1, ['nes-0']))
 
     def test_a_page_opened_again_is_given_the_games_again(self):
         phone = self.phone(('Nintendo NES', 'Dr. Mario'))
@@ -267,7 +337,7 @@ class PhoneLinkTests(unittest.TestCase):
             phone.wanted.clear()
             return self.make(row)
         self.assertEqual(self.transfer(phone, make=make), 0)
-        self.assertEqual((phone.files, self.left()), ({}, []))
+        self.assertEqual((phone.files, self.left()), ({}, ['nes-0']))
 
     def test_a_known_phone_is_found_by_its_proof_and_not_by_its_name(self):
         with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as answers:
@@ -281,13 +351,14 @@ class PhoneLinkTests(unittest.TestCase):
                 proof = lambda word, address: hmac.new(word.encode(), asked + b'|' + address, hashlib.sha256).hexdigest()
                 answers.sendto(b'not json', back)
                 for one, proofs in (('phone-1', [proof(WORD, b'127.0.0.1')]), ('elsewhere', [proof(WORD, b'127.0.0.9')]), ('liar', [proof('f' * 32, b'127.0.0.1'), 3]), ('silent', None), ('old', 'x')):
-                    answers.sendto(json.dumps({'rr': 2, 'id': one, 'name': one, 'proofs': proofs}).encode(), back)
+                    answers.sendto(json.dumps({'rr': 3 if one != 'liar' else 9, 'id': one, 'name': one, 'proofs': proofs}).encode(), back)
             thread = threading.Thread(target=reply)
             thread.start()
             known = [phone_link.Phone(one, one, WORD) for one in ('phone-1', 'elsewhere', 'liar', 'silent', 'old')]
             found = phone_link.search(known, seconds=0.5, port=answers.getsockname()[1], targets=[('127.0.0.1', '127.0.0.1')])
             thread.join(5)
         self.assertEqual({one.id: one.token for one in found}, {'phone-1': WORD, 'elsewhere': '', 'liar': '', 'silent': '', 'old': ''})
+        self.assertEqual({one.id: one.version for one in found if one.version != phone_link.VERSION}, {'liar': 9})
 
 
 if __name__ == '__main__':

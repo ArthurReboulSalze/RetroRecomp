@@ -49,6 +49,13 @@ pub enum Icon {
     TileFrontEnd,
     TileMulti,
     Antenna,
+    /// « My phone » over its switch, the radio sign's twin, and the card's own.
+    Phone,
+    BigPhone,
+    // a game's signs in both lists: made for the PC, for Android, and an Android version older than its game
+    SmallScreen,
+    SmallPhone,
+    OldPhone,
     // Options › Appearance: save the custom theme's colours under a name, and delete a theme saved so (24 px designs)
     Floppy,
     Cross,
@@ -71,7 +78,7 @@ impl Icon {
         match self {
             Icon::Gamepad => (50.0, 32.0),
             Icon::Star | Icon::StarOutline | Icon::Loupe => (16.0, 16.0),
-            Icon::TileRecomp | Icon::RecompOne | Icon::TilePlay | Icon::TileFrontEnd | Icon::TileMulti | Icon::Antenna => crate::band::design(self),
+            Icon::TileRecomp | Icon::RecompOne | Icon::TilePlay | Icon::TileFrontEnd | Icon::TileMulti | Icon::Antenna | Icon::Phone | Icon::BigPhone | Icon::SmallScreen | Icon::SmallPhone | Icon::OldPhone => crate::band::design(self),
             _ => (24.0, 24.0),
         }
     }
@@ -285,7 +292,7 @@ fn draw(icon: Icon, colour: Rgb, size: u32, badge: bool) -> Image {
             let reach = 5.0 * 0.5f64.sqrt() - 0.3;
             p.line(6.0 + reach, 6.0 + reach, 14.0, 14.0, 2.0, 1);
         }
-        Icon::TileRecomp | Icon::RecompOne | Icon::TilePlay | Icon::TileFrontEnd | Icon::TileMulti | Icon::Antenna => crate::band::draw(icon, &mut p, None),
+        Icon::TileRecomp | Icon::RecompOne | Icon::TilePlay | Icon::TileFrontEnd | Icon::TileMulti | Icon::Antenna | Icon::Phone | Icon::BigPhone | Icon::SmallScreen | Icon::SmallPhone | Icon::OldPhone => crate::band::draw(icon, &mut p, None),
         Icon::Gamepad => {
             p.outline(&[(0.0, 0.0), (50.0, 0.0), (50.0, 32.0), (34.0, 32.0), (34.0, 20.0), (16.0, 20.0), (16.0, 32.0), (0.0, 32.0)],
                       3.0, &[7.0, 7.0, 6.0, 6.0, 3.0, 3.0, 6.0, 6.0], Fill::Ink);

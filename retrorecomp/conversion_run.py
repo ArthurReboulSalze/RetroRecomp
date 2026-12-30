@@ -245,6 +245,7 @@ class BatchSide:
                 window.remember_export(value, self.inventory_preferences)
                 if self.ask_covers:
                     window.check_missing_cover(self.rows[index], value)
+                window.android_after(self.items[index], value)
             except Exception as exc:
                 window.messages.put(('log', english_of(exc)))
         window.messages.put((kind, index, value))
@@ -287,6 +288,8 @@ class BatchSide:
         options, use_shared = settings['options'], settings['use_shared']
         self.save_rows()
         items = [self.items[index] for index in indices]
+        for item in items:
+            window.android_also(item)           # « PC and Android »
         # The shared base's paths for these ROMs join the imported banks first; each conversion checks them again.
         keys = window.shared_rom_keys([(item.system, item.sha256, item.path) for item in items
                                        if item.system and item.sha256 and not item.error], options)

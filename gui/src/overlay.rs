@@ -1122,6 +1122,8 @@ pub enum Overlay {
     Prompt(crate::prompt::Prompt),
     Bundle(Box<crate::bundle::Card>),
     Program(Box<crate::other_card::Card>),
+    /// « My phone » (phone_card.rs).
+    Phone(Box<crate::phone_card::Card>),
 }
 
 /// How long a card that asks for a decision is on the screen before it takes one.

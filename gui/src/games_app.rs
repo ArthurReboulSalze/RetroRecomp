@@ -840,6 +840,7 @@ impl App {
         if let Some((key, info)) = single.as_ref().filter(|(key, _)| one && chosen[0].key == *key) {
             items.extend(crate::core_card::rows(ui, key, info, reconvert));
         }
+        items.extend(crate::phone::games_items(ui, &chosen));
         items.push(command(ui.tr("rescan"), !games.working, GAct::Rescan));
         for (level, stars) in [("extended", 2), ("thorough", 3)] {
             let deeper: Vec<&&Game> = chosen.iter().filter(|game| game.stars().max(1) < stars).collect();

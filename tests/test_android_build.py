@@ -87,7 +87,7 @@ class MakeTests(Folder):
             if options.get('scan_level') in fails:
                 return {'status': 'error', 'message': 'the quick check did not pass'}
             target.write_bytes(b'another PC game')
-            item.also_build({'simulation_identity': {'identity': 'same'}})
+            item.also_build({'simulation_identity': {'identity': 'same'}}, reports / 'conversion-report.json')
             return {'status': 'success'}
 
         def build(system, report, folder, emit=print):
@@ -98,7 +98,7 @@ class MakeTests(Folder):
             return folder / 'game.so'
         item = batch.BatchItem(self.root / 'duck.nes', 'duck', 'nes', 'a' * 64)
         before = {path: path.read_bytes() for path in self.export.rglob('*') if path.is_file()}
-        with patch.object(batch, 'identify', return_value=item), patch.object(batch, '_convert_in_budget', convert), patch.object(android_build, 'build', build), \
+        with patch.object(batch, 'identify', return_value=item), patch.object(batch, '_convert_in_budget', getattr(self, 'stopped', convert)), patch.object(android_build, 'build', build), \
                 patch.object(android_build, 'folder_of', return_value=self.place), patch.object(android_kit, 'install'), patch.object(android_kit, 'compiler'), patch.object(android_kit, 'cmake'), patch.object(android_build, 'cover', return_value=b'png'), \
                 patch.object(batch._Conversion, 'is_current', return_value=learned), patch('retrorecomp.freshness.upgradable', return_value=None), \
                 patch('retrorecomp.firmware_back.complete', side_effect=lambda game, options, *rest: SimpleNamespace(options=options)):
@@ -113,6 +113,7 @@ class MakeTests(Folder):
         self.assertEqual([path.name for path in self.place.iterdir()], ['phone'])
         card = json.loads((made.folder / 'card.json').read_text(encoding='utf-8'))
         self.assertEqual((card['title'], card['gun'], card['sha256'], card['simulation']), ('Duck Hunt', True, hashlib.sha256(b'\x7fELF phone').hexdigest(), {'identity': 'same'}))
+        self.assertEqual((card['file'], card['console'], card['saves']), ('Duck Hunt', 'Nintendo NES', ['Duck_Hunt', 'Duck Hunt']))
         self.assertEqual((card['made'], self.levels), (android_build.made('nes', {'simulation_identity': {'identity': 'same'}}), ['quick']))
 
     def test_the_quick_check_that_fails_is_followed_by_the_whole_conversion(self):
@@ -131,6 +132,13 @@ class MakeTests(Folder):
     def test_nothing_is_left_of_a_game_that_cannot_be_made(self):
         with self.assertRaisesRegex(android_build.NotForPhone, 'did not pass'):
             self.make(fails=('quick', None))
+        self.assertFalse(self.place.exists())
+
+    def test_a_stop_is_no_failure_of_the_game(self):
+        from retrorecomp.core import StopRequested
+        with patch.object(batch, '_convert_in_budget', return_value={'status': 'stopped'}) as convert, self.assertRaises(StopRequested):
+            self.stopped = convert
+            self.make()
         self.assertFalse(self.place.exists())
 
     def test_a_machine_the_app_does_not_play(self):
@@ -226,12 +234,12 @@ class WithoutTheKitTests(Folder):
 
     def test_the_window_is_told_when_it_opens(self):
         source = (Path(__file__).resolve().parents[1] / 'retrorecomp/ui_bridge.py').read_text(encoding='utf-8')
-        self.assertIn("'phone': self.op_phone()['available']", source)
+        self.assertIn("'phone': self.phone_available()", source)
 
 
 class BridgeTests(unittest.TestCase):
     def host(self, **attributes):
-        return bridge(**{'phone_stop': threading.Event(), 'phone_lock': threading.Lock(), 'phone_watch': Mock(), 'log_tr': Mock(), **attributes})
+        return bridge(**{'phone_stop': threading.Event(), 'phone_lock': threading.Lock(), 'phone_changed': Mock(), 'phone_watch': Mock(), 'log_tr': Mock(), **attributes})
 
     def test_the_number_and_the_address_asked_only_when_the_phone_is_not_found(self):
         owner, phone = self.host(), phone_link.Phone('p', 'Galaxy', '', '192.0.2.7')
@@ -240,7 +248,7 @@ class BridgeTests(unittest.TestCase):
             with self.subTest(code=code, found=found), patch.object(phone_link, 'search', return_value=found), patch.object(phone_link.Link, 'pair') as pair:
                 self.assertEqual(owner.op_phone_pair(code, address), {'said': said})
                 pair.assert_not_called()            # the six digits are said to nobody else
-        with patch.object(phone_link, 'search', return_value=[stranger, phone]), patch.object(phone_link, 'keep'), patch.object(phone_link.Link, '_call', autospec=True, return_value=(200, {'id': 'p', 'token': 'a' * 32})) as call:
+        with patch.object(phone_link, 'search', return_value=[stranger, phone]), patch.object(phone_link, 'keep'), patch.object(phone_link.Link, '_call', autospec=True, return_value=(200, {'id': 'p', 'token': 'a' * 32, 'rr': phone_link.VERSION})) as call:
             self.assertEqual(owner.op_phone_pair('482 915 007'), {'paired': 'Galaxy'})
         self.assertEqual([(one.args[0].phone.address, one.args[3]['code']) for one in call.call_args_list], [('192.0.2.7', '482915')])
         owner.phone_watch.reset_mock()
@@ -252,6 +260,17 @@ class BridgeTests(unittest.TestCase):
             self.assertEqual(owner.op_phone_pair('482915007', '192.0.2.7'), {'paired': 'Galaxy'})
         keep.assert_called_once_with(phone)
         owner.phone_watch.assert_called_once()
+
+    def test_an_app_or_a_converter_that_is_behind_is_said_and_nothing_is_kept(self):
+        for version, said in ((2, 'phone_app_old'), (9, 'phone_pc_old')):
+            owner, phone = self.host(), phone_link.Phone('p', 'Galaxy', '', '192.0.2.7', version)
+            with self.subTest(version), patch.object(phone_link, 'search', return_value=[phone]), patch.object(phone_link.Link, 'pair') as pair, patch.object(phone_link, 'keep') as keep:
+                self.assertEqual(owner.op_phone_pair('482915007'), {'said': said})
+                pair.assert_not_called()
+                pair.return_value = phone           # found by its address: only its answer says it
+                with patch.object(phone_link, 'search', return_value=[]):
+                    self.assertEqual(owner.op_phone_pair('482915007', '192.0.2.7'), {'said': said})
+                keep.assert_not_called()
 
     def test_no_phone_known_asks_nothing_of_the_network(self):
         owner = self.host()

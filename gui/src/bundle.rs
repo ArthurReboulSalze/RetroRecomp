@@ -107,7 +107,7 @@ pub struct Card {
 }
 
 /// « 3.7 MB », its decimal written as the language does.
-fn megabytes(strings: &Strings, language: &str, bytes: f64) -> String {
+pub(crate) fn megabytes(strings: &Strings, language: &str, bytes: f64) -> String {
     let mut value = format!("{:.1}", (bytes / 1_048_576.0).max(0.1));
     if matches!(language, "fr" | "it" | "es" | "de" | "ru") {
         value = value.replace('.', ",");

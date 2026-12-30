@@ -70,14 +70,17 @@ class BatchItem:
     # one exe per disc before 1.15.7), their identities in order; and the row's choice for them: « Replace » takes disc 1's name.
     earlier: tuple = ()
     replace_earlier: bool = False
+    # What this row makes beside this computer's game: `android` (« PC and Android », android_copies.py). Empty: the PC's game alone.
+    also_for: tuple = ()
 
     # Not a field (no queue keeps it): the player asked for this very game, not for all of them or a folder (bios_choice.STAYS).
     picked = False
-    # Not a field either: what else is built from this game's project, given its report before the project goes (android_build).
+    # Not a field either: what else is built from this game's project, given its report and that report's file before the project goes (android_build).
     also_build = None
 
     def __post_init__(self):
         self.earlier = tuple(self.earlier or ())      # a recovered queue gives it back as a JSON list
+        self.also_for = tuple(self.also_for or ())
 
     @property
     def key(self) -> str:
@@ -1210,7 +1213,7 @@ class _Conversion:
         # Published: nothing reads the game's build project again.
         try:
             if item.also_build is not None:
-                item.also_build(report)
+                item.also_build(report, self.report_path)
         finally:
             release_build(item, report, emit)
         summary = fallback_summary(report, lenient=True)

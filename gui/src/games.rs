@@ -58,6 +58,8 @@ pub struct Game {
     pub base_key: Option<String>,
     /// A bundle (docs/BUNDLES.md): the titles of its games, in its order; empty for a game.
     pub bundle: Vec<String>,
+    /// Its Android version on this PC: '' none, « ready », or « older » than this game.
+    pub android: String,
 }
 
 /// The statuses a row is to review for (compiled_games_view.ATTENTION), and the calm ones « Report missing » replaces.
@@ -80,6 +82,7 @@ impl Game {
             core: text("core"),
             rebuilt: value.get("rebuilt").bool(), target: text("target"), modified: value.get("modified").num() as i64, base_key: value.get("base_key").opt_str().map(str::to_string),
             bundle: value.get("bundle").arr().iter().map(|title| title.str().to_string()).collect(),
+            android: text("android"),
         }
     }
 
@@ -566,6 +569,9 @@ pub fn card_info(ui: &Ui) -> String {
             lines.insert(2, ui.strings.t("ng_scores_waiting_card"));
         }
     }
+    if !game.android.is_empty() {
+        lines.insert(1, ui.strings.t(if game.android == "older" { "android_card_old" } else { "android_card" }));
+    }
     let known = !data.obj().is_empty();
     for key in ["release", "developer", "publisher", "genre", "players"] {
         let value = data.get(key).str();
@@ -1000,10 +1006,12 @@ fn paint_list(ui: &Ui, l: &GamesLayout, p: &mut Paint) {
                                 value = system.label.clone();       // the short name rather than a cut one
                             }
                         }
+                        // its Android version, at the name's end
+                        let kept = if column == GCol::Title { crate::phone::paint_kept(&mut paint, &game.android, cell.x + w - pad, cell) } else { 0 };
                         // a title cut short keeps what tells it from its namesake (« … (2P) »): the title is cut, not the difference
                         let head = game.title.strip_suffix(game.tag.as_str()).filter(|_| !game.tag.is_empty());
-                        if let Some(head) = head.filter(|_| column == GCol::Title && paint.text.width(&value, style) > w - 2 * pad) {
-                            let room = w - 2 * pad - paint.text.width(&game.tag, style);
+                        if let Some(head) = head.filter(|_| column == GCol::Title && paint.text.width(&value, style) > w - 2 * pad - kept) {
+                            let room = w - 2 * pad - kept - paint.text.width(&game.tag, style);
                             value = format!("{}{}", paint.text.elide(head, room, style), game.tag);
                         }
                         let (mut x, mut ink) = (cell.x + pad, ink);
@@ -1016,7 +1024,7 @@ fn paint_list(ui: &Ui, l: &GamesLayout, p: &mut Paint) {
                                 x += crate::bundle::paint_mark(&mut paint, x, cell, under);
                             }
                         }
-                        paint.text_left(Rect::new(x, cell.y, cell.x + w - pad - x, cell.h), &value, style, ink);
+                        paint.text_left(Rect::new(x, cell.y, cell.x + w - pad - x - kept, cell.h), &value, style, ink);
                     }
                 }
             }

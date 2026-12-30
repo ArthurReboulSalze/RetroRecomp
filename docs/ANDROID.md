@@ -32,10 +32,17 @@ The app is called **Retro-Recomp Beta**.
 ## Get your games
 
 1. On the phone, tap the round arrows, then « Get games from my PC ». A number appears.
-2. On the PC, open Retro-Recomp, then Knowledge › « My phone », and type the number. Once is enough: next time the two find each other.
-3. On the phone, tick the games you want, then « Get ». The PC makes each one for the phone (one to a few minutes, by machine), sends it, checks that it arrived whole,
-   and removes its own copy of the phone's version. The PC's game stays as it is. A bar shows the four steps; touch it to read what the PC says. Keep the app in
-   front until the end: the phone stops listening when another app, or a dark screen, takes its place, and goes on when you are back.
+2. On the PC, open Retro-Recomp, click the phone beside the antenna, at the top (« My phone »), and type the number. Once is enough: next time the two find each other. It also turns the switch under the phone on; turned off, your PC
+   looks for no phone and sends nothing.
+3. On the phone, tick the games you want, then « Get ». Keep the app in front until the end: the phone stops listening when another app, or a dark screen, takes its place,
+   and goes on when you are back. A bar shows where each game stands; touch it to read what the PC says.
+
+**Ready in advance.** A game that is not ready is made when you ask for it: one to a few minutes, by machine. To have it at once, prepare it on the PC: right-click a game, or a
+ROM of the queue, then « Convert for Android »; or choose « For: PC + Android » at the left, and every conversion makes both. It is marked « ready » on the phone, at the top of the list. The PC keeps these versions, for the next phone too: about 3 MB a game. A small phone beside a game's
+name says that its version is there; « My phone » lists them, and a cross removes one from the PC.
+
+**What is where.** The phone's list says what is new and what has a newer version. A newer version that is ready is ticked for you, and your save stays with its game.
+A game deleted on one side stays on the other. The page shows the games of one PC, the first that answers: with two, turn « My phone » off on the other. After an update of Retro-Recomp on the PC nothing is made again by itself: the version you have still plays.
 
 If the PC does not find the phone, it asks for the address that the phone shows under the number. The three last digits of the number are the end of that
 address. If the phone finds no network, look at its settings: some phones (LineageOS) can forbid the network to one app.
@@ -76,8 +83,8 @@ The other machines of Retro-Recomp are listed as « not on Android yet ».
 
 ## Updates, and your saves
 
-Install the new app over the old one: games and saves stay. After an update of Retro-Recomp on the PC, « Get games from my PC » ticks the games that
-have a newer version; a save stays with its game, a quick save of the old version may be refused.
+Install the new app over the old one: games and saves stay. When the app and the PC are too far apart, the PC says which one to update.
+When a newer version of a game comes, its save stays with it, a quick save of the old version may be refused.
 
 **Uninstalling removes everything.** Android can ask whether to keep the app's data: say yes to keep your games and saves for the next time. Not every
 phone asks.
@@ -85,7 +92,8 @@ phone asks.
 ## Your network
 
 Nothing goes through the Internet: the PC talks to the phone directly, only while the phone shows « My PC » or a transfer. A PC that did not
-type the number can neither send nor take anything, and the number serves once. What is sent is **not encrypted**: somebody who listens on your Wi-Fi could
+type the number can neither send nor take anything, and the number serves once. From then on, each side proves to the other that it is the one you connected, without saying the
+secret they share: what somebody overhears cannot be used again. What is sent is **not encrypted**: somebody who listens on your Wi-Fi could
 read it. Use it at home, not on a public network. « Forget my PCs », on the same page, asks for the number again.
 
 ## Report a problem

@@ -19,7 +19,7 @@ import threading
 import time
 import types
 
-from . import core_budget, data_places, run_priority, version_text
+from . import android_build, core_budget, data_places, run_priority, version_text
 from .batch import BatchItem
 from .conversion_run import BatchSide, RunHost, check_firmware
 from .cover_requests import COVER_EXTENSIONS
@@ -641,6 +641,8 @@ class Bridge(RunHost, SharedBaseRun, OptionsServices, GamesServices, OnlineServi
             if server:
                 self.instance_server = server
                 serve_instance(server, lambda: self.channel.event('raise'))
+        if self.phone_available():
+            android_build.clean()               # this converter is the one that runs: what another left in the middle, before any line opens
         from .console_menu import alphabetical, family, machine_tip, maker, menu_label
         output, _ = preferred_games_root(self.saved)
         from .multiplayer_services import handheld
@@ -679,7 +681,7 @@ class Bridge(RunHost, SharedBaseRun, OptionsServices, GamesServices, OnlineServi
                 'multi_open': self.saved.get('multi_open') is True,
                 'queue_columns': columns(self.saved.get('queue_columns')), 'games_columns': columns(self.saved.get('games_columns')),
                 'roms': str(ROOT / 'ROMS'), 'home': str(Path.home()), 'assets': str(ASSETS / 'assets'),
-                'rom_patterns': rom_patterns().split(), 'sending_available': SENDING_AVAILABLE, 'phone': self.op_phone()['available'],
+                'rom_patterns': rom_patterns().split(), 'sending_available': SENDING_AVAILABLE, 'phone': self.phone_available(), 'android_systems': list(android_build.MACHINES), 'convert_android': self.saved.get('convert_android') is True,
                 'max_jobs': core_budget.max_conversions(), 'target': target_id(), 'boxart': str(ROOT / 'BoxArt'),
                 'cover_patterns': ['*' + suffix for suffix in COVER_EXTENSIONS],
                 'ready_en': tr('ready', 'en'), 'start_front_end': self.saved.get('start_front_end') is True,
@@ -1008,6 +1010,7 @@ class Bridge(RunHost, SharedBaseRun, OptionsServices, GamesServices, OnlineServi
                 item.cover = Path(choice['cover'])
             if choice.get('replace_earlier') is True:
                 item.replace_earlier = True
+            item.also_for = tuple(choice.get('also_for') or ())
         return kept
 
     def forget_restored(self, item):
@@ -1095,6 +1098,7 @@ class Bridge(RunHost, SharedBaseRun, OptionsServices, GamesServices, OnlineServi
         row['error'] = log_text(item.error, self.language) if item.error else item.error
         row.update(key=key, path=str(item.path), status=prepared['status'], result=told(prepared.get('result'), self.language),
                    cover=bool(item.cover), set_aside=prepared.get('set_aside'), reported=self.reported(item),
+                   **self.phone_row(item),
                    files=grouped_files(item.path))         # the discs of a set grouped here: where the game is, for the player
         return row
 
@@ -1276,15 +1280,23 @@ class Bridge(RunHost, SharedBaseRun, OptionsServices, GamesServices, OnlineServi
         return {'options': options, 'output': output, 'per_console': per_console, 'jobs': shared_jobs,
                 'use_shared': use_shared, 'pad_light': pad_light_choice(self.saved)}
 
-    def op_convert(self, keys, new_only=False, copies=None, remove_copies=False, picked=None):
+    def op_convert(self, keys, new_only=False, copies=None, remove_copies=False, picked=None, android=False):
         """Convert these rows (the window's order): a new line, or the rows join the running one. `new_only` (« Convert all »
         during a run): a running line takes only the rows it does not hold yet, or that failed in it. `copies`: the question asked
         before (op_copies), `remove_copies`: it was answered « Remove them ». `picked`: whether these are rows the player selected
-        (batch.BatchItem.picked), for those this request adds; None (« Retry »): each stays what it was asked as."""
+        (batch.BatchItem.picked), for those this request adds; None (« Retry »): each stays what it was asked as. `android`:
+        « For: PC + Android », these rows make both; else those that were asked so (op_row_android)."""
+        if android:
+            self.op_row_android(keys, True)
+        for_phone, taken = self.phone_rows_asked(keys), ()
         asked = self.copies_answered(copies, remove_copies)
         try:
-            return self.convert_rows(keys, new_only, asked, picked)
+            answer = self.convert_rows(keys, new_only, asked, picked)
+            taken = answer.get('keys', keys)
+            return answer
         finally:
+            if for_phone:
+                self.phone_rows_joined(for_phone, taken, self.line)
             asked.rest(self.log)            # nothing left in it when a line took the rows
 
     def convert_rows(self, keys, new_only, asked, picked=None):
@@ -1429,6 +1441,7 @@ class Bridge(RunHost, SharedBaseRun, OptionsServices, GamesServices, OnlineServi
             self.send_discoveries_soon()     # this account's new discoveries leave (at most every SEND_EVERY)
             self.send_counts()               # and the number of games recompiled with them
         self.apply_dropped_covers()          # the images given during the run reach their games now
+        self.phone_line_over(line)           # what was asked for the phone and never began
         self.start_deferred()
 
     def announce(self, record):
