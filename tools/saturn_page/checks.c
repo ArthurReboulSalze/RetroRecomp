@@ -72,6 +72,7 @@ static int row(const char *name) {
 static SaturnGun plugged[2];
 static unsigned fed;                /* the engine opens the ports to the program at the first gun it is told of, plugged or not */
 bool saturn_machine_set_gun(SaturnMachine *machine, unsigned port, SaturnGun gun) { (void)machine; CHECK(port == 1 || port == 2); plugged[port - 1] = gun; ++fed; return true; }
+const char *rr_tr(const char *english) { return english; }      /* the words of a row, in the language the game speaks */
 /* This PC is a guest of the match (the kit's own answer, where the kit is not). */
 static bool guest;
 bool rrhk_session_guest(void) { return guest; }
