@@ -52,6 +52,7 @@ address. If the phone finds no network, look at its settings: some phones (Linea
 - **On the screen:** a pad drawn over the picture. Its place and size, and a keyboard for the computers, are in the game's menu.
 - **With a controller:** Bluetooth or USB. The drawn pad goes away by itself.
 - **The game's menu:** the small round button, or your controller's Home button. It is the menu of the PC's game: looks, controls, quick saves.
+- **The name in gold** at the top is the machine shown: tap it for the list of all of them, and tap one to go straight there. With a controller, X.
 - **Swipe** left or right on the list to change machine; hold a game to rename or delete it.
 
 ## Machines

@@ -70,6 +70,7 @@ public class Games extends Activity {
     private TextView none, noneText, infoTitle, infoText;
     private String shelf = "", before = "", pictureFor;
     private Insets edges = Insets.NONE;
+    private boolean quick, xHeld, yHeld;                             // the list of the systems is on the screen; the two buttons that open it together, as on the PC
     private boolean pad, starting, launched, read;                // launched: a second tap before the game covers the wall starts nothing
 
     @Override protected void onCreate(Bundle state) {
@@ -203,7 +204,14 @@ public class Games extends Activity {
             star.setTint(Shared.gold); star.setBounds(0, 0, dp(14), dp(14));
             t.setCompoundDrawables(star, null, null, null); t.setCompoundDrawablePadding(dp(4));
         }
-        t.setOnClickListener(v -> go(to));
+        if (on) {                                                    // the one shown opens the list of them all, and says so
+            android.graphics.drawable.Drawable more = getDrawable(R.drawable.i_down).mutate();
+            more.setTint(Shared.gold); more.setBounds(0, 0, dp(16), dp(16));
+            t.setCompoundDrawables(t.getCompoundDrawables()[0], null, more, null); t.setCompoundDrawablePadding(dp(4));
+            t.setContentDescription(t.getContentDescription() + ", " + Shared.say("systems"));
+        }
+        t.setOnClickListener(v -> { if (on) systems(); else go(to); });
+        t.setOnLongClickListener(v -> { systems(); return true; });
         strip.addView(t, new LinearLayout.LayoutParams(-2, -1));
     }
     /** The shelves in the PC's order: favourites, all, the light-gun games, then each machine that has games. */
@@ -304,7 +312,7 @@ public class Games extends Activity {
         infoTitle = Sheet.words(this, "", 14, Shared.text); infoText = Sheet.words(this, "", 12, Shared.muted);
         for (TextView t : new TextView[] {infoTitle, infoText}) { t.setSingleLine(true); t.setEllipsize(TextUtils.TruncateAt.END); left.addView(t); }
         info.addView(left, new LinearLayout.LayoutParams(0, -2, 1));
-        if (getResources().getConfiguration().screenWidthDp >= 600) { hint("A", 0xFF3E8E4E, "play"); hint("B", 0xFFA33F3F, "back"); hint("Y", 0xFF8F7A24, "actions"); }
+        if (getResources().getConfiguration().screenWidthDp >= 600) { hint("A", 0xFF3E8E4E, "play"); hint("B", 0xFFA33F3F, "back"); hint("X", 0xFF3B6EA5, "systems"); hint("Y", 0xFF8F7A24, "actions"); }
         info.setLayoutParams(new LinearLayout.LayoutParams(-1, dp(50)));
         return info;
     }
@@ -351,6 +359,13 @@ public class Games extends Activity {
             pad(true);
             if (came && sheet == null && typed == null && !strip.hasFocus()) { choose(); if (unseen && key == KeyEvent.KEYCODE_BUTTON_A) return true; }          // it shows the chosen game first
         }
+        if (key == KeyEvent.KEYCODE_BUTTON_X) xHeld = down;
+        if (key == KeyEvent.KEYCODE_BUTTON_Y) yHeld = down;
+        if (key == KeyEvent.KEYCODE_BUTTON_X && page == null && typed == null) {
+            if (once && quick) sheet.close(); else if (once && (sheet == null || yHeld)) systems();
+            return true;
+        }
+        if (key == KeyEvent.KEYCODE_BUTTON_Y && xHeld && quick) return true;           // X and Y together: the list stays
         if (sheet != null) {                                         // its rows alone; the button that opened it closes it
             if (key == KeyEvent.KEYCODE_BUTTON_Y || key == KeyEvent.KEYCODE_BUTTON_START || key == KeyEvent.KEYCODE_MENU) { if (once) sheet.close(); return true; }
             if (key == KeyEvent.KEYCODE_ESCAPE) { if (once) onBackPressed(); return true; }
@@ -390,7 +405,7 @@ public class Games extends Activity {
 
     private void open(Sheet s, Runnable again) {
         if (sheet != null) { root.removeView(sheet); }
-        sheet = s; reopen = again;
+        sheet = s; reopen = again; quick = false;
         root.getChildAt(0).setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
         ((LinearLayout)root.getChildAt(0)).setDescendantFocusability(LinearLayout.FOCUS_BLOCK_DESCENDANTS);
         root.getChildAt(0).clearFocus();                             // the keys go to the panel, not to the wall behind it
@@ -398,11 +413,29 @@ public class Games extends Activity {
         s.open(root);
     }
     private void shut() {
-        sheet = null; reopen = null;
+        sheet = null; reopen = null; quick = false;
         root.getChildAt(0).setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_AUTO);
         ((LinearLayout)root.getChildAt(0)).setDescendantFocusability(LinearLayout.FOCUS_AFTER_DESCENDANTS);
         keyboard(false);
         if (pad) choose();
+    }
+    /** The PC's list « Systems »: every entry of the strip in its order, the machines under their family, the one shown marked and in sight. */
+    private void systems() {
+        if (!read || typed != null) return;
+        List<String> all = shelves();
+        java.util.Set<String> families = new java.util.HashSet<>();
+        for (String to : all) { Shared.Machine m = Shared.machine(to); if (m != null) families.add(m.family); }
+        Sheet s = new Sheet(this, false, null, Shared.say("systems"), null, this::shut);
+        String last = "";
+        for (String to : all) {
+            Shared.Machine m = Shared.machine(to);
+            boolean every = to.equals("favorites") || to.equals("all") || to.equals("shoot");
+            String part = every ? "" : m == null ? "?" : m.family;
+            if (!part.equals(last)) { if (m != null && families.size() > 1) s.part(Shared.say("family_" + part)); else s.rule(); last = part; }
+            s.pick(m, to.equals("favorites") ? R.drawable.i_star : to.equals("all") ? R.drawable.i_all : to.equals("shoot") ? R.drawable.i_shoot : 0, called(to), library.on(to).size(), to.equals(shelf), () -> { s.close(); if (!to.equals(shelf)) go(to); });
+        }
+        open(s, this::systems);
+        quick = true;
     }
     private void actions(Library.Game of) {
         if (of == null) return;
