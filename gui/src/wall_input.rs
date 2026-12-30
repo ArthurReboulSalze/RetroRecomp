@@ -833,11 +833,17 @@ pub(crate) mod tests {
 
     pub(crate) const STYLES: [WindowStyle; 2] = [WindowStyle::Classic, WindowStyle::Modern];
 
-    /// The front-end open on the Master System: Alex Kidd and Zelda favourites, three games, its layout made at `size`.
+    /// The front-end open on the Master System: Alex Kidd and Zelda favourites, three games, its layout made at `size`. None where no event loop can be
+    /// built: the test then checks nothing, and says so past the harness, which keeps to itself what a test that passes prints.
     pub(crate) fn front_end(size: (i32, i32)) -> Option<crate::app::App> {
-        let mut app = crate::app::App::for_tests()?;
+        let Some(mut app) = crate::app::App::for_tests() else {
+            use std::io::Write;
+            let _ = writeln!(std::io::stderr(), "NOT CHECKED (no event loop here): {}", std::thread::current().name().unwrap_or("a test of the front-end"));
+            return None;
+        };
         let assets = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../assets");
         app.text = Some(crate::text::Text::load(&assets, false).unwrap());
+        app.ui.failure = None;          // its own search for the pictures found no folder: the ones above are there
         app.ui.strings = crate::i18n::Strings::of_repository("en");
         for (id, name) in [("nes", "NES"), ("sms", "Master System")] {
             app.ui.systems.insert(id.into(), crate::model::System { name: name.into(), label: name.into(), ..Default::default() });

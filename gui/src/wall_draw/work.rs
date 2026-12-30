@@ -1,5 +1,5 @@
-//! What goes on while the player is in the front-end: a conversion or a reconversion (progress.rs) and what the strip of the other pages says
-//! (`Ui::strip_line`), on one slim line over the details line. The wall is that much less high, so no cover is under it; nothing runs, no line. In both
+//! What goes on while the player is in the front-end: a conversion or a reconversion (progress.rs), or what else the program is busy with (doing.rs),
+//! and what the strip of the other pages says (`Ui::strip_line`), on one slim line over the details line, two where it is too narrow for both. The wall is that much less high, so no cover is under it; nothing runs, no line. In both
 //! styles: until 30 December 2026 a job was seen from every page but this one.
 
 use super::*;
@@ -12,6 +12,12 @@ const HEIGHT: f32 = 26.0;
 /// The widest a piece is, and its bar.
 const WIDEST: f32 = 620.0;
 const BAR: f32 = 260.0;
+/// The shortest bar two things side by side leave each other, and how thick one is.
+const LEAST_BAR: f32 = 40.0;
+const TRACK: f32 = 5.0;
+/// The room of a ×, and between the words, the bar and the figures.
+const CROSS: f32 = 20.0;
+const GAP: f32 = 10.0;
 
 /// One of the two things the line can say, ready to be drawn.
 #[derive(Clone, Debug, Default)]
@@ -29,6 +35,14 @@ pub struct Piece {
     /// Its ×, and whether its words open « My phone ».
     pub stop: Option<Rect>,
     pub phone: bool,
+}
+
+#[cfg(test)]
+impl Piece {
+    /// Its words and its figures.
+    pub(super) fn said(&self) -> (&str, &str) {
+        (&self.words, &self.figures)
+    }
 }
 
 /// `short`: without the time left, where the line has two things to say in a narrow window.
@@ -51,32 +65,116 @@ fn transfer(ui: &Ui) -> Option<Piece> {
                  more: line.more, stop: line.stoppable.then(Rect::default), phone: line.opens == Some(crate::strip::Opens::Phone), ..Piece::default() })
 }
 
-/// The row over the details line and what it says; None: nothing runs.
-pub(super) fn layout(ui: &Ui, z: &Sizes, details: Rect) -> Option<(Rect, Vec<Piece>)> {
-    let mut pieces: Vec<Piece> = conversion(ui, details.w < z.cx(900.0) && ui.strip.shown().is_some()).into_iter().chain(transfer(ui)).collect();
+/// What goes on besides (doing.rs: a deletion, box art written, ROMs read...), where no conversion runs: the front-end asks for some of it itself.
+fn silent(ui: &Ui) -> Option<Piece> {
+    let doing = ui.doing()?;
+    Some(Piece { words: doing.words, share: doing.share.map(|share| (share, share)), moving: doing.turns, ..Piece::default() })
+}
+
+/// The line says what `Ui::doing` does: while it turns, the front-end draws again for it (App::wall_period).
+pub fn says_doing(ui: &Ui) -> bool {
+    conversion(ui, true).is_none() && ui.doing().is_some()
+}
+
+/// The room at the end of a piece for its × and its « +N ».
+fn tail(text: &mut Text, piece: &Piece, z: &Sizes) -> (i32, i32) {
+    let cross = if piece.stop.is_some() { z.cx(CROSS) + z.cx(6.0) } else { 0 };
+    let pill = if piece.more > 0 { text.width(&format!("+{}", piece.more), z.key()) + z.cx(12.0) } else { 0 };
+    (cross, pill)
+}
+
+/// The width a piece needs to say its words whole, beside a bar that still reads as one and its figures.
+fn need(text: &mut Text, piece: &Piece, z: &Sizes) -> i32 {
+    let (style, gap) = (z.details().0, z.cx(GAP));
+    let after = |width: i32| if width > 0 { gap + width } else { 0 };
+    let (cross, pill) = tail(text, piece, z);
+    text.width(&piece.words, style) + after(if piece.failed { 0 } else { z.cx(LEAST_BAR) }) + after(text.width(&piece.figures, style)) + after(pill) + cross
+}
+
+/// How many lines the pieces take.
+pub(super) fn lines(pieces: &[Piece]) -> usize {
+    pieces.first().zip(pieces.last()).map_or(0, |(first, last)| if first.rect.y == last.rect.y { 1 } else { pieces.len() })
+}
+
+/// The row over the details line and what it says; None: nothing runs. Two things stand side by side where both can say what they are, else one over the
+/// other (upright, « Kirby's Dream Land for the phone » was « K… », and a line that does not say what runs says nothing).
+pub(super) fn layout(ui: &Ui, text: &mut Text, z: &Sizes, details: Rect) -> Option<(Rect, Vec<Piece>)> {
+    let short = details.w < z.cx(900.0) && ui.strip.shown().is_some();
+    let mut pieces: Vec<Piece> = conversion(ui, short).or_else(|| silent(ui)).into_iter().chain(transfer(ui)).collect();
     if pieces.is_empty() {
         return None;
     }
-    let row = Rect::new(details.x, details.y - z.cx(HEIGHT), details.w, z.cx(HEIGHT));
-    let (margin, apart) = (z.cx(16.0), z.cx(28.0));
-    let count = pieces.len() as i32;
-    let width = ((row.w - 2 * margin - (count - 1) * apart) / count).min(z.cx(WIDEST));
-    let mut x = row.x + margin;
-    for piece in &mut pieces {
-        piece.rect = Rect::new(x, row.y, width, row.h);
-        x += width + apart;
-        let side = z.cx(20.0);
-        piece.stop = piece.stop.map(|_| Rect::new(piece.rect.right() - side, row.y + (row.h - side) / 2, side, side));
+    let (margin, apart, high) = (z.cx(16.0), z.cx(28.0), z.cx(HEIGHT));
+    let (whole, count) = (details.w - 2 * margin, pieces.len() as i32);
+    let mut width = ((whole - (count - 1) * apart) / count).min(z.cx(WIDEST));
+    let stacked = count > 1 && pieces.iter().any(|piece| need(text, piece, z) > width);
+    if stacked {
+        width = whole.min(z.cx(WIDEST));
+        // a line of its own has room for the time left
+        if let Some(long) = conversion(ui, false).filter(|long| short && need(text, long, z) <= width) {
+            pieces[0] = long;
+        }
+    }
+    let tall = if stacked { count * high } else { high };
+    let row = Rect::new(details.x, details.y - tall, details.w, tall);
+    for (piece, at) in pieces.iter_mut().zip(0..) {
+        piece.rect = if stacked { Rect::new(row.x + margin, row.y + at * high, width, high) } else { Rect::new(row.x + margin + at * (width + apart), row.y, width, high) };
+        let side = z.cx(CROSS);
+        piece.stop = piece.stop.map(|_| Rect::new(piece.rect.right() - side, piece.rect.y + (high - side) / 2, side, side));
     }
     Some((row, pieces))
 }
 
+/// How the width of a piece is shared: its words as shown and their width, its bar (0: none), where its figures start, its « +N », and (for the tests) the end of the room for all.
+pub(super) struct Shares {
+    pub words: String,
+    pub said: i32,
+    pub bar: i32,
+    pub figures: i32,
+    #[cfg(test)]
+    pub right: i32,
+    pub pill: Option<Rect>,
+}
+
+pub(super) fn shares(text: &mut Text, piece: &Piece, z: &Sizes) -> Shares {
+    let (rect, gap, style) = (piece.rect, z.cx(GAP), z.details().0);
+    let (cross, pill) = tail(text, piece, z);
+    let mut right = rect.right() - cross;
+    let pill = (pill > 0).then(|| {
+        let h = text.line_height(z.key());
+        let at = Rect::new(right - pill, rect.y + rect.h / 2 - h / 2, pill, h);
+        right = at.x - gap;
+        at
+    });
+    // the words, the bar beside them, then the figures; a long sentence leaves the bar a sixth of the line, the figures are never cut
+    let figures = text.width(&piece.figures, style);
+    let room = (right - rect.x - if figures == 0 { 0 } else { figures + gap }).max(0);
+    let most = z.cx(BAR).min(room / 2);
+    let bar = if piece.failed { 0 } else { (room - text.width(&piece.words, style) - gap).clamp((room / 6).max(z.cx(LEAST_BAR)).min(most), most) };
+    let bar = if bar < z.cx(TRACK) { 0 } else { bar };
+    let words = text.elide(&piece.words, (room - bar - if bar > 0 { gap } else { 0 }).max(0), style);
+    let said = text.width(&words, style);
+    let figures = rect.x + said + gap + if bar > 0 { bar + gap } else { 0 };
+    Shares {
+        words, said, bar, figures, pill,
+        #[cfg(test)]
+        right,
+    }
+}
+
+/// What the row stands on, and today's style's edges round it (« Moderne »'s: modern.rs, `paint_foot_edge`).
+pub(super) fn paint_ground(row: Rect, z: &Sizes, p: &mut Paint) {
+    let t = p.tones();
+    p.c.fill(row, if z.modern { t.page } else { t.window });
+}
+
 pub(super) fn paint(ui: &Ui, row: Rect, pieces: &[Piece], z: &Sizes, p: &mut Paint) {
     let t = p.tones();
-    p.c.fill(row, t.window);
-    p.c.fill(Rect::new(row.x, row.y, row.w, hair(p.s)), t.line);
-    // the foot's own edge would cut the line from it: both are one ground
-    p.c.fill(Rect::new(row.x, row.bottom(), row.w, hair(p.s)), t.bar_faint);
+    if !z.modern {
+        p.c.fill(Rect::new(row.x, row.y, row.w, hair(p.s)), t.line);
+        // the foot's own edge would cut the line from it: both are one ground
+        p.c.fill(Rect::new(row.x, row.bottom(), row.w, hair(p.s)), t.bar_faint);
+    }
     for piece in pieces {
         paint_piece(ui, piece, z, p);
     }
@@ -84,41 +182,28 @@ pub(super) fn paint(ui: &Ui, row: Rect, pieces: &[Piece], z: &Sizes, p: &mut Pai
 
 fn paint_piece(ui: &Ui, piece: &Piece, z: &Sizes, p: &mut Paint) {
     let t = p.tones();
-    let (rect, middle, gap) = (piece.rect, piece.rect.y + piece.rect.h / 2, z.cx(10.0));
-    let mut right = rect.right();
+    let (rect, middle) = (piece.rect, piece.rect.y + piece.rect.h / 2);
     if let Some(cross) = piece.stop {
         let lit = hovered(ui, Tool::WorkStop);
         if lit {
             p.c.round_rect(cross, z.cx(6.0), t.control);
         }
         p.thin(Thin::Cross, if lit { t.text } else { t.muted }, 15.0 * z.bars, cross.centre());
-        right = cross.x - z.cx(6.0);
+    }
+    let shares = shares(p.text, piece, z);
+    if let Some(pill) = shares.pill {
+        p.c.round_rect(pill, pill.h / 2, t.soft);
+        p.text_centred(pill, &format!("+{}", piece.more), z.key(), t.accent);
     }
     let style = z.details().0;
-    let high = p.text.line_height(style);
-    let y = middle - high / 2 - hair(p.s);
-    if piece.more > 0 {
-        let (words, small) = (format!("+{}", piece.more), z.key());
-        let (w, h) = (p.text.width(&words, small) + z.cx(12.0), p.text.line_height(small));
-        let pill = Rect::new(right - w, middle - h / 2, w, h);
-        p.c.round_rect(pill, h / 2, t.soft);
-        p.text_centred(pill, &words, small, t.accent);
-        right -= w + gap;
-    }
-    // the words, the bar beside them, then its figures; a long sentence leaves the bar a sixth of the line, the figures are never cut
-    let figures = p.text.width(&piece.figures, style);
-    let counted = if figures == 0 { 0 } else { figures + gap };
-    let room = (right - rect.x - counted).max(0);
-    let wanted = p.text.width(&piece.words, style);
-    let most = z.cx(BAR).min(room / 2);
-    let bar = if piece.failed { 0 } else { (room - wanted - gap).clamp((room / 6).min(most), most) };
-    let words = p.text.elide(&piece.words, (room - bar - if bar > 0 { gap } else { 0 }).max(0), style);
+    let y = middle - p.text.line_height(style) / 2 - hair(p.s);
     let ink = if piece.failed { t.error } else if piece.phone && hovered(ui, Tool::WorkPhone) { t.text } else { t.muted };
-    let said = p.text.draw(p.c, &words, rect.x, y, style, ink);
-    if bar == 0 {
+    p.text.draw(p.c, &shares.words, rect.x, y, style, ink);
+    p.text.draw(p.c, &piece.figures, shares.figures, y, style, t.text);
+    if shares.bar == 0 {
         return;
     }
-    let track = Rect::new(rect.x + said + gap, middle - z.cx(5.0) / 2, bar, z.cx(5.0));
+    let track = Rect::new(rect.x + shares.said + z.cx(GAP), middle - z.cx(TRACK) / 2, shares.bar, z.cx(TRACK));
     let (done, good) = piece.share.unwrap_or_default();
     if piece.moving {
         p.track(track, 0.0, 0.0);
@@ -130,5 +215,4 @@ fn paint_piece(ui: &Ui, piece: &Piece, z: &Sizes, p: &mut Paint) {
     } else {
         p.track(track, good, done);
     }
-    p.text.draw(p.c, &piece.figures, track.right() + gap, y, style, t.text);
 }
