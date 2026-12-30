@@ -96,7 +96,7 @@ impl Strings {
             let line = std::mem::take(&mut entry);
             let pair = literal(&line).and_then(|(key, rest)| {
                 let (english, rest) = literal(rest.strip_prefix(": (")?)?;
-                let (french, _) = literal(rest.strip_prefix(", ")?)?;
+                let (french, _) = literal(rest.strip_prefix(',')?.trim_start())?;
                 Some((key, if language == "fr" { french } else { english }))
             });
             templates.extend(pair);

@@ -420,6 +420,7 @@ fn phone_pictures() {
             (app.ui.version, app.ui.platform) = ("1.20.0".into(), "Windows version".into());
             app.ui.languages = vec![("en".into(), "English".into()), ("fr".into(), "Français".into())];
             app.ui.player.available = true;
+            app.ui.discord = std::fs::read(Path::new(env!("CARGO_MANIFEST_DIR")).join("../assets/discord-symbol-white.png")).ok().and_then(|file| crate::png::decode(&file));
             app.ui.games.open = !scene.starts_with("queue") && !scene.starts_with("for");
             let at = if size.0 < 700 { (60, 300) } else { ((300.0 * scale) as i32, (220.0 * scale) as i32) };
             say(&mut app, if scene == "here" { HERE } else { ON });
