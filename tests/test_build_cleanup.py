@@ -89,6 +89,8 @@ class IdentificationTests(unittest.TestCase):
             ('psx', '22897b4338a7'): ('psx', '22897b4338a7'),
             ('msx', '22897b4338a7-0a1b2c3d'): ('msx', '22897b4338a7'),
             ('amiga', 'win-llvm', '10032de82080', '37b8afa13b085e80'): ('amiga', '37b8afa13b085e80'),
+            ('amiga', 'linux-anvil', '10032de82080', '37b8afa13b085e80'): ('amiga', '37b8afa13b085e80'),
+            ('atarist', 'linux-anvil', '848b26c7b196', '18b18806f73926f2', '0f6dba94fae29150'): ('atarist', '18b18806f73926f2'),
             ('n64', 'linux', 'cf9525415d3c', '1fb61b96aba61ed0'): ('n64', '1fb61b96aba61ed0'),
             ('atarist', 'win', '848b26c7b196', '18b18806f73926f2', '0f6dba94fae29150'): ('atarist', '18b18806f73926f2'),
             ('c64', 'win-llvm', '848b26c7b196', '18b18806f73926f2', '0f6dba94fae2'): ('c64', '18b18806f73926f2'),
@@ -96,6 +98,15 @@ class IdentificationTests(unittest.TestCase):
         }
         for parts, expected in shapes.items():
             self.assertEqual(classify(parts), expected, parts)
+
+    def test_a_game_is_found_in_the_folder_of_every_compiler(self):
+        # A project that is not found gives a report no match identity, and its folder is never cleaned.
+        from retrorecomp import toolchain
+        for name in ('nt', 'posix'):
+            for kind in ((toolchain.LLVM, toolchain.MSVC) if name == 'nt' else (toolchain.ANVIL, toolchain.NATIVE)):
+                with self.subTest(system=name, compiler=kind), patch.object(toolchain, 'active', lambda kind=kind: kind), patch.object(toolchain.os, 'name', name):
+                    host = ('win' if name == 'nt' else 'linux') + toolchain.suffix()
+                self.assertEqual(classify(('amiga', host, '10032de82080', '37b8afa13b085e80')), ('amiga', '37b8afa13b085e80'), host)
 
     def test_shared_caches_research_and_test_folders_are_never_projects(self):
         for parts in [('native-source',), ('nes-compiler',), ('nes-compiler', '1b0c621a-0123456789ab'),
