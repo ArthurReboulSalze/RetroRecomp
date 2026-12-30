@@ -106,8 +106,9 @@ class RouteTests(unittest.TestCase):
 
     def test_a_game_known_not_to_be_playable_is_refused_by_name_before_anything_is_built(self):
         with tempfile.TemporaryDirectory() as folder:
-            for product, said in (('MK-81079', 'Sonic Jam cannot be converted yet'), ('MK-81067', 'Christmas NiGHTS cannot be converted yet'), ('T-4801H', 'needs your own BIOS'), ('T-00000', 'needs your own BIOS')):
-                with self.subTest(product), self.assertRaisesRegex(ConversionError, said):
+            for product, said in (('T-11111', 'This game cannot be converted yet'), ('MK-81079', 'needs your own BIOS'), ('MK-81067', 'needs your own BIOS')):
+                with (self.subTest(product), mock.patch.dict(saturn_conversion.NOT_PLAYABLE, {'T-11111': 'This game cannot be converted yet.'}),
+                      self.assertRaisesRegex(ConversionError, said)):
                     saturn_conversion.convert(write_disc(Path(folder), product, header(product=product)))
 
     def test_a_processor_the_route_never_starts_is_not_shown_as_interpreted(self):

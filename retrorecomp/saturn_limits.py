@@ -153,6 +153,9 @@ def _settings(registers: dict[int, int]) -> list[str]:
     """The features a refused picture's VDP2 registers ask for, the layers shown only; what the engine draws is not named."""
     get = registers.get
     shown = get(0x020, 0)
+    first, second = (get(0x028, 0) >> 4 & 7 if shown & 1 else 0), (get(0x028, 0) >> 12 & 3 if shown & 2 else 0)
+    # Many colours in NBG0 or NBG1 leave no room for other backgrounds (74-screens-without-room.patch).
+    shown &= ~((0b1110 if first == 4 else 0b0100 if first in (2, 3) else 0) | (0b1000 if second in (2, 3) else 0))
     layers = [index for index in range(4) if shown & 1 << index] + ([4] if shown & 0x10 else [])
     found = []
     if shown & 0x20:
@@ -165,14 +168,20 @@ def _settings(registers: dict[int, int]) -> list[str]:
     if any(mode == 2 and depth[index] >= 3 for index, mode in special.items()):
         found.append('a transparency chosen by colour codes in a layer that has none')
     mixed = get(0x0EC, 0)
-    if special and mixed & 0x420 == 0x420 and not get(0x000, 0) & 2 and get(0x0E8, 0) & (mixed & shown & 0x1F | (mixed & 0x40) >> 1):
+    adding = get(0x0E8, 0) & (mixed & shown & 0x1F | (mixed & 0x40) >> 1)            # the layers that calculate and add the line colour
+    if special and mixed & 0x420 == 0x420 and not get(0x000, 0) & 2 and adding:
         found.append('four images mixed in one dot')
     windows = [get(0x0D0 + (index & 2), 0) >> 8 * (index & 1) & 0xFF for index in layers if index < 4] + ([get(0x0D4, 0) & 0xFF] if 4 in layers else [])
+    windows.append(get(0x0D4, 0) >> 8 if get(0x0E0, 0) & 0x10 else 0)                 # the sprites' own
     mixing = get(0x0D6, 0) >> 8 if special else 0        # the window of the colour calculation, looked at for that transparency only
     if any(window & 0x20 for window in windows) or (mixing & 0x20 and get(0x0E0, 0) & 0x10):
         found.append('a window made of sprites')
-    if any(window & 2 << 2 * number and get(0x0D8 + 4 * number, 0) & 0x8000 for window in windows + [mixing] for number in range(2)):
-        found.append('a window with its own edges on each line')
+    # A line colour by dot is drawn (73-line-colour-by-dot.patch), but for these cases.
+    if 4 in layers and any(get(0x0B4, 0) >> 8 * side & 0x13 == 0x11 for side in range(2)) and adding:
+        if get(0x022, 0) & 0x10:
+            found.append('blocks of dots in a rotating layer with its own line colour')
+        if adding & ~0x10:
+            found.append('two layers that both add the line colour')
     return found
 
 

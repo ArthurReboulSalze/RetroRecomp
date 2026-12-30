@@ -31,8 +31,9 @@ Status: **experimental**, from 1.15.7, on Windows and Linux. Some discs play wel
 | Sonic 3D Blast (USA) | plays: the movie, the map and Green Grove act 1; from a lone image too. Not converted from end to end yet: its conversion was refused at the second pass, and the game was finished by hand once the engine was corrected (patch 49) |
 
 **Tried on the engine's interpreter for 70 seconds of play, not converted yet** (North American discs, 29 December 2026; one picture a second looked at, all drawn where nothing else is said): Gex and Virtua Cop 2 as far as playing, Shining the Holy Ark to its
-first scene, Tomb Raider into its first level, played with a script. V.R. Virtua Racing into its race. **Refused by name:** Christmas NiGHTS (`MK-81067`; NiGHTS into Dreams is another disc, never tried, and not refused), right up to its menus, whose dream has no picture (windows with their own edges on each line), and Sonic Jam, whose Sonic World lacks the same and whose Sonic the Hedgehog 2 is far too slow. Bug Too! goes through its menus. Mega Man X4 plays, but its opening film is striped. Clockwork Knight 2 lacks a few pictures. Golden Axe: The Duel and The House of the Dead stop in
-their first seconds. A game that stops is refused, with its reason, and so is one with more than half of its pictures missing; with fewer missing (Clockwork Knight 2: 2 of the 60 looked at) it is converted, and the log and the report say how many.
+first scene, Tomb Raider into its first level, played with a script. V.R. Virtua Racing into its race. Christmas NiGHTS into its dream (NiGHTS into Dreams is another disc, never tried), Clockwork Knight 2 into its first room, Mega Man X4 to its first briefing,
+Sonic Jam into its four games and Sonic World. Bug Too! goes through its menus. Golden Axe: The Duel and The House of the Dead stop in
+their first seconds: they read the pads straight from the ports, which the engine does not do yet. A game that stops is refused, with its reason, and so is one with more than half of its pictures missing; with fewer missing it is converted, and the log and the report say how many.
 
 « Plays » means that a script reached the parts named here and that their pictures were looked at. The owner played some of the games made in December 2026 for a while and named one fault, a slowdown in
 PowerSlave that did not end; it is corrected, and he has not played the corrected game yet. No game was played to its end.
@@ -114,6 +115,8 @@ and a single byte written to a VDP2 register, which Sega's manual forbids, chang
 **A sound the engine cannot make never stops a game:** a voice with settings Sega's manual forbids stays silent, a copy by the sound chip's own DMA is not made, an address of the chip without a register reads 0. Each is counted
 and named too, each under its own name (`sound_silent_voices`, `sound_dma_not_made`, `sound_unknown_registers`). What a player would hear: a silent voice is one instrument or effect missing; a copy not made leaves the voices or the echo with
 their earlier settings, so a note, an effect or the echo may be missing or wrong until the game writes them itself; the rest of the sound goes on. None of the ten games played again for this asks for any of the three.
+**Four answers in the picture are ours too**, where Sega's manual leaves a word out; they are not counted: the table of a window with its own edges on each line begins at the first line of the screen; an edge that starts past its end empties that line only;
+a line colour read once a line holds for the whole line; and a background takes the place of others only while it is on. In Christmas NiGHTS and Clockwork Knight 2 a coloured column one dot wide shows at the left edge: both games write a window from 0 to 0, which is one dot.
 **What can still freeze:** a game that waits for an answer of a sound 68000 that stands still keeps one picture on the screen. The report then has `sound_68000_lost` with `started_again: false`, and the log says that the game had NOT started it again; with `true`, the game took it up again and the cause
 is elsewhere. The chip's noise is played as mstan wrote it: the manual gives its properties, not its generator.
 One more is not counted, because every game meets it: **the time the CD drive takes to get to its place** before a data read, about 9 milliseconds (250,000 clocks). It is our choice, between the limits of two games; no manual read
@@ -126,7 +129,7 @@ of a console that spaces the collections out (its `OPE` bit left at 0), close to
 report of such a game names it (`sh2_own_words`). Eleven other games were counted with the interpreter, which has the caches: six have no such word; two have one or two reads; in Quake and PowerSlave the copy changed nothing worth it; Panzer Dragoon II Zwei
 has one, in its drawing lists, and is on the list too: on 4,000 fields of the interpreter 936 differ without the cache, none with the copy.
 
-Among the patches, four are mstan's own work, taken from later revisions of saturnllr with his permission: sprites whose corners lie past the range Sega documents (`47-vertex-range.patch`, his commit `48541a8`), byte accesses to the SCU's interrupt
+Among the patches, four are mstan's own work (and in `71-line-windows.patch` the reading of the edges, `d855909a8` and `12d7712`), taken from later revisions of saturnllr with his permission: sprites whose corners lie past the range Sega documents (`47-vertex-range.patch`, his commit `48541a8`), byte accesses to the SCU's interrupt
 registers (`57-byte-accesses.patch`, `e3d5988`), addresses that repeat every 128 MB (`58-address-mirrors.patch`, `ac88e78`), and the sound chip's noise with voices kept while their slot is programmed
 (`69-noise-voices.patch`, `2699465` and `7c3205a`).
 

@@ -1,0 +1,687 @@
+VDP2: windows with their own edges on each line, wherever a normal window is drawn.
+
+A window whose table is on (LWTA0, LWTA1) takes its two horizontal edges line by line from VRAM: for the backgrounds, the rotation parameter window and
+the colour calculation window (ST-058-R2, 8.1 and 8.2, figures 8.2 to 8.4). Two answers are ours: the table's first line is the screen's first line,
+and a start past its end empties that line only. The reading of the pair of edges and the positions in high resolution are Matthew Stanley's (mstan,
+saturnllr d855909a8 and 12d7712). Christmas NiGHTS has no picture in its dream without. Test: tests/vdp2_windows.c.
+
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 40f57ec770161b80f985d65300398188bc301097..c234b130895078268d2a34f8b53b2381fa874c96 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -551,6 +551,16 @@ if(BUILD_TESTING AND SATURNLLR_VIDEO STREQUAL "software")
+     target_compile_definitions(saturn-high-resolution-gpu-test PRIVATE SATURNLLR_GPU_VIDEO)
+     target_link_libraries(saturn-high-resolution-gpu-test PRIVATE saturnllr::machine)
+     add_test(NAME saturn_high_resolution_gpu COMMAND saturn-high-resolution-gpu-test)
++    # The line windows, in the same two builds.
++    add_executable(saturn-vdp2-windows-test tests/vdp2_windows.c)
++    target_include_directories(saturn-vdp2-windows-test PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/engine")
++    target_link_libraries(saturn-vdp2-windows-test PRIVATE saturnllr::machine)
++    add_test(NAME saturn_vdp2_windows COMMAND saturn-vdp2-windows-test)
++    add_executable(saturn-vdp2-windows-gpu-test tests/vdp2_windows.c engine/vdp1.c engine/vdp2.c engine/vdp2_render.c)
++    target_include_directories(saturn-vdp2-windows-gpu-test PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/engine")
++    target_compile_definitions(saturn-vdp2-windows-gpu-test PRIVATE SATURNLLR_GPU_VIDEO)
++    target_link_libraries(saturn-vdp2-windows-gpu-test PRIVATE saturnllr::machine)
++    add_test(NAME saturn_vdp2_windows_gpu COMMAND saturn-vdp2-windows-gpu-test)
+     add_executable(saturn-normal-resolution-test tests/normal_resolution.c)
+     target_include_directories(saturn-normal-resolution-test PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/engine")
+     target_link_libraries(saturn-normal-resolution-test PRIVATE saturnllr::machine)
+diff --git a/engine/vdp2_fine.inc b/engine/vdp2_fine.inc
+index 78898e6fc7d62ae5ec71fd5df23c3d8bbc392b38..3631599fd7fd79a8bac9955639283876b244cf20 100644
+--- a/engine/vdp2_fine.inc
++++ b/engine/vdp2_fine.inc
+@@ -784,20 +784,20 @@ static void fine_sprite_row(const FineJob *job, FineBand *work, unsigned row)
+ /* ---- mixing ---- */
+ 
+ /* The dots of a line where a plane is not hidden by its windows (8.1): the edges are the console's, whole dots. */
+-static unsigned fine_runs(const Vdp2Scene *scene, unsigned window, unsigned dots, unsigned y, unsigned runs[FINE_RUNS][2])
++static unsigned fine_runs(const Vdp2Windows *windows, unsigned window, unsigned dots, unsigned y, unsigned runs[FINE_RUNS][2])
+ {
+     unsigned edges[6] = {0, dots}, edge_count = 2, count = 0;
+     for (unsigned w = 0; w < 2; ++w)
+         if (window & (2u << (2 * w))) {
+-            edges[edge_count++] = scene->window_left[w];
+-            edges[edge_count++] = scene->window_right[w] + 1;
++            edges[edge_count++] = windows->left[w];
++            edges[edge_count++] = windows->right[w] + 1;
+         }
+     for (unsigned from = 0; from < dots;) {
+         unsigned to = dots;
+         for (unsigned i = 0; i < edge_count; ++i)
+             if (edges[i] > from && edges[i] < to)
+                 to = edges[i];
+-        if (!window_hides(scene, window, (int)from, y)) {
++        if (!window_hides(windows, window, (int)from, y)) {
+             if (count && runs[count - 1][1] == from)
+                 runs[count - 1][1] = to;
+             else {
+@@ -839,12 +839,12 @@ static void fine_layer(const FineJob *job, FineBand *work, const uint32_t *row,
+ }
+ 
+ /* RBG0 on one line: `which` parameter each dot takes (6.3), 2 where neither shows. */
+-static void fine_parameters(const FineJob *job, const FineDots *const tables[2], unsigned y, uint8_t which[FINE_DOTS])
++static void fine_parameters(const FineJob *job, const FineDots *const tables[2], const Vdp2Windows *windows, unsigned y, uint8_t which[FINE_DOTS])
+ {
+     const FinePlane *a = &job->planes[ROTATION_LAYER], *b = &job->planes[FINE_PARAMETER_B];
+     const bool by_window = (a->layer->window & PARAMETER_WINDOW) != 0;
+     for (unsigned x = 0; x < job->dots; ++x) {
+-        unsigned take = by_window && window_hides(&job->scene, job->scene.parameter_window, (int)x, y);
++        unsigned take = by_window && window_hides(windows, job->scene.parameter_window, (int)x, y);
+         if (!take && (tables[0] ? !tables[0]->shown[x] : a->lines[y].transparent))
+             take = a->layer->switches ? 1 : 2;
+         if (take == 1 && (tables[1] ? !tables[1]->shown[x] : b->lines[y].transparent))
+@@ -917,13 +917,14 @@ static void fine_line(const FineJob *job, FineBand *work, unsigned y)
+     const unsigned points = job->points, count = job->dots * points;
+     uint32_t back_color, line_color;
+     backdrop_colors(video, scene, y, &back_color, &line_color);
++    const Vdp2Windows windows = scene->line_windows ? windows_on_line(video, scene, y) : scene->windows;
+     unsigned runs[SPRITE_LAYER][FINE_RUNS][2], run_count[SPRITE_LAYER] = {0}, calculated[FINE_RUNS][2];
+-    const unsigned calculated_count = job->calculates ? fine_runs(scene, scene->calculation_window, job->dots, y, calculated) : 0;
++    const unsigned calculated_count = job->calculates ? fine_runs(&windows, scene->calculation_window, job->dots, y, calculated) : 0;
+     uint8_t which[FINE_DOTS];
+     bool turned = false;
+     for (unsigned n = 0; n < scene->count; ++n) {
+         const unsigned i = scene->active[n];
+-        run_count[i] = fine_runs(scene, scene->layers[i].window & LAYER_WINDOWS, job->dots, y, runs[i]);
++        run_count[i] = fine_runs(&windows, scene->layers[i].window & LAYER_WINDOWS, job->dots, y, runs[i]);
+         turned = turned || (i == ROTATION_LAYER && run_count[i]);
+     }
+     if (turned) {
+@@ -935,7 +936,7 @@ static void fine_line(const FineJob *job, FineBand *work, unsigned y)
+                 tables[p] = fine_dots(job, plane, work, p, (int)y);
+             }
+         }
+-        fine_parameters(job, tables, y, which);
++        fine_parameters(job, tables, &windows, y, which);
+     }
+     for (unsigned s = 0; s < points; ++s) {
+         for (unsigned n = 0; n < (job->calculates ? 3u : 1u); ++n)
+diff --git a/engine/vdp2_render.c b/engine/vdp2_render.c
+index 4ce127f34257fd46970eaeeafedf66e8470f0bd9..f86e969d247ba7b23744cf3071d6aa08b4aeaec7 100644
+--- a/engine/vdp2_render.c
++++ b/engine/vdp2_render.c
+@@ -652,11 +652,16 @@ static Vdp2Pixel sprite_pixel8(const SaturnVdp2 *video, unsigned data, unsigned
+                        calculate && (reg(video, 0x0ec) & 0x40)};
+ }
+ 
++/* The normal windows W0 and W1 as they are on one line of the picture: their edges, which are inside. */
++typedef struct { unsigned left[2], top[2], right[2], bottom[2]; } Vdp2Windows;
++
+ typedef struct {
+     Vdp2Layer layers[SPRITE_LAYER], parameter_b; /* parameter_b: RBG0 by rotation parameter B, when two_parameters */
+     unsigned active[SPRITE_LAYER], count;
+     unsigned color_calculation, sprite_control, line_enabled, line_mix, back_table, line_table;
+-    unsigned window_left[2], window_top[2], window_right[2], window_bottom[2];
++    Vdp2Windows windows;                   /* by the window position registers; windows_on_line has the rest for the line windows */
++    unsigned line_windows;                 /* bit 0: W0 is a line window and something uses it; bit 1: W1 */
++    unsigned window_across;                /* from a position across to a dot: the bits below it (table 8.1) */
+     int back_offset[3], sprite_offset[3];
+     unsigned parameter_window, calculation_window;
+     bool sprites_enabled, back_per_line, line_per_line, two_parameters;
+@@ -681,6 +686,7 @@ static bool prepare_scene(const SaturnVdp2 *video, Vdp2Scene *scene)
+         (scene->sprites_enabled && ((reg(video, 0x0d4) >> 8) & window_enables)))
+         return false;
+ 
++    unsigned used_windows = 0;
+     for (unsigned i = 0; i < SPRITE_LAYER; ++i) {
+         if (!(enabled & (1u << i)))
+             continue;
+@@ -689,10 +695,7 @@ static bool prepare_scene(const SaturnVdp2 *video, Vdp2Scene *scene)
+         if ((window & window_enables & ~0x0au) ||
+             !prepare_layer(video, i, rotates && parameter_mode == PARAMETER_B, &scene->layers[i]))
+             return false;
+-        const unsigned used = window | (rotates ? scene->parameter_window : 0);
+-        for (unsigned w = 0; w < 2; ++w)
+-            if ((used & (2u << (2 * w))) && (reg(video, 0x0d8 + 4 * w) & 0x8000))
+-                return false; /* Line windows read a per-line table. */
++        used_windows |= window | (rotates ? scene->parameter_window : 0);
+         scene->layers[i].window = window & LAYER_WINDOWS;
+         if (rotates && scene->two_parameters &&
+             !prepare_parameter_b(video, parameter_mode, &scene->layers[i], &scene->parameter_b))
+@@ -710,20 +713,21 @@ static bool prepare_scene(const SaturnVdp2 *video, Vdp2Scene *scene)
+         const unsigned window = reg(video, 0x0d6) >> 8;
+         if (window & window_enables & ~0x0au)
+             return false; /* The sprite window. */
+-        for (unsigned w = 0; w < 2; ++w)
+-            if ((window & (2u << (2 * w))) && (reg(video, 0x0d8 + 4 * w) & 0x8000))
+-                return false; /* Line windows, as above. */
++        used_windows |= window;
+         scene->calculation_window = window & LAYER_WINDOWS;
+     }
+     /* The edges are counter values (VDP2 manual, 8.1). Across, normal resolution has the dot in bits 9 to 1 and high resolution in bits 9 to 0
+        (table 8.1). Down, double density has the line of each field in bits 8 to 1 and leaves out bit 0 (table 8.2): an edge falls on the
+        same line of both fields, a pair of lines of the picture, whole. */
+     const unsigned across = (video->tvmd & 2) ? 0 : 1, pair = saturn_vdp2_double_density(video) ? 1 : 0;
++    scene->window_across = across;
+     for (unsigned w = 0; w < 2; ++w) {
+-        scene->window_left[w] = (reg(video, 0x0c0 + 8 * w) & 0x3ff) >> across;
+-        scene->window_top[w] = (reg(video, 0x0c2 + 8 * w) & 0x1ff) & ~pair;
+-        scene->window_right[w] = (reg(video, 0x0c4 + 8 * w) & 0x3ff) >> across;
+-        scene->window_bottom[w] = (reg(video, 0x0c6 + 8 * w) & 0x1ff) | pair;
++        scene->windows.left[w] = (reg(video, 0x0c0 + 8 * w) & 0x3ff) >> across;
++        scene->windows.top[w] = (reg(video, 0x0c2 + 8 * w) & 0x1ff) & ~pair;
++        scene->windows.right[w] = (reg(video, 0x0c4 + 8 * w) & 0x3ff) >> across;
++        scene->windows.bottom[w] = (reg(video, 0x0c6 + 8 * w) & 0x1ff) | pair;
++        if ((used_windows & (2u << (2 * w))) && (reg(video, 0x0d8 + 4 * w) & 0x8000))
++            scene->line_windows |= 1u << w;
+     }
+     scene->back_table = table_address(video, 0x0ac);
+     scene->back_per_line = (reg(video, 0x0ac) & 0x8000) != 0;
+@@ -736,7 +740,27 @@ static bool prepare_scene(const SaturnVdp2 *video, Vdp2Scene *scene)
+     return true;
+ }
+ 
+-static bool window_hides(const Vdp2Scene *scene, unsigned window, int x, unsigned y)
++/* Line windows (VDP2 manual, 8.1, "Normal Line Window"): the lines are still those between the vertical edges of the registers, and each line
++   has its own horizontal edges in a table in VRAM, two words, start then end, in the bits of the horizontal position registers (figure 8.3 and
++   table 8.1). The table is laid out as the line colour screen's (figures 7.2 and 8.4): one entry for each line shown without interlace and in
++   double density, one for each two lines, which is one for each line of a field, in single density.
++   Two assumptions. The table's "1st line" is the first line of the TV screen, as in 7.1, not the first line of the window. A start greater
++   than its end leaves "the whole screen" outside: here the line that has them, the others having their own.
++   Only for a scene that has line windows. The caller keeps them for its line: threads share the scene. */
++static Vdp2Windows windows_on_line(const SaturnVdp2 *video, const Vdp2Scene *scene, unsigned y)
++{
++    Vdp2Windows windows = scene->windows;
++    for (unsigned w = 0; w < 2; ++w) {
++        if (!(scene->line_windows & (1u << w)))
++            continue;
++        const uint32_t edges = vram_at(video, (table_address(video, 0x0d8 + 4 * w) & ~3u) + y * 4, 4);
++        windows.left[w] = (edges >> 16 & 0x3ff) >> scene->window_across;
++        windows.right[w] = (edges & 0x3ff) >> scene->window_across;
++    }
++    return windows;
++}
++
++static bool window_hides(const Vdp2Windows *windows, unsigned window, int x, unsigned y)
+ {
+     /* Each enabled window marks its inside (area bit 0) or its outside (area bit 1) as transparent;
+      * the marks combine by OR, or by AND when the logic bit (7) is set. */
+@@ -744,8 +768,8 @@ static bool window_hides(const Vdp2Scene *scene, unsigned window, int x, unsigne
+     for (unsigned w = 0; w < 2; ++w) {
+         if (!(window & (2u << (2 * w))))
+             continue;
+-        const bool inside = x >= (int)scene->window_left[w] && x <= (int)scene->window_right[w] &&
+-                            y >= scene->window_top[w] && y <= scene->window_bottom[w];
++        const bool inside = x >= (int)windows->left[w] && x <= (int)windows->right[w] &&
++                            y >= windows->top[w] && y <= windows->bottom[w];
+         const bool marked = inside != ((window >> (2 * w)) & 1);
+         any = any || marked;
+         all = all && marked;
+@@ -826,6 +850,8 @@ bool saturn_vdp2_gpu_prepare(const SaturnVdp2 *video, unsigned margin, unsigned
+         return false; /* The shader has one rotation parameter a layer. */
+     if (scene.special_units)
+         return false; /* The shader knows a screen's enable bit and the top bit of the colours. */
++    if (scene.line_windows)
++        return false; /* The shader has one rectangle a window. */
+     for (unsigned n = 0; n < scene.count; ++n)
+         if (scene.layers[scene.active[n]].rotation.coefficient_colors)
+             return false; /* The shader reads its coefficients in VRAM only. */
+@@ -840,8 +866,8 @@ bool saturn_vdp2_gpu_prepare(const SaturnVdp2 *video, unsigned margin, unsigned
+     out->sprite_g = scene.sprite_offset[1];
+     out->sprite_b = scene.sprite_offset[2];
+     for (unsigned w = 0; w < 2; ++w) {
+-        out->window[w] = (SaturnVdp2GpuWindow){scene.window_top[w] << 16 | scene.window_left[w],
+-                                             scene.window_bottom[w] << 16 | scene.window_right[w]};
++        out->window[w] = (SaturnVdp2GpuWindow){scene.windows.top[w] << 16 | scene.windows.left[w],
++                                             scene.windows.bottom[w] << 16 | scene.windows.right[w]};
+     }
+     for (unsigned bank = 0; bank < 8; ++bank) {
+         out->sprite_priority[bank] = sprite_bank_register(video, 0x0f0, bank) & 7;
+@@ -1086,6 +1112,7 @@ static void compose_rows(const RowJob *job, unsigned first, unsigned end)
+        format (table 12.1), the top image is shown as it is. */
+     const bool extended = (color_calculation & 0x400) && !job->high_resolution;
+     const bool direct_only = job->high_resolution && (video->ram_control & 0x3000) != 0, units = scene.special_units;
++    Vdp2Windows windows = scene.windows;
+     uint8_t *rgb = job->rgb + (size_t)first * job->width * 3;
+     for (unsigned y = first; y < end; ++y) {
+         /* Only keep the regions intersecting this scanline. */
+@@ -1096,6 +1123,8 @@ static void compose_rows(const RowJob *job, unsigned first, unsigned end)
+                 if (y >= hud->regions[i].top && y < hud->regions[i].bottom)
+                     regions[region_count++] = &hud->regions[i];
+         }
++        if (scene.line_windows)
++            windows = windows_on_line(video, &job->scene, y);
+         uint32_t back_color, line_color;
+         backdrop_colors(video, &scene, y, &back_color, &line_color);
+         const Vdp2Pixel background = {back_color, 0, 32 - ((line_mix >> 8) & 31), 5, true, false};
+@@ -1130,10 +1159,10 @@ static void compose_rows(const RowJob *job, unsigned first, unsigned end)
+                 const Vdp2Layer *layer = &scene.layers[i];
+                 const Vdp2Line *scan = &lines[i];
+                 if (layer->window) {
+-                    if (window_hides(&scene, layer->window & LAYER_WINDOWS, x, y))
++                    if (window_hides(&windows, layer->window & LAYER_WINDOWS, x, y))
+                         continue;
+                     /* The window's active area is where a transparency window would hide the layer (8.2). */
+-                    if ((layer->window & PARAMETER_WINDOW) && window_hides(&scene, scene.parameter_window, x, y)) {
++                    if ((layer->window & PARAMETER_WINDOW) && window_hides(&windows, scene.parameter_window, x, y)) {
+                         layer = &scene.parameter_b;
+                         scan = &line_b;
+                     }
+@@ -1173,7 +1202,7 @@ static void compose_rows(const RowJob *job, unsigned first, unsigned end)
+             }
+             const Vdp2Pixel top = stack[0];
+             uint32_t color = top.color;
+-            if (top.calculate && !top.held && !(scene.calculation_window && window_hides(&scene, scene.calculation_window, x, y))) {
++            if (top.calculate && !top.held && !(scene.calculation_window && window_hides(&windows, scene.calculation_window, x, y))) {
+                 Vdp2Pixel next = stack[1], below = stack[2];
+                 if (scene.line_enabled & (1u << top.layer)) {
+                     below = next;
+diff --git a/tests/fine_planes.c b/tests/fine_planes.c
+index 700361bbe5c2f4e7873e1d3a156ac96a91880bf3..df9b41cfb21b2d35176fdf9a9dbcc67d74f9f8c0 100644
+--- a/tests/fine_planes.c
++++ b/tests/fine_planes.c
+@@ -309,7 +309,8 @@ static void random_scene(bool even)
+         set(i, one_in(2) ? 0 : next_random() & 0x8f8f);
+     set(0x0d4, get(0x0d4) & 0x00ff);        /* no window on the sprites: the renderer has none */
+     set(0x0d6, get(0x0d6) & (get(0x0b0) == 3 ? 0x008f : 0));
+-    set(0x0d8, one_in(12) ? 0x8000 : 0);
++    for (unsigned w = 0; w < 2; ++w)
++        set(0x0d8 + 4 * w, one_in(3) ? 0x8000 | (next_random() & 7) : 0);   /* a line window: edges without order */
+     set(0x0e0, (next_random() & 0x3727));
+     set(0x0e4, next_random() & 0x7777); set(0x0e6, next_random() & 0x0077);
+     set(0x0e8, one_in(2) ? 0 : next_random() & 0x3f);
+diff --git a/tests/vdp2_windows.c b/tests/vdp2_windows.c
+new file mode 100644
+index 0000000000000000000000000000000000000000..6336dbad2f48e8abc1b243538c2eefa8793a7403
+--- /dev/null
++++ b/tests/vdp2_windows.c
+@@ -0,0 +1,399 @@
++/* The VDP2's line windows, in both software renderers, on scenes whose dots are worked out from the manual (ST-058-R2) by the test itself. Built
++   as the GPU video provider has it (SATURNLLR_GPU_VIDEO), it checks that this one refuses them. */
++#include "vdp2.h"
++#ifdef SATURNLLR_GPU_VIDEO
++#include "vdp2_gpu_frame.h"
++#endif
++
++#include <stdio.h>
++#include <string.h>
++
++#define CHECK(condition) do { if (!(condition)) { fprintf(stderr, "%s:%d: %s\n", __FILE__, __LINE__, #condition); return 1; } } while (0)
++
++enum {
++    /* VRAM: a plane of one colour, names that are all character 0, line window tables, rotation parameters, a back screen of one colour. */
++    NAMES = 0x20000, WINDOW_TABLES = 0x40000, WINDOW_TABLE_BYTES = 0x1000, ROTATION = 0x7f000, BACK = 0x7e000,
++    RED = 0x001f, GREEN = 0x03e0, BLUE = 0x7c00, MAGENTA = 0x7c1f, YELLOW = 0x03ff, CYAN = 0x7fe0,
++    ROTATED = 4, HIGH = 2, SINGLE_DENSITY = 0x80, DOUBLE_DENSITY = 0xc0, MOST_LINES = 512, PITCH = 1408
++};
++
++static SaturnVdp2 video;
++static uint8_t frame[SATURN_VDP1_FRAME_SIZE], rgb[704 * 480 * 3], again[704 * 480 * 3];
++static unsigned width, height;
++
++static bool written = true;                 /* no register refused what a test gave it */
++static void set(unsigned offset, unsigned value) { written &= saturn_vdp2_write(&video, 0x05f80000 + offset, 2, value & 0xffff); }
++static void word(unsigned address, unsigned value) { video.vram[address] = (uint8_t)(value >> 8); video.vram[address + 1] = (uint8_t)value; }
++static void both(unsigned address, uint32_t value) { word(address, value >> 16); word(address + 2, value & 0xffff); }
++static void color(unsigned index, unsigned value) { video.cram[2 * index] = (uint8_t)(value >> 8); video.cram[2 * index + 1] = (uint8_t)value; }
++
++static unsigned dot(unsigned x, unsigned y)
++{
++    const uint8_t *at = rgb + (y * width + x) * 3;
++    return at[0] >> 3 | at[1] >> 3 << 5 | at[2] >> 3 << 10;
++}
++
++static bool drawn(void) { return written && saturn_vdp2_render(&video, frame, rgb, sizeof(rgb), &width, &height); }
++
++static void reversed(void (*band)(void *user, unsigned index), void *user, unsigned count)
++{
++    while (count)
++        band(user, --count);
++}
++
++/* The picture again in bands, the last one first: a thread's line is its own. */
++static bool same_in_bands(void)
++{
++    unsigned wide, high;
++    saturn_vdp2_set_band_runner(reversed, 7);
++    const bool made = saturn_vdp2_render(&video, frame, again, sizeof(again), &wide, &high);
++    saturn_vdp2_set_band_runner(NULL, 0);
++    return made && !memcmp(rgb, again, (size_t)width * height * 3);
++}
++
++/* The finer picture of a scene without slopes: each point is the console's dot. True where that picture is never made,
++   in high resolution and with interlace. */
++static bool same_when_finer(void)
++{
++#ifndef SATURNLLR_GPU_VIDEO
++    static uint32_t pixels[PITCH * 960];
++    static uint16_t words[512 * 4 * 256 * 4];
++    if (video.tvmd & 0xc2)
++        return true;
++    for (unsigned points = 1; points <= 4; points *= 2)
++        for (unsigned bands = 1; bands <= 5; bands += 4) {
++            unsigned wide, high;
++            for (unsigned y = 0; y < 256 * points; ++y)
++                for (unsigned x = 0; x < 512 * points; ++x) {
++                    const uint8_t *at = frame + (y / points * 512 + x / points) * 2;
++                    words[y * 512 * points + x] = (uint16_t)(at[0] << 8 | at[1]);
++                }
++            const SaturnFineSprites sprites = {words, NULL, points, SATURN_TEXTURE_NEAREST};
++            saturn_vdp2_set_band_runner(bands > 1 ? reversed : NULL, bands);
++            const bool made = saturn_vdp2_render_fine(&video, &sprites, false, pixels, PITCH, 960, &wide, &high);
++            saturn_vdp2_set_band_runner(NULL, 0);
++            if (!made || wide != width * points || high != height * points)
++                return false;
++            for (unsigned y = 0; y < high; ++y)
++                for (unsigned x = 0; x < wide; ++x) {
++                    const uint8_t *at = rgb + (y / points * width + x / points) * 3;
++                    if (pixels[y * PITCH + x] != (0xff000000u | (uint32_t)at[0] << 16 | (uint32_t)at[1] << 8 | at[2])) {
++                        fprintf(stderr, "%u points: point %u, %u\n", points, x, y);
++                        return false;
++                    }
++                }
++        }
++#endif
++    return true;
++}
++
++/* Background `index` over a blue back screen, every dot of it red. */
++static void one_background(unsigned index, unsigned mode)
++{
++    static const unsigned priorities[] = {0x0001, 0x0100, 0x0001, 0x0100};
++    saturn_vdp2_power_on(&video);
++    memset(frame, 0, sizeof(frame));
++    memset(video.vram, 0x11, NAMES);
++    set(0x000, 0x8000 | mode);
++    set(0x00e, 0x1000);
++    set(0x020, 1u << index);
++    set(0x028, 0x1212);                     /* NBG0 and NBG1: bitmaps of 256 colours */
++    for (unsigned i = 0x040; i < 0x060; i += 2)
++        set(i, 0x0808);                     /* the others: maps of names that are all 0 */
++    for (unsigned i = 0x078; i < 0x090; i += 4)
++        set(i, i & 8 ? 1 : 0);
++    if (index == ROTATED)
++        set(0x0fc, 1);
++    else
++        set(0x0f8 + (index & 2), priorities[index]);
++    set(0x0ac, BACK >> 17); set(0x0ae, BACK >> 1);
++    word(BACK, BLUE);
++    color(1, RED); color(17, RED);
++    set(0x0bc, ROTATION >> 17); set(0x0be, ROTATION >> 1);
++    for (unsigned parameter = 0; parameter < 2; ++parameter)  /* the plane as it lies */
++        for (unsigned i = 0; i < 6; ++i) {
++            static const unsigned ones[] = {0x10, 0x14, 0x1c, 0x2c, 0x4c, 0x50};
++            both(ROTATION + parameter * 0x80 + ones[i], 0x10000);
++        }
++}
++
++/* The register with the control bits of background `index`, and how far up they are (8.2). */
++static void background_window(unsigned index, unsigned bits) { set(0x0d0 + (index & ~1u), bits << (8 * (index & 1))); }
++
++/* A window as the test sees it: what lies between its edges, them included, is inside (8.1). */
++typedef struct { int left[MOST_LINES], right[MOST_LINES]; int top, bottom; } Window;
++static Window windows[2];
++
++static bool inside(const Window *window, unsigned x, unsigned y)
++{
++    return (int)y >= window->top && (int)y <= window->bottom && (int)x >= window->left[y] && (int)x <= window->right[y];
++}
++
++/* The active area (8.2, "Window Control Register"): W0 and W1 when used, each by its inside or by its outside, one of them or both. */
++static bool active(unsigned bits, unsigned x, unsigned y)
++{
++    const bool use0 = bits & 2, use1 = bits & 8;
++    const bool in0 = inside(&windows[0], x, y) != ((bits & 1) != 0), in1 = inside(&windows[1], x, y) != ((bits & 4) != 0);
++    if (use0 && use1)
++        return bits & 0x80 ? in0 && in1 : in0 || in1;
++    return use0 ? in0 : use1 ? in1 : (bits & 0x80) != 0;
++}
++
++/* Window `w` as a line window: its table in VRAM, two words a line (figure 8.3). `across`: what a dot counts, 2 in normal resolution and 1 in
++   high resolution (table 8.1). Every bit the manual has ignored is set: the six above a position, the lowest in normal resolution, the lowest
++   of the table's address, the highest for 4 Mbits of memory. The registers across say nothing now. */
++static void line_window(unsigned w, unsigned across)
++{
++    const unsigned table = WINDOW_TABLES + w * WINDOW_TABLE_BYTES, junk = 0xfc00 | (across - 1);
++    for (unsigned y = 0; y < MOST_LINES; ++y) {
++        word(table + 4 * y, junk | ((unsigned)windows[w].left[y] * across & 0x3ff));
++        word(table + 4 * y + 2, junk | ((unsigned)windows[w].right[y] * across & 0x3ff));
++    }
++    set(0x0d8 + 4 * w, 0x8000 | 4 | table >> 17);
++    set(0x0da + 4 * w, table >> 1 | 1);
++    set(0x0c0 + 8 * w, 300); set(0x0c4 + 8 * w, 310);
++    set(0x0c2 + 8 * w, (unsigned)windows[w].top); set(0x0c6 + 8 * w, (unsigned)windows[w].bottom);
++}
++
++static void rectangle(unsigned w, int left, int top, int right, int bottom, unsigned across)
++{
++    for (unsigned y = 0; y < MOST_LINES; ++y) {
++        windows[w].left[y] = left;
++        windows[w].right[y] = right;
++    }
++    windows[w].top = top;
++    windows[w].bottom = bottom;
++    set(0x0d8 + 4 * w, 0);
++    set(0x0c0 + 8 * w, (unsigned)left * across); set(0x0c4 + 8 * w, (unsigned)right * across);
++    set(0x0c2 + 8 * w, (unsigned)top); set(0x0c6 + 8 * w, (unsigned)bottom);
++}
++
++/* A shape with no two lines alike, but for one of a single dot, one of no dot (its start past its end: outside, 8.1) and one of all of them. */
++static void shape(unsigned w, int top, int bottom)
++{
++    for (int y = 0; y < MOST_LINES; ++y) {
++        windows[w].left[y] = w ? 20 + y % 97 : 90 - y % 71;
++        windows[w].right[y] = w ? 130 + y % 53 : 160 + y % 83;
++    }
++    windows[w].left[60] = windows[w].right[60] = 77;
++    windows[w].left[61] = 78; windows[w].right[61] = 77;
++    windows[w].left[62] = 0; windows[w].right[62] = 511;
++    windows[w].top = top;
++    windows[w].bottom = bottom;
++}
++
++static int hidden_where_active(unsigned bits, unsigned shown, unsigned hidden)
++{
++    CHECK(drawn());
++    for (unsigned y = 0; y < height; ++y)
++        for (unsigned x = 0; x < width; ++x)
++            if (dot(x, y) != (active(bits, x, y) ? hidden : shown)) {
++                fprintf(stderr, "bits %02x, mode %04x, dot %u, %u: %04x\n", bits, video.tvmd, x, y, dot(x, y));
++                return 1;
++            }
++    CHECK(same_in_bands());
++    CHECK(same_when_finer());
++    return 0;
++}
++
++/* Every background, each window, its inside and its outside made transparent. */
++static int test_line_windows(void)
++{
++    for (unsigned index = 0; index <= ROTATED; ++index)
++        for (unsigned bits = 0x02; bits <= 0x0c; ++bits) {
++            if (bits != 0x02 && bits != 0x03 && bits != 0x08 && bits != 0x0c)
++                continue;
++            one_background(index, index & 1);
++            for (unsigned w = 0; w < 2; ++w) {
++                shape(w, 20, 200);
++                line_window(w, 2);
++            }
++            background_window(index, bits);
++            CHECK(!hidden_where_active(bits, RED, BLUE));
++        }
++    /* A line by hand, so that the test's own idea of a window is checked too: line 100 of W0 goes from dot 61 to dot 177. */
++    one_background(0, 0);
++    shape(0, 100, 100);
++    line_window(0, 2);
++    CHECK(windows[0].left[100] == 61 && windows[0].right[100] == 177);
++    background_window(0, 2);
++    CHECK(drawn() && dot(60, 100) == RED && dot(61, 100) == BLUE && dot(177, 100) == BLUE && dot(178, 100) == RED && dot(100, 99) == RED && dot(100, 101) == RED);
++    return 0;
++}
++
++/* The table's first entry is for the first line of the screen, its last one for the last line, with 224 lines and with 240. */
++static int test_first_and_last_lines(void)
++{
++    for (unsigned tall = 0; tall < 2; ++tall) {
++        const int last = tall ? 239 : 223;
++        one_background(2, tall << 4);
++        for (int y = 0; y < MOST_LINES; ++y) {
++            windows[0].left[y] = y == 0 ? 3 : y == last ? 5 : 100;
++            windows[0].right[y] = y == 0 ? 4 : y == last ? 6 : 101;
++        }
++        windows[0].top = 0;
++        windows[0].bottom = 511;
++        line_window(0, 2);
++        background_window(2, 2);
++        CHECK(!hidden_where_active(2, RED, BLUE));
++        CHECK(height == (unsigned)last + 1);
++        CHECK(dot(3, 0) == BLUE && dot(4, 0) == BLUE && dot(5, 0) == RED && dot(100, 0) == RED && dot(100, 1) == BLUE);
++        CHECK(dot(5, (unsigned)last) == BLUE && dot(6, (unsigned)last) == BLUE && dot(100, (unsigned)last) == RED);
++        windows[0].top = 150;               /* the vertical edges the wrong way round: nothing is inside */
++        windows[0].bottom = 149;
++        line_window(0, 2);
++        CHECK(!hidden_where_active(2, RED, BLUE) && dot(100, 150) == RED);
++        background_window(2, 3);
++        CHECK(!hidden_where_active(3, RED, BLUE) && dot(100, 150) == BLUE);
++    }
++    return 0;
++}
++
++/* Both windows, one of them or both by line, every side of each, by OR and by AND. */
++static int test_two_windows(void)
++{
++    for (unsigned lines = 1; lines < 4; ++lines)
++        for (unsigned bits = 0; bits < 8; ++bits) {
++            const unsigned control = 0x0a | (bits & 1) | (bits & 2) << 1 | (bits & 4) << 5;
++            one_background(3, 1);
++            for (unsigned w = 0; w < 2; ++w)
++                if (lines & (1u << w)) {
++                    shape(w, w ? 40 : 10, w ? 190 : 150);
++                    line_window(w, 2);
++                } else {
++                    rectangle(w, 70, 50, 140, 170, 2);
++                }
++            background_window(3, control);
++            CHECK(!hidden_where_active(control, RED, BLUE));
++        }
++    return 0;
++}
++
++/* High resolution: a position is a dot, its lowest bit too (table 8.1). */
++static int test_high_resolution(void)
++{
++    for (unsigned mode = HIGH; mode <= (HIGH | 1); ++mode)
++        for (unsigned index = 0; index < 2; ++index) {
++            one_background(index, mode);
++            shape(0, 30, 180);
++            for (unsigned y = 0; y < MOST_LINES; ++y) {
++                windows[0].left[y] = 2 * windows[0].left[y] + 1;
++                windows[0].right[y] = 639 - (int)(y & 7);
++            }
++            line_window(0, 1);
++            background_window(index, 2);
++            CHECK(!hidden_where_active(2, RED, BLUE));
++            CHECK(width == (mode & 1 ? 704u : 640u));
++        }
++    return 0;
++}
++
++#ifndef SATURNLLR_GPU_VIDEO
++/* Interlace (figure 8.4). Double density: an entry for each of the 448 lines, and vertical edges that count the lines of a field (table 8.2).
++   Single density: an entry for two lines, which are one line of each field, the engine's picture. */
++static int test_interlace(void)
++{
++    one_background(0, DOUBLE_DENSITY);
++    shape(1, 21, 300);
++    line_window(1, 2);
++    windows[1].top = 20;                    /* bit 0 is left out: from the first line of a pair to the second of another */
++    windows[1].bottom = 301;
++    background_window(0, 8);
++    CHECK(!hidden_where_active(8, RED, BLUE));
++    CHECK(height == 448);
++    one_background(0, SINGLE_DENSITY);
++    shape(1, 21, 200);
++    line_window(1, 2);
++    background_window(0, 8);
++    CHECK(!hidden_where_active(8, RED, BLUE));
++    CHECK(height == 224);
++    return 0;
++}
++#endif
++
++/* RBG0 by rotation parameter A outside the active area and by B in it (8.2), B's plane being green. */
++static int test_parameter_window(void)
++{
++    for (unsigned bits = 0x02; bits <= 0x0c; ++bits) {
++        if (bits != 0x02 && bits != 0x03 && bits != 0x08 && bits != 0x0c)
++            continue;
++        one_background(ROTATED, 0);
++        for (unsigned i = 0; i < 0x8000; i += 4)
++            both(NAMES + 0x8000 + i, 0x00010000);  /* palette 1 */
++        color(16 + 1, GREEN);
++        for (unsigned i = 0x060; i < 0x070; i += 2)
++            set(i, 0x0a0a);
++        for (unsigned w = 0; w < 2; ++w) {
++            shape(w, 20, 200);
++            line_window(w, 2);
++        }
++        set(0x0b0, 3);
++        set(0x0d6, bits);
++        CHECK(!hidden_where_active(bits, RED, GREEN));
++    }
++    return 0;
++}
++
++/* No colour calculation in the active area (8.2): the plane, which calculates by character, is added to the back screen outside it only. */
++static int test_calculation_window(void)
++{
++    one_background(0, 0);
++    shape(0, 20, 200);
++    line_window(0, 2);
++    set(0x02c, 0x0010);                     /* the bitmap's special colour calculation bit */
++    set(0x0ec, 0x0101);
++    set(0x0ee, 0x0001);
++    for (unsigned bits = 2; bits < 4; ++bits) {
++        set(0x0d6, bits << 8);
++        CHECK(!hidden_where_active(bits, MAGENTA, RED));
++    }
++    return 0;
++}
++
++/* A line window nothing uses, and one that is not enabled, change nothing. */
++static int test_not_used(void)
++{
++    one_background(0, 0);
++    shape(0, 0, 223);
++    line_window(0, 2);
++    rectangle(1, 10, 10, 20, 20, 2);
++    background_window(0, 8);
++    CHECK(!hidden_where_active(8, RED, BLUE));
++    windows[0] = windows[1];
++    set(0x0d8, WINDOW_TABLES >> 17);        /* W0's table without its enable bit: the registers' rectangle */
++    set(0x0c0, 20); set(0x0c2, 10); set(0x0c4, 40); set(0x0c6, 20);
++    background_window(0, 2);
++    CHECK(!hidden_where_active(2, RED, BLUE));
++    return 0;
++}
++
++#ifdef SATURNLLR_GPU_VIDEO
++static int test_left_to_software(void)
++{
++    static SaturnVdp2GpuFrame gpu;
++    one_background(0, 0);
++    rectangle(0, 10, 10, 20, 20, 2);
++    background_window(0, 2);
++    CHECK(saturn_vdp2_gpu_prepare(&video, 0, 0, &gpu));
++    shape(0, 20, 200);
++    line_window(0, 2);
++    CHECK(!saturn_vdp2_gpu_prepare(&video, 0, 0, &gpu));
++    return 0;
++}
++#endif
++
++int main(void)
++{
++#ifdef SATURNLLR_GPU_VIDEO
++    if (test_left_to_software())
++        return 1;
++#else
++    if (test_interlace())                   /* a mode that the GPU's build does not take */
++        return 1;
++#endif
++    if (test_line_windows() || test_first_and_last_lines() || test_two_windows() || test_high_resolution() ||
++        test_parameter_window() || test_calculation_window() || test_not_used())
++        return 1;
++    puts("windows: right");
++    return 0;
++}

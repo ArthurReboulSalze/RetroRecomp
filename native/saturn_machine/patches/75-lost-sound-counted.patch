@@ -1,0 +1,108 @@
+A sound processor that is lost again is counted again.
+
+One lost by its own reset, without having run in between, was not (61, 70). And memory that cannot be had for its table of code stops the machine, as
+it did before 70: it is not the program's doing. Found by an independent reader. Test: tests/sound_lost.c.
+
+diff --git a/engine/machine.c b/engine/machine.c
+index b317d8cf32bc02f8896c815f424a282f6f3e7635..59a717b6808cefb5ec9ad51ffc044b1a48405573 100644
+--- a/engine/machine.c
++++ b/engine/machine.c
+@@ -352,9 +352,9 @@ static bool read_internal(SaturnCpu *cpu, uint32_t address, unsigned size, bool
+ }
+ 
+ /* A 68000 that was lost in the turn just taken (scsp.c, lose_cpu): each time is counted, and the first one kept with its field. */
+-static void count_lost_sound(SaturnMachine *machine, bool lost_before)
++static void count_lost_sound(SaturnMachine *machine, uint32_t losses_before)
+ {
+-    if (lost_before || !machine->sound.lost || machine->lost_sound.count++)
++    if (machine->sound.losses == losses_before || machine->lost_sound.count++)
+         return;
+     const M68kStepResult result = machine->sound.lost_result;
+     const bool access = result == M68K_STEP_BUS_ERROR || result == M68K_STEP_ADDRESS_ERROR;
+@@ -365,9 +365,9 @@ static void count_lost_sound(SaturnMachine *machine, bool lost_before)
+ 
+ static M68kStepResult advance_sound(SaturnMachine *machine, uint64_t clocks)
+ {
+-    const bool lost = machine->sound.lost;
++    const uint32_t losses = machine->sound.losses;
+     const M68kStepResult result = saturn_scsp_advance(&machine->sound, clocks);
+-    count_lost_sound(machine, lost);
++    count_lost_sound(machine, losses);
+     return result;
+ }
+ 
+@@ -1778,9 +1778,9 @@ static Sh2StepResult advance_board(SaturnMachine *machine, uint64_t clocks, Sh2S
+     if (system_event == SATURN_SMPC_INTERRUPT)
+         machine->scu.irq_pending |= SCU_IRQ_SMPC;
+     if (system_event == SATURN_SMPC_SOUND_START || system_event == SATURN_SMPC_SOUND_STOP) {
+-        const bool lost = machine->sound.lost;
++        const uint32_t losses = machine->sound.losses;
+         saturn_scsp_run_cpu(&machine->sound, system_event == SATURN_SMPC_SOUND_START, clocks);
+-        count_lost_sound(machine, lost);
++        count_lost_sound(machine, losses);
+     }
+     if (system_event == SATURN_SMPC_SLAVE_STOP) {
+ #ifdef SATURNLLR_FRT_WAIT_HLE
+diff --git a/engine/scsp.c b/engine/scsp.c
+index 9b5547bd5c54e54f9db4d7f70fa9bda54646c3a0..ef646c4c95058f0a7c2f8cd02e1030d75eeba56a 100644
+--- a/engine/scsp.c
++++ b/engine/scsp.c
+@@ -424,6 +424,7 @@ static M68kStepResult lose_cpu(SaturnScsp *sound, M68kStepResult result)
+     if (result == M68K_STEP_OK || result == M68K_STEP_MISS)
+         return result;
+     sound->lost = true;
++    ++sound->losses;
+     sound->lost_result = result;
+     return M68K_STEP_OK;
+ }
+@@ -631,7 +632,11 @@ M68kStepResult saturn_scsp_advance(SaturnScsp *sound, uint64_t clocks)
+                 sound->cpu.state.cycles = next - sound->cpu_origin;
+             } else {
+ #ifdef SATURNLLR_BLOCK_AUDIO
+-                sound->result = lose_cpu(sound, saturn_scsp_run_bound_code(sound, next - sound->cpu_origin));
++                /* The table of its code follows the size of the sound memory. Without room for it the machine stops: that is not the program's doing. */
++                if (sound->bound_ram_bytes != saturn_scsp_ram_capacity(sound) && !saturn_scsp_bind_code(sound))
++                    sound->result = M68K_STEP_UNSUPPORTED;
++                else
++                    sound->result = lose_cpu(sound, saturn_scsp_run_bound_code(sound, next - sound->cpu_origin));
+ #else
+                 sound->result = lose_cpu(sound, sound_step(sound));
+ #endif
+diff --git a/engine/scsp.h b/engine/scsp.h
+index 5ccfa1c13fb8244c32262313ffbf58380cc97db4..443f1d2b918a6ba75a64df69ff7ca1982f2f1dd8 100644
+--- a/engine/scsp.h
++++ b/engine/scsp.h
+@@ -114,6 +114,7 @@ struct SaturnScsp {
+     bool running;
+     bool lost;                           /* the 68000 cannot go on: it stands still until its next reset (saturn_scsp_advance) */
+     M68kStepResult lost_result;          /* what it could not do */
++    uint32_t losses;                     /* how many times: one lost again by its own reset counts too */
+     M68kStepResult result;
+     M68kStepContext cpu;
+     const M68kStepModule *program;
+diff --git a/engine/scsp_code.c b/engine/scsp_code.c
+index d637399213c59e35fa52966dc065efe8e1855744..05c9c06a95b48acaa292cd54ac871962e184dc93 100644
+--- a/engine/scsp_code.c
++++ b/engine/scsp_code.c
+@@ -140,8 +140,6 @@ static const M68kStepEntry *find_entry(const M68kStepModule *module, uint32_t pc
+ 
+ M68kStepResult saturn_scsp_run_bound_code(SaturnScsp *sound, uint64_t until_cycle)
+ {
+-    if (sound->bound_ram_bytes != saturn_scsp_ram_capacity(sound) && !saturn_scsp_bind_code(sound))
+-        return M68K_STEP_UNSUPPORTED;
+     const uint64_t before = sound->cpu.state.instructions;
+     const M68kStepResult result = sound->check ? run_checked_block(sound, until_cycle) :
+                                   m68k_step_execute_bound_block(&sound->cpu, sound->bound_code, sound->bound_words, until_cycle);
+diff --git a/tests/sound_lost.c b/tests/sound_lost.c
+index 85ad3747c86449e69ab2fd078739b080c173630c..a4d7bc1322510d88c7b6d9f82d2331edae5286ed 100644
+--- a/tests/sound_lost.c
++++ b/tests/sound_lost.c
+@@ -151,6 +151,8 @@ static int test_machine(void)
+         CHECK(start(machine, gone[i].pc, gone[i].code, gone[i].size) == SH2_STEP_OK && play(machine, 2) == SH2_STEP_OK);
+         lost = saturn_machine_lost_sound(machine);
+         CHECK(lost.count == 1 && lost.reason == reasons[i] && lost.first_address == (i ? gone[i].pc : 0x200000));
++        if (i)                                                                      /* lost again by its reset, without having run in between */
++            CHECK(start(machine, gone[i].pc, gone[i].code, gone[i].size) == SH2_STEP_OK && play(machine, 1) == SH2_STEP_OK && saturn_machine_lost_sound(machine).count == 2);
+     }
+     CHECK(saturn_machine_power_on(machine) == SH2_STEP_OK && !saturn_machine_lost_sound(machine).count);
+     saturn_machine_free_state(from_file);

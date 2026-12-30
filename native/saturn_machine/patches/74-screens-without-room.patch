@@ -1,0 +1,203 @@
+VDP2: the backgrounds that the colours of NBG0 and NBG1 leave no room for.
+
+NBG0 at 2,048 or 32,768 colours: NBG2 "can no longer be displayed"; at 16,770,000: NBG1 to NBG3; NBG1 at 2,048 or 32,768: NBG3 (ST-058-R2, 4.5, page
+61). Such a screen is off for the whole picture, and its own settings refuse nothing. NBG0 and NBG1 count only while they are on, which is our reading.
+Mega Man X4's film was striped: the engine drew three empty backgrounds over it. Tests: tests/vdp2_windows.c, tests/normal_resolution.c.
+
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 625b40ca9b84c4331e7479ab80369330e6b529e3..2ec865da24c7c6383851f77eae03211f063b2a19 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -551,7 +551,7 @@ if(BUILD_TESTING AND SATURNLLR_VIDEO STREQUAL "software")
+     target_compile_definitions(saturn-high-resolution-gpu-test PRIVATE SATURNLLR_GPU_VIDEO)
+     target_link_libraries(saturn-high-resolution-gpu-test PRIVATE saturnllr::machine)
+     add_test(NAME saturn_high_resolution_gpu COMMAND saturn-high-resolution-gpu-test)
+-    # The line windows, the window on the sprites and the line colour by dot, in the same two builds.
++    # The line windows, the window on the sprites, the line colour by dot and the hidden screens, in the same two builds.
+     add_executable(saturn-vdp2-windows-test tests/vdp2_windows.c)
+     target_include_directories(saturn-vdp2-windows-test PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/engine")
+     target_link_libraries(saturn-vdp2-windows-test PRIVATE saturnllr::machine)
+diff --git a/engine/vdp2_render.c b/engine/vdp2_render.c
+index 5998d990f4af01e2c2310e845e0a068e69a8e69c..e79ca3f1115784ebff6d867f0e3b0eeb1b9e1493 100644
+--- a/engine/vdp2_render.c
++++ b/engine/vdp2_render.c
+@@ -691,10 +691,28 @@ static bool prepare_line_colors(const SaturnVdp2 *video, unsigned enabled, unsig
+     return true;
+ }
+ 
++/* The screens of BGON (4.1) that can be displayed. The colours of NBG0 and NBG1 take the place of others (VDP2 manual, 4.5, page 61): NBG0
++   with 2,048 or 32,768 colours that of NBG2, with 16,770,000 that of NBG1 to NBG3; NBG1 with 2,048 or 32,768 that of NBG3. No TV mode is
++   named, so this holds in all. The bit of a screen that can no longer be displayed "should be set to 0" (4.1, page 49): such a screen is off
++   for everything here, priority, calculation and line colour, and its settings are not looked at.
++   An assumption: NBG0 and NBG1 count when they are on. Page 61 speaks of their setting alone, but what fills the place is the reading of
++   their dots, 4 or 8 accesses in a cycle (3.3, table 3.3), which is not made for a screen that is off (3.3, page 36, and 4.1, page 49). */
++static unsigned displayed_screens(const SaturnVdp2 *video)
++{
++    enum { NBG0 = 1, NBG1 = 2, NBG2 = 4, NBG3 = 8 };
++    const unsigned screens = reg(video, 0x020), nbg0_colors = (reg(video, 0x028) >> 4) & 7, nbg1_colors = (reg(video, 0x028) >> 12) & 3;
++    unsigned hidden = 0;
++    if ((screens & NBG0) && nbg0_colors >= 2)
++        hidden = nbg0_colors == 4 ? NBG1 | NBG2 | NBG3 : NBG2;
++    if ((screens & NBG1) && nbg1_colors >= 2)
++        hidden |= NBG3;
++    return screens & ~hidden;
++}
++
+ static bool prepare_scene(const SaturnVdp2 *video, Vdp2Scene *scene)
+ {
+     scene->sprites_enabled = (video->tvmd & DISPLAY_ENABLE) != 0;
+-    const unsigned enabled = scene->sprites_enabled ? reg(video, 0x020) : 0;
++    const unsigned enabled = scene->sprites_enabled ? displayed_screens(video) : 0;
+     scene->color_calculation = reg(video, 0x0ec);
+     scene->sprite_control = reg(video, 0x0e0);
+     const unsigned window_enables = (scene->sprite_control & SPRITE_WINDOW) ? 0x2a : 0x0a;
+diff --git a/tests/normal_resolution.c b/tests/normal_resolution.c
+index 58a1242b5c03dfc336358686fe26f7c7f4b7beb7..c59dcf3fdbb15bad2edd5b1a58bc6c76e9334a04 100644
+--- a/tests/normal_resolution.c
++++ b/tests/normal_resolution.c
+@@ -1,5 +1,6 @@
+ /* Normal resolution without interlace, on random lists and scenes: the frame buffers, the pictures and the raster registers, folded into
+-   three numbers that were taken from the engine before high resolution and interlace were added. With "time", how long the pictures take. */
++   three numbers. The first and the third were taken from the engine before high resolution and interlace were added, the second (the pictures)
++   before it left out the screens that others hide by their colours, which are off in these scenes. With "time", how long the pictures take. */
+ #include "vdp1.h"
+ #include "vdp2.h"
+ 
+@@ -8,7 +9,7 @@
+ #include <time.h>
+ 
+ enum { LISTS = 400, SCENES = 700, READS = 60000 };
+-static const uint64_t expected[3] = {UINT64_C(0xb0e98458120ea6b0), UINT64_C(0x23ee48d414c1381a), UINT64_C(0x77a04cbda81b7ef3)};
++static const uint64_t expected[3] = {UINT64_C(0xb0e98458120ea6b0), UINT64_C(0x9bc5053e590755a6), UINT64_C(0x77a04cbda81b7ef3)};
+ 
+ static SaturnVdp1 chip;
+ static SaturnVdp2 video;
+@@ -162,6 +163,9 @@ static void random_scene(void)
+     set(0x022, below(3) ? 0 : next());
+     roll();
+     set(0x028, char_modes[dice[0] % 14] | char_modes[dice[1] % 13] << 8);
++    /* The screens that the colours of NBG0 and NBG1 leave no room for (VDP2 manual, 4.5) are off: each picture is what its other screens show. */
++    const unsigned on = video.registers[0x020 / 2], colors = video.registers[0x028 / 2];
++    set(0x020, on & ~((on & 1) && (colors & 0x70) == 0x40 ? 14u : (on & 1) && (colors & 0x60) ? 4u : 0u) & ~((on & 2) && (colors & 0x2000) ? 8u : 0u));
+     set(0x02a, (dice[2] & 0x33) | char_modes[dice[3] % 14] << 8);
+     set(0x03a, dice[4] & dice[5] & 0x5555);
+     for (unsigned i = 0; i < 2; ++i) {
+diff --git a/tests/vdp2_windows.c b/tests/vdp2_windows.c
+index dc0eb72f8d17824e41595b5ac4b60fb0a5cb1327..aa1f9845d537ed2830f360f82d536605b4214dab 100644
+--- a/tests/vdp2_windows.c
++++ b/tests/vdp2_windows.c
+@@ -1,4 +1,5 @@
+-/* The VDP2's line windows, the window on its sprites and the line colour that comes with RBG0's coefficients, in both software renderers, on scenes whose dots are worked out from the manual (ST-058-R2) by the test itself. Built
++/* The VDP2's line windows, the window on its sprites and the line colour that comes with RBG0's coefficients, and the
++   screens that others hide by their colours, in both software renderers, on scenes whose dots are worked out from the manual (ST-058-R2) by the test itself. Built
+    as the GPU video provider has it (SATURNLLR_GPU_VIDEO), it checks that this one refuses them. */
+ #include "vdp2.h"
+ #ifdef SATURNLLR_GPU_VIDEO
+@@ -677,6 +678,84 @@ static int test_line_color_left_open(void)
+     return 0;
+ }
+ 
++/* ---- screens hidden by the colours of others ---- */
++
++/* The four screens at once, each of one colour: NBG0 and NBG1 in any number of colours, their colour offsets making them red and green. */
++static void four_screens(unsigned mode, unsigned on, unsigned colors0, unsigned colors1)
++{
++    one_background(0, mode);
++    for (unsigned i = 0; i < 0x8000; i += 4)
++        both(NAMES + 0x8000 + i, 0x00010000);   /* NBG3's names: palette 1 */
++    set(0x04c, 0x0a0a); set(0x04e, 0x0a0a);
++    color(1, YELLOW); color(17, CYAN);
++    set(0x020, on | 0x0300);                /* no transparent dot on NBG0 and NBG1 */
++    set(0x028, colors0 << 4 | 0x0202 | colors1 << 12);
++    set(0x110, 0x0003); set(0x112, 0x0002);
++    set(0x114, 0x0ff); set(0x116, 0x100); set(0x118, 0x100);
++    set(0x11a, 0x100); set(0x11c, 0x0ff); set(0x11e, 0x100);
++    set(0x0f8, 0x0202); set(0x0fa, 0x0202);
++}
++
++/* Page 61 (4.5), by the numbers of colours: 0 for 16, then 256, 2,048, 32,768 and 16,770,000. NBG0 and NBG1 count when they are on. */
++static bool hidden_screen(unsigned screen, unsigned on, unsigned colors0, unsigned colors1)
++{
++    static const bool by_nbg0[5][4] = {{0}, {0}, {0, 0, 1, 0}, {0, 0, 1, 0}, {0, 1, 1, 1}}, by_nbg1[4][4] = {{0}, {0}, {0, 0, 0, 1}, {0, 0, 0, 1}};
++    return ((on & 1) && by_nbg0[colors0][screen]) || ((on & 2) && by_nbg1[colors1][screen]);
++}
++
++static int test_hidden_screens(void)
++{
++    static const unsigned own[4] = {RED, GREEN, YELLOW, CYAN}, modes[] = {0, 1, HIGH, SINGLE_DENSITY, DOUBLE_DENSITY};
++    for (unsigned m = 0; m < 5; ++m)
++        for (unsigned on = 1; on < 16; ++on)
++            for (unsigned colors0 = 0; colors0 < (modes[m] & HIGH ? 4u : 5u); ++colors0)    /* 16,770,000 are for normal resolution */
++                for (unsigned colors1 = 0; colors1 < 4; ++colors1)
++                    for (unsigned front = 0; front < 4; ++front) {
++#ifdef SATURNLLR_GPU_VIDEO
++                        if (modes[m] & DOUBLE_DENSITY)
++                            continue;
++#endif
++                        four_screens(modes[m], on, colors0, colors1);
++                        set(0x0f8 + (front & 2), front & 1 ? 0x0702 : 0x0207);
++                        CHECK(drawn());
++                        const bool shown = (on & (1u << front)) && !hidden_screen(front, on, colors0, colors1);
++                        CHECK((dot(0, 0) == own[front]) == shown && dot(width - 1, height - 1) == dot(0, 0));
++                        CHECK(m || front || same_when_finer());
++                    }
++    return 0;
++}
++
++/* A hidden screen is off (4.1, page 49): not in front, not under, no line colour, and nothing of its own refuses the picture. */
++static int test_hidden_is_off(void)
++{
++    for (unsigned colors0 = 1; colors0 < 3; ++colors0) {
++        const bool hidden = colors0 == 2;
++        four_screens(0, 5, colors0, 0);
++        set(0x0f8, 0x0004); set(0x0fa, 0x0003);
++        set(0x0ec, 0x0101);                 /* NBG0 is added to what is under it */
++        CHECK(drawn() && dot(50, 50) == (hidden ? MAGENTA : YELLOW) && same_when_finer());
++        set(0x0fa, 0x0007);
++        set(0x0e8, 0x0004);
++        set(0x0ec, 0x0105);
++        CHECK(drawn() && (dot(50, 50) == MAGENTA) == hidden && same_when_finer());
++        set(0x0ea, 0x0020);                 /* special priority by dot, which is not drawn */
++        CHECK(drawn() == hidden && (!hidden || dot(50, 50) == MAGENTA));
++        set(0x0ea, 0);
++        set(0x0e0, 0x0012); set(0x0d2, 0x0020);     /* the sprite window */
++        CHECK(drawn() == hidden);
++    }
++    /* The line colour by dot is refused with a second screen that inserts one: not with one that is off. */
++    line_color_scene(0, 0, 0x0011);
++    set(0x028, 0x0022);
++    set(0x0e8, 0x0014);
++    set(0x0ec, 0x0114);
++    set(0x020, 0x0014);
++    CHECK(!drawn());
++    set(0x020, 0x0015);
++    CHECK(!line_colors_are(all_from_a));
++    return 0;
++}
++
+ #ifdef SATURNLLR_GPU_VIDEO
+ static int test_left_to_software(void)
+ {
+@@ -696,6 +775,10 @@ static int test_left_to_software(void)
+     CHECK(saturn_vdp2_gpu_prepare(&video, 0, 0, &gpu));
+     set(0x0b4, 0x0011);
+     CHECK(!saturn_vdp2_gpu_prepare(&video, 0, 0, &gpu));
++    four_screens(0, 15, 1, 1);              /* and those another one hides are not given to it */
++    CHECK(saturn_vdp2_gpu_prepare(&video, 0, 0, &gpu) && gpu.registers.enabled == 15);
++    four_screens(0, 15, 4, 1);
++    CHECK(saturn_vdp2_gpu_prepare(&video, 0, 0, &gpu) && gpu.registers.enabled == 1);
+     return 0;
+ }
+ #endif
+@@ -713,8 +796,9 @@ int main(void)
+         test_parameter_window() || test_calculation_window() || test_not_used() ||
+         test_sprite_windows() || test_sprites_and_backgrounds() || test_no_sprite_under_a_screen() || test_sprites_in_high_resolution() ||
+         test_other_sprite_settings() || test_line_color_by_dot() || test_line_color_by_line() || test_line_color_from_color_memory() ||
+-        test_line_color_in_high_resolution() || test_line_color_left_open())
++        test_line_color_in_high_resolution() || test_line_color_left_open() ||
++        test_hidden_screens() || test_hidden_is_off())
+         return 1;
+-    puts("windows and line colours: right");
++    puts("windows, line colours and hidden screens: right");
+     return 0;
+ }

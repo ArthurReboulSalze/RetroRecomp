@@ -124,3 +124,8 @@ native/saturn_machine/patches/67-sound-started-again.patch -text
 native/saturn_machine/patches/68-pads-after-the-blank.patch -text
 native/saturn_machine/patches/69-noise-voices.patch -text
 native/saturn_machine/patches/70-silent-voices.patch -text
+native/saturn_machine/patches/71-line-windows.patch -text
+native/saturn_machine/patches/72-sprite-layer-window.patch -text
+native/saturn_machine/patches/73-line-colour-by-dot.patch -text
+native/saturn_machine/patches/74-screens-without-room.patch -text
+native/saturn_machine/patches/75-lost-sound-counted.patch -text

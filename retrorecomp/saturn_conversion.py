@@ -42,11 +42,7 @@ MORE_PASSES = 7                  # a game whose code is still found layer by lay
 ENOUGH = 0.99                    # ... as long as one of the two SH-2 runs less than this share of its instructions as native code
 GAIN = 0.001                     # ... and the last pass gave one of them at least this much more
 # Games that pass the converter's own route and cannot be played beyond it: refused by name (the header's product), with the reason, until the engine does it.
-NOT_PLAYABLE = {
-    'MK-81079': 'Sonic Jam cannot be converted yet. Sonic World has no picture: it asks for windows with their own edges on each line, which the engine does not '
-                'draw yet; and Sonic the Hedgehog 2 is far too slow. The disc and the BIOS are not the cause.',
-    'MK-81067': 'Christmas NiGHTS cannot be converted yet. Its menus are right, but the dream itself has no picture: it asks for windows with their own edges on each '
-                'line, which the engine does not draw yet. The disc and the BIOS are not the cause.'}
+NOT_PLAYABLE: dict[str, str] = {}
 CHECK_FRAMES = saturn_title.PREPARE_FRAMES     # the preparation's own route: the demo, then play
 WINDOW_FRAMES = 900
 RESUME_FRAMES = 120           # of the second process, before it takes up the state the first one left

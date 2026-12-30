@@ -130,9 +130,20 @@ class PictureTests(unittest.TestCase):
         self.assertEqual(saturn_limits.pictures(lost(16, '000=8010 020=0001 0e8=0001 0ec=0421 0ee=0001'), 4)['asked_for'], ['four images mixed in one dot'])
         self.assertEqual(asked('0d6=2000 0e0=0010'), ['a window made of sprites'])
         self.assertEqual(asked('0d6=2000'), [])
-        self.assertEqual(asked('0d6=0800 0dc=8000'), ['a window with its own edges on each line'])
-        self.assertEqual(asked('0d6=0200 0dc=8000'), [])
-        self.assertEqual(asked('0d0=0002 0d8=8000'), ['a window with its own edges on each line'])
+        self.assertEqual(asked('0d6=0800 0dc=8000 0d0=0002 0d8=8000 0d4=0300'), [])                     # drawn since 71 and 72
+        self.assertEqual(asked('0d4=2000 0e0=0010'), ['a window made of sprites'])
+
+    def test_what_the_engine_draws_since_1_20_is_not_named(self):
+        """The registers of the three games it left out (71 to 73), then what 73 keeps refusing, and a screen without room (74)."""
+        asked = lambda registers: saturn_limits.pictures(lost(16, registers), 4)['asked_for']
+        self.assertEqual(asked('000=8101 020=010f 028=1111 02a=1110 0d2=8f00 0d8=8002 0dc=8002 0e0=1423 0ec=0540'), [])
+        self.assertEqual(asked('000=8001 020=0101 028=0111 02a=0001 0d0=0303 0d2=0303 0d4=0303 0d8=92f0 0e0=0020'), [])
+        world = '000=8000 00e=134b 020=1016 028=0011 02a=1100 03a=3700 0b0=0003 0b4=7171 0d6=0008 0dc=92f2 0e0=1520 0e8=0010 0ec=0110 0ee=0030'
+        self.assertEqual(asked(world), [])
+        self.assertEqual(asked(world + ' 022=0010'), ['blocks of dots in a rotating layer with its own line colour'])
+        self.assertEqual(asked(world.replace('0e8=0010 0ec=0110', '0e8=0012 0ec=0112')), ['two layers that both add the line colour'])
+        self.assertEqual(asked('000=8010 020=000f 028=0042 0ea=0020 0d2=2000'), [])
+        self.assertEqual(asked('000=8010 020=000f 028=0010 0ea=0020'), ['a priority that changes with the dot'])
 
 if __name__ == '__main__':
     unittest.main()
