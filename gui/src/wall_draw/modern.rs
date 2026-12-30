@@ -109,7 +109,7 @@ fn paint_tools(ui: &Ui, l: &WallLayout, z: &Sizes, p: &mut Paint) {
     let whole = Rect::new(fewer.x - p.px(1.0), fewer.y - p.px(1.0), more.right() - fewer.x + 2 * p.px(1.0), fewer.h + 2 * p.px(1.0));
     p.boxed(whole, kit::FIELD, t.line, t.page);
     for (tool, rect, icon, live) in [(Tool::Fewer, fewer, Thin::Minus, l.grid.columns > MIN_COLUMNS), (Tool::More, more, Thin::Plus, l.grid.columns < MAX_COLUMNS)] {
-        let state = State { hover: lit(ui, WHit::Tool(tool)), pressed: false, disabled: !live };
+        let state = State { hover: lit(ui, WHit::Tool(tool)), pressed: false, disabled: !live, keyed: false };
         p.thin_tool(rect.inset(p.px(2.0), p.px(2.0)), icon, 16.0, false, state);
     }
     let (number, style) = (l.grid.columns.to_string(), plain(p.s, kit::BODY));
