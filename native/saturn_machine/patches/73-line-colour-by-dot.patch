@@ -1,0 +1,584 @@
+VDP2: the line colour that comes with the coefficients of the rotating layer.
+
+With the line colour bit of its coefficient table, RBG0 has its own line colour under each dot: the upper four bits of the line colour screen's word
+and the seven of the dot's coefficient (ST-058-R2, 6.4, figures 6.6 and 6.7; 11.3). A coefficient read once a line gives one colour for that line, which
+is our reading. Refused, since the manual does not say: another calculating screen that inserts the line colour in the same picture, and a mosaic on
+RBG0. Sonic Jam's Sonic World has no picture without. Test: tests/vdp2_windows.c.
+
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index b61a2c61b96debcec504e35f54fb6772294374da..625b40ca9b84c4331e7479ab80369330e6b529e3 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -551,7 +551,7 @@ if(BUILD_TESTING AND SATURNLLR_VIDEO STREQUAL "software")
+     target_compile_definitions(saturn-high-resolution-gpu-test PRIVATE SATURNLLR_GPU_VIDEO)
+     target_link_libraries(saturn-high-resolution-gpu-test PRIVATE saturnllr::machine)
+     add_test(NAME saturn_high_resolution_gpu COMMAND saturn-high-resolution-gpu-test)
+-    # The line windows and the window on the sprites, in the same two builds.
++    # The line windows, the window on the sprites and the line colour by dot, in the same two builds.
+     add_executable(saturn-vdp2-windows-test tests/vdp2_windows.c)
+     target_include_directories(saturn-vdp2-windows-test PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/engine")
+     target_link_libraries(saturn-vdp2-windows-test PRIVATE saturnllr::machine)
+diff --git a/engine/vdp2_fine.inc b/engine/vdp2_fine.inc
+index 7bb44ef21c0552cd134df84a501dacaab837794e..3642f0c047625dc5190e8e4f2280ef7240dc2f4e 100644
+--- a/engine/vdp2_fine.inc
++++ b/engine/vdp2_fine.inc
+@@ -853,8 +853,9 @@ static void fine_parameters(const FineJob *job, const FineDots *const tables[2],
+     }
+ }
+ 
+-/* The colour calculation of compose_rows (12.1, 12.2, 11.3) on points `first` to `end` of a row. */
+-static void fine_calculate(const FineJob *job, FineBand *work, uint32_t line_color, unsigned first, unsigned end)
++/* The colour calculation of compose_rows (12.1, 12.2, 11.3) on points `first` to `end` of a row. `line_colors`: the line colour under each dot
++   of the console, NULL when the line has one. */
++static void fine_calculate(const FineJob *job, FineBand *work, uint32_t line_color, const uint32_t *line_colors, unsigned first, unsigned end)
+ {
+     const Vdp2Scene *scene = &job->scene;
+     const unsigned control = scene->color_calculation;
+@@ -878,7 +879,7 @@ static void fine_calculate(const FineJob *job, FineBand *work, uint32_t line_col
+         bool calculates = (next & FINE_CALCULATES) || whole[next_layer];
+         if (line[layer]) {
+             below = next;
+-            next = line_color;
++            next = line_colors ? line_colors[i >> job->shift] : line_color;
+             calculates = (control & 0x20) != 0;
+             ratio = 32 - (scene->line_mix & 31);
+         }
+@@ -940,6 +941,15 @@ static void fine_line(const FineJob *job, FineBand *work, unsigned y)
+         }
+         fine_parameters(job, tables, &windows, y, which);
+     }
++    /* A line colour is a place in the colour memory: there is none between two, so every point has that of its dot. */
++    uint32_t line_colors[FINE_DOTS];
++    const bool by_dot = scene->line_by_dot && turned;
++    if (by_dot) {
++        const uint32_t coefficients[2] = {prepare_line(video, &scene->layers[ROTATION_LAYER], y).coefficient,
++                                          scene->two_parameters ? prepare_line(video, &scene->parameter_b, y).coefficient : 0};
++        for (unsigned x = 0; x < job->dots; ++x)
++            line_colors[x] = rotation_line_color(video, scene, windows, coefficients, (int)x, (int)x, y);
++    }
+     for (unsigned s = 0; s < points; ++s) {
+         for (unsigned n = 0; n < (job->calculates ? 3u : 1u); ++n)
+             for (unsigned i = 0; i < count; ++i)
+@@ -977,7 +987,7 @@ static void fine_line(const FineJob *job, FineBand *work, unsigned y)
+         for (unsigned r = 0; r < run_count[SPRITE_LAYER]; ++r)
+             fine_layer(job, work, work->sprites, runs[SPRITE_LAYER][r][0] * points, runs[SPRITE_LAYER][r][1] * points);
+         for (unsigned r = 0; r < calculated_count; ++r)
+-            fine_calculate(job, work, line_color, calculated[r][0] * points, calculated[r][1] * points);
++            fine_calculate(job, work, line_color, by_dot ? line_colors : NULL, calculated[r][0] * points, calculated[r][1] * points);
+         if (!job->halve)
+             fine_put(job->pixels + (size_t)(y * points + s) * job->pitch, work->front[0], count);
+         else if (!(s & 1))
+diff --git a/engine/vdp2_render.c b/engine/vdp2_render.c
+index aa3e9421d39bde8e29887406d1e36635305b6aa6..5998d990f4af01e2c2310e845e0a068e69a8e69c 100644
+--- a/engine/vdp2_render.c
++++ b/engine/vdp2_render.c
+@@ -25,6 +25,7 @@ typedef struct {
+     unsigned coefficient_offset, coefficient_bytes, coefficient_mode, coefficient_banks;
+     uint32_t coefficient_start;
+     bool coefficient_colors;           /* the table is in the second half of the colour memory */
++    bool line_colors;                  /* bits 30 to 24 of its two-word coefficients are part of a line colour */
+ } Vdp2Rotation;
+ 
+ typedef struct {
+@@ -94,6 +95,7 @@ static void prepare_rotation(const SaturnVdp2 *video, unsigned select, Vdp2Rotat
+         rotation->coefficient_bytes = (coefficient & 2) ? 2 : 4;
+         rotation->coefficient_mode = (coefficient >> 2) & 3;
+         rotation->coefficient_colors = (video->ram_control & 0x8000) != 0;
++        rotation->line_colors = (coefficient & 0x12) == 0x10;
+         rotation->coefficient_offset = ((reg(video, 0x0b6) >> (8 * select)) & 7) << 16;
+         rotation->coefficient_start = vram_at(video, table + 0x54, 4) & ~63u;
+         rotation->coefficient_dy = signed_field(vram_at(video, table + 0x58, 4) & ~63u, 26);
+@@ -190,10 +192,6 @@ static bool prepare_layer(const SaturnVdp2 *video, unsigned index, unsigned sele
+     const unsigned coefficient = rotates ? reg(video, 0x0b4) >> (8 * select) : 0;
+     if ((coefficient & 1) && (video->ram_control & 0x8000) && (video->ram_control & 0x3000) != 0x1000)
+         return false; /* A table in the colour memory is read in its plain 2,048-colour layout only (Quake). */
+-    /* Two-word coefficients can hold a line colour for each dot, which needs separate fetches. It changes the line colour screen only
+-       (6.4), so nothing where no screen inserts that one (LNCLEN); one-word coefficients have none. */
+-    if ((coefficient & 0x13) == 0x11 && (reg(video, 0x0e8) & 0x3f))
+-        return false;
+     layer->rotates = rotates;
+     /* A bank gives RBG0 one kind of data only, a name or a character a dot (VDP2 manual, 3.3 and 6.2). High resolution has 4 accesses in the 8
+        dots of a cycle where normal resolution has 8, so RBG0 has a dot for every two of the picture. The increments along a line are "per each
+@@ -308,21 +306,24 @@ typedef struct {
+     bool transparent;
+ } Vdp2Line;
+ 
++static uint32_t coefficient_data(const SaturnVdp2 *video, const Vdp2Rotation *rotation, uint32_t address)
++{
++    const unsigned bytes = rotation->coefficient_bytes;
++    const unsigned index = rotation->coefficient_offset + (address >> 16);
++    /* Quake writes its table, a growing scale and then transparent lines, from 0x800 of the colour memory on; its colours fill the first half. */
++    if (rotation->coefficient_colors)
++        return saturn_read_be(video->cram + 0x800 + ((index * bytes) & 0x7ff), bytes);
++    const unsigned byte_address = (index * bytes) & (sizeof(video->vram) - 1);
++    const bool bank_available = !rotation->coefficient_banks ||
++                                (rotation->coefficient_banks & (1u << (byte_address / 0x20000)));
++    return bank_available ? vram_at(video, byte_address, bytes) : 0;
++}
++
+ static bool read_coefficient(const SaturnVdp2 *video, const Vdp2Rotation *rotation,
+                              uint32_t address, int *scale_x, int *scale_y, int64_t *translate_x)
+ {
+     const unsigned bytes = rotation->coefficient_bytes;
+-    const unsigned index = rotation->coefficient_offset + (address >> 16);
+-    uint32_t data;
+-    if (rotation->coefficient_colors) {
+-        /* Quake writes its table, a growing scale and then transparent lines, from 0x800 of the colour memory on; its colours fill the first half. */
+-        data = saturn_read_be(video->cram + 0x800 + ((index * bytes) & 0x7ff), bytes);
+-    } else {
+-        const unsigned byte_address = (index * bytes) & (sizeof(video->vram) - 1);
+-        const bool bank_available = !rotation->coefficient_banks ||
+-                                    (rotation->coefficient_banks & (1u << (byte_address / 0x20000)));
+-        data = bank_available ? vram_at(video, byte_address, bytes) : 0;
+-    }
++    const uint32_t data = coefficient_data(video, rotation, address);
+     if (data & (UINT32_C(1) << (8 * bytes - 1)))
+         return false;
+     const unsigned bits = bytes == 2 ? 15 : 24;
+@@ -665,11 +666,31 @@ typedef struct {
+     int back_offset[3], sprite_offset[3];
+     unsigned parameter_window, calculation_window, sprite_window;  /* window control bits, 0 where no window applies */
+     bool sprites_enabled, back_per_line, line_per_line, two_parameters;
++    bool line_by_dot;                      /* the line colour under RBG0 goes by its coefficients: see rotation_line_color */
+     bool special_units;                    /* a screen has its colour calculation by character or by dot: see special_takes_part */
+ } Vdp2Scene;
+ 
+ static const unsigned tie_order[] = {4, 3, 2, 1, 5};
+ 
++/* Whether the line colour comes with the coefficients (VDP2 manual, 6.4, "Line Color Screen Data"), and can be drawn. It changes nothing but
++   the line colour screen, so nothing where no screen that calculates inserts that one (11.3). With two parameters the bit of A's table is the
++   one that counts in mode 2, and each has its own in mode 3. Refused, for want of a word in the manual: another screen than RBG0 inserting
++   it, since the manual gives the table by the graphics of a rotation parameter and says nothing of a dot that shows neither, and a mosaic on
++   RBG0, which repeats the colour of a dot (4.11) but maybe not what is under it. */
++static bool prepare_line_colors(const SaturnVdp2 *video, unsigned enabled, unsigned parameter_mode, Vdp2Scene *scene)
++{
++    const unsigned control = scene->color_calculation, rotated = 1u << ROTATION_LAYER;
++    const unsigned inserting = reg(video, 0x0e8) & ((control & enabled & 0x1f) | (control & 0x40) >> 1);
++    const bool by_dot = scene->layers[ROTATION_LAYER].rotation.line_colors ||
++                        (parameter_mode == PARAMETER_BY_WINDOW && scene->parameter_b.rotation.line_colors);
++    if (!by_dot || !inserting)
++        return true;
++    if ((inserting & ~rotated) || scene->layers[ROTATION_LAYER].mosaic_x > 1)
++        return false;
++    scene->line_by_dot = true;
++    return true;
++}
++
+ static bool prepare_scene(const SaturnVdp2 *video, Vdp2Scene *scene)
+ {
+     scene->sprites_enabled = (video->tvmd & DISPLAY_ENABLE) != 0;
+@@ -712,6 +733,8 @@ static bool prepare_scene(const SaturnVdp2 *video, Vdp2Scene *scene)
+         if (scene->layers[i].priority || scene->layers[i].special_priority)
+             scene->active[scene->count++] = i;
+     }
++    if (!prepare_line_colors(video, enabled, parameter_mode, scene))
++        return false;
+     if (scene->special_units) {
+         /* Extended calculation under an inserted line colour is one of four images (table 12.2), of which three are drawn. */
+         const unsigned control = scene->color_calculation, calculating = (control & enabled & 0x1f) | (control & 0x40) >> 1;
+@@ -806,13 +829,37 @@ static bool special_takes_part(const Vdp2Layer *layer, unsigned special_bits, Vd
+     }
+ }
+ 
++static unsigned line_color_data(const SaturnVdp2 *video, const Vdp2Scene *scene, unsigned y)
++{
++    return vram_at(video, scene->line_table + (scene->line_per_line ? y * 2 : 0), 2) & 0x7ff;
++}
++
+ static void backdrop_colors(const SaturnVdp2 *video, const Vdp2Scene *scene, unsigned y,
+                             uint32_t *back, uint32_t *line)
+ {
+     const unsigned back_word = vram_at(video, scene->back_table + (scene->back_per_line ? y * 2 : 0), 2);
+     *back = adjusted_color(rgb555(back_word), scene->back_offset);
+-    const unsigned index = vram_at(video, scene->line_table + (scene->line_per_line ? y * 2 : 0), 2) & 0x7ff;
+-    *line = scene->line_enabled ? palette_color(video, index).rgb : 0;
++    *line = scene->line_enabled ? palette_color(video, line_color_data(video, scene, y)).rgb : 0;
++}
++
++/* The line colour under dot (x, y) of RBG0, for a scene with line_by_dot: of the 11 bits of its place in the colour memory, the upper four are
++   those of the line colour screen's table and the lower seven come with the dot's coefficient (VDP2 manual, 6.4, figures 6.6 and 6.7). In mode
++   2 A's table gives them to the dots of both parameters, those too where its top bit gives the dot to B; in mode 3 each parameter has its
++   own table, which may be without them. A coefficient read once a line (6.4) gives one colour for the line: an assumption, the manual
++   saying "coefficient data" for both. `sample_x`: the dot RBG0 is read at, `x` unless the host moved it; `coefficients`: where A's
++   line has its first one, then B's. The windows come by value: compose_rows is slower once a function has the address of its own. */
++static uint32_t rotation_line_color(const SaturnVdp2 *video, const Vdp2Scene *scene, Vdp2Windows windows, const uint32_t coefficients[2],
++                                    int sample_x, int x, unsigned y)
++{
++    const bool second = (scene->layers[ROTATION_LAYER].window & PARAMETER_WINDOW) && window_hides(&windows, scene->parameter_window, x, y);
++    const Vdp2Layer *layer = second ? &scene->parameter_b : &scene->layers[ROTATION_LAYER];
++    unsigned index = line_color_data(video, scene, y);
++    if (layer->rotation.line_colors) {
++        const int64_t along = (int64_t)(sample_x >> layer->wide_dots) * layer->rotation.coefficient_dx;
++        const uint32_t data = coefficient_data(video, &layer->rotation, coefficients[second] + (uint32_t)along);
++        index = (index & 0x780) | (data >> 24 & 0x7f);
++    }
++    return palette_color(video, index).rgb;
+ }
+ 
+ static const SaturnWideHudLayout *active_hud(const SaturnVdp2 *video, unsigned margin)
+@@ -861,6 +908,8 @@ bool saturn_vdp2_gpu_prepare(const SaturnVdp2 *video, unsigned margin, unsigned
+         return false; /* The shader has one rectangle a window. */
+     if (scene.sprite_window)
+         return false; /* The shader has windows on the backgrounds only. */
++    if (scene.line_by_dot)
++        return false; /* The shader has one line colour a line. */
+     for (unsigned n = 0; n < scene.count; ++n)
+         if (scene.layers[scene.active[n]].rotation.coefficient_colors)
+             return false; /* The shader reads its coefficients in VRAM only. */
+@@ -1146,6 +1195,7 @@ static void compose_rows(const RowJob *job, unsigned first, unsigned end)
+         for (int x = -(int)margin; x < native_width + (int)margin; ++x, rgb += 3) {
+             const bool side = (unsigned)x >= (unsigned)native_width;
+             Vdp2Pixel stack[3] = {background, background, background};
++            int rotation_x = x;
+             for (unsigned n = 0; n < scene.count; ++n) {
+                 const unsigned i = scene.active[n];
+                 int sample_x = x;
+@@ -1156,6 +1206,8 @@ static void compose_rows(const RowJob *job, unsigned first, unsigned end)
+                         const int source_x = x - r->anchor * (int)margin;
+                         if (source_x >= (int)r->left && source_x < (int)r->right) {
+                             sample_x = source_x;
++                            if (i == ROTATION_LAYER)
++                                rotation_x = source_x;
+                             visible = true;
+                             break;
+                         }
+@@ -1214,8 +1266,10 @@ static void compose_rows(const RowJob *job, unsigned first, unsigned end)
+             if (top.calculate && !top.held && !(scene.calculation_window && window_hides(&windows, scene.calculation_window, x, y))) {
+                 Vdp2Pixel next = stack[1], below = stack[2];
+                 if (scene.line_enabled & (1u << top.layer)) {
++                    const uint32_t inserted = !scene.line_by_dot ? line_color :
++                        rotation_line_color(video, &job->scene, windows, (const uint32_t[2]){lines[ROTATION_LAYER].coefficient, line_b.coefficient}, rotation_x, x, y);
+                     below = next;
+-                    next = (Vdp2Pixel){line_color, 0, 32 - (line_mix & 31), 0, false, (color_calculation & 0x20) != 0};
++                    next = (Vdp2Pixel){inserted, 0, 32 - (line_mix & 31), 0, false, (color_calculation & 0x20) != 0};
+                 }
+                 if (extended && next.calculate &&
+                     (below.direct || (video->ram_control & 0x3000) == 0))
+diff --git a/tests/fine_planes.c b/tests/fine_planes.c
+index fd42407dcbf191ee3e6b3b84b054906acec9c183..a06f3396d46f10295075a1b68694dc0f71d23817 100644
+--- a/tests/fine_planes.c
++++ b/tests/fine_planes.c
+@@ -170,6 +170,8 @@ static void random_coefficients(unsigned table, unsigned control, bool even)
+             data = (unsigned)value;
+         }
+         data &= bytes == 2 ? 0x7fff : 0x00ffffff;
++        if (bytes == 4 && !even)
++            data |= (next_random() & 0x7f) << 24;      /* part of a line colour */
+         if (shape == 0 ? one_in(12) : (i / 40 % 7) == 3)
+             data |= bytes == 2 ? 0x8000 : 0x80000000u;
+         if (bytes == 2)
+@@ -279,7 +281,7 @@ static void random_scene(bool even)
+     set(0x0ac, (next_random() & 0x8007)); set(0x0ae, next_random());
+     set(0x0b0, below(4));
+     set(0x0b8, next_random()); set(0x0ba, next_random());
+-    unsigned coefficients = one_in(3) ? 0 : (next_random() & 0x0f0f) | (one_in(8) ? 0x1000 : 0);
++    unsigned coefficients = one_in(5) ? 0x0101 | (next_random() & 0x1c1c) : one_in(3) ? 0 : (next_random() & 0x0f0f) | (one_in(8) ? 0x1000 : 0);
+     if (even && !one_in(3))
+         coefficients &= ~0x0c0cu;           /* a scale of one; the view point's place would jump */
+     else if (even)
+@@ -312,9 +314,15 @@ static void random_scene(bool even)
+         set(0x0d8 + 4 * w, one_in(3) ? 0x8000 | (next_random() & 7) : 0);   /* a line window: edges without order */
+     set(0x0e0, (next_random() & 0x3727));
+     set(0x0e4, next_random() & 0x7777); set(0x0e6, next_random() & 0x0077);
++    const bool line_colors = (coefficients & 0x1010) != 0 && !(coefficients & 2);
+     set(0x0e8, one_in(2) ? 0 : next_random() & 0x3f);
+     set(0x0ea, next_random() & 0x155);
+     set(0x0ec, one_in(3) ? 0 : next_random() & 0x077f);
++    if (line_colors) {                      /* by dot: drawn under RBG0 alone, and without mosaic */
++        set(0x022, get(0x022) & 0xff0f);
++        set(0x0e8, 0x10);
++        set(0x0ec, get(0x0ec) | 0x10);
++    }
+     set(0x0ee, (next_random() & 0x155) * 3);
+     for (unsigned i = 0x0f0; i < 0x0fe; i += 2)
+         set(i, one_in(3) ? 0x0707 & next_random() & next_random() : 0x0707 & next_random());
+@@ -342,7 +350,7 @@ static uint32_t mean(const uint32_t *at)
+ 
+ static int test_random_scenes(void)
+ {
+-    unsigned shown = 0, refused = 0, turned = 0, two = 0, tables = 0;
++    unsigned shown = 0, refused = 0, turned = 0, two = 0, tables = 0, lines = 0, sprites = 0, colors = 0;
+     for (unsigned scene = 0; shown < RANDOM_SCENES; ++scene) {
+         random_scene(false);
+         random_sprites(1, true);
+@@ -363,6 +371,10 @@ static int test_random_scenes(void)
+         turned += rotates;
+         two += rotates && get(0x0b0) >= 2;
+         tables += rotates && (get(0x0b4) & 1);
++        const unsigned layers = get(0x020), windows = ((layers & 1 ? get(0x0d0) : 0) | (layers & 2 ? get(0x0d0) >> 8 : 0) | (layers & 4 ? get(0x0d2) : 0) | get(0x0d4) >> 8) & 0x0a;
++        lines += (video.tvmd & 0x8000) && ((windows & 2 && get(0x0d8) & 0x8000) || (windows & 8 && get(0x0dc) & 0x8000));
++        sprites += (video.tvmd & 0x8000) && (get(0x0d4) & 0x0a00);
++        colors += rotates && ((get(0x0b0) != 1 && (get(0x0b4) & 0x13) == 0x11) || ((get(0x0b0) & 1) && (get(0x0b4) & 0x1300) == 0x1100)) && (get(0x0ec) & 0x10) && (get(0x0e8) & 0x10);
+         if (shown % 4)
+             continue;
+         /* Smoothed or not, in bands or not, twice over: one picture. Halved: its means. */
+@@ -378,6 +390,8 @@ static int test_random_scenes(void)
+                 CHECK(other[(size_t)y * PITCH + x] == mean(pixels + (size_t)2 * y * PITCH + 2 * x));
+     }
+     printf("random scenes: %u shown (%u turned, %u with two parameters, %u with coefficients), %u refused by both\n", shown, turned, two, tables, refused);
++    printf("    %u with a line window, %u with a window on the sprites, %u with the line colour by dot\n", lines, sprites, colors);
++    CHECK(lines > RANDOM_SCENES / 12 && sprites > RANDOM_SCENES / 12 && colors > RANDOM_SCENES / 40);
+     CHECK(turned > RANDOM_SCENES / 5 && two > RANDOM_SCENES / 12 && tables > RANDOM_SCENES / 12);
+     return 0;
+ }
+diff --git a/tests/vdp2_windows.c b/tests/vdp2_windows.c
+index a307539177c5a77f7e7de9ddfc44118827242d94..dc0eb72f8d17824e41595b5ac4b60fb0a5cb1327 100644
+--- a/tests/vdp2_windows.c
++++ b/tests/vdp2_windows.c
+@@ -1,4 +1,4 @@
+-/* The VDP2's line windows and the window on its sprites, in both software renderers, on scenes whose dots are worked out from the manual (ST-058-R2) by the test itself. Built
++/* The VDP2's line windows, the window on its sprites and the line colour that comes with RBG0's coefficients, in both software renderers, on scenes whose dots are worked out from the manual (ST-058-R2) by the test itself. Built
+    as the GPU video provider has it (SATURNLLR_GPU_VIDEO), it checks that this one refuses them. */
+ #include "vdp2.h"
+ #ifdef SATURNLLR_GPU_VIDEO
+@@ -13,6 +13,7 @@
+ enum {
+     /* VRAM: a plane of one colour, names that are all character 0, line window tables, rotation parameters, a back screen of one colour. */
+     NAMES = 0x20000, WINDOW_TABLES = 0x40000, WINDOW_TABLE_BYTES = 0x1000, ROTATION = 0x7f000, BACK = 0x7e000,
++    COEFFICIENTS = 0x60000, COEFFICIENT_TABLE_BYTES = 0x8000, LINE_COLORS = 0x70000,
+     RED = 0x001f, GREEN = 0x03e0, BLUE = 0x7c00, MAGENTA = 0x7c1f, YELLOW = 0x03ff, CYAN = 0x7fe0,
+     ROTATED = 4, HIGH = 2, SINGLE_DENSITY = 0x80, DOUBLE_DENSITY = 0xc0, MOST_LINES = 512, PITCH = 1408
+ };
+@@ -98,7 +99,7 @@ static void one_background(unsigned index, unsigned mode)
+     set(0x00e, 0x1000);
+     set(0x020, 1u << index);
+     set(0x028, 0x1212);                     /* NBG0 and NBG1: bitmaps of 256 colours */
+-    for (unsigned i = 0x040; i < 0x060; i += 2)
++    for (unsigned i = 0x040; i < 0x070; i += 2)
+         set(i, 0x0808);                     /* the others: maps of names that are all 0 */
+     for (unsigned i = 0x078; i < 0x090; i += 4)
+         set(i, i & 8 ? 1 : 0);
+@@ -479,6 +480,203 @@ static int test_other_sprite_settings(void)
+     return 0;
+ }
+ 
++/* ---- the line colour by dot ---- */
++
++/* RBG0 is black and is added to the line colour, so a dot is the line colour, and colour i of the memory is the number i: a dot says at which
++   place its line colour was read. The black itself is colour 1. The back screen's blue is no such number. */
++enum { DOWN = 5, ENTRIES = 480 * DOWN + 704 };
++static unsigned along = 0x10000;            /* the coefficient table's step from a dot to the next, 16.16 */
++
++/* Entry i of parameter p's table: its seven bits of line colour, and whether its top bit is set (figure 6.7). */
++static unsigned seven_bits(unsigned p, unsigned i) { return (i * (p ? 53 : 37) + (i >> 5) + 11 * p) & 127; }
++static bool top_bit(unsigned p, unsigned i) { return i % (p ? 71 : 50) == 7; }
++static unsigned entry(unsigned x, unsigned y) { return y * DOWN + (unsigned)((uint64_t)x * along >> 16); }
++/* The line colour screen's word for a line: 11 bits, and bits above them that are ignored (figure 7.3). */
++static unsigned line_word(unsigned y) { return 0xf800 | ((y * 0x93 + 0x2c5) & 0x7ff); }
++
++static uint32_t coefficient(unsigned p, unsigned i) { return (uint32_t)top_bit(p, i) << 31 | seven_bits(p, i) << 24 | 0x10000; }
++
++static void line_color_scene(unsigned mode, unsigned parameter_mode, unsigned coefficient_control)
++{
++    one_background(ROTATED, mode);
++    set(0x00e, (mode & HIGH ? 0x0000 : 0x1000) | 0x0340);  /* the last bank holds coefficients; high resolution calculates in mode 0 (table 12.1) */
++    for (unsigned i = 0; i < 2048; ++i)
++        color(i, i == 1 ? 0 : i);
++    for (unsigned p = 0; p < 2; ++p) {
++        for (unsigned i = 0; i < ENTRIES; ++i)
++            both(COEFFICIENTS + p * COEFFICIENT_TABLE_BYTES + 4 * i, coefficient(p, i));
++        both(ROTATION + p * 0x80 + 0x54, (0x8000u + p * (COEFFICIENT_TABLE_BYTES / 4)) << 16);
++        both(ROTATION + p * 0x80 + 0x58, DOWN << 16);
++        both(ROTATION + p * 0x80 + 0x5c, along);
++    }
++    set(0x0b6, 0x0101);                     /* the tables' offset: 40000H */
++    for (unsigned y = 0; y < 480; ++y)
++        word(LINE_COLORS + 2 * y, line_word(y));
++    set(0x0a8, 0x8000 | LINE_COLORS >> 17); set(0x0aa, LINE_COLORS >> 1);
++    set(0x0b0, parameter_mode);
++    set(0x0b4, coefficient_control);
++    set(0x0e8, 0x0010);
++    set(0x0ec, 0x0110);
++}
++
++/* Which parameter gives a dot its line colour, 2 for the line's own; NONE where RBG0 shows nothing. */
++enum { FROM_A, FROM_B, FROM_LINE, NONE };
++
++static int line_colors_are(unsigned (*source)(unsigned x, unsigned y))
++{
++    const unsigned places = video.ram_control & 0x3000 ? 0x7ff : 0x3ff;    /* mode 0 leaves out the highest bit (figure 7.3) */
++    CHECK(drawn());
++    for (unsigned y = 0; y < height; ++y)
++        for (unsigned x = 0; x < width; ++x) {
++            const unsigned from = source(x, y), own = line_word(y) & 0x7ff, dots = video.tvmd & HIGH ? x / 2 : x;
++            unsigned place = from == FROM_LINE ? own : (own & 0x780) | seven_bits(from, entry(dots, y));
++            place = (place & places) == 1 ? 0 : place & places;
++            if (dot(x, y) != (from == NONE ? BLUE : place)) {
++                fprintf(stderr, "mode %04x, 0b0=%04x 0b4=%04x, dot %u, %u: %04x\n", video.tvmd, video.registers[0x0b0 / 2], video.registers[0x0b4 / 2], x, y, dot(x, y));
++                return 1;
++            }
++        }
++    CHECK(same_in_bands() && same_when_finer());
++    return 0;
++}
++
++static unsigned all_from_a(unsigned x, unsigned y) { return top_bit(0, entry(x, y)) ? NONE : FROM_A; }
++static unsigned all_from_b(unsigned x, unsigned y) { return top_bit(1, entry(x, y)) ? NONE : FROM_B; }
++static unsigned none_from_a(unsigned x, unsigned y) { return top_bit(0, entry(x, y)) ? NONE : FROM_LINE; }
++static unsigned half_as_wide(unsigned x, unsigned y) { return all_from_a(x / 2, y); }
++/* Mode 2: the top bit of A's coefficient gives the dot to B, which has no table here and shows everywhere. */
++static unsigned a_for_both(unsigned x, unsigned y) { (void)x; (void)y; return FROM_A; }
++static unsigned line_for_both(unsigned x, unsigned y) { (void)x; (void)y; return FROM_LINE; }
++/* Mode 3: B in the active area, the inside of W0. `with`: which tables have the enable bit. */
++static unsigned with;
++static unsigned by_window(unsigned x, unsigned y)
++{
++    const unsigned p = inside(&windows[0], x, y);
++    return top_bit(p, entry(x, y)) ? NONE : with & (1u << p) ? p : FROM_LINE;
++}
++
++/* Rotation parameter modes 0 to 3 (6.4, "Line Color Screen Data"), with the enable bits (KTCTL bits 4 and 12) on and off. */
++static int test_line_color_by_dot(void)
++{
++    for (unsigned wide = 0; wide < 2; ++wide) {
++        line_color_scene(wide, 0, 0x0011);
++        CHECK(!line_colors_are(all_from_a));
++        line_color_scene(wide, 0, 0x0001);
++        CHECK(!line_colors_are(none_from_a));
++        line_color_scene(wide, 0, 0x1101);  /* B's bit is not A's */
++        CHECK(!line_colors_are(none_from_a));
++        line_color_scene(wide, 1, 0x1100);
++        CHECK(!line_colors_are(all_from_b));
++        line_color_scene(wide, 2, 0x0011);
++        CHECK(!line_colors_are(a_for_both));
++        line_color_scene(wide, 2, 0x1001);
++        CHECK(!line_colors_are(line_for_both));
++        for (with = 0; with < 4; ++with) {
++            line_color_scene(wide, 3, 0x0101 | (with & 1) << 4 | (with & 2) << 11);
++            shape(0, 20, 200);
++            line_window(0, 2);
++            set(0x0d6, 0x0002);
++            CHECK(!line_colors_are(by_window));
++        }
++    }
++    along = 0x8000;                         /* one coefficient for two dots */
++    line_color_scene(0, 0, 0x0011);
++    const int wrong = line_colors_are(all_from_a);
++    along = 0x10000;
++    CHECK(!wrong);
++    /* A dot by hand: line 3 has 47EH in the line colour screen; entry 3 * 5 + 10 of A's table is 25, whose seven bits are 25 * 37 & 127 = 1DH. */
++    line_color_scene(0, 0, 0x0011);
++    CHECK((line_word(3) & 0x7ff) == 0x47e && drawn() && dot(10, 3) == (0x400 | 0x1d));
++    return 0;
++}
++
++/* A line colour screen of one colour, and coefficients read once a line: no step along it (KAx), or no bank to read them from at each dot. */
++static unsigned a_by_line(unsigned x, unsigned y) { (void)x; return all_from_a(0, y); }
++static int test_line_color_by_line(void)
++{
++    line_color_scene(0, 0, 0x0011);
++    both(ROTATION + 0x5c, 0);
++    along = 0;
++    int wrong = line_colors_are(a_by_line);
++    along = 0x10000;
++    CHECK(!wrong);
++    line_color_scene(0, 0, 0x0011);
++    set(0x00e, 0x1300);
++    along = 0;
++    wrong = line_colors_are(a_by_line);
++    along = 0x10000;
++    CHECK(!wrong);
++    line_color_scene(0, 0, 0x0011);
++    set(0x0a8, LINE_COLORS >> 17);
++    CHECK(drawn());
++    for (unsigned y = 0; y < height; ++y)
++        for (unsigned x = 0; x < width; ++x)
++            CHECK(dot(x, y) == (top_bit(0, entry(x, y)) ? BLUE : (line_word(0) & 0x780) | seven_bits(0, entry(x, y))));
++    CHECK(same_in_bands() && same_when_finer());
++    return 0;
++}
++
++/* The table in the second half of the colour memory (6.4): 512 coefficients of two words, over and over. */
++static int test_line_color_from_color_memory(void)
++{
++    line_color_scene(0, 0, 0x0011);
++    set(0x00e, 0x9300);
++    for (unsigned y = 0; y < 224; ++y)
++        word(LINE_COLORS + 2 * y, line_word(y) & 0x3ff);
++    for (unsigned i = 0; i < 512; ++i) {
++        color(1024 + 2 * i, coefficient(0, i) >> 16);
++        color(1025 + 2 * i, coefficient(0, i) & 0xffff);
++    }
++    both(ROTATION + 0x54, 0);
++    CHECK(drawn());
++    for (unsigned y = 0; y < height; ++y)
++        for (unsigned x = 0; x < width; ++x) {
++            const unsigned i = entry(x, y) & 511, place = (line_word(y) & 0x380) | seven_bits(0, i);
++            CHECK(dot(x, y) == (top_bit(0, i) ? BLUE : place == 1 ? 0 : place));
++        }
++    CHECK(same_in_bands() && same_when_finer());
++    return 0;
++}
++
++/* In high resolution a dot of RBG0 is two dots of the picture wide, and so is its line colour. */
++static int test_line_color_in_high_resolution(void)
++{
++    for (unsigned mode = HIGH; mode <= (HIGH | 1); ++mode) {
++        line_color_scene(mode, 0, 0x0011);
++        CHECK(!line_colors_are(half_as_wide));
++    }
++    return 0;
++}
++
++#ifndef SATURNLLR_GPU_VIDEO
++static int test_line_color_with_interlace(void)
++{
++    line_color_scene(DOUBLE_DENSITY, 0, 0x0011);
++    CHECK(!line_colors_are(all_from_a) && height == 448);
++    line_color_scene(SINGLE_DENSITY, 0, 0x0011);
++    CHECK(!line_colors_are(all_from_a) && height == 224);
++    return 0;
++}
++#endif
++
++/* What the manual leaves open is refused, and only where it would show. */
++static int test_line_color_left_open(void)
++{
++    line_color_scene(0, 0, 0x0011);
++    set(0x022, 0x0310);                     /* mosaic on RBG0 */
++    CHECK(!drawn());
++    set(0x022, 0x0010);                     /* areas of one dot */
++    CHECK(!line_colors_are(all_from_a));
++    line_color_scene(0, 0, 0x0011);
++    set(0x0e8, 0x0030);                     /* the sprites insert the line colour too */
++    CHECK(!line_colors_are(all_from_a));    /* they do not calculate */
++    set(0x0ec, 0x0150);
++    CHECK(!drawn());
++    set(0x0b4, 0x0001);                     /* no line colour in the coefficients */
++    CHECK(!line_colors_are(none_from_a));
++    return 0;
++}
++
+ #ifdef SATURNLLR_GPU_VIDEO
+ static int test_left_to_software(void)
+ {
+@@ -494,6 +692,10 @@ static int test_left_to_software(void)
+     CHECK(saturn_vdp2_gpu_prepare(&video, 0, 0, &gpu));
+     set(0x0d4, 0x0200);
+     CHECK(!saturn_vdp2_gpu_prepare(&video, 0, 0, &gpu));
++    line_color_scene(0, 0, 0x0001);
++    CHECK(saturn_vdp2_gpu_prepare(&video, 0, 0, &gpu));
++    set(0x0b4, 0x0011);
++    CHECK(!saturn_vdp2_gpu_prepare(&video, 0, 0, &gpu));
+     return 0;
+ }
+ #endif
+@@ -504,14 +706,15 @@ int main(void)
+     if (test_left_to_software())
+         return 1;
+ #else
+-    if (test_interlace())                   /* a mode that the GPU's build does not take */
++    if (test_interlace() || test_line_color_with_interlace())   /* modes that the GPU's build does not take */
+         return 1;
+ #endif
+     if (test_line_windows() || test_first_and_last_lines() || test_two_windows() || test_high_resolution() ||
+         test_parameter_window() || test_calculation_window() || test_not_used() ||
+         test_sprite_windows() || test_sprites_and_backgrounds() || test_no_sprite_under_a_screen() || test_sprites_in_high_resolution() ||
+-        test_other_sprite_settings())
++        test_other_sprite_settings() || test_line_color_by_dot() || test_line_color_by_line() || test_line_color_from_color_memory() ||
++        test_line_color_in_high_resolution() || test_line_color_left_open())
+         return 1;
+-    puts("windows: right");
++    puts("windows and line colours: right");
+     return 0;
+ }

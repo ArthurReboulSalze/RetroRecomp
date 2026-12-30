@@ -42,11 +42,7 @@ MORE_PASSES = 7                  # a game whose code is still found layer by lay
 ENOUGH = 0.99                    # ... as long as one of the two SH-2 runs less than this share of its instructions as native code
 GAIN = 0.001                     # ... and the last pass gave one of them at least this much more
 # Games that pass the converter's own route and cannot be played beyond it: refused by name (the header's product), with the reason, until the engine does it.
-NOT_PLAYABLE = {
-    'MK-81079': 'Sonic Jam cannot be converted yet. Sonic World has no picture: it asks for windows with their own edges on each line, which the engine does not '
-                'draw yet; and Sonic the Hedgehog 2 is far too slow. The disc and the BIOS are not the cause.',
-    'MK-81067': 'Christmas NiGHTS cannot be converted yet. Its menus are right, but the dream itself has no picture: it asks for windows with their own edges on each '
-                'line, which the engine does not draw yet. The disc and the BIOS are not the cause.'}
+NOT_PLAYABLE: dict[str, str] = {}
 CHECK_FRAMES = saturn_title.PREPARE_FRAMES     # the preparation's own route: the demo, then play
 WINDOW_FRAMES = 900
 RESUME_FRAMES = 120           # of the second process, before it takes up the state the first one left
@@ -171,8 +167,10 @@ def program_files(item, project: Path, held: dict, roots=()) -> tuple[list, list
         finally:
             disc.close()
     evidence = saturn_build.execution_evidence(project)
-    placed = [found for found in saturn_files.find(evidence, held['files']) if found.base != saturn_title.IP_BASE]     # the IP has its module
-    named = list(saturn_files.entries([(header.first_read_address, held['first']), *((found.base, found.data) for found in placed)]).values())
+    placed = [found for found in saturn_files.find(evidence, held['files'], held.setdefault('answers', {})) if found.base != saturn_title.IP_BASE]     # the IP has its module
+    cut: dict[int, int] = {}
+    named = list(saturn_files.entries([(header.first_read_address, held['first']), *((found.base, found.data) for found in placed)], cut).values())
+    held['cut'] = {(placed[index - 1].name if index else 'the first file'): count for index, count in cut.items()}
     words = saturn_files.executed_words(evidence) if evidence and roots else {}
     for index, found in enumerate(placed):
         met = {address for address in roots if found.base <= address < found.end
@@ -285,6 +283,8 @@ def convert(path, *, title=None, output=None, cover=None, use_cover=True, online
     for attempt in range(MORE_PASSES):
         phase = time.perf_counter()
         emit(f'Sega Saturn: {len(files)} other program files of the disc placed in memory.')
+        for named_file, count in held['cut'].items():
+            emit(f'Sega Saturn: {named_file}: {count} places that may start a function are left to the interpreter, more than the generator takes for one file.')
         emit(f'Sega Saturn: building {title} (pass {attempt + 1}; the engine\'s preparation run, then the game).')
         for _ in range(saturn_title.CAPTURES_TOTAL + 1):
             try:

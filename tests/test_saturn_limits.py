@@ -130,9 +130,34 @@ class PictureTests(unittest.TestCase):
         self.assertEqual(saturn_limits.pictures(lost(16, '000=8010 020=0001 0e8=0001 0ec=0421 0ee=0001'), 4)['asked_for'], ['four images mixed in one dot'])
         self.assertEqual(asked('0d6=2000 0e0=0010'), ['a window made of sprites'])
         self.assertEqual(asked('0d6=2000'), [])
-        self.assertEqual(asked('0d6=0800 0dc=8000'), ['a window with its own edges on each line'])
-        self.assertEqual(asked('0d6=0200 0dc=8000'), [])
-        self.assertEqual(asked('0d0=0002 0d8=8000'), ['a window with its own edges on each line'])
+        self.assertEqual(asked('0d6=0800 0dc=8000 0d0=0002 0d8=8000 0d4=0300'), [])                     # drawn since 71 and 72
+        self.assertEqual(asked('0d4=2000 0e0=0010'), ['a window made of sprites'])
+
+    def test_a_hidden_layer_can_be_the_cause_of_a_refusal(self):
+        """NBG2 by character, hidden by the colours of NBG0 (74): the engine still mixes the picture by the manual, and refuses what it does not mix."""
+        asked = lambda registers: saturn_limits.pictures(lost(16, '000=8010 020=0005 028=0020 0ee=0010 ' + registers), 4)['asked_for']
+        self.assertEqual(asked('0ec=0004 0d6=2000 0e0=0010'), ['a window made of sprites'])
+        self.assertEqual(asked('0ec=0425 0e8=0001'), ['four images mixed in one dot'])
+        self.assertEqual(asked('0ec=0001 0d6=2000 0e0=0010'), [])                          # it does not calculate
+        self.assertEqual(asked('0ec=0004 0ee=0020 02a=0002'), [])                          # its own settings refuse nothing
+
+    def test_what_the_engine_draws_since_1_20_is_not_named(self):
+        """The registers of the three games it left out (71 to 73), then what 73 keeps refusing, and a screen without room (74)."""
+        asked = lambda registers: saturn_limits.pictures(lost(16, registers), 4)['asked_for']
+        self.assertEqual(asked('000=8101 020=010f 028=1111 02a=1110 0d2=8f00 0d8=8002 0dc=8002 0e0=1423 0ec=0540'), [])
+        self.assertEqual(asked('000=8001 020=0101 028=0111 02a=0001 0d0=0303 0d2=0303 0d4=0303 0d8=92f0 0e0=0020'), [])
+        world = '000=8000 00e=134b 020=1016 028=0011 02a=1100 03a=3700 0b0=0003 0b4=7171 0d6=0008 0dc=92f2 0e0=1520 0e8=0010 0ec=0110 0ee=0030'
+        self.assertEqual(asked(world), [])
+        self.assertEqual(asked(world + ' 022=0310'), ['blocks of dots in a rotating layer with its own line colour'])
+        self.assertEqual(asked(world + ' 022=0010'), [])                                                                    # blocks of one dot
+        self.assertEqual(asked((world + ' 022=0310').replace('0b0=0003 0b4=7171', '0b4=7100')), [])                          # B's table, which mode 0 does not read
+        self.assertEqual(asked(world.replace('0e8=0010 0ec=0110', '0e8=0012 0ec=0112')), ['two layers that both add the line colour'])
+        self.assertEqual(asked('000=8010 020=000f 028=0042 0ea=0020 0d2=2000'), [])
+        self.assertEqual(asked('000=8010 020=000f 028=0010 0ea=0020'), ['a priority that changes with the dot'])
+        for registers, hidden in (('028=0010 098=0001', True), ('028=0000 098=0001', False), ('028=0000 098=0002', True), ('028=0010 098=0100', False),
+                                  ('028=0011 020=000e 098=0001', False)):
+            with self.subTest(registers):                               # the reduction of NBG0 hides NBG2, whose dots change their priority
+                self.assertEqual(asked('000=8010 020=000f 0ea=0020 ' + registers), [] if hidden else ['a priority that changes with the dot'])
 
 if __name__ == '__main__':
     unittest.main()

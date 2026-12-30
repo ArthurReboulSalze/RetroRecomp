@@ -1,0 +1,264 @@
+VDP2: the window that hides sprites.
+
+WCTLC's high byte makes the sprites transparent in the active area of the two normal windows, as for any background (ST-058-R2, 8.2). The window made
+of sprites stays refused. Clockwork Knight 2 closes and opens its scenes with it. Test: tests/vdp2_windows.c.
+
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index c234b130895078268d2a34f8b53b2381fa874c96..b61a2c61b96debcec504e35f54fb6772294374da 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -551,7 +551,7 @@ if(BUILD_TESTING AND SATURNLLR_VIDEO STREQUAL "software")
+     target_compile_definitions(saturn-high-resolution-gpu-test PRIVATE SATURNLLR_GPU_VIDEO)
+     target_link_libraries(saturn-high-resolution-gpu-test PRIVATE saturnllr::machine)
+     add_test(NAME saturn_high_resolution_gpu COMMAND saturn-high-resolution-gpu-test)
+-    # The line windows, in the same two builds.
++    # The line windows and the window on the sprites, in the same two builds.
+     add_executable(saturn-vdp2-windows-test tests/vdp2_windows.c)
+     target_include_directories(saturn-vdp2-windows-test PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/engine")
+     target_link_libraries(saturn-vdp2-windows-test PRIVATE saturnllr::machine)
+diff --git a/engine/vdp2_fine.inc b/engine/vdp2_fine.inc
+index 3631599fd7fd79a8bac9955639283876b244cf20..7bb44ef21c0552cd134df84a501dacaab837794e 100644
+--- a/engine/vdp2_fine.inc
++++ b/engine/vdp2_fine.inc
+@@ -918,8 +918,10 @@ static void fine_line(const FineJob *job, FineBand *work, unsigned y)
+     uint32_t back_color, line_color;
+     backdrop_colors(video, scene, y, &back_color, &line_color);
+     const Vdp2Windows windows = scene->line_windows ? windows_on_line(video, scene, y) : scene->windows;
+-    unsigned runs[SPRITE_LAYER][FINE_RUNS][2], run_count[SPRITE_LAYER] = {0}, calculated[FINE_RUNS][2];
++    unsigned runs[FINE_PLANES][FINE_RUNS][2], run_count[FINE_PLANES] = {0}, calculated[FINE_RUNS][2];
+     const unsigned calculated_count = job->calculates ? fine_runs(&windows, scene->calculation_window, job->dots, y, calculated) : 0;
++    if (scene->sprites_enabled)
++        run_count[SPRITE_LAYER] = fine_runs(&windows, scene->sprite_window, job->dots, y, runs[SPRITE_LAYER]);
+     uint8_t which[FINE_DOTS];
+     bool turned = false;
+     for (unsigned n = 0; n < scene->count; ++n) {
+@@ -970,10 +972,10 @@ static void fine_line(const FineJob *job, FineBand *work, unsigned y)
+                 }
+             }
+         }
+-        if (scene->sprites_enabled) {
++        if (run_count[SPRITE_LAYER])
+             fine_sprite_row(job, work, y * points + s);
+-            fine_layer(job, work, work->sprites, 0, count);
+-        }
++        for (unsigned r = 0; r < run_count[SPRITE_LAYER]; ++r)
++            fine_layer(job, work, work->sprites, runs[SPRITE_LAYER][r][0] * points, runs[SPRITE_LAYER][r][1] * points);
+         for (unsigned r = 0; r < calculated_count; ++r)
+             fine_calculate(job, work, line_color, calculated[r][0] * points, calculated[r][1] * points);
+         if (!job->halve)
+diff --git a/engine/vdp2_render.c b/engine/vdp2_render.c
+index f86e969d247ba7b23744cf3071d6aa08b4aeaec7..aa3e9421d39bde8e29887406d1e36635305b6aa6 100644
+--- a/engine/vdp2_render.c
++++ b/engine/vdp2_render.c
+@@ -663,7 +663,7 @@ typedef struct {
+     unsigned line_windows;                 /* bit 0: W0 is a line window and something uses it; bit 1: W1 */
+     unsigned window_across;                /* from a position across to a dot: the bits below it (table 8.1) */
+     int back_offset[3], sprite_offset[3];
+-    unsigned parameter_window, calculation_window;
++    unsigned parameter_window, calculation_window, sprite_window;  /* window control bits, 0 where no window applies */
+     bool sprites_enabled, back_per_line, line_per_line, two_parameters;
+     bool special_units;                    /* a screen has its colour calculation by character or by dot: see special_takes_part */
+ } Vdp2Scene;
+@@ -682,11 +682,18 @@ static bool prepare_scene(const SaturnVdp2 *video, Vdp2Scene *scene)
+     const bool by_window = scene->two_parameters && parameter_mode == PARAMETER_BY_WINDOW;
+     scene->parameter_window = by_window ? reg(video, 0x0d6) & LAYER_WINDOWS : 0;
+     if ((enabled & 0x20) || (video->ram_control & 0x3000) == 0x3000 ||
+-        (scene->color_calculation & 0x8000) || (reg(video, 0x0d6) & window_enables & ~scene->parameter_window) ||
+-        (scene->sprites_enabled && ((reg(video, 0x0d4) >> 8) & window_enables)))
++        (scene->color_calculation & 0x8000) || (reg(video, 0x0d6) & window_enables & ~scene->parameter_window))
+         return false;
+ 
+-    unsigned used_windows = 0;
++    /* The sprites are one screen, with the transparency window of any other (8.2, SPW0E to SPLOG): in its active area no dot of the frame
++       buffer is there, neither as the top image nor under it. The sprite window, made of the sprites themselves, is not drawn. The logic
++       bit without a window, which leaves nothing of the screen (page 194), is left out here: such pictures were drawn with their sprites. */
++    const unsigned sprite_window = scene->sprites_enabled ? reg(video, 0x0d4) >> 8 : 0;
++    if (sprite_window & window_enables & ~0x0au)
++        return false;
++    scene->sprite_window = (sprite_window & 0x0a) ? sprite_window & LAYER_WINDOWS : 0;
++
++    unsigned used_windows = scene->sprite_window;
+     for (unsigned i = 0; i < SPRITE_LAYER; ++i) {
+         if (!(enabled & (1u << i)))
+             continue;
+@@ -852,6 +859,8 @@ bool saturn_vdp2_gpu_prepare(const SaturnVdp2 *video, unsigned margin, unsigned
+         return false; /* The shader knows a screen's enable bit and the top bit of the colours. */
+     if (scene.line_windows)
+         return false; /* The shader has one rectangle a window. */
++    if (scene.sprite_window)
++        return false; /* The shader has windows on the backgrounds only. */
+     for (unsigned n = 0; n < scene.count; ++n)
+         if (scene.layers[scene.active[n]].rotation.coefficient_colors)
+             return false; /* The shader reads its coefficients in VRAM only. */
+@@ -1186,7 +1195,7 @@ static void compose_rows(const RowJob *job, unsigned first, unsigned end)
+                                  (color_calculation & (1u << i)) && (takes_part || units), !takes_part});
+                 }
+             }
+-            if (scene.sprites_enabled) {
++            if (scene.sprites_enabled && !(scene.sprite_window && window_hides(&windows, scene.sprite_window, x, y))) {
+                 unsigned sprite = 0;
+                 if (job->sprites_turned) {
+                     sprite = turned_sprite_dot(job, x, y);
+diff --git a/tests/fine_planes.c b/tests/fine_planes.c
+index df9b41cfb21b2d35176fdf9a9dbcc67d74f9f8c0..fd42407dcbf191ee3e6b3b84b054906acec9c183 100644
+--- a/tests/fine_planes.c
++++ b/tests/fine_planes.c
+@@ -307,7 +307,6 @@ static void random_scene(bool even)
+         set(i, next_random() & (i & 2 ? 0xff : 0x3ff));
+     for (unsigned i = 0x0d0; i < 0x0d8; i += 2)
+         set(i, one_in(2) ? 0 : next_random() & 0x8f8f);
+-    set(0x0d4, get(0x0d4) & 0x00ff);        /* no window on the sprites: the renderer has none */
+     set(0x0d6, get(0x0d6) & (get(0x0b0) == 3 ? 0x008f : 0));
+     for (unsigned w = 0; w < 2; ++w)
+         set(0x0d8 + 4 * w, one_in(3) ? 0x8000 | (next_random() & 7) : 0);   /* a line window: edges without order */
+diff --git a/tests/vdp2_windows.c b/tests/vdp2_windows.c
+index 6336dbad2f48e8abc1b243538c2eefa8793a7403..a307539177c5a77f7e7de9ddfc44118827242d94 100644
+--- a/tests/vdp2_windows.c
++++ b/tests/vdp2_windows.c
+@@ -1,4 +1,4 @@
+-/* The VDP2's line windows, in both software renderers, on scenes whose dots are worked out from the manual (ST-058-R2) by the test itself. Built
++/* The VDP2's line windows and the window on its sprites, in both software renderers, on scenes whose dots are worked out from the manual (ST-058-R2) by the test itself. Built
+    as the GPU video provider has it (SATURNLLR_GPU_VIDEO), it checks that this one refuses them. */
+ #include "vdp2.h"
+ #ifdef SATURNLLR_GPU_VIDEO
+@@ -367,6 +367,118 @@ static int test_not_used(void)
+     return 0;
+ }
+ 
++/* The frame buffer full of green dots of direct colour, in front of the background. */
++static void green_sprites(void)
++{
++    for (unsigned i = 0; i < SATURN_VDP1_FRAME_SIZE; i += 2) {
++        frame[i] = (0x8000 | GREEN) >> 8;
++        frame[i + 1] = GREEN & 255;
++    }
++    set(0x0e0, 0x0020);
++    set(0x0f0, 5);
++}
++
++/* The window on the sprites (8.2, SPW0A to SPLOG): rectangles and line windows, every side of each, by OR and by AND. */
++static int test_sprite_windows(void)
++{
++    for (unsigned lines = 0; lines < 4; ++lines)
++        for (unsigned bits = 0; bits < 32; ++bits) {
++            const unsigned control = (bits & 1) << 1 | (bits & 2) << 2 | (bits & 4) >> 2 | (bits & 8) >> 1 | (bits & 16) << 3;
++            if (!(control & 0x0a))
++                continue;
++            one_background(bits % 5, lines & 1);
++            green_sprites();
++            for (unsigned w = 0; w < 2; ++w)
++                if (lines & (1u << w)) {
++                    shape(w, w ? 40 : 10, w ? 190 : 150);
++                    line_window(w, 2);
++                } else {
++                    rectangle(w, w ? 30 : 70, 50, w ? 90 : 140, 170, 2);
++                }
++            set(0x0d4, control << 8);
++            CHECK(!hidden_where_active(control, GREEN, RED));
++        }
++    return 0;
++}
++
++/* One line window on the sprites and on the backgrounds, its outside transparent: nothing but the back screen around it. */
++static int test_sprites_and_backgrounds(void)
++{
++    one_background(0, 1);
++    set(0x020, 0x0101);
++    green_sprites();
++    for (unsigned y = 0; y < 256; ++y)
++        memset(frame + y * 1024, 0, 2 * 100);   /* the background shows left of dot 100 */
++    shape(0, 0, 223);
++    line_window(0, 2);
++    set(0x0d0, 0x0303); set(0x0d2, 0x0303); set(0x0d4, 0x0303);
++    CHECK(drawn());
++    for (unsigned y = 0; y < height; ++y)
++        for (unsigned x = 0; x < width; ++x)
++            CHECK(dot(x, y) == (inside(&windows[0], x, y) ? x < 100 ? RED : GREEN : BLUE));
++    CHECK(same_in_bands() && same_when_finer());
++    return 0;
++}
++
++/* A sprite dot in the active area is not the second image either (12.1): the background above is added to what lies further back. */
++static int test_no_sprite_under_a_screen(void)
++{
++    one_background(0, 0);
++    green_sprites();
++    set(0x0f8, 6);
++    set(0x0ec, 0x0101);
++    shape(0, 20, 200);
++    line_window(0, 2);
++    set(0x0d4, 0x0200);
++    CHECK(!hidden_where_active(2, YELLOW, MAGENTA));
++    return 0;
++}
++
++/* 640 and 704 dots: sprites of 8 bits, whose windows have single dots, and words, two dots wide, cut in the middle of one. */
++static int test_sprites_in_high_resolution(void)
++{
++    static uint8_t bytes[SATURN_VDP1_FRAME_SIZE];
++    for (unsigned mode = HIGH; mode <= (HIGH | 1); ++mode)
++        for (unsigned eight = 0; eight < 2; ++eight) {
++            one_background(1, mode);
++            green_sprites();
++            if (eight) {
++                memset(bytes, 5, sizeof(bytes));
++                color(5, GREEN);
++                set(0x0e0, 0x0008);
++            }
++            shape(0, 30, 180);
++            for (unsigned y = 0; y < MOST_LINES; ++y) {
++                windows[0].left[y] = 2 * windows[0].left[y] + 1;
++                windows[0].right[y] = 600 + (int)(y & 7);
++            }
++            line_window(0, 1);
++            set(0x0d4, 0x0300);
++            const SaturnVdp2Sprites sprites = {.shown = eight ? bytes : frame, .eight_bit = eight != 0};
++            CHECK(written && saturn_vdp2_render_frames(&video, &sprites, NULL, 0, 0, rgb, sizeof(rgb), &width, &height));
++            for (unsigned y = 0; y < height; ++y)
++                for (unsigned x = 0; x < width; ++x)
++                    CHECK(dot(x, y) == (inside(&windows[0], x, y) ? GREEN : RED));
++        }
++    return 0;
++}
++
++/* The sprite window stays refused, whichever screen asks for it; the logic bit without a window leaves the sprites as they were. */
++static int test_other_sprite_settings(void)
++{
++    one_background(0, 0);
++    green_sprites();
++    set(0x0d4, 0x8000);
++    CHECK(drawn() && dot(0, 0) == GREEN);
++    set(0x0d4, 0x2200);
++    CHECK(drawn());                         /* its bit counts with SPWINEN only */
++    set(0x0e0, 0x0012);
++    CHECK(!drawn());
++    set(0x0d4, 0x0200);
++    CHECK(drawn());
++    return 0;
++}
++
+ #ifdef SATURNLLR_GPU_VIDEO
+ static int test_left_to_software(void)
+ {
+@@ -378,6 +490,10 @@ static int test_left_to_software(void)
+     shape(0, 20, 200);
+     line_window(0, 2);
+     CHECK(!saturn_vdp2_gpu_prepare(&video, 0, 0, &gpu));
++    rectangle(0, 10, 10, 20, 20, 2);
++    CHECK(saturn_vdp2_gpu_prepare(&video, 0, 0, &gpu));
++    set(0x0d4, 0x0200);
++    CHECK(!saturn_vdp2_gpu_prepare(&video, 0, 0, &gpu));
+     return 0;
+ }
+ #endif
+@@ -392,7 +508,9 @@ int main(void)
+         return 1;
+ #endif
+     if (test_line_windows() || test_first_and_last_lines() || test_two_windows() || test_high_resolution() ||
+-        test_parameter_window() || test_calculation_window() || test_not_used())
++        test_parameter_window() || test_calculation_window() || test_not_used() ||
++        test_sprite_windows() || test_sprites_and_backgrounds() || test_no_sprite_under_a_screen() || test_sprites_in_high_resolution() ||
++        test_other_sprite_settings())
+         return 1;
+     puts("windows: right");
+     return 0;

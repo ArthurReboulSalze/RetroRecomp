@@ -152,27 +152,40 @@ def stop_reason(text: str) -> str | None:
 def _settings(registers: dict[int, int]) -> list[str]:
     """The features a refused picture's VDP2 registers ask for, the layers shown only; what the engine draws is not named."""
     get = registers.get
-    shown = get(0x020, 0)
+    on = shown = get(0x020, 0)
+    # NBG0 or NBG1 with many colours, or allowed to be reduced, leaves no room for other backgrounds (74-screens-without-room.patch).
+    colours = get(0x028, 0) >> 4 & 7, get(0x028, 0) >> 12 & 3
+    crowded = [shown >> index & 1 and (colours[index] >= 2 or reduced & 2 or colours[index] == 1 and reduced & 1)
+               for index, reduced in ((0, get(0x098, 0)), (1, get(0x098, 0) >> 8))]
+    shown &= ~((0b1110 if colours[0] == 4 else 0b0100) if crowded[0] else 0) & ~(0b1000 if crowded[1] else 0)
     layers = [index for index in range(4) if shown & 1 << index] + ([4] if shown & 0x10 else [])
     found = []
     if shown & 0x20:
         found.append('a second rotating layer')
     if any(get(0x0EA, 0) >> 2 * index & 3 > 1 for index in layers):
         found.append('a priority that changes with the dot')
-    # A transparency by character or by dot is drawn (63-special-colour-calculation.patch), but for these cases.
-    special = {index: get(0x0EE, 0) >> 2 * index & 3 for index in layers if get(0x0EC, 0) >> index & 1 and get(0x0EE, 0) >> 2 * index & 3 in (1, 2)}
+    # A transparency by character or by dot is drawn (63-special-colour-calculation.patch), but for these cases. A layer that others hide still says that
+    # the picture has one (74).
+    special = {index: get(0x0EE, 0) >> 2 * index & 3 for index in range(5) if on >> index & get(0x0EC, 0) >> index & 1 and get(0x0EE, 0) >> 2 * index & 3 in (1, 2)}
     depth = {0: get(0x028, 0) >> 4 & 7, 1: get(0x028, 0) >> 12 & 3, 2: get(0x02A, 0) >> 1 & 1, 3: get(0x02A, 0) >> 5 & 1, 4: get(0x02A, 0) >> 12 & 7}
-    if any(mode == 2 and depth[index] >= 3 for index, mode in special.items()):
+    if any(special.get(index) == 2 and depth[index] >= 3 for index in layers):
         found.append('a transparency chosen by colour codes in a layer that has none')
     mixed = get(0x0EC, 0)
-    if special and mixed & 0x420 == 0x420 and not get(0x000, 0) & 2 and get(0x0E8, 0) & (mixed & shown & 0x1F | (mixed & 0x40) >> 1):
+    adding = get(0x0E8, 0) & (mixed & shown & 0x1F | (mixed & 0x40) >> 1)            # the layers that calculate and add the line colour
+    if special and mixed & 0x420 == 0x420 and not get(0x000, 0) & 2 and adding:
         found.append('four images mixed in one dot')
     windows = [get(0x0D0 + (index & 2), 0) >> 8 * (index & 1) & 0xFF for index in layers if index < 4] + ([get(0x0D4, 0) & 0xFF] if 4 in layers else [])
+    windows.append(get(0x0D4, 0) >> 8 if get(0x0E0, 0) & 0x10 else 0)                 # the sprites' own
     mixing = get(0x0D6, 0) >> 8 if special else 0        # the window of the colour calculation, looked at for that transparency only
     if any(window & 0x20 for window in windows) or (mixing & 0x20 and get(0x0E0, 0) & 0x10):
         found.append('a window made of sprites')
-    if any(window & 2 << 2 * number and get(0x0D8 + 4 * number, 0) & 0x8000 for window in windows + [mixing] for number in range(2)):
-        found.append('a window with its own edges on each line')
+    # A line colour by dot is drawn (73-line-colour-by-dot.patch), but for these cases.
+    sides = {0: (0,), 1: (1,), 2: (0,), 3: (0, 1)}[get(0x0B0, 0) & 3]                                      # the tables the rotation mode reads it from (6.4)
+    if 4 in layers and any(get(0x0B4, 0) >> 8 * side & 0x13 == 0x11 for side in sides) and adding:
+        if get(0x022, 0) & 0x10 and get(0x022, 0) & 0x0F00:                                                # a block of one dot is none
+            found.append('blocks of dots in a rotating layer with its own line colour')
+        if adding & ~0x10:
+            found.append('two layers that both add the line colour')
     return found
 
 
