@@ -240,6 +240,8 @@ void Cr511::execute(int64_t now) {
         }
         case 0x81:                                      // the status
             status &= (uint8_t)~DONE;
+            // a stop under way, read for the first time: its end is told a sector after this, never while the answer is still on its way (a driver may take the two for one)
+            if (told && still_at != NEVER) still_at = std::max(still_at, now + second / 75);
             told = false;
             answer[0] = status;
             answer_with(1, now);

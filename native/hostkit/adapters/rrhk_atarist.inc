@@ -99,7 +99,9 @@ static struct {
 } sa;
 
 /* Player 1's pad is the joystick of port 1 or the mouse (rrhk_pad_mouse.inc): the row at the top of player 1's gamepad page. */
-static const RrhkPadRow s_pad_rows[1] = {{1, "Acts as", 3, x_pad_modes, x_pad_mode, x_pad_mode_set, x_pad_mode_icon, true}};
+/* Chosen again, « Both » has its mouse again (s_second_plays), as once the PC's own mouse is used (a restart is a new process). */
+static void s_pad_mode_set(int mode) { s_second_plays = false; x_pad_mode_set(mode); }
+static const RrhkPadRow s_pad_rows[1] = {{1, "Acts as", 3, x_pad_modes, x_pad_mode, s_pad_mode_set, x_pad_mode_icon, true}};
 
 static unsigned s_joystick_bits(uint16_t pad) {
    unsigned bits = 0;
@@ -128,6 +130,7 @@ static void s_inputs(void) {
    SDL_Keymod mod = SDL_GetModState();
    memset(held, 0, sizeof held);
    if (s_joystick_bits(ca.pad[1])) s_second_plays = true;
+   else if (mouse_grab && (mouse_dx || mouse_dy || mouse_buttons)) s_second_plays = false;      /* the device used last, as the Amiga's port 1 */
    mouse_game = x_pad_is_mouse();
    player_poll();
    if (!player_blocked() && input_focus) {

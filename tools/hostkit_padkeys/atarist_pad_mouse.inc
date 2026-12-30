@@ -42,7 +42,10 @@ static void pad_mouse_checks(void) {
     PM_CHECK(given[901] == (RR_ST_JOY_LEFT | RR_ST_JOY_FIRE) && (int8_t)given[902] < 0 && given[904] == 1 && !rrhk_adapter()->pad_default(0, S_FIRE));
     frame(0, 1u << S_FIRE); pm_alone();
     PM_CHECK(given[901] == (RR_ST_JOY_LEFT | RR_ST_JOY_FIRE) && !given[902] && !given[904]);
-    s_second_plays = false; x_pad_apply(0); s_pad_mode_load(); PM_CHECK(row->get() == 2);
+    row->set(2); pm_alone(); PM_CHECK((int8_t)given[902] < 0 && given[904] == 1);                         /* chosen again */
+    frame(0, 1u << S_FIRE); pm_alone(); PM_CHECK(!given[902]);
+    mouse_grab = true; mouse_dx = 3; pm_alone(); mouse_dx = 0; pm_alone(); PM_CHECK((int8_t)given[902] < 0); mouse_grab = false;      /* the PC's own mouse, moved */
+    x_pad_apply(0); s_pad_mode_load(); PM_CHECK(row->get() == 2);
     pm_axis(0); pm_button(SDL_CONTROLLER_BUTTON_A, 0); row->set(1);
     frame(0, 1u << S_FIRE);
     PM_CHECK(!given[901] && given[900] == RR_ST_JOY_FIRE);                  /* player 2's joystick is not concerned */
