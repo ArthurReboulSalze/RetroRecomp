@@ -376,6 +376,13 @@ fn the_signs_say_where_each_game_stands() {
     app.on_event("rows_android", &json(r#"{"rows":{"Wonder Boy":{"android":true},"Alex Kidd in Miracle World":{"android_state":"making"},"Castle of Illusion":{"android_state":"failed","android_why":"no room"},"Sonic the Hedgehog":{}}}"#));
     assert_eq!(way(&app, "Wonder Boy"), Some((Stage::Waits, Stage::Waits, "")), "chosen for it alone");
     assert_eq!(way(&app, "Alex Kidd in Miracle World"), Some((Stage::Done, Stage::Runs, "phone_state_making")));
+    // a marked row shows it whatever became of it on the PC; « For: PC » again takes the sign off the ones the list had marked
+    for (status, pc) in [("stopped", Stage::Waits), ("error", Stage::Failed), ("duplicate", Stage::Waits), ("created_look", Stage::Done)] {
+        app.ui.queue.get_mut("Wonder Boy").unwrap().status = status.into();
+        assert_eq!(way(&app, "Wonder Boy"), Some((pc, Stage::Waits, "")), "{status}");
+    }
+    app.on_event("rows_android", &json(r#"{"rows":{"Wonder Boy":{}}}"#));
+    assert_eq!(way(&app, "Wonder Boy"), None);
     assert_eq!(way(&app, "Sonic the Hedgehog"), None, "what is absent is so");
     // the reason, under the pointer
     app.ui.queue.rows.iter_mut().find(|row| row.title == "Castle of Illusion").unwrap().status = "created".into();
