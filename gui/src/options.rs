@@ -763,9 +763,17 @@ pub fn paint(ui: &mut Ui, placed: &Placed, p: &mut Paint) {
             let title_style = crate::text::Style { bold: true, ..style };
             let half = p.text.line_height(title_style) / 2;
             let frame = Rect::new(rect.x, rect.y + half, rect.w, rect.h - half);
-            p.c.round_frame(frame, p.px(if modern { kit::LIST } else { 4.0 }), 1, pal.subtle_border);
             let words = p.text.elide(title, rect.w - p.px(24.0), title_style);
             let w = p.text.width(&words, title_style);
+            if modern {
+                // no frame round a group (its fields have theirs: never a frame inside a frame): its title, and a thin line that fades after it
+                let t = p.tones();
+                let from = rect.x + p.px(12.0) + w + p.px(10.0);
+                p.shaded(Rect::new(from, frame.y, (rect.right() - from).max(0), kit::hair(p.s)), false, &[(0.0, t.line_strong, 255), (1.0, t.line, 0)]);
+                p.text.draw(p.c, &words, rect.x + p.px(12.0), rect.y, title_style, t.accent);
+                continue;
+            }
+            p.c.round_frame(frame, p.px(4.0), 1, pal.subtle_border);
             p.c.fill(Rect::new(rect.x + p.px(8.0), rect.y, w + p.px(8.0), half * 2), pal.background);
             let ink = p.title_ink();
             p.text.draw(p.c, &words, rect.x + p.px(12.0), rect.y, title_style, ink);
@@ -777,7 +785,7 @@ pub fn paint(ui: &mut Ui, placed: &Placed, p: &mut Paint) {
             }
             let target = Target::Opt(number, index);
             let state = State { hover: ui.hover == Some(target), pressed: ui.pressed == Some(target) && ui.hover == Some(target),
-                                disabled: !widget.enabled };
+                                disabled: !widget.enabled, keyed: false };
             match &widget.kind {
                 Kind::Section(_) => {}
                 Kind::Part { part, name } => {
@@ -785,7 +793,7 @@ pub fn paint(ui: &mut Ui, placed: &Placed, p: &mut Paint) {
                     let radius = p.px(if modern { kit::FIELD } else { 4.0 });
                     if modern && (shown || state.hover) {
                         // as a line of the side bar: its ground, and the accent's mark at its edge
-                        p.c.round_rect(rect, radius, if shown { pal.button } else { crate::theme::mix(pal.background, pal.button, 0.55) });
+                        p.c.round_rect(rect, radius, if shown { pal.button } else { p.tones().bar_lit });
                     } else if shown || state.hover {
                         p.c.round_rect(rect, radius, if shown { pal.selected } else { pal.hover });
                     }
@@ -867,6 +875,16 @@ pub fn paint(ui: &mut Ui, placed: &Placed, p: &mut Paint) {
                     let radius = (rect.h as f32 / 2.0 - p.px(5.0) as f32).max(3.0);
                     p.spinner(rect.centre(), radius, ui.spin, pal.gold);
                 }
+            }
+        }
+        if modern && scrolling && column.scrolls {
+            // no frame ends the view: what goes on above or under it dissolves
+            let ground = p.tones().page;
+            if scroll > 0 {
+                p.dissolved(column.view, true, ground);
+            }
+            if scroll + column.view.h < column.content {
+                p.dissolved(column.view, false, ground);
             }
         }
         p.c.clip = saved;

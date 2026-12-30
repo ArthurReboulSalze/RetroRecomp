@@ -593,7 +593,7 @@ impl Dialog {
                 y += p.px(14.0);
                 let rect = Rect::new(frame.x + pad, y, inner, button_h);
                 self.rects.push(rect);
-                let state = State { hover: self.hover == Some(index) || self.focus == index, ..State::default() };
+                let state = State { hover: self.hover == Some(index) || self.focus == index, keyed: self.hover != Some(index), ..State::default() };
                 p.button(rect, &choice.label, if choice.primary { Look::Primary } else { Look::Plain }, state, body);
                 y += button_h;
                 if notes[index].iter().any(|l| !l.is_empty()) {
@@ -619,7 +619,7 @@ impl Dialog {
                 rects[*index] = Rect::new(frame.right() - pad - rw, y + row as i32 * (button_h + gap), rw, button_h);
             }
             for (index, (choice, rect)) in self.choices.iter().zip(&rects).enumerate() {
-                let state = State { hover: self.hover == Some(index) || self.focus == index, ..State::default() };
+                let state = State { hover: self.hover == Some(index) || self.focus == index, keyed: self.hover != Some(index), ..State::default() };
                 p.button(*rect, &choice.label, if choice.primary { Look::Primary } else { Look::Plain }, state, body);
             }
             self.rects = rects;
@@ -637,7 +637,7 @@ impl Dialog {
             }
             rects.reverse();
             for (index, (choice, rect)) in self.choices.iter().zip(&rects).enumerate() {
-                let state = State { hover: self.hover == Some(index) || self.focus == index, ..State::default() };
+                let state = State { hover: self.hover == Some(index) || self.focus == index, keyed: self.hover != Some(index), ..State::default() };
                 p.button(*rect, &choice.label, if choice.primary { Look::Primary } else { Look::Plain }, state, body);
             }
             self.rects = rects;

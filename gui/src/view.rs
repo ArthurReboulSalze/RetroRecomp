@@ -770,7 +770,13 @@ pub fn paint(ui: &mut Ui, l: &Layout, p: &mut Paint) {
         return;
     }
     if let Some(placed) = &l.modern {
+        // what is covered moves no more: the growing line is for what the pointer is really on
+        let grown = p.c.lit;
+        if ui.overlay.is_some() || ui.covers.is_some() || ui.board.is_some() || ui.memory.is_some() || ui.mp.modal() || !ui.extras.panels.is_empty() {
+            p.c.lit = 1.0;
+        }
         crate::modern::paint(ui, l, placed, p);
+        p.c.lit = grown;
         if ui.ready {
             paint_overlays(ui, l, p);
         }
@@ -908,7 +914,7 @@ fn paint_button(ui: &Ui, p: &mut Paint, btn: Btn, rect: Rect) {
     let enabled = ui.enabled(btn);
     let target = Target::Button(btn);
     let held = ui.pressed == Some(target) && ui.hover == Some(target) || btn == Btn::Options && ui.options_open;
-    let state = State { hover: ui.hover == Some(target), pressed: held, disabled: !enabled };
+    let state = State { hover: ui.hover == Some(target), pressed: held, disabled: !enabled, keyed: false };
     p.button_face(rect, btn.look(), state);
     let accent = matches!(btn, Btn::Help | Btn::ConvertAll);
     let badge = (btn == Btn::NewPaths || btn == Btn::Update && ui.extras.news()) && enabled;

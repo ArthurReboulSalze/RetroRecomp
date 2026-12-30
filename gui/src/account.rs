@@ -491,7 +491,7 @@ pub fn paint(ui: &mut Ui, corner: &Corner, ink: (u32, u32, u32), clock: Clock, p
                                (crate::view::Btn::Sign, corner.sign, ui.tr(if ui.player.signed { "account_sign_out" } else { "account_sign_in" }))] {
         let target = Target::Button(btn);
         let enabled = ui.enabled(btn);
-        let state = State { hover: ui.hover == Some(target), pressed: ui.pressed == Some(target) && ui.hover == Some(target), disabled: !enabled };
+        let state = State { hover: ui.hover == Some(target), pressed: ui.pressed == Some(target) && ui.hover == Some(target), disabled: !enabled, keyed: false };
         p.button_face(rect, Look::Plain, state);
         let colour = if enabled { p.pal.text } else { p.pal.disabled };
         let style = button_style(p.s);

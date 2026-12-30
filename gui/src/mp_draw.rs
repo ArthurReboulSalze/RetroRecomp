@@ -274,9 +274,14 @@ impl Kit<'_, '_, '_> {
         };
         match kind {
             _ if self.p.modern() => {
-                let state = State { hover, pressed: held, disabled: !enabled };
+                let state = State { hover, pressed: held, disabled: !enabled, keyed: false };
                 match kind {
-                    Kind::Soft if enabled => self.p.filled(rect, kit::FIELD, if hover { pal.hover } else { pal.button }),
+                    Kind::Soft if enabled => {
+                        self.p.filled(rect, kit::FIELD, if hover { pal.hover } else { pal.button });
+                        if hover {
+                            self.p.lit_line(rect, kit::FIELD, pal.gold);
+                        }
+                    }
                     _ => self.p.button_face(rect, if gold { Look::Primary } else { Look::Plain }, state),
                 }
             }
@@ -506,6 +511,16 @@ pub fn end(k: &mut Kit, mp: &mut Mp, area: Area, room: Rect, saved: Rect, top: i
     let first = mp.scroll.get(&area).copied().unwrap_or(0).clamp(0, most);
     mp.scroll.insert(area, first);
     mp.extent.insert(area, (room, content));
+    if k.pane && k.p.modern() && most > 0 {
+        // the pane has no frame in « Moderne »: what goes on above or under its view dissolves
+        let (ground, shown) = (k.p.tones().page, room.intersect(saved));
+        if first > 0 {
+            k.p.dissolved(shown, true, ground);
+        }
+        if first < most {
+            k.p.dissolved(shown, false, ground);
+        }
+    }
     k.scrollbar(area, room, content, first);
     let shown = room.intersect(saved);
     if content > room.h && !shown.is_empty() {

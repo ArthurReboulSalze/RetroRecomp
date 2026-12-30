@@ -79,7 +79,7 @@ impl Plate {
         let left = frame.right() - pad_x - count * w - (count - 1) * gap;
         dialog.rects = (0..count).map(|index| Rect::new(left + index * (w + gap), frame.bottom() - pad_y - button_h, w, button_h)).collect();
         for (index, (choice, rect)) in dialog.choices.iter().zip(&dialog.rects).enumerate() {
-            let state = State { hover: dialog.hover == Some(index) || dialog.focus == index, ..State::default() };
+            let state = State { hover: dialog.hover == Some(index) || dialog.focus == index, keyed: dialog.hover != Some(index), ..State::default() };
             p.button(*rect, &choice.label, if choice.primary { Look::Primary } else { Look::Plain }, state, small);
         }
         p.close_card(frame, pal.gold, &under);

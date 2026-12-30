@@ -15,6 +15,8 @@ pub struct Tones {
     pub window: Rgb,
     pub page: Rgb,
     pub inset: Rgb,
+    /// A field that cannot be written in now: apart from the page and from a live field, whatever the theme.
+    pub off: Rgb,
     /// Something chosen or filled without being the accent, and the same under the pointer.
     pub control: Rgb,
     pub control_lit: Rgb,
@@ -45,7 +47,7 @@ impl Tones {
     pub fn of(pal: &Palette) -> Tones {
         Tones {
             // one ground for the bar and the page (Arthur, 30 December 2026: no frame inside a frame): thin lines part them
-            window: pal.header, page: pal.header, inset: pal.field, control: pal.button, control_lit: pal.hover,
+            window: pal.header, page: pal.header, inset: pal.field, off: mix(pal.header, pal.button, 0.4), control: pal.button, control_lit: pal.hover,
             line: pal.subtle_border, line_strong: pal.border, faint: mix(pal.field, pal.subtle_border, 0.5), bar_faint: mix(pal.header, pal.subtle_border, 0.6),
             text: pal.text, muted: pal.muted, disabled: pal.disabled, accent: pal.gold, accent_lit: pal.gold_hover, on_accent: pal.gold_text,
             soft: pal.selected, soft_lit: mix(pal.selected, pal.gold, 0.12), soft_line: mix(pal.selected, pal.gold, 0.35),
@@ -180,15 +182,32 @@ impl Paint<'_, '_> {
         }
     }
 
+    /// Where a view that scrolls has no frame to end it: its last pixels dissolve into `ground`, at its head (`above`) or at its foot, so that no word or
+    /// button is cut through in mid-air.
+    pub fn dissolved(&mut self, view: Rect, above: bool, ground: Rgb) {
+        let tall = self.px(18.0).min(view.h / 3);
+        for row in 0..tall {
+            // strongest at the very edge
+            let strength = 255 * (tall - row) as u32 / tall.max(1) as u32;
+            let y = if above { view.y + row } else { view.bottom() - 1 - row };
+            self.c.fill_alpha(Rect::new(view.x, y, view.w, 1), ground, strength);
+        }
+    }
+
     /// Under the pointer: a short line of `colour` grows from the middle of the lower edge and fades at its ends (Arthur, 30 December 2026: a light
     /// move, a small line in the contrast colour). `radius`: the corners it stays between.
     pub fn lit_line(&mut self, rect: Rect, radius: f32, colour: Rgb) {
+        self.lit_line_at(rect, radius, colour, 0.0);
+    }
+
+    /// The same, `lift` design pixels over the edge: inside a button filled with the accent, where a line on the edge itself would read as a notch.
+    pub fn lit_line_at(&mut self, rect: Rect, radius: f32, colour: Rgb, lift: f32) {
         let half = ((rect.w / 2 - self.px(radius)).max(0) as f32 * 0.8 * self.c.lit).round() as i32;
         if half < 2 {
             return;
         }
         let wide = self.px(2.0).max(2);
-        let place = Rect::new(rect.x + rect.w / 2 - half, rect.bottom() - wide, 2 * half, wide);
+        let place = Rect::new(rect.x + rect.w / 2 - half, rect.bottom() - wide - self.px(lift), 2 * half, wide);
         self.shaded(place, false, &[(0.0, colour, 0), (0.5, colour, 255), (1.0, colour, 0)]);
     }
 
@@ -206,13 +225,13 @@ impl Paint<'_, '_> {
             Look::Bare => {}
             Look::Primary => {
                 self.filled(rect, FIELD, if !live { t.control } else if lit { t.accent_lit } else { t.accent });
-                if lit {
-                    self.lit_line(rect, FIELD, t.on_accent);
+                if lit && !state.keyed {
+                    self.lit_line_at(rect, FIELD, t.on_accent, 4.0);
                 }
             }
             Look::Convert if live => {
                 self.boxed(rect, FIELD, t.soft_line, if lit { t.soft_lit } else { t.soft });
-                if lit {
+                if lit && !state.keyed {
                     self.lit_line(rect, FIELD, t.accent);
                 }
             }
@@ -222,7 +241,7 @@ impl Paint<'_, '_> {
                 }
                 let (radius, wide) = (self.px(FIELD), hair(self.s));
                 self.c.round_frame(rect, radius, wide, if live { if lit { t.line_strong } else { t.line } } else { mix(t.page, t.line, 0.6) });
-                if lit {
+                if lit && !state.keyed {
                     self.lit_line(rect, FIELD, t.accent);
                 }
             }
@@ -259,14 +278,17 @@ impl Paint<'_, '_> {
             (Kind::Tinted, true) => (t.line, t.window, t.disabled, t.disabled, false),
             (Kind::Outlined(_), false) => (if lit { t.line_strong } else { t.line }, if state.pressed { t.control_lit } else if lit { t.control } else { ground }, t.text, if lit { t.accent } else { t.muted }, false),
             (Kind::Outlined(_), true) => (mix(ground, t.line, 0.6), ground, t.disabled, t.disabled, false),
-            (Kind::Filled, false) => { let fill = if lit { t.control_lit } else { t.control }; (fill, fill, t.text, if lit { t.accent } else { t.muted }, false) }
+            // (an edge of its own: on a light theme its ground is close to the page's)
+            (Kind::Filled, false) => { let fill = if lit { t.control_lit } else { t.control }; (mix(fill, t.line_strong, 0.35), fill, t.text, if lit { t.accent } else { t.muted }, false) }
             (Kind::Filled, true) => (t.control, t.control, t.disabled, t.disabled, false),
         };
         let radius = if kind == Kind::Primary { 12.0 } else { 10.0 };
         let rect = if state.pressed && !state.disabled { Rect { y: rect.y + hair(self.s), ..rect } } else { rect };
         self.boxed(rect, radius, edge, inside);
-        if lit {
-            self.lit_line(rect, radius, if kind == Kind::Primary { t.on_accent } else { t.accent });
+        if lit && kind == Kind::Primary {
+            self.lit_line_at(rect, radius, t.on_accent, 4.0);
+        } else if lit {
+            self.lit_line(rect, radius, t.accent);
         }
         if focused {
             self.focus_ring(rect, radius);

@@ -347,7 +347,7 @@ pub fn paint(ui: &mut Ui, l: &Layout, m: &Placed, p: &mut Paint) {
     for (btn, rect) in l.buttons.iter().filter(|(_, rect)| rect.x >= m.bar.right() && !l.table.contains(rect.x, rect.y)) {
         button(ui, m, p, *btn, *rect, t.page);
     }
-    footer(ui, l, p);
+    footer(ui, l, m, p);
     if let Some(strip) = l.strip {
         paint_strip(ui, strip, p);
     }
@@ -425,7 +425,7 @@ fn button(ui: &Ui, m: &Placed, p: &mut Paint, btn: Btn, rect: Rect, ground: u32)
             let (icon, key) = face(btn);
             let worded = rect.w > rect.h + p.px(6.0);
             // (in the empty list the words are always whole)
-            let key = short(btn).filter(|_| m.shortened.contains(&btn) && ground == t.page).unwrap_or(key);
+            let key = short(btn).filter(|_| m.shortened.contains(&btn) && m.head.contains(rect.x, rect.y)).unwrap_or(key);
             let word = if worded { ui.strings.t(key).trim_end_matches('…').to_string() } else { String::new() };
             let count = if btn == Btn::NewPaths { waiting_paths(ui) } else { None };
             let kind = if matches!(btn, Btn::AddRoms | Btn::ScanGames) { Kind::Filled } else { Kind::Outlined(ground) };
@@ -498,15 +498,17 @@ fn paint_strip(ui: &Ui, rect: Rect, p: &mut Paint) {
 
 fn table(ui: &Ui, l: &Layout, m: &Placed, p: &mut Paint) {
     let t = p.tones();
-    p.boxed(l.table, 14.0, t.line, t.inset);
     let inner = l.table.inset(hair(p.s), hair(p.s));
     if let Some(area) = l.empty {
+        // the dashes are its only frame
+        p.filled(l.table, 14.0, t.inset);
         empty(ui, area, p);
         for (btn, rect) in l.buttons.iter().filter(|(btn, rect)| matches!(btn, Btn::AddRoms | Btn::AddFolder) && area.contains(rect.x, rect.y)) {
             button(ui, m, p, *btn, *rect, t.inset);
         }
         return;
     }
+    p.boxed(l.table, 14.0, t.line, t.inset);
     let radius = p.px(14.0) - hair(p.s);
     let under = p.c.corners_under(inner, radius);
     // --- the captions
@@ -669,8 +671,8 @@ fn status(ui: &Ui, p: &mut Paint, row: &crate::model::Row, words: &str, cell: Re
 fn empty(ui: &Ui, area: Rect, p: &mut Paint) {
     let t = p.tones();
     let lit = ui.hover == Some(Target::EmptyState);
-    let frame = area.inset(p.px(14.0), p.px(14.0));
-    p.dashes(frame, 12.0, if lit { t.accent } else { t.line_strong });
+    let frame = area.inset(-hair(p.s), -hair(p.s));
+    p.dashes(frame, 14.0, if lit { t.accent } else { t.line_strong });
     let (title, hint) = (strong(p.s, 18.0), plain(p.s, 14.0));
     let block = blank(p.text, p.s, area);
     if let Some(y) = block.art {
@@ -688,12 +690,18 @@ fn empty(ui: &Ui, area: Rect, p: &mut Paint) {
 }
 
 /// The window's last line: how the fallback is told, or what is counted; the motto, the version.
-fn footer(ui: &Ui, l: &Layout, p: &mut Paint) {
+fn footer(ui: &Ui, l: &Layout, m: &Placed, p: &mut Paint) {
     let t = p.tones();
     let (f, style) = (l.footer, plain(p.s, SMALL));
     let middle = f.y + f.h / 2;
-    let (words, counting) = crate::view::footer_words(ui);
-    if counting {
+    let (mut words, counting) = crate::view::footer_words(ui);
+    // a silent job the bar has no line for (side.rs): said here, whatever the page
+    let voiced = ui.doing().filter(|_| m.voice.is_none());
+    let mut ink = t.muted;
+    if let Some(doing) = &voiced {
+        (words, ink) = (doing.words.clone(), t.text);
+        p.turning((f.x + p.px(4.0), middle), 11.0, doing.turns.then_some(ui.spin), t.accent, t.soft_line);
+    } else if counting {
         p.turning((f.x + p.px(4.0), middle), 11.0, Some(ui.clock.elapsed().as_secs_f32() % 1.0), t.accent, t.soft_line);
     } else {
         p.c.disc(f.x as f32 + 3.5 * p.s.0, middle as f32, 3.5 * p.s.0, t.green);
@@ -703,5 +711,5 @@ fn footer(ui: &Ui, l: &Layout, p: &mut Paint) {
     let taken = p.text.width(&shown, style).min(f.w * 2 / 3);
     p.text_left(Rect::new(f.right() - taken, f.y, taken, f.h), &shown, style, t.muted);
     let from = f.x + p.px(15.0);
-    p.text_left(Rect::new(from, f.y, (f.right() - taken - p.px(16.0) - from).max(0), f.h), &words, style, t.muted);
+    p.text_left(Rect::new(from, f.y, (f.right() - taken - p.px(16.0) - from).max(0), f.h), &words, style, ink);
 }

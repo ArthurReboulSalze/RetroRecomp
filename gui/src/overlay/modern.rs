@@ -151,7 +151,7 @@ impl Dialog {
         for (index, choice) in self.choices.iter().enumerate().rev().filter(|(index, _)| tiles[*index].is_none()) {
             let w = (p.text.width(&choice.label, body) + p.px(28.0)).max(p.px(90.0));
             let rect = Rect::new(right - w, frame.bottom() - pad - button_h, w, button_h);
-            let state = State { hover: self.hover == Some(index) || self.focus == index, ..State::default() };
+            let state = State { hover: self.hover == Some(index) || self.focus == index, keyed: self.hover != Some(index), ..State::default() };
             p.button(rect, &choice.label, if choice.primary { Look::Primary } else { Look::Plain }, state, body);
             self.rects[index] = rect;
             right -= w + p.px(8.0);

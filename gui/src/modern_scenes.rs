@@ -164,7 +164,7 @@ fn modern_pictures() {
         ("small-folded", "folded", (1060, 720), 1.0), ("least", "running-open", (1060, 530), 1.0), ("least-folded", "folded", (1060, 530), 1.0), ("upright", "running", (554, 940), 1.0),
         ("more", "running", (1500, 950), 1.0), ("more-least", "running", (1060, 530), 1.0), ("language", "ready", (1500, 950), 1.0), ("stop", "running", (1500, 950), 1.0),
         ("player", "running", (1060, 720), 1.0), ("games", "games", (1500, 950), 1.0), ("games-arthur", "games", (1113, 932), 1.0), ("games-running", "games-running", (1113, 932), 1.0), ("games-least", "games", (1060, 530), 1.0),
-        ("games-upright", "games", (554, 940), 1.0), ("multi", "multi", (1113, 932), 1.0), ("voice-scan", "ready", (1113, 932), 1.0), ("voice-stop", "running", (1113, 932), 1.0), ("voice-folded", "folded", (1060, 720), 1.0), ("voice-games", "games", (1113, 932), 1.0),
+        ("games-upright", "games", (554, 940), 1.0), ("multi", "multi", (1113, 932), 1.0), ("voice-scan", "ready", (1113, 932), 1.0), ("voice-stop", "running", (1113, 932), 1.0), ("voice-folded", "folded", (1060, 720), 1.0), ("voice-games", "games", (1113, 932), 1.0), ("voice-games-least", "games", (1120, 530), 1.0), ("voice-running-folded", "folded", (1060, 720), 1.0),
         ("hover-button", "ready", (1113, 932), 1.0), ("hover-growing", "ready", (1113, 932), 1.0),
         ("hover-part", "ready", (1113, 932), 1.0), ("hover-main", "ready", (1113, 932), 1.0), ("hover-field", "ready", (1113, 932), 1.0), ("125", "running", (1400, 1175), 1.25), ("200", "running", (2240, 1880), 2.0),
     ] {

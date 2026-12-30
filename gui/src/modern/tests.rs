@@ -568,3 +568,45 @@ fn a_frame_of_convert_costs_no_more_than_todays() {
         println!("{name}: layout {:.3} ms, paint {:.3} ms (medians; least {:.3} and {:.3})", placed[100], painted[100], placed[0], painted[0]);
     }
 }
+
+/// A silent job said in the bar takes nothing away: the queue's figures, its ring and the machines' list stay where they were, and its line lies on nothing. Where
+/// the bar has no room for it, the window's last line says it.
+#[test]
+fn a_silent_job_is_said_without_taking_anything_away() {
+    in_every_language(|language, faults| {
+        let (mut ui, mut text) = (window(language), text(language));
+        for (size, scale, closed) in windows() {
+            ui.bar_closed = closed;
+            for name in STATES {
+                state(&mut ui, name);
+                sign(&mut ui, true);
+                ui.scanning = None;
+                let before = layout(&ui, &mut text, Scale(scale), size);
+                ui.scanning = Some((40, 12, 40));
+                ui.doing_settled();
+                assert!(ui.doing().is_some(), "a scan is a job");
+                let l = layout(&ui, &mut text, Scale(scale), size);
+                ui.scanning = None;
+                let (was, m) = (before.modern.as_ref().unwrap(), l.modern.as_ref().unwrap());
+                let at = format!("{language} {size:?} x{scale} {} {name}", if m.folded { "folded" } else { "open" });
+                let kept = |m: &super::Placed| (m.glance.is_some(), m.ring.is_some(), m.machines.lines.is_empty());
+                if kept(was) != kept(m) {
+                    faults.push(format!("{at}: the job took something away: {:?} then {:?}", kept(was), kept(m)));
+                }
+                if let Some(voice) = m.voice {
+                    if m.folded && m.ring.is_some() {
+                        faults.push(format!("{at}: two rings in the folded bar"));
+                    }
+                    for (piece, rect) in pieces(&l) {
+                        if !rect.intersect(voice).is_empty() {
+                            faults.push(format!("{at}: the job's line {voice:?} lies on {piece} {rect:?}"));
+                        }
+                    }
+                    if hit(&ui, &l, voice.centre().0, voice.centre().1) != Some(Target::Doing) {
+                        faults.push(format!("{at}: the job's line gives no hint"));
+                    }
+                }
+            }
+        }
+    });
+}

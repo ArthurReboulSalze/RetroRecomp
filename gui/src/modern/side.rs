@@ -193,15 +193,32 @@ pub fn layout(ui: &Ui, text: &mut Text, s: Scale, l: &mut Layout, m: &mut Placed
         l.buttons.push((Btn::More, Rect::new(x, top, right - x, s.px(at.part))));
         foot = top;
     }
-    // --- over « More », on every page: a long job that the queue's figures do not say (ROMs read, a line prepared or stopped, games deleted)
-    if ui.doing().is_some() {
-        let h = s.px(if m.folded { 30.0 } else { 34.0 });
-        let voice = Rect::new(x, foot - h - s.px(2.0), w, h);
-        foot = voice.y;
-        m.voice = Some(voice);
-    }
     // --- between them: the page's own buttons, then what goes on
     y = page_buttons(ui, text, s, l, m, (x, w), y, at, middle, height);
+    middle_of(ui, text, s, l, m, (x, w), (y, foot), height);
+    // --- over « More », on every page: a long job that the queue's figures do not say (ROMs read, a line prepared or stopped, games deleted). It
+    // takes its line only where nothing is lost for it: beside the queue's ring, or where it would hide the queue's figures or the machines, the
+    // window's last line says it instead (page.rs, footer)
+    if ui.doing().is_some() && !(m.folded && m.ring.is_some()) {
+        let had = (m.glance.is_some(), m.ring.is_some(), m.machines.lines.is_empty());
+        let h = s.px(if m.folded { 30.0 } else { 34.0 });
+        let voice = Rect::new(x, foot - h - s.px(2.0), w, h);
+        middle_of(ui, text, s, l, m, (x, w), (y, voice.y), height);
+        if voice.y >= y + s.px(4.0) && had == (m.glance.is_some(), m.ring.is_some(), m.machines.lines.is_empty()) {
+            m.voice = Some(voice);
+        } else {
+            middle_of(ui, text, s, l, m, (x, w), (y, foot), height);
+        }
+    }
+}
+
+/// What stands between the page's buttons and « More », from `y` to `foot`: the queue at a glance or its ring, the machines of the games made, the tip. Placed
+/// again from nothing at each call.
+#[allow(clippy::too_many_arguments)]
+fn middle_of(ui: &Ui, text: &mut Text, s: Scale, l: &mut Layout, m: &mut Placed, (x, w): (i32, i32), (mut y, foot): (i32, i32), height: f32) {
+    (m.glance, m.ring, m.machines) = (None, None, Machines::default());
+    (l.tip, l.tip_arrow) = (None, Rect::default());
+    l.tip_lines.clear();
     let room = foot - s.px(8.0) - y;
     // the queue at rest is told on its own page; what runs, on every one
     let told = ui.converting || !ui.games.open && !ui.options_open;
@@ -497,7 +514,7 @@ fn player(ui: &Ui, text: &mut Text, s: Scale, l: &mut Layout, m: &mut Placed, (x
 /// How `btn` stands: under the pointer, held, or greyed.
 pub fn state_of(ui: &Ui, btn: Btn) -> State {
     let target = Target::Button(btn);
-    State { hover: ui.hover == Some(target), pressed: ui.pressed == Some(target) && ui.hover == Some(target), disabled: !ui.enabled(btn) }
+    State { hover: ui.hover == Some(target), pressed: ui.pressed == Some(target) && ui.hover == Some(target), disabled: !ui.enabled(btn), keyed: false }
 }
 
 pub fn paint(ui: &mut Ui, l: &Layout, m: &Placed, p: &mut Paint) {
@@ -833,7 +850,6 @@ fn paint_machines(ui: &Ui, list: &Machines, p: &mut Paint) {
     }
 }
 
-/// The queue's ring, the bar folded: how much is done, and its figures when they fit.
 /// A silent job: its sign turning, its words, and how far it is when that is known (a thin bar under the words; folded, the sign's own ring).
 fn paint_voice(ui: &Ui, at: Rect, doing: &crate::doing::Doing, folded: bool, p: &mut Paint) {
     let t = p.tones();
@@ -867,6 +883,7 @@ fn paint_voice(ui: &Ui, at: Rect, doing: &crate::doing::Doing, folded: bool, p: 
     }
 }
 
+/// The queue's ring, the bar folded: how much is done, and its figures when they fit.
 fn paint_ring(at: Rect, said: &progress::Said, p: &mut Paint) {
     let t = p.tones();
     let (x, y) = (at.x as f32 + at.w as f32 / 2.0, at.y as f32 + at.h as f32 / 2.0);

@@ -199,7 +199,7 @@ impl Paint<'_, '_> {
         if self.modern() {
             let t = self.tones();
             let edge = if state.hover && !state.disabled { t.line_strong } else { t.line };
-            self.boxed(rect, kit::FIELD, edge, if state.disabled { t.page } else { t.inset });
+            self.boxed(rect, kit::FIELD, edge, if state.disabled { t.off } else { t.inset });
             if focused {
                 self.focus_ring(rect, kit::FIELD);
             }
@@ -302,7 +302,7 @@ impl Paint<'_, '_> {
             let (edge, inside) = match (on, state.disabled) {
                 (true, true) => (t.control, t.control),
                 (true, false) => { let fill = if state.hover { t.accent_lit } else { t.accent }; (fill, fill) }
-                (false, true) => (t.line, t.page),
+                (false, true) => (t.line, t.off),
                 (false, false) => (if state.hover { t.accent } else { t.line_strong }, t.inset),
             };
             self.boxed(square, 4.5, edge, inside);

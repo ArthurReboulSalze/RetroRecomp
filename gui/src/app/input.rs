@@ -138,6 +138,7 @@ impl App {
                     window.set_cursor(CursorIcon::Default);
                 }
                 if changed {
+                    self.lit_now();
                     self.redraw();
                 }
                 return;
@@ -201,8 +202,9 @@ impl App {
                 moved
             });
             if changed || tip_changed {
-                if changed && self.ui.modern() {
-                    self.ui.lit_since = Some(Instant::now());
+                // (a menu's or a list's rows passed over grow nothing)
+                if changed && !matches!(self.ui.overlay, Some(Overlay::Menu(_) | Overlay::Dropdown(_) | Overlay::Sheet(_))) {
+                    self.lit_now();
                 }
                 self.redraw();
             }
@@ -210,12 +212,14 @@ impl App {
         }
         if self.ui.mp.modal() {
             if self.mp_hover(x, y) {
+                self.lit_now();
                 self.redraw();
             }
             return;
         }
         if let Some(memory) = &mut self.ui.memory {
             if memory.hover(x, y) {
+                self.lit_now();
                 self.redraw();
             }
             return;
@@ -229,6 +233,7 @@ impl App {
                 self.redraw();
             }
             if changed {
+                self.lit_now();
                 self.redraw();
             }
             return;
@@ -238,14 +243,38 @@ impl App {
                 if let Some(win) = &self.window {
                     win.set_cursor(if window.hover == Some(crate::covers::Hit::Field) { CursorIcon::Text } else { CursorIcon::Default });
                 }
+                self.lit_now();
                 self.redraw();
             }
             return;
         }
         let main = self.main_hover(x, y);
-        if self.multi_hover(x, y) || main {
+        let pane = self.multi_hover(x, y);
+        if pane {
+            self.lit_now();
+        }
+        if pane || main {
             self.redraw();
         }
+    }
+
+    /// « Moderne »: the pointer came on something that grows a line (a live button or list, a row of the bar): what asks for its few frames.
+    fn grows(&self, target: Option<Target>) -> bool {
+        use crate::options::Kind;
+        match target {
+            Some(Target::Button(btn)) => self.ui.enabled(btn) && !matches!(btn, Btn::Fold | Btn::Visible | Btn::Phone | Btn::Account),
+            Some(Target::SystemField) => !(self.ui.converting || self.ui.scanning.is_some()),
+            Some(Target::VideoField) => self.ui.video_choice().is_some(),
+            Some(Target::FormatField | Target::GConsole | Target::GState | Target::GFavorites | Target::Card(_)) => true,
+            Some(Target::Opt(column, index)) => self.layout.options.as_ref().and_then(|placed| placed.widget(column, index))
+                .is_some_and(|widget| widget.enabled && matches!(widget.kind, Kind::Button { .. } | Kind::Icon { .. } | Kind::Choice { .. })),
+            _ => false,
+        }
+    }
+
+    /// « Moderne »: the pointer came on another piece of what is open over the window; its line grows.
+    fn lit_now(&mut self) {
+        self.ui.lit_since = self.ui.modern().then(Instant::now);
     }
 
     /// Hit-tests the main view at (x, y) and updates the hover target and cursor; true when the target changed.
@@ -259,9 +288,7 @@ impl App {
         self.ui.tooltip = None;
         self.hover_since = target.map(|_| Instant::now());
         // « Moderne »: a button's line grows; a list's rows passed over ask no frames of their own
-        let grows = matches!(target, Some(Target::Button(_) | Target::SystemField | Target::VideoField | Target::FormatField | Target::Opt(..) | Target::GConsole | Target::GState
-                                          | Target::GFavorites | Target::Card(_) | Target::GMachine(_)));
-        self.ui.lit_since = self.hover_since.filter(|_| grows && self.ui.modern());
+        self.ui.lit_since = self.hover_since.filter(|_| self.ui.modern() && self.grows(target));
         let field = self.option_field_at(target);
         if let Some(window) = &self.window {
             window.set_cursor(match target {

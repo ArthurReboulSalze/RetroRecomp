@@ -61,6 +61,8 @@ pub struct State {
     pub hover: bool,
     pub pressed: bool,
     pub disabled: bool,
+    /// Lit by the keyboard's or the pad's place, not by the pointer: « Moderne » grows no line under it.
+    pub keyed: bool,
 }
 
 impl Paint<'_, '_> {
@@ -124,7 +126,7 @@ impl Paint<'_, '_> {
     pub fn card(&mut self, rect: Rect, border: Rgb, inside: Rgb) {
         if self.modern() {
             let t = self.tones();
-            return self.boxed(rect, kit::CARD, t.line_strong, if inside == self.pal.panel { t.page } else { inside });
+            return self.boxed(rect, kit::CARD, t.line_strong, if inside == self.pal.panel || inside == self.pal.background { t.page } else { inside });
         }
         let radius = self.px(CARD_RADIUS);
         self.c.round_rect(rect, radius, inside);
@@ -304,8 +306,12 @@ impl Paint<'_, '_> {
         if self.modern() {
             let t = self.tones();
             let edge = if state.disabled { t.line } else if state.hover || state.pressed { t.line_strong } else { t.line };
-            self.boxed(rect, kit::FIELD, edge, if state.disabled { t.page } else { t.inset });
-            let (ink, sign) = if state.disabled { (t.disabled, t.disabled) } else { (t.text, t.muted) };
+            let lit = !state.disabled && (state.hover || state.pressed);
+            self.boxed(rect, kit::FIELD, edge, if state.disabled { t.off } else { t.inset });
+            if lit {
+                self.lit_line(rect, kit::FIELD, t.accent);
+            }
+            let (ink, sign) = if state.disabled { (t.disabled, t.disabled) } else if lit { (t.text, t.accent) } else { (t.text, t.muted) };
             self.text_left(Self::field_room(self.s, rect, true), text, style, ink);
             return self.thin(crate::modern::pictures::Thin::Down, sign, 15.0, (rect.right() - self.px(13.0), rect.y + rect.h / 2));
         }
