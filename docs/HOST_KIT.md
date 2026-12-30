@@ -1285,6 +1285,7 @@ X68000 too, without asking again**.
   * **The side button** of a gun's own mouse shoots off the screen, as D37 said: the two readers gave three buttons only.
   * **The reticle has a third shape, Hidden**, for a real gun or a game that draws its own sight. The gun page scrolls past ten rows. Since 13 December 2026
     the row is named **Crosshair: Cross / Dot / Hidden** (« Shape » before: Arthur looked for it and did not find it), and Size and Color go away when it is hidden.
+    Since 30 December 2026 a gun aimed with a finger shows none, whatever the row says (`rrhk_reticle_shown`): the shot is where the finger touches.
   * **The border** of a gun with a camera: a closed frame of one colour at the edges of the output, then black, then the picture.
     In fullscreen only: in a window the gun's software would spread the window's border over the whole screen. The sizes (thousandths of the height) and the
     colours are a table at the top of the gun page's code in `rrhk_pointer.c`, to be settled with players who have such a gun; Off by

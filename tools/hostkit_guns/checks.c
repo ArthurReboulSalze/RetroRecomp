@@ -249,6 +249,13 @@ static void two_script(void) {
     case 11: CHECK(!seen[1].offscreen && !seen[1].fire); rrhk_mice_removed(102); ++step; break;
     case 12:  /* gun 2's mouse unplugged: gun 1 back on the system mouse (offscreen in a hidden window), gun 2 waits for pad 2 */
         unplug_source = ui->gun[0].offscreen && ui->gun[1].offscreen;
+        {   /* the system's pointer aims gun 1 now: a mouse has its crosshair, a finger (SDL gives it as that pointer) has none */
+            const bool touched = rrhk_touched;
+            rrhk_touched = false; CHECK(rrhk_reticle_shown(0));
+            ui->pointer_shape = 2; CHECK(!rrhk_reticle_shown(0)); ui->pointer_shape = 0;
+            rrhk_touched = true; CHECK(!rrhk_reticle_shown(0));
+            rrhk_touched = touched;
+        }
         ++step; break;
     default: break;
     }
@@ -272,6 +279,7 @@ static void reload_script(uint16_t p1) {
         if ((int)frames < wait_until) break;
         reload_shot = seen[0].offscreen && seen[0].fire && seen[0].x == -1;
         reload_taken = rrhk_gun_button(0, SDL_CONTROLLER_BUTTON_Y);
+        rrhk_touched = true; CHECK(rrhk_reticle_shown(0)); rrhk_touched = false;      /* a pad aims, the screen's own too: its crosshair is needed */
         button(0, SDL_CONTROLLER_BUTTON_Y, false); ++step; break;
     case 4: {   /* a match (G5 of the 28 Nov review): the reticle at this seat's own aim, the machine at the RUN's */
         const RrhkPointer run = {.x = 10, .y = 20}, mine = {.x = 7, .y = 9};

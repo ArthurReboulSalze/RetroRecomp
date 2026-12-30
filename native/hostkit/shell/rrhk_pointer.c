@@ -451,6 +451,11 @@ static bool test_aim(RrhkPointer *at) {
     return true;
 }
 
+/* A finger aims where it touches: it needs no crosshair, and one left where it last touched only hides the game (Arthur, 30 December 2026: Duck
+ * Hunt on his phone). The crosshair is there again as soon as a pad aims, on the screen's own pad too. The choice in F2 is not changed. */
+bool rrhk_reticle_shown(int player) {
+    return rrhk.pointer_shape != 2 && !(rrhk_touched && aim[player].source == SOURCE_MOUSE);
+}
 /* The reticle of each gun in the picture: player 1's in the colour chosen, player 2's in the next one. */
 void rrhk_pointer_draw(SDL_Renderer *renderer, const SDL_Rect *dst) {
     const RrhkMachine *m = rrhk.machine;
@@ -461,7 +466,7 @@ void rrhk_pointer_draw(SDL_Renderer *renderer, const SDL_Rect *dst) {
         RrhkPointer reticle = rrhk_pointer_reticle(p);
         const bool tested = p == 0 && test_aim(&reticle);
         const RrhkPointer *g = &reticle;
-        if (g->offscreen) continue;
+        if (g->offscreen || (!tested && !rrhk_reticle_shown(p))) continue;
         const int color = (rrhk.pointer_color + p) % 3;
         /* the pad's own aim between pixels, when the reticle shows it (not a match's other seat, not a test's place) */
         const bool between = !tested && fine[p].on && (int)(fine[p].x + 0.5) == g->x && (int)(fine[p].y + 0.5) == g->y;

@@ -409,6 +409,7 @@ void rrhk_border_draw(SDL_Renderer *renderer);
  * gun's pointer again; rrhk_pointer_reticle is where it is drawn. Playing alone, rrhk_pointer_sample shows each gun's own. */
 void rrhk_pointer_show(int player, const RrhkPointer *pointer);
 RrhkPointer rrhk_pointer_reticle(int player);
+bool rrhk_reticle_shown(int player);        /* false: hidden by the player's choice, or a finger is what aims this gun */
 /* The reticle on the screen (rrhk_pointer.c): its arms' length and width in screen pixels for a size of the gun page's row and the
  * height the picture is shown at, the same share of it on every machine. */
 void rrhk_reticle_size(int size, int picture_height, int *arm, int *width);
