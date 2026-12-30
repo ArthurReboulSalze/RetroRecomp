@@ -1874,8 +1874,10 @@ X68000 too, without asking again**.
     pad it was made (a file holds one button for all pads), the names on the screen would no longer be the printed ones, and A and B would trade places in the menus. Left at 1,
     none of the three moves and there is nothing to migrate. Where the system sets it to 0, SDL gives the places itself and the kit adds nothing.
   * **What a player bound never moves, and a start writes nothing.** A page with a face button in the file is the player's: its other face buttons keep the defaults of the
-    version that wrote it, by letter, as before. The first face button bound from now on writes the page's others as they stand. « Restore defaults » gives the page back: its
+    version that wrote it, by letter, as before. The first face button bound from now on writes the page's others as they stand, where the next start would not give them anyway. « Restore defaults » gives the page back: its
     face buttons are written -1000000, which every version since 1.7.0 reads as an entry that is not there. Files, profiles (D36) and bundles need nothing: there is no new key.
+  * **The « Key » rows of a computer** (D48) are settled again each time the pads are dealt, after the places: a row whose default a combination or another control uses has no button, by
+    the letters of the pad in hand. Such a dropped row is never written as the player's choice, and one the player bound stays.
   * **The gun's buttons** (`RrhkUi.pointer_pad`) follow the same rules, each player's pad with its own letters (`rrhk_gun_role_button`).
   * **The pad drawn on a phone** (known by its name) keeps the former defaults: it sends the letters it shows, by the table of before, to games of any version.
   * **A match** carries each machine's pad words, never the pad's buttons: two players may have different pads and pages.
