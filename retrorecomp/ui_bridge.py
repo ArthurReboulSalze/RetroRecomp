@@ -1294,7 +1294,7 @@ class Bridge(RunHost, SharedBaseRun, OptionsServices, GamesServices, OnlineServi
         try:
             return self.convert_rows(keys, new_only, asked, picked)
         finally:
-            if for_phone:
+            if android or for_phone:
                 self.phone_rows_joined(for_phone, self.line)
             asked.rest(self.log)            # nothing left in it when a line took the rows
 

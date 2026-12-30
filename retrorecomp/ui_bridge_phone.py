@@ -348,7 +348,7 @@ class PhoneServices:
 
     def phone_rows_joined(self, asked, line):
         """What the line did with them: the rows it holds and has not finished wait on it. One that it refused, or had finished already (« Convert
-        all » during a run), waits for nothing."""
+        all » during a run), waits for nothing; one that has finished loses the list's mark too, since nothing more is made for it."""
         held = set() if line is None else {self.active[index] for index in line.pending_rows() if index < len(self.active)}
         with self.phone_state_lock:
             for game in asked.values():
@@ -357,6 +357,9 @@ class PhoneServices:
         for key, game in asked.items():
             if key not in held:
                 self.phone_row_left(game)
+        for key in set() if line is None else set(self.active) - held:
+            if (item := self.items.get(key)) is not None:
+                item.also_by_list = False
         self.phone_changed()
         if line is None:                            # no line took them
             return
