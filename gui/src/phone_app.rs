@@ -376,6 +376,7 @@ impl App {
             card.message = words;
             if matches!(said.as_deref(), Some("phone_not_found" | "phone_several")) {
                 card.fields[1].shown = true;
+                card.code = None;              // the number was read on the phone: the app is there
                 card.focus(1);
             } else {
                 card.focus(0);
@@ -386,6 +387,7 @@ impl App {
                 words.clear();
             }
             card.fields.clear();
+            card.code = None;
             card.first_apart = false;
             card.editing = None;
             card.buttons = vec![Button { label: close, primary: true, action: Action::Phone(PAct::Close) }];

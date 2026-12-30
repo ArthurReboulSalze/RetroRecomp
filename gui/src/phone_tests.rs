@@ -705,7 +705,7 @@ fn the_number_card_has_the_code_where_the_app_has_an_address() {
     app.phone_act(PAct::Another);
     let Some(Overlay::Prompt(card)) = &app.ui.overlay else { panic!("the number") };
     let (_, words) = card.code.as_ref().expect("its code");
-    assert_eq!(words, &["The Android app".to_string(), "Scan it with your phone".to_string(), "or".to_string()]);
+    assert_eq!(words, &["Get the app".to_string(), "Scan it with your phone".to_string(), "or".to_string()]);
     assert_eq!(card.buttons[0].label, "Download to this PC");
     app.ui.phone.app = Some(crate::phone::AppFile::default());
     app.phone_act(PAct::Another);
@@ -716,3 +716,56 @@ fn the_number_card_has_the_code_where_the_app_has_an_address() {
     let Some(Overlay::Prompt(card)) = &app.ui.overlay else { panic!("the number") };
     assert!(card.code.is_none() && !card.first_apart && card.buttons.len() == 2, "no app to be had: nothing of it");
 }
+
+/// The code leaves the card when it has no more to say: the phone is linked, or its number was read on it (the app is there, and the address it shows is
+/// asked for). And a window too low for the card with its code has the card without it, whole, the other way's button at the left of the two others.
+#[test]
+fn the_code_leaves_the_card_once_the_phone_is_there_or_the_window_is_too_low() {
+    let fresh = |app: &mut App| {
+        app.ui.phone.app = Some(crate::phone::AppFile::published());
+        app.phone_act(PAct::Another);
+    };
+    let card = |app: &App| match &app.ui.overlay {
+        Some(Overlay::Prompt(card)) => (card.code.is_some(), card.code_drawn(), card.drawn().0, card.drawn().1.to_vec()),
+        _ => panic!("the number"),
+    };
+    let Some(mut app) = window("fr", true) else { return };
+    // linked
+    fresh(&mut app);
+    let Some(Overlay::Prompt(prompt)) = &mut app.ui.overlay else { panic!() };
+    prompt.busy = true;
+    app.phone_answer(PPending::Pair, &json(r#"{"paired":"Pixel 7"}"#), None);
+    paint(&mut app, (1060, 530), 1.0);
+    assert!(!card(&app).0 && card(&app).1.is_empty() && card(&app).3.len() == 1, "linked: Close alone, no code and no « or »");
+    // not found by itself: the address the phone shows is asked for
+    fresh(&mut app);
+    let Some(Overlay::Prompt(prompt)) = &mut app.ui.overlay else { panic!() };
+    prompt.busy = true;
+    app.phone_answer(PPending::Pair, &json(r#"{"said":"phone_not_found"}"#), None);
+    assert!(!card(&app).0, "its number was read on the phone: the app is there");
+    // every window: the card whole inside it, with the code where the height allows
+    // (`coded`: what is sure; between the two, the style's text decides, and the card is whole either way)
+    let mut without = 0;
+    for (size, scale, coded) in [((1060, 530), 1.0, Some(true)), ((1113, 932), 1.0, Some(true)), ((870, 422), 1.0, None), ((853, 390), 1.0, None), ((1305, 633), 1.5, None), ((1280, 585), 1.5, None),
+                                 ((1325, 663), 1.25, Some(true)), ((2120, 1060), 2.0, Some(true)), ((554, 940), 1.0, Some(true)), ((800, 342), 1.0, Some(false))] {
+        for style in crate::theme::WindowStyle::ALL {
+            app.ui.style = style;
+            fresh(&mut app);
+            paint(&mut app, size, scale);
+            let (has, drawn, frame, buttons) = card(&app);
+            let at = format!("{size:?} x{scale} {style:?}");
+            assert!(has && frame.y >= 0 && frame.bottom() <= size.1 && frame.x >= 0 && frame.right() <= size.0, "{at}: the card {frame:?} is whole in the window");
+            assert!(buttons.iter().all(|button| button.intersect(frame) == *button), "{at}: {buttons:?}");
+            let shown = !drawn.is_empty();
+            assert!(coded.is_none_or(|coded| coded == shown), "{at}: {drawn:?}");
+            without += usize::from(!shown);
+            if shown {
+                assert!(drawn.intersect(frame) == drawn && buttons[0].x >= drawn.right() && buttons[0].bottom() <= buttons[1].y, "{at}: the other way beside the code");
+            } else {
+                assert!(buttons[0].right() < buttons[1].x && buttons[0].y == buttons[1].y, "{at}: the other way at the left of the two others");
+            }
+        }
+    }
+    assert!(without >= 3, "the low windows of a small screen are among them: {without}");
+}
+

@@ -321,7 +321,7 @@ STRINGS = {
     'setup_phone_get': ('Download to this PC', 'Télécharger sur ce PC'),
     'setup_phone_scan': ('Scan it with your phone', 'Scanne-le avec ton téléphone'),
     'setup_phone_or': ('or', 'ou'),
-    'setup_phone_app': ('The Android app', 'L’appli Android'),
+    'setup_phone_app': ('Get the app', 'Obtenir l’appli'),
     'setup_phone_show': ('Show the file', 'Montrer le fichier'),
     'setup_phone_1': ('Scan this code with your phone.', 'Scanne ce code avec ton téléphone.'),
     'setup_phone_cable_1': ('Plug in your phone and choose File transfer on it.', 'Branche ton téléphone et choisis Transfert de fichiers.'),

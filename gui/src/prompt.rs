@@ -62,6 +62,7 @@ pub struct Prompt {
     frame: Rect,
     field_rects: Vec<Rect>,
     check_rect: Rect,
+    code_rect: Rect,
     link_rect: Rect,
     button_rects: Vec<Rect>,
 }
@@ -79,7 +80,7 @@ impl Prompt {
         Prompt {
             title, trophy: None, lead: String::new(), intro, fields: Vec::new(), check: None, note: String::new(), message: String::new(), buttons, first_apart: false, code: None, escape,
             link: Action::None, busy: false, editing: None, focus_field: 0, opened: Instant::now(), hover: None, frame: Rect::default(),
-            field_rects: Vec::new(), check_rect: Rect::default(), link_rect: Rect::default(), button_rects: Vec::new(),
+            field_rects: Vec::new(), check_rect: Rect::default(), code_rect: Rect::default(), link_rect: Rect::default(), button_rects: Vec::new(),
         }
     }
 
@@ -145,10 +146,11 @@ impl Prompt {
         height += if note.is_empty() { 0 } else { p.px(4.0) + note.len() as i32 * p.text.line_height(small) };
         height += if message.is_empty() { 0 } else { p.px(10.0) + message.len() as i32 * line };
         let button_h = p.px(32.0);
-        let module = p.code_module();
-        let coded = self.code.as_ref().map(|(code, ..)| Paint::code_side(code, module));
-        height += coded.map_or(0, |side| p.px(14.0) + side);
         height += p.px(16.0) + button_h + pad;
+        // the code, where the window has the height for it (the least window of a small screen has not: the other way keeps its button)
+        let module = p.code_module();
+        let coded = self.code.as_ref().map(|(code, ..)| Paint::code_side(code, module)).filter(|side| p.px(8.0) + height + p.px(14.0) + side <= window.1 - p.px(8.0));
+        height += coded.map_or(0, |side| p.px(14.0) + side);
         let frame = Rect::new((window.0 - width) / 2, ((window.1 - height) / 3).max(p.px(8.0)), width, height);
         self.frame = frame;
         p.card(frame, pal.gold, pal.panel);
@@ -251,9 +253,11 @@ impl Prompt {
         }
         // the code, then beside it: what to do with it, « or », and the other way
         let mut beside = None;
+        self.code_rect = Rect::default();
         if let (Some((code, [what, scan, or])), Some(side)) = (&self.code, coded) {
             y += p.px(14.0);
             p.code(code, left, y, module);
+            self.code_rect = Rect::new(left, y, side, side);
             let x = left + side + p.px(18.0);
             let room = frame.right() - pad - x;
             let strong = p.bold(10.0);
@@ -395,6 +399,12 @@ impl Prompt {
     #[cfg(test)]
     pub fn drawn(&self) -> (Rect, &[Rect]) {
         (self.frame, &self.button_rects)
+    }
+
+    /// Where the code was drawn at the last paint; empty: it was not.
+    #[cfg(test)]
+    pub fn code_drawn(&self) -> Rect {
+        self.code_rect
     }
 
     #[allow(dead_code)] // the shown text of a field, for tests

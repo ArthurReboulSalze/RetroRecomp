@@ -119,6 +119,8 @@ pub struct Setup {
     pub bios: Bios,
     /// The Android app's file, as the window knows it (phone_app.rs says each change). None: it cannot be had, and it has no panel.
     pub app: Option<AppFile>,
+    /// Where the app's code was drawn at the last paint; empty: it was not (the tests ask).
+    pub code_at: Rect,
     /// One line about what was just dropped, until something else is done.
     pub note: Option<&'static str>,
     /// What the keyboard and the gamepad are on; None while the mouse is used.
@@ -139,7 +141,7 @@ fn rows(value: &Json) -> Vec<(String, bool)> {
 impl Setup {
     pub fn new(updated: Option<String>, again: bool, custom: (Rgb, Rgb), app: Option<AppFile>) -> Setup {
         Setup {
-            step: 0, updated, again, app, pc: String::new(), asked: None, colours: [hex(custom.0), hex(custom.1)], editing: None, no_chooser: false, roms: None, looking: None,
+            step: 0, updated, again, app, code_at: Rect::default(), pc: String::new(), asked: None, colours: [hex(custom.0), hex(custom.1)], editing: None, no_chooser: false, roms: None, looking: None,
             bios: Bios { folder: None, search: Search::Before, own: Vec::new(), some: Vec::new() },
             note: None, focus: None, hits: Hits::default(), places: Vec::new(), logo: ((0, 0, None), Image::default()),
             #[cfg(test)]
@@ -1146,6 +1148,7 @@ impl Setup {
         let app = self.app.clone().unwrap_or_default();
         let there = app.fetch == Fetch::There;
         let code = app.code().filter(|_| matches!(app.fetch, Fetch::Before | Fetch::Failed));
+        self.code_at = Rect::default();
         let small = p.ui(8.5);
         let Some(code) = code else {
             // the PC's way, asked for (or no code to show): the file, then the three things to do with a cable
@@ -1160,6 +1163,7 @@ impl Setup {
         let module = p.code_module();
         let side = Paint::code_side(&code, module);
         p.code(&code, body.x, body.y, module);
+        self.code_at = Rect::new(body.x, body.y, side, side);
         let beside = body.x + side + p.px(20.0);
         let pitch = p.px(40.0).min((side - p.px(26.0)) / 2);
         self.steps_of(p, Rect::new(beside, body.y + (side - 2 * pitch - p.px(26.0)) / 2, body.right() - beside, 0), pitch, "setup_phone", false, v);

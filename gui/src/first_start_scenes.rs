@@ -249,7 +249,7 @@ fn first_start_fits_in_every_language() {
                 if state == "4-bios-long" {
                     app.extra_answer(XPending::SetupBios, &machines(&said, "long", ""), None);
                 }
-                for (width, height, scale) in [(1060, 530, 1.0f32), (1325, 663, 1.25), (2120, 1060, 2.0)] {
+                for (width, height, scale) in [(1060, 530, 1.0f32), (1325, 663, 1.25), (1590, 795, 1.5), (2120, 1060, 2.0)] {
                     // the panel alone: the window under it says nothing here
                     let Some(Panel::Setup(mut panel)) = app.ui.extras.panels.pop() else { panic!("the panels") };
                     panel.cut.clear();
