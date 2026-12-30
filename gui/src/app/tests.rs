@@ -495,3 +495,25 @@ fn a_job_the_front_end_does_not_say_draws_no_frame_of_it() {
     app.next_wake();
     assert!(app.anim_next.is_some(), "its line is there");
 }
+
+/// « Moderne »: an animated portrait under the pointer asks for its frames only while the window is in front and nothing is open over it (the lead's read of
+/// 30 December 2026, A2: behind another window, or behind its own menu, the whole window was drawn 30 times a second).
+#[test]
+fn an_animated_portrait_asks_no_frames_behind_another_window_nor_behind_its_own_menu() {
+    use crate::overlay::Overlay;
+    use crate::view::{Btn, Target};
+    for (focused, menu) in [(true, false), (false, false), (true, true)] {
+        let Some(mut app) = App::for_tests() else { return };
+        app.ui.style = crate::theme::WindowStyle::Modern;
+        (app.ui.ready, app.ui.log.welcome) = (true, None);
+        app.ui.player.take(&Json::parse(r#"{"available":true,"signed":true,"name":"A","chosen":true,"title":{},"rank":3,"total":1,"coins":1,"pending":0}"#).unwrap());
+        app.ui.player.looks.effect = Some(crate::looks::Effect::Shine);
+        app.ui.wall.focused_window = focused;
+        app.ui.hover = Some(Target::Button(Btn::Account));
+        if menu {
+            app.ui.overlay = Some(Overlay::Menu(crate::overlay::Menu::new((10, 10), crate::modern::acts::player_items(&app.ui))));
+        }
+        app.next_wake();
+        assert_eq!(app.anim_next.is_some(), focused && !menu, "in front: {focused}, its menu open: {menu}");
+    }
+}
