@@ -92,7 +92,7 @@ one when that session starts from a Kickstart.
 ### A second core: RR-Chips
 
 vAmiga is this machine's core and what « Automatic » gives. **RR-Chips**, our own Amiga chips ([native/amiga_chips](../native/amiga_chips/README.md), MIT, contributed by Lorenzo Castelletta), is the second choice, experimental:
-on the Options page, with `--cd32-core chips`, or « Reconvert with RR-Chips… » on one game. No commercial disc has been converted with it yet.
+on the Options page, with `--cd32-core chips`, or « Reconvert with RR-Chips… » on one game. No commercial disc has gone through a whole conversion with it yet; four have played its routes, below.
 
 - `cd32_chips.cpp` is a second machine behind `cd32_machine.h`: the chips of our Amiga 1200 with this console's board. Akiko, the drive, the CD's sound, the disc and the window are the same files as on vAmiga;
   what both make of a frame is in `cd32_frame.h`. `RR_CD_CORE` chooses at build time.
@@ -105,6 +105,11 @@ on the Options page, with `--cd32-core chips`, or « Reconvert with RR-Chips… 
 extended ROM and RESET. On 30 December 2026 (Linux, GCC), 200 programs of 100 frames, half at 50 Hz and half at 60 Hz: the same registers, clock, RAM and picture in all. These programs do not read CIA A's event counter:
 vAmiga lets an idle CIA sleep and shows a new count late, ours at once. In 100 others that read it six differed, all by that count. Left out of the comparison: the clock of the first frame (it ends before the first instruction), the picture of a frame a RESET cuts short (vAmiga has none) and the sound, which two mixers never give alike.
 Buttons held while the program executes RESET are forgotten by vAmiga and kept here.
+
+**With commercial discs**, the same day (Linux, the player's own ROMs, every instruction interpreted, the chips « like vAmiga »): Banshee, Shadow Fighter, Super Stardust and Ultimate Super SkidMarks on the conversion's routes, 7,500 frames each at 50 Hz and
+4,500 at 60 Hz. The RAM is the same in all 48,000. The picture differs in one frame of each start, while the ROM's logo goes out: FMODE changes in the middle of a line and vAmiga works that line out again from its beginning. At 60 Hz it differs in one more,
+where the program goes to 50 Hz and vAmiga shows its own chequerboard for a frame. The registers with the clock differ in four to six of the first frames, before the first picture. After that change to 50 Hz vAmiga also takes the 50 Hz crystal, ours keeps the 60 Hz one,
+as a console would: the sound of the same frames is 0.9 % shorter. Processor time a frame: 67 to 93 % of vAmiga's.
 
 ## 3. The conversion
 

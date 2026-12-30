@@ -5,4 +5,4 @@
 - The console's own parts (Akiko, the CD drive and its sound, the saves, the window and the pads) are the same as with vAmiga. A game's saves are the same file for both cores; its quick states are each core's own.
 - The conversion ends with the same routes on both cores and says in how many frames they differ.
 - **What moves:** the game stamp of the Amiga CD32 and of the Commodore CDTV (the part of the machine that both cores share is in a file of its own now; the pictures, the memory, the registers and the sound are the same as before),
-  and those of the Amiga 500's and 1200's RR-Chips games (the chips can have another board beside them; without one they do what they did). The Amiga 500's and 1200's vAmiga games do not move.
+  and those of the Amiga 500's and 1200's RR-Chips games (the chips can have another board beside them, and real CD32 and CDTV games corrected them in four places: a word read of the CIAs' area, a 60 Hz line that VPOSW cuts short, a write to the clock's area, FMODE changed in the middle of a line). The Amiga 500's and 1200's vAmiga games do not move.
