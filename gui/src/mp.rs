@@ -334,6 +334,8 @@ pub struct Mp {
     pub ready: bool,
     pub auto_ready: bool,
     pub auto_readied: Option<(i64, String)>,
+    /// The pick for which the guest himself said « not ready »: nothing readies him again for that one, until he says ready or the host picks again.
+    pub ready_held: Option<i64>,
     pub keep_open: bool,
     pub lobby_console: String,
     /// The game the host last picked in the lobby (its inventory key).
@@ -685,6 +687,7 @@ impl Mp {
         self.chat.clear();
         self.ready = false;
         self.auto_readied = None;
+        self.ready_held = None;
         self.drawn_game = None;
         self.sharing_moved = None;
         self.forced = None;

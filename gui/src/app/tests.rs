@@ -518,3 +518,55 @@ fn an_animated_portrait_asks_no_frames_behind_another_window_nor_behind_its_own_
         assert_eq!(app.anim_next.is_some(), focused && !menu, "in front: {focused}, its menu open: {menu}");
     }
 }
+
+/// « Ready automatically », for a guest: a match that ended, however it ended, makes him ready again by itself. Arthur's evening of 30 December 2026: a
+/// game closed by itself at the start of a match and he came back « not ready », to be clicked again. The room's first snapshot after the match can still
+/// say his seat is ready (the seats are cleared a moment later): the old rule took that moment as used, and nothing readied him when the next one said
+/// « not ready ». Only his own « not ready » holds it back, until he says ready or the host picks again.
+#[test]
+fn a_guest_ready_automatically_is_ready_again_after_a_match_however_it_ended() {
+    let room = |phase: &str, selection: i64, back: &str, ready: bool| Json::parse(&format!(
+        r#"{{"room":"joined","phase":"{phase}","me":1,"seats_max":2,"sharing":"per_player","selection":{selection},"back":{back},
+            "game":{{"title":"Line of Fire","machine":"sys16"}},
+            "players":[{{"seat":0,"guest":0,"name":"Host","ready":true,"check":"same","role":"host"}},
+                       {{"seat":1,"guest":1,"name":"Guest","ready":{ready},"check":"same","role":"guest"}}]}}"#)).unwrap();
+    let readied = |app: &App| app.sent.iter().filter(|(name, fields)| name == "mp_ready" && fields.get("on").bool()).count();
+    let Some(mut app) = App::for_tests() else { return };
+    (app.ui.mp.open, app.ui.mp.role) = (true, Some("guest".into()));
+    app.ui.mp.auto_ready = true;
+    // the host picks: ready by itself, asked once however many snapshots still say « not ready »
+    app.mp_event("mp_room", &room("lobby", 1, "null", false));
+    app.mp_event("mp_room", &room("lobby", 1, "null", false));
+    assert_eq!(readied(&app), 1);
+    app.mp_event("mp_room", &room("lobby", 1, "null", true));
+    // the match starts, and the game closes by itself: the first word of its end still says « ready », the next one « not ready »
+    app.mp_event("mp_room", &room("playing", 1, "null", true));
+    app.mp_event("mp_room", &room("lobby", 1, r#"{"match_id":15,"reason":"seat_left"}"#, true));
+    app.mp_event("mp_room", &room("lobby", 1, r#"{"match_id":15,"reason":"seat_left"}"#, false));
+    assert_eq!(readied(&app), 2, "ready again after a match that ended by itself, with nothing to click");
+    app.mp_event("mp_room", &room("lobby", 1, r#"{"match_id":15,"reason":"seat_left"}"#, false));
+    assert_eq!(readied(&app), 2, "asked once: the room has not answered yet");
+    app.mp_event("mp_room", &room("lobby", 1, r#"{"match_id":15,"reason":"seat_left"}"#, true));
+    // and again after the next one, whose end comes in one word
+    app.mp_event("mp_room", &room("playing", 1, r#"{"match_id":15,"reason":"seat_left"}"#, true));
+    app.mp_event("mp_room", &room("lobby", 1, r#"{"match_id":16,"reason":"seat_left"}"#, false));
+    assert_eq!(readied(&app), 3);
+    app.mp_event("mp_room", &room("lobby", 1, r#"{"match_id":16,"reason":"seat_left"}"#, true));
+    // his own « not ready » holds: no snapshot of this pick readies him, not even the end of a match he did not play
+    (app.ui.mp.ready, app.ui.mp.ready_held) = (false, Some(1));
+    app.mp_event("mp_room", &room("lobby", 1, r#"{"match_id":16,"reason":"seat_left"}"#, false));
+    app.mp_event("mp_room", &room("lobby", 1, r#"{"match_id":17,"reason":"ended"}"#, false));
+    assert_eq!(readied(&app), 3, "he said « not ready » himself");
+    // until the host picks again
+    app.mp_event("mp_room", &room("lobby", 2, r#"{"match_id":17,"reason":"ended"}"#, false));
+    assert_eq!(readied(&app), 4, "a new pick");
+    // a word of the room older than his click still says « ready »: his « not ready » holds all the same
+    app.ui.mp.ready_held = Some(2);
+    app.mp_event("mp_room", &room("lobby", 2, r#"{"match_id":17,"reason":"ended"}"#, true));
+    app.mp_event("mp_room", &room("lobby", 2, r#"{"match_id":17,"reason":"ended"}"#, false));
+    assert_eq!(readied(&app), 4, "he is not readied against his own click");
+    // the box off: nothing by itself
+    app.ui.mp.auto_ready = false;
+    app.mp_event("mp_room", &room("lobby", 3, r#"{"match_id":17,"reason":"ended"}"#, false));
+    assert_eq!(readied(&app), 4);
+}
