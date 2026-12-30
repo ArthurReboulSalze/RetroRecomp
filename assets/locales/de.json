@@ -811,6 +811,7 @@
     "Acts as": "Dient als",
     "Auto (last used)": "Auto (zuletzt benutzt)",
     "Auto disk change; if not, Ctrl+Alt+Page Down": "Diskwechsel von selbst, sonst Strg+Alt+Bild ab",
+    "Both": "Beides",
     "Ctrl+Alt+Page Down  Next disk": "Strg+Alt+Bild ab  Nächste Diskette",
     "Disk %u of %u in drive df0": "Diskette %u von %u im Laufwerk df0",
     "Forward": "Vorwärts",
@@ -829,6 +830,7 @@
   },
   "runtime:atarist": {
     "Acts as": "Dient als",
+    "Both": "Beides",
     "Ctrl+Alt+Page Down  Next disk": "Strg+Alt+Bild ab  Nächste Diskette",
     "Pad or mouse": "Pad oder Maus",
     "Pad: both": "Pad: beides",

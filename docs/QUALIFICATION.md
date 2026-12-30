@@ -96,7 +96,7 @@ machine's status is never a threshold of this bar: leaving the experimental stat
 | Sega Saturn | experimental | `███████░░░` 66 % | ✅ 6 · 🟡 9 · ❔ 1 |
 | Commodore 64 | supported | `█████████░` 90 % | ✅ 12 · 🟡 3 · ❔ 0 |
 | Mitchell | supported | `█████████░` 93 % | ✅ 13 · 🟡 2 · ❔ 0 |
-| Amiga CD32 | experimental | `██████░░░░` 63 % | ✅ 6 · 🟡 8 · ❔ 2 |
+| Amiga CD32 | experimental | `███████░░░` 66 % | ✅ 7 · 🟡 7 · ❔ 2 |
 | Commodore CDTV | experimental | `██████░░░░` 63 % | ✅ 6 · 🟡 8 · ❔ 2 |
 
 **The matrix, with symbols** (the letters below are its source): ✅ met, 🟡 partial, ❌ no, ❔ unknown, ➖ not applicable.
@@ -109,7 +109,7 @@ machine's status is never a threshold of this bar: leaving the experimental stat
 | G4 CPU check | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | 🟡 | ✅ | ✅ | ✅ | ✅ |
 | G5 Delivered file | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | 🟡 | ✅ | ✅ | ✅ | ✅ |
 | G6 States | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| G7 Saves | ➖ | ➖ | ✅ | ✅ | ✅ | ✅ | ✅ | ➖ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | 🟡 | ✅ | ✅ | ➖ | ✅ | ➖ | ✅ | ➖ | ✅ | ✅ | ✅ | 🟡 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ➖ | ✅ | 🟡 | 🟡 | 🟡 | 🟡 |
+| G7 Saves | ➖ | ➖ | ✅ | ✅ | ✅ | ✅ | ✅ | ➖ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | 🟡 | ✅ | ✅ | ➖ | ✅ | ➖ | ✅ | ➖ | ✅ | ✅ | ✅ | 🟡 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ➖ | ✅ | 🟡 | 🟡 | ✅ | 🟡 |
 | G8 Liveness | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | G9 Route depth | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | 🟡 | 🟡 | 🟡 | 🟡 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | 🟡 | ✅ | 🟡 | 🟡 |
 | G10 CPU vectors | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | 🟡 | ✅ | ✅ | 🟡 | 🟡 | ✅ | 🟡 | ✅ | ✅ | ✅ | ✅ | 🟡 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | 🟡 | 🟡 | 🟡 | ✅ | ✅ | ✅ | ✅ | 🟡 | ✅ | ✅ | 🟡 | 🟡 |
@@ -139,7 +139,7 @@ psx = Sony PlayStation, msx = MSX, msx2 = MSX2, msx2plus = MSX2+, zxs = ZX Spect
 | G4 | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | P | Y | Y | Y | Y |
 | G5 | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | P | Y | Y | Y | Y |
 | G6 | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y |
-| G7 | - | - | Y | Y | Y | Y | Y | - | Y | Y | Y | Y | Y | Y | Y | Y | Y | P | Y | Y | - | Y | - | Y | - | Y | Y | Y | P | Y | Y | Y | Y | Y | Y | Y | - | Y | P | P | P | P |
+| G7 | - | - | Y | Y | Y | Y | Y | - | Y | Y | Y | Y | Y | Y | Y | Y | Y | P | Y | Y | - | Y | - | Y | - | Y | Y | Y | P | Y | Y | Y | Y | Y | Y | Y | - | Y | P | P | Y | P |
 | G8 | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y |
 | G9 | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | P | P | P | P | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | P | Y | P | P |
 | G10 | Y | Y | Y | Y | Y | Y | Y | Y | P | Y | Y | P | P | Y | P | Y | Y | Y | Y | P | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | P | P | P | Y | Y | Y | Y | P | Y | Y | P | P |
@@ -2253,12 +2253,12 @@ its first picture takes the console to 60 Hz, and the window kept 50: reproduced
 | Gate | cd32 | cdtv | Evidence | What is missing |
 |---|---|---|---|---|
 | G1 | P | P | One profile each, `experimental` on both pages, in this matrix and in the interface | The same word everywhere once the owner has decided (README, compatibility page, eight languages) |
-| G2 | Y | Y | The common report, its status read from the profile, its processor counted by route, and the chips of each machine named with whose code they are (`hardware_devices`, `tests/test_amiga_cd32_conversion.py`) |  |
+| G2 | Y | Y | The common report, its status read from the profile, its processor counted by route, and the chips of each machine named with whose code they are (`hardware_devices`, `tests/test_amiga_cd32_conversion.py`) | Dangerous Streets' own report is of before the list of chips: the next conversion of a CD32 disc closes it |
 | G3 | Y | Y | Interpreted instructions counted on every route and shown, the game's and the ROMs' apart: 0 on the 19 routes above | |
 | G4 | Y | Y | Processor, memory, picture and sound of every frame equal to a fresh interpreted reference, on every route of every conversion | The reference is our own machine, interpreted: a fault of the machine itself, as the stop of the CDTV's drive, passes |
 | G5 | Y | Y | The delivered file, its disc after the program, replays equal on every route | |
 | G6 | Y | Y | A quick state goes on the same in a fresh process, damaged ones are refused, a restart is the run of a fresh start (every conversion, and `tools/amiga_cd32_selftest.py` without a ROM) | |
-| G7 | P | P | The memory of the saves (1 KiB, 2 KiB) is found again in a fresh process and damaged files are set aside, in every conversion. Pinball Illusions wrote its three tables of scores in the owner's session; two later starts keep them, and the console refuses a record altered by hand | A score beaten, then read back at the next start; on the CDTV, a game that saves: only the ROM's own record was seen |
+| G7 | Y | P | The memory of the saves (1 KiB, 2 KiB) is found again in a fresh process and damaged files are set aside, in every conversion. CD32: Pinball Illusions writes its three tables of scores (the owner's session of 30 December 2026); started from a copy whose first initials and score were changed, its display shows the changed ones (« 1 ZQK 7.700.000.000 »). CDTV: Defender of the Crown II's disc reads the console's own setting back, its picture moves with the screen position written in the file | On the CDTV, a game that writes a save of its own: none of the three discs does |
 | G8 | Y | Y | The picture moves and sound is heard on the main route (the conversion's liveness checks) | |
 | G9 | P | P | The main route reaches play in Dangerous Streets and Battlestorm (pictures) | A record of where each route ends. Defender of the Crown II shows the need: its routes stopped at its map and passed every check |
 | G10 | P | P | The Amiga 1200's processor for the CD32 and the Amiga 500's for the CDTV, with their evidence above | What is missing there |

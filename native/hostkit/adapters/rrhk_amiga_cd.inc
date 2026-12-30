@@ -55,6 +55,8 @@ static char port1_config[1024];
 #ifndef PATH_CAP
 #define PATH_CAP 1024
 #endif
+#define X_PAD_PORT_TAKEN() (rr_cd32_port1_device() != 0)
+#define X_PAD_SWAP_VALUES 3
 #include "hostkit/adapters/rrhk_pad_mouse.inc"      /* player 1's pad: the console's pad or the mouse */
 #include "hostkit/adapters/rrhk_amiga_keys.h"
 
@@ -97,7 +99,7 @@ static const char *const cd_port1_values[] = {"Auto (last used)", "Mouse", "Pad 
  * A port 1 kept on player 2's pad would never read the mouse: choosing Mouse puts it back to « Auto ». Alone only: this game has no match yet. */
 static int cd_pad_choice;           /* RR_CD_PAD_* */
 static int cd_pad_mode(void) { return cd_pad_choice; }
-static void cd_pad_mode_apply(int mode) { cd_pad_choice = mode; x_pad_mouse = mode != RR_CD_PAD_JOYSTICK; }
+static void cd_pad_mode_apply(int mode) { cd_pad_choice = mode; x_pad_apply(mode); }
 static void cd_pad_mode_set(int mode) {
     static wchar_t path[PATH_CAP];
     FILE *f;
@@ -119,9 +121,8 @@ static void cd_pad_mode_load(void) {
     mouse_game = cd_pad_choice == RR_CD_PAD_MOUSE;       /* its first frame takes the PC's mouse and says how to free it (x_frame_start) */
 }
 static int cd_pad_mode_icon(void) { return cd_pad_choice == RR_CD_PAD_MOUSE ? RR_ICON_ROW_PORT_MOUSE : RR_ICON_ROW_PORT_JOYSTICK; }
-static const char *const cd_pad_modes[] = {"Joystick", "Mouse", "Both"};
 static const RrhkPadRow cd_pad_rows[] = {{2, "Mouse port", 3, cd_port1_values, cd_port1, cd_port1_set, cd_port1_icon},
-                                         {1, "Acts as", 3, cd_pad_modes, cd_pad_mode, cd_pad_mode_set, cd_pad_mode_icon, true}};
+                                         {1, "Acts as", 3, x_pad_modes, cd_pad_mode, cd_pad_mode_set, cd_pad_mode_icon, true}};
 
 /* ---- whose keys: direct as on a console, or a computer's while the player gave the whole keyboard to the game (Ctrl+Alt+K) ---- */
 static RrhkMachine cd_table;
@@ -192,7 +193,7 @@ static bool cd_run_frame(uint16_t p1, uint16_t p2) {
     int dx = 0, dy = 0;
     cd_keys_owner();
     rrc_pads(p1, p2);
-    mouse_game = x_pad_is_mouse() && !(cd_pad_choice == RR_CD_PAD_BOTH && rr_cd32_port1_device());
+    mouse_game = x_pad_is_mouse();
     fast_forward = cd_fast_forward();
     player_poll();
     if (rrc_session() || (!player_blocked() && input_focus)) {
@@ -244,7 +245,7 @@ static void cd_help_rows(RrhkHelp *help) {
 /* ---- the machine table; the adapter adds what is its own ---- */
 static RrhkMachine *cd_machine(void) {
     (void)x_pad_session_mouse; (void)x_pad_run_mouse;       /* what a match asks of the row */
-    (void)x_pad_mode_load; (void)x_pad_mode; (void)x_pad_mode_set; (void)x_pad_mode_icon; (void)x_pad_modes;       /* the row here has a third value */
+    (void)x_pad_mode_load; (void)x_pad_mode; (void)x_pad_mode_set; (void)x_pad_mode_icon;       /* the row here has a third value */
     if (!cd_table.actions) {
         cd_table = (RrhkMachine){
             .ini_section = CD_INI_SECTION, .console_name = CD_CONSOLE_NAME,

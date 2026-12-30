@@ -811,6 +811,7 @@
     "Acts as": "Actúa como",
     "Auto (last used)": "Auto (último usado)",
     "Auto disk change; if not, Ctrl+Alt+Page Down": "El disco cambia solo; si no, Ctrl+Alt+Av Pág",
+    "Both": "Ambos",
     "Ctrl+Alt+Page Down  Next disk": "Ctrl+Alt+Av Pág  Disco siguiente",
     "Disk %u of %u in drive df0": "Disco %u de %u en la unidad df0",
     "Forward": "Avance",
@@ -829,6 +830,7 @@
   },
   "runtime:atarist": {
     "Acts as": "Actúa como",
+    "Both": "Ambos",
     "Ctrl+Alt+Page Down  Next disk": "Ctrl+Alt+Av Pág  Disco siguiente",
     "Pad or mouse": "Pad o ratón",
     "Pad: both": "Mando: ambos",

@@ -80,6 +80,8 @@ static const RrhkAction a_cd32_actions[A_CD32_ACTIONS] = {
 #endif
 #include "hostkit/adapters/rrhk_computer.inc"
 #include "hostkit/adapters/rrhk_save_held.inc"
+static int a_port1_device(void);
+#define X_PAD_PORT_TAKEN() (a_port1_device() != 0)
 #include "hostkit/adapters/rrhk_pad_mouse.inc"   /* player 1's pad as the mouse */
 #include "hostkit/adapters/rrhk_start_hint.inc"
 
@@ -181,7 +183,7 @@ static void a_pad_mode_set(int mode) {
    x_pad_mode_set(mode);
 }
 static const RrhkPadRow a_pad_rows[2] = {{2, "Mouse port", 3, a_port1_values, a_port1_mode, a_pad_port1_set, a_pad_port1_icon},
-                                         {1, "Acts as", 2, x_pad_modes, x_pad_mode, a_pad_mode_set, x_pad_mode_icon, true}};      /* not on a CD32 install */
+                                         {1, "Acts as", 3, x_pad_modes, x_pad_mode, a_pad_mode_set, x_pad_mode_icon, true}};      /* not on a CD32 install */
 
 /* The CPU's speed, the player's option (HOST_KIT D14's one exception, the owner's decision of 15 November 2026): Normal (the model's
  * own clock, the default), x2 or x4, as an accelerator card gave. The row on F2's options page cycles it; the choice is kept per game in
@@ -273,7 +275,7 @@ static void a_keyboard(uint8_t held[128], SDL_Keymod mod) {
 /* This PC's mouse for a match (rrhk_pad_mouse.inc): the Amiga's joystick has a second button, Button B, which rests with the others. */
 static bool a_session_mouse(RrhkPointer *mouse) {
    if (!x_pad_session_mouse(mouse)) return false;
-   if (mouse_game && (rrc_held(RRC_BUTTON_B) || x_action_held(0, RRC_BUTTON_B))) mouse->secondary = true;
+   if (mouse_game && !x_pad_both && (rrc_held(RRC_BUTTON_B) || x_action_held(0, RRC_BUTTON_B))) mouse->secondary = true;
    return true;
 }
 
@@ -311,7 +313,7 @@ static void a_inputs(void) {
       return;
    }
    if (!player_blocked() && input_focus) {
-      if (!mouse_game) bits = a_joy_bits(pad);
+      if (!mouse_game || x_pad_both) bits = a_joy_bits(pad);
       /* Player 2's pad: the joystick of port 1, which takes the port from the mouse when it is used (a_port1_*). */
       bits2 = a_joy_bits(pad2);
       /* The mouse: captured motion and buttons, or (a mouse game) the pad standing for it. */
