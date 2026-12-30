@@ -36,7 +36,8 @@ class ShapeTests(unittest.TestCase):
         """The pointer keeps display_width(); the shape is read where the picture is placed and where the row is."""
         self.assertNotRegex((KIT / 'shell/rrhk_pointer.c').read_text(encoding='utf-8'), r'tv_shape|tv_width|rrhk_shown_width')
         readers = {path.name for path in (KIT / 'shell').iterdir() if re.search(r'tv_shape', path.read_text(encoding='utf-8'))}
-        self.assertEqual(readers, {'rrhk_video.c', 'rrhk_main.c', 'rrhk_input.c', 'rrhk_options.c', 'rrhk_events.c'})
+        self.assertEqual(readers, {'rrhk_video.c', 'rrhk_main.c', 'rrhk_input.c', 'rrhk_options.c', 'rrhk_events.c',
+                                   'rrhk_shot.inc'})      # a screenshot drawn again keeps square pixels, whatever the row says
 
 
 if __name__ == '__main__':
