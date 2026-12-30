@@ -158,15 +158,18 @@ pub fn button_width(text: &mut Text, s: Scale, word: &str, count: Option<&str>, 
 
 /// « List | Front-end », the two views of the compiled games: the page of the games and the front-end draw the same one. Its height, one half's,
 /// and in a half the margin, the picture and the gap before the word.
-pub const SWITCH: f32 = 34.0;
-const HALF: f32 = 28.0;
+/// « List | Front-end »: a little higher than the buttons beside it (Arthur, 30 December 2026: it must catch the eye, lightly: these are the two
+/// views of the games).
+pub const SWITCH: f32 = 38.0;
+const HALF: f32 = 32.0;
 const HALF_MARGIN: f32 = 10.0;
 const HALF_PICTURE: f32 = 15.0;
 const HALF_GAP: f32 = 7.0;
 
 /// The width of the switch with these words; empty ones: its two pictures alone.
 pub fn view_switch_width(text: &mut Text, s: Scale, words: (&str, &str)) -> i32 {
-    let mut half = |word: &str| 2 * s.px(HALF_MARGIN) + s.px(HALF_PICTURE) + if word.is_empty() { 0 } else { s.px(HALF_GAP) + text.width(word, plain(s, BODY)) };
+    // (as wide as the word of the half that is on, which is bold: the switch does not change size with the view)
+    let mut half = |word: &str| 2 * s.px(HALF_MARGIN) + s.px(HALF_PICTURE) + if word.is_empty() { 0 } else { s.px(HALF_GAP) + text.width(word, strong(s, BODY)) };
     half(words.0) + half(words.1) + 3 * s.px(2.0) + 2 * hair(s)
 }
 
@@ -174,7 +177,7 @@ pub fn view_switch_width(text: &mut Text, s: Scale, words: (&str, &str)) -> i32 
 pub fn view_switch_halves(text: &mut Text, s: Scale, rect: Rect, words: (&str, &str)) -> (Rect, Rect) {
     let first = if rect.w < view_switch_width(text, s, words) { "" } else { words.0 };
     let (height, around) = (s.px(HALF), hair(s) + s.px(2.0));
-    let left = 2 * s.px(HALF_MARGIN) + s.px(HALF_PICTURE) + if first.is_empty() { 0 } else { s.px(HALF_GAP) + text.width(first, plain(s, BODY)) };
+    let left = 2 * s.px(HALF_MARGIN) + s.px(HALF_PICTURE) + if first.is_empty() { 0 } else { s.px(HALF_GAP) + text.width(first, strong(s, BODY)) };
     let list = Rect::new(rect.x + around, rect.y + (rect.h - height) / 2, left, height);
     let other = list.right() + s.px(2.0);
     (list, Rect::new(other, list.y, rect.right() - around - other, height))
@@ -186,21 +189,25 @@ impl Paint<'_, '_> {
         let t = self.tones();
         let whole = rect.w >= view_switch_width(self.text, self.s, words);
         let (list, wall) = view_switch_halves(self.text, self.s, rect, words);
-        self.boxed(rect, FIELD, t.line, t.page);
+        self.boxed(rect, 12.0, t.line_strong, t.page);
         for (half, icon, word, on) in [(list, Thin::List, words.0, !front_end), (wall, Thin::FrontEnd, words.1, front_end)] {
-            // the half that is on: tinted by the accent, its picture in it (a grey beside another grey says nothing on a light theme)
+            // the half that is on: filled with the accent, its words in the ink that reads on it, as the page's main button; the other one on the
+            // quiet ground, its picture in the accent and its word in the full text colour: both are seen at a glance, and which is on
             if on {
-                self.boxed(half, 8.0, t.soft_line, t.soft);
+                self.filled(half, 9.0, t.accent);
             } else if hover_other {
-                self.filled(half, 8.0, t.bar_lit);
+                self.filled(half, 9.0, t.control);
             }
-            let ink = if on || hover_other { t.text } else { t.muted };
+            let ink = if on { t.on_accent } else { t.text };
             let side = self.px(HALF_PICTURE);
             let word = if whole { word } else { "" };
-            let left = if word.is_empty() { half.x + (half.w - side) / 2 } else { half.x + self.px(HALF_MARGIN) };
-            self.thin(icon, if on { t.accent } else { ink }, HALF_PICTURE, (left + side / 2, half.y + half.h / 2));
+            let style = if on { strong(self.s, BODY) } else { plain(self.s, BODY) };
+            // its picture and its word together in the middle of the half (the plain word is a little narrower than the room kept for the bold one)
+            let said = side + if word.is_empty() { 0 } else { self.px(HALF_GAP) + self.text.width(word, style) };
+            let left = half.x + (half.w - said) / 2;
+            self.thin(icon, if on { t.on_accent } else { t.accent }, HALF_PICTURE, (left + side / 2, half.y + half.h / 2));
             let from = left + side + self.px(HALF_GAP);
-            self.line_left(Rect::new(from, half.y, half.right() - from, half.h), word, plain(self.s, BODY), ink);
+            self.line_left(Rect::new(from, half.y, half.right() - from, half.h), word, style, ink);
         }
     }
 
