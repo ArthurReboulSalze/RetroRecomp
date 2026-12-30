@@ -84,6 +84,31 @@ class BridgeTest(unittest.TestCase):
         self.window.close()
         self.games.cleanup()
 
+    def test_no_request_takes_a_name_the_bridge_keeps(self):
+        """`id` is the request's number and `op` its name (Bridge.handle takes both out): an operation that wants one never gets it, and its window waits."""
+        import inspect
+        for name in dir(ui_bridge.Bridge):
+            if name.startswith('op_'):
+                self.assertFalse({'id', 'op'} & set(inspect.signature(getattr(ui_bridge.Bridge, name)).parameters), name)
+
+    def test_every_request_of_the_phones_page_is_answered(self):
+        """.build/arm64/android/phone-window-contract.md, asked as the window asks."""
+        from unittest.mock import patch
+        from retrorecomp import phone_link
+        phone_link.keep(phone_link.Phone('p1', 'Galaxy', 'c0de' * 8, '192.0.2.7'))
+        self.addCleanup(phone_link.forget, 'p1')
+        with patch.object(phone_link, 'search', return_value=[]):
+            state = self.window.ask('phone')
+            self.assertEqual((state['serving'], state['known'], state['games']), (False, [{'id': 'p1', 'name': 'Galaxy', 'connected': False}], []))
+            self.assertEqual(self.window.ask('phone_pair', code='482915007', address=''), {'re': self.window.number, 'said': 'phone_not_found'})
+            for op, fields, told in (('phone_serve', {'on': True}, 'serving'), ('phone_serve', {'on': False}, 'serving'), ('phone_convert', {'keys': []}, 'asked'), ('row_android', {'keys': [], 'on': True}, 're'),
+                                     ('phone_drop', {'key': 'nes:none'}, 'games'), ('phone_copies', {}, 'copies'), ('phone_copies_remove', {'copies': ['nes:none']}, 'freed'), ('phone_copies_remove', {'alone': True}, 'freed')):
+                with self.subTest(op, **fields):
+                    answer = self.window.ask(op, **fields)
+                    self.assertNotIn('error', answer)
+                    self.assertIn(told, answer)
+            self.assertEqual(self.window.ask('phone_forget', phone='p1')['known'], [])
+
     def test_the_look_is_reset_once_then_a_choice_stays(self):
         # Arthur, 16 December 2026: every player's look goes back to the defaults once (custom theme in Retro-Recomp's colours,
         # no random theme, square corners), then what they choose stays, start after start
@@ -410,6 +435,11 @@ class BridgeTest(unittest.TestCase):
         self.assertEqual(set(answer['strings']), set(STRINGS))
         self.assertTrue(0.05 <= answer['log_split'] <= 0.95)
         self.assertIn(answer['system_mode'], ['auto', *(system['id'] for system in answer['systems'])])
+
+    def test_what_games_are_made_for_is_kept(self):
+        self.assertIs(self.window.ask('hello')['convert_android'], False)
+        self.window.ask('preferences', values={'convert_android': True})
+        self.assertIs(self.window.ask('hello')['convert_android'], True)
 
     def test_strings_follow_the_language_and_keep_their_fields(self):
         french = self.window.ask('strings', language='fr')['strings']

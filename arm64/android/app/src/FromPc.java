@@ -30,7 +30,8 @@ final class FromPc extends LinearLayout {
     private final List<Link.Offer> rows = new ArrayList<>();
     private final Set<String> ticked;
     private boolean listed;                                              // its games are shown
-    private int pairs;
+    private int pairs, lists;
+    private final Set<String> seen = new HashSet<>();                     // the games offered already: a new list ticks none of them again
     private String address, number;                                      // the ones drawn: a Wi-Fi that comes brings the number, and a number serves once
     private TextView get;
     private BaseAdapter list;
@@ -40,6 +41,7 @@ final class FromPc extends LinearLayout {
         super(c);
         pairs = link.pairs();
         this.link = link; this.leave = leave; this.start = start; this.ticked = ticked == null ? new HashSet<>() : ticked;
+        if (ticked != null) for (Link.Offer o : link.offers()) seen.add(o.dump());
         setOrientation(VERTICAL); setBackgroundColor(Shared.background); setClickable(true); setFocusable(false);
         bar = new LinearLayout(c); bar.setGravity(Gravity.CENTER_VERTICAL); bar.setBackgroundColor(Shared.header);
         ImageView back = new ImageView(c); back.setImageResource(R.drawable.i_back); back.setColorFilter(Shared.text); back.setScaleType(ImageView.ScaleType.CENTER);
@@ -67,7 +69,7 @@ final class FromPc extends LinearLayout {
         if (link.pairs() != pairs) { pairs = link.pairs(); link.another = false; }          // the number was typed: its games come
         boolean here = link.here();
         computer.setText(here ? link.computer() : "");
-        if (here && !link.another) { if (!listed) games(); } else if (listed || body.getChildCount() == 0 || !java.util.Objects.equals(address, Link.address()) || !java.util.Objects.equals(number, link.number())) waiting();
+        if (here && !link.another) { if (!listed || lists != link.lists()) games(); } else if (listed || body.getChildCount() == 0 || !java.util.Objects.equals(address, Link.address()) || !java.util.Objects.equals(number, link.number())) waiting();
     }
 
     private void waiting() {
@@ -99,11 +101,12 @@ final class FromPc extends LinearLayout {
     private void games() {
         Context c = getContext();
         number = link.number(false);
-        listed = true; body.removeAllViews(); rows.clear();
+        android.os.Parcelable place = listed && body.getChildAt(0) instanceof ListView ? ((ListView)body.getChildAt(0)).onSaveInstanceState() : null;          // a new list, under the same finger
+        listed = true; lists = link.lists(); body.removeAllViews(); rows.clear();
         int same = 0, later = 0;
-        for (String state : new String[] {"update", "new"}) for (Link.Offer o : link.offers()) if (o.ready && o.state.equals(state)) rows.add(o);
+        for (boolean made : new boolean[] {true, false}) for (String state : new String[] {"update", "new"}) for (Link.Offer o : link.offers()) if (o.ready && o.here == made && o.state.equals(state)) rows.add(o);         // what comes at once is first
         for (Link.Offer o : link.offers()) if (!o.ready) ++later; else if (o.state.equals("same")) ++same;
-        if (ticked.isEmpty()) for (Link.Offer o : rows) if (o.state.equals("update")) ticked.add(o.key());          // what is here already is brought up to date unless told otherwise
+        for (Link.Offer o : rows) if (seen.add(o.dump()) && o.tick) ticked.add(o.dump());          // what is here already is brought up to date unless told otherwise
         String rest = (same > 0 ? Shared.say("pc_same", "count", same) : "") + (same > 0 && later > 0 ? " · " : "") + (later > 0 ? Shared.say("pc_later", "count", later) : "");
         TextView note = words(c, rest, 13, Shared.muted); note.setPadding(dp(c, 20), dp(c, 14), dp(c, 20), dp(c, 18));
         if (rows.isEmpty()) {
@@ -120,9 +123,10 @@ final class FromPc extends LinearLayout {
             @Override public View getView(int at, View old, ViewGroup parent) { Row r = old instanceof Row ? (Row)old : new Row(c); r.show(at == 0 ? null : rows.get(at - 1)); return r; }
         };
         all.setAdapter(list);
+        if (place != null) all.onRestoreInstanceState(place);
         all.setOnItemClickListener((l, v, at, id) -> {
-            if (at == 0) { boolean on = ticked.size() < rows.size(); ticked.clear(); if (on) for (Link.Offer o : rows) ticked.add(o.key()); }
-            else if (at <= rows.size() && !ticked.remove(rows.get(at - 1).key())) ticked.add(rows.get(at - 1).key());
+            if (at == 0) { boolean on = ticked.size() < rows.size(); ticked.clear(); if (on) for (Link.Offer o : rows) ticked.add(o.dump()); }
+            else if (at <= rows.size() && !ticked.remove(rows.get(at - 1).dump())) ticked.add(rows.get(at - 1).dump());
             count(); list.notifyDataSetChanged();
         });
         body.addView(all, new FrameLayout.LayoutParams(-1, -1));
@@ -133,11 +137,11 @@ final class FromPc extends LinearLayout {
         count(); requestApplyInsets();
         if (!isInTouchMode()) all.requestFocus();
     }
-    private int chosen() { int n = 0; for (Link.Offer o : rows) if (ticked.contains(o.key())) ++n; return n; }
+    private int chosen() { int n = 0; for (Link.Offer o : rows) if (ticked.contains(o.dump())) ++n; return n; }
     private void count() { int n = chosen(); get.setText(Shared.say(n == 1 ? "pc_get_one" : "pc_get", "count", n)); get.setEnabled(n > 0); get.setAlpha(n > 0 ? 1 : .4f); }
     private void go() {
         List<Link.Offer> out = new ArrayList<>();
-        for (Link.Offer o : rows) if (ticked.contains(o.key())) out.add(o);
+        for (Link.Offer o : rows) if (ticked.contains(o.dump())) out.add(o);
         if (out.isEmpty()) return;
         link.want(out); ticked.clear(); start.run();
     }
@@ -156,12 +160,12 @@ final class FromPc extends LinearLayout {
             state = words(c, "", 13, Shared.muted); state.setPadding(dp(c, 12), 0, 0, 0); addView(state);
         }
         void show(Link.Offer o) {
-            boolean on = o == null ? chosen() == rows.size() : ticked.contains(o.key());
+            boolean on = o == null ? chosen() == rows.size() : ticked.contains(o.dump());
             box.setImageResource(on ? R.drawable.i_boxed : R.drawable.i_box);
             Shared.Machine m = o == null ? null : Shared.machine(o.console);
             title.setText(o == null ? Shared.say("pc_all", "count", rows.size()) : o.title);
             console.setText(m == null ? "" : Shared.label(m)); console.setVisibility(o == null ? GONE : VISIBLE);
-            state.setText(o == null ? "" : Shared.say(o.state.equals("update") ? "pc_update" : "pc_new")); state.setTextColor(o != null && o.state.equals("update") ? Shared.gold : Shared.muted);
+            state.setText(o == null ? "" : Shared.say(o.state.equals("update") ? "pc_update" : "pc_new") + (o.here ? " · " + Shared.say("pc_ready") : "")); state.setTextColor(o != null && (o.here || o.state.equals("update")) ? Shared.gold : Shared.muted);
             setSelected(on);
         }
     }

@@ -93,7 +93,7 @@ impl App {
             };
         }
         match hover {
-            Some(target @ (Target::SystemField | Target::LanguageField | Target::VideoField)) => {
+            Some(target @ (Target::SystemField | Target::LanguageField | Target::VideoField | Target::FormatField)) => {
                 self.press(target);
                 true
             }

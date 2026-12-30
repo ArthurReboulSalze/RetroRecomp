@@ -75,6 +75,8 @@ INTERFACE_PREFERENCES = ('bios_free', 'coverage_default_revision', 'gb_validatio
                          'card_width', 'card_closed',
                          # The Play view's multiplayer pane: its height in units of 1x, and whether the player left it open.
                          'multi_height', 'multi_open',
+                         # « For: PC + Android » (the left panel's list): the window says it with each conversion it asks for.
+                         'convert_android',
                          # The Help window's size the player left it at (gui_window.show_help), read when it opens again.
                          'help_window_size',
                          # The « Box art not found » window (gui_covers): asked by the window, never by a converter.

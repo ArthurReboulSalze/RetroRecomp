@@ -542,6 +542,7 @@ def run_limited(entries, console, jobs, per_console, work, finished):
 # (no `ident`: every file is read). Since 1.15.7 the file is compact and says with which `reading` its readings were made.
 QUEUE_FILE = 'queue.json'
 QUEUE_SCHEMA = 2
+ALSO_FOR = ('android',)                  # what a row may make beside the PC's game (BatchItem.also_for)
 QUEUE_SCHEMAS = (1, 2)
 # The most a saved queue holds; a longer one says so (bridge save_queue). The bytes are the writer's limit as well as the reader's.
 MAX_QUEUE_ROWS = 200_000
@@ -608,6 +609,8 @@ def queue_row(item) -> dict:
            'cover': str(cover) if cover else None}
     if getattr(item, 'replace_earlier', False):
         row['replace_earlier'] = True           # « Replace » for the disc exes made before (earlier_exports); absent: « Keep both »
+    if getattr(item, 'also_for', ()):
+        row['also_for'] = list(item.also_for)   # « PC and Android »; absent: the PC's game alone
     stat = getattr(item, 'file_stat', None)
     if stat and _kept_reading(item):
         row['file'] = [int(stat[0]), int(stat[1])]
@@ -680,6 +683,8 @@ def read_queue(path) -> QueueRead:
                 'video': row.get('video'), 'cover': row.get('cover')}
         if row.get('replace_earlier') is True:
             kept['replace_earlier'] = True
+        if isinstance(row.get('also_for'), list) and (also := [one for one in row['also_for'] if one in ALSO_FOR]):
+            kept['also_for'] = also
         ident = _ident(row.get('ident'), row.get('file')) if trusted and Path(row['path']).suffix.casefold() not in again else None
         if ident is not None:
             kept['ident'], kept['file'] = ident, list(row['file'])
