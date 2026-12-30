@@ -182,6 +182,17 @@ int main(void) {
         }
         std::printf("%.3f %d\\n", 1 / beat.seconds(), kind == 3 || (made / played > 0.99999 && made / played < 1.00001));
     }
+    // a program that changes the rate, and changes it back (Defender of the Crown II, a click on its first picture): followed from the next frame
+    rr_cd32::Beat beat(false, 48000);
+    for (int n = 0; n < 130; n++) beat.frame(n % 2 ? 961 : 962);
+    std::printf("%.3f", 1 / beat.seconds());
+    beat.frame(900);                                                // the frame it changes in: neither
+    for (int n = 0; n < 3; n++) beat.frame(799);
+    std::printf(" %.1f", 1 / beat.seconds());
+    for (int n = 0; n < 60; n++) beat.frame(n % 4 ? 799 : 800);
+    std::printf(" %.3f", 1 / beat.seconds());
+    for (int n = 0; n < 2; n++) beat.frame(958);
+    std::printf(" %.1f\\n", 1 / beat.seconds());
 }
 """
 
@@ -215,7 +226,7 @@ class NativeTests(unittest.TestCase):
             (Path(folder) / 'main.cpp').write_text(BEAT_MAIN, encoding='utf-8')
             program = self.build(Path(folder), 'beat', ['main.cpp'], f'target_include_directories(beat PRIVATE "{native}")\n')
             result = subprocess.run([str(program)], capture_output=True, text=True)
-        self.assertEqual(result.stdout.split('\n')[:-1], ['49.920 1', '50.080 1', '50.000 1', '50.080 1', '59.826 1', '60.054 1', '59.940 1', '60.054 1'])
+        self.assertEqual(result.stdout.split('\n')[:-1], ['49.920 1', '50.080 1', '50.000 1', '49.920 1', '59.826 1', '60.054 1', '59.940 1', '59.940 1', '49.920 59.9 60.054 50.0'])
 
     def test_the_board_of_a_cdtv_and_its_drive(self):
         native = (ROOT / 'native').as_posix()

@@ -71,7 +71,7 @@ private:
     int32_t sector = 0, left = 0, last_sector = 0, sound_sector = 0, sound_end = 0;
     int received = 0, answer_length = 0, answer_index = 0, data_at = 0, data_size = 0, sector_size = 2048, loudness = 0;
     uint8_t status = READY, error = 0, play_state = 0x15;       /* 0x11 playing, 0x12 paused, 0x13 ended, 0x15 nothing */
-    bool enabled = false, commanding = false, told = false, answering = false, ticked = false, paused = false, sounding = false;
+    bool enabled = false, commanding = false, told = false, answering = false, ticked = false, paused = false, sounding = false, turning = false;   /* turning: a command wants the motor on after the stop under way */
 };
 
 }

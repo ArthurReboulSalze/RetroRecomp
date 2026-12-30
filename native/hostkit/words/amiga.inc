@@ -4,6 +4,7 @@ static const char *const rr_words_amiga[][5] = {
     {"Acts as","Sert de","Funziona come","Actua como","Dient als"},
     {"Auto (last used)","Auto (dernier utilise)","Auto (ultimo usato)","Auto (ultimo usado)","Auto (zuletzt benutzt)"},
     {"Auto disk change; if not, Ctrl+Alt+Page Down","Le disque change seul, sinon Ctrl+Alt+Page bas","Disco automatico; se no, Ctrl+Alt+Pag giu","El disco cambia solo; si no, Ctrl+Alt+Av Pag","Diskwechsel von selbst, sonst Strg+Alt+Bild ab"},
+    {"Both","Les deux","Entrambi","Ambos","Beides"},
     {"Ctrl+Alt+Page Down  Next disk","Ctrl+Alt+Page bas  Disquette suivante","Ctrl+Alt+Pag giu  Disco successivo","Ctrl+Alt+Av Pag  Disco siguiente","Strg+Alt+Bild ab  Naechste Diskette"},
     {"Disk %u of %u in drive df0","Disquette %u sur %u dans le lecteur df0","Disco %u di %u nel drive df0","Disco %u de %u en la unidad df0","Diskette %u von %u im Laufwerk df0"},
     {"Forward","Avance","Avanti","Avance","Vorwaerts"},

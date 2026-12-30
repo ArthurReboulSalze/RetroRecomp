@@ -22,7 +22,8 @@ CDTV's: the machine cannot run it.
 - **The controller** (`cdtv_board.cpp`): the autoconfiguration board, the transfer of sectors into memory, its interrupts, the volume of the
   CD, the 2 KiB of battery memory at `$DC8000`. A copy waits while the console speaks to the drive, and loses no byte: its own check holds it, and the three discs converted on 25 December 2026 (Battlestorm, Defender of the Crown II, Psycho Killer) ran with it. Written from what the machine's own `cdtv.device` does with it.
 - **The drive** (`cr511.h`, `cr511.cpp`) and **the port chip** (`tpi6525.h`): MAME's, rewritten ([notice](../licenses/mame-cdtv.md)). One thing is not MAME's: a stop of the music is told twice, under way
-  then over. The ROM's `cdtv.device` 35.9 gives back the play it stops only then; told once, every read of the disc after it waited for ever, and Defender of the Crown II stayed at its map (30 December 2026).
+  then over, the second once the console has read the first. The ROM's `cdtv.device` 35.9 gives back the play it stops only then; told once, every read of the disc after it waited for ever, and Defender of the Crown II stayed at its map (30 December 2026).
+- **A program may change the screen's rate** (`BEAMCON0`): a click or a button on Defender of the Crown II's first picture changes it between 50 and 60 Hz, as often as it is pressed. The window follows (`cd32_beat.h`).
 - **The player's two ROMs**, Kickstart 1.3 (34.5) and extended ROM 1.0, 256 KiB each: told by their SHA-1, never supplied. The extended ROMs
   2.x are not taken: none was tried.
 
@@ -64,7 +65,8 @@ On 30 December 2026 Defender of the Crown II was converted on Windows and on Deb
 keys are direct, as on a console (F1 help, F2 menu, F8 and F9 the quick states; since 1.20.0); the game gets the Amiga's F1 to F10 with Ctrl, or every key with Ctrl+Alt+K
 ([CONTROLS.md](CONTROLS.md#the-amiga-cd32-and-the-cdtv)). **A game made for the mouse** is played with the pad from its first second: the pad is the joystick and the mouse at once, as the remote control is either, unless the
 routes of the conversion showed that the disc hears one of them only or stops on the other. **Ctrl+Alt+J**, or **Acts as** at the top of player 1's gamepad page, changes it. The rest of the remote control is not offered: its keypad digits and its Enter are those of the PC's keypad, and its Escape is
-the Escape key after Ctrl+Alt+K; Play, Stop, Forward and Reverse have no key. Player 2's pad is a joystick in the mouse's port.
+the Escape key after Ctrl+Alt+K; Play, Stop, Forward and Reverse have no key. Player 2's pad is a joystick in the mouse's port. On **Both**, the first pad presses that port too until a second one has played: **if a second player moves by itself, press Ctrl+Alt+J** (the joystick alone). The real
+remote control was one or the other, by a switch.
 
 **Converted by its author on 23 December 2026**, on Windows, 4 to 6 minutes each: Turrican, Tie Break, Defender of the Crown, Lemmings, SimCity, Battlestorm, The Town
 With No Name and Trivial Pursuit (two discs, two games). Start sent Return then; it sends the remote's Enter since. Every check passed and no instruction was interpreted on the three routes. Their pictures show play in Turrican, SimCity,
@@ -77,6 +79,8 @@ menu. Whether a real CDTV does the same is not known.
 
 - What the CD32 lacks too: several discs in one game, a disc in a ZIP, covers looked up online, two players on two PCs (not planned for 1.20.0) ([AMIGA_CD32.md](AMIGA_CD32.md#4-what-is-missing)).
 - **The drive's real times**: an answer takes four lines and a seek the time of a CD32's. No time of this drive is known.
+- A game that writes a save of its own: none of the three discs at hand does. The memory is read again at a later start: with the console's screen position changed in the file, Defender of the Crown II's picture
+  moves by as much.
 - The memory card, the clock and the front panel; Play, Stop, Forward and Reverse of the remote control have no key.
 - The extended ROMs 2.x: none was tried.
 

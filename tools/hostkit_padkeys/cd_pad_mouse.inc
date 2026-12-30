@@ -45,6 +45,7 @@ static void pad_mouse_checks(void) {
     /* a port kept on player 2's pad would never read the mouse: choosing Mouse puts it back to « Auto », choosing Joystick leaves it */
     port->set(RR_AMIGA_PORT1_JOYSTICK); row->set(0); PM_CHECK(port->get() == RR_AMIGA_PORT1_JOYSTICK);
     row->set(1); PM_CHECK(port->get() == RR_AMIGA_PORT1_FOLLOW);
+    port->set(RR_AMIGA_PORT1_JOYSTICK); row->set(2); PM_CHECK(port->get() == RR_AMIGA_PORT1_FOLLOW);
     port->set(RR_AMIGA_PORT1_MOUSE); row->set(1); PM_CHECK(port->get() == RR_AMIGA_PORT1_MOUSE);
     port->set(RR_AMIGA_PORT1_FOLLOW);
     /* kept for the game; a damaged file is the default */
