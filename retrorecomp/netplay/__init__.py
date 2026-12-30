@@ -12,6 +12,8 @@ nothing. This package is the other end of its two pipes, in the converter:
 * `link_simulator`: its one implementation for now, in memory, inside one process (latency, jitter, loss,
   reordering, duplicates, a seat gone silent; the fate of every packet is fixed by a seed);
 * `time_sync`: a steady estimate of how far ahead a game is, and the pace that follows it;
+* `link_measure`: what the round trips before a match say of a link, and when they are enough to choose the input delay (one pause is
+  left out, a link that stands still again and again is not);
 * `lockstep`: the delay-lockstep driver, one per player (a star: guests talk to the host, which forwards);
 * `rollback`: the rollback tier, a subclass of that driver for games that keep snapshots (a small fixed delay, missing records
   predicted, corrections as one batch of commands, a prediction cap); `driver_for` chooses, the delay tier is the default;

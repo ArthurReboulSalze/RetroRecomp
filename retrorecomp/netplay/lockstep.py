@@ -62,7 +62,9 @@ from . import input_records as wire
 from . import seat_map
 from . import session_pipe as pipe
 from .session_game import SessionGame
+from . import link_measure
 from .limits import TokenBucket
+from .link_measure import PROBE_EVERY, link_estimate
 from .session_transport import SeatLink
 from .time_sync import PaceController
 from .late_join import EXPORTS_PER_MINUTE, MAX_WATCHERS, LateJoin
@@ -70,7 +72,6 @@ from .late_join import EXPORTS_PER_MINUTE, MAX_WATCHERS, LateJoin
 HOST = 0
 TICK = 0.01                  # the longest sleep of the loop, seconds
 KEEP_ALIVE = 0.02            # a packet at least this often once the match runs (records repeated, link measured)
-PROBE_EVERY = 0.025
 PING_EVERY = 0.25
 PACE_EVERY = 0.25
 HELLO_WITHIN = 15.0
@@ -83,16 +84,6 @@ STICKS_FOLD = 0x27d4eb2f165667c5       # the sticks of a frame fold in with this
 KEYS_FOLD = 0x9e3779b97f4a7c15         # and the keys the host types (session ABI 9)
 POINTER_FOLD = 0xc2b2ae3d27d4eb4f      # and the ports' pointers (session ABI 10)
 ACTION_FOLDS = {pipe.RUN_RESET: RESTART_FOLD, pipe.RUN_STATE_SAVE: STATE_SAVE_FOLD, pipe.RUN_STATE_LOAD: STATE_LOAD_FOLD}
-def link_estimate(samples) -> tuple[float, float]:
-    """(one way, jitter) in ms of a link from its round trips: half the median, and half the spread from the median to the
-    90th percentile. A lone spike (a Wi-Fi hiccup, a busy PC during the probe) moves neither: on 17 Nov 2026 the worst of a
-    few samples made a LAN room with 150 ms of simulated round trip choose a delay of 10 frames instead of 2."""
-    ordered = sorted(samples)
-    middle = statistics.median(ordered)
-    high = ordered[min(len(ordered) - 1, int(0.9 * (len(ordered) - 1)))]
-    return middle / 2, max(0.0, high - middle) / 2
-
-
 LINGER = 3.0                 # after the last frame: time left to the others to get the last records and digest
 CLOSING_MIN = 0.5            # a seat that ended well goes on sending this long: its last digest may have been lost
 BYE_COPIES = 3
@@ -283,6 +274,9 @@ class LockstepDriver(LateJoin):
         self._boots: dict[int, int] = {}        # the host: seat -> that seat's boot digest
         self._latest_digest: tuple | None = None
         self._rtt = {seat: [] for seat in self.peers}
+        self._answers = {seat: [] for seat in self.peers}       # (when it came, its round trip), until the delay is chosen
+        self._links: dict[int, link_measure.Measure] = {}       # what they said of each link, for the log
+        self.delay_note: str | None = None      # why the delay is what it is: one English sentence for the room's log
         self._pings_sent = {seat: collections.deque(maxlen=PING_MEMORY) for seat in self.peers}
         self._one_way_ms = {seat: 0.0 for seat in self.peers}
         self._measures: dict[int, tuple] = {}
@@ -729,7 +723,7 @@ class LockstepDriver(LateJoin):
         self._holds[seat] = [first - 2] * self.seats
         self._peer_frame[seat] = None
         self._peer_digests[seat] = {}
-        self._rtt[seat] = []
+        self._rtt[seat], self._answers[seat] = [], []
         self._pings_sent[seat] = collections.deque(maxlen=PING_MEMORY)
         self._one_way_ms[seat] = 0.0
         self._last_heard[seat] = now
@@ -903,6 +897,9 @@ class LockstepDriver(LateJoin):
         sent.remove(packet.time)
         self._rtt[source].append(rtt)
         del self._rtt[source][:-64]
+        if self.delay is None:
+            self._answers[source].append((now, rtt))
+            del self._answers[source][:-link_measure.KEPT_ANSWERS]
         # The middle of the last 64 round trips, halved: a late answer or two does not move it (the time
         # sync reads it once per packet and the delay rule once; a jittery link must not make it jump).
         self._one_way_ms[source] = statistics.median(self._rtt[source]) / 2
@@ -913,6 +910,7 @@ class LockstepDriver(LateJoin):
         ready (938, 907, 877 ... 5 ms), and the host, which reads its last 64 round trips when it chooses, took a delay of 10
         frames on a 1 ms LAN. They are dropped, with the PINGs not yet answered, and the host measures again."""
         self._rtt[seat].clear()
+        self._answers[seat].clear()
         self._pings_sent[seat].clear()
         self.measured = None
 
@@ -929,6 +927,7 @@ class LockstepDriver(LateJoin):
                 return
             hold = min(packet.hold_ms, wire.MAX_HOLD_MS)
             self._set_delay(packet.delay, now + max(0.0, hold - self._one_way_ms[HOST]) / 1000.0)
+            self.delay_note = f'delay {self.delay} frames, chosen by the host' + self._links_note()
         if source == HOST and self._catch_up:
             self._host_said = max(self._host_said, packet.sender_frame)    # a spectator catching up: how far to go silently
         near = abs(packet.sender_frame - self.next_run) <= FRAME_WINDOW     # a frame far from ours is not believed
@@ -1397,17 +1396,23 @@ class LockstepDriver(LateJoin):
                 self._send_ping(seat, now)
 
     def _own_measure(self):
-        """(one way, jitter) of this seat's worst link in ms, once every link has been probed long enough."""
+        """(one way, jitter) of this seat's worst link in ms, once every link has been probed long enough (`link_measure`)."""
         if self.measured is None and not self.peers:
             # Alone (every other seat kept open for players who join later): no link to probe, nothing to wait for. Waiting
             # for samples that never come ended such a match after GATE_WITHIN and closed the host's game (Arthur, 7 Dec).
             self.measured = (0.0, 0.0)
-        if self.measured is None:
-            enough = all(len(self._rtt[seat]) >= 5 for seat in self.peers)
-            first = min((len(samples) for samples in self._rtt.values()), default=0)
-            if enough and first * PROBE_EVERY >= self.settings.probe_seconds:
-                estimates = [link_estimate(samples) for samples in self._rtt.values()]
-                self.measured = (max(one_way for one_way, _jitter in estimates), max(jitter for _one_way, jitter in estimates))
+        if self.peers and (self.measured is None or self.seat == HOST):
+            # A guest says its measure once; the host looks again until it chooses: a pause may come while it waits for a guest.
+            now = time.monotonic()
+            links = {seat: link_measure.measure(self._answers[seat], now, self.settings.probe_seconds) for seat in self.peers}
+            if not all(link.settled for link in links.values()):
+                return None
+            for seat, link in links.items():        # a pause left out counts for nothing after this either (time sync, the hold)
+                self._rtt[seat] = list(link.kept)
+                self._one_way_ms[seat] = statistics.median(link.kept) / 2
+            self._links = links
+            estimates = [link_estimate(link.kept) for link in links.values()]
+            self.measured = (max(one_way for one_way, _jitter in estimates), max(jitter for _one_way, jitter in estimates))
         return self.measured
 
     def _gate(self, now: float):
@@ -1447,6 +1452,7 @@ class LockstepDriver(LateJoin):
                 return
             self._hold_ms = hold
             self._set_delay(self._preset, now + self._hold_ms / 1000.0)
+            self.delay_note = f'delay {self.delay} frames, given at the launch' + self._links_note()
         else:
             if measured is None or not all(seat in self._measures for seat in self.guests):
                 return
@@ -1455,7 +1461,20 @@ class LockstepDriver(LateJoin):
             self.chosen_from = (one_way, jitter)        # what the delay was chosen for (tests check it covers that)
             # the host starts once its word reached the farthest guest
             self._set_delay(self._delay_for(one_way, jitter), now + self._hold_ms / 1000.0)
+            self.delay_note = (f'delay {self.delay} frames of {self.hello.frame_seconds * 1000.0:.1f} ms, chosen for {one_way:.0f} ms one way '
+                               f'and {jitter:.0f} ms of jitter{self._guessed_note()}' + self._links_note())
         self._send_inputs(now)
+
+    def _guessed_note(self) -> str:
+        """What else covers the link, for the log (the rollback tier: the frames it may guess)."""
+        return ''
+
+    def _links_note(self) -> str:
+        """What this PC measured of each link, behind the delay in the log (`delay_note`); a guest's own words where they counted."""
+        text = ''.join(f'; seat {seat + 1}: {link}' for seat, link in sorted(self._links.items()))
+        for seat, (one_way, jitter) in sorted(self._measures.items()):
+            text += f'; seat {seat + 1} measured {one_way:.0f} ms one way and {jitter:.0f} ms of jitter'
+        return text
 
     def _refuse_launch(self, seat: int):
         self._boot_culprit = seat
