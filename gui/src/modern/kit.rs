@@ -1,0 +1,274 @@
+//! What « Moderne » draws with: its colours, all mixed from the theme's (the approved mock-up's table, 30 December 2026), its text sizes, its
+//! buttons, its fields and its small signs. Sizes are design pixels; nothing here knows what a button does.
+
+use super::pictures::Thin;
+use crate::gfx::Rect;
+use crate::paint::{Paint, Scale, State};
+use crate::text::{Style, Text};
+use crate::theme::{mix, Palette, Rgb};
+
+/// The colours, by what they are for.
+#[derive(Clone, Copy)]
+pub struct Tones {
+    /// The window and the side bar; the page; what is written in (lists, fields, the log).
+    pub window: Rgb,
+    pub page: Rgb,
+    pub inset: Rgb,
+    /// Something chosen or filled without being the accent, and the same under the pointer.
+    pub control: Rgb,
+    pub control_lit: Rgb,
+    pub line: Rgb,
+    pub line_strong: Rgb,
+    /// Between two rows, on the lists; `bar_faint`: the same on the side bar (a light theme's lists are white: their line would vanish there).
+    pub faint: Rgb,
+    pub bar_faint: Rgb,
+    pub text: Rgb,
+    pub muted: Rgb,
+    pub disabled: Rgb,
+    pub accent: Rgb,
+    pub accent_lit: Rgb,
+    pub on_accent: Rgb,
+    /// Tinted by the accent: the second button, a chosen row, a count.
+    pub soft: Rgb,
+    pub soft_lit: Rgb,
+    pub soft_line: Rgb,
+    pub bar_lit: Rgb,
+    pub row_lit: Rgb,
+    pub error: Rgb,
+    pub green: Rgb,
+}
+
+impl Tones {
+    pub fn of(pal: &Palette) -> Tones {
+        Tones {
+            window: pal.header, page: pal.background, inset: pal.field, control: pal.button, control_lit: pal.hover,
+            line: pal.subtle_border, line_strong: pal.border, faint: mix(pal.field, pal.subtle_border, 0.5), bar_faint: mix(pal.header, pal.subtle_border, 0.6),
+            text: pal.text, muted: pal.muted, disabled: pal.disabled, accent: pal.gold, accent_lit: pal.gold_hover, on_accent: pal.gold_text,
+            soft: pal.selected, soft_lit: mix(pal.selected, pal.gold, 0.12), soft_line: mix(pal.selected, pal.gold, 0.35),
+            bar_lit: mix(pal.header, pal.button, 0.55), row_lit: mix(pal.field, pal.button, 0.4), error: pal.error, green: pal.green,
+        }
+    }
+}
+
+/// Text sizes in design pixels, not rounded to a whole pixel as `Scale::pt` does: the design has halves.
+pub fn plain(s: Scale, px: f32) -> Style {
+    Style::ui(px * s.0)
+}
+
+pub fn strong(s: Scale, px: f32) -> Style {
+    Style::bold(px * s.0)
+}
+
+/// The body's size, and the small one of captions.
+pub const BODY: f32 = 13.0;
+pub const SMALL: f32 = 12.0;
+
+/// One pixel of an edge at every scale.
+pub fn hair(s: Scale) -> i32 {
+    s.px(1.0).max(1)
+}
+
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Kind {
+    /// The one bright button of a page.
+    Primary,
+    /// The second choice, tinted.
+    Tinted,
+    /// An edge alone, on the ground given.
+    Outlined(Rgb),
+    Filled,
+}
+
+/// What a button says: its picture, its word (none: the picture alone), a count behind it.
+pub struct Said<'a> {
+    pub icon: Thin,
+    pub word: &'a str,
+    pub count: Option<String>,
+    /// The word's size.
+    pub px: f32,
+}
+
+const PICTURE: f32 = 18.0;
+const GAP: f32 = 8.0;
+const COUNT: f32 = 11.5;
+
+/// The width a page's button needs to say its word whole.
+pub fn button_width(text: &mut Text, s: Scale, word: &str, count: Option<&str>) -> i32 {
+    let counted = count.map_or(0, |count| s.px(GAP) + text.width(count, plain(s, COUNT)) + 2 * s.px(6.0));
+    2 * s.px(13.0) + s.px(PICTURE) + s.px(GAP) + text.width(word, plain(s, BODY)) + counted
+}
+
+impl Paint<'_, '_> {
+    pub fn tones(&self) -> Tones {
+        Tones::of(&self.pal)
+    }
+
+    /// A shape with a one-pixel edge, its corners `radius` design pixels round.
+    pub fn boxed(&mut self, rect: Rect, radius: f32, edge: Rgb, inside: Rgb) {
+        let (radius, line) = (self.px(radius), hair(self.s));
+        self.c.round_rect(rect, radius, edge);
+        self.c.round_rect(rect.inset(line, line), (radius - line).max(0), inside);
+    }
+
+    pub fn filled(&mut self, rect: Rect, radius: f32, inside: Rgb) {
+        let radius = self.px(radius);
+        self.c.round_rect(rect, radius, inside);
+    }
+
+    /// The keyboard's or the pad's place: an edge of two pixels in the accent, along the button's own corners.
+    pub fn focus_ring(&mut self, rect: Rect, radius: f32) {
+        let (radius, wide, colour) = (self.px(radius), self.px(2.0).max(2), self.pal.gold);
+        self.c.round_frame(rect, radius, wide, colour);
+    }
+
+    /// A thin-line picture `size` design pixels wide, its middle at `centre`.
+    pub fn thin(&mut self, icon: Thin, colour: Rgb, size: f32, centre: (i32, i32)) {
+        self.thin_whole(icon, colour, size, centre, false);
+    }
+
+    /// The same, its outline filled too when `whole` (a favourite's star).
+    pub fn thin_whole(&mut self, icon: Thin, colour: Rgb, size: f32, centre: (i32, i32), whole: bool) {
+        let side = self.px(size).max(8) as usize;
+        let mask = self.icons.thin(icon, side, whole);
+        self.c.mask(mask, side, side, centre.0 - side as i32 / 2, centre.1 - side as i32 / 2, colour);
+    }
+
+    /// A button in one of the style's four faces; `focused`: the keyboard is on it.
+    pub fn thin_button(&mut self, rect: Rect, kind: Kind, state: State, focused: bool, said: &Said) {
+        let t = self.tones();
+        let ground = if let Kind::Outlined(ground) = kind { ground } else { t.page };
+        let lit = state.hover && !state.disabled;
+        let (edge, inside, ink, picture, bold) = match (kind, state.disabled) {
+            (Kind::Primary, false) => { let fill = if lit { t.accent_lit } else { t.accent }; (fill, fill, t.on_accent, t.on_accent, true) }
+            (Kind::Primary, true) => (t.control, t.control, t.disabled, t.disabled, true),
+            (Kind::Tinted, false) => (t.soft_line, if lit { t.soft_lit } else { t.soft }, t.text, t.accent, true),
+            (Kind::Tinted, true) => (t.line, t.window, t.disabled, t.disabled, false),
+            (Kind::Outlined(_), false) => (t.line, if state.pressed { t.control_lit } else if lit { t.control } else { ground }, t.text, t.muted, false),
+            (Kind::Outlined(_), true) => (mix(ground, t.line, 0.6), ground, t.disabled, t.disabled, false),
+            (Kind::Filled, false) => { let fill = if lit { t.control_lit } else { t.control }; (fill, fill, t.text, t.muted, false) }
+            (Kind::Filled, true) => (t.control, t.control, t.disabled, t.disabled, false),
+        };
+        let radius = if kind == Kind::Primary { 12.0 } else { 10.0 };
+        let rect = if state.pressed && !state.disabled { Rect { y: rect.y + hair(self.s), ..rect } } else { rect };
+        self.boxed(rect, radius, edge, inside);
+        if focused {
+            self.focus_ring(rect, radius);
+        }
+        let side = self.px(PICTURE);
+        if said.word.is_empty() {
+            self.thin(said.icon, picture, PICTURE, rect.centre());
+            return;
+        }
+        let style = if bold { strong(self.s, said.px) } else { plain(self.s, said.px) };
+        let (gap, small) = (self.px(GAP), plain(self.s, COUNT));
+        let chip = said.count.as_ref().map(|count| (count.clone(), self.text.width(count, small) + 2 * self.px(6.0)));
+        let counted = chip.as_ref().map_or(0, |(_, w)| gap + w);
+        // a long word takes from the margins first: it is cut only when they are gone
+        let room = (rect.w - 2 * self.px(8.0) - side - gap - counted).max(0);
+        let word = self.text.elide(said.word, room, style);
+        let wide = self.text.width(&word, style);
+        let mut x = rect.x + (rect.w - side - gap - wide - counted) / 2;
+        let middle = rect.y + rect.h / 2;
+        self.thin(said.icon, picture, PICTURE, (x + side / 2, middle));
+        x += side + gap;
+        let line = self.text.line_height(style);
+        x += self.text.draw(self.c, &word, x, rect.y + (rect.h - line) / 2, style, ink);
+        if let Some((count, w)) = chip {
+            let h = self.text.line_height(small);
+            let place = Rect::new(x + gap, middle - h / 2, w, h);
+            self.c.round_rect(place, h / 2, if inside == t.page { t.control } else { t.page });
+            self.text_centred(place, &count, small, if state.disabled { t.disabled } else { t.text });
+        }
+    }
+
+    /// A picture alone that acts: no edge, lit under the pointer. `on`: what it stands for is on.
+    pub fn thin_tool(&mut self, rect: Rect, icon: Thin, size: f32, on: bool, state: State) {
+        let t = self.tones();
+        if state.hover && !state.disabled {
+            self.filled(rect, 9.0, if state.pressed { t.control } else { t.bar_lit });
+        }
+        let ink = if state.disabled { t.disabled } else if on || state.hover { t.text } else { t.muted };
+        self.thin(icon, ink, size, rect.centre());
+    }
+
+    /// A small dot with a ring of what is behind it: something is on, or new.
+    pub fn dot(&mut self, centre: (i32, i32), colour: Rgb, behind: Rgb) {
+        let (x, y, k) = (centre.0 as f32, centre.1 as f32, self.s.0);
+        self.c.disc(x, y, 5.5 * k, behind);
+        self.c.disc(x, y, 3.5 * k, colour);
+    }
+
+    /// A field that opens a list.
+    pub fn thin_field(&mut self, rect: Rect, words: &str, state: State) {
+        let t = self.tones();
+        let edge = if state.disabled { t.line } else if state.hover || state.pressed { t.line_strong } else { t.line };
+        self.boxed(rect, 10.0, edge, t.inset);
+        let ink = if state.disabled { t.disabled } else { t.text };
+        let style = plain(self.s, BODY);
+        let left = self.px(12.0);
+        self.text_left(Rect::new(rect.x + left, rect.y, rect.w - left - self.px(30.0), rect.h), words, style, ink);
+        self.thin(Thin::Down, if state.disabled { t.disabled } else { t.muted }, 15.0, (rect.right() - self.px(17.0), rect.y + rect.h / 2));
+    }
+
+    /// Something turns: a full circle dim, a quarter of it lit and going round; `phase` None: it waits.
+    pub fn turning(&mut self, centre: (i32, i32), across: f32, phase: Option<f32>, colour: Rgb, dim: Rgb) {
+        let (x, y) = (centre.0 as f32, centre.1 as f32);
+        let (radius, wide) = (across * self.s.0 / 2.0, 2.0 * self.s.0);
+        self.c.ring(x, y, radius, wide, dim);
+        self.arc((x, y), radius - wide / 2.0, wide, phase.unwrap_or(0.0) - 0.375, 0.25, colour);
+    }
+
+    /// A share of a circle from the turn `from` (0: the right, going down), its ends round.
+    pub fn arc(&mut self, centre: (f32, f32), radius: f32, wide: f32, from: f32, share: f32, colour: Rgb) {
+        let steps = ((radius * share * 3.0).ceil() as i32).clamp(3, 90);
+        let at = |step: i32| {
+            let angle = (from + share * step as f32 / steps as f32) * std::f32::consts::TAU;
+            (centre.0 + radius * angle.cos(), centre.1 + radius * angle.sin())
+        };
+        for step in 0..steps {
+            self.c.line(at(step), at(step + 1), wide, colour);
+        }
+    }
+
+    /// A bar and how much of it is full, the failures' part behind the rest.
+    pub fn track(&mut self, rect: Rect, good: f32, done: f32) {
+        let t = self.tones();
+        self.c.round_rect(rect, rect.h / 2, t.control);
+        for (share, colour) in [(if done > good { done } else { 0.0 }, t.error), (good, t.accent)] {
+            if share > 0.0 {
+                let w = ((rect.w as f32 * share.min(1.0)).round() as i32).max(rect.h);
+                self.c.round_rect(Rect::new(rect.x, rect.y, w, rect.h), rect.h / 2, colour);
+            }
+        }
+    }
+
+    /// A frame of rounded dashes: here something can be dropped.
+    pub fn dashes(&mut self, rect: Rect, radius: f32, colour: Rgb) {
+        let k = self.s.0;
+        let (r, wide) = (radius * k, 1.5 * k);
+        let (x0, y0, x1, y1) = (rect.x as f32 + wide, rect.y as f32 + wide, rect.right() as f32 - wide, rect.bottom() as f32 - wide);
+        // the way round, as one line of points a pixel apart, then every other dash of it
+        let mut way: Vec<(f32, f32)> = Vec::new();
+        let side = |way: &mut Vec<(f32, f32)>, a: (f32, f32), b: (f32, f32)| {
+            let steps = ((b.0 - a.0).abs() + (b.1 - a.1).abs()).max(1.0) as i32;
+            way.extend((0..steps).map(|n| (a.0 + (b.0 - a.0) * n as f32 / steps as f32, a.1 + (b.1 - a.1) * n as f32 / steps as f32)));
+        };
+        let corner = |way: &mut Vec<(f32, f32)>, x: f32, y: f32, from: f32| {
+            let steps = (r * 1.6).max(2.0) as i32;
+            way.extend((0..steps).map(|n| (from + 0.25 * n as f32 / steps as f32) * std::f32::consts::TAU).map(|a| (x + r * a.cos(), y + r * a.sin())));
+        };
+        side(&mut way, (x0 + r, y0), (x1 - r, y0));
+        corner(&mut way, x1 - r, y0 + r, 0.75);
+        side(&mut way, (x1, y0 + r), (x1, y1 - r));
+        corner(&mut way, x1 - r, y1 - r, 0.0);
+        side(&mut way, (x1 - r, y1), (x0 + r, y1));
+        corner(&mut way, x0 + r, y1 - r, 0.25);
+        side(&mut way, (x0, y1 - r), (x0, y0 + r));
+        corner(&mut way, x0 + r, y0 + r, 0.5);
+        let dash = (5.0 * k).max(3.0) as usize;
+        for piece in way.chunks(2 * dash) {
+            let end = piece[(dash - 1).min(piece.len() - 1)];
+            self.c.line(piece[0], end, wide, colour);
+        }
+    }
+}

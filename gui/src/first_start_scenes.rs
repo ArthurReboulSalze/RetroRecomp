@@ -77,7 +77,7 @@ fn paint(app: &mut App, size: (i32, i32), scale: f32) -> Vec<u32> {
     let mut text = app.text.take().unwrap();
     app.layout = crate::view::layout(&app.ui, &mut text, Scale(scale), size);
     let mut canvas = Canvas::new(&mut pixels, size.0, size.1);
-    canvas.corners = app.ui.corners;
+    canvas.corners = app.ui.drawn_corners();
     let (mut icons, pal) = (crate::icons::Icons::default(), app.ui.pal);
     crate::view::paint(&mut app.ui, &app.layout, &mut Paint { c: &mut canvas, text: &mut text, icons: &mut icons, pal, s: Scale(scale) });
     app.text = Some(text);
@@ -223,7 +223,7 @@ fn first_start_fits_in_every_language() {
                     let Some(Panel::Setup(mut panel)) = app.ui.extras.panels.pop() else { panic!("the panels") };
                     panel.cut.clear();
                     let (mut text, mut icons, pal) = (app.text.take().unwrap(), crate::icons::Icons::default(), app.ui.pal);
-                    let mut canvas = Canvas { pixels: &mut [], width, clip: crate::gfx::Rect::default(), corners: app.ui.corners };
+                    let mut canvas = Canvas { pixels: &mut [], width, clip: crate::gfx::Rect::default(), corners: app.ui.drawn_corners() };
                     panel.paint(&mut Paint { c: &mut canvas, text: &mut text, icons: &mut icons, pal, s: Scale(scale) }, (width, height), &app.ui);
                     app.text = Some(text);
                     let whose = format!("{language} {state} {width}x{height}{}", if updated { ", updated" } else { "" });

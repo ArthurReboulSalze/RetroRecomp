@@ -87,9 +87,15 @@ impl Icon {
 #[derive(Default)]
 pub struct Icons {
     cache: HashMap<(Icon, Rgb, u32, bool), Image>,
+    /// « Moderne »'s thin-line pictures (modern/pictures.rs), by size and whether their outline is filled.
+    thin: HashMap<(crate::modern::pictures::Thin, usize, bool), Vec<u8>>,
 }
 
 impl Icons {
+    pub fn thin(&mut self, icon: crate::modern::pictures::Thin, side: usize, whole: bool) -> &[u8] {
+        self.thin.entry((icon, side, whole)).or_insert_with(|| crate::modern::pictures::mask(icon, side, whole))
+    }
+
     /// `icon` in `colour`, `size` real pixels wide (its height follows its design), with the red notification dot when
     /// `badge`.
     pub fn get(&mut self, icon: Icon, colour: Rgb, size: u32, badge: bool) -> &Image {

@@ -100,7 +100,7 @@ impl Player {
     }
 
     /// The place in the leaderboard, for its medal.
-    fn place(&self) -> Option<i64> {
+    pub fn place(&self) -> Option<i64> {
         self.rank.filter(|_| self.signed && self.error.is_none() && !self.demo)
     }
 
@@ -455,6 +455,33 @@ pub fn paint_band_and_ink(ui: &Ui, header: Rect, corner: &Corner, p: &mut Paint)
     ink_on(&p.pal, theme.top)
 }
 
+/// The portrait in its frame, made once at its size, and the animation bought in the shop over it.
+pub fn paint_portrait(ui: &mut Ui, corner: &Corner, p: &mut Paint) {
+    let size = corner.portrait.w;
+    let player = &mut ui.player;
+    if player.drawn.as_ref().is_none_or(|(drawn, _)| *drawn != size) {
+        let initial = player.signed.then(|| player.name.chars().next()).flatten();
+        let face = match &player.picture {
+            Some(picture) if player.signed => Face::Picture(picture, player.shift),
+            _ => Face::Initial(initial.or(if player.signed { Some('?') } else { None })),
+        };
+        let frame = player.frame.as_ref().filter(|_| player.signed).map(|(image, hold)| (image, *hold));
+        let image = portrait(face, size, p.pal.gold, frame, &p.pal, p.text);
+        player.drawn = Some((size, image));
+    }
+    if let Some((_, image)) = &player.drawn {
+        let (cx, cy) = corner.portrait.centre();
+        p.c.image(image, cx - image.width as i32 / 2, cy - image.height as i32 / 2);
+    }
+    // the animation bought in the shop, over the portrait's circle
+    if let (Some((effect, progress)), Some((_, image))) = (ui.portrait_play(), &ui.player.drawn) {
+        let (d, dx, dy) = effect_spot(image.width as i32, size, ui.player.frame.as_ref().map(|(_, hold)| *hold));
+        let (cx, cy) = corner.portrait.centre();
+        let picture = effect_picture(effect, d, progress, p.s.0);
+        p.c.image(&picture, cx + dx - picture.width as i32 / 2, cy + dy - picture.height as i32 / 2);
+    }
+}
+
 /// The corner: buttons, portrait, the name in its style with its badge, the title with its pin, the score.
 pub fn paint(ui: &mut Ui, corner: &Corner, ink: (u32, u32, u32), clock: Clock, p: &mut Paint) {
     let (text_ink, muted, gold) = ink;
@@ -486,30 +513,7 @@ pub fn paint(ui: &mut Ui, corner: &Corner, ink: (u32, u32, u32), clock: Clock, p
         ui.names.corner = Vec::new();
         return;
     }
-    // the portrait, made once at its size
-    let size = corner.portrait.w;
-    let player = &mut ui.player;
-    if player.drawn.as_ref().is_none_or(|(drawn, _)| *drawn != size) {
-        let initial = player.signed.then(|| player.name.chars().next()).flatten();
-        let face = match &player.picture {
-            Some(picture) if player.signed => Face::Picture(picture, player.shift),
-            _ => Face::Initial(initial.or(if player.signed { Some('?') } else { None })),
-        };
-        let frame = player.frame.as_ref().filter(|_| player.signed).map(|(image, hold)| (image, *hold));
-        let image = portrait(face, size, p.pal.gold, frame, &p.pal, p.text);
-        player.drawn = Some((size, image));
-    }
-    if let Some((_, image)) = &player.drawn {
-        let (cx, cy) = corner.portrait.centre();
-        p.c.image(image, cx - image.width as i32 / 2, cy - image.height as i32 / 2);
-    }
-    // the animation bought in the shop, over the portrait's circle
-    if let (Some((effect, progress)), Some((_, image))) = (ui.portrait_play(), &ui.player.drawn) {
-        let (d, dx, dy) = effect_spot(image.width as i32, size, ui.player.frame.as_ref().map(|(_, hold)| *hold));
-        let (cx, cy) = corner.portrait.centre();
-        let picture = effect_picture(effect, d, progress, p.s.0);
-        p.c.image(&picture, cx + dx - picture.width as i32 / 2, cy + dy - picture.height as i32 / 2);
-    }
+    paint_portrait(ui, corner, p);
     let player = &ui.player;
     // the name, in its style, its badge; the pin and the title under it
     let style = Style::bold(p.s.pt(corner.name_size));

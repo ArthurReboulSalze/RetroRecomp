@@ -233,6 +233,12 @@ pub struct Ui {
     pub then_home: bool,
     /// Options › « Corners »: how round the window's shapes are (gfx::CORNERS_SQUARE to gfx::CORNERS_PILL).
     pub corners: u8,
+    /// The window's style (modern.rs), whether the player folded « Moderne »'s side bar (None: by the window's width), its logo as drawn.
+    pub style: crate::theme::WindowStyle,
+    pub bar_closed: Option<bool>,
+    /// The bar as last laid out, for the hint of its button.
+    pub bar_folded: std::cell::Cell<bool>,
+    pub bar_logo: Option<((i32, u32, u32), Image)>,
     /// Options › « Tips »: the card at the foot of the left panel (on unless turned off; Arthur, 18 December 2026).
     pub tips: bool,
     /// The value a file picker opened by Options fills (None: the picker adds ROMs to the queue).
@@ -358,7 +364,7 @@ pub struct App {
     pub(crate) icons: Icons,
     pub(crate) layout: Layout,
     /// What the layout was built for (size, scale, the views that decide its shape): a click or a hover on another one rebuilds it first.
-    layout_key: (i32, i32, u32, [bool; 7]),
+    layout_key: (i32, i32, u32, [bool; 9]),
     pub(crate) bridge: Option<Bridge>,
     pub(crate) pending: HashMap<u64, Pending>,
     pub(crate) assets: PathBuf,
@@ -503,7 +509,7 @@ impl App {
             .or_else(|| crate::runtime::get().map(|runtime| runtime.assets()).filter(|folder| folder.is_dir()))
             .or_else(|| root.as_ref().map(|root| root.join("assets"))).unwrap_or_else(|| PathBuf::from("assets"));
         let mut app = App {
-            ui: Ui::new(), text: None, icons: Icons::default(), layout: Layout::default(), layout_key: (0, 0, 0, [false; 7]), bridge: None, pending: HashMap::new(),
+            ui: Ui::new(), text: None, icons: Icons::default(), layout: Layout::default(), layout_key: (0, 0, 0, [false; 9]), bridge: None, pending: HashMap::new(),
             assets, proxy, context: None, window: None, surface: None, scale: 1.0, mouse: (-1, -1), finger: None, press_began: None, mods: ModifiersState::empty(),
             drag: None, columns_click: None, hover_since: None, anim_next: None, backdrop: Vec::new(), stale: std::cell::Cell::new(true), band_frame: Default::default(), band_next: None, names_frame: Default::default(), names_next: None, names_whole: false, dropped: Vec::new(), waiting_scans: Vec::new(), scan_quiet: false, scan_added: Vec::new(),
             reload: None, close_when_idle: false, started: Instant::now(), chinese: false, rom_patterns: Vec::new(),
@@ -646,11 +652,13 @@ fn icon_size(side: f64) -> u32 {
     DRAWN.into_iter().find(|size| f64::from(*size) >= side.round()).unwrap_or(256)
 }
 
-fn layout_key(ui: &Ui, size: (i32, i32), scale: f32) -> (i32, i32, u32, [bool; 7]) {
+fn layout_key(ui: &Ui, size: (i32, i32), scale: f32) -> (i32, i32, u32, [bool; 9]) {
     (size.0, size.1, scale.to_bits(), [ui.wall.open, ui.wall.fullscreen, ui.options_open, ui.games.open, ui.games.card_closed,
                                       ui.multi.open,
                                       // the upright window gives the downloads' strip a line of its own while one shows
-                                      view::narrow(size, Scale(scale)) && ui.strip.shown().is_some()])
+                                      // (« Moderne » gives it one at every width), and its side bar moves everything
+                                      (ui.modern() || view::narrow(size, Scale(scale))) && ui.strip.shown().is_some(),
+                                      ui.modern(), ui.modern() && crate::modern::folded(ui, size, Scale(scale))])
 }
 
 #[cfg(test)]

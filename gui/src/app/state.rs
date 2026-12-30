@@ -8,6 +8,24 @@ impl Ui {
         self.wall.list_menu = self.options.text("front_end_menu") == "list";
     }
 
+    /// The style before the preferences are read: today's. The pictures drawn by the tests take the one RETRO_RECOMP_PREVIEW_STYLE names.
+    fn first_style() -> crate::theme::WindowStyle {
+        #[cfg(test)]
+        if let Ok(name) = std::env::var("RETRO_RECOMP_PREVIEW_STYLE") {
+            return crate::theme::WindowStyle::read(&name);
+        }
+        Default::default()
+    }
+
+    pub fn modern(&self) -> bool {
+        self.style == crate::theme::WindowStyle::Modern
+    }
+
+    /// The corners' strength the window is drawn with: « Moderne » has its own, fixed; the player's stays kept for the other style.
+    pub fn drawn_corners(&self) -> u8 {
+        if self.modern() { crate::gfx::CORNERS_USUAL } else { self.corners }
+    }
+
     pub(crate) fn new() -> Ui {
         let seed = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.subsec_nanos() as usize);
         Ui {
@@ -17,7 +35,7 @@ impl Ui {
             sending_available: false, phone: Default::default(), ready: false, failure: None, queue: Queue::default(), log: Log::default(),
             status: ("ready".into(), Vec::new()), before_prep: None, converting: false, stopping: false, paused: false, held: false, counts: (0, 0, 0),
             scanning: None, scan: ScanWatch::default(), log_share: crate::grip::LOG_USUAL, queue_columns: Default::default(), log_hidden: false, tip: seed % DAILY_TIPS, table_first: 0, hover: None, pressed: None, overlay: None,
-            tooltip: None, spin: 0.0, discord: None, logo: None, options: Options::default(), options_open: false, then_front_end: false, then_home: false, corners: crate::gfx::CORNERS_SQUARE, tips: true, picker_for: None,
+            tooltip: None, spin: 0.0, discord: None, logo: None, options: Options::default(), options_open: false, then_front_end: false, then_home: false, corners: crate::gfx::CORNERS_SQUARE, style: Ui::first_style(), bar_closed: None, bar_folded: Default::default(), bar_logo: None, tips: true, picker_for: None,
             games: Default::default(), covers: None, target: String::new(), player: Default::default(), trophy: None, board: None, memory: None,
             clock: Instant::now(), knowledge: Default::default(), wall: Default::default(), mp: Default::default(),
             mp_pictures: Default::default(), visible: false, nearby_count: 0, extras: Default::default(), extras_stage: None, gripped: None, multi: Default::default(), multi_held: false, strip: Default::default(),
@@ -343,7 +361,8 @@ impl Ui {
             Btn::Board => self.player.available,
             Btn::FrontEnd => true,
             Btn::Sign => self.player.available && !self.busy(),
-            Btn::Multiplayer | Btn::Visible | Btn::Phone | Btn::PhoneServe | Btn::Help | Btn::Credits => true,
+            Btn::Multiplayer | Btn::Visible | Btn::Phone | Btn::PhoneServe | Btn::Help | Btn::Credits | Btn::Fold | Btn::More | Btn::Columns | Btn::Account => true,
+            Btn::LogCopy => !self.log.lines.is_empty(),
             Btn::Update => !self.extras.updating && !self.busy(),
             Btn::Report => self.sending_available,
         }
@@ -382,6 +401,17 @@ impl Ui {
         format!("{}\n{}\n\n{}\n{}", self.tr("console_format"), self.tr("tip_console_format"), self.tr("start_all_word"), self.tr("tip_start"))
     }
 
+    /// A line that runs, in one sentence: its state and figures, since when.
+    pub(crate) fn running_line(&self) -> String {
+        let carded = self.carded.replace(false);        // its figures are wanted here, whatever a card shows beside
+        let mut words = self.pill_text().unwrap_or_default();
+        self.carded.set(carded);
+        if !self.extras.times.elapsed.is_empty() {
+            words = format!("{words} · {}", self.extras.times.elapsed);
+        }
+        words
+    }
+
     pub(crate) fn tooltip_for(&self, target: Target) -> Option<String> {
         let text = match target {
             Target::Wall(crate::wall_draw::WHit::Tool(tool)) => crate::wall_draw::tool_tip(self, tool, self.wall.grid.columns),
@@ -391,6 +421,16 @@ impl Ui {
             Target::Button(Btn::Multiplayer) if self.mp.role.is_some() && !self.mp_shown() => {
                 format!("{}\n{}", self.tr("mp_title"), self.tr("mp_room_kept"))
             }
+            // « Moderne »: what goes on, said on the part it belongs to, from every page and with the bar folded
+            Target::Button(btn @ (Btn::Queue | Btn::Library)) if self.modern() => {
+                let (name, tip) = (if btn == Btn::Queue { "start_word" } else { "compiled_games" }, btn.words(false).1);
+                let running = if self.converting && (btn == Btn::Library) == self.games.reconverting { self.running_line() } else { String::new() };
+                let pad = self.strings.f("pad_tip", &[("buttons", btn.pad_buttons().unwrap_or_default().into())]);
+                [self.tr(name), running, self.tr(tip), pad].into_iter().filter(|line| !line.is_empty()).collect::<Vec<_>>().join("\n")
+            }
+            Target::Button(Btn::Fold) => self.tr(if self.bar_folded.get() { "bar_open" } else { "bar_close" }),
+            Target::Button(Btn::More) if self.extras.news() && self.enabled(Btn::Update) => format!("{}\n{}", self.tr("more_word"), crate::app::App::news_lines(self).join("\n")),
+            Target::Button(Btn::Account) => [self.player.shown_name(self), self.player.details(self)].into_iter().filter(|line| !line.is_empty()).collect::<Vec<_>>().join("\n"),
             Target::Button(btn) => {
                 let (name, tip) = btn.words(self.paused);
                 let mut tip = self.tr(tip);

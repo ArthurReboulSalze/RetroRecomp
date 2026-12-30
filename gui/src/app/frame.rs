@@ -28,7 +28,7 @@ impl App {
         if self.ui.converting && !self.ui.held || spinning || self.ui.games.open && self.ui.games.spinning() {
             self.ui.spin = (self.started.elapsed().as_secs_f32() * 1.1).fract();
         }
-        let corners = self.ui.corners;
+        let corners = self.ui.drawn_corners();
         let pal = self.ui.pal;
         let layout = self.layout.clone();
         // the window under the credits is drawn and veiled once, then copied: their frames cost their own card only
@@ -88,7 +88,7 @@ impl App {
         }
         let s = Scale(self.scale);
         let mut canvas = Canvas::new(&mut buffer, dimensions.0, dimensions.1);
-        canvas.corners = self.ui.corners;
+        canvas.corners = self.ui.drawn_corners();
         let whole = canvas.clip;
         let mut damage = Vec::new();
         for part in self.ui.band_motion.moving() {
@@ -137,7 +137,8 @@ impl App {
             _ => {}
         }
         let portrait = self.ui.portrait_play().is_some() && self.ui.wall.focused_window;
-        if self.ui.wall.open || self.ui.band_motion.moving().next().is_none() && !portrait {
+        // « Moderne » has no band to draw alone: nothing plays there but the portrait, at its own pace (next_wake)
+        if self.ui.wall.open || self.ui.modern() || self.ui.band_motion.moving().next().is_none() && !portrait {
             if self.band_next.take().is_some() {
                 self.redraw();
             }
@@ -184,6 +185,9 @@ impl App {
         }
         if let Some(at) = self.mp_tick() {
             wake = Some(wake.map_or(at, |other| other.min(at)));
+        }
+        if self.ui.modern() && !self.ui.wall.open && self.ui.portrait_play().is_some() {
+            moving(33);
         }
         self.pad_gate();
         if let Some(at) = self.wall_tick() {
@@ -276,7 +280,7 @@ impl App {
     /// The play of Convert all's or Convert's picture: how long it has run, None once its last frame was drawn.
     fn convert_tick(&mut self) -> Option<Duration> {
         let lit = match self.ui.hover {
-            Some(Target::Button(btn @ (Btn::ConvertAll | Btn::Convert))) if self.ui.enabled(btn) => Some(btn),
+            Some(Target::Button(btn @ (Btn::ConvertAll | Btn::Convert))) if self.ui.enabled(btn) && !self.ui.modern() => Some(btn),
             _ => None,
         };
         match (lit, self.ui.convert_play) {

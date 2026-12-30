@@ -453,7 +453,7 @@ impl App {
         }
         if self.ui.games.open && !self.ui.options_open {
             match (button, target) {
-                (MouseButton::Left, Some(target @ (Target::Button(_) | Target::SystemField | Target::LanguageField))) => self.press(target),
+                (MouseButton::Left, Some(target @ (Target::Button(_) | Target::SystemField | Target::LanguageField | Target::TipArrow))) => self.press(target),
                 (MouseButton::Left, Some(target)) => self.games_press(target, false),
                 (MouseButton::Right, Some(target)) => self.games_press(target, true),
                 (_, None) => self.ui.games.editing = None,

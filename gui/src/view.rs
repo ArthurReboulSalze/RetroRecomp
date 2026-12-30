@@ -74,6 +74,12 @@ pub enum Btn {
     // the header's account corner
     Board,
     Sign,
+    // « Moderne » alone (modern.rs): its side bar's fold and menu, the columns' and the log's buttons, the player in short
+    Fold,
+    More,
+    Columns,
+    LogCopy,
+    Account,
 }
 
 impl Btn {
@@ -123,6 +129,11 @@ impl Btn {
             Btn::GamesStop => (Some("stop"), "tip_stop"),
             Btn::Board => (None, "tip_leaderboard"),
             Btn::Sign => (None, "tip_account"),
+            Btn::Fold => (None, "bar_close"),
+            Btn::More => (Some("more_word"), "tip_more"),
+            Btn::Columns => (Some("columns_word"), "tip_columns"),
+            Btn::LogCopy => (Some("log_copy"), "tip_log_copy"),
+            Btn::Account => (None, "tip_account"),
         }
     }
 
@@ -151,7 +162,7 @@ impl Btn {
             Btn::ScanGames => Icon::Refresh,
             Btn::ScanFolder => Icon::AddExeFolder,
             Btn::GamesStop => Icon::Stop,
-            Btn::Board | Btn::Sign => return None,
+            Btn::Board | Btn::Sign | Btn::Fold | Btn::More | Btn::Columns | Btn::LogCopy | Btn::Account => return None,
             Btn::Queue | Btn::Library | Btn::FrontEnd | Btn::Multiplayer | Btn::Visible | Btn::Phone | Btn::PhoneServe => return None, // the band's own drawings
         })
     }
@@ -293,6 +304,8 @@ pub struct Layout {
     pub games: Option<crate::games::GamesLayout>,
     /// The front-end, when shown: in place of everything under the toolbar, or of the whole window full screen.
     pub wall: Option<crate::wall_draw::WallLayout>,
+    /// « Moderne »'s own places (modern.rs); None: today's style.
+    pub modern: Option<crate::modern::Placed>,
 }
 
 fn small_style(s: Scale) -> Style {
@@ -342,6 +355,9 @@ pub fn narrow((width, height): (i32, i32), s: Scale) -> bool {
 }
 
 pub fn layout(ui: &Ui, text: &mut Text, s: Scale, size: (i32, i32)) -> Layout {
+    if ui.modern() && !ui.wall.open {
+        return crate::modern::layout(ui, text, s, size);
+    }
     let (width, height) = size;
     let edge = s.px(EDGE);
     let mut l = Layout { size, narrow: narrow(size, s), ..Layout::default() };
@@ -515,7 +531,7 @@ pub fn layout(ui: &Ui, text: &mut Text, s: Scale, size: (i32, i32)) -> Layout {
         Some(card) => y = card.rect.bottom(),
         None => ui.carded.set(false),
     }
-    let tip_text = ui.strings.t(&format!("daily_tip_{}", ui.tip + 1));
+    let tip_text = tip_text(ui);
     let arrow = s.px(12.0);
     let pad = (s.px(8.0), s.px(6.0));
     let tip_lines = text.wrap(&tip_text, panel_w - 2 - 2 * pad.0 - s.px(6.0) - arrow, style);
@@ -572,6 +588,26 @@ pub fn layout(ui: &Ui, text: &mut Text, s: Scale, size: (i32, i32)) -> Layout {
     }
     l.log_rows = (l.log_text.h / text.line_height(mono_style(s)).max(1)).max(1) as usize;
     l
+}
+
+/// The tip of the day.
+pub fn tip_text(ui: &Ui) -> String {
+    ui.strings.t(&format!("daily_tip_{}", ui.tip + 1))
+}
+
+/// How many ROMs the queue holds or games Play shows; Options has neither.
+pub fn page_count(ui: &Ui) -> String {
+    if ui.options_open { String::new() } else if ui.games.open { ui.games.count_text(&ui.strings) } else { ui.count_text() }
+}
+
+/// The last line's words, and whether discoveries are being counted (its dot turns then).
+pub fn footer_words(ui: &Ui) -> (String, bool) {
+    let counting = ui.player.counting();
+    let words = match &ui.player.progress {
+        Some(progress) => progress.clone(),
+        None => ui.strings.t(if counting { "knowledge_counting" } else { "footer" }),
+    };
+    (words, counting)
 }
 
 /// A list's columns, x and width in `room`, from their design widths, whether they stretch and their least width: more room
@@ -631,6 +667,9 @@ pub fn hit(ui: &Ui, l: &Layout, x: i32, y: i32) -> Option<Target> {
     }
     if l.strip.is_some_and(|strip| strip.contains(x, y)) && ui.strip_line().is_some_and(|line| line.opens == Some(crate::strip::Opens::Phone)) {
         return Some(Target::StripPhone);
+    }
+    if let Some(target) = l.modern.as_ref().and_then(|placed| crate::modern::hit(l, placed, x, y)) {
+        return Some(target);
     }
     if l.header.contains(x, y) {
         if let Some(btn) = l.band.hit(x, y).filter(|_| ui.ready) {
@@ -714,6 +753,13 @@ pub fn paint(ui: &mut Ui, l: &Layout, p: &mut Paint) {
     if let (true, Some(wall)) = (ui.ready || ui.wall.fullscreen, &l.wall) {
         crate::wall_draw::paint(ui, wall, p);
         paint_overlays(ui, l, p);
+        return;
+    }
+    if let Some(placed) = &l.modern {
+        crate::modern::paint(ui, l, placed, p);
+        if ui.ready {
+            paint_overlays(ui, l, p);
+        }
         return;
     }
     paint_header(ui, l, p);
@@ -1100,6 +1146,12 @@ fn paint_log(ui: &Ui, l: &Layout, p: &mut Paint) {
     }
     p.c.fill(l.log, pal.border);
     p.c.fill(l.log.inset(1, 1), pal.field);
+    paint_log_text(ui, l, p);
+}
+
+/// The log's lines, its selection, its times and its scrollbar: the same in every style.
+pub fn paint_log_text(ui: &Ui, l: &Layout, p: &mut Paint) {
+    let pal = p.pal;
     let style = mono_style(p.s);
     let line = p.text.line_height(style);
     let lines = &ui.log.lines;
@@ -1167,8 +1219,8 @@ fn paint_footer(ui: &Ui, l: &Layout, p: &mut Paint) {
     let dot = p.px(7.0);
     // while the discoveries are counted, the green dot becomes a small turning gold circle and the line says so; what leaves
     // shows in the toolbar's strip
-    let sending = ui.player.counting().then(|| "knowledge_counting".to_string());
-    if sending.is_some() {
+    let (words, counting) = footer_words(ui);
+    if counting {
         let centre = (f.x + dot / 2, f.y + f.h / 2);
         p.spinner(centre, p.px(5.0) as f32, ui.clock.elapsed().as_secs_f32() * 1.2, pal.gold);
     } else {
@@ -1189,14 +1241,9 @@ fn paint_footer(ui: &Ui, l: &Layout, p: &mut Paint) {
     }
     let left = f.x + dot + p.px(6.0);
     // how many ROMs the queue holds or games Play shows; Options has neither
-    let count = if ui.options_open { String::new() } else if ui.games.open { ui.games.count_text(&ui.strings) } else { ui.count_text() };
+    let count = page_count(ui);
     let count_w = p.text.width(&count, style);
     let footer_room = ((right - left) / 2 - count_w / 2 - p.px(12.0)).max(0);
-    let words = match (&ui.player.progress, sending) {
-        (Some(progress), _) => progress.clone(),
-        (None, Some(key)) => ui.strings.t(key.as_str()),
-        (None, None) => ui.strings.t("footer"),
-    };
     let footer = p.text.elide(&words, footer_room, style);
     let footer_w = p.text.draw(p.c, &footer, left, y, style, pal.muted);
     // the count in the middle of the room the two texts leave
