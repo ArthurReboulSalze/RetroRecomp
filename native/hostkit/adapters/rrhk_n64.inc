@@ -317,9 +317,7 @@ static void n64_pause(bool paused) {
 /* The session is one per process: a restart starts the program again. In a multiplayer session that would end the match: the kit
  * refuses the restart there (session_no_restart); should one still arrive, every seat ignores it alike. */
 static void n64_reset(void) {
-    if (rrhk_session_active()) return;
-    restart_requested = true;
-    quit_requested = true;
+    if (rrhk_start_again(NULL)) quit_requested = true;
 }
 
 /* Multiplayer (hostkit_session.h): the delay tier only (no in-process snapshot). The digest folds named fields (n64_cpu.c); a

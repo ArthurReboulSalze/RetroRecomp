@@ -78,7 +78,7 @@ extern CPUState *debug_cpu_ptr;
 enum { CLOCK = 33868800, RATE = 44100, SOUND = 16384, CARD_FRAMES = 300,
        RAM = 1 << 21, TRACE_FRAMES = 60, CARD_PATH = 512 };        /* CARD_PATH: the engine cuts a longer one (memcard.c, MemCard.filepath) */
 
-static bool windowed, opened, restarting, ended;
+static bool windowed, opened, ended;
 static gpu_vblank_cb engine_frame;
 static Stop engine_stop;
 static uint64_t frame;          /* vertical blanks since the start, the one in hand included: the engine's own count */
@@ -622,7 +622,12 @@ static int players(void) { return 2; }
 /* The engine starts a console once per process: Restart starts the game again, as on the Amiga and the Nintendo 64, with the disc that is in the
  * drive, as on the other core: a second disc that is a game of its own starts by « Change disc », then Restart. */
 #define START_DISC "RR_PSXR_DISC"
-static void reset(void) { restarting = true; rrhk_resume_fresh_child(); rrhk_stop(); }
+static void reset(void) {
+    char disc[8];
+    snprintf(disc, sizeof disc, "%d", cdrom_disc_selected());
+    rrhk_environment(START_DISC, disc);         /* the new program's, not this one's; the kit ends this one's loop (rrhk_restart.inc) */
+    if (!rrhk_start_again(NULL)) rrhk_environment(START_DISC, "");
+}
 static bool run_frame(uint16_t p1, uint16_t p2) { held[0] = p1; held[1] = p2; return true; }
 static void pause_machine(bool paused) { if (paused) rumble(true); }
 static uint64_t interpreted(void) { uint64_t n = 0; psx_execution_counts(NULL, &n, NULL); return n; }
@@ -652,22 +657,6 @@ const RrhkMachine *rrhk_adapter(void) {
     return &machine;
 }
 
-/* Restart, as seen by the player: the game's window again, in front, as on the other core, which keeps its window. Windows lets a program come to
- * the front only when the one in front started it or gives it leave, so the new one is made while our window is still there, and begins
- * once that is closed and our files are written. */
-static HANDLE restart_self(void) {
-    STARTUPINFOW si = {.cb = sizeof si};
-    PROCESS_INFORMATION pi = {0};
-    wchar_t *line = _wcsdup(GetCommandLineW()), self[4096];
-    const DWORD length = GetModuleFileNameW(NULL, self, 4096);
-    if (line && length && length < 4096 && CreateProcessW(self, line, NULL, NULL, FALSE, CREATE_SUSPENDED, NULL, NULL, &si, &pi)) {
-        AllowSetForegroundWindow(pi.dwProcessId);
-        CloseHandle(pi.hProcess);
-    }
-    free(line);
-    return pi.hThread;
-}
-
 /* --report FILE: what a hidden-window check reads of the run. */
 static void report(void) {
     uint64_t native = 0, fallback = 0, missed = 0;
@@ -691,12 +680,8 @@ static void finish(int status) {
     if (check) fclose(check);
     if (states_log) fclose(states_log);
     if (disc_log) fclose(disc_log);
-    char disc[8];
-    snprintf(disc, sizeof disc, "%d", cdrom_disc_selected());
-    _putenv_s(START_DISC, disc);        /* the new program's, not this one's */
-    const HANDLE again = restarting ? restart_self() : NULL;
     rrhk_close();
-    if (again) ResumeThread(again);
+    if (!rrhk_start_again_now()) status = 3;        /* a restart: every file is written */
     exit(status);
 }
 

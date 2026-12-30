@@ -51,7 +51,7 @@ bool rr_ng_home(void);
 bool rr_ng_home_available(void);
 bool rr_ng_arcade_only(void);
 const char *rr_ng_identity(void);
-void rr_ng_request_mode_restart(void);
+bool rr_ng_request_mode_restart(void);
 void rr_ng_set_enhanced(bool enabled);
 void rr_ng_reset_machine(void);
 void rr_ng_ui_test_tick(void *window,void *renderer);

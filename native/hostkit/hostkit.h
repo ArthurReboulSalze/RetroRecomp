@@ -624,9 +624,18 @@ void rrhk_resume_skip(void);
  * machine says that its states hold them all (`whole`), and it gives their image (session_save): the closing one is written with the mark of the save
  * resumed, and the next start sets it aside when the file holds another. */
 void rrhk_save_held(bool whole);
-/* A machine that starts itself again (a restart: the Amiga, the Atari ST, a Neo Geo changing mode): no save at this stop, and
- * the process it starts next begins fresh (RETRORECOMP_RESUME_FRESH, for that process only). */
+/* No save at this stop, and the process this one starts next begins fresh (RETRORECOMP_RESUME_FRESH, for that process only).
+ * rrhk_start_again does it. */
 void rrhk_resume_fresh_child(void);
+/* D71 (rrhk_restart.inc): a machine whose session is one per process restarts by starting its program again. The adapter asks with
+ * rrhk_start_again (`argument`: the only one of the new run, NULL for the same command line; false in a match, or when the program cannot
+ * start, which the kit tells the player: nothing was asked, the game goes on) and ends its loop. Its main calls rrhk_start_again_now once
+ * the window is closed and every file is written: true when nothing was asked or the new run is on its way (Linux: does not return then, the
+ * program is replaced), false when it could not be, which the kit has told the player. The new window comes up in front, where this one was. */
+bool rrhk_start_again(const char *argument);
+bool rrhk_start_again_now(void);
+/* A variable of this process and of the one it starts; "" removes it. */
+void rrhk_environment(const char *name, const char *value);
 /* A Master System or Game Gear game of 1.12.1 or earlier, killed while it wrote its last session, left its F8 file as `hold`: given back
  * (rrhk_resume.inc). Nothing sets an F8 file aside any more. */
 bool rrhk_hold_recover(const wchar_t *quick, const wchar_t *hold);

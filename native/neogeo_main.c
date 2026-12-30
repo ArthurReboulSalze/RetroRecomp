@@ -6,8 +6,6 @@
 #include "embedded_resources.h"
 #ifdef _WIN32
 #include <shellapi.h>
-#else
-#include <unistd.h>
 #endif
 #include <SDL.h>
 #include <stdio.h>
@@ -34,6 +32,7 @@
 #endif
 #include "miniz.h"
 #include "neogeo_host.h"
+#include "hostkit/hostkit.h"
 #include "neogeo_fixmask.h"
 #include "console16_state.h"
 #include "neogeo_persistence.h"
@@ -60,7 +59,7 @@ static int performance_only,frame_diagnostics;
 static bool enhanced_mode;
 static int enhanced_requested;
 /* mode_requested: 0 arcade MVS, 1 console AES, 2 Home (the MVS with one bit held). */
-static int aes_mode, home_mode, mode_requested=-1, restart_requested;
+static int aes_mode, home_mode, mode_requested=-1;
 #if RR_NG_HOME_AVAILABLE
 int rr_ng_home_held;      /* the staged engine shows it as bit 7 of REG_STATUS_B */
 #endif
@@ -282,7 +281,7 @@ bool rr_ng_home(void) {return home_mode!=0;}
 bool rr_ng_home_available(void) {return RR_NG_HOME_AVAILABLE!=0;}
 bool rr_ng_arcade_only(void) {return RR_NG_ARCADE_ONLY!=0;}
 const char *rr_ng_identity(void) {return aes_mode?RR_NG_AES_IDENTITY:RR_NG_MVS_IDENTITY;}
-void rr_ng_request_mode_restart(void) {restart_requested=1;}
+bool rr_ng_request_mode_restart(void) {return rrhk_start_again(aes_mode||home_mode?"--mvs":RR_NG_HOME_AVAILABLE?"--home":"--aes");}
 void rr_ng_set_enhanced(bool enabled) {
     enhanced_mode=enabled;
     geo_set_div68k(enabled?0:1);
@@ -570,30 +569,16 @@ int main(void) {
         argv[i]=malloc(n);WideCharToMultiByte(CP_UTF8,0,wide_argv[i],-1,argv[i],n,NULL,NULL);
     }
     int result=execute(argc,argv);
-    if(!result && restart_requested) {
-        wchar_t path[32768];DWORD n=GetModuleFileNameW(NULL,path,32768);
-        if(!n || n>=32768 || (INT_PTR)ShellExecuteW(NULL,L"open",path,aes_mode||home_mode?L"--mvs":RR_NG_HOME_AVAILABLE?L"--home":L"--aes",NULL,SW_SHOWNORMAL)<=32)result=3;
-    }
     tell_failure(result,argc);
+    if(!result && !rrhk_start_again_now())result=3;      /* it told the player itself */
     for(int i=0;i<argc;++i)free(argv[i]);free(argv);LocalFree(wide_argv);return result;
 }
 
 #else
 int main(int argc,char **argv) {
     int result=execute(argc,argv);
-#ifdef __ANDROID__
-    /* The running program is the system's own there: the app starts the game again once this process has ended (arm64/android, Play.java). */
-    if(!result && restart_requested)setenv("RR_ANDROID_AGAIN",aes_mode||home_mode?"--mvs":RR_NG_HOME_AVAILABLE?"--home":"--aes",1);
-#else
-    if(!result && restart_requested) {
-        /* Reopen this exact image even if a new generation has atomically
-         * replaced its pathname while the game was running. */
-        pid_t child=fork();
-        if(child<0)result=3;
-        else if(!child){execl("/proc/self/exe",argv[0],aes_mode||home_mode?"--mvs":RR_NG_HOME_AVAILABLE?"--home":"--aes",(char*)NULL);_exit(127);}
-    }
-#endif
     tell_failure(result,argc);
+    if(!result && !rrhk_start_again_now())result=3;      /* it told the player itself */
     return result;
 }
 #endif

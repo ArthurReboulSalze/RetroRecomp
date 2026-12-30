@@ -1044,6 +1044,7 @@ void rrhk_keep_held_keys(void) {
     for (int k = 0; k < count && k < SDL_NUM_SCANCODES; ++k) if (state[k]) { held_back[k] = 1; any_held_back = true; }
     for (int p = 0; p < RRHK_MAX_PLAYERS; ++p) rrhk_pad_hide_held(p);
 }
+void rrhk_hide_key(SDL_Scancode key) { if (key && SDL_GetKeyboardState(NULL)[key]) { held_back[key] = 1; any_held_back = true; } }
 const Uint8 *rrhk_keyboard_state(void);
 /* Every frame, read or not by the game: what was let go is the game's again, so a new press after it is never kept back. */
 void rrhk_kept_update(void) {

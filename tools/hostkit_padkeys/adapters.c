@@ -140,7 +140,7 @@ static char port1_config[PATH_CAP], cpu_config[PATH_CAP], state_slot[PATH_CAP];
 static int port1_option = -1, cpu_option = -1, cpu_default = 1, cpu_mhz = 7;
 #define RR_AMIGA_STATE_ABI ""
 #define RR_AMIGA_SOURCE_IDENTITY ""
-static bool cpu_stock_only, restart_requested, quit_requested, interpreter_only;
+static bool cpu_stock_only, quit_requested, interpreter_only;
 static uint64_t frame_number, frame_limit;
 static void fail(const char *text) { (void)text; }
 /* A CD32 install (-DPADKEYS_CD32): the CD32 table; its buttons past the eighth bit kept at 205 and 206. */
@@ -218,7 +218,7 @@ static RrSaveHold writes_hold;
 enum { PATH_CAP = 1024 };
 static RrStSession *session;
 static char state_slot[PATH_CAP], writes_path[PATH_CAP];
-static bool restart_requested, quit_requested, interpreter_only;
+static bool quit_requested, interpreter_only;
 static uint64_t frame_number, frame_limit;
 static void fail(const char *text) { (void)text; }
 void rr_st_joystick(RrStSession *s, unsigned port, unsigned bits) { (void)s; given[900 + port] = (uint8_t)bits; }

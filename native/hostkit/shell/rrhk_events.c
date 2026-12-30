@@ -779,11 +779,13 @@ static bool next_event(SDL_Event *event) {
 void rrhk_poll_events(RrhkRun *run) {
     const RrhkMachine *m = run->machine;
     SDL_Event event;
+    rrhk_restart_event(NULL, -1);
     for (host_press_step(); next_event(&event) || host_press_next(&event) || repeat_next(&event); host_press_step()) {
         const bool ours = repeat_mine;
         repeat_mine = false;
         const bool held_since_menu = !ours && key_judged(&event);
         if (!ours && rrhk_touch_event(&event)) continue;
+        if (!ours && rrhk_restart_event(&event, event_player(event.cbutton.which))) continue;     /* D71: still held since the window before this one (`which`: a trigger's too) */
         if (!ours) repeat_observe(&event);             /* a direction held in a menu repeats */
         if (rrhk_refresh_event(&event)) continue;      /* D54: the screen-mode question's own presses (dropped or its answer) */
         speed_event(&event);

@@ -46,7 +46,7 @@ bool rr_ng_home(void) {return false;}
 bool rr_ng_home_available(void) {return false;}
 bool rr_ng_arcade_only(void) {return false;}
 bool rr_ng_boot_video_hidden(void) {return false;}
-void rr_ng_request_mode_restart(void) {}
+bool rr_ng_request_mode_restart(void) {return true;}
 void rr_ng_set_enhanced(bool enabled) {test_enhanced=enabled;}
 uint32_t rr_ng_frame_index(void) {return 0;}
 void rr_ng_test_json(FILE *file,const char *text) {fprintf(file,"\"%s\"",text?text:"");}

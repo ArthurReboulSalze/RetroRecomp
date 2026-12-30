@@ -28,9 +28,12 @@
 
 static RrhkRun run;
 static void close_run(RrhkRun *r);
-/* Divergence 8 (decided, D3): the window keeps its position and size when it goes fullscreen and back, and when the guest
- * is restarted and the window is made again. Not claimed across runs of the program. */
+/* Divergence 8 (decided, D3): the window keeps its position and size when it goes fullscreen and back, when the guest
+ * is restarted and the window is made again, and when the program starts itself again (D71). Not claimed across other runs. */
 static SDL_Rect saved_window;
+static SDL_Point saved_centre;   /* the middle of the last window, full screen included: which screen it was on */
+static bool saved_here;          /* a window of this game was open before: saved_centre is known */
+static bool saved_maximized;     /* that last window was maximized (its size before is not known: the opening one) */
 /* The plates of the first seconds (draw_notices), and the Quit combination's question. */
 static Uint64 start_until;
 static bool start_shown;
@@ -45,9 +48,34 @@ static int read_screen_rate(void) {
 static bool quit_asked;          /* the Quit combination asked its question and is still held */
 
 static void remember_window(void) {
-    if (!run.win || rrhk.fullscreen) return;
-    SDL_GetWindowPosition(run.win, &saved_window.x, &saved_window.y);
-    SDL_GetWindowSize(run.win, &saved_window.w, &saved_window.h);
+    SDL_Rect now;
+    if (!run.win) return;
+    SDL_GetWindowPosition(run.win, &now.x, &now.y);
+    SDL_GetWindowSize(run.win, &now.w, &now.h);
+    saved_centre = (SDL_Point){now.x + now.w / 2, now.y + now.h / 2};
+    saved_here = true;
+    if (!rrhk.fullscreen) saved_window = now;
+    saved_maximized = !rrhk.fullscreen && (SDL_GetWindowFlags(run.win) & SDL_WINDOW_MAXIMIZED);
+}
+/* The window shows on a screen that is there: enough of it to be taken with the mouse, even when its middle is outside. */
+static bool window_seen(const SDL_Rect *window) {
+    SDL_Rect screen, shown;
+    for (int i = 0; window->w && i < SDL_GetNumVideoDisplays(); ++i)
+        if (SDL_GetDisplayBounds(i, &screen) == 0 && SDL_IntersectRect(window, &screen, &shown) && shown.w >= 64 && shown.h >= 32) return true;
+    return false;
+}
+/* Where the window opens: in the middle of the first screen, or where the window before it was, made there at once (never seen
+ * elsewhere first). Full screen goes to the screen the window is made on. */
+static void opening_place(SDL_Rect *place) {
+    SDL_Rect screen;
+    place->x = place->y = SDL_WINDOWPOS_CENTERED;
+    if (!saved_here) return;
+    const int display = SDL_GetPointDisplayIndex(&saved_centre);       /* the nearest when that screen is gone */
+    if (display < 0) return;
+    if (SDL_GetDisplayBounds(display, &screen) != 0 || (!SDL_PointInRect(&saved_centre, &screen) && !window_seen(&saved_window))) { saved_window.w = 0; return; }
+    if (saved_maximized) saved_window.w = 0;
+    if (saved_window.w && !rrhk.fullscreen) *place = saved_window;
+    else place->x = place->y = SDL_WINDOWPOS_CENTERED_DISPLAY(display);
 }
 
 static void restore_window(void) {
@@ -313,8 +341,9 @@ static void renderer_ready(RrhkRun *r) {
 
 /* The window, a renderer and the picture's texture on the current video driver; false (all destroyed) when one is missing. */
 static bool open_picture(RrhkRun *r, const RrhkMachine *m, int open_w, int open_h, const RrhkOpenTry *t) {
-    r->win = SDL_CreateWindow(r->caption, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED,
-        open_w, open_h, SDL_WINDOW_RESIZABLE | SDL_WINDOW_ALLOW_HIGHDPI |
+    SDL_Rect place = {0, 0, open_w, open_h};
+    opening_place(&place);
+    r->win = SDL_CreateWindow(r->caption, place.x, place.y, place.w, place.h, SDL_WINDOW_RESIZABLE | SDL_WINDOW_ALLOW_HIGHDPI |
         (r->test_frames ? SDL_WINDOW_HIDDEN : RRHK_OPENING_WINDOW));
     if (!r->win) {
         fprintf(stderr, "[host] video driver %s: no window (SDL: %s)\n", video_driver(), SDL_GetError());
@@ -328,7 +357,9 @@ static bool open_picture(RrhkRun *r, const RrhkMachine *m, int open_w, int open_
     }
     if (m->window_icon) m->window_icon(r->win);
     if (m->minimum_window) SDL_SetWindowMinimumSize(r->win, m->display_width(), m->raster_height());
-    restore_window();
+    if (!rrhk.fullscreen) restore_window();
+    if (saved_maximized && !r->test_frames) SDL_MaximizeWindow(r->win);
+    saved_maximized = false;
     if (rrhk.fullscreen && SDL_SetWindowFullscreen(r->win, SDL_WINDOW_FULLSCREEN_DESKTOP) != 0) rrhk.fullscreen = 0;
     r->store_w = m->max_width; r->store_h = m->max_height;
     for (int pass = 0; pass < 2 && !r->tex; ++pass) {
@@ -445,6 +476,8 @@ static bool open_picture_any(RrhkRun *r, const RrhkMachine *m, int open_w, int o
 #endif
 
 static void resume_open(RrhkRun *r);      /* rrhk_resume.inc: « Resume last session » */
+static void restart_read(void);           /* rrhk_restart.inc, below too */
+static void restart_raise(RrhkRun *r);
 
 /* The game's quick state file, asked until the machine names it: most do at open, the Game Boy once its game runs. false: no name
  * yet, so nothing may be written or read (an empty name would give « .raw » and « .tmp » in the current folder). */
@@ -529,6 +562,7 @@ static bool open_run(const RrhkMachine *m, const char *title, int scale) {
     const char *test_unpaced = r->test_frames ? getenv("RETRORECOMP_HOST_TEST_UNPACED") : NULL;
     r->unpaced_test = test_unpaced && test_unpaced[0] == '1';
     state_path_known(r);
+    restart_read();
     if (scale < 1) scale = 3;
     rrhk_sync_load(r->test_frames != 0);     /* 1.7.7 (D30): before the renderer, whose driver Variable refresh chooses */
     snprintf(r->caption, sizeof(r->caption), "%s | %s", title, m->native_caption ? m->native_caption : "Native code");
@@ -558,6 +592,7 @@ static bool open_run(const RrhkMachine *m, const char *title, int scale) {
     rrhk_open_pads();
     if (!r->test_frames) SDL_ShowWindow(r->win);      /* does nothing to a window already shown */
     if (!r->test_frames) rrhk_bundle_raise(r->win);   /* a bundle's game switched to: its window to the front, once (D70) */
+    restart_raise(r);
     r->frequency = SDL_GetPerformanceFrequency();
     r->next = SDL_GetPerformanceCounter();
     r->test_started = r->next;
@@ -619,6 +654,7 @@ static void rewind_reload(void);
 static void state_loaded(RrhkRun *r) { rrhk_audio_pause_output(r); r->next = now_ticks(); rewind_forget(); load_restart(); }
 #include "rrhk_pack.inc"          /* deflate for the screenshots, the quick states and the save menu's pictures */
 #include "rrhk_resume.inc"
+#include "rrhk_restart.inc"       /* D71: a game that starts itself again comes back in front, where it was */
 
 /* D36's F2 switch: what the loop itself reads from the settings at start (the reminders, the turn badge, « Resume last session »),
  * read again from the file now in use. */
@@ -785,6 +821,7 @@ static bool begin_frame(RrhkRun *r) {
     /* « Resume last session »: a stop first writes this game's .last (the loop runs on until it is done, two seconds at most). */
     resume_save_notice(m);
     resume_test_quit(r);
+    if (restart_asked()) r->running = false;      /* D71: at once, paused or not (the machine's own loop runs no frame while paused) */
     if (!r->running && !resume_hold_stop(r)) return false;
     /* Multiplayer: F8, F9 and their pad combinations are the host's, for every seat at the same frame, on the match's own
      * state in memory (rrhk_session_state; a guest is told only the host can); no fast loading, no speed key. */
@@ -1178,6 +1215,7 @@ static void close_run(RrhkRun *r) {
     rrhk_bundle_close();             /* D70: the covers' textures; a game left for another hands the foreground on */
     rrhk_audio_close(r);
     rrhk_rumble_stop();
+    restart_let_go(r);        /* D71: the pads and the window still there */
     rrhk_close_pads();
     rr_menu_shutdown(); free(r->upscaled); if (r->tex) SDL_DestroyTexture(r->tex);
     rr_xbr_destroy(&r->xbr);
@@ -1188,6 +1226,7 @@ static void close_run(RrhkRun *r) {
     rrhk_crt_pass_release();
     SDL_ShowCursor(SDL_ENABLE);
     refresh_close();          /* D54: SDL_DestroyWindow gives the desktop's mode back */
+    restart_prepare();        /* D71: with the window still there */
     SDL_DestroyRenderer(r->ren); SDL_DestroyWindow(r->win);
     r->ren = NULL; r->win = NULL; r->tex = NULL; r->upscaled = NULL;
 }

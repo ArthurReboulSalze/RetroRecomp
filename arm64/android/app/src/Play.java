@@ -168,7 +168,8 @@ public class Play extends SDLActivity implements InputManager.InputDeviceListene
     /** A game that must start again another way (the Neo Geo's « Arcade -> Home ») says how: the list does it once this process is gone. */
     @Override public void finish() {
         String again = System.getenv("RR_ANDROID_AGAIN");
-        if (again != null) setResult(RESULT_OK, new Intent().putExtra("game", game).putExtra("args", new String[] {again}));
+        // "=": as it was started (rrhk_restart.inc)
+        if (again != null) setResult(RESULT_OK, new Intent().putExtra("game", game).putExtra("args", again.equals("=") ? getIntent().getStringArrayExtra("args") : new String[] {again}));
         super.finish();
     }
 
