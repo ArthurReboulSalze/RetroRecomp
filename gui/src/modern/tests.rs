@@ -586,12 +586,16 @@ fn a_silent_job_is_said_without_taking_anything_away() {
                 ui.doing_settled();
                 assert!(ui.doing().is_some(), "a scan is a job");
                 let l = layout(&ui, &mut text, Scale(scale), size);
-                ui.scanning = None;
                 let (was, m) = (before.modern.as_ref().unwrap(), l.modern.as_ref().unwrap());
                 let at = format!("{language} {size:?} x{scale} {} {name}", if m.folded { "folded" } else { "open" });
-                let kept = |m: &super::Placed| (m.glance.is_some(), m.ring.is_some(), m.machines.lines.is_empty());
-                if kept(was) != kept(m) {
-                    faults.push(format!("{at}: the job took something away: {:?} then {:?}", kept(was), kept(m)));
+                // said in the bar, or by the window's last line: never nowhere
+                if m.voice.is_none() && super::page::foot_says(&ui, m).is_none() {
+                    faults.push(format!("{at}: the job is said nowhere"));
+                }
+                ui.scanning = None;
+                // the queue's figures with every word they had, its ring, the machines, the tip
+                if side::kept(&before, was) != side::kept(&l, m) {
+                    faults.push(format!("{at}: the job took something away: {:?} then {:?}", side::kept(&before, was), side::kept(&l, m)));
                 }
                 if let Some(voice) = m.voice {
                     if m.folded && m.ring.is_some() {
@@ -609,4 +613,27 @@ fn a_silent_job_is_said_without_taking_anything_away() {
             }
         }
     });
+}
+
+/// « List | Front-end » in the head of Compiled Games: its front-end half is the button, its List half (where the player is) answers nothing; a window held
+/// upright keeps the picture alone.
+#[test]
+fn the_switch_of_compiled_games_opens_the_front_end_by_its_second_half_only() {
+    let (mut ui, mut text) = (window("fr"), text("fr"));
+    state(&mut ui, "games");
+    for (size, switched) in [((1500, 950), true), ((1113, 932), true), ((1060, 530), true), ((554, 940), false)] {
+        let l = layout(&ui, &mut text, Scale(1.0), size);
+        let m = l.modern.as_ref().unwrap();
+        let (_, button) = *l.buttons.iter().find(|(btn, _)| *btn == Btn::FrontEnd).expect("the way to the front-end");
+        assert_eq!(hit(&ui, &l, button.centre().0, button.centre().1), Some(Target::Button(Btn::FrontEnd)), "{size:?}");
+        assert_eq!(m.switch.is_some(), switched, "{size:?}");
+        if let Some(whole) = m.switch {
+            assert!(whole.intersect(button) == button && button.x > whole.x + whole.w / 4, "{size:?}: the second half, inside the switch");
+            let list = (whole.x + (button.x - whole.x) / 2, whole.y + whole.h / 2);
+            assert_ne!(hit(&ui, &l, list.0, list.1), Some(Target::Button(Btn::FrontEnd)), "{size:?}: the List half does not leave the list");
+        }
+    }
+    // the other pages have no switch
+    state(&mut ui, "ready");
+    assert!(layout(&ui, &mut text, Scale(1.0), (1500, 950)).modern.unwrap().switch.is_none());
 }

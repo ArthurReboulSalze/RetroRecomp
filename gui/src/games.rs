@@ -1185,7 +1185,11 @@ fn paint_card(ui: &mut Ui, l: &GamesLayout, p: &mut Paint) {
             p.boxed(l.cover, 12.0, pal.subtle_border, pal.field);
             let (x, y) = l.cover.centre();
             p.thin(crate::modern::pictures::Thin::Image, pal.disabled, 28.0, (x, y - p.px(12.0)));
-            p.text_centred(Rect::new(l.cover.x, y + p.px(6.0), l.cover.w, p.px(18.0)), &ui.strings.t("card_no_cover"), small, pal.disabled);
+            let room = l.cover.w - 2 * p.px(10.0);
+            let line = p.text.line_height(small);
+            for (row, words) in p.text.wrap(&ui.strings.t("card_no_cover"), room, small).iter().take(2).enumerate() {
+                p.text_centred(Rect::new(l.cover.x + p.px(10.0), y + p.px(6.0) + row as i32 * line, room, line), words, small, pal.disabled);
+            }
         } else {
             p.text_centred(l.cover, &ui.strings.t("card_no_cover"), p.ui(9.0), pal.disabled);
         }

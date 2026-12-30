@@ -288,7 +288,7 @@ impl Card {
         let rect = Rect::new(place.x, place.bottom() + p.px(8.0), place.w, tools);
         let off = !self.usable(Place::Picture);
         let lit = !off && (self.hover == Some(Place::Picture) || self.focus == Place::Picture);
-        p.button_face(rect, Look::Plain, State { hover: lit, disabled: off, ..State::default() });
+        p.button_face(rect, Look::Plain, State { hover: lit, disabled: off, keyed: self.hover != Some(Place::Picture), ..State::default() });
         p.text_centred(rect, &strings.t("other_picture"), body, if off { pal.disabled } else if lit { pal.gold } else { pal.text });
         self.rects.push((Place::Picture, rect));
 
@@ -302,7 +302,7 @@ impl Card {
         let lit = self.usable(Place::Program) && (self.hover == Some(Place::Program) || self.focus == Place::Program);
         let shown = shorten(p, &self.program, field.w - p.px(14.0));
         p.text_field(field, &shown, false, body, State { hover: lit, ..State::default() }, None);
-        p.button_face(button, Look::Plain, State { hover: lit, ..State::default() });
+        p.button_face(button, Look::Plain, State { hover: lit, keyed: self.hover != Some(Place::Program), ..State::default() });
         p.icon(Icon::Folder, if lit { pal.gold } else { pal.text }, p.px(20.0), false, button.centre());
         self.rects.push((Place::Program, Rect::new(tx, ty, tw, control)));
         ty += control + p.px(14.0);
@@ -325,7 +325,7 @@ impl Card {
             let rect = Rect::new(right - bw, y, bw, p.px(32.0));
             let (main, off) = (which == Place::Go, !self.usable(which));
             let lit = self.hover == Some(which) || self.focus == which;
-            p.button(rect, &label, if main { Look::Primary } else { Look::Plain }, State { hover: lit, disabled: off, ..State::default() }, body);
+            p.button(rect, &label, if main { Look::Primary } else { Look::Plain }, State { hover: lit, disabled: off, keyed: self.hover != Some(which), ..State::default() }, body);
             if main && self.focus == which && !off {
                 p.c.round_frame(rect.inset(-p.px(3.0), -p.px(3.0)), p.px(if modern { 13.0 } else { 6.0 }), p.px(1.0).max(1), pal.gold);
             }

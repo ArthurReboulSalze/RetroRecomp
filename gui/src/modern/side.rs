@@ -200,16 +200,22 @@ pub fn layout(ui: &Ui, text: &mut Text, s: Scale, l: &mut Layout, m: &mut Placed
     // takes its line only where nothing is lost for it: beside the queue's ring, or where it would hide the queue's figures or the machines, the
     // window's last line says it instead (page.rs, footer)
     if ui.doing().is_some() && !(m.folded && m.ring.is_some()) {
-        let had = (m.glance.is_some(), m.ring.is_some(), m.machines.lines.is_empty());
+        let had = kept(l, m);
         let h = s.px(if m.folded { 30.0 } else { 34.0 });
         let voice = Rect::new(x, foot - h - s.px(2.0), w, h);
         middle_of(ui, text, s, l, m, (x, w), (y, voice.y), height);
-        if voice.y >= y + s.px(4.0) && had == (m.glance.is_some(), m.ring.is_some(), m.machines.lines.is_empty()) {
+        if voice.y >= y + s.px(4.0) && had == kept(l, m) {
             m.voice = Some(voice);
         } else {
             middle_of(ui, text, s, l, m, (x, w), (y, foot), height);
         }
     }
+}
+
+/// What a silent job's line must leave as it was: the queue at a glance with every word it had, its ring, the machines, the tip.
+pub(super) fn kept(l: &Layout, m: &Placed) -> (Option<(i32, usize, bool)>, bool, bool, bool) {
+    let glance = m.glance.as_ref().map(|glance| (glance.rect.h, glance.words.len(), glance.time.is_some()));
+    (glance, m.ring.is_some(), m.machines.lines.is_empty(), l.tip.is_some())
 }
 
 /// What stands between the page's buttons and « More », from `y` to `foot`: the queue at a glance or its ring, the machines of the games made, the tip. Placed

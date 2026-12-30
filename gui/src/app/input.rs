@@ -259,7 +259,7 @@ impl App {
     }
 
     /// « Moderne »: the pointer came on something that grows a line (a live button or list, a row of the bar): what asks for its few frames.
-    fn grows(&self, target: Option<Target>) -> bool {
+    pub(super) fn grows(&self, target: Option<Target>) -> bool {
         use crate::options::Kind;
         match target {
             Some(Target::Button(btn)) => self.ui.enabled(btn) && !matches!(btn, Btn::Fold | Btn::Visible | Btn::Phone | Btn::Account),

@@ -381,7 +381,7 @@ pub struct App {
     pub(crate) icons: Icons,
     pub(crate) layout: Layout,
     /// What the layout was built for (size, scale, the views that decide its shape): a click or a hover on another one rebuilds it first.
-    layout_key: (i32, i32, u32, [bool; 10]),
+    layout_key: (i32, i32, u32, [bool; 11]),
     pub(crate) bridge: Option<Bridge>,
     pub(crate) pending: HashMap<u64, Pending>,
     pub(crate) assets: PathBuf,
@@ -527,7 +527,7 @@ impl App {
             .or_else(|| crate::runtime::get().map(|runtime| runtime.assets()).filter(|folder| folder.is_dir()))
             .or_else(|| root.as_ref().map(|root| root.join("assets"))).unwrap_or_else(|| PathBuf::from("assets"));
         let mut app = App {
-            ui: Ui::new(), text: None, icons: Icons::default(), layout: Layout::default(), layout_key: (0, 0, 0, [false; 10]), bridge: None, pending: HashMap::new(),
+            ui: Ui::new(), text: None, icons: Icons::default(), layout: Layout::default(), layout_key: (0, 0, 0, [false; 11]), bridge: None, pending: HashMap::new(),
             assets, proxy, context: None, window: None, surface: None, scale: 1.0, mouse: (-1, -1), finger: None, press_began: None, mods: ModifiersState::empty(),
             drag: None, columns_click: None, hover_since: None, anim_next: None, backdrop: Vec::new(), stale: std::cell::Cell::new(true), band_frame: Default::default(), band_next: None, names_frame: Default::default(), names_next: None, names_whole: false, dropped: Vec::new(), waiting_scans: Vec::new(), scan_quiet: false, scan_added: Vec::new(),
             reload: None, close_when_idle: false, started: Instant::now(), chinese: false, rom_patterns: Vec::new(),
@@ -672,12 +672,14 @@ fn icon_size(side: f64) -> u32 {
     DRAWN.into_iter().find(|size| f64::from(*size) >= side.round()).unwrap_or(256)
 }
 
-fn layout_key(ui: &Ui, size: (i32, i32), scale: f32) -> (i32, i32, u32, [bool; 10]) {
+fn layout_key(ui: &Ui, size: (i32, i32), scale: f32) -> (i32, i32, u32, [bool; 11]) {
     (size.0, size.1, scale.to_bits(), [ui.wall.open, ui.wall.fullscreen, ui.options_open, ui.games.open, ui.games.card_closed,
                                       ui.multi.open,
                                       // the upright window gives the downloads' strip a line of its own while one shows
                                       // (« Moderne » gives it one at every width), and its side bar moves everything
-                                      (ui.modern() || view::narrow(size, Scale(scale))) && ui.strip.shown().is_some(),
+                                      (ui.modern() || ui.wall.open || view::narrow(size, Scale(scale))) && ui.strip.shown().is_some(),
+                                      // the front-end's line of what goes on, « Moderne »'s Stop and its figures in the bar
+                                      (ui.modern() || ui.wall.open) && ui.converting,
                                       ui.modern(), ui.modern() && crate::modern::folded(ui, size, Scale(scale)),
                                       // « Moderne »: the line that says a silent job takes its room in the bar
                                       ui.modern() && ui.doing().is_some()])

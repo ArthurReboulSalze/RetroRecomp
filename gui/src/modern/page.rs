@@ -510,15 +510,7 @@ fn paint_strip(ui: &Ui, rect: Rect, p: &mut Paint) {
     p.line_left(Rect::new(track.right() + gap, rect.y, counted, rect.h), &figures, style, t.text);
     p.c.round_rect(track, track.h / 2, t.line);
     if !matches!(line.fill, Fill::Share(_)) {
-        // something goes along the bar: alone when nothing is known, dim behind a share that can stand still a while
-        let ink = if share.is_some() { t.soft_line } else { t.accent };
-        let way = track.w as f32 + track.w as f32 / 3.0;
-        let at = (ui.clock.elapsed().as_secs_f32() / 1.6).fract() * way - track.w as f32 / 3.0;
-        let from = (track.x as f32 + at).round() as i32;
-        let piece = Rect::new(from, track.y, track.w / 3, track.h).intersect(track);
-        if piece.w >= track.h {
-            p.c.round_rect(piece, track.h / 2, ink);
-        }
+        p.going(track, share.is_some(), ui.clock.elapsed().as_secs_f32());
     }
     if let Some(share) = share.filter(|share| *share > 0.0) {
         p.c.round_rect(Rect::new(track.x, track.y, ((track.w as f32 * share).round() as i32).max(track.h), track.h), track.h / 2, t.accent);
@@ -718,14 +710,18 @@ fn empty(ui: &Ui, area: Rect, p: &mut Paint) {
     p.text_centred(Rect::new(room.x, block.hint, room.w, line), &words, hint, t.muted);
 }
 
+/// A silent job the bar has no line for (side.rs): the window's last line says it, whatever the page.
+pub(super) fn foot_says(ui: &Ui, m: &Placed) -> Option<crate::doing::Doing> {
+    ui.doing().filter(|_| m.voice.is_none())
+}
+
 /// The window's last line: how the fallback is told, or what is counted; the motto, the version.
 fn footer(ui: &Ui, l: &Layout, m: &Placed, p: &mut Paint) {
     let t = p.tones();
     let (f, style) = (l.footer, plain(p.s, SMALL));
     let middle = f.y + f.h / 2;
     let (mut words, counting) = crate::view::footer_words(ui);
-    // a silent job the bar has no line for (side.rs): said here, whatever the page
-    let voiced = ui.doing().filter(|_| m.voice.is_none());
+    let voiced = foot_says(ui, m);
     let mut ink = t.muted;
     if let Some(doing) = &voiced {
         (words, ink) = (doing.words.clone(), t.text);

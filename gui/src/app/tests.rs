@@ -375,3 +375,45 @@ fn the_hello_says_whether_the_android_app_can_be_had_and_a_download_goes_on_thro
     app.hello(&hello("false"));
     assert!(app.ui.phone.app.is_none());
 }
+
+/// « Moderne »: the layout is placed again when a silent job comes or goes, or a line starts (the bar's Stop, the front-end's line of what goes on).
+#[test]
+fn the_layout_is_placed_again_when_a_job_comes_or_a_line_starts() {
+    let mut ui = Ui::new();
+    ui.style = crate::theme::WindowStyle::Modern;
+    ui.ready = true;
+    let rest = layout_key(&ui, (1120, 800), 1.0);
+    ui.scanning = Some((40, 12, 40));
+    ui.doing_settled();
+    assert_ne!(rest, layout_key(&ui, (1120, 800), 1.0), "a job");
+    ui.scanning = None;
+    ui.converting = true;
+    assert_ne!(rest, layout_key(&ui, (1120, 800), 1.0), "a line");
+    // today's style: its page does not move for either, its front-end does for a line
+    let mut ui = Ui::new();
+    ui.ready = true;
+    let rest = layout_key(&ui, (1120, 800), 1.0);
+    ui.converting = true;
+    assert_eq!(rest, layout_key(&ui, (1120, 800), 1.0));
+    ui.wall.open = true;
+    let wall = layout_key(&ui, (1120, 800), 1.0);
+    ui.converting = false;
+    assert_ne!(wall, layout_key(&ui, (1120, 800), 1.0));
+}
+
+/// « Moderne »: frames are asked for the line that grows under the pointer only where one grows.
+#[test]
+fn only_what_grows_a_line_asks_for_its_frames() {
+    use crate::view::{Btn, Target};
+    let Some(mut app) = App::for_tests() else { return };
+    app.ui.ready = true;
+    assert!(app.grows(Some(Target::Button(Btn::RomFolders))) && app.grows(Some(Target::FormatField)) && app.grows(Some(Target::GFavorites)));
+    for none in [None, Some(Target::Row(2)), Some(Target::GRow(1)), Some(Target::GMachine(1)), Some(Target::Log), Some(Target::Button(Btn::Fold)), Some(Target::Doing)] {
+        assert!(!app.grows(none), "{none:?}");
+    }
+    // a button that is off grows nothing
+    app.ui.queue.rows.clear();
+    assert!(!app.ui.enabled(Btn::Convert) && !app.grows(Some(Target::Button(Btn::Convert))));
+    app.ui.converting = true;
+    assert!(!app.grows(Some(Target::SystemField)), "the machine cannot be changed while a line runs");
+}

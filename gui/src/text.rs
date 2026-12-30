@@ -403,7 +403,8 @@ impl Text {
 
 /// Punctuation of the scripts without spaces that cannot begin a line.
 fn ends_only(character: char) -> bool {
-    "。、，．：；！？）］｝」』】》〉・ー…".contains(character)
+    // (the small kana too: « スマートフ / ォン » read as a fault)
+    "。、，．：；！？）］｝」』】》〉・ー…ァィゥェォッャュョヮヵヶぁぃぅぇぉっゃゅょゎ".contains(character)
 }
 
 /// Words with their leading spaces; each CJK character is a word of its own.
