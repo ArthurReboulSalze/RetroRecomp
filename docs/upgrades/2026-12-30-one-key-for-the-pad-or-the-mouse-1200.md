@@ -10,4 +10,4 @@ A settings file of before reads as it did: the other rows keep their entries, an
 
 **What to do:** convert the games again to have it.
 
-**What moves:** the common host kit and its table of combinations, so the game stamps of every machine that uses it.
+- **What moves:** the host stamps of every machine on the kit, which move in this release already (the table of combinations is compiled into every game's player); the game stamps of the Amiga CD32 and the CDTV only.
