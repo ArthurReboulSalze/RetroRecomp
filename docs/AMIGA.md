@@ -467,7 +467,7 @@ emulated, not a translated program. The CPU's code is translated as for vAmiga, 
 **A game made with it is a finished game**, made by the same conversion (`amiga_conversion`), which asks its machine for what differs (`VAmiga`; `amiga_chips_game.Chips` for this core).
 Its reference is our own machine with every instruction interpreted; picture, sound, RAM and registers of every frame, the compressed copy and the quick state are held to it.
 Then the delivered game plays the same routes once more with the chips « like vAmiga », against vAmiga itself. The report's `vamiga_comparison` counts the frames that differ. This says how near two
-emulated machines are, not how near the real one. The game itself runs without that mode: in the five places its README lists the chips follow the published hardware where vAmiga does not.
+emulated machines are, not how near the real one. The game itself runs without that mode: in the six places its README lists the chips follow the published hardware where vAmiga does not.
 
 **What stays on vAmiga**, whatever is chosen:
 - **Amiga 500 installs that need a Kickstart.** An Amiga 1200 install that needs a Kickstart 3.1 runs on RR-Chips, with the player's own.

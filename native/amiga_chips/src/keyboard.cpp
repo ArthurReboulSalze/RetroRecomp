@@ -95,7 +95,7 @@ int Keyboard::work(bool line_held) {
         }
         break;
     case State::Idle:
-        if (!line_held) next();
+        if (!line_held || like_vamiga) next();
         break;
     }
     return -1;

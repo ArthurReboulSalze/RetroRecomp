@@ -174,6 +174,27 @@ TEST(keyboard_answered_at_once_goes_on) {
     SAME(desk.received(2000), 0x20);
 }
 
+// Super Stardust answers more than once: a key goes down while the keyboard, idle, gets an answer it did not wait for.
+TEST(keyboard_key_pressed_during_an_idle_answer_waits_for_its_end) {
+    for (const bool like_vamiga : {false, true}) {
+        Desk desk(true);
+        desk.keyboard.like_vamiga = like_vamiga;
+        desk.keyboard.key(0x45, true);
+        SAME(desk.received(2000), 0x45);
+        SAME(desk.received(100), -1);
+        desk.answer();
+        desk.cia.write(14, 0x40);
+        SAME(desk.received(50), -1);
+        desk.keyboard.key(0x01, true);
+        SAME(desk.received(600), -1);
+        desk.cia.write(14, 0x00);
+        // vAmiga sends it at once, to a line nobody listens to, and takes the end of the answer for the answer to it.
+        SAME(desk.received(20000), like_vamiga ? -1 : 0x01);
+        desk.keyboard.key(0x20, true);
+        SAME(desk.received(2000), like_vamiga ? 0x20 : -1);
+    }
+}
+
 TEST(keyboard_made_like_vamiga_with_ten_keys_waiting_loses_the_next) {
     Desk desk(true);
     for (uint8_t key = 0; key < 10; key++) desk.keyboard.key(key, true);

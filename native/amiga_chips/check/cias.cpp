@@ -2,6 +2,7 @@
 // and the keyboard and the control ports. vAmiga is only driven and observed.
 #include "oracle.h"
 #include "rr_amiga_chipset.h"
+#include "../src/keyboard.h"
 using namespace vamiga;
 struct Rnd {
     uint64_t s;
@@ -177,6 +178,36 @@ static std::vector<Access> typing(Rnd &r, uint64_t &length, bool awake) {
     length = t + 3000;
     return list;
 }
+// Keys one at a time, down and up, some of them while an idle keyboard gets an answer it did not ask for: ours « like vAmiga », which loses those.
+static std::vector<Access> unasked(Rnd &r, uint64_t &length) {
+    std::vector<Access> list;
+    uint64_t t = 1 + r(3000);
+    auto put = [&](int chip, int reg, bool write, int value) {
+        list.push_back({t, chip, reg, write, (uint16_t)value});
+        t += 5 + r(20);
+    };
+    put(0, 6, true, 0xff);
+    put(0, 7, true, 0xff);
+    put(0, 15, true, 0x21); // timer B counts the bits
+    put(0, 13, true, 0x88);
+    const int keys = 4 + r(8);
+    for (int k = 0; k < 2 * keys; k++) {
+        const uint64_t over = t + 20 + r(r(3) ? 3000 : 300), pressed = r(3) ? t + 10 + r((uint32_t)(over - t)) : over + 10 + r(3000);
+        put(0, 14, true, 0x40);
+        if (pressed > over) t = over, put(0, 14, true, 0);
+        t = std::max(t, pressed);
+        put(3, 5 + k / 2, true, !(k & 1));
+        if (pressed <= over) t = std::max(t, over), put(0, 14, true, 0);
+        t += 4000 + r(1000);
+        put(0, 13, false, 0);
+        put(0, 14, true, 0x40);
+        t += r(400);
+        put(0, 14, true, 0);
+        t += 3000 + r(2000);
+    }
+    length = t + 3000;
+    return list;
+}
 // The ports: a stick held in every way, its button, and JOYTEST on a mouse at rest. How many readings differ.
 static uint64_t ports(uint64_t n, Rnd &r) {
     uint64_t differ = 0;
@@ -218,7 +249,7 @@ static uint64_t ports(uint64_t n, Rnd &r) {
     return differ;
 }
 int main(int argc, char **argv) {
-    const int kind = argc > 1 ? atoi(argv[1]) : 0; // 0: both CIAs; 1: the keyboard in use; 2: its start; 3: the ports
+    const int kind = argc > 1 ? atoi(argv[1]) : 0; // 0: both CIAs; 1: the keyboard in use; 2: its start; 3: the ports; 4: keys in the middle of an answer
     const uint64_t n = argc > 2 ? strtoull(argv[2], 0, 10) : 50, first = argc > 3 ? strtoull(argv[3], 0, 10) : 0;
     verbose = getenv("V") != nullptr;
     fault = argc > 4; // any fourth argument: CIA B gets her pulses six clocks early, to see that the check notices
@@ -244,9 +275,10 @@ int main(int argc, char **argv) {
         rr_paula_init(paula);
         if (kind != 2) o.amiga->keyboard.rrHandshakeOver();
         rr_keyboard_init(keyboard, kind != 2);
+        reinterpret_cast<rr_chips::Keyboard *>(keyboard)->like_vamiga = kind == 4;
         rr_cia_init(cia[0], 0), rr_cia_init(cia[1], 1);
         uint64_t length = 0;
-        const auto list = kind ? typing(r, length, kind == 1) : scene(r, length);
+        const auto list = kind == 4 ? unasked(r, length) : kind ? typing(r, length, kind == 1) : scene(r, length);
         const std::string bad = run(list, length);
         if (!bad.empty() && differ++ < 8) printf("%llu: %s\n", (unsigned long long)i, bad.c_str());
     }
