@@ -2981,6 +2981,7 @@ static void help_page_script(void) {
          * and Alt held, when its adapter answers no, change nothing */
         {   int height, first, room;
             ring_machine.keyboard_pad = always;
+            ui->buttons[0][A_L2] = SDL_CONTROLLER_BUTTON_PADDLE2; ui->buttons[0][A_R2] = SDL_CONTROLLER_BUTTON_PADDLE3;      /* the triggers are the pace's: no control has them */
             rrhk_menu_draw(SDL_GetRenderer(rrhk_window()));
             CHECK(help_row(0, "Ctrl+M", "Sound") && help_row(0, "Ctrl+Tab", "Fast forward") && help_row(RRHK_HELP_PAD, "R2", NULL));
             rrhk_help_scroll(4);
