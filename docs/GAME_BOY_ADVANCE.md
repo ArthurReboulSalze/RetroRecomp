@@ -50,12 +50,13 @@ own, with its cartridge, not to be passed on. No high-level emulation of the BIO
   started from the BIOS of Cult-of-GBA, and was written in part by AI models kept away from the original. We compared the two files by a program that
   shows lengths only: 642 of the 16,384 bytes are the same at the same place, and five runs of 24 bytes or more are common, the longest being a table
   of sines (519 bytes) and the arc tangent routine (137 bytes: a short formula whose 34 instructions are the same, as they already are in Cult-of-GBA's).
-* **What was checked** (30 December 2026, Windows, our engine). emibios's own test program, whose expected results, registers and timings are those of the
+* **What was checked** (30 December 2026, our engine, on Windows unless said). emibios's own test program, whose expected results, registers and timings are those of the
   original: 531 of 531 with each of the two BIOSes. jsmolka's BIOS test: passed with each. Metroid Fusion over 27,000 frames of one route, against the
   same game with the original BIOS: after the start-up, the same pictures but seven, the same save file, and the notes as close as two runs on the same BIOS.
   Three games of one test program (the original, emibios, an emibios changed and built from the source we ship): each loads its own quick state and refuses
   the two others, two seats of the same one pass over the link cable and on a shared console, and the room tells any two of them apart.
-  The owner played both copies of Metroid Fusion and saw no notable difference. emibios's author reports the whole commercial library tried, not each game to its end.
+  On a Debian 13 PC, Metroid Fusion made with emibios gives the same picture and the same sound as on Windows on each of 9,000 frames, 0 instructions
+  interpreted. The owner played both copies of Metroid Fusion and saw no notable difference. emibios's author reports the whole commercial library tried, not each game to its end.
 * **Known limit: the BIOS's sound driver** (calls 0x1A to 0x1E, 0x28 and 0x29), which plays the music of about ten games that emibios's author lists. We have
   run no game that uses it, and emibios's test program covers the two other sound calls only (note frequency and sound bias). Of the 206 cartridges we
   could read, none calls 0x1A to 0x1E where we looked (the library's own call stubs); five hold a call to 0x28 or 0x29: Ninja Five-0, Kirby - Nightmare
