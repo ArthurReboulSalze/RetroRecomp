@@ -19,7 +19,6 @@ from .amiga_conversion import VAmiga
 
 CORE = 'chips'
 KICKSTART = 'needs a Kickstart, which this core does not run yet'
-FLOPPY = 'is on floppy disks, which this core does not offer yet'   # its drive works (amiga_chips.py measures it): no such game was played by hand
 NOTICE = 'licenses/rr-chips.md'             # in the place of vAmiga's page: of vAmiga, its games hold Moira alone
 
 
@@ -63,7 +62,7 @@ def _refusal(system: str, path: str, variant: str, _size: int, _changed: int) ->
     machine = MACHINES[system]
     source = read_input(path, variant)
     if is_floppy(source):
-        return FLOPPY
+        return ''               # the player's Kickstart is the machine's own ROM then: its conversion asks for it, on both machines
     blob = source.data()
     chosen = amiga_whdload.install(blob, choose=source.slave_path).slave_path
     slave = amiga_media.extract(blob, next(member for member in amiga_media.members(blob) if member.name == chosen))
@@ -108,10 +107,7 @@ class Chips(VAmiga):
 
     def play_record(self, model, source, output, emit):
         from . import core_records
-        from .amiga_conversion import FEEDBACK_KIND, is_floppy
-        from .core import ConversionError
-        if is_floppy(source):       # the first time the conversion shows the game it has read: `refusal` may not have been able to read it
-            raise ConversionError(f'{core(self.system).label} cannot run this game: it {FLOPPY}.')
+        from .amiga_conversion import FEEDBACK_KIND
         self.identity = source.sha256
         return (core_records.ingest(self.system, source.sha256, core(self.system), output, emit=emit),
                 core_records.records(self.system, source.sha256, core(self.system), FEEDBACK_KIND))
@@ -224,9 +220,11 @@ CHIP = 'emulated clock by clock by RR-Chips, our own code: not translated from a
 
 def completed(system: str, report: dict, compared: list[dict], seconds: float) -> dict:
     """The report of a game on our machine: what it says of vAmiga replaced."""
-    machine, states, here = report['machine'], report['game_states'], MACHINES[system]
+    machine, states, here, floppy = report['machine'], report['game_states'], MACHINES[system], report.get('floppy')
+    memory = machine['model'].rpartition(', ')[2] if floppy else 'memory laid out as WHDLoad lays it out'
     return {**report, 'status': core(system).status,           # the core's, not its machine's
-            'machine': {**machine, 'model': f'{here.name}, memory laid out as WHDLoad lays it out',
+            **({'floppy': {**floppy, 'drive': 'df0, 3.5 inch double density, RR-Chips'}} if floppy else {}),
+            'machine': {**machine, 'model': f'{here.name}, {memory}',
                         'boot_rom': machine.get('boot_rom', '').removesuffix(' (vAmiga WOM)'),
                         'reference': 'RR-Chips (native/amiga_chips, MIT) with every instruction on Moira (MIT)',
                         'as_shipped': 'where the published hardware and vAmiga differ the chips follow the hardware (native/amiga_chips/README.md)'},
@@ -234,7 +232,7 @@ def completed(system: str, report: dict, compared: list[dict], seconds: float) -
             'final_checks': [{key: value for key, value in row.items() if key not in ('blitter', 'agnus_denise')} for row in report['final_checks']],
             'hardware_devices': [{'id': name, 'kind': kind, 'mode': 'emulated', 'details': {'by': CHIP}}
                                  for name, kind in (('blitter', 'video_unit'), ('agnus_copper', 'video_unit'), (here.video.lower(), 'video_unit'),
-                                                    ('paula', 'audio_unit'))],
+                                                    ('paula', 'audio_unit'), *([('floppy_drive', 'storage_unit')] if floppy else []))],
             'vamiga_comparison': {'routes': compared, 'same': all(row['same'] for row in compared), 'seconds': seconds,
                                   'chips': 'the delivered game with RR_LIKE_VAMIGA=1; the game itself runs without it',
                                   'against': 'vAmiga Core at its pinned revision, interpreted CPU',

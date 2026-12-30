@@ -6,6 +6,7 @@
 //
 // The owner of the bus calls `slot` once per colour clock the blit is running, and says whether the Blitter may have the bus.
 #pragma once
+#include "bus.h"
 #include "chip_ram.h"
 #include "rr_amiga_chipset.h"
 
@@ -24,7 +25,7 @@ struct Slot {
 // out. Without it (the tests, check/, a player for any game) the machine is chosen when it is switched on. The lines that read it are the same.
 #ifdef RR_CHIPS_MODEL
 static_assert(RR_CHIPS_MODEL == 500 || RR_CHIPS_MODEL == 1200);
-#define RR_IS_1200(name) static constexpr bool name = RR_CHIPS_MODEL == 1200
+#define RR_IS_1200(name) static constexpr bool name = RR_CHIPS_MODEL == 1200; RR_HOLE(1)
 #else
 #define RR_IS_1200(name) bool name = false
 #endif
@@ -122,6 +123,7 @@ private:
     uint8_t step = 0;
     uint8_t lead = 0;           // free slots a blit loses before its first one
     uint8_t tail = 0;           // slots left after the last word: one idle, then the last word written
+    RR_HOLE(1);
     uint16_t x = 0, y = 0;
     uint16_t a_new = 0, a_old = 0, b_new = 0, b_old = 0, b_hold = 0, c_hold = 0, d_hold = 0;
     // Where a channel still reads or writes: nowhere, or from `from` up to `to`, with some to spare.
@@ -129,15 +131,19 @@ private:
         uint32_t from, to;
     };
     uint16_t on_bus = 0;
+    RR_HOLE(2);
     // The slots not used yet, how many more there may be, the step after them, and the steps of a word with those that take the bus.
     uint32_t debt = 0;
     int credit = 0;
     uint8_t ahead = 0, word_steps = 0, bus_steps = 0;
+    RR_HOLE(1);
     Area area[4]{};
     size_t area_known = 0;      // for chip RAM of this size; 0: not
     bool alone = false;         // the areas lie inside it
+    RR_HOLE(3);
     uint32_t areas = 0;
     bool d_full = false, carry = false, negative = false, dot_done = false;
+    RR_HOLE(4);
 
     bool uses(uint16_t channel) const { return registers.con0 & channel; }
     bool last_write() const;
@@ -157,5 +163,7 @@ private:
     void horizontal(bool right);
     void vertical(bool down);
 };
+
+static_assert(ALL_NAMED<Blitter>);
 
 }  // namespace rr_chips

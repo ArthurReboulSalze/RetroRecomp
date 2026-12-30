@@ -3,6 +3,7 @@
 // Original code (MIT), from the published description of the keyboard's protocol; the length of its waits was settled by observing vAmiga's
 // keyboard from outside. All times are in colour clocks (PAL, 3.55 MHz).
 #pragma once
+#include "bus.h"
 #include <cstdint>
 
 namespace rr_chips {
@@ -77,6 +78,7 @@ private:
     uint8_t bad = 0;            // a code nobody answered: it comes again
     uint8_t code = FIRST_HELD, bits = 0;        // the code on its way, and its bits still to go
     uint8_t typed[10]{};
+    RR_HOLE(1);
     int count = 0;
     uint32_t wait = SELF_TEST;
     uint32_t held = 0;          // clocks the computer has held the data line
@@ -86,5 +88,7 @@ private:
     void say(uint8_t what);
     void next();
 };
+
+static_assert(ALL_NAMED<Keyboard>);
 
 }  // namespace rr_chips

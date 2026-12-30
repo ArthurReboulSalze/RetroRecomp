@@ -43,9 +43,21 @@ constexpr uint32_t NO_ADDRESS = UINT32_MAX;
 // Nothing for the other chips on the register bus.
 constexpr uint16_t NO_REGISTER = 0x1fe;
 
-// A snapshot is the machine's bytes, and two PCs compare theirs. What the compiler leaves between the fields of a structure that is given its value whole
-// (`= {...}`) holds whatever was there before: such a one names those bytes, and is asked for it.
+// A snapshot is the machine's bytes, and two PCs compare theirs, whatever compiler made their games. What a compiler leaves between two fields for their
+// alignment holds whatever was there before, so the machine has no such byte: RR_HOLE is one line for each place, 0 for ever, and every chip is asked for it.
+// (__builtin_clear_padding would do it in one word: clang 22 does not have it, and GCC 13.3's puts fields of Agnus at 0.)
 template <class T> constexpr bool ALL_NAMED = std::has_unique_object_representations_v<T>;
+#define RR_HOLE_AT(line) hole_##line
+#define RR_HOLE_NAME(line) RR_HOLE_AT(line)
+#define RR_HOLE(bytes) [[maybe_unused]] uint8_t RR_HOLE_NAME(__LINE__)[bytes]{}
+// The same question for a class with a `double` in it, of which ALL_NAMED is never true: the compiler's own warning, as an error.
+#ifdef __GNUC__
+#define RR_ALL_NAMED_FROM_HERE _Pragma("GCC diagnostic push") _Pragma("GCC diagnostic error \"-Wpadded\"")
+#define RR_ALL_NAMED_TO_HERE _Pragma("GCC diagnostic pop")
+#else
+#define RR_ALL_NAMED_FROM_HERE
+#define RR_ALL_NAMED_TO_HERE
+#endif
 
 struct Bus {
     uint32_t address = 0;
@@ -66,5 +78,6 @@ struct Word {
     bool fetched = false;           // Agnus or Alice fetched it; neither the CPU nor the Copper wrote it
     uint64_t all = 0;               // a fetch's: as in Bus
 };
+static_assert(ALL_NAMED<Word>);
 
 }  // namespace rr_chips

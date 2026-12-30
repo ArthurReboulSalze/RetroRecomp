@@ -160,17 +160,23 @@ private:
         uint16_t start, stop;
         bool on;
         bool doubled;           // SPRxPOS's bit 7: every line twice, where FMODE says so
+        RR_HOLE(6);
         uint64_t written;       // when a write to SPRxCTL last took effect
     };
 
+    RR_HOLE(3);
     int steady_end = 0, calm_end = 0;           // the first clock of this line not known to be steady, and not known to be calm
     uint16_t dmacon_changed = UINT16_MAX;       // the line of DMACON's last change, and when
+    RR_HOLE(2);
     uint64_t dmacon_changed_at = 0;
     uint16_t dmacon_before[2]{};                // two clocks and one clock ago
     bool by_copper = false;                     // the write under way is the Copper's
+    RR_HOLE(3);
     int waiting = 0;
+    RR_HOLE(4);
     Pending pending[16]{};
     RR_IS_1200(aga);
+    RR_HOLE(1);
     uint16_t bplcon0 = 0;
     uint16_t held_line = 0;
     // Alice: FMODE, BPLCON0's resolution as her fetch units have it, and the words of a bitplane's fetch and of a sprite's.
@@ -178,6 +184,7 @@ private:
 #if RR_CHIPS_MODEL == 500
     static constexpr uint16_t fmode = 0;
     static constexpr uint8_t plane_words = 1, sprite_words = 1;
+    RR_HOLE(4);
 #else
     uint16_t fmode = 0;
     uint8_t plane_words = 1, sprite_words = 1;
@@ -185,14 +192,17 @@ private:
     // The ECS's beam control, HTOTAL and VTOTAL: the last clock of a line, the last line of a frame.
     uint16_t beamcon0 = 0x0020, htotal = 0xff, vtotal = 0x7ff, vbstop = 0;
     bool is_long_line = false, is_long = true, last_was_long = true;
+    RR_HOLE(1);
     // What follows from these (`measure`): the lines of a frame, the clocks of a line, the clock from which on the sprites' comparators look
     // at the next line, the first line of sprite DMA, and whether bitplane fetches may begin and end anywhere in the line.
     uint16_t lines_now = 0, clocks_now = 0, blocked_now = 0, sprite_next = 0, sprite_first = 0;
     bool no_limits = false;
     // The plane fetched at each clock of a fetch unit, 0 for none; the unit's last clock (7, 15 or 31), and the clocks a plane's turn takes.
     uint8_t unit[32]{}, unit_last = 7, per_plane = 8;
+    RR_HOLE(3);
     uint32_t fetches = 0;                       // a bit for each clock with one
     uint8_t planes_fetched = 0;
+    RR_HOLE(3);
     uint32_t apart = UINT32_MAX;                // what the planes fetch in this line is not what the Blitter writes: the line, and the number of the Blitter's areas
 
     uint32_t plane[8]{};
@@ -200,6 +210,7 @@ private:
     // First line, and the line after the last. Never written: 0 and 0, which open nothing.
     uint16_t window[2]{};
     bool window_open = false;
+    RR_HOLE(1);
     uint16_t fetch_start = 0, fetch_stop = 0;
     bool fetch_wanted = false;                  // the beam passed DDFSTRT and not DDFSTOP yet
     bool fetch_allowed = true, fetch_edge = false;
@@ -207,8 +218,10 @@ private:
     // Fetch units keep sprites out, whatever they fetch. Observed on vAmiga: until the end of the line, and all
     // through the next one if the last unit goes on into it.
     bool sprites_barred = false;
+    RR_HOLE(1);
     // The last control word a sprite fetched: its register, and when.
     uint16_t sprite_loaded = 0;
+    RR_HOLE(6);
     uint64_t sprite_loaded_at = 0;
     uint8_t dma_past = 0, window_past = 0;      // bitplane DMA and the window now (bit 0) and in the clocks before
     bool window_opened = false;                 // the window opened with this line
@@ -218,10 +231,12 @@ private:
     bool silent = false;
     bool stop_asked = false, last_unit = false;
     uint8_t fetch_clock = 0;
+    RR_HOLE(7);
     Sprite sprite[8]{};
     // The sound channels' pointers, AUDxLC, and the channels that wait for a word.
     uint32_t sound[4]{}, sound_start[4]{};
     uint8_t sound_wanted = 0;
+    RR_HOLE(3);
     // The disk's pointer, DSKPT, and what its controller wants.
     uint32_t disk = 0;
     uint8_t disk_wanted = 0;
@@ -229,6 +244,7 @@ private:
     uint16_t disk_word = 0;
     uint16_t raised = 0;                        // interrupts for Paula, from this clock
     uint16_t raised_next[2]{};
+    RR_HOLE(6);
 
     bool dma(uint16_t channel) const;
     bool starts_blit(bool asked) const;
@@ -290,6 +306,8 @@ private:
     void apply_pending();
     void apply(uint16_t reg, uint16_t value);
 };
+
+static_assert(ALL_NAMED<Agnus>);
 
 inline bool Copper::may_act(const Agnus &agnus) const {
     if (state == State::Stopped || ((agnus.h & 1) != odd && agnus.h < agnus.copper_blocked())) return false;

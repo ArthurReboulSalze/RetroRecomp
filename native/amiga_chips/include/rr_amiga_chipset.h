@@ -3,15 +3,6 @@
 #define RR_AMIGA_CHIPSET_H
 #include <stddef.h>
 #include <stdint.h>
-/* The bytes of `*at` that no field holds, at 0. Nothing where the compiler does not know how (clang and GCC do). */
-#if defined(__has_builtin)
-#if __has_builtin(__builtin_clear_padding)
-#define RR_NO_PADDING(at) __builtin_clear_padding(at)
-#endif
-#endif
-#ifndef RR_NO_PADDING
-#define RR_NO_PADDING(at) ((void)(at))
-#endif
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -22,6 +13,7 @@ typedef struct RrBlitRegisters {
     int16_t modulo[4];                /* A, B, C, D, in bytes */
     uint16_t data[3];                 /* A, B, C */
     uint16_t width, height;           /* words, lines */
+    uint16_t unused;                  /* 0 */
 } RrBlitRegisters;
 enum { RR_BLIT_WAITING, RR_BLIT_IDLE, RR_BLIT_TAKEN, RR_BLIT_READ, RR_BLIT_WRITE };
 typedef struct RrBlitSlot { uint32_t kind, address; uint16_t data; } RrBlitSlot;
@@ -141,7 +133,6 @@ typedef struct RrMemory {
 } RrMemory;
 size_t rr_machine_size(void);                                           /* bytes to reserve, aligned to 16 */
 int32_t rr_machine_fits(const RrMachine *image, const RrMachine *m, const RrMemory *memory); /* a copy of a machine's bytes that comes from outside, aligned to 16: 1 when it may take the place of `m`, with this memory (src/fits.cpp). Taken when the machine owed nothing: after rr_machine_run with 0 clocks */
-void rr_machine_no_padding(RrMachine *m);                               /* the bytes no field of it holds at 0, before they are copied or compared: the same state is then the same bytes, on every PC. Changes nothing the machine does */
 void rr_machine_init(RrMachine *at, uint16_t v, uint16_t h, uint32_t tick, uint32_t rate); /* the beam; colour clocks to the CIAs' first tick; samples a second, 0: no sound */
 void rr_machine_model(RrMachine *m, uint32_t model);                    /* before the first clock: bit 0: the ECS Denise; bit 1: 60 Hz. Neither: a PAL Amiga 500. Agnus is always the ECS one. An Amiga 1200 only takes bit 1 */
 uint32_t rr_machine_picture_width(const RrMachine *m);                  /* pixels of a line: 4 of high resolution a colour clock, 227 clocks (228 with a model), or 8 of super high with the ECS Denise or Lisa. With a model a row starts at clock $12 of its line */

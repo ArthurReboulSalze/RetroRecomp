@@ -6,6 +6,7 @@
 // The disk turns by the clock alone: where it stands is worked out when somebody asks. While it turns under a selected head, or a transfer
 // is on, there is something to do every 56 colour clocks, at `next`; else never, and a drive nobody uses costs nothing.
 #pragma once
+#include "bus.h"
 #include "rr_amiga_chipset.h"
 
 #include <cstdint>
@@ -71,6 +72,7 @@ private:
     bool motor = false, selected = false;
     bool changed = true;                // the disk came out, and the head has not moved over another one yet
     uint8_t cylinder = 0, side = 0, lines = 0xff;
+    RR_HOLE(6);
     uint64_t motor_done = 0;            // when the motor's speed is what it was switched to
     uint64_t rested = 0, settled = 0;   // when the head can move again after a step, and when it can read
     uint64_t start = 0;                 // while the disk turns: when its index last passed
@@ -85,6 +87,7 @@ private:
     uint16_t length = 0, left = 0;      // DSKLEN, and the words still to come
     uint16_t sync = 0, shift = 0;
     uint16_t fifo[3]{};
+    RR_HOLE(4);
     uint64_t equal_until = 0;
     uint64_t idle = 0;                  // while there is no `next`: up to when the controller's bytes are known
 
@@ -103,5 +106,7 @@ private:
     uint8_t take_byte();
     void drop_word();
 };
+
+static_assert(ALL_NAMED<Disk>);
 
 }  // namespace rr_chips

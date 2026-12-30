@@ -36,15 +36,16 @@ class RefusalTests(unittest.TestCase):
 
     def test_each_reason_is_a_sentence_of_its_own(self):
         self.assertEqual(self.reason(), '')
-        said = [self.reason(kickstart='header'), self.reason(floppy=True)]
-        self.assertEqual(said, [game.KICKSTART, game.FLOPPY])
-        self.assertIn('Kickstart', said[0])
-        self.assertNotIn('Kickstart', said[1])
+        self.assertEqual(self.reason(kickstart='header'), game.KICKSTART)
+        self.assertIn('Kickstart', game.KICKSTART)
 
     def test_each_machine_refuses_what_it_has_not(self):
         aga = {'system': 'a1200'}
         self.assertEqual([self.reason(**aga), self.reason(**aga, kickstart='header')], ['', ''])
-        self.assertEqual(self.reason(**aga, floppy=True), game.FLOPPY)
+
+    def test_a_game_on_floppy_disks_is_taken_on_both_machines(self):
+        for system in game.MACHINES:
+            self.assertEqual(self.reason(system=system, floppy=True, error=None), '')
 
     def test_a_file_that_cannot_be_read_is_left_to_its_conversion(self):
         self.assertEqual(self.reason(error=ValueError('no slave')), '')
@@ -52,18 +53,16 @@ class RefusalTests(unittest.TestCase):
 
     def test_a_file_held_for_a_moment_is_asked_again(self):
         with TemporaryDirectory() as folder:
-            path = Path(folder) / 'Game.adf'
-            path.write_bytes(b'disk')
+            path = Path(folder) / 'Game.lha'
+            path.write_bytes(b'archive')
             game._refusal.cache_clear()
             self.addCleanup(game._refusal.cache_clear)
-            with patch('retrorecomp.amiga.read_input', side_effect=[PermissionError('held'), SimpleNamespace(floppy=True)]):
-                self.assertEqual([game.refusal('amiga', path), game.refusal('amiga', path)], ['', game.FLOPPY])
-
-    def test_a_floppy_game_that_was_not_refused_in_time_stops_its_conversion(self):
-        for system in ('amiga', 'a1200'):
-            with patch('retrorecomp.core_records.ingest') as ingest, self.assertRaisesRegex(ConversionError, 'on floppy disks'):
-                game.Chips(system).play_record(None, SimpleNamespace(floppy=True, sha256=IDENTITY), Path('out'), None)
-            ingest.assert_not_called()
+            source = SimpleNamespace(slave_path='Game.Slave', data=lambda: b'archive')
+            with patch('retrorecomp.amiga.read_input', side_effect=[PermissionError('held'), source]), \
+                    patch('retrorecomp.amiga_whdload.install', return_value=source), patch('retrorecomp.amiga_media.members', return_value=[SimpleNamespace(name='Game.Slave')]), \
+                    patch('retrorecomp.amiga_media.extract', return_value=b'WHDLOADS'), \
+                    patch('retrorecomp.amiga_kickstart.request_of_slave', return_value=SimpleNamespace(mode='header')):
+                self.assertEqual([game.refusal('amiga', path), game.refusal('amiga', path)], ['', game.KICKSTART])
 
     def test_such_a_game_is_vamiga_s_and_says_so(self):
         settings = {'amiga_core': 'chips', 'frames': 3000}
@@ -202,6 +201,16 @@ class ReportTests(unittest.TestCase):
         self.assertEqual((no_session(done), 'multiplayer' in done), ('', False))      # it plays a match, as vAmiga's games
         self.assertEqual((done['status'], done['input_players']), ('supported', 2))
         self.assertNotIn('cpu_speed', done)         # it has the player's choice of speed, as vAmiga's games
+
+    def test_what_the_report_says_of_a_floppy_game(self):
+        for system, memory in (('amiga', '512 KiB of chip RAM and 512 KiB of slow RAM'), ('a1200', '2 MiB of chip RAM')):
+            before = {'machine': {'model': f'Amiga (one, two), {memory}', 'boot_rom': "the player's Kickstart 1.3, the machine's own ROM"}, 'game_states': {}, 'final_checks': [],
+                      'whdload': None, 'floppy': {'disks': [{}, {}], 'drive': 'df0, vAmiga'}, 'multiplayer': {'session': False, 'reason': 'why'}}
+            done = game.completed(system, before, [self.SAME], 1.0)
+            self.assertEqual(done['machine']['model'], f'{game.MACHINES[system].name}, {memory}')
+            self.assertNotIn('vAmiga', done['floppy']['drive'])
+            self.assertIn('floppy_drive', [device['id'] for device in done['hardware_devices']])
+            self.assertEqual((len(done['floppy']['disks']), done['multiplayer']), (2, before['multiplayer']))
 
     def test_the_notices_name_what_is_in_the_game(self):
         text = self.notices()

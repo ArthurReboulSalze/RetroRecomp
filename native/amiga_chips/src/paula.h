@@ -91,6 +91,7 @@ private:
         bool wants;             // a word is wanted from Agnus
         bool began_again;       // the sample began again: the next word heard raises the interrupt
         int8_t byte;            // what the converter holds, from -128 to 127
+        RR_HOLE(6);
     };
     struct Pending {
         uint64_t at;
@@ -99,6 +100,7 @@ private:
     };
     static_assert(ALL_NAMED<Pending>);
 
+    RR_HOLE(2);
     uint64_t now = 0;
     uint64_t soonest = UINT64_MAX;      // the first `ends` of the four to come
     Channel channel[4]{};
@@ -110,13 +112,17 @@ private:
     // The serial port's rate, the word that waits (bit 15: there is one), and when the one on its way is over (0: none is). Nothing is connected,
     // so nothing ever comes.
     uint16_t serial_period = 0, serial_next = 0;
+    RR_HOLE(2);
     uint64_t serial_over = 0;
     uint8_t pots_stopped = 0;   // the paddles' counters whose pin has come up since the last start, a bit each
     uint8_t pots_begin = 0;     // the lines the start still takes to empty the capacitors
+    RR_HOLE(2);
     uint32_t level_of = 0;      // INTREQ and INTENA when the level was last worked out, and what it was
     uint8_t level_now = 0;
+    RR_HOLE(3);
     uint32_t levels = 0;        // the interrupt level of the last clocks, four bits each
     int waiting = 0;
+    RR_HOLE(4);
     Pending pending[8]{};
 
     Requests work(uint16_t h, uint16_t reg, uint16_t value, uint16_t raised);
@@ -141,5 +147,7 @@ private:
     void ask(int n);
     void byte_over(int n);
 };
+
+static_assert(ALL_NAMED<Paula>);
 
 }  // namespace rr_chips

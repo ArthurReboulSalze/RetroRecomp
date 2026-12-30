@@ -71,6 +71,7 @@ private:
 
     static constexpr uint64_t NOTHING = UINT64_MAX;
 
+    RR_HOLE(6);
     uint64_t now = 0;
     uint16_t x = 0x1c6;         // the horizontal position, in low resolution pixels
     uint16_t con[4]{};
@@ -82,19 +83,23 @@ private:
     bool planes_seen = false;   // BPL1DAT was written in this line: before that everything is border
     bool planes_come = false;   // BPL1DAT is being written in this very clock: its last pixel is display already (observed on vAmiga)
     uint8_t busy = 0;           // the sprites, one bit each, that are armed or have pixels left
+    RR_HOLE(1);
     uint16_t window[2]{};
     uint16_t data[6]{};
     uint16_t latch[6]{};        // all the words as they were when BPL1DAT was written
     uint16_t coming[8][6]{};    // the same, on their way there
     uint16_t coming_next = 0;
+    RR_HOLE(4);
     // The converters of the odd planes and of the even ones: four bits a pixel, the next one on top, a bit of it for each of the three planes.
     uint64_t lane[2]{};
     uint16_t colour[32]{};
     uint16_t hold = 0;          // the colour a hold-and-modify pixel changes
     uint16_t clxcon = 0, clxdat = 0;
+    RR_HOLE(2);
     // What `collide` was last asked: the same again adds nothing.
     uint64_t asked = NOTHING;
     int waiting = 0;
+    RR_HOLE(4);
     uint64_t soonest = 0;       // when the first of the writes that wait counts
     Sprite sprite[8]{};
     Pending pending[16]{};
@@ -136,5 +141,7 @@ private:
     uint16_t shift_out(int set);
     uint16_t shift_out(int set, uint16_t planes);
 };
+
+static_assert(ALL_NAMED<Denise>);
 
 }  // namespace rr_chips
