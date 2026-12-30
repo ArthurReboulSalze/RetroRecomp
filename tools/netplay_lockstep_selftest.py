@@ -474,8 +474,14 @@ def converter_gone(executable, out):
     assert host.outcome == 'seat_left' and host.exit_code == 0, (host.outcome, host.detail, host.exit_code)
     assert guest.outcome == 'left' and guest.exit_code == 0, (guest.outcome, guest.detail, guest.exit_code)
     assert 'stopped by Retro-Recomp' in match.stderr(1), match.stderr(1)
-    result = match.result(1)
-    assert int(result['digest'], 16) == fold(host.history[:int(result['frames'])]), result
+    # Each game against what its own seat was told, and that against the scripts: no frame ran on a word that was not confirmed. The two
+    # seats need not stop at the same frame: the host counts no input it reads together with the goodbye, and seat 2 had played them
+    # (30 December 2026: its game was compared with the host's history, up to three frames short when the host's worker woke late).
+    assert len(guest.history) >= 100, len(guest.history)
+    for driver in match.drivers:
+        told, result = driver.history, match.result(driver.seat)
+        assert told and told == expected(2, 2, len(told)), f'seat {driver.seat + 1} ran other words than the scripts'
+        assert int(result['frames']) == len(told) and int(result['digest'], 16) == fold(told), (driver.seat, len(told), result)
     return 'seat 2\'s converter went away: its worker left the match, its game stopped and the host stopped too, both processes exit 0'
 
 
