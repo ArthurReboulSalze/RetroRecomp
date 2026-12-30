@@ -92,6 +92,17 @@ def check(out: Path) -> dict:
         folder.mkdir()
         done, said = psxr_conversion.hidden_game(out / 'build' / 'whole.exe', folder, '--report', 'report.json', 90, 120, RR_PSXR_GFX='renderer=0,resolution=3', **files, **card)
         answer[name] = {'exit': done.returncode, **{key: value for key, value in json.loads(said).items() if key in ('renderer', 'card_refused', 'scale', 'drawn', 'frames')}}
+    # A game with no BIOS of the player's: started twice, for the second start finds the first one's file.
+    folder = out / 'run-free-bios'
+    shutil.rmtree(folder, ignore_errors=True)
+    folder.mkdir()
+    answer['free bios'] = []
+    for _ in range(2):
+        try:
+            done, said = psxr_conversion.hidden_game(out / 'build' / 'whole.exe', folder, '--report', 'report.json', 30, 120, RR_FREE_BIOS='1', **files)
+            answer['free bios'].append((done.returncode, json.loads(said)['frames']))
+        except ConversionError as error:
+            answer['free bios'].append(str(error))
     # The shape and the edges the graphics rows give a picture of 320 dots and 240 rows: (its points and rows, the width it is shown at for those rows).
     answer['shapes'] = {}
     for rows in SHAPES:
@@ -154,7 +165,7 @@ def main() -> int:
     answer['match'] = match(out)
     print('\n'.join(f'{name}: {said}' for name, said in answer.items()))
     cpu = {'exit': 0, 'renderer': 'cpu', 'card_refused': True, 'scale': 4, 'drawn': 4, 'frames': 90}
-    return 0 if answer['shapes'] == SHAPES and answer['match'] == MATCHES and answer['heavy'] == {'resolution=0': 0, 'resolution=1': 1} and answer['no card'] == answer['lost card'] == cpu and isinstance(answer['whole'], dict) and isinstance(answer['russian'], dict) and 'Cross' in answer['broken'] else 1
+    return 0 if answer['free bios'] == [(0, 30), (0, 30)] and answer['shapes'] == SHAPES and answer['match'] == MATCHES and answer['heavy'] == {'resolution=0': 0, 'resolution=1': 1} and answer['no card'] == answer['lost card'] == cpu and isinstance(answer['whole'], dict) and isinstance(answer['russian'], dict) and 'Cross' in answer['broken'] else 1
 
 
 if __name__ == '__main__':
