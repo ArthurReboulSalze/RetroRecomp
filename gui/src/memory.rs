@@ -274,7 +274,7 @@ pub fn consoles(ui: &Ui) -> Vec<String> {
 impl Memory {
     pub fn paint(&mut self, p: &mut Paint, ui: &Ui, size: (i32, i32)) {
         let pal = p.pal;
-        p.c.fill_alpha(Rect::new(0, 0, size.0, size.1), 0x000000, 110);
+        p.veil(size, 110);
         let width = p.px(860.0).min(size.0 - p.px(24.0));
         let height = p.px(510.0).min(size.1 - p.px(24.0));
         let frame = Rect::new((size.0 - width) / 2, (size.1 - height) / 2, width, height);
@@ -282,10 +282,10 @@ impl Memory {
         p.card(frame, pal.gold, pal.background);
         let pad = p.px(16.0);
         let inner = frame.inset(pad, pad);
-        let (body, title) = (p.ui(9.0), p.bold(9.0));
+        let (body, title) = (p.body(), p.title_style(&ui.tr("memory"), inner.w));
         let line = p.text.line_height(body);
         let mut y = inner.y;
-        p.text.draw(p.c, &ui.tr("memory").to_uppercase(), inner.x, y, title, pal.gold);
+        p.title(&ui.tr("memory"), inner.x, y, title);
         y += p.text.line_height(title) + p.px(6.0);
         y += p.paragraph(Rect::new(inner.x, y, inner.w, line * 4), &ui.tr("memory_intro"), body, pal.text) + p.px(10.0);
         // the console, Rescan, and the state at the right
@@ -325,32 +325,35 @@ impl Memory {
             x += caption.2;
         }
         let heading = Rect::new(table.x, table.y, list_w, line + p.px(10.0));
+        let under = if p.modern() { p.list_ground(table, pal.border) } else { None };
         crate::view::paint_heading(p, heading, Rect::new(table.x + list_w + p.px(2.0), table.y, bar_w, heading.h), &captions, None, None);
         self.row_h = line + p.px(8.0);
         self.list = Rect::new(table.x, heading.bottom(), list_w, table.bottom() - heading.bottom());
         self.bar = Rect::new(table.x + list_w + p.px(2.0), heading.bottom(), bar_w, self.list.h);
-        p.c.fill(self.list, pal.field);
+        if !p.modern() {
+            p.c.fill(self.list, pal.field);
+        }
         self.shown = (self.list.h / self.row_h.max(1)).max(1) as usize;
         self.first = self.first.min(self.rows.len().saturating_sub(self.shown));
         let console = ui.systems.get(&self.system).map_or(String::new(), |system| system.name.clone());
         for (offset, row) in self.rows.iter().skip(self.first).take(self.shown).enumerate() {
             let top = self.list.y + offset as i32 * self.row_h;
-            if (self.first + offset) % 2 == 1 {
-                p.c.fill(Rect::new(self.list.x, top, self.list.w, self.row_h), pal.odd_row);
-            }
+            p.row_ground(Rect::new(self.list.x, top, self.list.w, self.row_h), false, false, (self.first + offset) % 2 == 1);
             let count = match row.entries {
                 Some(entries) => entries.to_string(),
                 None => ui.strings.f("trace_size", &[("kib", Arg::N(row.kib))]),
             };
             let identity = row.identity.get(..12).unwrap_or(&row.identity).to_string();
             for ((_, at, w), text) in captions.iter().zip([&console, &row.title, &identity, &count]) {
-                let cell = Rect::new(self.list.x + at + p.px(8.0), top, w - p.px(16.0), self.row_h);
+                let pad = p.px(crate::games::cell_pad(p.modern()));
+                let cell = Rect::new(self.list.x + at + pad, top, w - 2 * pad, self.row_h);
                 p.text_left(cell, text, body, pal.text);
             }
         }
         if self.rows.len() > self.shown {
             p.scrollbar(self.bar, self.first as f32, self.shown as f32, self.rows.len() as f32, self.hover == Some(Hit::Bar));
         }
+        p.list_end(table, under);
     }
 
     /// A press on the dimmed window around the card, which closes it (as Help and the credits).
@@ -414,9 +417,8 @@ impl Memory {
 }
 
 fn button(p: &mut Paint, rect: Rect, words: &str, hover: bool, disabled: bool) {
-    p.button_face(rect, Look::Plain, State { hover, disabled, ..State::default() });
-    let style = p.ui(9.0);
-    p.text_centred(rect, words, style, if disabled { p.pal.disabled } else { p.pal.text });
+    let style = p.body();
+    p.button(rect, words, Look::Plain, State { hover, disabled, ..State::default() }, style);
 }
 
 impl App {

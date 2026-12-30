@@ -239,6 +239,24 @@ static void sound() {
     check((b.status() & 0x04) && !b.board->playing(), "a stop is told at once, still playing, and nothing is heard");
     b.lines(2 * SECTOR_LINES);
     check(!(b.status() & 0x24), "then the disc is still");
+    // However late the console asks, it reads the two (a driver kept waiting for more than a sector); a command that wants the motor finds it on after the stop.
+    for (const int64_t late : {(int64_t)0, (int64_t)50, SECTOR_LINES - 1, SECTOR_LINES + 1, 2 * SECTOR_LINES, 20 * SECTOR_LINES}) for (const int motor : {0, 0x04, 0x01, 0x89}) {
+        b.send({0x0B, 2, 1, 0, 0, 0, 0});
+        b.lines(60 * SECTOR_LINES);
+        b.status();
+        b.send({0x0A, 0, 0, 0, 0, 0, 0});
+        if (motor) b.send({(uint8_t)motor, 0, 0, 0, 0, 0, 0});
+        if (motor == 0x89) b.answer(5);
+        b.lines(late);
+        check((b.status() & 0x24) == 0x24, "a late reader is told of the stop under way");
+        b.lines(SECTOR_LINES / 2);
+        check(!(b.get(B + 0xBF) & 4), "its end is not told with the answer");
+        b.lines(2 * SECTOR_LINES);
+        check(b.get(B + 0xBF) & 4, "it is told by itself, later");
+        check((b.status() & 0x24) == (motor ? 0x20 : 0), "then of its end, and the motor is as the last command wants it");
+        b.send({0x05, 0, 0, 0, 0, 0, 0});
+        b.status();
+    }
 }
 
 // The part of the picture a player is shown: in the middle of what the program opens, whatever the console's own screen was.

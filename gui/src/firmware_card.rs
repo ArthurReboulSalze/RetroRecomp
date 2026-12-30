@@ -29,14 +29,15 @@ impl Plate {
 
     pub fn paint(&mut self, dialog: &mut Dialog, p: &mut Paint, window: (i32, i32)) {
         let pal = p.pal;
-        p.c.fill_alpha(Rect::new(0, 0, window.0, window.1), 0x000000, 110);
+        p.veil(window, 110);
         let width = p.px(WIDTH).min(window.0 - p.px(24.0));
         let plate = p.px(PLATE).min(width / 3);
         let (pad_x, pad_y) = (p.px(20.0), p.px(18.0));
         let inner = width - plate - 2 * pad_x;
-        let (title_style, body, small) = (p.bold(9.0), p.ui(10.0), p.ui(9.0));
+        let (title_style, body, small) = (if p.modern() { p.bold(12.0) } else { p.bold(9.0) }, p.ui(10.0), p.ui(9.0));
+        let title = if p.modern() { dialog.title.clone() } else { dialog.title.to_uppercase() };
         // the words: each paragraph's lines, its style, its colour and the room above it
-        let mut words = vec![(p.text.wrap(&dialog.title.to_uppercase(), inner, title_style), title_style, pal.gold, 0),
+        let mut words = vec![(p.text.wrap(&title, inner, title_style), title_style, p.title_ink(), 0),
                              (p.text.wrap(&dialog.message, inner, body), body, pal.text, p.px(10.0))];
         for (index, note) in self.notes.iter().enumerate() {
             words.push((p.text.wrap(note, inner, small), small, pal.muted, p.px(if index == 0 { 10.0 } else { 6.0 })));
@@ -47,7 +48,7 @@ impl Plate {
         let height = self.wanted.min(window.1 - p.px(8.0));
         let frame = Rect::new((window.0 - width) / 2, (window.1 - height) / 2, width, height);
         dialog.frame = frame;
-        let under = p.c.corners_under(frame, p.px(crate::paint::CARD_RADIUS));
+        let under = p.c.corners_under(frame, p.card_radius());
         p.c.fill(frame, pal.background);
         // the logo, on its ground
         let ground = Rect::new(frame.x, frame.y, plate, frame.h);
@@ -76,9 +77,8 @@ impl Plate {
         let left = frame.right() - pad_x - count * w - (count - 1) * gap;
         dialog.rects = (0..count).map(|index| Rect::new(left + index * (w + gap), frame.bottom() - pad_y - button_h, w, button_h)).collect();
         for (index, (choice, rect)) in dialog.choices.iter().zip(&dialog.rects).enumerate() {
-            let state = State { hover: dialog.hover == Some(index) || dialog.focus == index, ..State::default() };
-            p.button_face(*rect, if choice.primary { Look::Primary } else { Look::Plain }, state);
-            p.text_centred(*rect, &choice.label, small, if choice.primary { pal.gold_text } else { pal.text });
+            let state = State { hover: dialog.hover == Some(index) || dialog.focus == index, keyed: dialog.hover != Some(index), ..State::default() };
+            p.button(*rect, &choice.label, if choice.primary { Look::Primary } else { Look::Plain }, state, small);
         }
         p.close_card(frame, pal.gold, &under);
     }

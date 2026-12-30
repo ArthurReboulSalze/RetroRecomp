@@ -3,6 +3,12 @@
 //! the details line with the keys or the pad's buttons. Text and margins grow by SCALE_TV in full screen; the two bars far less
 //! (`cx`), so they stay thin. Nothing overflows: titles are cut to their lines, the strip shows the entries that fit, the menu
 //! shrinks its spacing then its text and scrolls what still does not fit.
+//! « Moderne » keeps this form and draws its own strip, tiles and buttons (wall_draw/modern.rs); wall_draw/work.rs is the line of what goes on.
+
+mod modern;
+#[cfg(test)]
+mod tests;
+mod work;
 
 use crate::app::Ui;
 use crate::gfx::{Canvas, Rect};
@@ -37,6 +43,9 @@ pub enum Tool {
     Close,
     /// « Searching… » beside the Refresh button while a search the player asked runs or waits for another.
     Status,
+    /// The line of what goes on (work.rs): the × of a download, and the words that open « My phone ».
+    WorkStop,
+    WorkPhone,
 }
 
 /// What is under the pointer in the front-end.
@@ -90,6 +99,8 @@ pub struct WallLayout {
     pub shoulders: (i32, i32),
     pub keyboard: Option<(Rect, i32, i32, i32)>,
     pub magnifier: Option<Rect>,
+    /// What goes on, over the details line: its row, and its pieces side by side or one over the other; None while nothing runs.
+    pub work: Option<(Rect, Vec<work::Piece>)>,
     pub keys: Vec<(Rect, usize, usize)>,
     pub menu: Option<MenuBox>,
 }
@@ -103,12 +114,62 @@ struct Sizes {
     s: Scale,
     wall: f32,
     bars: f32,
+    /// « Moderne »: its text sizes, and its measures where they differ.
+    modern: bool,
+    /// Its narrower window: the entries of the strip and the hints stand closer.
+    tight: bool,
+}
+
+/// The text of the menu over the wall: its rows and the same when they lack room, its heading, its notes.
+struct MenuText {
+    row: Style,
+    small: Style,
+    heading: Style,
+    note: Style,
 }
 
 impl Sizes {
     fn new(ui: &Ui, s: Scale) -> Sizes {
         let wall = wall_scale(ui);
-        Sizes { s, wall, bars: if wall > 1.0 { 1.15 } else { 1.0 } }
+        Sizes { s, wall, bars: if wall > 1.0 { 1.15 } else { 1.0 }, modern: ui.modern(), tight: false }
+    }
+    fn over(ui: &Ui, s: Scale, area: Rect) -> Sizes {
+        let z = Sizes::new(ui, s);
+        Sizes { tight: area.w <= z.cx(1200.0), ..z }
+    }
+    /// A size of the wall's text: today's in points, « Moderne »'s in design pixels.
+    fn title(&self) -> Style {
+        if self.modern { Style::ui(13.0 * self.s.0 * self.wall) } else { self.ui(9.0) }
+    }
+    fn menu_text(&self) -> MenuText {
+        if self.modern {
+            let size = |px: f32| px * self.s.0 * self.wall;
+            return MenuText { row: Style::ui(size(14.0)), small: Style::ui(size(12.5)), heading: Style::heavy(size(13.0)), note: Style::ui(size(12.0)) };
+        }
+        MenuText { row: self.ui(11.0), small: self.ui(10.0), heading: self.bold(9.0), note: self.ui(9.0) }
+    }
+    /// The text of an entry of the strip, and of the count behind it.
+    fn entry(&self, chosen: bool) -> (Style, Style) {
+        if self.modern {
+            let size = self.c(if self.tight { 13.0 } else { 14.0 });
+            return (if chosen { Style::heavy(size) } else { Style::ui(size) }, Style::ui(self.c(11.0)));
+        }
+        (if chosen { self.bar_bold(12.0) } else { self.bar_ui(10.0) }, self.bar_ui(8.0))
+    }
+    /// The details line's: the hints, the game's name, its facts.
+    fn details(&self) -> (Style, Style, Style) {
+        if self.modern {
+            return (Style::ui(self.c(12.5)), Style::heavy(self.c(14.5)), Style::ui(self.c(12.0)));
+        }
+        (self.bar_ui(9.0), self.bar_bold(11.0), self.bar_ui(9.0))
+    }
+    /// A pad's button or a key.
+    fn key(&self) -> Style {
+        if self.modern { Style::heavy(self.c(11.0)) } else { self.bar_bold(8.0) }
+    }
+    /// « Searching… » in the strip.
+    fn status(&self) -> Style {
+        if self.modern { Style::ui(self.c(12.5)) } else { self.bar_ui(10.0) }
     }
     fn px(&self, value: f32) -> i32 {
         ((value * self.wall * self.s.0).round() as i32).max(1)
@@ -153,10 +214,10 @@ fn entry_width(ui: &Ui, text: &mut Text, z: &Sizes, index: usize, chosen: bool) 
     if bare(ui, index) {
         return z.cx(BARE);
     }
-    let font = if chosen { z.bar_bold(12.0) } else { z.bar_ui(10.0) };
+    let (font, count) = z.entry(chosen);
     let icon = if shelf.id == FAVORITES || shelf.id == SEARCH { z.cx(20.0) } else { 0 };
     let caret = if shelf.id == SEARCH && ui.wall.editing { z.cx(6.0) } else { 0 };
-    icon + text.width(&entry_label(ui, index), font) + caret + text.width(&format!("  {}", shelf.count()), z.bar_ui(8.0))
+    icon + text.width(&entry_label(ui, index), font) + caret + text.width(&format!("  {}", shelf.count()), count)
 }
 
 /// `text` in at most `lines` lines of `room` px, the last one cut with « … » (front_end.clamp_lines).
@@ -176,17 +237,29 @@ pub fn clamp_lines(text: &mut Text, words: &str, room: i32, style: Style, lines:
 }
 
 pub fn layout(ui: &Ui, text: &mut Text, s: Scale, area: Rect) -> WallLayout {
-    let z = Sizes::new(ui, s);
+    let z = Sizes::over(ui, s, area);
     let wall = &ui.wall;
     let mut l = WallLayout { area, scale: z.wall, ..WallLayout::default() };
-    l.strip = Rect::new(area.x + s.px(12.0), area.y + s.px(4.0), area.w - 2 * s.px(12.0), z.cx(38.0));
-    l.details = Rect::new(area.x, area.bottom() - z.cx(44.0), area.w, z.cx(44.0));
+    let foot = if z.modern {
+        let (head, foot) = modern::bars(area, s);
+        l.strip = Rect::new(area.x + s.px(14.0), area.y, area.w - 2 * s.px(14.0), z.cx(head));
+        z.cx(foot)
+    } else {
+        l.strip = Rect::new(area.x + s.px(12.0), area.y + s.px(4.0), area.w - 2 * s.px(12.0), z.cx(38.0));
+        z.cx(44.0)
+    };
+    l.details = Rect::new(area.x, area.bottom() - foot, area.w, foot);
+    l.work = work::layout(ui, text, &z, l.details);
     let bar = s.px(12.0);
     let top = l.strip.bottom();
-    l.wall = Rect::new(area.x, top, area.w - bar, (l.details.y - top).max(1));
+    let bottom = l.work.as_ref().map_or(l.details.y, |(row, _)| row.y);
+    l.wall = Rect::new(area.x, top, area.w - bar, (bottom - top).max(1));
     l.bar = Rect::new(area.right() - bar, top, bar, l.wall.h);
-    let line = text.line_height(z.ui(9.0));
+    let line = text.line_height(z.title());
     l.grid = grid(l.wall.w, wall.aspect(), z.wall * s.0, line, wall.columns());
+    if z.modern {
+        l.grid.top = z.px(24.0);        // the chosen cover does not grow there: no room kept for it over the first row
+    }
     strip_layout(ui, text, &z, &mut l);
     if wall.on_magnifier() && wall.query.trim().is_empty() && wall.menu.is_none() {
         let (w, h) = (z.px(150.0), z.px(130.0));
@@ -219,7 +292,17 @@ pub fn layout(ui: &Ui, text: &mut Text, s: Scale, area: Rect) -> WallLayout {
     if let Some(menu) = &wall.menu {
         l.menu = Some(menu_layout(text, &z, menu, l.wall));
     }
+    if let Some((_, pieces)) = &l.work {
+        // what a press on it does, as the strip of the other pages does (view.rs)
+        l.tools.extend(pieces.iter().filter_map(|piece| piece.stop).map(|rect| (Tool::WorkStop, rect)));
+        l.tools.extend(pieces.iter().filter(|piece| piece.phone).map(|piece| (Tool::WorkPhone, piece.rect)));
+    }
     l
+}
+
+/// The strip's middle line: its things stand on it.
+fn strip_middle(z: &Sizes, strip: Rect) -> i32 {
+    strip.y + strip.h / 2 - if z.modern { 0 } else { z.cx(1.0) }
 }
 
 /// The front-end's cross: a hair larger than the « LB » badge.
@@ -236,33 +319,43 @@ fn frame_room(z: &Sizes, strip: Rect) -> i32 {
 fn strip_layout(ui: &Ui, text: &mut Text, z: &Sizes, l: &mut WallLayout) {
     let wall = &ui.wall;
     let strip = l.strip;
-    let height = z.cx(26.0);
-    let top = strip.y + strip.h / 2 - z.cx(1.0) - height / 2;
-    let (gap, icon_w) = (z.cx(7.0), z.cx(34.0));
+    let height = z.cx(if z.modern { 32.0 } else { 26.0 });
+    let top = strip_middle(z, strip) - height / 2;
+    let upright = strip.w < z.cx(THIN);
+    let (gap, icon_w) = if z.modern { (z.cx(if upright { 2.0 } else { 4.0 }), if upright { z.cx(28.0) } else { height }) } else { (z.cx(7.0), z.cx(34.0)) };
     let mut x1 = strip.right();
     let push = |l: &mut WallLayout, tool: Tool, x0: i32, x1: i32| l.tools.push((tool, Rect::new(x0, top, x1 - x0, height)));
     push(l, Tool::Screen, x1 - icon_w, x1);
     // the yellow cross at the left closes the front-end: drawn about as large as the « LB » beside it, on its line (Arthur,
     // 14 Dec 2026), but answering all round, up to the window's corner
-    let (cross_w, cross_h) = cross_size(z);
-    l.cross = Rect::new(strip.x, strip.y + strip.h / 2 - z.cx(1.0) - cross_h / 2, cross_w, cross_h);
-    l.tools.push((Tool::Close, Rect::new(0, 0, l.cross.right() + z.cx(5.0), strip.bottom())));
-    x1 -= icon_w + gap;
-    let side = z.cx(26.0);
+    // « Moderne »: « List / Front-end » in its place, whose first half closes as the cross does
+    let closes = if z.modern {
+        let (switch, list) = modern::switch(ui, text, z, l.area, strip);
+        l.cross = switch;
+        list.right()
+    } else {
+        let (cross_w, cross_h) = cross_size(z);
+        l.cross = Rect::new(strip.x, strip_middle(z, strip) - cross_h / 2, cross_w, cross_h);
+        l.cross.right() + z.cx(5.0)
+    };
+    l.tools.push((Tool::Close, Rect::new(0, 0, closes, strip.bottom())));
+    let apart = if z.modern { z.cx(if upright { 5.0 } else { 9.0 }) } else { gap };     // round the frame of the covers per row
+    x1 -= icon_w + apart;
+    let side = z.cx(if z.modern && upright { 22.0 } else { 26.0 });
     let number = l.grid.columns.to_string();
     let inner = z.cx(18.0) + text.width(&number, z.bar_bold(10.0)) + z.cx(10.0);
     let x0 = x1 - side * 2 - inner;
     push(l, Tool::Fewer, x0, x0 + side);
     push(l, Tool::Count, x0 + side, x1 - side);
     push(l, Tool::More, x1 - side, x1);
-    x1 = x0 - gap;
+    x1 = x0 - apart;
     for tool in [Tool::Search, Tool::Favorites, Tool::Scan] {
         push(l, tool, x1 - icon_w, x1);
         x1 -= icon_w + gap;
     }
     if ui.games.working {
         let words = ui.tr("front_end_scanning");
-        let width = text.width(&words, z.bar_ui(10.0)) + z.cx(6.0);
+        let width = text.width(&words, z.status()) + z.cx(6.0);
         push(l, Tool::Status, x1 + gap - width, x1 + gap);
         x1 -= width;
     }
@@ -275,15 +368,18 @@ fn strip_layout(ui: &Ui, text: &mut Text, z: &Sizes, l: &mut WallLayout) {
         return;
     }
     // upright, the entries stand closer, so that the magnifier keeps its place beside the favourites
-    let thin = strip.w < z.cx(THIN);
+    let thin = upright;
     let (glyph, before, after) = if thin { (z.cx(26.0), z.cx(5.0), z.cx(8.0)) } else { (z.cx(30.0), z.cx(10.0), z.cx(18.0)) };
     let (zone_left, zone_right) = (l.cross.right() + before + glyph + before, tools_left - glyph - after);
     l.shoulders = (l.cross.right() + before, zone_right + z.cx(if thin { 4.0 } else { 8.0 }));
+    // « Moderne »'s entries are buttons: the room round their words is theirs
+    let pad = if z.modern { modern::entry_pad(z, thin) } else { 0 };
+    let entry_width = |ui: &Ui, text: &mut Text, z: &Sizes, index: usize, chosen: bool| entry_width(ui, text, z, index, chosen) + 2 * pad;
     let size = entry_width(ui, text, z, wall.shelf, true);
-    let spacing = z.cx(if thin { 12.0 } else { 30.0 });
+    let spacing = z.cx(if z.modern { 4.0 } else if thin { 12.0 } else { 30.0 });
     let slide = wall.strip.offset(Instant::now()).round() as i32;
     // the room the frame of the magnifier's words takes, kept while the games found are chosen: nothing moves with it
-    let frame = if wall.shelf == 0 && !wall.editing && !bare(ui, 0) { frame_room(z, strip) } else { 0 };
+    let frame = if !z.modern && wall.shelf == 0 && !wall.editing && !bare(ui, 0) { frame_room(z, strip) } else { 0 };
     let clear = if frame > 0 { frame + z.cx(4.0) } else { 0 };     // and a gap before the RB badge
     let size = size.min(zone_right - zone_left - frame - clear);    // many words, held upright: cut, whole in the search box
     let half = size - size / 2;
@@ -328,7 +424,7 @@ fn strip_layout(ui: &Ui, text: &mut Text, z: &Sizes, l: &mut WallLayout) {
 }
 
 fn menu_layout(text: &mut Text, z: &Sizes, menu: &crate::wall::WallMenu, wall: Rect) -> MenuBox {
-    let (tab, focus, title, small) = (z.ui(11.0), z.bold(9.0), z.ui(9.0), z.ui(10.0));
+    let MenuText { row: tab, small, heading: focus, note: title } = z.menu_text();
     let widest = menu.rows.iter().map(|row| text.width(&row.label, tab)).max().unwrap_or(0);
     let width = widest.max(text.width(&menu.heading, focus)).max(z.px(160.0)) + z.px(56.0);
     let mut width = width.min(wall.w - 2 * z.px(12.0)).max(z.px(160.0));
@@ -383,12 +479,16 @@ pub fn hit(ui: &Ui, l: &WallLayout, x: i32, y: i32) -> Option<WHit> {
     if l.tools.iter().any(|(tool, rect)| *tool == Tool::Close && rect.contains(x, y)) {
         return Some(WHit::Tool(Tool::Close));
     }
+    if let Some((row, _)) = l.work.as_ref().filter(|(row, _)| row.contains(x, y)) {
+        debug_assert!(row.bottom() <= l.details.y);
+        return l.tools.iter().find(|(tool, rect)| matches!(tool, Tool::WorkStop | Tool::WorkPhone) && rect.contains(x, y)).map(|(tool, _)| WHit::Tool(*tool));
+    }
     if l.strip.contains(x, y) {
         if let Some((tool, _)) = l.tools.iter().find(|(_, rect)| rect.contains(x, y)) {
             return Some(WHit::Tool(*tool));
         }
         // the magnifier alone is thin: it answers a little round itself
-        let near = |index: usize| if bare(ui, index) { l.strip.h / 4 } else { 0 };
+        let near = |index: usize| if bare(ui, index) && !ui.modern() { l.strip.h / 4 } else { 0 };
         return l.tabs.iter().find(|(index, rect, _)| x >= rect.x - near(*index) && x <= rect.right() + near(*index)).map(|(index, _, _)| WHit::Tab(*index));
     }
     if l.details.contains(x, y) {
@@ -457,11 +557,23 @@ fn entry_colour(pal: &Palette, distance: usize) -> Rgb {
     }
 }
 
+/// What the wall stands on; « Moderne »: the one ground of its pages, which the covers' corners are cut with too (modern.rs, `Cut`).
+fn ground(pal: &Palette, modern: bool) -> Rgb {
+    if modern { crate::modern::kit::Tones::of(pal).page } else { pal.background }
+}
+
+/// How many lines what goes on takes over the details line.
+pub fn work_lines(l: &WallLayout) -> usize {
+    l.work.as_ref().map_or(0, |(_, pieces)| work::lines(pieces))
+}
+
+pub use work::says_doing;
+
 pub fn paint(ui: &Ui, l: &WallLayout, p: &mut Paint) {
     let pal = p.pal;
-    let z = Sizes::new(ui, p.s);
-    p.c.fill(l.area, pal.background);
-    paint_strip(ui, l, &z, p);
+    let z = Sizes::over(ui, p.s, l.area);
+    p.c.fill(l.area, ground(&pal, z.modern));
+    if z.modern { modern::paint_strip(ui, l, &z, p) } else { paint_strip(ui, l, &z, p) }
     let (text, icons, s) = (&mut *p.text, &mut *p.icons, p.s);
     p.c.clipped(l.wall, |c| {
         let mut inner = Paint { c, text, icons, pal, s };
@@ -469,7 +581,13 @@ pub fn paint(ui: &Ui, l: &WallLayout, p: &mut Paint) {
     });
     let total = l.grid.height(ui.wall.games.len()).max(l.wall.h) as f32;
     p.scrollbar(l.bar, ui.wall.scroll as f32, l.wall.h as f32, total, ui.hover == Some(crate::view::Target::Wall(WHit::Bar)));
+    if let Some((row, _)) = &l.work {
+        work::paint_ground(*row, &z, p);
+    }
     paint_details(ui, l, &z, p);
+    if let Some((row, pieces)) = &l.work {
+        work::paint(ui, *row, pieces, &z, p);
+    }
 }
 
 fn hovered(ui: &Ui, tool: Tool) -> bool {
@@ -640,6 +758,10 @@ fn paint_strip(ui: &Ui, l: &WallLayout, z: &Sizes, p: &mut Paint) {
 fn pill(p: &mut Paint, z: &Sizes, x: i32, y: i32, text: &str, face: Option<Rgb>) -> i32 {
     let pal = p.pal;
     let (width, height) = pill_size(p, z, text);
+    if z.modern {
+        modern::paint_key(p, z, Rect::new(x, y - height / 2, width, height), text, face);
+        return width;
+    }
     let fill = face.unwrap_or(pal.border);
     let ink = if face.is_some() { 0xffffff } else if Palette::contrast(pal.text, fill) >= Palette::contrast(pal.background, fill) {
         pal.text
@@ -674,14 +796,15 @@ fn pill(p: &mut Paint, z: &Sizes, x: i32, y: i32, text: &str, face: Option<Rgb>)
 }
 
 fn pill_size(p: &mut Paint, z: &Sizes, text: &str) -> (i32, i32) {
-    let height = z.cx(20.0) - z.cx(20.0) % 2;
+    let height = z.cx(if z.modern { 22.0 } else { 20.0 });
+    let height = height - height % 2;
     let pictured = matches!(text, "A" | "B" | "X" | "Y");
     if pictured {
         return (height, height);
     }
     let inner = match text {
         "MENU" | "VIEW" => z.cx(10.0),
-        _ => p.text.width(text, z.bar_bold(8.0)),
+        _ => p.text.width(text, z.key()),
     };
     let width = height.max(inner + height / 2 + 2);
     (width + width % 2, height)
@@ -690,7 +813,6 @@ fn pill_size(p: &mut Paint, z: &Sizes, text: &str) -> (i32, i32) {
 fn paint_wall(ui: &Ui, l: &WallLayout, z: &Sizes, p: &mut Paint) {
     let pal = p.pal;
     let wall = &ui.wall;
-    let list = &ui.wall.list;
     if let Some(rect) = l.magnifier {
         paint_magnifier(ui, z, p, rect);
     } else if wall.games.is_empty() {
@@ -703,10 +825,13 @@ fn paint_wall(ui: &Ui, l: &WallLayout, z: &Sizes, p: &mut Paint) {
         } else {
             ui.strings.f("front_end_search_none", &[("query", wall.query.trim().into())])
         };
-        let style = z.ui(11.0);
+        let style = if z.modern { z.menu_text().row } else { z.ui(11.0) };
         let lines = p.text.wrap(&message, l.wall.w - z.px(80.0), style);
         let line = p.text.line_height(style);
         let mut y = l.wall.y + l.wall.h / if wall.editing { 4 } else { 2 } - lines.len() as i32 * line / 2;
+        if z.modern && !wall.editing {
+            modern::paint_empty(ui, z, p, (l.wall.x + l.wall.w / 2, y));
+        }
         for text in lines {
             let w = p.text.width(&text, style);
             p.text.draw(p.c, &text, l.wall.x + (l.wall.w - w) / 2, y, style, pal.muted);
@@ -715,13 +840,13 @@ fn paint_wall(ui: &Ui, l: &WallLayout, z: &Sizes, p: &mut Paint) {
     }
     let visible = l.grid.visible(wall.scroll, l.wall.h, wall.games.len());
     let focus = (!wall.editing && !wall.on_magnifier() && visible.contains(&wall.focus)).then_some(wall.focus);
-    for index in visible.clone() {
-        if Some(index) != focus {
-            paint_tile(ui, l, z, p, index, false);
+    let cut = z.modern.then(|| modern::Cut::new(z.px(modern::COVER)));
+    let others = visible.clone().filter(|index| Some(*index) != focus).map(|index| (index, false));
+    for (index, chosen) in others.chain(focus.map(|index| (index, true))) {
+        match &cut {
+            Some(cut) => modern::paint_tile(ui, l, z, p, index, chosen, cut),
+            None => paint_tile(ui, l, z, p, index, chosen),
         }
-    }
-    if let Some(index) = focus {
-        paint_tile(ui, l, z, p, index, true);
     }
     if wall.editing {
         paint_keyboard(ui, l, z, p);
@@ -729,16 +854,15 @@ fn paint_wall(ui: &Ui, l: &WallLayout, z: &Sizes, p: &mut Paint) {
     if wall.menu.is_some() {
         paint_menu(ui, l, z, p);
     }
-    let _ = list;
 }
 
 /// The magnifier's shelf before anything was typed: a large magnifier, and what opens the search. A click on it does too.
 fn paint_magnifier(ui: &Ui, z: &Sizes, p: &mut Paint, rect: Rect) {
     let pal = p.pal;
     let lit = ui.hover == Some(crate::view::Target::Wall(WHit::Magnifier));
-    p.icon(Icon::Loupe, if lit { pal.gold } else { pal.disabled }, z.px(64.0), false, (rect.x + rect.w / 2, rect.y + z.px(40.0)));
+    p.icon(Icon::Loupe, if lit { pal.gold } else { pal.disabled }, z.px(if z.modern { 48.0 } else { 64.0 }), false, (rect.x + rect.w / 2, rect.y + z.px(40.0)));
     let (key, face) = if ui.wall.pad { ("A".to_string(), Some(PAD_FACES[0].1)) } else { (ui.tr("front_end_key_enter"), None) };
-    let (label, style) = (ui.tr("front_end_search"), z.bar_ui(10.0));
+    let (label, style) = (ui.tr("front_end_search"), z.status());
     let (key_w, gap) = (pill_size(p, z, &key).0, z.cx(7.0));
     let label_w = p.text.width(&label, style);
     let (x, y) = (rect.x + (rect.w - key_w - gap - label_w) / 2, rect.y + z.px(102.0));
@@ -771,7 +895,7 @@ fn paint_tile(ui: &Ui, l: &WallLayout, z: &Sizes, p: &mut Paint, index: usize, f
             let (w, h) = drawn_size(cover, image, grid);
             let left = x + (width - w) / 2;
             if (w, h) == (image.width as i32, image.height as i32) {
-                p.c.image(image, left, bottom - h);
+                put(p.c, image, left, bottom - h);
             } else {
                 p.c.image_scaled(image, left, bottom - h, w, h);
             }
@@ -838,6 +962,29 @@ fn paint_tile(ui: &Ui, l: &WallLayout, z: &Sizes, p: &mut Paint, index: usize, f
     }
 }
 
+/// `Canvas::image` for the pictures of the wall, most of a frame's work: a row that hides what is behind it, as a cover's do, is copied whole.
+fn put(c: &mut Canvas, image: &crate::gfx::Image, x: i32, y: i32) {
+    let target = Rect::new(x, y, image.width as i32, image.height as i32).intersect(c.clip);
+    if target.is_empty() {
+        return;
+    }
+    let (from, wide) = ((target.x - x) as usize, target.w as usize);
+    for row in target.y..target.bottom() {
+        let start = (row - y) as usize * image.width + from;
+        let source = &image.pixels[start..start + wide];
+        if source.iter().fold(u32::MAX, |all, pixel| all & pixel) >> 24 != 255 {
+            let clip = std::mem::replace(&mut c.clip, Rect::new(target.x, row, target.w, 1));
+            c.image(image, x, y);
+            c.clip = clip;
+            continue;
+        }
+        let at = (row * c.width + target.x) as usize;
+        for (pixel, source) in c.pixels[at..at + wide].iter_mut().zip(source) {
+            *pixel = source & 0xffffff;
+        }
+    }
+}
+
 /// The last tile of « Other »: a dashed place and a plus.
 fn paint_add(z: &Sizes, p: &mut Paint, rect: Rect, focus: bool) -> Rect {
     let ink = if focus { p.pal.gold } else { p.pal.border };
@@ -884,7 +1031,7 @@ fn stand_in(ui: &Ui, z: &Sizes, p: &mut Paint, game: &crate::games::Game, icon: 
     p.c.fill(rect.inset(1, 1), pal.panel);
     // made for the slot already (the decoder's share of it), or scaled from the last size while that one is made
     if (w, h) == (icon.width as i32, icon.height as i32) {
-        p.c.image(icon, rect.x + (rect.w - w) / 2, rect.y + (rect.h - h) / 2);
+        put(p.c, icon, rect.x + (rect.w - w) / 2, rect.y + (rect.h - h) / 2);
     } else {
         p.c.image_scaled(icon, rect.x + (rect.w - w) / 2, rect.y + (rect.h - h) / 2, w, h);
     }
@@ -941,6 +1088,9 @@ fn placeholder(ui: &Ui, z: &Sizes, p: &mut Paint, game: &crate::games::Game, rec
 
 fn shadowed_box(p: &mut Paint, z: &Sizes, rect: Rect) {
     let pal = p.pal;
+    if z.modern {
+        return modern::paint_box(p, z, rect);
+    }
     p.c.fill(Rect::new(rect.x + 6, rect.y + 6, rect.w, rect.h), SHADOW);
     p.c.fill(rect, pal.gold);
     let width = z.px(2.0);
@@ -952,28 +1102,35 @@ fn paint_keyboard(ui: &Ui, l: &WallLayout, z: &Sizes, p: &mut Paint) {
     let wall = &ui.wall;
     let Some((rect, _, _, pad)) = l.keyboard else { return };
     shadowed_box(p, z, rect);
-    let tab = z.ui(11.0);
+    let MenuText { row: tab, note: small, .. } = z.menu_text();
+    if z.modern {
+        modern::paint_words_field(p, z, rect, pad);
+    }
     let line = p.text.line_height(tab);
     let text_y = rect.y + pad + z.px(8.0) - line / 2;
     let shown_text = if wall.query.is_empty() { ui.tr("front_end_search_hint") } else { wall.query.clone() };
     let shown = p.text.elide(&shown_text, rect.w - pad * 2 - z.px(90.0), tab);
-    let w = p.text.draw(p.c, &shown, rect.x + pad, text_y, tab, if wall.query.is_empty() { pal.disabled } else { pal.gold_hover });
+    let ink = if wall.query.is_empty() { pal.disabled } else if z.modern { pal.text } else { pal.gold_hover };
+    let w = p.text.draw(p.c, &shown, rect.x + pad, text_y, tab, ink);
     if !wall.query.is_empty() {
         p.c.fill(Rect::new(rect.x + pad + w + z.px(2.0), rect.y + pad - z.px(2.0), z.px(2.0), z.px(20.0)), pal.gold);
     }
     let count = ui.strings.f("games_count", &[("count", wall.games.len().into())]);
-    let small = z.ui(9.0);
     p.text_right(rect.right() - pad, rect.y + pad + z.px(8.0) - p.text.line_height(small) / 2, rect.w / 3, &count, small, pal.muted);
     let chosen = KEYBOARD[wall.kb.0][wall.kb.1];
     for &(cell, row, column) in &l.keys {
         let key = KEYBOARD[row][column];
         let active = row == wall.kb.0 && key == chosen;
         let face = Rect::new(cell.x, cell.y + 2, cell.w, cell.h - 4);
-        p.c.round_rect(face, z.px(7.0), if active { pal.gold } else { pal.subtle_border });
-        p.c.round_rect(face.inset(1, 1), z.px(7.0) - 1, if active { pal.selected } else { pal.button });
-        let colour = if active { pal.gold_hover } else { pal.text };
+        if z.modern {
+            modern::paint_letter(p, z, face, active, ui.hover == Some(crate::view::Target::Wall(WHit::Key(row, column))));
+        } else {
+            p.c.round_rect(face, z.px(7.0), if active { pal.gold } else { pal.subtle_border });
+            p.c.round_rect(face.inset(1, 1), z.px(7.0) - 1, if active { pal.selected } else { pal.button });
+        }
+        let colour = if !active { pal.text } else if z.modern { pal.gold } else { pal.gold_hover };
         let (cx, cy, unit) = ((face.x + face.w / 2) as f32, (face.y + face.h / 2) as f32, z.px(5.0) as f32);
-        let width = z.px(2.0) as f32;
+        let width = if z.modern { 1.6 * z.s.0 * z.wall } else { z.px(2.0) as f32 };
         match key {
             "space" => {
                 let points = [(cx - unit * 3.0, cy - unit / 2.0), (cx - unit * 3.0, cy + unit), (cx + unit * 3.0, cy + unit), (cx + unit * 3.0, cy - unit / 2.0)];
@@ -987,7 +1144,7 @@ fn paint_keyboard(ui: &Ui, l: &WallLayout, z: &Sizes, p: &mut Paint) {
                 p.c.line((cx - unit * 2.0, cy), (cx - unit, cy + unit), width, colour);
             }
             _ => {
-                let (label, style) = if key == "done" { ("OK", z.bold(11.0)) } else { (key, tab) };
+                let (label, style) = if key == "done" { ("OK", Style { bold: true, heavy: z.modern, ..tab }) } else { (key, tab) };
                 let (w, h) = (p.text.width(label, style), p.text.line_height(style));
                 p.text.draw(p.c, label, cx as i32 - w / 2, cy as i32 - h / 2, style, colour);
             }
@@ -999,12 +1156,18 @@ fn paint_menu(ui: &Ui, l: &WallLayout, z: &Sizes, p: &mut Paint) {
     let pal = p.pal;
     let (Some(menu), Some(b)) = (&ui.wall.menu, &l.menu) else { return };
     shadowed_box(p, z, b.rect);
-    let focus = z.bold(9.0);
+    let MenuText { row: big, small, heading: focus, note: title } = z.menu_text();
+    let t = p.tones();
+    // what a chosen row wears, and the ground its neighbours fade into
+    let (lit, ground, line_ink) = if z.modern { (pal.text, t.over, t.line) } else { (pal.gold_hover, pal.panel, pal.border) };
     let heading = p.text.elide(&menu.heading, b.rect.w - z.px(32.0), focus);
     let line = p.text.line_height(focus);
-    p.text.draw(p.c, &heading, b.rect.x + z.px(20.0), b.rect.y + z.px(18.0) - line / 2, focus, pal.gold_hover);
-    let (font, far) = if b.big { (z.ui(11.0), z.ui(10.0)) } else { (z.ui(10.0), z.ui(9.0)) };
-    let band = |p: &mut Paint, y: i32| p.c.fill(Rect::new(b.rect.x + z.px(8.0), y, b.rect.w - 2 * z.px(8.0), b.line), pal.selected);
+    p.text.draw(p.c, &heading, b.rect.x + z.px(20.0), b.rect.y + z.px(if z.modern { 21.0 } else { 18.0 }) - line / 2, focus, lit);
+    let (font, far) = if b.big { (big, small) } else { (small, title) };
+    let band = |p: &mut Paint, y: i32| {
+        let row = Rect::new(b.rect.x + z.px(8.0), y, b.rect.w - 2 * z.px(8.0), b.line);
+        if z.modern { p.c.round_rect(row, z.px(crate::modern::kit::LINE), t.soft) } else { p.c.fill(row, pal.selected) }
+    };
     let mut rows_bottom = b.rows_top + b.line * b.visible as i32;
     let row_text = |p: &mut Paint, label: &str, y: i32, style: Style, colour: Rgb| {
         let h = p.text.line_height(style);
@@ -1013,7 +1176,7 @@ fn paint_menu(ui: &Ui, l: &WallLayout, z: &Sizes, p: &mut Paint) {
         p.text.draw(p.c, &label, b.rect.x + z.px(20.0), y + b.line / 2 - h / 2, style, colour);
     };
     // a group of the actions begins: a thin line between two rows
-    let rule = |c: &mut Canvas, y: i32| c.fill(Rect::new(b.rect.x + z.px(20.0), y, b.rect.w - 2 * z.px(20.0), 1), pal.border);
+    let rule = |c: &mut Canvas, y: i32| c.fill(Rect::new(b.rect.x + z.px(20.0), y, b.rect.w - 2 * z.px(20.0), 1), line_ink);
     match b.half {
         None => {
             let mut y = b.rows_top;
@@ -1022,7 +1185,7 @@ fn paint_menu(ui: &Ui, l: &WallLayout, z: &Sizes, p: &mut Paint) {
                 if index == menu.index {
                     band(p, y);
                 }
-                let colour = if !row.enabled { pal.disabled } else if index == menu.index { pal.gold_hover } else { pal.text };
+                let colour = if !row.enabled { pal.disabled } else if index == menu.index { lit } else { pal.text };
                 row_text(p, &row.label, y, font, colour);
                 if index as i32 > b.first && menu.groups.contains(&index) && index != menu.index && index != menu.index + 1 {
                     rule(p.c, y);
@@ -1050,9 +1213,9 @@ fn paint_menu(ui: &Ui, l: &WallLayout, z: &Sizes, p: &mut Paint) {
                     let distance = (y - middle as f32) / b.line as f32;
                     let row = &menu.rows[index];
                     let colour = if index == menu.index && distance.abs() < 0.5 {
-                        pal.gold_hover
+                        lit
                     } else {
-                        mix(pal.panel, if row.enabled { pal.text } else { pal.disabled }, menu_fade(distance, half))
+                        mix(ground, if row.enabled { pal.text } else { pal.disabled }, menu_fade(distance, half))
                     };
                     row_text(&mut inner, &row.label, y.round() as i32, if distance.abs() < 1.5 { font } else { far }, colour);
                     if menu.groups.contains(&index) && y as i32 > low + 1 && !(-0.5..1.5).contains(&distance) {
@@ -1068,7 +1231,6 @@ fn paint_menu(ui: &Ui, l: &WallLayout, z: &Sizes, p: &mut Paint) {
         mark(p, z, x, rows_bottom + z.px(8.0), 1, b.hidden.1);
         rows_bottom += z.px(16.0);
     }
-    let title = z.ui(9.0);
     let line = p.text.line_height(title);
     let mut y = rows_bottom + z.px(8.0);
     for text in &b.note_lines {
@@ -1084,13 +1246,19 @@ fn mark(p: &mut Paint, z: &Sizes, x: i32, y: i32, direction: i32, hidden: usize)
     }
     let pal = p.pal;
     let (half, tall) = (z.px(7.0), z.px(5.0));
-    for row in 0..=2 * tall {
+    if z.modern {
+        // a thin chevron, as the lists of this style have
+        let (cx, cy, wide, tip) = (x as f32, y as f32, half as f32 * 0.7, half as f32 * 0.35 * direction as f32);
+        p.c.line((cx - wide, cy - tip), (cx, cy + tip), 1.6 * z.s.0 * z.wall, pal.muted);
+        p.c.line((cx, cy + tip), (cx + wide, cy - tip), 1.6 * z.s.0 * z.wall, pal.muted);
+    }
+    for row in if z.modern { 0..0 } else { 0..2 * tall + 1 } {
         let share = row as f32 / (2 * tall) as f32;
         let w = (2.0 * half as f32 * share).round() as i32;
         let yy = if direction < 0 { y - tall + row } else { y + tall - row };
         p.c.fill(Rect::new(x - w / 2, yy, w.max(1), 1), pal.gold);
     }
-    let small = z.ui(8.0);
+    let small = if z.modern { Style::ui(11.0 * z.s.0 * z.wall) } else { z.ui(8.0) };
     let h = p.text.line_height(small);
     p.text.draw(p.c, &hidden.to_string(), x + half + z.px(6.0), y - h / 2, small, pal.muted);
 }
@@ -1144,20 +1312,46 @@ fn paint_details(ui: &Ui, l: &WallLayout, z: &Sizes, p: &mut Paint) {
     let pal = p.pal;
     let wall = &ui.wall;
     let d = l.details;
-    p.c.fill(d, pal.header);
-    p.c.fill(Rect::new(d.x, d.y, d.w, 1), pal.subtle_border);
+    p.c.fill(d, if z.modern { ground(&pal, true) } else { pal.header });
+    if z.modern {
+        modern::paint_foot_edge(p, d, l.work.as_ref().map(|(row, _)| *row));
+    } else {
+        p.c.fill(Rect::new(d.x, d.y, d.w, 1), pal.subtle_border);
+    }
     let middle = d.y + d.h / 2;
-    let hint = z.bar_ui(9.0);
+    let (hint, title_style, facts_style) = z.details();
     let hint_line = p.text.line_height(hint);
+    let apart = if z.modern { z.cx(if z.tight { 11.0 } else { 16.0 }) } else { z.cx(13.0) };
     // right to left, the hints; those that do not fit beside the title's least room are left out, the leftmost first
     let least = d.x + z.cx(16.0) + z.cx(180.0);
     let mut x = d.right() - z.cx(14.0);
-    for (glyphs, key) in hints(ui).into_iter().rev() {
-        let label = ui.tr(key);
-        let mut need = p.text.width(&label, hint) + z.cx(6.0) + z.cx(13.0);
-        for glyph in &glyphs {
+    let mut said = hints(ui);
+    let needs = |p: &mut Paint, glyphs: &[String], key: &str| {
+        let mut need = p.text.width(&ui.tr(key), hint) + z.cx(6.0) + apart;
+        for glyph in glyphs {
             need += if glyph == CHORD { p.text.width("+", hint) + z.cx(3.0) } else { pill_size(p, z, glyph).0 + z.cx(3.0) };
         }
+        need
+    };
+    if z.modern {
+        // « Moderne »: short of room the least useful go first (the covers a row, the consoles, the search…); what starts a game and what goes back
+        // are the last to go (today's style leaves out the leftmost first, which is the one that starts a game)
+        const FIRST_TO_GO: [&str; 7] = ["front_end_density", "front_end_consoles", "front_end_search", "front_end_windowed", "front_end_fullscreen", "front_end_hint_quit",
+                                       "front_end_actions"];
+        let mut wide: i32 = said.iter().map(|(glyphs, key)| needs(p, glyphs, key)).sum();
+        for gone in FIRST_TO_GO {
+            if x - wide >= least {
+                break;
+            }
+            if let Some(at) = said.iter().position(|(_, key)| *key == gone).filter(|at| *at >= 2) {
+                wide -= needs(p, &said[at].0, said[at].1);
+                said.remove(at);
+            }
+        }
+    }
+    for (glyphs, key) in said.into_iter().rev() {
+        let label = ui.tr(key);
+        let need = needs(p, &glyphs, key);
         if x - need < least {
             break;
         }
@@ -1176,7 +1370,7 @@ fn paint_details(ui: &Ui, l: &WallLayout, z: &Sizes, p: &mut Paint) {
             pill(p, z, x - size, middle, glyph, face);
             x -= size + z.cx(3.0);
         }
-        x -= z.cx(13.0);
+        x -= apart;
     }
     let Some(game) = wall.focused() else { return };
     let order = ui.tr(&format!("front_end_order_{}", wall.memory.order));
@@ -1226,12 +1420,12 @@ fn paint_details(ui: &Ui, l: &WallLayout, z: &Sizes, p: &mut Paint) {
     facts.retain(|fact| !fact.is_empty());
     let left = d.x + z.cx(16.0);
     let room = (x - left - z.cx(20.0)).max(z.cx(40.0));
-    let title_style = z.bar_bold(11.0);
     let title = p.text.elide(&game.title, room, title_style);
     let title_line = p.text.line_height(title_style);
     p.text.draw(p.c, &title, left, middle - z.cx(8.0) - title_line / 2, title_style, pal.text);
-    let facts = p.text.elide(&facts.join("  ·  "), room, hint);
-    p.text.draw(p.c, &facts, left, middle + z.cx(10.0) - hint_line / 2, hint, pal.muted);
+    let facts = p.text.elide(&facts.join("  ·  "), room, facts_style);
+    let facts_line = p.text.line_height(facts_style);
+    p.text.draw(p.c, &facts, left, middle + z.cx(10.0) - facts_line / 2, facts_style, pal.muted);
 }
 
 /// The hint of a tool of the strip.
@@ -1245,7 +1439,11 @@ pub fn tool_tip(ui: &Ui, tool: Tool, columns: usize) -> String {
         Tool::Count => ui.strings.f("front_end_per_row", &[("count", columns.into())]),
         Tool::Status => ui.tr("front_end_scanning"),
         Tool::Screen => ui.tr(if ui.wall.fullscreen { "front_end_tv_leave" } else { "front_end_tv" }),
+        // the pad's button, as the other half of the switch says its own (« Moderne »)
+        Tool::Close if ui.modern() => format!("{}\n{}", ui.tr("front_end_close"), ui.strings.f("pad_tip", &[("buttons", "B".into())])),
         Tool::Close => ui.tr("front_end_close"),
+        Tool::WorkStop => ui.tr("knowledge_cancel"),
+        Tool::WorkPhone => format!("{}\n{}", ui.strip.shown().map(|item| item.text.clone()).unwrap_or_default(), ui.tr("phone_work_tip")),
         Tool::Scan => format!("{}\n{}", ui.tr("scan_games"), ui.tr("tip_scan_games")),
     }
 }
@@ -1318,7 +1516,7 @@ mod menu_tests {
 }
 
 #[cfg(test)]
-mod tests {
+mod hint_tests {
     use super::{hints, CHORD};
     use crate::app::Ui;
 

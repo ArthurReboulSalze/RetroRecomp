@@ -648,13 +648,13 @@ On the Amiga, player 2's gamepad page starts with a **Mouse port** row (1.7.5): 
 Enter or A changes it, and its icon shows what is plugged in the port now.
 
 On the Atari ST and the Amiga, player 1's gamepad page starts with an **Acts as** row (1.15.7): Joystick, or Mouse for a game that reads the
-mouse only. As the mouse, the left stick and the directions move the pointer, Button A is the left click, Button B the right click and Start
+mouse only, or **Both** at once (1.20.0; never at first: many two-player games read the mouse's port as the second joystick, so the pad would press for player 2 as well, until a second pad has played). As the mouse, the left stick and the directions move the pointer, Button A is the left click, Button B the right click and Start
 the Return key. It is kept per game; Captain Blood on the Atari ST starts on Mouse, every other game on Joystick. On the Amiga, choosing Mouse puts **Mouse port** back to Auto when it was on Pad 2, and a CD32 install
 has no such row. The two consoles with a disc drive have it, with a third value, **Both** ([below](#the-amiga-cd32-and-the-cdtv)): as the mouse, a CD32's pad keeps Play and its four other buttons.
 
 ### One key for the pad or the mouse
 
-**Ctrl+Alt+J** changes **Acts as** at once, in play (since 1.20.0): on the Amiga 500 and 1200 and the Atari ST the pad is the joystick, then the mouse; on the CD32 and the CDTV it is both, the
+**Ctrl+Alt+J** changes **Acts as** at once, in play (since 1.20.0): on the Amiga 500 and 1200 and the Atari ST the pad is the joystick, then the mouse (**Both** is chosen on the row); on the CD32 and the CDTV it is both, the
 joystick, then the mouse. A plate says it (« Pad: mouse »), and it is kept per game like the row, which shows the key. On the Commodore 64 the same key swaps the two joystick ports.
 
 It is a row of player 1's combinations in F2, **Pad or mouse** (**Swap ports** on the Commodore 64), the last one. Its keys can be moved or cleared there, always with Ctrl or Alt, and the gamepad page gives it a

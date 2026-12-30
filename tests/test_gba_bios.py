@@ -142,7 +142,8 @@ class ChoiceTests(BiosCase):
         own = str(self.file('gba_bios.bin', ORIGINAL))
         options = run_options({'gba_bios': own})
         marks, gone = options.pop(bios_choice.UNASKED), [self.root / 'gone.exe']
-        self.assertEqual(bios_choice.kept('gba', options, marks, {'version': '1.15.6'}, gone)['gba_bios'], own)
+        for old in ({'version': '1.15.6'}, {'rebuilt': {'schema': 1, 'from': 'executable'}}):                      # the second: from an exe older than 1.11.0
+            self.assertEqual(bios_choice.kept('gba', options, marks, old, gone)['gba_bios'], own)
         self.assertEqual(bios_choice.kept('gba', options, marks, {}, gone)['gba_bios'], self.free)              # never made
         self.assertIsNone(bios_choice.of_report('ng', {'version': '1.15.6'}))                                  # the Neo Geo's always named theirs
 

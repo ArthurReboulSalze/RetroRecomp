@@ -15,6 +15,26 @@ static bool ck_only(int raw) {              /* the one raw key the machine has; 
     for (int k = 0; k < 128; ++k) if (given[k] != (k == raw)) return false;
     return true;
 }
+void rrhk_options_init(const wchar_t *console);
+static bool ck_hotkey(const wchar_t *row, int key) {      /* the row's keys as the player's file holds them, read again */
+    static wchar_t file[4096];
+    if (!rrhk_ui()->ini_file[0] && !file[0]) {
+        char *folder = SDL_GetBasePath();
+        char path[4096];
+        snprintf(path, sizeof path, "%s%s-keys.ini", folder ? folder : "", rrhk_adapter()->console_name);
+        SDL_free(folder);
+        if (!rr_from_utf8(path, file, 4096)) return false;
+        rr_remove(file);
+    }
+    if (file[0]) wcscpy(rrhk_ui()->ini_file, file);
+    for (int i = 0; i < 3; ++i) {
+        wchar_t entry[48], value[16];
+        swprintf(entry, 48, L"%ls_key%d", row, i); swprintf(value, 16, L"%d", i ? 0 : key);
+        if (!rr_ini_set(L"Padkeys.Options", entry, value, rrhk_ui()->ini_file)) return false;
+    }
+    rrhk_options_init(L"Padkeys");
+    return true;
+}
 static void cd_keys_checks(Uint8 *held) {
     map_one(0, up, 0);
     rrhk_ui()->menu = 0; input_focus = true; guest_keyboard = in_session = false;
@@ -31,6 +51,11 @@ static void cd_keys_checks(Uint8 *held) {
     static const SDL_Scancode letters[] = {SDL_SCANCODE_M, SDL_SCANCODE_TAB, SDL_SCANCODE_GRAVE};
     for (int i = 0; i < 3; ++i) { CK_CHECK(!ck_press(held, letters[i], KMOD_NONE) && ck_only(-1)); ck_release(held, letters[i]); }
     CK_CHECK(!ck_press(held, SDL_SCANCODE_P, KMOD_NONE) && ck_only(0x19)); ck_release(held, SDL_SCANCODE_P);      /* the others are the Amiga's */
+    /* one the player gave a row of the kit (Quick save on P) is the kit's alone, the whole keyboard to the game apart */
+    CK_CHECK(!rrhk_moved_key(SDL_SCANCODE_P, KMOD_NONE) && ck_hotkey(L"quick_save", SDL_SCANCODE_P) && rrhk_moved_key(SDL_SCANCODE_P, KMOD_NONE));
+    CK_CHECK(!ck_press(held, SDL_SCANCODE_P, KMOD_NONE) && ck_only(-1)); ck_release(held, SDL_SCANCODE_P);
+    guest_keyboard = true; frame(0, 0); ck_press(held, SDL_SCANCODE_P, KMOD_NONE); CK_CHECK(ck_only(0x19)); ck_release(held, SDL_SCANCODE_P); guest_keyboard = false; frame(0, 0);
+    CK_CHECK(ck_hotkey(L"quick_save", SDL_SCANCODE_F8) && !rrhk_moved_key(SDL_SCANCODE_P, KMOD_NONE));
     /* Ctrl gives a function key to the game, without that Ctrl; Ctrl+F4 is the kit's frame, as on every console, so F4 is with Shift too */
     for (int f = 0; f < 10; ++f) {
         const SDL_Scancode scan = (SDL_Scancode)(SDL_SCANCODE_F1 + f);

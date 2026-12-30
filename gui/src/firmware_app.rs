@@ -62,6 +62,13 @@ pub(crate) struct Asked {
     next: VecDeque<Start>,
 }
 
+impl Asked {
+    /// What waits while the converter looks, or keeps the answer; None while the card waits for the player.
+    pub(crate) fn looks(&self) -> Option<&Start> {
+        self.waiting.as_ref().filter(|_| self.step != Step::Asking)
+    }
+}
+
 /// The card for what the converter found. `option`: the machine's setting, which names its words; `console`, the player's BIOS has the
 /// console mode, or it cannot be told; `saves`, that there is a word about what becomes of the saves.
 pub(crate) fn card(ui: &Ui, answer: &Json, assets: &std::path::Path) -> Dialog {

@@ -49,7 +49,7 @@ class Choice:
     module: str         # OFFERED, FAMILY, LABEL and `archive()` of the free BIOS
     check: str          # `module:function`, the machine's check of an archive
     saves: str = ''     # its `take_over`: the scores made with the player's BIOS, for the game made with the free one ('' = nothing to do)
-    unnamed_own: bool = False   # its reports name a BIOS only since the free one is there: one with a version and none is of a game made with the player's
+    unnamed_own: bool = False   # its reports name a BIOS only since the free one is there: one with none is of a game made with the player's
 
     @property
     def free(self) -> str:
@@ -232,7 +232,8 @@ def of_report(system: str, report: dict) -> str | None:
     if choice is None:
         return None
     if not isinstance(bios, dict) or not bios.get('sha256'):
-        return OWN if choice.unnamed_own and bios is None and report.get('version') else None
+        # a report rebuilt from an exe older than 1.11.0 may have no version
+        return OWN if choice.unnamed_own and bios is None and (report.get('version') or report.get('rebuilt')) else None
     # a report rebuilt from the exe (compiled_games.rebuild_report) has the identity only
     return choice.free if bios.get('family') == choice.free or bios['sha256'] in choice.source().identities() else OWN
 

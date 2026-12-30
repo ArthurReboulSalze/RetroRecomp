@@ -3,6 +3,7 @@
 //! What a key does to a field is here; which field has the keys, and what its text means, is the page's (options.rs).
 
 use crate::gfx::Rect;
+use crate::modern::{kit, pictures::Thin};
 use crate::paint::{Paint, State};
 use crate::text::{Style, Text};
 use crate::theme::Rgb;
@@ -184,16 +185,30 @@ fn shown_offset(text: &str, at: usize, secret: bool) -> usize {
     if secret { text[..at.min(text.len())].chars().count() * '•'.len_utf8() } else { at }
 }
 
+/// Where a field's text starts, from its left edge: what turns a click into a place in it must ask the same.
+pub fn field_pad(s: crate::paint::Scale, modern: bool) -> i32 {
+    s.px(if modern { 10.0 } else { 6.0 })
+}
+
 impl Paint<'_, '_> {
     /// A text field; `editing` when it has the keys (its cursor and selection are drawn, and its scroll follows the cursor).
     pub fn text_field(&mut self, rect: Rect, text: &str, secret: bool, style: Style, state: State, editing: Option<&mut Editing>) {
         let pal = self.pal;
         let focused = editing.is_some();
         let border = if state.disabled { pal.subtle_border } else if focused || state.hover { pal.gold } else { pal.border };
-        self.c.round_rect(rect, self.px(3.0), border);
-        let inner = rect.inset(1, 1);
-        self.c.round_rect(inner, (self.px(3.0) - 1).max(0), if state.disabled { pal.button } else { pal.field });
-        let pad = self.px(6.0);
+        if self.modern() {
+            let t = self.tones();
+            let edge = if state.hover && !state.disabled { t.line_strong } else { t.line };
+            self.boxed(rect, kit::FIELD, edge, if state.disabled { t.off } else { t.inset });
+            if focused {
+                self.focus_ring(rect, kit::FIELD);
+            }
+        } else {
+            self.c.round_rect(rect, self.px(3.0), border);
+            let inner = rect.inset(1, 1);
+            self.c.round_rect(inner, (self.px(3.0) - 1).max(0), if state.disabled { pal.button } else { pal.field });
+        }
+        let pad = field_pad(self.s, self.modern());
         let room = Rect::new(rect.x + pad, rect.y, rect.w - 2 * pad, rect.h);
         let shown = shown_text(text, secret);
         let line = self.text.line_height(style);
@@ -254,9 +269,16 @@ impl Paint<'_, '_> {
         let thick = self.px(4.0).max(2);
         let knob_x = start + ((end - start) as f32 * share.clamp(0.0, 1.0)).round() as i32;
         let track = Rect::new(start, middle - thick / 2, end - start, thick);
-        self.c.fill(track, if state.disabled { pal.button } else { pal.subtle_border });
-        if !state.disabled {
-            self.c.fill(Rect::new(start, track.y, knob_x - start, thick), pal.gold);
+        let (ground, full) = (if state.disabled { pal.button } else { pal.subtle_border }, Rect::new(start, track.y, knob_x - start, thick));
+        if self.modern() {
+            self.c.round_rect(track, thick / 2, ground);
+        } else {
+            self.c.fill(track, ground);
+        }
+        if self.modern() && !state.disabled {
+            self.c.round_rect(full, thick / 2, pal.gold);
+        } else if !state.disabled {
+            self.c.fill(full, pal.gold);
         }
         let radius = self.px(7.0) as f32;
         if focused {
@@ -274,10 +296,22 @@ impl Paint<'_, '_> {
         let top = rect.y + (line.max(size) - size) / 2;
         let square = Rect::new(rect.x, top, size, size);
         let border = if state.disabled { pal.subtle_border } else if state.hover { pal.gold } else { pal.border };
-        self.c.round_rect(square, self.px(3.0), border);
-        self.c.round_rect(square.inset(1, 1), (self.px(3.0) - 1).max(0), if state.disabled { pal.button } else { pal.field });
+        if self.modern() {
+            // ticked: the accent whole, the mark in the ink that reads on it
+            let t = self.tones();
+            let (edge, inside) = match (on, state.disabled) {
+                (true, true) => (t.control, t.control),
+                (true, false) => { let fill = if state.hover { t.accent_lit } else { t.accent }; (fill, fill) }
+                (false, true) => (t.line, t.off),
+                (false, false) => (if state.hover { t.accent } else { t.line_strong }, t.inset),
+            };
+            self.boxed(square, 4.5, edge, inside);
+        } else {
+            self.c.round_rect(square, self.px(3.0), border);
+            self.c.round_rect(square.inset(1, 1), (self.px(3.0) - 1).max(0), if state.disabled { pal.button } else { pal.field });
+        }
         if on {
-            let ink = if state.disabled { pal.disabled } else { pal.gold };
+            let ink = if state.disabled { pal.disabled } else if self.modern() { pal.gold_text } else { pal.gold };
             let (x, y, s) = (square.x as f32, square.y as f32, size as f32);
             let width = (self.s.0 * 2.0).max(1.5);
             self.c.line((x + s * 0.24, y + s * 0.52), (x + s * 0.43, y + s * 0.72), width, ink);
@@ -296,6 +330,10 @@ impl Paint<'_, '_> {
     /// tiny and off-centre): a ring a little inside its box, a round dot and a square-ended stem, the whole glyph centred in it.
     pub fn note_mark(&mut self, rect: Rect, hover: bool) {
         let pal = self.pal;
+        if self.modern() {
+            let side = rect.w.min(rect.h) as f32 / self.s.0 + 1.0;
+            return self.thin(Thin::Info, if hover { pal.text } else { pal.muted }, side, rect.centre());
+        }
         let ink = if hover { pal.gold } else { pal.muted };
         let size = rect.w.min(rect.h);
         let (cx, cy) = rect.centre();
@@ -314,7 +352,7 @@ impl Paint<'_, '_> {
     /// The two arrows at a number field's right end (more above, less below).
     pub fn number_arrows(&mut self, rect: Rect, disabled: bool, colour: Rgb) {
         let pal = self.pal;
-        let ink = if disabled { pal.disabled } else { colour };
+        let ink = if disabled { pal.disabled } else if self.modern() { pal.muted } else { colour };
         let w = self.px(16.0);
         let cx = (rect.right() - w / 2 - 1) as f32;
         let size = self.px(3.5) as f32;

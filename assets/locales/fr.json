@@ -811,6 +811,7 @@
     "Acts as": "Sert de",
     "Auto (last used)": "Auto (dernier utilisé)",
     "Auto disk change; if not, Ctrl+Alt+Page Down": "Le disque change seul, sinon Ctrl+Alt+Page bas",
+    "Both": "Les deux",
     "Ctrl+Alt+Page Down  Next disk": "Ctrl+Alt+Page bas  Disquette suivante",
     "Disk %u of %u in drive df0": "Disquette %u sur %u dans le lecteur df0",
     "Forward": "Avance",
@@ -829,6 +830,7 @@
   },
   "runtime:atarist": {
     "Acts as": "Sert de",
+    "Both": "Les deux",
     "Ctrl+Alt+Page Down  Next disk": "Ctrl+Alt+Page bas  Disquette suivante",
     "Pad or mouse": "Pad ou souris",
     "Pad: both": "Manette : les deux",

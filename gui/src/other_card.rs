@@ -169,9 +169,9 @@ impl Card {
     }
 
     /// The cursor put where the name's field was pressed.
-    pub fn place(&mut self, x: i32, text: &mut crate::text::Text, s: crate::paint::Scale, shift: bool) {
+    pub fn place(&mut self, x: i32, text: &mut crate::text::Text, s: crate::paint::Scale, shift: bool, modern: bool) {
         if let Some((_, field)) = self.rects.iter().find(|(place, _)| *place == Place::Name) {
-            self.editing.place(&self.name, &self.name, x - field.x - s.px(6.0), text, crate::text::Style::ui(s.pt(9.0)), shift);
+            self.editing.place(&self.name, &self.name, x - field.x - crate::form::field_pad(s, modern), text, crate::paint::body_style(s, modern), shift);
         }
     }
 
@@ -224,12 +224,14 @@ impl Card {
 
     pub fn paint(&mut self, p: &mut Paint, strings: &Strings, window: (i32, i32)) {
         let pal = p.pal;
-        p.c.fill_alpha(Rect::new(0, 0, window.0, window.1), 0, 110);
+        p.veil(window, 110);
+        let modern = p.modern();
         self.rects.clear();
         let width = p.px(600.0).min(window.0 - p.px(24.0));
         let pad = p.px(22.0);
         let inner = width - 2 * pad;
-        let (heading, body, small) = (p.bold(9.0), p.ui(9.0), p.ui(8.0));
+        let title = strings.t(if self.edit { "other_edit_title" } else { "other_add_title" });
+        let (heading, body, small) = (p.title_style(&title, inner), p.body(), p.small());
         let (line, small_line) = (p.text.line_height(body), p.text.line_height(small));
         let control = line + p.px(12.0);
         let slot = (p.px(150.0), p.px(208.0));
@@ -246,18 +248,26 @@ impl Card {
         p.card(frame, pal.gold, pal.panel);
         let x = frame.x + pad;
         let mut y = frame.y + p.px(22.0);
-        p.text.draw(p.c, &strings.t(if self.edit { "other_edit_title" } else { "other_add_title" }).to_uppercase(), x, y, heading, pal.gold);
+        p.title(&title, x, y, heading);
         y += p.text.line_height(heading) + p.px(12.0);
 
         // its place on the wall, as it will be
         let place = Rect::new(x, y, slot.0, slot.1);
         let mut free = place.h;                 // the icon keeps clear of the words under it
         if self.own_icon {
-            p.c.fill(place, pal.subtle_border);
-            p.c.fill(place.inset(1, 1), pal.background);
+            if modern {
+                p.boxed(place, 10.0, pal.subtle_border, pal.field);
+            } else {
+                p.c.fill(place, pal.subtle_border);
+                p.c.fill(place.inset(1, 1), pal.background);
+            }
             // an image dropped anywhere on the card becomes the picture: said where it goes, and only where files can be dropped
             if !crate::display::drops_off() {
-                p.c.dashed_frame(place.inset(p.px(5.0), p.px(5.0)), pal.gold, p.px(4.0).max(2));
+                if modern {
+                    p.dashes(place.inset(p.px(6.0), p.px(6.0)), 6.0, pal.border);
+                } else {
+                    p.c.dashed_frame(place.inset(p.px(5.0), p.px(5.0)), pal.gold, p.px(4.0).max(2));
+                }
                 let words = p.text.wrap(&strings.t("cover_ask_drop_here"), place.w - p.px(24.0), small);
                 let mut wy = place.bottom() - p.px(12.0) - words.len() as i32 * small_line;
                 free = wy - place.y + p.px(5.0);
@@ -278,7 +288,7 @@ impl Card {
         let rect = Rect::new(place.x, place.bottom() + p.px(8.0), place.w, tools);
         let off = !self.usable(Place::Picture);
         let lit = !off && (self.hover == Some(Place::Picture) || self.focus == Place::Picture);
-        p.button_face(rect, Look::Plain, State { hover: lit, disabled: off, ..State::default() });
+        p.button_face(rect, Look::Plain, State { hover: lit, disabled: off, keyed: self.hover != Some(Place::Picture), ..State::default() });
         p.text_centred(rect, &strings.t("other_picture"), body, if off { pal.disabled } else if lit { pal.gold } else { pal.text });
         self.rects.push((Place::Picture, rect));
 
@@ -292,7 +302,7 @@ impl Card {
         let lit = self.usable(Place::Program) && (self.hover == Some(Place::Program) || self.focus == Place::Program);
         let shown = shorten(p, &self.program, field.w - p.px(14.0));
         p.text_field(field, &shown, false, body, State { hover: lit, ..State::default() }, None);
-        p.button_face(button, Look::Plain, State { hover: lit, ..State::default() });
+        p.button_face(button, Look::Plain, State { hover: lit, keyed: self.hover != Some(Place::Program), ..State::default() });
         p.icon(Icon::Folder, if lit { pal.gold } else { pal.text }, p.px(20.0), false, button.centre());
         self.rects.push((Place::Program, Rect::new(tx, ty, tw, control)));
         ty += control + p.px(14.0);
@@ -315,11 +325,10 @@ impl Card {
             let rect = Rect::new(right - bw, y, bw, p.px(32.0));
             let (main, off) = (which == Place::Go, !self.usable(which));
             let lit = self.hover == Some(which) || self.focus == which;
-            p.button_face(rect, if main { Look::Primary } else { Look::Plain }, State { hover: lit, disabled: off, ..State::default() });
+            p.button(rect, &label, if main { Look::Primary } else { Look::Plain }, State { hover: lit, disabled: off, keyed: self.hover != Some(which), ..State::default() }, body);
             if main && self.focus == which && !off {
-                p.c.round_frame(rect.inset(-p.px(3.0), -p.px(3.0)), p.px(6.0), p.px(1.0).max(1), pal.gold);
+                p.c.round_frame(rect.inset(-p.px(3.0), -p.px(3.0)), p.px(if modern { 13.0 } else { 6.0 }), p.px(1.0).max(1), pal.gold);
             }
-            p.text_centred(rect, &label, body, if off { pal.disabled } else if main { pal.gold_text } else { pal.text });
             self.rects.push((which, rect));
             right -= bw + p.px(8.0);
         }
@@ -328,7 +337,7 @@ impl Card {
 
 /// A path too long loses its middle: its drive and its file stay read.
 fn shorten(p: &mut Paint, path: &str, room: i32) -> String {
-    let style = p.ui(9.0);
+    let style = p.body();
     if p.text.width(path, style) <= room {
         return path.into();
     }

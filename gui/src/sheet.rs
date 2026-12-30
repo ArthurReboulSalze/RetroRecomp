@@ -136,11 +136,12 @@ impl Sheet {
 
     pub fn paint(&mut self, p: &mut Paint, window: (i32, i32)) {
         let pal = p.pal;
-        p.c.fill_alpha(Rect::new(0, 0, window.0, window.1), 0x000000, 110);
+        p.veil(window, 110);
+        let modern = p.modern();
         let width = p.px(560.0).min(window.0 - p.px(24.0));
         let (pad_x, pad_y) = (p.px(18.0), p.px(14.0));
         let inner = width - 2 * pad_x;
-        let (title_style, body, small) = (p.bold(9.0), p.ui(10.0), p.ui(9.0));
+        let (title_style, body, small) = (p.title_style(&self.title, inner), p.ui(10.0), p.ui(9.0));
         let line = p.text.line_height(body);
         let small_line = p.text.line_height(small);
         let message = if self.message.is_empty() { Vec::new() } else { p.text.wrap(&self.message, inner, body) };
@@ -150,9 +151,9 @@ impl Sheet {
         let notes = wrap_notes(p, &self.notes);
         let after = wrap_notes(p, &self.after);
         let check_lines = self.check.as_ref().map(|(label, _, _)| p.text.wrap(label, inner - p.px(22.0), small).len()).unwrap_or(0);
-        self.row_h = p.px(22.0);
-        let heading_h = if self.headings.is_empty() { 0 } else { p.px(24.0) };
-        let button_h = p.px(30.0);
+        self.row_h = p.px(if modern { 28.0 } else { 22.0 });
+        let heading_h = if self.headings.is_empty() { 0 } else { p.px(if modern { 30.0 } else { 24.0 }) };
+        let button_h = p.px(if modern { 34.0 } else { 30.0 });
         let notes_h = |notes: &[(Vec<String>, Tone)]| notes.iter().map(|(lines, _)| p.px(8.0) + lines.len() as i32 * small_line).sum::<i32>();
         let fixed = pad_y + p.text.line_height(title_style) + p.px(8.0) + message.len() as i32 * line + p.px(10.0) + heading_h + 2
             + notes_h(&notes) + if self.check.is_some() { p.px(10.0) + check_lines as i32 * small_line.max(p.px(15.0)) } else { 0 }
@@ -166,7 +167,7 @@ impl Sheet {
         p.card(frame, pal.gold, pal.background);
         let x = frame.x + pad_x;
         let mut y = frame.y + pad_y;
-        p.text.draw(p.c, &self.title.to_uppercase(), x, y, title_style, pal.gold);
+        p.title(&self.title, x, y, title_style);
         y += p.text.line_height(title_style) + p.px(8.0);
         for text in &message {
             p.text.draw(p.c, text, x, y, body, pal.text);
@@ -175,19 +176,22 @@ impl Sheet {
         y += p.px(10.0);
         // the list
         let list = Rect::new(x, y, inner, heading_h + self.shown as i32 * self.row_h + 2);
-        p.c.fill(list, pal.subtle_border);
-        p.c.fill(list.inset(1, 1), pal.field);
+        let under = p.list_ground(list, pal.subtle_border);
         let scrolls = self.rows.len() > self.shown;
         let bar_w = if scrolls { p.px(12.0) } else { 0 };
         let cells_w = list.w - 2 - bar_w;
         let widths = self.cell_widths(p, cells_w);
         if heading_h > 0 {
             let head = Rect::new(list.x + 1, list.y + 1, cells_w + bar_w, heading_h);
-            p.c.fill(head, pal.panel);
+            if modern {
+                p.c.fill(Rect::new(head.x, head.bottom() - 1, head.w, 1), pal.subtle_border);
+            } else {
+                p.c.fill(head, pal.panel);
+            }
             let mut at = head.x + p.px(8.0);
             for (index, caption) in self.headings.iter().enumerate() {
                 let w = widths.get(index).copied().unwrap_or(0);
-                p.text_left(Rect::new(at, head.y, w - p.px(12.0), head.h), caption, small, pal.text);
+                p.text_left(Rect::new(at, head.y, w - p.px(12.0), head.h), caption, small, if modern { pal.muted } else { pal.text });
                 at += w;
             }
         }
@@ -202,13 +206,9 @@ impl Sheet {
             let index = first + slot;
             let Some(row) = self.rows.get(index) else { break };
             let rect = Rect::new(rows_rect.x, rows_rect.y + slot as i32 * row_h, rows_rect.w, row_h);
-            if selected == Some(index) {
-                p.c.fill(rect, pal.selected);
-            } else if hover == Some(Hit::Row(index)) && (self.pick || row.tick.is_some() || self.tips.len() > index) {
-                p.c.fill(rect, pal.hover);
-            }
+            p.row_ground(rect, selected == Some(index), hover == Some(Hit::Row(index)) && (self.pick || row.tick.is_some() || self.tips.len() > index), false);
             let kind = self.levels.get(index).copied().unwrap_or(0);
-            if kind == level::FAMILY {
+            if kind == level::FAMILY && !modern {
                 p.c.fill(rect, pal.panel);
             }
             let mut at = rect.x + p.px(8.0) + match kind {
@@ -263,6 +263,7 @@ impl Sheet {
         if scrolls {
             p.scrollbar(self.bar, first as f32, shown as f32, self.rows.len() as f32, hover == Some(Hit::Bar));
         }
+        p.list_end(list, under);
         y = list.bottom();
         for (lines, tone) in &notes {
             y += p.px(8.0);
@@ -303,10 +304,8 @@ impl Sheet {
         rects.reverse();
         for (index, (choice, rect)) in self.buttons.iter().zip(&rects).enumerate() {
             let allowed = self.allowed(index);
-            let state = State { hover: allowed && (hover == Some(Hit::Button(index)) || self.focus == index), disabled: !allowed, ..State::default() };
-            p.button_face(*rect, if choice.primary { Look::Primary } else { Look::Plain }, state);
-            let ink = if !allowed { pal.disabled } else if choice.primary { pal.gold_text } else { pal.text };
-            p.text_centred(*rect, &choice.label, small, ink);
+            let state = State { hover: allowed && (hover == Some(Hit::Button(index)) || self.focus == index), disabled: !allowed, keyed: hover != Some(Hit::Button(index)), ..State::default() };
+            p.button(*rect, &choice.label, if choice.primary { Look::Primary } else { Look::Plain }, state, small);
         }
         self.button_rects = rects;
     }

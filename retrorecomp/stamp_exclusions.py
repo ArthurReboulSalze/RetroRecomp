@@ -75,6 +75,8 @@ NOT_INPUTS = (
     'licenses/SingleStepTests-sm83.md', 'licenses/SingleStepTests-huc6280.md',
     # The m68k-recomp-core author's permission for the Atari ST (13 Nov 2026): a document of the repository, embedded in no game.
     'licenses/m68k-recomp-core-atari-st-permission.md',
+    # The same author's permission for the PlayStation's second core and the Saturn (30 Dec 2026): a document of the repository, embedded in no game.
+    'licenses/psxrecomp-saturnllr-permission.md',
     # The notice of four rules of the CD-i's converter: embedded in no game.
     'licenses/m68k-recomp-core-scc68070.md', 'licenses/xdms.md',
     # The PlayStation's core in development (psxr_engine.py): no game embeds it yet.

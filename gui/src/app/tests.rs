@@ -103,6 +103,29 @@ fn a_change_of_size_scale_or_view_makes_the_layout_stale() {
     assert_ne!(base, front_end, "the front-end opened");
     ui.wall.fullscreen = true;
     assert_ne!(front_end, layout_key(&ui, (1120, 800), 1.0), "full screen switched on at the same size");
+    let mut ui = Ui::new();
+    ui.style = crate::theme::WindowStyle::Modern;
+    let modern = layout_key(&ui, (1120, 800), 1.0);
+    assert_ne!(base, modern, "the other style, as soon as it is picked");
+    ui.bar_closed = Some(true);
+    assert_ne!(modern, layout_key(&ui, (1120, 800), 1.0), "its bar folded");
+}
+
+#[test]
+fn the_style_comes_with_each_hello_and_a_bar_folded_meanwhile_stays_so() {
+    let Some(mut app) = App::for_tests() else { return };
+    let hello = |style: &str, closed: &str| Json::parse(&format!(r#"{{"protocol":1,"window_style":{style},"bar_closed":{closed}}}"#)).unwrap();
+    app.ui.ready = false;
+    app.hello(&hello(r#""modern""#, "false"));
+    assert_eq!((app.ui.style.name(), app.ui.bar_closed), ("modern", Some(false)), "the start's own");
+    app.ui.bar_closed = Some(true);         // folded before the converter answered
+    app.hello(&hello(r#""modern""#, "false"));
+    assert_eq!((app.ui.style.name(), app.ui.bar_closed), ("modern", Some(true)));
+    for (style, closed) in [("null", "null"), (r#""x""#, r#""x""#)] {
+        app.ui.ready = false;
+        app.hello(&hello(style, closed));
+        assert_eq!((app.ui.style.name(), app.ui.bar_closed), ("classic", None), "{style}");
+    }
 }
 
 #[test]
@@ -332,4 +355,143 @@ fn a_message_with_no_words_is_no_dialog() {
     assert!(Dialog::notice("Retro-Recomp".into(), String::new(), "OK".into()).is_none());
     assert!(Dialog::notice("Retro-Recomp".into(), "  \n ".into(), "OK".into()).is_none());
     assert!(Dialog::notice("Retro-Recomp".into(), "A line to read".into(), "OK".into()).is_some());
+}
+
+/// The one word that makes the Android app's panel and button exist (first_start.rs, phone_app.rs): `phone_app` of the hello.
+#[test]
+fn the_hello_says_whether_the_android_app_can_be_had_and_a_download_goes_on_through_a_second_one() {
+    use crate::phone::Fetch;
+    let Some(mut app) = App::for_tests() else { return };
+    let hello = |app: &str| Json::parse(&format!(r#"{{"protocol":1,"phone":true,"phone_app":{app}}}"#)).unwrap();
+    for none in ["false", "null"] {
+        app.hello(&hello(none));
+        assert!(app.ui.phone.app.is_none(), "{none}");
+    }
+    app.hello(&hello("true"));
+    assert_eq!(app.ui.phone.app.as_ref().map(|app| app.fetch), Some(Fetch::Before));
+    app.ui.phone.app.as_mut().unwrap().fetch = Fetch::Running(0.4);
+    app.hello(&hello("true"));
+    assert_eq!(app.ui.phone.app.as_ref().map(|app| app.fetch), Some(Fetch::Running(0.4)));
+    app.hello(&hello("false"));
+    assert!(app.ui.phone.app.is_none());
+}
+
+/// « Moderne »: the layout is placed again when a silent job comes or goes, or a line starts (the bar's Stop, the front-end's line of what goes on).
+#[test]
+fn the_layout_is_placed_again_when_a_job_comes_or_a_line_starts() {
+    let mut ui = Ui::new();
+    ui.style = crate::theme::WindowStyle::Modern;
+    ui.ready = true;
+    let rest = layout_key(&ui, (1120, 800), 1.0);
+    ui.scanning = Some((40, 12, 40));
+    ui.doing_settled();
+    assert_ne!(rest, layout_key(&ui, (1120, 800), 1.0), "a job");
+    ui.scanning = None;
+    ui.converting = true;
+    assert_ne!(rest, layout_key(&ui, (1120, 800), 1.0), "a line");
+    // today's style: its page does not move for either, its front-end does for a line
+    let mut ui = Ui::new();
+    ui.ready = true;
+    let rest = layout_key(&ui, (1120, 800), 1.0);
+    ui.converting = true;
+    assert_eq!(rest, layout_key(&ui, (1120, 800), 1.0));
+    ui.wall.open = true;
+    let wall = layout_key(&ui, (1120, 800), 1.0);
+    ui.converting = false;
+    assert_ne!(wall, layout_key(&ui, (1120, 800), 1.0));
+}
+
+/// « Moderne »: frames are asked for the line that grows under the pointer only where one grows.
+#[test]
+fn only_what_grows_a_line_asks_for_its_frames() {
+    use crate::view::{Btn, Target};
+    let Some(mut app) = App::for_tests() else { return };
+    app.ui.ready = true;
+    assert!(app.grows(Some(Target::Button(Btn::RomFolders))) && app.grows(Some(Target::FormatField)) && app.grows(Some(Target::GFavorites)));
+    for none in [None, Some(Target::Row(2)), Some(Target::GRow(1)), Some(Target::GMachine(1)), Some(Target::Log), Some(Target::Button(Btn::Fold)), Some(Target::Doing)] {
+        assert!(!app.grows(none), "{none:?}");
+    }
+    // a button that is off grows nothing
+    app.ui.queue.rows.clear();
+    assert!(!app.ui.enabled(Btn::Convert) && !app.grows(Some(Target::Button(Btn::Convert))));
+    app.ui.converting = true;
+    assert!(!app.grows(Some(Target::SystemField)), "the machine cannot be changed while a line runs");
+}
+
+#[test]
+fn the_converter_gone_stops_what_turned_for_it_and_its_reason_shows_even_over_a_full_screen() {
+    // review of 30 December 2026: the services killed during a refresh left the window asking a frame every 33 ms for ever, the failure behind the covers
+    use crate::theme::WindowStyle;
+    let size = (1120, 940);
+    let jobs: [(&str, fn(&mut App)); 6] = [
+        ("a quiet refresh", |app| app.ui.wall.refresh_told(true, Instant::now() - Duration::from_secs(2))),
+        ("a refresh asked", |app| app.ui.games.working = true),
+        ("a download without a size", |app| app.ui.strip.set(crate::strip::Item { tag: crate::strip::TOOLS, text: "Tools".into(), ..Default::default() })),
+        ("a game for the phone", |app| app.ui.strip.set(crate::strip::Item { tag: crate::strip::PHONE, text: "Kirby".into(), share: Some(0.5), lively: true, ..Default::default() })),
+        ("a scan", |app| { app.ui.scanning = Some((40, 12, 40)); app.ui.doing_settled(); }),
+        ("a lookup from Compiled Games", |app| (app.ui.games.looking_up, app.ui.games.card.pending, app.ui.wall.from_games) = (true, true, true)),
+    ];
+    for style in WindowStyle::ALL {
+        for (name, begin) in jobs {
+            for full in [false, true] {
+                let Some(mut app) = crate::wall_input::tests::front_end(size) else { return };
+                (app.ui.style, app.ui.wall.fullscreen, app.ui.log.welcome) = (style, full, None);
+                begin(&mut app);
+                if name.starts_with("a download") || name.starts_with("a game") {
+                    app.next_wake();
+                    assert!(app.anim_next.is_some(), "{style:?}, {name}: it moves while the converter is there");
+                }
+                app.bridge_closed("The converter stopped.".into());
+                app.next_wake();
+                assert_eq!((app.wall_period(), app.anim_next), (None, None), "{style:?}, {name}, full screen {full}: nothing moves any more");
+                assert_eq!((app.ui.wall.open, app.ui.wall.fullscreen, app.ui.ready, app.ui.failure.as_deref()), (false, false, false, Some("The converter stopped.")), "{name}");
+                assert!(app.ui.strip_line().is_none() && app.ui.doing().is_none(), "{name}");
+                let mut text = app.text.take().unwrap();
+                assert!(view::layout(&app.ui, &mut text, Scale(1.0), size).wall.is_none(), "the page with the reason, not the covers");
+            }
+        }
+    }
+}
+
+#[test]
+fn a_line_that_goes_while_the_wall_is_at_its_foot_asks_the_frame_that_shows_where_a_click_goes() {
+    use crate::wall_input::tests::{front_end, lay, STYLES};
+    let size = (1120, 940);
+    for style in STYLES {
+        let Some(mut app) = front_end(size) else { return };
+        app.ui.style = style;
+        app.ui.games.list.extend((0..60).map(|number| crate::games::Game { key: format!("/sms/{number}"), title: format!("Game {number:02}"), system: "sms".into(), status: "covered".into(), ..Default::default() }));
+        app.wall_rebuild(false);
+        let step = |app: &mut App| {
+            lay(app, size);
+            app.stale.set(false);
+            app.wall_tick();
+            app.stale.get()
+        };
+        (app.ui.converting, app.ui.games.reconverting, app.ui.counts) = (true, true, (1, 9, 9));
+        step(&mut app);
+        app.wall_scroll_to(i32::MAX / 2);
+        step(&mut app);
+        let foot = app.ui.wall.scroll;
+        assert!(foot > 0 && !step(&mut app), "{style:?}: at rest, no frame is asked");
+        app.ui.converting = false;
+        assert!(step(&mut app) && app.ui.wall.scroll < foot, "{style:?}: the covers moved under the frame on the screen");
+        assert!(!step(&mut app), "{style:?}: once");
+    }
+}
+
+#[test]
+fn a_job_the_front_end_does_not_say_draws_no_frame_of_it() {
+    use crate::theme::WindowStyle;
+    let Some(mut app) = crate::wall_input::tests::front_end((1120, 940)) else { return };
+    (app.ui.style, app.ui.log.welcome) = (WindowStyle::Modern, None);
+    // held, so that the conversion's own frames are not asked; every game counted, so that no ring turns
+    (app.ui.converting, app.ui.held, app.ui.stopping, app.ui.games.reconverting, app.ui.counts) = (true, true, true, true, (0, 9, 9));
+    assert!(app.ui.doing_turns());
+    app.next_wake();
+    assert_eq!(app.anim_next, None);
+    (app.ui.converting, app.ui.stopping, app.ui.scanning) = (false, false, Some((40, 12, 40)));
+    app.ui.doing_settled();
+    app.next_wake();
+    assert!(app.anim_next.is_some(), "its line is there");
 }

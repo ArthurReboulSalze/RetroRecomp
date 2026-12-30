@@ -744,6 +744,8 @@ const char *rrhk_menu_key_text(const char *text, char *out, size_t size);
  * them (or the text without them). */
 bool rrhk_swap_key(SDL_Scancode key, Uint16 mod);
 const char *rrhk_swap_key_text(const char *text, char *out, size_t size);
+/* The press is a row of the table on keys the player chose: where the machine has a keyboard and the kit's keys are direct (the disc consoles), it is not typed too. */
+bool rrhk_moved_key(SDL_Scancode key, Uint16 mod);
 bool rrhk_combo_busy(void);              /* a combination is being captured, or « move it here? » waits: a computer's own chords wait too */
 /* `shown` columns of a line of `line`, as wide as a television showed them against its rows: the consoles of 256 columns (a dot clock of 5.37 MHz) and
  * the Mega Drive's 320 (6.71 MHz) fill the same line: 292.6 rows wide on a 60 Hz set (12.27 MHz for square pixels), 354.9 on a 50 Hz one (14.75). */

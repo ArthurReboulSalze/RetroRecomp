@@ -276,7 +276,7 @@ impl Board {
     pub fn paint(&mut self, p: &mut Paint, strings: &Strings, language: &str, size: (i32, i32), clock: Clock) {
         let pal = p.pal;
         self.live.get_mut().clear();
-        p.c.fill_alpha(Rect::new(0, 0, size.0, size.1), 0x000000, 110);
+        p.veil(size, 110);
         let width = p.px(800.0).min(size.0 - p.px(24.0));
         let height = p.px(812.0).min(size.1 - p.px(24.0));
         let frame = Rect::new((size.0 - width) / 2, (size.1 - height) / 2, width, height);
@@ -295,7 +295,7 @@ impl Board {
         }
         let title = Style::bold(p.s.pt(15.0));
         let mut y = inner.y + p.px(4.0);
-        p.text.draw(p.c, &strings.t("leaderboard").to_uppercase(), x, y, title, pal.gold);
+        p.title(&strings.t("leaderboard"), x, y, title);
         y += p.text.line_height(title);
         let body = p.ui(9.0);
         let line = p.text.line_height(body);
@@ -316,7 +316,11 @@ impl Board {
         let seg_h = line + p.px(10.0);
         let track = Rect::new(inner.right() - seg_w.iter().sum::<i32>() - p.px(6.0), inner.y + p.px(6.0), seg_w.iter().sum::<i32>() + p.px(6.0),
                               seg_h + p.px(6.0));
-        p.c.round_rect(track, p.px(9.0), pal.field);
+        if p.modern() {
+            p.boxed(track, 10.0, pal.subtle_border, pal.field);
+        } else {
+            p.c.round_rect(track, p.px(9.0), pal.field);
+        }
         self.month = Rect::new(track.x + p.px(3.0), track.y + p.px(3.0), seg_w[0], seg_h);
         self.all = Rect::new(self.month.right(), self.month.y, seg_w[1], seg_h);
         for (rect, word, value, hit) in [(self.month, &words[0], "month", Hit::Month), (self.all, &words[1], "all", Hit::All)] {
@@ -341,8 +345,7 @@ impl Board {
         let foot_y = inner.bottom() - button_h;
         let close_w = p.text.width(&strings.t("close"), body) + p.px(36.0);
         self.close = Rect::new(inner.right() - close_w, foot_y, close_w, button_h);
-        p.button_face(self.close, Look::Plain, State { hover: self.hover == Some(Hit::Close), ..State::default() });
-        p.text_centred(self.close, &strings.t("close"), body, pal.text);
+        p.button(self.close, &strings.t("close"), Look::Plain, State { hover: self.hover == Some(Hit::Close), ..State::default() }, body);
         if !self.you.is_empty() {
             p.text_left(Rect::new(inner.x, foot_y, self.close.x - inner.x - p.px(12.0), button_h), &self.you, body, pal.text);
         }
@@ -515,7 +518,11 @@ impl Board {
         if card.h < p.px(60.0) {
             return;
         }
-        p.c.round_rect(card, p.px(16.0), pal.card);
+        if p.modern() {
+            p.boxed(card, 14.0, pal.subtle_border, pal.card);
+        } else {
+            p.c.round_rect(card, p.px(16.0), pal.card);
+        }
         let inner = Rect::new(card.x + p.px(8.0), card.y + p.px(6.0), card.w - p.px(16.0), card.h - p.px(12.0));
         let bar_w = p.px(10.0);
         let list_w = inner.w - bar_w - p.px(4.0);

@@ -27,12 +27,12 @@ static const RrhkPadRow *pm_row(int player) {
 }
 /* Ctrl+Alt+J (RrhkMachine.swap; Arthur, 30 December 2026): the row's next value at each press, said in a plate; the press is the kit's, and nothing of it the machine's. */
 static bool key_event(SDL_EventType type, SDL_Scancode scan, SDL_Keymod mod);
-static void pm_swap_checks(int count) {
+static void pm_swap_checks(int count) {      /* how many values the key goes round: two on a computer, whose « Both » is chosen on the row */
     const RrhkMachine *m = rrhk_adapter();
     const RrhkPadRow *row = pm_row(1);
     static const char *const said[] = {"Pad: joystick", "Pad: mouse", "Pad: both"};
     const SDL_Keymod chord = (SDL_Keymod)(KMOD_LCTRL | KMOD_LALT);
-    PM_CHECK(m->swap && row && row->swapped && row->count == count);
+    PM_CHECK(m->swap && row && row->swapped && row->count == 3);
     if (!m->swap || !row) return;
     rrhk_options_init(L"Padkeys");
     in_session = is_guest = guest_keyboard = false; rrhk_ui()->menu = 0; row->set(count - 1); frame(0, 0);

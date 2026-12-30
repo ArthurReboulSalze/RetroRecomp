@@ -1,5 +1,6 @@
-//! The panels of a first start (Arthur, 29 December 2026; drawn for his word on the 30th): the language, the colours, the ROM folder, the BIOS,
-//! over the real window; the same four once after the update that brings them, each on the player's present choice, and again from Options.
+//! The panels of a first start (Arthur, 29 December 2026; drawn for his word on the 30th): the language, the colours, the style, the ROM
+//! folder, the BIOS, and the Android app where it can be had, over the real window; the same once after the update that brings them, each on the player's present
+//! choice, and again from Options. A new player may skip them all from the first one.
 //! This file holds them and draws them; first_start_app.rs asks the converter (retrorecomp/ui_bridge_setup.py) and applies what is chosen, at
 //! once. The ROM folder is only kept: nothing here, nor behind, looks at a game.
 
@@ -7,14 +8,15 @@ use crate::app::Ui;
 use crate::extras::Hits;
 use crate::extras::XAct;
 use crate::form::{Edit, Editing};
-use crate::gfx::{Image, Rect};
+use crate::gfx::{Image, Rect, CORNERS_USUAL};
 use crate::i18n::{Arg, Strings};
 use crate::icons::Icon;
 use crate::json::Json;
 use crate::options::Part;
 use crate::paint::{Look, Paint, Scale, State};
+use crate::phone::{AppFile, Fetch};
 use crate::text::Style;
-use crate::theme::{hex, parse_colour, Palette, Rgb, CUSTOM};
+use crate::theme::{hex, parse_colour, Palette, Rgb, WindowStyle, CUSTOM};
 use winit::keyboard::{Key, NamedKey};
 
 /// The card, in design pixels: it fits the least window (1060 x 530) and never grows, so every panel is laid out once. In a window that is
@@ -26,9 +28,13 @@ const FOOT: f32 = 62.0;
 
 pub const LANGUAGE: usize = 0;
 pub const COLOURS: usize = 1;
-pub const ROMS: usize = 2;
-pub const BIOS: usize = 3;
-const STEPS: [(&str, Icon); 4] = [("setup_language", Icon::Globe), ("setup_colours", Icon::Palette), ("setup_roms", Icon::Folder), ("setup_bios", Icon::Chip)];
+pub const STYLE: usize = 2;
+pub const ROMS: usize = 3;
+pub const BIOS: usize = 4;
+pub const PHONE: usize = 5;
+/// The panels in their order, the phone's among them only where the app can be had: `Setup::steps`, which their count is asked of.
+const STEPS: [(&str, Icon); 6] = [("setup_language", Icon::Globe), ("setup_colours", Icon::Palette), ("setup_style", Icon::Window), ("setup_roms", Icon::Folder),
+                                      ("setup_bios", Icon::Chip), ("setup_phone", Icon::Phone)];
 
 /// What a press asks.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -36,6 +42,8 @@ pub enum SAct {
     Language(usize),
     Theme(usize),
     Own,
+    /// The window's style, by its place in WindowStyle::ALL.
+    Style(usize),
     /// The value of a colour, typed; the system's own chooser. 0: the background, 1: the accent.
     Field(usize),
     Colour(usize),
@@ -44,10 +52,15 @@ pub enum SAct {
     BiosFolder,
     BiosStop,
     BiosCopy,
+    PhoneGet,
+    PhoneStop,
+    PhoneShow,
     Back,
     Skip,
     Next,
     Keep,
+    /// The first panel's way out of all of them, for a new player: as « Skip and finish » on the last one.
+    SkipAll,
 }
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -104,13 +117,16 @@ pub struct Setup {
     /// The folder just given, while its names are read.
     pub looking: Option<String>,
     pub bios: Bios,
+    /// The Android app's file, as the window knows it (phone_app.rs says each change). None: it cannot be had, and it has no panel.
+    pub app: Option<AppFile>,
     /// One line about what was just dropped, until something else is done.
     pub note: Option<&'static str>,
     /// What the keyboard and the gamepad are on; None while the mouse is used.
     pub focus: Option<SAct>,
     pub hits: Hits,
     places: Vec<(SAct, Rect)>,
-    logo: Image,
+    /// The logo at its drawn size, and in the theme's text colour and accent when « Moderne » shows it: made once for these.
+    logo: ((i32, i32, Option<(Rgb, Rgb)>), Image),
     /// Words that did not fit where they were drawn, for the tests.
     #[cfg(test)]
     pub cut: Vec<String>,
@@ -121,11 +137,11 @@ fn rows(value: &Json) -> Vec<(String, bool)> {
 }
 
 impl Setup {
-    pub fn new(updated: Option<String>, again: bool, custom: (Rgb, Rgb)) -> Setup {
+    pub fn new(updated: Option<String>, again: bool, custom: (Rgb, Rgb), app: Option<AppFile>) -> Setup {
         Setup {
-            step: 0, updated, again, pc: String::new(), asked: None, colours: [hex(custom.0), hex(custom.1)], editing: None, no_chooser: false, roms: None, looking: None,
+            step: 0, updated, again, app, pc: String::new(), asked: None, colours: [hex(custom.0), hex(custom.1)], editing: None, no_chooser: false, roms: None, looking: None,
             bios: Bios { folder: None, search: Search::Before, own: Vec::new(), some: Vec::new() },
-            note: None, focus: None, hits: Hits::default(), places: Vec::new(), logo: Image::default(),
+            note: None, focus: None, hits: Hits::default(), places: Vec::new(), logo: ((0, 0, None), Image::default()),
             #[cfg(test)]
             cut: Vec::new(),
         }
@@ -165,16 +181,33 @@ impl Setup {
         }
     }
 
-    /// Whether this panel's choice is made: always for the language and the colours.
+    pub fn steps(&self) -> &'static [(&'static str, Icon)] {
+        if self.app.is_some() { &STEPS } else { &STEPS[..PHONE] }
+    }
+
+    /// Where the app's file stands.
+    fn fetch(&self) -> Fetch {
+        self.app.as_ref().map_or(Fetch::Before, |app| app.fetch)
+    }
+
+    /// The way out of all of them: a new player's, on the first one. Later, « Keep my settings » is it.
+    fn may_skip_all(&self) -> bool {
+        self.step == LANGUAGE && self.updated.is_none() && !self.again
+    }
+
+    /// Whether this panel's choice is made: always for the language, the colours and the style.
     fn settled(&self) -> bool {
         match self.step {
+            LANGUAGE | COLOURS | STYLE => true,
             ROMS => self.roms.is_some(),
             BIOS => matches!(self.bios.search, Search::Copied { copied: 1.., .. } | Search::Done { found: 0, already: 1.., choose: 0, .. }),
-            _ => true,
+            // asked for: it goes on by itself once they are closed
+            PHONE => matches!(self.fetch(), Fetch::Running(_) | Fetch::There),
+            step => unreachable!("panel {step}"),
         }
     }
 
-    /// The panel's main button, what Enter is for while nothing is chosen with the keyboard: none while a search or a copy runs. The last
+    /// The panel's main button, what Enter is for while nothing is chosen with the keyboard: none while a search, a copy or a download runs. The last
     /// panel's « Skip and finish » is never it.
     fn main(&self) -> Option<SAct> {
         match (self.step, &self.bios.search) {
@@ -183,14 +216,20 @@ impl Setup {
             (BIOS, Search::Before) if self.bios.folder.is_some() => Some(SAct::BiosSearch),
             (BIOS, Search::Done { found: 1.., .. }) => Some(SAct::BiosCopy),
             (BIOS, _) if !self.settled() => Some(SAct::BiosFolder),
+            (PHONE, _) => match self.fetch() {
+                Fetch::Before | Fetch::Failed => Some(SAct::PhoneGet),
+                Fetch::Running(_) => None,
+                // the file is there: Enter goes on, as on every panel that is settled (« Show the file » stays a press or an arrow away)
+                Fetch::There => Some(SAct::Next),
+            },
             _ => Some(SAct::Next),
         }
     }
 
-    /// Enter with nothing lit. What a search or a copy left may have come under the player's finger: the first press only lights its button.
+    /// Enter with nothing lit. What a search, a copy or a download left may have come under the player's finger: the first press only lights its button.
     fn enter_pressed(&mut self) -> Option<SAct> {
         let main = self.main();
-        if self.step == BIOS && self.bios.search != Search::Before {
+        if self.step == BIOS && self.bios.search != Search::Before || self.step == PHONE && self.fetch() != Fetch::Before {
             self.focus = main;
             return None;
         }
@@ -205,6 +244,11 @@ impl Setup {
 
     pub fn moved(&mut self, x: i32, y: i32) -> bool {
         self.hits.moved(x, y)
+    }
+
+    /// The word under the pointer.
+    pub fn tip(&self) -> Option<&'static str> {
+        self.hits.is(&XAct::Setup(SAct::SkipAll)).then_some("tip_setup_skip_all")
     }
 
     pub fn press(&mut self, x: i32, y: i32) -> Option<XAct> {
@@ -233,11 +277,13 @@ impl Setup {
     }
 
     /// The first place lit: the choice made on this panel, else its main button.
-    fn enter(&mut self, ui: (&str, &str), languages: &[(String, String)]) {
+    fn enter(&mut self, ui: (&str, &str, WindowStyle), languages: &[(String, String)]) {
         let chosen = match self.step {
             LANGUAGE => languages.iter().position(|(code, _)| code == ui.0).map(SAct::Language),
             COLOURS if ui.1 == CUSTOM => Some(SAct::Own),
             COLOURS => crate::theme::names().position(|name| name == ui.1).map(SAct::Theme),
+            STYLE => WindowStyle::ALL.iter().position(|style| *style == ui.2).map(SAct::Style),
+            // ROMS, BIOS, PHONE: nothing to choose among, their main button
             _ => None,
         };
         self.focus = chosen.or_else(|| self.main()).or(Some(SAct::Next));
@@ -253,7 +299,7 @@ impl Setup {
     }
 
     /// A key: what it asks. `Err`: what the field being typed wants of the clipboard, or that its colour changed.
-    pub fn key(&mut self, key: &Key, typed: Option<&str>, control: bool, shift: bool, ui: (&str, &str), languages: &[(String, String)]) -> Result<Option<XAct>, Edit> {
+    pub fn key(&mut self, key: &Key, typed: Option<&str>, control: bool, shift: bool, ui: (&str, &str, WindowStyle), languages: &[(String, String)]) -> Result<Option<XAct>, Edit> {
         let act = |act: SAct| Ok(Some(XAct::Setup(act)));
         self.note = None;
         if let Some((at, editing)) = &mut self.editing {
@@ -306,11 +352,171 @@ fn tick(p: &mut Paint, centre: (i32, i32), size: f32, colour: Rgb) {
     p.c.line((x - 0.12 * s, y + 0.38 * s), (x + 0.52 * s, y - 0.36 * s), width, colour);
 }
 
+/// How wide an icon is drawn in a place this high: the first style's phone is upright, 12 by 20, and its size is its width.
+fn icon_size(p: &Paint, icon: Icon, high: f32) -> i32 {
+    p.px(if icon == Icon::Phone && !p.modern() { high * 0.6 } else { high })
+}
+
 /// The gold disc with a tick: what is chosen.
 fn chosen_mark(p: &mut Paint, centre: (i32, i32)) {
     let (pal, r) = (p.pal, 8.5 * p.s.0);
     p.c.disc(centre.0 as f32, centre.1 as f32, r, pal.gold);
     tick(p, centre, 9.0, pal.gold_text);
+}
+
+/// A word in small: a line of its ink.
+fn stroke(p: &mut Paint, x: i32, y: i32, wide: i32, colour: Rgb) {
+    let high = p.px(3.0).max(1);
+    p.c.fill(Rect::new(x, y - high / 2, wide, high), colour);
+}
+
+/// The rows of a list in small, down to its foot, the second one chosen; `lit`: its colour, over the row's whole width.
+fn small_rows(p: &mut Paint, list: Rect, lit: Rgb) {
+    let (pal, pitch) = (p.pal, p.px(13.0));
+    let shares = [0.34, 0.42, 0.28, 0.38, 0.31, 0.44, 0.26, 0.36];
+    for (row, share) in shares.into_iter().enumerate().take_while(|(row, _)| (*row as i32 + 1) * pitch <= list.h) {
+        let y = list.y + row as i32 * pitch;
+        if row == 1 {
+            p.c.fill(Rect::new(list.x, y, list.w, pitch), lit);
+        }
+        let ink = if row == 1 { pal.text } else { pal.muted };
+        stroke(p, list.x + p.px(7.0), y + pitch / 2, (list.w as f32 * share) as i32, ink);
+        let end = p.px(20.0);
+        stroke(p, list.right() - end - p.px(7.0), y + pitch / 2, end, if row == 0 { pal.gold } else { ink });
+    }
+}
+
+/// The log in small: a few lines from its foot up.
+fn small_log(p: &mut Paint, log: Rect) {
+    let (muted, pitch) = (p.pal.muted, p.px(8.0));
+    for (line, share) in [0.55, 0.4, 0.62].into_iter().enumerate() {
+        let y = log.bottom() - p.px(7.0) - line as i32 * pitch;
+        if y > log.y + p.px(3.0) {
+            stroke(p, log.x + p.px(7.0), y, (log.w as f32 * share) as i32, muted);
+        }
+    }
+}
+
+/// The first style in small: the header with its tiles over the whole width, the buttons at the left, the list and the log.
+fn classic_window(p: &mut Paint, window: Rect) {
+    let pal = p.pal;
+    let edge = p.px(1.0).max(1);
+    p.c.fill(window, pal.background);
+    let header = Rect { h: p.px(24.0), ..window };
+    p.c.fill(header, pal.header);
+    let middle = header.centre().1;
+    stroke(p, header.x + p.px(8.0), middle, p.px(34.0), pal.text);
+    // its four tiles between their slanted lines, the first one lit
+    let (tile, start) = (p.px(22.0), header.x + p.px(56.0));
+    for at in 0..5 {
+        let x = (start + at * tile) as f32;
+        let (lean, half) = (p.s.0 * 3.0, p.s.0 * 9.0);
+        p.c.line((x + lean, middle as f32 - half), (x - lean, middle as f32 + half), p.s.0.max(1.0), pal.border);
+        if at < 4 {
+            let side = p.px(8.0);
+            p.c.fill(Rect::new(start + at * tile + (tile - side) / 2, middle - side / 2, side, side), if at == 0 { pal.gold } else { pal.muted });
+        }
+    }
+    p.c.disc((header.right() - p.px(14.0)) as f32, middle as f32, p.s.0 * 6.0, pal.gold);
+    p.c.fill(Rect::new(header.x, header.bottom() - edge, header.w, edge), pal.subtle_border);
+    // the toolbar, Convert all and its neighbours
+    let (gap, left) = (p.px(6.0), window.x + p.px(8.0));
+    let side = p.px(11.0);
+    for at in 0..5 {
+        let rect = Rect::new(left + at * (side + p.px(4.0)), header.bottom() + gap, side, side);
+        p.c.round_rect(rect, p.px(2.0), pal.border);
+        p.c.round_rect(rect.inset(edge, edge), p.px(1.0), pal.button);
+    }
+    let top = header.bottom() + 2 * gap + side;
+    let big = Rect::new(left, top, p.px(32.0), p.px(30.0));
+    p.c.round_rect(big, p.px(3.0), pal.gold);
+    p.c.round_rect(big.inset(edge, edge), p.px(2.0), pal.button);
+    let mark = p.px(12.0);
+    p.c.fill(Rect::new(big.centre().0 - mark / 2, big.centre().1 - mark / 2, mark, mark), pal.gold);
+    for at in 0..3 {
+        let rect = Rect::new(big.right() + p.px(4.0), top + at * (side + p.px(3.0)), side, side);
+        p.c.round_rect(rect, p.px(2.0), pal.border);
+        p.c.round_rect(rect.inset(edge, edge), p.px(1.0), pal.button);
+    }
+    let list_x = big.right() + side + p.px(12.0);
+    let list = Rect::new(list_x, top, window.right() - p.px(8.0) - list_x, window.bottom() - top - p.px(44.0));
+    let log = Rect::new(list_x, list.bottom() + gap, list.w, window.bottom() - p.px(8.0) - list.bottom() - gap);
+    for rect in [list, log] {
+        p.c.round_rect(rect, p.px(4.0), pal.border);
+        p.c.round_rect(rect.inset(edge, edge), p.px(3.0), pal.field);
+    }
+    small_rows(p, list.inset(edge, p.px(3.0)), pal.selected);
+    small_log(p, log);
+    p.c.frame(window, pal.border, edge);
+}
+
+/// « Moderne » in small: the bar at the left with its parts and its bright button, the page beside it as one large rounded card.
+fn modern_window(p: &mut Paint, window: Rect) {
+    let pal = p.pal;
+    let edge = p.px(1.0).max(1);
+    p.c.round_rect(window, p.px(8.0), pal.border);
+    p.c.round_rect(window.inset(edge, edge), p.px(7.0), pal.header);
+    let left = window.x + p.px(8.0);
+    let bar = p.px(58.0);
+    stroke(p, left + p.px(8.0), window.y + p.px(14.0), bar - p.px(16.0), pal.text);
+    // the three parts, the first one chosen
+    for at in 0..3 {
+        let rect = Rect::new(left, window.y + p.px(24.0 + 15.0 * at as f32), bar, p.px(13.0));
+        if at == 0 {
+            p.c.round_rect(rect, p.px(4.0), pal.button);
+        }
+        let ink = if at == 0 { pal.gold } else { pal.muted };
+        p.c.disc((rect.x + p.px(8.0)) as f32, rect.centre().1 as f32, p.s.0 * 2.5, ink);
+        stroke(p, rect.x + p.px(15.0), rect.centre().1, p.px([30.0, 36.0, 26.0][at as usize]), if at == 0 { pal.text } else { pal.muted });
+    }
+    // Convert all, bright, then the two that share a line
+    let all = Rect::new(left, window.y + p.px(74.0), bar, p.px(17.0));
+    p.c.round_rect(all, p.px(5.0), pal.gold);
+    stroke(p, all.x + p.px(13.0), all.centre().1, all.w - p.px(26.0), pal.gold_text);
+    let half = (bar - p.px(4.0)) / 2;
+    for x in [left, left + bar - half] {
+        let rect = Rect::new(x, all.bottom() + p.px(4.0), half, p.px(12.0));
+        p.c.round_rect(rect, p.px(4.0), pal.border);
+        p.c.round_rect(rect.inset(edge, edge), p.px(3.0), pal.header);
+    }
+    // the player, at the foot
+    let foot = window.bottom() - p.px(16.0);
+    p.c.disc((left + p.px(8.0)) as f32, foot as f32, p.s.0 * 6.0, pal.gold);
+    stroke(p, left + p.px(19.0), foot, p.px(28.0), pal.text);
+    // one ground: a thin line parts the bar from the page, another stands under the page's name (no frame inside a frame)
+    let page = Rect::new(left + bar + p.px(8.0), window.y + p.px(6.0), window.right() - left - bar - p.px(14.0), window.h - p.px(12.0));
+    let inside = page.inset(p.px(8.0), p.px(8.0));
+    let (beside, under) = (page.x, inside.y + p.px(14.0));
+    p.c.fill(Rect::new(beside, window.y + edge, edge, window.h - 2 * edge), pal.border);
+    p.c.fill(Rect::new(beside, under, window.right() - edge - beside, edge), pal.border);
+    stroke(p, inside.x, inside.y + p.px(5.0), p.px(34.0), pal.text);
+    for at in 0..3 {
+        let w = p.px(16.0);
+        let rect = Rect::new(inside.right() - w - at * (w + p.px(4.0)), inside.y, w, p.px(10.0));
+        p.c.round_rect(rect, p.px(4.0), pal.border);
+        p.c.round_rect(rect.inset(edge, edge), p.px(3.0), pal.header);
+    }
+    let top = inside.y + p.px(18.0);
+    let list = Rect::new(inside.x, top, inside.w, inside.bottom() - top - p.px(38.0));
+    let log = Rect::new(inside.x, list.bottom() + p.px(6.0), inside.w, inside.bottom() - list.bottom() - p.px(6.0));
+    for rect in [list, log] {
+        p.c.round_rect(rect, p.px(6.0), pal.border);
+        p.c.round_rect(rect.inset(edge, edge), p.px(5.0), pal.field);
+    }
+    small_rows(p, list.inset(edge, p.px(4.0)), pal.selected);
+    small_log(p, log);
+}
+
+/// The place of a file in a panel: framed in today's style; in « Moderne » a plate a little lighter than the card, without an edge (the card has one, its
+/// button another: never a frame inside a frame).
+fn plate(p: &mut Paint, rect: Rect) {
+    let pal = p.pal;
+    if p.modern() {
+        let ground = p.tones().bar_lit;
+        return p.filled(rect, 10.0, ground);
+    }
+    p.c.round_rect(rect, p.px(6.0), pal.panel);
+    p.c.round_frame(rect, p.px(6.0), 1, pal.subtle_border);
 }
 
 /// How wide a button of these words is.
@@ -325,6 +531,9 @@ struct View<'a> {
     languages: &'a [(String, String)],
     language: &'a str,
     theme: &'a str,
+    style: WindowStyle,
+    /// The corners' strength the player has in the first style, whichever is shown.
+    corners: u8,
     logo: Option<&'a Image>,
     /// A gamepad leads: it can neither answer nor close a dialog of the system's.
     pad: bool,
@@ -396,7 +605,7 @@ impl Setup {
 
     /// The card over the window. `ui`: the window under it, its panels taken out for the time of the drawing.
     pub fn paint(&mut self, p: &mut Paint, size: (i32, i32), ui: &Ui) {
-        let v = View { strings: &ui.strings, languages: &ui.languages, language: &ui.language, theme: &ui.theme, logo: ui.logo.as_ref(), pad: ui.wall.other.by_pad };
+        let v = View { strings: &ui.strings, languages: &ui.languages, language: &ui.language, theme: &ui.theme, style: ui.style, corners: ui.corners, logo: ui.logo.as_ref(), pad: ui.wall.other.by_pad };
         self.hits.clear();
         self.places.clear();
         crate::extras_app::dim(p, size);
@@ -412,7 +621,7 @@ impl Setup {
         let card = Rect::new((size.0 - w) / 2, (size.1 - h) / 2, w, h);
         self.hits.card = card;
         let pal = p.pal;
-        let under = p.c.corners_under(card, p.px(crate::paint::CARD_RADIUS));
+        let under = p.c.corners_under(card, p.card_radius());
         p.c.fill(card, pal.background);
         let side = Rect::new(card.x, card.y, p.px(SIDE), card.h);
         self.sidebar(p, side, v);
@@ -428,8 +637,11 @@ impl Setup {
         match self.step {
             LANGUAGE => self.language(p, body, v),
             COLOURS => self.theme(p, body, v),
+            STYLE => self.styles(p, body, v),
             ROMS => self.rom_folder(p, body, v),
-            _ => self.firmware(p, body, v),
+            BIOS => self.firmware(p, body, v),
+            PHONE => self.phone(p, body, v),
+            step => unreachable!("panel {step}"),
         }
         self.footer(p, Rect::new(side.right(), card.bottom() - p.px(FOOT), card.w - side.w, p.px(FOOT)), v);
         p.close_card(card, pal.gold, &under);
@@ -441,13 +653,16 @@ impl Setup {
             LANGUAGE if self.again => ("setup_glance", "setup_glance_words"),
             LANGUAGE => ("setup_welcome", "setup_welcome_words"),
             COLOURS => ("setup_colours_title", "setup_colours_words"),
+            STYLE => ("setup_style_title", "setup_style_words"),
             ROMS => ("setup_roms_title", "setup_roms_words"),
-            _ => ("setup_bios_title", "setup_bios_words"),
+            BIOS => ("setup_bios_title", "setup_bios_words"),
+            PHONE => ("setup_phone_title", "setup_phone_words"),
+            step => unreachable!("panel {step}"),
         };
         (v.t(title), v.t(words))
     }
 
-    /// The logo, then the four steps on one trace, as on a circuit board: done, here, to come.
+    /// The logo, then the steps on one trace, as on a circuit board: done, here, to come.
     fn sidebar(&mut self, p: &mut Paint, side: Rect, v: &View) {
         let pal = p.pal;
         p.c.fill(side, pal.header);
@@ -456,24 +671,29 @@ impl Setup {
         if let Some(logo) = v.logo {
             let w = p.px(58.0);
             let h = (logo.height as f32 * w as f32 / logo.width as f32).round() as i32;
-            if (self.logo.width, self.logo.height) != (w as usize, h as usize) {
-                self.logo = crate::png::resize(logo, w as usize, h as usize);
+            // « Moderne » has it in the theme's colours, as its bar; the other style as it was drawn
+            let made = (w, h, (v.style == WindowStyle::Modern).then_some((pal.text, pal.gold)));
+            if self.logo.0 != made {
+                let whole = crate::png::resize(logo, w as usize, h as usize);
+                self.logo = (made, if made.2.is_some() { crate::looks::logo(&whole, &pal) } else { whole });
             }
             // its white letter needs a dark ground: a light theme gives it one
-            if Palette::contrast(0xffffff, pal.header) < 3.0 {
+            if made.2.is_none() && Palette::contrast(0xffffff, pal.header) < 3.0 {
                 let ground = Rect::new(left, side.y + p.px(26.0), w, h).inset(-p.px(9.0), -p.px(8.0));
                 p.c.round_rect(ground, p.px(6.0), 0x232323);
             }
-            p.c.image(&self.logo, left, side.y + p.px(26.0));
+            p.c.image(&self.logo.1, left, side.y + p.px(26.0));
         }
-        let (node, pitch, top) = (p.px(30.0), p.px(58.0), side.y + p.px(112.0));
+        // six stand closer: « Version … » is under them after an update
+        let steps = self.steps();
+        let (node, pitch, top) = (p.px(30.0), p.px(if steps.len() > 5 { 50.0 } else { 58.0 }), side.y + p.px(112.0));
         let x = left + node / 2;
         let trace = p.px(2.0).max(1);
-        for at in 0..STEPS.len() - 1 {
+        for at in 0..steps.len() - 1 {
             let from = top + at as i32 * pitch + node;
             p.c.fill(Rect::new(x - trace / 2, from, trace, pitch - node), if at < self.step { pal.gold } else { pal.border });
         }
-        for (at, (name, icon)) in STEPS.iter().enumerate() {
+        for (at, (name, icon)) in steps.iter().enumerate() {
             let y = top + at as i32 * pitch;
             let rect = Rect::new(left, y, node, node);
             let (here, done) = (at == self.step, at < self.step);
@@ -487,8 +707,8 @@ impl Setup {
             if done {
                 tick(p, rect.centre(), 11.0, pal.gold);
             } else {
-                let icon_size = p.px(18.0);
-                p.icon(*icon, if here { pal.gold_text } else { pal.muted }, icon_size, false, rect.centre());
+                let size = icon_size(p, *icon, 18.0);
+                p.icon(*icon, if here { pal.gold_text } else { pal.muted }, size, false, rect.centre());
             }
             let style = if here { p.bold(10.0) } else { p.ui(10.0) };
             let words = Rect::new(rect.right() + p.px(12.0), y, side.right() - rect.right() - p.px(16.0), node);
@@ -515,8 +735,16 @@ impl Setup {
         p.c.fill(Rect::new(foot.x, foot.y, foot.w, 1), pal.subtle_border);
         let (h, y) = (p.px(32.0), foot.y + p.px(15.0));
         // the last panel has one way out, which says so when something is left aside; the ROM folder's Next waits for a folder
-        let (last, settled) = (self.step == STEPS.len() - 1, self.settled());
+        let (last, settled) = (self.step == self.steps().len() - 1, self.settled());
         let mut left_end = foot.x + p.px(PAD);
+        let mut skip_all = None;
+        if self.may_skip_all() {
+            // a link where the other panels have Back: the button beside it stays the way on
+            let (words, style) = (v.t("setup_skip_all"), p.ui(9.5));
+            let rect = Rect::new(left_end - p.px(8.0), y, p.text.width(&words, style) + p.px(16.0), h);
+            left_end = rect.right() + p.px(14.0);
+            skip_all = Some((rect, words, style));
+        }
         if self.step > 0 {
             let (left, back, style) = (foot.x + p.px(PAD), v.t("setup_back"), p.ui(9.5));
             let rect = Rect::new(left - p.px(8.0), y, p.text.width(&back, style) + p.px(32.0), h);
@@ -546,6 +774,11 @@ impl Setup {
             self.words(p, room, &words, style, pal.gold);
         }
         self.button(p, rect, &next, SAct::Next, if settled { Look::Primary } else { Look::Plain }, !settled && !last);
+        // the last place a key comes to
+        if let Some((rect, words, style)) = skip_all {
+            let hover = self.place(p, rect, SAct::SkipAll);
+            p.text_left(Rect::new(rect.x + p.px(8.0), y, rect.w, h), &words, style, if hover { pal.gold } else { pal.muted });
+        }
     }
 
     fn language(&mut self, p: &mut Paint, body: Rect, v: &View) {
@@ -690,6 +923,34 @@ impl Setup {
         self.words(p, Rect::new(area.x, area.y + h + p.px(5.0), area.w, area.h - h), &said, small, pal.muted);
     }
 
+    /// The two styles side by side: the window in small, in the colours just chosen, its name under it.
+    fn styles(&mut self, p: &mut Paint, body: Rect, v: &View) {
+        let pal = p.pal;
+        let gap = p.px(14.0);
+        let (w, h) = ((body.w - gap) / 2, p.px(236.0).min(body.h - p.px(12.0)));
+        for (at, style) in WindowStyle::ALL.into_iter().enumerate() {
+            let rect = Rect::new(body.x + at as i32 * (w + gap), body.y, w, h);
+            let (act, chosen) = (SAct::Style(at), style == v.style);
+            let hover = self.hits.is(&XAct::Setup(act));
+            p.c.round_rect(rect, p.px(6.0), if chosen { pal.selected } else if hover { pal.button } else { pal.panel });
+            let foot = p.px(46.0);
+            let window = Rect::new(rect.x + p.px(14.0), rect.y + p.px(14.0), rect.w - p.px(28.0), rect.h - p.px(14.0) - foot);
+            // each in its own corners, whatever the window has now
+            let kept = p.c.corners;
+            p.c.corners = if style == WindowStyle::Modern { CORNERS_USUAL } else { v.corners };
+            if style == WindowStyle::Modern { modern_window(p, window) } else { classic_window(p, window) }
+            p.c.corners = kept;
+            let name = if chosen { p.bold(12.0) } else { p.ui(12.0) };
+            self.line(p, Rect::new(window.x, rect.bottom() - foot, window.w - p.px(26.0), foot), &v.t(&format!("window_style_{}", style.name())), name, pal.text);
+            // the mark beside the name: in the corner it would hide a part of the drawing
+            p.c.round_frame(rect, p.px(6.0), if chosen { p.px(2.0) } else { 1 }, if chosen || hover { pal.gold } else { pal.subtle_border });
+            if chosen {
+                chosen_mark(p, (window.right() - p.px(9.0), rect.bottom() - foot / 2));
+            }
+            self.place(p, rect, act);
+        }
+    }
+
     fn rom_folder(&mut self, p: &mut Paint, body: Rect, v: &View) {
         let pal = p.pal;
         // what is promised, true in every case: a folder is kept, no game is read
@@ -779,8 +1040,7 @@ impl Setup {
         let pal = p.pal;
         // the folder, and what is done with it
         let card = Rect::new(body.x, body.y, body.w, p.px(58.0));
-        p.c.round_rect(card, p.px(6.0), pal.panel);
-        p.c.round_frame(card, p.px(6.0), 1, pal.subtle_border);
+        plate(p, card);
         let (h, middle) = (p.px(32.0), card.centre().1);
         let folder = self.bios.folder.clone();
         let search = self.bios.search;
@@ -880,12 +1140,93 @@ impl Setup {
         self.words(p, Rect::new(body.x, y + p.px(1.0), body.w, body.bottom() - y), &words, style, pal.muted);
     }
 
+    /// The app: its file and what is done with it, then the way to the phone, which is the player's.
+    fn phone(&mut self, p: &mut Paint, body: Rect, v: &View) {
+        let pal = p.pal;
+        let app = self.app.clone().unwrap_or_default();
+        let there = app.fetch == Fetch::There;
+        let card = Rect::new(body.x, body.y, body.w, p.px(66.0));
+        plate(p, card);
+        let (label, act, look) = match app.fetch {
+            Fetch::Before | Fetch::Failed => ("setup_phone_get", SAct::PhoneGet, Look::Convert),
+            Fetch::Running(_) => ("setup_bios_stop", SAct::PhoneStop, Look::Plain),
+            Fetch::There => ("setup_phone_show", SAct::PhoneShow, Look::Convert),
+        };
+        let (h, middle, label) = (p.px(32.0), card.centre().1, v.t(label));
+        let w = wide(p, &label);
+        let right = card.right() - p.px(13.0) - w;
+        self.button(p, Rect::new(right, middle - h / 2, w, h), &label, act, look, false);
+        let icon_at = (card.x + p.px(28.0), middle);
+        if there {
+            p.c.disc(icon_at.0 as f32, icon_at.1 as f32, 12.0 * p.s.0, pal.success);
+            tick(p, icon_at, 12.0, pal.background);
+        } else {
+            let size = icon_size(p, Icon::Phone, 28.0);
+            p.icon(Icon::Phone, if app.fetch == Fetch::Failed { pal.error } else { pal.gold }, size, false, icon_at);
+        }
+        let (style, small) = (p.bold(9.5), p.ui(8.5));
+        let (line, below) = (p.text.line_height(style), p.text.line_height(small));
+        let x = card.x + p.px(54.0);
+        let room = right - x - p.px(12.0);
+        if app.fetch == Fetch::Failed {
+            let words = v.t("setup_phone_failed");
+            let high = p.text.wrap(&words, room, small).len() as i32 * below;
+            self.words(p, Rect::new(x, middle - high / 2, room, card.bottom() - middle + high / 2), &words, small, pal.text);
+        } else {
+            let y = middle - (line + below + p.px(2.0)) / 2;
+            // a file's name, a folder: cut in the middle, not in a word
+            let name = p.text.elide_folder(&app.name(), room, style);
+            p.text.draw(p.c, &name, x, y, style, if there { pal.success } else { pal.text });
+            let y = y + line + p.px(2.0);
+            match app.fetch {
+                Fetch::Running(share) => {
+                    let words = v.strings.f("phone_share", &[("share", Arg::N((share * 100.0).floor() as f64))]);
+                    let (number, high) = (p.px(42.0), p.px(4.0).max(2));
+                    self.whole(p, &words, number, small);
+                    p.text_right(x + room, y, number, &words, small, pal.muted);
+                    let bar = Rect::new(x, y + (below - high) / 2, room - number, high);
+                    p.c.round_rect(bar, high / 2, pal.border);
+                    let done = Rect { w: ((bar.w as f32 * share) as i32).clamp(high, bar.w), ..bar };
+                    p.c.round_rect(done, high / 2, pal.gold);
+                }
+                Fetch::There => {
+                    let folder = p.text.elide_folder(&app.folder(), room, small);
+                    p.text.draw(p.c, &folder, x, y, small, pal.muted);
+                }
+                _ if app.bytes > 0.0 => {
+                    let size = crate::bundle::megabytes(v.strings, v.language, app.bytes);
+                    self.line(p, Rect::new(x, y, room, below), &size, small, pal.muted);
+                }
+                _ => {}
+            }
+        }
+        // the three things to do, on one trace as the panels are; lit once the file is there to be moved
+        let (disc, pitch, top) = (p.px(26.0), p.px(48.0), card.bottom() + p.px(26.0));
+        let (style, number) = (p.ui(10.5), p.bold(9.5));
+        let (edge, thick) = (if there { pal.gold } else { pal.border }, p.px(2.0).max(1));
+        for at in 0..3 {
+            let rect = Rect::new(body.x + p.px(15.0), top + at * pitch, disc, disc);
+            let (cx, cy) = rect.centre();
+            if at < 2 {
+                p.c.fill(Rect::new(cx - thick / 2, rect.bottom(), thick, pitch - disc), edge);
+            }
+            p.c.disc(cx as f32, cy as f32, disc as f32 / 2.0, edge);
+            p.c.disc(cx as f32, cy as f32, disc as f32 / 2.0 - thick as f32, pal.background);
+            p.text_centred(rect, &(at + 1).to_string(), number, if there { pal.gold } else { pal.muted });
+            let x = body.x + p.px(54.0);
+            self.line(p, Rect::new(x, rect.y, body.right() - x, disc), &v.t(&format!("setup_phone_{}", at + 1)), style, pal.text);
+        }
+        let y = top + 2 * pitch + disc + p.px(24.0);
+        let x = body.x + p.px(54.0);
+        self.words(p, Rect::new(x, y, body.right() - x, body.bottom() - y), &v.t("setup_phone_note"), small, pal.muted);
+    }
+
     #[cfg(test)]
     pub fn places(&self) -> Vec<(SAct, Rect)> {
         self.places.clone()
     }
 
-    /// The period of what moves on this panel.
+    /// The period of what moves on this panel; a download's events draw it again themselves.
     pub fn moving(&self) -> Option<u64> {
         (self.step == BIOS && matches!(self.bios.search, Search::Running(_) | Search::Copying)).then_some(40)
     }

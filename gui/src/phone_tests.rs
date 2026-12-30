@@ -107,7 +107,7 @@ fn paint(app: &mut App, size: (i32, i32), scale: f32) -> Vec<u32> {
     let mut text = app.text.take().unwrap();
     app.layout = crate::view::layout(&app.ui, &mut text, Scale(scale), size);
     let mut canvas = Canvas::new(&mut pixels, size.0, size.1);
-    canvas.corners = app.ui.corners;
+    app.ui.dress(&mut canvas);
     let pal = app.ui.pal;
     let mut paint = Paint { c: &mut canvas, text: &mut text, icons: &mut app.icons, pal, s: Scale(scale) };
     crate::view::paint(&mut app.ui, &app.layout, &mut paint);
@@ -527,6 +527,26 @@ fn a_row_whose_pc_game_is_there_says_that_android_s_turn_came() {
     assert!(!app.ui.strip.shown().unwrap().cancel, "the queue's own Stop is there");
 }
 
+/// The app's button at the left of the number's card, in each of its states: whole, inside the card, clear of the two others.
+#[test]
+fn the_apps_button_fits_on_the_number_card_in_every_language() {
+    use crate::phone::Fetch;
+    for language in ["en", "fr", "it", "es", "de", "zh", "ja", "ru"] {
+        let Some(mut app) = window(language, true) else { return };
+        for fetch in [Fetch::Before, Fetch::Running(1.0), Fetch::There, Fetch::Failed] {
+            app.ui.phone.app = Some(crate::phone::AppFile { fetch, ..Default::default() });
+            app.phone_act(PAct::Another);
+            for (size, scale) in [((1060, 530), 1.0), ((1325, 663), 1.25), ((2120, 1060), 2.0), ((520, 900), 1.0)] {
+                paint(&mut app, size, scale);
+                let Some(Overlay::Prompt(card)) = &app.ui.overlay else { panic!("the number") };
+                let (frame, buttons) = card.drawn();
+                assert_eq!((buttons.len(), buttons[0].intersect(frame)), (3, buttons[0]), "{language} {fetch:?}");
+                assert!(buttons[0].right() < buttons[1].x && buttons[1].right() < buttons[2].x, "{language} {fetch:?} {size:?}: {buttons:?}");
+            }
+        }
+    }
+}
+
 /// The scenes of the approved pictures, drawn by the window itself: RETRO_RECOMP_PREVIEW=<folder>, RETRO_RECOMP_PREVIEW_LANGUAGE.
 #[test]
 #[ignore = "writes pictures: RETRO_RECOMP_PREVIEW=<folder>"]
@@ -536,7 +556,7 @@ fn phone_pictures() {
     let language = std::env::var("RETRO_RECOMP_PREVIEW_LANGUAGE").unwrap_or_else(|_| "en".into());
     let sizes: &[(&str, (i32, i32), f32)] = &[("", SIZE, 1.0), ("-least", (1060, 530), 1.0), ("-upright", (554, 1230), 1.0), ("-2x", (2240, 1880), 2.0)];
     for &(suffix, size, scale) in sizes {
-        for scene in ["strip-pass", "strip-building", "strip-sending", "strip-failed", "strip-beside", "strip-games", "off", "on", "here", "number", "none", "games", "games-menu", "games-menu-several", "queue-pc", "queue-both", "queue-menu", "for-list", "tip"] {
+        for scene in ["strip-pass", "strip-building", "strip-sending", "strip-failed", "strip-beside", "strip-games", "off", "on", "here", "number", "number-app", "number-app-getting", "number-app-failed", "none", "games", "games-menu", "games-menu-several", "queue-pc", "queue-both", "queue-menu", "for-list", "tip"] {
             let Some(mut app) = window(&language, true) else { return };
             (app.ui.version, app.ui.platform) = ("1.20.0".into(), "Windows version".into());
             app.ui.languages = vec![("en".into(), "English".into()), ("fr".into(), "Français".into())];
@@ -575,6 +595,17 @@ fn phone_pictures() {
                     app.ui.phone.copies.clear();
                 }
                 "number" => app.ui.overlay = Some(Overlay::Prompt(crate::phone_app::number_card(&app.ui, Some("Sonic the Hedgehog".into())))),
+                "number-app" | "number-app-getting" | "number-app-failed" => {
+                    app.ui.phone.app = Some(crate::phone::AppFile::default());
+                    app.phone_act(PAct::Another);
+                    if scene != "number-app" {
+                        app.phone_act(PAct::AppGet);
+                        app.on_event("phone_app", &json(r#"{"number":1,"done":63,"total":100}"#));
+                    }
+                    if scene == "number-app-failed" {
+                        app.phone_answer(PPending::AppGet(1), &json(r#"{"said":"setup_phone_failed"}"#), None);
+                    }
+                }
                 "games-menu" | "games-menu-several" => {
                     let chosen: &[&str] = if scene == "games-menu" { &["Super Mario Bros. 3"] } else { &["Castle of Illusion", "Sonic the Hedgehog", "Zool 2"] };
                     app.ui.games.selected = chosen.iter().map(|key| key.to_string()).collect();

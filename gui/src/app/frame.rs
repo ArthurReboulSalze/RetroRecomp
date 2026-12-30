@@ -25,17 +25,16 @@ impl App {
         crate::options::clamp_scrolls(&mut self.ui.options, &self.layout);
         let last = self.ui.queue.rows.len().saturating_sub(self.layout.rows_shown);
         self.ui.table_first = self.ui.table_first.min(last);
-        if self.ui.converting && !self.ui.held || spinning || self.ui.games.open && self.ui.games.spinning() {
+        if self.ui.converting && !self.ui.held || spinning || self.ui.games.open && self.ui.games.spinning() || self.ui.doing_turns() {
             self.ui.spin = (self.started.elapsed().as_secs_f32() * 1.1).fract();
         }
-        let corners = self.ui.corners;
         let pal = self.ui.pal;
         let layout = self.layout.clone();
         // the window under the credits is drawn and veiled once, then copied: their frames cost their own card only
         let top = if alone { self.ui.extras.panels.pop() } else { None };
         if top.is_none() || stale || self.backdrop.len() != buffer.len() {
             let mut canvas = Canvas::new(&mut buffer, dimensions.0, dimensions.1);
-            canvas.corners = corners;
+            self.ui.dress(&mut canvas);
             let mut paint = Paint { c: &mut canvas, text, icons: &mut self.icons, pal, s };
             view::paint(&mut self.ui, &layout, &mut paint);
             if top.is_some() {
@@ -51,7 +50,7 @@ impl App {
                     buffer.copy_from_slice(&self.backdrop);
                 }
                 let mut canvas = Canvas::new(&mut buffer, dimensions.0, dimensions.1);
-                canvas.corners = corners;
+                self.ui.dress(&mut canvas);
                 let mut paint = Paint { c: &mut canvas, text, icons: &mut self.icons, pal, s };
                 let stage = credits.paint(&mut paint, dimensions, &self.ui.strings, &self.ui.version, self.ui.logo.as_ref());
                 self.ui.extras_stage = stage.or(self.ui.extras_stage);
@@ -88,7 +87,7 @@ impl App {
         }
         let s = Scale(self.scale);
         let mut canvas = Canvas::new(&mut buffer, dimensions.0, dimensions.1);
-        canvas.corners = self.ui.corners;
+        self.ui.dress(&mut canvas);
         let whole = canvas.clip;
         let mut damage = Vec::new();
         for part in self.ui.band_motion.moving() {
@@ -131,13 +130,14 @@ impl App {
             (at, led) => at.or(led.map(|(_, due)| due)),
         };
         // the portrait's animation is a part of the band like a tile's play: under the pointer only, from its start
-        match (self.ui.hover == Some(Target::Portrait), self.ui.portrait_since) {
+        match (self.ui.over_portrait(), self.ui.portrait_since) {
             (true, None) => self.ui.portrait_since = Some(now),
             (false, Some(_)) => self.ui.portrait_since = None,
             _ => {}
         }
         let portrait = self.ui.portrait_play().is_some() && self.ui.wall.focused_window;
-        if self.ui.wall.open || self.ui.band_motion.moving().next().is_none() && !portrait {
+        // « Moderne » has no band to draw alone: nothing plays there but the portrait, at its own pace (next_wake)
+        if self.ui.wall.open || self.ui.modern() || self.ui.band_motion.moving().next().is_none() && !portrait {
             if self.band_next.take().is_some() {
                 self.redraw();
             }
@@ -185,6 +185,10 @@ impl App {
         if let Some(at) = self.mp_tick() {
             wake = Some(wake.map_or(at, |other| other.min(at)));
         }
+        // (as today's corner: only while the window is in front; and nothing plays behind its own menu)
+        if self.ui.modern() && !self.ui.wall.open && self.ui.wall.focused_window && self.ui.overlay.is_none() && self.ui.portrait_play().is_some() {
+            moving(33);
+        }
         self.pad_gate();
         if let Some(at) = self.wall_tick() {
             wake = Some(wake.map_or(at, |other| other.min(at)));
@@ -202,6 +206,17 @@ impl App {
             moving(if since < crate::band_motion::PLAY { 16 } else { 50 });
         }
         if self.ui.converting && !self.ui.held || self.option_spinning() || self.ui.games.open && self.ui.games.spinning() {
+            moving(50);
+        }
+        // what else goes on (doing.rs): « Moderne » shows it, and the front-end's line in both styles (wall_period asks its frames)
+        let (changed, due) = self.ui.doing_tick(Instant::now());
+        if self.ui.modern() || self.ui.wall.open {
+            wake = wake.into_iter().chain(due).min();
+            if changed {
+                self.redraw();
+            }
+        }
+        if self.ui.doing_turns() && !self.ui.wall.open {
             moving(50);
         }
         if let Some(period) = self.wall_period() {
@@ -222,6 +237,15 @@ impl App {
         let gone = self.ui.strip.tick(Instant::now());
         if self.ui.strip.moving() && self.layout.strip.is_some() || gone {
             moving(33);
+        }
+        // « Moderne »: the line under the pointer grows, then one last frame shows it whole
+        if let Some(since) = self.ui.lit_since {
+            if since.elapsed().as_secs_f32() < crate::app::state::LIT_SECONDS + 0.03 {
+                moving(16);
+            } else {
+                self.ui.lit_since = None;
+                self.redraw();
+            }
         }
         if let Some(period) = every {
             let now = Instant::now();
@@ -276,7 +300,7 @@ impl App {
     /// The play of Convert all's or Convert's picture: how long it has run, None once its last frame was drawn.
     fn convert_tick(&mut self) -> Option<Duration> {
         let lit = match self.ui.hover {
-            Some(Target::Button(btn @ (Btn::ConvertAll | Btn::Convert))) if self.ui.enabled(btn) => Some(btn),
+            Some(Target::Button(btn @ (Btn::ConvertAll | Btn::Convert))) if self.ui.enabled(btn) && !self.ui.modern() => Some(btn),
             _ => None,
         };
         match (lit, self.ui.convert_play) {
@@ -320,8 +344,10 @@ impl App {
             return (!rows.get(index)?.reported.is_empty()).then(|| self.ui.tr("report_mark"));
         }
         let value = RowTexts { strings: &self.ui.strings, systems: &self.ui.systems }.column(rows.get(index)?, column, rows);
-        let room = width - 2 * Scale(self.scale).px(8.0);
-        (text.width(&value, crate::text::Style::ui(Scale(self.scale).pt(9.0))) > room).then_some(value)
+        // (as the row draws it: its margins, its text, and in « Moderne » the signs before the conversion's words)
+        let s = Scale(self.scale);
+        let (room, style) = if self.ui.modern() { crate::modern::cell_room(&self.ui, rows.get(index)?, column, width, s) } else { (width - 2 * s.px(8.0), crate::text::Style::ui(s.pt(9.0))) };
+        (text.width(&value, style) > room).then_some(value)
     }
 
     /// The program's icon drawn for `side` pixels: the small ones have their own drawing (the large one shrunk by the system into
