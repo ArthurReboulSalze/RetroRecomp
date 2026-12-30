@@ -73,7 +73,8 @@ All with vAmiga, on Linux with clang, 24 December 2026, on scenes never run befo
   interpreted CPU. Then on Windows 11, 43,200 frames, the same as on Linux. Lorenzo played all six there and found them good (25 December 2026).
 - Those comparisons ran « like vAmiga » (`RR_LIKE_VAMIGA=1`, `rr_machine_like_vamiga`, off by default). In five places vAmiga does what the published hardware does not: a Copper that works in odd
   clocks after its DMA came on in one, until it finds one taken; sprite fetches before line 25 after a DMACON change; the mouse button's pin and POTGOR's lines, which a program cannot drive low; a keyboard that starts
-  again and loses a code nobody answered; one that remembers nine keys and does not say when there were more. A game that polls such a thing takes another path, or the same one a clock later, and nothing after
+  again and loses a code nobody answered; one that remembers nine keys and does not say when there were more.
+  In a sixth the two differ and which is right is not known: a key pressed while the computer holds the line for one more answer than the idle keyboard waits for (Super Stardust, 29 December 2026; below). A game that polls such a thing takes another path, or the same one a clock later, and nothing after
   it could be compared. As shipped, the pictures of `main` and `explore` were all the same too.
 - **The sound is not the same sample for sample**, and cannot be: the filters and the mixing are different code. For Rick Dangerous, over 3.46 million samples a route, the correlation is 0.997 or more, with
   one gain, one delay and the sides exchanged. It comes 3.2 ms earlier; channels 0 and 3 are left, 1 and 2 right, while the games of that day had them the other way round (corrected on 27 December 2026: the sides now agree); a side does not leak into
@@ -144,8 +145,8 @@ Compared with vAmiga on Linux, 27 December 2026, « like vAmiga »:
 | Fire & Ice converted by Retro-Recomp, with its translated code: the two routes of the conversion | 24,000 frames | the same frame's registers; 0 instructions interpreted |
 
 The sound is not in these comparisons of whole games: the two resample it in their own way. The programs that differ see an interrupt of the disk a clock earlier or later, where the CPU uses the bus in the very clock of the disk's event. On the Amiga 1200 most of
-them read the paddles' counters in the eight lines in which a start empties them. The six floppy games of the Amiga 1200, interpreted, took 78 to 97 % of vAmiga's time (1,500 frames, median of three runs, Linux). Of the six only Hoi Remix wrote on its disk, and
-none was played by a person yet. Traps 'n' Treasures, Devious Designs and Gravity Force were, by Arthur on Windows, 29 December 2026: all three play well.
+them read the paddles' counters in the eight lines in which a start empties them. The six floppy games of the Amiga 1200, interpreted, took 78 to 97 % of vAmiga's time (1,500 frames, median of three runs, Linux). Of the six only Hoi Remix wrote on its disk.
+No floppy game of the Amiga 1200 was played by a person yet. Three of the Amiga 500 were, by Arthur on Windows, 29 December 2026: Traps 'n' Treasures, Devious Designs and Gravity Force, and all three play well.
 ## The Amiga 1200
 
 `rr_machine_init_1200` (`Machine::make_1200`) makes the other machine: Alice (`agnus.cpp`, `copper.cpp`, `blitter.cpp`: fetches of one, two and four words, eight planes, scan doubling), Lisa (`lisa.cpp`: 256 colours of 24 bits, HAM8, the extended scroll and window, wide
@@ -254,6 +255,8 @@ CIAs and keyboard:
 - Sending a second byte with timer A running out every other tick is left out: vAmiga is one turn of the clock short there.
 - A key nobody answers: here, as published, the keyboard says $F9 and sends it again. vAmiga starts anew ($FD, $FE) and loses it. More than ten keys waiting: $FA, vAmiga is silent. Caps Lock:
   here the keyboard has its light and reports presses only. An answer in the middle of a code: vAmiga takes it for the answer to that code, which is lost; here the code goes out again (what the keyboard's own program does then is not published).
+- A key pressed while the computer holds the line of a keyboard that is idle and waits for no answer: vAmiga sends the code at once and takes the line's release for the answer to it, so the key is lost; here it waits and goes out when the line is
+  free. Which of the two a real keyboard does is not known: we have no document and no measurement for it.
 - An alarm that matches a number the counter never shows (the lower twelve bits are back to 0, the upper not yet moved) rings, as in vAmiga. How long a pulse takes to reach a reading (20 ticks in CIA A, 43 in CIA B)
   is vAmiga's too: we have no document for it.
 

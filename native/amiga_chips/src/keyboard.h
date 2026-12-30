@@ -12,7 +12,8 @@ class Keyboard {
 public:
     // A code nobody answered makes it start again, as in vAmiga, and the code is lost; it remembers nine codes, and does not tell when there
     // were more; and an answer ends its self-test (Kickstart 3.1 gives one before anything was said): for comparisons with it only.
-    // An answer in the middle of a code loses that code there.
+    // An answer in the middle of a code loses that code there; and, idle, it sends a key's code while the computer holds the line,
+    // whose release then loses it.
     bool like_vamiga = false;
 
     // `awake`: its start is long over and it waits for a key; otherwise it has just got power.
@@ -26,7 +27,7 @@ public:
     // One colour clock. `line_held`: CIA A holds the serial line. A bit to give to CIA A when its clock line rises, else -1.
     int clock(bool line_held) {
         // Awake and with nothing to say: only the count of the line's clocks goes on.
-        if (state == State::Idle && (line_held || !(count | starts | overflow | is_bad))) {
+        if (state == State::Idle && still(line_held)) {
             held = line_held ? held + 1 : 0;
             return -1;
         }
@@ -40,7 +41,7 @@ public:
 
     // How many clocks from now on do nothing but count, and those clocks at once.
     uint32_t quiet_clocks(bool line_held) const {
-        if (state == State::Idle) return line_held || !(count | starts | overflow | is_bad) ? UINT32_MAX : 0;
+        if (state == State::Idle) return still(line_held) ? UINT32_MAX : 0;
         return wait > BIT && !line_held && !held ? wait - BIT : 0;
     }
     void pass(uint32_t clocks, bool line_held) {
@@ -84,6 +85,8 @@ private:
     uint32_t held = 0;          // clocks the computer has held the data line
     Keys starting, down;
 
+    // Idle, it stays so: nothing to say, or the line is not free.
+    bool still(bool line_held) const { return (line_held && !like_vamiga) || !(count | starts | overflow | is_bad); }
     int work(bool line_held);
     void say(uint8_t what);
     void next();

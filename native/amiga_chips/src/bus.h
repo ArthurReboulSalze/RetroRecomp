@@ -50,7 +50,8 @@ template <class T> constexpr bool ALL_NAMED = std::has_unique_object_representat
 #define RR_HOLE_AT(line) hole_##line
 #define RR_HOLE_NAME(line) RR_HOLE_AT(line)
 #define RR_HOLE(bytes) [[maybe_unused]] uint8_t RR_HOLE_NAME(__LINE__)[bytes]{}
-// The same question for a class with a `double` in it, of which ALL_NAMED is never true: the compiler's own warning, as an error.
+// The same question for a class with a `double` in it, of which ALL_NAMED is never true: the compiler's own warning, as an error. It looks only at what is
+// declared between the two marks: a structure with a `double` that becomes a part of the machine is declared between them too, or nobody asks it.
 #ifdef __GNUC__
 #define RR_ALL_NAMED_FROM_HERE _Pragma("GCC diagnostic push") _Pragma("GCC diagnostic error \"-Wpadded\"")
 #define RR_ALL_NAMED_TO_HERE _Pragma("GCC diagnostic pop")
