@@ -1,9 +1,10 @@
 /* The Amiga consoles with a disc drive (CD32, CDTV) as the computers they are: what rrhk_cd32.c and rrhk_cdtv.c share, for the host kit
  * (docs/HOST_KIT.md). Original Retro-Recomp code, MIT.
  *
- * Both take the Amiga's keyboard and mouse, so their windows answer as the Amiga 500's and 1200's: F1 to F10 are the machine's, Retro-Recomp's
- * own keys are under Ctrl, Ctrl+Alt+K gives the whole keyboard to the game, a click takes the mouse (rrhk_computer.inc, unchanged). What is here:
- * the keys, the joysticks and the mouse handed to cd32_game.cpp, the « Mouse port » and « Acts as » rows, the picture, the sound and the machine table.
+ * They were sold without a keyboard, so Retro-Recomp's keys are direct, as on a console (F1 help, F2 menu, F8 and F9, M, Tab...: Arthur, 30 December 2026);
+ * a game made for the Amiga's function keys gets them with Ctrl, or the whole keyboard with Ctrl+Alt+K, which makes the window a computer's until it is
+ * given back (cd_keys_owner). A click takes the mouse (rrhk_computer.inc, unchanged). What is here: that, the keys, the joysticks and the mouse handed to
+ * cd32_game.cpp, the « Mouse port » and « Acts as » rows, the picture, the sound and the machine table.
  *
  * The including adapter defines, before the #include:
  *   the actions, in menu order, their bit 1 << the index: UP DOWN LEFT RIGHT FIRE FIRE2 START PAUSE and its « Key 1 », KEY1; ACTIONS
@@ -47,7 +48,7 @@ static char port1_config[1024];
 #define RRC_BIT(action) (1u << (action))
 #define RRC_INI_SECTION CD_INI_SECTION
 #define RRC_KEYBOARD_ON "Full guest keyboard: ON (every key sent to the Amiga)"
-#define RRC_HELP_FKEYS "F1 to F10 alone: the computer's"
+#define RRC_HELP_FKEYS "F1 to F10 alone: the computer's"      /* while the whole keyboard is the game's */
 #define RRC_HELP_MOUSE 1
 #define RRC_HELP_DISKS 0
 #include "hostkit/adapters/rrhk_computer.inc"
@@ -89,14 +90,87 @@ static void cd_port1_load(void) {
 }
 static int cd_port1_icon(void) { return rr_cd32_port1_device() ? RR_ICON_ROW_PORT_JOYSTICK : RR_ICON_ROW_PORT_MOUSE; }
 static const char *const cd_port1_values[] = {"Auto (last used)", "Mouse", "Pad 2"};
-/* The row "Acts as" on player 1's gamepad page, as on the Amiga 500 and 1200: a disc made for the mouse is played with the pad alone. A port 1
- * kept on player 2's pad would never read the mouse: choosing Mouse puts it back to « Auto ». Alone only: this game has no match yet. */
+/* The row "Acts as" on player 1's gamepad page. A disc made for the mouse is played with the pad from its first second, without a setting: the
+ * conversion says what the pad is at first (rr_cd32_pad_mode, from what the disc answered on its routes), the player's own choice wins and is kept
+ * per game. BOTH: the joystick and the mouse move together, as a CDTV's remote control is either; never at first on a CD32, whose games read
+ * port 1, the mouse's, as a second player's pad. Once a second pad plays in that port, the first one leaves it alone.
+ * A port 1 kept on player 2's pad would never read the mouse: choosing Mouse puts it back to « Auto ». Alone only: this game has no match yet. */
+static int cd_pad_choice;           /* RR_CD_PAD_* */
+static int cd_pad_mode(void) { return cd_pad_choice; }
+static void cd_pad_mode_apply(int mode) { cd_pad_choice = mode; x_pad_mouse = mode != RR_CD_PAD_JOYSTICK; }
 static void cd_pad_mode_set(int mode) {
-    if (mode && port1_choice == RR_AMIGA_PORT1_JOYSTICK) cd_port1_set(RR_AMIGA_PORT1_FOLLOW);
-    x_pad_mode_set(mode);
+    static wchar_t path[PATH_CAP];
+    FILE *f;
+    if (mode == RR_CD_PAD_MOUSE && port1_choice == RR_AMIGA_PORT1_JOYSTICK) cd_port1_set(RR_AMIGA_PORT1_FOLLOW);
+    cd_pad_mode_apply(mode);
+    if (!x_pad_mode_path(path, PATH_CAP) || !(f = rr_fopen(path, L"wb"))) return;
+    fprintf(f, "pad=%d\n", mode);
+    fclose(f);
 }
+static bool cd_pad_mode_kept;
+static void cd_pad_mode_load(void) {
+    static wchar_t path[PATH_CAP];
+    int mode = 0;
+    char extra;
+    FILE *f = x_pad_mode_path(path, PATH_CAP) ? rr_fopen(path, L"rb") : NULL;
+    cd_pad_mode_kept = f && fscanf(f, "pad=%d %c", &mode, &extra) == 1 && mode >= RR_CD_PAD_JOYSTICK && mode <= RR_CD_PAD_BOTH;    /* anything else: the conversion's */
+    if (f) fclose(f);
+    cd_pad_mode_apply(cd_pad_mode_kept ? mode : rr_cd32_pad_mode() & 3);
+    mouse_game = cd_pad_choice == RR_CD_PAD_MOUSE;       /* its first frame takes the PC's mouse and says how to free it (x_frame_start) */
+}
+static int cd_pad_mode_icon(void) { return cd_pad_choice == RR_CD_PAD_MOUSE ? RR_ICON_ROW_PORT_MOUSE : RR_ICON_ROW_PORT_JOYSTICK; }
+static const char *const cd_pad_modes[] = {"Joystick", "Mouse", "Both"};
 static const RrhkPadRow cd_pad_rows[] = {{2, "Mouse port", 3, cd_port1_values, cd_port1, cd_port1_set, cd_port1_icon},
-                                         {1, "Acts as", 2, x_pad_modes, x_pad_mode, cd_pad_mode_set, x_pad_mode_icon}};
+                                         {1, "Acts as", 3, cd_pad_modes, cd_pad_mode, cd_pad_mode_set, cd_pad_mode_icon}};
+
+/* ---- whose keys: direct as on a console, or a computer's while the player gave the whole keyboard to the game (Ctrl+Alt+K) ---- */
+static RrhkMachine cd_table;
+static Uint8 cd_fkey[10];           /* Ctrl+F1 to Ctrl+F10, the Amiga's own while they are held */
+static void cd_keys_owner(void) {
+    cd_table.keyboard_pad = guest_keyboard ? x_keyboard_pad : NULL;      /* NULL: the kit takes the machine for a console */
+    cd_table.machine_fkeys = guest_keyboard ? 10 : 0;
+}
+static bool cd_function_key(void) {
+    for (int n = 0; n < 10; n++) if (cd_fkey[n]) return true;
+    return false;
+}
+/* A key the kit acts on by itself on a console is not typed into the game too. */
+static bool cd_kit_letter(int k) {
+    return !guest_keyboard && !ca.pad_key[k] && (k == SDL_SCANCODE_M || k == SDL_SCANCODE_TAB || k == SDL_SCANCODE_GRAVE);
+}
+static bool cd_event(const SDL_Event *e, bool *running) {
+    const int n = e->type == SDL_KEYDOWN || e->type == SDL_KEYUP ? (int)e->key.keysym.scancode - SDL_SCANCODE_F1 : -1;
+    bool taken;
+    if (e->type == SDL_WINDOWEVENT && e->window.event == SDL_WINDOWEVENT_FOCUS_LOST) memset(cd_fkey, 0, sizeof cd_fkey);
+    if (n >= 0 && n < 10) {
+        const Uint16 mod = e->key.keysym.mod;
+        if (e->type == SDL_KEYUP && cd_fkey[n]) { cd_fkey[n] = 0; rrhk_options_observe(e); return true; }
+        /* Ctrl+F4 frames the picture, as on every console: that one is Ctrl+Shift+F4 */
+        if (e->type == SDL_KEYDOWN && !guest_keyboard && !player_blocked() && !rrhk_ui()->menu && (mod & KMOD_CTRL) && !(mod & KMOD_ALT) &&
+            !rrhk_frame_key(e->key.keysym.scancode, mod)) {
+            cd_fkey[n] = 1;
+            rrhk_options_observe(e);
+            return true;
+        }
+    }
+    taken = x_event(e, running);
+    cd_keys_owner();
+    return taken;
+}
+static bool cd_key_event(RrhkUi *ui, SDL_Scancode key, bool *running) {
+    const bool taken = x_key_event(ui, key, running);
+    cd_keys_owner();
+    return taken;
+}
+static bool cd_fast_forward(void) { return x_fast_forward() && !cd_fkey[4]; }
+static void cd_frame_start(void *window, void *renderer) {
+    const bool first = !ca.started;
+    x_frame_start(window, renderer);
+    cd_keys_owner();
+    if (!first) return;
+    if (cd_pad_choice == RR_CD_PAD_BOTH) player_notice("Pad or mouse (click the window)");
+    else if (rr_cd32_pad_mode() & RR_CD_PAD_UNSURE && !cd_pad_mode_kept) player_notice("A mouse game? F2, gamepad page: Acts as");
+}
 
 /* ---- one frame ---- */
 /* What the pad does as the mouse: the pointer and the two clicks. Its other buttons stay the console's (Play, yellow, green...): a game may wait for one. */
@@ -111,20 +185,25 @@ static bool cd_run_frame(uint16_t p1, uint16_t p2) {
     uint8_t held[128] = {0};
     unsigned one = 0, two = 0, buttons = 0;
     int dx = 0, dy = 0;
+    cd_keys_owner();
     rrc_pads(p1, p2);
-    mouse_game = x_pad_is_mouse();
-    fast_forward = x_fast_forward();
+    mouse_game = x_pad_is_mouse() && !(cd_pad_choice == RR_CD_PAD_BOTH && rr_cd32_port1_device());
+    fast_forward = cd_fast_forward();
     player_poll();
     if (rrc_session() || (!player_blocked() && input_focus)) {
-        one = cd_joystick(mouse_game ? ca.pad[0] & ~CD_MOUSE_ACTIONS : ca.pad[0]);
+        one = cd_joystick(cd_pad_choice == RR_CD_PAD_MOUSE ? ca.pad[0] & ~CD_MOUSE_ACTIONS : ca.pad[0]);
         two = cd_joystick(ca.pad[1]);
         dx = player_mouse(RETRO_DEVICE_ID_MOUSE_X, mouse_dx);
         dy = player_mouse(RETRO_DEVICE_ID_MOUSE_Y, mouse_dy);
         buttons = (player_mouse(RETRO_DEVICE_ID_MOUSE_LEFT, mouse_grab && (mouse_buttons & SDL_BUTTON_LMASK)) ? 1u : 0) |
                   (player_mouse(RETRO_DEVICE_ID_MOUSE_RIGHT, mouse_grab && (mouse_buttons & SDL_BUTTON_RMASK)) ? 2u : 0);
         for (int k = 0; k < SDL_NUM_SCANCODES; k++) {
-            const uint8_t raw = rrc_guest_key(k, mod) ? rrhk_amiga_raw_key((SDL_Scancode)k) : 0xFF;
+            const uint8_t raw = rrc_guest_key(k, mod) && !cd_kit_letter(k) ? rrhk_amiga_raw_key((SDL_Scancode)k) : 0xFF;
             if (raw < 128) held[raw] = 1;
+        }
+        if (cd_function_key()) {
+            held[0x63] = 0;                      /* that Ctrl only says whose key it is */
+            for (int n = 0; n < 10; n++) if (cd_fkey[n]) held[rrhk_amiga_raw_key((SDL_Scancode)(SDL_SCANCODE_F1 + n))] = 1;
         }
         /* The PC's own Return, which is Start's key too, is the Amiga's Return and no second key. */
         if (CD_START_KEY && !guest_keyboard && !held[0x44] && player_start() > 0) held[CD_START_KEY] = 1;
@@ -140,7 +219,7 @@ static bool cd_run_frame(uint16_t p1, uint16_t p2) {
     return going;
 }
 
-static const char *cd_pad_default(int player, int action) { return CD_START_KEY && action == START ? CD_START_NAME : x_pad_mouse_label(player, action); }
+static const char *cd_pad_default(int player, int action) { return CD_START_KEY && action == START ? CD_START_NAME : cd_pad_choice == RR_CD_PAD_MOUSE ? x_pad_mouse_label(player, action) : NULL; }
 static int cd_players(void) { return 2; }
 static void cd_reset(void) { rr_cd32_restart(); rrhk_autofire_reset(); }
 static void cd_pause(bool paused) { (void)paused; }
@@ -152,15 +231,16 @@ static uint64_t cd_audio_interpreted(void) { return 0; }       /* no processor m
 static uint64_t cd_input_frame(void) { return rr_cd32_frame_index(); }
 static void cd_help_rows(RrhkHelp *help) {
     x_help_rows(help);
+    if (!guest_keyboard) rrhk_help_input(help, RRHK_HELP_MACHINE, "Ctrl+F1-F10", "The Amiga's F1 to F10");
     rrhk_help_note(help, RRHK_HELP_GAME, "2 players: game menu | pad 2: mouse port");
 }
 
 /* ---- the machine table; the adapter adds what is its own ---- */
 static RrhkMachine *cd_machine(void) {
-    static RrhkMachine machine;
     (void)x_pad_session_mouse; (void)x_pad_run_mouse;       /* what a match asks of the row */
-    if (!machine.actions) {
-        machine = (RrhkMachine){
+    (void)x_pad_mode_load; (void)x_pad_mode; (void)x_pad_mode_set; (void)x_pad_mode_icon; (void)x_pad_modes;       /* the row here has a third value */
+    if (!cd_table.actions) {
+        cd_table = (RrhkMachine){
             .ini_section = CD_INI_SECTION, .console_name = CD_CONSOLE_NAME,
             .words = CD_WORDS, .word_count = CD_WORD_COUNT,
             .table_players = 2, .players = cd_players,
@@ -169,7 +249,6 @@ static RrhkMachine *cd_machine(void) {
             .max_width = rr_cd32_full_width(), .max_height = rr_cd32_full_rows(),
             .frame_seconds = rr_cd32_ntsc() ? 1.0 / 59.94 : 1.0 / 49.92,
             .audio_model = RRHK_AUDIO_RING, .audio_rate = RR_AMIGA_AUDIO_RATE, .audio_enable = cd_audio_enable, .audio_channels = 2,
-            .machine_fkeys = 10,
             .reset = cd_reset, .run_frame = cd_run_frame, .pause = cd_pause,
             .pixels = rr_cd32_picture, .visible_width = rr_cd32_width, .visible_height = rr_cd32_rows,
             .raster_height = rr_cd32_lines, .display_width = cd_display_width,
@@ -179,14 +258,14 @@ static RrhkMachine *cd_machine(void) {
             .session_save = rr_cd32_session_save,       /* read only, for « Resume last session »: there is no match yet */
             .save_notice = rr_cd32_save_notice,
             .input_frame = cd_input_frame,
-            .settings_loaded = x_settings_loaded, .help_rows = cd_help_rows, .option_rows = x_option_rows, .key_event = x_key_event,
-            .frame_start = x_frame_start, .finished = x_finished, .event = x_event,
-            .keyboard_pad = x_keyboard_pad, .fast_forward = x_fast_forward, .action_held = x_action_held, .combo_actions = 1u << PAUSE,
+            .settings_loaded = x_settings_loaded, .help_rows = cd_help_rows, .option_rows = x_option_rows, .key_event = cd_key_event,
+            .frame_start = cd_frame_start, .finished = x_finished, .event = cd_event,
+            .fast_forward = cd_fast_forward, .action_held = x_action_held, .combo_actions = 1u << PAUSE,
             .pad_rows = cd_pad_rows, .pad_row_count = (int)SDL_arraysize(cd_pad_rows),
         };
-        rrc_pad_key_table(&machine, rrhk_amiga_keys, SDL_arraysize(rrhk_amiga_keys), RRHK_AMIGA_KEY_COLUMNS, KEY1, cd_pad_default);
+        rrc_pad_key_table(&cd_table, rrhk_amiga_keys, SDL_arraysize(rrhk_amiga_keys), RRHK_AMIGA_KEY_COLUMNS, KEY1, cd_pad_default);
     }
-    return &machine;
+    return &cd_table;
 }
 const RrhkMachine *rrhk_adapter(void) { return cd_machine(); }
 
@@ -211,7 +290,7 @@ static void cd_data_folder(void) {
 int rr_cd32_window(const char *title) {
     ca.windowed = true;
     cd_data_folder();
-    x_pad_mode_load();
+    cd_pad_mode_load();
     cd_port1_load();
     return rrhk_main(cd_machine(), title, 3);
 }

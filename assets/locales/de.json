@@ -850,14 +850,18 @@
   },
   "runtime:cd32": {
     "2 players: game menu | pad 2: mouse port": "2 Spieler: Spielmenü | Pad 2: Mausport",
+    "A mouse game? F2, gamepad page: Acts as": "Ein Mausspiel? F2, Gamepad-Seite: Dient als",
     "Acts as": "Dient als",
     "Auto (last used)": "Auto (zuletzt benutzt)",
+    "Both": "Beides",
     "Forward": "Vorwärts",
     "Mouse port": "Mausport",
     "Mouse port: mouse": "Mausport: Maus",
     "Mouse port: pad 2": "Mausport: Pad 2",
     "Pad 2": "Pad 2",
+    "Pad or mouse (click the window)": "Pad oder Maus (ins Fenster klicken)",
     "Reverse": "Rückwärts",
+    "The Amiga's F1 to F10": "F1 bis F10 des Amiga",
     "Yellow": "Gelb"
   },
   "runtime:cdi": {
@@ -868,12 +872,16 @@
   },
   "runtime:cdtv": {
     "2 players: game menu | pad 2: mouse port": "2 Spieler: Spielmenü | Pad 2: Mausport",
+    "A mouse game? F2, gamepad page: Acts as": "Ein Mausspiel? F2, Gamepad-Seite: Dient als",
     "Acts as": "Dient als",
     "Auto (last used)": "Auto (zuletzt benutzt)",
+    "Both": "Beides",
     "Mouse port": "Mausport",
     "Mouse port: mouse": "Mausport: Maus",
     "Mouse port: pad 2": "Mausport: Pad 2",
-    "Pad 2": "Pad 2"
+    "Pad 2": "Pad 2",
+    "Pad or mouse (click the window)": "Pad oder Maus (ins Fenster klicken)",
+    "The Amiga's F1 to F10": "F1 bis F10 des Amiga"
   },
   "runtime:coleco": {
     "On-screen keypad": "Tastenfeld im Bild"

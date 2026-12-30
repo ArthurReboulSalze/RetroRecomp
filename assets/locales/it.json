@@ -850,14 +850,18 @@
   },
   "runtime:cd32": {
     "2 players: game menu | pad 2: mouse port": "2 giocatori: menu del gioco | pad 2: porta mouse",
+    "A mouse game? F2, gamepad page: Acts as": "Un gioco per mouse? F2, pagina del pad: Funziona come",
     "Acts as": "Funziona come",
     "Auto (last used)": "Auto (ultimo usato)",
+    "Both": "Entrambi",
     "Forward": "Avanti",
     "Mouse port": "Porta del mouse",
     "Mouse port: mouse": "Porta del mouse: mouse",
     "Mouse port: pad 2": "Porta del mouse: pad 2",
     "Pad 2": "Pad 2",
+    "Pad or mouse (click the window)": "Pad o mouse (fai clic nella finestra)",
     "Reverse": "Indietro",
+    "The Amiga's F1 to F10": "F1-F10 dell’Amiga",
     "Yellow": "Giallo"
   },
   "runtime:cdi": {
@@ -868,12 +872,16 @@
   },
   "runtime:cdtv": {
     "2 players: game menu | pad 2: mouse port": "2 giocatori: menu del gioco | pad 2: porta mouse",
+    "A mouse game? F2, gamepad page: Acts as": "Un gioco per mouse? F2, pagina del pad: Funziona come",
     "Acts as": "Funziona come",
     "Auto (last used)": "Auto (ultimo usato)",
+    "Both": "Entrambi",
     "Mouse port": "Porta del mouse",
     "Mouse port: mouse": "Porta del mouse: mouse",
     "Mouse port: pad 2": "Porta del mouse: pad 2",
-    "Pad 2": "Pad 2"
+    "Pad 2": "Pad 2",
+    "Pad or mouse (click the window)": "Pad o mouse (fai clic nella finestra)",
+    "The Amiga's F1 to F10": "F1-F10 dell’Amiga"
   },
   "runtime:coleco": {
     "On-screen keypad": "Tastierino a schermo"

@@ -8,6 +8,10 @@
 extern "C" {
 #endif
 
+/* What player 1's pad is (« Acts as »): the joystick, the mouse, or both. RR_CD_PAD_UNSURE: the disc answered neither on its routes. */
+enum { RR_CD_PAD_JOYSTICK, RR_CD_PAD_MOUSE, RR_CD_PAD_BOTH, RR_CD_PAD_UNSURE = 4 };
+int rr_cd32_pad_mode(void);                                          /* at first, as the conversion found it */
+
 bool rr_cd32_frame(unsigned pad, unsigned second);                   /* one frame with the two pads held (RR_AMIGA_JOY_*); false: the machine stopped */
 void rr_cd32_mouse(int dx, int dy, unsigned buttons);                /* before the frame: port 1's (1 left, 2 right) */
 void rr_cd32_key(unsigned code, bool down);                          /* a raw code of the keyboard */

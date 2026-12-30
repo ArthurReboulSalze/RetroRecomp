@@ -194,7 +194,9 @@ bool rr_cd32_frame(unsigned pad, unsigned second) {
 }
 void rr_cd32_mouse(int dx, int dy, unsigned buttons) { given[202] = (uint8_t)dx; given[203] = (uint8_t)dy; given[204] = (uint8_t)buttons; }
 void rr_cd32_key(unsigned code, bool down) { given[code] = down; }
-int rr_cd32_port1_device(void) { return 0; }
+static int cd_port1_holder, cd_first_mode;          /* which device has the mouse's port; what the conversion says of the pad */
+int rr_cd32_port1_device(void) { return cd_port1_holder; }
+int rr_cd32_pad_mode(void) { return cd_first_mode; }
 void rr_cd32_port1(int mode) { (void)mode; }
 int rr_cd32_full_width(void) { return 720; }
 int rr_cd32_full_rows(void) { return 568; }
@@ -535,6 +537,7 @@ static void fkeys(Uint8 *held, const uint8_t *unused) {
 #endif
 #ifdef RR_CD_HARNESS
 #include "cd_pad_mouse.inc"
+#include "cd_keys.inc"
 #endif
 #include "mouse_held.inc"
 static int check(Uint8 *held) {
@@ -728,7 +731,12 @@ static int check(Uint8 *held) {
     if (rrc_save_held_notice(1, true)) { fprintf(stderr, "FAIL a held save is told twice\n"); ++failures; }
     rrhk_ui()->status[0] = 0;
 #endif
+#ifdef RR_CD_HARNESS
+    cd_keys_checks(held);           /* a console's keys, a computer's only while the player types */
+    (void)fkeys;
+#else
     fkeys(held, rest);
+#endif
     mouse_held_checks(held);
     /* not with the focus elsewhere nor in a menu */
     map_one(0, up, SDL_SCANCODE_A);

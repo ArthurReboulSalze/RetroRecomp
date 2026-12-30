@@ -850,14 +850,18 @@
   },
   "runtime:cd32": {
     "2 players: game menu | pad 2: mouse port": "2人: ゲームのメニュー | パッド2: マウスポート",
+    "A mouse game? F2, gamepad page: Acts as": "マウス用ゲーム？ F2 のゲームパッドページ：動作",
     "Acts as": "動作",
     "Auto (last used)": "自動（最後に使用）",
+    "Both": "両方",
     "Forward": "早送り",
     "Mouse port": "マウスポート",
     "Mouse port: mouse": "マウスポート: マウス",
     "Mouse port: pad 2": "マウスポート: パッド2",
     "Pad 2": "パッド2",
+    "Pad or mouse (click the window)": "パッドまたはマウス（ウィンドウをクリック）",
     "Reverse": "巻き戻し",
+    "The Amiga's F1 to F10": "Amiga の F1～F10",
     "Yellow": "黄"
   },
   "runtime:cdi": {
@@ -868,12 +872,16 @@
   },
   "runtime:cdtv": {
     "2 players: game menu | pad 2: mouse port": "2人: ゲームのメニュー | パッド2: マウスポート",
+    "A mouse game? F2, gamepad page: Acts as": "マウス用ゲーム？ F2 のゲームパッドページ：動作",
     "Acts as": "動作",
     "Auto (last used)": "自動（最後に使用）",
+    "Both": "両方",
     "Mouse port": "マウスポート",
     "Mouse port: mouse": "マウスポート: マウス",
     "Mouse port: pad 2": "マウスポート: パッド2",
-    "Pad 2": "パッド2"
+    "Pad 2": "パッド2",
+    "Pad or mouse (click the window)": "パッドまたはマウス（ウィンドウをクリック）",
+    "The Amiga's F1 to F10": "Amiga の F1～F10"
   },
   "runtime:coleco": {
     "On-screen keypad": "画面キーパッド"

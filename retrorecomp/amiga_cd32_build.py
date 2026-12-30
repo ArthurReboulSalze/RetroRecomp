@@ -122,6 +122,16 @@ def state_config(console: Console, sha256: str, title: str, roms, ntsc: bool) ->
             f'#define RR16_STATE_NAME {json.dumps(Path(name).stem if os.name == "nt" else name)}\n')
 
 
+PAD_MODES = {'joystick': 0, 'mouse': 1, 'both': 2}         # RR_CD_PAD_* of native/amiga_cd32/cd32_host.h
+PAD_UNSURE = 4
+
+
+def pad_config(project: Path, controls: dict) -> None:
+    """What player 1's pad is at first (`amiga_cd32_conversion.acts_as`), for the game."""
+    mode = PAD_MODES[controls['acts_as']] | (0 if controls['sure'] else PAD_UNSURE)
+    write_if_changed(project / 'cd32_pad_config.h', f'#pragma once\n#define RR_CD_PAD_MODE {mode}\n'.encode('ascii'))
+
+
 def payload(console: Console, project: Path, item, roms, *, title: str, ntsc: bool, presentation: dict | None = None) -> dict:
     """The resources and the configuration of one game, in a private folder. A file is written only when it changes."""
     from .metadata import write_game_metadata
@@ -155,6 +165,7 @@ def payload(console: Console, project: Path, item, roms, *, title: str, ntsc: bo
         (project / 'embedded_resources.S').touch()   # the same, where the assembler includes them
     write('cd32_game_config.h', f'#pragma once\n#define RR_CD32_TITLE {json.dumps(title)}\n#define RR_CD32_NTSC {int(ntsc)}\n'
           f'#define RR_CD32_SAVES_MAGIC {json.dumps(console.saves_magic.decode())}\n')
+    pad_config(project, {'acts_as': 'joystick', 'sure': True})           # until the reference runs say it
     write('retro16_state_config.h', state_config(console, item.sha256, title, roms, ntsc))
     write('runtime_feedback_config.h', f'#define RR_FEEDBACK_SYSTEM "{console.system}"\n#define RR_FEEDBACK_IDENTITY "{item.sha256}"\n')
     return {'artwork': artwork, 'windows_metadata': metadata}

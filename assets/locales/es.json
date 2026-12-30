@@ -850,14 +850,18 @@
   },
   "runtime:cd32": {
     "2 players: game menu | pad 2: mouse port": "2 jugadores: menú del juego | mando 2: puerto ratón",
+    "A mouse game? F2, gamepad page: Acts as": "Juego de ratón: F2, página del mando, Actúa como",
     "Acts as": "Actúa como",
     "Auto (last used)": "Auto (último usado)",
+    "Both": "Ambos",
     "Forward": "Avance",
     "Mouse port": "Puerto del ratón",
     "Mouse port: mouse": "Puerto del ratón: ratón",
     "Mouse port: pad 2": "Puerto del ratón: mando 2",
     "Pad 2": "Mando 2",
+    "Pad or mouse (click the window)": "Mando o ratón (haz clic en la ventana)",
     "Reverse": "Retroceso",
+    "The Amiga's F1 to F10": "F1 a F10 del Amiga",
     "Yellow": "Amarillo"
   },
   "runtime:cdi": {
@@ -868,12 +872,16 @@
   },
   "runtime:cdtv": {
     "2 players: game menu | pad 2: mouse port": "2 jugadores: menú del juego | mando 2: puerto ratón",
+    "A mouse game? F2, gamepad page: Acts as": "Juego de ratón: F2, página del mando, Actúa como",
     "Acts as": "Actúa como",
     "Auto (last used)": "Auto (último usado)",
+    "Both": "Ambos",
     "Mouse port": "Puerto del ratón",
     "Mouse port: mouse": "Puerto del ratón: ratón",
     "Mouse port: pad 2": "Puerto del ratón: mando 2",
-    "Pad 2": "Mando 2"
+    "Pad 2": "Mando 2",
+    "Pad or mouse (click the window)": "Mando o ratón (haz clic en la ventana)",
+    "The Amiga's F1 to F10": "F1 a F10 del Amiga"
   },
   "runtime:coleco": {
     "On-screen keypad": "Teclado en pantalla"

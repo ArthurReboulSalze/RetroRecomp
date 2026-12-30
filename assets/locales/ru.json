@@ -850,14 +850,18 @@
   },
   "runtime:cd32": {
     "2 players: game menu | pad 2: mouse port": "2 игрока: меню игры | геймпад 2: порт мыши",
+    "A mouse game? F2, gamepad page: Acts as": "Игра для мыши? F2, страница геймпада: Режим",
     "Acts as": "Режим",
     "Auto (last used)": "Авто (последнее)",
+    "Both": "Оба",
     "Forward": "Вперёд",
     "Mouse port": "Порт мыши",
     "Mouse port: mouse": "Порт мыши: мышь",
     "Mouse port: pad 2": "Порт мыши: геймпад 2",
     "Pad 2": "Геймпад 2",
+    "Pad or mouse (click the window)": "Геймпад или мышь (щёлкни окно)",
     "Reverse": "Назад",
+    "The Amiga's F1 to F10": "F1–F10 компьютера Amiga",
     "Yellow": "Жёлтая"
   },
   "runtime:cdi": {
@@ -868,12 +872,16 @@
   },
   "runtime:cdtv": {
     "2 players: game menu | pad 2: mouse port": "2 игрока: меню игры | геймпад 2: порт мыши",
+    "A mouse game? F2, gamepad page: Acts as": "Игра для мыши? F2, страница геймпада: Режим",
     "Acts as": "Режим",
     "Auto (last used)": "Авто (последнее)",
+    "Both": "Оба",
     "Mouse port": "Порт мыши",
     "Mouse port: mouse": "Порт мыши: мышь",
     "Mouse port: pad 2": "Порт мыши: геймпад 2",
-    "Pad 2": "Геймпад 2"
+    "Pad 2": "Геймпад 2",
+    "Pad or mouse (click the window)": "Геймпад или мышь (щёлкни окно)",
+    "The Amiga's F1 to F10": "F1–F10 компьютера Amiga"
   },
   "runtime:coleco": {
     "On-screen keypad": "Экранная клавиатура"

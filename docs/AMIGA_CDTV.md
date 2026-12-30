@@ -59,10 +59,10 @@ On 24 December 2026 it passed on Windows and on a Debian 13 PC, with the same co
 ROMs with no disc on the two systems: the pictures of frames 200, 500 and 900 are the same files. No commercial disc has been converted on Linux yet.
 
 **The game** (`hostkit/adapters/rrhk_cdtv.c`, with `rrhk_amiga_cd.inc`, which the CD32 shares) is played as on the Amiga 500: the joystick
-(arrows, S button A, D button B), the pad's Start as the remote control's Enter, the whole keyboard (Enter is the Amiga's Return), and the PC's mouse, taken by a click and freed by the middle button or Ctrl+Alt+M. F1 to F10 are the
-game's and Retro-Recomp's keys are under Ctrl (Ctrl+F1 help, Ctrl+F2 menu, Ctrl+F8 and Ctrl+F9 the quick states); Ctrl+Alt+K gives every key to the game
-([CONTROLS.md](CONTROLS.md#computer-function-keys-the-computers)). **A game made for the mouse** is played with the pad
-too: **Acts as**, at the top of player 1's gamepad page, makes it the mouse. The rest of the remote control is not offered: its keypad digits and its Enter are those of the PC's keypad, and its Escape is
+(arrows, S button A, D button B), the pad's Start as the remote control's Enter, the whole keyboard (Enter is the Amiga's Return), and the PC's mouse, taken by a click and freed by the middle button or Ctrl+Alt+M. Retro-Recomp's
+keys are direct, as on a console (F1 help, F2 menu, F8 and F9 the quick states; since 1.20.0); the game gets the Amiga's F1 to F10 with Ctrl, or every key with Ctrl+Alt+K
+([CONTROLS.md](CONTROLS.md#the-amiga-cd32-and-the-cdtv)). **A game made for the mouse** is played with the pad from its first second: the pad is the joystick and the mouse at once, as the remote control is either, unless the
+routes of the conversion showed that the disc hears one of them only or stops on the other. **Acts as**, at the top of player 1's gamepad page, changes it. The rest of the remote control is not offered: its keypad digits and its Enter are those of the PC's keypad, and its Escape is
 the Escape key after Ctrl+Alt+K; Play, Stop, Forward and Reverse have no key. Player 2's pad is a joystick in the mouse's port.
 
 **Converted by its author on 23 December 2026**, on Windows, 4 to 6 minutes each: Turrican, Tie Break, Defender of the Crown, Lemmings, SimCity, Battlestorm, The Town

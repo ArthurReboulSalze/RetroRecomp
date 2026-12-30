@@ -20,6 +20,7 @@ extern "C" {
 
 #include "cd32_disc.h"
 #include "cd32_game_config.h"
+#include "cd32_pad_config.h"
 #include "cd32_host.h"
 #include "cd32_machine.h"
 
@@ -108,6 +109,7 @@ int rr_cd32_port1_device(void) { return machine->port1_device(); }
 void rr_cd32_restart(void) { machine->restart(); audio_taken = machine->sound().size(); }
 unsigned rr_cd32_frame_index(void) { return (unsigned)machine->frames(); }
 bool rr_cd32_ntsc(void) { return RR_CD32_NTSC != 0; }
+int rr_cd32_pad_mode(void) { return RR_CD_PAD_MODE; }
 static const int full_lines = RR_CD32_NTSC ? rr_cd32::PICTURE_LINES_NTSC : rr_cd32::PICTURE_LINES_PAL;
 static int fields(void) { return machine->picture_lines() / full_lines; }
 const uint32_t *rr_cd32_picture(void) {

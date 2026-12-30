@@ -850,14 +850,18 @@
   },
   "runtime:cd32": {
     "2 players: game menu | pad 2: mouse port": "2 joueurs : menu du jeu | manette 2 : port souris",
+    "A mouse game? F2, gamepad page: Acts as": "Un jeu à la souris ? F2, page manette : Sert de",
     "Acts as": "Sert de",
     "Auto (last used)": "Auto (dernier utilisé)",
+    "Both": "Les deux",
     "Forward": "Avance",
     "Mouse port": "Port souris",
     "Mouse port: mouse": "Port souris : souris",
     "Mouse port: pad 2": "Port souris : manette 2",
     "Pad 2": "Manette 2",
+    "Pad or mouse (click the window)": "Manette ou souris (clique dans la fenêtre)",
     "Reverse": "Retour",
+    "The Amiga's F1 to F10": "F1 à F10 de l’Amiga",
     "Yellow": "Jaune"
   },
   "runtime:cdi": {
@@ -868,12 +872,16 @@
   },
   "runtime:cdtv": {
     "2 players: game menu | pad 2: mouse port": "2 joueurs : menu du jeu | manette 2 : port souris",
+    "A mouse game? F2, gamepad page: Acts as": "Un jeu à la souris ? F2, page manette : Sert de",
     "Acts as": "Sert de",
     "Auto (last used)": "Auto (dernier utilisé)",
+    "Both": "Les deux",
     "Mouse port": "Port souris",
     "Mouse port: mouse": "Port souris : souris",
     "Mouse port: pad 2": "Port souris : manette 2",
-    "Pad 2": "Manette 2"
+    "Pad 2": "Manette 2",
+    "Pad or mouse (click the window)": "Manette ou souris (clique dans la fenêtre)",
+    "The Amiga's F1 to F10": "F1 à F10 de l’Amiga"
   },
   "runtime:coleco": {
     "On-screen keypad": "Pavé à l'écran"
