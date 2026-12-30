@@ -5,7 +5,7 @@ checked): in both shapes what is drawn at a point of the screen is what the gun 
 
 The Master System places its picture itself: the two functions of its adapter are cut from native/hostkit/adapters/rrhk_sms.c and run as they are.
 SDL's dummy drivers: a hidden window, no sound. Needs the C toolchain and the pinned static SDL2 of `.deps`; nothing is written outside DIR (default
-.build/hostkit-shape-selftest). About half a minute.
+.build/hostkit-shape-selftest). A minute and a half, more on a busy PC.
 """
 from __future__ import annotations
 

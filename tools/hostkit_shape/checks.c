@@ -10,6 +10,7 @@
  *     a second mouse, that say where they are;
  *   - each look of F3 fills the same place;
  *   - a pad's crosshair stays on the same point of the picture when the shape changes.
+ * Then the window: a game that takes another shape in its first moments, after a quick or a slow opening, ends in one of a whole scale.
  * Then the row: where it is, its words, what it writes, that the window follows at once and keeps its height, that the next start opens so, that
  * 16:9 comes first, that a match lets each player choose, and that a machine without it has no row and reads nothing.
  * SDL's dummy drivers, a hidden window, no sound; the mouse is made up by the linker's --wrap. Original Retro-Recomp code: MIT. */
@@ -65,7 +66,8 @@ static SDL_Rect crop, full_crop;                    /* the Master System adapter
 #include "shape_sms.h"                              /* its tv_width and game_rect, cut from rrhk_sms.c: sms_tv_width, sms_game_rect */
 
 static int width(void) { return consoles[console].columns; }
-static int height(void) { return consoles[console].rows; }
+static int rows_now;                                 /* a game that changed its number of lines; 0: the console's */
+static int height(void) { return rows_now ? rows_now : consoles[console].rows; }
 static int told(void) { return consoles[console].told; }
 static bool sms(void) { return console >= SMS; }
 static int console_tv(void) { return sms() ? sms_tv_width() : console <= SNES ? rrhk_tv_width(256, 256, pal) : rrhk_tv_width(1, 1, pal); }
@@ -94,17 +96,17 @@ static RrhkMachine machine = {
     .audio = audio, .interpreted = zero, .audio_interpreted = zero, .native_caption = RRHK_CORE_CAPTION, .frame_start = frame_start, .pointer_input = pointer_input, .pointer_players = 2, .input_frame = input_frame};
 const RrhkMachine *rrhk_adapter(void) { return &machine; }
 
-static void be(int which, bool fifty) {
+static void be_rows(int which, bool fifty, int rows) {
     static char named[80];
-    console = which; pal = fifty;
+    console = which; pal = fifty; rows_now = rows;
     snprintf(named, sizeof named, "%s, %s", consoles[which].name, fifty ? "50 Hz" : "60 Hz"); where = named;
     machine.pointer = consoles[which].pointer;
     machine.game_rect = sms() ? sms_game_rect : NULL;
     full_crop = (SDL_Rect){0, 0, 256, height()}; crop = (SDL_Rect){256 - width(), 0, width(), height()};
     for (int y = 0; y < height(); ++y) for (int x = 0; x < width(); ++x) picture[y * 320 + x] = 0xff000000u | (uint32_t)(x << 8) | (uint32_t)y;
 }
-static Uint64 opened;
-static void run(void (*next)(void)) { opened = SDL_GetTicks64(); script = next; stop = false; frames = 0; mouse_x = -1; rrhk_main(&machine, "Shape", 2); }
+static void be(int which, bool fifty) { be_rows(which, fifty, 0); }
+static void run(void (*next)(void)) { script = next; stop = false; frames = 0; mouse_x = -1; rrhk_main(&machine, "Shape", 2); }
 
 /* ---- the places ---- */
 static const struct { int w, h; } screens[] = {{1366, 768}, {1280, 1024}};
@@ -220,6 +222,27 @@ static void key(SDL_Scancode code) {
 static int kept_w, kept_h, row_at;
 /* the window of a Master System counts its left column, blanked or not: the picture keeps its scale when a game blanks it */
 static int window_width(bool tv) { return !tv ? sms() ? 256 : told() : sms() ? rrhk_tv_width(256, 256, pal) : console_tv(); }
+/* A window of a whole scale of the picture. At 1x there is no smaller scale to fall to: the window is the picture shown, its column blanked. */
+static bool window_whole(bool tv, int w, int h) {
+    const int k = h / height();
+    return k >= 1 && h % height() == 0 && w == (k > 1 ? window_width(tv) : tv ? console_tv() : told()) * k;
+}
+/* The window has taken the picture's size, at a whole scale, and keeps it for longer than a new shape waits (FIT_SHAPE_MS). It waits for that
+ * state, never for a time: on a busy PC the opening alone can last seconds, and the kit sizes the window from the first frame on. True too
+ * after WAIT_MS without it: the checks that follow then say what is wrong. */
+enum { HELD_MS = 700, WAIT_MS = 20000 };
+static Uint64 waited_from, held_from;
+static bool window_there(bool tv) {
+    int w = 0, h = 0;
+    const Uint64 now = SDL_GetTicks64();
+    if (!waited_from) waited_from = now;
+    SDL_GetWindowSize(rrhk_window(), &w, &h);
+    if (rrhk_window_fit_state(NULL, NULL) < 1 || !window_whole(tv, w, h)) held_from = 0;
+    else if (!held_from) held_from = now;
+    if (!(held_from && now - held_from >= HELD_MS) && now - waited_from < WAIT_MS) return false;
+    waited_from = held_from = 0;
+    return true;
+}
 static void row_script(void) {
     RrhkUi *ui = rrhk_ui();
     SDL_Window *window = rrhk_window();
@@ -227,7 +250,7 @@ static void row_script(void) {
     SDL_GetWindowSize(window, &w, &h);
     switch (row_at) {
     case 0:
-        if (SDL_GetTicks64() - opened < 1200) return;                               /* the opening's own sizing is over */
+        if (!window_there(false)) return;                                           /* the opening's own sizing is over */
         CHECK(!ui->tv_shape && ini(L"picture_shape") <= 0);
         CHECK(w == window_width(false) * (h / height()) && h % height() == 0);                       /* square, by default: the window as it always was */
         kept_w = w; kept_h = h;
@@ -248,6 +271,20 @@ static void row_script(void) {
     case 5: CHECK(ui->tv_shape == 1); stop = true; ui->menu = 0; ++row_at; break;
     default: break;
     }
+}
+/* A game that takes another shape in its first moments, after an opening as slow as a busy PC's (first turn) or a quick one: the window ends
+ * at a whole scale of the last picture. Each starts from the window of the one before, of another shape. */
+static const struct { int from, from_rows, to, to_rows; bool fifty; } early[] = {
+    {SMS, 0, SMS_BLANKED, 0, true}, {SMS_BLANKED, 0, SMS, 0, true}, {SMS, 0, SMS, 224, true}, {SMS, 224, SMS, 0, false}, {MD256, 0, MD320, 0, false}, {MD320, 0, MD256, 0, true}, {SMS, 0, SMS, 0, true}};
+static int early_at, early_tv, early_slow;
+static void early_script(void) {
+    int w = 0, h = 0;
+    if (!frames) { rrhk_ui()->tv_shape = early_tv; rrhk_ui()->fullscreen = 0; rrhk_ui()->filter = 0; waited_from = held_from = 0; if (early_slow) SDL_Delay(1300); }
+    if (frames == 3) be_rows(early[early_at].to, early[early_at].fifty, early[early_at].to_rows);
+    if (frames <= 3 || !window_there(early_tv != 0)) return;
+    SDL_GetWindowSize(rrhk_window(), &w, &h);
+    CHECK(window_whole(early_tv != 0, w, h));
+    stop = true;
 }
 static void again_script(void) {                                           /* the next start: the window opens so, from its first frame */
     int w = 0, h = 0;
@@ -290,6 +327,10 @@ int main(int argc, char **argv) {
         run(row_script); CHECK(row_at == 6);
         run(again_script);
         machine.tv_width = NULL; run(without_script); machine.tv_width = console_tv;
+    }
+    for (int n = 0; n < 2 * (int)SDL_arraysize(early) + 3; ++n) {             /* all of them in both shapes, then the first three after a slow opening */
+        early_at = n % (int)SDL_arraysize(early); early_tv = n / (int)SDL_arraysize(early) & 1; early_slow = n >= 2 * (int)SDL_arraysize(early);
+        be_rows(early[early_at].from, early[early_at].fifty, early[early_at].from_rows); run(early_script);
     }
     printf("%d checks, %d failure(s)\n", checks, failures);
     return failures ? 1 : 0;
