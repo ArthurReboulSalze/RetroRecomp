@@ -20,6 +20,7 @@ class RomFolderServices:
 
     @background
     def op_rom_library(self):
+        self.setup_recognise_late()
         return rom_folder_map.state(self.saved, self.language)
 
     @background

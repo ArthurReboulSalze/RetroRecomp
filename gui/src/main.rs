@@ -28,6 +28,12 @@ mod display;
 mod earlier;
 mod extras;
 mod extras_app;
+mod first_start;
+mod first_start_app;
+#[cfg(test)]
+mod first_start_scenes;
+#[cfg(test)]
+mod first_start_tests;
 mod form;
 mod games;
 mod games_app;

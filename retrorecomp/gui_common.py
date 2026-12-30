@@ -63,6 +63,8 @@ INTERFACE_PREFERENCES = ('bios_free', 'coverage_default_revision', 'gb_validatio
                          'folder_icons',
                          # Read by the bridge's start_roms: whether the ROMS folder is queued at start.
                          'load_roms_at_start', 'restore_queue_at_start',
+                         # Which of the first start's panels the player went through (first_start.py), window only.
+                         'setup',
                          # The front-end's actions menu, a wheel or the whole list: read by the front-end as it draws it.
                          'front_end_menu',
                          # « Pad light » (HOST_KIT D61): the window lights its pads and copies it into the games' settings files.

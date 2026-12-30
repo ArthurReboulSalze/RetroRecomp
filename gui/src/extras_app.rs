@@ -27,6 +27,7 @@ pub enum Panel {
     Report(Report),
     Progress(Progress),
     Roms(Box<crate::roms::Roms>),
+    Setup(Box<crate::first_start::Setup>),
 }
 
 /// A software update the last look found.
@@ -108,6 +109,16 @@ pub struct Extras {
     pub copies: crate::copies::Asked,
     /// The question about the Neo Geo's BIOS before that one, and what waits for it (firmware_app.rs).
     pub bios: crate::firmware_app::Asked,
+    /// What opened by itself while the first start's panels showed: it comes when they end (first_start_app.rs).
+    pub setup_waiting: Vec<Overlay>,
+    /// They were asked for in Options: shown once it is closed.
+    pub setup_again: bool,
+    /// The last search of BIOS files they asked for: an earlier one's answer is not theirs.
+    pub setup_search: u32,
+    /// The same of the ROM folder they asked about.
+    pub setup_roms: u32,
+    /// Files dropped on them: they join the queue when they end.
+    pub setup_dropped: Vec<String>,
 }
 
 impl Extras {
@@ -146,6 +157,15 @@ pub(crate) enum XPending {
     RomsSaved(usize),
     RomsPaste,
     EarlierRemove,
+    /// The first start's panels.
+    Setup,
+    SetupRoms(u32),
+    SetupBios,
+    SetupSearch(u32),
+    SetupCopy,
+    SetupColour(usize),
+    SetupPaste,
+    SetupEnd,
 }
 
 impl Ui {
@@ -183,6 +203,7 @@ impl App {
                 Panel::Report(report) => report.paint(p, size, &ui.strings),
                 Panel::Progress(progress) => progress.paint(p, size),
                 Panel::Roms(roms) => roms.paint(p, size, &ui.strings, ui.may_add()),
+                Panel::Setup(setup) => setup.paint(p, size, ui),
             }
         }
         ui.extras.panels = panels;
@@ -231,6 +252,7 @@ impl App {
         }
         Some(match panel {
             Panel::Roms(_) => false,
+            Panel::Setup(setup) => setup.moved(x, y),
             Panel::Help(help) => help.moved(x, y),
             Panel::Credits(credits) => credits.moved(x, y),
             Panel::Notices(notices) => notices.view.dragged(y) || notices.hits.moved(x, y),
@@ -263,6 +285,8 @@ impl App {
             // the sheet keeps what it set as it went (« Save »); a name being typed is set first, as by any press
             Panel::Roms(roms) if roms.hits.outside(x, y) && roms.drag_free() => Some(XAct::RomsSave),
             Panel::Roms(roms) => roms.press(x, y),
+            // around the card: nothing, a choice is not lost by a press beside it
+            Panel::Setup(setup) => setup.press(x, y),
         };
         if let Some(Panel::Roms(_)) = self.ui.extras.panels.last() {
             self.roms_pressed(&act);
@@ -285,7 +309,7 @@ impl App {
                         view.release();
                     }
                 }
-                Panel::Progress(_) => {}
+                Panel::Progress(_) | Panel::Setup(_) => {}
                 Panel::Roms(roms) => roms.release(),
             }
         }
@@ -305,13 +329,13 @@ impl App {
                     view.scroll(-lines);
                 }
             }
-            Panel::Progress(_) => {}
+            Panel::Progress(_) | Panel::Setup(_) => {}
             Panel::Roms(roms) => roms.wheel(lines, step),
         }
         true
     }
 
-    pub(crate) fn panel_key(&mut self, key: &Key, typed: Option<&str>) -> bool {
+    pub(crate) fn panel_key(&mut self, key: &Key, typed: Option<&str>, repeat: bool) -> bool {
         let control = self.mods.control_key() || self.mods.super_key();
         let step = crate::paint::Scale(self.scale).px(35.0);
         let escape = matches!(key, Key::Named(winit::keyboard::NamedKey::Escape));
@@ -345,6 +369,10 @@ impl App {
                 self.roms_key(key, typed);
                 None
             }
+            Panel::Setup(_) => {
+                self.setup_key(key, typed, repeat);
+                None
+            }
         };
         if let Some(act) = act {
             self.extra_act(act);
@@ -369,7 +397,9 @@ impl App {
 
     pub(crate) fn extra_act(&mut self, act: XAct) {
         match act {
+            XAct::Close if self.setup_escape() => {}
             XAct::Close => self.close_panel(),
+            XAct::Setup(act) => self.setup_act(act),
             XAct::EarlierReplace(replace) => self.earlier_replace(replace),
             XAct::EarlierRemove(keys) => self.earlier_remove(keys),
             XAct::Open(address) => crate::local::open_page(address),
@@ -579,6 +609,8 @@ impl App {
             }
             XPending::RomsSaved(count) => self.roms_bios_saved(count, error),
             XPending::RomsPaste => self.roms_paste(answer.get("text").str()),
+            pending @ (XPending::Setup | XPending::SetupRoms(_) | XPending::SetupBios | XPending::SetupSearch(_) | XPending::SetupCopy | XPending::SetupColour(_)
+                       | XPending::SetupPaste | XPending::SetupEnd) => self.setup_answer(pending, answer, error),
             XPending::Paste => {
                 if let Some(Panel::Report(report)) = self.ui.extras.panels.last_mut() {
                     report.memo.insert(answer.get("text").str());
@@ -623,6 +655,7 @@ impl App {
                 if let Some(Panel::Progress(progress)) = self.ui.extras.panels.last_mut() {
                     progress.step = text;
                 }
+                self.setup_progress(event.get("files").num() as u64);
             }
             _ => return false,
         }
@@ -1174,6 +1207,10 @@ impl App {
                 self.roms_root_picked(paths);
                 true
             }
+            "setup_roms" | "setup_bios" => {
+                self.setup_picked(key, paths);
+                true
+            }
             "firmware_search" => {
                 if let Some(folder) = paths.into_iter().next() {
                     self.firmware_search(folder);
@@ -1325,6 +1362,7 @@ fn panel_period(top: Option<&Panel>, seen: bool) -> Option<u64> {
         Some(Panel::Credits(_)) if seen => Some(crate::credits::FRAME_MS),
         Some(Panel::Progress(progress)) if seen && progress.share.is_none() => Some(40),
         Some(Panel::Roms(roms)) if seen => roms.moving(),
+        Some(Panel::Setup(setup)) if seen => setup.moving(),
         _ => None,
     }
 }

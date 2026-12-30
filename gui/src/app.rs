@@ -1001,6 +1001,7 @@ impl App {
                 }
             }
         }
+        self.setup_first();
         self.redraw();
     }
 
@@ -1026,17 +1027,12 @@ impl App {
                 self.request("announcement", Json::Obj(Vec::new()), Pending::Announcement);
                 self.account_start();
                 self.extras_start(&answer);
+                // over the window, its queue and what the start brings back, once all of it is asked for
+                self.setup_at_start(&answer);
             }
             Pending::Strings(code) => {
-                if error.is_some() {
-                    return;
-                }
-                self.ui.language = code;
-                self.take_strings(answer.get("strings"), answer.get("strings_en"));
-                self.ui.options.sort(&self.ui.strings);
-                self.ui.wall.facts.clear();
-                if self.ui.wall.open {
-                    self.wall_rebuild(true);
+                if error.is_none() {
+                    self.setup_language(code, &answer);
                 }
             }
             Pending::Restore => {
@@ -1214,6 +1210,17 @@ impl App {
         }
     }
 
+    /// Another language: its words, and what was sorted or built from the last one's.
+    pub(crate) fn setup_language(&mut self, code: String, answer: &Json) {
+        self.ui.language = code;
+        self.take_strings(answer.get("strings"), answer.get("strings_en"));
+        self.ui.options.sort(&self.ui.strings);
+        self.ui.wall.facts.clear();
+        if self.ui.wall.open {
+            self.wall_rebuild(true);
+        }
+    }
+
     /// The interface's words, and the log's: the English catalogue the converter sends beside them when the language is not English.
     fn take_strings(&mut self, strings: &Json, english: &Json) {
         self.ui.strings.set(strings.obj().iter().map(|(key, value)| (key.clone(), value.str().to_string())).collect());
@@ -1350,7 +1357,7 @@ impl App {
         }
     }
 
-    fn add_rows(&mut self, rows: &[Json]) {
+    pub(crate) fn add_rows(&mut self, rows: &[Json]) {
         let mut requests = Vec::new();
         for value in rows {
             let mut row = Row::from_json(value);
@@ -2526,7 +2533,7 @@ impl App {
             self.redraw();
             return;
         }
-        if self.panel_key(key, typed) {
+        if self.panel_key(key, typed, repeat) {
             self.redraw();
             return;
         }
@@ -2776,7 +2783,7 @@ impl App {
 
     /// The next moment something must move on its own: the spinner's next frame, a hint to show.
     fn next_wake(&mut self) -> Option<Instant> {
-        if self.lookup_again() || self.tools_question_due() || self.restart_due() {
+        if self.lookup_again() || self.setup_due() || self.tools_question_due() || self.restart_due() {
             self.redraw();
         }
         if self.geometry_due.is_some_and(|due| Instant::now() >= due) {
@@ -3210,7 +3217,7 @@ impl App {
             let paths = std::mem::take(&mut self.dropped);
             // dropped on the card of « Other », an image is its picture; on a path field of Options, a file or folder fills it; anywhere else,
             // it joins the queue
-            if !self.other_drop(&paths) && !self.covers_drop(&paths) && !self.option_drop(&paths) {
+            if !self.setup_drop(&paths) && !self.other_drop(&paths) && !self.covers_drop(&paths) && !self.option_drop(&paths) {
                 if self.ui.games.open && !self.ui.options_open {
                     self.ui.games.open = false; // ROMs dropped on Compiled Games join the queue, shown again
                 }

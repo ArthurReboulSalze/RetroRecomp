@@ -100,7 +100,7 @@ INTERFACE_MODULES = frozenset(('__init__', 'i18n', 'interface_strings',
                                # The ROM folder mapping (a front-end's folder names under one root) and its bridge requests.
                                'rom_folder_map', 'ui_bridge_roms',
                                # The row's « Replace » / « Keep both » and the « Remove » after it, for the exes made one per disc.
-                               'ui_bridge_earlier', 'ui_bridge_copies',
+                               'ui_bridge_earlier', 'ui_bridge_copies', 'ui_bridge_setup', 'first_start',
                                # Which BIOS a conversion is given, the player's own or a free one we ship: the archive's identity is in the request.
                                'ui_bridge_bios', 'bios_choice',
                                # Front-end: the compiled games as a wall of box art (another view of Compiled Games).

@@ -413,6 +413,12 @@ each, unless another window of the installation is open or may be; the living co
 so a file that would not move is used where it is. An object that keeps its path for a whole session asks again at each use
 (`data_places.Kept`). The two that stay, `cover-sources.json` and `cdi-video.json`, belong to modules the stamps hash.
 
+A first start, and once the start after an update that brings them, shows four panels over the window (`gui/src/first_start.rs` draws them,
+`first_start_app.rs` asks): the hello says whether they are due (`retrorecomp/first_start.py`, the preference `setup` with the number of
+the panels gone through), never in a test nor beside the installation. What would open by itself meanwhile waits until they end. Nothing
+they do reads a ROM: the folder is kept (`ui_bridge_setup.py`), and the one thing that runs by itself with it, the send of discoveries,
+looks at known paths only.
+
 The window does not wait for the bridge to draw. Each `hello` is kept in the data folder (`settings/window-start.json`,
 `ui_bridge.START_FILE`), and the next start opens with it, the preferences read again on top (`gui/src/local.rs`). The
 bridge's own hello, a moment later, replaces it. That file is a cache: the strings and the machines stay the converter's,

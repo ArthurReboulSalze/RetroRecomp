@@ -297,7 +297,7 @@ pub fn paint(ui: &Ui, rect: Rect, p: &mut Paint, hover: bool) {
 impl Ui {
     /// The downloaded update's question may be asked now: it waits, no line runs and no other card is open. Taken once.
     pub(crate) fn restart_due(&mut self) -> bool {
-        if !self.extras.update_waiting || self.converting || self.overlay.is_some() {
+        if !self.extras.update_waiting || self.converting || self.overlay.is_some() || crate::first_start_app::shown(self).is_some() {
             return false;
         }
         self.extras.update_waiting = false;

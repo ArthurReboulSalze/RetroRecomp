@@ -371,6 +371,11 @@ gui/src/extras.rs
 gui/src/extras_app.rs
 gui/src/firmware_app.rs
 gui/src/firmware_card.rs
+gui/src/first_start.rs
+gui/src/first_start_app.rs
+gui/src/first_start_scenes.rs
+gui/src/first_start_tests.rs
+gui/src/first_start_words.json
 gui/src/form.rs
 gui/src/games.rs
 gui/src/games_app.rs
@@ -1823,6 +1828,7 @@ retrorecomp/firmware_back.py
 retrorecomp/firmware_held.py
 retrorecomp/firmware_search.py
 retrorecomp/firmware_store.py
+retrorecomp/first_start.py
 retrorecomp/folder_icons.py
 retrorecomp/format_routing.py
 retrorecomp/freshness.py
@@ -2306,6 +2312,7 @@ retrorecomp/ui_bridge_options.py
 retrorecomp/ui_bridge_phone.py
 retrorecomp/ui_bridge_programs.py
 retrorecomp/ui_bridge_roms.py
+retrorecomp/ui_bridge_setup.py
 retrorecomp/updater.py
 retrorecomp/upstreams.py
 retrorecomp/validation.py
@@ -2563,6 +2570,7 @@ tests/test_firmware_back.py
 tests/test_firmware_held.py
 tests/test_firmware_not_games.py
 tests/test_firmware_search.py
+tests/test_first_start.py
 tests/test_folder_icons.py
 tests/test_formats.py
 tests/test_freshness.py

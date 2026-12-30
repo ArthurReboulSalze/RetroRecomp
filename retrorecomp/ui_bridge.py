@@ -30,7 +30,7 @@ from .i18n import STRINGS, catalog, english_of, game_boy_validation_default, log
 from .languages import LANGUAGE_NAMES, LANGUAGES, language_code
 from .packing import compression_from_preferences, set_compression
 from .paths import (
-    ROOT, ASSETS, PreferencesUnreadable, console_options, data_directory, feedback_search_paths, load_preferences, pad_light_choice,
+    ROOT, ASSETS, _PREFERENCES_LOCK, PreferencesUnreadable, console_options, data_directory, feedback_search_paths, load_preferences, pad_light_choice,
     preferences_file, preferred_games_root, preferences_set, read_preferences, selected_bios_path, update_preferences,
 )
 from .platforms import open_local
@@ -50,6 +50,7 @@ from .ui_bridge_options import OptionsServices
 from .ui_bridge_roms import RomFolderServices
 from .ui_bridge_bios import BiosServices
 from .ui_bridge_copies import CopiesServices
+from .ui_bridge_setup import SetupServices
 from .ui_bridge_earlier import EarlierServices
 
 PROTOCOL = 1
@@ -60,7 +61,7 @@ START_FILE = 'window-start.json'
 # split, as a first start and the header's wordmark show it.
 LOG_USUAL = 0.735
 # Hello fields that hold for one start only, never kept.
-START_SKIPPED = ('another', 'update_error')
+START_SKIPPED = ('another', 'update_error', 'setup')
 # Fields of a BatchItem the window shows or sends back.
 SCAN_SAVE_EVERY = 10.0                  # seconds between two saves of the queue while a scan runs
 ITEM_FIELDS = ('title', 'system', 'size', 'error', 'refusal', 'video_hint', 'standard_override', 'variant', 'skipped',
@@ -281,6 +282,11 @@ class Messages:
             bridge.counts()
         else:
             bridge.game_message(kind, rest)
+
+
+def first_language_here() -> str | None:
+    from . import first_start
+    return first_start.first_language() if first_start.installation_only() else None
 
 
 def reset_look_once() -> dict:
@@ -518,7 +524,7 @@ class EnglishView:
 
 class Bridge(RunHost, SharedBaseRun, OptionsServices, GamesServices, OnlineServices, FrontEndServices, MultiplayerServices,
              NearbyServices, PhoneServices, ExtrasServices, RomFolderServices, EarlierServices, CopiesServices, BiosServices,
-             ProgramServices):
+             ProgramServices, SetupServices):
     """The converter's side of the Rust interface: the queue's items by key, the preferences, and the running line."""
 
     # set in __init__; here too for a bridge a test builds without it (always replaced, never changed in place)
@@ -539,7 +545,9 @@ class Bridge(RunHost, SharedBaseRun, OptionsServices, GamesServices, OnlineServi
         self.preferences_told = False
         # what the window's own writes left only in memory, the file refusing them: merged into the next save that works
         self.preferences_pending: dict = {}
-        self.language = language_code(self.saved.get('language') or self.start_language())
+        # a new player's window opens in the language of the installer, else of the computer (first_start.py)
+        self.language = language_code(self.saved.get('language') or self.start_language() or first_language_here())
+        self.setup_language = self.language
         self.items: dict[str, BatchItem] = {}
         self.results: dict[str, dict] = {}
         self.next_key = 0
@@ -677,6 +685,7 @@ class Bridge(RunHost, SharedBaseRun, OptionsServices, GamesServices, OnlineServi
                 'ready_en': tr('ready', 'en'), 'start_front_end': self.saved.get('start_front_end') is True,
                 'start_front_end_fullscreen': self.saved.get('start_front_end_fullscreen') is True,
                 'frozen': bool(getattr(sys, 'frozen', False)), 'update_error': os.environ.get(UPDATE_ERROR_VARIABLE, '')}     # the log's welcome is in English in every language (gui_welcome)
+        answer['setup'] = self.setup_due()      # before this hello is kept: a kept one says the player had a window
         self.save_start(answer)
         try:
             read_preferences()
@@ -729,19 +738,28 @@ class Bridge(RunHost, SharedBaseRun, OptionsServices, GamesServices, OnlineServi
         self.set_preferences(values)
         return {}
 
-    def set_preferences(self, values: dict):
+    def set_preferences(self, values: dict, wanted=None):
         """The window's preferences changed: merged into the file as it is on disk. When that file cannot be read (save_preferences
         refuses it) or written (a read-only folder, a lock), nothing is written: this run keeps the values, they wait in
-        `preferences_pending` for the next save that works (this one or the Options save), and the player is told once."""
+        `preferences_pending` for the next save that works (this one or the Options save), and the player is told once. `wanted()`
+        False once the file is this writer's: what was asked is no longer wanted (first start's panels), and nothing is kept."""
         pending = {**self.preferences_pending, **values}
-        try:
-            saved = update_preferences(preferences_set(pending))      # its paths normalised before the lock
-        except OSError as error:
-            self.preferences_pending = pending
-            self.saved = {**self.saved, **values}
-            self.preferences_refused(error)
-            return
-        self.saved, self.preferences_pending = saved, {}
+        change = preferences_set(pending)       # its paths normalised before the lock
+
+        def write(latest):
+            self.setup_seen(latest)
+            return change(latest)
+        with _PREFERENCES_LOCK:                 # what the run keeps changes with the file, in the same order
+            if wanted is not None and not wanted():
+                return
+            try:
+                saved = update_preferences(write)
+            except OSError as error:
+                self.preferences_pending = pending
+                self.saved = {**self.saved, **values}
+                self.preferences_refused(error)
+                return
+            self.saved, self.preferences_pending = saved, {}
 
     def start_language(self) -> str | None:
         """The language the window last showed (its start file), for a start whose preferences name none: a settings file that
