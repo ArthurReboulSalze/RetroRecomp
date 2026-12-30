@@ -197,6 +197,24 @@ def played(console, identity: str) -> list[tuple[int, str]]:
     return sorted(found)
 
 
+def hardware_devices(console, blitter_shapes: int) -> list[dict]:
+    """The chips of the machine in the common report: none is a processor of its own, none has a count or a fallback."""
+    drive = {'by': 'Retro-Recomp', 'sound': 'the disc\'s samples on the console\'s clock, brought to 48,000 a second and added to Paula\'s',
+             'times': 'modelled, never compared with a console'}
+    if console.remote:
+        board = [{'id': 'cd_drive', 'kind': 'audio_unit', 'mode': 'emulated', 'details': {**drive, 'board': 'the DMA controller, the 6525 and the CR-511 drive, rewritten from MAME (licenses/mame-cdtv.md)'}}]
+    else:
+        board = [{'id': 'akiko', 'kind': 'video_unit', 'mode': 'emulated',
+                  'details': {'by': 'Retro-Recomp', 'is': 'the chunky-to-planar converter, the memory of the saves and the drive\'s controller, rewritten from CopperScreen (licenses/copperscreen.md)'}},
+                 {'id': 'cd_drive', 'kind': 'audio_unit', 'mode': 'emulated', 'details': drive}]
+    return [{'id': 'blitter', 'kind': 'video_unit', 'mode': 'copy blits of the shapes seen: specialised routines; line blits and other shapes: emulated',
+             'details': {'by': 'vAmiga', 'shapes_with_a_routine': blitter_shapes}},
+            {'id': 'agnus_copper', 'kind': 'video_unit', 'mode': 'emulated', 'details': {'by': 'vAmiga', 'copper': 'not compiled'}},
+            {'id': 'denise', 'kind': 'video_unit', 'mode': 'emulated', 'details': {'by': 'vAmiga'}},
+            {'id': 'paula', 'kind': 'audio_unit', 'mode': 'emulated', 'details': {'by': 'vAmiga'}},
+            *board]
+
+
 def generate(console, project: Path, samples: list, opcodes: Path, images: list, blitter: list[dict], hints: list) -> dict:
     """The native code of these observations, of what a sweep reaches from them in these memories and of the blits these runs made."""
     from . import amiga_codegen, m68k_observed
@@ -437,6 +455,7 @@ def convert(path, *, system='cd32', title=None, output=None, cover=None, use_cov
                                     'reference_kind': 'the same machine with every instruction on its interpreter', 'cpu_agreement': True, 'cpu_fidelity_validated': False,
                                     'independent_cpu_oracle': False, 'hardware_fidelity_validated': False, 'full_game_validated': False},
               'video_model': {'standard': standard}, 'audio_cpu': None, 'audio_model': {'kind': 'Paula and the CD\'s sound, mixed', 'rate': 48000, 'channels': 2},
+              'hardware_devices': hardware_devices(console, generation['blitter_shapes']),
               'counter_unit': 'retired instructions', 'runtime_learning': False, 'runtime_feedback': feedback,
               'physical_latency_measured': False, 'latency_ms': None, 'hardware_accuracy_validated': False, 'full_game_validated': False,
               'game_states': {'supported': True, 'save_key': 'F8', 'load_key': 'F9', 'compatibility': 'exact disc, ROMs, machine sources and target', 'validation': states},

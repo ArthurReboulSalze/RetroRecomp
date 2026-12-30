@@ -47,6 +47,17 @@ class RouteTests(unittest.TestCase):
         self.assertEqual(conversion.script_text(rows, pad_too=False), '5 0 0 -3 0 1 -1\n9 0 0 0 0 0 -1\n20 0 0 0 0 0 -1\n')
 
 
+class DeviceTests(unittest.TestCase):
+    def test_the_common_report_names_every_chip_of_each_console(self):
+        from retrorecomp import report_schema
+        for console, own in ((CD32, ['akiko', 'cd_drive']), (CDTV, ['cd_drive'])):
+            entries = conversion.hardware_devices(console, 12)
+            kept = report_schema._hardware_devices({'hardware_devices': entries})       # an entry of a kind it does not know is dropped
+            self.assertEqual([device['id'] for device in kept], ['blitter', 'agnus_copper', 'denise', 'paula', *own])
+            self.assertEqual({device['fallback_present'] for device in kept}, {None})
+            self.assertEqual(kept[0]['details']['shapes_with_a_routine'], 12)
+
+
 class ActsAsTests(unittest.TestCase):
     """What player 1's pad is at first, so that no game is without control (Defender of the Crown II, Arthur, 30 December 2026)."""
 
