@@ -1340,7 +1340,7 @@
     "credits_cdi_rules": "Правила поиска кода",
     "credits_cdtv_drive": "Дисковод и чип портов CDTV, переписаны на C++ · Dirk Best, Peter Trauner",
     "credits_chd": "Чтение образов дисков CHD · Romain Tisserand",
-    "credits_contributor_popcar2": "Окно конвертера, переписанное на Rust · меню сохранений в игре · меньший размер игр Super Nintendo, Mega Drive и NES · первый pull request проекта",
+    "credits_contributor_popcar2": "Окно конвертера, переписанное на Rust · меню сохранений в игре · игры меньшего размера на всех консолях · проверка кода со множеством исправлений, в том числе для Linux · первый pull request проекта",
     "credits_contributor_sanviler": "Commodore Amiga: RR-Chips, наши собственные чипы для Amiga 500 и 1200 · Amiga CD32 и Commodore CDTV · игры на дискетах и в образах .hdf",
     "credits_contributors_feedback": "И спасибо всем, кто поделился своими отзывами: ваши сообщения и идеи очень быстро сделали Retro-Recomp лучше.",
     "credits_contributors_title": "УЧАСТНИКИ",

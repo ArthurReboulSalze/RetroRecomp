@@ -1340,7 +1340,7 @@
     "credits_cdi_rules": "コード検索のルール",
     "credits_cdtv_drive": "CDTV の CD ドライブとポートチップ (C++ で書き直し) · Dirk Best, Peter Trauner",
     "credits_chd": "CHD ディスクイメージの読み込み · Romain Tisserand",
-    "credits_contributor_popcar2": "コンバーターのウィンドウを Rust で書き直し · ゲーム内セーブメニュー · スーパーファミコン、メガドライブ、NES のゲームを小型化 · プロジェクト最初のプルリクエスト",
+    "credits_contributor_popcar2": "コンバーターのウィンドウを Rust で書き直し · ゲーム内セーブメニュー · 全機種でゲームを小型化 · コードの見直しと多くの修正（Linux も）· プロジェクト最初のプルリクエスト",
     "credits_contributor_sanviler": "Commodore Amiga: RR-Chips（Amiga 500と1200の独自チップ）· Amiga CD32とCommodore CDTV · フロッピーディスクと.hdfイメージのゲーム",
     "credits_contributors_feedback": "フィードバックを送ってくれたすべての人に、ありがとう。その報告とアイデアのおかげで、Retro-Recomp はとても早く進化しました。",
     "credits_contributors_title": "コントリビューター",

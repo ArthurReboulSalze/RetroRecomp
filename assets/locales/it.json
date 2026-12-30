@@ -1340,7 +1340,7 @@
     "credits_cdi_rules": "Regole della ricerca del codice",
     "credits_cdtv_drive": "Lettore CD e chip delle porte del CDTV, riscritti in C++ · Dirk Best, Peter Trauner",
     "credits_chd": "Lettore di immagini disco CHD · Romain Tisserand",
-    "credits_contributor_popcar2": "La finestra del convertitore riscritta in Rust · menu dei salvataggi nel gioco · giochi Super Nintendo, Mega Drive e NES più leggeri · la prima pull request del progetto",
+    "credits_contributor_popcar2": "La finestra del convertitore riscritta in Rust · menu dei salvataggi nel gioco · giochi più leggeri su ogni console · una revisione del codice con molte correzioni, anche su Linux · la prima pull request del progetto",
     "credits_contributor_sanviler": "Commodore Amiga: RR-Chips, i nostri chip per Amiga 500 e 1200 · Amiga CD32 e Commodore CDTV · giochi su dischetti e in immagini .hdf",
     "credits_contributors_feedback": "E grazie a tutte le persone che ci hanno dato il loro parere: le vostre segnalazioni e idee hanno fatto migliorare Retro-Recomp molto in fretta.",
     "credits_contributors_title": "CONTRIBUTORI",

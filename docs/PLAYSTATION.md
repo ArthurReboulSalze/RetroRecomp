@@ -513,7 +513,7 @@ polygons meet), Texture filtering
 CPU renderer always draws the console's own video memory, at 1x and without any enhancement, and that is what the game reads back and what a quick
 state keeps. The rows add a second picture that is only shown. So they change between two frames without a restart, and a state saved with the CPU
 loads with the card at 4x. That is unlike the other core, where a raised resolution on the CPU and PGXP change the run a little; the price is that the
-CPU draws the 1x picture beside the card's. The checks of a conversion use the CPU at 1x without PGXP. A film is shown at the console's own points
+CPU draws the 1x picture beside the card's. So on a weak graphics chip the card is slower than the CPU at 1x: choose the CPU there (heard by the owner on a laptop of 2012, 30 December 2026; not timed). The checks of a conversion use the CPU at 1x without PGXP. A film is shown at the console's own points
 whatever the resolution. Without a usable card (no OpenGL 3.3), or when it is lost
 while the game plays (OpenGL is asked at each frame, where the driver can tell), the CPU draws, the game says so and goes on; `tools/psxr_controls_selftest.py` checks both with a
 stand-in for the card. A real loss, a driver that starts again, was not provoked. What the card shows is compared with the console's memory by

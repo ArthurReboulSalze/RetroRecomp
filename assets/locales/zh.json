@@ -1340,7 +1340,7 @@
     "credits_cdi_rules": "代码搜索方法",
     "credits_cdtv_drive": "CDTV 的 CD 光驱和端口芯片 (用 C++ 重写) · Dirk Best, Peter Trauner",
     "credits_chd": "CHD 光盘映像读取 · Romain Tisserand",
-    "credits_contributor_popcar2": "用 Rust 重写转换器窗口 · 游戏内存档菜单 · 更小的超级任天堂、Mega Drive 和 NES 游戏 · 项目的第一个 pull request",
+    "credits_contributor_popcar2": "用 Rust 重写的转换器窗口 · 游戏内存档菜单 · 所有主机的游戏都更小 · 代码审查和许多修正，也包括 Linux · 项目的第一个 pull request",
     "credits_contributor_sanviler": "Commodore Amiga：RR-Chips，我们自己的 Amiga 500 和 1200 芯片 · Amiga CD32 和 Commodore CDTV · 软盘和 .hdf 映像格式的游戏",
     "credits_contributors_feedback": "也感谢所有向我们提出意见的人：你们的报告和建议让 Retro-Recomp 很快变得更好。",
     "credits_contributors_title": "贡献者",
