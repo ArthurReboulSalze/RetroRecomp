@@ -896,6 +896,8 @@
     "Select + R1 held": "Select + R1 удерживать"
   },
   "runtime:saturn": {
+    "Pads": "Геймпады",
+    "Ports: %s": "Порты: %s",
     "Texture filtering": "Фильтрация текстур",
     "The disc in this game file is damaged: convert it again.": "Диск в этом файле игры повреждён: конвертируйте игру заново.",
     "This game's save is damaged or in use by another program. Move it away to start without it:": "Сохранение этой игры повреждено или занято другой программой. Чтобы начать без него, переместите файл:"

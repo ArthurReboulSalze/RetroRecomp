@@ -13,6 +13,7 @@ BOOT = re.compile(r'^Saturn direct boot: (.+)$', re.M)
 PICTURE = re.compile(r'^Cannot render the current VDP2 configuration((?: [0-9a-f]{3}=[0-9a-f]{4})*)\s*\nFrame (\d+) render failed', re.M)
 RESERVED = re.compile(r'^reserved_reads count=(\d+) first=([0-9a-f]+) field=(\d+)', re.M)
 HELD_DRAWS = re.compile(r'^held_draws count=(\d+) field=(\d+)', re.M)
+LIGHT_GUN = re.compile(r'^light_gun ports=([12])', re.M)
 OWN_WORDS = re.compile(r'^own_words from=([0-9a-f]+) bytes=(\d+)', re.M)
 SOUND_LOST = re.compile(r'^sound_lost count=(\d+) first=([0-9a-f]+) field=(\d+) still=([01]) reason=(\S+)', re.M)
 SOUND_MISSED = re.compile(r'^sound_missed what=(voice|transfer|register) count=(\d+) first=([0-9a-f]+) value=([0-9a-f]+) field=(\d+)', re.M)
@@ -77,6 +78,11 @@ def assumptions(text: str) -> list[dict]:
                       'note': 'both SH-2 use these words of the work RAM at the same time, each behind its cache, which native code does not have; the second one has '
                               'its own copy of them, each line read again at its first use after the game took it out of the cache. On the console a line can also leave '
                               'the cache by itself, and what that processor writes there reaches the memory too'})
+    gun = LIGHT_GUN.search(text)
+    if gun is not None:
+        found.append({'id': 'light_gun_light', 'ports': int(gun.group(1)), 'status': 'a known difference',
+                      'note': "the light gun sees the beam wherever it aims in a picture that is on; a real one sees nothing in a dark place (Sega's note STN-41), "
+                              'which is why its games whiten the screen for a shot. Its delay is the one the game takes away where that was read, else a value between two games\''})
     lost = SOUND_LOST.search(text)
     if lost is not None and int(lost.group(1)):
         back = lost.group(4) == '0'
@@ -108,6 +114,8 @@ def assumptions(text: str) -> list[dict]:
 
 def assumption_in_words(used: dict) -> str:
     """One of them, for the conversion's log."""
+    if used['id'] == 'light_gun_light':
+        return 'the light gun sees the beam in the dark places of the picture too, where a real gun sees nothing.'
     if used['id'] == 'sh2_own_words':
         return (f'the second SH-2 has its own copy of {used["bytes"]} bytes from {used["first_address"]}, which both processors use at the same time; '
                 'close to the console\'s caches, not the same.')

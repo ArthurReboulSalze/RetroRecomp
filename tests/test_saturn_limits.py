@@ -75,6 +75,11 @@ class PictureTests(unittest.TestCase):
         self.assertIn('not a fact', found['status'])
         self.assertIn('read 15 times at reserved addresses (first 8606a3a2)', saturn_limits.assumption_in_words(found))
 
+    def test_the_light_a_gun_sees_in_the_dark_is_a_difference_of_the_report(self):
+        found, = saturn_build.read_run(RUN + 'light_gun ports=1\n', 0, Path('check.log'))['assumptions']
+        self.assertEqual((found['id'], found['ports'], found['status']), ('light_gun_light', 1, 'a known difference'))
+        self.assertIn('dark places', saturn_limits.assumption_in_words(found))
+
     def test_drawings_held_until_the_change_are_an_assumption_of_the_report(self):
         read = lambda text: saturn_build.read_run(RUN + text, 0, Path('check.log'))['assumptions']
         self.assertEqual(read('held_draws count=0 field=0\n'), [])

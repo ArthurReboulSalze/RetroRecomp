@@ -6,6 +6,7 @@
 #include <string.h>
 #include <wchar.h>
 
+#include "saturn_game_config.h"
 #include "saturn_host.h"
 #include "battery.h"
 #include "hostkit/hostkit.h"
@@ -65,6 +66,92 @@ static int row(const char *name) {
             return i;
     fprintf(stderr, "no row « %s »\n", name);
     exit(1);
+}
+
+/* ---- the light gun, in a game that takes one (saturn_game_config.h: RR_SATURN_GUN) and in the others ---- */
+static SaturnGun plugged[2];
+static unsigned fed;                /* the engine opens the ports to the program at the first gun it is told of, plugged or not */
+bool saturn_machine_set_gun(SaturnMachine *machine, unsigned port, SaturnGun gun) { (void)machine; CHECK(port == 1 || port == 2); plugged[port - 1] = gun; ++fed; return true; }
+/* This PC is a guest of the match (the kit's own answer, where the kit is not). */
+static bool guest;
+bool rrhk_session_guest(void) { return guest; }
+#define PORTS_ROW ((SDL_Scancode)(SDL_NUM_SCANCODES + 2))
+static void ports_are(bool guns_there) {
+    char said[64] = "";
+    CHECK(page->run_frame(0, 0) && page->pointer_active() == guns_there && plugged[0].connected == guns_there && plugged[1].connected == guns_there && fed);
+    CHECK(page->session_options(said, sizeof(said)) == 11 && !strcmp(said, guns_there ? "ports=guns\n" : "ports=pads\n"));
+}
+#ifndef RR_SATURN_GUN
+#define RR_SATURN_GUN 0
+#endif
+
+const RrhkPage rrhk_pointer_page;   /* the kit's own page of the gun, not called here */
+static void guns(void) {
+    char said[64] = "";
+    if (!page->pointer) {
+        CHECK(!page->page && !page->pointer_players && !page->pointer_active && !plugged[0].connected && !plugged[1].connected);
+        CHECK(!page->session_options(said, sizeof(said)) && !page->session_option("ports", "guns"));
+        CHECK(!fed && !page->pointer_keeps_player2);                               /* its ports stay the SMPC's */
+        return;
+    }
+    static RrhkUi ui;
+    bool running = true;
+    CHECK(rr_saturn_ports_kept() == -1);
+    page->settings_loaded(&ui);
+    ports_are(RR_SATURN_GUN == 1);                                                  /* nothing kept: the game's own order */
+    /* The row of F2: changed at once, kept for the next start of this game. */
+    CHECK(!page->key_event(&ui, SDL_SCANCODE_A, &running));
+    for (int turn = 0; turn < 2; ++turn) {
+        const bool now = page->pointer_active();
+        CHECK(page->key_event(&ui, PORTS_ROW, &running) && page->pointer_active() == !now && rr_saturn_ports_kept() == !now);
+        page->key_event(&ui, PORTS_ROW, &running);
+        CHECK(rr_saturn_keep_ports(!now));                                          /* as an earlier start left it */
+        page->settings_loaded(&ui);
+        ports_are(!now);
+    }
+    CHECK(rr_saturn_keep_ports(true));
+    page->settings_loaded(&ui);
+    CHECK(running && page->pointer_keeps_player2);
+    CHECK(page->page && page->pointer_players == 2 && page->pointer_trigger_only && !strcmp(page->pointer_name, "Virtua Gun") && page->pointer_active());
+    const int width = page->display_width(), height = page->raster_height();
+    /* Beside the picture until something aims; then the corners and the middle, whatever the size it is drawn at. */
+    CHECK(page->run_frame(0, 0) && plugged[0].connected && plugged[1].connected && !plugged[0].aimed && !plugged[0].pressed);
+    page->pointer_input(0, (RrhkPointer){.x = width - 1, .y = height - 1, .fire = true});
+    page->pointer_input(1, (RrhkPointer){.x = 0, .y = 0});
+    CHECK(page->run_frame(0, SATURN_PAD_START));
+    CHECK(plugged[0].aimed && plugged[0].across == 65535 && plugged[0].down == 65535 && plugged[0].pressed == SATURN_GUN_TRIGGER);
+    const unsigned late = RR_SATURN_GUN == 1 ? 45 : SATURN_GUN_LATE_DOTS;             /* this game's own where it is known */
+    CHECK(plugged[0].late_dots == late && plugged[1].late_dots == late && plugged[1].late_lines == 7);
+    CHECK(plugged[1].aimed && !plugged[1].across && !plugged[1].down && plugged[1].pressed == SATURN_GUN_START);
+    page->pointer_input(0, (RrhkPointer){.x = width / 2, .y = height / 2, .fire = true, .offscreen = true});       /* the reload */
+    CHECK(page->run_frame(0, 0) && plugged[0].connected && !plugged[0].aimed && plugged[0].pressed == SATURN_GUN_TRIGGER);
+    /* The same place is the same share at every size the picture has: 640 dots, then twice the resolution. */
+    const SaturnGun middle = {.across = (uint16_t)((int64_t)(width / 2) * 65535 / (width - 1)), .down = (uint16_t)((int64_t)(height / 2) * 65535 / (height - 1))};
+    for (int size = 0; size < 3; ++size) {
+        covered = size != 1;
+        page->gfx_apply(row("Internal resolution"), size == 2);
+        CHECK(page->run_frame(0, 0) && page->display_width() == width && page->raster_height() == height);
+        page->pointer_input(0, (RrhkPointer){.x = width / 2, .y = height / 2});
+        CHECK(page->run_frame(0, 0) && plugged[0].aimed && plugged[0].across == middle.across && plugged[0].down == middle.down);
+    }
+    page->gfx_apply(row("Internal resolution"), 0);
+    /* A match plays with the host's choice, a word it does not know is refused. */
+    CHECK(page->session_options(said, sizeof(said)) == 11 && !strcmp(said, "ports=guns\n"));
+    CHECK(!page->session_option("ports", "gun") && !page->session_option("port", "pads") && page->session_option("ports", "pads"));
+    page->session_begin(0);
+    CHECK(!page->pointer_active() && page->run_frame(0, 0) && !plugged[0].connected && !plugged[1].connected);
+    CHECK(page->session_option("ports", "guns"));
+    page->session_begin(0);
+    CHECK(page->pointer_active() && page->run_frame(0, 0) && plugged[0].connected && !plugged[0].aimed && !plugged[0].pressed);
+    /* The row in a match: a guest's changes nothing; the host's is said, and comes with the match started again. */
+    guest = true;
+    CHECK(page->key_event(&ui, PORTS_ROW, &running) && page->session_options(said, sizeof(said)) && !strcmp(said, "ports=guns\n") && page->pointer_active());
+    guest = false;
+    CHECK(page->key_event(&ui, PORTS_ROW, &running) && page->session_options(said, sizeof(said)) && !strcmp(said, "ports=pads\n") && page->pointer_active());
+    CHECK(page->run_frame(0, 0) && plugged[0].connected && rr_saturn_ports_kept() == 0);
+    CHECK(page->session_option("ports", "pads"));
+    page->session_begin(0);
+    ports_are(false);
 }
 
 /* ---- a match: the battery memory of the engine that is not there is one byte repeated ---- */
@@ -200,6 +287,7 @@ int main(int argc, char **argv) {
     page->gfx_apply(supersampling, 0);
     page->gfx_apply(filter, 0);
     frame(1, WIDTH, OWN);
+    guns();
     matches(argv[1]);
     puts("the page reaches the picture, a match leaves the saves alone: right");
     return 0;

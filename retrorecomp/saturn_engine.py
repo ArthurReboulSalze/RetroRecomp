@@ -98,7 +98,8 @@ SERIES = (('01-word-lanes.patch', ''), ('02-sh2-dma.patch', ''), ('03-machine-st
           ('73-line-colour-by-dot.patch', ''),
           ('74-screens-without-room.patch', ''),
           ('75-lost-sound-counted.patch', ''),
-          ('76-dsp-next-address.patch', ''))
+          ('76-dsp-next-address.patch', ''),
+          ('77-light-gun.patch', ''))
 # The patches that change only how a finished picture is made or shown, or the released game's native code (the preparation runs the engine's
 # other processor model): what a preparation run captures does not depend on them.
 PRESENTATION = ('12-picture-bands.patch', '14-cheaper-episodes.patch', '17-slice-at-event.patch', '18-colour-coefficients.patch',

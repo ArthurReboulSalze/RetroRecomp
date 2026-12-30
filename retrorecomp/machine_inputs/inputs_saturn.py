@@ -93,6 +93,7 @@ INPUTS = {
         'native/saturn_machine/patches/74-screens-without-room.patch',
         'native/saturn_machine/patches/75-lost-sound-counted.patch',
         'native/saturn_machine/patches/76-dsp-next-address.patch',
+        'native/saturn_machine/patches/77-light-gun.patch',
         'native/saturn_machine/saturn_disc.c',
         'native/saturn_machine/saturn_game.c',
         'native/saturn_machine/saturn_host.c',

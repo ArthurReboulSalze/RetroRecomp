@@ -72,6 +72,10 @@ static void battery_frame(void) {
 
 bool saturn_external_host_requested(void) { return rr_saturn_host_mode; }
 
+static SaturnGun guns[2];
+static bool gun_game;
+void rr_saturn_gun(int port, SaturnGun gun) { guns[port & 1] = gun; gun_game = true; }
+
 bool rr_saturn_frame(uint16_t pad1, uint16_t pad2) {
     if (own_save_refused) {                                /* the host: no match on an empty memory, and its file stays as it is */
         rr_saturn_save_stopped = true;
@@ -79,6 +83,8 @@ bool rr_saturn_frame(uint16_t pad1, uint16_t pad2) {
     }
     saturn_machine_set_digital_pad(machine, 1, true, pad1);
     saturn_machine_set_digital_pad(machine, 2, true, pad2);
+    for (unsigned port = 0; gun_game && port < 2; ++port)
+        saturn_machine_set_gun(machine, port + 1, guns[port]);      /* also after a quick state, which brings its own */
     if (saturn_machine_run_frame(machine) != SH2_STEP_OK)
         return false;
     battery_frame();
@@ -194,6 +200,46 @@ bool rr_saturn_state_path(wchar_t *path, size_t capacity) {
     return rr_game_data_file(path, capacity, "states", RR_SATURN_GAME_NAME, RR_SATURN_DISC_SHA, ".rrstate") != 0;   /* non-zero: done */
 }
 
+/* The folders above a file of the game's data. */
+static bool make_folders(const wchar_t *path) {
+    static wchar_t parent[32768];
+    if (rr_wide_copy(parent, 32768, path) != 0)
+        return false;
+    for (wchar_t *p = parent + 3; *p; ++p)
+        if (*p == L'\\' || *p == L'/') {
+            const wchar_t separator = *p;
+            *p = 0;
+            if (!rr_mkdir(parent))
+                return false;
+            *p = separator;
+        }
+    return true;
+}
+
+static bool ports_path(wchar_t *path, size_t capacity) {
+    return rr_game_data_file(path, capacity, "ports", RR_SATURN_GAME_NAME, RR_SATURN_DISC_SHA, ".cfg") != 0;
+}
+int rr_saturn_ports_kept(void) {
+    wchar_t path[4096];
+    char word[8] = "";
+    FILE *file = ports_path(path, sizeof(path) / sizeof(*path)) ? rr_fopen(path, L"rb") : NULL;
+    if (!file)
+        return -1;
+    const bool read = fscanf(file, "ports=%7s", word) == 1;
+    fclose(file);
+    return read && !strcmp(word, "guns") ? 1 : read && !strcmp(word, "pads") ? 0 : -1;
+}
+bool rr_saturn_keep_ports(bool chosen) {
+    wchar_t path[4096];
+    if (!ports_path(path, sizeof(path) / sizeof(*path)) || !make_folders(path))
+        return false;
+    FILE *file = rr_fopen(path, L"wb");
+    if (!file)
+        return false;
+    const bool written = fprintf(file, "ports=%s\n", chosen ? "guns" : "pads") > 0;
+    return fclose(file) == 0 && written;
+}
+
 /* F8 writes the whole machine to a new file beside the old one, then puts it in place (as console16_state.c); F9 reads one back, or
  * changes nothing when it is refused. */
 bool rr_saturn_state_file(const wchar_t *path, bool load) {
@@ -214,17 +260,9 @@ bool rr_saturn_state_file(const wchar_t *path, bool load) {
             audio_count = 0;
         return loaded;
     }
-    static wchar_t parent[32768], staged[32768];
-    if (rr_wide_copy(parent, 32768, path) != 0)
+    static wchar_t staged[32768];
+    if (!make_folders(path))
         return false;
-    for (wchar_t *p = parent + 3; *p; ++p)
-        if (*p == L'\\' || *p == L'/') {
-            const wchar_t separator = *p;
-            *p = 0;
-            if (!rr_mkdir(parent))
-                return false;
-            *p = separator;
-        }
     swprintf(staged, 32768, L"%ls.%lu.tmp", path, rr_process_id());
     SaturnMachineState *state = saturn_machine_save_state(machine);
     FILE *file = state ? rr_fopen(staged, L"wb") : NULL;
