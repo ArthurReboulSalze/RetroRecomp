@@ -28,15 +28,32 @@ Status: **experimental**, from 1.15.7, on Windows and Linux. Some discs play wel
 | Panzer Dragoon II Zwei (USA) | plays: the opening movie, the title, a new game and the first stage; from a lone image, so its music tracks are a guess |
 | Die Hard Arcade (USA) | plays: the opening, the first fight, to its game over; from a lone image too |
 | Road Rash (USA) | plays: the movies, the menus and the start of a race; from a lone image too |
-| Sonic 3D Blast (USA) | plays: the movie, the map and Green Grove act 1; from a lone image too. Not converted from end to end yet: its conversion was refused at the second pass, and the game was finished by hand once the engine was corrected (patch 49) |
+| Sonic 3D Blast (USA) | plays: the movie, the map and Green Grove act 1; from a lone image too |
+| Gex (USA) | plays: The Dome and the start of the cemetery |
+| Virtua Cop 2 (USA) | plays: the first shoot-out, with the pad |
+| Sonic Jam (USA) | plays: Sonic 1, Sonic 2, Sonic 3 and Sonic & Knuckles, each at full speed for one player in its first level. **Sonic World is far too slow to play**; other parts slow down ([below](#sonic-jam-what-is-slow)) |
 
-**Tried on the engine's interpreter for 70 seconds of play, not converted yet** (North American discs, 29 December 2026; one picture a second looked at, all drawn where nothing else is said): Gex and Virtua Cop 2 as far as playing, Shining the Holy Ark to its
-first scene, Tomb Raider into its first level, played with a script. V.R. Virtua Racing into its race. Christmas NiGHTS into its dream (NiGHTS into Dreams is another disc, never tried), Clockwork Knight 2 into its first room, Mega Man X4 to its first briefing,
-Sonic Jam into its four games and Sonic World. Bug Too! goes through its menus. Golden Axe: The Duel and The House of the Dead stop in
+**Tried on the engine's interpreter for 70 seconds of play, not converted yet** (North American discs, 29 December 2026; one picture a second looked at, all drawn where nothing else is said): Shining the Holy Ark to its
+first scene, Tomb Raider into its first level, played with a script. V.R. Virtua Racing into its race. Christmas NiGHTS into its dream (NiGHTS into Dreams is another disc, never tried), Clockwork Knight 2 into its first room, Mega Man X4 to its first briefing.
+Bug Too! goes through its menus. Golden Axe: The Duel and The House of the Dead stop in
 their first seconds: they read the pads straight from the ports, which the engine does not do yet. A game that stops is refused, with its reason, and so is one with more than half of its pictures missing; with fewer missing it is converted, and the log and the report say how many.
 
 « Plays » means that a script reached the parts named here and that their pictures were looked at. The owner played some of the games made in December 2026 for a while and named one fault, a slowdown in
 PowerSlave that did not end; it is corrected, and he has not played the corrected game yet. No game was played to its end.
+
+### Sonic Jam: what is slow
+
+Full speed asks for less than 16.7 ms a field. Medians of a field's cost, 30 December 2026, on the development PC (Ryzen 9 3900X) **while it was busy with other work**: they say what is slow, not how fast a quiet PC is.
+
+| Part | Cost of a field | What you see |
+|---|---|---|
+| Sonic 2, Sonic 3, Sonic & Knuckles, one player | 6 to 9 ms | full speed. Sonic 1, timed beside Sonic 2 later, costs less than it |
+| Sonic 3, the scene with Knuckles before the first level | about 30 ms | slows down for a few seconds |
+| Sonic 2, the screen shared by two players (its demo too) | 33 ms | about half speed |
+| Sonic & Knuckles, a pause while the level's title is shown | 52 ms | a slow menu |
+| Sonic World | about 150 ms | about nine times too slow: 59 % of the main SH-2's instructions and 44 % of the second's are native there, the rest is interpreted |
+
+Two pictures (1/30 of a second) are not drawn between the choice of a game and its menu, in each of the four games. The last picture stays, white, between white pictures: nothing shows.
 
 ## 2. What you need
 
