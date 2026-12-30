@@ -201,6 +201,9 @@ impl App {
                 moved
             });
             if changed || tip_changed {
+                if changed && self.ui.modern() {
+                    self.ui.lit_since = Some(Instant::now());
+                }
                 self.redraw();
             }
             return;
@@ -255,6 +258,7 @@ impl App {
         self.ui.hover = target;
         self.ui.tooltip = None;
         self.hover_since = target.map(|_| Instant::now());
+        self.ui.lit_since = self.hover_since.filter(|_| self.ui.modern());
         let field = self.option_field_at(target);
         if let Some(window) = &self.window {
             window.set_cursor(match target {

@@ -522,7 +522,11 @@ pub fn paint(ui: &mut Ui, l: &Layout, m: &Placed, p: &mut Paint) {
         p.text_centred(at, &words, style, t.muted);
     }
     for split in m.splits.iter().filter(|split| split.x < m.bar.right()) {
-        p.c.fill(*split, t.line);
+        if split.w > split.h {
+            p.shaded(*split, false, &[(0.0, t.accent, 200), (0.4, t.line, 255), (1.0, t.line, 0)]);
+        } else {
+            p.c.fill(*split, t.line);
+        }
     }
     if !ui.ready {
         return;
@@ -629,12 +633,12 @@ fn button(ui: &Ui, m: &Placed, p: &mut Paint, btn: Btn, rect: Rect) {
             line_ground(p, rect, state, held);
             let news = ui.extras.news() && ui.enabled(Btn::Update);
             if m.folded {
-                p.thin(Thin::More, t.muted, 18.0, rect.centre());
+                p.thin(Thin::More, if state.hover { t.accent } else { t.muted }, 18.0, rect.centre());
                 if news {
                     p.dot((rect.right() - p.px(12.0), rect.y + p.px(10.0)), t.accent, t.window);
                 }
             } else {
-                p.thin(Thin::More, t.muted, 18.0, (rect.x + p.px(20.0), rect.y + rect.h / 2));
+                p.thin(Thin::More, if state.hover { t.accent } else { t.muted }, 18.0, (rect.x + p.px(20.0), rect.y + rect.h / 2));
                 let style = plain(p.s, BODY);
                 let x = rect.x + p.px(40.0);
                 let words = p.text.elide(&ui.strings.t("more_word"), rect.right() - x - p.px(20.0), style);
@@ -652,13 +656,17 @@ fn button(ui: &Ui, m: &Placed, p: &mut Paint, btn: Btn, rect: Rect) {
             let filled = btn == Btn::Sign && !ui.player.signed;
             let (edge, inside) = if filled { (t.control, t.control) } else { (t.line, if state.hover && !state.disabled { t.control } else { t.window }) };
             p.boxed(rect, 8.0, edge, inside);
+            let lit = state.hover && !state.disabled;
+            if lit {
+                p.lit_line(rect, 8.0, t.accent);
+            }
             let (icon, key) = match btn { Btn::Board => (Thin::Trophy, "leaderboard"), _ if ui.player.signed => (Thin::SignOut, "account_sign_out"), _ => (Thin::SignIn, "account_sign_in") };
             let style = plain(p.s, SMALL);
             let words = p.text.elide(&ui.strings.t(key), rect.w - p.px(15.0 + 5.0 + 12.0), style);
             let wide = p.px(15.0) + p.px(5.0) + p.text.width(&words, style);
             let x = rect.x + (rect.w - wide) / 2;
             let ink = if state.disabled { t.disabled } else { t.text };
-            p.thin(icon, if state.disabled { t.disabled } else { t.muted }, 15.0, (x + p.px(7.5), rect.y + rect.h / 2));
+            p.thin(icon, if state.disabled { t.disabled } else if lit { t.accent } else { t.muted }, 15.0, (x + p.px(7.5), rect.y + rect.h / 2));
             p.line_left(Rect::new(x + p.px(20.0), rect.y, rect.right() - x - p.px(20.0), rect.h), &words, style, ink);
         }
         Btn::Account => {
@@ -676,9 +684,12 @@ fn line_ground(p: &mut Paint, rect: Rect, state: State, chosen: bool) {
     if chosen || state.hover {
         p.filled(rect, 10.0, if chosen || state.pressed { t.control } else { t.bar_lit });
     }
-    if chosen {
-        let rail = Rect::new(rect.x - p.px(7.0), rect.y + p.px(11.0), p.px(3.0).max(2), rect.h - 2 * p.px(11.0));
-        p.filled(rail, 2.0, t.accent);
+    // the rail of the chosen line; under the pointer another line grows its own, from its middle
+    let whole = rect.h - 2 * p.px(11.0);
+    let tall = if chosen { whole } else if state.hover && !state.disabled { (whole as f32 * p.c.lit).round() as i32 } else { 0 };
+    if tall > 1 {
+        let rail = Rect::new(rect.x - p.px(7.0), rect.y + (rect.h - tall) / 2, p.px(3.0).max(2), tall);
+        p.filled(rail, 2.0, if chosen { t.accent } else { t.soft_line });
     }
 }
 
@@ -691,7 +702,7 @@ fn part(ui: &Ui, m: &Placed, p: &mut Paint, btn: Btn, rect: Rect, (icon, word): 
     if focused {
         p.focus_ring(rect, 10.0);
     }
-    let ink = if chosen { t.accent } else { t.muted };
+    let ink = if chosen || state.hover && !state.disabled { t.accent } else { t.muted };
     let behind = if chosen { t.control } else if state.hover { t.bar_lit } else { t.window };
     let (count, kept) = doing(ui, btn);
     let running = matches!(btn, Btn::Queue | Btn::Library) && count.is_some();
@@ -769,7 +780,7 @@ fn paint_glance(ui: &Ui, g: &Glance, p: &mut Paint) {
         let name = p.text.elide(&ui.strings.t("panel_time"), end - left - taken, words);
         p.text.draw(p.c, &name, left, *y, words, t.muted);
         let lit = ui.hover == Some(Target::TimeInfo);
-        p.thin(Thin::Info, if lit { t.text } else { t.muted }, 16.0, g.info.centre());
+        p.thin(Thin::Info, if lit { t.accent } else { t.muted }, 16.0, g.info.centre());
     }
 }
 

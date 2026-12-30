@@ -91,6 +91,8 @@ pub struct Canvas<'a> {
     pub corners: u8,
     /// The window is in « Moderne » (modern.rs): the pieces every page shares (paint.rs, form.rs, overlay.rs) wear that style.
     pub modern: bool,
+    /// « Moderne »: how far the line under the pointer has grown, 0 to 1 (kit.rs, `lit_line`); 1 when nothing moves.
+    pub lit: f32,
 }
 
 /// What `Canvas::corners_under` kept: each pixel's place, its colour and the share of it that shows again.
@@ -133,7 +135,7 @@ const CORNERS_GROWTH: f32 = 24.0;
 impl<'a> Canvas<'a> {
     pub fn new(pixels: &'a mut [u32], width: i32, height: i32) -> Canvas<'a> {
         debug_assert!(pixels.len() >= (width * height) as usize);
-        Canvas { pixels, width, clip: Rect::new(0, 0, width, height), corners: CORNERS_USUAL, modern: false }
+        Canvas { pixels, width, clip: Rect::new(0, 0, width, height), corners: CORNERS_USUAL, modern: false, lit: 1.0 }
     }
 
     /// Run `draw` with the clip narrowed to `rect`, then put the clip back.

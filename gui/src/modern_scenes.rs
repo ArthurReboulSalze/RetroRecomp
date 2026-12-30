@@ -164,7 +164,8 @@ fn modern_pictures() {
         ("small-folded", "folded", (1060, 720), 1.0), ("least", "running-open", (1060, 530), 1.0), ("least-folded", "folded", (1060, 530), 1.0), ("upright", "running", (554, 940), 1.0),
         ("more", "running", (1500, 950), 1.0), ("more-least", "running", (1060, 530), 1.0), ("language", "ready", (1500, 950), 1.0), ("stop", "running", (1500, 950), 1.0),
         ("player", "running", (1060, 720), 1.0), ("games", "games", (1500, 950), 1.0), ("games-arthur", "games", (1113, 932), 1.0), ("games-running", "games-running", (1113, 932), 1.0), ("games-least", "games", (1060, 530), 1.0),
-        ("games-upright", "games", (554, 940), 1.0), ("multi", "multi", (1113, 932), 1.0), ("125", "running", (1400, 1175), 1.25), ("200", "running", (2240, 1880), 2.0),
+        ("games-upright", "games", (554, 940), 1.0), ("multi", "multi", (1113, 932), 1.0), ("hover-button", "ready", (1113, 932), 1.0), ("hover-growing", "ready", (1113, 932), 1.0),
+        ("hover-part", "ready", (1113, 932), 1.0), ("hover-main", "ready", (1113, 932), 1.0), ("hover-field", "ready", (1113, 932), 1.0), ("125", "running", (1400, 1175), 1.25), ("200", "running", (2240, 1880), 2.0),
     ] {
         if !only.is_empty() && !only.split(',').any(|start| name.starts_with(start)) {
             continue;
@@ -177,6 +178,15 @@ fn modern_pictures() {
             made(&mut ui, scene);
         }
         ui.overlay = over(&ui, name, size, scale);
+        // the pointer on a button: its line whole, or as it grows
+        ui.hover = match name {
+            "hover-button" | "hover-growing" => Some(crate::view::Target::Button(crate::view::Btn::RomFolders)),
+            "hover-part" => Some(crate::view::Target::Button(crate::view::Btn::Library)),
+            "hover-main" => Some(crate::view::Target::Button(crate::view::Btn::ConvertAll)),
+            "hover-field" => Some(crate::view::Target::SystemField),
+            _ => None,
+        };
+        ui.lit_since = (name == "hover-growing").then(|| std::time::Instant::now() - std::time::Duration::from_millis(40));
         let pixels = draw(&mut ui, &mut text, &mut icons, size, scale);
         let mut file = std::io::BufWriter::new(std::fs::File::create(folder.join(format!("modern-{name}-{language}.ppm"))).unwrap());
         write!(file, "P6\n{} {}\n255\n", size.0, size.1).unwrap();

@@ -738,15 +738,18 @@ pub fn paint(ui: &mut Ui, placed: &Placed, p: &mut Paint) {
     let pal = p.pal;
     let style = crate::paint::body_style(p.s, p.modern());
     let modern = p.modern();
+    let rule = Rect::new(placed.panel.x + p.px(18.0), placed.panel.y + placed.heading_h - 1, placed.panel.w - p.px(36.0), 1);
     if modern {
-        // the parts stand on the page itself, the panel in a card of its own
-        p.boxed(placed.panel, kit::CARD, pal.subtle_border, pal.background);
+        // the parts and the panel stand on the page itself, a thin line between them: its groups are the only frames (no frame inside a frame)
+        let t = p.tones();
+        let beside = Rect::new(placed.panel.x - p.px(5.0), placed.panel.y + p.px(8.0), kit::hair(p.s), placed.panel.h - p.px(16.0));
+        p.shaded(beside, true, &[(0.0, t.line, 0), (0.15, t.line, 255), (0.85, t.line, 255), (1.0, t.line, 0)]);
+        p.shaded(Rect { h: kit::hair(p.s), ..rule }, false, &[(0.0, t.accent, 255), (0.3, t.line, 255), (1.0, t.line, 0)]);
     } else {
         p.card(placed.list, pal.subtle_border, pal.panel);
         p.card(placed.panel, pal.subtle_border, pal.background);
+        p.c.fill(rule, pal.subtle_border);
     }
-    let rule = Rect::new(placed.panel.x + p.px(18.0), placed.panel.y + placed.heading_h - 1, placed.panel.w - p.px(36.0), 1);
-    p.c.fill(rule, pal.subtle_border);
     for (number, column) in placed.columns.iter().enumerate() {
         let scrolling = number == PANEL;
         let scroll = if scrolling { ui.options.scroll } else { 0 };

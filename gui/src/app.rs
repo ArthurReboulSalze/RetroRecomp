@@ -245,6 +245,8 @@ pub struct Ui {
     pub bar_closed: Option<bool>,
     /// How far its list of machines is scrolled, in pixels.
     pub machines_down: i32,
+    /// « Moderne »: since when the pointer is on what it is on now, while its line grows (None: grown).
+    pub lit_since: Option<Instant>,
     /// The bar as last laid out, for the hint of its button.
     pub bar_folded: std::cell::Cell<bool>,
     pub bar_logo: Option<((i32, u32, u32), Image)>,

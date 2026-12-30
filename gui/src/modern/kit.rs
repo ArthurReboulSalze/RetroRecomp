@@ -11,7 +11,7 @@ use crate::theme::{mix, Palette, Rgb};
 /// The colours, by what they are for.
 #[derive(Clone, Copy)]
 pub struct Tones {
-    /// The window and the side bar; the page; what is written in (lists, fields, the log).
+    /// The window and the side bar; the page, on the same ground; what is written in (lists, fields, the log).
     pub window: Rgb,
     pub page: Rgb,
     pub inset: Rgb,
@@ -44,7 +44,8 @@ pub struct Tones {
 impl Tones {
     pub fn of(pal: &Palette) -> Tones {
         Tones {
-            window: pal.header, page: pal.background, inset: pal.field, control: pal.button, control_lit: pal.hover,
+            // one ground for the bar and the page (Arthur, 30 December 2026: no frame inside a frame): thin lines part them
+            window: pal.header, page: pal.header, inset: pal.field, control: pal.button, control_lit: pal.hover,
             line: pal.subtle_border, line_strong: pal.border, faint: mix(pal.field, pal.subtle_border, 0.5), bar_faint: mix(pal.header, pal.subtle_border, 0.6),
             text: pal.text, muted: pal.muted, disabled: pal.disabled, accent: pal.gold, accent_lit: pal.gold_hover, on_accent: pal.gold_text,
             soft: pal.selected, soft_lit: mix(pal.selected, pal.gold, 0.12), soft_line: mix(pal.selected, pal.gold, 0.35),
@@ -164,6 +165,33 @@ impl Paint<'_, '_> {
         self.c.round_rect(rect.inset(line, line), (radius - line).max(0), inside);
     }
 
+    /// A line whose colour and strength change along it: what parts two places without a frame. `stops`: (place 0 to 1, colour, strength 0 to
+    /// 255), in order.
+    pub fn shaded(&mut self, rect: Rect, upright: bool, stops: &[(f32, Rgb, u32)]) {
+        let long = if upright { rect.h } else { rect.w };
+        for at in 0..long {
+            let place = at as f32 / (long - 1).max(1) as f32;
+            let next = stops.iter().position(|stop| stop.0 >= place).unwrap_or(stops.len() - 1);
+            let (a, b) = (stops[next.saturating_sub(1)], stops[next]);
+            let share = if b.0 > a.0 { ((place - a.0) / (b.0 - a.0)).clamp(0.0, 1.0) } else { 0.0 };
+            let strength = (a.2 as f32 + (b.2 as f32 - a.2 as f32) * share).round() as u32;
+            let piece = if upright { Rect::new(rect.x, rect.y + at, rect.w, 1) } else { Rect::new(rect.x + at, rect.y, 1, rect.h) };
+            self.c.fill_alpha(piece, mix(a.1, b.1, share), strength);
+        }
+    }
+
+    /// Under the pointer: a short line of `colour` grows from the middle of the lower edge and fades at its ends (Arthur, 30 December 2026: a light
+    /// move, a small line in the contrast colour). `radius`: the corners it stays between.
+    pub fn lit_line(&mut self, rect: Rect, radius: f32, colour: Rgb) {
+        let half = ((rect.w / 2 - self.px(radius)).max(0) as f32 * 0.8 * self.c.lit).round() as i32;
+        if half < 2 {
+            return;
+        }
+        let wide = self.px(2.0).max(2);
+        let place = Rect::new(rect.x + rect.w / 2 - half, rect.bottom() - wide, 2 * half, wide);
+        self.shaded(place, false, &[(0.0, colour, 0), (0.5, colour, 255), (1.0, colour, 0)]);
+    }
+
     pub fn filled(&mut self, rect: Rect, radius: f32, inside: Rgb) {
         let radius = self.px(radius);
         self.c.round_rect(rect, radius, inside);
@@ -176,14 +204,27 @@ impl Paint<'_, '_> {
         match look {
             Look::Bare if lit => self.filled(rect, LINE, if state.pressed { t.control } else { t.bar_lit }),
             Look::Bare => {}
-            Look::Primary => self.filled(rect, FIELD, if !live { t.control } else if lit { t.accent_lit } else { t.accent }),
-            Look::Convert if live => self.boxed(rect, FIELD, t.soft_line, if lit { t.soft_lit } else { t.soft }),
+            Look::Primary => {
+                self.filled(rect, FIELD, if !live { t.control } else if lit { t.accent_lit } else { t.accent });
+                if lit {
+                    self.lit_line(rect, FIELD, t.on_accent);
+                }
+            }
+            Look::Convert if live => {
+                self.boxed(rect, FIELD, t.soft_line, if lit { t.soft_lit } else { t.soft });
+                if lit {
+                    self.lit_line(rect, FIELD, t.accent);
+                }
+            }
             _ => {
                 if lit {
                     self.filled(rect, FIELD, if state.pressed { t.control_lit } else { t.control });
                 }
                 let (radius, wide) = (self.px(FIELD), hair(self.s));
                 self.c.round_frame(rect, radius, wide, if live { if lit { t.line_strong } else { t.line } } else { mix(t.page, t.line, 0.6) });
+                if lit {
+                    self.lit_line(rect, FIELD, t.accent);
+                }
             }
         }
     }
@@ -216,14 +257,17 @@ impl Paint<'_, '_> {
             (Kind::Primary, true) => (t.control, t.control, t.disabled, t.disabled, true),
             (Kind::Tinted, false) => (t.soft_line, if lit { t.soft_lit } else { t.soft }, t.text, t.accent, true),
             (Kind::Tinted, true) => (t.line, t.window, t.disabled, t.disabled, false),
-            (Kind::Outlined(_), false) => (t.line, if state.pressed { t.control_lit } else if lit { t.control } else { ground }, t.text, t.muted, false),
+            (Kind::Outlined(_), false) => (if lit { t.line_strong } else { t.line }, if state.pressed { t.control_lit } else if lit { t.control } else { ground }, t.text, if lit { t.accent } else { t.muted }, false),
             (Kind::Outlined(_), true) => (mix(ground, t.line, 0.6), ground, t.disabled, t.disabled, false),
-            (Kind::Filled, false) => { let fill = if lit { t.control_lit } else { t.control }; (fill, fill, t.text, t.muted, false) }
+            (Kind::Filled, false) => { let fill = if lit { t.control_lit } else { t.control }; (fill, fill, t.text, if lit { t.accent } else { t.muted }, false) }
             (Kind::Filled, true) => (t.control, t.control, t.disabled, t.disabled, false),
         };
         let radius = if kind == Kind::Primary { 12.0 } else { 10.0 };
         let rect = if state.pressed && !state.disabled { Rect { y: rect.y + hair(self.s), ..rect } } else { rect };
         self.boxed(rect, radius, edge, inside);
+        if lit {
+            self.lit_line(rect, radius, if kind == Kind::Primary { t.on_accent } else { t.accent });
+        }
         if focused {
             self.focus_ring(rect, radius);
         }
@@ -259,8 +303,11 @@ impl Paint<'_, '_> {
         let t = self.tones();
         let (edge, inside) = if on { (t.soft_line, t.soft) } else { (if state.hover { t.line_strong } else { t.line }, t.page) };
         self.boxed(rect, 10.0, edge, inside);
+        if state.hover && !state.disabled {
+            self.lit_line(rect, 10.0, t.accent);
+        }
         let middle = rect.y + rect.h / 2;
-        self.thin_whole(icon, if on { t.accent } else { t.muted }, 16.0, (rect.x + self.px(19.0), middle), on);
+        self.thin_whole(icon, if on || state.hover { t.accent } else { t.muted }, 16.0, (rect.x + self.px(19.0), middle), on);
         let style = plain(self.s, BODY);
         self.line_left(Rect::new(rect.x + self.px(33.0), rect.y, rect.w - self.px(39.0), rect.h), words, style, t.text);
     }
@@ -271,7 +318,7 @@ impl Paint<'_, '_> {
         if state.hover && !state.disabled {
             self.filled(rect, 9.0, if state.pressed { t.control } else { t.bar_lit });
         }
-        let ink = if state.disabled { t.disabled } else if on || state.hover { t.text } else { t.muted };
+        let ink = if state.disabled { t.disabled } else if state.hover { t.accent } else if on { t.text } else { t.muted };
         self.thin(icon, ink, size, rect.centre());
     }
 
@@ -292,11 +339,15 @@ impl Paint<'_, '_> {
         let t = self.tones();
         let edge = if state.disabled { t.line } else if state.hover || state.pressed { t.line_strong } else { t.line };
         self.boxed(rect, 10.0, edge, t.inset);
+        let lit = state.hover && !state.disabled;
+        if lit {
+            self.lit_line(rect, 10.0, t.accent);
+        }
         let ink = if state.disabled { t.disabled } else { t.text };
         let style = plain(self.s, BODY);
         let left = self.px(12.0);
         self.text_left(Rect::new(rect.x + left, rect.y, rect.w - left - self.px(30.0), rect.h), words, style, ink);
-        self.thin(Thin::Down, if state.disabled { t.disabled } else { t.muted }, 15.0, (rect.right() - self.px(17.0), rect.y + rect.h / 2));
+        self.thin(Thin::Down, if state.disabled { t.disabled } else if lit { t.accent } else { t.muted }, 15.0, (rect.right() - self.px(17.0), rect.y + rect.h / 2));
     }
 
     /// Something turns: a full circle dim, a quarter of it lit and going round; `phase` None: it waits.

@@ -2,6 +2,9 @@
 
 use super::*;
 
+/// How long the line under the pointer takes to grow.
+pub const LIT_SECONDS: f32 = 0.16;
+
 impl Ui {
     /// What Options just saved that other views follow: the front-end's actions menu, the wheel or the whole list.
     pub(crate) fn follow_options(&mut self) {
@@ -30,6 +33,12 @@ impl Ui {
     pub fn dress(&self, canvas: &mut crate::gfx::Canvas) {
         canvas.corners = self.drawn_corners();
         canvas.modern = self.modern();
+        canvas.lit = self.lit();
+    }
+
+    /// « Moderne »: the line under the pointer grows for a sixth of a second, fast then slower (Arthur, 30 December 2026: light, a small line).
+    pub fn lit(&self) -> f32 {
+        self.lit_since.map_or(1.0, |since| 1.0 - (1.0 - (since.elapsed().as_secs_f32() / LIT_SECONDS).min(1.0)).powi(3))
     }
 
     pub(crate) fn new() -> Ui {
@@ -41,7 +50,7 @@ impl Ui {
             sending_available: false, phone: Default::default(), ready: false, failure: None, queue: Queue::default(), log: Log::default(),
             status: ("ready".into(), Vec::new()), before_prep: None, converting: false, stopping: false, paused: false, held: false, counts: (0, 0, 0),
             scanning: None, scan: ScanWatch::default(), log_share: crate::grip::LOG_USUAL, queue_columns: Default::default(), log_hidden: false, tip: seed % DAILY_TIPS, table_first: 0, hover: None, pressed: None, overlay: None,
-            tooltip: None, spin: 0.0, discord: None, logo: None, options: Options::default(), options_open: false, then_front_end: false, then_home: false, corners: crate::gfx::CORNERS_SQUARE, style: Ui::first_style(), bar_closed: None, machines_down: 0, bar_folded: Default::default(), bar_logo: None, tips: true, picker_for: None,
+            tooltip: None, spin: 0.0, discord: None, logo: None, options: Options::default(), options_open: false, then_front_end: false, then_home: false, corners: crate::gfx::CORNERS_SQUARE, style: Ui::first_style(), bar_closed: None, machines_down: 0, lit_since: None, bar_folded: Default::default(), bar_logo: None, tips: true, picker_for: None,
             games: Default::default(), covers: None, target: String::new(), player: Default::default(), trophy: None, board: None, memory: None,
             clock: Instant::now(), knowledge: Default::default(), wall: Default::default(), mp: Default::default(),
             mp_pictures: Default::default(), visible: false, nearby_count: 0, extras: Default::default(), extras_stage: None, gripped: None, multi: Default::default(), multi_held: false, strip: Default::default(), jobs: Default::default(),

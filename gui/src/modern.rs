@@ -110,7 +110,11 @@ pub fn cell_room(ui: &Ui, row: &crate::model::Row, column: crate::model::Column,
 pub fn paint(ui: &mut Ui, l: &Layout, m: &Placed, p: &mut Paint) {
     let t = p.tones();
     p.c.fill(Rect::new(0, 0, l.size.0, l.size.1), t.window);
-    p.boxed(m.page, 18.0, t.line, t.page);
+    // no frame round the page (Arthur, 30 December 2026: never a frame inside a frame): a thin line parts it from the bar, the accent where it meets
+    // the line under the page's name, fading both ways
+    let (line, meet) = (kit::hair(p.s), m.head.bottom() - kit::hair(p.s));
+    let share = (meet as f32 / m.bar.h.max(1) as f32).clamp(0.02, 0.5);
+    p.shaded(Rect::new(m.bar.right() - line, 0, line, m.bar.h), true, &[(0.0, t.accent, 0), (share, t.accent, 255), (share + 0.3, t.line, 255), (1.0, t.line, 0)]);
     side::paint(ui, l, m, p);
     if !ui.ready {
         if let Some(failure) = ui.failure.clone() {

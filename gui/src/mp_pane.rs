@@ -64,7 +64,13 @@ struct Pick {
 
 pub fn paint(ui: &mut Ui, rect: Rect, p: &mut Paint) {
     let pal = p.pal;
-    p.block(rect, if p.modern() { pal.subtle_border } else { pal.border }, pal.background, 14.0);
+    if p.modern() {
+        // on the page itself, a thin line over it: its cards are the only frames
+        let t = p.tones();
+        p.shaded(Rect::new(rect.x, rect.y, rect.w, crate::modern::kit::hair(p.s)), false, &[(0.0, t.accent, 255), (0.3, t.line, 255), (1.0, t.line, 0)]);
+    } else {
+        p.block(rect, pal.border, pal.background, 14.0);
+    }
     let pick = Pick { title: selected(ui).map(|game| game.title.clone()), key: hostable(ui) };
     with_kit(ui, p, true, |k, mp, words| {
         mp.frame = rect;

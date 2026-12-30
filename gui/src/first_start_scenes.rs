@@ -227,7 +227,7 @@ fn first_start_fits_in_every_language() {
                     let Some(Panel::Setup(mut panel)) = app.ui.extras.panels.pop() else { panic!("the panels") };
                     panel.cut.clear();
                     let (mut text, mut icons, pal) = (app.text.take().unwrap(), crate::icons::Icons::default(), app.ui.pal);
-                    let mut canvas = Canvas { pixels: &mut [], width, clip: crate::gfx::Rect::default(), corners: app.ui.drawn_corners(), modern: app.ui.modern() };
+                    let mut canvas = Canvas { pixels: &mut [], width, clip: crate::gfx::Rect::default(), corners: app.ui.drawn_corners(), lit: 1.0, modern: app.ui.modern() };
                     panel.paint(&mut Paint { c: &mut canvas, text: &mut text, icons: &mut icons, pal, s: Scale(scale) }, (width, height), &app.ui);
                     app.text = Some(text);
                     let whose = format!("{language} {state} {width}x{height}{}", if updated { ", updated" } else { "" });

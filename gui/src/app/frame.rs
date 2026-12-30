@@ -237,6 +237,15 @@ impl App {
         if self.ui.strip.moving() && self.layout.strip.is_some() || gone {
             moving(33);
         }
+        // « Moderne »: the line under the pointer grows, then one last frame shows it whole
+        if let Some(since) = self.ui.lit_since {
+            if since.elapsed().as_secs_f32() < crate::app::state::LIT_SECONDS + 0.03 {
+                moving(16);
+            } else {
+                self.ui.lit_since = None;
+                self.redraw();
+            }
+        }
         if let Some(period) = every {
             let now = Instant::now();
             let step = Duration::from_millis(period);

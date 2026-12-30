@@ -329,7 +329,8 @@ fn fields(ui: &Ui, text: &mut Text, s: Scale, l: &mut Layout, area: Rect) {
 pub fn paint(ui: &mut Ui, l: &Layout, m: &Placed, p: &mut Paint) {
     let t = p.tones();
     // --- the head
-    p.c.fill(Rect::new(m.head.x, m.head.bottom() - hair(p.s), m.head.w, hair(p.s)), t.line);
+    let under = Rect::new(m.bar.right(), m.head.bottom() - hair(p.s), l.size.0 - m.bar.right(), hair(p.s));
+    p.shaded(under, false, &[(0.0, t.accent, 255), (0.3, t.line, 255), (1.0, t.line, 0)]);
     let name_font = strong(p.s, m.name_px);
     let count_font = plain(p.s, BODY);
     let name = p.text.elide(&ui.strings.t(title(ui)), m.title.w, name_font);
@@ -374,7 +375,7 @@ pub fn paint(ui: &mut Ui, l: &Layout, m: &Placed, p: &mut Paint) {
         p.thin_field(rect, &shown, state);
     }
     for (rect, target) in [(l.system_info, Target::SystemInfo), (l.video_info, Target::VideoInfo)] {
-        p.thin(Thin::Info, if ui.hover == Some(target) { t.text } else { t.muted }, 16.0, rect.centre());
+        p.thin(Thin::Info, if ui.hover == Some(target) { t.accent } else { t.muted }, 16.0, rect.centre());
     }
     table(ui, l, m, p);
     // --- the handle and the log
@@ -412,11 +413,12 @@ fn button(ui: &Ui, m: &Placed, p: &mut Paint, btn: Btn, rect: Rect, ground: u32)
         Btn::LogCopy => {
             if state.hover {
                 p.filled(rect, 8.0, t.control);
+                p.lit_line(rect, 8.0, t.accent);
             }
             let style = plain(p.s, SMALL);
             let words = ui.strings.t("log_copy");
             let x = rect.right() - p.px(8.0) - p.text.width(&words, style);
-            p.thin(Thin::Copy, t.muted, 14.0, (x - p.px(13.0), rect.y + rect.h / 2));
+            p.thin(Thin::Copy, if state.hover { t.accent } else { t.muted }, 14.0, (x - p.px(13.0), rect.y + rect.h / 2));
             p.line_left(Rect::new(x, rect.y, rect.right() - x, rect.h), &words, style, t.text);
         }
         _ => {
