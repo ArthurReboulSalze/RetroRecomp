@@ -119,6 +119,14 @@ class DueTests(Scratch):
         with patch.object(first_start, 'NUMBER', first_start.NUMBER + 1):
             self.assertIsNotNone(self.host().setup_due(), 'panels that changed are shown once more')
 
+    def test_a_player_who_was_new_once_is_not_when_panels_that_changed_come(self):
+        self.assertEqual(self.host().setup_due(), {'updated': ''})
+        self.ask(self.host(), 'setup_end')
+        with patch.object(first_start, 'NUMBER', first_start.NUMBER + 1), patch('retrorecomp.version_text', return_value='1.21.0'):
+            self.assertEqual(self.host().setup_due(), {'updated': '1.21.0'}, 'they have settings to keep')
+            self.ask(self.host(), 'setup_end')
+            self.assertIsNone(self.host().setup_due())
+
     def test_a_damaged_mark_shows_them_again(self):
         for mark in ('x', {'number': True}, {'number': '1'}, [], {'number': 0}):
             self.assertTrue(first_start.due({'setup': mark}), mark)
@@ -328,12 +336,13 @@ class AutomaticSendTests(Scratch):
 class ChoiceTests(Scratch):
     def test_keep_my_settings_puts_everything_back(self):
         folder = self.roms('nes', 'snes')
-        before = {'language': 'fr', 'theme': 'custom', 'theme_custom': ['#101820', '#F2AA4C'], 'theme_random': False, 'jobs': 3}
+        before = {'language': 'fr', 'theme': 'custom', 'theme_custom': ['#101820', '#F2AA4C'], 'theme_random': False, 'window_style': 'modern', 'jobs': 3}
         paths.save_preferences(before)
         host = self.host()
         host.language = 'fr'
         self.ask(host, 'setup')
         host.set_preferences({'theme': 'lava', 'theme_random': False, 'theme_custom': ['#000000', '#FFFFFF']})
+        host.set_preferences({'window_style': 'classic'})
         host.set_preferences({'language': 'de'})
         host.language = 'de'
         self.ask(host, 'setup_roms', root=str(folder))
@@ -344,6 +353,16 @@ class ChoiceTests(Scratch):
         self.assertEqual(kept['setup']['number'], first_start.NUMBER)
         self.assertEqual((answer['language'], answer['theme'], answer['theme_custom']), ('fr', 'custom', ['#101820', '#F2AA4C']))
         self.assertEqual(answer['strings']['setup_next'], 'Suivant')
+        self.assertEqual(answer['window_style'], 'modern')
+
+    def test_the_style_alone_changed_says_the_style_alone(self):
+        before = {'theme': 'ocean', 'theme_random': True}
+        paths.save_preferences(before)
+        host = self.host()
+        self.ask(host, 'setup')
+        host.set_preferences({'window_style': 'modern'})
+        self.assertEqual(self.ask(host, 'setup_end', keep=True), {'language': 'en', 'window_style': 'classic'}, 'a random theme on the screen stays')
+        self.assertEqual(self.kept(), before, 'a style that was never saved is not saved by keep')
 
     def test_keep_my_settings_with_nothing_touched_says_nothing_to_show_again(self):
         paths.save_preferences({'theme': 'ocean', 'theme_random': True})
@@ -354,7 +373,7 @@ class ChoiceTests(Scratch):
     def players(self):
         """The settings of a player who has everything the panels may change."""
         one = self.roms('nes', 'snes', place='One/roms')
-        before = {'language': 'en', 'theme': 'ocean', 'theme_random': False, 'theme_custom': ['#101820', '#F2AA4C'], 'rom_root': str(one), 'rom_model': 'batocera', 'jobs': 3}
+        before = {'language': 'en', 'theme': 'ocean', 'theme_random': False, 'theme_custom': ['#101820', '#F2AA4C'], 'window_style': 'modern', 'rom_root': str(one), 'rom_model': 'batocera', 'jobs': 3}
         paths.save_preferences(before)
         return before
 
@@ -424,7 +443,7 @@ class ChoiceTests(Scratch):
         host = self.host()
         self.ask(host, 'setup')
         refused = self.refusing(host)
-        host.set_preferences({'theme': 'lava', 'jobs': 5})
+        host.set_preferences({'theme': 'lava', 'window_style': 'classic', 'jobs': 5})
         self.ask(host, 'setup_roms', root=str(other))
         self.assertEqual(host.preferences_pending['theme'], 'lava')
         refused.stop()
@@ -436,7 +455,7 @@ class ChoiceTests(Scratch):
         before, other = self.players(), self.roms('My games', place='Two')
         host = self.host()
         self.ask(host, 'setup')
-        host.set_preferences({'theme': 'lava', 'theme_saved_name': 'Mine'})             # this one went in
+        host.set_preferences({'theme': 'lava', 'window_style': 'classic', 'theme_saved_name': 'Mine'})             # this one went in
         refused = self.refusing(host)
         self.ask(host, 'setup_roms', root=str(other))
         self.assertEqual(self.ask(host, 'setup_end', keep=True)['theme'], 'ocean')

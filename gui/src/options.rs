@@ -187,6 +187,8 @@ pub const STAYS: usize = 1;
 
 /// The Options value of the corners' strength (0 square to 100 pills; gfx::corner_radius).
 pub const CORNERS: &str = "corner_strength";
+/// The one of the window's style (theme::WindowStyle).
+pub const STYLE: &str = "window_style";
 
 #[derive(Clone, Debug)]
 pub enum Kind {
@@ -1058,7 +1060,7 @@ mod tests {
                 front_end_menu pad_light"),
             (Part::Firmware, "FirmwareSearch"),
             (Part::Conversion, "overwrite force low_priority_conversions compress_games passes frames jobs"),
-            (Part::Appearance, "theme SaveTheme theme_background PickColour(theme_background) theme_accent PickColour(theme_accent) theme_random
+            (Part::Appearance, "window_style theme SaveTheme theme_background PickColour(theme_background) theme_accent PickColour(theme_accent) theme_random
                 corner_strength log_timestamps"),
             (Part::BoxArt, "use_cover icon_tags machine_icon_always online_cover cover_box_3d ask_missing_cover Provider cover/igdb/client_id
                 cover/igdb/client_secret CoverLink(igdb)"),
@@ -1091,6 +1093,17 @@ mod tests {
             found.sort();
             wanted.sort();
             assert_eq!(found, wanted, "{part:?}");
+        }
+        // « Moderne » has its own corners: the slider is not there, and what it said is saved all the same
+        ui.options.show(Part::Appearance);
+        ui.options.set_text(CORNERS, "70".into());
+        for (style, shown) in [("modern", false), ("classic", true)] {
+            ui.options.set_text(STYLE, style.into());
+            let placed = build(&ui, &mut text, Scale(1.0), Rect::new(12, 140, 1096, 770));
+            let has = |wanted: &str| placed.columns[PANEL].widgets.iter().any(|widget| matches!(&widget.kind, Kind::Slider { key, .. } | Kind::Check { key, .. } if key == wanted));
+            assert_eq!((has(CORNERS), has("log_timestamps")), (shown, true), "{style}");
+            let saved = ui.options.to_json();
+            assert_eq!((saved.get(CORNERS).str(), saved.get(STYLE).str()), ("70", style));
         }
         let mut all: Vec<&str> = PLACES.iter().flat_map(|(_, keys)| keys.split_whitespace()).collect();
         let count = all.len();

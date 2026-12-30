@@ -1,4 +1,4 @@
-"""The panels of a first start (Arthur, 29 December 2026): the language, the colours, the ROM folder, the BIOS; the same four once after an
+"""The panels of a first start (Arthur, 29 December 2026): the language, the colours, the style, the ROM folder, the BIOS; the same five once after an
 update that brings them (gui/src/first_start.rs draws them, ui_bridge_setup.py answers them).
 
 What this module decides, with no window and no bridge: whether they are due, the language a new player's window opens in, what the names of a

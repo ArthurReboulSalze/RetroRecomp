@@ -3,14 +3,14 @@
 
 use crate::app::App;
 use crate::extras_app::{Panel, XPending};
-use crate::first_start::{SAct, Search, Setup, BIOS, COLOURS, LANGUAGE, ROMS};
+use crate::first_start::{SAct, Search, Setup, BIOS, COLOURS, LANGUAGE, ROMS, STYLE};
 use crate::first_start_app::shown;
 use crate::gfx::Canvas;
 use crate::i18n::Strings;
 use crate::json::Json;
 use crate::overlay::Overlay;
 use crate::paint::{Paint, Scale};
-use crate::theme::{Palette, CUSTOM};
+use crate::theme::{Palette, WindowStyle, CUSTOM};
 use winit::keyboard::{Key, NamedKey};
 
 fn json(text: &str) -> Json {
@@ -123,6 +123,13 @@ fn each_step_chosen_with_the_pointer() {
     assert_eq!((app.ui.theme.as_str(), app.ui.pal.gold), ("lava", Palette::named("lava").gold));
     assert_eq!(values(&app)[1..], [("theme".to_string(), "lava".into()), ("theme_random".into(), false.into())]);
     press(&mut app, SAct::Next);
+    // so does a style, and the player's corners stay those of the other one
+    assert_eq!(step(&app), Some(STYLE));
+    app.ui.corners = 60;
+    press(&mut app, SAct::Style(1));
+    assert_eq!((app.ui.style, app.ui.corners, app.ui.drawn_corners()), (WindowStyle::Modern, 60, crate::gfx::CORNERS_USUAL));
+    assert_eq!(values(&app)[3..], [("window_style".to_string(), "modern".into())]);
+    press(&mut app, SAct::Next);
     // no folder yet: Next waits, Skip does not
     assert!(step(&app) == Some(ROMS) && !press(&mut app, SAct::Next));
     press(&mut app, SAct::RomFolder);
@@ -159,8 +166,9 @@ fn each_step_chosen_with_the_pointer() {
 fn each_step_skipped_changes_nothing() {
     let Some(mut app) = started(UPDATED) else { return };
     let asked = app.sent.len();
-    press(&mut app, SAct::Next);
-    press(&mut app, SAct::Next);
+    for _ in [LANGUAGE, COLOURS, STYLE] {
+        press(&mut app, SAct::Next);
+    }
     press(&mut app, SAct::Skip);
     assert_eq!(step(&app), Some(BIOS));
     press(&mut app, SAct::Next);                    // « Skip and finish »
@@ -172,11 +180,11 @@ fn each_step_skipped_changes_nothing() {
 fn back_goes_back_and_forgets_nothing() {
     let Some(mut app) = started(NEW) else { return };
     roms(&mut app, ROM);
-    for _ in 0..3 {
+    for _ in 0..4 {
         press(&mut app, SAct::Next);
     }
     assert_eq!(step(&app), Some(BIOS));
-    for left in [ROMS, COLOURS, LANGUAGE] {
+    for left in [ROMS, STYLE, COLOURS, LANGUAGE] {
         press(&mut app, SAct::Back);
         assert_eq!(step(&app), Some(left));
     }
@@ -229,8 +237,9 @@ fn what_opens_by_itself_waits_until_the_end_one_card_at_a_time() {
 #[test]
 fn a_picker_and_a_players_call_are_not_put_behind() {
     let Some(mut app) = started(NEW) else { return };
-    press(&mut app, SAct::Next);
-    press(&mut app, SAct::Next);
+    for _ in [LANGUAGE, COLOURS, STYLE] {
+        press(&mut app, SAct::Next);
+    }
     press(&mut app, SAct::RomFolder);
     app.setup_first();
     assert!(matches!(app.ui.overlay, Some(Overlay::Picker(_))), "their own picker");
@@ -246,10 +255,23 @@ fn keep_my_settings_shows_them_again() {
     press(&mut app, SAct::Next);
     press(&mut app, SAct::Theme(0));
     assert_ne!(app.ui.theme, "ocean");
+    press(&mut app, SAct::Next);
+    press(&mut app, SAct::Style(1));
     press(&mut app, SAct::Keep);
-    answered(&mut app, XPending::SetupEnd, r##"{"language":"de","strings":{"setup_next":"Weiter"},"strings_en":{},"theme":"ocean","theme_random":false,"theme_custom":["#101820","#F2AA4C"]}"##);
+    answered(&mut app, XPending::SetupEnd, r##"{"language":"de","strings":{"setup_next":"Weiter"},"strings_en":{},"theme":"ocean","theme_random":false,"theme_custom":["#101820","#F2AA4C"],"window_style":"classic"}"##);
+    assert_eq!(app.ui.style, WindowStyle::Classic);
     assert_eq!((app.ui.theme.as_str(), app.ui.language.as_str(), app.ui.tr("setup_next").as_str()), ("ocean", "de", "Weiter"));
     assert_eq!(app.ui.pal.gold, Palette::named("ocean").gold);
+    // the style alone changed: the colours on the screen, a random theme's, stay
+    let Some(mut app) = started(UPDATED) else { return };
+    app.setup_act(SAct::Style(1));
+    press(&mut app, SAct::Keep);
+    answered(&mut app, XPending::SetupEnd, r#"{"language":"en","window_style":"classic"}"#);
+    assert_eq!((app.ui.style, app.ui.theme.as_str()), (WindowStyle::Classic, "ocean"));
+    // and nothing said, nothing changed
+    app.show_style(WindowStyle::Modern);
+    answered(&mut app, XPending::SetupEnd, r#"{"language":"en"}"#);
+    assert_eq!(app.ui.style, WindowStyle::Modern);
 }
 
 #[test]
@@ -311,7 +333,7 @@ fn a_folder_that_does_not_answer_is_kept_and_the_panel_goes_on() {
     panel(&mut app).go(ROMS);
     app.setup_picked("setup_roms", vec![r"\\nas\Games".into()]);
     drawn(&mut app, (1060, 530), 1.0);
-    assert!(press(&mut app, SAct::Back) && step(&app) == Some(COLOURS), "nothing is held while it is looked at");
+    assert!(press(&mut app, SAct::Back) && step(&app) == Some(STYLE), "nothing is held while it is looked at");
     press(&mut app, SAct::Next);
     roms(&mut app, r#"{"root":"\\\\nas\\Games","answered":false,"model":"","machines":[],"bios":""}"#);
     let folder = panel(&mut app).roms.clone().unwrap();
@@ -335,7 +357,7 @@ fn what_is_dropped_on_them_is_for_them_and_nothing_is_lost_without_a_word() {
     let ((one, file), (two, _)) = (a_folder("one"), a_folder("two"));
     let note = |app: &mut App| panel(app).note;
     let roots = |app: &App| sent(app, "setup_roms").iter().filter(|fields| !fields.get("root").is_null()).count();
-    for step in [LANGUAGE, COLOURS] {
+    for step in [LANGUAGE, COLOURS, STYLE] {
         panel(&mut app).go(step);
         assert!(app.setup_drop(&[one.clone()]));
         assert_eq!((note(&mut app), roots(&app)), (Some("setup_drop_step"), 0), "said where it goes");
@@ -543,8 +565,17 @@ fn the_keyboard_goes_everywhere() {
     assert_eq!(panel(&mut app).focus, Some(SAct::Next));
     key(&mut app, NamedKey::Enter);
     assert_eq!((step(&app), panel(&mut app).focus), (Some(COLOURS), None));
+    // on the styles, the first arrow lights the window's own, the next one its neighbour
+    panel(&mut app).go(STYLE);
+    for (named, at) in [(NamedKey::ArrowRight, 0), (NamedKey::ArrowRight, 1), (NamedKey::ArrowLeft, 0), (NamedKey::ArrowRight, 1)] {
+        key(&mut app, named);
+        assert_eq!(panel(&mut app).focus, Some(SAct::Style(at)));
+    }
+    key(&mut app, NamedKey::Enter);
+    assert_eq!((app.ui.style, step(&app)), (WindowStyle::Modern, Some(STYLE)));
+    app.show_style(WindowStyle::Classic);
     // Tab goes round every place of every panel, and each is drawn lit without a fault
-    for at in [LANGUAGE, COLOURS, ROMS, BIOS] {
+    for at in [LANGUAGE, COLOURS, STYLE, ROMS, BIOS] {
         panel(&mut app).go(at);
         drawn(&mut app, (1060, 530), 1.0);
         let places = panel(&mut app).places();
@@ -601,7 +632,7 @@ fn the_whole_card_is_in_every_window() {
     let Some(mut app) = started(UPDATED) else { return };
     roms(&mut app, ROM);
     for (size, scale) in [((1060, 530), 1.0f32), ((2120, 1060), 2.0), ((1325, 663), 1.25), ((554, 980), 1.0), ((1280, 720), 2.0), ((3840, 2160), 1.0)] {
-        for at in [LANGUAGE, COLOURS, ROMS, BIOS] {
+        for at in [LANGUAGE, COLOURS, STYLE, ROMS, BIOS] {
             panel(&mut app).go(at);
             drawn(&mut app, size, scale);
             let panel = panel(&mut app);

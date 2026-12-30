@@ -8,7 +8,7 @@ use crate::json::{obj, Json};
 use crate::options::{most_scroll, Act, Kind, Part, Pick, PANEL, STAYS};
 use crate::overlay::{Choice, Dialog, Dropdown, Overlay, Picker, PickerWords};
 use crate::paint::{thumb, Scale};
-use crate::theme::Palette;
+use crate::theme::{Palette, WindowStyle};
 use crate::view::Target;
 use winit::keyboard::Key;
 
@@ -55,6 +55,10 @@ impl App {
                 self.ui.options.land(&mode);
                 self.ui.corners = self.ui.options.text(crate::options::CORNERS).trim().parse::<u8>().unwrap_or(crate::gfx::CORNERS_SQUARE)
                     .min(crate::gfx::CORNERS_PILL);
+                // what the page says is what its save writes: the window agrees with it (a file that refused the first start's choice)
+                if self.ui.options.values.contains_key(crate::options::STYLE) {
+                    self.show_style(WindowStyle::read(self.ui.options.text(crate::options::STYLE)));
+                }
                 self.ui.options_open = true;
                 self.ui.hover = None;
                 self.ui.tooltip = None;
@@ -329,9 +333,15 @@ impl App {
         }
     }
 
+    /// Other colours: the portrait, made once with its ring and its ground in the ones before, is made again.
+    pub(crate) fn take_colours(&mut self, pal: Palette) {
+        self.ui.pal = pal;
+        self.ui.player.drawn = None;
+    }
+
     /// The window's colours, kept as the last shown so that a random start takes another.
     pub(crate) fn show_theme(&mut self, name: &str) {
-        self.ui.pal = Palette::of(name, self.custom_colours());
+        self.take_colours(Palette::of(name, self.custom_colours()));
         self.ui.theme = name.to_string();
         self.request("preferences", obj([("values", obj([("theme_last", name.into())]))]), Pending::Ignore);
     }
@@ -346,7 +356,7 @@ impl App {
     fn custom_colour_changed(&mut self) {
         if self.ui.options.text("theme") == crate::theme::CUSTOM {
             if let Some((background, accent)) = self.custom_colours() {
-                self.ui.pal = Palette::custom(background, accent);
+                self.take_colours(Palette::custom(background, accent));
                 self.ui.theme = crate::theme::CUSTOM.into();
             }
         }
@@ -368,13 +378,13 @@ impl App {
                 "" => crate::theme::CUSTOM.to_string(),
                 name => name.to_string(),
             };
-            self.ui.pal = Palette::of(&name, custom);
+            self.take_colours(Palette::of(&name, custom));
             self.ui.theme = name;
         } else {
             if self.ui.theme.is_empty() {
                 let last = answer.get("theme_last").str();
                 self.ui.theme = crate::theme::random(if last.is_empty() { crate::theme::DEFAULT } else { last }, crate::theme::seed()).to_string();
-                self.ui.pal = Palette::named(&self.ui.theme);
+                self.take_colours(Palette::named(&self.ui.theme));
             }
             if !early {
                 let name = self.ui.theme.clone();
@@ -426,6 +436,8 @@ impl App {
                 if key == "theme" {
                     self.ui.options.set_flag("theme_random", false);        // a theme chosen is a theme kept
                     self.show_theme(&value);                                // the window takes it at once: no restart
+                } else if key == crate::options::STYLE {
+                    self.show_style(WindowStyle::read(&value));             // at once too, kept when the page closes
                 } else if key == "pad_light" {
                     let output = self.ui.options.text("output").to_string();
                     self.request("pad_light", obj([("choice", value.into()), ("output", output.into())]), Pending::Ignore);
@@ -1012,9 +1024,13 @@ mod tests {
         app.option_release(target);
     }
 
-    /// The list painted once (where its rows are), then a press on the row of `value`, as the window's pointer does.
     fn pick_in_list(app: &mut App, value: &str) {
-        let target = at(app, |kind| matches!(kind, Kind::Choice { pick: Pick::Value(key, _), .. } if key == "theme")).unwrap();
+        pick_from(app, "theme", value);
+    }
+
+    /// The list of `option` painted once (where its rows are), then a press on the row of `value`, as the window's pointer does.
+    fn pick_from(app: &mut App, option: &str, value: &str) {
+        let target = at(app, |kind| matches!(kind, Kind::Choice { pick: Pick::Value(key, _), .. } if key == option)).unwrap();
         app.option_press(target);
         let Some(Overlay::Dropdown(list)) = &mut app.ui.overlay else { panic!("the list opens") };
         let (mut text, mut icons) = (app.text.take().unwrap(), Icons::default());
@@ -1024,7 +1040,7 @@ mod tests {
         app.text = Some(text);
         let values = match app.ui.options.picking.clone() {
             Some(Pick::Value(_, values)) => values,
-            other => panic!("the theme list is being picked: {other:?}"),
+            other => panic!("the list of {option} is being picked: {other:?}"),
         };
         let wanted = values.iter().position(|entry| entry == value).unwrap();
         let x = list.anchor.x + 20;
@@ -1060,6 +1076,44 @@ mod tests {
         app.theme_act(act);
         assert!(app.ui.overlay.is_none(), "the card closes");
         place(app);
+    }
+
+    #[test]
+    fn the_style_applies_at_once_and_the_corners_of_the_other_one_are_saved() {
+        let Some(mut app) = App::for_tests() else { return };
+        let assets = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../assets");
+        app.text = Some(crate::text::Text::load(&assets, false).unwrap());
+        // an answer without the style (an older one of a test) changes nothing; one with it does
+        app.show_style(WindowStyle::Modern);
+        app.options_answer(Pending::Options, &Json::parse(r#"{"values":{"theme":"ocean"}}"#).unwrap(), None);
+        assert!(app.ui.modern());
+        app.options_answer(Pending::Options, &Json::parse(r#"{"values":{"theme":"ocean","window_style":"classic","corner_strength":"70"}}"#).unwrap(), None);
+        assert_eq!((app.ui.modern(), app.ui.drawn_corners()), (false, 70));
+        for (value, corners) in [("modern", crate::gfx::CORNERS_USUAL), ("classic", 70), ("modern", crate::gfx::CORNERS_USUAL)] {
+            place(&mut app);
+            pick_from(&mut app, crate::options::STYLE, value);
+            assert_eq!((app.ui.style.name(), app.ui.drawn_corners(), app.ui.corners), (value, corners, 70));
+        }
+        app.sent.clear();
+        app.option_act(Act::Close);
+        let values = app.sent[0].1.get("values").clone();
+        assert_eq!((values.get("window_style").str(), values.get("corner_strength").str()), ("modern", "70"));
+    }
+
+    #[test]
+    fn the_portrait_is_made_again_in_other_colours() {
+        let Some(mut app) = App::for_tests() else { return };
+        let drawn = |app: &mut App| app.ui.player.drawn = Some((42, crate::gfx::Image { width: 1, height: 1, pixels: vec![0] }));
+        app.options_answer(Pending::Options, &Json::parse(r##"{"values":{"theme":"custom","theme_background":"#101820","theme_accent":"#F2AA4C"}}"##).unwrap(), None);
+        let changes: [fn(&mut App); 4] = [|app| app.show_theme("ocean"), App::custom_colour_changed, |app| app.start_theme(&Json::parse(r#"{"theme":"lava"}"#).unwrap(), true), |app| {
+            app.setup_open(None, false);
+            app.setup_act(crate::first_start::SAct::Theme(0));
+        }];
+        for change in changes {
+            drawn(&mut app);
+            change(&mut app);
+            assert!(app.ui.player.drawn.is_none(), "{}", app.ui.theme);
+        }
     }
 
     #[test]

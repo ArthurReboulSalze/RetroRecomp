@@ -212,6 +212,7 @@ STRINGS = {
     'compress_games_note': ('Compressed games are smaller, but Windows Defender sometimes mistakes a freshly built compressed game for a threat (a false positive). Turn this off to publish games uncompressed: the same program, 3 to 4 times larger. Applies to the next conversions.', 'Les jeux compressés sont plus petits, mais Windows Defender prend parfois à tort un jeu compressé tout juste construit pour une menace (un faux positif). Désactive cette option pour publier les jeux non compressés : le même programme, 3 à 4 fois plus gros. S’applique aux prochaines conversions.'),
     'tip_log_timestamps': ('The time of each line of the log, in its margin.', 'L’heure de chaque ligne du journal, dans sa marge.'),
     'tip_corner_strength': ('From square to round; applies at once.', 'De carré à arrondi ; s’applique tout de suite.'),
+    'tip_window_style': ('Same functions, another layout and look; applies at once.', 'Mêmes fonctions, autre disposition et autre dessin ; s’applique tout de suite.'),
     'tip_rounded_corners': ('Rounded or square buttons, fields and cards; applies at once.', 'Boutons, champs et cartes arrondis ou carrés ; s’applique tout de suite.'),
     'custom_settings': ('Custom settings', 'Réglages personnalisés'),
     'custom_settings_reset': ('Reset custom settings', 'Réinitialiser les réglages'),

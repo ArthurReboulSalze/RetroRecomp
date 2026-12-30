@@ -149,6 +149,7 @@ impl App {
     }
 
     pub(super) fn hello(&mut self, answer: &Json) {
+        self.show_style(crate::theme::WindowStyle::read(answer.get("window_style").str()));
         let ui = &mut self.ui;
         ui.version = answer.get("version").display();
         ui.platform = answer.get("platform").display();
@@ -183,6 +184,7 @@ impl App {
             ui.log_share = if split >= 0.999 { crate::grip::LOG_USUAL } else { split.clamp(0.05, crate::grip::LOG_MOST as f64) as f32 };
             ui.games.card_width = answer.get("card_width").opt_num().filter(|width| (100.0..=4000.0).contains(width)).unwrap_or(0.0) as f32;
             ui.games.card_closed = answer.get("card_closed").bool();
+            ui.bar_closed = match answer.get("bar_closed") { Json::Bool(closed) => Some(*closed), _ => None };
             ui.multi.open = answer.get("multi_open").bool();
             ui.queue_columns = crate::columns::Own::read::<crate::model::Column>(answer.get("queue_columns"));
             ui.games.columns = crate::columns::Own::read::<crate::games::GCol>(answer.get("games_columns"));
