@@ -262,6 +262,7 @@ bool rrhk_combo_plain(int index, bool gamepad);
 bool rrhk_combo_moving(void);            /* options.c: the question « move it here? » waits for its answer */
 double rrhk_picture_shape(void);         /* video.c: width over height as Fit shows it */
 bool rrhk_options_screenshot(int menu);  /* options.c: pressed once, and the key is the player's, not the computer's */
+bool rrhk_combo_may_speak(int index);    /* options.c: a refused press of this combination is no press of the game's own button */
 void rrhk_options_let_go(bool playing);  /* options.c: a quick combination let go too soon, said once */
 void rrhk_combo_restore(bool gamepad);
 void rrhk_combo_default(int index, bool gamepad);   /* 16 December 2026: the selected row alone back to its defaults (Home, the pad's Y) */

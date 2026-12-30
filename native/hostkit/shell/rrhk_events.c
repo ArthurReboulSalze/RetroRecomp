@@ -708,8 +708,9 @@ void rrhk_speed_combos(void) {
     const bool open = !rrhk.menu && !rrhk_refresh_asking() && sound_keys_open() && !rrhk_fit_kept(0);
     if (rrhk_session_on) {      /* a match has one pace, the host's: said, never acted on, and the buttons stay the game's */
         if (!open || rrhk_chat_open()) return;
-        if (max && rrhk_speed_free(RRHK_COMBO_MAX)) rrhk_notice(rr_tr("Set by the host in multiplayer"), 1800);
-        else if ((fast_press && rrhk_speed_free(RRHK_COMBO_FAST)) || (back_press && rrhk_speed_free(RRHK_COMBO_REWIND)))
+        if (max && rrhk_speed_free(RRHK_COMBO_MAX) && rrhk_combo_may_speak(RRHK_COMBO_MAX)) rrhk_notice(rr_tr("Set by the host in multiplayer"), 1800);
+        else if ((fast_press && rrhk_speed_free(RRHK_COMBO_FAST) && rrhk_combo_may_speak(RRHK_COMBO_FAST)) ||
+                 (back_press && rrhk_speed_free(RRHK_COMBO_REWIND) && rrhk_combo_may_speak(RRHK_COMBO_REWIND)))
             rrhk_notice(rr_tr("Not during a multiplayer game"), 1800);
         return;
     }
@@ -718,7 +719,7 @@ void rrhk_speed_combos(void) {
     const bool rewinds = back && !rrhk.menu && !rrhk_refresh_asking() && !rrhk_fit_kept(0) && rrhk_speed_free(RRHK_COMBO_REWIND);
     if (rewinds && rrhk_rewind_on()) { rrhk.rewind_hold |= HOLD_PAD; rrhk_combo_hide(RRHK_COMBO_REWIND); }
     else rrhk.rewind_hold &= ~HOLD_PAD;
-    if (rewinds && back_press) rrhk_rewind_refused();       /* off: said once a press (issue 48) */
+    if (rewinds && back_press && rrhk_combo_may_speak(RRHK_COMBO_REWIND)) rrhk_rewind_refused();       /* off: said once a press (issue 48) */
 }
 
 /* The speed events that come before everything else, so that a key released in a menu or a lost window never stays held. */
