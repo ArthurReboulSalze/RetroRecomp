@@ -10,7 +10,8 @@ Each choice is kept as it is made, with the settings' own names, so a player who
   BIOS it `found` and may copy, how many are there `already`, how many the player must `choose` in Options, and `limited`, the files looked at when
   the search stopped before the end of the folder. A folder that cannot be read is an error;
 * `setup_copy` {} -> the same once what was found is copied into the converter's BIOS folder and set; no other BIOS setting is touched;
-* `setup_end` {keep?} -> they are not shown again. `keep`: the settings are put back as `setup` found them.
+* `setup_end` {keep?} -> they are not shown again. `keep`: the settings are put back as `setup` found them, and the answer says what the
+  window must show again: the language, and the theme and the style when they had changed.
 """
 from __future__ import annotations
 
@@ -19,7 +20,7 @@ from .paths import _PREFERENCES_LOCK, PreferencesUnreadable, data_directory, pat
 from .ui_bridge_games import background
 
 # What the panels may change, put back by « Keep my settings » (BIOS files that were copied stay).
-CHANGED = ('language', 'theme', 'theme_random', 'theme_custom', 'theme_saved_name', 'rom_root', 'rom_model')
+CHANGED = ('language', 'theme', 'theme_random', 'theme_custom', 'theme_saved_name', 'window_style', 'rom_root', 'rom_model')
 
 
 def changed_part(values: dict) -> dict:
@@ -31,7 +32,8 @@ def others(values: dict) -> dict:
 
 
 # What stands for a setting that was not there, in a file that cannot be written now.
-UNSET = {'language': '', 'theme': '', 'theme_random': False, 'theme_custom': None, 'theme_saved_name': '', 'rom_root': '', 'rom_model': ''}
+UNSET = {'language': '', 'theme': '', 'theme_random': False, 'theme_custom': None, 'theme_saved_name': '', 'window_style': '',
+         'rom_root': '', 'rom_model': ''}
 
 
 class SetupServices:
@@ -49,6 +51,8 @@ class SetupServices:
         from . import data_places
         from .ui_bridge import START_FILE
         kept = first_start.state(self.saved)
+        if kept.get('number'):                  # they went through earlier panels: `new` says what they were then
+            return False
         return kept['new'] is True if 'new' in kept else not data_places.file(START_FILE, data_directory()).exists()
 
     def setup_due(self) -> dict | None:
@@ -173,9 +177,10 @@ class SetupServices:
     def setup_keep(self) -> dict:
         """« Keep my settings »: the file, this run and what waits for the file say again what they said before the panels. With a file that
         could not be read then and that nothing was written to since, there is nothing to put back in it: it is not touched."""
+        from .gui_common import window_style
         from .languages import language_code
         self.setup_put_back = True              # a folder still being looked at writes nothing after this
-        shown, answer = self.setup_theme(), {}
+        shown, style, answer = self.setup_theme(), window_style(self.saved), {}
         wanted = language_code((self.setup_before or self.setup_memory[0]).get('language') or self.setup_language or self.language)
         if wanted != self.language:
             answer = self.op_strings(wanted)    # the games' folders too; it writes `language`, put back below with the rest
@@ -199,6 +204,8 @@ class SetupServices:
         answer['language'] = self.language
         if self.setup_theme() != shown:         # a random one that nobody touched stays the one on the screen
             answer.update(self.setup_theme())
+        if window_style(self.saved) != style:   # apart from the theme: one that changed alone keeps a random theme on the screen
+            answer['window_style'] = window_style(self.saved)
         return answer
 
     setup_language = None                   # the language the window opened in

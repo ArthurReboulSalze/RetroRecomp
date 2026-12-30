@@ -4,14 +4,12 @@
 
 use crate::app::{Action, App, Pending, Ui};
 use crate::extras_app::{Panel, XPending};
-use crate::first_start::{SAct, Search, Setup, BIOS, LANGUAGE, ROMS};
+use crate::first_start::{SAct, Search, Setup, BIOS, LANGUAGE, ROMS, STEPS};
 use crate::form::{Edit, Editing};
 use crate::json::{obj, Json};
 use crate::overlay::{Overlay, Picker, PickerWords};
-use crate::theme::{hex, Palette, CUSTOM};
+use crate::theme::{hex, Palette, WindowStyle, CUSTOM};
 use winit::keyboard::Key;
-
-const STEPS: usize = 4;
 
 /// The panels, when they are on top.
 pub(crate) fn shown(ui: &Ui) -> Option<&Setup> {
@@ -120,6 +118,13 @@ impl App {
                 }
             }
             SAct::Own => self.setup_theme(CUSTOM),
+            // as a theme: at once, and kept
+            SAct::Style(at) => {
+                if let Some(style) = WindowStyle::ALL.get(at).copied() {
+                    self.show_style(style);
+                    self.request("preferences", obj([("values", obj([("window_style", style.name().into())]))]), Pending::Ignore);
+                }
+            }
             SAct::Field(at) => {
                 setup.focus = None;
                 if setup.editing.as_ref().is_none_or(|(typing, _)| *typing != at) {
@@ -159,7 +164,7 @@ impl App {
             SAct::Back => setup.go(step.saturating_sub(1)),
             // nothing is set by a skip: what was there stays
             SAct::Skip => setup.go(step + 1),
-            SAct::Next if step + 1 < STEPS => {
+            SAct::Next if step + 1 < STEPS.len() => {
                 setup.go(step + 1);
                 if step == LANGUAGE {
                     // the language the window opened in is the player's from now on, for the command line and the games too
@@ -258,7 +263,7 @@ impl App {
     /// A theme chosen: the window takes it at once, and it is kept. One chosen by hand ends the random ones.
     fn setup_theme(&mut self, name: &str) {
         let custom = self.setup().and_then(|setup| setup.custom());
-        self.ui.pal = Palette::of(name, custom);
+        self.take_colours(Palette::of(name, custom));
         self.ui.theme = name.to_string();
         let mut values = vec![("theme".to_string(), Json::from(name)), ("theme_random".to_string(), false.into())];
         if let (CUSTOM, Some((background, accent))) = (name, custom) {
@@ -288,9 +293,9 @@ impl App {
             return;
         }
         let (control, shift) = (self.mods.control_key() || self.mods.super_key(), self.mods.shift_key());
-        let (language, theme) = (self.ui.language.clone(), self.ui.theme.clone());
+        let (language, theme, style) = (self.ui.language.clone(), self.ui.theme.clone(), self.ui.style);
         let languages = std::mem::take(&mut self.ui.languages);
-        let asked = self.setup().map(|setup| setup.key(key, typed, control, shift, (&language, &theme), &languages));
+        let asked = self.setup().map(|setup| setup.key(key, typed, control, shift, (&language, &theme, style), &languages));
         self.ui.languages = languages;
         match asked {
             Some(Ok(Some(act))) => self.extra_act(act),
@@ -311,6 +316,9 @@ impl App {
             if !answer.get("theme").is_null() {
                 self.ui.theme.clear();
                 self.start_theme(answer, true);
+            }
+            if let Some(style) = answer.get("window_style").opt_str() {
+                self.show_style(WindowStyle::read(style));
             }
             return;
         }

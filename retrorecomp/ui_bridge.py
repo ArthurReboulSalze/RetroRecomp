@@ -24,7 +24,7 @@ from .batch import BatchItem
 from .conversion_run import BatchSide, RunHost, check_firmware
 from .cover_requests import COVER_EXTENSIONS
 from .gui_common import (CUSTOM_THEME_START, DEFAULT_THEME, LOCAL_PLATFORM, PLATFORMS, PROFILES, SENDING_AVAILABLE, corner_strength,
-                         custom_theme, random_theme, reset_look, run_options)
+                         custom_theme, random_theme, reset_look, run_options, window_style)
 from .game_logs import record_failure, start_bridge_log
 from .i18n import STRINGS, catalog, english_of, game_boy_validation_default, log_back, log_text, tr
 from .languages import LANGUAGE_NAMES, LANGUAGES, language_code
@@ -661,6 +661,7 @@ class Bridge(RunHost, SharedBaseRun, OptionsServices, GamesServices, OnlineServi
             mode = 'auto'
         split = self.saved.get('log_split')
         card, multi = self.saved.get('card_width'), self.saved.get('multi_height')
+        bar = self.saved.get('bar_closed')
         answer = {'protocol': PROTOCOL, 'version': version_text(), 'platform': PLATFORMS[LOCAL_PLATFORM],
                 'languages': [{'code': code, 'name': name} for code, name in zip(LANGUAGES, LANGUAGE_NAMES)],
                 'language': self.language, 'strings': interface_strings(self.language), 'strings_en': log_strings(self.language),
@@ -669,6 +670,7 @@ class Bridge(RunHost, SharedBaseRun, OptionsServices, GamesServices, OnlineServi
                 'theme_random': random_theme(self.saved), 'theme_last': str(self.saved.get('theme_last') or ''),
                 'theme_custom': custom_theme(self.saved) or list(CUSTOM_THEME_START),
                 'rounded_corners': self.saved.get('rounded_corners') is True, 'corner_strength': corner_strength(self.saved),
+                'window_style': window_style(self.saved),
                 # the log's times (Options, off by default) and this PC's time zone, which the window has no library for
                 'log_timestamps': self.saved.get('log_timestamps') is True, 'utc_offset': time.localtime().tm_gmtoff,
                 'show_tips': self.saved.get('show_tips') is not False,         # the tips at the foot of the left panel (Options)
@@ -677,6 +679,7 @@ class Bridge(RunHost, SharedBaseRun, OptionsServices, GamesServices, OnlineServi
                 'log_closed': self.saved.get('log_closed') is True or split == 1,
                 'card_width': card if isinstance(card, (int, float)) and 100 <= card <= 4000 else 0,        # 0: the usual width
                 'card_closed': self.saved.get('card_closed') is True,
+                'bar_closed': bar if isinstance(bar, bool) else None,          # « Moderne »'s side bar; None: never folded nor opened by hand
                 'multi_height': multi if isinstance(multi, (int, float)) and 100 <= multi <= 4000 else 0,
                 'multi_open': self.saved.get('multi_open') is True,
                 'queue_columns': columns(self.saved.get('queue_columns')), 'games_columns': columns(self.saved.get('games_columns')),

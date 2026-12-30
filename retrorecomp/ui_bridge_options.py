@@ -8,7 +8,7 @@ from __future__ import annotations
 import threading
 
 from . import box_art_cache, core_budget, folder_icons
-from .gui_common import CUSTOM_THEME, CUSTOM_THEME_START, DEFAULT_THEME, PROFILES, saved_theme_shown, saved_themes, custom_theme, hex_colour, random_theme, SENDING_AVAILABLE, corner_strength
+from .gui_common import CUSTOM_THEME, CUSTOM_THEME_START, DEFAULT_THEME, PROFILES, saved_theme_shown, saved_themes, custom_theme, hex_colour, random_theme, SENDING_AVAILABLE, corner_strength, window_style
 from .i18n import STRINGS, english_of, log_text
 from .options_service import firmware_row, firmware_status, level_estimate_text, page_note, PAGE_LAYOUT
 from .ui_bridge_games import LINE_LOCK
@@ -56,6 +56,7 @@ class OptionsServices:
         values['object_store_gb'] = str(object_store.settings(saved)['gb'])
         values[box_art_cache.PREFERENCE] = str(box_art_cache.chosen_mb(saved))
         values['corner_strength'] = str(corner_strength(saved))
+        values['window_style'] = window_style(saved)
         values['theme'] = str(saved.get('theme') or DEFAULT_THEME)
         values['theme_random'] = random_theme(saved)
         values['theme_background'], values['theme_accent'] = custom_theme(saved) or CUSTOM_THEME_START
@@ -245,6 +246,8 @@ class OptionsServices:
         # the corners' strength (Options' slider, 1.15.4); « Rounded corners » kept beside it for a converter of before
         prefs['corner_strength'] = number(values.get('corner_strength'), 0, 100, empty=corner_strength(saved))
         prefs['rounded_corners'] = prefs['corner_strength'] > 0
+        # a page that does not name the style leaves it as it was
+        prefs['window_style'] = window_style(values if 'window_style' in values else prefs)
         prefs['pad_light'] = _text(values.get('pad_light')) or 'orange'
         scan, console_jobs = {}, {}
         for console in CONSOLES:

@@ -6,9 +6,10 @@
 use crate::app::Ui;
 use crate::gfx::Rect;
 use crate::i18n::{Arg, Strings};
-use crate::options::{space_words, Act, Column, Kind, Opt, OptKind, Part, Pick, Placed, Widget, CORNERS, SAVED_THEME};
+use crate::options::{space_words, Act, Column, Kind, Opt, OptKind, Part, Pick, Placed, Widget, CORNERS, SAVED_THEME, STYLE};
 use crate::paint::Scale;
 use crate::text::{Style, Text};
+use crate::theme::WindowStyle;
 
 const GAP: f32 = 8.0;
 const PAD: f32 = 10.0;
@@ -436,7 +437,7 @@ fn custom_rows(ui: &Ui, f: &mut Flow, free: bool, widest: i32) {
     f.y += f.px(2.0);
 }
 
-/// The window's appearance: its theme, and beside it the corners and the log's times.
+/// The window's appearance: its style and its theme, and beside them the corners and the log's times.
 fn appearance(ui: &Ui, f: &mut Flow) {
     let o = &ui.options;
     let t = |key: &str| ui.strings.t(key);
@@ -462,28 +463,45 @@ fn appearance(ui: &Ui, f: &mut Flow) {
         let name = o.saved_themes[index].0.clone();
         line.push(Piece::Icon(Act::DeleteTheme(name), crate::icons::Icon::Cross, free, tip(&ui.strings, "tip_theme_delete")));
     }
-    f.halves(|f| {
-        // the theme's row and the custom colours' share the width of their labels
+    let styles: Vec<String> = WindowStyle::ALL.map(|style| style.name().to_string()).to_vec();
+    let (style_words, style) = entries(&styles, |name| t(&format!("window_style_{name}")), o.text(STYLE));
+    let modern = WindowStyle::ALL[style] == WindowStyle::Modern;
+    let style_line = vec![Piece::Choice(Pick::Value(STYLE.into(), styles), style_words, style, free, tip(&ui.strings, "tip_window_style"))];
+    let colours = |f: &mut Flow| {
+        // the style's row, the theme's and the custom colours' share the width of their labels
         let custom = o.text("theme") == crate::theme::CUSTOM;
-        let labels: &[&str] = if custom { &["theme", "theme_background", "theme_accent"] } else { &["theme"] };
+        let labels: &[&str] = if custom { &[STYLE, "theme", "theme_background", "theme_accent"] } else { &[STYLE, "theme"] };
         let widest = labels.iter().map(|label| f.text.width(&t(label), f.style)).max().unwrap_or(0).min((f.right - f.left) / 3);
         let left = f.left;
-        let label = f.text.elide(&t("theme"), widest, f.style);
-        f.push(Rect::new(left, f.y, widest, f.control), Kind::Text { lines: vec![label], muted: false }, true, None);
-        f.left += widest + f.px(14.0);
-        f.line(line);
-        f.left = left;
+        for (label, line) in [(STYLE, style_line), ("theme", line)] {
+            let label = f.text.elide(&t(label), widest, f.style);
+            f.push(Rect::new(left, f.y, widest, f.control), Kind::Text { lines: vec![label], muted: false }, true, None);
+            f.left += widest + f.px(14.0);
+            f.line(line);
+            f.left = left;
+        }
         if custom {
             custom_rows(ui, f, free, widest);
         }
         f.check("theme_random", t("theme_random"), free, tip(&ui.strings, "tip_theme_random"), None, 0.0);
-    }, |f| {
-        // Arthur, 17 December 2026: how round, from square to pills (the « Rounded corners » box before)
-        f.slider(CORNERS, t("corner_strength"), (0, i64::from(crate::gfx::CORNERS_PILL)), free, tip(&ui.strings, "tip_corner_strength"),
-                 Some(t("corner_strength_note")));
+    };
+    let shapes = |f: &mut Flow| {
+        // Arthur, 17 December 2026: how round, from square to pills (the « Rounded corners » box before). « Moderne » has its own, fixed: the
+        // player's are kept for the other style, and saved with the page, shown or not
+        if !modern {
+            f.slider(CORNERS, t("corner_strength"), (0, i64::from(crate::gfx::CORNERS_PILL)), free, tip(&ui.strings, "tip_corner_strength"),
+                     Some(t("corner_strength_note")));
+        }
         // Zungaru, 17 December 2026: the time of each line of the log, in its margin
         f.check("log_timestamps", t("log_timestamps"), free, tip(&ui.strings, "tip_log_timestamps"), None, 0.0);
-    });
+    };
+    // without the slider one box is left at the right: it goes under the others, which have the whole width beside the side bar
+    if modern {
+        colours(f);
+        shapes(f);
+    } else {
+        f.halves(colours, shapes);
+    }
 }
 
 /// The account: who is signed in, signing in or out, the account's pages on the site.

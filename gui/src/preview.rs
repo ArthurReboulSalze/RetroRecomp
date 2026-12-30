@@ -620,6 +620,7 @@ fn preview() {
         if ui.options_open {
             let machine = match name { "options-neogeo" | "options-machines-ng" => "ng", "options-megacd" => "megacd", "options-msx2plus" => "msx2plus", "options-least-machines" => "snes", "options-sms" => "sms", "options-gg" => "gg", _ if name.starts_with("ngbios") => "ng", _ => "scummvm" };
             ui.options.load(&answer, &ui.strings, machine);
+            ui.options.set_text(crate::options::STYLE, ui.style.name().into());
             if name.starts_with("ngbios-options-own") {
                 ui.options.set_text("ng_firmware", "own".into());
                 ui.options.set_text("ng_bios", r"D:\Retro-Recomp\datas\bios\Arcade\SNK\Neo Geo\neogeo.zip".into());

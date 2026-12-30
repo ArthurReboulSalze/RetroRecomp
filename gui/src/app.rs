@@ -457,6 +457,7 @@ impl App {
         match root {
             None => app.ui.failure = Some("The converter (RetroRecomp.py or Retro-Recomp) was not found beside this program (RETRO_RECOMP_ROOT names its folder).".into()),
             Some(root) => {
+                app.ui.style = crate::local::saved_style(&crate::local::data_folder(&root));      // when there is no hello to open with
                 // drawn at once from what the converter left last time; its hello, below, comes a moment later
                 if let Some(answer) = crate::local::start_answer(&crate::local::data_folder(&root), PROTOCOL) {
                     app.hello(&answer);
