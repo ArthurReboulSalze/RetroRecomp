@@ -50,7 +50,7 @@ impl Ui {
             sending_available: false, phone: Default::default(), ready: false, failure: None, queue: Queue::default(), log: Log::default(),
             status: ("ready".into(), Vec::new()), before_prep: None, converting: false, stopping: false, paused: false, held: false, counts: (0, 0, 0),
             scanning: None, scan: ScanWatch::default(), log_share: crate::grip::LOG_USUAL, queue_columns: Default::default(), log_hidden: false, tip: seed % DAILY_TIPS, table_first: 0, hover: None, pressed: None, overlay: None,
-            tooltip: None, spin: 0.0, discord: None, logo: None, options: Options::default(), options_open: false, then_front_end: false, then_home: false, corners: crate::gfx::CORNERS_SQUARE, style: Ui::first_style(), bar_closed: None, machines_down: 0, lit_since: None, bar_folded: Default::default(), bar_logo: None, tips: true, picker_for: None,
+            tooltip: None, spin: 0.0, discord: None, logo: None, options: Options::default(), options_open: false, then_front_end: false, then_home: false, corners: crate::gfx::CORNERS_SQUARE, style: Ui::first_style(), bar_closed: None, machines_down: 0, lit_since: None, bar_folded: Default::default(), bar_left_out: Default::default(), bar_logo: None, tips: true, picker_for: None,
             games: Default::default(), covers: None, target: String::new(), player: Default::default(), trophy: None, board: None, memory: None,
             clock: Instant::now(), knowledge: Default::default(), wall: Default::default(), mp: Default::default(),
             mp_pictures: Default::default(), visible: false, nearby_count: 0, extras: Default::default(), extras_stage: None, gripped: None, multi: Default::default(), multi_held: false, strip: Default::default(), jobs: Default::default(),
@@ -498,6 +498,8 @@ impl Ui {
             Target::Grip(crate::grip::Grip::Card) if self.games.card_closed => self.tr("card_show"),
             // what the time left is worth: the reference PC, the other players' paths, the running line's own words
             Target::Doing => self.doing().map(|doing| doing.words).unwrap_or_default(),
+            // (« Moderne » can show its picture alone)
+            Target::GFavorites if self.modern() => self.tr("favorites_only"),
             Target::TimeInfo => [self.clock_line(), &self.extras.estimate].into_iter().filter(|text| !text.is_empty()).collect::<Vec<_>>().join("\n\n"),
             _ => return None,
         };

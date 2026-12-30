@@ -304,7 +304,7 @@ impl Sheet {
         rects.reverse();
         for (index, (choice, rect)) in self.buttons.iter().zip(&rects).enumerate() {
             let allowed = self.allowed(index);
-            let state = State { hover: allowed && (hover == Some(Hit::Button(index)) || self.focus == index), disabled: !allowed, ..State::default() };
+            let state = State { hover: allowed && (hover == Some(Hit::Button(index)) || self.focus == index), disabled: !allowed, keyed: hover != Some(Hit::Button(index)), ..State::default() };
             p.button(*rect, &choice.label, if choice.primary { Look::Primary } else { Look::Plain }, state, small);
         }
         self.button_rects = rects;

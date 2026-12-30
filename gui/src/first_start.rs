@@ -483,16 +483,18 @@ fn modern_window(p: &mut Paint, window: Rect) {
     let foot = window.bottom() - p.px(16.0);
     p.c.disc((left + p.px(8.0)) as f32, foot as f32, p.s.0 * 6.0, pal.gold);
     stroke(p, left + p.px(19.0), foot, p.px(28.0), pal.text);
+    // one ground: a thin line parts the bar from the page, another stands under the page's name (no frame inside a frame)
     let page = Rect::new(left + bar + p.px(8.0), window.y + p.px(6.0), window.right() - left - bar - p.px(14.0), window.h - p.px(12.0));
-    p.c.round_rect(page, p.px(8.0), pal.border);
-    p.c.round_rect(page.inset(edge, edge), p.px(7.0), pal.background);
     let inside = page.inset(p.px(8.0), p.px(8.0));
+    let (beside, under) = (page.x, inside.y + p.px(14.0));
+    p.c.fill(Rect::new(beside, window.y + edge, edge, window.h - 2 * edge), pal.border);
+    p.c.fill(Rect::new(beside, under, window.right() - edge - beside, edge), pal.border);
     stroke(p, inside.x, inside.y + p.px(5.0), p.px(34.0), pal.text);
     for at in 0..3 {
         let w = p.px(16.0);
         let rect = Rect::new(inside.right() - w - at * (w + p.px(4.0)), inside.y, w, p.px(10.0));
         p.c.round_rect(rect, p.px(4.0), pal.border);
-        p.c.round_rect(rect.inset(edge, edge), p.px(3.0), pal.background);
+        p.c.round_rect(rect.inset(edge, edge), p.px(3.0), pal.header);
     }
     let top = inside.y + p.px(18.0);
     let list = Rect::new(inside.x, top, inside.w, inside.bottom() - top - p.px(38.0));
@@ -503,6 +505,18 @@ fn modern_window(p: &mut Paint, window: Rect) {
     }
     small_rows(p, list.inset(edge, p.px(4.0)), pal.selected);
     small_log(p, log);
+}
+
+/// The place of a file in a panel: framed in today's style; in « Moderne » a plate a little lighter than the card, without an edge (the card has one, its
+/// button another: never a frame inside a frame).
+fn plate(p: &mut Paint, rect: Rect) {
+    let pal = p.pal;
+    if p.modern() {
+        let ground = p.tones().bar_lit;
+        return p.filled(rect, 10.0, ground);
+    }
+    p.c.round_rect(rect, p.px(6.0), pal.panel);
+    p.c.round_frame(rect, p.px(6.0), 1, pal.subtle_border);
 }
 
 /// How wide a button of these words is.
@@ -1026,8 +1040,7 @@ impl Setup {
         let pal = p.pal;
         // the folder, and what is done with it
         let card = Rect::new(body.x, body.y, body.w, p.px(58.0));
-        p.c.round_rect(card, p.px(6.0), pal.panel);
-        p.c.round_frame(card, p.px(6.0), 1, pal.subtle_border);
+        plate(p, card);
         let (h, middle) = (p.px(32.0), card.centre().1);
         let folder = self.bios.folder.clone();
         let search = self.bios.search;
@@ -1133,8 +1146,7 @@ impl Setup {
         let app = self.app.clone().unwrap_or_default();
         let there = app.fetch == Fetch::There;
         let card = Rect::new(body.x, body.y, body.w, p.px(66.0));
-        p.c.round_rect(card, p.px(6.0), pal.panel);
-        p.c.round_frame(card, p.px(6.0), 1, pal.subtle_border);
+        plate(p, card);
         let (label, act, look) = match app.fetch {
             Fetch::Before | Fetch::Failed => ("setup_phone_get", SAct::PhoneGet, Look::Convert),
             Fetch::Running(_) => ("setup_bios_stop", SAct::PhoneStop, Look::Plain),
@@ -1150,7 +1162,7 @@ impl Setup {
             tick(p, icon_at, 12.0, pal.background);
         } else {
             let size = icon_size(p, Icon::Phone, 28.0);
-            p.icon(Icon::Phone, pal.gold, size, false, icon_at);
+            p.icon(Icon::Phone, if app.fetch == Fetch::Failed { pal.error } else { pal.gold }, size, false, icon_at);
         }
         let (style, small) = (p.bold(9.5), p.ui(8.5));
         let (line, below) = (p.text.line_height(style), p.text.line_height(small));

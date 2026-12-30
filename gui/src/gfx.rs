@@ -464,4 +464,46 @@ mod tests {
             assert_eq!(canvas.pixels[5 * 60 + 30], 0xffffff, "the middle of an edge");
         }
     }
+
+    /// `round_rect` fills whole rows where it can (30 December 2026: a wall of covers is hundreds of rounded shapes a frame). What it draws is what the
+    /// plain way below drew, one pixel after the other: every size, radius, strength of the corners and clip, on a ground that shows a pixel drawn twice.
+    #[test]
+    fn a_rounded_shape_is_the_one_drawn_pixel_by_pixel() {
+        const SIDE: i32 = 48;
+        fn plain(pixels: &mut [u32], clip: Rect, rect: Rect, radius: i32, colour: Rgb) {
+            for y in rect.y..rect.bottom() {
+                for x in rect.x..rect.right() {
+                    if !clip.contains(x, y) || !Rect::new(0, 0, SIDE, SIDE).contains(x, y) {
+                        continue;
+                    }
+                    let (column, row) = (x - rect.x, y - rect.y);
+                    let corner = (column < radius || column >= rect.w - radius) && (row < radius || row >= rect.h - radius);
+                    let cover = if corner { Canvas::rounded_coverage(rect, radius as f32, x, y) } else { 1.0 };
+                    let at = (y * SIDE + x) as usize;
+                    pixels[at] = blend(pixels[at], colour, (cover * 255.0) as u32);
+                }
+            }
+        }
+        let ground: Vec<u32> = (0..(SIDE * SIDE) as u32).map(|at| at.wrapping_mul(0x9e3779b1) & 0xffffff).collect();
+        let sizes = [(0, 0), (0, 20), (20, 0), (-6, 12), (12, -6), (-3, -3), (1, 1), (2, 9), (9, 2), (7, 7), (24, 24), (25, 13), (13, 38), (40, 31), (60, 20)];
+        let clips = [Rect::new(0, 0, SIDE, SIDE), Rect::new(0, 0, 9, 9), Rect::new(6, 7, 11, 30), Rect::new(20, 20, 9, 9), Rect::new(0, 12, SIDE, 1), Rect::new(10, 10, 0, 0)];
+        let mut count = 0;
+        for (w, h) in sizes {
+            for (x, y) in [(4, 5), (-7, -4), (30, 33), (60, 10)] {
+                for radius in [-2, 0, 1, 2, 3, 6, 10, 19, 100] {
+                    for (clip, corners) in clips.into_iter().flat_map(|clip| [CORNERS_SQUARE, CORNERS_USUAL, 60, CORNERS_PILL].map(|corners| (clip, corners))) {
+                        let rect = Rect::new(x, y, w, h);
+                        let (mut wanted, mut found) = (ground.clone(), ground.clone());
+                        plain(&mut wanted, clip, rect, corner_radius(radius, rect, corners), 0xe0a030);
+                        let mut canvas = Canvas::new(&mut found, SIDE, SIDE);
+                        canvas.corners = corners;
+                        canvas.clipped(clip, |c| c.round_rect(rect, radius, 0xe0a030));
+                        assert!(wanted == found, "{rect:?}, radius {radius}, corners {corners}, in {clip:?}");
+                        count += 1;
+                    }
+                }
+            }
+        }
+        assert_eq!(count, 15 * 4 * 9 * 24);
+    }
 }

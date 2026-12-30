@@ -118,10 +118,6 @@ pub fn layout(ui: &Ui, text: &mut Text, s: Scale, l: &mut Layout, m: &mut Placed
     let order: Vec<usize> = (0..tools.len()).rev().filter(|index| Some(*index) != kept).chain(kept).collect();
     if sum(&widths, gap) > room {
         (widths, gap) = (whole(text, true), s.px(6.0));
-        // the switch's two pictures say it without words: it gives its words up before any button does
-        if let Some(index) = kept.filter(|_| !l.narrow && sum(&widths, gap) > room) {
-            widths[index] = super::kit::view_switch_width(text, s, ("", ""));
-        }
         for &index in &order {
             if sum(&widths, gap) <= room {
                 break;
@@ -133,6 +129,11 @@ pub fn layout(ui: &Ui, text: &mut Text, s: Scale, l: &mut Layout, m: &mut Placed
                     m.shortened.push(btn);
                 }
             }
+        }
+        // « List | Front-end » keeps its words as long as the buttons have theirs, short ones included (it is the way to the front-end, and Arthur calls
+        // it by those two words); then its two pictures say it, before any button loses its own
+        if let Some(index) = kept.filter(|_| !l.narrow && sum(&widths, gap) > room) {
+            widths[index] = super::kit::view_switch_width(text, s, ("", ""));
         }
         for &index in &order {
             if sum(&widths, gap) <= room {
@@ -223,7 +224,7 @@ pub fn layout(ui: &Ui, text: &mut Text, s: Scale, l: &mut Layout, m: &mut Placed
         // no scrollbar: the rows go to the card's edge, and answer there
         (l.body.w, l.table_bar) = (inner.w, Rect::new(inner.right(), l.body.y, 0, l.body.h));
     }
-    l.columns = columns(ui, l.heading.w, s).fitting(l.heading.w, s);
+    l.columns = columns(ui, text, l.heading.w, s).fitting(l.heading.w, s);
     if ui.queue.rows.is_empty() {
         l.empty = Some(inner);
         // what a first visit needs, in the middle of the list: the head's own two buttons again
@@ -256,13 +257,27 @@ pub fn layout(ui: &Ui, text: &mut Text, s: Scale, l: &mut Layout, m: &mut Placed
 
 /// The queue's columns as the player set them; those he never touched are as wide as this style's larger text and its signs ask, and the file's
 /// comes only where the others keep their words whole.
-fn columns(ui: &Ui, room: i32, s: Scale) -> crate::columns::Own {
+fn columns(ui: &Ui, text: &mut Text, room: i32, s: Scale) -> crate::columns::Own {
     use crate::columns::ListColumn;
     let mut own = ui.queue_columns.clone();
     let touched = own != crate::columns::Own::default();
     let large = room >= s.px(888.0);
-    let widths = if large { [178.0, 112.0, 126.0, 66.0, 76.0, 176.0] } else { [178.0, 110.0, 118.0, 64.0, 72.0, 160.0] };
+    let widths: [f32; 6] = if large { [178.0, 112.0, 126.0, 66.0, 76.0, 176.0] } else { [178.0, 110.0, 118.0, 64.0, 72.0, 160.0] };
+    // the language decides too: a column is never narrower than its caption, nor the picture's than its usual words (« NTSC · geschätzt »)
+    let (body, caption) = (plain(s, BODY), plain(s, SMALL));
+    let pads = 2.0 * CELL + 2.0;
+    let mut needs = |column: Column| {
+        let named = if column == Column::Size { ui.strings.t(column.words()) } else { column.caption().0.map(|key| ui.strings.t(key)).unwrap_or_default() };
+        let mut wide = text.width(&named, caption);
+        if column == Column::Video {
+            for key in ["video_guess", "video_selected"] {
+                wide = wide.max(text.width(&ui.strings.f(key, &[("standard", "NTSC".into())]), body));
+            }
+        }
+        wide as f32 / s.0 + pads
+    };
     for (column, wide) in [Column::Title, Column::System, Column::Video, Column::Size, Column::Cover, Column::Status].into_iter().zip(widths) {
+        let wide = if matches!(column, Column::Video | Column::Size | Column::Cover | Column::System) { wide.max(needs(column).min(wide * 1.5)) } else { wide };
         own.widths.entry(column.name().to_string()).or_insert(wide);
     }
     if !touched && !large {
@@ -271,6 +286,10 @@ fn columns(ui: &Ui, room: i32, s: Scale) -> crate::columns::Own {
         if room < s.px(560.0) && ui.queue.rows.iter().all(|row| row.reported.is_empty()) {
             own.hidden.insert(Column::Report.name().to_string());
         }
+        // and what a game's conversion says matters more there than the size of its ROM
+        if room < s.px(560.0) {
+            own.hidden.insert(Column::Size.name().to_string());
+        }
     }
     own
 }
@@ -278,19 +297,27 @@ fn columns(ui: &Ui, room: i32, s: Scale) -> crate::columns::Own {
 /// The empty list's block, from its top: the picture when there is room for it, the title, the sentence, the two buttons.
 struct Blank {
     art: Option<i32>,
-    title: i32,
-    hint: i32,
+    title: Option<i32>,
+    hint: Option<i32>,
     buttons: i32,
 }
 
 fn blank(text: &Text, s: Scale, area: Rect) -> Blank {
     let (title_h, hint_h, tile) = (text.line_height(strong(s, 18.0)), text.line_height(plain(s, 14.0)), s.px(54.0));
-    let words = title_h + s.px(8.0) + hint_h + s.px(20.0) + s.px(36.0);
+    let (buttons, around) = (s.px(36.0), 2 * s.px(8.0));
+    let words = title_h + s.px(8.0) + hint_h + s.px(20.0) + buttons;
+    // a list lower than its words (the least window of a small screen): the sentence goes first, then the title; the two buttons always stay inside it
+    if area.h < words + around {
+        let titled = area.h >= title_h + s.px(12.0) + buttons + around;
+        let high = buttons + if titled { title_h + s.px(12.0) } else { 0 };
+        let y = area.y + ((area.h - high) / 2).max(0);
+        return Blank { art: None, title: titled.then_some(y), hint: None, buttons: y + high - buttons };
+    }
     let art = area.h >= words + tile + s.px(16.0) + s.px(64.0);
     let mut y = area.y + (area.h - words - if art { tile + s.px(16.0) } else { 0 }) / 2;
     let picture = art.then_some(y);
     y += if art { tile + s.px(16.0) } else { 0 };
-    Blank { art: picture, title: y, hint: y + title_h + s.px(8.0), buttons: y + title_h + s.px(8.0) + hint_h + s.px(20.0) }
+    Blank { art: picture, title: Some(y), hint: Some(y + title_h + s.px(8.0)), buttons: y + title_h + s.px(8.0) + hint_h + s.px(20.0) }
 }
 
 /// The count behind the page's name: nothing for an empty list.
@@ -349,7 +376,7 @@ pub fn paint(ui: &mut Ui, l: &Layout, m: &Placed, p: &mut Paint) {
     let t = p.tones();
     // --- the head
     let under = Rect::new(m.bar.right(), m.head.bottom() - hair(p.s), l.size.0 - m.bar.right(), hair(p.s));
-    p.shaded(under, false, &[(0.0, t.accent, 255), (0.3, t.line, 255), (1.0, t.line, 0)]);
+    p.c.fill(under, t.line);
     let name_font = strong(p.s, m.name_px);
     let count_font = plain(p.s, BODY);
     let name = p.text.elide(&ui.strings.t(title(ui)), m.title.w, name_font);
@@ -510,15 +537,7 @@ fn paint_strip(ui: &Ui, rect: Rect, p: &mut Paint) {
     p.line_left(Rect::new(track.right() + gap, rect.y, counted, rect.h), &figures, style, t.text);
     p.c.round_rect(track, track.h / 2, t.line);
     if !matches!(line.fill, Fill::Share(_)) {
-        // something goes along the bar: alone when nothing is known, dim behind a share that can stand still a while
-        let ink = if share.is_some() { t.soft_line } else { t.accent };
-        let way = track.w as f32 + track.w as f32 / 3.0;
-        let at = (ui.clock.elapsed().as_secs_f32() / 1.6).fract() * way - track.w as f32 / 3.0;
-        let from = (track.x as f32 + at).round() as i32;
-        let piece = Rect::new(from, track.y, track.w / 3, track.h).intersect(track);
-        if piece.w >= track.h {
-            p.c.round_rect(piece, track.h / 2, ink);
-        }
+        p.going(track, share.is_some(), ui.clock.elapsed().as_secs_f32());
     }
     if let Some(share) = share.filter(|share| *share > 0.0) {
         p.c.round_rect(Rect::new(track.x, track.y, ((track.w as f32 * share).round() as i32).max(track.h), track.h), track.h / 2, t.accent);
@@ -711,11 +730,20 @@ fn empty(ui: &Ui, area: Rect, p: &mut Paint) {
         p.thin(Thin::Tray, t.accent, 26.0, at.centre());
     }
     let room = frame.inset(p.px(16.0), 0);
-    let line = p.text.line_height(title);
-    p.text_centred(Rect::new(room.x, block.title, room.w, line), &ui.strings.t("empty_title"), title, t.text);
-    let words = ui.strings.t(if crate::display::drops_off() { "empty_hint_no_drop" } else { "empty_hint" });
-    let line = p.text.line_height(hint);
-    p.text_centred(Rect::new(room.x, block.hint, room.w, line), &words, hint, t.muted);
+    if let Some(y) = block.title {
+        let line = p.text.line_height(title);
+        p.text_centred(Rect::new(room.x, y, room.w, line), &ui.strings.t("empty_title"), title, t.text);
+    }
+    if let Some(y) = block.hint {
+        let words = ui.strings.t(if crate::display::drops_off() { "empty_hint_no_drop" } else { "empty_hint" });
+        let line = p.text.line_height(hint);
+        p.text_centred(Rect::new(room.x, y, room.w, line), &words, hint, t.muted);
+    }
+}
+
+/// A silent job the bar has no line for (side.rs): the window's last line says it, whatever the page.
+pub(super) fn foot_says(ui: &Ui, m: &Placed) -> Option<crate::doing::Doing> {
+    ui.doing().filter(|_| m.voice.is_none())
 }
 
 /// The window's last line: how the fallback is told, or what is counted; the motto, the version.
@@ -724,8 +752,7 @@ fn footer(ui: &Ui, l: &Layout, m: &Placed, p: &mut Paint) {
     let (f, style) = (l.footer, plain(p.s, SMALL));
     let middle = f.y + f.h / 2;
     let (mut words, counting) = crate::view::footer_words(ui);
-    // a silent job the bar has no line for (side.rs): said here, whatever the page
-    let voiced = ui.doing().filter(|_| m.voice.is_none());
+    let voiced = foot_says(ui, m);
     let mut ink = t.muted;
     if let Some(doing) = &voiced {
         (words, ink) = (doing.words.clone(), t.text);

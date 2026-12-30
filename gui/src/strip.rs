@@ -493,6 +493,12 @@ impl Ui {
         self.strip.set(Item { tag: PHONE, text, detail, share, cancel: work.get("stop").bool(), lively: true, ..Item::default() });
     }
 
+    /// The Android app did not come, and neither its card nor the first start's panels are there to say so: said here, as a game that failed is.
+    pub(crate) fn phone_app_failed_told(&mut self) {
+        let text = self.strings.t("setup_phone_failed");
+        self.strip.failed(PHONE_FAILED, text);
+    }
+
     /// `phone_failed`: a game that was not made, or not sent, and why; the next one goes on behind it.
     pub(crate) fn phone_failed_told(&mut self, event: &crate::json::Json) {
         use crate::i18n::Arg;

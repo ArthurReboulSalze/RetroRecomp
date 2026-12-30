@@ -22,6 +22,11 @@ const LOW: f32 = 601.0;
 /// Folded and under this, two buttons share a place and the two signs stay in « More » only.
 const FOLDED_LOW: f32 = 691.0;
 
+/// The badges by the player's name: the plain bold, not the thickened one, which fills such small capitals (« X68K » read « X65K »).
+fn badge_style(s: Scale) -> crate::text::Style {
+    crate::text::Style::bold(10.0 * s.0)
+}
+
 /// The measures of one height of window.
 #[derive(Clone, Copy)]
 struct Steps {
@@ -194,22 +199,46 @@ pub fn layout(ui: &Ui, text: &mut Text, s: Scale, l: &mut Layout, m: &mut Placed
         foot = top;
     }
     // --- between them: the page's own buttons, then what goes on
+    let first = l.buttons.len();
     y = page_buttons(ui, text, s, l, m, (x, w), y, at, middle, height);
+    // a window lower than the bar's buttons (the least one of a small screen at 150 or 200 %): what does not fit over « More » is left to its menu,
+    // which lists it first. Nothing is ever placed under « More » or the player (review of 30 December 2026)
+    let limit = foot - s.px(2.0);
+    let mut left_out = Vec::new();
+    let mut at_button = 0;
+    l.buttons.retain(|(btn, rect)| {
+        at_button += 1;
+        let fits = at_button <= first || rect.bottom() <= limit;
+        if !fits {
+            left_out.push(*btn);
+        }
+        fits
+    });
+    if !left_out.is_empty() {
+        y = l.buttons[first..].iter().map(|(_, rect)| rect.bottom() + s.px(at.gap)).max().unwrap_or(y.min(limit));
+    }
+    *ui.bar_left_out.borrow_mut() = left_out;
     middle_of(ui, text, s, l, m, (x, w), (y, foot), height);
     // --- over « More », on every page: a long job that the queue's figures do not say (ROMs read, a line prepared or stopped, games deleted). It
     // takes its line only where nothing is lost for it: beside the queue's ring, or where it would hide the queue's figures or the machines, the
     // window's last line says it instead (page.rs, footer)
     if ui.doing().is_some() && !(m.folded && m.ring.is_some()) {
-        let had = (m.glance.is_some(), m.ring.is_some(), m.machines.lines.is_empty());
+        let had = kept(l, m);
         let h = s.px(if m.folded { 30.0 } else { 34.0 });
         let voice = Rect::new(x, foot - h - s.px(2.0), w, h);
         middle_of(ui, text, s, l, m, (x, w), (y, voice.y), height);
-        if voice.y >= y + s.px(4.0) && had == (m.glance.is_some(), m.ring.is_some(), m.machines.lines.is_empty()) {
+        if voice.y >= y + s.px(4.0) && had == kept(l, m) {
             m.voice = Some(voice);
         } else {
             middle_of(ui, text, s, l, m, (x, w), (y, foot), height);
         }
     }
+}
+
+/// What a silent job's line must leave as it was: the queue at a glance with every word it had, its ring, the machines, the tip.
+pub(super) fn kept(l: &Layout, m: &Placed) -> (Option<(i32, usize, bool)>, bool, bool, bool) {
+    let glance = m.glance.as_ref().map(|glance| (glance.rect.h, glance.words.len(), glance.time.is_some()));
+    (glance, m.ring.is_some(), m.machines.lines.is_empty(), l.tip.is_some())
 }
 
 /// What stands between the page's buttons and « More », from `y` to `foot`: the queue at a glance or its ring, the machines of the games made, the tip. Placed
@@ -298,11 +327,20 @@ fn page_buttons(ui: &Ui, text: &mut Text, s: Scale, l: &mut Layout, m: &Placed, 
         return y;
     }
     row(l, &mut y, Btn::ConvertAll, at.primary);
-    row(l, &mut y, Btn::Convert, at.second);
+    if !m.folded {
+        row(l, &mut y, Btn::Convert, at.second);
+    }
     if m.folded {
         if height < FOLDED_LOW && !ui.converting {
+            row(l, &mut y, Btn::Convert, at.second);
             row(l, &mut y, Btn::Retry, at.plain);           // Pause and Stop have nothing to hold: their room is the ring's
+        } else if height < FOLDED_LOW {
+            // a line runs in a low window: what holds it comes before what adds to it (the last ones are the first left to « More »)
+            for (btn, h) in [(Btn::Pause, at.plain), (Btn::Stop, at.plain), (Btn::Convert, at.second), (Btn::Retry, at.plain)] {
+                row(l, &mut y, btn, h);
+            }
         } else {
+            row(l, &mut y, Btn::Convert, at.second);
             for btn in [Btn::Pause, Btn::Stop, Btn::Retry] {
                 row(l, &mut y, btn, at.plain);
             }
@@ -475,7 +513,7 @@ fn player(ui: &Ui, text: &mut Text, s: Scale, l: &mut Layout, m: &mut Placed, (x
     let place = player.place().map(|place| place.to_string());
     let medal = place.as_ref().map_or(0, |place| s.px(18.0).max(text.width(place, strong(s, 10.5)) + s.px(8.0)));
     let looks = if player.signed { player.looks.clone() } else { crate::looks::Looks::default() };
-    let badges = if looks.badges.is_empty() { 0 } else { crate::looks::badges_width(text, &looks.badges, strong(s, 9.5), s.0) + s.px(10.0) };
+    let badges = if looks.badges.is_empty() { 0 } else { crate::looks::badges_width(text, &looks.badges, badge_style(s), s.0) + s.px(10.0) };
     let title = if player.signed { title_in(&player.title, &ui.language) } else { String::new() };
     // the pseudonym's hint stands where the title would, until the player has chosen one
     let second = if !title.is_empty() { title } else if player.signed && corner.notes.is_empty() { player.notes(ui).into_iter().next().unwrap_or_default() } else { String::new() };
@@ -546,11 +584,7 @@ pub fn paint(ui: &mut Ui, l: &Layout, m: &Placed, p: &mut Paint) {
         p.text_centred(at, &words, style, t.muted);
     }
     for split in m.splits.iter().filter(|split| split.x < m.bar.right()) {
-        if split.w > split.h {
-            p.shaded(*split, false, &[(0.0, t.accent, 200), (0.4, t.line, 255), (1.0, t.line, 0)]);
-        } else {
-            p.c.fill(*split, t.line);
-        }
+        p.c.fill(*split, t.line);
     }
     if !ui.ready {
         return;
@@ -928,7 +962,7 @@ fn paint_player(ui: &mut Ui, l: &Layout, m: &Placed, p: &mut Paint) {
     let mut live = Vec::new();
     crate::name_looks::draw_name(p.c, p.text, &name, (corner.name.x, corner.name.y), style, t.text, looks.name_style, p.s.0, ui.names.clock(), &mut live);
     if let Some(rect) = corner.badge {
-        crate::looks::draw_badges(p, rect.x, rect.y + rect.h / 2, &looks.badges, &looks.top, strong(p.s, 9.5));
+        crate::looks::draw_badges(p, rect.x, rect.y + rect.h / 2, &looks.badges, &looks.top, badge_style(p.s));
     }
     if let (Some(pin), Some(rect)) = (&looks.pin, corner.pin) {
         crate::looks::draw_pin(p.c, rect.x, rect.y, pin, p.s.0, behind);

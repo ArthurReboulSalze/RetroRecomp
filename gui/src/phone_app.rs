@@ -186,6 +186,10 @@ impl App {
         let (app, button) = (self.ui.phone.app.clone(), app_button(&self.ui));
         let own = self.ui.tr("setup_phone_failed");
         let running = app.as_ref().is_some_and(|app| matches!(app.fetch, Fetch::Running(_)));
+        // a download that went on after the panels were finished: its failure is said where the other phone jobs say theirs
+        if failed && self.setup().is_none_or(|setup| setup.app.is_none()) && self.phone_number().is_none_or(|card| !card.first_apart) {
+            self.ui.phone_app_failed_told();
+        }
         let failed = failed.then(|| own.clone());
         // the panels keep the steps they opened with
         if let Some(setup) = self.setup().filter(|setup| setup.app.is_some() && app.is_some()) {

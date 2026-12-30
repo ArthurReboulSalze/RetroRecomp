@@ -60,6 +60,15 @@ class FileTests(AppFolder):
         told.clear()
         self.assertEqual((android_app.get(lambda *how: told.append(how)), told), (self.place, []), 'it is there: nothing is copied again')
 
+    def test_a_local_file_that_changes_while_it_is_read_is_not_taken(self):
+        import hashlib
+        measured = (len(DATA), hashlib.sha256(DATA).hexdigest())
+        with patch.object(android_app, 'wanted', return_value=measured):
+            self.source.write_bytes(DATA + b'built again meanwhile')
+            with self.assertRaises(updater.ToolInstallError):
+                android_app.get()
+        self.assertEqual(list(self.place.parent.iterdir()), [], 'neither the app nor a part of it is left')
+
     def test_another_one_in_its_place_is_not_it_and_is_replaced(self):
         self.place.parent.mkdir(parents=True)
         self.place.write_bytes(DATA[::-1])

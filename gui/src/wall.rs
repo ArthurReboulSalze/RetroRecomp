@@ -689,8 +689,8 @@ pub struct FrontEnd {
     /// The last layout's grid and the wall's height: the keys move and page with them.
     pub grid: Grid,
     pub view_h: i32,
-    /// The line of what goes on was over the details line then.
-    pub worked: bool,
+    /// How many lines of what goes on were over the details line then.
+    pub worked: usize,
     /// The layout changed what the focused tile's place is: scroll to it once laid out.
     pub see_after_layout: bool,
     /// Games given to the box-art window: their covers are read again once it closes.

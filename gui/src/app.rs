@@ -249,6 +249,8 @@ pub struct Ui {
     pub lit_since: Option<Instant>,
     /// The bar as last laid out, for the hint of its button.
     pub bar_folded: std::cell::Cell<bool>,
+    /// « Moderne »: the page's buttons the bar had no room for in this window (a low one); « More » lists them first.
+    pub bar_left_out: std::cell::RefCell<Vec<crate::view::Btn>>,
     pub bar_logo: Option<((i32, u32, u32), Image)>,
     /// Options › « Tips »: the card at the foot of the left panel (on unless turned off; Arthur, 18 December 2026).
     pub tips: bool,
@@ -381,7 +383,7 @@ pub struct App {
     pub(crate) icons: Icons,
     pub(crate) layout: Layout,
     /// What the layout was built for (size, scale, the views that decide its shape): a click or a hover on another one rebuilds it first.
-    layout_key: (i32, i32, u32, [bool; 10]),
+    layout_key: (i32, i32, u32, [bool; 11]),
     pub(crate) bridge: Option<Bridge>,
     pub(crate) pending: HashMap<u64, Pending>,
     pub(crate) assets: PathBuf,
@@ -527,7 +529,7 @@ impl App {
             .or_else(|| crate::runtime::get().map(|runtime| runtime.assets()).filter(|folder| folder.is_dir()))
             .or_else(|| root.as_ref().map(|root| root.join("assets"))).unwrap_or_else(|| PathBuf::from("assets"));
         let mut app = App {
-            ui: Ui::new(), text: None, icons: Icons::default(), layout: Layout::default(), layout_key: (0, 0, 0, [false; 10]), bridge: None, pending: HashMap::new(),
+            ui: Ui::new(), text: None, icons: Icons::default(), layout: Layout::default(), layout_key: (0, 0, 0, [false; 11]), bridge: None, pending: HashMap::new(),
             assets, proxy, context: None, window: None, surface: None, scale: 1.0, mouse: (-1, -1), finger: None, press_began: None, mods: ModifiersState::empty(),
             drag: None, columns_click: None, hover_since: None, anim_next: None, backdrop: Vec::new(), stale: std::cell::Cell::new(true), band_frame: Default::default(), band_next: None, names_frame: Default::default(), names_next: None, names_whole: false, dropped: Vec::new(), waiting_scans: Vec::new(), scan_quiet: false, scan_added: Vec::new(),
             reload: None, close_when_idle: false, started: Instant::now(), chinese: false, rom_patterns: Vec::new(),
@@ -600,24 +602,36 @@ impl App {
                 }
             }
             Incoming::Closed(why) => {
-                self.bridge = None;
-                self.ui.extras.tools_checking = false;          // its answer will not come
-                self.ui.jobs = Default::default();
                 if self.close_when_idle {
                     event_loop.exit();
                     return;
                 }
-                if !self.ui.ready {
-                    self.ui.failure.get_or_insert(why);
-                } else {
-                    self.ui.converting = false;
-                    self.ui.ready = false;
-                    self.ui.failure = Some(why);
-                }
+                self.bridge_closed(why);
             }
         }
         self.setup_first();
         self.redraw();
+    }
+
+    /// The converter is gone: why is said in the window, and nothing goes on turning for a job whose end nobody will tell.
+    pub(crate) fn bridge_closed(&mut self, why: String) {
+        self.bridge = None;
+        // the front-end shows its covers without the converter, and in full screen would hide the reason
+        self.leave_front_end();
+        let ui = &mut self.ui;
+        ui.extras.tools_checking = false;           // its answer will not come, nor those of the others
+        ui.jobs = Default::default();
+        ui.strip = Default::default();
+        (ui.wall.quiet_refresh, ui.wall.searching, ui.wall.search_now) = (None, None, None);
+        ui.wall.search_queue.clear();
+        (ui.games.working, ui.games.looking_up, ui.games.reconverting, ui.games.card.pending, ui.games.explored_asking) = (false, false, false, false, false);
+        ui.options.cleaning = false;
+        ui.options.actions.retain(|_, (phase, _)| phase != "working");
+        if !ui.ready {
+            ui.failure.get_or_insert(why);
+        } else {
+            (ui.converting, ui.ready, ui.failure) = (false, false, Some(why));
+        }
     }
 }
 
@@ -672,12 +686,14 @@ fn icon_size(side: f64) -> u32 {
     DRAWN.into_iter().find(|size| f64::from(*size) >= side.round()).unwrap_or(256)
 }
 
-fn layout_key(ui: &Ui, size: (i32, i32), scale: f32) -> (i32, i32, u32, [bool; 10]) {
+fn layout_key(ui: &Ui, size: (i32, i32), scale: f32) -> (i32, i32, u32, [bool; 11]) {
     (size.0, size.1, scale.to_bits(), [ui.wall.open, ui.wall.fullscreen, ui.options_open, ui.games.open, ui.games.card_closed,
                                       ui.multi.open,
                                       // the upright window gives the downloads' strip a line of its own while one shows
                                       // (« Moderne » gives it one at every width), and its side bar moves everything
-                                      (ui.modern() || view::narrow(size, Scale(scale))) && ui.strip.shown().is_some(),
+                                      (ui.modern() || ui.wall.open || view::narrow(size, Scale(scale))) && ui.strip.shown().is_some(),
+                                      // the front-end's line of what goes on, « Moderne »'s Stop and its figures in the bar
+                                      (ui.modern() || ui.wall.open) && ui.converting,
                                       ui.modern(), ui.modern() && crate::modern::folded(ui, size, Scale(scale)),
                                       // « Moderne »: the line that says a silent job takes its room in the bar
                                       ui.modern() && ui.doing().is_some()])

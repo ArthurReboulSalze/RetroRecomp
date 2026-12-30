@@ -188,14 +188,17 @@ impl Paint<'_, '_> {
         let (list, wall) = view_switch_halves(self.text, self.s, rect, words);
         self.boxed(rect, FIELD, t.line, t.page);
         for (half, icon, word, on) in [(list, Thin::List, words.0, !front_end), (wall, Thin::FrontEnd, words.1, front_end)] {
-            if on || hover_other {
-                self.filled(half, 8.0, if on { t.control } else { t.bar_lit });
+            // the half that is on: tinted by the accent, its picture in it (a grey beside another grey says nothing on a light theme)
+            if on {
+                self.boxed(half, 8.0, t.soft_line, t.soft);
+            } else if hover_other {
+                self.filled(half, 8.0, t.bar_lit);
             }
             let ink = if on || hover_other { t.text } else { t.muted };
             let side = self.px(HALF_PICTURE);
             let word = if whole { word } else { "" };
             let left = if word.is_empty() { half.x + (half.w - side) / 2 } else { half.x + self.px(HALF_MARGIN) };
-            self.thin(icon, ink, HALF_PICTURE, (left + side / 2, half.y + half.h / 2));
+            self.thin(icon, if on { t.accent } else { ink }, HALF_PICTURE, (left + side / 2, half.y + half.h / 2));
             let from = left + side + self.px(HALF_GAP);
             self.line_left(Rect::new(from, half.y, half.right() - from, half.h), word, plain(self.s, BODY), ink);
         }
@@ -412,6 +415,10 @@ impl Paint<'_, '_> {
             self.lit_line(rect, 10.0, t.accent);
         }
         let middle = rect.y + rect.h / 2;
+        if rect.w <= rect.h + self.px(4.0) {
+            // no room for its words: its picture alone (its hint says them)
+            return self.thin_whole(icon, if on || state.hover { t.accent } else { t.muted }, 16.0, rect.centre(), on);
+        }
         self.thin_whole(icon, if on || state.hover { t.accent } else { t.muted }, 16.0, (rect.x + self.px(19.0), middle), on);
         let style = plain(self.s, BODY);
         self.line_left(Rect::new(rect.x + self.px(33.0), rect.y, rect.w - self.px(39.0), rect.h), words, style, t.text);

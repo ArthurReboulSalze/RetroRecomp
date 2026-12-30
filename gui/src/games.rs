@@ -551,12 +551,18 @@ fn title_style(s: Scale, modern: bool) -> Style {
 }
 
 /// The columns as the player set them; in « Moderne » those he never touched are as wide as its larger text and its margins ask.
-fn own_columns(ui: &Ui) -> crate::columns::Own {
+fn own_columns(ui: &Ui, room: i32, s: Scale) -> crate::columns::Own {
     let mut own = ui.games.columns.clone();
     if ui.modern() {
-        for (column, wide) in [(GCol::Title, 240.0), (GCol::System, 122.0), (GCol::Level, 80.0), (GCol::Version, 88.0), (GCol::Hints, 112.0), (GCol::Status, 140.0)] {
+        for (column, wide) in [(GCol::Title, 240.0), (GCol::System, 122.0), (GCol::Level, 80.0), (GCol::Version, 88.0), (GCol::Hints, 112.0)] {
             own.widths.entry(column.name().to_string()).or_insert(wide);
         }
+        // the conversion's usual sentence whole where the list is wide enough for it; in a narrower one the game's name keeps the room
+        const SENTENCE: f32 = 192.0;
+        let mut wide = own.clone();
+        wide.widths.entry(GCol::Status.name().to_string()).or_insert(SENTENCE);
+        let holds = wide.fitting::<GCol>(room, s).iter().any(|(column, _, w)| *column == GCol::Status && *w >= s.px(SENTENCE - 14.0));        // (its margins give a little)
+        own.widths.entry(GCol::Status.name().to_string()).or_insert(if holds { SENTENCE } else { 140.0 });
     }
     own
 }
@@ -674,6 +680,18 @@ pub fn layout(ui: &Ui, text: &mut Text, s: Scale, area: Rect, narrow: bool, mach
     let widest = |text: &mut Text, entries: Vec<String>| entries.iter().map(|entry| text.width(entry, field)).max().unwrap_or(0);
     let console_w = (widest(text, console_entries(ui)) + s.px(32.0)).clamp(s.px(110.0), size(190.0, 206.0));
     let state_w = (widest(text, state_entries(ui)) + s.px(32.0)).clamp(s.px(130.0), size(240.0, 260.0));
+    // « Moderne », a narrow page (a small screen's window with the bar opened by hand): the favourites' picture alone, then the lists give of their
+    // width, so that the search stays in the window
+    let chip_whole = crate::modern::kit::button_width(text, s, &ui.strings.t("favorites_only"), None, true);
+    let taken = |console: i32, state: i32, chip: i32| if machines { 0 } else { console + s.px(8.0) } + state + s.px(10.0) + chip + s.px(6.0) + s.px(120.0);
+    let chip_w = if modern && !narrow && taken(console_w, state_w, chip_whole) > area.w { field_h } else { chip_whole };
+    let (mut console_w, mut state_w) = (console_w, state_w);
+    if modern && !narrow {
+        let over = (taken(console_w, state_w, chip_w) - area.w).max(0);
+        let from_state = over.min(state_w - s.px(130.0));
+        state_w -= from_state;
+        console_w -= (over - from_state).min(console_w - s.px(110.0));
+    }
     let mut x = area.x;
     if !machines {
         l.console = Rect::new(x, area.y, console_w, field_h);
@@ -684,9 +702,8 @@ pub fn layout(ui: &Ui, text: &mut Text, s: Scale, area: Rect, narrow: bool, mach
     let favorites_w = s.px(15.0) + s.px(7.0) + text.width(&ui.strings.t("favorites_only"), field) + s.px(4.0);
     l.favorites = Rect::new(x, area.y + (field_h - s.px(15.0).max(text.line_height(field))) / 2, favorites_w, s.px(15.0).max(text.line_height(field)));
     if modern {
-        let wide = crate::modern::kit::button_width(text, s, &ui.strings.t("favorites_only"), None, true);
-        l.favorites = Rect::new(x - s.px(2.0), area.y, wide, field_h);
-        x += wide + s.px(6.0);
+        l.favorites = Rect::new(x - s.px(2.0), area.y, chip_w, field_h);
+        x += chip_w + s.px(6.0);
     } else {
         x += favorites_w + s.px(14.0);
     }
@@ -772,7 +789,7 @@ pub fn layout(ui: &Ui, text: &mut Text, s: Scale, area: Rect, narrow: bool, mach
     // closer in a low list, to show more than two games
     l.row = size(24.0, if l.body.h < s.px(4.0 * 38.0) { 30.0 } else { 38.0 });
     l.rows_shown = (l.body.h / l.row.max(1)).max(1) as usize;
-    let columns = own_columns(ui);
+    let columns = own_columns(ui, l.heading.w, s);
     l.columns = if l.under || modern { columns.fitting(l.heading.w, s) } else { columns.place(l.heading.w, s) };
     // --- the card: its title, its cover at the pane's width, its details, the notice and the buttons
     if games.card_closed {
@@ -1185,7 +1202,11 @@ fn paint_card(ui: &mut Ui, l: &GamesLayout, p: &mut Paint) {
             p.boxed(l.cover, 12.0, pal.subtle_border, pal.field);
             let (x, y) = l.cover.centre();
             p.thin(crate::modern::pictures::Thin::Image, pal.disabled, 28.0, (x, y - p.px(12.0)));
-            p.text_centred(Rect::new(l.cover.x, y + p.px(6.0), l.cover.w, p.px(18.0)), &ui.strings.t("card_no_cover"), small, pal.disabled);
+            let room = l.cover.w - 2 * p.px(10.0);
+            let line = p.text.line_height(small);
+            for (row, words) in p.text.wrap(&ui.strings.t("card_no_cover"), room, small).iter().take(2).enumerate() {
+                p.text_centred(Rect::new(l.cover.x + p.px(10.0), y + p.px(6.0) + row as i32 * line, room, line), words, small, pal.disabled);
+            }
         } else {
             p.text_centred(l.cover, &ui.strings.t("card_no_cover"), p.ui(9.0), pal.disabled);
         }

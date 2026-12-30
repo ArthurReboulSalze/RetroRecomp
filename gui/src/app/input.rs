@@ -259,7 +259,7 @@ impl App {
     }
 
     /// « Moderne »: the pointer came on something that grows a line (a live button or list, a row of the bar): what asks for its few frames.
-    fn grows(&self, target: Option<Target>) -> bool {
+    pub(super) fn grows(&self, target: Option<Target>) -> bool {
         use crate::options::Kind;
         match target {
             Some(Target::Button(btn)) => self.ui.enabled(btn) && !matches!(btn, Btn::Fold | Btn::Visible | Btn::Phone | Btn::Account),
@@ -861,10 +861,20 @@ impl App {
         self.redraw();
     }
 
+    /// « Moderne »: its bar's buttons change with the page; the keyboard's place left on one that is no longer there is forgotten, or Enter would press
+    /// what nobody sees (in Compiled Games Tab to « Front-end », then a click on « Convert »: review of 30 December 2026).
+    pub(crate) fn band_place_seen(&mut self) {
+        if self.ui.modern() && self.ui.band_focus.is_some() {
+            self.fresh_layout();
+            self.ui.band_focus = self.ui.band_focus.filter(|btn| crate::modern::stops(&self.layout).contains(btn));
+        }
+    }
+
     /// Tab goes over the band's tiles and the radio's switch (« Moderne »: over its bar), Enter or Space presses the one lit, Escape
     /// leaves them. False when the key is not theirs.
     fn band_key(&mut self, key: &Key, event_loop: &ActiveEventLoop) -> bool {
         let Key::Named(named) = key else { return false };
+        self.band_place_seen();
         match (named, self.ui.band_focus) {
             (NamedKey::Tab, at) => self.ui.band_focus = crate::band::next_in(&self.ui, &self.layout, at, self.mods.shift_key()),
             (NamedKey::Enter | NamedKey::Space, Some(btn)) if self.ui.enabled(btn) => self.act(Action::Btn(btn), event_loop),

@@ -18,7 +18,8 @@ use crate::view::{hit, layout, Btn, Layout, Target};
 use std::collections::HashSet;
 
 const LANGUAGES: [&str; 8] = ["en", "fr", "it", "es", "de", "ja", "ru", "zh"];
-const WINDOWS: [(i32, i32); 6] = [(1500, 950), (1113, 932), (1060, 720), (1060, 530), (554, 940), (520, 530)];
+// (the three last: the least window of a small screen, 1080p at 200 %, 1366 x 768 at 150 %, 1280 x 720 at 150 %)
+const WINDOWS: [(i32, i32); 9] = [(1500, 950), (1113, 932), (1060, 720), (1060, 530), (554, 940), (520, 530), (920, 450), (870, 422), (853, 390)];
 const SCALES: [f32; 4] = [1.0, 1.25, 1.5, 2.0];
 const STATES: [&str; 13] = ["empty", "ready", "running", "paused", "failed", "again", "again-games", "options", "options-strip", "games", "games-running", "multi", "multi-room"];
 
@@ -399,6 +400,8 @@ fn all_that_todays_window_does_is_reached_in_every_window() {
                     let [more, account] = &led[&(name, signed)];
                     if reached.contains("More") {
                         reached.extend(more.iter().cloned());
+                        // (a low window: « More » lists first what the bar had no room for)
+                        reached.extend(ui.bar_left_out.borrow().iter().map(|btn| format!("{btn:?}")));
                     }
                     if reached.contains("Account") {
                         reached.extend(account.iter().cloned());
@@ -586,12 +589,16 @@ fn a_silent_job_is_said_without_taking_anything_away() {
                 ui.doing_settled();
                 assert!(ui.doing().is_some(), "a scan is a job");
                 let l = layout(&ui, &mut text, Scale(scale), size);
-                ui.scanning = None;
                 let (was, m) = (before.modern.as_ref().unwrap(), l.modern.as_ref().unwrap());
                 let at = format!("{language} {size:?} x{scale} {} {name}", if m.folded { "folded" } else { "open" });
-                let kept = |m: &super::Placed| (m.glance.is_some(), m.ring.is_some(), m.machines.lines.is_empty());
-                if kept(was) != kept(m) {
-                    faults.push(format!("{at}: the job took something away: {:?} then {:?}", kept(was), kept(m)));
+                // said in the bar, or by the window's last line: never nowhere
+                if m.voice.is_none() && super::page::foot_says(&ui, m).is_none() {
+                    faults.push(format!("{at}: the job is said nowhere"));
+                }
+                ui.scanning = None;
+                // the queue's figures with every word they had, its ring, the machines, the tip
+                if side::kept(&before, was) != side::kept(&l, m) {
+                    faults.push(format!("{at}: the job took something away: {:?} then {:?}", side::kept(&before, was), side::kept(&l, m)));
                 }
                 if let Some(voice) = m.voice {
                     if m.folded && m.ring.is_some() {
@@ -609,4 +616,86 @@ fn a_silent_job_is_said_without_taking_anything_away() {
             }
         }
     });
+}
+
+/// « List | Front-end » in the head of Compiled Games: its front-end half is the button, its List half (where the player is) answers nothing; a window held
+/// upright keeps the picture alone.
+#[test]
+fn the_switch_of_compiled_games_opens_the_front_end_by_its_second_half_only() {
+    let (mut ui, mut text) = (window("fr"), text("fr"));
+    state(&mut ui, "games");
+    for (size, switched) in [((1500, 950), true), ((1113, 932), true), ((1060, 530), true), ((554, 940), false)] {
+        let l = layout(&ui, &mut text, Scale(1.0), size);
+        let m = l.modern.as_ref().unwrap();
+        let (_, button) = *l.buttons.iter().find(|(btn, _)| *btn == Btn::FrontEnd).expect("the way to the front-end");
+        assert_eq!(hit(&ui, &l, button.centre().0, button.centre().1), Some(Target::Button(Btn::FrontEnd)), "{size:?}");
+        assert_eq!(m.switch.is_some(), switched, "{size:?}");
+        if let Some(whole) = m.switch {
+            assert!(whole.intersect(button) == button && button.x > whole.x + whole.w / 4, "{size:?}: the second half, inside the switch");
+            let list = (whole.x + (button.x - whole.x) / 2, whole.y + whole.h / 2);
+            assert_ne!(hit(&ui, &l, list.0, list.1), Some(Target::Button(Btn::FrontEnd)), "{size:?}: the List half does not leave the list");
+        }
+    }
+    // the other pages have no switch
+    state(&mut ui, "ready");
+    assert!(layout(&ui, &mut text, Scale(1.0), (1500, 950)).modern.unwrap().switch.is_none());
+}
+
+/// A window lower than the bar's buttons (the least one of a small screen at 150 or 200 %): what does not fit over « More » is in its menu, first, live as its
+/// button is; while a line runs, Pause and Stop are the last to go. Nothing is under « More » (the overlap test) and nothing is lost (the reach test).
+#[test]
+fn a_low_window_leaves_to_more_what_its_bar_has_no_room_for() {
+    let Some(mut app) = App::for_tests() else { return };
+    app.ui = window("en");
+    let mut text = text("en");
+    for (size, scale) in [((920, 450), 1.0), ((870, 422), 1.0), ((1305, 633), 1.5), ((1840, 900), 2.0), ((853, 390), 1.0)] {
+        for name in ["running", "paused", "ready", "games-running"] {
+            state(&mut app.ui, name);
+            app.ui.bar_closed = None;
+            app.layout = layout(&app.ui, &mut text, Scale(scale), size);
+            let at = format!("{size:?} x{scale} {name}");
+            let placed: Vec<Btn> = app.layout.buttons.iter().map(|(btn, _)| *btn).collect();
+            let left_out = app.ui.bar_left_out.borrow().clone();
+            assert!(left_out.iter().all(|btn| !placed.contains(btn)), "{at}: {left_out:?} are not placed too");
+            if name == "running" && size.1 as f32 / scale >= 420.0 {
+                assert!(placed.contains(&Btn::Pause) && placed.contains(&Btn::Stop), "{at}: what holds the line stays in the bar: {placed:?}");
+            }
+            app.modern_button(Btn::More);
+            let Some(Overlay::Menu(menu)) = app.ui.overlay.take() else { panic!("{at}: « More » opens its menu") };
+            let first: Vec<(Btn, bool)> = menu.items.iter().take(left_out.len()).map(|item| match item {
+                Item::With { item, .. } => match &**item {
+                    Item::Command { action: Action::Btn(btn), enabled, .. } => (*btn, *enabled),
+                    _ => panic!("{at}: a line of « More » is not a button's"),
+                },
+                _ => panic!("{at}: a line of « More » is not a button's"),
+            }).collect();
+            assert_eq!(first, left_out.iter().map(|btn| (*btn, app.ui.enabled(*btn))).collect::<Vec<_>>(), "{at}");
+        }
+    }
+    // a window of the usual sizes leaves nothing out
+    state(&mut app.ui, "running");
+    for size in [(1500, 950), (1060, 530), (554, 940)] {
+        layout(&app.ui, &mut text, Scale(1.0), size);
+        assert!(app.ui.bar_left_out.borrow().is_empty(), "{size:?}");
+    }
+}
+
+/// The keyboard's place does not stay on a button of the bar that the page shown no longer has.
+#[test]
+fn the_keyboards_place_is_forgotten_with_the_button_it_was_on() {
+    let Some(mut app) = App::for_tests() else { return };
+    let mut text = text("en");
+    app.ui = window("en");
+    state(&mut app.ui, "games");
+    app.layout = layout(&app.ui, &mut text, Scale(1.0), (1113, 932));
+    app.ui.band_focus = Some(Btn::FrontEnd);
+    app.band_place_seen();
+    assert_eq!(app.ui.band_focus, Some(Btn::FrontEnd), "it is on the page");
+    state(&mut app.ui, "ready");
+    app.layout = layout(&app.ui, &mut text, Scale(1.0), (1113, 932));
+    app.band_place_seen();
+    assert_eq!(app.ui.band_focus, None, "Convert has no way to the front-end: nothing is left to press unseen");
+    app.ui.band_focus = Some(Btn::Library);
+    app.band_place_seen();
+    assert_eq!(app.ui.band_focus, Some(Btn::Library), "a part is always there");
 }
