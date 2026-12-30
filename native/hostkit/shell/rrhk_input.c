@@ -595,9 +595,14 @@ static bool write_entry(int p, int action, bool pad, int number) {
 static bool store_entry(int p, int action, bool pad) {
     if (pad) {
         const bool layout = face(place[p][action]) || face((int)rrhk.buttons[p][action]);
-        placed[p][action] = false;
-        if (layout) for (int a = 0; a < rrhk.machine->action_count; ++a) if (placed[p][a]) {      /* D73: the page is the player's, as it stands */
+        placed[p][action] = false; saved_button[p][action] = true;
+        /* D73: the page is the player's, as it stands. What the next start gives anyway is not written, nor a « Key » row that was dropped: it is
+         * still no choice of the player's (D48). */
+        if (layout) for (int a = 0; a < rrhk.machine->action_count; ++a) if (placed[p][a]) {
+            const bool dropped = rrhk.machine->key_rows && a >= rrhk.machine->key_rows - 1 && (int)rrhk.buttons[p][a] < 0;
             placed[p][a] = false;
+            if (dropped || rrhk.buttons[p][a] == former_place(p, a)) continue;
+            saved_button[p][a] = true;
             write_entry(p, a, true, (int)rrhk.buttons[p][a]);
         }
     }
@@ -693,10 +698,11 @@ void rrhk_restore_page(void) {
         if (!pad) kit_key[p][a] = wanted_kit[a];
     }
     if (pad) {      /* D73: the page is the kit's again, by place on this pad and on the next one */
-        for (int a = 0; a < m->action_count; ++a) if (face(place[p][a])) { placed[p][a] = true; write_entry(p, a, true, PAD_DEFAULT); }
+        for (int a = 0; a < m->action_count; ++a) if (face(place[p][a])) { placed[p][a] = true; saved_button[p][a] = false; write_entry(p, a, true, PAD_DEFAULT); }
         place_follow(p);
     }
     if (p == 0) rrhk_combo_restore(pad);
+    if (pad) rrhk_key_rows_settle();      /* D48, against the combinations as they are now */
     if (pad && m->analog_sticks > 0) rrhk_deadzone_step(p, true);
     snprintf(rrhk.status, sizeof rrhk.status, "%s", rr_tr("Default bindings restored"));
 }
@@ -850,6 +856,7 @@ void rrhk_open_pads(void) {
     for (int p = 0; p < RRHK_MAX_PLAYERS; ++p) if (now[p] != rrhk.pads[p]) rrhk_pad_unhide(p);
     memcpy(rrhk.pads, now, sizeof now);
     for (int p = 0; p < RRHK_MAX_PLAYERS; ++p) place_follow(p);      /* D73 */
+    rrhk_key_rows_settle();      /* D48, after the places: which button a « Key » row meets depends on the pad in hand */
     wheel_follow();
 }
 

@@ -9,6 +9,7 @@ A player's report (issue 49): on a PlayStation or Xbox pad, the four buttons of 
   and F2 shows the letters printed on your pad.
 - **Buttons you chose yourself do not move**, whatever the pad. If you had changed even one of the four buttons on a player's page, that whole page stays as it was.
 - **You want the new places on a page you had changed:** F2, that player's gamepad page, **Restore defaults**, the last row.
+- A page once given back by an older version's **Restore defaults** counts as chosen by you: that version wrote its buttons in the file. Restore defaults again gives the new places.
 - **You prefer the former ones:** on the same page, choose A and press the button you want: the two buttons change places. On the Super Nintendo, do the same with X. It is kept for all the
   games of the console, or for one game only with « Settings: This game ».
 - A game converted before keeps its former buttons until it is converted again. The pad drawn on a phone's screen does not change.
