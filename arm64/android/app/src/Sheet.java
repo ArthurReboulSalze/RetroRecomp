@@ -129,10 +129,10 @@ final class Sheet extends FrameLayout {
         else mark.setImageBitmap(Pictures.icon(c, machine, mark::setImageBitmap));
         LinearLayout.LayoutParams at = new LinearLayout.LayoutParams(dp(c, 36), dp(c, 36)); at.rightMargin = dp(c, 14);
         row.addView(mark, at);
-        TextView name = words(c, text, 16, on ? Shared.gold : Shared.text);
+        TextView name = words(c, text, 16, on ? Shared.marked : Shared.text);
         name.setMaxLines(2); name.setEllipsize(TextUtils.TruncateAt.END);
         row.addView(name, new LinearLayout.LayoutParams(0, -2, 1));
-        TextView many = words(c, String.valueOf(count), 14, on ? Shared.gold : Shared.muted);
+        TextView many = words(c, String.valueOf(count), 14, on ? Shared.marked : Shared.muted);
         many.setPadding(dp(c, 12), 0, 0, 0);
         row.addView(many);
         row.setContentDescription(text + ", " + Shared.say(count == 1 ? "game" : "games", "count", count));

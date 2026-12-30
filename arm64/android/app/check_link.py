@@ -26,6 +26,7 @@ HARNESS = r'''
 package com.retrorecomp.app;
 import java.io.*; import java.util.*; import java.nio.file.*; import org.json.*;
 class Harness {
+    static volatile String look = "";
     static final Map<String, String> known = Collections.synchronizedMap(new LinkedHashMap<>());
     static boolean over(File from, File to) { try { Files.move(from.toPath(), to.toPath(), StandardCopyOption.REPLACE_EXISTING); return true; } catch (IOException e) { return false; } }
     public static void main(String[] a) throws Exception {
@@ -33,7 +34,7 @@ class Harness {
         Calls c = new Calls(new Calls.Keeper() {
             public String phone() { return "phone-1"; } public String phoneName() { return "Galaxy"; } public List<String> tokens() { synchronized (known) { return new ArrayList<>(known.keySet()); } }
             public void know(String t, String n) { known.put(t, n); } public List<String> addresses() { return List.of(System.getenv().getOrDefault("RR_ADDRESS", "127.0.0.1")); } public void changed() { } public void note(String w, Throwable e) { System.err.println(w + ": " + e); }
-            public String app() { return "1.20.0-beta.3"; } public int contract() { return 1; }
+            public String app() { return "1.20.0-beta.3"; } public int contract() { return 1; } public void look(String colours) { look = colours; }
             public JSONObject card(String console, String file) {
                 if (!new File(root, "Games/" + console + "/" + file).isFile()) return null;
                 try { return new JSONObject(new String(Files.readAllBytes(new File(root, "Cards/" + console + "/" + file + "/card.json").toPath()), "UTF-8")); } catch (Exception e) { return new JSONObject(); }
@@ -47,6 +48,7 @@ class Harness {
             if (w[0].equals("open")) said = c.open(); if (w[0].equals("close")) c.close(); if (w[0].equals("stop")) c.stop(); if (w[0].equals("pause")) Calls.pause = Long.parseLong(w[1]); if (w[0].equals("shown")) said = c.number(true); if (w[0].equals("hidden")) c.number(false);
             if (w[0].equals("number")) said = String.valueOf(c.number()); if (w[0].equals("forget")) { known.clear(); c.nobody(); }
             if (w[0].equals("want")) { List<Calls.Offer> take = new ArrayList<>(); for (Calls.Offer o : c.offers()) if (Arrays.asList(w).contains(o.key())) take.add(o); c.want(take); said = take.size(); }
+            if (w[0].equals("look")) said = look;
             if (w[0].equals("state")) said = new JSONObject().put("pairs", c.pairs()).put("received", c.received()).put("going", c.going()).put("known", known.size()).put("failed", new JSONArray(c.failed())).put("step", c.step()).put("lines", new JSONArray(c.lines())).put("count", c.count()).put("lists", c.lists()).put("states", new JSONArray(c.offers().stream().map(o -> o.file + ":" + o.state + (o.tick ? ":ticked" : "") + (o.ready ? "" : ":no") + (o.place.equals(o.file) ? "" : ":" + o.place)).toList()));
             out.println(said);
         }
@@ -132,6 +134,54 @@ class LinkTests(unittest.TestCase):
         self.assertEqual(self.do('want', *(f'{CONSOLE}/{file}' for file in files)), str(len(files)))
 
     # --- a computer that was not paired
+
+    # --- the computer's colours
+
+    COLOURS = {name: number * 1000 for number, name in enumerate(phone_link.COLOURS)}
+
+    def look(self):
+        said = self.do('look')
+        return json.loads(said) if said else None
+
+    def test_the_colours_of_the_computer_come_with_its_list_and_again_when_they_change(self):
+        link, now, stop = self.paired(), [phone_link.theme('custom', self.COLOURS)], threading.Event()
+        transfer = phone_link.Transfer(link, lambda: [self.row()], None, None, stop=stop, pause=0.05, theme=lambda: now[0])
+        thread = threading.Thread(target=transfer.run, daemon=True)
+        thread.start()
+        self.addCleanup(lambda: (stop.set(), thread.join(10)))
+
+        def wait(name):
+            for _ in range(200):
+                if (self.look() or {}).get('name') == name:
+                    return self.look()['colours']
+                time.sleep(0.05)
+            self.fail(name)
+        self.assertEqual(wait('custom'), self.COLOURS)
+        now[0] = phone_link.theme('lava', {**self.COLOURS, 'gold': 0xFFFFFF, 'more': 5})
+        self.assertEqual(wait('lava'), {**self.COLOURS, 'gold': 0xFFFFFF})
+        self.assertEqual(self.state()['states'], ['Duck Hunt:new'], 'the list is there as before')
+
+    def test_colours_that_are_not_twelve_colours_are_left_there(self):
+        link, good = self.paired(), {'name': 'ocean', 'colours': self.COLOURS}
+        link.offer([], good)
+        kept = self.do('look')
+        for wrong in (None, 5, [], {}, {'colours': None}, {'colours': []}, {'name': 'x', 'colours': {**self.COLOURS, 'gold': -1}}, {'colours': {**self.COLOURS, 'gold': 0x1000000}},
+                      {'colours': {**self.COLOURS, 'text': '#FFFFFF'}}, {'colours': {**self.COLOURS, 'text': 1.5}}, {'colours': {**self.COLOURS, 'text': None}}, {'colours': {**self.COLOURS, 'text': True}},
+                      {'colours': {name: 1 for name in phone_link.COLOURS[1:]}}, {'colours': {**self.COLOURS, 'text': 1 << 40}}):
+            self.assertEqual(link._call('POST', '/games', {'pc': 'PC', 'games': [self.row()], 'theme': wrong})[0], 200)
+            self.assertEqual((self.do('look'), self.state()['states']), (kept, ['Duck Hunt:new']), wrong)
+        link.offer([self.row()])                    # a computer that says none: the last ones stay
+        self.assertEqual(self.do('look'), kept)
+        link.offer([], {'name': 'My own <words>', 'colours': {**self.COLOURS, 'gold': 7}})
+        self.assertEqual((self.look()['name'], self.look()['colours']['gold']), ('', 7))
+
+    def test_colours_from_a_stranger_or_from_another_computer_are_not_worn(self):
+        first = self.paired()
+        first.offer([self.row()], {'name': 'ocean', 'colours': self.COLOURS})
+        kept = self.do('look')
+        with self.assertRaises(phone_link.Refused):
+            self.link('0' * 32).offer([], {'name': 'lava', 'colours': self.COLOURS})
+        self.assertEqual(self.do('look'), kept)
 
     def test_a_stranger_gets_nothing_and_leaves_nothing(self):
         self.paired()

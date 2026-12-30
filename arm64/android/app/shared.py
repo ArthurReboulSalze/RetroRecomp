@@ -44,6 +44,7 @@ OWN = {
                     'Es verschwindet von diesem Telefon. Die Spielstände bleiben, falls du es wieder sendest.', '它会从这部手机中删除。存档会保留，供以后再次发送时使用。',
                     'この電話から削除します。セーブは残り、また送れば続きから遊べます。', 'Игра удаляется с телефона. Сохранения остаются — на случай, если отправишь её снова.'),
     'theme': ('Theme', 'Thème', 'Tema', 'Tema', 'Design', '主题', 'テーマ', 'Тема'),
+    'theme_pc': ('Same as my PC', 'Comme mon PC', 'Come il mio PC', 'Como mi PC', 'Wie mein PC', '与我的电脑相同', 'マイPCと同じ', 'Как на моём компьютере'),
     'about': ('About', 'À propos', 'Informazioni', 'Acerca de', 'Über', '关于', 'このアプリについて', 'О программе'),
     'about_text': ('Your own games, converted to run by themselves.', 'Tes propres jeux, convertis pour tourner tout seuls.', 'I tuoi giochi, convertiti per funzionare da soli.',
                    'Tus propios juegos, convertidos para funcionar solos.', 'Deine eigenen Spiele, konvertiert, damit sie allein laufen.', '你自己的游戏，转换后可独立运行。',

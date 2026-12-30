@@ -26,7 +26,10 @@ public class Screens {
     static final String UPRIGHT = "w393dp-h851dp-port-440dpi", LYING = "w851dp-h393dp-land-440dpi", SMALL = "w320dp-h568dp-port-320dpi";
     /** The machines whose games run on Android, with how many games each, in no order. */
     static final String[] ALL = {"zxs 4", "sms 12", "nes 31", "msx2 3", "gb 18", "pce 7", "coleco 5", "gg 9", "sg1000 2", "msx 6", "gbc 14", "cpc 8"};
+    /** « My colours » of a computer: a grey of middle lightness under a green, the hardest to read on; then a dark blue under an orange. As the window derives them. */
+    static final String MINT = "{\"name\":\"custom\",\"colours\":{\"background\":7303023,\"header\":5131854,\"panel\":7631988,\"button\":6645093,\"border\":4539717,\"subtle_border\":6381921,\"text\":16514042,\"muted\":13750736,\"disabled\":11447982,\"gold\":2883525,\"gold_text\":1644825,\"selected\":7108211}}", MINE = "{\"name\":\"custom\",\"colours\":{\"background\":1054752,\"header\":725270,\"panel\":1581095,\"button\":2436147,\"border\":6777969,\"subtle_border\":3028284,\"text\":16119284,\"muted\":11580340,\"disabled\":7830399,\"gold\":15903308,\"gold_text\":1644825,\"selected\":4799787}}";
     ActivityController<Games> made; Games app;
+    String theme = "", pc = "";
 
     static String folder(String id) { for (Shared.Machine m : Shared.machines) if (m.id.equals(id)) return m.folder; throw new AssertionError(id); }
     void write(File to, String text) throws IOException { to.getParentFile().mkdirs(); try (FileOutputStream out = new FileOutputStream(to)) { out.write(text.getBytes("UTF-8")); } }
@@ -41,7 +44,7 @@ public class Screens {
                 write(new File(files, "Cards/" + in + "/Game " + i + "/card.json"), "{\"title\":\"Game " + i + "\",\"identity\":\"" + id + i + "\",\"contract\":1,\"gun\":" + (id.equals("nes") && i < 3) + "}");
             }
         }
-        write(new File(files, "player.json"), "{\"language\":\"" + language + "\",\"shelf\":\"" + (shelf.contains(" ") || shelf.equals("favorites") ? shelf : folder(shelf)) + "\",\"favorites\":{\"gb:gb1\":true,\"sms:sms2\":true}}");
+        write(new File(files, "player.json"), "{\"language\":\"" + language + "\",\"shelf\":\"" + (shelf.contains(" ") || shelf.equals("favorites") ? shelf : folder(shelf)) + "\",\"theme\":\"" + theme + "\",\"pc_theme\":" + org.json.JSONObject.quote(pc) + ",\"favorites\":{\"gb:gb1\":true,\"sms:sms2\":true}}");
         made = Robolectric.buildActivity(Games.class).setup(); app = made.get();
         for (int i = 0; i < 200 && tabs().isEmpty(); ++i) { Thread.sleep(20); shadowOf(Looper.getMainLooper()).idle(); }          // the folder is read away from the screen
         settle();
@@ -111,6 +114,62 @@ public class Screens {
             inSight(row("Game Boy"));
             draw(how == UPRIGHT ? "upright-open" : "sideways-open");
             end(); made = null;
+        }
+    }
+    int colour(String json, String name) throws Exception { return 0xFF000000 | new org.json.JSONObject(json).getJSONObject("colours").getInt(name); }
+    int ground() { return ((android.graphics.drawable.ColorDrawable)((ViewGroup)((ViewGroup)screen().findViewById(android.R.id.content)).getChildAt(0)).getBackground()).getColor(); }
+    void menuRow(String word) throws Exception { for (View v : rowsSaying(word)) { tap(v); return; } throw new AssertionError(word); }
+    List<View> rowsSaying(String word) { List<View> out = new ArrayList<>(); for (int i = 0; i < sheet().rows.getChildCount(); ++i) for (TextView t : all(sheet().rows.getChildAt(i), TextView.class)) if (t.getText().toString().equals(word)) out.add(sheet().rows.getChildAt(i)); return out; }
+    void openThemes() throws Exception { press(KeyEvent.KEYCODE_BUTTON_START); if (sheet() != null && rowsSaying(Shared.say("theme")).isEmpty()) { app.onBackPressed(); settle(); } if (sheet() == null) { for (ImageView v : all(screen(), ImageView.class)) if (Shared.say("menu").contentEquals(String.valueOf(v.getContentDescription()))) { tap(v); break; } } menuRow(Shared.say("theme")); }
+    @Test public void whoChoseNoThemeWearsTheComputerS() throws Exception {
+        for (String one : new String[] {MINT, MINE, ""}) {
+            pc = one; start(UPRIGHT, "en", "gb", ALL);
+            assertEquals("pc", Shared.theme);
+            assertEquals(one.isEmpty() ? Shared.colourOf("retro", "header") : colour(one, "header"), ground());
+            if (one == MINT) { draw("theme-mint"); tap(shown()); draw("theme-mint-list"); app.onBackPressed(); settle(); openThemes(); assertTrue(rowsSaying("Same as my PC").get(0).isSelected()); draw("theme-choice"); }
+            if (one == MINE) { draw("theme-mine"); tap(shown()); draw("theme-mine-list"); }
+            end(); made = null;
+        }
+        pc = "{\"name\":\"x\",\"colours\":{\"gold\":5}}"; start(UPRIGHT, "en", "gb", ALL);              // kept by something else: not twelve colours
+        assertEquals(Shared.colourOf("retro", "header"), ground());
+    }
+    @Test public void whoChoseOneKeepsItAndMayFollowTheComputerAgain() throws Exception {
+        pc = MINT; theme = "daylight"; start(UPRIGHT, "en", "gb", ALL);
+        assertEquals(Shared.colourOf("daylight", "header"), ground()); assertTrue(Shared.light());
+        draw("theme-light"); tap(shown()); draw("theme-light-list"); app.onBackPressed(); settle();
+        openThemes();
+        assertEquals("the computer's comes first", "Same as my PC", all(sheet().rows.getChildAt(0), TextView.class).get(0).getText().toString());
+        menuRow("Same as my PC");
+        assertEquals(colour(MINT, "header"), ground()); assertFalse(Shared.light()); assertEquals("Game Boy", name(shown()));
+        openThemes(); menuRow("Lava"); assertEquals(Shared.colourOf("lava", "header"), ground());
+        java.lang.reflect.Field kept = Games.class.getDeclaredField("library"); kept.setAccessible(true); assertEquals("lava", ((Library)kept.get(app)).kept("theme"));
+    }
+    @Test public void anotherThemeOnTheComputerIsWornAtOnce() throws Exception {
+        pc = MINT; start(UPRIGHT, "en", "gb", ALL);
+        for (ImageView v : all(screen(), ImageView.class)) if (Shared.say("pc_games").contentEquals(String.valueOf(v.getContentDescription()))) { tap(v); break; }
+        FromPc page = all(screen(), FromPc.class).get(0);
+        java.lang.reflect.Field one = Games.class.getDeclaredField("link"), kept = Games.class.getDeclaredField("library"); one.setAccessible(true); kept.setAccessible(true);
+        Object link = one.get(app); assertNotNull(link);
+        java.lang.reflect.Method heard = Games.class.getDeclaredMethod("heard"); heard.setAccessible(true);
+        ((Library)kept.get(app)).keep("pc_theme", MINE); heard.invoke(app); settle();
+        assertEquals(colour(MINE, "header"), ground());
+        List<FromPc> pages = all(screen(), FromPc.class);
+        assertEquals("its page is still open, in the new colours", 1, pages.size()); assertNotSame(page, pages.get(0)); assertSame("on the same link", link, one.get(app));
+        app.onBackPressed(); settle();
+        openThemes(); menuRow("Lava");                               // he chose one: the computer's change nothing any more
+        for (ImageView v : all(screen(), ImageView.class)) if (Shared.say("pc_games").contentEquals(String.valueOf(v.getContentDescription()))) { tap(v); break; }
+        ((Library)kept.get(app)).keep("pc_theme", MINT); heard.invoke(app); settle();
+        assertEquals(Shared.colourOf("lava", "header"), ground());
+    }
+    @Test public void everyThemeIsRead() throws Exception {
+        start(UPRIGHT, "en", "gb", ALL);
+        List<String> themes = new ArrayList<>(Shared.themes); themes.add("mint"); themes.add("mine");
+        for (String one : themes) {
+            Shared.choose("en", Shared.themes.contains(one) ? one : "", one.equals("mint") ? MINT : MINE);
+            for (int under : new int[] {Shared.background, Shared.header, Shared.panel, Shared.button, Shared.selected}) assertTrue(one, Shared.contrast(Shared.text, under) >= 4.4);
+            for (int under : new int[] {Shared.background, Shared.header, Shared.panel}) { assertTrue(one, Shared.contrast(Shared.gold, under) >= 3); assertTrue(one, Shared.contrast(Shared.muted, under) >= 3); }
+            assertTrue(one, Shared.contrast(Shared.onGold, Shared.gold) >= 4.4); assertTrue(one, Shared.contrast(Shared.marked, Shared.selected) >= 3);
+            assertEquals(one, one.equals("daylight") || one.equals("polar"), Shared.light());
         }
     }
     @Test public void aTapGoesStraightToIt() throws Exception {

@@ -458,6 +458,44 @@ fn the_strip_says_what_is_made_for_the_phone_from_the_first_second_to_the_last()
     assert_eq!(line(&app).1, "checking");
 }
 
+/// The phone's app can wear the window's colours: they are said whole, « My colours » as they are derived here.
+#[test]
+fn the_window_says_its_colours_at_the_start_and_at_each_change() {
+    use crate::theme::Palette;
+    let Some(mut app) = window("en", true) else { return };
+    let told = |app: &App| sent(app, "phone_colours").iter().map(|asked| {
+        let colours = asked.get("colours");
+        assert_eq!(colours.obj().len(), 12);
+        (asked.get("name").str().to_string(), colours.get("background").num() as u32, colours.get("gold").num() as u32)
+    }).collect::<Vec<_>>();
+    (app.ui.theme, app.ui.pal) = ("lava".into(), Palette::named("lava"));
+    app.phone_colours();
+    app.phone_colours();
+    assert_eq!(told(&app), [("lava".to_string(), 0x1d1513, 0xff6a1a)], "once");
+    // looked at in Options, not chosen yet
+    app.ui.options_open = true;
+    (app.ui.theme, app.ui.pal) = ("custom".into(), Palette::custom(0x6f6f6f, 0x2bffc5));
+    app.phone_colours();
+    assert_eq!(told(&app).len(), 1);
+    app.ui.options_open = false;
+    app.phone_colours();
+    assert_eq!(told(&app)[1], ("custom".to_string(), 0x6f6f6f, app.ui.pal.gold));
+    // a converter that starts again knows none
+    app.ui.phone.colours_told = None;
+    app.phone_colours();
+    assert_eq!(told(&app).len(), 3);
+    if let Some(folder) = std::env::var_os("RETRO_RECOMP_PREVIEW") {        // for the pictures of the app (arm64/android/app/check_screens.py)
+        let said = |colours: [crate::theme::Rgb; 12]| crate::phone::COLOURS.iter().zip(colours).map(|(name, colour)| format!("\"{name}\":{colour}")).collect::<Vec<_>>().join(",");
+        let lines: Vec<String> = crate::theme::custom_samples().into_iter().chain([("mint".to_string(), Palette::custom(0x6f6f6f, 0x2bffc5)), ("mine".to_string(), Palette::custom(0x101820, 0xf2aa4c))])
+            .map(|(name, pal)| format!("\"{name}\":{{{}}}", said(crate::phone::colours(&pal)))).collect();
+        std::fs::write(Path::new(&folder).join("colours.json"), format!("{{{}}}", lines.join(","))).unwrap();
+    }
+    // nothing is said where no phone can be served
+    let Some(mut app) = window("en", false) else { return };
+    app.phone_colours();
+    assert!(sent(&app, "phone_colours").is_empty());
+}
+
 #[test]
 fn a_row_whose_pc_game_is_there_says_that_android_s_turn_came() {
     let Some(mut app) = window("en", true) else { return };

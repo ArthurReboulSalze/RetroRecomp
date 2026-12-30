@@ -20,6 +20,7 @@ published yet.
   network code against the converter's.
 - **The Android kit** is packed from Android's public source repositories, with the terms of each part ([THIRD_PARTY_NOTICES](../THIRD_PARTY_NOTICES.md)).
 - **The app is a beta,** a download of its own: [ANDROID.md](ANDROID.md).
+- **The app wears the colours of the PC's window,** « My colours » and a theme drawn at random included, for a player who chose none in the app; « Same as my PC » is the first of its themes. They come with the list of games and stay when the PC is off.
 - **In the app, a tap on the machine's name** at the top opens the list of them all, as in the PC's front end: same order, the one shown marked. A controller's X does the same.
 - **The computer's games are not touched:** the Android version is made in a folder of its own, with the same core, firmware and video standard.
 - **Windows and Linux,** with the compiler the converter already has. Linux needs Retro-Anvil.

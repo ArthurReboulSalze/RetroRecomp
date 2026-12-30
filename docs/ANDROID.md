@@ -53,6 +53,7 @@ address. If the phone finds no network, look at its settings: some phones (Linea
 - **With a controller:** Bluetooth or USB. The drawn pad goes away by itself.
 - **The game's menu:** the small round button, or your controller's Home button. It is the menu of the PC's game: looks, controls, quick saves.
 - **The name in gold** at the top is the machine shown: tap it for the list of all of them, and tap one to go straight there. With a controller, X.
+- **Its colours** are those of Retro-Recomp on your PC, your own two colours included: they come with the list of games, stay when the PC is off, and change when you change them there. Menu › Theme keeps another one.
 - **Swipe** left or right on the list to change machine; hold a game to rename or delete it.
 
 ## Machines
@@ -94,7 +95,7 @@ phone asks.
 
 Nothing goes through the Internet: the PC talks to the phone directly, only while the phone shows « My PC » or a transfer. A PC that did not
 type the number can neither send nor take anything, and the number serves once. From then on, each side proves to the other that it is the one you connected, without saying the
-secret they share: what somebody overhears cannot be used again. What is sent is **not encrypted**: somebody who listens on your Wi-Fi could
+secret they share: what somebody overhears cannot be used again. Of itself the PC says its name, its list of games and its window's colours. What is sent is **not encrypted**: somebody who listens on your Wi-Fi could
 read it. Use it at home, not on a public network. « Forget my PCs », on the same page, asks for the number again.
 
 ## Report a problem

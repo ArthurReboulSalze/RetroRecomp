@@ -76,6 +76,17 @@ class Phone:
         return {name: getattr(self, name) for name in ('id', 'name', 'token', 'address')}
 
 
+# What the app draws with: the window's theme, by the names of gui/src/theme.rs. The app checks the same (Calls.java).
+COLOURS = ('background', 'header', 'panel', 'button', 'border', 'subtle_border', 'text', 'muted', 'disabled', 'gold', 'gold_text', 'selected')
+
+
+def theme(name, colours) -> dict | None:
+    """The computer's colours as they are said to a phone; None when they are not twelve colours. The name is a preset's, or « custom »: never a player's own words."""
+    if not isinstance(colours, dict) or any(type(colours.get(one)) not in (int, float) or colours[one] != int(colours[one]) or not 0 <= colours[one] <= 0xFFFFFF for one in COLOURS):
+        return None
+    return {'name': name if isinstance(name, str) and re.fullmatch('[a-z]{1,20}', name) else '', 'colours': {one: int(colours[one]) for one in COLOURS}}
+
+
 def this_computer() -> str:
     return (platform.node() or 'PC').split('.')[0][:40]
 
@@ -239,8 +250,9 @@ class Link:
         self.phone = Phone(one, str(told.get('name') or self.phone.name)[:60], token, self.phone.address, told['rr'] if type(told.get('rr')) is int else 0)
         return self.phone
 
-    def offer(self, games: list[dict]) -> dict:
-        return self._call('POST', '/games', {'pc': this_computer(), 'games': games})[1]
+    def offer(self, games: list[dict], theme: dict | None = None) -> dict:
+        """The list; `theme`: this computer's colours, for an app that wears the same. One that knows nothing of it leaves it there."""
+        return self._call('POST', '/games', {'pc': this_computer(), 'games': games, **({'theme': theme} if theme else {})})[1]
 
     def wanted(self) -> dict:
         return self._call('GET', '/wanted')[1]
@@ -270,12 +282,21 @@ class Transfer:
     when the list does. `progress()`: what the phone is told while a game is made (android_build.Progress.told)."""
 
     def __init__(self, link: Link, rows, copy, make, told=lambda state, row=None, **values: None, stop: threading.Event | None = None,
-                 find=None, pause: float = 1.0, lost_seconds: float = LOST_SECONDS, progress=lambda: {}, version=lambda: 0):
+                 find=None, pause: float = 1.0, lost_seconds: float = LOST_SECONDS, progress=lambda: {}, version=lambda: 0,
+                 theme=lambda: None):
         self.link, self.rows, self.copy, self.make, self.told, self.progress, self.version = link, rows, copy, make, told, progress, version
+        self.theme, self.worn = theme, None         # this computer's colours now; those the phone was given last
         self.stop, self.pause, self.lost_seconds = stop or threading.Event(), pause, lost_seconds
         self.find = find or (lambda: next((one.address for one in search([link.phone]) if one.id == link.phone.id and one.token), None))
         self.listing: list[dict] = []   # the rows last given
         self.gone = False               # it went silent: nothing is said to its address before it has proved again that it is there
+
+    def _offer(self):
+        """The list as it stands, with the computer's colours when it has some."""
+        worn = self.theme()
+        answer = self.link.offer(self.listing, worn) if worn else self.link.offer(self.listing)
+        self.worn = worn
+        return answer
 
     def _ask(self, call):
         again = self.gone
@@ -314,12 +335,15 @@ class Transfer:
         def speak():
             step, last = None, 0.0
             while not over.wait(min(1.0, every)):
-                now = self.progress()
+                now, dressed = self.progress(), self.theme() != self.worn
                 if now.get('lines') or now.get('step') != step or time.monotonic() - last >= every:
                     step, last = now.get('step'), time.monotonic()
                     with contextlib.suppress(Lost, Refused):
                         if self._ask(lambda: self.link.tell(row['console'], row['file'], 'making', **now)).get('listed') is False:
-                            self._ask(lambda: self.link.offer(self.listing))        # its page was opened again: it shows the games without waiting for this one
+                            dressed = True          # its page was opened again: it shows the games without waiting for this one
+                if dressed:
+                    with contextlib.suppress(Lost, Refused):
+                        self._ask(self._offer)
         thread = threading.Thread(target=speak, daemon=True, name='retro-recomp-phone')
         thread.start()
         try:
@@ -333,12 +357,12 @@ class Transfer:
         received, failed, rows, answer, seen = 0, set(), {}, {}, None
         try:
             while not self.stop.is_set():
-                now = self.version()
+                now = self.version(), self.theme()
                 if not answer.get('listed') or now != seen:             # the first time, for a page opened again since, and when an Android version is ready or gone here
                     opened = not answer.get('listed')
                     self.listing, seen = self.rows(), now
                     rows = {(row['console'], row['identity']): row for row in self.listing}
-                    answer = {**self._patiently(lambda: self.link.offer(self.listing)), 'listed': True}
+                    answer = {**self._patiently(self._offer), 'listed': True}
                     if opened:
                         failed = set()
                         self.told('connected', contract=answer.get('contract'))

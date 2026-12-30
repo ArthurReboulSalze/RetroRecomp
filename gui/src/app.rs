@@ -1199,6 +1199,7 @@ impl App {
         }
         ui.sending_available = answer.get("sending_available").bool();
         ui.phone.offered = answer.get("phone").bool();
+        ui.phone.colours_told = None;               // this converter knows none yet
         ui.phone.systems = answer.get("android_systems").arr().iter().map(|id| id.str().to_string()).collect();
         ui.phone.both = answer.get(crate::phone::BOTH_KEY).bool();
         self.rom_patterns = answer.get("rom_patterns").arr().iter().map(|pattern| pattern.str().to_string()).collect();
@@ -2889,6 +2890,7 @@ impl App {
         if let Some(period) = self.panels_animated() {
             moving(period);
         }
+        self.phone_colours();
         // the toolbar's strip: its stripes, its bar that fills, its line that stays the time to be read
         let gone = self.ui.strip.tick(Instant::now());
         if self.ui.strip.moving() && self.layout.strip.is_some() || gone {
