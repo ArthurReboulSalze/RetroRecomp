@@ -44,6 +44,8 @@ pub struct Prompt {
     pub note: String,
     pub message: String,
     pub buttons: Vec<Button>,
+    /// The first button is no answer to the card: it stands at the other end, on the left.
+    pub first_apart: bool,
     /// What Escape and Cancel do.
     pub escape: Action,
     /// What a click on the link does.
@@ -73,7 +75,7 @@ enum Hit {
 impl Prompt {
     pub fn new(title: String, intro: String, buttons: Vec<Button>, escape: Action) -> Prompt {
         Prompt {
-            title, trophy: None, lead: String::new(), intro, fields: Vec::new(), check: None, note: String::new(), message: String::new(), buttons, escape,
+            title, trophy: None, lead: String::new(), intro, fields: Vec::new(), check: None, note: String::new(), message: String::new(), buttons, first_apart: false, escape,
             link: Action::None, busy: false, editing: None, focus_field: 0, opened: Instant::now(), hover: None, frame: Rect::default(),
             field_rects: Vec::new(), check_rect: Rect::default(), link_rect: Rect::default(), button_rects: Vec::new(),
         }
@@ -251,6 +253,9 @@ impl Prompt {
             right -= w + p.px(8.0);
         }
         rects.reverse();
+        if let (true, Some(first)) = (self.first_apart, rects.first_mut()) {
+            first.x = left;
+        }
         for (index, (button, rect)) in self.buttons.iter().zip(&rects).enumerate() {
             let disabled = button.primary && self.busy;
             let state = State { hover: self.hover == Some(Hit::Button(index)), disabled, ..State::default() };
@@ -352,6 +357,11 @@ impl Prompt {
         if let (Some(editing), Some(field)) = (self.editing.as_mut(), self.fields.get_mut(index)) {
             editing.insert(&mut field.text, text.lines().next().unwrap_or(""));
         }
+    }
+
+    #[cfg(test)]
+    pub fn drawn(&self) -> (Rect, &[Rect]) {
+        (self.frame, &self.button_rects)
     }
 
     #[allow(dead_code)] // the shown text of a field, for tests

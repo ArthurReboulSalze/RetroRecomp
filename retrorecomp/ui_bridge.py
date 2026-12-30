@@ -19,7 +19,7 @@ import threading
 import time
 import types
 
-from . import android_build, core_budget, data_places, run_priority, version_text
+from . import android_app, android_build, core_budget, data_places, run_priority, version_text
 from .batch import BatchItem
 from .conversion_run import BatchSide, RunHost, check_firmware
 from .cover_requests import COVER_EXTENSIONS
@@ -685,7 +685,7 @@ class Bridge(RunHost, SharedBaseRun, OptionsServices, GamesServices, OnlineServi
                 'multi_open': self.saved.get('multi_open') is True,
                 'queue_columns': columns(self.saved.get('queue_columns')), 'games_columns': columns(self.saved.get('games_columns')),
                 'roms': str(ROOT / 'ROMS'), 'home': str(Path.home()), 'assets': str(ASSETS / 'assets'),
-                'rom_patterns': rom_patterns().split(), 'sending_available': SENDING_AVAILABLE, 'phone': self.phone_available(), 'android_systems': list(android_build.MACHINES), 'convert_android': self.saved.get('convert_android') is True,
+                'rom_patterns': rom_patterns().split(), 'sending_available': SENDING_AVAILABLE, 'phone': self.phone_available(), 'phone_app': android_app.available(), 'android_systems': list(android_build.MACHINES), 'convert_android': self.saved.get('convert_android') is True,
                 'max_jobs': core_budget.max_conversions(), 'target': target_id(), 'boxart': str(ROOT / 'BoxArt'),
                 'cover_patterns': ['*' + suffix for suffix in COVER_EXTENSIONS],
                 'ready_en': tr('ready', 'en'), 'start_front_end': self.saved.get('start_front_end') is True,

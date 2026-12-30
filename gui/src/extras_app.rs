@@ -250,9 +250,15 @@ impl App {
             }
             return Some(changed);
         }
+        if let Panel::Setup(setup) = panel {
+            let changed = setup.moved(x, y);
+            if changed {
+                self.ui.tooltip = setup.tip().map(|key| (self.ui.strings.t(key), (x, y)));
+            }
+            return Some(changed);
+        }
         Some(match panel {
-            Panel::Roms(_) => false,
-            Panel::Setup(setup) => setup.moved(x, y),
+            Panel::Roms(_) | Panel::Setup(_) => false,
             Panel::Help(help) => help.moved(x, y),
             Panel::Credits(credits) => credits.moved(x, y),
             Panel::Notices(notices) => notices.view.dragged(y) || notices.hits.moved(x, y),

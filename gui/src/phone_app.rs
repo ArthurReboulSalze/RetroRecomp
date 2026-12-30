@@ -5,7 +5,7 @@ use crate::app::{Action, App, Pending};
 use crate::i18n::Arg;
 use crate::json::{obj, Json};
 use crate::overlay::Overlay;
-use crate::phone::BOTH_KEY;
+use crate::phone::{Fetch, BOTH_KEY};
 use crate::prompt::{Button, Field, Prompt};
 
 #[derive(Clone, PartialEq, Debug)]
@@ -32,6 +32,10 @@ pub enum PAct {
     Drop(String),
     /// An entry of the « For » list.
     Format(usize),
+    /// The Android app's own file: fetch it, stop that, show it in the file manager.
+    AppGet,
+    AppStop,
+    AppShow,
 }
 
 pub(crate) enum PPending {
@@ -42,16 +46,35 @@ pub(crate) enum PPending {
     Pair,
     /// « Convert for Android »: the first of the games asked for.
     Convert(String),
+    /// Where the app's file stands; the download of it, by its number.
+    App,
+    AppGet(u32),
     /// Something that answers the state, or an error to say.
     Done,
     /// The events say what came of it.
     Ignored,
 }
 
+/// The app's own button on the number's card, as on the first start's panel; none where the app cannot be had.
+fn app_button(ui: &crate::app::Ui) -> Option<Button> {
+    let (label, act) = match ui.phone.app.as_ref()?.fetch {
+        Fetch::Before | Fetch::Failed => (ui.tr("setup_phone_get"), PAct::AppGet),
+        Fetch::Running(share) => {
+            let share = ui.strings.f("phone_share", &[("share", Arg::N((share * 100.0).floor() as f64))]);
+            (format!("{} ({share})", ui.tr("setup_bios_stop")), PAct::AppStop)
+        }
+        Fetch::There => (ui.tr("setup_phone_show"), PAct::AppShow),
+    };
+    Some(Button { label, primary: false, action: Action::Phone(act) })
+}
+
 /// The number the phone shows, typed once; its address too, asked when the phone was not found by itself. `lead`: the game just asked for.
 pub(crate) fn number_card(ui: &crate::app::Ui, lead: Option<String>) -> Prompt {
-    let buttons = vec![Button { label: ui.tr("phone_connect"), primary: true, action: Action::Phone(PAct::Go) },
-                       Button { label: ui.tr("knowledge_cancel"), primary: false, action: Action::Phone(PAct::Close) }];
+    let app = app_button(ui);
+    let apart = app.is_some();
+    let mut buttons: Vec<Button> = app.into_iter().collect();
+    buttons.extend([Button { label: ui.tr("phone_connect"), primary: true, action: Action::Phone(PAct::Go) },
+                    Button { label: ui.tr("knowledge_cancel"), primary: false, action: Action::Phone(PAct::Close) }]);
     let mut card = Prompt::new(ui.tr("phone_title"), ui.tr("phone_intro"), buttons, Action::Phone(PAct::Close));
     card.fields = vec![
         Field { label: ui.tr("phone_number"), text: String::new(), shown: true, width: 140.0 },
@@ -59,6 +82,7 @@ pub(crate) fn number_card(ui: &crate::app::Ui, lead: Option<String>) -> Prompt {
     ];
     card.lead = lead.map(|title| ui.strings.f("phone_making", &[("title", Arg::S(title))])).unwrap_or_default();
     card.focus(0);
+    card.first_apart = apart;
     card
 }
 
@@ -101,7 +125,7 @@ impl App {
                 self.phone_request("phone_serve", obj([("on", on.into())]), PPending::Done);
             }
             PAct::Stop => self.phone_request("phone_stop", nothing(), PPending::Ignored),
-            PAct::Another => self.ui.overlay = Some(Overlay::Prompt(number_card(&self.ui, None))),
+            PAct::Another => self.number_shown(None),
             PAct::Go => self.phone_go(),
             PAct::Close => self.ui.overlay = None,
             PAct::Forget(id) => self.phone_request("phone_forget", obj([("phone", id.into())]), PPending::Open),
@@ -117,13 +141,97 @@ impl App {
                 self.ui.phone.both = index == 1;
                 self.request("preferences", obj([("values", obj([(BOTH_KEY, self.ui.phone.both.into())]))]), Pending::Ignore);
             }
+            PAct::AppGet if self.ui.phone.app.as_ref().is_some_and(|app| !matches!(app.fetch, Fetch::Running(_))) => {
+                self.ui.phone.app_asked += 1;
+                let number = self.ui.phone.app_asked;
+                self.app_now(Fetch::Running(0.0));
+                self.phone_request("phone_app_get", obj([("number", Json::Num(number.into()))]), PPending::AppGet(number));
+            }
+            PAct::AppGet => {}
+            PAct::AppStop => {
+                self.app_now(Fetch::Before);
+                self.request("phone_app_stop", obj([("number", Json::Num(self.ui.phone.app_asked.into()))]), Pending::Ignore);
+            }
+            PAct::AppShow => {
+                if let Some(app) = &self.ui.phone.app {
+                    crate::local::show_file(std::path::Path::new(&app.file));
+                }
+            }
         }
+    }
+
+    /// The number's card, and where the app stands, for its button.
+    fn number_shown(&mut self, lead: Option<String>) {
+        self.ui.overlay = Some(Overlay::Prompt(number_card(&self.ui, lead)));
+        self.phone_app_look();
+    }
+
+    /// Whether the app's file is here already: asked each time something shows it, for the player may have removed it.
+    pub(crate) fn phone_app_look(&mut self) {
+        if self.ui.phone.app.is_some() {
+            self.phone_request("phone_app", Json::Obj(Vec::new()), PPending::App);
+        }
+    }
+
+    fn app_now(&mut self, fetch: Fetch) {
+        if let Some(app) = &mut self.ui.phone.app {
+            app.fetch = fetch;
+        }
+        self.app_told();
+    }
+
+    /// The app's state changed: the first start's panels and the number's card, whichever is open, show it.
+    fn app_told(&mut self) {
+        let (app, button) = (self.ui.phone.app.clone(), app_button(&self.ui));
+        let failed = app.as_ref().is_some_and(|app| app.fetch == Fetch::Failed).then(|| self.ui.tr("setup_phone_failed"));
+        let running = app.as_ref().is_some_and(|app| matches!(app.fetch, Fetch::Running(_)));
+        // the panels keep the steps they opened with
+        if let Some(setup) = self.setup().filter(|setup| setup.app.is_some() && app.is_some()) {
+            setup.app = app;
+        }
+        if let (Some(card), Some(button)) = (self.phone_number().filter(|card| card.first_apart), button) {
+            card.buttons[0] = button;
+            if running {
+                card.message.clear();
+            }
+            if let Some(words) = failed {
+                card.message = words;
+            }
+        }
+    }
+
+    fn app_answer(&mut self, number: Option<u32>, answer: &Json, error: Option<String>) {
+        let last = self.ui.phone.app_asked;
+        let Some(app) = &mut self.ui.phone.app else { return };
+        let running = matches!(app.fetch, Fetch::Running(_));
+        let file = answer.get("file").str();
+        match number {
+            // one asked for before the last says nothing any more
+            Some(number) if number != last => return,
+            Some(_) if !file.is_empty() => (app.file, app.fetch) = (file.into(), Fetch::There),
+            // stopped: it was said when it was pressed
+            Some(_) if !running => return,
+            Some(_) => app.fetch = if error.is_none() && answer.get("cancelled").bool() { Fetch::Before } else { Fetch::Failed },
+            None if error.is_some() || !answer.get("available").bool() => return,
+            None => {
+                (app.file, app.bytes) = (file.into(), answer.get("bytes").num());
+                match (app.fetch, answer.get("here").bool()) {
+                    (Fetch::Running(_), _) => {}
+                    (_, true) => app.fetch = Fetch::There,
+                    (Fetch::There, false) => app.fetch = Fetch::Before,
+                    _ => {}
+                }
+            }
+        }
+        self.app_told();
     }
 
     pub(crate) fn phone_answer(&mut self, pending: PPending, answer: &Json, error: Option<String>) {
         match pending {
             PPending::Ignored => return,
             PPending::Pair => return self.phone_paired(answer, error),
+            PPending::App => return self.app_answer(None, answer, error),
+            PPending::AppGet(number) => return self.app_answer(Some(number), answer, error),
             PPending::Copies => {
                 if error.is_none() {
                     self.ui.phone.take_copies(answer);
@@ -151,12 +259,12 @@ impl App {
             self.ui.phone_work_told(answer.get("work"));       // a window that starts in the middle of it
         }
         if matches!(pending, PPending::Open) {
-            self.ui.overlay = Some(if self.ui.phone.known.is_empty() {
-                Overlay::Prompt(number_card(&self.ui, None))
+            if self.ui.phone.known.is_empty() {
+                self.number_shown(None);
             } else {
                 self.ui.phone.stale = true;
-                Overlay::Phone(Box::default())
-            });
+                self.ui.overlay = Some(Overlay::Phone(Box::default()));
+            }
         }
         self.phone_follow();
     }
@@ -183,7 +291,7 @@ impl App {
     pub(crate) fn phone_wanted(&mut self, title: String) {
         if self.ui.phone.known.is_empty() && !self.ui.phone.asked && self.ui.overlay.is_none() {
             self.ui.phone.asked = true;
-            self.ui.overlay = Some(Overlay::Prompt(number_card(&self.ui, Some(title))));
+            self.number_shown(Some(title));
         }
     }
 
@@ -198,6 +306,12 @@ impl App {
             }
             "phone_work" => self.ui.phone_work_told(event),
             "phone_failed" => self.ui.phone_failed_told(event),
+            "phone_app" => {
+                let running = self.ui.phone.app.as_ref().is_some_and(|app| matches!(app.fetch, Fetch::Running(_)));
+                if running && event.get("number").num() == f64::from(self.ui.phone.app_asked) {
+                    self.app_now(Fetch::Running((event.get("done").num() / event.get("total").num().max(1.0)).clamp(0.0, 1.0) as f32));
+                }
+            }
             // the rows that changed only
             "games_android" => {
                 for (key, android) in event.get("rows").obj() {
@@ -259,6 +373,7 @@ impl App {
                 words.clear();
             }
             card.fields.clear();
+            card.first_apart = false;
             card.editing = None;
             card.buttons = vec![Button { label: close, primary: true, action: Action::Phone(PAct::Close) }];
         }
