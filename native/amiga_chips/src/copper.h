@@ -59,6 +59,7 @@ private:
     bool active = false;
     bool skip = false;
     State state = State::Stopped;
+    RR_HOLE(1);
     uint16_t words[2]{};
     uint32_t counter = 0;
 
@@ -72,5 +73,7 @@ private:
     Bus fetch(ChipRam ram);
     void decode();
 };
+
+static_assert(ALL_NAMED<Copper>);
 
 }  // namespace rr_chips

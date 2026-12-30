@@ -4,6 +4,10 @@
 #include "../src/amiga.h"
 
 #include <algorithm>
+#include <cstdlib>
+#include <cstring>
+#include <iterator>
+#include <new>
 #include <utility>
 
 using namespace rr_chips;
@@ -199,19 +203,46 @@ TEST(machine_colour_written_by_the_cpu_is_in_the_picture_and_a_copy_is_a_snapsho
     CHECK(first == board.picture && std::equal(after.owners, after.owners + MOST_CLOCKS, board.machine.owners));
 }
 
-// What a snapshot does to the machine before its bytes are copied.
-static void runs_on_without_padding(Board board) {
-    Board other = board;
-    for (Board *one : {&board, &other}) one->custom(0x096, 0x8300), one->custom(0x100, 0x4200), one->custom(0x08e, 0x2c81), one->custom(0x090, 0x2cc1),
-        one->custom(0x092, 0x38), one->custom(0x094, 0xd0), one->beam_to(100, 0x60);
-    RR_NO_PADDING(&board.machine);
-    CHECK(board.machine.fits(other.machine, board.memory()));
-    board.beam_to(99, 0), other.beam_to(99, 0);
-    CHECK(board.picture == other.picture);
-    CHECK(board.chip == other.chip);
+// Two PCs of a match compare the bytes of their machines, whose games two compilers may have made: a machine holds nothing of what was in its place before
+// it, however it is used. Made over bytes of 0 and over bytes of 255, with all its chips at work.
+static void holds_nothing_from_before(bool aga) {
+    alignas(Board) static unsigned char room[2][sizeof(Board)];
+    Board *boards[2];
+    for (int n = 0; n < 2; n++) {
+        std::fill(std::begin(room[n]), std::end(room[n]), static_cast<unsigned char>(n ? 0xff : 0));
+        Board &board = *(boards[n] = new (room[n]) Board(true, 48000));
+        if (aga) board.machine.make_1200();
+        board.machine.model(!aga, false);
+        board.end_overlay();
+        uint32_t seed = 46;
+        const auto random = [&](uint32_t below) { return (seed = seed * 1664525 + 1013904223, seed >> 8) % below; };
+        for (uint8_t &byte : board.chip) byte = static_cast<uint8_t>(random(256));
+        board.custom(0x08e, 0x2c81), board.custom(0x090, 0x2cc1), board.custom(0x092, 0x38), board.custom(0x094, 0xd0), board.custom(0x096, 0x83ff), board.custom(0x09a, 0xffff);
+        board.write(0xbfde00, 0x11, true), board.write(0xbfee01, 0x11, true);
+        for (int count = 0; count < 20000; count++) {
+            // One after the other: in one expression their order would be the compiler's.
+            const uint32_t reg = 0x020 + 2 * random(0xf0), value = random(0x10000), clocks = 1 + random(60), what = random(100), key = random(0x60), address = random(16) << 8;
+            if (reg != 0x096 && reg != 0x1c0 && reg != 0x1c8 && reg != 0x1dc) board.custom(reg, static_cast<uint16_t>(reg == 0x100 ? value % 7 << 12 | (value & 0x0c00) : value));
+            board.clocks(static_cast<int>(clocks));
+            if (what < 2) board.machine.settle(), board.machine.keyboard.key(static_cast<uint8_t>(key), what);
+            if (what == 2 || what == 3) board.write((what == 2 ? 0xbfd000u : 0xbfe001u) | address, value & 0xff, true);
+            if (board.machine.frame_over) board.machine.frame_over = false, board.machine.samples = 0;
+        }
+        board.machine.run(board.memory(), 0);
+    }
+    static unsigned char bytes[2][sizeof(Machine)];
+    for (int n = 0; n < 2; n++) std::memcpy(bytes[n], &boards[n]->machine, sizeof(Machine));
+    SAME(std::mismatch(std::begin(bytes[0]), std::end(bytes[0]), std::begin(bytes[1])).first - std::begin(bytes[0]), sizeof(Machine));
+    CHECK(boards[0]->chip == boards[1]->chip && boards[0]->sound == boards[1]->sound);
+    if (std::getenv("RR_CHIPS_DIGEST")) {       // for a comparison of compilers: the same number whatever made this
+        uint64_t digest = 1469598103934665603u;
+        for (const unsigned char byte : bytes[0]) digest = (digest ^ byte) * 1099511628211u;
+        std::printf("%s %016llx\n", aga ? "1200" : "500", static_cast<unsigned long long>(digest));
+    }
+    for (Board *board : boards) board->~Board();
 }
-TEST(machine_runs_on_the_same_once_its_padding_is_at_zero) { runs_on_without_padding(Board()); }
-TEST(machine_of_the_amiga_1200_runs_on_the_same_once_its_padding_is_at_zero) { runs_on_without_padding(Board::amiga_1200()); }
+TEST(machine_holds_nothing_of_what_was_in_its_place) { holds_nothing_from_before(false); }
+TEST(machine_of_the_amiga_1200_holds_nothing_of_what_was_in_its_place) { holds_nothing_from_before(true); }
 
 // The same accesses of the CPU on two machines: one runs clock by clock, the other in stretches, as a game's session does it, as late as it may. Bitplanes,
 // sprites, blits, a Copper list, four channels of sound, the CIAs' timers, the keyboard and interlace, all by chance. `by_clock`: the first one as

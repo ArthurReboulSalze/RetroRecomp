@@ -5,6 +5,7 @@ the core it was made with. To go back for one game: « Reconvert with vAmiga… 
 
 What stays on vAmiga: Amiga 500 installs that need a Kickstart, the Amiga CD32 and the Commodore CDTV. A game on floppy disks still has no multiplayer match, with either core.
 
-On Linux, with a system GCC in place of Retro-Anvil: a quick state, a match or the disk that changes by itself damaged the running RR-Chips machine (the game stopped with « The machine could not be put back »). Corrected. Retro-Anvil, the default, is clang and is not concerned.
+On Linux, a game made with a system GCC 13 in place of Retro-Anvil: a quick state, a match or the disk that changes by itself damaged the running RR-Chips machine (the game stopped with « The machine could not be put back »). Corrected. What the two PCs of a match
+compare is now the same bytes whatever compiler made each game (Windows, Retro-Anvil, a Linux system's own).
 
 **What moves:** RR-Chips' own stamps (`amiga/chips`, `a1200/chips`), so the games made with it. No game of vAmiga moves.
