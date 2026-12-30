@@ -2838,6 +2838,7 @@ tests/test_pcecd_disc.py
 tests/test_pcecd_routes.py
 tests/test_peripherals.py
 tests/test_phone_link.py
+tests/test_phone_work.py
 tests/test_pinned_checkout_move.py
 tests/test_pinned_files.py
 tests/test_player_copies.py

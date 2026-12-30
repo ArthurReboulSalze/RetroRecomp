@@ -44,8 +44,10 @@ class Work:
         self.poke()
 
     def asks(self, phone, rows):
-        """What this phone still waits for, in the order it gets them; none: its visit is over."""
+        """What this phone still waits for, in the order it gets them; none: its visit is over. Said between two games only: nothing is on its way
+        then, and a game taken back while it was sent leaves nothing behind."""
         with self.lock:
+            self.sent.pop(phone, None)
             self.wanted[phone] = [(row['key'], row['title'], row['system']) for row in rows]
             if not rows:
                 del self.wanted[phone]

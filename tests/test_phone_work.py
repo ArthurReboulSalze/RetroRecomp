@@ -70,6 +70,16 @@ class WorkTests(unittest.TestCase):
         self.work.left('p')                         # its page was closed
         self.assertIsNone(self.work.state())
 
+    def test_a_game_taken_back_on_the_phone_while_it_is_sent(self):
+        rows = [{'key': letter, 'title': letter.upper(), 'system': 'gb'} for letter in 'ab']
+        self.work.asks('p', rows)
+        self.work.sending('p', rows[0], 52, 120)
+        self.work.asks('p', rows[1:])               # said once the sending has stopped: nothing stays at 43 %
+        self.assertEqual(self.seen()[:2], ('B', 'waiting'))
+        self.work.sending('p', rows[1], 52, 120)
+        self.work.asks('p', [])
+        self.assertIsNone(self.work.state())
+
     def test_the_android_files_the_first_time(self):
         self.ask('a')
         self.work.making('a', 'A', 'gb', self.progress())
