@@ -158,3 +158,130 @@ fn modern_pictures() {
         file.write_all(&pixels.iter().flat_map(|pixel| [(pixel >> 16) as u8, (pixel >> 8) as u8, *pixel as u8]).collect::<Vec<u8>>()).unwrap();
     }
 }
+
+/// The front-end on a collection of several machines, covers of every colour, some games without: `name` is one of preview.rs's wall scenes, or
+/// « wall-phone » (a game made for the phone), « wall-line » (a line of conversions too), « wall-turning » (the machine shown read again).
+fn front(ui: &mut Ui, root: &std::path::Path, name: &str) {
+    games(ui, root);
+    let model = ui.games.list[0].clone();
+    for (system, count) in [("gb", 60), ("gba", 15), ("gg", 50), ("md", 61), ("nes", 8), ("snes", 9)] {
+        ui.games.list.extend((0..count).map(|index| crate::games::Game { key: format!("/{system}/{index}"), system: system.into(), title: format!("Game {index}"), favorite: false, ..model.clone() }));
+    }
+    let titles = ["Ace of Aces", "Action Fighter", "Addams Family, The", "Aerial Assault", "After Burner", "Air Rescue", "Aladdin", "Alex Kidd - High-Tech World", "Alex Kidd - The Lost Stars",
+                  "Alex Kidd in Miracle World", "Alex Kidd in Shinobi World", "Alf", "Alien 3", "Alien Storm", "Altered Beast", "American Baseball", "American Pro Football", "Andre Agassi Tennis"];
+    ui.games.list.extend(titles.iter().map(|title| crate::games::Game { key: format!("/sms/{title}"), system: "sms".into(), title: title.to_string(), favorite: title.len() % 7 == 3, ..model.clone() }));
+    ui.wall = Default::default();
+    ui.wall.other.name = ui.tr("other_title");
+    let scene = match name {
+        "wall-phone" | "wall-line" | "wall-turning" | "wall-none" => "wall",
+        "wall-tv-line" => "wall-tv",
+        name => name,
+    };
+    front_end(ui, root, scene);
+    let (wall, list) = (&mut ui.wall, &ui.games.list);
+    wall.open = true;
+    wall.pad = true;
+    wall.strip = Default::default();
+    for (position, &at) in wall.games.iter().enumerate().filter(|(position, _)| position % 5 != 3) {
+        let hue = position as u32 * 47 % 360;
+        let channel = |shift: u32| (60.0 + 70.0 * ((hue + shift) as f32).to_radians().sin().abs()) as u32;
+        let colour = [channel(0), channel(60), channel(120)];
+        let (width, height) = if position == 5 { (400, 290) } else { (280, 400) };
+        let pixels = (0..width * height).map(|at: u32| colour.iter().fold(0xff, |sum, part| sum << 8 | part * (height * 2 - at / width) / (height * 2)));
+        let picture = crate::gfx::Image { width: width as usize, height: height as usize, pixels: pixels.collect() };
+        wall.covers.paths.insert(list[at].key.clone(), Some(String::new()));
+        wall.covers.keep(list[at].key.clone(), crate::wall::Cover { normal: picture.clone(), grown: picture, bound: (-1, -1) });
+    }
+    if name == "wall-none" {
+        wall.shelf = wall.index_of(crate::wall::FAVORITES);
+        wall.games.clear();
+    }
+    (ui.converting, ui.paused, ui.held, ui.hover, ui.games.working) = (false, false, false, None, name == "wall-scanning");
+    ui.strip = Default::default();
+    if matches!(name, "wall-phone" | "wall-line" | "wall-tv-line") {
+        ui.phone_work_told(&Json::parse(r#"{"on":true,"title":"Kirby's Dream Land","system":"gb","step":"converting","pass":2,"passes":4,"done":48,"total":100,"number":2,"count":5,"stop":true}"#).unwrap());
+        ui.strip.settled();
+    }
+    if matches!(name, "wall-line" | "wall-tv-line") {
+        queue(ui, 2, true, 1);
+        (ui.converting, ui.counts, ui.wall.badge) = (true, (1, 3, 9), (6, None));
+        ui.extras.times = crate::progress::Times { low: 700.0, high: 1500.0, elapsed: "3:12".into() };
+    }
+    if name == "wall-turning" {
+        ui.wall.quiet_refresh = Some((std::time::Instant::now() - crate::wall::TURNS_AFTER - crate::wall::TURN / 8, None));
+        ui.hover = Some(Target::Wall(crate::wall_draw::WHit::Tool(crate::wall_draw::Tool::Close)));
+    }
+}
+
+/// Its layout at this size, its covers scaled for it as the decoder does.
+fn front_laid(ui: &mut Ui, text: &mut Text, size: (i32, i32), scale: f32) -> view::Layout {
+    let layout = view::layout(ui, text, Scale(scale), size);
+    let wall = layout.wall.as_ref().unwrap();
+    fit_covers(ui, &wall.grid);
+    (ui.wall.grid, ui.wall.view_h) = (wall.grid, wall.wall.h);
+    layout
+}
+
+/// RETRO_RECOMP_PREVIEW=<folder> cargo test modern_front_end -- --ignored (RETRO_RECOMP_PREVIEW_THEME, _LANGUAGE, _ONLY).
+#[test]
+#[ignore = "writes pictures: RETRO_RECOMP_PREVIEW=<folder>"]
+fn modern_front_end() {
+    let Some(folder) = std::env::var_os("RETRO_RECOMP_PREVIEW").map(PathBuf::from) else { return };
+    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("..");
+    let language = std::env::var("RETRO_RECOMP_PREVIEW_LANGUAGE").unwrap_or_else(|_| "fr".into());
+    let only = std::env::var("RETRO_RECOMP_PREVIEW_ONLY").unwrap_or_default();
+    let mut text = Text::load(&root.join("assets"), language == "zh").unwrap();
+    let mut icons = Icons::default();
+    let (large, own, least, screen) = ((1500, 950), (1113, 932), (1060, 530), (1920, 1080));
+    for (name, scene, size, scale) in [
+        ("", "wall", large, 1.0), ("-own", "wall", own, 1.0), ("-least", "wall", least, 1.0), ("-1080", "wall", screen, 1.0), ("-upright", "wall", (554, 940), 1.0), ("-200", "wall", (2240, 1880), 2.0),
+        ("-tv", "wall-tv", screen, 1.0), ("-tv-line", "wall-tv-line", screen, 1.0),
+        ("-menu", "wall-menu", large, 1.0), ("-menu-own", "wall-menu-list", own, 1.0), ("-menu-least", "wall-menu", least, 1.0), ("-menu-1080", "wall-menu-list", screen, 1.0),
+        ("-search", "wall-search", large, 1.0), ("-search-own", "wall-search", own, 1.0), ("-search-least", "wall-search", least, 1.0), ("-search-1080", "wall-search", screen, 1.0),
+        ("-found", "wall-magnifier-found", own, 1.0), ("-magnifier", "wall-magnifier", own, 1.0), ("-none", "wall-none", own, 1.0),
+        ("-phone", "wall-phone", large, 1.0), ("-phone-own", "wall-phone", own, 1.0), ("-phone-least", "wall-phone", least, 1.0), ("-phone-1080", "wall-phone", screen, 1.0),
+        ("-line", "wall-line", own, 1.0), ("-line-upright", "wall-line", (554, 940), 1.0), ("-turning", "wall-turning", own, 1.0), ("-scanning", "wall-scanning", own, 1.0),
+    ] {
+        let name = format!("front{name}");
+        if !only.is_empty() && !only.split(',').any(|start| name.starts_with(start)) {
+            continue;
+        }
+        let mut ui = modern(&root, &language);
+        front(&mut ui, &root, scene);
+        front_laid(&mut ui, &mut text, size, scale);
+        let pixels = draw(&mut ui, &mut text, &mut icons, size, scale);
+        let mut file = std::io::BufWriter::new(std::fs::File::create(folder.join(format!("modern-{name}-{language}.ppm"))).unwrap());
+        write!(file, "P6\n{} {}\n255\n", size.0, size.1).unwrap();
+        file.write_all(&pixels.iter().flat_map(|pixel| [(pixel >> 16) as u8, (pixel >> 8) as u8, *pixel as u8]).collect::<Vec<u8>>()).unwrap();
+    }
+}
+
+/// The time of a frame of the wall in both styles, turn by turn: cargo test --release modern_wall_time -- --ignored --nocapture
+#[test]
+#[ignore = "measures"]
+fn modern_wall_time() {
+    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("..");
+    let (mut text, mut icons) = (Text::load(&root.join("assets"), false).unwrap(), Icons::default());
+    for (scene, size, scale) in [("wall", (1500, 950), 1.0), ("wall-tv", (1920, 1080), 1.0), ("wall-line", (1500, 950), 1.0), ("wall", (2240, 1880), 2.0), ("wall-menu-list", (1113, 932), 1.0), ("wall-search", (1113, 932), 1.0)] {
+        let styles = [WindowStyle::Classic, WindowStyle::Modern];
+        let mut windows = styles.map(|style| {
+            let mut ui = modern(&root, "fr");
+            front(&mut ui, &root, scene);
+            ui.style = style;
+            front_laid(&mut ui, &mut text, size, scale);
+            ui
+        });
+        let mut times = [const { Vec::new() }; 2];
+        for _ in 0..200 {
+            for (ui, times) in windows.iter_mut().zip(&mut times) {
+                let start = std::time::Instant::now();
+                std::hint::black_box(draw(ui, &mut text, &mut icons, size, scale));
+                times.push(start.elapsed().as_secs_f64() * 1000.0);
+            }
+        }
+        for (style, mut times) in styles.iter().zip(times) {
+            times.sort_by(f64::total_cmp);
+            println!("{scene} {size:?} {style:?}: {:.2} ms a frame, layout and paint (median; least {:.2})", times[100], times[0]);
+        }
+    }
+}

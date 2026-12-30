@@ -392,9 +392,11 @@ class GamesServices(BundleServices, CoverApplier):
                 swallowed('games refresh', error)
                 changed = 0
             self.games_running = False
+            self.channel.event('games_refreshing', on=False)
             if changed:
                 self.channel.event('games_changed')
             self.games_next()
+        self.channel.event('games_refreshing', on=True)          # the front-end's Refresh picture turns meanwhile
         threading.Thread(target=worker, daemon=True, name='retro-recomp-refresh').start()
         return {}
 

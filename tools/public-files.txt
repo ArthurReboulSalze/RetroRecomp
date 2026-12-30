@@ -452,6 +452,9 @@ gui/src/wall.rs
 gui/src/wall_app.rs
 gui/src/wall_decode.rs
 gui/src/wall_draw.rs
+gui/src/wall_draw/modern.rs
+gui/src/wall_draw/tests.rs
+gui/src/wall_draw/work.rs
 gui/src/wall_input.rs
 gui/src/welcome.rs
 gui/src/wheel_pick.rs

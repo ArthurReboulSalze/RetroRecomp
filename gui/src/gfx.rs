@@ -223,11 +223,10 @@ impl<'a> Canvas<'a> {
         self.fill(Rect::new(rect.x, rect.y + radius, rect.w, rect.h - 2 * radius), colour);
         for row in (0..radius).chain(rect.h - radius..rect.h) {
             let y = rect.y + row;
-            for column in 0..rect.w {
+            self.fill(Rect::new(rect.x + radius, y, rect.w - 2 * radius, 1), colour);
+            for column in (0..radius).chain(rect.w - radius..rect.w) {
                 let x = rect.x + column;
-                let inner = column >= radius && column < rect.w - radius;
-                let cover = if inner { 1.0 } else { Self::rounded_coverage(rect, radius as f32, x, y) };
-                self.blend_pixel(x, y, colour, (cover * 255.0) as u32);
+                self.blend_pixel(x, y, colour, (Self::rounded_coverage(rect, radius as f32, x, y) * 255.0) as u32);
             }
         }
     }

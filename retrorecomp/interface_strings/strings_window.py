@@ -447,6 +447,7 @@ STRINGS = {
     'log_word': ('Log', 'Journal'),
     'tip_log_copy': ('Copy the selected lines, or the whole log', 'Copier les lignes choisies, ou tout le journal'),
     'columns_word': ('Columns', 'Colonnes'),
+    'view_list': ('List', 'Liste'),         # « List / Front-end », the switch between the two views of the compiled games
     'tip_word': ('Tip', 'Astuce'),
     'bar_close': ('Fold the side bar', 'Replier la barre'),
     'bar_open': ('Open the side bar', 'Ouvrir la barre'),

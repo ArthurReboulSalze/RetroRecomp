@@ -369,7 +369,9 @@ impl App {
                         self.games_request("games_scan", obj([("folder", Json::Null), ("systems", systems)]), GPending::Started);
                     }
                 }
-                Tool::Count | Tool::Badge | Tool::Status => {}
+                Tool::WorkStop if !right => self.strip_cancel(),
+                Tool::WorkPhone if !right => self.phone_act(crate::phone_app::PAct::Open),
+                Tool::Count | Tool::Badge | Tool::Status | Tool::WorkStop | Tool::WorkPhone => {}
             },
             WHit::Tab(index) => {
                 // the console shown, or a right click on any of them, opens the list of them all (Arthur, 14 Dec 2026)
@@ -633,9 +635,10 @@ pub(crate) fn pad_acts(ui: &Ui) -> bool {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::{pad_acts, pad_part_after, pad_target, question_shown, wall_bounded, PadTarget, Part};
     use crate::app::Ui;
+    use crate::theme::WindowStyle;
     use std::time::Instant;
 
     #[test]
@@ -828,8 +831,10 @@ mod tests {
         assert_eq!(app.ui.wall.pad_keys.pop(), Some(NamedKey::Escape), "B cancels in the front-end too");
     }
 
+    pub(crate) const STYLES: [WindowStyle; 2] = [WindowStyle::Classic, WindowStyle::Modern];
+
     /// The front-end open on the Master System: Alex Kidd and Zelda favourites, three games, its layout made at `size`.
-    fn front_end(size: (i32, i32)) -> Option<crate::app::App> {
+    pub(crate) fn front_end(size: (i32, i32)) -> Option<crate::app::App> {
         let mut app = crate::app::App::for_tests()?;
         let assets = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../assets");
         app.text = Some(crate::text::Text::load(&assets, false).unwrap());
@@ -984,7 +989,7 @@ mod tests {
         assert_eq!(question_shown(&ui), None, "over the converter the pad waits, as before");
     }
 
-    fn lay(app: &mut crate::app::App, size: (i32, i32)) {
+    pub(crate) fn lay(app: &mut crate::app::App, size: (i32, i32)) {
         app.layout = crate::view::layout(&app.ui, app.text.as_mut().unwrap(), crate::paint::Scale(1.0), size);
     }
 
@@ -1067,7 +1072,7 @@ mod tests {
     }
 
     /// A left click (a tap) at (x, y): held on the covers or the strip, it answers once let go.
-    fn click(app: &mut crate::app::App, (x, y): (i32, i32), size: (i32, i32)) {
+    pub(crate) fn click(app: &mut crate::app::App, (x, y): (i32, i32), size: (i32, i32)) {
         lay(app, size);
         app.mouse = (x, y);
         let target = crate::view::hit(&app.ui, &app.layout, x, y);
@@ -1099,8 +1104,9 @@ mod tests {
 
     #[test]
     fn the_magnifier_shows_beside_the_favourites_in_every_language_held_upright_too() {
-        for size in [(1120, 940), (1060, 530), (554, 1230)] {
+        for (size, style) in [(1120, 940), (1060, 530), (554, 1230)].into_iter().flat_map(|size| STYLES.map(|style| (size, style))) {
             let Some(mut app) = front_end(size) else { return };
+            app.ui.style = style;
             for number in 0..140 {      // a count of three figures beside its name
                 let game = crate::games::Game { key: format!("/sms/{number}"), title: format!("Game {number}"), system: "sms".into(), favorite: true,
                                                 status: "covered".into(), ..Default::default() };
@@ -1115,7 +1121,7 @@ mod tests {
                 let tabs = &app.layout.wall.as_ref().unwrap().tabs;
                 let of = |id: &str| tabs.iter().find(|(index, _, _)| app.ui.wall.shelves[*index].id == id).map(|(_, rect, _)| *rect);
                 let (loupe, star) = (of(crate::wall::SEARCH), of(crate::wall::FAVORITES).unwrap());
-                assert!(loupe.is_some_and(|loupe| loupe.right() < star.x), "{language} at {size:?}: {loupe:?} {star:?}");
+                assert!(loupe.is_some_and(|loupe| loupe.right() < star.x), "{language} at {size:?}, {style:?}: {loupe:?} {star:?}");
             }
         }
     }
@@ -1124,8 +1130,9 @@ mod tests {
     fn the_magnifier_and_the_favourites_are_never_apart_and_nothing_touches_the_badges() {
         // Arthur, 18 December 2026: « toujours à gauche de l'onglet favori », wherever the strip turned; it opened between the two
         for size in [(1120, 940), (1060, 530), (1920, 1080), (700, 900), (554, 1230)] {
-            for consoles in [2, 12] {
+            for (consoles, style) in [2, 12].into_iter().flat_map(|consoles| STYLES.map(|style| (consoles, style))) {
                 let Some(mut app) = front_end(size) else { return };
+                app.ui.style = style;
                 for number in 2..consoles {
                     let id = format!("m{number}");
                     app.ui.systems.insert(id.clone(), crate::model::System { name: id.clone(), label: format!("Machine {number}"), ..Default::default() });
@@ -1144,7 +1151,7 @@ mod tests {
                             let wall = app.layout.wall.as_ref().unwrap();
                             let mut tabs: Vec<_> = wall.tabs.iter().map(|(index, rect, _)| (rect.x, *index, *rect)).collect();
                             tabs.sort_by_key(|(x, _, _)| *x);
-                            let case = format!("{size:?}, {consoles} consoles, « {words} », shelf {shelf} held at {slide}: {tabs:?}");
+                            let case = format!("{size:?}, {style:?}, {consoles} consoles, « {words} », shelf {shelf} held at {slide}: {tabs:?}");
                             if let Some(at) = tabs.iter().position(|(_, index, _)| *index == 1) {
                                 assert!(at > 0 && tabs[at - 1].1 == 0, "the magnifier just left of the favourites, {case}");
                             }
@@ -1152,7 +1159,8 @@ mod tests {
                                 assert_eq!(tabs.iter().any(|(_, index, _)| *index == 0), tabs.iter().any(|(_, index, _)| *index == 1), "both or none, {case}");
                             }
                             if slide == 0.0 {
-                                let framed = if shelf == 0 && !words.is_empty() { if size.0 <= 700 { 6 } else { 8 } } else { 0 };
+                                // « Moderne »'s entries hold their own frame
+                                let framed = if shelf == 0 && style == WindowStyle::Classic && !words.is_empty() { if size.0 <= 700 { 6 } else { 8 } } else { 0 };
                                 let (first, last) = (tabs.first().unwrap().2, tabs.last().unwrap().2);
                                 let frame = |rect: crate::gfx::Rect| if rect == wall.tabs[0].1 { framed } else { 0 };
                                 assert!(first.x - frame(first) >= wall.shoulders.0 + 26 + 4, "the LB badge, {case}");
@@ -1177,8 +1185,9 @@ mod tests {
             assert_eq!(titles(app), ["Zelda"], "{from}");
         };
         // the mouse and the finger, in the usual window and held upright: the magnifier, the keys, OK
-        for size in [(1120, 940), (1060, 530), (554, 1230)] {
+        for (size, style) in [(1120, 940), (1060, 530), (554, 1230)].into_iter().flat_map(|size| STYLES.map(|style| (size, style))) {
             let Some(mut app) = front_end(size) else { return };
+            app.ui.style = style;
             while app.ui.wall.shelf_id() != crate::wall::FAVORITES {
                 app.switch(-1);
             }
