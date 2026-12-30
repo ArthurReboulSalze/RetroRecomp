@@ -123,6 +123,7 @@ static const char *const rr_translations[][5] = {
     {"Ctrl or Alt with a key","Ctrl ou Alt avec une touche","Ctrl o Alt con un tasto","Ctrl o Alt con una tecla","Strg oder Alt mit einer Taste"},
     {"Ctrl+F1-F12: Retro-Recomp shortcuts","Ctrl+F1-F12 : raccourcis Retro-Recomp","Ctrl+F1-F12: scorciatoie Retro-Recomp","Ctrl+F1-F12: atajos de Retro-Recomp","Strg+F1-F12: Retro-Recomp-Kuerzel"},
     {"Cursor","Curseur","Cursore","Cursor","Cursor"},
+    {"Curved screen: %s","Ecran bombe : %s","Schermo curvo: %s","Pantalla curva: %s","Gewoelbter Bildschirm: %s"},
     {"Custom settings","Reglages personnalises","Impostazioni personalizzate","Ajustes personalizados","Eigene Einstellungen"},
     {"Custom settings not found: default settings","Reglages personnalises introuvables : reglages par defaut","Impostazioni personalizzate assenti: impostazioni predefinite","Ajustes personalizados no encontrados: ajustes por defecto","Eigene Einstellungen fehlen: Standardeinstellungen"},
     {"D-pad","Croix","Croce","Cruceta","Steuerkreuz"},

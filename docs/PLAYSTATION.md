@@ -189,8 +189,8 @@ compared with the figures of a machine whose game code is translated, and it say
   (measured on Ape Escape: at 2x, RAM and CPU differ from frame 96 on); on the card it does not (the comparison above). The
   conversion's checks use the CPU at 1x and the core's own settings. Since 1.7.6 there is no deinterlacing row: the picture is
   always progressive.
-- **Looks** (1.11.1, [VIDEO.md](VIDEO.md#crt-and-lcd-looks)): the Filter row offers sharp pixels, light and strong scanlines, CRT flat and CRT
-  curved; Scale2x and xBR smooth, pixel-art filters, are no longer offered (a saved one reads as sharp pixels). Scanlines draw no
+- **Looks** (1.11.1, [VIDEO.md](VIDEO.md#crt-and-lcd-looks)): the Filter row offers sharp pixels, light and strong scanlines, and the CRT look,
+  flat or curved; Scale2x and xBR smooth, pixel-art filters, are no longer offered (a saved one reads as sharp pixels). Scanlines draw no
   dark lines on a 480-line picture. On the card, the CRT looks keep the internal resolution, and the **CRT picture** row
   chooses Internal resolution (the default) or Console resolution, the picture first reduced to the console's lines.
 - **Screen format: 4:3 / 16:9** on the options page (since 1.7.6, kept per game): for a game that has its own widescreen option and

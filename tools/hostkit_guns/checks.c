@@ -254,6 +254,9 @@ static void two_script(void) {
             rrhk_touched = false; CHECK(rrhk_reticle_shown(0));
             ui->pointer_shape = 2; CHECK(!rrhk_reticle_shown(0)); ui->pointer_shape = 0;
             rrhk_touched = true; CHECK(!rrhk_reticle_shown(0));
+            const RrhkPointer mine = {.x = 7, .y = 9};       /* a match, this seat holds gun 2: its own crosshair goes, the other player's stays */
+            rrhk_session_on = true; rrhk_pointer_show(1, &mine); CHECK(!rrhk_reticle_shown(1) && rrhk_reticle_shown(0));
+            rrhk_pointer_show(1, NULL); CHECK(rrhk_reticle_shown(1)); rrhk_session_on = false;
             rrhk_touched = touched;
         }
         ++step; break;

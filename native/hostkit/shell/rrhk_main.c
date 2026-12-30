@@ -626,7 +626,7 @@ static bool open_run(const RrhkMachine *m, const char *title, int scale) {
     r->crt_pass_off = crt_pass && !strcmp(crt_pass, "0");
     /* D35: a run opening on a CRT look or an LCD style on the card compiles the graphics card's pass now rather than in its first frame */
     const bool lcd_card = rrhk.filter == RR_FILTER_LCD && rr_lcd_on_card(rrhk.lcd_style);
-    if ((rrhk.filter == RR_FILTER_CRT_FLAT || rrhk.filter == RR_FILTER_CRT_CURVED || lcd_card) && !r->software && !r->crt_pass_off)
+    if ((rrhk_crt_shown() || lcd_card) && !r->software && !r->crt_pass_off)
         rrhk_crt_pass_prepare(r->ren, lcd_card ? rrhk.lcd_style : -1, lcd_card ? -1 : rrhk.crt_style, rrhk.filter == RR_FILTER_CRT_CURVED);
     /* The graphics options (D14): the saved values, or in a hidden-window test run the defaults; then --gfx; applied once each. */
     if (m->gfx_option_count > 0) rrhk_gfx_start(r->test_frames != 0);

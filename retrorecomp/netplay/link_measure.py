@@ -9,7 +9,8 @@ answers spread widely, it goes on to `MOST` seconds, so that each thing weighs w
 silence that stayed alone is left out. One that came again is what the link does (a bad Wi-Fi stands still several times a second):
 nothing is left out then, nor ever an answer late by itself, nor a link slow all along. A calm link is measured exactly as before.
 
-What two seconds cannot tell apart: one pause, and a link that stands still every two seconds or more.
+What three seconds cannot tell apart: one pause, and a link that stands still every two or three seconds or more. (Two seconds, the first
+choice, saw one stop only of a Wi-Fi that stops about once a second in one match out of five: review of 30 December 2026, B3.)
 
 Pure functions of (when an answer came, its round trip) and of a clock the caller gives: no socket, no thread, nothing on the wire.
 """
@@ -20,8 +21,8 @@ import statistics
 
 PROBE_EVERY = 0.025          # seconds between two PINGs of the gate
 FEWEST = 5                   # answers without which nothing is said of a link
-MOST = 2.0                   # seconds: an irregular link is not measured longer than this, once it has answers enough
-KEPT_ANSWERS = 100           # the latest answers looked at (MOST seconds of PINGs, and a little)
+MOST = 3.0                   # seconds: an irregular link is not measured longer than this, once it has answers enough
+KEPT_ANSWERS = 140           # the latest answers looked at (MOST seconds of PINGs, and a little)
 SILENCE = 0.1                # seconds without an answer, then answers this late: the link, or a PC, stood still
 LATE_MS = 50.0               # a round trip this far above the middle one is late
 IRREGULAR_MS = 50.0          # nine answers in ten are within this of the middle one on a link that is not irregular

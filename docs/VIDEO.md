@@ -4,8 +4,7 @@
 
 Every 2D machine on the host kit cycles through **Sharp pixels**, **Scale2x**, **xBR smooth**, **Light scanlines**,
 **Strong scanlines**, then the [CRT and LCD looks](#crt-and-lcd-looks): each CRT style in Arthur's order
-(Light, Soft, Sharp, Arcade), flat then curved, then the LCD screen on a handheld (the order Arthur chose for the next
-release; before it: sharp, Scale2x, scanlines, xBR, CRT flat, CRT curved, LCD). The 3D machines (PlayStation, Nintendo 64)
+(Light, Soft, Sharp, Hyllian, Arcade), then the LCD screen on a handheld (the order Arthur chose for 1.15.0; before it: sharp, Scale2x, scanlines, xBR, CRT flat, CRT curved, LCD). The 3D machines (PlayStation, Nintendo 64)
 offer the same looks without Scale2x and xBR, in the Graphics part of F2's options, and F3 walks them there as everywhere (since 1.11.1: Scale2x and xBR are pixel-art filters; F3 opened the options there until 1.15, HOST_KIT D67).
 The light scanlines are the strong ones at a third of the darkness. On every machine, the scanlines draw no dark lines on a picture of more than 300 lines (interlaced and high-resolution modes),
 as the CRT looks' beams. On the 3D machines the CRT looks keep the internal resolution (since 1.11.1): the beams, the mask
@@ -37,13 +36,13 @@ RGBA mixing, boundaries and these workloads without a ROM or window.
 
 ## CRT and LCD looks
 
-Since 1.10.0, F3 continues with **CRT flat** and **CRT curved** (since 1.15.0, once per style), and on the
+Since 1.10.0, F3 continues with the **CRT** looks (since 1.15.0, once per style), and on the
 handhelds (Game Boy, Game Boy Color, Game Boy Advance, Game Gear) with **LCD screen** (host kit decision
 [D35](HOST_KIT.md#d35)). They are drawn without a shader, with the same calls on every graphics driver:
 
-- **CRT flat**: one beam per line of the machine with dark gaps between them, a phosphor mask (aperture grille), a
+- **CRT**, flat: one beam per line of the machine with dark gaps between them, a phosphor mask (aperture grille), a
   little glow and a light vignette.
-- **CRT curved**: the same picture bent like a tube screen, with rounded corners and a slot mask.
+- **CRT**, curved: the same picture bent like a tube screen, with rounded corners and a slot mask.
 - **LCD screen**: each pixel of the handheld in its own cell, at three screen pixels a pixel or more (see its styles below).
 
 With a graphics card (Direct3D 11 on Windows, OpenGL on Linux) the two CRT looks are drawn by the card with CRTS,
@@ -51,14 +50,17 @@ Timothy Lottes' public-domain CRT shader: real beams that widen on bright parts,
 map that keeps the picture almost as bright as without the look. Without a card, or under Variable refresh (Direct3D 12),
 the same two looks are drawn the simpler way described here.
 
-Each look has a **style**, chosen on the options page (F2, then Options) and kept for each machine:
+Each look has its settings on the options page (F2, then Options), right under **Filter**, kept for each machine. A row acts on its own
+kind of look only: it is greyed, and passed over, while the filter shows another one (1.20.0).
 
+- **Curved screen** (1.20.0): **ON** or **OFF**, for every CRT style. F3 keeps to the form chosen here, so it has half as many CRT looks to
+  walk. A game set on a curved look before 1.20.0 stays curved; it is flat until you choose otherwise.
 - **CRT style**: **Soft** (the look above), **Sharp** (much less horizontal blur, a lighter mask: pixel edges stay crisp
   between the lines) **Arcade** (a cabinet monitor: thinner beams with deeper gaps, a strong slot mask, more colour and
   light, a slighter curve) or **Light** (1.15.0: shallow gaps, a faint mask, hardly any darkening toward the edges and almost
   the brightness of the plain picture) or **Hyllian** (1.15.2: Hyllian's CRT shader, MIT: a
   sharp cubic filter, a soft scanline and a magenta and green mask; drawn by the graphics card, simpler without it). The arcade boards (CPS-1, CPS-1.5, CPS-2, Neo Geo, and Sega's and Konami's of 1.15.0) start in the arcade style, the others in soft.
-- **CRT mask** (1.15.7), shown while a CRT look is on: the size of the tube's red, green and blue stripes. **Screen pixels** (the default on a
+- **CRT mask** (1.15.7): the size of the tube's red, green and blue stripes. **Screen pixels** (the default on a
   PC) is the finest the screen can draw. **Game pixels** makes a red, a green and a blue stripe for each pixel of the game, so they grow with the picture:
   for a phone or a very sharp screen, whose own pixels are too small to be seen. An Android game starts on Game pixels.
 - **LCD style**, on the handhelds: **Soft screen**, **Real screen** (the default), **Grid** (the cells above), **SameBoy** or
@@ -74,9 +76,10 @@ Each look has a **style**, chosen on the options page (F2, then Options) and kep
   Game Boy Color's own subpixels, their shapes measured on a photo of the screen. Both keep the real screen's trail and are
   drawn by the graphics card (Direct3D 11 or OpenGL); without it, or under Variable refresh, the real screen is shown instead.
 
-F3 walks the CRT styles by strength: light, soft, sharp, Hyllian, arcade (1.15.2), flat then curved in each; the « CRT style »
-row goes in the same order, and Shift+F3 goes back. The Adventure (ScummVM) games keep their walk without Hyllian.
-F3 names the look with its style, for example « CRT curved - Arcade ».
+F3 walks the CRT styles by strength: light, soft, sharp, Hyllian, arcade (1.15.2), all flat or all curved; the « CRT style »
+row goes in the same order, and Shift+F3 goes back. The Adventure (ScummVM) games have their own options page: their
+walk is without Hyllian, and shows each style flat then curved.
+F3 names the look with its style, for example « CRT - Arcade ».
 
 The CRT looks count the machine's own lines, not the rows of a raised internal resolution. Above 300 lines a frame
 (interlaced modes, 31 kHz monitors) they draw no gaps, as those screens showed none. Without a graphics card (SDL's

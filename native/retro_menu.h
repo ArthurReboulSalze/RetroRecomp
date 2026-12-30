@@ -26,7 +26,8 @@ extern "C" {
 #define RR_MENU_SELECT 81, 68, 42    /* selected row, as in the converter lists */
 /* Stored IDs remain stable: sharp=0, xBR=1, Scale2x=2, strong scanlines=3, CRT flat=4, CRT curved=5, LCD=6, light scanlines=7
  * (display_settings.h). F3's looks (G9, Arthur 6 December 2026): sharp, Scale2x, xBR, light then strong scanlines, then the CRT
- * styles, each flat then curved, then the LCD screen's soft and real screens on a machine with one (lcd), and back to sharp. The
+ * styles, all flat or all curved (« Curved screen », Arthur, 30 December 2026: the table holds both forms, a walk meets the chosen
+ * one), then the LCD screen's soft and real screens on a machine with one (lcd), and back to sharp. The
  * styles' order is Arthur's (7 December 2026, docs/HOST_KIT.md D35), by strength: light, soft, sharp, Hyllian (16 December 2026),
  * arcade; the soft LCD before the strong one. A look is a filter and the style it sets: a CRT look's (scanlines.h RR_CRT_*: 0 soft,
  * 1 sharp, 2 arcade, 3 light, 4 Hyllian: the stored numbers never move), the LCD's (RR_LCD_*: 0 real screen, 1 grid, 2 soft screen);
@@ -40,27 +41,26 @@ static inline int rr_menu_look_part(int look, int part) {
 static inline int rr_menu_look_filter(int look) { return rr_menu_look_part(look, 0); }
 static inline int rr_menu_look_style(int look) { return rr_menu_look_part(look, 1); }
 /* The look a filter and its style show (the CRT style for a CRT look, the LCD style for the LCD). A style F3 never sets counts
- * as the last look of its kind, so F3 goes on past them: the LCD styles on the card and the grid as the last LCD look (F3 goes on
+ * as the last look of its filter, so F3 goes on past them: the LCD styles on the card and the grid as the last LCD look (F3 goes on
  * to sharp). 0, sharp, for an unknown filter. */
 static inline int rr_menu_look_at(int filter, int crt_style, int lcd_style) {
     const int style = filter == 6 ? lcd_style : crt_style;
     int last = 0;
-    const bool crt = filter == 4 || filter == 5;
     for (int look = 0; look < RR_MENU_LOOKS; ++look) {
-        const int of = rr_menu_look_filter(look);
-        if (of != filter) {
-            if (crt && (of == 4 || of == 5)) last = look;    /* the flat and curved looks interleave: the block's last */
-            continue;
-        }
+        if (rr_menu_look_filter(look) != filter) continue;
         if (rr_menu_look_style(look) < 0 || rr_menu_look_style(look) == style) return look;
         last = look;
     }
     return last;
 }
-/* The next look (step 1) or the one before (step -1); the LCD screen's only with lcd. */
-static inline int rr_menu_look_step(int look, int step, int lcd) {
+/* The next look (step 1) or the one before (step -1); the LCD screen's only with lcd, the CRT looks curved or flat only. */
+static inline int rr_menu_look_step(int look, int step, int lcd, int curved) {
     look = look >= 0 && look < RR_MENU_LOOKS ? look : 0;
-    do look = (look + (step < 0 ? RR_MENU_LOOKS - 1 : 1)) % RR_MENU_LOOKS; while (rr_menu_look_filter(look) == 6 && !lcd);
+    for (int turn = 0; turn < RR_MENU_LOOKS; ++turn) {
+        look = (look + (step < 0 ? RR_MENU_LOOKS - 1 : 1)) % RR_MENU_LOOKS;
+        const int filter = rr_menu_look_filter(look);
+        if (filter == 6 ? lcd : filter == 4 ? !curved : filter == 5 ? curved : 1) break;
+    }
     return look;
 }
 /* The « CRT style » and « LCD style » rows walk the styles in the order F3's looks meet them (Arthur, 7 December 2026: light,

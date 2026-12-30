@@ -132,7 +132,7 @@ def _watched(ninja, folder: Path, target: str, compiled):
 
     def watch():
         try:
-            said = subprocess.run([str(ninja), '-C', str(folder), '-t', 'commands', target], capture_output=True, text=True, errors='replace', timeout=60,
+            said = subprocess.run([str(ninja), '-C', str(folder), '-t', 'commands', target], capture_output=True, text=True, encoding='utf-8', errors='replace', timeout=60,
                                   creationflags=subprocess.CREATE_NO_WINDOW if os.name == 'nt' else 0)
             total = len(said.stdout.splitlines()) if said.returncode == 0 else 0
             while total and not over.wait(0.4):

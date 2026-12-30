@@ -143,6 +143,21 @@ def bad_wifi(rnd, now):
     return 5.0 + rnd.uniform(0.0, 20.0) + (1000.0 * (0.08 - into) if into < 0.08 else 0.0)
 
 
+def stops(seed):
+    """A Wi-Fi that stops about once a second: 200 to 600 ms each time, 0.5 to 1.5 s between two."""
+    chance, found = random.Random(seed), []
+    at = chance.uniform(0.0, 1.0)
+    while at < 12.0:
+        found.append((at, at + chance.uniform(0.2, 0.6)))
+        at = found[-1][1] + chance.uniform(0.5, 1.5)
+    return tuple(found)
+
+
+def shortest_delays(older=()):
+    """How many of 100 matches in delay mode on such a Wi-Fi start with two frames of delay or fewer."""
+    return sum(play(GOOD, rollback=False, pauses=stops(seed), older=older, seed=seed)[0] <= 2 for seed in range(100))
+
+
 def pauses(*lengths):
     """One pause of each length, half a second between two, the first at every moment of the measure in turn."""
     for step in range(12):
@@ -196,7 +211,7 @@ class DelayTests(unittest.TestCase):
                     self.assertEqual((usual, most), (wanted, wanted))
                     if not lengths:                                 # the same delay as before the change
                         self.assertEqual(row(way, lengths, rollback=rollback, older=(HOST, GUEST))[:2], (wanted, wanted))
-                    self.assertLess(wait, 3.0)
+                    self.assertLess(wait, 4.0)
 
     def test_the_older_rule_fails_on_one_pause(self):               # the control: this simulation shows the fault
         self.assertEqual(row(FAR, (600,), rollback=True, older=(HOST, GUEST))[0], 10)
@@ -218,8 +233,17 @@ class DelayTests(unittest.TestCase):
                         into = (now + phase) % every
                         return 4.0 + rnd.uniform(0.0, 8.0) + (1000.0 * (still - into) if into < still else 0.0)
                     self.assertGreaterEqual(play(way, rollback=False, seed=step)[0], needs - 1)
-        for lengths, least in (((200, 200), 4), ((400, 400), 10), ((600, 600), 14)):
+        for lengths, least in (((200, 200), 3), ((400, 400), 9), ((600, 600), 14)):      # two in three seconds: what they take of them
             self.assertGreaterEqual(row(GOOD, lengths, rollback=False)[0], least)
+
+    def test_a_wifi_that_stops_about_once_a_second_is_seen_to_come_again(self):
+        # Review of 30 December 2026, B3: two seconds of measure saw one stop only too often, and left it out. What is left with three is
+        # what 1.15.6 had too: the matches where no stop came in the first half second, a calm link for all anyone can say.
+        with mock.patch.object(link_measure, 'MOST', 2.0):
+            two_seconds = shortest_delays()
+        before, after = shortest_delays(older=(HOST, GUEST)), shortest_delays()
+        self.assertLessEqual(after, before + 3)
+        self.assertGreater(two_seconds, before + 15)                # the control
 
     def test_a_pc_that_stands_still_is_a_pause_too(self):
         for seat in (HOST, GUEST):
@@ -244,7 +268,7 @@ class DelayTests(unittest.TestCase):
     def test_the_log_says_what_was_measured(self):
         _delay, _seconds, host, guest = play(FAR, rollback=False, pauses=((0.3, 0.9),))
         self.assertRegex(host.delay_note, r'^delay 4 frames of 16\.7 ms, chosen for 3\d ms one way and \d ms of jitter; seat 2: \d+ answers in '
-                                          r'2\.\d s, half within \d+ ms, nine in ten within \d+ ms, slowest \d+ ms, 0 late; '
+                                          r'3\.\d s, half within \d+ ms, nine in ten within \d+ ms, slowest \d+ ms, 0 late; '
                                           r'one pause of \d{3} ms not counted \(\d+ answers held\); seat 2 measured 3\d ms one way')
         self.assertRegex(guest.delay_note, r'^delay 4 frames, chosen by the host; seat 1: \d+ answers')
         self.assertRegex(play(GOOD)[2].delay_note, r'^delay 1 frame of 20\.0 ms, .* \(up to 5 more frames are guessed\); seat 2: ')
@@ -259,6 +283,16 @@ class LogTests(unittest.TestCase):
         self.assertGreater(len(note), 80)
         log.delay(3, note)
         self.assertTrue(log.lines[-1].endswith(f'match 3: {note}'), log.lines)
+
+    def test_the_room_log_keeps_the_last_seat_of_four(self):
+        host = play(FAR, pauses=((0.3, 0.9),))[2]
+        four = RollbackDriver(Game(50, 0, 0), types.SimpleNamespace(), Settings(seat=HOST, seats=4, rollback=5))
+        four._links, four._measures = dict.fromkeys((1, 2, 3), host._links[GUEST]), dict.fromkeys((1, 2, 3), (1000, 1000))
+        note = host.delay_note.split(';')[0] + four._links_note()
+        self.assertGreater(len(note), 600)                          # where the line was cut
+        log = RoomLog(None)
+        log.delay(3, note)
+        self.assertTrue(log.lines[-1].endswith('seat 4 measured 1000 ms one way and 1000 ms of jitter'), log.lines)
 
 
 class MeasureTests(unittest.TestCase):
@@ -281,21 +315,21 @@ class MeasureTests(unittest.TestCase):
     def test_a_silence_is_watched_to_the_end_then_left_out_when_it_stayed_alone(self):
         def held(answers, start, end):
             return [(max(came, end), rtt + max(0.0, end - came) * 1000.0) if came >= start else (came, rtt) for came, rtt in answers]
-        once = held(self.answers(78), 1.2, 1.6)
-        early = [answer for answer in once if answer[0] <= 2.2]
-        self.assertFalse(link_measure.measure(early, 2.2, 0.5).settled)
+        once = held(self.answers(118), 1.2, 1.6)
+        early = [answer for answer in once if answer[0] <= 3.2]
+        self.assertFalse(link_measure.measure(early, 3.2, 0.5).settled)
         found = link_measure.measure(once, once[-1][0], 0.5)
-        self.assertFalse(found.settled)                             # not yet two seconds
-        found = link_measure.measure(self.answers(3, first=2.95) + once, 3.03, 0.5)
+        self.assertFalse(found.settled)                             # not yet three seconds
+        found = link_measure.measure(self.answers(3, first=3.95) + once, 4.03, 0.5)
         self.assertEqual((found.settled, found.silences, max(found.kept)), (True, 1, 10.0))
         self.assertAlmostEqual(found.pause_ms, 400.0, delta=30.0)
-        twice = held(once, 2.2, 2.6)
-        found = link_measure.measure(self.answers(3, first=2.95) + twice, 3.03, 0.5)
+        twice = held(once, 3.2, 3.6)          # the second one near the end of the three seconds
+        found = link_measure.measure(self.answers(3, first=3.95) + twice, 4.03, 0.5)
         self.assertEqual((found.settled, found.silences, found.held, found.irregular), (True, 2, 0, True))
         self.assertGreater(max(found.kept), 350.0)
 
     def test_nothing_is_decided_while_the_link_stands_still(self):
-        silent = link_measure.measure(self.answers(60)[:40] + [(2.2, 160.0)], 3.2, 0.5)      # its last answer came a second ago
+        silent = link_measure.measure(self.answers(60)[:40] + [(2.2, 160.0)], 4.2, 0.5)      # its last answer came two seconds ago
         self.assertFalse(silent.settled)
 
 

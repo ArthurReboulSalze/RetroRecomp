@@ -235,32 +235,38 @@ static void cycle_checks(void) {
     CHECK(sizeof order / sizeof order[0] == RR_MENU_LOOKS);
     for (int look = 0; look < RR_MENU_LOOKS; ++look)
         CHECK(rr_menu_look_filter(look) == order[look][0] && rr_menu_look_style(look) == order[look][1]);
-    for (int lcd = 0; lcd < 2; ++lcd) {
+    /* « Curved screen » (Arthur, 30 December 2026): a walk meets the CRT looks in one form, the chosen one, and never the other */
+    for (int walk = 0; walk < 4; ++walk) {
+        const int lcd = walk & 1, curved = walk >> 1, form = curved ? RR_FILTER_CRT_CURVED : RR_FILTER_CRT_FLAT, other = curved ? RR_FILTER_CRT_FLAT : RR_FILTER_CRT_CURVED;
         int look = 0, filters = 0, crt = 0, length = 0;
         do {
             const int filter = rr_menu_look_filter(look), style = rr_menu_look_style(look);
-            filters |= 1 << filter; if (style >= 0 && filter != RR_FILTER_LCD) crt |= 1 << (style * 2 + (filter == RR_FILTER_CRT_CURVED));
-            CHECK(rr_menu_look_step(rr_menu_look_step(look, 1, lcd), -1, lcd) == look);
+            filters |= 1 << filter; if (style >= 0 && filter != RR_FILTER_LCD) crt |= 1 << style;
+            CHECK(rr_menu_look_step(rr_menu_look_step(look, 1, lcd, curved), -1, lcd, curved) == look);
             CHECK(rr_menu_look_at(filter, filter != RR_FILTER_LCD && style >= 0 ? style : RR_CRT_ARCADE,
                                   filter == RR_FILTER_LCD ? style : RR_LCD_GRID) == look);     /* a look found again from what it set */
-            look = rr_menu_look_step(look, 1, lcd); ++length;
+            look = rr_menu_look_step(look, 1, lcd, curved); ++length;
         } while (look != 0 && length < 40);
-        CHECK(length == (lcd ? RR_MENU_LOOKS : RR_MENU_LOOKS - 2));
-        CHECK(filters == (lcd ? (1 << RR_FILTERS) - 1 : ((1 << RR_FILTERS) - 1) & ~(1 << RR_FILTER_LCD)));   /* every filter */
-        CHECK(crt == (1 << 2 * RR_CRT_STYLES) - 1);                /* every style, flat and curved (Hyllian too since 16 December 2026) */
+        CHECK(length == RR_MENU_LOOKS - RR_CRT_STYLES - (lcd ? 0 : 2));
+        CHECK(filters == (((1 << RR_FILTERS) - 1) & ~(1 << other) & ~(lcd ? 0 : 1 << RR_FILTER_LCD)));   /* every filter but the other form */
+        CHECK(crt == (1 << RR_CRT_STYLES) - 1);                    /* every style (Hyllian too since 16 December 2026) */
+        /* a style it does not know: the last look of that form, so that the next is past the CRT looks */
+        CHECK(rr_menu_look_at(form, RR_CRT_STYLES, 0) == rr_menu_look_at(form, RR_CRT_ARCADE, 0));
+        CHECK(rr_menu_look_filter(rr_menu_look_step(rr_menu_look_at(form, RR_CRT_STYLES, 0), 1, lcd, curved)) == (lcd ? RR_FILTER_LCD : 0));
+        CHECK(rr_menu_look_step(0, -1, lcd, curved) == (lcd ? RR_MENU_LOOKS - 1 : rr_menu_look_at(form, RR_CRT_ARCADE, 0)));
     }
-    CHECK(rr_menu_look_step(0, -1, 0) == RR_MENU_LOOKS - 3 && rr_menu_look_step(0, -1, 1) == RR_MENU_LOOKS - 1);
     CHECK(rr_menu_look_at(99, 0, 0) == 0 && rr_menu_look_at(RR_FILTER_LCD, RR_CRT_SOFT, RR_LCD_REAL) == RR_MENU_LOOKS - 1);
     CHECK(rr_menu_look_at(RR_FILTER_LCD, RR_CRT_SOFT, RR_LCD_SOFT) == RR_MENU_LOOKS - 2);
     CHECK(rr_menu_look_at(RR_FILTER_LCD, RR_CRT_SOFT, RR_LCD_GRID) == RR_MENU_LOOKS - 1);     /* the grid: F3 goes on to sharp */
     CHECK(rr_menu_look_at(RR_FILTER_LCD, RR_CRT_SOFT, RR_LCD_SAMEBOY) == RR_MENU_LOOKS - 1);  /* the styles on the card too */
     CHECK(rr_menu_look_at(RR_FILTER_LCD, RR_CRT_SOFT, RR_LCD_GBC) == RR_MENU_LOOKS - 1);
-    /* Hyllian, flat or curved, between sharp and arcade (Arthur, 16 December 2026): its own looks, flat then curved, both ways */
-    {   const int flat = rr_menu_look_at(RR_FILTER_CRT_FLAT, RR_CRT_HYLLIAN, RR_LCD_REAL), curved = rr_menu_look_at(RR_FILTER_CRT_CURVED, RR_CRT_HYLLIAN, RR_LCD_REAL);
-        CHECK(rr_menu_look_style(flat) == RR_CRT_HYLLIAN && rr_menu_look_style(curved) == RR_CRT_HYLLIAN && curved == flat + 1);
-        CHECK(rr_menu_look_style(flat - 1) == RR_CRT_SHARP && rr_menu_look_filter(flat - 1) == RR_FILTER_CRT_CURVED);
-        CHECK(rr_menu_look_style(rr_menu_look_step(curved, 1, 0)) == RR_CRT_ARCADE && rr_menu_look_filter(rr_menu_look_step(curved, 1, 0)) == RR_FILTER_CRT_FLAT);
-        CHECK(rr_menu_look_step(flat, -1, 0) == flat - 1);
+    /* Hyllian, flat or curved, between sharp and arcade (Arthur, 16 December 2026), both ways, in its own form */
+    for (int curved = 0; curved < 2; ++curved) {
+        const int form = curved ? RR_FILTER_CRT_CURVED : RR_FILTER_CRT_FLAT, look = rr_menu_look_at(form, RR_CRT_HYLLIAN, RR_LCD_REAL);
+        const int before = rr_menu_look_step(look, -1, 0, curved), after = rr_menu_look_step(look, 1, 0, curved);
+        CHECK(rr_menu_look_style(look) == RR_CRT_HYLLIAN && rr_menu_look_filter(look) == form);
+        CHECK(rr_menu_look_style(before) == RR_CRT_SHARP && rr_menu_look_filter(before) == form);
+        CHECK(rr_menu_look_style(after) == RR_CRT_ARCADE && rr_menu_look_filter(after) == form);
     }
     CHECK(!rr_lcd_on_card(RR_LCD_REAL) && !rr_lcd_on_card(RR_LCD_GRID) && !rr_lcd_on_card(RR_LCD_SOFT) && !rr_lcd_on_card(RR_LCD_STYLES));
     CHECK(rr_lcd_on_card(RR_LCD_SAMEBOY) && rr_lcd_on_card(RR_LCD_GBC));
@@ -268,7 +274,7 @@ static void cycle_checks(void) {
     /* Arthur, 7 and 16 December 2026: the « CRT style » row walks the styles as F3 meets them (light, soft, sharp, Hyllian, arcade), both ways */
     static const int styles[RR_CRT_STYLES] = {RR_CRT_LIGHT, RR_CRT_SOFT, RR_CRT_SHARP, RR_CRT_HYLLIAN, RR_CRT_ARCADE};
     int met[RR_CRT_STYLES], count = 0;
-    for (int look = 0, length = 0; length < RR_MENU_LOOKS; look = rr_menu_look_step(look, 1, 1), ++length) {
+    for (int look = 0, length = 0; length < RR_MENU_LOOKS; look = rr_menu_look_step(look, 1, 1, 0), ++length) {
         const int style = rr_menu_look_style(look);
         if (style >= 0 && rr_menu_look_filter(look) != RR_FILTER_LCD && (count == 0 || met[count - 1] != style)) { CHECK(count < RR_CRT_STYLES); if (count < RR_CRT_STYLES) met[count++] = style; }
     }

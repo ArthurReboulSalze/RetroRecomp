@@ -320,12 +320,15 @@ static void key(SDL_Scancode code) {
     event.type = SDL_KEYUP; event.key.state = SDL_RELEASED;
     SDL_PushEvent(&event);
 }
+/* F3's stops: the CRT looks count once, in the form « Curved screen » says; no LCD look, and with a graphics page no xBR nor Scale2x. */
+enum { LOOKS_2D = RR_MENU_LOOKS - 2 - RR_CRT_STYLES, LOOKS_3D = LOOKS_2D - 2 };
 /* D57: Up or Down from the selected row of the options list to the row whose key is `which` (the parts move rows, not keys). */
 static void option_to(int which) {
     const int target = rrhk_option_index(which);
     CHECK(target >= 0);
-    for (int k = rrhk_option_selected(); k > target; --k) key(SDL_SCANCODE_UP);
-    for (int k = rrhk_option_selected(); k < target; ++k) key(SDL_SCANCODE_DOWN);
+    CHECK(!rrhk_option_idle(target));          /* the greyed rows are passed over: no press stops on them, and none goes there */
+    for (int k = rrhk_option_selected(); k > target; --k) if (!rrhk_option_idle(k)) key(SDL_SCANCODE_UP);
+    for (int k = rrhk_option_selected(); k < target; ++k) if (!rrhk_option_idle(k)) key(SDL_SCANCODE_DOWN);
 }
 /* D60: the save menu's tile comes first on F2's main page where the machine keeps quick states (rrhk_saves_offered), and F2
  * selects it; Controls is the tile after it. home_tile: Controls' place. */
@@ -502,15 +505,15 @@ static void full_script(void) {
         ui->row = 0; CHECK(rrhk_page_scroll() == 0);
         key(SDL_SCANCODE_F2);          /* F2 closes its page and its tiles at once */
         break;
-    case 22:    /* 15 December 2026 (D67): F3 walks the looks here too, without xBR and Scale2x: sharp -> light scanlines, and eleven
-                 * presses go round (the four CRT styles flat and curved, the two scanlines, sharp) */
+    case 22:    /* 15 December 2026 (D67): F3 walks the looks here too, without xBR and Scale2x: sharp -> light scanlines, and eight
+                 * presses go round (the five CRT styles in one form, the two scanlines, sharp) */
         CHECK(ui->menu == 0 && ui->filter == 0);
         key(SDL_SCANCODE_F3);
         break;
     case 23:
         if (!f3_round) {
             CHECK(ui->menu == 0 && ui->filter == RR_FILTER_SCANLINES_LIGHT && ini(L"Test3D.Video", L"filter") == RR_FILTER_SCANLINES_LIGHT);
-            for (int turn = 1; turn < RR_MENU_LOOKS - 4; ++turn) key(SDL_SCANCODE_F3);
+            for (int turn = 1; turn < LOOKS_3D; ++turn) key(SDL_SCANCODE_F3);
             f3_round = 1; --step; break;
         }
         if (f3_round == 1) {
@@ -521,7 +524,10 @@ static void full_script(void) {
         }
         CHECK(ui->menu == RRHK_MENU_OPTIONS && rrhk_option_selected() == 0 && rrhk_option_index(RRHK_KEY_GFX_ROW) == 0);
         CHECK(rrhk_graphics_rows() == 6);      /* two options, Filter, CRT style and CRT picture (D35), Restore defaults */
-        for (int r = 0; r < 5; ++r) CHECK(rrhk_option_index(RRHK_KEY_GFX_ROW + r) == r && rrhk_option_part(r) == RRHK_PART_GRAPHICS);
+        /* « Curved screen » (30 December 2026) comes right under Filter, CRT mask after CRT picture; with sharp pixels the four are greyed */
+        for (int r = 0; r < 5; ++r) CHECK(rrhk_option_index(RRHK_KEY_GFX_ROW + r) == r + (r > 2) && rrhk_option_part(r) == RRHK_PART_GRAPHICS);
+        CHECK(rrhk_option_index(RRHK_KEY_CRT_CURVED) == 3 && rrhk_option_index(RRHK_KEY_CRT_MASK) == 6);
+        for (int r = 0; r < 8; ++r) CHECK(rrhk_option_idle(r) == (r >= 3 && r <= 6));
         /* Restore defaults closes the Graphics part, after F4 Display, Real full screen (D54) and Sync to display */
         CHECK(rrhk_option_index(RRHK_KEY_GFX_ROW + 5) == rrhk_option_index(RRHK_KEY_SYNC) + 1);
         CHECK(rrhk_option_part(rrhk_option_index(RRHK_KEY_GFX_ROW + 5) + 1) == RRHK_PART_MISC);
@@ -545,18 +551,23 @@ static void full_script(void) {
         break;
     case 27:
         CHECK(ui->filter == 0 && ini(L"Test3D.Video", L"filter") == 0);
-        /* scanlines; the CRT style row: soft back to light, the first one (F3's order, Arthur 7 Dec 2026); the CRT picture row:
-         * Console resolution (D35, 30 Nov 2026) */
-        key(SDL_SCANCODE_RETURN); key(SDL_SCANCODE_DOWN); key(SDL_SCANCODE_MINUS); key(SDL_SCANCODE_DOWN); key(SDL_SCANCODE_RETURN);
+        /* past the two scanlines to the first CRT look, light and flat; Curved screen ON; the CRT style row: light, soft, sharp (F3's
+         * order, Arthur 7 Dec 2026); the CRT picture row: Console resolution (D35, 30 Nov 2026) */
+        for (int k = 0; k < 3; ++k) key(SDL_SCANCODE_RETURN);
+        key(SDL_SCANCODE_DOWN); key(SDL_SCANCODE_RETURN);
+        key(SDL_SCANCODE_DOWN); key(SDL_SCANCODE_RETURN); key(SDL_SCANCODE_RETURN);
+        key(SDL_SCANCODE_DOWN); key(SDL_SCANCODE_RETURN);
         break;
     case 28:
-        CHECK(ui->crt_style == 3 && ini(L"Test3D.Video", L"crt_style") == 3);
-        CHECK(!strcmp(rrhk_crt_style_name(ui->crt_style), "Light"));
+        CHECK(ui->filter == RR_FILTER_CRT_CURVED && ini(L"Test3D.Video", L"filter") == RR_FILTER_CRT_CURVED && ini(L"Test3D.Video", L"crt_curved") == 1);
+        CHECK(ui->crt_style == 1 && ini(L"Test3D.Video", L"crt_style") == 1);
+        CHECK(!strcmp(rrhk_crt_style_name(ui->crt_style), "Sharp"));
         CHECK(ui->crt_picture == 1 && ini(L"Test3D.Video", L"crt_picture") == 1);
         option_to(RRHK_KEY_GFX_ROW + 5); key(SDL_SCANCODE_RETURN);     /* Restore defaults: the machine's style, the internal resolution */
         break;
     case 29:
         CHECK(ui->gfx[0] == 0 && ui->gfx[1] == 0 && ui->filter == 0);
+        CHECK(!rrhk_crt_curved() && ini(L"Test3D.Video", L"crt_curved") == 0);    /* flat again, as a first start */
         CHECK(ui->crt_style == 0 && ini(L"Test3D.Video", L"crt_style") == 0);   /* changed, then put back and kept */
         CHECK(ui->crt_picture == 0 && ini(L"Test3D.Video", L"crt_picture") == 0);
         CHECK(ini(L"Test3D.Video", L"resolution") == 0 && ini(L"Test3D.Video", L"dither") == 0 && ini(L"Test3D.Video", L"filter") == 0);
@@ -594,10 +605,9 @@ static void full_script(void) {
         break;
     case 40:
         CHECK(picture_checks == 3 && picture_ok && picture_scale_seen == 4);
-        /* backwards, eleven steps make the whole cycle (G9: the four CRT styles flat and curved, the two scanlines, sharp; no xBR,
-         * no Scale2x) */
+        /* backwards, eight steps make the whole cycle (G9: the five CRT styles, the two scanlines, sharp; no xBR, no Scale2x) */
         rrhk_open_graphics(); key(SDL_SCANCODE_DOWN); key(SDL_SCANCODE_DOWN);
-        for (int turn = 0; turn < RR_MENU_LOOKS - 4; ++turn) key(SDL_SCANCODE_MINUS);     /* no xBR, Scale2x, nor the two LCD looks */
+        for (int turn = 0; turn < LOOKS_3D; ++turn) key(SDL_SCANCODE_MINUS);
         key(SDL_SCANCODE_ESCAPE);
         break;
     case 41:    /* 4x, sharp pixels */
@@ -718,50 +728,50 @@ static void full_script(void) {
         extra_rows = true;
         ui->menu = RRHK_MENU_OPTIONS;
         option_rows_total = rrhk_option_count();
-        /* D57: Graphics (the two options, Filter, CRT style, CRT picture, F4, Real full screen, Fit, Sync, Restore), Misc (Settings, F7, F6,
+        /* D57: Graphics (the two options, Filter, Curved screen, CRT style, CRT picture, CRT mask, F4, Real full screen, Fit, Sync, Restore), Misc (Settings, F7, F6,
          * the machine's four plain rows, Vibration, M Sound, Volume, Audio filter, Output device, Pad light (D61), Start-up
-         * reminders), Optimisations (the machine's two CPU-speed rows, ` Max speed, F12): 28 rows and three titles, 31 lines:
+         * reminders), Optimisations (the machine's two CPU-speed rows, ` Max speed, F12): 30 rows and three titles, 33 lines:
          * no row has a note here (Arthur, 7 December 2026).
          * Pad light near the end of Misc, after the sound's rows (Arthur, 7 December 2026) */
-        CHECK(option_rows_total == 28);
+        CHECK(option_rows_total == 30);
         CHECK(rrhk_option_index(RRHK_KEY_PAD_LIGHT) == rrhk_option_index(RRHK_KEY_START_HELP) - 1);
         CHECK(rrhk_option_index(RRHK_KEY_PAD_LIGHT) > rrhk_option_index(SDL_SCANCODE_M) + 3);
         CHECK(rrhk_option_part(rrhk_option_index(EXTRA_KEY)) == RRHK_PART_OPTIMISATIONS && rrhk_option_part(rrhk_option_index(EXTRA_KEY + 3)) == RRHK_PART_OPTIMISATIONS);
         CHECK(rrhk_option_part(rrhk_option_index(EXTRA_KEY + 1)) == RRHK_PART_MISC && rrhk_option_part(rrhk_option_index(EXTRA_KEY + 5)) == RRHK_PART_MISC);
         CHECK(rrhk_option_index(SDL_SCANCODE_F12) == option_rows_total - 1 && rrhk_option_index(SDL_SCANCODE_GRAVE) == option_rows_total - 2);
         CHECK(rrhk_option_index(RRHK_KEY_PRECISION) < 0);      /* G10: no exact paths to select on this machine: no row */
-        for (int k = rrhk_option_selected(); k < option_rows_total - 1; ++k) key(SDL_SCANCODE_DOWN);
+        option_to(SDL_SCANCODE_F12);
         break;
     case 67:    /* the last row (F12) is reached, the list scrolled to its end; ` Max speed, just above, runs with Enter */
-        CHECK(rrhk_option_selected() == option_rows_total - 1 && rrhk_option_scroll() == 31 - 13);
+        CHECK(rrhk_option_selected() == option_rows_total - 1 && rrhk_option_scroll() == 33 - 13);
         key(SDL_SCANCODE_UP); key(SDL_SCANCODE_RETURN);
         break;
     case 68:
         CHECK(ui->max_speed == 1);
         key(SDL_SCANCODE_RETURN);
-        for (int k = 0; k < option_rows_total - 2; ++k) key(SDL_SCANCODE_UP);    /* back to the first row */
+        option_to(RRHK_KEY_GFX_ROW);                         /* back to the first row */
         break;
     case 69:    /* the first row with its part's title above it: the list from its top */
         CHECK(ui->max_speed == 0 && rrhk_option_selected() == 0 && rrhk_option_scroll() == 0);
         option_to(EXTRA_KEY + 5);                  /* the machine's third row of slot 1, a plain one: Misc */
         key(SDL_SCANCODE_RETURN);
         break;
-    case 70:    /* row 16, line 18: the list moved down by six lines */
-        CHECK(machine_key == EXTRA_KEY + 5 && rrhk_option_selected() == 16 && rrhk_option_scroll() == 6);
+    case 70:    /* row 18, line 20: the list moved down by eight lines */
+        CHECK(machine_key == EXTRA_KEY + 5 && rrhk_option_selected() == 18 && rrhk_option_scroll() == 8);
         for (int k = 0; k < 6; ++k) key(SDL_SCANCODE_DOWN);
         break;
-    case 71:    /* Pad light, row 22, line 24, at the window's foot */
-        CHECK(rrhk_option_selected() == 22 && rrhk_option_selected_key() == RRHK_KEY_PAD_LIGHT && rrhk_option_scroll() == 12);
+    case 71:    /* Pad light, row 24, line 26, at the window's foot */
+        CHECK(rrhk_option_selected() == 24 && rrhk_option_selected_key() == RRHK_KEY_PAD_LIGHT && rrhk_option_scroll() == 14);
         CHECK(rrhk_option_footer_one());               /* English: the three hints on one line */
         key(SDL_SCANCODE_UP);       /* Output device: still inside the window, which does not move */
         break;
     case 72:    /* 1.7.4: the Start-up reminders row, two rows down, is kept in [Interface] start_help */
-        CHECK(rrhk_option_selected() == 21 && rrhk_option_scroll() == 12);
+        CHECK(rrhk_option_selected() == 23 && rrhk_option_scroll() == 14);
         CHECK(ini(L"Interface", L"start_help") == -1000);
         option_to(RRHK_KEY_START_HELP); key(SDL_SCANCODE_RETURN);
         break;
     case 73:
-        CHECK(rrhk_option_selected() == 23 && ini(L"Interface", L"start_help") == 0);
+        CHECK(rrhk_option_selected() == 25 && ini(L"Interface", L"start_help") == 0);
         key(SDL_SCANCODE_RETURN);
         break;
     case 74:
@@ -770,7 +780,7 @@ static void full_script(void) {
         option_to(RRHK_KEY_PROFILE);
         break;
     case 75:
-        CHECK(rrhk_option_selected() == 10 && rrhk_option_scroll() == 11);     /* MISC's title, line 11, at the top */
+        CHECK(rrhk_option_selected() == 12 && rrhk_option_scroll() == 13);     /* MISC's title, line 13, at the top */
         key(SDL_SCANCODE_ESCAPE);
         break;
     case 76:
@@ -823,7 +833,7 @@ static void plain_script(void) {
         key(SDL_SCANCODE_F3);
         break;
     case 4:     /* F3 walks the looks (G9), no page */
-        CHECK(ui->menu == 0 && ui->filter == rr_menu_look_filter(rr_menu_look_step(rr_menu_look_at(plain_filter, ui->crt_style, ui->lcd_style), 1, 0)));
+        CHECK(ui->menu == 0 && ui->filter == rr_menu_look_filter(rr_menu_look_step(rr_menu_look_at(plain_filter, ui->crt_style, ui->lcd_style), 1, 0, rrhk_crt_curved())));
         {   /* 16 December 2026: Shift+F3 walks them back (checked at the next step); the page shows Previous look under the next one */
             const int base = RRHK_COMBO_ROWS + (rrhk_rewind_offered() ? 1 : 0);
             CHECK(rrhk_combo_at(base) == RRHK_COMBO_LOOK && rrhk_combo_at(base + 1) == RRHK_COMBO_BACK &&
@@ -2556,7 +2566,7 @@ static void hotkeys_review_script(void) {
     RrhkUi *ui = rrhk_ui();
     RrhkMachine *m = (RrhkMachine *)ui->machine;
     char text[200];
-    const int next_look = rr_menu_look_filter(rr_menu_look_step(rr_menu_look_at(hot_start_filter, ui->crt_style, ui->lcd_style), 1, 0));
+    const int next_look = rr_menu_look_filter(rr_menu_look_step(rr_menu_look_at(hot_start_filter, ui->crt_style, ui->lcd_style), 1, 0, rrhk_crt_curved()));
     if (review_wait && --review_wait) return;
     if (!review_ready) { review_ready = true; review_wait = 6; return; }
     switch (step++) {
@@ -2795,7 +2805,7 @@ static void hotkeys_review_script(void) {
     case 37:
         hold_key(SDL_SCANCODE_LALT, false); hold_key(SDL_SCANCODE_LCTRL, false);
         CHECK(ui->menu != RRHK_MENU_QUIT);
-        CHECK(ui->filter == rr_menu_look_filter(rr_menu_look_step(rr_menu_look_at(hot_start_filter, ui->crt_style, ui->lcd_style), 1, 0)));
+        CHECK(ui->filter == rr_menu_look_filter(rr_menu_look_step(rr_menu_look_at(hot_start_filter, ui->crt_style, ui->lcd_style), 1, 0, rrhk_crt_curved())));
         if (ui->menu) key(SDL_SCANCODE_ESCAPE);
         rrhk_combo_clear(0, false); review_wait = 2;
         break;
@@ -2855,7 +2865,7 @@ static void hotkeys_script(void) {
     RrhkUi *ui = rrhk_ui();
     RrhkMachine *m = (RrhkMachine *)ui->machine;
     char value[80];
-    const int look_after = rr_menu_look_filter(rr_menu_look_step(rr_menu_look_at(hot_start_filter, ui->crt_style, ui->lcd_style), 1, 0));
+    const int look_after = rr_menu_look_filter(rr_menu_look_step(rr_menu_look_at(hot_start_filter, ui->crt_style, ui->lcd_style), 1, 0, rrhk_crt_curved()));
     if (hot_wait && --hot_wait) return;                    /* a few frames for what was pushed */
     if (!hot_ready) { hot_ready = true; hot_wait = 6; return; }     /* the window's first events (its focus) come first */
     switch (step++) {
@@ -3256,7 +3266,7 @@ static void menu_shot_script(void) {
     case 31: ui->filter = RR_FILTER_CRT_FLAT; ui->menu = RRHK_MENU_OPTIONS; option_to(RRHK_KEY_CRT_MASK); break;
     case 34: menu_shot("crt-mask-en"); ui->filter = 0; ui->menu = 0; key(SDL_SCANCODE_F2); break;
     case 37: { int x, y; if (hot_place(true, rrhk_hub_tile_of("options"), &x, &y)) { fprintf(stderr, "[shot] mouse-tiles %d %d\n", x, y); menu_shot("mouse-tiles-en"); click(x, y); } break; }
-    case 41: { int x, y; if (hot_place(true, rrhk_option_selected() + 3, &x, &y)) { fprintf(stderr, "[shot] mouse-options %d %d\n", x, y); click(x, y); } break; }
+    case 41: { int x, y; if (hot_place(true, rrhk_option_index(SDL_SCANCODE_F4), &x, &y)) { fprintf(stderr, "[shot] mouse-options %d %d\n", x, y); click(x, y); } break; }
     case 44: menu_shot("mouse-options-en"); ui->menu = 0; break;
     case 46: stop = true; break;
     default: break;
@@ -3673,10 +3683,10 @@ static void widescreen_script(void) {
         key(SDL_SCANCODE_RETURN);   /* the options tile: before Display mode (1.9.0), Restart and Quit */
         break;
     }
-    case 1:     /* Graphics (D57): F3 Filter, CRT style (D35: this machine has no graphics options), F4 Display, Real full screen (D54),
-                 * Fit the picture (D65), then Screen format */
-        CHECK(ui->menu == RRHK_MENU_OPTIONS && rrhk_option_index(RRHK_KEY_WIDESCREEN) == 5);
-        key(SDL_SCANCODE_DOWN); key(SDL_SCANCODE_DOWN); key(SDL_SCANCODE_DOWN); key(SDL_SCANCODE_DOWN); key(SDL_SCANCODE_DOWN);
+    case 1:     /* Graphics (D57): F3 Filter, Curved screen, CRT style, CRT mask (D35: this machine has no graphics options), F4 Display,
+                 * Real full screen (D54), Fit the picture (D65), then Screen format */
+        CHECK(ui->menu == RRHK_MENU_OPTIONS && rrhk_option_index(RRHK_KEY_WIDESCREEN) == 7);
+        option_to(RRHK_KEY_WIDESCREEN);
         key(SDL_SCANCODE_RETURN);
         break;
     case 2: {
@@ -3737,15 +3747,16 @@ static void null_picture_script(void) {
         if (graphics_page) CHECK(ui->filter == 0 && ini(L"Test3D.Video", L"filter") == 1);
         return;
     }
-    /* every look of F3 (G9: RR_MENU_LOOKS - 2, no LCD look here; on the F3 page no xBR nor Scale2x either), three presents or more each:
-     * NULL, then 0 x 0 */
-    const int CYCLE = graphics_page ? RR_MENU_LOOKS - 4 : RR_MENU_LOOKS - 2, FIRST = 4 * CYCLE + 1, SECOND = 8 * CYCLE + 2;
+    /* every look of F3 (G9: no LCD look here; on the F3 page no xBR nor Scale2x either), three presents or more each: NULL with the flat
+     * screen, then 0 x 0 with the curved one */
+    const int CYCLE = graphics_page ? LOOKS_3D : LOOKS_2D, FIRST = 4 * CYCLE + 1, SECOND = 8 * CYCLE + 2;
     if ((s >= 1 && s < FIRST) || (s > FIRST && s < SECOND)) { if ((s - (s > FIRST)) % 4 == 0) next_filter(); return; }
     if (s == FIRST || s == SECOND) {
         CHECK(ui->filter == null_filter);                       /* back to the first one */
         for (int f = 0; f < RR_FILTERS; ++f)
-            if (f != RR_FILTER_LCD) CHECK(graphics_page && (f == 1 || f == 2) ? black_seen[f] == 0 : black_seen[f] > 0);
+            if (f != RR_FILTER_LCD && f != (s == FIRST ? RR_FILTER_CRT_CURVED : RR_FILTER_CRT_FLAT)) CHECK(graphics_page && (f == 1 || f == 2) ? black_seen[f] == 0 : black_seen[f] > 0);
         CHECK(black_wrong == 0);
+        rrhk_crt_curved_set(s == FIRST);
         memset(black_seen, 0, sizeof black_seen); black_wrong = 0;
         no_picture = false; zero_size = s == FIRST;
         if (s == SECOND) { null_checks = picture_checks; want_picture = true; }
@@ -4441,7 +4452,9 @@ typedef struct { int kind, row, dir, moves; } OrderPhase;     /* kind 0: the F3 
 static OrderPhase order_phases[8];
 static int order_count, order_at, order_move, order_look, order_style, order_lcd, order_looks_seen, order_styles_seen;
 static int order_start_filter, order_start_style, order_start_lcd;
+static bool order_curved;             /* « Curved screen » for the whole run: F3 meets that form alone (30 December 2026) */
 static bool order_offered(int filter) {
+    if (filter == RR_FILTER_CRT_FLAT || filter == RR_FILTER_CRT_CURVED) return (filter == RR_FILTER_CRT_CURVED) == order_curved;
     if (filter == RR_FILTER_LCD) return order_machine->lcd_screen;
     return !(order_machine->gfx_option_count > 0 && (filter == 1 || filter == 2));   /* no xBR nor Scale2x with a graphics page */
 }
@@ -4471,6 +4484,8 @@ static void look_order_script(void) {
         const bool page = order_machine->gfx_option_count > 0;
         const int filter_row = page ? RRHK_KEY_GFX_ROW + rrhk_graphics_rows() - 4 : SDL_SCANCODE_F3;
         const int style_row = page ? filter_row + 1 : RRHK_KEY_CRT_STYLE;
+        CHECK(ui->filter == 0);
+        rrhk_crt_curved_set(order_curved);
         order_count = 0;
         if (!page) order_phases[order_count++] = (OrderPhase){0, 0, 1, offered};
         order_phases[order_count++] = (OrderPhase){1, filter_row, 1, offered};
@@ -4488,6 +4503,8 @@ static void look_order_script(void) {
         int moves = 0;
         for (int i = 0; i < order_count; ++i) moves += order_phases[i].moves;
         CHECK(ui->menu == 0 && order_looks_seen + order_styles_seen == moves);     /* every move was checked */
+        CHECK(rrhk_crt_curved() == order_curved && ini(L"Test3D.Video", L"crt_curved") == order_curved);     /* F3 never changed it */
+        rrhk_crt_curved_set(false);
         CHECK(ui->filter == order_start_filter && ui->crt_style == order_start_style && ui->lcd_style == order_start_lcd);
         stop = true;
         return;
@@ -4509,12 +4526,17 @@ static void look_order_script(void) {
         if (phase->kind == 3)
             for (int style = order_style; style != order_start_style && phase->moves < RR_CRT_STYLES; style = order_next_style(style, 1)) ++phase->moves;
         if (phase->kind == 0) { if (ui->menu) key(SDL_SCANCODE_ESCAPE); }
-        else { ui->menu = RRHK_MENU_OPTIONS; option_to(phase->row); }
+        else {
+            /* a style row acts on its own kind of look only */
+            if (phase->kind >= 2) ui->filter = phase->kind == 4 ? RR_FILTER_LCD : order_curved ? RR_FILTER_CRT_CURVED : RR_FILTER_CRT_FLAT;
+            ui->menu = RRHK_MENU_OPTIONS; option_to(phase->row);
+        }
         order_move = 0;
         return;
     }
     if (order_move == phase->moves) {   /* a whole cycle, back where it began (the runs after this one keep their looks) */
         if (ui->menu) key(SDL_SCANCODE_ESCAPE);
+        if (phase->kind >= 2) ui->filter = order_start_filter;
         ++order_at; order_move = -1;
         return;
     }
@@ -4529,6 +4551,160 @@ static void look_order_script(void) {
     if (phase->kind == 0) { CHECK(ui->menu == 0); key(SDL_SCANCODE_F3); }
     else key(phase->dir < 0 ? SDL_SCANCODE_MINUS : SDL_SCANCODE_RETURN);
     ++order_move;
+}
+
+/* Arthur, 30 December 2026: a row that sets a look the filter does not show is greyed. It keeps its place (the list never changes its length),
+ * Up and Down pass over it, and nothing acts on it: a key, the pad, a click, a finger. F3 pressed on such a row takes the selection to Filter.
+ * And « Curved screen »: the other form of the look shown, at once; F3 keeps it, and it is kept while no CRT look is shown. Run on a 2D
+ * machine, a handheld and the 3D machine (order_machine). */
+static int rows_total, rows_wait, rows_at, rows_look;
+static int rows_state[6];
+static const int rows_looks[4] = {0, RR_FILTER_CRT_FLAT, RR_FILTER_CRT_CURVED, RR_FILTER_LCD};
+static void rows_keep(void) {
+    RrhkUi *ui = rrhk_ui();
+    rows_state[0] = ui->filter; rows_state[1] = ui->crt_style; rows_state[2] = ui->crt_picture; rows_state[3] = ui->crt_mask;
+    rows_state[4] = ui->lcd_style; rows_state[5] = rrhk_crt_curved();
+}
+static bool rows_kept(void) { int was[6]; memcpy(was, rows_state, sizeof was); rows_keep(); return !memcmp(was, rows_state, sizeof was); }
+static bool row_greyed_when(int row_key, int filter) {
+    const bool crt = filter == RR_FILTER_CRT_FLAT || filter == RR_FILTER_CRT_CURVED;
+    const int gfx = order_machine->gfx_option_count > 0 ? RRHK_KEY_GFX_ROW + rrhk_graphics_rows() - 4 : -1000;
+    if (row_key == RRHK_KEY_CRT_CURVED || row_key == RRHK_KEY_CRT_STYLE || row_key == RRHK_KEY_CRT_MASK || row_key == gfx + 1 || row_key == gfx + 2) return !crt;
+    return row_key == RRHK_KEY_LCD_STYLE && filter != RR_FILTER_LCD;
+}
+static void look_rows_script(void) {
+    RrhkUi *ui = rrhk_ui();
+    const bool page = order_machine->gfx_option_count > 0;
+    const int filter_row = page ? RRHK_KEY_GFX_ROW + rrhk_graphics_rows() - 4 : SDL_SCANCODE_F3, style_row = page ? filter_row + 1 : RRHK_KEY_CRT_STYLE;
+    const int looks = order_machine->lcd_screen ? 4 : 3;
+    if (rows_wait && --rows_wait) return;
+    rows_wait = 2;
+    switch (step++) {
+    case 0:
+        CHECK(ui->filter == 0 && !rrhk_crt_curved());
+        ui->crt_style = 0; ui->menu = RRHK_MENU_OPTIONS; rrhk_option_select(0);
+        rows_total = rrhk_option_count(); rows_look = 0; rows_at = 0;
+        CHECK(rrhk_option_index(RRHK_KEY_CRT_CURVED) == rrhk_option_index(filter_row) + 1);
+        CHECK((rrhk_option_index(RRHK_KEY_LCD_STYLE) >= 0) == order_machine->lcd_screen);
+        break;
+    case 1: {   /* each kind of look: the same rows, those of the other kinds greyed */
+        int greyed = 0;
+        ui->filter = rows_looks[rows_look];
+        CHECK(rrhk_option_count() == rows_total);
+        for (int r = 0; r < rows_total; ++r) { CHECK(rrhk_option_idle(r) == row_greyed_when(rrhk_option_key(r), ui->filter)); greyed += rrhk_option_idle(r); }
+        CHECK(greyed == (rows_look == 0 ? 3 + page + order_machine->lcd_screen : rows_look == 3 ? 3 : (int)order_machine->lcd_screen));
+        rrhk_option_select(0); rows_at = 0;
+        key(SDL_SCANCODE_DOWN);
+        break;
+    }
+    case 2: case 3: {   /* one press, one row that acts, down the whole list and back up */
+        const int way = step == 3 ? 1 : -1;
+        rows_wait = 1;
+        do rows_at = (rows_at + rows_total + way) % rows_total; while (row_greyed_when(rrhk_option_key(rows_at), ui->filter));
+        CHECK(rrhk_option_selected() == rows_at);
+        if (rows_at) { --step; key(way > 0 ? SDL_SCANCODE_DOWN : SDL_SCANCODE_UP); }
+        else if (way > 0) key(SDL_SCANCODE_UP);
+        else if (++rows_look < looks) step = 1;
+        break;
+    }
+    case 4:     /* nothing acts on a greyed row: chosen by force, then Enter, minus, plus and A; the selection is Filter's, whose value stays too */
+        ui->filter = 0; rows_keep(); rows_at = 0;
+        rrhk_option_select(rrhk_option_index(style_row)); key(SDL_SCANCODE_RETURN); break;
+    case 5: case 6: case 7: case 8: {
+        static const SDL_Scancode presses[4] = {SDL_SCANCODE_MINUS, SDL_SCANCODE_EQUALS, SDL_SCANCODE_RETURN, SDL_SCANCODE_RETURN};
+        static const int rows[4] = {RRHK_KEY_CRT_CURVED, RRHK_KEY_CRT_MASK, 0, RRHK_KEY_LCD_STYLE};
+        const int at = step - 6, on = rrhk_option_index(rows[at] ? rows[at] : style_row);
+        CHECK(rows_kept() && rrhk_option_selected_key() == filter_row);
+        rrhk_option_select(on >= 0 ? on : rrhk_option_index(style_row));
+        if (at == 2) button(SDL_CONTROLLER_BUTTON_A, true); else key(presses[at]);
+        break;
+    }
+    case 9: button(SDL_CONTROLLER_BUTTON_A, false); CHECK(rows_kept() && rrhk_option_selected_key() == filter_row); rows_wait = 4; break;
+    case 10: case 11: {      /* a click, then a finger, on the greyed row right under Filter: it is no place, and the menu stays */
+        int x, y, below, ox, oy, unit;
+        CHECK(rows_kept() && ui->menu == RRHK_MENU_OPTIONS && rrhk_option_selected_key() == filter_row);
+        CHECK(!hot_place(true, rrhk_option_index(RRHK_KEY_CRT_CURVED), &x, &below) && hot_place(true, rrhk_option_index(filter_row), &x, &y));
+        rr_menu_shown_layout(&ox, &oy, &unit);
+        below = y + RR_MENU_LINE * unit;
+        CHECK(rr_menu_hot_at(x, below) == NULL);
+        if (step == 11) click(x + 40 * unit, below + unit); else tap(x + 40 * unit, below + unit);
+        rows_wait = 4;
+        break;
+    }
+    case 12:    /* F3 on the CRT style row, from the last CRT look to a look of another kind: the selection goes to Filter */
+        CHECK(rows_kept() && ui->menu == RRHK_MENU_OPTIONS && rrhk_option_selected_key() == filter_row);
+        ui->filter = RR_FILTER_CRT_FLAT; ui->crt_style = RR_CRT_ARCADE;
+        rrhk_option_select(rrhk_option_index(style_row)); key(SDL_SCANCODE_F3); break;
+    case 13:
+        CHECK(ui->filter == (order_machine->lcd_screen ? RR_FILTER_LCD : 0) && rrhk_option_selected_key() == filter_row);
+        /* Curved screen, on the CRT look Sharp: the other form of the same style, at once, both kept */
+        ui->filter = RR_FILTER_CRT_FLAT; ui->crt_style = RR_CRT_SHARP;
+        CHECK(!strcmp(option_text(RRHK_KEY_CRT_CURVED), "Curved screen: OFF"));
+        option_to(RRHK_KEY_CRT_CURVED); key(SDL_SCANCODE_RETURN); break;
+    case 14:
+        CHECK(ui->filter == RR_FILTER_CRT_CURVED && ui->crt_style == RR_CRT_SHARP && !strcmp(ui->status, "Curved screen: ON"));
+        CHECK(ini(L"Test3D.Video", L"filter") == RR_FILTER_CRT_CURVED && ini(L"Test3D.Video", L"crt_curved") == 1);
+        CHECK(rrhk_option_selected_key() == RRHK_KEY_CRT_CURVED && !strcmp(option_text(RRHK_KEY_CRT_CURVED), "Curved screen: ON"));
+        CHECK(strstr(option_text(filter_row), "Filter: CRT") && !strstr(option_text(filter_row), "Filter: CRT "));
+        key(SDL_SCANCODE_ESCAPE); break;
+    case 15: key(SDL_SCANCODE_F3); break;
+    case 16: CHECK(ui->filter == RR_FILTER_CRT_CURVED && ui->crt_style == RR_CRT_HYLLIAN && !strcmp(ui->status, "CRT - Hyllian")); rows_at = 0; key(SDL_SCANCODE_F3); break;
+    case 17:    /* round to the first CRT look again: never flat, and the form kept in between */
+        CHECK(ui->filter != RR_FILTER_CRT_FLAT && rrhk_crt_curved() && ini(L"Test3D.Video", L"crt_curved") == 1);
+        if (ui->filter == 0) ++rows_at;
+        if (!(rows_at && ui->filter == RR_FILTER_CRT_CURVED) && step < 100) { --step; key(SDL_SCANCODE_F3); break; }
+        CHECK(rows_at == 1 && ui->crt_style == RR_CRT_LIGHT);
+        ui->menu = RRHK_MENU_OPTIONS; option_to(RRHK_KEY_CRT_CURVED); key(SDL_SCANCODE_RETURN); break;
+    case 18:
+        CHECK(ui->filter == RR_FILTER_CRT_FLAT && ui->crt_style == RR_CRT_LIGHT && ini(L"Test3D.Video", L"filter") == RR_FILTER_CRT_FLAT && ini(L"Test3D.Video", L"crt_curved") == 0);
+        CHECK(!strcmp(ui->status, "Curved screen: OFF"));
+        rrhk_option_select(0); key(SDL_SCANCODE_ESCAPE);
+        ui->filter = 0; ui->crt_style = 0; ui->lcd_style = 0;
+        break;
+    case 19: stop = true; break;
+    default: break;
+    }
+}
+/* What the file says when a game starts, 1.15.6's with no crt_curved: its curved look stays curved, its flat one flat, another look starts
+ * flat. The filter's own number wins over crt_curved (an older game may have changed it since). saved_*: the file, -1 no such key. */
+static int saved_filter, saved_curved, saved_wait;
+static bool saved_form;
+static void saved_curve_script(void) {
+    RrhkUi *ui = rrhk_ui();
+    if (saved_wait && --saved_wait) return;
+    saved_wait = 2;
+    switch (step++) {
+    case 0:
+        CHECK(ui->filter == saved_filter && rrhk_crt_curved() == saved_form);
+        CHECK(ini(L"Test3D.Video", L"filter") == saved_filter && ini(L"Test3D.Video", L"crt_curved") == (saved_curved < 0 ? -1000 : saved_curved));     /* read, not written */
+        key(SDL_SCANCODE_F3); saved_wait = 3;
+        break;
+    case 1:     /* F3 to the next CRT look, past the others where there are some: the same form; an older game reads it in filter */
+        if (!rrhk_crt_shown()) { --step; key(SDL_SCANCODE_F3); break; }
+        CHECK(ui->filter == (saved_form ? RR_FILTER_CRT_CURVED : RR_FILTER_CRT_FLAT) && ini(L"Test3D.Video", L"filter") == ui->filter);
+        CHECK((ini(L"Test3D.Video", L"crt_curved") == 1) == saved_form);
+        stop = true;
+        break;
+    default: break;
+    }
+}
+static bool saved_none(const wchar_t *file) {      /* as rr_ini_erase (game_options.h), which only the kit's options.c may include */
+#ifdef _WIN32
+    return rr_ini_set(L"Test3D.Video", L"crt_curved", NULL, file) != 0;
+#else
+    return rr_ini_set(L"Test3D.Video", L"crt_curved", L"", file) != 0;
+#endif
+}
+static void saved_curve_run(const RrhkMachine *m, int filter, int curved, bool form) {
+    wchar_t text[8];
+    const wchar_t *file = rrhk_ui()->ini_file;
+    swprintf(text, 8, L"%d", filter); CHECK(rr_ini_set(L"Test3D.Video", L"filter", text, file));
+    swprintf(text, 8, L"%d", curved);
+    CHECK(curved < 0 ? saved_none(file) : rr_ini_set(L"Test3D.Video", L"crt_curved", text, file));
+    CHECK(rr_ini_set(L"Test3D.Video", L"crt_style", L"2", file));       /* arcade: the next look leaves the CRT looks */
+    saved_filter = filter; saved_curved = curved; saved_form = form; saved_wait = 3;
+    begin(saved_curve_script);
+    CHECK(rrhk_main(m, "Capabilities", 2) == 0 && stop);
 }
 
 /* 13 December 2026 (Arthur): a direction held in a menu moves once, then again after a short delay at a comfortable pace: an arrow
@@ -4553,11 +4729,10 @@ static int held_shake;
 #define FIT_H (ui->fit_h[ui->fullscreen != 0])
 #define FIT_KEY_W (ui->fullscreen ? L"fit_width" : L"fit_window_width")
 #define FIT_KEY_H (ui->fullscreen ? L"fit_height" : L"fit_window_height")
-static int held_filter;
 static void held_script(void) {
     RrhkUi *ui = rrhk_ui();
     const int s = step++;
-    if (s == 0) { rrhk_test_clock = 100000; held_part = 0; held_wait = 0; ui->menu = RRHK_MENU_OPTIONS; rrhk_option_select(0); return; }
+    if (s == 0) { rrhk_test_clock = 100000; held_part = 0; held_wait = 0; ui->menu = RRHK_MENU_OPTIONS; rrhk_option_select(0); ui->filter = RR_FILTER_CRT_FLAT; return; }      /* a CRT look: no row is greyed, one move is one row */
     rrhk_test_clock += 25;                     /* each turn of the loop is 25 ms of the repeat's own clock, however busy the PC is */
     if (held_wait > 0) { --held_wait; return; }
     switch (held_part++) {
@@ -4607,9 +4782,9 @@ static void held_script(void) {
     case 16:
         CHECK(ui->crt_style == rr_menu_style_step(held_style, 1, 0, RR_CRT_STYLES));
         button(SDL_CONTROLLER_BUTTON_A, false);
-        /* « CRT mask » (26 December 2026): its row is there with a CRT look only; Enter takes the next size, kept */
-        held_filter = ui->filter; ui->filter = 0;
-        CHECK(ui->crt_mask == RRHK_CRT_MASK_FIRST && rrhk_option_index(RRHK_KEY_CRT_MASK) < 0);
+        /* « CRT mask » (26 December 2026): its row acts with a CRT look only, greyed otherwise; Enter takes the next size, kept */
+        ui->filter = 0;
+        CHECK(ui->crt_mask == RRHK_CRT_MASK_FIRST && rrhk_option_index(RRHK_KEY_CRT_MASK) > 0 && rrhk_option_idle(rrhk_option_index(RRHK_KEY_CRT_MASK)));
         ui->filter = RR_FILTER_CRT_FLAT;
         option_to(RRHK_KEY_CRT_MASK); key(SDL_SCANCODE_RETURN); held_wait = 2; return;
     case 17:
@@ -4617,7 +4792,6 @@ static void held_script(void) {
         CHECK(!strcmp(rrhk_crt_mask_name(ui->crt_mask), "Game pixels"));
         rrhk_crt_mask_next(1);
         CHECK(ui->crt_mask == RR_CRT_MASK_SCREEN && ini(L"Test3D.Video", L"crt_mask") == RR_CRT_MASK_SCREEN);
-        ui->filter = held_filter;
         /* « Touch pad » (27 December 2026): its row is there where the pad is drawn on the screen only; Enter takes the stick, kept */
         CHECK(rrhk_drawn_pad == RRHK_NO_WINDOW && rrhk_option_index(RRHK_KEY_TOUCH_STICK) < 0);
         rrhk_drawn_pad = true;
@@ -5495,19 +5669,28 @@ int main(int argc, char **argv) {
     smaller = false; draw_picture();
     /* 4b. Arthur, 7 December 2026: F3, the Filter rows and the CRT style row walk one order, on a 2D machine, a handheld with an
      * LCD screen and the 3D machine */
-    order_machine = &plain;
-    begin(look_order_script);
-    CHECK(rrhk_main(&plain, "Capabilities", 2) == 0);
-    CHECK(step > 2 * RR_MENU_LOOKS);
-    plain.lcd_screen = true;
-    begin(look_order_script);
-    CHECK(rrhk_main(&plain, "Capabilities", 2) == 0);
-    CHECK(step > 2 * RR_MENU_LOOKS);
+    for (int kind = 0; kind < 3; ++kind) {
+        current = order_machine = kind == 2 ? &full : &plain;
+        plain.lcd_screen = kind == 1;
+        for (int form = 0; form < 2; ++form) {                       /* with the flat screen, then the curved one (30 December 2026) */
+            order_curved = form;
+            begin(look_order_script);
+            CHECK(rrhk_main(order_machine, "Capabilities", 2) == 0);
+            CHECK(step > 2 * LOOKS_3D);
+        }
+        rows_wait = 3;
+        begin(look_rows_script);                                     /* the greyed rows and « Curved screen » */
+        CHECK(rrhk_main(order_machine, "Capabilities", 2) == 0 && step == 20);
+        saved_curve_run(order_machine, RR_FILTER_CRT_CURVED, -1, true);          /* the three files of 1.15.6 */
+        saved_curve_run(order_machine, RR_FILTER_CRT_FLAT, -1, false);
+        saved_curve_run(order_machine, 0, -1, false);
+        saved_curve_run(order_machine, 0, 1, true);                              /* a curve kept under another look */
+        saved_curve_run(order_machine, RR_FILTER_CRT_FLAT, 1, false);            /* the filter changed since by an older game */
+        saved_curve_run(order_machine, RR_FILTER_CRT_CURVED, 0, true);
+        CHECK(rr_ini_set(L"Test3D.Video", L"filter", L"0", rrhk_ui()->ini_file) && rr_ini_set(L"Test3D.Video", L"crt_curved", L"0", rrhk_ui()->ini_file) &&
+              rr_ini_set(L"Test3D.Video", L"crt_style", L"0", rrhk_ui()->ini_file) && rr_ini_set(L"Test3D.Video", L"lcd_style", L"0", rrhk_ui()->ini_file));
+    }
     plain.lcd_screen = false;
-    current = &full; order_machine = &full;
-    begin(look_order_script);
-    CHECK(rrhk_main(&full, "Capabilities", 2) == 0);
-    CHECK(step > 2 * RR_MENU_LOOKS);
     current = &plain; scale = 1; draw_picture();     /* the 3D machine's start applied its resolution */
     begin(held_script);              /* 13 December 2026: a held direction repeats */
     CHECK(rrhk_main(&plain, "Capabilities", 2) == 0);
