@@ -100,7 +100,8 @@ on the Options page, with `--cd32-core chips`, or « Reconvert with RR-Chips… 
 - The chips have a door for such a board (`RrBoard`): its ROM, its addresses, a call per line, the level 2 interrupt, RESET, and no floppy drive.
 - The conversion is the one of section 3, on our machine: the reference, the native game, its compressed copy, its quick states, its restart and its saves. Then the delivered game plays the same routes once more with the chips « like vAmiga »,
   against vAmiga (`retrorecomp/amiga_cd32_chips.py`); the report's `vamiga_comparison` counts the frames that differ. This says how near two emulated machines are, not how near the real one.
-- A game's 1 KiB of saves is the same file for both cores. Quick states are each core's own, and so is the play record (`cd32-<game>.chips.rrfb`).
+- A game's 1 KiB of saves is the same file for both cores. Quick states are each core's own, in a file of its own (RR-Chips' end in `-rr-chips.rrstate`), and so is the play record (`cd32-<game>.chips.rrfb`).
+  A last session always goes with the saves it knew: one written since on the other core sets it aside, and no save is lost.
 
 `tools/amiga_cd32_chips_selftest.py` compares the two machines on random programs of its own, with no ROM: Akiko's registers in bytes, words and longs, its converter, the drive's commands and transfers, the interrupts, code in the
 extended ROM and RESET. On 30 December 2026 (Linux, GCC), 200 programs of 100 frames, half at 50 Hz and half at 60 Hz: the same registers, clock, RAM and picture in all. These programs do not read CIA A's event counter:

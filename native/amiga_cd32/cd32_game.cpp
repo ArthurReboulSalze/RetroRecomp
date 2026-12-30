@@ -144,10 +144,25 @@ size_t rr_cd32_session_save(void *out, size_t capacity) {
     return SAVES;
 }
 unsigned rr_cd32_save_notice(void) { return save.notice; }
+/* The other core's game of the same disc writes the same file: a last session goes with the saves this run knows, written first. Not known when the file
+ * could not be used. */
+bool rr_cd32_resume_save(uint64_t *saves) {
+    if (save.notice >= RR_CART_SAVE_NOTICE_OFF) return false;
+    saves_flush(true);
+    *saves = saves_hash();
+    return true;
+}
 uint64_t rr_cd32_interpreted(void) { return interpreted(); }
 
 /* ------------------------------------------------------------ states (console16_state.c) */
 
+/* A disc may be made on two cores (retrorecomp/machine_cores.py), which cannot read each other's states: a file for each. The saves are the same file. */
+#ifdef RR_CD32_CHIPS
+static const char STATE_FILE[] = "-rr-chips.rrstate";
+#else
+static const char STATE_FILE[] = ".rrstate";
+#endif
+bool rr_cd32_state_path(wchar_t *path, size_t capacity) { return rr_game_data_file(path, capacity, "states", RR16_STATE_NAME, RR16_STATE_ROM, STATE_FILE); }
 bool rr16_state_ready(void) { return true; }            /* a frame ends between two instructions */
 uint8_t *rr16_state_capture(size_t *size) {
     const size_t bound = machine->state_bound();

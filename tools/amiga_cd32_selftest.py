@@ -118,8 +118,9 @@ def held(path: Path):
         kernel.CloseHandle(ctypes.c_void_p(handle))
 
 
-def check_last_session(game: Path, folder: Path, system: str, sha256: str) -> list[str]:
-    """« Resume last session » never goes over a newer save: one written by a run that does not resume, and one that another program holds at a start.
+def check_last_session(game: Path, folder: Path, system: str, sha256: str, core: str) -> list[str]:
+    """« Resume last session » never goes over a newer save: one written by the same disc's game on the other core, which leaves no trace beside the session,
+    one written by a run that does not resume, and one that another program holds at a start. The two cores keep their states in files of their own.
     The game runs as a player's, its window never shown and its sound never heard."""
     from retrorecomp.amiga_cd32_build import CONSOLES
     from retrorecomp.conversion_gates import cart_save_file
@@ -151,17 +152,28 @@ def check_last_session(game: Path, folder: Path, system: str, sha256: str) -> li
     last = next(iter(folder.rglob('*.last')), None)
     if last is None:
         return ['last session: none was kept at the close']
+    mine = '.rrstate.last' if core == 'vamiga' else '-rr-chips.rrstate.last'
+    if not last.name.endswith(mine) or (core == 'vamiga' and last.name.endswith('-rr-chips' + mine)):
+        return [f'last session: {last.name} is not the file of this core']
+    faults = []
+    save = folder / 'datas/saves' / (last.name.removesuffix(mine) + '.rrsram')
+    save.parent.mkdir(parents=True, exist_ok=True)
+    others = cart_save_file(CONSOLES[system].saves_magic, bytes(range(255, -1, -1)) * (CONSOLES[system].saves_bytes // 256), sha256)
+    save.write_bytes(others)
+    played(300)
+    if save.read_bytes() != others:
+        faults.append('last session: it went over the save of the other core')
+    last = next(iter(folder.rglob('*.last')), None)
+    if last is None:
+        return [*faults, 'last session: none was kept after the save of the other core']
     # A run that does not resume (`play --headless`) leaves the mark of the save it found: it is ended once the mark is there.
     other, until = start(0, RETRORECOMP_NO_RESUME='1'), time.monotonic() + 20
     while time.monotonic() < until and other.poll() is None and not last.with_name(last.name + '.save').exists():
         time.sleep(0.1)
     other.kill()
     other.communicate()
-    save = folder / 'datas/saves' / (last.name.removesuffix('.rrstate.last') + '.rrsram')
-    save.parent.mkdir(parents=True, exist_ok=True)
     newer = cart_save_file(CONSOLES[system].saves_magic, bytes(range(256)) * (CONSOLES[system].saves_bytes // 256), sha256)
     save.write_bytes(newer)
-    faults = []
     played(300)
     if save.read_bytes() != newer:
         faults.append('last session: it went over a save written since by a run that does not resume')
@@ -226,7 +238,7 @@ def main() -> int:
         print('\n'.join(faults), file=sys.stderr)
         return 1
     from retrorecomp import amiga_cd32
-    if faults := check_last_session(Path(game), work / 'last', args.machine, amiga_cd32.read_input(disc, args.machine).sha256):
+    if faults := check_last_session(Path(game), work / 'last', args.machine, amiga_cd32.read_input(disc, args.machine).sha256, args.core):
         print('\n'.join(faults), file=sys.stderr)
         return 1
     print('A last session never goes over a newer save.')
