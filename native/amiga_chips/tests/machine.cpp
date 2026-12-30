@@ -199,6 +199,20 @@ TEST(machine_colour_written_by_the_cpu_is_in_the_picture_and_a_copy_is_a_snapsho
     CHECK(first == board.picture && std::equal(after.owners, after.owners + MOST_CLOCKS, board.machine.owners));
 }
 
+// What a snapshot does to the machine before its bytes are copied.
+static void runs_on_without_padding(Board board) {
+    Board other = board;
+    for (Board *one : {&board, &other}) one->custom(0x096, 0x8300), one->custom(0x100, 0x4200), one->custom(0x08e, 0x2c81), one->custom(0x090, 0x2cc1),
+        one->custom(0x092, 0x38), one->custom(0x094, 0xd0), one->beam_to(100, 0x60);
+    RR_NO_PADDING(&board.machine);
+    CHECK(board.machine.fits(other.machine, board.memory()));
+    board.beam_to(99, 0), other.beam_to(99, 0);
+    CHECK(board.picture == other.picture);
+    CHECK(board.chip == other.chip);
+}
+TEST(machine_runs_on_the_same_once_its_padding_is_at_zero) { runs_on_without_padding(Board()); }
+TEST(machine_of_the_amiga_1200_runs_on_the_same_once_its_padding_is_at_zero) { runs_on_without_padding(Board::amiga_1200()); }
+
 // The same accesses of the CPU on two machines: one runs clock by clock, the other in stretches, as a game's session does it, as late as it may. Bitplanes,
 // sprites, blits, a Copper list, four channels of sound, the CIAs' timers, the keyboard and interlace, all by chance. `by_clock`: the first one as
 // Machine::by_clock has it, `run` too, and Denise with each clock.

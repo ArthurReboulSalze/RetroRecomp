@@ -64,7 +64,7 @@ made takes the machine's default. `--core NAME` asks for a core, by its id or it
 whatever Options say. In a mixed batch it
 applies to the machines that have it, and a command none of whose games has it is refused (exit code 2). `--sms-core`,
 `--gg-core`, `--amiga-core` and `--a1200-core` take the same words for one machine and win over `--core`; `--backend banked|functions` is the former
-name of `--core` for the first two machines, and says nothing to the others. For one game made already, `batch GAME --core NAME` makes it again with that core, as « Reconvert with… » does in the window, but for a game that core cannot run: the window leaves it as it is. A game the chosen core cannot run (RR-Chips: floppy disks, an Amiga 500 install that needs a Kickstart) is
+name of `--core` for the first two machines, and says nothing to the others. For one game made already, `batch GAME --core NAME` makes it again with that core, as « Reconvert with… » does in the window, but for a game that core cannot run: the window leaves it as it is. A game the chosen core cannot run (RR-Chips: an Amiga 500 install that needs a Kickstart) is
 converted with the primary one: the log says why, and the row (`core`, `core_instead`) and the report say it too. In a mixed batch, the note that `--core` is left aside for other machines is written on stderr only (not in
 the `--json` envelope). `games` shows each game's core, none when its report cannot be read or names a core this version does
 not have. `memory` reads the library of every core (`cores` for one ROM, and for each game of an Amiga install; `core_games` in the list);
