@@ -441,6 +441,8 @@ gui/src/preview.rs
 gui/src/process.rs
 gui/src/progress.rs
 gui/src/prompt.rs
+gui/src/qr.rs
+gui/src/qr_tests.rs
 gui/src/raster.rs
 gui/src/roms.rs
 gui/src/runtime.rs

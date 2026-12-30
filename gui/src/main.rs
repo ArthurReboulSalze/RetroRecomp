@@ -77,6 +77,9 @@ mod png;
 mod process;
 mod progress;
 mod prompt;
+// Until a card shows one: only the tests ask for a code.
+#[allow(dead_code)]
+mod qr;
 mod raster;
 mod roms;
 mod runtime;
