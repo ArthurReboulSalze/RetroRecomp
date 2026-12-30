@@ -269,9 +269,12 @@ static RrhkPointer mouse_aim(SDL_Window *window, SDL_Renderer *renderer, uint16_
     return in;
 }
 
-/* Player 2's or 3's Start, read on its own pad (that player's pad word is not sampled here: autofire keeps its own state there). */
+/* Player 2's or 3's Start, read on its own pad and on its own key of F2's keyboard page (that player's pad word is not sampled here: autofire
+ * keeps its own state there). The key is for a player who holds a second mouse or a second gun and no pad: a game with two guns does not read
+ * port 2's word (reads_port2). Playing alone only: in a match each PC reads its one player, player 1 here. */
 static uint16_t start_word(int player) {
     const RrhkMachine *m = rrhk.machine;
+    if (!rrhk_script_on && (!m->keyboard_pad || m->keyboard_pad()) && rrhk_control_key(rrhk_keyboard_state(), player, m->start)) return m->actions[m->start].bit;
     SDL_GameController *pad = rrhk.pads[player];
     const int button = rrhk.buttons[player][m->start];
     return pad && button >= 0 && button < SDL_CONTROLLER_BUTTON_MAX && !rrhk_options_hidden(player, button) &&

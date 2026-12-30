@@ -12,6 +12,7 @@
  *     (rrhk_mice_event, as the Raw Input and XInput2 layers call it): the first click takes gun 1, the second gun 2, each
  *     mouse moves and fires its own gun only, the right button of a Justifier's mouse is the shot off the screen, a mouse
  *     pushed past the picture's edge aims off it; the names are kept in the base file; one mouse unplugged frees its gun.
+ *     Player 2's Start comes from that player's key too, for a player without a pad.
  *     Half-pixel reports (XInput2's raw values are fractional) move the gun as much as whole ones (their sum is carried).
  *   - "reload": a one-gun machine whose second button is its own (a GunCon, pointer_trigger_only false) and whose gun is only an
  *     option (pointer_optional): it starts with pad aiming Off and the stick in the pad word; aiming on, B is the gun's own
@@ -60,7 +61,7 @@ static const RrhkAction actions[ACTIONS] = {
     ROW("Left", L"Left", 4, RRHK_DIR, SDL_SCANCODE_LEFT, SDL_CONTROLLER_BUTTON_DPAD_LEFT),
     ROW("Right", L"Right", 8, RRHK_DIR, SDL_SCANCODE_RIGHT, SDL_CONTROLLER_BUTTON_DPAD_RIGHT),
     ROW("Button 1", L"Fire", 16, RRHK_FACE, SDL_SCANCODE_S, SDL_CONTROLLER_BUTTON_A),
-    ROW("Start", L"Start", 32, RRHK_SYSTEM, SDL_SCANCODE_RETURN, SDL_CONTROLLER_BUTTON_START)};
+    {"Start", L"Start", 32, RRHK_SYSTEM, 0, {SDL_SCANCODE_RETURN, SDL_SCANCODE_KP_7}, {SDL_CONTROLLER_BUTTON_START, SDL_CONTROLLER_BUTTON_START}}};
 #define W 256
 #define H 192
 #define PHASER_OFFSET 0x10
@@ -198,7 +199,8 @@ static void phaser_script(uint16_t p1) {
     }
 }
 
-static void two_script(void) {
+static void hold_key(SDL_Scancode key, bool down) { ((Uint8 *)SDL_GetKeyboardState(NULL))[key] = down; }
+static void two_script(uint16_t p1, uint16_t p2) {
     RrhkUi *ui = rrhk_ui();
     switch (step) {
     case 0: ui->pads[0] = pad[0]; ui->pads[1] = pad[1]; start_frame = frames; ++step; break;
@@ -246,8 +248,24 @@ static void two_script(void) {
     case 10:
         mouse_side_shot = seen[1].offscreen && seen[1].fire && !seen[0].fire;
         rrhk_mice_event(102, NULL, 0, 0, 0, rrhk_mice_raw_buttons(0x80, false)); ++step; break;
-    case 11: CHECK(!seen[1].offscreen && !seen[1].fire); rrhk_mice_removed(102); ++step; break;
-    case 12:  /* gun 2's mouse unplugged: gun 1 back on the system mouse (offscreen in a hidden window), gun 2 waits for pad 2 */
+    /* Start of a player 2 who has a mouse and no pad (30 December 2026: nothing gave it): that player's own key. Port 2's word stays unread. */
+    case 11:
+        CHECK(!seen[1].offscreen && !seen[1].fire && !seen[1].start);
+        ui->pads[1] = NULL; hold_key(SDL_SCANCODE_KP_7, true); ++step; break;
+    case 12:
+        CHECK(seen[1].start && !seen[1].fire && !seen[1].offscreen && !seen[0].start && !p1 && !p2);
+        rrhk_session_on = true;           /* a match: this PC reads its one player, whose Start is player 1's key; player 2's is nobody's */
+        CHECK(!rrhk_pointer_local(0, 0, frames).start);
+        rrhk_session_on = false;
+        rrhk_hide_key(SDL_SCANCODE_KP_7); ++step; break;                /* pressed for a menu: not the gun's until let go */
+    case 13: CHECK(!seen[1].start); hold_key(SDL_SCANCODE_KP_7, false); hold_key(SDL_SCANCODE_RETURN, true); ++step; break;
+    case 14:  /* each player's key is that player's */
+        CHECK(seen[0].start && !seen[1].start && p1 == 32 && !p2);
+        hold_key(SDL_SCANCODE_RETURN, false); ui->pads[1] = pad[1]; button(1, SDL_CONTROLLER_BUTTON_START, true); wait_until = (int)frames + 3; ++step; break;
+    case 15:  /* the pad's Start as before */
+        if ((int)frames < wait_until) break;
+        CHECK(seen[1].start && !seen[0].start); button(1, SDL_CONTROLLER_BUTTON_START, false); rrhk_mice_removed(102); ++step; break;
+    case 16:  /* gun 2's mouse unplugged: gun 1 back on the system mouse (offscreen in a hidden window), gun 2 waits for pad 2 */
         unplug_source = ui->gun[0].offscreen && ui->gun[1].offscreen;
         {   /* the system's pointer aims gun 1 now: a mouse has its crosshair, a finger (SDL gives it as that pointer) has none */
             const bool touched = rrhk_touched;
@@ -722,7 +740,7 @@ static bool run_frame(uint16_t p1, uint16_t p2) {
     }
     if (border) { ++frames; return true; }
     if (absolute) { absolute_script(); ++frames; return true; }
-    if (two) two_script(); else if (reload) reload_script(p1); else phaser_script(p1);
+    if (two) two_script(p1, p2); else if (reload) reload_script(p1); else phaser_script(p1);
     ++frames;
     return true;
 }
@@ -795,7 +813,7 @@ int main(int argc, char **argv) {
         CHECK(mouse_past_edge == 1);
         CHECK(mouse_back == 1);
         CHECK(mouse_side_shot == 1);
-        CHECK(step >= 13);
+        CHECK(step >= 17);
     } else if (reload) {
         CHECK(optional_off == 1);
         CHECK(stick_in_word == 1);
