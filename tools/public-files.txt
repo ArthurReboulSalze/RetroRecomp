@@ -1180,6 +1180,7 @@ native/msx_machine/msx_v9938_cmd.c
 native/msx_machine/msx_v9938_draw.c
 native/n64_machine/CMakeLists.txt
 native/n64_machine/glue/GLideN64_libretro.h
+native/n64_machine/glue/glsm/glsmsym.h
 native/n64_machine/glue/libretro_memory.h
 native/n64_machine/glue/libretro_private.h
 native/n64_machine/glue/osal_export.h
@@ -2417,6 +2418,7 @@ tests/amiga_chips_saves_harness.cpp
 tests/amiga_generator_pins.json
 tests/amiga_menu_harness.c
 tests/amiga_resload_harness.c
+tests/anvil_kit_headers.txt
 tests/atarist_generator_pins.json
 tests/bridge_host.py
 tests/bridge_patching.py
@@ -2742,6 +2744,7 @@ tests/test_legacy_request_shape.py
 tests/test_library.py
 tests/test_library_caches.py
 tests/test_linux_desktop.py
+tests/test_linux_headers.py
 tests/test_live_queue.py
 tests/test_log_english.py
 tests/test_logo.py
@@ -3341,6 +3344,7 @@ tools/language_selftest.py
 tools/lazy_data_selftest.py
 tools/learning_selftest.py
 tools/lightphaser_selftest.py
+tools/linux_headers.py
 tools/linux_sms_selftest.py
 tools/m68000_backend_selftest.py
 tools/m68000_boards_selftest.py

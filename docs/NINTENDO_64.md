@@ -21,7 +21,7 @@ fidelity. See [ARCHITECTURE.md](ARCHITECTURE.md#machines-that-run-on-an-emulator
 | Cartridge images in any of the three byte orders (`.z64` big-endian, `.v64` byte-swapped, `.n64` word-swapped; a `.rom` whose content is a cartridge image; or a ZIP holding exactly one, read in memory; its conversion uses a copy in the data folder that it removes at the end), NTSC and PAL | The 64DD and its disks; the Transfer Pak; the Voice Recognition Unit |
 | The Expansion Pak (8 MiB) always present; in each pad a memory pak (the default), a Rumble Pak or nothing, chosen in the game (F2) and kept per game | The Transfer Pak in a pad |
 | Four pads with the analog stick, the C buttons on the right stick, rumble; quick states (F8/F9); the cartridge's saves and the memory paks kept in the game's data folder | A played-through game |
-| Windows with a graphics card that has Vulkan 1.1; Linux, witnessed headless (two games converted on a Debian 13 PC, section 6) | A game played on Linux; integrated graphics (unverified: one machine measured, section 6) |
+| Windows with a graphics card that has Vulkan 1.1; Linux, witnessed headless (two games converted on a Debian 13 PC with GCC, one on WSL with Retro-Anvil, section 6) | A game played on Linux; integrated graphics (unverified: one machine measured, section 6) |
 
 The input is read in place and never changed; a byte-swapped dump is put in the console's order in memory, and the identity of the
 game is the SHA-256 of that big-endian image, so one cartridge dumped in two orders is one game. The player supplies the cartridge
@@ -203,6 +203,12 @@ equal to Windows' too, 94.2 % native, 0 guard misses, and the quick state contin
 twice, on a trap signal and before any output (a first run on this PC, from an earlier tree, showed no such stop; the cause has not been looked for), so the common fallback delivered
 the build unpacked, as built and validated: a larger file. Those two conversions make the profile's Linux `witnessed`; neither game was played on Linux.
 
+**Linux with Retro-Anvil** (30 December 2026, WSL Debian 13, for 1.20.0). From 1.15.2, where [Retro-Anvil](BUILDING.md#retro-anvil) became the compiler used by default on Linux, to 1.15.6,
+no Nintendo 64 game could be converted with it: the core's `libretro.c` includes `<GL/gl.h>` through `glsm/glsmsym.h`, and the kit holds no OpenGL header. Nothing here uses OpenGL: our own `glue/glsm/glsmsym.h`
+takes that header's place. Super Mario 64 (PAL, 1,200 frames of two routes) then converts from the first step: 2,474 native blocks, no guard miss, the compressed copy equal to the reference, the quick
+state continued by a fresh process, and **both traces byte for byte equal to Windows'** (picture, sound, RDRAM and CPU registers). The picture was drawn by llvmpipe, which the renderer refuses as it is: it asks for
+`VK_KHR_external_semaphore_fd` before it imports memory, and a test layer announced it. A player needs a graphics card and its Vulkan 1.1 driver; the converter now says so when the renderer refuses one.
+
 Its speed, on the engine gate's own host and the states of its speed pass (the PAL games, one Vulkan present per frame on a real X
 display, 1,000 frames timed, three runs each; 50 frames per second is the console's rate):
 
@@ -383,7 +389,7 @@ the panel. None of the gates measures hardware fidelity, gameplay coverage or la
   continues. No panel game meets it; the cause, in the native blocks' handling of an exception in a delay slot, is not found yet.
 - A quick state is refused by another build of the same game. At an internal resolution above 1x the upscaled coverage is not in the state (the first two
   frames after a load show the 1x content), and only the default resolution is checked.
-- Linux is witnessed on two games, headless, one of them delivered unpacked (section 6). The owner played three games on Windows
+- Linux is witnessed on two games, headless, one of them delivered unpacked, and with Retro-Anvil on one of the two, on a software renderer (section 6). The owner played three games on Windows
   ([QUALIFICATION.md](QUALIFICATION.md)); no game has been played on Linux, and rumble has not been exercised.
 - Frame pacing is uneven on Ocarina of Time (section 6); no speed requirement is claimed.
 - F12's record is bounded (65,536 records of four words) and keeps the hot runs only; the rare rest stays on the interpreter, counted.

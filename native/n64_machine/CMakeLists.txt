@@ -91,7 +91,7 @@ foreach(f jit_disasm jit_memory jit_names jit_note jit_print jit_size lightning)
 endforeach()
 
 # What the core's code and ours compiled against it see: the headers of the adapted tree (our glue's first: they stand in for the
-# unmarked files left out of it) and the core's build definitions.
+# unmarked files left out of it, and for the one that would ask for OpenGL's) and the core's build definitions.
 add_library(rr_n64_api INTERFACE)
 target_include_directories(rr_n64_api BEFORE INTERFACE ${GLUE})
 target_include_directories(rr_n64_api INTERFACE ${CMAKE_CURRENT_SOURCE_DIR} ${R}/custom ${R}/custom/mupen64plus-core

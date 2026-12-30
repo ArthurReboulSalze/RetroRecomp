@@ -2130,6 +2130,17 @@
    ],
    "why": "licenses/neofree-bios.md, embedded in a game made with NeoFree BIOS, no longer says that it is the only ROM Retro-Recomp holds: emibios, for the Game Boy Advance, is there too. A sentence of the notice only.",
    "change": "docs/UPGRADES.md#game-boy-advance-no-bios-file-needed-emibios-a-free-bios-is-built-in-1200"
+  },
+  {
+   "release": "1.20.0",
+   "machines": [
+    "n64"
+   ],
+   "roles": [
+    "game"
+   ],
+   "why": "Our glsm/glsmsym.h stands in for the core's, which asks for <GL/gl.h>: a Linux conversion with Retro-Anvil stopped there. The Windows object is the same, code and data. A graphics card that the renderer refuses is named as the cause.",
+   "change": "docs/UPGRADES.md#nintendo-64-a-conversion-on-linux-no-longer-stops-on-a-missing-opengl-header-1200"
   }
  ]
 }

@@ -23,6 +23,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import tempfile
@@ -214,7 +215,7 @@ def machine_core(toolchain_root: Path, emit) -> tuple[Path, Path]:
         ready = build / 'rr-ready.json'
         glue = hashlib.sha256()
         for name in ('glue/parallel_glue.cpp', 'glue/parallel.h', 'glue/libretro_private.h', 'glue/libretro_memory.h',
-                     'glue/osal_export.h', 'glue/GLideN64_libretro.h', 'n64_stubs.c', 'CMakeLists.txt'):
+                     'glue/osal_export.h', 'glue/GLideN64_libretro.h', 'glue/glsm/glsmsym.h', 'n64_stubs.c', 'CMakeLists.txt'):
             glue.update(name.encode() + b'\0' + (ASSETS / 'native/n64_machine' / name).read_bytes() + b'\0')
         identity = {'adaptation': digest, 'glue': glue.hexdigest()}
         library = build / 'librr_n64_core.a'
@@ -423,6 +424,18 @@ def require_continuation(resumed: dict) -> None:
                               f'({", ".join(differing) or "frames missing from the timeline"}); existing export preserved.')
 
 
+def no_picture(gpu: str | None, log: Path, count: int) -> str:
+    """Why the reference run stayed black: the graphics card (none, or refused by the renderer, which says so in its log) or the game."""
+    if not gpu:
+        return 'Nintendo 64: the reference run never showed a picture (no Vulkan 1.1 device, or the game did not boot).'
+    refusal = re.search(r'^n64 glue: (the Vulkan device .+?)\s*$', log.read_text(encoding='utf-8', errors='replace'), re.M)
+    if refusal:
+        return (f'Nintendo 64: {gpu} cannot draw Nintendo 64 games: {refusal[1]}. Use a graphics card and a driver with Vulkan 1.1 '
+                '(a software renderer such as llvmpipe is not enough).')
+    return (f'Nintendo 64: the game showed only a black screen for {count} frames in the emulated machine. It ran on {gpu}, so the graphics '
+            'card is not the cause: this game is not supported yet.')
+
+
 def game_entry(source) -> Path:
     return library_root('n64') / source.game_key
 
@@ -489,10 +502,7 @@ def _convert(held, path, *, title=None, output=None, cover=None, use_cover=True,
         with timings.phase('reference_runs'):
             expected = reference_runs(observe=True)
         if not expected['main']['nonblack_frames']:
-            gpu = expected['main'].get('gpu')
-            raise ConversionError(f'Nintendo 64: the game showed only a black screen for {count} frames in the emulated machine. It ran on '
-                                  f'{gpu}, so the graphics card is not the cause: this game is not supported yet.' if gpu else
-                                  'Nintendo 64: the reference run never showed a picture (no Vulkan 1.1 device, or the game did not boot).')
+            raise ConversionError(no_picture(expected['main'].get('gpu'), checks / 'reference-main' / 'stderr.log', count))
         variants = n64_native.read_observations([checks / f'reference-{name}' / 'observations.txt' for name, _, _ in routes])
         fresh_variants = len(variants)
         memory = game_entry(source)

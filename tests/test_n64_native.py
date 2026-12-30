@@ -1,5 +1,6 @@
 """Nintendo 64 native blocks and the core's adaptation, without a ROM: authored MIPS words, the generator's choices and output."""
 import json
+import re
 import shutil
 import tempfile
 import unittest
@@ -70,6 +71,23 @@ class ContinuationTests(unittest.TestCase):
             n64_conversion.require_continuation(n64_conversion.continuation(self.timeline, beyond))
         with self.assertRaises(ConversionError):
             n64_conversion.require_continuation(n64_conversion.continuation(self.timeline, self.write('resumed.tsv', [])))
+
+
+class BlackPictureTests(unittest.TestCase):
+    def test_a_graphics_card_that_the_renderer_refused_is_named_not_the_game(self):
+        with tempfile.TemporaryDirectory() as folder:
+            log = Path(folder) / 'stderr.log'
+            glue = (Path(n64_conversion.ASSETS) / 'native/n64_machine/glue/parallel_glue.cpp').read_text(encoding='utf-8')
+            refusals = re.findall(r'"(n64 glue: the Vulkan device [^"]+)\\n"', glue)
+            self.assertEqual(len(refusals), 2)
+            for line in refusals:
+                log.write_text('[INFO]: Using Vulkan GPU: llvmpipe\n' + line + '\n', encoding='utf-8')
+                text = n64_conversion.no_picture('llvmpipe', log, 1200)
+                self.assertIn('llvmpipe cannot draw Nintendo 64 games: the Vulkan device', text)
+                self.assertNotIn('not supported yet', text)
+            log.write_text('[INFO]: Using Vulkan GPU: a card\n', encoding='utf-8')
+            self.assertIn('the graphics card is not the cause', n64_conversion.no_picture('a card', log, 1200))
+            self.assertIn('no Vulkan 1.1 device', n64_conversion.no_picture(None, log, 1200))
 
 
 class ClassificationTests(unittest.TestCase):

@@ -8,6 +8,7 @@ INPUTS = {
         'native/hostkit/adapters/rrhk_n64.inc',
         'native/n64_machine/CMakeLists.txt',
         'native/n64_machine/glue/GLideN64_libretro.h',
+        'native/n64_machine/glue/glsm/glsmsym.h',
         'native/n64_machine/glue/libretro_memory.h',
         'native/n64_machine/glue/libretro_private.h',
         'native/n64_machine/glue/osal_export.h',
