@@ -71,10 +71,10 @@ All with vAmiga, on Linux with clang, 24 December 2026, on scenes never run befo
 - **Games** (the player's own installs, nothing of them is here): Rick Dangerous, Lotus Turbo Challenge 2, Shadow of the Beast, Turrican II, Pinball Dreams and Stunt Car Racer, converted by
   Retro-Recomp 1.15.6. Picture, RAM and registers of every frame, and the resload calls, equal to the conversion's vAmiga reference: 187,200 frames with the translated game, 180,000 with the
   interpreted CPU. Then on Windows 11, 43,200 frames, the same as on Linux. Lorenzo played all six there and found them good (25 December 2026).
-- Those comparisons ran « like vAmiga » (`RR_LIKE_VAMIGA=1`, `rr_machine_like_vamiga`, off by default). In six places vAmiga does what the published hardware does not: a Copper that works in odd
+- Those comparisons ran « like vAmiga » (`RR_LIKE_VAMIGA=1`, `rr_machine_like_vamiga`, off by default). In five places vAmiga does what the published hardware does not: a Copper that works in odd
   clocks after its DMA came on in one, until it finds one taken; sprite fetches before line 25 after a DMACON change; the mouse button's pin and POTGOR's lines, which a program cannot drive low; a keyboard that starts
-  again and loses a code nobody answered; one that remembers nine keys and does not say when there were more;
-  and one that, idle, sends a key's code while the computer holds the line for one more answer, so that the key is lost (Super Stardust, 29 December 2026). A game that polls such a thing takes another path, or the same one a clock later, and nothing after
+  again and loses a code nobody answered; one that remembers nine keys and does not say when there were more.
+  In a sixth the two differ and which is right is not known: a key pressed while the computer holds the line for one more answer than the idle keyboard waits for (Super Stardust, 29 December 2026; below). A game that polls such a thing takes another path, or the same one a clock later, and nothing after
   it could be compared. As shipped, the pictures of `main` and `explore` were all the same too.
 - **The sound is not the same sample for sample**, and cannot be: the filters and the mixing are different code. For Rick Dangerous, over 3.46 million samples a route, the correlation is 0.997 or more, with
   one gain, one delay and the sides exchanged. It comes 3.2 ms earlier; channels 0 and 3 are left, 1 and 2 right, while the games of that day had them the other way round (corrected on 27 December 2026: the sides now agree); a side does not leak into
@@ -255,6 +255,8 @@ CIAs and keyboard:
 - Sending a second byte with timer A running out every other tick is left out: vAmiga is one turn of the clock short there.
 - A key nobody answers: here, as published, the keyboard says $F9 and sends it again. vAmiga starts anew ($FD, $FE) and loses it. More than ten keys waiting: $FA, vAmiga is silent. Caps Lock:
   here the keyboard has its light and reports presses only. An answer in the middle of a code: vAmiga takes it for the answer to that code, which is lost; here the code goes out again (what the keyboard's own program does then is not published).
+- A key pressed while the computer holds the line of a keyboard that is idle and waits for no answer: vAmiga sends the code at once and takes the line's release for the answer to it, so the key is lost; here it waits and goes out when the line is
+  free. Which of the two a real keyboard does is not known: we have no document and no measurement for it.
 - An alarm that matches a number the counter never shows (the lower twelve bits are back to 0, the upper not yet moved) rings, as in vAmiga. How long a pulse takes to reach a reading (20 ticks in CIA A, 43 in CIA B)
   is vAmiga's too: we have no document for it.
 

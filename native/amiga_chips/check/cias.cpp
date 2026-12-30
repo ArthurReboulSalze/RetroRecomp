@@ -1,8 +1,8 @@
 // The two CIAs in the machine: their clock, the pulses their event counters get from the beam, their lines into Paula, against vAmiga (MIT);
 // and the keyboard and the control ports. vAmiga is only driven and observed.
+#include "../src/keyboard.h" // before vAmiga's, whose Windows headers make a macro of NO_ADDRESS
 #include "oracle.h"
 #include "rr_amiga_chipset.h"
-#include "../src/keyboard.h"
 using namespace vamiga;
 struct Rnd {
     uint64_t s;
