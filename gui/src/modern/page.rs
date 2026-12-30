@@ -110,7 +110,9 @@ pub fn layout(ui: &Ui, text: &mut Text, s: Scale, l: &mut Layout, m: &mut Placed
         let count = if btn == Btn::NewPaths { waiting_paths(ui) } else { None };
         button_width(text, s, ui.strings.t(key).trim_end_matches('…'), count.as_deref(), tight)
     };
-    let whole = |text: &mut Text, tight: bool| -> Vec<i32> { tools.iter().map(|tool| tool.map_or(apart, |btn| wide(text, btn, face(btn).1, tight))).collect() };
+    // (more room before the switch than between two tools: it is not one of them)
+    let before_switch = |index: usize, tight: bool| if !tight && !l.narrow && tools.get(index + 1) == Some(&Some(Btn::FrontEnd)) { apart + s.px(10.0) } else { apart };
+    let whole = |text: &mut Text, tight: bool| -> Vec<i32> { tools.iter().enumerate().map(|(index, tool)| tool.map_or(before_switch(index, tight), |btn| wide(text, btn, face(btn).1, tight))).collect() };
     let mut widths = whole(text, false);
     let room = right - from - name_w - s.px(10.0) - if count_w > 0 { count_w + s.px(10.0) } else { 0 };
     let sum = |widths: &[i32], gap: i32| widths.iter().sum::<i32>() + gap * (widths.len() as i32 - 1).max(0);
@@ -157,7 +159,8 @@ pub fn layout(ui: &Ui, text: &mut Text, s: Scale, l: &mut Layout, m: &mut Placed
     for (tool, w) in tools.iter().zip(&widths) {
         match tool {
             Some(Btn::FrontEnd) if !l.narrow => {
-                let whole = Rect::new(x, middle - side / 2, *w, side);
+                let high = s.px(super::kit::SWITCH);
+                let whole = Rect::new(x, middle - high / 2, *w, high);
                 let (list, wall) = switch(ui);
                 l.buttons.push((Btn::FrontEnd, super::kit::view_switch_halves(text, s, whole, (&list, &wall)).1));
                 m.switch = Some(whole);
@@ -456,10 +459,10 @@ fn button(ui: &Ui, m: &Placed, p: &mut Paint, btn: Btn, rect: Rect, ground: u32)
             let (whole, words) = (m.switch.unwrap_or_default(), (ui.strings.t("view_list"), ui.strings.t("front_end")));
             p.view_switch(whole, false, state.hover && !state.disabled, (&words.0, &words.1));
             if state.hover && !state.disabled {
-                p.lit_line(rect, 8.0, t.accent);
+                p.lit_line(rect, 9.0, t.accent);
             }
             if focused {
-                p.focus_ring(rect, 8.0);
+                p.focus_ring(rect, 9.0);
             }
         }
         Btn::Columns => {
