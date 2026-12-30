@@ -53,9 +53,11 @@ Name: "russian"; MessagesFile: "compiler:Languages\Russian.isl"
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked
 ; Multiplayer over the Internet: an inbound Windows Firewall rule for the converter, offered and never ticked by default (the
-; owner, 19 November 2026: yes « en prévenant, en proposant de l'option oui non »). The room's worker is Retro-Recomp.exe itself
-; (`_netplay-worker`), so one program rule covers it, TCP and UDP, whatever port the room binds (24611, or a free one when that
-; is taken); private networks only. Without the rule the converter tells the host its room is blocked (firewall_blocked).
+; owner, 19 November 2026: yes « en prévenant, en proposant de l'option oui non »). By port, never by program: since 1.15.0 the
+; program that listens is the converter unpacked in %LOCALAPPDATA%\Retro-Recomp\runtime\<build>, another file at every version, and
+; the rule that named {app}\Retro-Recomp.exe let nobody in any more (30 December 2026). The rooms' port, TCP and UDP, and the one
+; PCs nearby find each other by (netplay/invitation.py, nearby_transport.py); private networks only. A room on another port, or
+; without the rule: the converter tells the host its room is blocked (firewall_blocked).
 Name: "firewall"; Description: "{cm:FirewallTask}"; GroupDescription: "{cm:FirewallGroup}"; Flags: unchecked
 
 [Files]
@@ -76,8 +78,8 @@ Name: "{autodesktop}\Retro-Recomp"; Filename: "{app}\Retro-Recomp.exe"; WorkingD
 
 [Run]
 ; The installation is per user: the rule needs one administrator approval (UAC), asked only when the task is ticked. An older
-; rule of the same name is removed first, so a reinstall or a new folder leaves exactly one.
-Filename: "{cmd}"; Parameters: "/c netsh advfirewall firewall delete rule name=""Retro-Recomp multiplayer"" >nul 2>&1 & netsh advfirewall firewall add rule name=""Retro-Recomp multiplayer"" dir=in action=allow program=""{app}\Retro-Recomp.exe"" protocol=any profile=private remoteip=any enable=yes"; Verb: runas; Flags: shellexec runhidden waituntilterminated; StatusMsg: "{cm:FirewallAdding}"; Tasks: firewall
+; rule of the same name is removed first (the program's one of before 1.20.0 too), so a reinstall leaves exactly these two.
+Filename: "{cmd}"; Parameters: "/c netsh advfirewall firewall delete rule name=""Retro-Recomp multiplayer"" >nul 2>&1 & netsh advfirewall firewall add rule name=""Retro-Recomp multiplayer"" dir=in action=allow protocol=TCP localport=24611 profile=private remoteip=any enable=yes & netsh advfirewall firewall add rule name=""Retro-Recomp multiplayer"" dir=in action=allow protocol=UDP localport=24611,24612 profile=private remoteip=any enable=yes"; Verb: runas; Flags: shellexec runhidden waituntilterminated; StatusMsg: "{cm:FirewallAdding}"; Tasks: firewall
 Filename: "{app}\Retro-Recomp.exe"; Description: "{cm:LaunchProgram,Retro-Recomp}"; Flags: nowait postinstall skipifsilent
 
 [UninstallRun]

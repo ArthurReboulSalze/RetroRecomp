@@ -1483,6 +1483,7 @@ fn state(ui: &mut Ui, name: &str) {
             if let Some(room) = &mut mp.room {
                 room.listed = vec![3];
                 room.firewall = Some("blocked".into());
+                room.firewall_cause = "no_rule".into();          // an installer's rule of before 1.20.0, or none
                 if let Some(game) = &mut room.game {
                     (game.gun_mode, game.gun_choices) = ("turns".into(), vec!["turns".into(), "gun_and_pad".into(), "two_guns".into()]);
                 }

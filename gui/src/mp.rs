@@ -29,7 +29,9 @@ pub const REASONS: [(&str, &str); 7] = [("converter version", "mp_reason_convert
                                         ("options", "mp_reason_options"), ("learned paths", "mp_reason_paths"),
                                         ("firmware", "mp_reason_firmware"), ("identity rules", "mp_reason_rules"),
                                         ("no simulation identity", "mp_reason_old")];
-pub const FIREWALL_CAUSES: [&str; 6] = ["block_all", "block_rule", "profile", "remote", "no_profile", "firewalld"];
+pub const FIREWALL_CAUSES: [&str; 7] = ["block_all", "block_rule", "profile", "remote", "no_rule", "no_profile", "firewalld"];
+/// The rooms' usual port, the one the installer's rule opens (netplay/invitation.py DEFAULT_PORT).
+pub const USUAL_PORT: i64 = 24611;
 pub const PATHS: [&str; 3] = ["lan", "ipv4", "ipv6"];
 pub const CHAT_MAX: usize = 80;
 pub const NAME_MAX: usize = 16;

@@ -296,6 +296,8 @@ STRINGS = {
     'mp_network_domain': ('domain', 'domaine'),
     'mp_fw_block_all': ('Firewall: every incoming connection is blocked.', 'Pare-feu : toute connexion entrante est bloquée.'),
     'mp_fw_block_rule': ('Firewall: a rule blocks Retro-Recomp.', 'Pare-feu : une règle bloque Retro-Recomp.'),
+    'mp_fw_no_rule': ('Firewall: port {port} is closed (TCP and UDP).', 'Pare-feu : le port {port} est fermé (TCP et UDP).'),
+    'mp_fw_installer': ('The installer can open it: tick multiplayer.', "L'installeur peut l'ouvrir : coche le multijoueur."),
     'mp_fw_profile': ('Firewall: no rule for “{network}” networks.', 'Pare-feu : aucune règle pour les réseaux « {network} ».'),
     'mp_fw_remote': ('Firewall: local network only, not the Internet.', 'Pare-feu : réseau local seulement, pas Internet.'),
     'mp_fw_no_profile': ('Firewall: unknown network type, guests may be blocked.', 'Pare-feu : type de réseau inconnu, invités peut-être bloqués.'),
