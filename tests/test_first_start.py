@@ -233,6 +233,41 @@ class RomFolderTests(Scratch):
         self.assertEqual(answers, [{'late': True}])
         self.assertEqual((paths.load_preferences()['rom_root'], paths.load_preferences()['rom_model']), (str(second), ''))
 
+    def silent(self, host, folder):
+        with patch.object(first_start, 'subfolders', side_effect=OSError('off')):
+            return self.ask(host, 'setup_roms', root=str(folder))
+
+    def test_a_silent_folder_is_recognised_once_it_answers(self):
+        """P3. By the panels at the next start, or by the ROM folders sheet; and never with the family of the folder before."""
+        nas = self.roms('nes', 'snes', place='Nas/roms')
+        for sheet in (False, True):
+            paths.save_preferences({'rom_root': str(self.root / 'old'), 'rom_model': 'retropie'})
+            answer = self.silent(self.host(), nas)
+            self.assertEqual((answer['answered'], answer['model'], answer['machines']), (False, '', []))
+            kept = paths.load_preferences()
+            self.assertEqual((kept['rom_root'], kept['rom_model'], rom_folder_map.model(kept)), (str(nas), first_start.LATER, ''))
+            # still off at the next start
+            with patch.object(first_start, 'subfolders', side_effect=OSError('off')):
+                self.assertFalse(self.ask(self.host(), 'setup_roms')['answered'])
+            self.assertEqual(paths.load_preferences()['rom_model'], first_start.LATER)
+            if sheet:
+                self.assertEqual(self.ask(self.host(), 'rom_library')['model'], 'batocera')
+            else:
+                self.assertEqual(len(self.ask(self.host(), 'setup_roms')['machines']), 2)
+            self.assertEqual(paths.load_preferences()['rom_model'], 'batocera')
+
+    def test_the_same_folder_given_again_while_silent_keeps_its_family(self):
+        nas = self.roms('nes', 'snes', place='Nas/roms')
+        paths.save_preferences({'rom_root': str(nas), 'rom_model': 'batocera'})
+        self.assertEqual(self.silent(self.host(), nas)['model'], 'Batocera / Recalbox')
+        self.assertEqual(paths.load_preferences()['rom_model'], 'batocera')
+
+    def test_no_family_is_a_choice_the_panels_leave(self):
+        """Taken in the ROM folders sheet: looking at the panels changes nothing."""
+        paths.save_preferences({'rom_root': str(self.roms('nes', 'snes')), 'rom_model': ''})
+        answer = self.ask(self.host(), 'setup_roms')
+        self.assertEqual((answer['answered'], answer['machines'], paths.load_preferences()['rom_model']), (True, [], ''))
+
     def test_the_installations_own_folder_says_what_its_option_does(self):
         with patch.object(paths, 'ROOT', self.root):
             own = self.roms('nes', 'snes', place='ROMS')

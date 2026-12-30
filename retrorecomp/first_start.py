@@ -22,6 +22,8 @@ WAIT = 3.0
 MOST_NAMES = 5000
 # A family is recognised from this many machines on: a folder that happens to hold one `snes` says nothing.
 FEWEST = 2
+# `rom_model` of a folder that did not answer when it was given: no family yet (rom_folder_map.model says ''), recognised when it answers.
+LATER = 'later'
 
 
 def state(saved: dict) -> dict:

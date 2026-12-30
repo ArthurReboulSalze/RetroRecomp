@@ -89,17 +89,30 @@ class SetupServices:
         wanted = lambda: number == self.setup_number and not self.setup_put_back
         names = None
         if root is not None:
-            # kept before anything is looked at: a share that does not answer is kept all the same
-            self.set_preferences({'rom_root': str(root).strip()}, wanted)
+            # kept before anything is looked at: a share that does not answer is kept all the same, without the family of the one before
+            kept = {'rom_root': str(root).strip()}
+            if first_start.rom_folder_path(kept) != first_start.rom_folder_path(self.saved):
+                kept['rom_model'] = first_start.LATER
+            self.set_preferences(kept, wanted)
         folder = first_start.rom_folder_path(self.saved)
         if wanted() and folder:
             names = first_start.within(first_start.WAIT, lambda: first_start.subfolders(folder))
-        if root is not None and names is not None:
+        if names is not None and (root is not None or self.saved.get('rom_model') == first_start.LATER):
             self.set_preferences({'rom_model': first_start.recognise(names, folder)}, wanted)
         if not wanted():
             return {'late': True}
         answer = first_start.rom_folder(self.saved, self.language, names, names is not None)
         return answer if wanted() else {'late': True}
+
+    def setup_recognise_late(self):
+        """A folder that did not answer when the panels were given it: its family, now that the ROM folders sheet looks at it."""
+        folder = first_start.rom_folder_path(self.saved)
+        if folder is None or self.saved.get('rom_model') != first_start.LATER:
+            return
+        names = first_start.within(first_start.WAIT, lambda: first_start.subfolders(folder))
+        if names is not None:
+            same = lambda: self.saved.get('rom_model') == first_start.LATER and first_start.rom_folder_path(self.saved) == folder
+            self.set_preferences({'rom_model': first_start.recognise(names, folder)}, same)
 
     # --- the BIOS --------------------------------------------------------------------------------------------------------------
     def setup_machines(self, more=()):

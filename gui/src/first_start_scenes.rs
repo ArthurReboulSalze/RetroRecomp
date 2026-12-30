@@ -94,7 +94,7 @@ fn scene(app: &mut App, said: &Json, name: &str) {
     app.extra_answer(XPending::SetupBios, &machines(said, "bios", ""), None);
     let step = match name.as_bytes()[0] { b'1' => 0, b'2' => COLOURS, b'3' => ROMS, b'4' => BIOS, _ => 0 };
     setup(app).go(step);
-    let roms = match name { "3-roms" => None, "3-roms-chosen-other" => Some("other"), "3-roms-silent" => Some("silent"), "3-roms-own" => Some("own"), _ => Some("roms") };
+    let roms = match name { "3-roms" | "3-roms-note-later" | "3-roms-note-one" => None, "3-roms-chosen-other" => Some("other"), "3-roms-silent" => Some("silent"), "3-roms-own" => Some("own"), _ => Some("roms") };
     if let Some(roms) = roms {
         let number = app.ui.extras.setup_roms;
         app.extra_answer(XPending::SetupRoms(number), said.get(roms), None);
@@ -139,6 +139,8 @@ fn scene(app: &mut App, said: &Json, name: &str) {
         }
         _ => {}
     }
+    setup(app).note = [("note-later", "setup_drop_later"), ("note-one", "setup_drop_one"), ("note-step", "setup_drop_step"), ("note-busy", "setup_drop_busy")].iter()
+        .find(|(end, _)| name.ends_with(end)).map(|(_, words)| *words);
 }
 
 const OWN: (u32, u32) = (0x1b2430, 0x5ad1c4);
@@ -154,12 +156,12 @@ fn first_start_pictures() {
     let (first, least, twice) = ((1120, 940, 1.0f32), (1060, 530, 1.0), (2120, 1060, 2.0));
     let start = crate::theme::CUSTOM_START;
     // the picture's name, the panel's state, the window, the theme, its two colours, after an update
-    let scenes: [(&str, &str, (i32, i32, f32), &str, (u32, u32), bool); 25] = [
+    let scenes: [(&str, &str, (i32, i32, f32), &str, (u32, u32), bool); 26] = [
         ("1-language", "1-language", first, "retro", start, false), ("2-colours", "2-colours", first, "retro", start, false),
         ("2-colours-my-own", "2-colours", first, CUSTOM, OWN, false), ("2-colours-light", "2-colours", first, "daylight", start, false),
         ("3-roms", "3-roms", first, "retro", start, false), ("3-roms-chosen", "3-roms-chosen", first, "retro", start, false),
         ("3-roms-chosen-other", "3-roms-chosen-other", first, "retro", start, false), ("3-roms-silent", "3-roms-silent", first, "retro", start, false),
-        ("3-roms-own", "3-roms-own", first, "retro", start, false), ("4-bios", "4-bios", first, "retro", start, false),
+        ("3-roms-own", "3-roms-own", first, "retro", start, false), ("3-roms-two-folders", "3-roms-note-one", first, "retro", start, false), ("4-bios", "4-bios", first, "retro", start, false),
         ("4-bios-no-folder", "4-bios-no-folder", first, "retro", start, false), ("4-bios-searching", "4-bios-searching", first, "retro", start, false),
         ("4-bios-found", "4-bios-found", first, "retro", start, false), ("4-bios-none", "4-bios-none", first, "retro", start, false),
         ("4-bios-nothing-new", "4-bios-nothing-new", first, "retro", start, false), ("4-bios-choose", "4-bios-choose", first, "retro", start, false),
@@ -207,7 +209,8 @@ fn first_start_fits_in_every_language() {
             app.ui.theme = if updated { CUSTOM } else { "retro" }.into();
             for state in ["1-language", "2-colours", "3-roms", "3-roms-chosen", "3-roms-chosen-other", "3-roms-silent", "3-roms-own", "3-roms-looking", "4-bios", "4-bios-no-folder",
                           "4-bios-searching", "4-bios-found", "4-bios-found-some", "4-bios-none", "4-bios-nothing-new", "4-bios-choose", "4-bios-limited", "4-bios-search-failed",
-                          "4-bios-copy-failed", "4-bios-copying", "4-bios-copied", "4-bios-failed", "4-bios-long"] {
+                          "4-bios-copy-failed", "4-bios-copying", "4-bios-copied", "4-bios-failed", "4-bios-long",
+                          "1-note-step", "2-note-step", "3-roms-note-later", "3-roms-note-one", "4-bios-note-one", "4-bios-note-later", "4-bios-note-busy"] {
                 app.ui.extras.panels.clear();
                 app.setup_open(updated.then(|| "1.20.0".to_string()), false);
                 setup(&mut app).pc = language.into();

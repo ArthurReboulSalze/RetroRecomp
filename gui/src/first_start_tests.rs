@@ -320,44 +320,99 @@ fn a_folder_that_does_not_answer_is_kept_and_the_panel_goes_on() {
     assert_eq!(panel(&mut app).bios.folder, None);
 }
 
+/// A folder of its own with a file in it, for what is dropped.
+fn a_folder(name: &str) -> (String, String) {
+    let folder = std::env::temp_dir().join(format!("rr-first-start-{}-{name}", std::process::id()));
+    std::fs::create_dir_all(&folder).unwrap();
+    let file = folder.join("authored.bin");
+    std::fs::write(&file, b"authored").unwrap();
+    (folder.to_string_lossy().into_owned(), file.to_string_lossy().into_owned())
+}
+
 #[test]
-fn what_is_dropped_on_them_is_for_them_and_nothing_joins_the_list() {
+fn what_is_dropped_on_them_is_for_them_and_nothing_is_lost_without_a_word() {
     let Some(mut app) = started(NEW) else { return };
-    let folder = std::env::temp_dir().to_string_lossy().into_owned();
-    let one = std::slice::from_ref(&folder);
-    let game = "a game.nes".to_string();
+    let ((one, file), (two, _)) = (a_folder("one"), a_folder("two"));
+    let note = |app: &mut App| panel(app).note;
+    let roots = |app: &App| sent(app, "setup_roms").iter().filter(|fields| !fields.get("root").is_null()).count();
     for step in [LANGUAGE, COLOURS] {
         panel(&mut app).go(step);
-        assert!(app.setup_drop(one), "a folder there is nobody's");
+        assert!(app.setup_drop(&[one.clone()]));
+        assert_eq!((note(&mut app), roots(&app)), (Some("setup_drop_step"), 0), "said where it goes");
     }
+    // the word leaves with the next thing done
+    key(&mut app, NamedKey::Tab);
+    assert_eq!(note(&mut app), None);
     panel(&mut app).go(ROMS);
-    let asked = sent(&app, "setup_roms").len();
-    assert!(app.setup_drop(&[game.clone(), folder.clone()]));
-    assert_eq!(sent(&app, "setup_roms").len(), asked, "one folder alone is the ROM folder");
-    assert!(app.setup_drop(one));
-    assert_eq!(sent(&app, "setup_roms").last().unwrap().get("root").str(), folder);
+    assert!(app.setup_drop(&[one.clone(), two.clone()]));
+    assert_eq!((note(&mut app), roots(&app)), (Some("setup_drop_one"), 0));
+    assert!(app.setup_drop(&[file.clone()]));
+    assert_eq!((note(&mut app), roots(&app)), (Some("setup_drop_later"), 0));
+    // games and one folder: the folder is used, the games wait
+    assert!(app.setup_drop(&["a game.nes".into(), one.clone()]));
+    assert_eq!((note(&mut app), roots(&app)), (Some("setup_drop_later"), 1));
+    assert_eq!(sent(&app, "setup_roms").last().unwrap().get("root").str(), one);
     roms(&mut app, ROM);
-    panel(&mut app).go(BIOS);
-    assert!(app.setup_drop(std::slice::from_ref(&"bios.zip".to_string())) && sent(&app, "setup_search").is_empty());
-    assert!(app.setup_drop(one));
-    assert_eq!(sent(&app, "setup_search")[0].get("folder").str(), folder);
-    assert_eq!(panel(&mut app).bios.folder, Some((folder.clone(), false)));
-    // another one while it is searched: the first search is stopped
-    assert!(app.setup_drop(one));
+    press(&mut app, SAct::Next);
+    assert_eq!((step(&app), note(&mut app)), (Some(BIOS), None));
+    // a BIOS file stands for its folder
+    assert!(app.setup_drop(&[file.clone()]));
+    assert_eq!((sent(&app, "setup_search")[0].get("folder").str(), note(&mut app)), (one.as_str(), None));
+    assert_eq!(panel(&mut app).bios.folder, Some((one.clone(), false)));
+    // another folder while it is searched: the first search is stopped
+    assert!(app.setup_drop(&[two.clone()]));
     assert_eq!((sent(&app, "setup_search").len(), sent(&app, "firmware_cancel").len()), (2, 1));
-    // under a copy, nothing
+    assert!(app.setup_drop(&[one.clone(), two.clone()]));
+    assert_eq!((sent(&app, "setup_search").len(), note(&mut app)), (2, Some("setup_drop_one")));
     panel(&mut app).bios.search = Search::Copying;
-    assert!(app.setup_drop(one));
-    assert_eq!((sent(&app, "setup_search").len(), panel(&mut app).bios.search), (2, Search::Copying));
-    assert!(sent(&app, "scan").is_empty() && !app.setup_due());
-    // the files dropped before join the list once they are over, the folders do not
+    assert!(app.setup_drop(&[one.clone()]));
+    assert_eq!((sent(&app, "setup_search").len(), panel(&mut app).bios.search, note(&mut app)), (2, Search::Copying, Some("setup_drop_busy")));
+    assert!(sent(&app, "scan").is_empty() && !app.setup_due(), "nothing joins the list while they show");
     app.setup_close(Some(false));
     app.setup_due();
-    let scans = sent(&app, "scan");
-    assert_eq!((scans.len(), scans[0].get("paths").to_string()), (1, r#"["a game.nes"]"#.to_string()));
+    let waited: Vec<String> = sent(&app, "scan").iter().flat_map(|fields| fields.get("paths").arr().iter().map(|path| path.str().to_string()).collect::<Vec<_>>()).collect();
+    assert_eq!(waited, [file, "a game.nes".to_string()], "the BIOS file is no game, a folder neither");
     app.setup_due();
     assert_eq!(sent(&app, "scan").len(), 1);
-    assert!(!app.setup_drop(one), "the window's own again");
+    assert!(!app.setup_drop(&[one.clone()]), "the window's own again");
+    for folder in [one, two] {
+        std::fs::remove_file(std::path::Path::new(&folder).join("authored.bin")).unwrap();
+        std::fs::remove_dir(folder).unwrap();
+    }
+}
+
+/// A gamepad alone: no dialog of the system's, which it can neither answer nor close.
+#[test]
+fn a_gamepad_gets_the_windows_own_picker() {
+    let Some(mut app) = started(NEW) else { return };
+    for (step, purpose) in [(ROMS, "setup_roms"), (BIOS, "setup_bios")] {
+        panel(&mut app).go(step);
+        drawn(&mut app, (1060, 530), 1.0);
+        app.pad_event("a", 0, 0);
+        let pressed = app.ui.wall.pad_keys.pop().unwrap();
+        key(&mut app, pressed);
+        assert!(matches!(&app.ui.overlay, Some(Overlay::Picker(picker)) if picker.folders_only), "step {step}");
+        assert_eq!((app.ui.picker_for.as_deref(), sent(&app, "native_pick").len()), (Some(purpose), 0));
+        app.setup_first();
+        // B closes it, and the panel is still there
+        app.pad_event("b", 0, 0);
+        let pressed = app.ui.wall.pad_keys.pop().unwrap();
+        assert!(matches!(app.overlay_key(&Key::Named(pressed), None, false, std::time::Instant::now()), Some(crate::overlay::Outcome::Close)));
+        (app.ui.overlay, app.ui.picker_for) = (None, None);
+        assert_eq!(self::step(&app), Some(step));
+    }
+    // nor the system's chooser of colours
+    panel(&mut app).go(COLOURS);
+    press(&mut app, SAct::Own);
+    assert!(!press(&mut app, SAct::Colour(0)));
+    app.setup_act(SAct::Colour(0));
+    assert!(sent(&app, "native_colour").is_empty());
+    app.ui.wall.other.by_pad = false;
+    assert!(press(&mut app, SAct::Colour(0)));
+    // the mouse has the system's picker
+    panel(&mut app).go(ROMS);
+    press(&mut app, SAct::RomFolder);
+    assert_eq!(app.ui.picker_for.as_deref(), Some("setup_roms"));
 }
 
 #[test]

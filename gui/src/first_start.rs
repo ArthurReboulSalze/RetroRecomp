@@ -104,6 +104,8 @@ pub struct Setup {
     /// The folder just given, while its names are read.
     pub looking: Option<String>,
     pub bios: Bios,
+    /// One line about what was just dropped, until something else is done.
+    pub note: Option<&'static str>,
     /// What the keyboard and the gamepad are on; None while the mouse is used.
     pub focus: Option<SAct>,
     pub hits: Hits,
@@ -123,7 +125,7 @@ impl Setup {
         Setup {
             step: 0, updated, again, pc: String::new(), asked: None, colours: [hex(custom.0), hex(custom.1)], editing: None, no_chooser: false, roms: None, looking: None,
             bios: Bios { folder: None, search: Search::Before, own: Vec::new(), some: Vec::new() },
-            focus: None, hits: Hits::default(), places: Vec::new(), logo: Image::default(),
+            note: None, focus: None, hits: Hits::default(), places: Vec::new(), logo: Image::default(),
             #[cfg(test)]
             cut: Vec::new(),
         }
@@ -197,7 +199,7 @@ impl Setup {
 
     /// Another panel: nothing of the last one is held.
     pub fn go(&mut self, step: usize) {
-        (self.step, self.focus, self.editing) = (step, None, None);
+        (self.step, self.focus, self.editing, self.note) = (step, None, None, None);
         self.hits.hover = None;
     }
 
@@ -206,7 +208,7 @@ impl Setup {
     }
 
     pub fn press(&mut self, x: i32, y: i32) -> Option<XAct> {
-        self.focus = None;
+        (self.focus, self.note) = (None, None);
         let act = self.hits.at(x, y);
         if !matches!(act, Some(XAct::Setup(SAct::Field(_)))) {
             self.editing = None;
@@ -253,6 +255,7 @@ impl Setup {
     /// A key: what it asks. `Err`: what the field being typed wants of the clipboard, or that its colour changed.
     pub fn key(&mut self, key: &Key, typed: Option<&str>, control: bool, shift: bool, ui: (&str, &str), languages: &[(String, String)]) -> Result<Option<XAct>, Edit> {
         let act = |act: SAct| Ok(Some(XAct::Setup(act)));
+        self.note = None;
         if let Some((at, editing)) = &mut self.editing {
             let leaves = matches!(key, Key::Named(NamedKey::ArrowUp | NamedKey::ArrowDown));
             if !leaves {
@@ -323,6 +326,8 @@ struct View<'a> {
     language: &'a str,
     theme: &'a str,
     logo: Option<&'a Image>,
+    /// A gamepad leads: it can neither answer nor close a dialog of the system's.
+    pad: bool,
 }
 
 impl View<'_> {
@@ -391,7 +396,7 @@ impl Setup {
 
     /// The card over the window. `ui`: the window under it, its panels taken out for the time of the drawing.
     pub fn paint(&mut self, p: &mut Paint, size: (i32, i32), ui: &Ui) {
-        let v = View { strings: &ui.strings, languages: &ui.languages, language: &ui.language, theme: &ui.theme, logo: ui.logo.as_ref() };
+        let v = View { strings: &ui.strings, languages: &ui.languages, language: &ui.language, theme: &ui.theme, logo: ui.logo.as_ref(), pad: ui.wall.other.by_pad };
         self.hits.clear();
         self.places.clear();
         crate::extras_app::dim(p, size);
@@ -511,10 +516,12 @@ impl Setup {
         let (h, y) = (p.px(32.0), foot.y + p.px(15.0));
         // the last panel has one way out, which says so when something is left aside; the ROM folder's Next waits for a folder
         let (last, settled) = (self.step == STEPS.len() - 1, self.settled());
+        let mut left_end = foot.x + p.px(PAD);
         if self.step > 0 {
             let (left, back, style) = (foot.x + p.px(PAD), v.t("setup_back"), p.ui(9.5));
             let rect = Rect::new(left - p.px(8.0), y, p.text.width(&back, style) + p.px(32.0), h);
             let hover = self.place(p, rect, SAct::Back);
+            left_end = rect.right() + p.px(14.0);
             let ink = if hover { pal.gold } else { pal.text };
             let (cx, cy, r) = ((left + p.px(3.0)) as f32, (y + h / 2) as f32, 4.5 * p.s.0);
             p.c.line((cx + r / 2.0, cy - r), (cx - r / 2.0, cy), p.s.0 * 1.6, ink);
@@ -524,10 +531,19 @@ impl Setup {
         let next = v.t(if !last { "setup_next" } else if settled { "setup_finish" } else { "setup_skip_finish" });
         let w = wide(p, &next).max(p.px(108.0));
         let rect = Rect::new(foot.right() - p.px(PAD) - w, y, w, h);
+        let mut right_end = rect.x;
         if !settled && !last {
             let skip = v.t("setup_skip");
             let w = wide(p, &skip);
-            self.button(p, Rect::new(rect.x - p.px(10.0) - w, y, w, h), &skip, SAct::Skip, Look::Plain, false);
+            right_end = rect.x - p.px(10.0) - w;
+            self.button(p, Rect::new(right_end, y, w, h), &skip, SAct::Skip, Look::Plain, false);
+        }
+        if let Some(note) = self.note {
+            let words = v.strings.f(note, &[("panel", v.t("setup_roms").into())]);
+            let (style, w) = (p.ui(8.5), right_end - left_end - p.px(14.0));
+            let lines = p.text.wrap(&words, w, style).len() as i32 * p.text.line_height(style);
+            let room = Rect::new(left_end, foot.y + (foot.h - lines) / 2, w, (foot.h + lines) / 2);
+            self.words(p, room, &words, style, pal.gold);
         }
         self.button(p, rect, &next, SAct::Next, if settled { Look::Primary } else { Look::Plain }, !settled && !last);
     }
@@ -657,7 +673,7 @@ impl Setup {
             p.text_field(field, &self.colours[at], false, style, State { hover, ..State::default() }, typing);
             self.place(p, field, SAct::Field(at));
             x = field.right() + p.px(6.0);
-            if !self.no_chooser {
+            if !self.no_chooser && !v.pad {
                 self.button(p, Rect::new(x, area.y, choose, h), &v.t("theme_pick_colour"), SAct::Colour(at), Look::Plain, false);
                 x += choose;
             }

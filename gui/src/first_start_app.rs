@@ -100,6 +100,7 @@ impl App {
     }
 
     pub(crate) fn setup_act(&mut self, act: SAct) {
+        let by_pad = self.ui.wall.other.by_pad;
         let Some(setup) = self.setup() else { return };
         let step = setup.step;
         match act {
@@ -126,6 +127,8 @@ impl App {
                     setup.editing = Some((at, Editing::new(String::new(), &text)));
                 }
             }
+            // the system's dialog, which a gamepad cannot close
+            SAct::Colour(_) if by_pad => {}
             SAct::Colour(at) => {
                 let colour = setup.colours[at].clone();
                 let title = self.ui.tr(if at == 0 { "theme_background" } else { "theme_accent" });
@@ -175,7 +178,13 @@ impl App {
                                   rom_files: ui.tr("picker_all_files") };
         let start = start.unwrap_or_else(|| self.home_dir.clone());
         self.ui.picker_for = Some(purpose.into());
-        self.show_picker(Picker::new(true, words, start.clone(), Vec::new()), start);
+        let picker = Picker::new(true, words, start.clone(), Vec::new());
+        // the rule of « Other » (other.rs): a gamepad can neither answer nor close the system's dialog
+        if self.ui.wall.other.by_pad {
+            self.builtin_picker(picker, start);
+        } else {
+            self.show_picker(picker, start);
+        }
     }
 
     /// A folder chosen for one of the panels.
@@ -208,16 +217,28 @@ impl App {
         self.x_request("setup_roms", Json::Obj(fields), XPending::SetupRoms(number));
     }
 
-    /// What is dropped while the panels show: a folder is the ROM folder on its panel, the folder to search on the BIOS panel; nothing joins
-    /// the list. Files dropped on the other panels wait, and join it once the panels are over.
+    /// What is dropped while the panels show: a folder is the ROM folder on its panel, the folder to search on the BIOS panel, where a file
+    /// stands for its own folder. Nothing joins the list: other files wait, and join it once the panels are over. What is not taken is said.
     pub(crate) fn setup_drop(&mut self, paths: &[String]) -> bool {
         let Some(step) = self.setup().map(|setup| setup.step) else { return false };
-        let folder = |path: &&String| std::path::Path::new(path).is_dir();
-        match (step, paths) {
-            (ROMS, [root]) if folder(&root) => self.setup_root(root.clone()),
-            (BIOS, [place]) if folder(&place) => self.setup_picked("setup_bios", vec![place.clone()]),
-            (BIOS, _) => {}
-            _ => self.ui.extras.setup_dropped.extend(paths.iter().filter(|path| !folder(path)).cloned()),
+        let (mut folders, mut files): (Vec<String>, Vec<String>) = paths.iter().cloned().partition(|path| std::path::Path::new(path).is_dir());
+        if (step, folders.len()) == (BIOS, 0) {
+            folders.extend(files.first().and_then(|file| std::path::Path::new(file).parent()).map(|place| place.to_string_lossy().into_owned()));
+            files.clear();
+        }
+        let copying = self.setup().is_some_and(|setup| setup.bios.search == Search::Copying);
+        let mut note = (!files.is_empty()).then_some("setup_drop_later");
+        self.ui.extras.setup_dropped.extend(files);
+        match (step, folders.as_slice()) {
+            (_, []) => {}
+            (ROMS | BIOS, [_, _, ..]) => note = Some("setup_drop_one"),
+            (ROMS, [root]) => self.setup_root(root.clone()),
+            (BIOS, _) if copying => note = Some("setup_drop_busy"),
+            (BIOS, [place]) => self.setup_picked("setup_bios", vec![place.clone()]),
+            _ => note = Some("setup_drop_step"),
+        }
+        if let Some(setup) = self.setup() {
+            setup.note = note;
         }
         true
     }

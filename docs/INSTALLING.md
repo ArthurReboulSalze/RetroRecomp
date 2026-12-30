@@ -34,7 +34,8 @@ Options:
 2. **The colours**: one of the ten themes, or your own from a background and an accent.
 3. **Your ROM folder**, when all your games are already in one. It is only remembered: no game in it is read, counted, added to the list
    or converted, then or at the next start. Retro-Recomp looks at the names of its direct subfolders to know which machine has which (the names
-   Batocera, Recalbox, RetroPie and RetroBat use). A network folder that does not answer within three seconds is kept as you gave it. One
+   Batocera, Recalbox, RetroPie and RetroBat use). A network folder that does not answer within three seconds is kept as you gave it, and its machines are recognised the next time you open these
+   panels or **ROM folders** while it answers. One
    exception, said on the panel: Retro-Recomp's own `ROMS` folder, whose games join the list at each start because an option of its own says
    so ([ROM folders](#rom-folders)).
 4. **The BIOS files**, for the machines whose games need yours: it looks in a folder when you ask, and copies what it finds when you ask,
@@ -42,8 +43,8 @@ Options:
 
 **Skip** changes nothing. Closed before the end (Escape, or the window), they come back at the next start with what you had chosen. After an update
 they show your present settings, and **Keep my settings** ends them at once, with the language, the colours and the ROM folder as they were (BIOS files
-you had copied stay). Your list and a batch that was interrupted are behind them and there afterwards, and so are files dropped on the first three
-panels. A folder dropped on the third is the ROM folder, on the fourth the folder to search. The keyboard (arrows, Tab, Enter) and the gamepad (directions, A, B to go back) work
+you had copied stay). Your list and a batch that was interrupted are behind them and there afterwards, and games dropped on them join the list when they
+end. A folder dropped on the third panel is the ROM folder, on the fourth the folder to search (a BIOS file dropped there stands for its folder). The keyboard (arrows, Tab, Enter) and the gamepad (directions, A, B to go back) work
 too. To see them again: Options › General › **First-start panels…**. The command line never shows them.
 
 ## Your first game
