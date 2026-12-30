@@ -511,7 +511,7 @@ class BridgeTests(Kept):
         self.owner.phone_served['A'] = stop
 
         class Transfer:
-            def __init__(this, link, rows, copy, make, told, stop, progress, version):
+            def __init__(this, link, rows, copy, make, told, stop, progress, version, theme):
                 this.parts = rows, copy, make, told
 
             def run(this):
