@@ -452,9 +452,11 @@ static bool test_aim(RrhkPointer *at) {
 }
 
 /* A finger aims where it touches: it needs no crosshair, and one left where it last touched only hides the game (Arthur, 30 December 2026: Duck
- * Hunt on his phone). The crosshair is there again as soon as a pad aims, on the screen's own pad too. The choice in F2 is not changed. */
+ * Hunt on his phone). The crosshair is there again as soon as a pad aims, on the screen's own pad too. The choice in F2 is not changed. In a
+ * match this PC's hand is the first one whatever gun it holds, and no finger here aims the other players' guns. */
 bool rrhk_reticle_shown(int player) {
-    return rrhk.pointer_shape != 2 && !(rrhk_touched && aim[player].source == SOURCE_MOUSE);
+    const int hand = shown_local[player] ? 0 : rrhk_session_on ? -1 : player;
+    return rrhk.pointer_shape != 2 && !(rrhk_touched && hand >= 0 && aim[hand].source == SOURCE_MOUSE);
 }
 /* The reticle of each gun in the picture: player 1's in the colour chosen, player 2's in the next one. */
 void rrhk_pointer_draw(SDL_Renderer *renderer, const SDL_Rect *dst) {
