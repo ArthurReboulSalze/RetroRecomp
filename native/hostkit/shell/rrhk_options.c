@@ -882,8 +882,8 @@ int rrhk_option_selected_key(void) {        /* the key the selected row stands f
     return rr_options.row >= 0 && rr_options.row < all.count ? all.keys[rr_options.row] : 0;
 }
 
-/* Up and Down move over the whole list, past the idle rows; Enter, A, + and = change the row to its next value, - to the one before. The graphics
- * rows (D57) change here; the shared rows (game_options.h) too; the others return their key, which the loop runs as the shortcut.
+/* Up and Down move over the whole list, past the idle rows; Enter, A, + and = change the row to its next value, - to the one before.
+ * The graphics rows (D57) change here; the shared rows (game_options.h) too; the others return their key, which the loop runs as the shortcut.
  * -1: the event was used; 0: the loop keeps it (Left/Right turn the ring, Esc and B close, the function keys). */
 int rrhk_option_page_event(RrhkRun *run, const SDL_Event *event) {
     RrhkOptionRows all = option_rows();
@@ -944,7 +944,8 @@ const char *rrhk_row_key(const char *text, RrhkHelpCap cap) {
     return text + n + 1;
 }
 static const char *const part_names[RRHK_PARTS] = {"Graphics", "Misc", "Optimisations"};
-/* The rows of a look not shown (idle), and in multiplayer: the rows the host sets are drawn faded on a guest (the panel's colour over them, the selected one included):
+/* Drawn faded, the panel's colour over them: the rows of a look not shown (idle), and in multiplayer the rows the host sets on a guest (the
+ * selected one included):
  * they show the host's value. The host changes them (session ABI 9: the match then starts again for everyone with the new
  * value); only the pace (` Max speed) stays the session's, faded on every seat. */
 static bool faded(const RrhkOptionRows *all, int row) {
