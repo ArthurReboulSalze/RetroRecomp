@@ -636,7 +636,7 @@ PLAY CD-I.
 ### Commodore 64
 
 In play, **player 1's joystick is in control port 2** (where the games for one player
-read it) and player 2's in port 1; **Ctrl+Alt+J** swaps them, kept per game. The pad's A is the fire button; **Ctrl+Alt+K** sends every key to the machine.
+read it) and player 2's in port 1; **Ctrl+Alt+J** swaps them, kept per game (the row **Swap ports** of the combinations: a button of the pad can do it too, [below](#one-key-for-the-pad-or-the-mouse)). The pad's A is the fire button; **Ctrl+Alt+K** sends every key to the machine.
 The keyboard is read by position: **Escape** is RUN/STOP, **Tab** CTRL, the left **Ctrl** (and left Alt) the Commodore key, **Page Up** RESTORE, **F1 to F8** the
 machine's f1 to f8 (an even one is SHIFT with the key before it), and the cursor keys are its two cursor keys. **Ctrl+Alt+Page Up / Page Down** change the disk of the set, the
 blank save disk last; a game on several disks says so at start, and the help lists both keys first. As on the other computers, the common shortcuts are under Ctrl: **Ctrl+M**, **Ctrl+`**, **Ctrl+Tab** held, **Ctrl+Backspace** held.
@@ -651,6 +651,14 @@ On the Atari ST and the Amiga, player 1's gamepad page starts with an **Acts as*
 mouse only. As the mouse, the left stick and the directions move the pointer, Button A is the left click, Button B the right click and Start
 the Return key. It is kept per game; Captain Blood on the Atari ST starts on Mouse, every other game on Joystick. On the Amiga, choosing Mouse puts **Mouse port** back to Auto when it was on Pad 2, and a CD32 install
 has no such row. The two consoles with a disc drive have it, with a third value, **Both** ([below](#the-amiga-cd32-and-the-cdtv)): as the mouse, a CD32's pad keeps Play and its four other buttons.
+
+### One key for the pad or the mouse
+
+**Ctrl+Alt+J** changes **Acts as** at once, in play (since 1.20.0): on the Amiga 500 and 1200 and the Atari ST the pad is the joystick, then the mouse; on the CD32 and the CDTV it is both, the
+joystick, then the mouse. A plate says it (« Pad: mouse »), and it is kept per game like the row, which shows the key. On the Commodore 64 the same key swaps the two joystick ports.
+
+It is a row of player 1's combinations in F2, **Pad or mouse** (**Swap ports** on the Commodore 64), the last one. Its keys can be moved or cleared there, always with Ctrl or Alt, and the gamepad page gives it a
+button or a combination of the pad, which has none at first. In a multiplayer match everyone's pad is their own; a guest who has a controller port of their own plays it as a joystick, and the key says so.
 
 On the computers (Sharp X68000 and Commodore Amiga), a click in the window captures the mouse and a mouse game
 captures it at launch. **Ctrl+Alt+M** or, since 1.7.0, a **press of the middle button** (the wheel) releases it: neither

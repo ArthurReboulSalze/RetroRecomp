@@ -477,6 +477,14 @@ static bool x_event(const SDL_Event *e, bool *running) {
       rrhk_options_observe(e);
       return false;
    }
+   /* RrhkMachine.swap (Ctrl+Alt+J unless the player moved it) is the kit's too; without both Ctrl and Alt, not while the game has the whole keyboard. */
+   if (key && !ui->capturing && !rrhk_combo_busy() && rrhk_swap_key((SDL_Scancode)key, (Uint16)mod) &&
+       (((mod & KMOD_CTRL) && (mod & KMOD_ALT)) || !(rrc_session() ? session_typing : guest_keyboard))) {
+      kit_key_host[key] = 1;
+      if (mod & KMOD_CTRL) ctrl_taken = true;
+      rrhk_options_observe(e);
+      return false;
+   }
    if (key >= SDL_SCANCODE_F1 && key <= SDL_SCANCODE_F12 && player_host_fkey(key, mod)) {
       fkey_host[key - SDL_SCANCODE_F1] = 1;                         /* the host's until it is let go */
       if (key == SDL_SCANCODE_F5 && rrc_session() && !ui->menu) player_notice(rr_tr("Not during a multiplayer game"));    /* no fast loading in a match */
@@ -489,7 +497,7 @@ static bool x_event(const SDL_Event *e, bool *running) {
    if (e->type == SDL_KEYUP && e->key.keysym.scancode == SDL_SCANCODE_ESCAPE) ca.escape_held = 0;
    if (e->type == SDL_KEYDOWN && e->key.keysym.scancode == SDL_SCANCODE_ESCAPE && ca.escape_held) { rrhk_options_observe(e); return true; }
    if (key == SDL_SCANCODE_ESCAPE && ui->menu) ca.escape_held = 1;
-   if (ui->capturing) return false;
+   if (ui->capturing || rrhk_combo_busy()) return false;      /* a chord being given to a row is no shortcut (Ctrl+Alt with a key for Quit) */
    /* A press of the middle button (the wheel) releases a captured mouse and never reaches the guest. */
    if (e->type == SDL_MOUSEBUTTONDOWN && e->button.button == SDL_BUTTON_MIDDLE && mouse_grab) {
       mouse_grab = false; player_notice(rrhk_tr("Mouse released", "Souris liberee")); return true;

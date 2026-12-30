@@ -706,6 +706,15 @@ static int check(Uint8 *held) {
         const uint8_t *usual = rrhk_adapter()->pad_key_defaults;
         for (int player = 0; player < 2; ++player)
             if (!usual || usual[player * C_ACTIONS + C_KEY1] != SDL_SCANCODE_ESCAPE) { fprintf(stderr, "FAIL C64 RUN/STOP on player %d's pad\n", player + 1); ++failures; }
+        /* the two ports change on Ctrl+Alt+J, the row the Amiga and the Atari ST use for their pad (RrhkMachine.swap) */
+        const bool port = sa.port1;
+        const RrhkSwap *swap = rrhk_adapter()->swap;
+        rrhk_options_init(L"Padkeys");
+        if (!swap || !rrhk_swap_key(SDL_SCANCODE_J, (Uint16)(KMOD_LCTRL | KMOD_LALT)) || key_event(SDL_KEYDOWN, SDL_SCANCODE_J, (SDL_Keymod)(KMOD_LCTRL | KMOD_LALT))) {
+            fprintf(stderr, "FAIL C64 Ctrl+Alt+J is not the kit's\n"); ++failures;
+        }
+        key_event(SDL_KEYUP, SDL_SCANCODE_J, KMOD_NONE);
+        if (swap) { swap->press(); if (sa.port1 == port) { fprintf(stderr, "FAIL C64 the ports did not change\n"); ++failures; } swap->press(); }
         if (c_actions[C_KEY1].pad[0] != SDL_CONTROLLER_BUTTON_X) { fprintf(stderr, "FAIL C64 RUN/STOP is not on X\n"); ++failures; }
     }
 #endif

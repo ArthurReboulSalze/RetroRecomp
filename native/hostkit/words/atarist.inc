@@ -2,6 +2,11 @@
 static const char *const rr_words_atarist[][5] = {
     {"Acts as","Sert de","Funziona come","Actua como","Dient als"},
     {"Ctrl+Alt+Page Down  Next disk","Ctrl+Alt+Page bas  Disquette suivante","Ctrl+Alt+Pag giu  Disco successivo","Ctrl+Alt+Av Pag  Disco siguiente","Strg+Alt+Bild ab  Naechste Diskette"},
+    {"Pad or mouse","Pad ou souris","Pad o mouse","Pad o raton","Pad oder Maus"},
+    {"Pad: both","Manette : les deux","Pad: entrambi","Mando: ambos","Pad: beides"},
+    {"Pad: joystick","Manette : joystick","Pad: joystick","Mando: joystick","Pad: Joystick"},
+    {"Pad: mouse","Manette : souris","Pad: mouse","Mando: raton","Pad: Maus"},
+    {"Press: pad as joystick or mouse","Appui : manette en joystick ou souris","Premi: pad come joystick o mouse","Pulsa: mando como joystick o raton","Druecken: Pad als Joystick oder Maus"},
 };
 #define RR_WORDS_ATARIST_ROWS (&rr_words_atarist[0][0])
 #define RR_WORDS_ATARIST_COUNT (sizeof(rr_words_atarist)/sizeof(rr_words_atarist[0]))

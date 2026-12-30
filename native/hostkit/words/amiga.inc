@@ -12,6 +12,11 @@ static const char *const rr_words_amiga[][5] = {
     {"Mouse port: pad 2","Port souris : manette 2","Porta del mouse: pad 2","Puerto del raton: mando 2","Mausport: Pad 2"},
     {"Normal (this game)","Normale (ce jeu)","Normale (questo gioco)","Normal (este juego)","Normal (dieses Spiel)"},
     {"Pad 2","Manette 2","Pad 2","Mando 2","Pad 2"},
+    {"Pad or mouse","Pad ou souris","Pad o mouse","Pad o raton","Pad oder Maus"},
+    {"Pad: both","Manette : les deux","Pad: entrambi","Mando: ambos","Pad: beides"},
+    {"Pad: joystick","Manette : joystick","Pad: joystick","Mando: joystick","Pad: Joystick"},
+    {"Pad: mouse","Manette : souris","Pad: mouse","Mando: raton","Pad: Maus"},
+    {"Press: pad as joystick or mouse","Appui : manette en joystick ou souris","Premi: pad come joystick o mouse","Pulsa: mando como joystick o raton","Druecken: Pad als Joystick oder Maus"},
     {"Reverse","Retour","Indietro","Retroceso","Rueckwaerts"},
     {"Yellow","Jaune","Giallo","Amarillo","Gelb"},
 };

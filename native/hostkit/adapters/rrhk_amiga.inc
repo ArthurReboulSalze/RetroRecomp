@@ -181,7 +181,7 @@ static void a_pad_mode_set(int mode) {
    x_pad_mode_set(mode);
 }
 static const RrhkPadRow a_pad_rows[2] = {{2, "Mouse port", 3, a_port1_values, a_port1_mode, a_pad_port1_set, a_pad_port1_icon},
-                                         {1, "Acts as", 2, x_pad_modes, x_pad_mode, a_pad_mode_set, x_pad_mode_icon}};      /* not on a CD32 install */
+                                         {1, "Acts as", 2, x_pad_modes, x_pad_mode, a_pad_mode_set, x_pad_mode_icon, true}};      /* not on a CD32 install */
 
 /* The CPU's speed, the player's option (HOST_KIT D14's one exception, the owner's decision of 15 November 2026): Normal (the model's
  * own clock, the default), x2 or x4, as an accelerator card gave. The row on F2's options page cycles it; the choice is kept per game in
@@ -637,7 +637,7 @@ const RrhkMachine *rrhk_adapter(void) {
       machine.frame_start = x_frame_start; machine.finished = x_finished;
       machine.event = x_event; machine.keyboard_pad = x_keyboard_pad; machine.fast_forward = a_fast_forward; machine.game_rect = x_game_rect;
       machine.action_held = x_action_held; machine.combo_actions = 1u << RRC_PAUSE;
-      machine.pad_rows = a_pad_rows; machine.pad_row_count = cd32_pad ? 1 : 2;      /* "Mouse port" on player 2's gamepad page, "Acts as" on player 1's */
+      machine.pad_rows = a_pad_rows; machine.pad_row_count = cd32_pad ? 1 : 2; machine.swap = cd32_pad ? NULL : &x_pad_swap_row;      /* "Mouse port" on player 2's gamepad page, "Acts as" on player 1's */
       machine.media_count = a_media_count; machine.media_current = a_media_current; machine.media_select = a_media_select;
       machine.snap_bound = a_snap_bound; machine.snap_save = a_snap_save; machine.snap_load = a_snap_load;
       machine.digest = a_digest; machine.side_effects = a_side_effects;

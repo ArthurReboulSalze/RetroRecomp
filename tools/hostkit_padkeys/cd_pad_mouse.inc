@@ -55,6 +55,7 @@ static void pad_mouse_checks(void) {
     mouse_game = false; cd_pad_mode_load();
     PM_CHECK(row->get() == 0);
 
+    pm_swap_checks(3);
     cd_pad_mode_apply(0); mouse_game = false; remove("pad-mode.cfg");
     pm_unplug();
     for (int a = 0; a < rrhk_adapter()->action_count; ++a) rrhk_ui()->buttons[0][a] = SDL_CONTROLLER_BUTTON_INVALID;

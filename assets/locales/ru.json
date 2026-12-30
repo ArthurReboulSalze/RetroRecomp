@@ -818,12 +818,22 @@
     "Mouse port: pad 2": "Порт мыши: геймпад 2",
     "Normal (this game)": "Обычная (эта игра)",
     "Pad 2": "Геймпад 2",
+    "Pad or mouse": "Pad or mouse",
+    "Pad: both": "Pad: both",
+    "Pad: joystick": "Pad: joystick",
+    "Pad: mouse": "Pad: mouse",
+    "Press: pad as joystick or mouse": "Press: pad as joystick or mouse",
     "Reverse": "Назад",
     "Yellow": "Жёлтая"
   },
   "runtime:atarist": {
     "Acts as": "Режим",
-    "Ctrl+Alt+Page Down  Next disk": "Ctrl+Alt+Page Down  Next disk"
+    "Ctrl+Alt+Page Down  Next disk": "Ctrl+Alt+Page Down  Next disk",
+    "Pad or mouse": "Pad or mouse",
+    "Pad: both": "Pad: both",
+    "Pad: joystick": "Pad: joystick",
+    "Pad: mouse": "Pad: mouse",
+    "Press: pad as joystick or mouse": "Press: pad as joystick or mouse"
   },
   "runtime:c64": {
     "Ctrl or Alt": "Ctrl or Alt",
@@ -836,7 +846,6 @@
     "Esc / pad X  RUN/STOP | pad B  SPACE": "Esc / pad X  RUN/STOP | pad B  SPACE",
     "Esc, pad X": "Esc, pad X",
     "F1-F8 alone: the C64's f1-f8; pad Select: f1": "F1-F8 alone: the C64's f1-f8; pad Select: f1",
-    "Joystick port 1 or 2": "Joystick port 1 or 2",
     "Key above Tab": "Key above Tab",
     "Loading the disk at its real speed": "Loading the disk at its real speed",
     "Loading the disk, sped up": "Loading the disk, sped up",
@@ -844,12 +853,15 @@
     "Page Up": "Page Up",
     "Player 1's joystick: port %s": "Player 1's joystick: port %s",
     "Player 1's port (Ctrl+Alt+J): %s": "Player 1's port (Ctrl+Alt+J): %s",
+    "Press: swap the joystick ports": "Press: swap the joystick ports",
     "RUN/STOP": "RUN/STOP",
     "S, pad A": "S, pad A",
-    "Save disk in the drive": "Save disk in the drive"
+    "Save disk in the drive": "Save disk in the drive",
+    "Swap ports": "Swap ports"
   },
   "runtime:cd32": {
     "2 players: game menu | pad 2: mouse port": "2 игрока: меню игры | геймпад 2: порт мыши",
+    "A mouse game? Ctrl+Alt+J: pad as the mouse": "A mouse game? Ctrl+Alt+J: pad as the mouse",
     "A mouse game? F2, gamepad page: Acts as": "Игра для мыши? F2, страница геймпада: Режим",
     "Acts as": "Режим",
     "Auto (last used)": "Авто (последнее)",
@@ -859,7 +871,12 @@
     "Mouse port: mouse": "Порт мыши: мышь",
     "Mouse port: pad 2": "Порт мыши: геймпад 2",
     "Pad 2": "Геймпад 2",
+    "Pad or mouse": "Pad or mouse",
     "Pad or mouse (click the window)": "Геймпад или мышь (щёлкни окно)",
+    "Pad: both": "Pad: both",
+    "Pad: joystick": "Pad: joystick",
+    "Pad: mouse": "Pad: mouse",
+    "Press: pad as joystick or mouse": "Press: pad as joystick or mouse",
     "Reverse": "Назад",
     "The Amiga's F1 to F10": "F1–F10 компьютера Amiga",
     "Yellow": "Жёлтая"
@@ -872,6 +889,7 @@
   },
   "runtime:cdtv": {
     "2 players: game menu | pad 2: mouse port": "2 игрока: меню игры | геймпад 2: порт мыши",
+    "A mouse game? Ctrl+Alt+J: pad as the mouse": "A mouse game? Ctrl+Alt+J: pad as the mouse",
     "A mouse game? F2, gamepad page: Acts as": "Игра для мыши? F2, страница геймпада: Режим",
     "Acts as": "Режим",
     "Auto (last used)": "Авто (последнее)",
@@ -880,7 +898,12 @@
     "Mouse port: mouse": "Порт мыши: мышь",
     "Mouse port: pad 2": "Порт мыши: геймпад 2",
     "Pad 2": "Геймпад 2",
+    "Pad or mouse": "Pad or mouse",
     "Pad or mouse (click the window)": "Геймпад или мышь (щёлкни окно)",
+    "Pad: both": "Pad: both",
+    "Pad: joystick": "Pad: joystick",
+    "Pad: mouse": "Pad: mouse",
+    "Press: pad as joystick or mouse": "Press: pad as joystick or mouse",
     "The Amiga's F1 to F10": "F1–F10 компьютера Amiga"
   },
   "runtime:coleco": {

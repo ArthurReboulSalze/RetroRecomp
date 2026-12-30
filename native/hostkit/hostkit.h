@@ -261,7 +261,15 @@ typedef struct {
     int (*get)(void);              /* the value now, 0 .. count - 1 */
     void (*set)(int value);
     int (*icon)(void);             /* the row's icon now (retro_menu.h RR_ICON_ROW_*); NULL: the generic one */
+    bool swapped;                  /* RrhkMachine.swap changes it too: its keys stand after the value */
 } RrhkPadRow;
+
+/* What the machine changes by itself on one press (Ctrl+Alt+J, and the combination of the pad the player gives it): a row of player 1's combinations, on the machines
+ * that have it (30 December 2026). The key and the buttons are the player's to move or clear, like the others'. */
+typedef struct {
+    const char *label, *hint;      /* "Pad or mouse", "Press: ..." (English, translated) */
+    void (*press)(void);           /* in play only; it says the new state itself */
+} RrhkSwap;
 
 enum { RRHK_WHEEL_NONE, RRHK_WHEEL_PLUGGED, RRHK_WHEEL_GAME };
 
@@ -491,6 +499,7 @@ typedef struct RrhkMachine {
     /* Rows of the machine on a player's gamepad page, above its controls (RrhkPadRow). NULL / 0: none. */
     const RrhkPadRow *pad_rows;
     int pad_row_count;
+    const RrhkSwap *swap;             /* NULL: no such row */
     int (*media_count)(void);
     int (*media_current)(void);       /* 0-based */
     bool (*media_select)(int index);  /* false: refused (the notice then names the disc in place) */
@@ -729,6 +738,11 @@ bool rrhk_frame_key(SDL_Scancode key, Uint16 mod);
 /* An adapter's own text naming the menu's key (« F2: controls & options »): that key as the player set it, or the text without it when
  * cleared (16 December 2026). */
 const char *rrhk_menu_key_text(const char *text, char *out, size_t size);
+/* The press is RrhkMachine.swap's: a computer's adapter keeps it from the guest and lets the kit act on it. Its keys in a text that names Ctrl+Alt+J, as the player set
+ * them (or the text without them). */
+bool rrhk_swap_key(SDL_Scancode key, Uint16 mod);
+const char *rrhk_swap_key_text(const char *text, char *out, size_t size);
+bool rrhk_combo_busy(void);              /* a combination is being captured, or « move it here? » waits: a computer's own chords wait too */
 /* `shown` columns of a line of `line`, as wide as a television showed them against its rows: the consoles of 256 columns (a dot clock of 5.37 MHz) and
  * the Mega Drive's 320 (6.71 MHz) fill the same line: 292.6 rows wide on a 60 Hz set (12.27 MHz for square pixels), 354.9 on a 50 Hz one (14.75). */
 static inline int rrhk_tv_width(int shown, int line, bool pal) { return (shown * (pal ? 35487 : 29257) + line * 50) / (line * 100); }

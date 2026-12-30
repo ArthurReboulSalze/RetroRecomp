@@ -121,7 +121,7 @@ static void cd_pad_mode_load(void) {
 static int cd_pad_mode_icon(void) { return cd_pad_choice == RR_CD_PAD_MOUSE ? RR_ICON_ROW_PORT_MOUSE : RR_ICON_ROW_PORT_JOYSTICK; }
 static const char *const cd_pad_modes[] = {"Joystick", "Mouse", "Both"};
 static const RrhkPadRow cd_pad_rows[] = {{2, "Mouse port", 3, cd_port1_values, cd_port1, cd_port1_set, cd_port1_icon},
-                                         {1, "Acts as", 3, cd_pad_modes, cd_pad_mode, cd_pad_mode_set, cd_pad_mode_icon}};
+                                         {1, "Acts as", 3, cd_pad_modes, cd_pad_mode, cd_pad_mode_set, cd_pad_mode_icon, true}};
 
 /* ---- whose keys: direct as on a console, or a computer's while the player gave the whole keyboard to the game (Ctrl+Alt+K) ---- */
 static RrhkMachine cd_table;
@@ -169,7 +169,11 @@ static void cd_frame_start(void *window, void *renderer) {
     cd_keys_owner();
     if (!first) return;
     if (cd_pad_choice == RR_CD_PAD_BOTH) player_notice("Pad or mouse (click the window)");
-    else if (rr_cd32_pad_mode() & RR_CD_PAD_UNSURE && !cd_pad_mode_kept) player_notice("A mouse game? F2, gamepad page: Acts as");
+    else if (rr_cd32_pad_mode() & RR_CD_PAD_UNSURE && !cd_pad_mode_kept) {
+        char text[96];
+        const bool keyed = rrhk_swap_key_text("Ctrl+Alt+J", text, sizeof text)[0] != 0;      /* the player may have taken its key away */
+        rrhk_notice(keyed ? rrhk_swap_key_text(rr_tr("A mouse game? Ctrl+Alt+J: pad as the mouse"), text, sizeof text) : rr_tr("A mouse game? F2, gamepad page: Acts as"), 3500);
+    }
 }
 
 /* ---- one frame ---- */
@@ -262,7 +266,7 @@ static RrhkMachine *cd_machine(void) {
             .settings_loaded = x_settings_loaded, .help_rows = cd_help_rows, .option_rows = x_option_rows, .key_event = cd_key_event,
             .frame_start = cd_frame_start, .finished = x_finished, .event = cd_event,
             .fast_forward = cd_fast_forward, .action_held = x_action_held, .combo_actions = 1u << PAUSE,
-            .pad_rows = cd_pad_rows, .pad_row_count = (int)SDL_arraysize(cd_pad_rows),
+            .pad_rows = cd_pad_rows, .pad_row_count = (int)SDL_arraysize(cd_pad_rows), .swap = &x_pad_swap_row,
         };
         rrc_pad_key_table(&cd_table, rrhk_amiga_keys, SDL_arraysize(rrhk_amiga_keys), RRHK_AMIGA_KEY_COLUMNS, KEY1, cd_pad_default);
     }

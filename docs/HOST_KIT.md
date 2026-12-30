@@ -1864,6 +1864,14 @@ X68000 too, without asking again**.
     included, so the machine ran the same. On the nine Master System and NES games above, sudden changes of the picture within 20 frames of a shot: 407 shown, 34 hidden before
     the rule of the scene, the fades and cuts of the games themselves for most.
     A test run's script takes a gun's shots since: `FRAME gunN X Y trigger` (`rrhk_script.inc`), and `RETRORECOMP_HOST_TEST_CAPTURE_FRAMES=<a>-<b>` keeps every frame of a range.
+* <a id="d75"></a>**D75 — One key for what a machine changes by itself** (Arthur, 30 December 2026: « on intervertit la souris et le pad », then « laisser le joueur binder une combinaison, même si de
+  base on ne bind pas »). `RrhkMachine.swap` (`RrhkSwap`: a name, a hint, a function) is the last row of player 1's combinations, `RR_COMBO_SWAP`, on the machines that set it and nowhere else: « Pad or
+  mouse » (the « Acts as » row: Amiga 500 and 1200, CD32, CDTV, Atari ST, one function in `rrhk_pad_mouse.inc`), « Swap ports » (Commodore 64). NULL: no row, no key, no button, whatever the file holds.
+  * **Ctrl+Alt+J** by default, no pad button. The keys can be moved or cleared on a computer too, unlike the kit's other rows there (`keys_fixed`), but with Ctrl or Alt, and never on a chord the
+    computer's adapter answers itself (`chord_taken`). A press, in play only; the machine says the new state. Entries `swap_key0` to `swap_key2` and `swap_pad`.
+  * **An older file** reads the same: the table's new row is after the others, whose entries have names. A row already on Ctrl+Alt+J keeps it, and this one starts without a key.
+  * **The disc consoles** are a console for the kit and a computer while the whole keyboard is the game's (Ctrl+Alt+K): the player's moved keys come back with the console (`rr_options_read_keys`).
+  * Self-tests: `tools/game_options_selftest.py`, `tools/hostkit_padkeys_selftest.py` (`pm_swap_checks`, each adapter), `tools/hostkit_capabilities_selftest.py` (the real loop: the key, then a button).
 * <a id="d74"></a>**D74 — « Picture shape: Square pixels / TV »** (GitHub issue 47; Arthur, 30 December 2026: « Oui, ajoute-la »). The NES, the Super Nintendo, the
   Master System, the Mega Drive, the Mega-CD and the 32X show each point of their picture square, as before; a television showed 256 columns 8/7 wider,
   and the Mega Drive's 320 a little narrower. The row, in Graphics under « Fit the picture... », gives that shape. Square is the default: no picture changes unasked. Kept for
