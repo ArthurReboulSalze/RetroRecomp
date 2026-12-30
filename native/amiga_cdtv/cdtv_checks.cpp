@@ -249,7 +249,10 @@ static void sound() {
         if (motor == 0x89) b.answer(5);
         b.lines(late);
         check((b.status() & 0x24) == 0x24, "a late reader is told of the stop under way");
+        b.lines(SECTOR_LINES / 2);
+        check(!(b.get(B + 0xBF) & 4), "its end is not told with the answer");
         b.lines(2 * SECTOR_LINES);
+        check(b.get(B + 0xBF) & 4, "it is told by itself, later");
         check((b.status() & 0x24) == (motor ? 0x20 : 0), "then of its end, and the motor is as the last command wants it");
         b.send({0x05, 0, 0, 0, 0, 0, 0});
         b.status();
