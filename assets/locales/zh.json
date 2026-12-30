@@ -811,6 +811,7 @@
     "Acts as": "用作",
     "Auto (last used)": "自动（最后使用）",
     "Auto disk change; if not, Ctrl+Alt+Page Down": "Auto disk change; if not, Ctrl+Alt+Page Down",
+    "Both": "两者",
     "Ctrl+Alt+Page Down  Next disk": "Ctrl+Alt+Page Down  Next disk",
     "Disk %u of %u in drive df0": "Disk %u of %u in drive df0",
     "Forward": "快进",
@@ -829,6 +830,7 @@
   },
   "runtime:atarist": {
     "Acts as": "用作",
+    "Both": "两者",
     "Ctrl+Alt+Page Down  Next disk": "Ctrl+Alt+Page Down  Next disk",
     "Pad or mouse": "Pad or mouse",
     "Pad: both": "Pad: both",

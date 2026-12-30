@@ -811,6 +811,7 @@
     "Acts as": "Funziona come",
     "Auto (last used)": "Auto (ultimo usato)",
     "Auto disk change; if not, Ctrl+Alt+Page Down": "Disco automatico; se no, Ctrl+Alt+Pag giù",
+    "Both": "Entrambi",
     "Ctrl+Alt+Page Down  Next disk": "Ctrl+Alt+Pag giù  Disco successivo",
     "Disk %u of %u in drive df0": "Disco %u di %u nel drive df0",
     "Forward": "Avanti",
@@ -829,6 +830,7 @@
   },
   "runtime:atarist": {
     "Acts as": "Funziona come",
+    "Both": "Entrambi",
     "Ctrl+Alt+Page Down  Next disk": "Ctrl+Alt+Pag giù  Disco successivo",
     "Pad or mouse": "Pad o mouse",
     "Pad: both": "Pad: entrambi",

@@ -20,7 +20,7 @@ static void pad_mouse_checks(void) {
 #else
     const RrhkPointer still = {.x = -1, .y = -1, .offscreen = true};
     RrhkPointer moved, other;
-    PM_CHECK(row && row->count == 2);
+    PM_CHECK(row && row->count == 3);
     if (!row) return;
     remove("pad-mode.cfg");
     x_pad_mode_load();
@@ -54,6 +54,13 @@ static void pad_mouse_checks(void) {
     pm_alone(0); PM_CHECK(!port1.joystick && port1.dx > 0);
     port->set(RR_AMIGA_PORT1_MOUSE); row->set(1); PM_CHECK(port->get() == RR_AMIGA_PORT1_MOUSE);
     port->set(RR_AMIGA_PORT1_FOLLOW); pm_axis(0);
+    /* both: the joystick and the mouse move together, the page names the joystick; once player 2's pad has the port, it is its own */
+    row->set(2); pm_axis(-32000); pm_button(SDL_CONTROLLER_BUTTON_A, 1); pm_alone(0);
+    PM_CHECK(given[200] == (RR_AMIGA_JOY_LEFT | RR_AMIGA_JOY_FIRE) && !port1.joystick && port1.dx < 0 && port1.left && !rrhk_adapter()->pad_default(0, A_FIRE));
+    pm_button(SDL_CONTROLLER_BUTTON_A, 0); pm_axis(0); pm_alone(0); pm_alone(1u << A_FIRE); pm_axis(-32000); pm_button(SDL_CONTROLLER_BUTTON_A, 1); pm_alone(0); pm_alone(0);
+    PM_CHECK(port1.joystick && given[200] == (RR_AMIGA_JOY_LEFT | RR_AMIGA_JOY_FIRE));
+    pm_button(SDL_CONTROLLER_BUTTON_A, 0); pm_axis(0); memset(&port1, 0, sizeof port1); a_set_port1_mode(RR_AMIGA_PORT1_FOLLOW, false);
+    x_pad_apply(0); x_pad_mode_load(); PM_CHECK(row->get() == 2); row->set(1);
     /* kept for the game; a damaged file is the default */
     x_pad_mouse = false; x_pad_mode_load();
     PM_CHECK(row->get() == 1);

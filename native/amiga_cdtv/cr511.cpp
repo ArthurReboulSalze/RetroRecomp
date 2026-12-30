@@ -63,7 +63,10 @@ void Cr511::advance(int64_t now) {
     if (tick_at <= now) { tick_at += second / 75; ticked = true; }
     if (sector_at <= now) sector_due(now);
     if (sound_at <= now) sound_due(now);
-    if (still_at <= now) { still_at = NEVER; change(status & (uint8_t)~(PLAYING | MOTOR), now); }
+    if (still_at <= now && !told) {                     // the end of a stop, once the console has read its beginning: a late reader would be told once
+        still_at = NEVER;
+        change(status & (uint8_t)~(PLAYING | (turning ? 0 : MOTOR)), now);
+    }
 }
 
 void Cr511::sector_due(int64_t now) {
@@ -144,6 +147,7 @@ void Cr511::play(int32_t from, int32_t to, int64_t now) {
         play_state = 0x15;
         if (playing) {
             still_at = now + second / 75;
+            turning = false;
             change(status | PLAYING | DONE, now);
             told = true;
         } else change(status & (uint8_t)~MOTOR, now);
@@ -196,6 +200,7 @@ void Cr511::execute(int64_t now) {
     answering = false;
     answer_at = NEVER;
     const uint32_t first = big(&command[1]), last = big(&command[4]);
+    if (command[0] == 0x01 || command[0] == 0x04 || command[0] == 0x06 || command[0] == 0x89) turning = true;      // these start the motor: the stop under way still ends, and leaves it on
     switch (command[0]) {
         case 0x00: case 0x80:                           // is anybody there
             answer[0] = 0xAA;
@@ -235,6 +240,8 @@ void Cr511::execute(int64_t now) {
         }
         case 0x81:                                      // the status
             status &= (uint8_t)~DONE;
+            // a stop under way, read for the first time: its end is told a sector after this, never while the answer is still on its way (a driver may take the two for one)
+            if (told && still_at != NEVER) still_at = std::max(still_at, now + second / 75);
             told = false;
             answer[0] = status;
             answer_with(1, now);

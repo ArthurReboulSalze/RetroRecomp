@@ -514,6 +514,7 @@ licenses/neofree-bios.md
 licenses/nesrecomp.md
 licenses/pcenginerecomp.md
 licenses/psxrecomp-game.md
+licenses/psxrecomp-saturnllr-permission.md
 licenses/psxrecomp.md
 licenses/rr-chips.md
 licenses/s32x-machine.md

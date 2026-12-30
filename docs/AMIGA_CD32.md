@@ -111,7 +111,7 @@ in the middle and with no less around it than a standard screen (`cd32_view.h`);
 W green, E forward, Q reverse, Enter play, as on the Amiga 1200. On a pad the four colours stand as on the console's own: red at the bottom, blue right, green left, yellow top (since 1.20.0). **A game made for the mouse** is played with the pad too, without a setting: the conversion has a route with the mouse alone, and where the disc hears it and not the pad, the pad is the mouse
 (stick and directions move the pointer, A and B click; Play and the four other buttons stay the console's). **Ctrl+Alt+J**, or **Acts as** at the top of player 1's gamepad page, changes it, per game. Retro-Recomp's keys are direct, as on a console (F1 help, F2 menu; since 1.20.0); the game gets the Amiga's F1 to F10 with Ctrl, or every key with
 Ctrl+Alt+K (`rrhk_amiga_cd.inc`, [CONTROLS.md](CONTROLS.md#the-amiga-cd32-and-the-cdtv)). F8 and F9 take and give back the whole machine, with the drive and the sound in play. The console's 1 KiB of saves is a file
-beside the game (`datas/saves`), written when a game writes it; a restart keeps it.
+beside the game (`datas/saves`), written when a game writes it; a restart keeps it. Pinball Illusions keeps its best scores there and shows them again at a later start (30 December 2026).
 
 The seven buttons of both pads reach the game: read one by one, as `lowlevel.library` does, and red and blue as the two buttons of a joystick.
 
@@ -144,6 +144,8 @@ it was not compared with another emulator. Ultimate Super Skidmarks takes about 
 - **Covers looked up online**: none; a game takes the player's own picture, or the Retro-Recomp cartridge. Public folders of covers exist for both consoles and none is declared yet.
 - **Two players on two PCs**: not planned for 1.20.0. Two pads on one PC work.
 - **A comparison with a real console**: the times of the drive, of a seek and of Akiko's transfers are modelled.
+- **Sprites whose palette is changed at the start of each line** (`BPLCON4`, by the Copper) would have the next line's: vAmiga reads the register when it draws the line. The playfields were corrected
+  ([above](#2-the-machine)); no disc seen shows this one. `BRDSPRT` is read the same way.
 - The time-of-day clock of CIA-A follows the picture; on the console Akiko drives it.
 
 Not planned: the Digital Video (FMV) module.
