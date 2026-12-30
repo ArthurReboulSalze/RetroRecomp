@@ -1516,6 +1516,12 @@ X68000 too, without asking again**.
   a machine whose guest owns its loop is not offered yet. The fallback counters stay cumulative: a frame run again counts, and teaches nothing. Shell:
   `native/hostkit/shell/rrhk_rewind.inc`. Self-test: `tools/hostkit_capabilities_selftest.py` (`rewind_script`). `RETRORECOMP_NO_REWIND`
   keeps it off (`tools/hostkit_ab.py` sets it, so its scripts count the same rows on both sides of a comparison).
+  * **Off, a press says so** (GitHub issue 48, 30 December 2026: a player gave it L2, pulled it, and nothing happened). Its key or its button pressed in play
+    says why, once a press: « Rewind is off: F2 > Options > Rewind » (the menu's key as the player set it, the tile's and the row's own names), « Rewind: Not
+    with this game », « This game writes its save all the time: no rewind ». Nothing is turned on: the copies take memory (`rrhk_rewind_refused`).
+    The same rule holds for the kit's other commands: in a match Rewind, Fast forward and a computer's fast loading say « Not during a multiplayer game »,
+    the pad's Max speed « Set by the host in multiplayer » as its key did, and Change disc with no disc « Not with this game ». A button the game itself has stays the
+    game's, without a word; several buttons together are no press of the game, and speak (`rrhk_combo_may_speak`). Self-tests: `rewind_refused_script`, `rewind_own_button_script`, and the match's tiles in `tools/hostkit_session_selftest.py`.
   * **Off, nothing runs.** The size of a copy (`snap_bound`, one snapshot on some machines) is asked only once the option is on; a
     build without a copy (a bound of 0) then reads « Not with this game ». Every reset forgets the copies: Shift+F1 and the pad's
     Restart (`rrhk_rewind_forget`), a quick load, a resumed session.
@@ -1857,6 +1863,27 @@ X68000 too, without asking again**.
     included, so the machine ran the same. On the nine Master System and NES games above, sudden changes of the picture within 20 frames of a shot: 407 shown, 34 hidden before
     the rule of the scene, the fades and cuts of the games themselves for most.
     A test run's script takes a gun's shots since: `FRAME gunN X Y trigger` (`rrhk_script.inc`), and `RETRORECOMP_HOST_TEST_CAPTURE_FRAMES=<a>-<b>` keeps every frame of a range.
+* <a id="d73"></a>**D73 — A pad's default buttons stand by place** (Arthur, 30 December 2026, « Oui, par position »; issue 49: on a DualShock 4 the four buttons of
+  the Super Nintendo were all in the wrong place, the defaults following SDL's letters).
+  * **The table is a table of places.** `RrhkAction.pad` names a face button by the Xbox pad's letter at that place (A bottom, B right, X left, Y top). Super Nintendo: B
+    bottom, A right, Y left, X top; NES: B bottom, A right, as on the Game Boy. The former default of a row that moved is in `RrhkAction.former_pad`.
+  * **Nintendo's pads** (`shell/rrhk_place.inc`): SDL gives their face buttons by letter. A default nobody touched becomes, on the pad in hand, the letter at the wanted place;
+    it follows the pad when players change pads. The pads are known by the mapping SDL chose (the gamepad database's hint line) or, for SDL's own HID drivers, by the driver's
+    list. GameCube pads have an order of their own; a pad without a diamond (Nintendo 64, Mega Drive, 8BitDo's M30) keeps SDL's letters.
+  * **SDL's switch is not used** (`SDL_GAMECONTROLLER_USE_BUTTON_LABELS` 0): it moves everything at once, so every saved button would need a migration that cannot know on which
+    pad it was made (a file holds one button for all pads), the names on the screen would no longer be the printed ones, and A and B would trade places in the menus. Left at 1,
+    none of the three moves and there is nothing to migrate. Where the system sets it to 0, SDL gives the places itself and the kit adds nothing.
+  * **What a player bound never moves, and a start writes nothing.** A page with a face button in the file is the player's: its other face buttons keep the defaults of the
+    version that wrote it, by letter, as before. The first face button bound from now on writes the page's others as they stand, where the next start would not give them anyway. « Restore defaults » gives the page back: its
+    face buttons are written -1000000, which every version since 1.7.0 reads as an entry that is not there. Files, profiles (D36) and bundles need nothing: there is no new key.
+  * **The « Key » rows of a computer** (D48) are settled again each time the pads are dealt, after the places: a row whose default a combination or another control uses has no button, by
+    the letters of the pad in hand. Such a dropped row is never written as the player's choice, and one the player bound stays.
+  * **The gun's buttons** (`RrhkUi.pointer_pad`) follow the same rules, each player's pad with its own letters (`rrhk_gun_role_button`).
+  * **The pad drawn on a phone** (known by its name) keeps the former defaults: it sends the letters it shows, by the table of before, to games of any version.
+  * **A match** carries each machine's pad words, never the pad's buttons: two players may have different pads and pages.
+  * **Proof:** `tools/hostkit_players_selftest.py`, program `place` (virtual pads whose raw buttons are known by place: both kinds of table, two players, pads changing hands; 528
+    saved pages compared with the former rule on both pads; one bind, a clear, Restore defaults; the gun; the drawn pad; the list of pads), `tests/test_pad_places.py` (the two
+    tables). **Not proved:** a real Nintendo, GameCube or 8BitDo pad, on either system.
 * <a id="d72"></a>**D72 — A resolution too heavy for this PC is said** (28 December 2026; the PlayStation's own notice since 1.7.7, asked for its second core by the
   review of its graphics rows). A machine that draws above the console's resolution, by the player's choice, says how much in `RrhkMachine.drawn_scale`. The kit
   (`native/hostkit/shell/rrhk_heavy.inc`) counts five seconds of play: 8 % behind the console's rate, and one notice, until the resolution changes, asks to lower it, with F2 (the

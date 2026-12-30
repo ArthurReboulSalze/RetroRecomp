@@ -30,7 +30,10 @@ final class Link extends Calls {
             @Override public String phoneName() { return library.phoneName; }
             @Override public List<String> tokens() { return library.computers(); }
             @Override public void know(String token, String computer) { library.know(token, computer); }
-            @Override public String made(String console, String file) { return library.made(console, file); }
+            @Override public String app() { return library.app; }
+            @Override public int contract() { return Games.CONTRACT; }
+            @Override public org.json.JSONObject card(String console, String file) { return library.card(console, file); }
+            @Override public List<String> files(String console) { return library.files(console); }
             @Override public List<String> addresses() { return Link.addresses(); }
             @Override public void changed() { screen.post(heard::changed); }
             @Override public void note(String what, Throwable why) { Log.w("Retro-Recomp", why == null ? what : what + ": " + why); }

@@ -22,6 +22,7 @@
 
 namespace rr_chips {
 
+RR_ALL_NAMED_FROM_HERE
 class Machine {
 public:
     Agnus agnus;
@@ -42,6 +43,7 @@ public:
     // The ROM never answers at 0 again, whatever CIA A's port says (as Gayle does it on the A600 and the A1200): for a caller whose ROM
     // holds nothing a program could want there.
     bool overlay_over = false;
+    RR_HOLE(1);
     // The display windows of the lines since the caller last cleared this, in one box: left, top, right, bottom, in super high resolution
     // pixels (four to one that DIWSTRT counts) and in lines; right and bottom are the first ones outside. All 0: none was open.
     uint16_t window[4]{};
@@ -130,19 +132,23 @@ private:
 
     RR_IS_1200(aga);
     bool has_sound;
+    RR_HOLE(1);
     // The CIAs, the keyboard, Paula and the sound stand still, but for their counting, for `quiet` clocks; `late` of them are not counted yet.
     uint32_t quiet = 0, late = 0;
     bool remembered = true;     // the present colour clock, and what the bus did in it, are among those Denise has to draw
     uint8_t tick;               // colour clocks until the CIAs' next tick
     uint8_t missed = 0;         // the CPU's missed slots in a row
+    RR_HOLE(1);
     uint16_t data = 0;          // the last word on the chips' data bus
     bool data_owed = false;     // it is the Blitter's `last_word`
+    RR_HOLE(5);
     // When a chip put one there, and the last one of the CPU's accesses `ahead`, with its time; 0: none.
     uint64_t data_at = 0, ahead_at = 0;
     // The frame is given to the caller at this clock at the latest: a program can keep the beam from the place where one ends, with lines of 18 clocks or
     // fewer (BEAMCON0, HTOTAL), and the caller's window must go on answering.
     uint64_t frame_ends_by = LONGEST_FRAME;
     uint16_t data_ahead = 0;
+    RR_HOLE(6);
     Bus bus;
     uint32_t frames = 0;        // the first one has no pulse for CIA A
     uint32_t clocks_drawn = PAL_CLOCKS;         // colour clocks of a line of the picture
@@ -151,10 +157,13 @@ private:
     // Denise draws many clocks of a line at once: how many wait for her, from which on, and the writes she has to hear in them.
     uint16_t undrawn = 0, undrawn_from = 0, undrawn_line = 0, heard = 0;
     uint16_t frame_lines = 313;     // of the frame before
-    Word writes[WRITES];
+    RR_HOLE(6);
+    Word writes[WRITES]{};
     uint8_t window_news = 2;    // on how many lines more Denise has to be asked for her display window
+    RR_HOLE(7);
     Sound sound;
     uint16_t disk_news = 0;     // the disk's interrupts from a write, for the next clock
+    RR_HOLE(6);
 
     // Pixels a colour clock has in the picture: high resolution, or super high with the ECS Denise or Lisa.
     uint32_t pixels() const { return aga ? Lisa::PIXELS : denise.ecs ? FINE_PIXELS : PIXELS; }
@@ -197,5 +206,6 @@ private:
     uint16_t custom_read(const RrMemory &memory, uint16_t reg);
     void custom_write(const RrMemory &memory, uint16_t reg, uint16_t value);
 };
+RR_ALL_NAMED_TO_HERE
 
 }  // namespace rr_chips

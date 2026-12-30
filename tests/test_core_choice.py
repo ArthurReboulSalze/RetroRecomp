@@ -18,6 +18,14 @@ from tests.test_default_core import BatchCase
 from tests.test_machine_cores import command_line
 
 
+def setUpModule():
+    """The PlayStation's second core as it is while it is developer only, whatever its switch says and on both systems: these are the rules of any core. Where one is offered, a test says so."""
+    beetle, second = machine_cores.CORES['psx']
+    closed = patch.dict(machine_cores.CORES, {'psx': (beetle, replace(second, developer_only=True))})
+    closed.start()
+    unittest.addModuleCleanup(closed.stop)
+
+
 def english(key, **values):
     return tr(key, 'en', **values)
 
@@ -147,6 +155,25 @@ class OfferTests(unittest.TestCase):
                 self.assertEqual(str(refused.exception) == reason(), told)
 
 
+    def test_the_playstation_s_record_the_day_its_flag_falls(self):
+        """The record as it is, the flag aside: the row and its card, none for a light gun game, and the reason where the core cannot be built."""
+        beetle, second = machine_cores.PLAYSTATION
+        opened = replace(second, developer_only=False)
+        menu = MenuTests('test_the_rows')
+        menu.setUp()
+        self.addCleanup(menu.doCleanups)
+        with patch.dict(machine_cores.CORES, {'psx': (beetle, opened)}):
+            with patch('retrorecomp.psxr_engine.unavailable', return_value=''):
+                for gun, rows in (('', 1), ('is played with a light gun', 0)):
+                    menu.games._refusals.clear()
+                    with self.subTest(gun=gun), patch('retrorecomp.psxr_conversion.refusal', return_value=gun):
+                        self.assertEqual(len(menu.cores('psx', {'core': 'beetle'})), rows)
+            with patch('retrorecomp.psxr_engine.unavailable', return_value='On Windows only for now.'):
+                self.assertEqual((machine_cores.offered('psx'), run_options({}).get('psx_core')), ((beetle,), None))
+                code, err, options = command_line(['convert', 'game', '--core', 'psxrecomp'], systems=('psx',))
+                self.assertEqual((code, options, 'On Windows only for now.' in err), (2, None, True), err)
+
+
 def never():
     return False
 
@@ -181,11 +208,12 @@ class WordsTests(unittest.TestCase):
         # the PlayStation's second core makes no game while it is developer only; the day it does: a memory card each
         self.assertEqual(said('psx', 'beetle', 'psxrecomp'), 'PSXRecomp is in development: the game is measured, none is made, and yours stays as it is.')
         beetle, second = machine_cores.PLAYSTATION
-        with patch.dict(machine_cores.CORES, {'psx': (beetle, replace(second, developer_only=False))}):
+        with patch.dict(machine_cores.CORES, {'psx': (beetle, replace(second, developer_only=False, carry_saves=''))}):
             for now, to, name in (('beetle', 'psxrecomp', 'PSXRecomp'), ('psxrecomp', 'beetle', 'Beetle PSX')):
                 self.assertEqual(said('psx', now, to), f'The game is made again with {name}. {match}\n\nEach core keeps its own saves and quick states.')
-        # its cards copied across once, when the core that takes over has none (Core.carry_saves): said both ways, the core named by the machine's record
-        carrying = replace(second, developer_only=False, carry_saves=f'{__name__}:never')
+        # its cards are copied across once, when the core that takes over has none (Core.carry_saves, on its record): said both ways
+        carrying = replace(second, developer_only=False)
+        self.assertTrue(carrying.carry_saves)
         with patch.dict(machine_cores.CORES, {'psx': (beetle, carrying)}):
             for now, to, name in (('beetle', 'psxrecomp', 'PSXRecomp'), ('psxrecomp', 'beetle', 'Beetle PSX')):
                 self.assertEqual(said('psx', now, to).partition('\n\n')[2], f'If {name} has no saves for this game yet, yours are copied to it. '

@@ -6,7 +6,7 @@ As RR-Chips was first offered. It is supported since, plays multiplayer matches 
   the core used when nothing is chosen, and its games do not change. On the command line: `--amiga-core chips`, `--a1200-core chips`.
 - **Its games are finished games**: window, menus, saves, quick states, cover, notices and report, on Windows and Linux, checked as every Amiga
   game is. Each conversion also compares the game with vAmiga and writes the result in the report (`vamiga_comparison`).
-- **What it does not have:** no multiplayer. Games on floppy disks and Amiga 500 installs that need a Kickstart are
+- **What it does not have:** no multiplayer. Amiga 500 installs that need a Kickstart are
   converted with vAmiga: the log says why before the conversion, and the row and the report name the core the game runs on.
 - The two cores share the game's own saves, and nothing else: quick states, learned paths and play records (F12) are each core's own. With « Resume last session », a session
   left on one core is set aside once the game is played on the other, and the game says that it starts anew: a newer save is never replaced by an older one. The session is kept

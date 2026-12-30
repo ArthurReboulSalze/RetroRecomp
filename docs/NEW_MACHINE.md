@@ -144,7 +144,8 @@ The registration steps below have the detail; this is the list a reviewer ticks 
   firmware messages in eight languages, the firmware flags of `campaign.py` and `ab_conversion.py` with their help text.
 - [ ] **Builds that travel**: text scripts in LF, a Linux link that groups its archives (GNU ld), resources written only when
   their bytes change, a deep installation folder that keeps paths under the Windows limit, two first conversions on a fresh
-  toolchain folder that share one setup instead of cloning the engine twice.
+  toolchain folder that share one setup instead of cloning the engine twice. An installation folder whose name has an accent and a space: CMake puts a
+  step longer than a Windows command line in a `.bat` written in UTF-8, which Windows reads in the console's code page (`psxr_engine.build_target`).
 
 Evidence: `tests/test_machine_registry.py` with no gap, the full suite green, `python -B tools/prepare_publication.py
 --tracked` and `python -B tools/status_lint.py` clean, and the first game converted from an empty library with its
@@ -601,7 +602,7 @@ cases, no failed gate. Synthetic profiles prove each gap is found.
 A machine may be converted by **more than one core** (engine), so that a new one grows beside the core players use and takes
 its place when it is ready (1.15.2). Each game is converted by one core only, so a GPL core and a noncommercial one never meet in
 one executable. The Master System and the Game Gear declare two (« RR-Banked » and « Functions (smsggrecomp, mstan) », two modes of
-one build: `Core.backend`), and the PlayStation a second one in development, offered nowhere (« PSXRecomp (RetroPortingToolKit,
+one build: `Core.backend`), and the PlayStation a second one, experimental and on Windows only (« PSXRecomp (RetroPortingToolKit,
 mstan) » beside Beetle PSX, with a converter of its own, as the Amiga's « RR-Chips » beside vAmiga: `Core.converter`, which receives the batch's file as it is, before the machine's converter unpacks it, and
 ends with an exception whose `nothing_published` is true while it publishes no game: the row's outcome is then `measured`,
 neither a success nor a failure);
@@ -610,6 +611,10 @@ neither a success nor a failure);
 **The rule for the player's choice** (Arthur, 29 December 2026): every machine with several cores, today's and later ones, has « Automatic · recommended » first in its « Core » list, « Reconvert with <core>… » on the right click of a
 game, and the card that says what stays. All three come from the core's record in `machine_cores.CORES`, with no window code: write the record, and look at the games to fill in what the card says.
 `tests/test_core_choice.py` (`RecordAloneTests`) gives an invented second core to every machine that has one and reads the three.
+
+**A second core may open as experimental on one system only** (declared exception, 29 December 2026). The rule that an experimental machine is offered on Windows and on Linux is a rule for a
+*machine*: a player must not be left without a way to convert the game. Beside a supported core that runs on both, that way is there. PSXRecomp opens on Windows alone: `Core.available` says no elsewhere,
+the choice does not show, and the page and the notes say « on Windows ». To become `supported`, or the first core, it needs Linux as any machine does.
 
 1. **Declare the cores** in `retrorecomp/machine_cores.py` (`CORES`), never in the machine's profile: the profile module is a
    code input of the machine, so a core written there would move the working core's stamp at every edit of the new one (the

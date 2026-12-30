@@ -1,13 +1,13 @@
-"""PSXRecomp, the engine of the PlayStation's second core (in development, developer only): its pin, its tools, a player's BIOS as C.
+"""PSXRecomp, the engine of the PlayStation's second core: its pin, its tools, a player's BIOS as C.
 
 PSXRecomp (RetroPortingToolKit, mstan) translates a disc's boot program and a BIOS to C ahead of time and links them with a PlayStation
 runtime of its own (GPU, SPU, CD-ROM, MDEC, GTE). It is under the PolyForm Noncommercial License 1.0.0 with the additional permissions of
 its PERMISSIONS.md (licenses/psxrecomp.md). A game is made by one core: our Beetle PSX core (GPL-2.0) is never built into a game of this
 one, and `check_link_inputs` refuses the comparison front ends the engine carries (they are named after their emulators).
 
-**That is not enough to publish a game.** At the pin, the engine's own docs/PROVENANCE.md names code of its runtime that follows the source
-of Beetle PSX (one routine of spu.c « ported verbatim », the cycle and instruction-cache model, mdec.c, cdrom.c) and of DuckStation
-(CC BY-NC-ND: gpu.c, cdrom.c). Every game of this core holds that code; no check of ours can take it out. `PROVENANCE_CLEARED` is the bar.
+At the pin, the engine's own docs/PROVENANCE.md names code of its runtime that follows the source of Beetle PSX (one routine of spu.c « ported verbatim », the
+cycle and instruction-cache model, mdec.c, cdrom.c): our games hold it, credited. What it says follows DuckStation (CC BY-NC-ND) is taken out of them (psxr_parts.py).
+Whether a game may be published is psxr_gate.py's to say (`publication_bar`).
 
 The engine is a git checkout at the pin, never written: none of its files is in this repository. Two files of ours follow its text and are under its
 terms, with its author's permission: psxr_rows.h and psxr_precision.h (licenses/psxrecomp.md says what each follows). Our builds read a copy of it under
@@ -16,8 +16,7 @@ besides is given from outside: the C++ standard headers it takes through others 
 SDL2 names (`SDL2_NAMES`), our static SDL2 and a static zlib. Its own dependencies (libchdr in its tree; libwebp's decoder) are fetched by
 its build from the addresses and SHA-256 of its `third_party/deps.manifest`.
 
-The core is offered nowhere: `offered` is true only where a developer who runs Retro-Recomp from its source names a checkout
-(RETRO_RECOMP_PSXRECOMP).
+While machine_cores.py says that the core is developer only, `offered` is true only where a developer names a checkout (RETRO_RECOMP_PSXRECOMP).
 """
 from __future__ import annotations
 
@@ -25,19 +24,21 @@ import hashlib
 import os
 import re
 import sys
+import threading
+import time
 from pathlib import Path
 
+from . import psxr_parts
 from .core import ConversionError
 from .paths import ROOT
 
-PSXRECOMP_REV = '30537de6b07401a9a3b5b39c84edda30a01068d4'
+PSXRECOMP_REV = 'a7a8041eb18f6962dadd0dc36c76561c0d74777d'
+DOWNLOAD_MB = 40                        # what a player's PC fetches of that revision, with its submodules and zlib (measured on 29 December 2026: 39)
 PSXRECOMP_URL = 'https://github.com/RetroPortingToolKit/psxrecomp.git'
 CHECKOUT = 'RETRO_RECOMP_PSXRECOMP'
-# The revision at which the engine's runtime was found free of code that follows Beetle PSX or DuckStation, on Arthur's word: none yet. A game
-# of this core may be published only when this is the pin, so that a new pin is read again (`publication_bar`).
-PROVENANCE_CLEARED = ''
 # The submodules a game's build reads. The netplay ones (lib/recomp-net, lib/retcomm-rbengine) are switched off and never fetched.
 SUBMODULES = 'external/shared-cores'
+SUBMODULE_UPDATE = ('submodule', 'update', '--init', '--depth', '1', '--jobs', '8', SUBMODULES)        # nine small repositories, side by side
 ZLIB = 'psx_zlib'                       # its row in the engine's own list of archives
 
 # The engine's BIOS profile for each BIOS it knows, by the SHA-256 the profile pins: the 3.0 BIOS of each region, which are also this
@@ -137,8 +138,91 @@ static void rr_pgxp_follow(void) {
 #endif
 '''
 # In a match the memory card is the host's, in memory: the engine wrote its file after every save and made one where there was none.
+# Before the line where the end of a seek forgets the place that was asked for (cdrom.c). With our rule for second answers (clean/psxr_drive.h) that end is still told when a Setloc
+# came meanwhile, and that Setloc is for the next command.
+KEPT_SETLOC = '        if (s_setloc_lba == drive_head_lba)         /* a Setloc sent during the seek stays, for the next command (Retro-Recomp) */\n'
+# An answer of the drive is seen when its interrupt comes, and not before (cdrom.c). The engine fills the flags and holds the interrupt for CDROM_IRQ_PRESENT_DELAY: what a game read or
+# acknowledged in between never had its interrupt. Resident Evil 2 empties the drive (PsyQ's CdFlush) at that moment and stayed black, its library waiting for the answer it had thrown away.
+# On a console the flags are the interrupt's; of the rest PSX-SPX (cdromdrive.md) says: the response is there first, the busy bit ends, « the response can be read immediately », and the
+# interrupt comes « 1000-6000 cycles later ». Ours is the careful choice, not the console's order: until the interrupt is due the flags, the response and the bit that says there is one
+# show nothing, the command of a first answer is still busy, and an acknowledge leaves it all. Whatever a game waits for, it then finds the answer whole. No interrupt moves.
+TOLD_TOGETHER = (
+    (3180, '/* Retro-Recomp: an answer whose interrupt is not due yet: the game cannot see it. */\n'
+           'static int rr_not_told(void) { return irq_flag && psx_cycle_count < cdrom_irq_present_due; }\n\n'),
+    (3194, '        if (rr_not_told()) s &= (uint8_t)~(1 << 5);         /* seen with its interrupt, not before (Retro-Recomp) */\n'),
+    (3199, '        if (rr_not_told() && (irq_flag == CDIRQ_ACK || irq_flag == CDIRQ_ERROR)) s |= (1 << 7);      /* busy until then: a game may read the response as soon as it is not (Retro-Recomp) */\n'),
+    (3204, '        if (rr_not_told()) break;\n'),
+    (3216, '        if (rr_not_told() && (index_reg & 1)) { ret = 0xE0; break; }\n'),
+    (3287, '            if (rr_not_told()) val &= (uint8_t)~0x1Fu;      /* what was not seen is not acknowledged (Retro-Recomp) */\n'))
+# The instruction right after a load still has the old value of the register, on the console and in the engine's interpreter (recompiler/src/code_generator.cpp). The translator holds
+# back the loads it finds simple, and wrote the others at once: before a branch or a jump, before a second load of the same register, two such pairs in a row, LWL and LWR, the
+# stack pointer. Tekken 3's drawing tests a value of the GTE that way, from the slot of the branch before (0x800374FC, 0x80037728). Here those of a block are held as well: the new
+# value waits in rr_new_0 or rr_new_1 (two can wait at once, never two of one kind of address) while the next instruction runs.
+AFTER_A_LOAD = (
+    (77, '/* Retro-Recomp: LWL or LWR that completes the register just loaded: the console gives it the new value. */\n'
+         'static bool rr_forwarded(uint32_t w, uint32_t r) { const uint32_t op = w >> 26; return (op == 0x22u || op == 0x26u) && ((w >> 16) & 31u) == r && ((w >> 21) & 31u) != r; }\n'
+         '/* The register a load writes, LWL and LWR too; -1: no load. */\n'
+         'static int rr_loaded(uint32_t w) { const uint32_t op = w >> 26, rt = (w >> 16) & 31u; return op == 0x22u || op == 0x26u ? (rt ? static_cast<int>(rt) : -1) : delayed_gpr_dest(w); }\n'
+         '/* Whether the instruction after a load of r would see, or hand on, the difference. */\n'
+         'static bool rr_minds(uint32_t w, uint32_t r) { return !rr_forwarded(w, r) && (insn_reads_gpr_cg(w, r) || rr_loaded(w) == static_cast<int>(r)); }\n'
+         'static thread_local std::string rr_early;       /* the loads in a branch\'s slot that stay read too early */\n'),
+    (2881, '    uint32_t rr_held = 0u, rr_held_dest = 0u;       /* Retro-Recomp: the load just before, whose value waits */\n'
+           '    uint32_t rr_half = 0u;                          /* the first of LWL and LWR, just before: the register as it was is kept */\n'),
+    (3083, '            const uint32_t rr_before = rr_held, rr_before_dest = rr_held_dest;\n'
+           '            const bool rr_second = rr_half != 0u && rr_half + 4u == addr;\n'
+           '            rr_held = 0u; rr_half = 0u;\n'
+           '            {\n'
+           '                const int rr_dest = rr_loaded(instr);\n'
+           '                const auto rr_next = exe_.read_word(addr + 4u);\n'
+           '                if (rr_dest > 0 && rr_next.has_value() && !(delayed_load_active && delayed_load_addr == addr) && rr_minds(*rr_next, static_cast<uint32_t>(rr_dest))) {\n'
+           '                    if ((addr + 4u == exit_branch_addr || addr + 4u <= block.end_addr) && !extra_labels_.count(addr + 4u)) {\n'
+           '                        rr_held = addr; rr_held_dest = static_cast<uint32_t>(rr_dest);\n'
+           '                        if (precision_region_body_) ss << region_flush();\n'
+           '                        precision_span.barrier();\n'
+           '                        emitted = fmt::format("    {{ const uint32_t rr_was = cpu->gpr[{}];     /* a load the next instruction does not see yet */\\n", rr_dest) + emitted +\n'
+           '                            fmt::format("\\n    rr_new_{} = cpu->gpr[{}]; cpu->gpr[{}] = {}; }}", (addr >> 2) & 1u, rr_dest, rr_dest,\n'
+           '                                rr_second ? fmt::format("rr_new_{}", ((addr >> 2) & 1u) ^ 1u) : std::string("rr_was"));\n'
+           '                    } else if (insn_reads_gpr_cg(*rr_next, static_cast<uint32_t>(rr_dest)) || insn_reads_gpr_cg(exe_.read_word(addr + 8u).value_or(0u), static_cast<uint32_t>(rr_dest))) {\n'
+           '                        /* a label between the two: written in the C, where the conversion counts it (a second load of the register counts when it is read at once) */\n'
+           '                        emitted += fmt::format("  /* Retro-Recomp: read too early: 0x{:08X} */", addr);\n'
+           '                    }\n'
+           '                } else if (rr_dest > 0 && rr_next.has_value() && !(delayed_load_active && delayed_load_addr == addr) && rr_forwarded(*rr_next, static_cast<uint32_t>(rr_dest)) &&\n'
+           '                           addr + 4u <= block.end_addr && !extra_labels_.count(addr + 4u)) {\n'
+           '                    rr_half = addr;\n'
+           '                    emitted = fmt::format("    rr_new_{} = {};     /* the register before the first half of an unaligned load */\\n", (addr >> 2) & 1u,\n'
+           '                        rr_second ? fmt::format("rr_new_{}", ((addr >> 2) & 1u) ^ 1u) : fmt::format("cpu->gpr[{}]", rr_dest)) + emitted;\n'
+           '                }\n'
+           '            }\n'),
+    (3084, '            if (rr_before != 0u && rr_before + 4u == addr && !writes_gpr(instr, rr_before_dest))\n'
+           '                ss << config_.indent << fmt::format("cpu->gpr[{}] = rr_new_{};  /* load-delay writeback */\\n", rr_before_dest, (rr_before >> 2) & 1u);\n'),
+    (3182, '                const bool rr_slot_load = addr == block.start_addr && dsl_flush_at_.count(addr) != 0;      /* Retro-Recomp: a load in the slot of the branch before */\n'
+           '                if (rr_slot_load) {\n'
+           '                    if (precision_region_body_) ss << region_flush();\n'
+           '                    ss << config_.indent << fmt::format("psx_dsl_cookie = dirty_ram_ld_delay_begin(cpu, 0x{:08X}u, 0x{:08X}u);\\n", runtime_pc(addr), instr);\n'
+           '                }\n'),
+    (3228, '                if (rr_slot_load)\n'
+           '                    ss << config_.indent << fmt::format("dirty_ram_ld_delay_end(cpu, psx_dsl_cookie, 0x{:08X}u);\\n", instr);\n'
+           '                if (rr_held != 0u && rr_held + 4u == addr && !writes_gpr(instr, rr_held_dest))      /* the link of a call wins */\n'
+           '                    ss << config_.indent << fmt::format("cpu->gpr[{}] = rr_new_{};  /* load-delay writeback */\\n", rr_held_dest, (rr_held >> 2) & 1u);\n'
+           '                rr_held = 0u;\n'),
+    (4263, '    rr_early.clear();\n'),
+    (4266, '        if (ex.type == ControlFlowType::JumpLink) {      /* the function called begins by reading what the slot loads: named, not held back */\n'
+           '            const auto rr_slot = exe_.read_word(ex.address + 4u), rr_first = exe_.read_word(ex.target);\n'
+           '            const int rr_dest = rr_slot.has_value() ? rr_loaded(*rr_slot) : -1;\n'
+           '            if (rr_dest > 0 && rr_first.has_value() && insn_reads_gpr_cg(*rr_first, static_cast<uint32_t>(rr_dest)) && !rr_forwarded(*rr_first, static_cast<uint32_t>(rr_dest)))\n'
+           '                rr_early += fmt::format("    /* Retro-Recomp: read too early: 0x{:08X} */\\n", ex.address + 4u);\n'
+           '        }\n'),
+    (4290, '                if (!rr_forwarded(*sw, site.rt) && (insn_reads_gpr_cg(*sw, site.rt) || insn_reads_gpr_cg(exe_.read_word(succ + 4u).value_or(0u), site.rt))) rr_early += fmt::format("    /* Retro-Recomp: read too early: 0x{:08X} */\\n", ds);\n'),
+    (4307, '    out += rr_early;\n'
+           '    out += "    uint32_t rr_new_0 = 0, rr_new_1 = 0; (void)rr_new_0; (void)rr_new_1;\\n";\n'),
+    # a load in a branch's slot: LWL and LWR too, and a next instruction that is a branch or loads the same register
+    *psxr_parts.lines(((4271, 4271, '        const int rt = rr_loaded(*dw);\n'), (4280, 4280, '            if (!sw.has_value() || !rr_minds(*sw, site.rt)) continue;\n'),
+                       (4283, 4284, '                !(sop >= 0x14u && sop <= 0x17u) &&       /* a branch too: see rr_slot_load */\n'))))
+# What AFTER_A_LOAD writes in the C where a load is still read too early (its address).
+READ_TOO_EARLY = re.compile(r'/\* Retro-Recomp: read too early: 0x([0-9A-F]{8}) \*/')
 FIXES = (
-    ('runtime/src/dirty_ram_interp.c', '751324dc8c71a61008a04cb35009cd9d08ba296c8fafba118ec01beb1b44586e', (
+    ('recompiler/src/code_generator.cpp', '161091986a137fba26b82dc8194a906b4366da67a4ed2723e0674638601c75fb', AFTER_A_LOAD),
+    ('runtime/src/dirty_ram_interp.c', '420fe7994c9942f385abebb3b905376319c0f7e38eaeec8795c50a8760a4d6d8', (
         (422, 'static int ld_instruction_writes(uint32_t, uint32_t);\n'),
         (472, '        /* A call that links into rt: its write comes after the load and wins. The load lands when the call\'s own delay slot\n'
               '         * starts, so it lands the link. */\n'
@@ -158,7 +242,12 @@ FIXES = (
                '            for (int i = 0; i < 6; ++i) response_push(bin_to_bcd(part[i]));\n'
                '            set_irq(CDIRQ_ACK);\n'
                '            break;\n'
-               '        }\n'),)),
+               '        }\n'),
+        (2860, KEPT_SETLOC),
+        *TOLD_TOGETHER,
+        # A sector that arrives in the small delay after an acknowledge waits for its end, as one that was there before: told at once, it took the place of the sector the game was
+        # about to copy, or passed before the one that waited.
+        *psxr_parts.lines(((3005, 3005, '        if (irq_flag == 0 && !pending_present_due) {\n'), (3013, 3013, '        } else if (irq_flag != 0 && dma_cdrom_transfer_active()) {\n'))))),
     ('runtime/src/traps.c', '1a45ae75612d5e77b91e4f602b1055f0e32b514accb933508d9bfd29c8d8d6a0', (
         (1051, '                /* The run that was saved took this check one call deep, where a switch of threads asked by the handler waits for the end\n'
                '                 * of the block. A game entry makes the check itself, at that depth; for any other code it is made here as if there. */\n'
@@ -166,8 +255,8 @@ FIXES = (
                '                g_psx_dispatch_depth = 1;\n'
                '                if (!psx_game_text_native_ok(run_pc))\n'),
         (1055, '                g_psx_dispatch_depth = 0;\n'))),
-    ('runtime/src/debug_server.c', 'b3a06c93479027b7704914e320c86353d57f4ae71df4d28328b833b896637367', (      # a hidden run waits at its first frame, however fast the PC
-        (10602, '        s_paused = s_pause_enabled && e[1] == \'h\';\n'),)),
+    ('runtime/src/debug_server.c', '2f40155a4a69f37c04be08f031684030e0ade1bcf86ace716856260f218c709a', (      # a hidden run waits at its first frame, however fast the PC
+        (10609, '        s_paused = s_pause_enabled && e[1] == \'h\';\n'),)),
     ('runtime/src/gpu_sw_renderer.c', 'e382ff0fbc0e9f27aedff576bdb3a7ce71fcf48b079d5a0ae2ac587c4483a799', (
         (777, '#ifndef RR_REFERENCE\n#include "psxr_rows.h"\n#endif\n'),
         (803, _by_rows('rr_plain_row(t, y, sx, ex, NULL, color);')),
@@ -181,33 +270,33 @@ FIXES = (
         (1322, _by_rows('rr_plain_row(t, py, sx, end, NULL, color);', '1', 'int end = ex + 1;', 'py', 'end')),
         (1378, _by_rows('rr_rect_row(t, py, sx, ex, x, u, tv, clut_x, clut_y, texpage);', '!g_texture_filter && s == 1',
                         'int sx = max_i(x, t->cx1), ex = min_i(x + w, t->cx2 + 1);', 'py')))),
-    ('runtime/src/memcard.c', 'fa31637626f813e86959f1e50e6098336b3dfdded4abceba071ae227e527dde1', (
-        (52, 'int rr_card_held;                        /* a match: the card stays in memory, its file is neither made nor written (psxr_match.inc) */\n'),
-        (248, '            if (rr_card_held) { cards[i].present = 1; continue; }\n'),
-        (350, '    if (rr_card_held) return;\n'))),
+    ('runtime/src/memcard.c', '53c51c4d7a08021c190e0f6ef1a602fd709c9417e942b53d0682d8d3d0480991', (
+        (55, 'int rr_card_held;                        /* a match: the card stays in memory, its file is neither made nor written (psxr_match.inc) */\n'),
+        (290, '            if (rr_card_held) { cards[i].present = 1; continue; }\n'),
+        (383, '    if (rr_card_held) return;\n'))),
     ('runtime/include/psx_cyc.h', 'b39c927ad788d425d1e051ea2d40a3fdd401efaec5621b1de2f4cc9a15826566', (
         (95, '#ifdef RR_HELD_CHARGE                    /* read a second time by psxr_translated.h, for code that holds its sum back */\n#define RR_HELD_CHARGED\n'
                '    RR_HELD_CHARGE(cycles);\n    return;\n#endif\n'),)),
     ('runtime/src/execution_counts.c', 'b52783c66155a6c8598b59db56c7365fc58b2f5c3008abf580ee7ef599989301', (
         (6, '_Atomic(uint64_t) rr_native_instructions;       /* what translated code counted itself (psxr_translated.h) */\n'),
         (28, '    if (native_count) *native_count += atomic_load_explicit(&rr_native_instructions, memory_order_relaxed);\n'))),
-    ('runtime/src/gpu_gl_renderer.c', '0299ec67d618f84765c6c9d18d7aaa6db2fb7b02ca37b77144a0829c9def3848', (
+    ('runtime/src/gpu_gl_renderer.c', 'b0fbd60bd045bd60d00d0380dfa373d62392b5059f424b2e5af7d444a12796a1', (
         (807, 'static int rr_card_samples;              /* more than 1: s_hr_fbo is ours, of that many samples, and s_hr_tex is what it gives (psxr_card.h) */\n'
               'static void rr_card_resolve(int x, int y, int w, int h);\nstatic void rr_card_line(int on);\n'),
         (2101, '    "noperspective centroid out vec2 v_uv_in; smooth centroid out vec2 v_uv_in_p; noperspective out vec3 v_part;\\n"\n'),
         (2113, '    "  v_uv_in = a_uv; v_uv_in_p = a_uv; int own = gl_VertexID % 3; v_part = vec3(own == 0, own == 1, own == 2);\\n"\n'),
         (2154, '    "noperspective centroid in vec2 v_uv_in; smooth centroid in vec2 v_uv_in_p; noperspective in vec3 v_part;\\n"\n'),
         (2179, '    "uniform float u_corner;\\n"\n'),
-        (2358, CORNER),
-        (2408, THREE_POINT),
-        (3423, '    if (rr_card_samples > 1) rr_card_resolve(x, y, w, h);\n'),
-        (5092, '        if (rr_card_samples > 1 && draw_mode == GL_LINES) rr_card_line(1);\n'),
-        (5097, '        if (rr_card_samples > 1) rr_card_line(0);\n'),
-        (5743, 'static int rr_cpu_drawn;                    /* triangles to come whose points the CPU has already drawn (rr_quad_for_cpu, psxr_card.h) */\n'),
-        (5745, '    if (s_cpu_auth_dual) flush_cpu_upload();       /* the card is given a picture sent before this draw as it was before it */\n'
+        (2370, CORNER),
+        (2426, THREE_POINT),
+        (3441, '    if (rr_card_samples > 1) rr_card_resolve(x, y, w, h);\n'),
+        (5110, '        if (rr_card_samples > 1 && draw_mode == GL_LINES) rr_card_line(1);\n'),
+        (5115, '        if (rr_card_samples > 1) rr_card_line(0);\n'),
+        (5764, 'static int rr_cpu_drawn;                    /* triangles to come whose points the CPU has already drawn (rr_quad_for_cpu, psxr_card.h) */\n'),
+        (5766, '    if (s_cpu_auth_dual) flush_cpu_upload();       /* the card is given a picture sent before this draw as it was before it */\n'
                '    if (rr_cpu_drawn) return 0;\n'),
-        (5878, '    if (rr_cpu_drawn) --rr_cpu_drawn;\n'),
-        (12773, '#include "psxr_card.h"\n'))),
+        (5899, '    if (rr_cpu_drawn) --rr_cpu_drawn;\n'),
+        (12805, '#include "psxr_card.h"\n'))),
     ('runtime/src/pgxp.cpp', '0fe37a86aab67f19beb06191d5565f3f142a1d012bf68a4372b872d8fb950a30', (
         (142, '#ifndef RR_REFERENCE\n#include "psxr_precision.h"\nstatic void rr_pgxp_follow(void);\n#else\n#define rr_pgxp_follow() ((void)0)\n#endif\n'),
         (214, '    rr_pgxp_follow();\n'),
@@ -216,17 +305,18 @@ FIXES = (
         (270, PRECISION_MODE),
         (621, '#ifndef RR_REFERENCE\n    rr_pgxp.quick = 0;                         /* a pass notes what it changes: the engine\'s own way */\n#endif\n'),
         (2630, PRECISION_END))),
-    ('runtime/src/gpu.c', 'e24353b6200c2069ad11e5ec275852cc378ea1134777749e95d91714e94ed3d9', (
-        (6401, '            {   /* the CPU draws the rectangle that it draws without PGXP: the console\'s memory follows no option (psxr_card.h) */\n'
+    ('runtime/src/gpu.c', '8d2a37b00917d536366c694836e0eded90525edb0482348fdb527af69d154404', (
+        (6529, '            {   /* the CPU draws the rectangle that it draws without PGXP: the console\'s memory follows no option (psxr_card.h) */\n'
                '                extern void rr_quad_for_cpu(const int32_t vx[4], const int32_t vy[4], const int u[4], const int v[4], uint16_t cx, uint16_t cy, uint16_t page, int triangles);\n'
                '                rr_quad_for_cpu(vx, vy, u, v, clut_x, clut_y, tpage, !rej_a + !rej_b);\n            }\n'),
-        (9508, '#include "psxr_display.h"\n'))),
+        (9641, '#include "psxr_display.h"\n'))),
 )
+FIXES = psxr_parts.joined(FIXES)                  # and what is taken out or written again
 # Files of ours put beside the engine's in the copy our builds read: three its sources include, one given before each file of translated code.
 TRANSLATED = 'runtime/include/psxr_translated.h'
 OURS = {'runtime/src/psxr_rows.h': 'native/psxr_machine/psxr_rows.h', 'runtime/src/psxr_card.h': 'native/psxr_machine/psxr_card.h',
         'runtime/src/psxr_display.h': 'native/psxr_machine/psxr_display.h',
-        'runtime/include/psxr_precision.h': 'native/psxr_machine/psxr_precision.h', TRANSLATED: 'native/psxr_machine/psxr_translated.h'}
+        'runtime/include/psxr_precision.h': 'native/psxr_machine/psxr_precision.h', TRANSLATED: 'native/psxr_machine/psxr_translated.h', **psxr_parts.CLEAN}
 # A developer's switch: the game is made with the engine's own way of everything we made quicker (each such change is left out under RR_REFERENCE).
 REFERENCE = 'RETRO_RECOMP_PSXR_REFERENCE'
 
@@ -236,11 +326,72 @@ def checkout() -> Path:
     return Path(os.environ.get(CHECKOUT) or ROOT / '.deps' / 'psxrecomp')
 
 
+def _developer_only() -> bool:
+    from .machine_cores import cores
+    return next(core for core in cores('psx') if core.available == f'{__name__}:offered').developer_only
+
+
+def unavailable() -> str:
+    """Why this installation cannot make a game of this core, a sentence for the player; '' when it can. The two halves of the switch are asked together: a core offered while no
+    game of it may be published would give a player a whole conversion and nothing at its end."""
+    import platform
+    from .paths import ASSETS
+    if os.name != 'nt' or platform.machine().upper() not in ('AMD64', 'X86_64'):
+        return 'PSXRecomp makes games on Windows (64-bit Intel or AMD) only for now: here, PlayStation games use Beetle PSX.'
+    if not (ASSETS / 'native' / 'psxr_machine' / 'psxr_main.c').is_file():
+        return "PSXRecomp's files are missing from this installation: PlayStation games use Beetle PSX."
+    return '' if _developer_only() else publication_bar()
+
+
 def offered() -> bool:
-    """Whether this installation may show the core: a developer names a checkout of the engine that holds its runtime."""
-    named = os.environ.get(CHECKOUT)
-    # not in the packaged converter: a step of the engine is a Python program, and `sys.executable` is the converter there
-    return bool(named) and not getattr(sys, 'frozen', False) and (Path(named) / 'runtime' / 'runtime.cmake').is_file()
+    """Whether this installation may show the core. While machine_cores.py declares it developer only, a developer has to name a checkout of the engine."""
+    if _developer_only() and not (Path(os.environ.get(CHECKOUT) or '-') / 'runtime' / 'runtime.cmake').is_file():
+        return False
+    return not unavailable()
+
+
+def download(path: Path, log: Path, emit=print) -> None:
+    """The engine at its pin, without its history (a whole clone is 106 MB): made beside `path`, which appears whole or not at all, so a line cut in the middle leaves
+    nothing half made. What has come so far is said every few seconds."""
+    import shutil
+
+    from .core import run
+    from .updater import _make_writable
+    made = path.with_name(path.name + '.part')
+    if made.exists():
+        shutil.rmtree(made, onexc=_make_writable)
+    emit(f'PlayStation (PSXRecomp): downloading its engine, once: about {DOWNLOAD_MB} MB.')
+    done = threading.Event()
+
+    def tell():
+        said = 0
+        while not done.wait(5):
+            size = 0
+            for file in made.rglob('*'):
+                try:
+                    size += file.stat().st_size if '.git' in file.parts and file.is_file() else 0
+                except OSError:                 # git renames its pack when it is whole
+                    pass
+            if size >> 20 > said:
+                said = size >> 20
+                emit(f'PlayStation (PSXRecomp): its engine, {min(said, DOWNLOAD_MB)} of about {DOWNLOAD_MB} MB.')
+    teller = threading.Thread(target=tell, daemon=True, name='psxrecomp-download')
+    teller.start()
+    try:
+        run(['git', 'init', '-q', made], log=log)
+        for step in (('remote', 'add', 'origin', PSXRECOMP_URL), ('fetch', '--depth', '1', 'origin', PSXRECOMP_REV), ('checkout', '-q', '--detach', PSXRECOMP_REV), SUBMODULE_UPDATE):
+            run(['git', '-C', made, *step], log=log, timeout=3600)
+    finally:
+        done.set()
+        teller.join()
+    for attempt in range(10):
+        try:
+            made.rename(path)
+            return
+        except PermissionError:         # an antivirus or the indexer still reads a file just written
+            if attempt == 9:
+                raise
+            time.sleep(0.5)
 
 
 def fetch(emit=print) -> Path:
@@ -258,8 +409,10 @@ def fetch(emit=print) -> Path:
     def get():
         (ROOT / '.deps').mkdir(exist_ok=True)
         log = ROOT / '.deps' / 'setup.log'
+        if not path.exists():
+            download(path, log, emit)
         follow_pin(path, PSXRECOMP_URL, PSXRECOMP_REV, log, emit)
-        run(['git', '-C', path, 'submodule', 'update', '--init', '--depth', '1', SUBMODULES], log=log)
+        run(['git', '-C', path, *SUBMODULE_UPDATE], log=log)
     serialized_setup(get)()
     return path
 
@@ -272,6 +425,20 @@ def archives(engine: Path) -> dict[str, tuple[str, str, str]]:
             name, file, digest, url = line.split()
             rows[name] = (file, digest, url)
     return rows
+
+
+def build_target(cmake, folder: Path, *targets: str, log: Path, timeout: int = 600) -> None:
+    """`cmake --build`. CMake writes a long step as a .bat in UTF-8, and Windows reads it in the code page of the console: in a folder whose name has an
+    accent, the engine's build did not find its own files (tried on 29 December 2026). There, it is started from a console set to UTF-8."""
+    from .core import run
+    from .platforms import build_jobs
+    command = [str(part) for part in (cmake, '--build', folder, '--config', 'Release', '--target', *targets, '--parallel', build_jobs())]
+    if os.name == 'nt' and not ''.join(command).isascii():
+        started = Path(folder) / 'rr-build.cmd'
+        words = ' '.join('"' + part.replace('%', '%%') + '"' for part in command)
+        started.write_bytes(f'@chcp 65001 >nul\r\n@{words}\r\n'.encode('utf-8'))
+        command = [str(started)]
+    run(command, log=log, timeout=timeout)
 
 
 def cache() -> Path:
@@ -355,7 +522,7 @@ def zlib(engine: Path, emit=print) -> Path:
     import urllib.request
     import tarfile
     from .core import run, toolchain
-    from .platforms import build_jobs, cmake_target_args
+    from .platforms import cmake_target_args
     held = cache()
     target = held / 'zlib'
     file, digest, url = archives(engine)[ZLIB]
@@ -382,7 +549,7 @@ def zlib(engine: Path, emit=print) -> Path:
     log = held / 'zlib.log'
     run([cmake, '-S', next(source.iterdir()), '-B', build, '-G', generator, *cmake_target_args(), '-DCMAKE_BUILD_TYPE=Release',
          f'-DCMAKE_INSTALL_PREFIX={target.as_posix()}'], log=log)
-    run([cmake, '--build', build, '--config', 'Release', '--target', 'install', '--parallel', build_jobs()], log=log)
+    build_target(cmake, build, 'install', log=log)
     static = next((path for path in (target / 'lib' / 'libzlibstatic.a', target / 'lib' / 'libz.a') if path.is_file()), None)
     if static is None:
         raise ConversionError('zlib was built without its static library.')
@@ -396,7 +563,6 @@ def tools(emit=print) -> tuple[Path, Path]:
     """(our copy of the engine, the build folder of its two translators, psxrecomp-game and psxrecomp-bios), made once for the compiler."""
     from .core import run, toolchain
     from .library import entry_lock
-    from .platforms import build_jobs
     engine = fetch(emit)
     held = cache()
     build, key = held / 'tools', revision()
@@ -408,7 +574,7 @@ def tools(emit=print) -> tuple[Path, Path]:
             cmake, generator = toolchain()
             log = held / 'tools.log'
             run([cmake, '-S', engine / 'recompiler', '-B', build, '-G', generator, *cmake_values(held)], log=log, timeout=1200)
-            run([cmake, '--build', build, '--config', 'Release', '--target', 'psxrecomp-game', 'psxrecomp-bios', '--parallel', build_jobs()], log=log, timeout=3600)
+            build_target(cmake, build, 'psxrecomp-game', 'psxrecomp-bios', log=log, timeout=3600)
             (build / 'rr-built.txt').write_text(key + '\n', encoding='ascii')
     return engine, build
 
@@ -425,7 +591,7 @@ def bios_profile(bios) -> str:
         return OPEN_BIOS
     name = BIOS_PROFILES.get(bios.sha256)
     if name is None:
-        raise ConversionError(f'PSXRecomp has no profile for the BIOS {bios.model} v{bios.version}: it knows SCPH-5500, SCPH-5501 and '
+        raise ConversionError(f'PSXRecomp cannot use the BIOS {bios.path.name} ({bios.model} v{bios.version}): it knows SCPH-5500, SCPH-5501 and '
                               'SCPH-5502 (version 3.0), and the free OpenBIOS (no BIOS option).')
     return name
 
@@ -460,10 +626,11 @@ def bios_code(engine: Path, build: Path, bios, emit=print) -> Path:
 
 def publication_bar() -> str:
     """Why no game of this core may be published, whatever it can do; '' when nothing in its licences stands in the way."""
-    if PROVENANCE_CLEARED == PSXRECOMP_REV:
+    from . import psxr_gate
+    if psxr_gate.PROVENANCE_CLEARED == PSXRECOMP_REV:
         return ''
-    return ('PSXRecomp\'s own docs/PROVENANCE.md says that parts of its runtime follow the source of Beetle PSX (GPL) and DuckStation '
-            '(CC BY-NC-ND): no game of this core is published before that is settled.')
+    return ('PSXRecomp\'s own docs/PROVENANCE.md names parts of its runtime that follow another emulator\'s source: no game of this core is published before that is settled '
+            'for this revision.')
 
 
 def link_inputs(ninja: str, target: str) -> set[str]:

@@ -1,5 +1,5 @@
 """Four players through the host kit's real loop, and pads plugged in and out during play, ROM-free
-(tools/hostkit_players/checks.c, hotplug.c and dial.c say what is checked).
+(tools/hostkit_players/checks.c, hotplug.c, dial.c and place.c say what is checked).
 
     python -B tools/hostkit_players_selftest.py [--output DIR]
 
@@ -7,7 +7,8 @@ The kit's shell and its CPS-1 adapter are compiled as an export compiles them, a
 four-player board and once as a two-player one, and run with four virtual game controllers under SDL's dummy video and
 audio drivers (a hidden window, no sound device); a third program, on the four-player board, attaches and detaches virtual
 controllers while it runs (hotplug.c); a fourth includes the adapter itself and checks the spinner's fire on the mouse
-(dial.c: the click that answered the screen-mode question is not the fire until let go). Needs the C toolchain and the pinned static SDL2 of `.deps`; nothing is
+(dial.c: the click that answered the screen-mode question is not the fire until let go); a fifth checks the default buttons by
+place on an Xbox and a Nintendo pad, and that what a player bound stays (place.c, no game loop). Needs the C toolchain and the pinned static SDL2 of `.deps`; nothing is
 written outside DIR (default .build/hostkit-players-selftest). About four seconds of run time per board
 (two holds of a little over one second, measured on SDL's clock).
 """
@@ -26,8 +27,8 @@ sys.path.insert(0, str(ROOT))
 
 BOARDS = {'players4': 4, 'players2': 2}
 # The programs: the two boards of checks.c, the pads unplugged and plugged in during play (hotplug.c, four players), and the
-# spinner's fire on the mouse (dial.c, which includes the adapter itself: no game loop, instant).
-PROGRAMS = {**{name: ('checks.c', players) for name, players in BOARDS.items()}, 'hotplug': ('hotplug.c', 4), 'dial': ('dial.c', 2)}
+# spinner's fire on the mouse (dial.c, which includes the adapter itself: no game loop, instant), the default buttons by place.
+PROGRAMS = {**{name: ('checks.c', players) for name, players in BOARDS.items()}, 'hotplug': ('hotplug.c', 4), 'dial': ('dial.c', 2), 'place': ('place.c', 2)}
 # The programs that include the CPS-1 adapter themselves instead of linking it.
 ADAPTER_INCLUDED = {'dial'}
 # A hang, not a speed: each board runs paced at the machine's 60 Hz and holds real seconds (two holds measured on SDL's

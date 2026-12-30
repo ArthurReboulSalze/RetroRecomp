@@ -37,8 +37,14 @@ INPUTS = {
         'retrorecomp.psxr_engine',
         'retrorecomp.psxr_conversion',
         'retrorecomp.psxr_window',
+        'retrorecomp.psxr_report',
+        'retrorecomp.psxr_script',
+        'retrorecomp.psxr_parts',
         'native/psxr_machine/psxr_main.c',      # our main over the host kit, in place of the engine's front end
         'native/psxr_machine/psxr_video.c', 'native/psxr_machine/psxr_video.h',    # its picture and its graphics page
+        # pieces of the engine written again from the hardware's documentation (psxr_parts.py)
+        'native/psxr_machine/clean/psxr_drive.h', 'native/psxr_machine/clean/psxr_edges.h', 'native/psxr_machine/clean/psxr_notice.h', 'native/psxr_machine/clean/psxr_polyline.h',
+        'native/psxr_machine/clean/psxr_scanout.h', 'native/psxr_machine/clean/psxr_voice.h',
         'native/psxr_machine/psxr_rows.h',      # the engine's CPU picture, a row at a time (psxr_engine.OURS)
         'native/psxr_machine/psxr_card.h',      # the card's picture, filled and reduced by the card (the same)
         'native/psxr_machine/psxr_match.inc',       # a match: the digest and the host's card (psxr_main.c includes it)

@@ -9,8 +9,10 @@
 
 #include <algorithm>
 #include <array>
+#include <cstddef>
 #include <cstdio>
 #include <cstring>
+#include <type_traits>
 
 namespace fs = std::filesystem;
 using namespace vamiga;
@@ -801,8 +803,14 @@ struct SnapHead {
     RrFields fields;
     RrGameCpu::State cpu;
 };
-// The bytes no field holds are left over from whatever was there: at 0, the same state is the same bytes, in a snapshot and in its digest, on every PC.
-template <class T> static void no_padding(T &of) { RR_NO_PADDING(&of); }
+// A byte that no field holds is left over from whatever was there: at 0, the same state is the same bytes, in a snapshot and in its digest, on every PC and
+// whatever compiler made the game. The machine and `fields` have none (src/bus.h, ALL_NAMED) and the CPU's state is written on zeros; those of the resload
+// state, whose C header is not ours alone, are cleared one by one, from the end of a field to the next.
+static_assert(std::has_unique_object_representations_v<RrFields>);
+template <class A, class B> static void clear_between(const A &field, B &next) {
+    char *const from = (char *)(&field + 1);
+    memset(from, 0, (size_t)((char *)&next - from));
+}
 static SnapHead snap_head(RrAmigaSession *s) {
     SnapHead head;
     memset((void *)&head, 0, sizeof head);
@@ -811,14 +819,16 @@ static SnapHead snap_head(RrAmigaSession *s) {
     head.chip = (uint32_t)s->chip.size(), head.slow = (uint32_t)s->slow.size(), head.fast = (uint32_t)s->fast.size(), head.machine = (uint32_t)rr_machine_size(), head.match = (uint32_t)s->match.used;
     memcpy(head.keys, s->keys, sizeof head.keys);
     s->cpu->save(head.cpu);
-    no_padding(head);
     return head;
 }
+// Its gaps are the four below. Another size: look for a new one (-Wpadded), then write the new size here.
+static_assert(sizeof(RrResload) == 4936);
 static RrResload snap_resload(const RrAmigaSession *s) {
     RrResload rl;
     memcpy((void *)&rl, &s->rl, sizeof rl);
     memset((void *)&rl.host, 0, sizeof rl.host); // addresses of this process: none leaves it, a load keeps its own
-    no_padding(rl);
+    clear_between(rl.kick_loaded, rl.kick_size), clear_between(rl.kick_name, rl.kick_wanted_size), clear_between(rl.kick_wanted_name, rl.kick_wanted_count);
+    memset((char *)(&rl.scan_generation + 1), 0, sizeof rl - offsetof(RrResload, scan_generation) - sizeof rl.scan_generation);
     return rl;
 }
 // What the machine computes with.
@@ -879,7 +889,6 @@ extern "C" size_t rr_amiga_snap_save(RrAmigaSession *s, void *buffer, size_t cap
     SnapHead head = snap_head(s);
     const RrResload rl = snap_resload(s);
     put(&rl, sizeof rl);
-    rr_machine_no_padding(s->machine);
     snap_parts(s, put);
     drawn_rows(s, [&](uint32_t row) { put(&row, 4), put_row(s, row, out), out += row_size(s, row), head.rows++; });
     if (fields_bytes(s, s->fields)) put(s->held.data(), s->held.size() * 4), put(s->prior.data(), s->prior.size() * 4);
@@ -1004,7 +1013,6 @@ extern "C" uint64_t rr_amiga_digest(RrAmigaSession *s) {
     if (rr_amiga_disk_changing(s)) return 0;
     const SnapHead head = snap_head(s);
     const RrResload rl = snap_resload(s);
-    rr_machine_no_padding(s->machine);
     uint64_t h = rr_wide_digest(1469598103934665603ull, &head, sizeof head);
     h = rr_wide_digest(h, &rl, sizeof rl);
     snap_parts(s, [&](const void *p, size_t size) { if (size) h = rr_wide_digest(h, p, size); });

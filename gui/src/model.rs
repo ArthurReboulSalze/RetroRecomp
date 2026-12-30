@@ -162,6 +162,10 @@ pub struct Row {
     pub clock: String,
     /// Already reported (retrorecomp/reports_sent.py): « sent », « old » (with an earlier version), or empty.
     pub reported: String,
+    /// Made for Android too, as the player chose; where its Android version stands (waiting, making, ready, failed; '' none) and why it failed.
+    pub android: bool,
+    pub android_state: String,
+    pub android_why: String,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -175,7 +179,7 @@ pub enum Tint {
 impl Row {
     pub fn from_json(value: &Json) -> Row {
         let text = |key: &str| value.get(key).opt_str().filter(|text| !text.is_empty()).map(str::to_string);
-        Row {
+        let mut row = Row {
             key: value.get("key").str().to_string(),
             path: value.get("path").str().to_string(),
             files: value.get("files").arr().iter().map(|file| file.str().to_string()).collect(),
@@ -193,7 +197,19 @@ impl Row {
             result: value.get("result").clone(),
             clock: String::new(),
             reported: value.get("reported").str().to_string(),
-        }
+            android: false,
+            android_state: String::new(),
+            android_why: String::new(),
+        };
+        row.take_android(value);
+        row
+    }
+
+    /// What the converter says of its Android version, whole: what is absent is so.
+    pub fn take_android(&mut self, value: &Json) {
+        self.android = value.get("android").bool();
+        self.android_state = value.get("android_state").str().to_string();
+        self.android_why = value.get("android_why").str().to_string();
     }
 
     /// Where the player finds the game: its file, the archive it is in, the first disc of a set grouped here.
@@ -752,7 +768,8 @@ mod tests {
     fn row(key: &str, title: &str, size: u64) -> Row {
         Row { key: key.into(), path: format!("/roms/{title}.sms"), files: Vec::new(), title: title.into(), system: "sms".into(), size, error: None,
               refusal: None, video_hint: Some("ntsc".into()), standard_override: None, sha256: String::new(), variant: String::new(), cover: false,
-              status: "waiting".into(), result: Json::Null, clock: String::new(), reported: String::new() }
+              status: "waiting".into(), result: Json::Null, clock: String::new(), reported: String::new(),
+              android: false, android_state: String::new(), android_why: String::new() }
     }
 
     #[test]

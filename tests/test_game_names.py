@@ -131,6 +131,9 @@ class Bridge(unittest.TestCase):
                 def tr(self, key):
                     return key
 
+                def phone_games(self):
+                    return {}
+
             stand = Stand()
             self.assertEqual(stand.op_game_rename(game.key, 'Turtles 4P'), {'name': 'Turtles 4P'})
             self.assertEqual(events, ['games_changed'])

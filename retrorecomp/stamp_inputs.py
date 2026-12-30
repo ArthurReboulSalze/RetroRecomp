@@ -65,7 +65,7 @@ INTERFACE_MODULES = frozenset(('__init__', 'i18n', 'interface_strings',
                                'anvil_git',
                                # A game made once more for the Android app from its own conversion: it writes no game of the PC, and a
                                # phone's game has a mark of its own (android_build.made).
-                               'android_kit', 'android_build', 'phone_link',
+                               'android_kit', 'android_build', 'android_copies', 'phone_link',
                                # How many compiler jobs and side-by-side processes a conversion may use right now: it
                                # changes how long a conversion takes, never what it builds or checks.
                                'core_budget',
@@ -155,7 +155,7 @@ INTERFACE_MODULES = frozenset(('__init__', 'i18n', 'interface_strings',
                                'other_programs', 'other_shortcuts', 'other_start', 'ui_bridge_programs',
                                # A PlayStation game whose discs were once converted one per exe: its new card made from theirs
                                # at its first delivery (never over a card; the old ones only read). A save, never a game.
-                               'psx_cards',
+                               'psx_cards', 'psxr_cards', 'psxr_gate',
                                # The scores of a Neo Geo game made with the player's own BIOS, for the same game made with the free one:
                                # a save at its first delivery, never over one; the old one only read. Never into a game.
                                'neogeo_takeover',
@@ -476,7 +476,7 @@ HOST_NATIVE = frozenset((
     'hostkit/shell/rrhk_pointer.c', 'hostkit/shell/rrhk_ring.c', 'hostkit/shell/rrhk_session.inc', 'hostkit/shell/rrhk_chat.inc',
     'hostkit/shell/rrhk_crt_shader.inc', 'hostkit/shell/rrhk_crts.inc', 'hostkit/shell/rrhk_lcd_sameboy.inc', 'hostkit/shell/rrhk_lcd_gbc.inc', 'hostkit/shell/rrhk_crt_hyllian.inc',
     'hostkit/shell/rrhk_mice.inc', 'hostkit/shell/rrhk_motion.inc',
-    'hostkit/shell/rrhk_resume.inc', 'hostkit/shell/rrhk_last_session.inc', 'hostkit/shell/rrhk_icon.inc', 'hostkit/shell/rrhk_script.inc', 'hostkit/shell/rrhk_wheel.inc', 'hostkit/shell/rrhk_light.inc', 'hostkit/shell/rrhk_flash.inc', 'hostkit/shell/rrhk_fit.inc', 'hostkit/shell/rrhk_help.inc', 'hostkit/shell/rrhk_padkeys.inc', 'hostkit/shell/rrhk_touch.inc', 'hostkit/shell/rrhk_profile_switch.inc', 'hostkit/shell/rrhk_heavy.inc', 'hostkit/shell/rrhk_refresh.inc', 'hostkit/shell/rrhk_rewind.inc', 'hostkit/shell/rrhk_shot.inc', 'hostkit/shell/rrhk_saves.inc', 'hostkit/shell/rrhk_pack.inc', 'hostkit/shell/rrhk_bundle.inc',
+    'hostkit/shell/rrhk_resume.inc', 'hostkit/shell/rrhk_last_session.inc', 'hostkit/shell/rrhk_icon.inc', 'hostkit/shell/rrhk_script.inc', 'hostkit/shell/rrhk_wheel.inc', 'hostkit/shell/rrhk_light.inc', 'hostkit/shell/rrhk_place.inc', 'hostkit/shell/rrhk_flash.inc', 'hostkit/shell/rrhk_fit.inc', 'hostkit/shell/rrhk_help.inc', 'hostkit/shell/rrhk_padkeys.inc', 'hostkit/shell/rrhk_touch.inc', 'hostkit/shell/rrhk_profile_switch.inc', 'hostkit/shell/rrhk_heavy.inc', 'hostkit/shell/rrhk_refresh.inc', 'hostkit/shell/rrhk_rewind.inc', 'hostkit/shell/rrhk_shot.inc', 'hostkit/shell/rrhk_saves.inc', 'hostkit/shell/rrhk_pack.inc', 'hostkit/shell/rrhk_bundle.inc',
     'hostkit/shell/rrhk_timing.c',
     'hostkit/shell/rrhk_video.c',
     # (the adapters of the machines on the kit are added from their profiles below)
@@ -664,6 +664,7 @@ SHARED_INPUTS = {
         'native/hostkit/shell/rrhk_script.inc',
         'native/hostkit/shell/rrhk_wheel.inc',
         'native/hostkit/shell/rrhk_light.inc',
+        'native/hostkit/shell/rrhk_place.inc',
         'native/hostkit/shell/rrhk_flash.inc',
         'native/hostkit/shell/rrhk_padkeys.inc',
         'native/hostkit/shell/rrhk_touch.inc',

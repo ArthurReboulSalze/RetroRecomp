@@ -66,9 +66,9 @@ static bool trigger_only(void) { return rrhk.machine && rrhk.machine->pointer_tr
 
 /* The pad button of a gun role, -1 when this gun has no use for it: a trigger-only gun has no middle button, and its aux role is
  * already its shot off the screen. */
-static int role_button(int role) {
+static int role_button(int p, int role) {
     if (trigger_only() && (role == RRHK_GUN_PAD_SECONDARY || role == RRHK_GUN_PAD_RELOAD)) return -1;
-    return rrhk.pointer_pad[role];
+    return rrhk_gun_role_button(p, role);
 }
 
 /* The shot off the screen (28 November 2026 review, G2): the aim leaves the picture while the trigger is pulled, as a real gun
@@ -93,13 +93,13 @@ bool rrhk_gun_button(int p, int button) {
         button == SDL_CONTROLLER_BUTTON_DPAD_LEFT || button == SDL_CONTROLLER_BUTTON_DPAD_RIGHT) return true;
     if (button >= (int)RRHK_PAD_LSTICK_UP && button < (int)RRHK_PAD_LSTICK_UP + 4) return true;
     for (int r = 0; r < RRHK_GUN_PAD_ROLES; ++r)
-        if (role_button(r) >= 0 && role_button(r) == button) return true;
+        if (role_button(p, r) >= 0 && role_button(p, r) == button) return true;
     return motion_button(button);       /* the gyro's hold and recentre buttons, the touchpad's click */
 }
 
 /* D54: a button that answered the screen-mode question (or opened the menu) is not the gun's until let go (rrhk_options_hidden). */
 static bool held(int player, SDL_GameController *pad, int role) {
-    const int button = role_button(role);
+    const int button = role_button(player, role);
     return pad && button >= 0 && button < SDL_CONTROLLER_BUTTON_MAX && !rrhk_options_hidden(player, button) &&
            SDL_GameControllerGetButton(pad, (SDL_GameControllerButton)button);
 }
@@ -564,15 +564,15 @@ static int page_rows(const RrhkUi *ui, int kinds[ROW_KINDS]) {
 /* The next button of a gun row: one no other gun row holds. */
 static int next_button(const RrhkUi *ui, int role, int direction) {
     int at = 0;
-    for (int i = 0; i < PAD_CHOICES; ++i) if (pad_choices[i] == ui->pointer_pad[role]) at = i;
+    for (int i = 0; i < PAD_CHOICES; ++i) if (pad_choices[i] == rrhk_gun_role_button(0, role)) at = i;
     for (int step = 1; step <= PAD_CHOICES; ++step) {
         const int value = pad_choices[(at + direction * step + PAD_CHOICES * 2) % PAD_CHOICES];
         if (value < 0 && role == RRHK_GUN_PAD_FIRE) continue;
         bool taken = false;
-        for (int r = 0; r < RRHK_GUN_PAD_ROLES; ++r) if (r != role && value >= 0 && role_button(r) == value) taken = true;
+        for (int r = 0; r < RRHK_GUN_PAD_ROLES; ++r) if (r != role && value >= 0 && role_button(0, r) == value) taken = true;
         if (!taken) return value;
     }
-    return ui->pointer_pad[role];
+    return rrhk_gun_role_button(0, role);
 }
 
 static void pointer_option(RrhkUi *ui, int direction) {
@@ -607,8 +607,13 @@ static void pointer_option(RrhkUi *ui, int direction) {
         ui->pointer_speed = (ui->pointer_speed + direction + RRHK_GUN_SPEED_MAX + 1) % (RRHK_GUN_SPEED_MAX + 1);
         key = L"pad_speed"; value = ui->pointer_speed;
     } else {
-        const int role = role_of[kind];
-        ui->pointer_pad[role] = next_button(ui, role, direction);
+        const int role = role_of[kind], next = next_button(ui, role, direction);
+        const unsigned kept = rrhk_gun_buttons_theirs();       /* D73: the others stay where they are on this pad */
+        for (int r = 0; r < RRHK_GUN_PAD_ROLES; ++r) if ((kept >> r & 1u) && r != role && rrhk_write_ready()) {
+            wchar_t held_at[16]; swprintf(held_at, 16, L"%d", ui->pointer_pad[r]);
+            rr_ini_set(ui->pointer_section, pad_keys[r], held_at, ui->ini_file);
+        }
+        ui->pointer_pad[role] = next;
         key = pad_keys[role]; value = ui->pointer_pad[role];
     }
     wchar_t text[16]; swprintf(text, 16, L"%d", value);
@@ -677,11 +682,11 @@ static void pointer_draw(RrhkUi *ui, const RrhkMenuCtx *ctx) {
             if (ui->pointer_speed > 0) snprintf(value, sizeof value, "%d", ui->pointer_speed);
             else snprintf(value, sizeof value, "%s", rr_tr("Off"));
             snprintf(line, sizeof line, rr_tr("Pad aim speed: %s"), value); break;
-        case ROW_FIRE: snprintf(line, sizeof line, rr_tr("Pad fire: %s"), button_name(ui->pointer_pad[RRHK_GUN_PAD_FIRE])); break;
+        case ROW_FIRE: snprintf(line, sizeof line, rr_tr("Pad fire: %s"), button_name(rrhk_gun_role_button(0, RRHK_GUN_PAD_FIRE))); break;
         case ROW_AUX: snprintf(line, sizeof line, trigger_only() ? rr_tr("Pad off-screen shot: %s") : rr_tr("Pad right button: %s"),
-                               button_name(ui->pointer_pad[RRHK_GUN_PAD_AUX])); break;
-        case ROW_SECONDARY: snprintf(line, sizeof line, rr_tr("Pad middle button: %s"), button_name(ui->pointer_pad[RRHK_GUN_PAD_SECONDARY])); break;
-        case ROW_RELOAD: snprintf(line, sizeof line, rr_tr("Pad off-screen shot: %s"), button_name(ui->pointer_pad[RRHK_GUN_PAD_RELOAD])); break;
+                               button_name(rrhk_gun_role_button(0, RRHK_GUN_PAD_AUX))); break;
+        case ROW_SECONDARY: snprintf(line, sizeof line, rr_tr("Pad middle button: %s"), button_name(rrhk_gun_role_button(0, RRHK_GUN_PAD_SECONDARY))); break;
+        case ROW_RELOAD: snprintf(line, sizeof line, rr_tr("Pad off-screen shot: %s"), button_name(rrhk_gun_role_button(0, RRHK_GUN_PAD_RELOAD))); break;
         case ROW_MICE: {
             char one[24], two[24];
             mouse_label(mouse_of_gun(0), one, sizeof one); mouse_label(mouse_of_gun(1), two, sizeof two);
@@ -689,7 +694,7 @@ static void pointer_draw(RrhkUi *ui, const RrhkMenuCtx *ctx) {
             else snprintf(line, sizeof line, rr_tr("Mice: gun 1 %s, gun 2 %s"), one, two);
             break;
         }
-        default: snprintf(line, sizeof line, rr_tr("Pad precision (held): %s"), button_name(ui->pointer_pad[RRHK_GUN_PAD_PRECISE])); break;
+        default: snprintf(line, sizeof line, rr_tr("Pad precision (held): %s"), button_name(rrhk_gun_role_button(0, RRHK_GUN_PAD_PRECISE))); break;
         }
         rr_menu_text(ren, ox, oy, unit, 14, y + 1, line, RR_MENU_GOLD);
     }

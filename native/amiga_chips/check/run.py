@@ -72,7 +72,8 @@ def main() -> int:
              'everything', 'the serial line both ways'])]
         + [('with a wrong timer value on our side, to see that the check notices', ['0', '20', '0', 'fault'])],
         'cias': [('both in the machine, with Agnus and Paula', ['0', *both]), ('the keyboard in use', ['1', *both]),
-                 ('the keyboard from power on, four times', ['2', '4', str(arguments.first)]), ('joysticks, fire buttons, JOYTEST', ['3', *both])]
+                 ('the keyboard from power on, four times', ['2', '4', str(arguments.first)]), ('joysticks, fire buttons, JOYTEST', ['3', *both]),
+                 ('keys in the middle of an answer nobody asked for, ours like vAmiga', ['4', *both])]
         + [('with early line pulses on our side, to see that the check notices', ['0', '20', '0', 'fault'])],
     }
     titles = {'aga_machine': 'The whole Amiga 1200 with a 68EC020', 'aga_alice': 'Alice', 'aga_lisa': 'Lisa', 'machine': 'The whole machine with a 68000', 'cia': 'A CIA alone', 'cias': 'The CIAs and what is plugged into them'}

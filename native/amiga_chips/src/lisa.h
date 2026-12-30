@@ -58,6 +58,7 @@ private:
         uint16_t start;         // in super high resolution pixels
         bool attached, armed;
         uint8_t shown, left;    // the pixel now shown, and how long it still is
+        RR_HOLE(2);
     };
     // The converters of the odd or the even planes.
     struct Converters {
@@ -66,6 +67,7 @@ private:
         uint8_t slow;           // a bit lasts 1 << `slow` of them
         bool ready;             // the latched words wait for the scroll comparator
         bool empty;             // nothing but zeros left
+        RR_HOLE(3);
     };
     struct Pending {
         uint64_t at, words;     // the time in low resolution pixels, like `now`
@@ -81,6 +83,7 @@ private:
     };
     static_assert(ALL_NAMED<Paint>);
 
+    RR_HOLE(7);
     uint64_t now = 0;
     uint16_t x = 0;             // the horizontal position, in low resolution pixels, and the pixel inside that one
     uint8_t sub = 0;
@@ -97,13 +100,16 @@ private:
     uint8_t planes_come = 0;    // it was just written: super high resolution pixels until that counts
     uint8_t paints = 0;
     uint8_t busy = 0;           // the sprites, one bit each, that are armed or have pixels left
+    RR_HOLE(1);
     uint16_t clxcon[2]{}, clxdat = 0;
     int waiting = 0;
     uint64_t soonest = 0;       // when the first of the writes that wait counts
     uint32_t hold = 0;          // the colour a hold-and-modify pixel changes
+    RR_HOLE(4);
     uint64_t data[8]{};
     uint64_t coming[8][8]{};    // all the words as they were when BPL1DAT was written, the last times
     uint8_t coming_next = 0, latch = 0;         // where the next ones go; those the converters may take
+    RR_HOLE(6);
     Converters set[2]{};
     Sprite sprite[8]{};
     Paint paint[2]{};
@@ -147,5 +153,7 @@ private:
     int pairs_before(uint8_t planes) const;
     bool sprite_colour(uint16_t sprites, int behind, uint32_t &out) const;
 };
+
+static_assert(ALL_NAMED<Lisa>);
 
 }  // namespace rr_chips

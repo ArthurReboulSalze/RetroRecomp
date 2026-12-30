@@ -38,6 +38,11 @@ const SWITCH: (f32, f32) = (28.0, 11.0);
 const NEAR: f32 = 1.0;
 /// Between the switch and the player's place and name; and the least room kept after the last slanted line's foot.
 const APART: f32 = 16.0;
+/// The phone over its own switch, right of the radio sign (Arthur, 28 December 2026: the two read as one pair): its drawing, the room
+/// between the two, and from the pair to the player's name, a little less than for the sign alone, so that the narrowest window keeps all.
+const PHONE: (f32, f32) = (12.0, 20.0);
+const BESIDE: f32 = 10.0;
+const PAIR_APART: f32 = 12.0;
 const GROUP: f32 = 80.0;
 /// A lit tile's light, row by row from its foot up: each row's share of the gold over the band, as a console draws a gradient;
 /// each row's height. It keeps CLEAR from the slanted lines, which stay whole over it.
@@ -69,16 +74,18 @@ pub struct Band {
     pub visible: Rect,
     pub sign: Rect,
     pub switch: Rect,
+    /// The phone and its switch: two buttons, the card and whether this PC serves its games. None where no game is made for Android.
+    pub phone: Option<(Rect, Rect)>,
 }
 
-/// The least width of the whole group: the tiles, the radio sign and its switch.
-pub fn width(s: Scale) -> i32 {
-    4 * s.px(STEP) + s.px(GROUP)
+/// The least width of the whole group: the tiles, the radio sign and its switch, the phone and its own.
+pub fn width(s: Scale, phone: bool) -> i32 {
+    4 * s.px(STEP) + s.px(GROUP) + if phone { s.px(SWITCH.0) + s.px(BESIDE) - s.px(APART) + s.px(PAIR_APART) } else { 0 }
 }
 
 /// The tiles from `left`, beside the lettering; the radio sign and its switch left of the player's first two lines (the place and
 /// the name, the title), at the middle of their height, so they follow a longer name (Arthur, 23 December 2026).
-pub fn layout(s: Scale, header: Rect, left: i32, corner: &crate::account::Corner) -> Band {
+pub fn layout(s: Scale, header: Rect, left: i32, corner: &crate::account::Corner, phone: bool) -> Band {
     let (step, slant) = (s.px(STEP), s.px(SLANT));
     let mut band = Band { slant, ..Band::default() };
     let mut x = left;
@@ -90,7 +97,13 @@ pub fn layout(s: Scale, header: Rect, left: i32, corner: &crate::account::Corner
     let sign = (s.px(SIGN.0), s.px(SIGN.1));
     let tall = sign.1 + s.px(NEAR) + h;
     let top = (corner.first_lines() - tall / 2).min(header.bottom() - tall).max(header.y);
-    band.visible = Rect::new(corner.left_beside(top, top + tall) - s.px(APART) - w, top, w, tall);
+    let mut right = corner.left_beside(top, top + tall) - s.px(if phone { PAIR_APART } else { APART });
+    if phone {
+        let wide = s.px(PHONE.0);
+        band.phone = Some((Rect::new(right - w + (w - wide) / 2, top, wide, s.px(PHONE.1)), Rect::new(right - w, top + tall - h, w, h)));
+        right -= w + s.px(BESIDE);
+    }
+    band.visible = Rect::new(right - w, top, w, tall);
     band.sign = Rect::new(band.visible.x + (w - sign.0) / 2, top, sign.0, sign.1);
     band.switch = Rect::new(band.visible.x, band.visible.bottom() - h, w, h);
     band
@@ -105,6 +118,10 @@ impl Band {
         };
         self.tiles.iter().find(|(_, rect)| inside(rect)).map(|(btn, _)| *btn)
             .or_else(|| self.visible.contains(x, y).then_some(Btn::Visible))
+            .or_else(|| self.phone.and_then(|(drawn, switch)| {
+                let whole = Rect::new(switch.x, drawn.y, switch.w, switch.bottom() - drawn.y);
+                whole.contains(x, y).then_some(if y >= switch.y { Btn::PhoneServe } else { Btn::Phone })
+            }))
     }
 
     /// The middle of a tile's width at `y`, along its lean.
@@ -113,9 +130,10 @@ impl Band {
     }
 }
 
-/// The button the Tab key goes to from `at`: the tiles then the radio's switch, round; none lit, the first (the last with Shift).
-pub fn next(at: Option<Btn>, back: bool) -> Option<Btn> {
-    let all = [Btn::Queue, Btn::Library, Btn::FrontEnd, Btn::Multiplayer, Btn::Visible];
+/// The button the Tab key goes to from `at`: the tiles then the radio's switch, the phone and its own where it is (`phone`), round; none lit, the first (the last with Shift).
+pub fn next(at: Option<Btn>, back: bool, phone: bool) -> Option<Btn> {
+    let all = [Btn::Queue, Btn::Library, Btn::FrontEnd, Btn::Multiplayer, Btn::Visible, Btn::Phone, Btn::PhoneServe];
+    let all = &all[..if phone { 7 } else { 5 }];
     let at = at.and_then(|btn| all.iter().position(|found| *found == btn));
     Some(all[match (at, back) {
         (None, false) => 0,
@@ -276,10 +294,40 @@ pub fn paint(ui: &Ui, band: &Band, p: &mut Paint) {
     let pose = Pose { time: 1.0, before: pal.gold, after: ink, light: pal.text, behind: pal.header, touch: ink };
     picture(ui, motion::RADIO, Icon::Antenna, pose, band.sign.w, band.sign.centre(), p);
     switch(p, band.switch, &ui.strings.t(if on { "switch_on" } else { "switch_off" }), on, hover && enabled, focused);
+    if let Some((drawn, switched)) = band.phone {
+        let over = |btn: Btn| ui.hover == Some(Target::Button(btn));
+        let (on, hover) = (ui.phone.serving, over(Btn::Phone) || ui.band_focus == Some(Btn::Phone));
+        // grey while it is off, gold on, as the sign; a phone whose page is open lights the screen
+        let ink = if on { if hover { pal.gold_hover } else { pal.gold } } else if hover { pal.text } else { pal.muted };
+        let picture = still(Icon::Phone, drawn.w, ink, if ui.phone.here() { pal.text } else { ink });
+        p.c.image(&picture, drawn.x, drawn.y);
+        switch(p, switched, &ui.strings.t(if on { "switch_on" } else { "switch_off" }), on, over(Btn::PhoneServe), ui.band_focus == Some(Btn::PhoneServe));
+    }
+}
+
+/// A drawing that does not play, in `ink`; its lit cells in `lit`, none when that is the ink itself.
+fn still(icon: Icon, size: i32, ink: Rgb, lit: Rgb) -> Image {
+    posed(icon, size, 0, &Pose { time: 1.0, before: ink, after: ink, light: ink, behind: ink, touch: lit })
+}
+
+/// A sign of the lists, a cell a design pixel.
+pub fn sign(icon: Icon, s: Scale, ink: Rgb) -> Image {
+    still(icon, s.px(icon.design().0 as f32), ink, ink)
+}
+
+/// The phone of its card: its screen is lit while it is connected.
+pub fn phone_picture(p: &Paint, size: i32, here: bool) -> Image {
+    let ink = if here { p.pal.text } else { p.pal.muted };
+    still(Icon::BigPhone, size, ink, if here { p.pal.gold } else { ink })
+}
+
+/// The switch's size.
+pub fn switch_size(s: Scale) -> (i32, i32) {
+    (s.px(SWITCH.0), s.px(SWITCH.1))
 }
 
 /// The switch, in the band's own colours: its knob a small slab, its word on the side the knob leaves free (Arthur, 14 December 2026).
-fn switch(p: &mut Paint, rect: Rect, word: &str, on: bool, hover: bool, focused: bool) {
+pub fn switch(p: &mut Paint, rect: Rect, word: &str, on: bool, hover: bool, focused: bool) {
     let pal = p.pal;
     let edge = if focused { pal.text } else if hover { if on { pal.gold_hover } else { pal.gold } } else if on { pal.gold } else { pal.border };
     let face = if on { mix(pal.header, pal.gold, 0.22) } else { pal.header };
@@ -379,6 +427,10 @@ pub fn design(icon: Icon) -> (f64, f64) {
         Icon::TilePlay => (47.0, 33.0),
         Icon::TileFrontEnd => (29.0, 39.0),
         Icon::TileMulti => (53.0, 38.0),
+        Icon::Phone => (PHONE.0 as f64, PHONE.1 as f64),
+        Icon::BigPhone => (15.0, 26.0),
+        Icon::SmallScreen => (14.0, 13.0),
+        Icon::SmallPhone | Icon::OldPhone => (8.0, 13.0),
         _ => (SIGN.0 as f64, SIGN.1 as f64),
     }
 }
@@ -391,6 +443,11 @@ pub fn draw(icon: Icon, p: &mut Pic, pose: Option<&Pose>) {
         Icon::TilePlay => play(p, pose),
         Icon::TileFrontEnd => front_end(p, pose),
         Icon::TileMulti => multi(p, pose),
+        Icon::Phone => grid(p, &PHONE_CELLS, pose),
+        Icon::BigPhone => grid(p, &BIG_PHONE, pose),
+        Icon::SmallScreen => grid(p, &SMALL_SCREEN, pose),
+        Icon::SmallPhone => grid(p, &SMALL_PHONE, pose),
+        Icon::OldPhone => grid(p, &OLD_PHONE, pose),
         _ => antenna(p, pose),
     }
 }
@@ -903,6 +960,118 @@ fn stick(all: &mut Cells, lean: i32, tone: Tone) {
     let foot = 7 + lean / 2;
     all.rect(5 + lean, 24, 11 + lean, 25, None);
     all.rect(foot, 24, foot + 2, 25, Some(tone));
+}
+
+/// A phone upright: its ear, its hollow screen, its key. `o`, a play triangle, shown while the screen is lit.
+const PHONE_CELLS: [&str; 20] = [
+    ".##########.",
+    "############",
+    "####....####",
+    "############",
+    "##........##",
+    "##........##",
+    "##..o.....##",
+    "##..oo....##",
+    "##..ooo...##",
+    "##..oooo..##",
+    "##..oooo..##",
+    "##..ooo...##",
+    "##..oo....##",
+    "##..o.....##",
+    "##........##",
+    "##........##",
+    "############",
+    "#####..#####",
+    "############",
+    ".##########.",
+];
+const BIG_PHONE: [&str; 26] = [
+    ".#############.",
+    "###############",
+    "#####.....#####",
+    "###############",
+    "##...........##",
+    "##...........##",
+    "##...........##",
+    "##...oo......##",
+    "##...ooo.....##",
+    "##...oooo....##",
+    "##...ooooo...##",
+    "##...oooooo..##",
+    "##...ooooo...##",
+    "##...oooo....##",
+    "##...ooo.....##",
+    "##...oo......##",
+    "##...........##",
+    "##...........##",
+    "##...........##",
+    "##...........##",
+    "###############",
+    "######...######",
+    "######...######",
+    "######...######",
+    "###############",
+    ".#############.",
+];
+/// The lists' signs, as high as their letters: a PC, a phone, and a phone with a « ! ».
+const SMALL_SCREEN: [&str; 13] = [
+    "..............",
+    ".############.",
+    "##############",
+    "##..........##",
+    "##..........##",
+    "##..........##",
+    "##..........##",
+    "##..........##",
+    "##############",
+    ".############.",
+    ".....####.....",
+    "...########...",
+    "...########...",
+];
+const SMALL_PHONE: [&str; 13] = [
+    ".######.",
+    "########",
+    "##....##",
+    "##....##",
+    "##....##",
+    "##....##",
+    "##....##",
+    "##....##",
+    "##....##",
+    "##....##",
+    "########",
+    "###..###",
+    ".######.",
+];
+const OLD_PHONE: [&str; 13] = [
+    ".######.",
+    "########",
+    "##....##",
+    "##.##.##",
+    "##.##.##",
+    "##.##.##",
+    "##.##.##",
+    "##....##",
+    "##.##.##",
+    "##....##",
+    "########",
+    "###..###",
+    ".######.",
+];
+
+/// A drawing given by its rows; its `o` cells only when the pose lights them.
+fn grid(p: &mut Pic, rows: &[&str], pose: Option<&Pose>) {
+    let mut all = Cells::new(rows[0].len() as i32, rows.len() as i32);
+    all.rows(0, 0, rows, Tone::Ink);
+    if let Some(pose) = pose.filter(|pose| pose.touch != pose.after) {
+        for (y, line) in rows.iter().enumerate() {
+            for (x, _) in line.bytes().enumerate().filter(|(_, cell)| *cell == b'o') {
+                all.set(x as i32, y as i32, Some(Tone::Colour(pose.touch)));
+            }
+        }
+    }
+    all.emit(p);
 }
 
 /// An upright mast and its waves on both sides. Turned on, they go out one after the other.

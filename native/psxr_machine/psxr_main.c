@@ -95,8 +95,9 @@ static const char *const words[][RR_LANGUAGE_COUNT] = {
 
 /* ---- what the console did, for the checks: every TRACE_FRAMES blanks a line of the instructions run so far (translated, interpreted) and of
  * three running digests, of the RAM at every blank, of every sample of the sound and of every picture. The same input on the same console
- * gives the same lines, whatever the build. ---- */
+ * gives the same lines, whatever the build. Beside them, whether the picture and the sound live (`live`, in the report). ---- */
 static FILE *trace;
+static struct { uint64_t picture, last_change, last_sound; unsigned changes, not_black, with_sound; bool heard; } live;
 #define DIGEST 0xCBF29CE484222325u
 static uint64_t seen[3] = {DIGEST, DIGEST, DIGEST};
 static uint64_t digest(uint64_t sum, const void *data, size_t words) {
@@ -107,7 +108,16 @@ static uint64_t digest(uint64_t sum, const void *data, size_t words) {
 static void trace_frame(void) {
     if (!trace) return;
     seen[0] = digest(seen[0], memory_get_ram_ptr(), RAM / 4);
-    seen[2] = digest(seen[2], video_pixels(), (size_t)video_width() * (size_t)video_height());
+    const uint32_t *points = video_pixels();
+    const size_t count = (size_t)video_width() * (size_t)video_height();
+    const uint64_t picture = digest(DIGEST, points, count);
+    seen[2] = digest(seen[2], &picture, 2);
+    uint32_t lit = 0;
+    for (size_t i = 0; i < count; ++i) lit |= points[i] & 0xFFFFFF;
+    live.not_black += lit != 0;
+    if (live.picture && live.picture != picture) ++live.changes, live.last_change = frame;
+    live.picture = picture;
+    if (live.heard) ++live.with_sound, live.last_sound = frame, live.heard = false;
     if (frame % TRACE_FRAMES) return;
     uint64_t native = 0, fallback = 0;
     psx_execution_counts(&native, &fallback, NULL);
@@ -121,7 +131,10 @@ static int16_t taken[2 * SOUND];
 static uint32_t taken_count, played;
 uint32_t rr_psxr_sound(int16_t *out, uint32_t frames) {
     const uint32_t got = spu_output_pop(out, frames);
-    if (trace) seen[1] = digest(seen[1], out, got);
+    if (trace) {
+        seen[1] = digest(seen[1], out, got);
+        for (uint32_t i = 0; i < 2 * got && !live.heard; ++i) live.heard = out[i] != 0;
+    }
     if (!windowed) return got;
     if (played == taken_count) played = taken_count = 0;
     const uint32_t room = SOUND - taken_count, kept = got < room ? got : room;
@@ -214,6 +227,15 @@ static bool event(const SDL_Event *e, bool *running) {
     return false;
 }
 
+/* A BREAK of the game's own, in the code that was translated (psxr_translated.h): a console gives it to the game's handler or stops there, this game goes on. The
+ * conversion refuses a game whose routes come to one; one that comes later is told here, once, and counted in controls.txt and in the report. */
+static unsigned own_breaks, own_break_code, own_break_pc;
+void rr_own_break(uint32_t code, uint32_t pc) {
+    if (own_breaks++) return;
+    own_break_code = code; own_break_pc = pc;
+    fprintf(stderr, "The game came to a BREAK instruction of its own (at 0x%08X, code 0x%05X), which this core does not run: it may stop or go wrong from here. Beetle PSX runs it.\n", pc, code);
+}
+
 /* ---- controls.txt, in the engine's folder: what this run's controls did. Written when the game starts, when its window comes to the front or
  * leaves it, every LOG_FRAMES and at the end, so a run that stopped short says so itself; the run before it is in controls-before.txt. It
  * holds no key's name. ---- */
@@ -239,6 +261,7 @@ static void controls_log(bool ended) {
     else if (!front_at) fprintf(f, "window: opened at %.1f s, NEVER in front, and Windows gives the keyboard to the window in front only\n", since(opened_at));
     else fprintf(f, "window: opened at %.1f s, in front for the first time at %.1f s, for %llu frames of %llu, left the front %u times, %s now\n", since(opened_at),
                  since(front_at), (unsigned long long)front_frames, (unsigned long long)frame, focus_lost, in_front ? "in front" : "behind");
+    if (own_breaks) fprintf(f, "BREAK instructions of the game's own, not run: %u, the first at 0x%08X, code 0x%05X\n", own_breaks, own_break_pc, own_break_code);
     fprintf(f, "keys pressed in the window, the menus' and F1 to F12 included: %u\n", keys_seen);
     for (int p = 0; opened && p < 2; ++p) {
         fprintf(f, "player %d: gamepad %s; Analog pressed %u times, taken by the engine %u, its mode changed %u times, %s now\n", p + 1,
@@ -653,8 +676,9 @@ static void report(void) {
     if (!f) return;
     fprintf(f, "{\"stage\":\"psxr\",");
     video_report(f);
-    fprintf(f, "\"states_loaded\":%u,\"states_refused\":%u,\"disc\":%d,\"discs\":%d,\"frames\":%llu,\"native_entries\":%llu,\"interpreted_opcodes\":%llu,\"width\":%d,\"height\":%d,\"shown_width\":%d,\"card_notice\":%u}\n",
-            states_loaded, states_refused, cdrom_disc_selected(), cdrom_disc_roster_count(), (unsigned long long)frame, (unsigned long long)native, (unsigned long long)fallback, video_width(), video_height(), video_display_width(), card_notice);
+    fprintf(f, "\"states_loaded\":%u,\"states_refused\":%u,\"disc\":%d,\"discs\":%d,\"frames\":%llu,\"native_entries\":%llu,\"interpreted_opcodes\":%llu,\"picture_changes\":%u,\"last_picture_change\":%llu,\"pictures_not_black\":%u,\"frames_with_sound\":%u,\"last_sound\":%llu,\"own_breaks\":%u,\"width\":%d,\"height\":%d,\"shown_width\":%d,\"card_notice\":%u}\n",
+            states_loaded, states_refused, cdrom_disc_selected(), cdrom_disc_roster_count(), (unsigned long long)frame, (unsigned long long)native, (unsigned long long)fallback,
+            live.changes, (unsigned long long)live.last_change, live.not_black, live.with_sound, (unsigned long long)live.last_sound, own_breaks, video_width(), video_height(), video_display_width(), card_notice);
     fclose(f);
 }
 
@@ -684,6 +708,9 @@ static void end_frame(void) {
     if (!windowed) {
         ++frame;                            /* before the engine's work: a run with an end ends inside it */
         engine_frame();
+        /* The engine's scripted pad pushes its left stick along with the cross once a game has asked for an analog pad (main.cpp, apply_input_override_to_sio: « not hardware
+         * behaviour »); a console's does not, nor does ours (feed_pads). Legend of Mana reads both, and would have been checked with a press the player never makes. */
+        sio_set_pad_sticks(0, 0x80, 0x80, 0x80, 0x80);
         if (trace) video_frame();
         trace_frame();
         digests_log();
@@ -757,6 +784,7 @@ DWORD WINAPI rr_psxr_module(HMODULE module, wchar_t *out, DWORD size) {
 static DWORD (WINAPI *const volatile module_kept)(HMODULE, wchar_t *, DWORD) = rr_psxr_module;
 /* The BIOS travels in the program, as in the other core's games (psx_build.py): the engine reads it by its path, so it is put in the folder. */
 enum { BIOS_RESOURCE = 104 };
+static bool cannot_write;               /* why the game does not start: its folder, not its file */
 static bool write_bios(const wchar_t *folder) {
     static wchar_t file[4200];
     size_t size;
@@ -768,10 +796,26 @@ static bool write_bios(const wchar_t *folder) {
     free(old);
     return same || write_whole(_wfopen(file, L"wb"), data, size, NULL, 0);
 }
+/* A game with no other BIOS than the free one: the engine takes no path for it and goes by a name of its own, bios/openbios.bin beside the program (main.cpp, resolve_bios_for_runtime),
+ * which for it is `home` (rr_psxr_module). Until 30 December 2026 it was not there, and no game without a BIOS of the player's started. `given`: that BIOS, where the game has it. */
+int psx_bios_has_selectable(void);      /* 0: the free BIOS is the only one in the program */
+static bool free_bios(const wchar_t *given) {
+    static wchar_t file[4200];
+    if (psx_bios_has_selectable()) return true;
+    if (swprintf(file, 4200, L"%ls\\bios", home) < 0) return false;
+    rr_mkdir(file);
+    if (rr_wide_append(file, 4200, L"\\openbios.bin")) return false;
+    size_t size = 0, there = 0;
+    uint8_t *data = read_whole(given, &size), *old = read_whole(file, &there);
+    const bool same = data && old && there == size && !memcmp(old, data, size), done = same || (data && write_whole(_wfopen(file, L"wb"), data, size, NULL, 0));
+    cannot_write = data && !done;
+    free(data);
+    free(old);
+    return done;
+}
 /* Where the engine finds the sheets of the discs and the BIOS: engine/disc in the game's own place, written from the game itself. Its images are
  * read out of the game (psxr_pack.hpp). A check may name a folder that has them all as files instead, in RR_PSXR_FILES. */
 int rr_pack_open(const char *program, const char *folder);
-static bool cannot_write;               /* why the game does not start: its folder, not its file */
 static bool files_folder(wchar_t *out, size_t capacity) {
     static wchar_t self[4096];
     static char program[8192], folder[8192];
@@ -794,7 +838,7 @@ static bool describe_game(void) {
     if (!files_folder(folder, 4096)) return false;
     if (swprintf(file, 4200, L"%ls\\bios.bin", folder) < 0) return false;
     if (given && *given && rr_wide_copy(file, 4200, given)) return false;
-    if (!rr_exists(file) || !rr_to_utf8(file, bios_file, sizeof bios_file)) return false;
+    if (!rr_exists(file) || !free_bios(file) || !rr_to_utf8(file, bios_file, sizeof bios_file)) return false;
     if (swprintf(file, 4200, L"%ls\\game.toml", home) < 0 || !rr_to_utf8(file, description, sizeof description)) return false;
     FILE *f = _wfopen(file, L"wb");
     if (!f) { cannot_write = true; return false; }
@@ -873,7 +917,9 @@ int main(int argc, char *argv[]) {
     else if (argc != 1) { fprintf(stderr, "Usage: %s [--report FILE | --input-check FILE | --state-check FILE FRAME | --disc-check FILE DISC]\n", argv[0]); return 2; }
     if (!own_folder()) cannot_write = true;
     if (cannot_write || !describe_game()) {
-        refuse(cannot_write ? "The game cannot write in its folder, datas beside it: the folder or a file in it may be read-only, or the disk full."
+        /* Windows stops at 260 letters, and the files of a game are in folders of its own beside it: at 237 for `home` they still fit */
+        refuse(cannot_write && wcslen(home) > 237 ? "The path of this game is too long for Windows. Move the game to a folder with a shorter path."
+             : cannot_write ? "The game cannot write in its folder, datas beside it: the folder or a file in it may be read-only, or the disk full."
                             : "The game cannot read its own disc: its file may be cut short or damaged.");
         return 3;
     }

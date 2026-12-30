@@ -48,6 +48,8 @@ static bool kit_key[RRHK_MAX_PLAYERS][RRHK_MAX_ACTIONS];   /* the key is one of 
 static bool saved_button[RRHK_MAX_PLAYERS][RRHK_MAX_ACTIONS];   /* D48: the same, of a pad button */
 static bool saved_key[RRHK_MAX_PLAYERS][RRHK_MAX_ACTIONS]; /* 1.7.6: the key was read from the preferences (the player's choice) */
 
+#include "rrhk_place.inc"     /* D73: a default button stands by its place on the pad in hand */
+
 static bool key_listed(SDL_Scancode key) {
     for (int p = 0; p < RRHK_MAX_PLAYERS; ++p) for (int a = 0; a < RRHK_MAX_ACTIONS; ++a) if (rrhk.keys[p][a] == key) return true;
     return false;
@@ -115,6 +117,7 @@ static void default_bindings(const RrhkMachine *machine) {
         for (int a = 0; a < machine->action_count; ++a) if (machine->actions[a].pad[p] != 0) empty = false;
         if (empty) for (int a = 0; a < machine->action_count; ++a) rrhk.buttons[p][a] = rrhk.buttons[0][a];
     }
+    memcpy(place, rrhk.buttons, sizeof place);
     for (int p = 2; p < machine->table_players && p < RRHK_MAX_PLAYERS; ++p) extra_player_keys(machine, p);
 }
 static void default_letters(const RrhkMachine *m) {
@@ -124,6 +127,7 @@ static void default_letters(const RrhkMachine *m) {
 
 void rrhk_bind(const RrhkMachine *machine) {
     rrhk.machine = machine;
+    memset(placed, 0, sizeof placed); memset(gun_placed, 0, sizeof gun_placed);      /* rrhk_load_bindings says which are the kit's */
     rr_words_add(machine->words, machine->word_count);      /* its own words, after the shell's catalogue (P4) */
     default_bindings(machine);
     if (machine->video_section) swprintf(rrhk.video_section, 64, L"%ls", machine->video_section);
@@ -136,11 +140,7 @@ void rrhk_bind(const RrhkMachine *machine) {
     /* 28 November 2026: the pad aims the gun; A fires, B shoots off the screen (or is the gun's own second button, Y then shoots
      * off the screen), L1 held is precise. A game where the gun is only an option keeps its pad: aiming Off until F2 says so. */
     rrhk.pointer_speed = machine->pointer_optional ? 0 : 5;
-    rrhk.pointer_pad[RRHK_GUN_PAD_FIRE] = SDL_CONTROLLER_BUTTON_A;
-    rrhk.pointer_pad[RRHK_GUN_PAD_AUX] = SDL_CONTROLLER_BUTTON_B;
-    rrhk.pointer_pad[RRHK_GUN_PAD_SECONDARY] = SDL_CONTROLLER_BUTTON_X;
-    rrhk.pointer_pad[RRHK_GUN_PAD_PRECISE] = SDL_CONTROLLER_BUTTON_LEFTSHOULDER;
-    rrhk.pointer_pad[RRHK_GUN_PAD_RELOAD] = SDL_CONTROLLER_BUTTON_Y;
+    memcpy(rrhk.pointer_pad, gun_table, sizeof gun_table);
     /* D47: the gyro off, the touchpad on where the pad has one by itself (a Bluetooth Sony pad only on the player's word: full_mode) */
     rrhk.gyro = 0; rrhk.gyro_hold = -1; rrhk.gyro_invert = 0; rrhk.gyro_recentre = -1; rrhk.touchpad = 5; rrhk.full_mode = 0;
     rrhk.gyro_speed_before = -1;
@@ -453,7 +453,9 @@ void rrhk_load_bindings(void) {
     rrhk.crt_mask = RRHK_CRT_MASK_FIRST; rrhk.touch_stick = rrhk.touch_gun = 0;
     fit_reset(); fit_game_pair[0] = fit_game_pair[1] = false;
     wheel_load_actions();
-    if (!rrhk.ini_file[0]) { drop_shadowed_extras(m); return; }
+    memset(saved_key, 0, sizeof saved_key); memset(saved_button, 0, sizeof saved_button);
+    place_reset();
+    if (!rrhk.ini_file[0]) { drop_shadowed_extras(m); place_settle(); return; }
     rr_display_load(rrhk.read_file, rrhk.video_section, &rrhk.filter, &rrhk.fullscreen);
     {   /* an unknown value is the default */
         const int crt = rr_ini_int(rrhk.video_section, L"crt_style", crt_default, rrhk.read_file);
@@ -469,7 +471,13 @@ void rrhk_load_bindings(void) {
         fit_scope_load(-1);                                                                        /* D65 */
         fit_game_load();                                                                           /* D68: over them */
     }
-    if (m->settings_loaded) m->settings_loaded(&rrhk);
+    if (m->settings_loaded) {
+        static SDL_GameControllerButton before[RRHK_MAX_PLAYERS][RRHK_MAX_ACTIONS];
+        memcpy(before, rrhk.buttons, sizeof before);
+        m->settings_loaded(&rrhk);
+        /* D73: a button read in the machine's former file is the player's */
+        for (int p = 0; p < RRHK_MAX_PLAYERS; ++p) for (int a = 0; a < m->action_count; ++a) if (rrhk.buttons[p][a] != before[p][a]) saved_button[p][a] = true;
+    }
     /* The stretched mode (1.7.4) is only ever written in the kit's key: a machine that reads its former keys in settings_loaded
      * and knows three modes (Master System, Game Gear, Game Boy) keeps it all the same. */
     if (rr_ini_int(rrhk.video_section, L"display_mode", -1, rrhk.read_file) == 3) rrhk.fullscreen = 3;
@@ -483,8 +491,7 @@ void rrhk_load_bindings(void) {
     wchar_t sec[64], entry[48];
     /* A stored key 0 or button -1 is "no binding" on every machine: F2 writes it when a swap leaves an action without its key
      * (rrhk_assign), and the Delete of a clearable machine (X68000) writes it too. A missing entry keeps the default. */
-    enum { MISSING = -1000000 };
-    memset(saved_key, 0, sizeof saved_key); memset(saved_button, 0, sizeof saved_button);
+    enum { MISSING = PAD_DEFAULT };
     for (int p = 0; p < m->players(); ++p) for (int mode = 0; mode < 2; ++mode) {
         for (int a = 0; a < m->action_count; ++a) {
             binding_entry(sec, entry, p, a, mode != 0);
@@ -505,6 +512,7 @@ void rrhk_load_bindings(void) {
     }
     drop_shadowed_extras(m);
     drop_shadowed_defaults(m);
+    place_settle();
     for (int p = 0; p < m->players(); ++p) load_choice(p);
     /* A machine that read its former preferences in settings_loaded (Game Boy: its own file) has set the language and the
      * autofire these start from; the kit's keys win when present. */
@@ -525,10 +533,13 @@ void rrhk_load_bindings(void) {
     if (speed >= 0 && speed <= RRHK_GUN_SPEED_MAX) rrhk.pointer_speed = speed;
     {
         static const wchar_t *const keys[RRHK_GUN_PAD_ROLES] = {L"pad_fire", L"pad_aux", L"pad_secondary", L"pad_precise", L"pad_reload"};
+        bool saved[RRHK_GUN_PAD_ROLES];
         for (int r = 0; r < RRHK_GUN_PAD_ROLES; ++r) {
-            const int button = rr_ini_int(rrhk.pointer_section, keys[r], rrhk.pointer_pad[r], rrhk.read_file);
-            if (button >= (r == RRHK_GUN_PAD_FIRE ? 0 : -1) && button < SDL_CONTROLLER_BUTTON_MAX) rrhk.pointer_pad[r] = button;
+            const int button = rr_ini_int(rrhk.pointer_section, keys[r], MISSING, rrhk.read_file);
+            saved[r] = button >= (r == RRHK_GUN_PAD_FIRE ? 0 : -1) && button < SDL_CONTROLLER_BUTTON_MAX;
+            if (saved[r]) rrhk.pointer_pad[r] = button;
         }
+        gun_settle(saved);
     }
     rrhk_motion_load();       /* D47: the gyro and the touchpad, in the same section */
     /* The sound controls (decision D12). A machine that read its former keys in settings_loaded (Game Boy) has set the values
@@ -574,12 +585,28 @@ void rrhk_key_rows_settle(void) {
     }
 }
 
-static bool store_entry(int p, int action, bool pad) {
+static bool write_entry(int p, int action, bool pad, int number) {
     if (!rrhk_write_ready()) return false;
     wchar_t sec[64], entry[48], value[16];
     binding_entry(sec, entry, p, action, pad);
-    swprintf(value, 16, L"%d", pad ? rrhk.buttons[p][action] : rrhk.keys[p][action]);
+    swprintf(value, 16, L"%d", number);
     return rr_ini_set(sec, entry, value, rrhk.ini_file) != 0;
+}
+static bool store_entry(int p, int action, bool pad) {
+    if (pad) {
+        const bool layout = face(place[p][action]) || face((int)rrhk.buttons[p][action]);
+        placed[p][action] = false; saved_button[p][action] = true;
+        /* D73: the page is the player's, as it stands. What the next start gives anyway is not written, nor a « Key » row that was dropped: it is
+         * still no choice of the player's (D48). */
+        if (layout) for (int a = 0; a < rrhk.machine->action_count; ++a) if (placed[p][a]) {
+            const bool dropped = rrhk.machine->key_rows && a >= rrhk.machine->key_rows - 1 && (int)rrhk.buttons[p][a] < 0;
+            placed[p][a] = false;
+            if (dropped || rrhk.buttons[p][a] == former_place(p, a)) continue;
+            saved_button[p][a] = true;
+            write_entry(p, a, true, (int)rrhk.buttons[p][a]);
+        }
+    }
+    return write_entry(p, action, pad, pad ? (int)rrhk.buttons[p][action] : (int)rrhk.keys[p][action]);
 }
 
 void rrhk_store_binding(void) { store_entry(rrhk.player, rrhk_action_row(), rrhk.gamepad_page != 0); }
@@ -670,7 +697,12 @@ void rrhk_restore_page(void) {
         rrhk_assign(p, a, pad, wanted[a]);
         if (!pad) kit_key[p][a] = wanted_kit[a];
     }
+    if (pad) {      /* D73: the page is the kit's again, by place on this pad and on the next one */
+        for (int a = 0; a < m->action_count; ++a) if (face(place[p][a])) { placed[p][a] = true; saved_button[p][a] = false; write_entry(p, a, true, PAD_DEFAULT); }
+        place_follow(p);
+    }
     if (p == 0) rrhk_combo_restore(pad);
+    if (pad) rrhk_key_rows_settle();      /* D48, against the combinations as they are now */
     if (pad && m->analog_sticks > 0) rrhk_deadzone_step(p, true);
     snprintf(rrhk.status, sizeof rrhk.status, "%s", rr_tr("Default bindings restored"));
 }
@@ -823,6 +855,8 @@ void rrhk_open_pads(void) {
     }
     for (int p = 0; p < RRHK_MAX_PLAYERS; ++p) if (now[p] != rrhk.pads[p]) rrhk_pad_unhide(p);
     memcpy(rrhk.pads, now, sizeof now);
+    for (int p = 0; p < RRHK_MAX_PLAYERS; ++p) place_follow(p);      /* D73 */
+    rrhk_key_rows_settle();      /* D48, after the places: which button a « Key » row meets depends on the pad in hand */
     wheel_follow();
 }
 

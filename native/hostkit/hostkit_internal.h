@@ -262,6 +262,7 @@ bool rrhk_combo_plain(int index, bool gamepad);
 bool rrhk_combo_moving(void);            /* options.c: the question « move it here? » waits for its answer */
 double rrhk_picture_shape(void);         /* video.c: width over height as Fit shows it */
 bool rrhk_options_screenshot(int menu);  /* options.c: pressed once, and the key is the player's, not the computer's */
+bool rrhk_combo_may_speak(int index);    /* options.c: a refused press of this combination is no press of the game's own button */
 void rrhk_options_let_go(bool playing);  /* options.c: a quick combination let go too soon, said once */
 void rrhk_combo_restore(bool gamepad);
 void rrhk_combo_default(int index, bool gamepad);   /* 16 December 2026: the selected row alone back to its defaults (Home, the pad's Y) */
@@ -290,6 +291,13 @@ const RrhkPadRow *rrhk_pad_row_at(int row);   /* the machine row at this page ro
 int rrhk_action_row(void);               /* the selected row as an action / combination index (the machine rows come first) */
 bool rrhk_trigger_step(bool down, int value);
 int rrhk_stick_direction(int axis, int value);    /* input.c: the RRHK_PAD_*STICK_* a stick axis value pushes past the threshold, else -1 */
+/* D73 (rrhk_place.inc): how SDL names a pad's face buttons: at the Xbox pad's places, by Nintendo's letters, by the GameCube's, or by the letters
+ * of the pad drawn on a phone's screen; and the letter that stands at a place. The gun's button of a role on player p's pad. */
+enum { RRHK_LETTERS_XBOX, RRHK_LETTERS_NINTENDO, RRHK_LETTERS_GAMECUBE, RRHK_LETTERS_DRAWN };
+int rrhk_pad_letters_of(SDL_JoystickGUID guid, SDL_GameControllerType type, const char *name, const char *mapping, bool labels);
+int rrhk_letter_at(int order, int button);
+int rrhk_gun_role_button(int p, int role);
+unsigned rrhk_gun_buttons_theirs(void);
 const char *rrhk_pad_binding_name(int value);     /* "A", "L2", "L stick up" (English, for rr_tr), NULL for none */   /* L2/R2 as a button: game_options.h's one reading (threshold, hysteresis) */
 bool rrhk_options_fast_forward(int menu);   /* 1.7.6: player 1's pad combination held (R2 by default) */
 bool rrhk_options_max_speed(int menu);      /* 1.7.6: pressed once (L2 by default) */
@@ -301,6 +309,7 @@ bool rrhk_rewinding(void);              /* held now: the machine is in its past,
 void rrhk_rewind_forget(void);            /* a reset: the copies go (Shift+F1) */
 const char *rrhk_rewind_value(void);
 void rrhk_rewind_cycle(void);
+void rrhk_rewind_refused(void);         /* its key or button pressed while it cannot act: a notice says why (issue 48) */
 unsigned rrhk_combo_triggers(int index);    /* the triggers of a combination's buttons: 1 right, 2 left */
 void rrhk_speed_combos(void);
 void rrhk_open_graphics(void);

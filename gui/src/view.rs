@@ -51,6 +51,9 @@ pub enum Btn {
     FrontEnd,
     Multiplayer,
     Visible,
+    /// « My phone », right of the radio sign: its card, and its switch (phone.rs).
+    Phone,
+    PhoneServe,
     Report,
     Credits,
     Help,
@@ -99,6 +102,8 @@ impl Btn {
             Btn::FrontEnd => (Some("front_end"), "tip_front_end"),
             Btn::Multiplayer => (Some("mp_title"), "tip_multiplayer"),
             Btn::Visible => (Some("mp_visible"), "tip_visible"),
+            Btn::Phone => (Some("phone_title"), "tip_phone"),
+            Btn::PhoneServe => (Some("phone_serve"), "tip_phone_serve"),
             Btn::Report => (Some("report_title"), "tip_report_problem"),
             Btn::Credits => (Some("credits"), "tip_credits"),
             Btn::Help => (None, "tip_help"),
@@ -147,7 +152,7 @@ impl Btn {
             Btn::ScanFolder => Icon::AddExeFolder,
             Btn::GamesStop => Icon::Stop,
             Btn::Board | Btn::Sign => return None,
-            Btn::Queue | Btn::Library | Btn::FrontEnd | Btn::Multiplayer | Btn::Visible => return None, // the band's own drawings
+            Btn::Queue | Btn::Library | Btn::FrontEnd | Btn::Multiplayer | Btn::Visible | Btn::Phone | Btn::PhoneServe => return None, // the band's own drawings
         })
     }
 
@@ -180,6 +185,8 @@ pub enum Target {
     LanguageField,
     VideoField,
     VideoInfo,
+    /// « For: PC », or PC + Android.
+    FormatField,
     Heading(usize),
     /// The edge after a caption (columns.rs): dragged, it resizes the two columns.
     HeadingEdge(usize),
@@ -256,6 +263,8 @@ pub struct Layout {
     pub tip_lines: Vec<String>,
     pub tip_arrow: Rect,
     pub video_field: Rect,
+    /// « For » under the screen list, where games can be made for Android; else empty.
+    pub format_field: Rect,
     /// Its « i », as the machine list's.
     pub video_info: Rect,
     pub table: Rect,
@@ -355,16 +364,16 @@ pub fn layout(ui: &Ui, text: &mut Text, s: Scale, size: (i32, i32)) -> Layout {
     if l.narrow {
         l.wordmark_right = edge;
         l.corner = crate::account::buttons_alone(ui, text, s, l.header, l.divider);
-        l.band = crate::band::layout(s, l.header, edge - s.px(8.0), &l.corner);
+        l.band = crate::band::layout(s, l.header, edge - s.px(8.0), &l.corner, ui.phone.offered);
     }
     for motto in if l.narrow { &[][..] } else { &[true, false][..] }.iter().copied() {
         let brand = if motto { l.wordmark_right.max(motto_right) } else { l.wordmark_right };
-        let group = crate::band::width(s);
+        let group = crate::band::width(s, ui.phone.offered);
         l.motto = motto;
         l.corner = crate::account::layout(ui, text, s, l.header, l.divider, brand + group + least / 2); // (it keeps a margin of its own)
         let (from, to) = (brand + least, l.corner.left() - least - group);
         let at = (brand + apart).min(to).max(from);
-        l.band = crate::band::layout(s, l.header, at, &l.corner);
+        l.band = crate::band::layout(s, l.header, at, &l.corner, ui.phone.offered);
         if (l.corner.whole || motto && l.corner.fair) && from <= to {
             break;
         }
@@ -478,7 +487,12 @@ pub fn layout(ui: &Ui, text: &mut Text, s: Scale, size: (i32, i32)) -> Layout {
     l.system_info = Rect::new(list_x + list_w - info_w, y, info_w, field_h);
     l.video_field = Rect::new(list_x, l.system_field.bottom() + s.px(if l.narrow { 8.0 } else { 4.0 }), l.system_field.w, field_h);
     l.video_info = Rect::new(l.system_info.x, l.video_field.y, info_w, field_h);
-    y = l.video_field.bottom();
+    let mut last = l.video_field;
+    if ui.phone.offered {
+        l.format_field = Rect::new(list_x, last.bottom() + s.px(if l.narrow { 8.0 } else { 4.0 }), last.w, field_h);
+        last = l.format_field;
+    }
+    y = last.bottom();
     let (glance_x, glance_w) = if l.narrow { (list_x + list_w + s.px(12.0), width - edge - list_x - list_w - s.px(12.0)) } else { (edge, panel_w) };
     if l.narrow {
         y = top - s.px(12.0);
@@ -489,7 +503,7 @@ pub fn layout(ui: &Ui, text: &mut Text, s: Scale, size: (i32, i32)) -> Layout {
         y += s.px(12.0) + pill_h;
     }
     // the language at the very foot of the panel, then the tip above it when there is room, the text in what is left
-    l.language_field = Rect::new(list_x, if l.narrow { l.video_field.bottom() + s.px(8.0) } else { l.panel.bottom() - field_h }, l.system_field.w, field_h);
+    l.language_field = Rect::new(list_x, if l.narrow { last.bottom() + s.px(8.0) } else { l.panel.bottom() - field_h }, l.system_field.w, field_h);
     let foot_y = if l.narrow { l.panel.bottom() + s.px(8.0) } else { l.language_field.y };
     // no sentence of its own under the card: the window says what happens in the log, as it happens (Arthur, 16 December 2026)
     ui.carded.set(!ui.queue.rows.is_empty());
@@ -646,6 +660,9 @@ pub fn hit(ui: &Ui, l: &Layout, x: i32, y: i32) -> Option<Target> {
     if l.video_field.contains(x, y) {
         return Some(Target::VideoField);
     }
+    if l.format_field.contains(x, y) {
+        return Some(Target::FormatField);
+    }
     if l.video_info.inset(-3, -3).contains(x, y) {
         return Some(Target::VideoInfo);
     }
@@ -764,7 +781,14 @@ fn paint_overlays(ui: &mut Ui, l: &Layout, p: &mut Paint) {
             Overlay::Sheet(sheet) => sheet.paint(p, size),
             Overlay::Prompt(card) => card.paint(p, size),
             Overlay::Bundle(card) => card.paint(p, &ui.strings, &ui.language, size),
+            Overlay::Phone(_) => {}            // drawn below: it reads the whole state
             Overlay::Program(card) => card.paint(p, &ui.strings, size),
+        }
+    }
+    if matches!(ui.overlay, Some(crate::overlay::Overlay::Phone(_))) {
+        if let Some(crate::overlay::Overlay::Phone(mut card)) = ui.overlay.take() {
+            card.paint(p, ui, size);
+            ui.overlay = Some(crate::overlay::Overlay::Phone(card));
         }
     }
     if let Some((text, at)) = ui.tooltip.clone() {
@@ -914,6 +938,12 @@ fn paint_panel(ui: &Ui, l: &Layout, p: &mut Paint) {
     p.dropdown_field(l.video_field, &shown, field, state, pal.field);
     let (mx, my) = l.video_info.centre();
     p.note_mark(Rect::new(mx - mark / 2, my - mark / 2, mark, mark), ui.hover == Some(Target::VideoInfo));
+    // what games are made for: the player's choice for the next conversions, kept while a line runs
+    if !l.format_field.is_empty() {
+        let state = State { hover: ui.hover == Some(Target::FormatField), ..State::default() };
+        let shown = p.fullest(&crate::phone::format_display(ui), field, l.format_field);
+        p.dropdown_field(l.format_field, &shown, field, state, pal.field);
+    }
     // the language, at the foot
     let state = State { hover: ui.hover == Some(Target::LanguageField), ..State::default() };
     p.dropdown_field(l.language_field, &language_display(ui), field, state, pal.field);
@@ -979,7 +1009,12 @@ fn paint_table(ui: &Ui, l: &Layout, p: &mut Paint) {
                         value = system.label.clone();
                     }
                 }
-                paint.text_left(Rect::new(rect.x + at + pad, rect.y, w - 2 * pad, rect.h), &value, style, ink);
+                let cell = Rect::new(rect.x + at + pad, rect.y, w - 2 * pad, rect.h);
+                if let Some(way) = (column == Column::Status).then(|| crate::phone::row_way(ui, row)).flatten() {
+                    crate::phone::paint_way(&mut paint, &way, cell, &value, &ui.strings.t(way.words), ink);
+                    continue;
+                }
+                paint.text_left(cell, &value, style, ink);
             }
         }
     });
@@ -1462,9 +1497,9 @@ mod tests {
     fn the_tab_key_goes_round_the_tiles_and_the_radio_switch() {
         use crate::band::next;
         let mut at = None;
-        let round: Vec<Btn> = (0..6).map(|_| { at = next(at, false); at.unwrap() }).collect();
+        let round: Vec<Btn> = (0..6).map(|_| { at = next(at, false, false); at.unwrap() }).collect();
         assert_eq!(round, [Btn::Queue, Btn::Library, Btn::FrontEnd, Btn::Multiplayer, Btn::Visible, Btn::Queue]);
-        assert_eq!((next(None, true), next(Some(Btn::Queue), true)), (Some(Btn::Visible), Some(Btn::Visible)));
+        assert_eq!((next(None, true, false), next(Some(Btn::Queue), true, false)), (Some(Btn::Visible), Some(Btn::Visible)));
     }
 
     #[test]

@@ -73,6 +73,7 @@ impl App {
             (Whose::Overlay, Some(Overlay::Picker(picker))) => picker.bar(),
             (Whose::Overlay, Some(Overlay::Sheet(sheet))) => sheet.bar(),
             (Whose::Overlay, Some(Overlay::Bundle(card))) => card.bar(),
+            (Whose::Overlay, Some(Overlay::Phone(card))) => card.bar(),
             (Whose::Places, Some(Overlay::Picker(picker))) => picker.places_bar(),
             (Whose::Overlay | Whose::Places, _) => None,
             (Whose::Memory, _) => self.ui.memory.as_ref()?.bar(),
@@ -94,6 +95,7 @@ impl App {
             (Whose::Overlay, Some(Overlay::Picker(picker))) => picker.first = row,
             (Whose::Overlay, Some(Overlay::Sheet(sheet))) => sheet.first = row,
             (Whose::Overlay, Some(Overlay::Bundle(card))) => card.first = row,
+            (Whose::Overlay, Some(Overlay::Phone(card))) => card.first = row,
             (Whose::Places, Some(Overlay::Picker(picker))) => picker.places_first = row,
             (Whose::Overlay | Whose::Places, _) => {}
             (Whose::Memory, _) => {

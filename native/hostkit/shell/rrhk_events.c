@@ -463,7 +463,7 @@ static bool media_pressed(const SDL_Event *event, SDL_Scancode key) {
 static void change_disc(void) {
     const RrhkMachine *m = rrhk.machine;
     const int count = m->media_count ? m->media_count() : 0;
-    if (count < 1 || !m->media_current || !m->media_select) return;
+    if (count < 1 || !m->media_current || !m->media_select) { rrhk_notice(rr_tr("Not with this game"), 1800); return; }
     int current = m->media_current();
     if (count > 1 && m->media_select((current + 1) % count)) current = (current + 1) % count;
     char text[48];
@@ -699,14 +699,27 @@ void rrhk_graphics_row(RrhkRun *run, int row, bool back) {      /* D57: a graphi
     graphics_key(run, back ? SDL_SCANCODE_MINUS : SDL_SCANCODE_RETURN);
 }
 void rrhk_speed_combos(void) {
-    const bool fast = rrhk_options_fast_forward(rrhk.menu), max = rrhk_options_max_speed(rrhk.menu);
+    const bool fast = rrhk_options_fast_forward(rrhk.menu), max = rrhk_options_max_speed(rrhk.menu), back = rrhk_options_rewind(rrhk.menu);      /* back: D53 */
+    /* the press itself, for what is said once (a hold begun in a menu is no press in play) */
+    static bool fast_held, back_held;
+    const bool fast_press = fast && !fast_held, back_press = back && !back_held;
+    fast_held = fast; back_held = back;
     /* D54: the question is a menu here too; a trigger still pulled from « Fit the picture » is no speed control until let go */
     const bool open = !rrhk.menu && !rrhk_refresh_asking() && sound_keys_open() && !rrhk_fit_kept(0);
+    if (rrhk_session_on) {      /* a match has one pace, the host's: said, never acted on, and the buttons stay the game's */
+        if (!open || rrhk_chat_open()) return;
+        if (max && rrhk_speed_free(RRHK_COMBO_MAX) && rrhk_combo_may_speak(RRHK_COMBO_MAX)) rrhk_notice(rr_tr("Set by the host in multiplayer"), 1800);
+        else if ((fast_press && rrhk_speed_free(RRHK_COMBO_FAST) && rrhk_combo_may_speak(RRHK_COMBO_FAST)) ||
+                 (back_press && rrhk_speed_free(RRHK_COMBO_REWIND) && rrhk_combo_may_speak(RRHK_COMBO_REWIND)))
+            rrhk_notice(rr_tr("Not during a multiplayer game"), 1800);
+        return;
+    }
     if (fast && open && rrhk_speed_free(RRHK_COMBO_FAST)) { rrhk.fast_hold |= HOLD_PAD; rrhk_combo_hide(RRHK_COMBO_FAST); } else rrhk.fast_hold &= ~HOLD_PAD;
     if (max && open && rrhk_speed_free(RRHK_COMBO_MAX)) { toggle_max_speed(); rrhk_combo_hide(RRHK_COMBO_MAX); }
-    const bool back = rrhk_rewind_on() && rrhk_options_rewind(rrhk.menu);      /* D53 */
-    if (back && !rrhk.menu && !rrhk_refresh_asking() && !rrhk_fit_kept(0) && rrhk_speed_free(RRHK_COMBO_REWIND)) { rrhk.rewind_hold |= HOLD_PAD; rrhk_combo_hide(RRHK_COMBO_REWIND); }
+    const bool rewinds = back && !rrhk.menu && !rrhk_refresh_asking() && !rrhk_fit_kept(0) && rrhk_speed_free(RRHK_COMBO_REWIND);
+    if (rewinds && rrhk_rewind_on()) { rrhk.rewind_hold |= HOLD_PAD; rrhk_combo_hide(RRHK_COMBO_REWIND); }
     else rrhk.rewind_hold &= ~HOLD_PAD;
+    if (rewinds && back_press && rrhk_combo_may_speak(RRHK_COMBO_REWIND)) rrhk_rewind_refused();       /* off: said once a press (issue 48) */
 }
 
 /* The speed events that come before everything else, so that a key released in a menu or a lost window never stays held. */
@@ -717,8 +730,9 @@ static void speed_event(const SDL_Event *event) {
     const SDL_Scancode pressed = event->type == SDL_KEYDOWN || event->type == SDL_KEYUP ? event->key.keysym.scancode : SDL_SCANCODE_UNKNOWN;
     if (event->type == SDL_KEYUP && pressed == fast_key) { rrhk.fast_hold &= ~HOLD_KEY; fast_key = SDL_SCANCODE_UNKNOWN; }
     else if (event->type == SDL_KEYDOWN && !event->key.repeat && kit_of(pressed, event->key.keysym.mod) == RRHK_KIT_FAST &&
-             !rrhk.menu && !rrhk_session_on && sound_keys_open() && !rrhk_options_component(pressed, -1)) {
-        rrhk.fast_hold |= HOLD_KEY; fast_key = pressed;
+             !rrhk.menu && sound_keys_open() && !rrhk_options_component(pressed, -1)) {
+        if (!rrhk_session_on) { rrhk.fast_hold |= HOLD_KEY; fast_key = pressed; }
+        else if (!rrhk_chat_open()) rrhk_notice(rr_tr("Not during a multiplayer game"), 1800);
     }
     else if (event->type == SDL_WINDOWEVENT && event->window.event == SDL_WINDOWEVENT_FOCUS_LOST) rrhk.fast_hold = rrhk.rewind_hold = 0;
     /* D54: back from Alt+Tab, the changed mode is set again by SDL; Sync to display measures it */
@@ -727,8 +741,9 @@ static void speed_event(const SDL_Event *event) {
     /* D53: Backspace held rewinds, where it is on and the key is no game control */
     if (event->type == SDL_KEYUP && pressed == rewind_key) { rrhk.rewind_hold &= ~HOLD_KEY; rewind_key = SDL_SCANCODE_UNKNOWN; }
     else if (event->type == SDL_KEYDOWN && !event->key.repeat && kit_of(pressed, event->key.keysym.mod) == RRHK_KIT_REWIND &&
-             !rrhk.menu && rrhk_rewind_on() && sound_keys_open() && !rrhk_options_component(pressed, -1)) {
-        rrhk.rewind_hold |= HOLD_KEY; rewind_key = pressed;
+             !rrhk.menu && sound_keys_open() && !rrhk_options_component(pressed, -1)) {
+        if (rrhk_rewind_on()) { rrhk.rewind_hold |= HOLD_KEY; rewind_key = pressed; }
+        else if (!rrhk_chat_open() && !rrhk_bundle_start_open() && !rrhk_refresh_asking()) rrhk_rewind_refused();     /* issue 48 */
     }
     /* D63: the window resized by the player takes the picture's shape (no band); RESIZED is the player's or the system's */
     else if (event->type == SDL_WINDOWEVENT && event->window.event == SDL_WINDOWEVENT_RESIZED)

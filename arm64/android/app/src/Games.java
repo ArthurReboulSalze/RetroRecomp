@@ -78,6 +78,7 @@ public class Games extends Activity {
         Shared.load(this);
         library = new Library(getFilesDir());
         library.phoneName = Link.name(this);
+        try { library.app = getPackageManager().getPackageInfo(getPackageName(), 0).versionName; } catch (PackageManager.NameNotFoundException e) { /* it is this app */ }
         Shared.choose(library.kept("language"), library.kept("theme"));
         if (state != null) { pictureFor = state.getString("picture"); shelf = state.getString("shelf", ""); }
         build();

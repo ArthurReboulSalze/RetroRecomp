@@ -213,6 +213,10 @@ class GamesServices(BundleServices, CoverApplier):
         given = game_names.names()
         shown = game_names.shown_names(games, given)
         records = [game_record(game, STABLE_SHARED, guns, shown) for game in games]
+        android = self.phone_games()
+        for record, game in zip(records, games):
+            if android.get(game.key):
+                record['android'] = android[game.key]
         for record in records:
             if game_names.key(record['system'], record['identity']) in given:
                 record['renamed'] = True

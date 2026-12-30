@@ -3,6 +3,7 @@
 // Original code (MIT). The filters are the circuit's, from its published component values, and run at the colour clock's own rate,
 // where the converters change; an output sample is the average of its stretch of colour clocks. No emulator's code or tables.
 #pragma once
+#include "bus.h"
 #include <cstdint>
 
 namespace rr_chips {
@@ -10,6 +11,7 @@ namespace rr_chips {
 // Colour clocks per second, PAL and NTSC.
 constexpr uint32_t CLOCK_RATE = 3546895, CLOCK_RATE_NTSC = 3579545;
 
+RR_ALL_NAMED_FROM_HERE
 class Sound {
 public:
     Sound() = default;
@@ -59,6 +61,7 @@ private:
     [[maybe_unused]] uint8_t unused_too[3]{};
     uint32_t unseen = 0;
     uint32_t owed = 0;
+    RR_HOLE(4);
 
     void one_clock(Filters &f, bool with_light) const;
     static Filters after(const Clocks &clocks, const Filters &before);
@@ -66,5 +69,6 @@ private:
     void catch_up();
     void rest_if_quiet();
 };
+RR_ALL_NAMED_TO_HERE
 
 }  // namespace rr_chips

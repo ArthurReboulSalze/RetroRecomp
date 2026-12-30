@@ -289,7 +289,7 @@ fn preview() {
              ("pane-lobby", 1120, 940, 1.0, false), ("pane-lobby-four", 1120, 940, 1.0, false), ("pane-lobby-guest", 1120, 940, 1.0, false), ("pane-lobby-narrow", 760, 940, 1.0, false),
              ("pane-entry-least", 1060, 530, 1.0, false), ("pane-lobby-least", 1060, 530, 1.0, false), ("pane-lobby-hidpi", 2240, 1880, 2.0, false),
              ("pane-folded", 1120, 940, 1.0, false), ("pane-closed", 1120, 940, 1.0, false),
-             ("phone", 1120, 940, 1.0, false), ("phone-address", 1120, 940, 1.0, false), ("phone-known", 1120, 940, 1.0, false),
+             ("phone", 1120, 940, 1.0, false), ("phone-address", 1120, 940, 1.0, false),
              ("games-delete", 1120, 940, 1.0, false), ("compiled-prompt", 1120, 940, 1.0, false), ("signed", 1120, 940, 1.0, false), ("signed-least", 1060, 530, 1.0, false),
              ("board", 1120, 940, 1.0, false), ("board-least", 1060, 530, 1.0, false), ("board-hidpi", 2240, 1880, 2.0, false),
              ("memory", 1120, 940, 1.0, false), ("welcome", 1120, 940, 1.0, true), ("welcome-least", 1060, 530, 1.0, true),
@@ -818,9 +818,8 @@ fn preview() {
             list.groups = ui.options.theme_groups(&ui.strings);
             ui.overlay = Some(Overlay::Dropdown(list));
         } else if name.starts_with("phone") {
-            // « My phone »: the number to type, the address asked when the phone was not found, a phone already known
-            let known = if name == "phone-known" { r#"{"known":[{"id":"a","name":"Galaxy A70"}]}"# } else { "{}" };
-            let mut card = crate::account_app::phone_prompt(&ui, &crate::json::Json::parse(known).unwrap());
+            // « My phone »: the number to type, the address asked when the phone was not found (phone_tests.rs has the card itself)
+            let mut card = crate::phone_app::number_card(&ui, (name == "phone").then(|| "Sonic the Hedgehog".to_string()));
             if name == "phone-address" {
                 card.fields[0].text = "482915".into();
                 card.fields[1].shown = true;
@@ -1011,7 +1010,7 @@ fn games(ui: &mut Ui, root: &std::path::Path) {
         key: format!("/export/{index}"), executable: format!("/home/player/Export/{system}/{title}/{title}"), system: system.into(),
         identity: format!("{index:064}"), title: title.into(), real_title: title.into(), renamed: false, tag: String::new(), level: level.into(), version: "1.14.2".into(),
         compatible: if index == 2 { "1.15.0".into() } else { String::new() }, hints, status: status.into(), favorite,
-        gun: false, reportless: index == 3, rebuilt: false, missing_hardware: Vec::new(), core: String::new(), no_session: false, target: "Linux".into(), modified: index as i64, base_key: Some(format!("{system}:{index}")), bundle: Vec::new(),
+        gun: false, reportless: index == 3, rebuilt: false, missing_hardware: Vec::new(), core: String::new(), no_session: false, target: "Linux".into(), modified: index as i64, base_key: Some(format!("{system}:{index}")), bundle: Vec::new(), android: String::new(),
     }).collect();
     ui.games.loaded = true;
     ui.games.selected.insert("/export/0".into());

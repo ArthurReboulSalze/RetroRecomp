@@ -609,6 +609,7 @@
     "RetroRecomp - Help": "RetroRecomp - Aide",
     "RetroRecomp - Pause": "RetroRecomp - Pause",
     "Rewind": "Rembobiner",
+    "Rewind is off: %s": "Rembobiner est coupé : %s",
     "Rewind: %s": "Rembobiner : %s",
     "Rewind: nothing further back": "Rembobiner : rien de plus ancien",
     "Rewinding: %d s": "Rembobinage : %d s",

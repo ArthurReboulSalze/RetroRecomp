@@ -396,8 +396,11 @@ def extract_install(source, folder: Path, model: Model = A500) -> dict:
         (folder / stored).write_bytes(data)
         names[name] = stored
         lines.append(f'file {name}\t{stored}')
+    if install.folders:                 # told to the player as names that end in '/', without a byte: the resload layer reads its folders from the names
+        (folder / 'files/folder').write_bytes(b'')
+        lines += [f'file {name}\tfiles/folder' for name in install.folders]
     (folder / 'install.txt').write_text('\n'.join(lines) + '\n', encoding='utf-8')
-    return {'install': install, 'slave': slave, 'files': names, 'custom': custom}
+    return {'install': install, 'slave': slave, 'files': names, 'folders': install.folders, 'custom': custom}
 
 
 def recovery_record(source, extracted: dict, folder: Path) -> dict:
@@ -412,6 +415,7 @@ def recovery_record(source, extracted: dict, folder: Path) -> dict:
         text for text in amiga_whdload.icon_strings(amiga_media.extract(blob, icon))
         if amiga_whdload._CUSTOM.match(text.strip()) or amiga_whdload._DATA_TOOLTYPE.match(text.strip())]
     return {'slave': [install.slave_path, hashlib.sha256(extracted['slave']).hexdigest()], 'data_dir': install.data_dir,
+            **({'folders': list(install.folders)} if install.folders else {}),
             'files': [[name, hashlib.sha256((folder / stored).read_bytes()).hexdigest()] for name, stored in sorted(extracted['files'].items())],
             'icon': None if icon is None else icon.name, 'tooltypes': tooltypes}
 
@@ -472,6 +476,7 @@ def payload(project: Path, source, extracted: dict, folder: Path, title: str, mo
         shutil.copyfile(folder / stored, path)
         resources[identifier] = path
         rows.append('{' + json.dumps(name, ensure_ascii=True) + f',{identifier}' + '},')
+    rows += ['{' + json.dumps(name, ensure_ascii=True) + ',0},' for name in extracted.get('folders', ())]      # no resource: a folder has no byte
     header = ['#ifndef RR_AMIGA_PAYLOAD_H', '#define RR_AMIGA_PAYLOAD_H',
               '#define RR_AMIGA_GAME_TITLE ' + json.dumps(title, ensure_ascii=True),
               '#define RR_AMIGA_SOURCE_IDENTITY ' + json.dumps(source.sha256),

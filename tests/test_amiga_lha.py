@@ -112,6 +112,14 @@ class LhaTest(unittest.TestCase):
         disk = amiga_lha.members(blob)[1]
         self.assertEqual(amiga_lha.extract(blob, disk), b'\x11' * 300)
 
+    def test_a_folder_s_own_entry_is_listed_as_a_name_that_ends_in_a_slash(self):
+        folder = lambda entry: entry.replace(b'-lh0-', b'-lhd-')            # in each header level
+        blob = (folder(level0('Game/data/', b'')) + folder(level1('', b'', directory='Game/data/Save/')) + folder(level2('', b'', 'Game/data/Highs/'))
+                + folder(level0('Game\\old', b'')) + folder(level1('', b'')) + level0('Game/data/f', b'x') + b'\0')
+        listed = amiga_lha.members(blob)
+        self.assertEqual([m.name for m in listed], ['Game/data/', 'Game/data/Save/', 'Game/data/Highs/', 'Game/old/', 'Game/data/f'])
+        self.assertEqual([amiga_lha.extract(blob, m) for m in listed], [b''] * 4 + [b'x'])
+
     def test_lh5_literals_and_matches(self):
         symbols = [*b'WHDLoad slave data ', *b'0123456789abcdefghij', ('match', 12, 3), ('match', 40, 15), *b'end']
         data = expand(symbols)

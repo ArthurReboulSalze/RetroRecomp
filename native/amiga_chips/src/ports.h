@@ -3,6 +3,7 @@
 // Original code (MIT), from the published hardware description. Each port has two counters driven by four lines, two for each direction. A
 // mouse sends pulses; a joystick's four switches sit on the same lines, so a program reads its directions from the lowest bits.
 #pragma once
+#include "bus.h"
 #include "rr_amiga_chipset.h"
 
 namespace rr_chips {
@@ -53,6 +54,8 @@ private:
     bool serial = false, clock = false;
     uint8_t place = 0, caught = 0;
 };
+
+static_assert(ALL_NAMED<Pad>);
 
 // JOY0DAT or JOY1DAT.
 inline uint16_t position(const RrPort &port) { return static_cast<uint16_t>(port.y << 8 | port.x); }

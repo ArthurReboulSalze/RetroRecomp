@@ -763,8 +763,8 @@ impl App {
             (Some(at), _) if back => at.checked_sub(1),
             (Some(at), _) => Some(at + 1).filter(|next| *next < stops.len()),
             // from the band's tiles: past its last, the list; before its first, the page's last field
-            (None, Some(tile)) if !back && crate::band::next(Some(tile), false) == crate::band::next(None, false) => Some(0),
-            (None, Some(tile)) if back && crate::band::next(Some(tile), true) == crate::band::next(None, true) => Some(stops.len() - 1),
+            (None, Some(tile)) if !back && crate::band::next(Some(tile), false, self.ui.phone.offered) == crate::band::next(None, false, self.ui.phone.offered) => Some(0),
+            (None, Some(tile)) if back && crate::band::next(Some(tile), true, self.ui.phone.offered) == crate::band::next(None, true, self.ui.phone.offered) => Some(stops.len() - 1),
             (None, Some(_)) => return false,
             (None, None) if back => None,
             (None, None) => Some(0),

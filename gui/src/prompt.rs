@@ -35,6 +35,8 @@ pub struct Prompt {
     pub title: String,
     /// The achievement's trophy: the count rolls up to it, then the word beside it.
     pub trophy: Option<(usize, String)>,
+    /// A first line of its own, in bold (« Sonic is being converted for your phone. »); '' none.
+    pub lead: String,
     pub intro: String,
     pub fields: Vec<Field>,
     /// A check box: its label, on, and a link beside it (its words; the window knows where it leads).
@@ -71,7 +73,7 @@ enum Hit {
 impl Prompt {
     pub fn new(title: String, intro: String, buttons: Vec<Button>, escape: Action) -> Prompt {
         Prompt {
-            title, trophy: None, intro, fields: Vec::new(), check: None, note: String::new(), message: String::new(), buttons, escape,
+            title, trophy: None, lead: String::new(), intro, fields: Vec::new(), check: None, note: String::new(), message: String::new(), buttons, escape,
             link: Action::None, busy: false, editing: None, focus_field: 0, opened: Instant::now(), hover: None, frame: Rect::default(),
             field_rects: Vec::new(), check_rect: Rect::default(), link_rect: Rect::default(), button_rects: Vec::new(),
         }
@@ -124,6 +126,10 @@ impl Prompt {
         if self.trophy.is_some() {
             height = height.max(pad + art) + p.px(4.0);
         }
+        let lead_style = p.bold(10.0);
+        let lead = if self.lead.is_empty() { Vec::new() } else { p.text.wrap(&self.lead, inner, lead_style) };
+        let lead_line = p.text.line_height(lead_style);
+        height += if lead.is_empty() { 0 } else { p.px(10.0) + lead.len() as i32 * lead_line };
         height += if intro.is_empty() { 0 } else { p.px(8.0) + intro.len() as i32 * line };
         for field in self.fields.iter().filter(|field| field.shown) {
             height += p.px(10.0) + if field.label.is_empty() { 0 } else { line + p.px(2.0) } + control;
@@ -170,6 +176,13 @@ impl Prompt {
         } else {
             p.text.draw(p.c, &self.title.to_uppercase(), left, y, title_style, pal.gold);
             y += p.text.line_height(title_style);
+        }
+        if !lead.is_empty() {
+            y += p.px(10.0);
+            for text in &lead {
+                p.text.draw(p.c, text, left, y, lead_style, pal.text);
+                y += lead_line;
+            }
         }
         if !intro.is_empty() {
             y += p.px(8.0);

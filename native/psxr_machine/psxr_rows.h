@@ -82,7 +82,7 @@ static inline RowDraw rr_row_for(uint16_t texpage, int perspective, int shade) {
     return rr_rows[depth > 2 ? 2 : depth][perspective ? 1 : 0][shade];
 }
 /* ---- a textured triangle, eight points at a time ----
- * The edges are divided once a half and then added, every value of a row is worked out with the others, and a row is read, lit, blended and written by eights.
+ * The edges are divided once a half and then followed down the rows, every value of a row is worked out with the others, and a row is read, lit, blended and written by eights.
  * The last eight of a row are whole too: the points past its end are worked out and left as they were. Only a texture that lies under the picture being drawn
  * needs one point after the other: it takes the rows above. The arithmetic is the engine's, operation for operation. */
 typedef float RrF8 __attribute__((vector_size(32)));
@@ -118,24 +118,23 @@ RR_ALWAYS void rr_triangle_body(const RTarget *t, const RowTriangle *in, const i
     const RrF8 across = in->v[2] - in->v[0], eighths = {0, 1, 2, 3, 4, 5, 6, 7};
     const float height = (float)(in->y2 - in->y0);
     const int first = max_i(max_i(in->y0, t->cy1), 0), last = min_i(min_i(in->y2 - 1, t->cy2), t->h - 1);
-    const int64_t long_step = psx_edge_step(in->x2 - in->x0, in->y2 - in->y0);
-    uint64_t long_x = (uint64_t)psx_edge_fp(in->x0) + (uint64_t)long_step * (uint64_t)(int64_t)(first - in->y0), short_x = 0;
-    int64_t short_step = 0;
+    if (first > last) return;
+    rr_edge along, beside = {0};                /* clean/psxr_edges.h */
+    rr_edge_start(&along, in->x0, in->y0, in->x2, in->y2, first);
     int half = -1, sy = 0;
     float part = 1.0f;
     RrF8 from_v = in->v[0], down = across;
-    for (int y = first; y <= last; ++y, long_x += (uint64_t)long_step, short_x += (uint64_t)short_step) {
+    for (int y = first; y <= last; ++y, rr_edge_down(&along), rr_edge_down(&beside)) {
         if (half != (y >= in->y1)) {
             half = y >= in->y1;
             const int xs = half ? in->x1 : in->x0, xe = half ? in->x2 : in->x1, ye = half ? in->y2 : in->y1;
             sy = half ? in->y1 : in->y0;
             part = (float)(ye - sy);
-            short_step = psx_edge_step(xe - xs, ye - sy);
-            short_x = (uint64_t)psx_edge_fp(xs) + (uint64_t)short_step * (uint64_t)(int64_t)(y - sy);
+            rr_edge_start(&beside, xs, sy, xe, ye, y);
             from_v = in->v[half]; down = in->v[half + 1] - in->v[half];
         }
         const float alpha = (float)(y - in->y0) / height, beta = (float)(y - sy) / part;
-        int xa = psx_edge_unfp((int64_t)long_x), xb = psx_edge_unfp((int64_t)short_x);
+        int xa = rr_edge_x(&along), xb = rr_edge_x(&beside);
         RrF8 a = in->v[0] + across * alpha, b = from_v + down * beta;
         if (xa > xb) { const int x = xa; xa = xb; xb = x; const RrF8 v = a; a = b; b = v; }
         const int sx = max_i(max_i(xa, t->cx1), 0), ex = min_i(min_i(xb, t->cx2 + 1), t->w);
