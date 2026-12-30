@@ -717,7 +717,7 @@ class JudgeModuleTests(unittest.TestCase):
         # (tests/test_data_places.py).
         self.assertEqual(stamp_inputs.JUDGE_MODULES, {'one_reading', 'freshness', 'batch', 'scan_levels', 'random_routes', 'paths', 'data_places',
                                                      'imported_store', 'route_verdict', 'format_routing', 'recovered', 'editions', 'amiga_edition', 'same_game', 'amiga_same_game',
-                                                     'machine_icon_pins', 'request_rows', 'disc_digests', 'neogeo_homebrew', 'neogeo_neofree',
+                                                     'machine_icon_pins', 'request_rows', 'disc_digests', 'neogeo_homebrew', 'neogeo_neofree', 'gba_emibios', 'bundled_file',
                                                      'report_folders'})
         # The identity trailer is bytes of the published file: a host input of every machine, beside publishing.
         self.assertEqual(inputs.role('retrorecomp.export_identity'), 'host')

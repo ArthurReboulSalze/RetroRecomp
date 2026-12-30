@@ -125,7 +125,8 @@ command above) and run Retro-Recomp from inside it. We have not tested Bazzite
 ourselves; a player reports that Retro-Recomp works well on it, with screenshots
 (December 2026; whether through a container is not known yet).
 Keep Linux and Windows compiler caches separate. The package contains no game,
-and no BIOS but NeoFree BIOS, our own for the Neo Geo. Supply your own game files.
+and no BIOS but two free ones: NeoFree BIOS, our own for the Neo Geo, and emibios for the
+Game Boy Advance. Supply your own game files.
 Each game is built in its own folder under `.build` beside the converter
 (`~/.local/opt/Retro-Recomp/.build` for the per-user install), removed once the
 game is published, after its launcher has taken the game's icon. Folders left

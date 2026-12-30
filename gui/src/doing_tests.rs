@@ -122,7 +122,9 @@ fn a_press_of_convert_says_it_is_prepared_until_the_first_game_and_not_while_a_c
     app.ui.overlay = None;
     app.firmware_answered(Some("own"));
     assert_eq!(words(&mut app), "Preparing…");
-    app.bios_saved(&json(r#"{"value":"own"}"#), None);
+    app.bios_saved(&json(r#"{"option":"ng_firmware","value":"own"}"#), None);
+    assert_eq!(words(&mut app), "Preparing…", "the BIOS of another machine");
+    app.bios_found(&json(r#"{"ask":false}"#), None);
     assert!(app.copies_looking());
     assert_eq!(words(&mut app), "Preparing…", "the copies");
     app.copies_found(&json(r#"{"id":1,"copies":[{"path":"/g/S - Copy","machine":"Mega Drive"}]}"#), None);

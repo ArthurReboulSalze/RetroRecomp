@@ -31,6 +31,8 @@ bool rrgba_session_save_put(const void *in, size_t size); /* play on the host's 
 void rrgba_session_begin(uint64_t clock);             /* the session's clock: the engine already started on it (native/gba_machine.cpp) */
 uint64_t rrgba_digest(void);                          /* a session's digest: the deterministic state as fixed fields (native/gba_machine.cpp) */
 bool rrgba_state_path(wchar_t *path, size_t capacity);
+/* True once after a quick state was refused because its game had another BIOS. */
+bool rrgba_state_other_bios(void);
 bool rrgba_state_file(const wchar_t *path, bool load);
 
 #ifdef __cplusplus

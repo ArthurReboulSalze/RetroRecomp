@@ -129,9 +129,9 @@ A CPS-2 set must contain [its own key file](CPS2.md#at-a-glance), and so must Se
 
 ### Do I need a BIOS?
 
-Only on some machines: the Neo Geo, the Game Boy Advance, the ColecoVision, the PC Engine CD, the Mega-CD, the CD-i, the X68000, the MSX2+'s disks, a
+Only on some machines: the ColecoVision, the PC Engine CD, the Mega-CD, the CD-i, the X68000, the MSX2+'s disks, a
 Kickstart for some Amiga games, and a sound ROM for the CPS-2 and a few CPS-1 games. [This table](INSTALLING.md#files-some-machines-need-from-you) says what each one needs, and where you
-can do without. **Options > BIOS and firmware > Find firmware in a folder…** [finds yours for
+can do without. The Neo Geo and the Game Boy Advance come with a free one, and take yours if you prefer it. **Options > BIOS and firmware > Find firmware in a folder…** [finds yours for
 you](INSTALLING.md#finding-firmware-in-a-folder).
 
 ### Do ROM hacks and translations work?

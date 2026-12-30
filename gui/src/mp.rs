@@ -795,6 +795,12 @@ impl Words<'_> {
 
     /// One player's check, worded from its fields; the run options that differ named instead of a bare « (options) ».
     pub fn check(&self, player: &Player, guest_name: Option<&str>) -> String {
+        let differs = |name: &str| player.reasons.iter().any(|reason| reason == name);
+        // converting again is of no use before the two players have the same BIOS; between two versions of the converter it is the update that
+        // is missing: a game of an earlier one may not name its BIOS at all
+        if player.check == "other" && differs("firmware") && !differs("converter version") {
+            return self.t("mp_check_bios");
+        }
         if player.check == "other" && !player.differs.is_empty() {
             let others = self.reasons(&player.reasons, true);
             let named = self.differences(&player.differs, guest_name);
@@ -935,7 +941,10 @@ mod tests {
             ("mp_option_differs_guest".to_string(), "{option}: {here} here, {there} at {name}'s".to_string()),
             ("mp_check_other".to_string(), "Another build ({parts})".to_string()),
             ("mp_check_other_plain".to_string(), "Another build".to_string()),
+            ("mp_check_bios".to_string(), "Not the same BIOS".to_string()),
             ("mp_reason_engine".to_string(), "engine".to_string()),
+            ("mp_reason_converter".to_string(), "converter".to_string()),
+            ("mp_reason_firmware".to_string(), "firmware".to_string()),
             ("mp_reason_options".to_string(), "options".to_string()),
             ("mp_check_same".to_string(), "Same game".to_string()),
         ]));
@@ -952,6 +961,10 @@ mod tests {
         let player = Player { check: "other".into(), reasons: vec!["engine".into(), "options".into()], differs: vec![differ], ..Player::default() };
         assert_eq!(words.check(&player, None), "Another build (engine)\nVideo standard: PAL here, NTSC at the host's");
         assert_eq!(words.check(&player, Some("Lucas")), "Another build (engine)\nVideo standard: PAL here, NTSC at Lucas's");
+        let bios = Player { check: "other".into(), reasons: vec!["learned paths".into(), "firmware".into()], ..Player::default() };
+        assert_eq!(words.check(&bios, None), "Not the same BIOS", "converting again changes nothing before that");
+        let older = Player { check: "other".into(), reasons: ["converter version", "engine", "firmware"].map(String::from).into(), ..Player::default() };
+        assert_eq!(words.check(&older, None), "Another build (converter, engine, firmware)", "both may have the original: the update is what is missing");
         let plain = Player { check: "other".into(), reasons: vec!["options".into()], ..Player::default() };
         assert_eq!(words.check(&plain, None), "Another build (options)");
         assert_eq!(words.check(&Player { check: "same".into(), ..Player::default() }, None), "Same game");

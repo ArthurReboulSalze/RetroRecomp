@@ -3,7 +3,7 @@
 Three programs come out of the staged engine (`gba_engine.py`):
 
 * the recompiler `gba_recompile`, built once per engine revision and patch set and shared by every game;
-* the generated code of the player's BIOS (`generate_bios`), which the engine runs as the real system ROM; it is derived
+* the generated code of the BIOS (`generate_bios`), which the engine runs as the real system ROM; it is derived
   from the player's file, so it lives in the conversion's private project folder and never leaves it;
 * the **probe host** of one cartridge: the engine's own runtime and `run_game()` behind a three-line `main`, linked with
   that cartridge's generated shards. It has no window and no sound (the engine's SDL is absent from this build), and it is
@@ -25,7 +25,6 @@ from typing import Callable
 from . import timings
 from .conversion_common import probe_environment, spawn, write_if_changed
 from .core import ConversionError, run
-from .gba import KNOWN_BIOS_SHA1
 from .paths import ROOT
 from .platforms import build_executable, build_jobs, cmake_target_args
 
@@ -136,22 +135,27 @@ def recompiler(stage: Path, key: str, cmake, generator: str, emit: Callable[[str
 
 
 def generate_bios(recompile: Path, stage: Path, bios_path: Path, out: Path, emit: Callable[[str], None]) -> Path:
-    """Generated code of the player's BIOS, from their own file. The recompiler checks its SHA-1 against the one the
-    engine knows and refuses another image."""
-    config = stage / 'engine' / 'bios' / 'gba_bios.toml'
+    """Generated code of the game's BIOS, from its file. The recompiler checks the file's SHA-1 against the one its configuration names: the
+    engine's own for the original, ours for emibios (gba_bios.config_text)."""
+    from . import gba_bios
+    image = Path(bios_path).read_bytes()
+    original = gba_bios.kind(image) == gba_bios.ORIGINAL
+    config = stage / 'engine' / 'bios' / 'gba_bios.toml' if original else out.with_suffix('.toml')
+    if not original:
+        write_if_changed(config, gba_bios.config_text(image).encode('utf-8'))
     marker = out / 'bios_recompiled.cpp'
     stamp = out / 'bios.stamp'
-    identity = json.dumps({'sha1': KNOWN_BIOS_SHA1, 'recompiler': recompile.stat().st_size,
-                           'config': config.stat().st_size})
+    identity = json.dumps({'sha1': hashlib.sha1(image).hexdigest(), 'recompiler': recompile.stat().st_size,
+                           'config': hashlib.sha256(config.read_bytes()).hexdigest()})
     if marker.is_file() and stamp.is_file() and stamp.read_text(encoding='utf-8') == identity:
         return out
-    emit('Generating the BIOS code from your own system ROM (private, never exported)…')
+    emit('Generating the BIOS code from your own system ROM (private, never exported)…' if original else 'Generating the BIOS code from emibios…')
     out.mkdir(parents=True, exist_ok=True)
     with timings.phase('code_generation'):
         result = run([recompile, '--bios', bios_path, '--config', config, '--out', out], log=out.with_suffix('.log'),
                      timeout=600)
     if 'identity sha1' in result and '(verified)' not in result:
-        raise ConversionError('The BIOS file is not the one the engine supports (SHA-1 mismatch).')
+        raise ConversionError('The BIOS file is not the one its configuration names (SHA-1 mismatch).')
     if not marker.is_file():
         raise ConversionError('The BIOS code was not generated.')
     write_if_changed(stamp, identity.encode('utf-8'))
@@ -344,7 +348,7 @@ def last_words(output: str) -> str:
 
 
 def run_scenario(host: Path, rom_path: Path, rom_sha1: str, bios_path: Path, folder: Path, scenario: str, frames: int,
-                 script: Path | None, timeout: int = 900, reference: bool = False) -> Run:
+                 script: Path | None, timeout: int = 900, reference: bool = False, bios_sha1: str = '') -> Run:
     """Run the probe host headless for `frames` frames of one scenario and collect what it reports."""
     work = folder / (scenario + ('-reference' if reference else ''))
     for stale in work.glob('*') if work.is_dir() else ():
@@ -366,7 +370,7 @@ def run_scenario(host: Path, rom_path: Path, rom_sha1: str, bios_path: Path, fol
         values['GBARECOMP_FORCE_INTERP'] = '1'          # the engine's own interpreter runs every instruction
     environment = probe_environment(remove=('GBARECOMP_INPUT_REPLAY', 'GBARECOMP_FORCE_INTERP', 'GBARECOMP_STRICT_STATIC'),
                                     **values)
-    command = [host, '--rom', rom_path, '--rom-sha1', rom_sha1, '--bios', bios_path, '--frames', str(frames),
+    command = [host, '--rom', rom_path, '--rom-sha1', rom_sha1, '--bios', bios_path, *(['--bios-sha1', bios_sha1] if bios_sha1 else []), '--frames', str(frames),
                '--no-window', '--uncapped', '--volume', '0', '--save', work / 'game.sav', '--dump-png', work / 'frame.png']
     result = spawn(command, cwd=work, timeout=timeout, env=environment, phase='native_runs', stdout=subprocess.PIPE,
                    stderr=subprocess.STDOUT, text=True, encoding='utf-8', errors='replace')

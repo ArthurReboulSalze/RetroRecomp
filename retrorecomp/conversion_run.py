@@ -36,9 +36,12 @@ def check_firmware(items, options, language, tr, note=None, log_tr=None):
         except ValueError as exc:
             raise ValueError(tr('ng_bios_invalid', error=str(exc))) from exc
     if any(item.system == 'gba' and not item.error for item in items):
-        from .gba import bios_status
-        if bios_status(options.get('gba_bios')) != 'known':
+        from . import gba_bios
+        status = gba_bios.status(options.get('gba_bios'))
+        if status == gba_bios.MISSING:
             raise ValueError(tr('gba_bios_required'))
+        if status == gba_bios.UNKNOWN:
+            raise ValueError(tr('gba_bios_invalid', error=gba_bios.REFUSED))
     qsound = [item for item in items if item.system in ('cps1', 'cps2') and not item.error]
     if qsound:
         from . import cps1_qsound

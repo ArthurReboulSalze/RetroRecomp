@@ -48,7 +48,8 @@ class Choice:
     path: str           # the firmware option it goes with: the player's own archive
     module: str         # OFFERED, FAMILY, LABEL and `archive()` of the free BIOS
     check: str          # `module:function`, the machine's check of an archive
-    saves: str = ''     # its `take_over`: the scores made with the player's BIOS, for the game made with the free one ('' = they start again)
+    saves: str = ''     # its `take_over`: the scores made with the player's BIOS, for the game made with the free one ('' = nothing to do)
+    unnamed_own: bool = False   # its reports name a BIOS only since the free one is there: one with none is of a game made with the player's
 
     @property
     def free(self) -> str:
@@ -69,7 +70,9 @@ class Choice:
         return self.free, OWN
 
 
-CHOICES = {'ng': Choice('ng_firmware', 'ng_bios', 'neogeo_neofree', 'neogeo:validate_bios', 'neogeo_takeover')}
+CHOICES = {'ng': Choice('ng_firmware', 'ng_bios', 'neogeo_neofree', 'neogeo:validate_bios', 'neogeo_takeover'),
+           # its save file is the cartridge's, whatever the BIOS: nothing to take over
+           'gba': Choice('gba_firmware', 'gba_bios', 'gba_emibios', 'gba_bios:validate', unnamed_own=True)}
 
 
 def of(system: str) -> Choice | None:
@@ -95,9 +98,9 @@ def apply(options: dict, saved: dict, given=()) -> dict:
         choice = of(system)
         if choice is None:
             continue
-        if choice.path in given:            # `--ng-bios neofree` names the free one; a file of that name wins
+        if choice.path in given:            # `--ng-bios neofree`, `--gba-bios emibios` name the free one; a file of that name wins
             named = Path(str(options.get(choice.path) or '.'))
-            if named.name.casefold() == choice.free and not named.exists():
+            if named.name.casefold() == choice.free and not named.is_file():
                 options = {**options, choice.path: str(choice.source().archive())}
             continue
         own = str(options.get(choice.path) or '').strip()
@@ -226,8 +229,11 @@ def not_yet(system: str, why: str, earlier: dict | None = None):
 def of_report(system: str, report: dict) -> str | None:
     """The value a made game stands for, from its report; None when the report does not say."""
     choice, bios = CHOICES.get(system), report.get('bios')
-    if choice is None or not isinstance(bios, dict) or not bios.get('sha256'):
+    if choice is None:
         return None
+    if not isinstance(bios, dict) or not bios.get('sha256'):
+        # a report rebuilt from an exe older than 1.11.0 may have no version
+        return OWN if choice.unnamed_own and bios is None and (report.get('version') or report.get('rebuilt')) else None
     # a report rebuilt from the exe (compiled_games.rebuild_report) has the identity only
     return choice.free if bios.get('family') == choice.free or bios['sha256'] in choice.source().identities() else OWN
 

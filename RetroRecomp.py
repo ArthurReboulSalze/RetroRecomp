@@ -55,7 +55,7 @@ _PATH_HELP = {
     'a1200_kickstart': 'Commodore Amiga 1200: your own Kickstart, one image or a folder of images (needed only by the installs that ask for one); otherwise use the path saved in Options.',
     'atarist_tos': 'Atari ST: your own TOS 1.00 to 1.04, one image or a folder of images (otherwise EmuTOS 1.4); otherwise use the path saved in Options.',
     'atarist_timer_d': 'Atari ST: timer D, auto (the Hatari patch of it, dropped for a game that shows signs of using the timer as the TOS left it), patched or exact.',
-    'gba_bios': 'Game Boy Advance: your own BIOS (gba_bios.bin, the original 16 KiB file, read in place); otherwise use the path saved in Options.',
+    'gba_bios': 'Game Boy Advance: your own BIOS (gba_bios.bin, 16 KiB, read in place), or "emibios" for the free one, which comes with Retro-Recomp; otherwise what Options says.',
     'x68_ipl': 'X68000: your own IPL ROM.',
     'x68_cgrom': 'X68000: your own font ROM (CGROM).',
     'x68_ram': 'X68000 RAM in MiB.',

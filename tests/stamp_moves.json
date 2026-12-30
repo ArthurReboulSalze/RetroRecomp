@@ -2107,6 +2107,29 @@
    ],
    "why": "« Curved screen: ON / OFF » and the greyed rows of the options (HOST_KIT D35): F3 walks the CRT looks flat or curved, as the row says (retro_menu.h rr_menu_look_step), and a row that sets a look not shown is passed over (rrhk_options.c). The menu and which look is drawn only; the machine hears nothing of it.",
    "change": "docs/UPGRADES.md#curved-screen-a-choice-of-its-own-in-the-options-1200"
+  },
+  {
+   "release": "1.20.0",
+   "machines": [
+    "gba"
+   ],
+   "roles": [
+    "game",
+    "host"
+   ],
+   "why": "A game may be made with emibios, the free BIOS that comes with Retro-Recomp: its code is translated, the game carries its notice and its source, names its BIOS to a match and refuses the quick state of another BIOS (gba_bios.py, gba_build.py, gba_player.py, native/gba_machine.cpp). With the player's own BIOS the machine is the same and a quick state keeps its former header.",
+   "change": "docs/UPGRADES.md#game-boy-advance-no-bios-file-needed-emibios-a-free-bios-is-built-in-1200"
+  },
+  {
+   "release": "1.20.0",
+   "machines": [
+    "ng"
+   ],
+   "roles": [
+    "host"
+   ],
+   "why": "licenses/neofree-bios.md, embedded in a game made with NeoFree BIOS, no longer says that it is the only ROM Retro-Recomp holds: emibios, for the Game Boy Advance, is there too. A sentence of the notice only.",
+   "change": "docs/UPGRADES.md#game-boy-advance-no-bios-file-needed-emibios-a-free-bios-is-built-in-1200"
   }
  ]
 }

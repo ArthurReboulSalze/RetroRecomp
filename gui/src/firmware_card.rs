@@ -1,21 +1,19 @@
-//! The look of a dialog with a picture: the question about the Neo Geo's BIOS (firmware_app.rs; Arthur, 26 December 2026). It is a
-//! `Dialog` in everything else (its keys, the mouse, the gamepad). The picture stands on its own dark ground at the left, whatever the
-//! theme: its letters are white.
+//! The look of a dialog with a picture: the question about a machine's BIOS (firmware_app.rs; Arthur, 26 December 2026). It is a
+//! `Dialog` in everything else (its keys, the mouse, the gamepad). The picture stands on its own ground at the left, whatever the theme.
 
 use crate::gfx::{Image, Rect};
 use crate::overlay::Dialog;
 use crate::paint::{Look, Paint, State};
 
-/// The logo's own ground (NeoFree BIOS, the original blue and white one).
-const GROUND: u32 = 0x070c18;
 const WIDTH: f32 = 620.0;
 const PLATE: f32 = 196.0;
 const LOGO: f32 = 148.0;
 
 #[derive(Default)]
 pub struct Plate {
-    /// The logo cut to its letters, larger than it is ever drawn (assets/neofree-bios-logo.png).
+    /// The free BIOS's logo cut to its letters, larger than it is ever drawn, and the colour it stands on.
     pub logo: Image,
+    pub ground: u32,
     /// What is said under the message, in small: a paragraph each.
     pub notes: Vec<String>,
     /// The logo at the size last drawn.
@@ -25,8 +23,8 @@ pub struct Plate {
 }
 
 impl Plate {
-    pub fn new(logo: Image, notes: Vec<String>) -> Plate {
-        Plate { logo, notes, ..Plate::default() }
+    pub fn new(logo: Image, ground: u32, notes: Vec<String>) -> Plate {
+        Plate { logo, ground, notes, ..Plate::default() }
     }
 
     pub fn paint(&mut self, dialog: &mut Dialog, p: &mut Paint, window: (i32, i32)) {
@@ -54,7 +52,7 @@ impl Plate {
         p.c.fill(frame, pal.background);
         // the logo, on its ground
         let ground = Rect::new(frame.x, frame.y, plate, frame.h);
-        p.c.fill(ground, GROUND);
+        p.c.fill(ground, self.ground);
         let logo_w = p.px(LOGO).min(plate - p.px(24.0));
         let logo_h = (logo_w as f64 * self.logo.height as f64 / self.logo.width.max(1) as f64).round() as i32;
         if logo_w > 0 && logo_h > 0 {

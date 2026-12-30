@@ -9,7 +9,7 @@ from types import SimpleNamespace
 import unittest
 from unittest import mock
 
-from retrorecomp import __version__, batch, bios_choice, bios_tree, neogeo_neofree
+from retrorecomp import __version__, batch, bios_choice, bios_tree, gba_emibios, neogeo_neofree
 from retrorecomp.gui_common import run_options
 from retrorecomp.ui_bridge_bios import BiosServices, console_mode, NO_QUESTION
 
@@ -18,7 +18,8 @@ CHOICE = bios_choice.CHOICES['ng']
 
 
 class ChoiceCase(unittest.TestCase):
-    """The free BIOS is in this version (an authored file stands for it) and our BIOS folder is empty, unless a test says otherwise."""
+    """The Neo Geo's free BIOS is in this version (an authored file stands for it), no other machine's is, and our BIOS folder is empty, unless a
+    test says otherwise."""
 
     def setUp(self):
         temporary = tempfile.TemporaryDirectory()
@@ -27,7 +28,8 @@ class ChoiceCase(unittest.TestCase):
         self.archive = self.root / 'neofree-neogeo.zip'
         self.archive.write_bytes(b'authored')
         self.tree = {}
-        for target, name, value in ((neogeo_neofree, 'archive', lambda: self.archive),
+        self.advance = None
+        for target, name, value in ((neogeo_neofree, 'archive', lambda: self.archive), (gba_emibios, 'archive', lambda: self.advance),
                                     (bios_tree, 'lookup', lambda wanted, root=None: {k: v for k, v in self.tree.items() if k in wanted})):
             patcher = mock.patch.object(target, name, value)
             patcher.start()
@@ -509,9 +511,7 @@ class SwitchTests(unittest.TestCase):
             path.write_bytes(b'authored')
             self.assertIsNone(neogeo_neofree.archive())             # damaged: not offered
             with mock.patch.object(neogeo_neofree, 'ARCHIVE_SHA256', hashlib.sha256(b'authored').hexdigest()):
-                neogeo_neofree._whole.cache_clear()
                 self.assertEqual(neogeo_neofree.archive(), path)
-            neogeo_neofree._whole.cache_clear()
             with mock.patch.object(neogeo_neofree, 'OFFERED', False):
                 self.assertIsNone(neogeo_neofree.archive())
 
@@ -523,12 +523,12 @@ class QuestionTests(ChoiceCase):
         bridge.chosen_games = lambda keys: games
         bridge.items = {name: SimpleNamespace(system='ng', sha256=name) for name in ('one', 'never made')}
         bridge.compiled_inventory = SimpleNamespace(snapshot=lambda: games)
-        return bridge.op_ng_firmware_question(['one', 'never made'], where)
+        return bridge.op_firmware_question(['one', 'never made'], where)
 
     def test_it_is_asked_once_before_a_game_made_with_the_own_bios_is_made_again(self):
         own, free = self.report('one', {'sha256': 'a' * 64}), self.report('two', {'sha256': 'b' * 64, 'family': FREE})
         saved = {'ng_bios': 'own.zip'}
-        told = {'ask': True, 'games': 1, 'saves': 'carried', 'console': True}           # that archive cannot be read: the console mode is named
+        told = {'ask': True, 'machine': 'ng', 'option': 'ng_firmware', 'games': 1, 'saves': 'carried', 'console': True}           # that archive cannot be read: the console mode is named
         self.assertEqual(self.ask([own, free], saved), told)
         self.assertEqual(self.ask([own, free], saved, where='queue'), told)
         self.assertEqual(self.ask([own, free], {}), {**told, 'console': False})         # none set, and a game made with one
@@ -552,7 +552,7 @@ class QuestionTests(ChoiceCase):
         lost = SimpleNamespace(system='ng', identity='lost', report=str(self.root / 'gone.json'), executable=str(self.root / 'lost.exe'))
         self.assertTrue(console_mode(CHOICE, {}, [lost]))                       # known by its exe alone: it cannot be told
         with mock.patch.object(bios_choice, 'of_export', return_value='own'):
-            self.assertEqual(self.ask([lost], {}), {'ask': True, 'games': 1, 'saves': 'carried', 'console': True})
+            self.assertEqual(self.ask([lost], {}), {'ask': True, 'machine': 'ng', 'option': 'ng_firmware', 'games': 1, 'saves': 'carried', 'console': True})
         self.assertEqual(self.ask([lost], {})['games'], 1)                      # nor does its exe say it: when in doubt, asked
 
     def with_archive(self, made, found):
@@ -567,7 +567,7 @@ class QuestionTests(ChoiceCase):
             bridge.mp_entry = lambda key: SimpleNamespace(key=key) if key == 'pick' else None
             bridge.mp_own_answer = lambda: answer
             bridge.chosen_games = lambda keys: [own] if keys in (['pick'], ['mine']) else []
-            self.assertEqual(bridge.op_ng_firmware_question(keys, 'room')['ask'], asks, (keys, answer))
+            self.assertEqual(bridge.op_firmware_question(keys, 'room')['ask'], asks, (keys, answer))
 
     def test_the_card_says_the_scores_that_wait(self):
         bridge = BiosServices()
@@ -578,12 +578,40 @@ class QuestionTests(ChoiceCase):
             self.assertEqual(bridge.firmware_of(game)['firmware']['scores_wait'], waits, record)
 
     def test_the_answer_is_the_setting(self):
-        bridge, kept = BiosServices(), {}
+        bridge, kept, self.advance = BiosServices(), {}, self.archive
         bridge.set_preferences = kept.update
-        self.assertEqual(bridge.op_ng_firmware_answer(FREE), {'value': FREE})
-        self.assertEqual(kept, {'ng_firmware': FREE})
-        with self.assertRaises(ValueError):
-            bridge.op_ng_firmware_answer('other')
+        self.assertEqual(bridge.op_firmware_answer('ng', 'free'), {'option': 'ng_firmware', 'value': FREE})
+        self.assertEqual(bridge.op_firmware_answer('gba', 'own'), {'option': 'gba_firmware', 'value': 'own'})
+        self.assertEqual(kept, {'ng_firmware': FREE, 'gba_firmware': 'own'})
+        for machine, answer in (('ng', 'other'), ('md', 'free')):
+            with self.assertRaises(ValueError):
+                bridge.op_firmware_answer(machine, answer)
+
+    def test_one_question_a_machine_and_the_next_once_the_first_is_answered(self):
+        self.advance = self.archive
+        neo = self.report('one', {'sha256': 'a' * 64})
+        gba = SimpleNamespace(system='gba', identity='two', report=self.report('two', {'sha256': 'c' * 64}).report, executable='')
+        free = SimpleNamespace(system='gba', identity='two', report=self.report('three', {'sha256': 'b' * 64, 'family': 'emibios'}).report, executable='')
+        self.assertEqual(self.ask([neo, gba], {})['machine'], 'ng')
+        told = {'ask': True, 'machine': 'gba', 'option': 'gba_firmware', 'games': 1, 'saves': 'kept', 'console': False}
+        self.assertEqual(self.ask([neo, gba], {'ng_firmware': FREE}), told)
+        self.assertEqual(self.ask([neo, gba], {'ng_firmware': FREE, 'gba_firmware': 'own'}), NO_QUESTION)
+        self.assertEqual(self.ask([free], {}), NO_QUESTION)
+
+    def test_the_window_knows_the_same_machines(self):
+        import re
+        text = (Path(__file__).resolve().parents[1] / 'gui/src/firmware_app.rs').read_text(encoding='utf-8')
+        listed = text[text.index('const MACHINES'):text.index('const FREE')]
+        self.assertEqual(re.findall(r'\("(\w+)", "[\w-]+\.png"', listed), list(bios_choice.CHOICES))
+        for name in re.findall(r'"([\w-]+\.png)"', listed):
+            self.assertTrue((Path(__file__).resolve().parents[1] / 'assets' / name).is_file(), name)
+
+    def test_every_choice_has_its_words(self):
+        from retrorecomp.i18n import STRINGS
+        for choice in bios_choice.CHOICES.values():
+            for word in ('label', 'hint', 'needed', 'title', 'message', 'saves', 'keep', 'switch', *(f'choice_{value}' for value in choice.values())):
+                self.assertIn(f'{choice.option}_{word}', STRINGS)
+            self.assertIn(choice.path + '_invalid', STRINGS)
 
     def test_the_card_names_the_bios_of_a_game(self):
         bridge = BiosServices()

@@ -321,7 +321,7 @@ fn preview() {
              ("earlier-least", 1060, 530, 1.0, false), ("copies-1", 1120, 940, 1.0, false), ("copies-3", 1120, 940, 1.0, false),
              ("copies-40", 1120, 940, 1.0, false), ("copies-least", 1060, 530, 1.0, false),
              ("ngbios-options", 1120, 940, 1.0, false), ("ngbios-options-own", 1120, 940, 1.0, false), ("ngbios-options-list", 1120, 940, 1.0, false), ("ngbios-options-tip", 1120, 940, 1.0, false), ("ngbios-options-least", 1060, 530, 1.0, false), ("ngbios-options-own-least", 1060, 530, 1.0, false),
-             ("ngbios-card", 1120, 940, 1.0, false), ("ngbios-card-new", 1120, 940, 1.0, false), ("ngbios-card-least", 1060, 530, 1.0, false), ("ngbios-card-hidpi", 2240, 1880, 2.0, false),
+             ("ngbios-card", 1120, 940, 1.0, false), ("ngbios-card-new", 1120, 940, 1.0, false), ("ngbios-card-least", 1060, 530, 1.0, false), ("ngbios-card-hidpi", 2240, 1880, 2.0, false), ("gbabios-card", 1120, 940, 1.0, false), ("gbabios-card-least", 1060, 530, 1.0, false),
              ("wall-other", 1120, 940, 1.0, false), ("wall-other-tv", 1920, 1080, 1.0, false), ("wall-other-add", 1120, 940, 1.0, false), ("wall-other-menu", 1120, 940, 1.0, false), ("wall-other-missing", 1120, 940, 1.0, false), ("wall-other-find", 1120, 940, 1.0, false), ("wall-other-remove", 1120, 940, 1.0, false), ("wall-other-empty", 1120, 940, 1.0, false), ("wall-other-favorites", 1120, 940, 1.0, false), ("wall-other-card", 1120, 940, 1.0, false), ("wall-other-card-tip", 1120, 940, 1.0, false), ("wall-other-card-error", 1120, 940, 1.0, false), ("wall-other-edit", 1120, 940, 1.0, false), ("wall-other-edit-least", 1060, 530, 1.0, false),
              // the last: the chosen game becomes a Neo Geo one
              ("games-ngbios", 1120, 940, 1.0, false)];
@@ -792,9 +792,17 @@ fn preview() {
             ui.queue.rows = ["Metal Slug", "Garou - Mark of the Wolves", "Blazing Star", "Windjammers"].iter().enumerate()
                 .map(|(index, title)| row(&format!("n{index}"), title, "ng", "waiting", "")).collect();
             // what the converter says of the player: a BIOS with the console mode and games made with it, or neither (« -new »)
-            let known = if name.ends_with("-new") { r#"{"saves":"","console":false}"# } else { r#"{"saves":"carried","console":true}"# };
-            let logo = crate::firmware_app::logo(&root.join("assets"));
-            ui.overlay = Some(Overlay::Dialog(crate::firmware_app::card(&ui, &Json::parse(known).unwrap(), logo)));
+            let known = if name.ends_with("-new") { r#"{"machine":"ng","option":"ng_firmware","saves":"","console":false}"# }
+                        else { r#"{"machine":"ng","option":"ng_firmware","saves":"carried","console":true}"# };
+            ui.overlay = Some(Overlay::Dialog(crate::firmware_app::card(&ui, &Json::parse(known).unwrap(), &root.join("assets"))));
+        }
+        if name.starts_with("gbabios-card") {
+            ui.converting = false;
+            ui.systems.insert("gba".into(), System { id: "gba".into(), label: "Game Boy Advance".into(), name: "Game Boy Advance".into(), ..Default::default() });
+            ui.queue.rows = ["Metroid Fusion", "Advance Wars", "Golden Sun", "Wario Land 4"].iter().enumerate()
+                .map(|(index, title)| row(&format!("g{index}"), title, "gba", "waiting", "")).collect();
+            let known = r#"{"machine":"gba","option":"gba_firmware","saves":"kept","console":false}"#;
+            ui.overlay = Some(Overlay::Dialog(crate::firmware_app::card(&ui, &Json::parse(known).unwrap(), &root.join("assets"))));
         }
         if name == "menu" {
             let items = vec![Item::Command { label: ui.tr("start_selected"), enabled: true, action: Action::None }, Item::Separator,

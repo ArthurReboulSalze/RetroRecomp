@@ -146,7 +146,7 @@ conversion. SuperGrafx is a separate later study; CD-ROM² is [PC Engine CD](PC_
 
 ### Game Boy Advance
 
-Supported since 1.7.6, on the owner's decision of 14 November 2026 (open as experimental in 1.7.0; [GAME_BOY_ADVANCE.md](GAME_BOY_ADVANCE.md)): `.gba` cartridges with your own BIOS, native code from what each
+Supported since 1.7.6, on the owner's decision of 14 November 2026 (open as experimental in 1.7.0; [GAME_BOY_ADVANCE.md](GAME_BOY_ADVANCE.md)): `.gba` cartridges with a free BIOS or your own, native code from what each
 game was seen to run, the rest interpreted and counted, cartridge saves. Next: the Linux witness, the box-art covers on a first
 conversion, the cartridge sensors (tilt, gyroscope, solar) as host inputs, a comparison with an independent emulator (today the agreement is with the engine's own
 interpreter) and the cost of a frame on a quiet PC.

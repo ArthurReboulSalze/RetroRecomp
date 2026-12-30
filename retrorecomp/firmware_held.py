@@ -47,8 +47,11 @@ def _one(tr, name) -> str:
 
 
 def _gba(path, tr) -> str:
-    from .gba import bios_status
-    return _one(tr, path.name if path.is_file() and bios_status(path) == 'known' else '')
+    from . import gba_bios
+    status = gba_bios.status(path)
+    if status in (gba_bios.MISSING, gba_bios.UNKNOWN):
+        return _one(tr, '')
+    return _one(tr, path.name if status == gba_bios.ORIGINAL else f'{path.name} (emibios)')
 
 
 def _tos(path, tr) -> str:

@@ -319,6 +319,11 @@ MUPEN64PLUS_NEXT = Upstream(
     'the parts listed in retrorecomp/n64_core.py (COPIED) copied into a build folder and adapted there (each replacement must find '
     'its pinned text exactly once); eleven unmarked files replaced by our MIT glue (native/n64_machine/glue)',
     _py('retrorecomp/n64_core.py', 'CORE_REV'), checkout='mupen64plus-libretro-nx')
+EMIBIOS = Upstream(
+    'emibios', 'coolbho3k/emibios', 'main', 'Game Boy Advance BIOS of a game when the player does not choose their own', 'LGPL-3.0-or-later',
+    'the BIOS file of the release, unchanged, and its source without a cartridge logo of its test ROM, both in this repository (assets/emibios) and in a '
+    'game made with it, whose code is translated like the cartridge\'s, with their notice (licenses/emibios.md)',
+    _py('retrorecomp/gba_emibios.py', 'VERSION'), tag='{}')
 CBIOS = Upstream(
     'C-BIOS', 'cbios/cbios', 'master', 'MSX BIOS booted by a game when the player gives no MSX BIOS of their own (SourceForge project)',
     'BSD-2-Clause', 'the MSX1, MSX2 and MSX2+ main, logo and sub ROMs and the MSX-MUSIC ROM of the official release archive cbios-0.29a.zip '
@@ -474,7 +479,7 @@ MACHINE_UPSTREAMS: dict[str, tuple[Upstream, ...]] = {
     # The Mega-CD: its own pins, beside the Mega Drive's and never in place of them.
     'megacd': (SEGACDRECOMP, SEGACD_GENESIS, SEGACD_M68K, GEOLITH, LIBCHDR),       # of Geolith, its Z80 core only (z80_boards); of libchdr, two decoders it bundles (disc_pack)
     'x68': (PX68K_HISSORII, PX68K_LIBRETRO, SEGAGENESISRECOMP, M68K_RECOMP_CORE, GEOLITH),
-    'gba': (GBARECOMP, ARM_RECOMP_CORE),
+    'gba': (GBARECOMP, ARM_RECOMP_CORE, EMIBIOS),
     'pce': (PCENGINERECOMP,),
     # The PC Engine CD is the PC Engine's machine with a disc: the same engine, and libchdr for the CHD.
     'pcecd': (PCENGINERECOMP, LIBCHDR),
