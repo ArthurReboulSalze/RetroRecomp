@@ -40,12 +40,50 @@ def executed(base: int, data: bytes) -> list[list[str]]:
     return [[f'{base + at:08x}', f'{int.from_bytes(data[at:at + 2], "big"):04x}'] for at in range(0, len(data) & ~1, 2)]
 
 
+def hand_starts(seed: int, functions: int) -> list[int]:
+    rng, at, starts = random.Random(seed), 0, []
+    for _ in range(functions):
+        starts.append(at)
+        at += rng.randrange(3, 30) * 4 + 16
+    return starts
+
+
+def by_hand(base: int, seed: int, functions: int = 24, beside: list[int] = ()) -> bytes:
+    """An authored file without prologues: filler, one call of the file's next function (and one of `beside`), a return, then the two constants."""
+    starts, rng = hand_starts(seed, functions), random.Random(seed + 1)
+    out = bytearray(starts[-1] + 120 + 16)
+    for index, start in enumerate(starts):
+        end = starts[index + 1] if index + 1 < functions else len(out)
+        words = [0x7000 | rng.randrange(1, 16) << 8 | rng.randrange(1, 256) for _ in range((end - start) // 2)]
+        pool, last = end - 8, (end - start) // 2 - 4
+        for slot in range(2):                                               # mov.l @(d,pc),r1 ; jsr @r1
+            at = start + (last - 6 + 2 * slot) * 2
+            words[last - 6 + 2 * slot:last - 4 + 2 * slot] = [0xD100 | (pool + 4 * slot - (at + 4 & ~3)) // 4, 0x410B]
+        words[last - 2:last] = [0x000B, 0x0009]
+        out[start:end - 8] = b''.join(word.to_bytes(2, 'big') for word in words[:last])
+        out[pool:pool + 4] = (base + starts[(index + 1) % functions]).to_bytes(4, 'big')
+        out[pool + 4:pool + 8] = (rng.choice(beside) if beside else base + starts[(index + 5) % functions]).to_bytes(4, 'big')
+    return bytes(out)
+
+
 class PlacementTests(unittest.TestCase):
     def test_a_file_never_loaded_is_placed_where_its_own_calls_lead(self):
         data = program(0x06060000, 1)
         self.assertEqual(saturn_files.link_base(data)[0], 0x06060000)
         self.assertIsNone(saturn_files.link_base(random.Random(5).randbytes(0x8000)))      # no program: no address
         self.assertIsNone(saturn_files.link_base(bytes(0x8000)))
+
+    def test_a_program_written_by_hand_is_placed_by_the_ends_of_its_functions(self):
+        """No register saved at a start, and the constants of each function kept after it: what follows them is the next start (Sonic Jam)."""
+        data = by_hand(0x06038000, 7)
+        self.assertEqual(saturn_files._prologues(data), set())
+        self.assertEqual(saturn_files.link_base(data)[0], 0x06038000)
+
+    def test_a_piece_that_mostly_calls_the_program_beside_it_goes_by_its_own_calls(self):
+        """A zone's code calls the game's main program more than itself: the address where the greatest part of the calls inside agree wins."""
+        main, piece = by_hand(0x06038000, 8, 60), by_hand(0x060BB000, 9, 12, beside=[0x06038000 + at for at in hand_starts(8, 60)])
+        found = saturn_files.find(None, {'MAIN': main, 'ZONE': piece})
+        self.assertEqual([(item.name, item.base) for item in found], [('MAIN', 0x06038000), ('ZONE', 0x060BB000)])
 
     def test_a_small_piece_needs_a_place_another_file_proved(self):
         small = program(0x06060000, 2, functions=5)
@@ -75,6 +113,15 @@ class PlacementTests(unittest.TestCase):
         caller = b'\x06\x06\x00\x00' + bytes(12)                              # a table in another file points to its first function
         only = program(0x06060000, 10)[:0x10] + bytes(0x100)                  # the function alone, its calls cut off
         self.assertEqual(saturn_files.entries([(0x06004000, caller), (0x06060000, only)])[1], [0x06060000])
+
+    def test_a_table_leads_to_functions_without_a_prologue_and_is_none_itself(self):
+        code = by_hand(0x06060000, 10)
+        starts = hand_starts(10, 24)
+        table = b''.join((0x06060000 + at).to_bytes(4, 'big') for at in (starts[3], starts[9], starts[3] + 2, len(code)))
+        found = saturn_files.entries([(0x06060000, code + table)])[0]
+        self.assertIn(0x06060000 + starts[9], found)
+        self.assertNotIn(0x06060000 + starts[3] + 2, found)
+        self.assertNotIn(0x06060000 + len(code), found)                     # the table's own place, right after the last function
 
     def test_a_function_that_saves_r8_first_is_one_the_program_points_to(self):
         # Power Slave's compiler saves r8 first where another saves r14: a pot's explosion was called through a pointer to such a function.

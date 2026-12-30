@@ -7,7 +7,8 @@ file goes, but two things tell it, and neither needs a hand-written list:
 * **seen** (`place`): the preparation run recorded every word it executed in work RAM (`execution.json`, `ram_words`). A file whose bytes are
   those words at one address was loaded there.
 * **linked** (`link_base`): SH-2 code calls by absolute address (`mov.l @(d,pc),Rn` then `jsr @Rn`). The one base that puts the called
-  addresses of a file on its own function starts is the address it was linked for. This finds the pieces the run never loaded.
+  addresses of a file on its own function starts is the address it was linked for. This finds the pieces the run never loaded: whole games on
+  Sonic Jam's disc, of which a run plays one.
 
 A wrong placement costs build time, never correctness: the engine runs a module only where memory holds exactly its code, and interprets
 (counted) otherwise. A compressed file matches neither test and is left out.
@@ -17,6 +18,7 @@ from __future__ import annotations
 import bisect
 from collections import Counter, defaultdict
 from dataclasses import dataclass
+from functools import lru_cache
 import re
 
 from . import psx_disc
@@ -30,12 +32,13 @@ CACHE_THROUGH = 0x20000000
 ANCHOR = 16                                    # bytes of executed code looked for in the files
 ANCHORS_PER_PAGE = 4
 MIN_NEW = 64                                   # executed words a placement must explain that no better one did
+MOST_BASES = 200                               # the addresses with the most calls that are looked at
 MIN_CALLS = 8                                  # absolute calls that must land on function starts for a linked base
 LINK_SHARE = 0.5                               # of the calls that would fall inside the file at that base
 KNOWN_CALLS, KNOWN_SHARE = 3, 0.8              # the same for a base other files already proved (a game's overlay slot)
 STRANGER_SHARE = 0.1                           # of the executed words inside a seen file that nothing placed explains: more is a partial copy
 MIN_RETURNS = 4
-RTS, RETURN = 0x000B, b'\x00\x0b'
+RTS, RTE, NOP, RETURN = 0x000B, 0x002B, 0x0009, b'\x00\x0b'
 SAVE_PR = 0x4F22                              # sts.l pr,@-r15
 
 
@@ -214,18 +217,40 @@ def absolute_calls(data: bytes) -> Counter:
     return out
 
 
+def _literals(code: list[int]) -> set[int]:
+    """The offsets of the constants the code loads from beside itself (`mov.l @(d,pc),Rn`, `mov.w @(d,pc),Rn`), in words of two bytes."""
+    out = set()
+    for index, word in enumerate(code):
+        if word >> 12 == 0xD:
+            at = (index * 2 + 4 & ~3) + (word & 255) * 4
+            out.update((at, at + 2))
+        elif word >> 12 == 0x9:
+            out.add(index * 2 + 4 + (word & 255) * 2)
+    return out
+
+
 def function_starts(data: bytes) -> set[int]:
-    """Offsets where a function can start: after a return and its delay slot (and the literals and padding that follow are skipped by the
-    caller's vote, not here), and every usual prologue."""
+    """Offsets where a function can start: every usual prologue, and what follows the end of the code before it (a return, `jmp` or `bra` with its
+    delay slot), past the constants and the padding kept there. A program written by hand has few prologues: Sonic Jam's four games are found
+    by these ends (two thirds to four fifths of their calls land on one; one in ten when the constants were taken for starts)."""
     code = _words(data)
-    return _prologues(data) | {index * 2 + 4 for index, word in enumerate(code) if word == RTS and index + 2 < len(code)}
+    literals, size, out = _literals(code), len(code) * 2, _prologues(data)
+    for index, word in enumerate(code):
+        if word in (RTS, RTE) or word & 0xF0FF == 0x402B or word >> 12 == 0xA:
+            at = index * 2 + 4
+            while at < size and (at in literals or code[at // 2] in (0, NOP)):
+                at += 2
+            if at < size:
+                out.add(at)
+    return out
 
 
 def _call_targets(data: bytes) -> list[int]:
     return [address for address in absolute_calls(data) if not address & 1 and any(first <= address < end for first, end in BANKS)]
 
 
-def link_base(data: bytes, known=()) -> tuple[int, int] | None:
+@lru_cache(maxsize=2 * MAX_FILES)
+def link_base(data: bytes, known: tuple = ()) -> tuple[int, int] | None:
     """(base, calls that land on a function start) of a program file, from its own absolute calls; None when they do not agree. `known`:
     bases other files of the disc already proved, where a small piece with few calls is accepted on fewer, more consistent ones."""
     targets = _call_targets(data)
@@ -241,13 +266,17 @@ def link_base(data: bytes, known=()) -> tuple[int, int] | None:
             for start in starts:
                 if not (target - start) & 0xF:
                     votes[target - start] += 1
-    for base, count in votes.most_common(8):
-        if count < (KNOWN_CALLS if known else MIN_CALLS) or not _inside_bank(base, len(data)):
+    least, share = (KNOWN_CALLS, KNOWN_SHARE) if known else (MIN_CALLS, LINK_SHARE)
+    best = None                                # the greatest part of the calls that fall inside: a small piece also calls the program it is loaded beside
+    for base, count in votes.most_common(None if known else MOST_BASES):
+        if count < least:
+            break
+        if not _inside_bank(base, len(data)):
             continue
         inside = sum(1 for target in targets if base <= target < base + len(data))
-        if count >= (KNOWN_SHARE if known else LINK_SHARE) * inside:
-            return base, count
-    return None
+        if count >= share * inside and (best is None or count * best[2] > best[1] * inside):
+            best = base, count, inside
+    return best and best[:2]
 
 
 def find(evidence: dict | None, files: dict[str, bytes]) -> list[Placement]:
@@ -259,7 +288,7 @@ def find(evidence: dict | None, files: dict[str, bytes]) -> list[Placement]:
     for name, data in files.items():
         if name not in names and (found := link_base(data)):
             linked[name] = found
-    slots = sorted({item.base for item in seen} | {base for base, _ in linked.values()})
+    slots = tuple(sorted({item.base for item in seen} | {base for base, _ in linked.values()}))
     if slots:
         for name, data in files.items():
             if name not in names and name not in linked and (found := link_base(data, slots)):
@@ -276,19 +305,26 @@ def _prologues(data: bytes) -> set[int]:
             (not index or code[index - 1] & 0xFF0F != 0x2F06 and code[index - 1] != SAVE_PR)}
 
 
+def _pointer(data: bytes, at: int) -> int | None:
+    """The work-RAM address the four bytes at `at` hold, if they hold one."""
+    if data[at] & 0xDF == 0x06 or (data[at] & 0xDF == 0 and data[at + 1] & 0xF0 == 0x20):
+        return int.from_bytes(data[at:at + 4], 'big') & ~CACHE_THROUGH
+    return None
+
+
 def entries(images: list[tuple[int, bytes]]) -> dict[int, list[int]]:
-    """The function entries the program's own code and tables name, for each image (its index): an absolute call from any of the images that
-    lands on a function start, and an aligned pointer from any of them to a usual prologue. `images`: (base, bytes), some of them
-    alternatives at one address; a pointer is checked against each image that holds its target."""
+    """The function entries the program's own code and tables name, for each image (its index): an absolute call from any of the images, or an
+    aligned pointer from any of them, that lands on a function start (a table of pointers is no function: Sonic Jam reaches most of its
+    objects by such tables). `images`: (base, bytes), some of them alternatives at one address; a pointer is checked against each image that
+    holds its target. A place taken for code by mistake costs a little of the build: it is never entered."""
     called, pointed = set(), set()
     for _, data in images:
         called.update(_call_targets(data))
-        for at in range(0, len(data) - 3, 4):
-            if data[at] & 0xDF == 0x06 or (data[at] & 0xDF == 0 and data[at + 1] & 0xF0 == 0x20):
-                pointed.add(int.from_bytes(data[at:at + 4], 'big') & ~CACHE_THROUGH)
+        pointed.update(address for at in range(0, len(data) - 3, 4) if (address := _pointer(data, at)) is not None)
     out = {}
     for index, (base, data) in enumerate(images):
-        starts, prologues, size = function_starts(data), _prologues(data), len(data)
+        starts, size = function_starts(data), len(data)
         out[index] = sorted({address for address in called if 0 <= address - base < size and address - base in starts} |
-                            {address for address in pointed if 0 <= address - base < size and address - base in prologues})
+                            {address for address in pointed if 0 <= address - base < size - 3 and address - base in starts and
+                             _pointer(data, address - base) is None})
     return out
