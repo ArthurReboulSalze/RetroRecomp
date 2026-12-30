@@ -48,6 +48,8 @@ static const RrhkAction s_actions[S_ACTIONS] = {
 #include "hostkit/adapters/rrhk_computer.inc"
 #include "hostkit/adapters/rrhk_save_held.inc"
 #include "hostkit/adapters/rrhk_start_hint.inc"
+static bool s_second_plays;       /* player 2's joystick was used: port 0, the mouse's, is its own (« Both », rrhk_pad_mouse.inc) */
+#define X_PAD_PORT_TAKEN() s_second_plays
 #include "hostkit/adapters/rrhk_pad_mouse.inc"   /* player 1's pad as the mouse */
 
 /* The libretro key code of an SDL scancode (the code Hatari's frontend maps to an ST scan code), 0: none. Home is ClrHome,
@@ -97,7 +99,9 @@ static struct {
 } sa;
 
 /* Player 1's pad is the joystick of port 1 or the mouse (rrhk_pad_mouse.inc): the row at the top of player 1's gamepad page. */
-static const RrhkPadRow s_pad_rows[1] = {{1, "Acts as", 2, x_pad_modes, x_pad_mode, x_pad_mode_set, x_pad_mode_icon}};
+/* Chosen again, « Both » has its mouse again (s_second_plays), as once the PC's own mouse is used (a restart is a new process). */
+static void s_pad_mode_set(int mode) { s_second_plays = false; x_pad_mode_set(mode); }
+static const RrhkPadRow s_pad_rows[1] = {{1, "Acts as", 3, x_pad_modes, x_pad_mode, s_pad_mode_set, x_pad_mode_icon, true}};
 
 static unsigned s_joystick_bits(uint16_t pad) {
    unsigned bits = 0;
@@ -125,10 +129,12 @@ static void s_inputs(void) {
    int left = 0, right = 0, dx = 0, dy = 0;
    SDL_Keymod mod = SDL_GetModState();
    memset(held, 0, sizeof held);
+   if (s_joystick_bits(ca.pad[1])) s_second_plays = true;
+   else if (mouse_grab && (mouse_dx || mouse_dy || mouse_buttons)) s_second_plays = false;      /* the device used last, as the Amiga's port 1 */
    mouse_game = x_pad_is_mouse();
    player_poll();
    if (!player_blocked() && input_focus) {
-      if (!mouse_game) bits1 = s_joystick_bits(ca.pad[0]);
+      if (!mouse_game || x_pad_both) bits1 = s_joystick_bits(ca.pad[0]);
       bits0 = s_joystick_bits(ca.pad[1]);
       left = player_mouse(RETRO_DEVICE_ID_MOUSE_LEFT, mouse_grab && (mouse_buttons & SDL_BUTTON_LMASK) != 0);
       right = player_mouse(RETRO_DEVICE_ID_MOUSE_RIGHT, mouse_grab && (mouse_buttons & SDL_BUTTON_RMASK) != 0);
@@ -247,8 +253,7 @@ static void s_reset(void) {
       memset(sa.held, 0, sizeof sa.held);
       return;
    }
-   restart_requested = true; quit_requested = true;
-   rrhk_resume_fresh_child();      /* D38: the process this one starts again begins fresh, and this stop saves nothing */
+   if (rrhk_start_again(NULL)) quit_requested = true;
 }
 static uint64_t s_zero(void) { return 0; }
 static uint64_t s_interpreted(void) { return rr_st_interpreted_count(session); }
@@ -402,7 +407,7 @@ const RrhkMachine *rrhk_adapter(void) {
       machine.session_keys = x_session_keys;
       machine.session_mouse = x_pad_session_mouse;
       machine.words = RR_WORDS_ATARIST_ROWS; machine.word_count = RR_WORDS_ATARIST_COUNT;
-      machine.pad_rows = s_pad_rows; machine.pad_row_count = 1;      /* « Acts as » on player 1's gamepad page */
+      machine.pad_rows = s_pad_rows; machine.pad_row_count = 1; machine.swap = &x_pad_swap_row;      /* « Acts as » on player 1's gamepad page */
       machine.session_save = s_session_save; machine.session_save_put = s_session_save_put; machine.session_save_commit = s_save_commit; machine.save_notice = s_save_notice;
       rrc_pad_key_table(&machine, s_guest_keys, sizeof s_guest_keys / sizeof s_guest_keys[0], S_KEY_COLUMNS, S_KEY1, s_pad_default);
    }

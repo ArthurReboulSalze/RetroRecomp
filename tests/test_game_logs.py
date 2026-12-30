@@ -10,7 +10,7 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 from retrorecomp import game_logs
-from retrorecomp.netplay import room_worker
+from retrorecomp.netplay import room_worker, session_pipe
 from retrorecomp.netplay.room_log import RoomLog
 from retrorecomp.netplay.session_game import SessionGame
 
@@ -120,6 +120,15 @@ class SessionGameOutput(unittest.TestCase):
             text = path.read_text(encoding='utf-8')
             self.assertIn('[host] to stdout', text)
             self.assertIn('[host] the link cable stopped: x', text)
+
+    def test_only_the_worker_says_which_game_is_the_host_s(self):
+        code = "import os; print('host:', os.environ.get('RETRORECOMP_NETPLAY_HOST'))"
+        with tempfile.TemporaryDirectory() as folder, patch.dict(os.environ, {session_pipe.HOST_ENV: '1'}):
+            for env, said in ((None, 'None'), ({session_pipe.HOST_ENV: '1'}, '1')):
+                path = Path(folder) / f'{said}.log'
+                game = SessionGame(Path(sys.executable), stdout=path, stderr=path, arguments=('-c', code), env=env)
+                self.assertEqual(game.finish(timeout=30), 0)
+                self.assertIn(f'host: {said}', path.read_text(encoding='utf-8'))
 
 
 class MatchEndLine(unittest.TestCase):

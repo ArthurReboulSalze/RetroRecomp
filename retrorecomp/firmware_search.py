@@ -152,8 +152,11 @@ def _qsound(path: Path) -> list:
 
 
 def _gba(path: Path) -> list:
-    from .gba import bios_status
-    return [('gba_bios', 'Game Boy Advance BIOS', (0,), _sha256(path))] if bios_status(path) == 'known' else []
+    from . import gba_bios
+    # emibios as it comes with us is nobody's own file; one the player changed is
+    names = {gba_bios.ORIGINAL: ('Game Boy Advance BIOS', 0), gba_bios.CHANGED: ('emibios (changed)', 1)}
+    name, rank = names.get(gba_bios.status(path), ('', 0))
+    return [('gba_bios', name, (rank,), _sha256(path))] if name else []
 
 
 def _psx(path: Path) -> list:
@@ -358,7 +361,7 @@ CHECKS = _checks()
 RECOGNISERS = {
     'ng_bios': Recogniser(CHECKS['neogeo'], 'neogeo.validate_bios: the MVS BIOS members, by size and CRC'),
     'qsound_rom': Recogniser(CHECKS['qsound'], 'cps1_qsound.validate_dsp_rom: CRC and SHA-1, a file or a ZIP'),
-    'gba_bios': Recogniser(CHECKS['gba'], 'gba.bios_status: size and SHA-1 of the supported image'),
+    'gba_bios': Recogniser(CHECKS['gba'], 'gba_bios.kind: the original by its SHA-1, a changed emibios by its layout'),
     'psx_bios': Recogniser(CHECKS['psx'], 'psx_bios.identify: the SHA-1 table of the retail images', target='folder'),
     'pcecd_system_card': Recogniser(CHECKS['pcecd'], 'pcecd_card.identify: the SHA-1 table of the known System Cards'),
     'cdi_player_rom': Recogniser(CHECKS['cdi'], 'cdi_rom.scan: the SHA-1 table of the known player ROMs, a file or a ZIP'),

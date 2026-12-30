@@ -8,6 +8,10 @@
 extern "C" {
 #endif
 
+/* What player 1's pad is (« Acts as »): the joystick, the mouse, or both. RR_CD_PAD_UNSURE: the disc answered neither on its routes. */
+enum { RR_CD_PAD_JOYSTICK, RR_CD_PAD_MOUSE, RR_CD_PAD_BOTH, RR_CD_PAD_UNSURE = 4 };
+int rr_cd32_pad_mode(void);                                          /* at first, as the conversion found it */
+
 bool rr_cd32_frame(unsigned pad, unsigned second);                   /* one frame with the two pads held (RR_AMIGA_JOY_*); false: the machine stopped */
 void rr_cd32_mouse(int dx, int dy, unsigned buttons);                /* before the frame: port 1's (1 left, 2 right) */
 void rr_cd32_key(unsigned code, bool down);                          /* a raw code of the keyboard */
@@ -24,6 +28,7 @@ int rr_cd32_rows(void);                                              /* of the l
 int rr_cd32_lines(void);                                             /* of the screen */
 int rr_cd32_full_width(void);                                        /* the most either can be */
 int rr_cd32_full_rows(void);
+double rr_cd32_frame_seconds(void);                                  /* how long a frame lasts, the last second's (cd32_beat.h) */
 size_t rr_cd32_take_audio(int16_t *out, size_t capacity);            /* the last frame's samples, left and right, once */
 uint64_t rr_cd32_interpreted(void);
 size_t rr_cd32_session_save(void *out, size_t capacity);             /* the memory of the saves as it is now, read only; `out` NULL: its size */

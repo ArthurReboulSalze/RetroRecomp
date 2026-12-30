@@ -1,12 +1,11 @@
 # NeoFree BIOS (the system ROM of a Neo Geo game made without a player's own BIOS)
 
 [NeoFree BIOS](https://github.com/ArthurReboulSalze/NeoFree-BIOS) is a free system ROM for the Neo Geo, written from nothing by its
-own project and published under the MIT licence below. It is the only ROM Retro-Recomp holds
+own project and published under the MIT licence below
 ([NEOGEO.md](../docs/NEOGEO.md#neofree-bios)).
 
 * **The file.** The project's own release archive, unchanged. Its version and its checksum are in
-  [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md), and `tools/prepare_publication.py` refuses any other content under its name, and
-  any other ROM.
+  [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md), and `tools/prepare_publication.py` refuses any other content under its name.
 * **In the game.** A Neo Geo game made with NeoFree BIOS embeds that archive and this notice. A game made with a player's own BIOS
   holds neither.
 

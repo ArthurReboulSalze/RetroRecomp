@@ -244,6 +244,8 @@ final class Pictures {
     private static final Handler screen = new Handler(Looper.getMainLooper());
 
     private Pictures() { }
+    /** A machine's icon, as its games without a cover have it; the app's own for a machine it does not know. */
+    static Bitmap icon(Context c, Shared.Machine m, Found then) { Library.Game g = new Library.Game(); g.machine = m; return of(c, g, 0, () -> true, then); }
     /** The game's cover, or else its machine's icon; null while it is read (`then` is told) or when there is none. Not read any more once it is not `wanted`: the covers that slid by do not keep the next ones waiting. */
     static Bitmap of(Context c, Library.Game g, int width, BooleanSupplier wanted, Found then) {
         String name = g.shape > 0 ? g.cover.getPath() + "?" + g.cover.lastModified() : g.machine != null && g.machine.icon ? "icons/" + g.machine.id + ".webp" : "icon";

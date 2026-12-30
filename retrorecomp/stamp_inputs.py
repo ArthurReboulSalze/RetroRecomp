@@ -65,7 +65,7 @@ INTERFACE_MODULES = frozenset(('__init__', 'i18n', 'interface_strings',
                                'anvil_git',
                                # A game made once more for the Android app from its own conversion: it writes no game of the PC, and a
                                # phone's game has a mark of its own (android_build.made).
-                               'android_kit', 'android_build', 'android_copies', 'phone_link',
+                               'android_kit', 'android_app', 'android_build', 'android_copies', 'phone_link', 'phone_work',
                                # How many compiler jobs and side-by-side processes a conversion may use right now: it
                                # changes how long a conversion takes, never what it builds or checks.
                                'core_budget',
@@ -180,7 +180,7 @@ INTERFACE_MODULES = frozenset(('__init__', 'i18n', 'interface_strings',
                                # finished games in a session and drives them through their pipes; no conversion
                                # reads it and it changes nothing a game is or does.
                                'netplay', 'session_pipe', 'session_game', 'input_records', 'session_transport',
-                               'link_simulator', 'lockstep', 'time_sync', 'worker_channel', 'worker', 'worker_client',
+                               'link_simulator', 'lockstep', 'link_measure', 'time_sync', 'worker_channel', 'worker', 'worker_client',
                                'scripted_inputs', 'launch',
                                # How a light-gun game is played in a match (the lobby's modes and the reviewed table by dump).
                                'gun_modes',
@@ -338,7 +338,9 @@ JUDGE_MODULES = frozenset((
     'neogeo_homebrew',
     # Which release of NeoFree BIOS is accepted, by its identity, and whether it is offered (26 December 2026). The identity of the
     # system ROM a game is converted with is in that game's request already: another release moves no other game.
-    'neogeo_neofree',
+    'neogeo_neofree', 'gba_emibios',
+    # Whether a file that comes with the converter is whole: the two free BIOSes above.
+    'bundled_file',
 ))
 
 # Modules hashed by value, not by code (compilation_inputs.value_fingerprint): they declare data and hold no logic
@@ -476,7 +478,7 @@ HOST_NATIVE = frozenset((
     'hostkit/shell/rrhk_pointer.c', 'hostkit/shell/rrhk_ring.c', 'hostkit/shell/rrhk_session.inc', 'hostkit/shell/rrhk_chat.inc',
     'hostkit/shell/rrhk_crt_shader.inc', 'hostkit/shell/rrhk_crts.inc', 'hostkit/shell/rrhk_lcd_sameboy.inc', 'hostkit/shell/rrhk_lcd_gbc.inc', 'hostkit/shell/rrhk_crt_hyllian.inc',
     'hostkit/shell/rrhk_mice.inc', 'hostkit/shell/rrhk_motion.inc',
-    'hostkit/shell/rrhk_resume.inc', 'hostkit/shell/rrhk_last_session.inc', 'hostkit/shell/rrhk_icon.inc', 'hostkit/shell/rrhk_script.inc', 'hostkit/shell/rrhk_wheel.inc', 'hostkit/shell/rrhk_light.inc', 'hostkit/shell/rrhk_place.inc', 'hostkit/shell/rrhk_flash.inc', 'hostkit/shell/rrhk_fit.inc', 'hostkit/shell/rrhk_help.inc', 'hostkit/shell/rrhk_padkeys.inc', 'hostkit/shell/rrhk_touch.inc', 'hostkit/shell/rrhk_profile_switch.inc', 'hostkit/shell/rrhk_heavy.inc', 'hostkit/shell/rrhk_refresh.inc', 'hostkit/shell/rrhk_rewind.inc', 'hostkit/shell/rrhk_shot.inc', 'hostkit/shell/rrhk_saves.inc', 'hostkit/shell/rrhk_pack.inc', 'hostkit/shell/rrhk_bundle.inc',
+    'hostkit/shell/rrhk_resume.inc', 'hostkit/shell/rrhk_restart.inc', 'hostkit/shell/rrhk_last_session.inc', 'hostkit/shell/rrhk_icon.inc', 'hostkit/shell/rrhk_script.inc', 'hostkit/shell/rrhk_wheel.inc', 'hostkit/shell/rrhk_light.inc', 'hostkit/shell/rrhk_place.inc', 'hostkit/shell/rrhk_flash.inc', 'hostkit/shell/rrhk_fit.inc', 'hostkit/shell/rrhk_help.inc', 'hostkit/shell/rrhk_padkeys.inc', 'hostkit/shell/rrhk_touch.inc', 'hostkit/shell/rrhk_profile_switch.inc', 'hostkit/shell/rrhk_heavy.inc', 'hostkit/shell/rrhk_refresh.inc', 'hostkit/shell/rrhk_rewind.inc', 'hostkit/shell/rrhk_shot.inc', 'hostkit/shell/rrhk_saves.inc', 'hostkit/shell/rrhk_pack.inc', 'hostkit/shell/rrhk_bundle.inc',
     'hostkit/shell/rrhk_timing.c',
     'hostkit/shell/rrhk_video.c',
     # (the adapters of the machines on the kit are added from their profiles below)
@@ -663,6 +665,7 @@ SHARED_INPUTS = {
         'native/hostkit/shell/rrhk_session.inc',
         'native/hostkit/shell/rrhk_resume.inc',
         'native/hostkit/shell/rrhk_last_session.inc',
+        'native/hostkit/shell/rrhk_restart.inc',
         'native/hostkit/shell/rrhk_script.inc',
         'native/hostkit/shell/rrhk_wheel.inc',
         'native/hostkit/shell/rrhk_light.inc',
@@ -1214,6 +1217,7 @@ SHARED_INPUTS = {
         'native/amiga_cd32/cd32_code.cpp',
         'native/amiga_cd32/cd32_code.h',
         'native/amiga_cd32/cd32_disc.cpp',
+        'native/amiga_cd32/cd32_beat.h',
         'native/amiga_cd32/cd32_disc.h',
         'native/amiga_cd32/cd32_game.cpp',
         'native/amiga_cd32/cd32_host.h',

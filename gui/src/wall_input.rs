@@ -61,8 +61,8 @@ impl App {
     pub(crate) fn pad_event(&mut self, button: &str, dx: i32, dy: i32) {
         self.ui.wall.other.by_pad = true;
         let target = pad_target(&self.ui);
-        // as a click on another button does (app.rs, Action::Btn): the bar on its way to the front-end's tile gives it up
-        if !matches!(target, PadTarget::Wall | PadTarget::Setup | PadTarget::Nothing) && matches!(button, "lb" | "rb" | "y" | "a" | "quit") {
+        // as a click on another button does (app/acts.rs, Action::Btn): the bar on its way to the front-end's tile gives it up
+        if !matches!(target, PadTarget::Wall | PadTarget::Window | PadTarget::Setup | PadTarget::Nothing) && matches!(button, "lb" | "rb" | "y" | "a" | "quit") {
             self.ui.band_motion.lead(None, Instant::now());
         }
         match (target, button) {
@@ -70,6 +70,12 @@ impl App {
             (PadTarget::Nothing, _) => {}
             (PadTarget::Dialog, _) => self.pad_dialog(button, dx, dy),
             (PadTarget::Setup, _) => self.setup_pad(button, dx, dy),
+            // B is Escape there, L3 and R3 ask to quit as everywhere; the rest waits until the window is closed
+            (PadTarget::Window, "b") => self.ui.wall.pad_keys.push(NamedKey::Escape),
+            (PadTarget::Window, "quit") => self.pad_quit(),
+            (PadTarget::Window, _) => {}
+            // over the front-end there is no list to give the pad back to: B goes back to the covers
+            (PadTarget::Room, "b") if self.ui.mp.popup => self.mp_put_away(),
             (PadTarget::Room, "move" | "a" | "b") => self.mp_pad(button, dx, dy),
             (PadTarget::Room, "lb" | "rb" | "start" | "y") if self.ui.mp.popup => {}     // the front-end behind it stays as it is
             (PadTarget::List, "move") if dx != 0 && self.ui.room_shown() => self.mp_pad(button, dx, dy),
@@ -363,7 +369,9 @@ impl App {
                         self.games_request("games_scan", obj([("folder", Json::Null), ("systems", systems)]), GPending::Started);
                     }
                 }
-                Tool::Count | Tool::Badge | Tool::Status => {}
+                Tool::WorkStop if !right => self.strip_cancel(),
+                Tool::WorkPhone if !right => self.phone_act(crate::phone_app::PAct::Open),
+                Tool::Count | Tool::Badge | Tool::Status | Tool::WorkStop | Tool::WorkPhone => {}
             },
             WHit::Tab(index) => {
                 // the console shown, or a right click on any of them, opens the list of them all (Arthur, 14 Dec 2026)
@@ -527,6 +535,8 @@ pub(crate) enum PadTarget {
     Dialog,
     /// The first start's panels.
     Setup,
+    /// A window over the front-end (box art, a multiplayer page that is no room, a panel): B closes it, the covers behind it are out of reach.
+    Window,
     Nothing,
 }
 
@@ -540,11 +550,13 @@ pub(crate) enum Part {
 
 /// The converter takes the pad only with nothing over it: a dialog, a menu, a panel (help, report, notes), the box-art,
 /// memory-card or board view, a modal of multiplayer; and not while the player types (the search, a chat, a field of
-/// Options). Nothing is ever launched from behind one of them. « Games to explore » is a filter of the same list: the pad plays
+/// Options). Nothing is ever launched from behind one of them, nor from behind a window over the front-end, where B closes it. « Games to explore » is a filter of the same list: the pad plays
 /// from it as Enter does.
 pub(crate) fn pad_target(ui: &Ui) -> PadTarget {
     let typing = ui.games.editing.is_some() || ui.mp.editing.is_some() || ui.options.editing.is_some();
-    if ui.room_shown() && ui.overlay.is_none() && ui.extras.panels.is_empty() && ui.wall.menu.is_none() && (ui.mp.popup || ui.mp.pad.is_some()) {
+    // the front-end's window stands over all that is there, its menu too; the pane is under any other window
+    let reached = ui.mp.popup || ui.mp.pad.is_some() && ui.memory.is_none() && ui.board.is_none() && ui.covers.is_none();
+    if ui.room_shown() && ui.overlay.is_none() && ui.extras.panels.is_empty() && reached {
         return if typing { PadTarget::Nothing } else { PadTarget::Room };
     }
     // the first start's panels are over everything, the front-end too; the folder picker they open is a dialog
@@ -552,7 +564,8 @@ pub(crate) fn pad_target(ui: &Ui) -> PadTarget {
         return if ui.overlay.is_some() { PadTarget::Dialog } else { PadTarget::Setup };
     }
     if ui.wall.open {
-        return PadTarget::Wall;
+        // (a card or a list is in front of them all: wall_pad gives it the pad)
+        return if ui.overlay.is_none() && window_in_front(ui).is_some() { PadTarget::Window } else { PadTarget::Wall };
     }
     if matches!(ui.overlay, Some(Overlay::Dialog(_))) {
         return if typing { PadTarget::Nothing } else { PadTarget::Dialog };
@@ -567,13 +580,31 @@ pub(crate) fn pad_target(ui: &Ui) -> PadTarget {
     }
 }
 
-/// What a question shown says (a dialog of the window, a menu of the front-end), to know when a new one opens.
+/// The window that stands over the page, the one in front first: the order in which the keys go to them (app/input.rs, `key`) and they are drawn.
+fn window_in_front(ui: &Ui) -> Option<&'static str> {
+    if !ui.extras.panels.is_empty() {
+        Some("panel")
+    } else if ui.mp.modal() {
+        Some("multiplayer")
+    } else if ui.memory.is_some() {
+        Some("memory")
+    } else if ui.board.is_some() {
+        Some("board")
+    } else {
+        ui.covers.is_some().then_some("covers")
+    }
+}
+
+/// What a question shown says (a dialog of the window, a menu of the front-end), to know when a new one opens; a window over the front-end
+/// counts as one: the box art opens by itself at the end of a batch, and a B under way must not close it.
 pub(crate) fn question_shown(ui: &Ui) -> Option<String> {
+    let window = window_in_front(ui).filter(|_| ui.wall.open);
     match (&ui.overlay, &ui.wall.menu) {
         (Some(Overlay::Dialog(dialog)), _) => Some(format!("{}\n{}", dialog.title, dialog.message)),
         (Some(Overlay::Program(card)), _) => Some(format!("program {}", card.draft)),
         (Some(Overlay::Picker(picker)), _) => Some(picker.words.title.clone()),
         (None, _) if crate::first_start_app::shown(ui).is_some() => Some("first start".into()),
+        (None, _) if window.is_some() => window.map(|window| format!("window {window} {}", ui.extras.panels.len())),
         (None, Some(menu)) if ui.wall.open => Some(menu.heading.clone()),
         _ => None,
     }
@@ -604,9 +635,10 @@ pub(crate) fn pad_acts(ui: &Ui) -> bool {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::{pad_acts, pad_part_after, pad_target, question_shown, wall_bounded, PadTarget, Part};
     use crate::app::Ui;
+    use crate::theme::WindowStyle;
     use std::time::Instant;
 
     #[test]
@@ -683,7 +715,7 @@ mod tests {
         assert_eq!(pad_target(&app.ui), PadTarget::Nothing);
         app.ui.mp.editing = None;
         app.ui.mp.page = Page::Entry;
-        assert_eq!(pad_target(&app.ui), PadTarget::Wall, "not in a room");
+        assert_eq!(pad_target(&app.ui), PadTarget::Window, "not in a room: the window has the pad, and nothing behind it");
     }
 
     #[test]
@@ -799,11 +831,19 @@ mod tests {
         assert_eq!(app.ui.wall.pad_keys.pop(), Some(NamedKey::Escape), "B cancels in the front-end too");
     }
 
-    /// The front-end open on the Master System: Alex Kidd and Zelda favourites, three games, its layout made at `size`.
-    fn front_end(size: (i32, i32)) -> Option<crate::app::App> {
-        let mut app = crate::app::App::for_tests()?;
+    pub(crate) const STYLES: [WindowStyle; 2] = [WindowStyle::Classic, WindowStyle::Modern];
+
+    /// The front-end open on the Master System: Alex Kidd and Zelda favourites, three games, its layout made at `size`. None where no event loop can be
+    /// built: the test then checks nothing, and says so past the harness, which keeps to itself what a test that passes prints.
+    pub(crate) fn front_end(size: (i32, i32)) -> Option<crate::app::App> {
+        let Some(mut app) = crate::app::App::for_tests() else {
+            use std::io::Write;
+            let _ = writeln!(std::io::stderr(), "NOT CHECKED (no event loop here): {}", std::thread::current().name().unwrap_or("a test of the front-end"));
+            return None;
+        };
         let assets = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../assets");
         app.text = Some(crate::text::Text::load(&assets, false).unwrap());
+        app.ui.failure = None;          // its own search for the pictures found no folder: the ones above are there
         app.ui.strings = crate::i18n::Strings::of_repository("en");
         for (id, name) in [("nes", "NES"), ("sms", "Master System")] {
             app.ui.systems.insert(id.into(), crate::model::System { name: name.into(), label: name.into(), ..Default::default() });
@@ -821,7 +861,141 @@ mod tests {
         Some(app)
     }
 
-    fn lay(app: &mut crate::app::App, size: (i32, i32)) {
+    /// The keys the pad pressed, given to the window in front as the loop does (app/input.rs, `key`).
+    fn pressed(app: &mut crate::app::App) {
+        use winit::keyboard::Key;
+        for key in std::mem::take(&mut app.ui.wall.pad_keys) {
+            let key = Key::Named(key);
+            if app.panel_key(&key, None, false) {
+            } else if app.ui.mp.modal() {
+                app.mp_key(&key, None);
+            } else if app.ui.covers.is_some() {
+                app.covers_key(&key, None);
+            } else {
+                panic!("{key:?} reaches nothing in front");
+            }
+        }
+    }
+
+    /// Read in the code on 30 December 2026: with the box art or the multiplayer's window over the front-end, A started a game behind it and B asked under it
+    /// whether to leave.
+    #[test]
+    fn b_closes_the_window_over_the_front_end_and_nothing_behind_it_acts() {
+        use crate::json::Json;
+        use crate::mp::{Mp, Page};
+        use crate::theme::WindowStyle;
+        let rows = Json::parse(r#"{"busy":false,"rows":[{"key":"sms/1","title":"Sonic","console":"","kind":"missing","state":"waiting","message":"","current":false,"thumb":null,"can_title":true}]}"#).unwrap();
+        for style in WindowStyle::ALL {
+            for window in ["covers", "entry", "host", "join", "typing", "details", "panel", "panel over covers"] {
+                let Some(mut app) = front_end((1120, 940)) else { return };
+                app.ui.style = style;
+                app.ui.wall.focused_window = true;
+                assert_eq!((pad_target(&app.ui), question_shown(&app.ui)), (PadTarget::Wall, None));
+                if window.ends_with("covers") {
+                    let mut covers = crate::covers::CoverWindow::default();
+                    covers.update(&rows);
+                    app.ui.covers = Some(covers);
+                }
+                if window.starts_with("panel") {
+                    app.ui.extras.panels.push(crate::extras_app::Panel::Help(Default::default()));
+                }
+                let page = match window { "entry" | "typing" => Some(Page::Entry), "host" => Some(Page::Host), "join" => Some(Page::Join), "details" => Some(Page::Lobby), _ => None };
+                if let Some(page) = page {
+                    app.ui.mp = Mp { open: true, popup: true, page, ..Mp::default() };
+                    app.ui.mp.editing = (window == "typing").then(|| crate::form::Editing::new(crate::mp::Field::Name.key(), ""));
+                    (app.ui.mp.role, app.ui.mp.details_open) = ((window == "details").then(|| "host".into()), window == "details");
+                }
+                assert_eq!(pad_target(&app.ui), PadTarget::Window, "{window}");
+                assert!(pad_acts(&app.ui) && question_shown(&app.ui).is_some(), "{window}: the pad waits until it is let go, then acts");
+                app.sent.clear();
+                let (focus, shelf) = (app.ui.wall.focus, app.ui.wall.shelf);
+                for button in ["a", "x", "y", "start", "back", "lb", "rb", "l2", "r2", "consoles"] {
+                    app.pad_event(button, 0, 0);
+                }
+                for (dx, dy) in [(1, 0), (-1, 0), (0, 1), (0, -1)] {
+                    app.pad_event("move", dx, dy);
+                }
+                assert!(app.sent.is_empty() && app.ui.wall.pad_keys.is_empty() && app.ui.overlay.is_none(), "{window}: no game starts, nothing is asked");
+                assert_eq!((app.ui.wall.focus, app.ui.wall.shelf, app.ui.wall.open, app.ui.wall.menu.is_none(), app.ui.wall.fullscreen), (focus, shelf, true, true, false), "{window}");
+                // L3 and R3 ask to quit as everywhere, and the card in front has the pad
+                app.pad_event("quit", 0, 0);
+                assert!(app.ui.overlay.is_some() && pad_target(&app.ui) == PadTarget::Wall, "{window}");
+                app.pad_event("a", 0, 0);
+                assert_eq!(app.ui.wall.pad_keys.pop(), Some(winit::keyboard::NamedKey::Enter), "{window}");
+                app.ui.overlay = None;
+                app.pad_event("b", 0, 0);
+                pressed(&mut app);
+                match window {
+                    "details" => assert_eq!(pad_target(&app.ui), PadTarget::Room, "the details closed, the room has the pad"),
+                    "typing" => assert!(app.ui.mp.editing.is_none() && pad_target(&app.ui) == PadTarget::Window, "the field first"),
+                    "panel over covers" => assert!(app.ui.extras.panels.is_empty() && pad_target(&app.ui) == PadTarget::Window, "the one in front first"),
+                    _ => {
+                        assert_eq!(pad_target(&app.ui), PadTarget::Wall, "{window} closed: the covers again");
+                        assert!(app.ui.wall.menu.is_none() && app.ui.wall.open, "{window}: B asked nothing of the front-end");
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_room_over_the_front_end_is_put_away_by_b_and_left_by_its_own_button() {
+        use crate::app::Action;
+        use crate::mp::{Hit, Mp, Page};
+        use crate::mp_app::MAct;
+        use crate::overlay::Overlay;
+        for style in crate::theme::WindowStyle::ALL {
+            let Some(mut app) = front_end((1120, 940)) else { return };
+            app.ui.style = style;
+            app.ui.wall.focused_window = true;
+            app.ui.mp = Mp { open: true, popup: true, loaded: true, page: Page::Lobby, role: Some("guest".into()), pad: Some(Hit::Leave), ..Mp::default() };
+            app.ui.mp.buttons = vec![(crate::gfx::Rect::new(10, 10, 80, 24), Hit::Leave, vec![])];
+            assert_eq!(pad_target(&app.ui), PadTarget::Room);
+            // a call accepted while the front-end's menu shows: the room is in front of it
+            app.open_consoles_menu();
+            assert_eq!((app.ui.wall.menu.is_some(), pad_target(&app.ui)), (true, PadTarget::Room));
+            app.ui.wall.menu = None;
+            // B: the covers, the room goes on
+            app.sent.clear();
+            app.pad_event("b", 0, 0);
+            assert!(app.ui.mp.open && app.ui.mp.role.is_some() && app.sent.is_empty() && app.ui.overlay.is_none(), "nothing is left nor asked");
+            assert_eq!((app.ui.mp_shown(), app.ui.mp.pad, pad_target(&app.ui)), (false, None, PadTarget::Wall));
+            app.multi_tick();
+            assert!(app.ui.mp.open && app.ui.mp.role.is_some(), "it goes on");
+            // « Multiplayer » of the front-end's menu: the same room
+            app.wall_act(crate::wall::WAct::Multiplayer(None));
+            assert_eq!((app.ui.mp.popup, app.ui.mp.page, pad_target(&app.ui)), (true, Page::Lobby, PadTarget::Room));
+            // « Leave the room », Yes: the first page is a window of its own for the pad, and B closes it
+            app.pad_event("move", 1, 0);
+            app.ui.mp.buttons = vec![(crate::gfx::Rect::new(10, 10, 80, 24), Hit::Leave, vec![])];
+            app.ui.mp.pad = Some(Hit::Leave);
+            app.pad_event("a", 0, 0);
+            let Some(Overlay::Dialog(dialog)) = app.ui.overlay.take() else { panic!("the question") };
+            assert!(matches!(dialog.choices[1].action, Action::Mp(MAct::Leave(Page::Entry))));
+            app.mp_act(MAct::Leave(Page::Entry));
+            assert_eq!((app.ui.mp.role.is_none(), pad_target(&app.ui)), (true, PadTarget::Window));
+            app.sent.clear();
+            app.pad_event("a", 0, 0);
+            assert!(app.sent.is_empty(), "no game starts behind it");
+            app.pad_event("b", 0, 0);
+            pressed(&mut app);
+            assert_eq!((app.ui.mp.open, pad_target(&app.ui)), (false, PadTarget::Wall));
+        }
+    }
+
+    #[test]
+    fn a_window_over_the_pane_takes_the_pad_from_the_rooms_buttons() {
+        use crate::mp::{Hit, Mp, Page};
+        let mut ui = Ui::default_for_tests();
+        (ui.games.open, ui.multi.open) = (true, true);
+        ui.mp = Mp { open: true, page: Page::Lobby, role: Some("host".into()), pad: Some(Hit::Round), ..Mp::default() };
+        assert_eq!(pad_target(&ui), PadTarget::Room);
+        ui.covers = Some(crate::covers::CoverWindow::default());
+        assert_eq!(pad_target(&ui), PadTarget::Nothing, "Launch is behind the box art");
+        assert_eq!(question_shown(&ui), None, "over the converter the pad waits, as before");
+    }
+
+    pub(crate) fn lay(app: &mut crate::app::App, size: (i32, i32)) {
         app.layout = crate::view::layout(&app.ui, app.text.as_mut().unwrap(), crate::paint::Scale(1.0), size);
     }
 
@@ -904,7 +1078,7 @@ mod tests {
     }
 
     /// A left click (a tap) at (x, y): held on the covers or the strip, it answers once let go.
-    fn click(app: &mut crate::app::App, (x, y): (i32, i32), size: (i32, i32)) {
+    pub(crate) fn click(app: &mut crate::app::App, (x, y): (i32, i32), size: (i32, i32)) {
         lay(app, size);
         app.mouse = (x, y);
         let target = crate::view::hit(&app.ui, &app.layout, x, y);
@@ -936,8 +1110,9 @@ mod tests {
 
     #[test]
     fn the_magnifier_shows_beside_the_favourites_in_every_language_held_upright_too() {
-        for size in [(1120, 940), (1060, 530), (554, 1230)] {
+        for (size, style) in [(1120, 940), (1060, 530), (554, 1230)].into_iter().flat_map(|size| STYLES.map(|style| (size, style))) {
             let Some(mut app) = front_end(size) else { return };
+            app.ui.style = style;
             for number in 0..140 {      // a count of three figures beside its name
                 let game = crate::games::Game { key: format!("/sms/{number}"), title: format!("Game {number}"), system: "sms".into(), favorite: true,
                                                 status: "covered".into(), ..Default::default() };
@@ -952,7 +1127,7 @@ mod tests {
                 let tabs = &app.layout.wall.as_ref().unwrap().tabs;
                 let of = |id: &str| tabs.iter().find(|(index, _, _)| app.ui.wall.shelves[*index].id == id).map(|(_, rect, _)| *rect);
                 let (loupe, star) = (of(crate::wall::SEARCH), of(crate::wall::FAVORITES).unwrap());
-                assert!(loupe.is_some_and(|loupe| loupe.right() < star.x), "{language} at {size:?}: {loupe:?} {star:?}");
+                assert!(loupe.is_some_and(|loupe| loupe.right() < star.x), "{language} at {size:?}, {style:?}: {loupe:?} {star:?}");
             }
         }
     }
@@ -961,8 +1136,9 @@ mod tests {
     fn the_magnifier_and_the_favourites_are_never_apart_and_nothing_touches_the_badges() {
         // Arthur, 18 December 2026: « toujours à gauche de l'onglet favori », wherever the strip turned; it opened between the two
         for size in [(1120, 940), (1060, 530), (1920, 1080), (700, 900), (554, 1230)] {
-            for consoles in [2, 12] {
+            for (consoles, style) in [2, 12].into_iter().flat_map(|consoles| STYLES.map(|style| (consoles, style))) {
                 let Some(mut app) = front_end(size) else { return };
+                app.ui.style = style;
                 for number in 2..consoles {
                     let id = format!("m{number}");
                     app.ui.systems.insert(id.clone(), crate::model::System { name: id.clone(), label: format!("Machine {number}"), ..Default::default() });
@@ -981,7 +1157,7 @@ mod tests {
                             let wall = app.layout.wall.as_ref().unwrap();
                             let mut tabs: Vec<_> = wall.tabs.iter().map(|(index, rect, _)| (rect.x, *index, *rect)).collect();
                             tabs.sort_by_key(|(x, _, _)| *x);
-                            let case = format!("{size:?}, {consoles} consoles, « {words} », shelf {shelf} held at {slide}: {tabs:?}");
+                            let case = format!("{size:?}, {style:?}, {consoles} consoles, « {words} », shelf {shelf} held at {slide}: {tabs:?}");
                             if let Some(at) = tabs.iter().position(|(_, index, _)| *index == 1) {
                                 assert!(at > 0 && tabs[at - 1].1 == 0, "the magnifier just left of the favourites, {case}");
                             }
@@ -989,7 +1165,8 @@ mod tests {
                                 assert_eq!(tabs.iter().any(|(_, index, _)| *index == 0), tabs.iter().any(|(_, index, _)| *index == 1), "both or none, {case}");
                             }
                             if slide == 0.0 {
-                                let framed = if shelf == 0 && !words.is_empty() { if size.0 <= 700 { 6 } else { 8 } } else { 0 };
+                                // « Moderne »'s entries hold their own frame
+                                let framed = if shelf == 0 && style == WindowStyle::Classic && !words.is_empty() { if size.0 <= 700 { 6 } else { 8 } } else { 0 };
                                 let (first, last) = (tabs.first().unwrap().2, tabs.last().unwrap().2);
                                 let frame = |rect: crate::gfx::Rect| if rect == wall.tabs[0].1 { framed } else { 0 };
                                 assert!(first.x - frame(first) >= wall.shoulders.0 + 26 + 4, "the LB badge, {case}");
@@ -1014,8 +1191,9 @@ mod tests {
             assert_eq!(titles(app), ["Zelda"], "{from}");
         };
         // the mouse and the finger, in the usual window and held upright: the magnifier, the keys, OK
-        for size in [(1120, 940), (1060, 530), (554, 1230)] {
+        for (size, style) in [(1120, 940), (1060, 530), (554, 1230)].into_iter().flat_map(|size| STYLES.map(|style| (size, style))) {
             let Some(mut app) = front_end(size) else { return };
+            app.ui.style = style;
             while app.ui.wall.shelf_id() != crate::wall::FAVORITES {
                 app.switch(-1);
             }

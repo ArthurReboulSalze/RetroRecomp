@@ -876,9 +876,11 @@ class LaunchTierTests(unittest.TestCase):
             def hold(self): pass
             def wait_hello(self, timeout): return SNAP
         room = RoomWorker.__new__(RoomWorker)
-        room._open_game = lambda game: Game()
+        started = []
+        room._open_game = lambda game: started.append(game) or Game()
         self.assertEqual(room._decide_tier({}, {}, 'nes')[1], rollback.DEFAULT_PREDICTION)
         self.assertEqual(room._decide_tier({}, {}, 'psx')[1], 0)                            # the same HELLO, another machine's word
+        self.assertEqual(started[0]['env'], {'RETRORECOMP_NETPLAY_HOST': '1'})              # the host's game is told so, a guest's never
         self.assertEqual(room._decide_tier({}, {'tier': 'rollback', 'rollback': 2}, 'psx')[1], 2)
 
     def test_the_host_can_override_the_decision_and_a_forced_rollback_is_refused_with_a_reason_when_a_game_cannot(self):

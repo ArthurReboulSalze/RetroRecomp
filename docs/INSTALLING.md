@@ -27,24 +27,27 @@ alert.
 
 ## The first start
 
-Four panels open over the window the first time, and once after the update to 1.20.0. Each applies at once and can be changed later in
+A few panels open over the window the first time, and once after the update to 1.20.0. Each applies at once and can be changed later in
 Options:
 
 1. **The language**, the installer's or your computer's already chosen.
 2. **The colours**: one of the ten themes, or your own from a background and an accent.
-3. **Your ROM folder**, when all your games are already in one. It is only remembered: no game in it is read, counted, added to the list
+3. **The style**: Retro, or Modern with its bar at the left. The same functions in both.
+4. **Your ROM folder**, when all your games are already in one. It is only remembered: no game in it is read, counted, added to the list
    or converted, then or at the next start. Retro-Recomp looks at the names of its direct subfolders to know which machine has which (the names
    Batocera, Recalbox, RetroPie and RetroBat use). A network folder that does not answer within three seconds is kept as you gave it, and its machines are recognised the next time you open these
    panels or **ROM folders** while it answers. One
    exception, said on the panel: Retro-Recomp's own `ROMS` folder, whose games join the list at each start because an option of its own says
    so ([ROM folders](#rom-folders)).
-4. **The BIOS files**, for the machines whose games need yours: it looks in a folder when you ask, and copies what it finds when you ask,
+5. **The BIOS files**, for the machines whose games need yours: it looks in a folder when you ask, and copies what it finds when you ask,
    never what you had set elsewhere. When several files fit one machine, you choose in Options › Machines ([below](#files-some-machines-need-from-you)).
+6. **Your Android phone**, only when this version comes with the Android app: it downloads the app when you ask, shows you the file, and says how to put it on
+   the phone ([ANDROID.md](ANDROID.md)). The same button is on the card of **My phone** where the phone's number is typed.
 
-**Skip** changes nothing. Closed before the end (Escape, or the window), they come back at the next start with what you had chosen. After an update
-they show your present settings, and **Keep my settings** ends them at once, with the language, the colours and the ROM folder as they were (BIOS files
+**Skip setup**, on the first panel of a new player, ends them all with the language shown; everything can be set later. **Skip** changes nothing. Closed before the end (Escape, or the window), they come back at the next start with what you had chosen. After an update
+they show your present settings, and **Keep my settings** ends them at once, with the language, the colours, the style and the ROM folder as they were (BIOS files
 you had copied stay). Your list and a batch that was interrupted are behind them and there afterwards, and games dropped on them join the list when they
-end. A folder dropped on the third panel is the ROM folder, on the fourth the folder to search (a BIOS file dropped there stands for its folder). The keyboard (arrows, Tab, Enter) and the gamepad (directions, A, B to go back) work
+end. A folder dropped on the ROM folder's panel is the ROM folder, on the BIOS panel the folder to search (a BIOS file dropped there stands for its folder). The keyboard (arrows, Tab, Enter) and the gamepad (directions, A, B to go back) work
 too. To see them again: Options › General › **First-start panels…**. The command line never shows them.
 
 ## Your first game
@@ -89,7 +92,7 @@ machine's page gives the accepted images.
 | Machine | What it needs |
 | --- | --- |
 | [Neo Geo](NEOGEO.md) | nothing: NeoFree BIOS comes with Retro-Recomp; your own BIOS ZIP if you prefer it |
-| [Game Boy Advance](GAME_BOY_ADVANCE.md) | your BIOS |
+| [Game Boy Advance](GAME_BOY_ADVANCE.md) | nothing: emibios, a free BIOS, comes with Retro-Recomp; your own `gba_bios.bin` if you prefer it |
 | [ColecoVision](COLECOVISION.md) | your BIOS |
 | [PC Engine CD](PC_ENGINE_CD.md) | your Super System Card 3.0 (USA or Japan) |
 | [Philips CD-i](CDI.md) | your player ROM (CD-i 220 F2 or CD-i 200) |
@@ -133,7 +136,7 @@ MSX2 and MSX2+ BIOS files (with the MSX2+ sub-ROM, disk ROM, MSX-MUSIC BIOS and 
   makes when it converts (hashes, sizes, headers), never by its name: a renamed
   BIOS is found, an unknown or damaged one is left out. For the X68000, whose
   conversion checks sizes only, the search knows the public digests of the IPL
-  and font ROM images. C-BIOS and OpenBIOS are not proposed (the converter brings
+  and font ROM images. C-BIOS, OpenBIOS and emibios are not proposed (the converter brings
   its own).
 - The PlayStation, Mega-CD, Amiga and Atari ST options receive the folder that holds the
   images: the converter picks the one each game needs there.
@@ -181,7 +184,8 @@ change or clear the model. The models' names, and their sources, are in
 
 ## What the installers contain
 
-Installers and portable downloads contain the same converter. No ROM, BIOS,
+Installers and portable downloads contain the same converter. No ROM, no BIOS but the free ones
+of the Neo Geo and the Game Boy Advance, no
 downloaded cover, save or personal compilation library is included. Installing
 the converter does not install the native development tools needed to compile
 games; see [BUILDING.md](BUILDING.md). Exported games need no development tools.

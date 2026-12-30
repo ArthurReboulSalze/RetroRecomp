@@ -670,6 +670,7 @@ static Uint64 now;
 static struct { bool save_told, load_due, retry; } resume;
 static struct { bool windowed; } ca = {true};
 static struct { bool port1, save_kept; char commit_path[8]; } sa;
+static const char *rrhk_swap_key_text(const char *text, char *out, size_t size) { (void)out; (void)size; return text; }
 static RrSaveHold writes_hold;
 static void *session;
 static bool rrc_start_told, starting, want_eject, want_swap, swap_drive, fast_forward;

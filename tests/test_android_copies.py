@@ -126,6 +126,7 @@ class RowTests(Kept):
 
 class Line:
     """The window's line of conversions: runs what it is given when told to."""
+    batch_side = reconvert_side = None
 
     def __init__(self):
         self.tasks, self.held = [], {0}             # `held`: the rows it has not finished
@@ -437,6 +438,16 @@ class BridgeTests(Kept):
             self.owner.phone_rows_joined(self.owner.phone_rows_asked(['r1']), self.line)
             self.assertEqual(self.states(), left)
 
+    def test_convert_all_during_a_run_marks_no_row_the_line_has_finished(self):
+        rows = {name: self.row(letter, name=name) for name, letter in (('r1', 'a'), ('r2', 'b'), ('r3', 'c'), ('r4', 'd'))}
+        self.owner.op_row_android(['r4'])           # its own right-click stays
+        self.owner.active, self.line.held = list(rows), {1}         # r1, r3 and r4 are finished, r2 waits
+        self.owner.phone_ask_set(key('c'), 'C', 'nes', 'making')    # and the phone's game of r3 is made alone now
+        self.owner.convert_rows, self.owner.copies_answered = Mock(return_value={}), Mock()
+        self.owner.op_convert(list(rows), new_only=True, android=True)
+        self.assertEqual([self.owner.phone_row(item).get('android', False) for item in rows.values()], [False, True, False, True])
+        self.assertEqual(self.states(), {'B': 'waiting', 'C': 'making'})
+
     def test_a_refusal_leaves_nothing_waiting_while_another_line_runs(self):
         item = self.row()
         self.owner.active, self.line.held = ['another'], {0}
@@ -500,7 +511,7 @@ class BridgeTests(Kept):
         self.owner.phone_served['A'] = stop
 
         class Transfer:
-            def __init__(this, link, rows, copy, make, told, stop, progress, version):
+            def __init__(this, link, rows, copy, make, told, stop, progress, version, theme):
                 this.parts = rows, copy, make, told
 
             def run(this):
@@ -510,6 +521,22 @@ class BridgeTests(Kept):
         with patch.object(phone_link, 'Transfer', Transfer):
             self.owner.phone_visit(phone, stop)
         return self.states()
+
+    def test_the_window_s_colours_are_the_ones_said_to_a_phone(self):
+        colours, given = dict.fromkeys(phone_link.COLOURS, 5), []
+        self.owner.op_phone_colours('custom', colours)
+
+        class Transfer:
+            def __init__(self, *_, theme, **__):
+                self.theme = theme
+
+            def run(self):
+                given.append(self.theme())
+        with patch.object(phone_link, 'Transfer', Transfer):
+            self.owner.phone_visit(phone_link.Phone('A', 'Galaxy', 'w' * 32, '192.0.2.7'), threading.Event())
+            self.owner.op_phone_colours('custom', {'gold': 5})
+            self.owner.phone_visit(phone_link.Phone('A', 'Galaxy', 'w' * 32, '192.0.2.7'), threading.Event())
+        self.assertEqual(given, [{'name': 'custom', 'colours': colours}, None])
 
     def test_a_visit_what_is_here_is_sent_and_what_is_ticked_is_made_and_kept(self):
         self.game('a')

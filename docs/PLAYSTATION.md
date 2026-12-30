@@ -189,8 +189,8 @@ compared with the figures of a machine whose game code is translated, and it say
   (measured on Ape Escape: at 2x, RAM and CPU differ from frame 96 on); on the card it does not (the comparison above). The
   conversion's checks use the CPU at 1x and the core's own settings. Since 1.7.6 there is no deinterlacing row: the picture is
   always progressive.
-- **Looks** (1.11.1, [VIDEO.md](VIDEO.md#crt-and-lcd-looks)): the Filter row offers sharp pixels, light and strong scanlines, CRT flat and CRT
-  curved; Scale2x and xBR smooth, pixel-art filters, are no longer offered (a saved one reads as sharp pixels). Scanlines draw no
+- **Looks** (1.11.1, [VIDEO.md](VIDEO.md#crt-and-lcd-looks)): the Filter row offers sharp pixels, light and strong scanlines, and the CRT look,
+  flat or curved; Scale2x and xBR smooth, pixel-art filters, are no longer offered (a saved one reads as sharp pixels). Scanlines draw no
   dark lines on a 480-line picture. On the card, the CRT looks keep the internal resolution, and the **CRT picture** row
   chooses Internal resolution (the default) or Console resolution, the picture first reduced to the console's lines.
 - **Screen format: 4:3 / 16:9** on the options page (since 1.7.6, kept per game): for a game that has its own widescreen option and
@@ -444,7 +444,7 @@ Beetle PSX is the PlayStation's core and what « Automatic » gives a new game. 
 **experimental**: few games were tried, no route is compared with another emulator nor with a console, and section 5's gates are the other core's
 ([QUALIFICATION.md](QUALIFICATION.md) has this one's state). It is built on Windows only, for 64-bit Intel and AMD: elsewhere it is not offered, and asking for it says why.
 
-Its licence is noncommercial and Beetle PSX's is the GPL, so one game is made by one core. Some of the engine's runtime still follows Beetle PSX's source, as
+Its licence is noncommercial and Beetle PSX's is the GPL, so one game is made by one core. The engine's author has given this project a written permission for it (30 December 2026: [text](../licenses/psxrecomp-saturnllr-permission.md)): both cores in one application, never in one game, and games that stay free of charge. Some of the engine's runtime still follows Beetle PSX's source, as
 its authors say; they are replacing it ([licenses/psxrecomp.md](../licenses/psxrecomp.md)). What they say follows DuckStation is not in our games: it is taken out when a game is built, and six small pieces were written
 again from the public hardware documentation ([UPSTREAMS.md](UPSTREAMS.md#playstation-second-core-what-is-taken-out-of-psxrecomp-and-written-again)).
 

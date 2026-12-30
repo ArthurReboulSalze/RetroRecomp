@@ -62,6 +62,7 @@ arm64/README.md
 arm64/android/android.sh
 arm64/android/app/AndroidManifest.xml
 arm64/android/app/check_link.py
+arm64/android/app/check_screens.py
 arm64/android/app/shared.py
 arm64/android/app/src/Bars.java
 arm64/android/app/src/Calls.java
@@ -164,6 +165,7 @@ arm64/phone/tests/pad_window.sh
 arm64/phone/tests/read_pad.py
 arm64/phone/tests/read_pad.sh
 arm64/phone/tests/scripts.sh
+arm64/phone/tests/touch_gun.py
 arm64/phone/tests/touch_pad.py
 arm64/phone/tests/touch_pad.sh
 arm64/phone/tests/touch_screen.py
@@ -213,6 +215,9 @@ assets/cps1-catalogue.json
 assets/cps2-catalogue.json
 assets/credits/NOTICE.md
 assets/discord-symbol-white.png
+assets/emibios-logo.png
+assets/emibios/emibios-0.2.2-src.tar.xz
+assets/emibios/emibios-0.2.2.bin
 assets/font-coverage.json
 assets/gx400-catalogue.json
 assets/konami-catalogue.json
@@ -350,6 +355,13 @@ gui/Cargo.toml
 gui/src/account.rs
 gui/src/account_app.rs
 gui/src/app.rs
+gui/src/app/acts.rs
+gui/src/app/answers.rs
+gui/src/app/frame.rs
+gui/src/app/input.rs
+gui/src/app/run.rs
+gui/src/app/state.rs
+gui/src/app/tests.rs
 gui/src/band.rs
 gui/src/band_motion.rs
 gui/src/bars.rs
@@ -366,6 +378,8 @@ gui/src/cover_cache.rs
 gui/src/covers.rs
 gui/src/credits.rs
 gui/src/display.rs
+gui/src/doing.rs
+gui/src/doing_tests.rs
 gui/src/earlier.rs
 gui/src/extras.rs
 gui/src/extras_app.rs
@@ -393,6 +407,14 @@ gui/src/main.rs
 gui/src/match_rig.rs
 gui/src/memory.rs
 gui/src/model.rs
+gui/src/modern.rs
+gui/src/modern/acts.rs
+gui/src/modern/kit.rs
+gui/src/modern/page.rs
+gui/src/modern/pictures.rs
+gui/src/modern/side.rs
+gui/src/modern/tests.rs
+gui/src/modern_scenes.rs
 gui/src/mp.rs
 gui/src/mp_app.rs
 gui/src/mp_draw.rs
@@ -410,6 +432,7 @@ gui/src/other_card.rs
 gui/src/other_scenes.rs
 gui/src/other_tests.rs
 gui/src/overlay.rs
+gui/src/overlay/modern.rs
 gui/src/paint.rs
 gui/src/phone.rs
 gui/src/phone_app.rs
@@ -421,6 +444,8 @@ gui/src/preview.rs
 gui/src/process.rs
 gui/src/progress.rs
 gui/src/prompt.rs
+gui/src/qr.rs
+gui/src/qr_tests.rs
 gui/src/raster.rs
 gui/src/roms.rs
 gui/src/runtime.rs
@@ -434,6 +459,9 @@ gui/src/wall.rs
 gui/src/wall_app.rs
 gui/src/wall_decode.rs
 gui/src/wall_draw.rs
+gui/src/wall_draw/modern.rs
+gui/src/wall_draw/tests.rs
+gui/src/wall_draw/work.rs
 gui/src/wall_input.rs
 gui/src/welcome.rs
 gui/src/wheel_pick.rs
@@ -465,6 +493,7 @@ licenses/crt-lottes.md
 licenses/cryptography.md
 licenses/dear-imgui.md
 licenses/disc-decoders.md
+licenses/emibios.md
 licenses/emu2413.md
 licenses/emutos.md
 licenses/fmgen.md
@@ -489,6 +518,7 @@ licenses/neofree-bios.md
 licenses/nesrecomp.md
 licenses/pcenginerecomp.md
 licenses/psxrecomp-game.md
+licenses/psxrecomp-saturnllr-permission.md
 licenses/psxrecomp.md
 licenses/rr-chips.md
 licenses/s32x-machine.md
@@ -521,6 +551,7 @@ native/amiga_cd32/CMakeLists.txt
 native/amiga_cd32/akiko.cpp
 native/amiga_cd32/akiko.h
 native/amiga_cd32/akiko_checks.cpp
+native/amiga_cd32/cd32_beat.h
 native/amiga_cd32/cd32_board.cpp
 native/amiga_cd32/cd32_code.cpp
 native/amiga_cd32/cd32_code.h
@@ -925,6 +956,7 @@ native/hostkit/shell/rrhk_place.inc
 native/hostkit/shell/rrhk_pointer.c
 native/hostkit/shell/rrhk_profile_switch.inc
 native/hostkit/shell/rrhk_refresh.inc
+native/hostkit/shell/rrhk_restart.inc
 native/hostkit/shell/rrhk_resume.inc
 native/hostkit/shell/rrhk_rewind.inc
 native/hostkit/shell/rrhk_ring.c
@@ -944,6 +976,7 @@ native/hostkit/words/cdi.inc
 native/hostkit/words/cdtv.inc
 native/hostkit/words/coleco.inc
 native/hostkit/words/cpc.inc
+native/hostkit/words/gba.inc
 native/hostkit/words/msx.inc
 native/hostkit/words/ng.inc
 native/hostkit/words/psx.inc
@@ -1709,6 +1742,7 @@ retrorecomp/amiga_vamiga_display.py
 retrorecomp/amiga_vamiga_ports.py
 retrorecomp/amiga_vamiga_session.py
 retrorecomp/amiga_whdload.py
+retrorecomp/android_app.py
 retrorecomp/android_build.py
 retrorecomp/android_copies.py
 retrorecomp/android_kit.py
@@ -1744,6 +1778,7 @@ retrorecomp/build_cleanup.py
 retrorecomp/bundle.py
 retrorecomp/bundle_files.py
 retrorecomp/bundle_format.py
+retrorecomp/bundled_file.py
 retrorecomp/c64_build.py
 retrorecomp/c64_conversion.py
 retrorecomp/c64_core.py
@@ -1875,8 +1910,10 @@ retrorecomp/gameboy_runtime.py
 retrorecomp/gamelist_xml.py
 retrorecomp/gba.py
 retrorecomp/gba_analysis.py
+retrorecomp/gba_bios.py
 retrorecomp/gba_build.py
 retrorecomp/gba_conversion.py
+retrorecomp/gba_emibios.py
 retrorecomp/gba_engine.py
 retrorecomp/gba_knowledge.py
 retrorecomp/gba_link.py
@@ -2081,6 +2118,7 @@ retrorecomp/netplay/lan_transport.py
 retrorecomp/netplay/late_join.py
 retrorecomp/netplay/launch.py
 retrorecomp/netplay/limits.py
+retrorecomp/netplay/link_measure.py
 retrorecomp/netplay/link_simulator.py
 retrorecomp/netplay/lobby.py
 retrorecomp/netplay/lobby_check.py
@@ -2140,6 +2178,7 @@ retrorecomp/pcecd_routes.py
 retrorecomp/peripherals.py
 retrorecomp/pgo_guard.py
 retrorecomp/phone_link.py
+retrorecomp/phone_work.py
 retrorecomp/pinned_files.py
 retrorecomp/pinned_text.py
 retrorecomp/platforms.py
@@ -2441,6 +2480,7 @@ tests/test_amiga_translate.py
 tests/test_amiga_vamiga_display.py
 tests/test_amiga_vectors.py
 tests/test_amiga_whdload.py
+tests/test_android_app.py
 tests/test_android_build.py
 tests/test_android_copies.py
 tests/test_announcement.py
@@ -2636,6 +2676,7 @@ tests/test_gameboy_states_tool.py
 tests/test_gameboy_testroms.py
 tests/test_gameboy_unused_io.py
 tests/test_gamelist_xml.py
+tests/test_gba_bios.py
 tests/test_gba_bogus_rows_audit.py
 tests/test_gba_bridge_selftest.py
 tests/test_gba_conversion.py
@@ -2679,9 +2720,11 @@ tests/test_hostkit_padkeys.py
 tests/test_hostkit_players.py
 tests/test_hostkit_profiles.py
 tests/test_hostkit_renderer.py
+tests/test_hostkit_restart.py
 tests/test_hostkit_resume.py
 tests/test_hostkit_rewind.py
 tests/test_hostkit_session.py
+tests/test_hostkit_shape.py
 tests/test_hostkit_wheel.py
 tests/test_hotkey_sides.py
 tests/test_i18n.py
@@ -2778,6 +2821,7 @@ tests/test_nes_refusal.py
 tests/test_nes_state_layout.py
 tests/test_netplay_adapters.py
 tests/test_netplay_closing.py
+tests/test_netplay_delay_measure.py
 tests/test_netplay_firewall_check.py
 tests/test_netplay_guns.py
 tests/test_netplay_internet_key.py
@@ -2833,6 +2877,7 @@ tests/test_pcecd_disc.py
 tests/test_pcecd_routes.py
 tests/test_peripherals.py
 tests/test_phone_link.py
+tests/test_phone_work.py
 tests/test_pinned_checkout_move.py
 tests/test_pinned_files.py
 tests/test_player_copies.py
@@ -2986,6 +3031,7 @@ tests/test_vulkan_picture.py
 tests/test_wide_digest.py
 tests/test_window_icon.py
 tests/test_window_notices.py
+tests/test_window_style.py
 tests/test_x68000_adpcm.py
 tests/test_x68000_availability.py
 tests/test_x68000_cmake.py
@@ -3258,6 +3304,7 @@ tools/hostkit_padkeys/adapters.c
 tools/hostkit_padkeys/amiga_match_mouse.inc
 tools/hostkit_padkeys/amiga_pad_mouse.inc
 tools/hostkit_padkeys/atarist_pad_mouse.inc
+tools/hostkit_padkeys/cd_keys.inc
 tools/hostkit_padkeys/cd_pad_mouse.inc
 tools/hostkit_padkeys/checks.c
 tools/hostkit_padkeys/mouse_held.inc
@@ -3273,11 +3320,15 @@ tools/hostkit_profiles/checks.c
 tools/hostkit_profiles_selftest.py
 tools/hostkit_renderer/checks.c
 tools/hostkit_renderer_selftest.py
+tools/hostkit_restart/checks.c
+tools/hostkit_restart_selftest.py
 tools/hostkit_resume/checks.c
 tools/hostkit_resume_selftest.py
 tools/hostkit_screen_stand_in.c
 tools/hostkit_session/fake.c
 tools/hostkit_session_selftest.py
+tools/hostkit_shape/checks.c
+tools/hostkit_shape_selftest.py
 tools/hostkit_shell_stubs.h
 tools/hostkit_wheel/checks.c
 tools/hostkit_wheel_selftest.py

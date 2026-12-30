@@ -22,7 +22,7 @@ final class Sheet extends FrameLayout {
     private final ScrollView all;
     private final int side, low;
     private final Runnable closed;
-    private View first;
+    private View first, shown;                                       // where a pad begins; the row to have in sight at the opening
 
     /** `middle`: a question. `cover`: the game it is about, or null. */
     Sheet(Context c, boolean middle, Library.Game game, String title, String about, Runnable closed) {
@@ -73,8 +73,10 @@ final class Sheet extends FrameLayout {
         }
         right.addView(rows);
         all.addView(inside);
-        all.setPadding(side, dp(c, middle ? 14 : 10), side, low);
-        box.addView(all, new LinearLayout.LayoutParams(-1, -2));
+        all.setPadding(side, dp(c, middle ? 14 : upright ? 0 : 10), side, low);
+        LinearLayout.LayoutParams list = new LinearLayout.LayoutParams(-1, -2);
+        if (!middle && upright) list.topMargin = dp(c, 10);          // a long list slides under the edge of the panel, not over it
+        box.addView(all, list);
         LayoutParams at = middle ? new LayoutParams(Math.min(dp(c, 480), getResources().getDisplayMetrics().widthPixels - dp(c, 32)), -2, Gravity.CENTER)
             : upright ? new LayoutParams(-1, -2, Gravity.BOTTOM) : new LayoutParams(dp(c, game == null ? 360 : 480), -1, Gravity.END);
         if (middle) at.setMargins(0, dp(c, 16), 0, dp(c, 16));
@@ -112,6 +114,36 @@ final class Sheet extends FrameLayout {
         if (first == null) first = row;
         return set;
     }
+    /** One entry of a list of systems: its picture (or `icon`), its name, how many games it has; `on`: the one on the screen now, where the list opens. */
+    void pick(Shared.Machine machine, int icon, String text, int count, boolean on, Runnable act) {
+        Context c = getContext();
+        LinearLayout row = new LinearLayout(c);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setMinimumHeight(dp(c, 52));
+        row.setPadding(dp(c, 12), dp(c, 4), dp(c, 12), dp(c, 4));
+        row.setBackground(states(c, on ? Shared.selected : 0, false));
+        row.setFocusable(true); row.setSelected(on);
+        ImageView mark = new ImageView(c);
+        mark.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        if (icon != 0) { mark.setImageResource(icon); mark.setColorFilter(Shared.gold); int in = dp(c, 7); mark.setPadding(in, in, in, in); }
+        else mark.setImageBitmap(Pictures.icon(c, machine, mark::setImageBitmap));
+        LinearLayout.LayoutParams at = new LinearLayout.LayoutParams(dp(c, 36), dp(c, 36)); at.rightMargin = dp(c, 14);
+        row.addView(mark, at);
+        TextView name = words(c, text, 16, on ? Shared.marked : Shared.text);
+        name.setMaxLines(2); name.setEllipsize(TextUtils.TruncateAt.END);
+        row.addView(name, new LinearLayout.LayoutParams(0, -2, 1));
+        TextView many = words(c, String.valueOf(count), 14, on ? Shared.marked : Shared.muted);
+        many.setPadding(dp(c, 12), 0, 0, 0);
+        row.addView(many);
+        row.setContentDescription(text + ", " + Shared.say(count == 1 ? "game" : "games", "count", count));
+        row.setOnClickListener(v -> act.run());
+        LinearLayout.LayoutParams place = new LinearLayout.LayoutParams(-1, -2); place.bottomMargin = dp(c, 2);
+        rows.addView(row, place);
+        if (first == null || on) first = row;
+        if (on) shown = row;
+    }
+    /** The name of a part of the list. */
+    void part(String text) { TextView t = words(getContext(), text, 13, Shared.muted); t.setPadding(dp(getContext(), 12), dp(getContext(), 14), dp(getContext(), 12), dp(getContext(), 6)); rows.addView(t); }
     void rule() { View line = new View(getContext()); line.setBackgroundColor(Shared.line); LinearLayout.LayoutParams at = new LinearLayout.LayoutParams(-1, Math.max(1, dp(getContext(), 1))); at.setMargins(dp(getContext(), 12), dp(getContext(), 6), dp(getContext(), 12), dp(getContext(), 6)); rows.addView(line, at); }
     TextView note(String text) { TextView t = words(getContext(), text, 13, Shared.muted); t.setPadding(dp(getContext(), 12), dp(getContext(), 10), dp(getContext(), 12), dp(getContext(), 4)); rows.addView(t); return t; }
     EditText field(String text) {
@@ -142,7 +174,19 @@ final class Sheet extends FrameLayout {
         return b;
     }
 
-    void open(ViewGroup over) { over.addView(this, new LayoutParams(-1, -1)); if (first != null) first.requestFocus(); }
+    void open(ViewGroup over) {
+        over.addView(this, new LayoutParams(-1, -1));
+        if (first != null) first.requestFocus();
+        if (shown != null) getViewTreeObserver().addOnPreDrawListener(new android.view.ViewTreeObserver.OnPreDrawListener() {        // once its place is known, before it is seen
+            @Override public boolean onPreDraw() {
+                getViewTreeObserver().removeOnPreDrawListener(this);
+                android.graphics.Rect at = new android.graphics.Rect(0, 0, shown.getWidth(), shown.getHeight());
+                all.offsetDescendantRectToMyCoords(shown, at);
+                all.scrollTo(0, at.centerY() - all.getHeight() / 2);                // the view keeps it inside its rows
+                return true;
+            }
+        });
+    }
     void close() { ViewGroup over = (ViewGroup)getParent(); if (over == null) return; over.removeView(this); closed.run(); }
     /** The room the phone keeps for its bars: the panel goes under them, its rows do not. */
     void clear(int top, int right, int bottom) {

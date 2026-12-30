@@ -1,7 +1,7 @@
 # Game Boy Advance (supported since 1.7.6, open as experimental in 1.7.0)
 
 Status: **supported** (since 1.7.6, on the owner's decision of 14 November 2026: [the exit record](#the-exit-from-the-experimental-status-14-november-2026-supported-from-176); it opened as experimental in 1.7.0). The converter turns a `.gba` cartridge (or a ZIP holding exactly one) into a standalone Windows game (a Linux one on a Debian 13 PC, see the
-witness below) with your own BIOS: native code from what the game was seen to run, a counted interpreter for the rest, saves, quick states and the host kit's menus. The
+witness below) with emibios, a free BIOS that comes with the converter, or your own: native code from what the game was seen to run, a counted interpreter for the rest, saves, quick states and the host kit's menus. The
 machine is listed by an installation that carries its native files (`GAME_BOY_ADVANCE.available()`), like the PC Engine; there is no
 developer switch. The sections below keep their dates: those written before 14 November 2026 speak of the experimental status, which is the one the machine had then.
 
@@ -29,10 +29,39 @@ a Game Boy profile matter, not this one.
 
 ## The BIOS
 
-The machine needs the player's own system ROM (`gba_bios.bin`), supplied in **Options** like the Neo Geo BIOS and the X68000
-IPL, and checked by its SHA-1 before anything uses it. It is never downloaded, supplied or published. The exported game holds
-code derived from that file, so a converted game stays private to its player and the report says so. No replacement BIOS and
-no high-level emulation of the BIOS calls is planned for the first profile.
+No BIOS file is needed since 1.20.0: a new game is made with **emibios**, a free BIOS that comes with Retro-Recomp. A player who prefers
+the original chooses **My own BIOS** in **Options > Machines > Game Boy Advance** and gives their `gba_bios.bin`, which is checked by its
+SHA-1 and never supplied or published. Either way the BIOS is translated to native code like the cartridge, and the game holds it: it is the player's
+own, with its cartridge, not to be passed on. No high-level emulation of the BIOS calls is used.
+
+[emibios](https://github.com/coolbho3k/emibios) 0.2.2 is by coolbho3k and contributors, under the LGPL 3 or later
+([notice, licences and source](../licenses/emibios.md)).
+
+* **Which BIOS a game takes** follows the Neo Geo's rule ([NEOGEO.md](NEOGEO.md#neofree-bios), `retrorecomp/bios_choice.py`): emibios for a game never
+  made, whatever is set; a game made with the player's own BIOS keeps it until they choose, on a card that asks once or in Options; the command line never
+  asks (`--gba-bios FILE`, or `--gba-bios emibios`). The report and the game's card name its BIOS.
+* **What a player sees.** For about four and a half seconds a game starts on emibios's own screen, which shows the cartridge's title and code.
+* **Saves** are the same file whatever the BIOS. **Quick states** belong to one BIOS, since a state is often taken inside its code: one of another BIOS
+  is refused, the game says why and goes on. One made before 1.20.0 counts as made with the original. **In a match** both players need the same BIOS: the
+  room says so, and which choice to make.
+* **A changed emibios** is accepted as the player's own file (`gba_bios.layout` tells it by how it is laid out). The report says that it is
+  neither the original nor the one that comes with us, with its SHA-256. Any other file is refused.
+* **Where it comes from.** Its author says that it is not meant to hold or use the original's code: it matches what the original was seen to do,
+  started from the BIOS of Cult-of-GBA, and was written in part by AI models kept away from the original. We compared the two files by a program that
+  shows lengths only: 642 of the 16,384 bytes are the same at the same place, and five runs of 24 bytes or more are common, the longest being a table
+  of sines (519 bytes) and the arc tangent routine (137 bytes: a short formula whose 34 instructions are the same, as they already are in Cult-of-GBA's).
+* **What was checked** (30 December 2026, our engine, on Windows unless said). emibios's own test program, whose expected results, registers and timings are those of the
+  original: 531 of 531 with each of the two BIOSes. jsmolka's BIOS test: passed with each. Metroid Fusion over 27,000 frames of one route, against the
+  same game with the original BIOS: after the start-up, the same pictures but seven, the same save file, and the notes as close as two runs on the same BIOS.
+  Three games of one test program (the original, emibios, an emibios changed and built from the source we ship): each loads its own quick state and refuses
+  the two others, two seats of the same one pass over the link cable and on a shared console, and the room tells any two of them apart.
+  On a Debian 13 PC, Metroid Fusion made with emibios gives the same picture and the same sound as on Windows on each of 9,000 frames, 0 instructions
+  interpreted. The owner played both copies of Metroid Fusion and saw no notable difference. emibios's author reports the whole commercial library tried, not each game to its end.
+* **Known limit: the BIOS's sound driver** (calls 0x1A to 0x1E, 0x28 and 0x29), which plays the music of about ten games that emibios's author lists. We have
+  run no game that uses it, and emibios's test program covers the two other sound calls only (note frequency and sound bias). Of the 206 cartridges we
+  could read, none calls 0x1A to 0x1E where we looked (the library's own call stubs); five hold a call to 0x28 or 0x29: Ninja Five-0, Kirby - Nightmare
+  in Dream Land (0x28 only), and Teenage Mutant Ninja Turtles, Battle Nexus and the Double Pack of the two. A player who hears wrong music in such a game
+  can choose their own BIOS.
 
 ## The engine
 
@@ -390,7 +419,7 @@ the final picture read.
 ## The player (stage 4)
 
 The exported game is a Windows executable that links the engine's runtime, the cartridge's generated code, the code generated
-from the player's own BIOS, the host kit's shell and `native/hostkit/adapters/rrhk_gba.c`, and carries the cartridge and the
+from its BIOS, the host kit's shell and `native/hostkit/adapters/rrhk_gba.c`, and carries the cartridge and the
 system ROM as resources (it stays private to its player). The engine's window loop is not used: `native/gba_driver.h` is the seam
 (a driver installed before `run_game()`, called once the machine is built, instead of the loop), `native/gba_machine.cpp` is the
 driver and the machine's side of the adapter. The machine steps one frame from VBlank to VBlank; the kit does the window, the

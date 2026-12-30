@@ -530,8 +530,8 @@ class OurWindow(unittest.TestCase):
         self.assertLess(change.index('if (loading) return;'), change.index('cdrom_disc_select('))
         self.assertLess(change.index('if (!fntrace_is_game_started())'), change.index('cdrom_disc_select('))        # psx_disc_tray.h: the BIOS stops for good
         self.assertIn('"Disc %d/%d cannot be read"', change)
-        finish = self.function('finish')
-        self.assertLess(finish.index('_putenv_s(START_DISC, disc)'), finish.index('restart_self()'))               # Restart keeps it, as the other core does
+        finish, reset = self.function('finish'), self.function('reset')
+        self.assertLess(reset.index('rrhk_environment(START_DISC, disc)'), reset.index('rrhk_start_again(NULL)'))  # Restart keeps it, as the other core does: the new program is made at once
         self.assertIn('getenv(START_DISC)', start)
         self.assertIn('ferror(f)', start)
         main = self.function('main')
@@ -707,12 +707,11 @@ class OurWindow(unittest.TestCase):
             self.assertIn('    PRELOADED_MODS_DIR NONE\n    PGXP', made)
 
     def test_its_window_starts_as_the_other_core_s(self):
-        """Restart is a new program here, and Windows gives the front only to one the front program made: it is made before our window closes."""
+        """Restart is a new program here: the kit makes it and brings its window to the front (rrhk_restart.inc), once the card and the rest are written."""
         finish = self.MAIN[self.MAIN.index('static void finish('):self.MAIN.index('/* The end of a frame of the console')]
-        self.assertLess(finish.index('restart_self()'), finish.index('rrhk_close()'))
-        self.assertLess(finish.index('rrhk_close()'), finish.index('ResumeThread('))
-        self.assertIn('CREATE_SUSPENDED', self.MAIN)
-        self.assertIn('AllowSetForegroundWindow(pi.dwProcessId)', self.MAIN)
+        for step in ('engine_stop();', 'rrhk_close();'):
+            self.assertLess(finish.index(step), finish.index('rrhk_start_again_now()'))
+        self.assertNotIn('CreateProcess', self.MAIN)
 
     def test_a_key_that_reaches_nothing_stops_the_conversion(self):
         def check(rows, status=0):

@@ -3,14 +3,16 @@
 
 use crate::app::App;
 use crate::extras_app::{Panel, XPending};
-use crate::first_start::{SAct, Search, Setup, BIOS, COLOURS, LANGUAGE, ROMS};
+use crate::first_start::{SAct, Search, Setup, BIOS, COLOURS, LANGUAGE, PHONE, ROMS, STYLE};
 use crate::first_start_app::shown;
 use crate::gfx::Canvas;
 use crate::i18n::Strings;
 use crate::json::Json;
 use crate::overlay::Overlay;
 use crate::paint::{Paint, Scale};
-use crate::theme::{Palette, CUSTOM};
+use crate::phone::{AppFile, Fetch};
+use crate::phone_app::{PAct, PPending};
+use crate::theme::{Palette, WindowStyle, CUSTOM};
 use winit::keyboard::{Key, NamedKey};
 
 fn json(text: &str) -> Json {
@@ -19,6 +21,11 @@ fn json(text: &str) -> Json {
 
 /// A window whose converter said « due » in its hello.
 fn started(due: &str) -> Option<App> {
+    started_with(due, false)
+}
+
+/// The same, where the Android app can be had or not (`phone_app` of the hello).
+fn started_with(due: &str, phone: bool) -> Option<App> {
     let mut app = App::for_tests()?;
     let ui = &mut app.ui;
     ui.failure = None;
@@ -27,16 +34,18 @@ fn started(due: &str) -> Option<App> {
         .map(|(code, name)| (code.to_string(), name.to_string())).to_vec();
     (ui.language, ui.ready, ui.theme, ui.pal) = ("en".into(), true, "ocean".into(), Palette::named("ocean"));
     app.text = Some(crate::text::Text::load(&std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../assets"), false).unwrap());
+    app.ui.phone.app = phone.then(AppFile::published);
     app.setup_at_start(&json(due));
     drawn(&mut app, (1060, 530), 1.0);
     Some(app)
 }
 
-fn drawn(app: &mut App, size: (i32, i32), scale: f32) {
+fn drawn(app: &mut App, size: (i32, i32), scale: f32) -> Vec<u32> {
     let mut pixels = vec![0u32; (size.0 * size.1) as usize];
     let (mut text, mut icons, pal) = (app.text.take().unwrap(), crate::icons::Icons::default(), app.ui.pal);
     App::paint_panels(&mut app.ui, &mut Paint { c: &mut Canvas::new(&mut pixels, size.0, size.1), text: &mut text, icons: &mut icons, pal, s: Scale(scale) }, size);
     app.text = Some(text);
+    pixels
 }
 
 fn panel(app: &mut App) -> &mut Setup {
@@ -123,6 +132,13 @@ fn each_step_chosen_with_the_pointer() {
     assert_eq!((app.ui.theme.as_str(), app.ui.pal.gold), ("lava", Palette::named("lava").gold));
     assert_eq!(values(&app)[1..], [("theme".to_string(), "lava".into()), ("theme_random".into(), false.into())]);
     press(&mut app, SAct::Next);
+    // so does a style, and the player's corners stay those of the other one
+    assert_eq!(step(&app), Some(STYLE));
+    app.ui.corners = 60;
+    press(&mut app, SAct::Style(1));
+    assert_eq!((app.ui.style, app.ui.corners, app.ui.drawn_corners()), (WindowStyle::Modern, 60, crate::gfx::CORNERS_USUAL));
+    assert_eq!(values(&app)[3..], [("window_style".to_string(), "modern".into())]);
+    press(&mut app, SAct::Next);
     // no folder yet: Next waits, Skip does not
     assert!(step(&app) == Some(ROMS) && !press(&mut app, SAct::Next));
     press(&mut app, SAct::RomFolder);
@@ -158,12 +174,25 @@ fn each_step_chosen_with_the_pointer() {
 #[test]
 fn each_step_skipped_changes_nothing() {
     let Some(mut app) = started(UPDATED) else { return };
+    skipped(&mut app, &[ROMS]);
+    // the phone's panel is skipped as the others: the BIOS panel is no longer the last
+    let Some(mut app) = started_with(UPDATED, true) else { return };
+    skipped(&mut app, &[ROMS, BIOS]);
+}
+
+/// Every panel gone through without a choice: `skips`, those with a Skip of their own; the one after them is the last.
+fn skipped(app: &mut App, skips: &[usize]) {
     let asked = app.sent.len();
-    press(&mut app, SAct::Next);
-    press(&mut app, SAct::Next);
-    press(&mut app, SAct::Skip);
-    assert_eq!(step(&app), Some(BIOS));
-    press(&mut app, SAct::Next);                    // « Skip and finish »
+    for _ in [LANGUAGE, COLOURS, STYLE] {
+        press(app, SAct::Next);
+    }
+    for at in skips {
+        assert_eq!(step(app), Some(*at));
+        assert!(!press(app, SAct::Next) && press(app, SAct::Skip));
+    }
+    assert_eq!(step(app), Some(skips.last().unwrap() + 1));
+    assert!(!press(app, SAct::Skip) && press(app, SAct::Next));                    // « Skip and finish »
+    assert_eq!(step(app), None);
     let since: Vec<_> = app.sent[asked..].iter().map(|(op, fields)| (op.clone(), fields.to_string())).collect();
     assert_eq!(since, [("preferences".to_string(), r#"{"values":{"language":"en"}}"#.to_string()), ("setup_end".into(), r#"{"keep":false}"#.into())]);
 }
@@ -172,11 +201,11 @@ fn each_step_skipped_changes_nothing() {
 fn back_goes_back_and_forgets_nothing() {
     let Some(mut app) = started(NEW) else { return };
     roms(&mut app, ROM);
-    for _ in 0..3 {
+    for _ in 0..4 {
         press(&mut app, SAct::Next);
     }
     assert_eq!(step(&app), Some(BIOS));
-    for left in [ROMS, COLOURS, LANGUAGE] {
+    for left in [ROMS, STYLE, COLOURS, LANGUAGE] {
         press(&mut app, SAct::Back);
         assert_eq!(step(&app), Some(left));
     }
@@ -229,8 +258,9 @@ fn what_opens_by_itself_waits_until_the_end_one_card_at_a_time() {
 #[test]
 fn a_picker_and_a_players_call_are_not_put_behind() {
     let Some(mut app) = started(NEW) else { return };
-    press(&mut app, SAct::Next);
-    press(&mut app, SAct::Next);
+    for _ in [LANGUAGE, COLOURS, STYLE] {
+        press(&mut app, SAct::Next);
+    }
     press(&mut app, SAct::RomFolder);
     app.setup_first();
     assert!(matches!(app.ui.overlay, Some(Overlay::Picker(_))), "their own picker");
@@ -246,10 +276,23 @@ fn keep_my_settings_shows_them_again() {
     press(&mut app, SAct::Next);
     press(&mut app, SAct::Theme(0));
     assert_ne!(app.ui.theme, "ocean");
+    press(&mut app, SAct::Next);
+    press(&mut app, SAct::Style(1));
     press(&mut app, SAct::Keep);
-    answered(&mut app, XPending::SetupEnd, r##"{"language":"de","strings":{"setup_next":"Weiter"},"strings_en":{},"theme":"ocean","theme_random":false,"theme_custom":["#101820","#F2AA4C"]}"##);
+    answered(&mut app, XPending::SetupEnd, r##"{"language":"de","strings":{"setup_next":"Weiter"},"strings_en":{},"theme":"ocean","theme_random":false,"theme_custom":["#101820","#F2AA4C"],"window_style":"classic"}"##);
+    assert_eq!(app.ui.style, WindowStyle::Classic);
     assert_eq!((app.ui.theme.as_str(), app.ui.language.as_str(), app.ui.tr("setup_next").as_str()), ("ocean", "de", "Weiter"));
     assert_eq!(app.ui.pal.gold, Palette::named("ocean").gold);
+    // the style alone changed: the colours on the screen, a random theme's, stay
+    let Some(mut app) = started(UPDATED) else { return };
+    app.setup_act(SAct::Style(1));
+    press(&mut app, SAct::Keep);
+    answered(&mut app, XPending::SetupEnd, r#"{"language":"en","window_style":"classic"}"#);
+    assert_eq!((app.ui.style, app.ui.theme.as_str()), (WindowStyle::Classic, "ocean"));
+    // and nothing said, nothing changed
+    app.show_style(WindowStyle::Modern);
+    answered(&mut app, XPending::SetupEnd, r#"{"language":"en"}"#);
+    assert_eq!(app.ui.style, WindowStyle::Modern);
 }
 
 #[test]
@@ -311,7 +354,7 @@ fn a_folder_that_does_not_answer_is_kept_and_the_panel_goes_on() {
     panel(&mut app).go(ROMS);
     app.setup_picked("setup_roms", vec![r"\\nas\Games".into()]);
     drawn(&mut app, (1060, 530), 1.0);
-    assert!(press(&mut app, SAct::Back) && step(&app) == Some(COLOURS), "nothing is held while it is looked at");
+    assert!(press(&mut app, SAct::Back) && step(&app) == Some(STYLE), "nothing is held while it is looked at");
     press(&mut app, SAct::Next);
     roms(&mut app, r#"{"root":"\\\\nas\\Games","answered":false,"model":"","machines":[],"bios":""}"#);
     let folder = panel(&mut app).roms.clone().unwrap();
@@ -335,7 +378,7 @@ fn what_is_dropped_on_them_is_for_them_and_nothing_is_lost_without_a_word() {
     let ((one, file), (two, _)) = (a_folder("one"), a_folder("two"));
     let note = |app: &mut App| panel(app).note;
     let roots = |app: &App| sent(app, "setup_roms").iter().filter(|fields| !fields.get("root").is_null()).count();
-    for step in [LANGUAGE, COLOURS] {
+    for step in [LANGUAGE, COLOURS, STYLE] {
         panel(&mut app).go(step);
         assert!(app.setup_drop(&[one.clone()]));
         assert_eq!((note(&mut app), roots(&app)), (Some("setup_drop_step"), 0), "said where it goes");
@@ -528,7 +571,7 @@ fn a_search_or_a_copy_that_fails_says_so_on_the_panel() {
 
 #[test]
 fn the_keyboard_goes_everywhere() {
-    let Some(mut app) = started(NEW) else { return };
+    let Some(mut app) = started_with(NEW, true) else { return };
     // Enter alone goes on; the first arrow lights what is chosen
     key(&mut app, NamedKey::ArrowDown);
     assert_eq!(panel(&mut app).focus, Some(SAct::Language(0)));
@@ -543,8 +586,17 @@ fn the_keyboard_goes_everywhere() {
     assert_eq!(panel(&mut app).focus, Some(SAct::Next));
     key(&mut app, NamedKey::Enter);
     assert_eq!((step(&app), panel(&mut app).focus), (Some(COLOURS), None));
+    // on the styles, the first arrow lights the window's own, the next one its neighbour
+    panel(&mut app).go(STYLE);
+    for (named, at) in [(NamedKey::ArrowRight, 0), (NamedKey::ArrowRight, 1), (NamedKey::ArrowLeft, 0), (NamedKey::ArrowRight, 1)] {
+        key(&mut app, named);
+        assert_eq!(panel(&mut app).focus, Some(SAct::Style(at)));
+    }
+    key(&mut app, NamedKey::Enter);
+    assert_eq!((app.ui.style, step(&app)), (WindowStyle::Modern, Some(STYLE)));
+    app.show_style(WindowStyle::Classic);
     // Tab goes round every place of every panel, and each is drawn lit without a fault
-    for at in [LANGUAGE, COLOURS, ROMS, BIOS] {
+    for at in [LANGUAGE, COLOURS, STYLE, ROMS, BIOS, PHONE] {
         panel(&mut app).go(at);
         drawn(&mut app, (1060, 530), 1.0);
         let places = panel(&mut app).places();
@@ -554,7 +606,14 @@ fn the_keyboard_goes_everywhere() {
             seen.extend(panel(&mut app).focus);
         }
         assert!(places.iter().all(|(act, _)| seen.contains(act)), "step {at}: {seen:?}");
+        assert_eq!(places.iter().position(|(act, _)| *act == SAct::SkipAll), (at == LANGUAGE).then_some(places.len() - 1), "the last stop of the first panel");
     }
+    // the arrows reach it too
+    panel(&mut app).go(LANGUAGE);
+    for _ in 0..5 {
+        key(&mut app, NamedKey::ArrowDown);
+    }
+    assert_eq!(panel(&mut app).focus, Some(SAct::SkipAll));
     // Enter with nothing lit is the panel's main button
     panel(&mut app).go(ROMS);
     key(&mut app, NamedKey::Enter);
@@ -598,10 +657,10 @@ fn asked_for_in_options_they_come_once_it_is_closed() {
 
 #[test]
 fn the_whole_card_is_in_every_window() {
-    let Some(mut app) = started(UPDATED) else { return };
+    let Some(mut app) = started_with(UPDATED, true) else { return };
     roms(&mut app, ROM);
     for (size, scale) in [((1060, 530), 1.0f32), ((2120, 1060), 2.0), ((1325, 663), 1.25), ((554, 980), 1.0), ((1280, 720), 2.0), ((3840, 2160), 1.0)] {
-        for at in [LANGUAGE, COLOURS, ROMS, BIOS] {
+        for at in [LANGUAGE, COLOURS, STYLE, ROMS, BIOS, PHONE] {
             panel(&mut app).go(at);
             drawn(&mut app, size, scale);
             let panel = panel(&mut app);
@@ -611,3 +670,237 @@ fn the_whole_card_is_in_every_window() {
         }
     }
 }
+
+#[test]
+fn skip_setup_ends_them_and_keeps_the_language() {
+    for (chosen, kept) in [(None, "en"), (Some(1), "fr")] {
+        let Some(mut app) = started_with(NEW, true) else { return };
+        if let Some(at) = chosen {
+            press(&mut app, SAct::Language(at));            // its words are not there yet
+        }
+        let asked = app.sent.len();
+        assert!(press(&mut app, SAct::SkipAll));
+        assert_eq!(step(&app), None);
+        let since: Vec<_> = app.sent[asked..].iter().map(|(op, fields)| (op.clone(), fields.to_string())).collect();
+        assert_eq!(since, [("preferences".to_string(), format!(r#"{{"values":{{"language":"{kept}"}}}}"#)), ("setup_end".into(), r#"{"keep":false}"#.into())]);
+        assert!(!app.setup_due(), "they do not come back");
+    }
+}
+
+#[test]
+fn skip_setup_is_for_a_new_player_on_the_first_panel_only() {
+    let Some(mut app) = started(NEW) else { return };
+    assert!(panel(&mut app).places().iter().any(|(act, _)| *act == SAct::SkipAll), "with five panels too");
+    // never what Enter does by itself; its word shows under the pointer and leaves with it
+    let (_, rect) = panel(&mut app).places().into_iter().find(|(act, _)| *act == SAct::SkipAll).unwrap();
+    app.panel_moved(rect.centre().0, rect.centre().1);
+    assert_eq!(app.ui.tooltip.as_ref().map(|(words, _)| words.as_str()), Some("Everything can be set later, in Options."));
+    app.panel_moved(2, 2);
+    assert!(app.ui.tooltip.is_none());
+    key(&mut app, NamedKey::Enter);
+    assert_eq!(step(&app), Some(COLOURS));
+    assert!(!press(&mut app, SAct::SkipAll));
+    let Some(mut app) = started(UPDATED) else { return };
+    assert!(!press(&mut app, SAct::SkipAll) && step(&app) == Some(LANGUAGE), "after an update");
+    let Some(mut app) = started("{}") else { return };
+    app.setup_open(None, true);
+    assert!(!press(&mut app, SAct::SkipAll) && press(&mut app, SAct::Keep), "from Options");
+}
+
+const APP: &str = r#"{"available":true,"here":false,"file":"D:\\RR\\datas\\android-app\\app.apk","bytes":1787036}"#;
+
+fn fetch(app: &mut App) -> Fetch {
+    let shown = panel(app).app.as_ref().unwrap().fetch;
+    assert_eq!(app.ui.phone.app.as_ref().unwrap().fetch, shown, "one state, wherever it shows");
+    shown
+}
+
+/// The panels at the phone's, on a converter that answers APP.
+fn at_the_phone() -> Option<App> {
+    let mut app = started_with(NEW, true)?;
+    assert_eq!(sent(&app, "phone_app").len(), 1);
+    app.phone_answer(PPending::App, &json(APP), None);
+    panel(&mut app).go(PHONE);
+    Some(app)
+}
+
+#[test]
+fn the_phones_panel_is_there_only_when_the_app_can_be_had() {
+    let Some(mut app) = started(NEW) else { return };
+    assert_eq!((panel(&mut app).steps().len(), sent(&app, "phone_app").len()), (5, 0), "nothing is asked of it either");
+    panel(&mut app).go(BIOS);
+    assert!(!press(&mut app, SAct::Skip) && press(&mut app, SAct::Next) && step(&app).is_none(), "the BIOS is the last");
+    let Some(mut app) = started_with(NEW, true) else { return };
+    assert_eq!(panel(&mut app).steps().len(), 6);
+    // a second hello without it while they show: the panels stay those they opened with
+    panel(&mut app).go(PHONE);
+    app.ui.phone.app = None;
+    drawn(&mut app, (1060, 530), 1.0);
+    app.phone_answer(PPending::App, &json(APP), None);
+    assert!(panel(&mut app).steps().len() == 6 && press(&mut app, SAct::Next) && step(&app).is_none());
+}
+
+#[test]
+fn the_app_is_fetched_stopped_fetched_again_and_shown() {
+    let Some(mut app) = at_the_phone() else { return };
+    assert_eq!(fetch(&mut app), Fetch::Before);
+    assert!(sent(&app, "phone_app_get").is_empty() && !press(&mut app, SAct::PhoneStop) && !press(&mut app, SAct::PhoneShow), "nothing is downloaded before it is asked");
+    press(&mut app, SAct::PhoneGet);
+    assert_eq!((sent(&app, "phone_app_get")[0].get("number").num(), fetch(&mut app)), (1.0, Fetch::Running(0.0)));
+    app.on_event("phone_app", &json(r#"{"number":1,"done":500,"total":1000}"#));
+    assert_eq!(fetch(&mut app), Fetch::Running(0.5));
+    assert!(!press(&mut app, SAct::PhoneGet), "once at a time");
+    press(&mut app, SAct::PhoneStop);
+    assert_eq!((sent(&app, "phone_app_stop")[0].get("number").num(), fetch(&mut app)), (1.0, Fetch::Before));
+    // the second one goes on, whatever the first still says
+    press(&mut app, SAct::PhoneGet);
+    app.on_event("phone_app", &json(r#"{"number":1,"done":900,"total":1000}"#));
+    app.phone_answer(PPending::AppGet(1), &json(r#"{"cancelled":true}"#), None);
+    app.phone_answer(PPending::App, &json(APP), None);
+    assert_eq!(fetch(&mut app), Fetch::Running(0.0));
+    app.phone_answer(PPending::AppGet(2), &json(APP), None);
+    assert_eq!(fetch(&mut app), Fetch::There);
+    assert!(press(&mut app, SAct::PhoneShow) && step(&app) == Some(PHONE), "shown, and the panel stays for its three lines");
+    // the player took the file away
+    app.phone_answer(PPending::App, &json(APP), None);
+    assert_eq!(fetch(&mut app), Fetch::Before);
+    // here from the start
+    app.phone_answer(PPending::App, &json(&APP.replace("\"here\":false", "\"here\":true")), None);
+    assert_eq!(fetch(&mut app), Fetch::There);
+}
+
+#[test]
+fn whatever_the_download_does_the_way_on_and_back_stay_live() {
+    let failed = r#"{"said":"setup_phone_failed"}"#;
+    for state in [Fetch::Before, Fetch::Running(0.0), Fetch::Failed, Fetch::There] {
+        for act in [SAct::Next, SAct::Back] {
+            let Some(mut app) = at_the_phone() else { return };
+            if state != Fetch::Before {
+                press(&mut app, SAct::PhoneGet);
+            }
+            match state {
+                Fetch::Failed => app.phone_answer(PPending::AppGet(1), &json(failed), None),
+                Fetch::There => app.phone_answer(PPending::AppGet(1), &json(APP), None),
+                _ => {}
+            }
+            assert_eq!(fetch(&mut app), state);
+            assert!(press(&mut app, act), "{state:?} {act:?}");
+            assert_eq!(step(&app), (act == SAct::Back).then_some(BIOS));
+            assert!(sent(&app, "phone_app_stop").is_empty(), "a download asked for goes on");
+            // its answer once they are closed is kept for the number's card
+            if (state, act) == (Fetch::Running(0.0), SAct::Next) {
+                app.phone_answer(PPending::AppGet(1), &json(APP), None);
+                assert_eq!(app.ui.phone.app.as_ref().unwrap().fetch, Fetch::There);
+            }
+        }
+    }
+    // it failed: said, and asked again; a call that broke is the same
+    let Some(mut app) = at_the_phone() else { return };
+    for number in 1..3 {
+        press(&mut app, SAct::PhoneGet);
+        app.phone_answer(PPending::AppGet(number), &json(failed), (number == 2).then(|| "gone".into()));
+        assert_eq!((fetch(&mut app), app.ui.overlay.is_none()), (Fetch::Failed, true));
+    }
+}
+
+#[test]
+fn enter_on_the_phones_panel_gets_the_app_and_never_ends_nor_stops_anything() {
+    let Some(mut app) = at_the_phone() else { return };
+    for _ in 0..4 {
+        key(&mut app, NamedKey::Enter);
+    }
+    assert_eq!((sent(&app, "phone_app_get").len(), sent(&app, "phone_app_stop").len(), step(&app)), (1, 0, Some(PHONE)));
+    app.phone_answer(PPending::AppGet(1), &json(APP), None);
+    // the file is there: the first Enter only lights the way on (it may be the press that waited for the download), the next one takes it, and
+    // none opens the file manager
+    key(&mut app, NamedKey::Enter);
+    assert_eq!((panel(&mut app).focus, step(&app)), (Some(SAct::Next), Some(PHONE)));
+    key(&mut app, NamedKey::Enter);
+    assert_eq!(step(&app), None);
+}
+
+#[test]
+fn the_number_card_has_the_apps_button_under_the_same_condition() {
+    let button = |app: &App| match &app.ui.overlay {
+        Some(Overlay::Prompt(card)) => (card.first_apart, card.buttons[0].label.clone(), card.message.clone()),
+        _ => panic!("the number"),
+    };
+    let Some(mut app) = started("{}") else { return };
+    app.phone_act(PAct::Another);
+    assert_eq!((button(&app).0, button(&app).1.as_str(), sent(&app, "phone_app").len()), (false, "Connect", 0));
+    let Some(mut app) = started_with("{}", true) else { return };
+    app.phone_act(PAct::Another);
+    app.phone_answer(PPending::App, &json(APP), None);
+    assert_eq!((button(&app).0, button(&app).1.as_str(), sent(&app, "phone_app").len()), (true, "Download to this PC", 1));
+    app.phone_act(PAct::AppGet);
+    app.on_event("phone_app", &json(r#"{"number":1,"done":45,"total":100}"#));
+    assert_eq!(button(&app).1, "Stop (45 %)");
+    app.phone_answer(PPending::AppGet(1), &json(r#"{"said":"setup_phone_failed"}"#), None);
+    assert_eq!((button(&app).1.as_str(), button(&app).2.as_str()), ("Download to this PC", "The download failed. Try again, or later from “My phone”."));
+    app.phone_act(PAct::AppGet);
+    assert_eq!(button(&app).2, "");
+    app.phone_answer(PPending::AppGet(2), &json(APP), None);
+    assert_eq!(button(&app).1, "Show the file");
+    // Enter is still « Connect »
+    let Some(Overlay::Prompt(card)) = &mut app.ui.overlay else { panic!() };
+    let pressed = card.key(&Key::Named(NamedKey::Enter), None, false, false);
+    assert!(matches!(pressed, crate::overlay::Outcome::Stay(crate::app::Action::Phone(PAct::Go))));
+}
+
+#[test]
+fn the_apps_download_leaves_the_pairings_words_and_an_old_failure_is_not_said_again() {
+    let message = |app: &App| match &app.ui.overlay {
+        Some(Overlay::Prompt(card)) => card.message.clone(),
+        _ => panic!("the number"),
+    };
+    let Some(mut app) = started_with("{}", true) else { return };
+    app.phone_act(PAct::Another);
+    app.phone_answer(PPending::App, &json(APP), None);
+    app.phone_act(PAct::AppGet);
+    // what the pairing says while the app comes down stays on the card
+    let Some(Overlay::Prompt(card)) = &mut app.ui.overlay else { panic!() };
+    card.message = "This is not the number on the phone.".into();
+    app.on_event("phone_app", &json(r#"{"number":1,"done":45,"total":100}"#));
+    assert_eq!(message(&app), "This is not the number on the phone.");
+    app.phone_answer(PPending::AppGet(1), &json(r#"{"said":"setup_phone_failed"}"#), None);
+    assert_eq!(app.ui.phone.app.as_ref().unwrap().fetch, Fetch::Failed);
+    // the card closed and opened again: where the app stands is asked, and the failure of before is not written on it
+    app.ui.overlay = None;
+    app.phone_act(PAct::Another);
+    app.phone_answer(PPending::App, &json(APP), None);
+    assert_eq!((message(&app).as_str(), app.ui.phone.app.as_ref().unwrap().fetch), ("", Fetch::Before));
+}
+
+/// The phone's panel shows the code while the app has still to be had (before, or after a failure): at the left of its three lines, inside the card, black on
+/// white. Once the PC's way is taken, or where the app has no address, the panel is the one of the cable's lines, without a code.
+#[test]
+fn the_phones_panel_shows_the_code_until_the_pcs_way_is_taken() {
+    let Some(mut app) = at_the_phone() else { return };
+    let size = (1060, 530);
+    let pixels = drawn(&mut app, size, 1.0);
+    let at = panel(&mut app).code_at;
+    let side = (41 + 8) * 3;
+    assert_eq!((at.w, at.h), (side, side), "the address of a release: 41 modules, three pixels each, and the margin");
+    let pixel = |x: i32, y: i32| pixels[(y * size.0 + x) as usize];
+    // the margin is white, the corner of the first finder black, the middle of its ring white
+    assert_eq!((pixel(at.x + 6, at.y + 6), pixel(at.x + 13, at.y + 13), pixel(at.x + 16, at.y + 16)), (0xffffff, 0x000000, 0xffffff));
+    assert!(!at.is_empty() && at.x > 0 && at.right() < size.0 && at.bottom() < size.1);
+    // a failure leaves it there; the PC's way takes it away, and so does its end
+    app.phone_act(PAct::AppGet);
+    drawn(&mut app, size, 1.0);
+    assert!(panel(&mut app).code_at.is_empty(), "the file comes down: the cable's lines");
+    app.phone_answer(PPending::AppGet(1), &json(r#"{"said":"setup_phone_failed"}"#), None);
+    drawn(&mut app, size, 1.0);
+    assert_eq!(panel(&mut app).code_at, at, "a failure: the code again");
+    app.phone_act(PAct::AppGet);
+    app.phone_answer(PPending::AppGet(2), &json(APP), None);
+    drawn(&mut app, size, 1.0);
+    assert!(panel(&mut app).code_at.is_empty(), "the file is there");
+    // an app without an address has no code: the panel of before
+    let Some(mut app) = at_the_phone() else { return };
+    app.ui.phone.app.as_mut().unwrap().address.clear();
+    panel(&mut app).app.as_mut().unwrap().address.clear();
+    drawn(&mut app, size, 1.0);
+    assert!(panel(&mut app).code_at.is_empty());
+}
+

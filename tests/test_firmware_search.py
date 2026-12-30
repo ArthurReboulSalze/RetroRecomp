@@ -100,7 +100,7 @@ class SearchTests(unittest.TestCase):
         self.assertEqual([(h.path, h.role) for h in result.hits['x68_ipl']], [(ipl, 'IPL test')])
         self.assertNotIn('x68_cgrom', result.hits)
         f.write('gba/agb.rom', b'\x02' * (16 * 1024))
-        with patch('retrorecomp.gba.bios_status', side_effect=lambda path: 'known' if path.name == 'agb.rom' else 'unknown'):
+        with patch('retrorecomp.gba_bios.status', side_effect=lambda path: 'original' if path.name == 'agb.rom' else 'unknown'):
             self.assertEqual(fs.search(f.root).hits['gba_bios'][0].path, f.root / 'gba/agb.rom')
 
     def test_the_converter_preference_comes_first_and_equal_choices_are_ambiguous(self):

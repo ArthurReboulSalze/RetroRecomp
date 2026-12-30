@@ -19,13 +19,16 @@ install it, and how to tell me what goes wrong.
 - Retro-Recomp on a PC with Windows or Linux, and games you converted with it. On Linux, Retro-Anvil too (Options, Build tools).
 - The PC and the phone on the same home network.
 
-No root, no account. If the phone answers « There was a problem parsing the package », its Android is older than that. The app holds no game and no BIOS.
+**An ordinary phone is enough: no root, no account, no special mode.** The app is not on Google Play, so Android asks you to allow its installation, once
+([below](#install-it)). It is the only thing to allow. If the phone answers « There was a problem parsing the package », its Android is older than that. The app holds no game and no BIOS.
 
 ## Install it
 
 1. On the phone, download `Retro-Recomp-Android-beta.apk` from the [releases page](https://github.com/ArthurReboulSalze/RetroRecomp/releases) and from nowhere else.
-2. Open it. Android may say that this app is not allowed to install others: allow it for this once, go back, and choose Install. Google Play may offer to scan the file first:
-   on our Xiaomi it did, and found nothing.
+2. Open it. Because the file does not come from Google Play, Android stops you the first time: « For your security, your phone is not allowed to install unknown apps from this
+   source » (the words change a little with the phone). This is **the one permission to give**: touch Settings, turn on « Allow from this source », go back, and choose Install.
+   It is given to the app you opened the file with (your browser, or Files), not to Retro-Recomp; you can turn it off again afterwards.
+3. Google Play may offer to scan the file: on our Xiaomi it did, and found nothing.
 
 The app is called **Retro-Recomp Beta**.
 
@@ -50,8 +53,11 @@ address. If the phone finds no network, look at its settings: some phones (Linea
 ## Play
 
 - **On the screen:** a pad drawn over the picture. Its place and size, and a keyboard for the computers, are in the game's menu.
+- **Light-gun games:** touch where you want to shoot. No crosshair is drawn under a finger; it comes with a controller, or with the cross of the drawn pad (menu, Options, Misc, « Touch pad »).
 - **With a controller:** Bluetooth or USB. The drawn pad goes away by itself.
 - **The game's menu:** the small round button, or your controller's Home button. It is the menu of the PC's game: looks, controls, quick saves.
+- **The name in gold** at the top is the machine shown: tap it for the list of all of them, and tap one to go straight there. With a controller, X.
+- **Its colours** are those of Retro-Recomp on your PC, your own two colours included: they come with the list of games, stay when the PC is off, and change when you change them there. Menu › Theme keeps another one.
 - **Swipe** left or right on the list to change machine; hold a game to rename or delete it.
 
 ## Machines
@@ -68,8 +74,9 @@ A machine is offered only once one of its games was made by the PC and played on
 | MSX, MSX2 | Nemesis; Vampire Killer |
 | ZX Spectrum, Amstrad CPC | Manic Miner; Bomb Jack, with a keyboard on the screen |
 
-Tried means started and seen on a Samsung Galaxy A70 (2019) with Android 15 (LineageOS). Sonic and Super Mario Bros. 3 were also played on a Xiaomi Redmi Note 8 Pro with
-Android 10 (MIUI 12, not rooted). No other phone, and no Android from 11 to 14, has been tried: if yours works, or does not, [tell me](#report-a-problem).
+Tried means started and seen on a Samsung Galaxy A70 (2019) with Android 15 (LineageOS). The app also works on two ordinary phones, neither of them rooted: a Google Pixel 8
+with its latest Android (December 2026), where allowing the installation was all there was to do, and a Xiaomi Redmi Note 8 Pro with Android 10 (MIUI 12), where Sonic and
+Super Mario Bros. 3 were played. No other phone, and no Android from 11 to 14, has been tried: if yours works, or does not, [tell me](#report-a-problem).
 
 The other machines of Retro-Recomp are listed as « not on Android yet ».
 
@@ -93,7 +100,7 @@ phone asks.
 
 Nothing goes through the Internet: the PC talks to the phone directly, only while the phone shows « My PC » or a transfer. A PC that did not
 type the number can neither send nor take anything, and the number serves once. From then on, each side proves to the other that it is the one you connected, without saying the
-secret they share: what somebody overhears cannot be used again. What is sent is **not encrypted**: somebody who listens on your Wi-Fi could
+secret they share: what somebody overhears cannot be used again. Of itself the PC says its name, its list of games and its window's colours. What is sent is **not encrypted**: somebody who listens on your Wi-Fi could
 read it. Use it at home, not on a public network. « Forget my PCs », on the same page, asks for the number again.
 
 ## Report a problem

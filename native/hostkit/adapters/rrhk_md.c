@@ -28,14 +28,15 @@
     {"Left", L"Left", 4, RRHK_DIR, 0, {SDL_SCANCODE_LEFT, SDL_SCANCODE_KP_1}, PADS(SDL_CONTROLLER_BUTTON_DPAD_LEFT)}, \
     {"Right", L"Right", 8, RRHK_DIR, 0, {SDL_SCANCODE_RIGHT, SDL_SCANCODE_KP_3}, PADS(SDL_CONTROLLER_BUTTON_DPAD_RIGHT)}
 
+/* The pad by place (D73): A left, B bottom, C right, as the row of the console's own; X, Y and Z above, on L1, the top button and R1. */
 #if RR_MD_SIX_BUTTONS
 enum { A, B, C, X, Y, Z, MODE, START, UP, DOWN, LEFT, RIGHT, ACTIONS };
 static const RrhkAction actions[ACTIONS] = {
-    {"A", L"A", 64, RRHK_FACE, 0, {SDL_SCANCODE_S, SDL_SCANCODE_KP_8}, PADS(SDL_CONTROLLER_BUTTON_A), NULL, SDLK_w},
-    {"B", L"B", 16, RRHK_FACE, 0, {SDL_SCANCODE_D, SDL_SCANCODE_KP_9}, PADS(SDL_CONTROLLER_BUTTON_B), NULL, SDLK_x},
-    {"C", L"C", 32, RRHK_FACE, 0, {SDL_SCANCODE_F, SDL_SCANCODE_KP_6}, PADS(SDL_CONTROLLER_BUTTON_X), NULL, SDLK_c},
-    {"X", L"X", 256, RRHK_FACE, 0, {SDL_SCANCODE_E, SDL_SCANCODE_KP_0}, PADS(SDL_CONTROLLER_BUTTON_Y), NULL, SDLK_a},
-    {"Y", L"Y", 512, RRHK_FACE, 0, {SDL_SCANCODE_R, SDL_SCANCODE_KP_PERIOD}, PADS(SDL_CONTROLLER_BUTTON_LEFTSHOULDER), NULL, SDLK_s},
+    {"A", L"A", 64, RRHK_FACE, 0, {SDL_SCANCODE_S, SDL_SCANCODE_KP_8}, PADS(SDL_CONTROLLER_BUTTON_X), NULL, SDLK_w, RRHK_FORMER_PAD(SDL_CONTROLLER_BUTTON_A)},
+    {"B", L"B", 16, RRHK_FACE, 0, {SDL_SCANCODE_D, SDL_SCANCODE_KP_9}, PADS(SDL_CONTROLLER_BUTTON_A), NULL, SDLK_x, RRHK_FORMER_PAD(SDL_CONTROLLER_BUTTON_B)},
+    {"C", L"C", 32, RRHK_FACE, 0, {SDL_SCANCODE_F, SDL_SCANCODE_KP_6}, PADS(SDL_CONTROLLER_BUTTON_B), NULL, SDLK_c, RRHK_FORMER_PAD(SDL_CONTROLLER_BUTTON_X)},
+    {"X", L"X", 256, RRHK_FACE, 0, {SDL_SCANCODE_E, SDL_SCANCODE_KP_0}, PADS(SDL_CONTROLLER_BUTTON_LEFTSHOULDER), NULL, SDLK_a, RRHK_FORMER_PAD(SDL_CONTROLLER_BUTTON_Y)},
+    {"Y", L"Y", 512, RRHK_FACE, 0, {SDL_SCANCODE_R, SDL_SCANCODE_KP_PERIOD}, PADS(SDL_CONTROLLER_BUTTON_Y), NULL, SDLK_s, RRHK_FORMER_PAD(SDL_CONTROLLER_BUTTON_LEFTSHOULDER)},
     {"Z", L"Z", 1024, RRHK_FACE, 0, {SDL_SCANCODE_T, SDL_SCANCODE_KP_ENTER}, PADS(SDL_CONTROLLER_BUTTON_RIGHTSHOULDER), NULL, SDLK_d},
     {"Mode", L"Mode", 2048, RRHK_SYSTEM, 0, {SDL_SCANCODE_RSHIFT, SDL_SCANCODE_KP_4}, PADS(SDL_CONTROLLER_BUTTON_BACK)},
     {"Start", L"Start", 128, RRHK_SYSTEM, 0, {SDL_SCANCODE_RETURN, SDL_SCANCODE_KP_7}, PADS(SDL_CONTROLLER_BUTTON_START)},
@@ -43,9 +44,9 @@ static const RrhkAction actions[ACTIONS] = {
 #else
 enum { A, B, C, START, UP, DOWN, LEFT, RIGHT, ACTIONS };
 static const RrhkAction actions[ACTIONS] = {
-    {"A", L"A", 64, RRHK_FACE, 0, {SDL_SCANCODE_S, SDL_SCANCODE_KP_8}, PADS(SDL_CONTROLLER_BUTTON_A), NULL, SDLK_w},
-    {"B", L"B", 16, RRHK_FACE, 0, {SDL_SCANCODE_D, SDL_SCANCODE_KP_9}, PADS(SDL_CONTROLLER_BUTTON_B), NULL, SDLK_x},
-    {"C", L"C", 32, RRHK_FACE, 0, {SDL_SCANCODE_F, SDL_SCANCODE_KP_6}, PADS(SDL_CONTROLLER_BUTTON_X), NULL, SDLK_c},
+    {"A", L"A", 64, RRHK_FACE, 0, {SDL_SCANCODE_S, SDL_SCANCODE_KP_8}, PADS(SDL_CONTROLLER_BUTTON_X), NULL, SDLK_w, RRHK_FORMER_PAD(SDL_CONTROLLER_BUTTON_A)},
+    {"B", L"B", 16, RRHK_FACE, 0, {SDL_SCANCODE_D, SDL_SCANCODE_KP_9}, PADS(SDL_CONTROLLER_BUTTON_A), NULL, SDLK_x, RRHK_FORMER_PAD(SDL_CONTROLLER_BUTTON_B)},
+    {"C", L"C", 32, RRHK_FACE, 0, {SDL_SCANCODE_F, SDL_SCANCODE_KP_6}, PADS(SDL_CONTROLLER_BUTTON_B), NULL, SDLK_c, RRHK_FORMER_PAD(SDL_CONTROLLER_BUTTON_X)},
     {"Start", L"Start", 128, RRHK_SYSTEM, 0, {SDL_SCANCODE_RETURN, SDL_SCANCODE_KP_7}, PADS(SDL_CONTROLLER_BUTTON_START)},
     DIRECTIONS};
 #endif
@@ -167,6 +168,8 @@ static void pointer_input(int player, RrhkPointer p) {
 #endif
 typedef char pointer_kinds_agree[(RRHK_POINTER_MENACER == RR_GUN_MENACER && RRHK_POINTER_JUSTIFIER == RR_GUN_JUSTIFIER &&
                                   RRHK_POINTER_SCOPE == RR_GUN_SCOPE) ? 1 : -1];
+/* 256 and 320 columns, the 32X's too, filled the same line of a television */
+static int tv_width(void) { return rrhk_tv_width(1, 1, RR16_FRAME_SECONDS > 1.0 / 55.0); }
 
 const RrhkMachine *rrhk_adapter(void) {
     static RrhkMachine machine;
@@ -183,7 +186,7 @@ const RrhkMachine *rrhk_adapter(void) {
             .pointer = RR16_GUN, .pointer_players = RR16_GUNS, .own_audio = true,     /* guns16.py's count, as the SNES */
             .reset = rr16_reset, .run_frame = run_frame, .pause = rr16_pause,
             .pixels = rr16_pixels, .visible_width = rr16_visible_width, .visible_height = rr16_visible_height,
-            .raster_height = rr16_raster_height, .display_width = rr16_visible_width,
+            .raster_height = rr16_raster_height, .display_width = rr16_visible_width, .tv_width = tv_width,
             .audio = rr16_audio, .interpreted = rr16_interpreted, .audio_interpreted = rr16_audio_interpreted,
             .state_path = rr16_state_path, .state_ready = rr16_state_ready, .state_file = rr16_state_file, .resume = true,
             .pointer_input = pointer_input,

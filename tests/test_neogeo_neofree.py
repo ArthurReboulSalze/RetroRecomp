@@ -17,6 +17,11 @@ CART = 'c' * 64
 OTHER_NAMES = ('sp-s.sp1', 'sp-e.sp1', 'sp-j2.sp1', 'sp1-u2', 'vs-bios.rom', 'neo-po.bin', 'japan-j3.bin', neogeo_home.CONSOLE_BIOS)
 
 
+def gba_emibios_files():
+    from retrorecomp import gba_emibios
+    return gba_emibios.ARCHIVE, gba_emibios.SOURCE
+
+
 class NeoFreeCase(unittest.TestCase):
     def setUp(self):
         self.temporary = tempfile.TemporaryDirectory()
@@ -208,14 +213,14 @@ class ReleaseTests(unittest.TestCase):
                 self.assertEqual([(row.system, bool(row.error)) for row in batch.identify_all(own)], [('', True)])       # dropped as a game
             self.assertEqual(firmware_search.search(Path(folder)).hits.get('ng_bios', []), [])      # not proposed as the player's BIOS
 
-    def test_the_repository_holds_this_rom_only_and_by_its_content(self):
+    def test_the_repository_holds_this_rom_and_emibios_only_and_by_their_content(self):
         from tools import prepare_publication as publication
         name = neogeo_neofree.ARCHIVE
         self.assertIn(name, publication.BUNDLED_FILES)
         self.assertEqual([row for row in publication.PUBLIC_FILES if row not in publication.KNOWN_ARCHIVES and
-                          row.lower().endswith(publication.game_extensions())], [name])
+                          row.lower().endswith(publication.game_extensions())], sorted((*gba_emibios_files(), name)))
         publication.check_public_file(name, (ROOT / name).read_bytes())
-        with self.assertRaisesRegex(ValueError, 'not the accepted release'):
+        with self.assertRaisesRegex(ValueError, 'Not the accepted release'):
             publication.check_public_file(name, b'another ROM')
         source = publication.UPX_SOURCE[0]
         publication.check_public_file(source, (ROOT / source).read_bytes())

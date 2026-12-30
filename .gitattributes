@@ -24,6 +24,8 @@ CMakeLists.txt text eol=lf
 *.png binary
 *.ico binary
 *.zip binary
+*.bin binary
+*.xz binary
 # The catalogue checksum covers exact pinned bytes, including line endings.
 assets/neogeo-catalogue.json -text whitespace=cr-at-eol
 assets/cps1-catalogue.json -text whitespace=cr-at-eol

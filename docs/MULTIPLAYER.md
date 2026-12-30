@@ -55,7 +55,7 @@ There is a [short video](https://retro-recomp.com/#video-multiplayer) on the web
 - The host must let the room's port (24611, TCP and UDP) in through its firewall. The room itself uses TCP and the match UDP:
   when only TCP passes, everybody meets in the room, the match does not start, and the room names the closed UDP port on
   both sides. A guest only needs to connect out. The
-  installer offers an optional rule for it (unticked by default), for private networks only. When Windows' firewall would
+  installer offers an optional rule for it (unticked by default), for private networks only: it opens those ports, whatever the version of Retro-Recomp. When Windows' firewall would
   block the guests anyway, the host's room says why in plain words: no rule, every incoming connection blocked, or a rule that
   covers another kind of network than the room's (a hotspot may count as public). It only reads the firewall; it never
   changes it. The room reads it again while it is open, and the warning goes once you added the rule or a guest got in.
@@ -74,6 +74,7 @@ There is a [short video](https://retro-recomp.com/#video-multiplayer) on the web
 | **Link cable** | On the Game Boy, the Game Boy Color, the Game Gear and the Game Boy Advance, **One controller per player** plays over the link cable: each player plays their own console, linked as by a real cable. Every PC runs every console, so only the controllers travel, and each PC shows and plays the sound of its own player's console (F2 says « You are P2 »). Two consoles. Every console starts from the host's save, and only the host's console's save is written back at the end. On the Game Boy Advance every game links: the code only the cable runs is interpreted when the game's cable code has not been reviewed (counted and written in the game's log, never a stop of the match). Single-Pak (multiboot) link modes, where one cartridge sends its game to consoles that have none (Bomberman Tournament's Group mode, Mario Kart's one-cartridge race), are not supported yet. |
 | **Advanced mode (rollback)** | The game does not wait for the other players' buttons. It guesses them and corrects itself at once when the true ones arrive, so a far player does not slow the game down. Up to five frames are guessed; a slower link adds input delay instead. |
 | **Standard mode (synchronised)** | Every PC waits for every player's buttons, one or two frames on a local network. It is used for the PlayStation, the Nintendo 64, the Game Boy Advance, the Mega-CD, the Sega 32X and the Sega Saturn, and for any game that cannot rewind. |
+| **Input delay** | The host measures the link just before the first frame and chooses the delay for the whole match. It takes about half a second on a calm link, up to three seconds or a little more when the link stands still or is irregular. One pause during it is left out; a link that stands still again and again gets the longer delay it needs. A new launch measures again. The room log says what was measured. |
 | **Pause** | The pause and the menus (F1, F2) pause the match for everyone. The player who paused, or the host, resumes it. |
 | **A player who stops** | A PC that gives nothing for ten seconds (its game held by a system dialog, its window dragged, its line cut) ends the match for everyone. |
 | **Restart** | Shift+F1, the pad's Restart combination or F2's **Restart the game** tile restarts the game for everyone, from the host only. On the Amiga and the Atari ST, once somebody joined or watched a match that was running, it starts the whole match again. |
@@ -104,14 +105,14 @@ match. On the PlayStation, a disc cannot be changed during a match.
 | PC Engine CD | advanced | the game's own count: up to 4 for Dungeon Explorer II (a reviewed table keyed by the disc), 2 for every other disc | the System Card, the drive and the backup memory travel with the snapshot; the backup memory is the session's save; the room refuses another System Card (« firmware »); automatic runs on one PC and on two (Dungeon Explorer II, four seats), not yet played on two PCs |
 | Neo Geo | advanced | 2 | |
 | CPS-1, CPS-1.5, CPS-2 | advanced | up to 4 | |
-| Sega System 24 | advanced | the set's own number, up to 4 | automatic runs on one PC only |
-| Sega Y Board | advanced | up to 2, one-player games in turns or shared | automatic runs on one PC only |
-| Sega X Board | advanced | up to 2, one-player games in turns or shared | automatic runs on one PC only |
-| Sega System 16, Sega System 18 | advanced | the set's own number, up to 4 | automatic runs on one PC only |
-| Konami 68000 | advanced | the set's own number, up to 4 | automatic runs on one PC only |
-| Konami GX400 | advanced | 2, one on the driving games | automatic runs on one PC only |
-| Mitchell | advanced | 2 | one coin slot on most sets: player 1 inserts the coins for both ([CONTROLS.md](CONTROLS.md#mitchell)); automatic runs on one PC only |
-| Sega System 32 | advanced | up to 4 | automatic runs on one PC only; no match between two PCs tried |
+| Sega System 24 | advanced | the set's own number, up to 4 | automatic runs on one PC and on two; **played by the owner on two PCs** (Bonanza Bros, 30 December 2026) |
+| Sega Y Board | advanced | up to 2, one-player games in turns or shared | automatic runs on one PC and on two; **played by the owner on two PCs** (Rail Chase, 30 December 2026) |
+| Sega X Board | advanced | up to 2, one-player games in turns or shared | automatic runs on one PC and on two (Line of Fire, its buttons only, no gun aimed, 30 December 2026) |
+| Sega System 16, Sega System 18 | advanced | the set's own number, up to 4 | automatic runs on one PC and on two; **played by the owner on two PCs** (Altered Beast and Alien Storm, 30 December 2026) |
+| Konami 68000 | advanced | the set's own number, up to 4 | automatic runs on one PC and on two (Turtles in Time, 30 December 2026) |
+| Konami GX400 | advanced | 2, one on the driving games | automatic runs on one PC and on two; **played by the owner on two PCs** (Salamander, 30 December 2026) |
+| Mitchell | advanced | 2 | one coin slot on most sets: player 1 inserts the coins for both ([CONTROLS.md](CONTROLS.md#mitchell)); automatic runs on one PC and on two; **played by the owner on two PCs** (Super Pang, 30 December 2026) |
+| Sega System 32 | advanced | up to 4 | automatic runs on one PC and on two; **played by the owner on two PCs** (Golden Axe: The Revenge of Death Adder, 30 December 2026) |
 | MSX, MSX2, MSX2+ | advanced | 2 | the host types on the keyboard |
 | SG-1000 | advanced | 2 | Pause is a bit of each seat's word; automatic runs on one PC and on two |
 | ColecoVision | advanced | 2 | the keypad's keys travel in the word, both PCs need the same BIOS; automatic runs on one PC and on two |
@@ -122,14 +123,14 @@ match. On the PlayStation, a disc cannot be changed during a match.
 | Game Boy Advance | standard | shared, or 2 by link cable | the cable on every game (not Single-Pak) |
 | Amiga 500 and 1200 | advanced | 2 | the host types on the keyboard |
 | Atari ST | advanced | 2 | the host types on the keyboard |
-| Commodore 64 | advanced | 2 | player 1 in port 2, as alone; the host types on the keyboard; the disks the host's game wrote are the match's save; both PCs need the same four ROMs; matches tried on one PC; **no match between two PCs was run**, validated by the owner on 16 December 2026 on the shared netplay path |
+| Commodore 64 | advanced | 2 | player 1 in port 2, as alone; the host types on the keyboard; the disks the host's game wrote are the match's save; both PCs need the same four ROMs; automatic runs on one PC and on two; **played by the owner on two PCs** (IK+, 30 December 2026) |
 | X68000 | advanced | 2 | the host types on the keyboard |
-| PlayStation | standard | 2 | PGXP kept and set by the host |
+| PlayStation | standard | 2 | PGXP kept and set by the host; on the PSXRecomp core, in development, no PGXP is the host's and **the sound breaks on both PCs** (the owner, 30 December 2026: Tekken 3, one of the two PCs a laptop of 2012); the cause is being looked for |
 | Nintendo 64 | standard | up to 4 | analogue sticks carried |
-| Sega 32X | standard | 2, up to 4 for a cartridge that declares the Team Player | the host's battery memory is the match's save; F8 and F9 work; no BIOS is used, so none is compared; automatic runs on one PC and on two, not yet played by a person on two PCs |
-| Mega-CD | standard | 2 | the host's backup memory is the match's save; both players need the same BIOS and their own disc; a light-gun game is played in turns; automatic runs on one PC and on two (Final Fight CD and Sonic CD on a home network), not yet played by a person |
+| Sega 32X | standard | 2, up to 4 for a cartridge that declares the Team Player | the host's battery memory is the match's save; F8 and F9 work; no BIOS is used, so none is compared; automatic runs on one PC and on two; **played by the owner on two PCs** (Knuckles' Chaotix, 30 December 2026) |
+| Mega-CD | standard | 2 | the host's backup memory is the match's save; both players need the same BIOS and their own disc; a light-gun game is played in turns; automatic runs on one PC and on two; **played by the owner on two PCs** (Final Fight CD, 30 December 2026); Sonic CD in automatic runs only |
 | Philips CD-i | advanced | shared, up to 4 | **one pointer for everyone**, moved together or in turns: nobody has a pointer of their own, so a two-player game that needs the second controller cannot be played by two. The host's mouse moves it too; the player's battery memory is the match's save; automatic runs on one PC only |
-| Sega Saturn | standard | 2 | the host's battery memory, with the console's clock and language, is the match's; both players need the same BIOS and their own disc; each keeps their own picture settings; automatic runs on two converted games, on one PC and between two |
+| Sega Saturn | standard | 2 | the host's battery memory, with the console's clock and language, is the match's; both players need the same BIOS and their own disc; each keeps their own picture settings; automatic runs on two converted games, on one PC and between two; **the sound breaks on both PCs** (the owner, 30 December 2026: Sega Rally Championship, one of the two PCs a laptop of 2012); the cause is being looked for |
 | Adventure (ScummVM) | not offered | | one player |
 
 ## Networks
@@ -165,8 +166,8 @@ When you host, the room is **Local** (the default, every time) or **Internet** (
   still close the room. An invitation you send yourself is still the safest way in.
 - Tailscale carries no broadcast: add a friend's Tailscale address on the Nearby page and the search asks it directly.
   ZeroTier networks carry the search as a home network does.
-- The search and the calls use **UDP port 24612**, beside the rooms' 24611. The installer's optional firewall rule is a
-  rule for the converter itself, so it covers both. Without that rule Windows may keep the other PCs from finding yours.
+- The search and the calls use **UDP port 24612**, beside the rooms' 24611. The installer's optional firewall rule
+  covers both. Without that rule Windows may keep the other PCs from finding yours.
 
 ## Online games
 
@@ -263,6 +264,7 @@ Each PC keeps what happened in the converter's `datas/logs` folder. Nothing in i
 - `room.log`: the room's events, the host's and the guest's, with one line per match saying how it ended: the outcome, the
   game's exit code and the game's own reason line, for example
   « match 5 over: broke (the machine stopped), exit 0 - [host] the link cable stopped: … ».
+  A line at the start of each match gives its input delay and what was measured of the link.
 - `games/`: what each game started by the converter wrote (multiplayer, Compiled Games, the Front-end), one file per
   launch. Each file is cut to its last 64 KB and only the 20 most recent are kept.
 

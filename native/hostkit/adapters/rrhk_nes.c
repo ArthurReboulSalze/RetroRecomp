@@ -180,6 +180,7 @@ static void help_rows(RrhkHelp *help) {
     if (RR_NES_FOUR_SCORE) rrhk_help_note(help, RRHK_HELP_GAME, "Four controllers (Four Score)");
 }
 
+static int tv_width(void) { return rrhk_tv_width(width(), 256, RR_NES_PAL != 0); }
 
 const RrhkMachine *rrhk_adapter(void) {
     static RrhkMachine machine;
@@ -197,7 +198,7 @@ const RrhkMachine *rrhk_adapter(void) {
             .save_failed_en = "Unable to save quick state", .save_failed_fr = "Impossible de sauvegarder",
             .reset = reset, .run_frame = run_frame, .pause = pause_machine,
             .pixels = cyc_frame_argb, .visible_width = width, .visible_height = height,
-            .raster_height = height, .display_width = width,
+            .raster_height = height, .display_width = width, .tv_width = tv_width,
             .audio = audio, .interpreted = interpreted, .audio_interpreted = audio_interpreted,
             .state_path = state_path, .state_ready = state_ready, .state_file = rr_nes_state_file, .resume = true,
             .pointer_input = pointer_input,

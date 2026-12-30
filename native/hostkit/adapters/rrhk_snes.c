@@ -68,6 +68,7 @@ static bool run_frame(uint16_t p1, uint16_t p2) {
     return rr16_frame(p1, p2);
 }
 static int display_width(void) { return 256; }
+static int tv_width(void) { return rrhk_tv_width(256, 256, RR16_FRAME_SECONDS > 1.0 / 55.0); }
 /* Multiplayer (hostkit_session.h): the digest and the snapshot of snes_backend.c, over the engine's own serializers (the audio
  * output ring left out). Boards proven for rollback (17 November 2026): the ones without an enhancement chip, on LoROM and HiROM
  * with battery RAM (Super Mario World, Secret of Mana, Chrono Trigger); a board with a chip answers no snapshot and plays on the
@@ -126,7 +127,7 @@ const RrhkMachine *rrhk_adapter(void) {
             .pointer = RR16_GUN,
             .reset = rr16_reset, .run_frame = run_frame, .pause = rr16_pause,
             .pixels = rr16_pixels, .visible_width = rr16_visible_width, .visible_height = rr16_visible_height,
-            .raster_height = rr16_raster_height, .display_width = display_width,
+            .raster_height = rr16_raster_height, .display_width = display_width, .tv_width = tv_width,
             .audio = rr16_audio, .interpreted = rr16_interpreted, .audio_interpreted = rr16_audio_interpreted,
             .device_interpreted = rr16_device_interpreted,
             .state_path = rr16_state_path, .state_ready = rr16_state_ready, .state_file = rr16_state_file, .resume = true,

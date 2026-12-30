@@ -3,6 +3,7 @@ from pathlib import Path
 import hashlib
 import io
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -108,6 +109,28 @@ class InstallerPayloadTests(unittest.TestCase):
         self.assertNotIn('\n[UninstallDelete]', text)
         self.assertNotIn('recursesubdirs', text)
         self.assertNotIn('Source: "{#PayloadDir}\\*', text)
+
+    def test_the_optional_firewall_rule_is_by_port_and_lets_the_program_that_listens_in(self):
+        """The converter listens from the folder of its version (%LOCALAPPDATA%/Retro-Recomp/runtime/<build>): a rule that names a program lets nobody
+        in after an update. What the installer's own command writes is given to the converter's own reading of the firewall."""
+        from retrorecomp.netplay import firewall_check, invitation, nearby_transport
+        text = (ROOT / 'tools/installers/windows.iss').read_bytes().decode('utf-8-sig')
+        line = next(line for line in text.splitlines() if line.startswith('Filename: "{cmd}"') and 'add rule' in line)
+        self.assertNotIn('program=', line)
+        self.assertLess(line.index('delete rule name=""Retro-Recomp multiplayer""'), line.index('add rule'))       # the one of before goes first
+        added = [dict(re.findall(r'(\w+)=([^\s"]+)', part)) for part in line.split('add rule')[1:]]
+        self.assertEqual([(rule['dir'], rule['action'], rule['profile']) for rule in added], [('in', 'allow', 'private')] * 2)
+        rules = [{'app': None, 'action': 1, 'protocol': {'TCP': 6, 'UDP': 17}[rule['protocol']], 'ports': rule['localport'], 'remote': '*', 'profiles': 2}
+                 for rule in added]
+        record = {'current': 2, 'category': 1, 'adapter': True, 'rules': rules,
+                  'profiles': [{'bit': bit, 'enabled': True, 'blockall': False, 'inbound': 0} for bit in (1, 2, 4)]}
+        for build in ('843e5c5e41827ce3', 'ffffffffffffffff'):
+            program = f'%LOCALAPPDATA%/Retro-Recomp/runtime/{build}/Retro-Recomp.exe'
+            self.assertEqual(firewall_check.evaluate(record, program, invitation.DEFAULT_PORT, True).state, firewall_check.OPEN)
+            before = {**record, 'rules': [{'app': '%LOCALAPPDATA%/Programs/Retro-Recomp/Retro-Recomp.exe', 'action': 1, 'protocol': 256,
+                                           'ports': None, 'remote': '*', 'profiles': 2}]}                          # the control: the rule of 1.15
+            self.assertEqual(firewall_check.evaluate(before, program, invitation.DEFAULT_PORT, True)[::2], (firewall_check.BLOCKED, 'no_rule'))
+        self.assertTrue(firewall_check._port_in(rules[1]['ports'], nearby_transport.DISCOVERY_PORT))
 
     def test_windows_uninstaller_offers_to_remove_only_the_tools_and_caches(self):
         text = (ROOT / 'tools/installers/windows.iss').read_bytes().decode('utf-8-sig')

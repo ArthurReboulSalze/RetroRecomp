@@ -103,6 +103,9 @@ INTERFACE_PREFERENCES = ('bios_free', 'coverage_default_revision', 'gb_validatio
                          # Rounded corners of the window (Options), applied live by the window, never read by a converter; since
                          # 1.15.4 how round, 0 (square) to 100 (pills), 25 the former « on » (corner_strength below).
                          'rounded_corners', 'corner_strength',
+                         # The window's style (Options › Appearance, 1.20.0), window_style below, and whether « Moderne »'s side bar is folded:
+                         # True or False once the player pressed its button, absent before (its width then decides).
+                         'window_style', 'bar_closed',
                          # The time of each line in the window's log (Options, on by default, 1.15.4), window only.
                          'log_timestamps',
                          # The box-art cache's size (Options › Disk space, box_art_cache.py): the window's pictures only.
@@ -226,6 +229,16 @@ def corner_strength(saved) -> int:
     if isinstance(value, int) and not isinstance(value, bool):
         return max(0, min(100, value))
     return CORNERS_USUAL if saved.get('rounded_corners') is True else 0
+
+
+# The window's two styles (Arthur, 30 December 2026): « Retro », the one every player had, and « Modern ». Anything else saved is the first.
+# The window has the same names (gui/src/theme.rs, WindowStyle).
+WINDOW_STYLES = ('classic', 'modern')
+
+
+def window_style(saved) -> str:
+    value = saved.get('window_style')
+    return value if isinstance(value, str) and value in WINDOW_STYLES else WINDOW_STYLES[0]
 
 
 def hex_colour(value) -> str | None:

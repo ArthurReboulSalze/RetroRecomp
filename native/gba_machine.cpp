@@ -19,6 +19,8 @@
 #include <cstdlib>
 #include <cstring>
 #include <ctime>
+#include <filesystem>
+#include <fstream>
 #include <string>
 #include <utility>
 #include <vector>
@@ -400,6 +402,7 @@ bool state_location(wchar_t* path, size_t capacity, const char* folder, const ch
 // sees it; a file of the engine's own format (no envelope, written by an earlier build) is refused as well: quick states may break between releases. The body is the engine's
 // bytes as they are: `g_state_blob` holds them on the way out and on the way in.
 std::vector<uint8_t> g_state_blob;
+bool g_state_other_bios = false;     // the last load was refused for its BIOS: told once (rrgba_state_other_bios)
 
 void gba_state_body(RetroStateIO* io) {
     if (io->mode == RR_STATE_WRITE) {
@@ -413,7 +416,7 @@ void gba_state_body(RetroStateIO* io) {
 }
 
 RetroStateEnvelope gba_state_envelope() {
-    return RetroStateEnvelope{"RRGBAST" "\0", 1, 0, RR_GBA_ROM_SHA256, gba_state_body};
+    return RetroStateEnvelope{"RRGBAST" "\0", 1, RR_GBA_BIOS_STATE, RR_GBA_ROM_SHA256, gba_state_body};   // the machine: the BIOS (gba_bios.state_number)
 }
 
 // A multiplayer session (hostkit_session.h): every seat runs the same simulation from the same start. The cartridge's clock runs on the guest's cycles from the session's one fixed
@@ -936,6 +939,12 @@ uint64_t rrgba_frames(void) { return g_link ? link_ppu()->frame_count() : g_api 
 
 bool rrgba_state_path(wchar_t* path, size_t capacity) { return state_location(path, capacity, "states", ".rrstate"); }
 
+bool rrgba_state_other_bios(void) {
+    const bool told = g_state_other_bios;
+    g_state_other_bios = false;
+    return told;
+}
+
 bool rrgba_state_file(const wchar_t* path, bool load) {
     if (g_link) {
         fprintf(stderr, "[host] quick states are not available on the link cable\n");
@@ -953,7 +962,11 @@ bool rrgba_state_file(const wchar_t* path, bool load) {
         fclose(file);
         const RetroStateEnvelope envelope = gba_state_envelope();
         const int read = rr_state_envelope_read(&envelope, bytes.data(), bytes.size());
-        if (read == RR_STATE_INCOMPATIBLE) error = "a state of another game or of another version of this player";
+        uint32_t made_with = 0;        // a state is taken inside its BIOS's code as often as not: with another one it would go on anywhere
+        if (bytes.size() >= 16) memcpy(&made_with, bytes.data() + 12, sizeof made_with);
+        g_state_other_bios = read == RR_STATE_INCOMPATIBLE && made_with != RR_GBA_BIOS_STATE;
+        if (g_state_other_bios) error = "a state made with another BIOS";
+        else if (read == RR_STATE_INCOMPATIBLE) error = "a state of another game or of another version of this player";
         else if (read != RR_STATE_OK) error = "not a state of this player, or cut, grown or damaged";
         const bool loaded = read == RR_STATE_OK && g_api->load_state(g_state_blob, error);
         if (loaded) {
@@ -1019,8 +1032,31 @@ static void run_selftest(void) {
 
 }  // extern "C"
 
+// A game that holds emibios (LGPL-3.0-or-later) carries emibios's source, and its notice among the game's: --write-sources FOLDER writes both there.
+static int write_sources(const char* folder) {
+    if (!RR_GBA_SOURCES_RESOURCE) {
+        puts("This game carries no third-party source archive (it holds the player's own BIOS).");
+        return 0;
+    }
+    const struct { int resource; const char* name; } files[] = {{RR_GBA_NOTICES_RESOURCE, "NOTICES.txt"}, {RR_GBA_SOURCES_RESOURCE, RR_GBA_SOURCES_NAME}};
+    for (const auto& one : files) {
+        size_t size = 0;
+        const void* data = rr_resource(one.resource, &size);
+        const std::filesystem::path path = std::filesystem::path(folder) / one.name;
+        std::ofstream file(path, std::ios::binary);
+        if (data) file.write(static_cast<const char*>(data), static_cast<std::streamsize>(size));
+        file.close();
+        if (!data || !size || !file) {
+            fprintf(stderr, "Cannot write %s\n", one.name);
+            return 1;
+        }
+        printf("%s\n", path.string().c_str());
+    }
+    return 0;
+}
+
 int main(int argc, char** argv) {
-    (void)argc;
+    if (argc == 3 && !strcmp(argv[1], "--write-sources")) return write_sources(argv[2]);
     const std::string program = argv[0];
     size_t rom_size = 0, bios_size = 0;
     const void* rom = rr_resource(RR_GBA_ROM_RESOURCE, &rom_size);
@@ -1088,9 +1124,9 @@ int main(int argc, char** argv) {
         g_audio_running = 1469598103934665603ull;
         if (g_selftest) fprintf(stderr, "[selftest] machine built, frame %llu\n", static_cast<unsigned long long>(g_frame_index));
         std::string rom_sha1 = RR_GBA_ROM_SHA1, no_window = "--no-window", quiet = "--quiet", rom_flag = "--rom-sha1",
-                    save_flag = "--save", save_value = save_utf8;
+                    bios_flag = "--bios-sha1", bios_sha1 = RR_GBA_BIOS_SHA1, save_flag = "--save", save_value = save_utf8;
         if (g_save_hold.held) save_value += "/held";       // below a file nothing can be: a new save for the engine, which cannot write one either
-        std::vector<char*> arguments = {const_cast<char*>(program.c_str()), &rom_flag[0], &rom_sha1[0], &no_window[0], &quiet[0]};
+        std::vector<char*> arguments = {const_cast<char*>(program.c_str()), &rom_flag[0], &rom_sha1[0], &bios_flag[0], &bios_sha1[0], &no_window[0], &quiet[0]};
         if (save_utf8[0]) {
             arguments.push_back(&save_flag[0]);
             arguments.push_back(&save_value[0]);

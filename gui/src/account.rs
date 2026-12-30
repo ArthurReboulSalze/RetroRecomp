@@ -100,7 +100,7 @@ impl Player {
     }
 
     /// The place in the leaderboard, for its medal.
-    fn place(&self) -> Option<i64> {
+    pub fn place(&self) -> Option<i64> {
         self.rank.filter(|_| self.signed && self.error.is_none() && !self.demo)
     }
 
@@ -263,12 +263,13 @@ impl Corner {
 }
 
 /// The portrait's diameter, its shop frame (when it has one) taking FRAMED, and the room the frame's ring takes on each side.
-fn portrait_size(s: Scale, hole: Option<f64>) -> (i32, i32) {
-    let full = s.px(FRAMED);
-    let framed = hole.and_then(|hole| {
+/// (« Moderne » has less room for both.)
+pub fn portrait_size(s: Scale, hole: Option<f64>, (framed, bare): (f32, f32)) -> (i32, i32) {
+    let full = s.px(framed);
+    let fitted = hole.and_then(|hole| {
         (s.px(16.0)..=full).rev().find_map(|size| crate::looks::frame_side(hole, size).filter(|side| *side <= full).map(|side| (size, (side - size) / 2)))
     });
-    framed.unwrap_or((s.px(BARE), 0))
+    fitted.unwrap_or((s.px(bare), 0))
 }
 
 /// The Leaderboard and Sign in buttons alone, one over the other at the right: the corner of the upright window (view.rs, `narrow`).
@@ -296,7 +297,7 @@ pub fn layout(ui: &Ui, text: &mut Text, s: Scale, header: Rect, divider: i32, le
     let mut corner = buttons_alone(ui, text, s, header, divider);
     corner.bare = false;
     let player = &ui.player;
-    let (size, ring) = portrait_size(s, player.frame.as_ref().filter(|_| player.signed).map(|(_, hold)| hold.hole));
+    let (size, ring) = portrait_size(s, player.frame.as_ref().filter(|_| player.signed).map(|(_, hold)| hold.hole), (FRAMED, BARE));
     let account = corner.board.x - s.px(12.0) - ring;
     corner.portrait = Rect::new(account - size, header.y + (header.h - size) / 2, size, size);
     let text_right = corner.portrait.x - s.px(8.0) - ring;
@@ -455,38 +456,8 @@ pub fn paint_band_and_ink(ui: &Ui, header: Rect, corner: &Corner, p: &mut Paint)
     ink_on(&p.pal, theme.top)
 }
 
-/// The corner: buttons, portrait, the name in its style with its badge, the title with its pin, the score.
-pub fn paint(ui: &mut Ui, corner: &Corner, ink: (u32, u32, u32), clock: Clock, p: &mut Paint) {
-    let (text_ink, muted, gold) = ink;
-    let shown_name = ui.player.shown_name(ui);
-    for (btn, rect, label) in [(crate::view::Btn::Board, corner.board, ui.tr("leaderboard")),
-                               (crate::view::Btn::Sign, corner.sign, ui.tr(if ui.player.signed { "account_sign_out" } else { "account_sign_in" }))] {
-        let target = Target::Button(btn);
-        let enabled = ui.enabled(btn);
-        let state = State { hover: ui.hover == Some(target), pressed: ui.pressed == Some(target) && ui.hover == Some(target), disabled: !enabled };
-        p.button_face(rect, Look::Plain, state);
-        let colour = if enabled { p.pal.text } else { p.pal.disabled };
-        let style = button_style(p.s);
-        if btn == crate::view::Btn::Board {
-            let width = p.text.width(&label, style) + corner.trophy + p.px(5.0);
-            let x = rect.x + (rect.w - width) / 2;
-            if let Some(trophy) = &ui.trophy {
-                let h = corner.trophy;
-                let w = ((trophy.width as f32 * h as f32 / trophy.height as f32).round() as i32).max(1);
-                let picture = crate::png::resize(trophy, w as usize, h as usize);
-                let picture = if enabled { picture } else { crate::gfx::tinted(&picture, p.pal.disabled) };
-                p.c.image(&picture, x + (corner.trophy - w) / 2, rect.y + (rect.h - h) / 2);
-            }
-            p.text_left(Rect::new(x + corner.trophy + p.px(5.0), rect.y, rect.right() - x - corner.trophy, rect.h), &label, style, colour);
-        } else {
-            p.text_centred(rect, &label, style, colour);
-        }
-    }
-    if corner.bare {
-        ui.names.corner = Vec::new();
-        return;
-    }
-    // the portrait, made once at its size
+/// The portrait in its frame, made once at its size, and the animation bought in the shop over it.
+pub fn paint_portrait(ui: &mut Ui, corner: &Corner, p: &mut Paint) {
     let size = corner.portrait.w;
     let player = &mut ui.player;
     if player.drawn.as_ref().is_none_or(|(drawn, _)| *drawn != size) {
@@ -510,6 +481,40 @@ pub fn paint(ui: &mut Ui, corner: &Corner, ink: (u32, u32, u32), clock: Clock, p
         let picture = effect_picture(effect, d, progress, p.s.0);
         p.c.image(&picture, cx + dx - picture.width as i32 / 2, cy + dy - picture.height as i32 / 2);
     }
+}
+
+/// The corner: buttons, portrait, the name in its style with its badge, the title with its pin, the score.
+pub fn paint(ui: &mut Ui, corner: &Corner, ink: (u32, u32, u32), clock: Clock, p: &mut Paint) {
+    let (text_ink, muted, gold) = ink;
+    let shown_name = ui.player.shown_name(ui);
+    for (btn, rect, label) in [(crate::view::Btn::Board, corner.board, ui.tr("leaderboard")),
+                               (crate::view::Btn::Sign, corner.sign, ui.tr(if ui.player.signed { "account_sign_out" } else { "account_sign_in" }))] {
+        let target = Target::Button(btn);
+        let enabled = ui.enabled(btn);
+        let state = State { hover: ui.hover == Some(target), pressed: ui.pressed == Some(target) && ui.hover == Some(target), disabled: !enabled, keyed: false };
+        p.button_face(rect, Look::Plain, state);
+        let colour = if enabled { p.pal.text } else { p.pal.disabled };
+        let style = button_style(p.s);
+        if btn == crate::view::Btn::Board {
+            let width = p.text.width(&label, style) + corner.trophy + p.px(5.0);
+            let x = rect.x + (rect.w - width) / 2;
+            if let Some(trophy) = &ui.trophy {
+                let h = corner.trophy;
+                let w = ((trophy.width as f32 * h as f32 / trophy.height as f32).round() as i32).max(1);
+                let picture = crate::png::resize(trophy, w as usize, h as usize);
+                let picture = if enabled { picture } else { crate::gfx::tinted(&picture, p.pal.disabled) };
+                p.c.image(&picture, x + (corner.trophy - w) / 2, rect.y + (rect.h - h) / 2);
+            }
+            p.text_left(Rect::new(x + corner.trophy + p.px(5.0), rect.y, rect.right() - x - corner.trophy, rect.h), &label, style, colour);
+        } else {
+            p.text_centred(rect, &label, style, colour);
+        }
+    }
+    if corner.bare {
+        ui.names.corner = Vec::new();
+        return;
+    }
+    paint_portrait(ui, corner, p);
     let player = &ui.player;
     // the name, in its style, its badge; the pin and the title under it
     let style = Style::bold(p.s.pt(corner.name_size));

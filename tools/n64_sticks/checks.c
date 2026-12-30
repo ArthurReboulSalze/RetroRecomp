@@ -30,7 +30,7 @@ static int failures;
 #define PATH_CAP 2048
 static RrN64Session *session;
 static unsigned frame_limit, frame_number;
-static bool quit_requested, restart_requested;
+static bool quit_requested;
 static unsigned event_count;
 static FILE *frame_log;
 static char state_slot[PATH_CAP], pak_config[PATH_CAP], cpu_config[PATH_CAP];

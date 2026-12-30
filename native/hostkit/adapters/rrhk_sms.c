@@ -20,6 +20,7 @@
 #include "host_control.h"
 #include "glue.h"
 #include "video/sms_vdp.h"
+#include "sms_clocks.h"      /* the frame of this game's region (tv_width) */
 #include "video_frame.h"
 #include "embedded_rom.h"
 #include "icon.h"
@@ -280,21 +281,28 @@ static bool phaser_page_available(void) { return lightphaser_enabled(); }
 
 /* ---- the window: the picture keeps whole pixels, centred; Fit fills the output at the picture's own aspect ----
  * The scale is taken from the full picture so that it does not jump when a game blanks the left column. */
+#ifndef RETRO_GAME_GEAR
+static int tv_width(void) { return rrhk_tv_width(crop.w, SMS_SCREEN_W, SMS_CYC_PER_FRAME > 228 * 262); }      /* D74; the Game Gear has its own screen */
+#endif
 static bool game_rect(int out_w, int out_h, int mode, SDL_Rect *rect) {
+    int shown = crop.w, full = full_crop.w;
+#ifndef RETRO_GAME_GEAR
+    if (rrhk_ui()->tv_shape) { shown = tv_width(); full = rrhk_tv_width(full_crop.w, SMS_SCREEN_W, SMS_CYC_PER_FRAME > 228 * 262); }
+#endif
     if (mode == 2) {
         int width, height;
-        if ((int64_t)out_w * crop.h <= (int64_t)out_h * crop.w) {
-            width = out_w; height = SDL_max(1, (int)((int64_t)out_w * crop.h / crop.w));
+        if ((int64_t)out_w * crop.h <= (int64_t)out_h * shown) {
+            width = out_w; height = SDL_max(1, (int)((int64_t)out_w * crop.h / shown));
         } else {
-            height = out_h; width = SDL_max(1, (int)((int64_t)out_h * crop.w / crop.h));
+            height = out_h; width = SDL_max(1, (int)((int64_t)out_h * shown / crop.h));
         }
         *rect = (SDL_Rect){(out_w - width) / 2, (out_h - height) / 2, width, height};
         return true;
     }
-    int k = SDL_min(out_w / full_crop.w, out_h / full_crop.h);
+    int k = SDL_min(out_w / full, out_h / full_crop.h);
     if (k < 1) k = 1;
     if (rrhk_ui()->filter == 2 && k >= 2) k -= k % 2;
-    *rect = (SDL_Rect){(out_w - crop.w * k) / 2, (out_h - crop.h * k) / 2, crop.w * k, crop.h * k};
+    *rect = (SDL_Rect){(out_w - shown * k) / 2, (out_h - crop.h * k) / 2, shown * k, crop.h * k};
     return true;
 }
 
@@ -497,6 +505,9 @@ const RrhkMachine *rrhk_adapter(void) {
             .reset = reset_machine, .run_frame = run_frame, .pause = pause_machine,
             .pixels = view_pixels, .visible_width = view_width, .visible_height = view_height,
             .raster_height = view_height, .display_width = view_width,
+#ifndef RETRO_GAME_GEAR
+            .tv_width = tv_width,
+#endif
             .audio = no_audio, .interpreted = interpreted, .audio_interpreted = no_count,
             .state_ready = state_ready, .state_file = state_file, .state_path = state_path, .resume = false, .input_frame = input_frame,
             .pointer_input = pointer_input,

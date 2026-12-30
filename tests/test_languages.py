@@ -156,7 +156,7 @@ class LanguageTests(unittest.TestCase):
         import build_languages
         data={code:catalog(code) for code in LANGUAGES[1:]}
         groups=build_languages.word_groups(data)
-        self.assertEqual(set(groups),{'amiga','atarist','c64','cd32','cdi','cdtv','coleco','cpc','msx','ng','psx','saturn'})
+        self.assertEqual(set(groups),{'amiga','atarist','c64','cd32','cdi','cdtv','coleco','cpc','gba','msx','ng','psx','saturn'})
         sources=[path for path in (*(ASSETS/'native').rglob('*'),*(ASSETS/'retrorecomp').rglob('*.py'),*(ASSETS/'tools').rglob('*.py'))
                  if path.is_file() and path.suffix in ('.c','.h','.inc','.cpp','.py') and 'words' not in path.parts
                  and path.name!='runtime_catalog.inc']
@@ -166,13 +166,14 @@ class LanguageTests(unittest.TestCase):
             return text if path.suffix=='.py' else re.sub(r'//[^\n]*','',re.sub(r'/\*.*?\*/','',text,flags=re.S))
         texts={path:code(path) for path in sources}
         owners={}
-        # The Amiga's two disc consoles have a common part, which each adapter includes after its own table: a word may stand there instead.
-        common=ASSETS/'native/hostkit/adapters/rrhk_amiga_cd.inc'
+        # A part several adapters include, each after its own table: a word may stand there instead (the Amiga's two disc consoles; the pad as the mouse).
+        folder=ASSETS/'native/hostkit/adapters'
+        parts={folder/'rrhk_amiga_cd.inc':('cd32','cdtv'),folder/'rrhk_pad_mouse.inc':('amiga','atarist','cd32','cdtv')}
         for group in groups:
             for word in data['fr']['runtime:'+group]:
-                shared=group in ('cd32','cdtv') and json.dumps(word) in texts[common]
+                shared=[part for part,users in parts.items() if group in users and json.dumps(word) in texts[part]]
                 owners.setdefault(word,set()).update(str(path.relative_to(ASSETS)) for path in
-                                                     ([common] if shared else (ASSETS/'native/hostkit/adapters').glob(f'rrhk_{group}.*')))
+                                                     (shared or folder.glob(f'rrhk_{group}.*')))
         for code in data:       # one word, one translation
             rows=[(word,text) for group in groups for word,text in data[code]['runtime:'+group].items()]
             self.assertEqual(len(dict(rows)),len(set(rows)),code)

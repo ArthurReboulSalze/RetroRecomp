@@ -160,6 +160,8 @@ typedef struct RrhkUi {
     int menu, parent_menu, player, row, gamepad_page, capturing, filter, fullscreen, language, autofire;
     int fullscreen_last;       /* D45: the fullscreen mode Alt+Enter goes to (1 to 3), [<Console>.Video] fullscreen_mode */
     int crt_style, lcd_style;  /* D35: the CRT looks' style (scanlines.h RR_CRT_*) and the LCD's (RR_LCD_*), in [<Console>.Video] */
+    int crt_curved;            /* D35, « Curved screen »: the CRT looks' form while another look is shown (crt_curved); a CRT look's own filter
+                                * says it (rrhk_crt_curved) */
     int fit_w[2], fit_h[2];    /* D65: the picture's width and height, per cent (100: unchanged): [0] in the window, [1] in full screen */
     int crt_picture;           /* D35, a 3D machine's « CRT picture »: 0 the internal resolution (default), 1 the console's (crt_picture) */
     int touch_stick;           /* « Touch pad » (Android): the pad drawn on the screen has 0 its cross, 1 a stick where the thumb lands (touch_stick) */
@@ -199,6 +201,7 @@ typedef struct RrhkUi {
     bool on_title;                         /* the graphics or wheel page has the focus on its title, no row: reached by
                                             * turning the ring, its Left / Right keep turning it (4 December 2026) */
     int rumble;                            /* the shared Vibration row: [Manettes] rumble, default on */
+    int tv_shape;                          /* D74: the picture as wide as on a television ([<Console>.Video] picture_shape=1) */
     int widescreen;                        /* 1.7.6: this game shown at 16:9 ([<Console>.Widescreen] <game>=1) */
     /* D36, 3 December 2026: true while the settings are read again in play (the F2 switch « Settings: Shared / This game »);
      * settings_loaded then leaves what is not a setting as it is (a computer's typing mode). */
@@ -260,7 +263,15 @@ typedef struct {
     int (*get)(void);              /* the value now, 0 .. count - 1 */
     void (*set)(int value);
     int (*icon)(void);             /* the row's icon now (retro_menu.h RR_ICON_ROW_*); NULL: the generic one */
+    bool swapped;                  /* RrhkMachine.swap changes it too: its keys stand after the value */
 } RrhkPadRow;
+
+/* What the machine changes by itself on one press (Ctrl+Alt+J, and the combination of the pad the player gives it): a row of player 1's combinations, on the machines
+ * that have it (30 December 2026). The key and the buttons are the player's to move or clear, like the others'. */
+typedef struct {
+    const char *label, *hint;      /* "Pad or mouse", "Press: ..." (English, translated) */
+    void (*press)(void);           /* in play only; it says the new state itself */
+} RrhkSwap;
 
 enum { RRHK_WHEEL_NONE, RRHK_WHEEL_PLUGGED, RRHK_WHEEL_GAME };
 
@@ -312,6 +323,11 @@ typedef struct RrhkMachine {
     const wchar_t *video_section;     /* section of filter and display mode, NULL: <ini_section>.Video */
     const wchar_t *autofire_section;  /* section of the autofire key, NULL: Manettes */
     bool indexed_bindings;            /* bindings are [<ini_section>] p<player>_key<action index> / p<player>_pad<action index> */
+    /* D73: two kinds of games of one console whose pads are laid out differently (the CPS boards: six buttons, or fewer) share a gamepad section and
+     * have a page each in it. The second page's entries are the action's own name after this prefix; both kinds of machine name it, NULL: one page.
+     * A second page with nothing of its own reads the first; the first change of either page gives it a copy of what it reads (rrhk_input.c). */
+    const wchar_t *second_pad_page;
+    bool on_second_pad_page;          /* this game's page is the second */
     int machine_fkeys;                /* a computer's own F1..Fn: the options page offers to hand them to the guest, 0: none */
     /* D55: the kit's own keys on a computer whose keyboard uses Ctrl as a guest key (the Spectrum: SYMBOL SHIFT, Right Ctrl the
      * default Fire): Ctrl+Alt+S (sound), Ctrl+Alt+`, Ctrl+Alt+T held (turbo), Ctrl+Alt+R held instead of the Ctrl forms
@@ -478,9 +494,14 @@ typedef struct RrhkMachine {
      * offers "Screen format: 4:3 / 16:9", kept per game, and at 16:9 the kit shows the picture 16 wide for 9 high. Only the
      * displayed rectangle changes; the machine and its picture do not. false: no row. */
     bool widescreen;
+    /* D74: a console whose pixels were not square on a television: the width its picture had there, for its raster_height() rows, on a set of
+     * this game's region (rrhk_tv_width). The options page then offers « Picture shape: Square pixels / TV ». Only the rectangle shown
+     * changes: display_width() stays what the guns and the mouse are told in. NULL: no row. */
+    int (*tv_width)(void);
     /* Rows of the machine on a player's gamepad page, above its controls (RrhkPadRow). NULL / 0: none. */
     const RrhkPadRow *pad_rows;
     int pad_row_count;
+    const RrhkSwap *swap;             /* NULL: no such row */
     int (*media_count)(void);
     int (*media_current)(void);       /* 0-based */
     bool (*media_select)(int index);  /* false: refused (the notice then names the disc in place) */
@@ -624,9 +645,18 @@ void rrhk_resume_skip(void);
  * machine says that its states hold them all (`whole`), and it gives their image (session_save): the closing one is written with the mark of the save
  * resumed, and the next start sets it aside when the file holds another. */
 void rrhk_save_held(bool whole);
-/* A machine that starts itself again (a restart: the Amiga, the Atari ST, a Neo Geo changing mode): no save at this stop, and
- * the process it starts next begins fresh (RETRORECOMP_RESUME_FRESH, for that process only). */
+/* No save at this stop, and the process this one starts next begins fresh (RETRORECOMP_RESUME_FRESH, for that process only).
+ * rrhk_start_again does it. */
 void rrhk_resume_fresh_child(void);
+/* D71 (rrhk_restart.inc): a machine whose session is one per process restarts by starting its program again. The adapter asks with
+ * rrhk_start_again (`argument`: the only one of the new run, NULL for the same command line; false in a match, or when the program cannot
+ * start, which the kit tells the player: nothing was asked, the game goes on) and ends its loop. Its main calls rrhk_start_again_now once
+ * the window is closed and every file is written: true when nothing was asked or the new run is on its way (Linux: does not return then, the
+ * program is replaced), false when it could not be, which the kit has told the player. The new window comes up in front, where this one was. */
+bool rrhk_start_again(const char *argument);
+bool rrhk_start_again_now(void);
+/* A variable of this process and of the one it starts; "" removes it. */
+void rrhk_environment(const char *name, const char *value);
 /* A Master System or Game Gear game of 1.12.1 or earlier, killed while it wrote its last session, left its F8 file as `hold`: given back
  * (rrhk_resume.inc). Nothing sets an F8 file aside any more. */
 bool rrhk_hold_recover(const wchar_t *quick, const wchar_t *hold);
@@ -710,6 +740,16 @@ bool rrhk_frame_key(SDL_Scancode key, Uint16 mod);
 /* An adapter's own text naming the menu's key (« F2: controls & options »): that key as the player set it, or the text without it when
  * cleared (16 December 2026). */
 const char *rrhk_menu_key_text(const char *text, char *out, size_t size);
+/* The press is RrhkMachine.swap's: a computer's adapter keeps it from the guest and lets the kit act on it. Its keys in a text that names Ctrl+Alt+J, as the player set
+ * them (or the text without them). */
+bool rrhk_swap_key(SDL_Scancode key, Uint16 mod);
+const char *rrhk_swap_key_text(const char *text, char *out, size_t size);
+/* The press is a row of the table on keys the player chose: where the machine has a keyboard and the kit's keys are direct (the disc consoles), it is not typed too. */
+bool rrhk_moved_key(SDL_Scancode key, Uint16 mod);
+bool rrhk_combo_busy(void);              /* a combination is being captured, or « move it here? » waits: a computer's own chords wait too */
+/* `shown` columns of a line of `line`, as wide as a television showed them against its rows: the consoles of 256 columns (a dot clock of 5.37 MHz) and
+ * the Mega Drive's 320 (6.71 MHz) fill the same line: 292.6 rows wide on a 60 Hz set (12.27 MHz for square pixels), 354.9 on a 50 Hz one (14.75). */
+static inline int rrhk_tv_width(int shown, int line, bool pal) { return (shown * (pal ? 35487 : 29257) + line * 50) / (line * 100); }
 static inline int rrhk_kit_chord(const RrhkMachine *m, int key, Uint16 mod) {
     const bool alt = m && m->kit_keys_alt;
     if (!(mod & KMOD_CTRL) || (alt ? !(mod & KMOD_ALT) : (mod & KMOD_ALT) != 0)) return RRHK_KIT_NONE;

@@ -8,7 +8,6 @@ nothing of a game made with a player's own BIOS. What a game does with NeoFree B
 Original work: MIT."""
 from __future__ import annotations
 
-from functools import lru_cache
 import hashlib
 import json
 from pathlib import Path
@@ -35,21 +34,8 @@ def identities() -> tuple:
 
 def archive() -> Path | None:
     """The archive that comes with Retro-Recomp, or None: not offered, not in this version, or damaged."""
-    from .paths import ASSETS
-    path = ASSETS / ARCHIVE
-    try:
-        found = path.stat() if OFFERED else None
-    except OSError:
-        found = None
-    return path if found is not None and _whole(str(path), found.st_size, found.st_mtime_ns) else None
-
-
-@lru_cache(maxsize=4)
-def _whole(path: str, size: int, written: int) -> bool:
-    try:
-        return hashlib.sha256(Path(path).read_bytes()).hexdigest() == ARCHIVE_SHA256
-    except OSError:
-        return False
+    from .bundled_file import whole
+    return whole(ARCHIVE, ARCHIVE_SHA256) if OFFERED else None
 
 
 def identity(members: list) -> str:

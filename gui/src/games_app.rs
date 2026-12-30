@@ -70,6 +70,8 @@ pub enum GPending {
     CoversApply(Vec<String>),
     CoverRemove(Vec<String>),
     CoverGive,
+    /// Box art to write into games, its question answered yes.
+    CoversWritten,
     MetaSave,
     /// A bundle's (bundle_app.rs).
     Bundle(crate::bundle_app::BPending),
@@ -106,7 +108,10 @@ impl App {
     pub(crate) fn games_request(&mut self, op: &str, fields: Json, pending: GPending) {
         if op.starts_with("lookup_") {
             self.lookup_question = None;
+            self.ui.jobs.asks_folder = false;
         }
+        // Compiled Games and the front-end ask it alike
+        let pending = if op == "covers_apply" && fields.get("go").bool() { GPending::CoversWritten } else { pending };
         self.request(op, fields, Pending::Games(pending));
     }
 
@@ -292,7 +297,7 @@ impl App {
                     self.ui.games.search_due = Some(Instant::now() + SEARCH_DELAY);
                 }
             }
-            GPending::Custom | GPending::Plain | GPending::CoverGive => {
+            GPending::Custom | GPending::Plain | GPending::CoverGive | GPending::CoversWritten => {
                 if let Some(error) = error {
                     self.message(error);
                 }
@@ -446,12 +451,10 @@ impl App {
             "lookup_ask" => self.lookup_ask(event),
             "lookup_end" => {
                 self.lookup_question = None;
+                self.ui.jobs.asks_folder = false;
                 self.ui.games.looking_up = false;
                 if event.get("started").bool() {
-                    self.ui.games.reconverting = true;
-                    self.ui.converting = true;
-                    self.ui.games.log.clear();
-                    self.ui.games.note = Some(self.ui.tr("reconverting_games"));
+                    self.reconversion_began();
                 } else if self.ui.games.note.as_deref() == Some(self.ui.tr("rom_searching").as_str()) {
                     self.ui.games.note = None;
                 }
@@ -479,6 +482,14 @@ impl App {
             _ => return false,
         }
         true
+    }
+
+    /// A line holds reconversions: asked for just now, or put off until something in their way ended.
+    pub(crate) fn reconversion_began(&mut self) {
+        self.ui.games.reconverting = true;
+        self.ui.converting = true;
+        self.ui.games.log.clear();
+        self.ui.games.note = Some(self.ui.tr("reconverting_games"));
     }
 
     /// The end of a line that held reconversions: their summary in the status line (gui_conversion.line_finished).
@@ -728,7 +739,7 @@ impl App {
 
     /// Whether a reconversion can be asked now (gui_conversion.can_reconvert): one ROM lookup at a time, never after Stop.
     pub(crate) fn can_reconvert(&self) -> bool {
-        !self.ui.games.looking_up && !self.ui.options.cleaning && !self.ui.stopping && self.ui.scanning.is_none()
+        self.ui.may_reconvert()
     }
 
     pub(crate) fn reconvert(&mut self, keys: Vec<String>, level: Option<String>, skip_missing: bool) {
@@ -1100,6 +1111,7 @@ impl App {
 
     fn lookup_ask(&mut self, event: &Json) {
         self.lookup_question = Some(event.clone());
+        self.ui.jobs.asks_folder = true;
         let ui = &self.ui;
         let console = event.get("console").str().to_string();
         let count = event.get("count").num() as usize;
@@ -1204,6 +1216,7 @@ impl App {
             self.ui.games.editing = None;
         }
         match target {
+            Target::GMachine(index) if !right => self.games_act(GAct::Console(index)),
             Target::GConsole if !right => {
                 let entries = crate::games::console_entries(&self.ui);
                 let mut list = Dropdown::new(l.console, entries, self.ui.games.console, |index| Action::Games(GAct::Console(index)));
@@ -1223,10 +1236,10 @@ impl App {
             }
             Target::GSearch if !right => {
                 let search = self.ui.games.search.clone();
-                let (s, shift) = (self.gs(), self.mods.shift_key());
+                let (s, shift, modern) = (self.gs(), self.mods.shift_key(), self.ui.modern());
                 let edit = self.ui.games.editing.get_or_insert_with(|| crate::form::Editing::new("search".into(), &search));
                 if let Some(text) = &mut self.text {
-                    edit.place(&search, &search, x - l.search.x - s.px(6.0), text, crate::text::Style::ui(s.pt(9.0)), shift);
+                    edit.place(&search, &search, x - l.search.x - crate::form::field_pad(s, modern), text, crate::games::field_style(s, modern), shift);
                 }
             }
             Target::GHeadingEdge(edge) if !right => self.columns_pressed(true, edge, x),
@@ -1306,6 +1319,10 @@ impl App {
     pub(crate) fn games_wheel(&mut self, lines: i32) {
         let Some(l) = &self.layout.games else { return };
         let (x, y) = self.mouse;
+        if let Some(bar) = self.layout.modern.as_ref().filter(|bar| bar.machines.view.contains(x, y)) {
+            self.ui.machines_down = (self.ui.machines_down.min(bar.machines.most) - lines * bar.machines.row).clamp(0, bar.machines.most);
+            return;
+        }
         if l.info.contains(x, y) {
             let card = &mut self.ui.games.card;
             card.info_first = (card.info_first as i32 - lines).clamp(0, card.info_lines as i32) as usize;

@@ -876,7 +876,7 @@ X68000 too, without asking again**.
       his pick of 6 December 2026) (`rr_scanline_alpha_at`; the same formula at 85 gives the
       shell's strong scanlines exactly, 6 pictures of three games at 1080p and 4K, 0 pixel apart). F3 walks **looks**
       (`retro_menu.h` `rr_menu_look_*`), each a filter and, for a CRT look, the style it sets, in Arthur's order: sharp,
-      Scale2x, xBR, light scanlines, strong scanlines, then the CRT styles, each flat then curved, in the order Arthur set on
+      Scale2x, xBR, light scanlines, strong scanlines, then the CRT styles (each flat then curved until 30 December 2026, one form since: « Curved screen », below), in the order Arthur set on
       7 December 2026: Light, Soft, Sharp, Arcade (the plain picture's mean brightness kept on the three games: Light 91-96 %,
       Soft 66-75 %, Sharp 68-77 %, Arcade with the strongest mask and gaps), then the LCD screen on a handheld, then sharp again. The 3D
       machines' Filter row walks the same looks without Scale2x and xBR. The CRT style row stays; the look F3 stands on is
@@ -916,7 +916,7 @@ X68000 too, without asking again**.
       two differ by at most 1 of 255, except at exact integer scales (Sonic 2 at 9x), where the original's own column
       rounding leaves seams and ours alternates everywhere. As the original is written, on an NVIDIA card it reads mostly
       the row above (its coordinate falls between two rows and the card's rounding chooses); ours reads the row it draws.
-      In F3 since the same day (Arthur): the CRT looks go by strength, light, soft, sharp, Hyllian, arcade, flat then curved
+      In F3 since the same day (Arthur): the CRT looks go by strength, light, soft, sharp, Hyllian, arcade, flat then curved (one form only since 30 December 2026)
       in each, and the « CRT style » row and Previous look (backwards) walk the same order; the stored numbers do not move
       (`crt_style` 4 stays Hyllian). Without the pass (Direct3D 12, software, a refused shader) stage 1 draws its
       stand-in, strong scanlines and a half-dark mask, at the same place in the walk. A 3D machine's picture keeps its internal
@@ -939,7 +939,22 @@ X68000 too, without asking again**.
       real screen. Checks: `tools/crt_shader_selftest.py` (each style drawn by the card on Direct3D 11 and OpenGL, its own
       picture, the response kept, both drivers agreeing; with the pass off, the real screen exactly), `crt_look_checks.c`
       (the row's order).
-    * F3's notice names the look with its style (« CRT curved - Arcade »). Presentation only, as before: the session
+    * **A row that sets a look not shown is greyed, and « Curved screen »** (Arthur, 30 December 2026: « que l'option soit sélectionnable que
+      quand on est sur le bon filter », « soit bombé, soit non bombé »). Under Filter, in both lists (with graphics options or without):
+      **Curved screen**, **CRT style**, CRT picture (a 3D machine) and **CRT mask** act on a CRT look, **LCD style** on the LCD screen. Elsewhere
+      they are idle (`RrhkOptionRows.idle`, `rrhk_option_idle`): drawn as a guest's rows are in a match, passed over by Up and Down, no place for
+      a click or a finger, and nothing acts on them. They stay in the list, which never changes its length. A look that leaves the selection on
+      an idle row (F3 in the list) sends it to Filter.
+      « Curved screen: ON / OFF » shows the other form of the same style at once. The walk of F3, of its reverse and of the Filter row meets the
+      CRT looks in the chosen form alone (`rr_menu_look_step`'s last argument) and never changes it: 10 looks on a 2D machine, 12 on a handheld,
+      8 on a 3D one. Every CRT style has both forms, Hyllian included, so the row acts on all of them.
+      **Kept** as before in `[<Console>.Video] filter`, whose 4 and 5 say the form of the CRT look shown: an older game reads the file as it always
+      did, and a file of 1.15.6 opens on its own form. `crt_curved` (0, 1; flat when missing) keeps the form while another look is shown; it is
+      written only when it differs from the file, and `filter` wins over it. Restore graphics defaults gives flat, a game's profile (D36) keeps its
+      own. The Adventure games have their own page, where the CRT style is already greyed without a CRT effect (patch 0006) and flat and curved are
+      two effects of its list: unchanged. Checks: `crt_look_checks.c` (each walk, both forms), `hostkit_capabilities` (F3 and the rows in both
+      forms, the idle rows by keys, pad, mouse and finger, and the files of 1.15.6, on a 2D machine, a handheld and a 3D machine).
+    * F3's notice names the look with its style (« CRT - Arcade »; « CRT curved - Arcade » before the « Curved screen » row). Presentation only, as before: the session
       self-test now runs its look scenario in the arcade style. `RETRORECOMP_HOST_TEST_CRT_STYLE` and `_LCD_STYLE` set a
       hidden-window test run's styles. Checks: `tools/crt_look_selftest.py` (the soft numbers are the merged ones, each style
       its own picture, the panels' texels, the slow response reaching a still picture exactly) and
@@ -984,7 +999,7 @@ X68000 too, without asking again**.
     * **« CRT mask »** (26 December 2026; Arthur on a phone, where the mask could not be seen: « s'adapter aux pixels du jeu ou aux pixels de
       l'écran … que ça soit au choix »): **Screen pixels** (a cell of `rr_crt_mask_scale`, as before: PC pictures unchanged) or **Game pixels**
       (a red, a green and a blue stripe for a line of the machine), in whole output pixels and never finer than the style's own
-      (`rr_crt_mask_cell`), in both stages and in Hyllian's shader. The row is there while a CRT look is shown. Kept in `[<Console>.Video]
+      (`rr_crt_mask_cell`), in both stages and in Hyllian's shader. The row acts while a CRT look is shown (greyed otherwise since 1.20.0). Kept in `[<Console>.Video]
       crt_mask` (0 or 1); the default is Game pixels where a game has no window (Android), Screen pixels elsewhere. While the bar of « Fit the
       picture » moves, the mask is drawn again once its size rests. Test switch `RETRORECOMP_HOST_TEST_CRT_MASK`.
     * **« True colours »** (26 December 2026; the same phone: the looks « dénaturent trop les couleurs »): stage 1's boost is one gain for the
@@ -1128,6 +1143,10 @@ X68000 too, without asking again**.
       session's format): the third player shoots and does not aim, the gun page and the lobby say it.
     * **The pad of a seat that has no gun plays**, in a match with one controller per player (`rrhk_session_no_gun`): from 1.11.0 to 1.12.1 its stick, its d-pad and
       its A went to a gun nobody read, for the second player of « a gun and a pad » too.
+    * **Player 2's and 3's Start is their pad's or their own key's** (`start_word`; 30 December 2026). A two-gun game does not read port 2's word, so until 1.20.0 a player 2 with a
+      second mouse and no pad had no Start: the key of F2's keyboard page did nothing there. Only a gun with a Start is concerned (the Justifiers of the Mega Drive, the Mega-CD and
+      the Super Nintendo); the PlayStation's guns have none of their own but the mouse's buttons, and the arcade boards read player 2's word already. It is there before anything has aimed that gun, the pad's too. Alone only: in a match each PC
+      reads its one player. Self-test: `tools/hostkit_guns_selftest.py`, case `two`.
     * The reticles are drawn in the colour chosen and the next one.
     * `rrhk_pointer_local(player, pad, frame)` gives a gun's aim whatever its source, and `rrhk_pointer_apply(player, aim)`
       gives an aim to the machine. They are what a multiplayer session carries.
@@ -1201,7 +1220,7 @@ X68000 too, without asking again**.
     nothing is said before SETUP has told the seat whether it is a guest (`rrhk_session_waiting`), and nothing to a guest. On the Master System and the Game Gear a reset opens the save again: a file still
     held costs the two seconds and the sentence once more, and one that is free by then is read and saved from there.
   * **A restart starts fresh and writes nothing** (review B2). The kit's own reopen (`rrhk_stop`: the Master System's reset)
-    and a machine that runs itself again (`rrhk_resume_fresh_child`: the Amiga's and the Atari ST's restart, a Neo Geo
+    and a machine that starts its program again ([D71](#d71): the Amiga's, the Atari ST's and the Nintendo 64's restart, a Neo Geo
     changing mode, through `RETRORECOMP_RESUME_FRESH` for the next process only) save nothing at that stop, and the next start
     removes any `.last` instead of loading it.
   * **Never in** a hidden-window test run, a test process (`RETRO_RECOMP_TESTING`), a run with `RETRORECOMP_NO_RESUME`, a
@@ -1285,6 +1304,7 @@ X68000 too, without asking again**.
   * **The side button** of a gun's own mouse shoots off the screen, as D37 said: the two readers gave three buttons only.
   * **The reticle has a third shape, Hidden**, for a real gun or a game that draws its own sight. The gun page scrolls past ten rows. Since 13 December 2026
     the row is named **Crosshair: Cross / Dot / Hidden** (« Shape » before: Arthur looked for it and did not find it), and Size and Color go away when it is hidden.
+    Since 30 December 2026 a gun aimed with a finger shows none, whatever the row says (`rrhk_reticle_shown`): the shot is where the finger touches.
   * **The border** of a gun with a camera: a closed frame of one colour at the edges of the output, then black, then the picture.
     In fullscreen only: in a window the gun's software would spread the window's border over the whole screen. The sizes (thousandths of the height) and the
     colours are a table at the top of the gun page's code in `rrhk_pointer.c`, to be settled with players who have such a gun; Off by
@@ -1482,7 +1502,8 @@ X68000 too, without asking again**.
     saved memory keeps it from then on. A conversion's runs never do it (they have no saved memory to begin with and play their own routes); `--set-guns` does it
     in a headless run (ARCADE_PLAYER.md). It is done at the first start rather than at the conversion: nothing is added to the executable, and it is the machine's
     own path. Laser Ghost used this until 13 December 2026; its board now starts adjusted
-    (SEGA_SYSTEM16.md).
+    (SEGA_SYSTEM16.md). In a match (30 December 2026) the host's game plays it before its window opens, then gives its board back as it was just started, with
+    the memory the adjustment wrote; a guest's plays none and starts from that memory. The converter says which one is the host's (`RETRORECOMP_NETPLAY_HOST`).
 * <a id="d50"></a>**D50 — What the F1 page says of the special controls** (Arthur's G11 and U15, 6 December 2026). `rrhk_special_now`
   (`rrhk_pointer.c`, with `rrhk_wheel_now` from `rrhk_wheel.inc`) fills an `RrhkSpecialNow`: the guns the game reads now, what aimed each one
   last (`RRHK_AIM_NONE`, `_MOUSE`, `_PAD`, `_DEVICE`: its own mouse or a real gun), whether that pad's gyro and touchpad rows are on and the
@@ -1863,10 +1884,38 @@ X68000 too, without asking again**.
     included, so the machine ran the same. On the nine Master System and NES games above, sudden changes of the picture within 20 frames of a shot: 407 shown, 34 hidden before
     the rule of the scene, the fades and cuts of the games themselves for most.
     A test run's script takes a gun's shots since: `FRAME gunN X Y trigger` (`rrhk_script.inc`), and `RETRORECOMP_HOST_TEST_CAPTURE_FRAMES=<a>-<b>` keeps every frame of a range.
+* <a id="d75"></a>**D75 — One key for what a machine changes by itself** (Arthur, 30 December 2026: « on intervertit la souris et le pad », then « laisser le joueur binder une combinaison, même si de
+  base on ne bind pas »). `RrhkMachine.swap` (`RrhkSwap`: a name, a hint, a function) is the last row of player 1's combinations, `RR_COMBO_SWAP`, on the machines that set it and nowhere else: « Pad or
+  mouse » (the « Acts as » row: Amiga 500 and 1200, CD32, CDTV, Atari ST, one function in `rrhk_pad_mouse.inc`), « Swap ports » (Commodore 64). NULL: no row, no key, no button, whatever the file holds.
+  * **Ctrl+Alt+J** by default, no pad button. The keys can be moved or cleared on a computer too, unlike the kit's other rows there (`keys_fixed`), but with Ctrl or Alt, and never on a chord the
+    computer's adapter answers itself (`chord_taken`). A press, in play only; the machine says the new state. Entries `swap_key0` to `swap_key2` and `swap_pad`.
+  * **An older file** reads the same: the table's new row is after the others, whose entries have names. A row already on Ctrl+Alt+J keeps it, and this one starts without a key.
+  * **The disc consoles** are a console for the kit and a computer while the whole keyboard is the game's (Ctrl+Alt+K): the player's moved keys come back with the console (`rr_options_read_keys`).
+  * Self-tests: `tools/game_options_selftest.py`, `tools/hostkit_padkeys_selftest.py` (`pm_swap_checks`, each adapter), `tools/hostkit_capabilities_selftest.py` (the real loop: the key, then a button).
+* <a id="d74"></a>**D74 — « Picture shape: Square pixels / TV »** (GitHub issue 47; Arthur, 30 December 2026: « Oui, ajoute-la »). The NES, the Super Nintendo, the
+  Master System, the Mega Drive, the Mega-CD and the 32X show each point of their picture square, as before; a television showed 256 columns 8/7 wider,
+  and the Mega Drive's 320 a little narrower. The row, in Graphics under « Fit the picture... », gives that shape. Square is the default: no picture changes unasked. Kept for
+  the console (`[<Console>.Video] picture_shape`, 0 or 1) or in the game's own settings (D36).
+  * **The width.** A line of these consoles fills the line of the set: 292.6 of its rows on a 60 Hz one, 354.9 on a 50 Hz one, by the dot clock of the console against
+    the clock of square pixels (12.27 and 14.75 MHz, halved: one field). `rrhk_tv_width` (`hostkit.h`), for the region the game was made for. A Master System that blanks its left
+    column shows the 248 others at the same scale. Its 192 rows at 50 Hz are wider than a 16:9 screen (1.85): the bands are then above and below.
+  * **Only the place changes.** The machine says it in `RrhkMachine.tv_width`; `rrhk_shown_width` gives it to the placement alone (`placed_mode`, the opening window), as the
+    16:9 format does, which comes first. `display_width` stays what the guns, the mouse and a pad's crosshair are told in, so they aim at what is drawn under them. The machine,
+    its states and a match hear nothing: in a match each player chooses. The Master System places its picture itself (`game_rect`) and applies the same width.
+  * **In a window** the picture keeps its height and the window takes the new width at once. In « Pixel perfect » a row is a whole number of screen rows and a column is not:
+    some are one screen column wider than others, as on the PC Engine and the MSX, which have always had their television's shape.
+  * **Not offered** where it would say nothing: a machine that has its set's shape already (PC Engine, MSX, SG-1000, ColecoVision, PlayStation, Nintendo 64, Saturn, CD-i, the arcade
+    boards), one with a screen of its own (the handhelds), a computer, whose « Fit to screen » has its monitor's, and the Neo Geo (2 %).
+  * **Proof:** `tools/hostkit_shape_selftest.py`: on each of these consoles, 60 and 50 Hz, in both shapes, each display mode, a size of the player's, a camera gun's border:
+    the point drawn under the mouse, or under a gun that says where it is, is the point the machine is told.
 * <a id="d73"></a>**D73 — A pad's default buttons stand by place** (Arthur, 30 December 2026, « Oui, par position »; issue 49: on a DualShock 4 the four buttons of
   the Super Nintendo were all in the wrong place, the defaults following SDL's letters).
   * **The table is a table of places.** `RrhkAction.pad` names a face button by the Xbox pad's letter at that place (A bottom, B right, X left, Y top). Super Nintendo: B
-    bottom, A right, Y left, X top; NES: B bottom, A right, as on the Game Boy. The former default of a row that moved is in `RrhkAction.former_pad`.
+    bottom, A right, Y left, X top; NES: B bottom, A right, as on the Game Boy. The same day, « Oui, pareil partout »: Mega Drive, Mega-CD, 32X and Saturn A left, B bottom, C right, X on L1,
+    Y top, Z on R1; the CPS boards' six-button games punches left, top, L1 and kicks bottom, right, R1; the CD32 green left, yellow top. The former default of a row that moved is in
+    `RrhkAction.former_pad`; such a row is part of the page's layout even where it now stands on a shoulder.
+  * **Which CPS games have six buttons** is the catalogue's word: the adapter reads buttons 1 to 6 of player 1 in the game's own input table (`RR_CPS1_INPUT_TABLE`), so no set is named
+    and no generated file changes. One set of the catalogue has the six of its console's pad and plays with two: Tenchi wo Kurau II on the CPS Changer.
   * **Nintendo's pads** (`shell/rrhk_place.inc`): SDL gives their face buttons by letter. A default nobody touched becomes, on the pad in hand, the letter at the wanted place;
     it follows the pad when players change pads. The pads are known by the mapping SDL chose (the gamepad database's hint line) or, for SDL's own HID drivers, by the driver's
     list. GameCube pads have an order of their own; a pad without a diamond (Nintendo 64, Mega Drive, 8BitDo's M30) keeps SDL's letters.
@@ -1875,15 +1924,23 @@ X68000 too, without asking again**.
     none of the three moves and there is nothing to migrate. Where the system sets it to 0, SDL gives the places itself and the kit adds nothing.
   * **What a player bound never moves, and a start writes nothing.** A page with a face button in the file is the player's: its other face buttons keep the defaults of the
     version that wrote it, by letter, as before. The first face button bound from now on writes the page's others as they stand, where the next start would not give them anyway. « Restore defaults » gives the page back: its
-    face buttons are written -1000000, which every version since 1.7.0 reads as an entry that is not there. Files, profiles (D36) and bundles need nothing: there is no new key.
+    buttons are written -1000000, which every version since 1.7.0 reads as an entry that is not there. Files, profiles (D36) and bundles need nothing: there is no new key (but the CPS boards', below).
   * **The « Key » rows of a computer** (D48) are settled again each time the pads are dealt, after the places: a row whose default a combination or another control uses has no button, by
     the letters of the pad in hand. Such a dropped row is never written as the player's choice, and one the player bound stays.
   * **The gun's buttons** (`RrhkUi.pointer_pad`) follow the same rules, each player's pad with its own letters (`rrhk_gun_role_button`).
   * **The pad drawn on a phone** (known by its name) keeps the former defaults: it sends the letters it shows, by the table of before, to games of any version.
+  * **Two gamepad pages on the CPS boards** (`RrhkMachine.second_pad_page`). Their games share one section of the file, and the two kinds of page are laid out differently: one choice made in
+    Final Fight would have moved Street Fighter II, and the reverse. The six-button page has entries of its own in the same section, the action's name after `Six` (`SixB1`). Until it has one it
+    reads the shared page, so a choice of an earlier version is kept in both kinds of game. The first change made to either page (by a game of this version) writes the six-button page whole
+    as it reads at that moment, « the default » included; from then on no change of one reaches the other. For each player, and in a game's own settings (D36), whose copy takes both. The keyboard,
+    the gamepad choice and the dead zone stay shared. « Restore defaults » writes « the default » on every row of its page, shoulders included.
+  * **A PlayStation pad's signs.** `rr_menu_pad_name` and the A, B, X and Y of a hint's keys become four signs drawn in the font's own cells (`retro_menu.c`, characters 1 to 4), so that a line
+    keeps its width at every size. By the pad in hand (SDL's type: PS3, PS4, PS5): player 1's for the menus and notices, a page's own player's on it (`rrhk_pad_signs`). Names on the screen
+    only: nothing saved, no key changes.
   * **A match** carries each machine's pad words, never the pad's buttons: two players may have different pads and pages.
-  * **Proof:** `tools/hostkit_players_selftest.py`, program `place` (virtual pads whose raw buttons are known by place: both kinds of table, two players, pads changing hands; 528
-    saved pages compared with the former rule on both pads; one bind, a clear, Restore defaults; the gun; the drawn pad; the list of pads), `tests/test_pad_places.py` (the two
-    tables). **Not proved:** a real Nintendo, GameCube or 8BitDo pad, on either system.
+  * **Proof:** `tools/hostkit_players_selftest.py`, program `place` (virtual pads whose raw buttons are known by place: both kinds of table, two players, pads changing hands; more than 300
+    saved pages compared with the former rule on both pads, a six-button page included; one bind, a clear, Restore defaults; the gun; the drawn pad; the list of pads), `tests/test_pad_places.py` (each
+    table that moved, and the sets with six buttons). The CD32's colours: photograph « Amiga-CD32-Controller-Flat.jpg » on Wikimedia Commons. **Not proved:** a real Nintendo, GameCube or 8BitDo pad, on either system.
 * <a id="d72"></a>**D72 — A resolution too heavy for this PC is said** (28 December 2026; the PlayStation's own notice since 1.7.7, asked for its second core by the
   review of its graphics rows). A machine that draws above the console's resolution, by the player's choice, says how much in `RrhkMachine.drawn_scale`. The kit
   (`native/hostkit/shell/rrhk_heavy.inc`) counts five seconds of play: 8 % behind the console's rate, and one notice, until the resolution changes, asks to lower it, with F2 (the
@@ -1892,6 +1949,45 @@ X68000 too, without asking again**.
   another player's frame is taken off. It reads the clock, never the machine.
   Beetle PSX and PSXRecomp say theirs; the other machines are not watched. Self-tests: `tools/hostkit_heavy_selftest.py` (a made-up clock: a slow PC is told once,
   each of these halts never brings the notice) and `tools/psxr_controls_selftest.py`, a game made too slow on purpose.
+* <a id="d71"></a>**D71 — A restarted game comes back in front, where it was** (Arthur, 26 December 2026: after a restart the window did
+  not always come back in front, on any machine).
+  * **Who opens a new window.** Most machines restart inside their process and keep their window, the CD32 and the CDTV among them. A new
+    process: the Amiga's games on both cores, the Atari ST, the Nintendo 64, PSXRecomp, a Neo Geo changing mode (F11), whose session is one per process.
+    A new window in the same process: the Master System and the Game Gear, whose program owns the loop (`rrhk_stop`).
+  * **One function** (`native/hostkit/shell/rrhk_restart.inc`). The machine asks with `rrhk_start_again(argument)` (NULL: the same command
+    line; else that argument alone, the Neo Geo's `--mvs`, `--home`, `--aes`) and ends its loop as on Quit; its main calls
+    `rrhk_start_again_now()` once every file is written. Refused in a match. No machine starts its program by itself any more
+    (`tests/test_hostkit_restart.py`).
+  * **In front, on Windows.** Windows lets a program come to the front when the one in front gives it leave. It refuses the leave to a
+    process that has made no call to the window system yet (error 87), and takes it back at the player's next input elsewhere: the release
+    of the key that chose Restart was enough. So the new process is made as soon as the restart is asked, while the game still runs, and
+    stops at a gate before its `main` (`restart_gate`, a constructor of the kit): it has made its first call to the window system, has read
+    and opened nothing, and waits. The loop then ends, the kit waits for the keys, the mouse and the pads to be let go while its window
+    still has them (one second at most), gives the leave, closes the window, lets the machine write its files, and opens the gate. The new
+    run raises its window once. No second window or sound at any time. A game that stops on the way opens nothing: the new process sees it
+    end, and ends too. The log says « in front » or « not in front ».
+  * **What is still held is no new press.** A key or a pad's combination held longer than that second is told to the new run, which drops it
+    until it is let go: a held F11 does not change the mode again, a held Start+Back does not restart again. Each player's pad has its own
+    list, and nothing else is kept back: a button pressed while a trigger is still held is the game's. A trigger that rests a little open
+    is not held. A keyboard that repeats a held key as a release and a press ([D57](#d57)) still holds it: let go is up for 60 ms.
+  * **On Android** a program cannot start itself: the app opens the game again once its process has ended (`RR_ANDROID_AGAIN`, `arm64/android`).
+  * **A start that fails is told.** On Windows it is known when the restart is asked: « The game could not restart » shows in the game,
+    which goes on as before. Later than that (Linux, where the program is replaced once everything is closed), a message box says it. A
+    window closed during the wait closes the game: nothing starts again. Restart asked while the game is paused acts at once.
+  * **On Linux** the program is replaced in place (`exec` of `/proc/self/exe`) after the files are written, every file it held open closed:
+    the same process, so a bundle, Steam or a terminal still follows it. Before, Restart on the Amiga, the Atari ST and the Nintendo 64
+    only closed the game there. The window is raised; a desktop that prevents focus stealing may keep it behind, and under Wayland the desktop alone
+    chooses its place.
+  * **Same screen, place, size and display mode.** They pass by `RETRO_RECOMP_STARTED_AGAIN` (taken out once read, saved in no file), and
+    the window is made at its place at once instead of on the first screen. Full screen opens on the screen it was on, and going back to a window finds
+    the earlier one; a maximized window comes back maximized, its size before that is not kept. A window partly outside its screen comes
+    back on that screen, moved inside it ([D63](#d63)). A screen that is no longer there: the window opens as on a first start.
+  * **Never** in a match; a hidden-window test run restarts but waits for no key and raises nothing.
+  * **Proof:** `tools/hostkit_restart_selftest.py`, ROM-free, Windows and Linux: the arguments (spaces, quotes, accents), the files written
+    before the new run reads them, the place and the full-screen mode, a screen that is gone, a first run that stops on the way, a match, a key,
+    a pad's combination and a trigger held, the window closed during the wait, a program that cannot start, a paused game, the reopening in the same process, a folder in another alphabet; each part checked to fail
+    without its code. On Windows it also checks that the new process can be given the leave, and fails on error 87. Hidden runs cannot show a window coming to the front: that is tried by hand on a
+    desktop.
 * <a id="d70"></a>**D70 — A bundle's game: the screen of covers, its window, and where its files live** (Arthur, 6 December 2026,
   way C of the plan U16; resumed 24 December 2026 for the very small machines; the screen from his preview of 24 December, « Oui, il
   me va »; [BUNDLES.md](BUNDLES.md)).
@@ -1914,7 +2010,8 @@ X68000 too, without asking again**.
   * **The window after a switch.** On Windows a right given to another process is lost at the player's next input that is not its
     own, so the choice is made at Enter's or A's release. The game the player leaves calls `AllowSetForegroundWindow` for the
     launcher (`RETRO_RECOMP_BUNDLE_LAUNCHER`) at the choice and again in `rrhk_bundle_close`, before its window is destroyed; the
-    launcher does the same for the new game before its first instruction, and the new game, told by `RETRO_RECOMP_BUNDLE_RAISE`,
+    launcher does the same for the new game as soon as that process can be given it (Windows refuses before its first call to the
+    window system, error 87: asked again until then, five seconds at most), and the new game, told by `RETRO_RECOMP_BUNDLE_RAISE`,
     calls `SDL_RaiseWindow` once its window is shown. Refusals are logged on both sides. On Linux
     only that last call: X11 window managers that prevent focus stealing and Wayland compositors may keep the window behind (an
     activation token from the game left would need protocol code of the kit's own). The kit takes `START` and `RAISE` out of its

@@ -8,6 +8,7 @@ import shutil
 import socket
 import tempfile
 import threading
+import time
 import unittest
 import unittest.mock
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -175,6 +176,33 @@ class PhoneLinkTests(unittest.TestCase):
 
     def left(self):
         return sorted(path.name for path in self.root.iterdir())
+
+    def test_the_colours_go_with_the_list_and_again_when_they_change_even_while_a_game_is_made(self):
+        colours, given = {name: number for number, name in enumerate(phone_link.COLOURS)}, []
+        now, phone = [phone_link.theme('ocean', colours)], self.phone(('Nintendo NES', 'Dr. Mario'))
+        real = phone_link.Link.offer
+
+        def offer(link, games, theme=None):
+            given.append((theme or {}).get('name'))
+            return real(link, games, theme)
+
+        def make(row):
+            now[0] = phone_link.theme('lava', colours)          # chosen on the computer in the middle of it
+            end = time.monotonic() + 10
+            while given[-1] != 'lava' and time.monotonic() < end:
+                time.sleep(0.02)
+            self.make(row)
+        with unittest.mock.patch.object(phone_link.Link, 'offer', offer):
+            self.assertEqual(self.transfer(phone, make=make, theme=lambda: now[0]), 1)
+        self.assertEqual(list(dict.fromkeys(given)), ['ocean', 'lava'])          # the list itself is given once more when the game is ready
+
+    def test_what_is_said_of_the_colours(self):
+        colours = {name: number for number, name in enumerate(phone_link.COLOURS)}
+        self.assertEqual(len(colours), 12)
+        self.assertEqual(phone_link.theme('custom', {**colours, 'gold': 7.0, 'other': 'x'}), {'name': 'custom', 'colours': {**colours, 'gold': 7}})
+        self.assertEqual(phone_link.theme("Arthur's own", colours)['name'], '')
+        for wrong in (None, [], {}, {**colours, 'gold': -1}, {**colours, 'gold': 0x1000000}, {**colours, 'gold': '1'}, {**colours, 'gold': True}, {**colours, 'gold': 1.5}, {**colours, 'gold': None}):
+            self.assertIsNone(phone_link.theme('ocean', wrong), wrong)
 
     def test_the_number_is_asked_once(self):
         phone, path = self.phone(), self.root / 'phones.json'

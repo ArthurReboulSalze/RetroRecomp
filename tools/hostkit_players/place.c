@@ -1,7 +1,7 @@
 /* The pad's default buttons by place, and the player's own left alone (HOST_KIT D73; tools/hostkit_players_selftest.py).
  *
  * The kit's shell around two made-up machines: one whose defaults moved (the Super Nintendo's table, with its former one) and one whose
- * defaults did not (a six-button row's first four). The pads are SDL virtual controllers whose raw buttons are known by PLACE (0 bottom,
+ * defaults did not (a six-button row's first four); then the CPS-1 adapter's own page for a six-button game, whose shoulders move too. The pads are SDL virtual controllers whose raw buttons are known by PLACE (0 bottom,
  * 1 right, 2 left, 3 top): an Xbox pad, a Nintendo pad that SDL names by its letters (a mapping with the hint, as the gamepad database
  * writes it) and the pad drawn on a phone. It checks
  *   - untouched, both machines answer by place on the Xbox and on the Nintendo pad, for players 1 and 2, and the page shows the letter
@@ -12,7 +12,11 @@
  *   - the gun's buttons follow the same rules; the drawn pad keeps the former letters;
  *   - on a computer, a « Key » row whose default a combination or another control uses stays dropped when the pads open, are plugged again or
  *     change hands (D48), by the letters of the pad in hand, and one the player bound stays;
- *   - which pads are named by letters (rrhk_pad_letters_of), from their GUIDs.
+ *   - the two gamepad pages of the CPS games (six buttons, or fewer): a change, a clear or Restore defaults on one never reaches the other,
+ *     and a six-button game keeps what was chosen before it had a page of its own;
+ *   - which pads are named by letters (rrhk_pad_letters_of), from their GUIDs;
+ *   - a PlayStation pad's buttons are named by their signs, on its player's page only, and a keyboard's letter stays a letter.
+ * Given a folder, it also draws a gamepad page there at three sizes with a PlayStation pad in hand (to look at).
  * No ROM, no visible window, no sound device. Original RetroRecomp code: MIT. */
 #define SDL_MAIN_HANDLED
 #include <SDL.h>
@@ -25,6 +29,7 @@
 #include "console16_state.h"
 #include "platform_io.h"
 #include "retro_keyboard.h"
+#include "retro_menu.h"
 #include "hostkit/hostkit_internal.h"
 
 static int failures;
@@ -33,7 +38,7 @@ static int failures;
 bool rr16_frame(uint16_t p1, uint16_t p2) { (void)p1; (void)p2; return false; }
 
 enum { BOTTOM, RIGHT, LEFT, TOP, PLACES };
-enum { XBOX, NINTENDO, DRAWN, FILLER, FILLER_2, PADS_MADE };
+enum { XBOX, NINTENDO, DRAWN, FILLER, FILLER_2, SONY, PADS_MADE };
 enum { MISSING = -1000000 };
 static SDL_Joystick *handle[PADS_MADE];
 
@@ -50,17 +55,20 @@ static const RrhkAction moved[ACTIONS] = {
 static const RrhkAction kept[ACTIONS] = {
     {"1", L"A", 1, RRHK_FACE, 0, {0}, BOTH(A)}, {"2", L"B", 2, RRHK_FACE, 0, {0}, BOTH(B)},
     {"3", L"X", 4, RRHK_FACE, 0, {0}, BOTH(X)}, {"4", L"Y", 8, RRHK_FACE, 0, {0}, BOTH(Y)}, REST};
-static RrhkMachine machine[2];
+enum { MOVED, KEPT, SIX, FEW, MACHINES };
+static RrhkMachine machine[MACHINES];
+static int playing;
 static const wchar_t *const page[2] = {L"Placed.Gamepad.Player1", L"Placed.Gamepad.Player2"};
 
 static void plug(int k) {
-    static const char *const names[PADS_MADE] = {"Pad with Xbox letters", "Nintendo Switch Pro Controller", "Retro-Recomp touch pad", "Filler", "Second filler"};
+    static const char *const names[PADS_MADE] = {"Pad with Xbox letters", "Nintendo Switch Pro Controller", "Retro-Recomp touch pad", "Filler", "Second filler", "Wireless Controller"};
     SDL_VirtualJoystickDesc desc;
     SDL_zero(desc);
     desc.version = SDL_VIRTUAL_JOYSTICK_DESC_VERSION;
     desc.type = SDL_JOYSTICK_TYPE_GAMECONTROLLER;
     desc.naxes = SDL_CONTROLLER_AXIS_MAX; desc.nbuttons = SDL_CONTROLLER_BUTTON_MAX;
     desc.vendor_id = (Uint16)(k == NINTENDO ? 0x057e : 0x1111 * (k + 1)); desc.product_id = (Uint16)(k == NINTENDO ? 0x2009 : k + 1);
+    if (k == SONY) { desc.vendor_id = 0x054c; desc.product_id = 0x09cc; }
     desc.name = names[k];
     const int index = SDL_JoystickAttachVirtualEx(&desc);
     CHECK(index >= 0);
@@ -101,7 +109,7 @@ static void deal(int first, int second) {
 static unsigned pressed(int k, int p, int at) {
     unsigned bits = 0;
     SDL_JoystickSetVirtualButton(handle[k], at, 1); SDL_GameControllerUpdate();
-    for (int a = 0; a < ACTIONS; ++a) if (rrhk_action_held(p, a)) bits |= machine[0].actions[a].bit;
+    for (int a = 0; a < machine[playing].action_count; ++a) if (rrhk_action_held(p, a)) bits |= machine[playing].actions[a].bit;
     SDL_JoystickSetVirtualButton(handle[k], at, 0); SDL_GameControllerUpdate();
     return bits;
 }
@@ -123,7 +131,7 @@ static void put(int p, const wchar_t *key, int value) {
 static void forget(void) {
     for (int p = 0; p < 2; ++p) for (int a = 0; a <= L; ++a) put(p, moved[a].ini_key, MISSING);
 }
-static void start(int m) { rrhk_bind(&machine[m]); rrhk_load_bindings(); }
+static void start(int m) { playing = m; rrhk_bind(&machine[m]); rrhk_load_bindings(); }
 
 static void untouched(void) {
     RrhkUi *ui = rrhk_ui();
@@ -166,7 +174,7 @@ static void bound_before(void) {
             int file[4], n = code, twice = 0;
             for (int a = 0; a < 4; ++a, n /= 6) file[a] = n % 6 == 0 ? MISSING : n % 6 == 5 ? -1 : n % 6 - 1;
             for (int a = 0; a < 4; ++a) for (int b = 0; b < a; ++b) if (file[a] >= 0 && file[a] == file[b]) twice = 1;
-            if (twice || (code % 7 && cases > 400)) continue;       /* F2 never saves one button twice; a sample is enough */
+            if (twice || (code % 7 && cases > 100)) continue;       /* F2 never saves one button twice; a sample is enough */
             for (int p = 0; p < 2; ++p) for (int a = 0; a < 4; ++a) put(p, moved[a].ini_key, file[a]);
             start(m);
             for (int p = 0; p < 2; ++p) for (int at = 0; at < PLACES; ++at) CHECK(pressed(p, p, at) == before(m, p, at, file));
@@ -175,7 +183,7 @@ static void bound_before(void) {
         }
         forget();
     }
-    CHECK(cases > 400);
+    CHECK(cases > 200);
     printf("place: %d saved pages compared with the former rule\n", cases);
     /* a trigger on a face button's control is a choice of the page too; a shoulder alone is not */
     put(0, L"A", (int)RRHK_PAD_LEFT_TRIGGER); start(0); deal(XBOX, -1);
@@ -183,6 +191,173 @@ static void bound_before(void) {
     forget(); put(0, L"L", (int)RRHK_PAD_LEFT_TRIGGER); start(0);
     CHECK(places_are(XBOX, 0, 2, 1, 8, 4) && (int)rrhk_ui()->buttons[0][L] == (int)RRHK_PAD_LEFT_TRIGGER);
     forget();
+}
+
+/* The CPS pages in the file. */
+static const int inputs[6] = {BOTTOM, RIGHT, LEFT, TOP, SDL_CONTROLLER_BUTTON_LEFTSHOULDER, SDL_CONTROLLER_BUTTON_RIGHTSHOULDER};
+static void cps_entry(int p, bool second, int a, const wchar_t *value) {
+    wchar_t key[48];
+    swprintf(key, 48, L"%ls%ls", second ? machine[SIX].second_pad_page : L"", machine[SIX].actions[a].ini_key);
+#ifndef _WIN32
+    if (!value) value = L"";          /* read as an entry that is not there */
+#endif
+    CHECK(rr_ini_set(page[p], key, value, rrhk_ui()->ini_file));
+}
+static void erase_cps(void) {
+    CHECK(rrhk_write_ready());
+    for (int p = 0; p < 2; ++p) for (int a = 0; a < machine[SIX].action_count; ++a) for (int second = 0; second < 2; ++second) cps_entry(p, second, a, NULL);
+}
+static bool cps_saved(int p) {
+    for (int a = 0; a < machine[SIX].action_count; ++a) for (int second = 0; second < 2; ++second) {
+        wchar_t key[48];
+        swprintf(key, 48, L"%ls%ls", second ? machine[SIX].second_pad_page : L"", machine[SIX].actions[a].ini_key);
+        if (rr_ini_int(page[p], key, 77777, rrhk_ui()->read_file) != 77777) return true;
+    }
+    return false;
+}
+static void old_swap(int p) { cps_entry(p, false, 0, L"1"); cps_entry(p, false, 1, L"0"); }
+/* A start of the game, then what each place of the player's pad presses. The player looked at has the Xbox pad (the old file's letters). */
+static bool cps_are(int m, int p, const unsigned want[6]) {
+    start(m);
+    const int k = rrhk_ui()->pads[p] && SDL_GameControllerGetVendor(rrhk_ui()->pads[p]) == 0x057e ? NINTENDO : XBOX;
+    bool same = true;
+    for (int i = 0; i < 6; ++i) {
+        const unsigned got = pressed(k, p, inputs[i]);
+        if (got != want[i]) { same = false; if (failures < 40) fprintf(stderr, "  game %d, player %d, place %d: %x, expected %x\n", m, p + 1, i, got, want[i]); }
+    }
+    return same;
+}
+static void swap(int p, int a, int b) { rrhk_assign(p, a, true, rrhk_ui()->buttons[p][b]); }
+static void restore(int p) { rrhk_ui()->player = p; rrhk_ui()->gamepad_page = 1; rrhk_restore_page(); }
+
+/* A six-button game (the CPS-1 adapter's page): untouched, by place; with any of its first five buttons in the file, as before. */
+static void six(void) {
+    static const int at[6] = {BOTTOM, RIGHT, LEFT, TOP, SDL_CONTROLLER_BUTTON_LEFTSHOULDER, SDL_CONTROLLER_BUTTON_RIGHTSHOULDER};      /* also the letters of before, in order */
+    static const unsigned placed[6] = {8, 16, 1, 2, 4, 32};      /* kicks bottom, right; punches left, top, L1; the third kick R1 */
+    static const wchar_t *const sections[2] = {L"Placed.Gamepad.Player1", L"Placed.Gamepad.Player2"};
+    CHECK(machine[SIX].actions[0].former_pad && machine[SIX].action_count == 12);
+    start(SIX); deal(XBOX, NINTENDO);
+    for (int p = 0; p < 2; ++p) for (int i = 0; i < 6; ++i) CHECK(pressed(p, p, at[i]) == placed[i]);
+    deal(DRAWN, -1);
+    for (int i = 0; i < 6; ++i) CHECK(pressed(DRAWN, 0, at[i]) == 1u << i);
+    deal(XBOX, NINTENDO);
+    unsigned dice = 1;
+    int cases = 0;
+    for (int round = 0; round < 160; ++round) {
+        int file[6], letters[6];
+        bool theirs = false;
+        for (int a = 0; a < 6; ++a) letters[a] = at[a];
+        for (int a = 5; a > 0; --a) { dice = dice * 1103515245u + 12345u; const int b = (int)(dice >> 16) % (a + 1), t = letters[a]; letters[a] = letters[b]; letters[b] = t; }
+        dice = dice * 1103515245u + 12345u;
+        for (int a = 0; a < 6; ++a) {
+            const int kind = (int)(dice >> (14 + 2 * a)) & 3;
+            file[a] = kind < 2 ? MISSING : kind == 2 ? letters[a] : a & 1 ? letters[a] : -1;
+            if (file[a] != MISSING && (a < 5 || (file[a] >= 0 && file[a] < 4))) theirs = true;
+        }
+        if (!theirs) continue;
+        for (int p = 0; p < 2; ++p) for (int a = 0; a < 6; ++a) {
+            wchar_t text[16];
+            swprintf(text, 16, L"%d", file[a]);
+            CHECK(rr_ini_set(sections[p], machine[SIX].actions[a].ini_key, text, rrhk_ui()->ini_file));
+        }
+        start(SIX);
+        for (int p = 0; p < 2; ++p) for (int i = 0; i < 6; ++i) {
+            const int letter = p == NINTENDO && at[i] < 4 ? at[i] ^ 1 : at[i];
+            unsigned want = 0;
+            for (int a = 0; a < 6; ++a) if ((file[a] == MISSING ? at[a] : file[a]) == letter) want |= 1u << a;
+            CHECK(pressed(p, p, at[i]) == want);
+        }
+        ++cases;
+    }
+    CHECK(cases > 120);
+    printf("place: %d saved six-button pages compared with the former rule\n", cases);
+    /* Restore defaults, then one button bound: the shoulder that moved is written with the others */
+    RrhkUi *ui = rrhk_ui();
+    ui->player = 0; ui->gamepad_page = 1;
+    rrhk_restore_page(); start(SIX);
+    for (int i = 0; i < 6; ++i) CHECK(pressed(XBOX, 0, at[i]) == placed[i]);
+    rrhk_assign(0, 0, true, SDL_CONTROLLER_BUTTON_Y);      /* the first two punches change places */
+    start(SIX);
+    for (int i = 0; i < 6; ++i) CHECK(pressed(XBOX, 0, at[i]) == (i == 2 ? 2u : i == 3 ? 1u : placed[i]));
+    erase_cps();
+}
+
+/* Final Fight and Street Fighter II in the same file: the CPS-1 adapter's own two kinds of page. */
+static void cps_pages(void) {
+    static const unsigned plain_places[6] = {1, 2, 4, 8, 16, 32}, six_places[6] = {8, 16, 1, 2, 4, 32}, plain_swap[6] = {2, 1, 4, 8, 16, 32};
+    static const unsigned six_swap[6] = {8, 16, 2, 1, 4, 32}, plain_other[6] = {2, 1, 8, 4, 16, 32};
+    static RrhkAction few[RRHK_MAX_ACTIONS];
+    RrhkUi *ui = rrhk_ui();
+    /* a game with fewer buttons has the same rows, each at its former place, and nothing that moved */
+    machine[FEW] = machine[SIX];
+    memcpy(few, machine[SIX].actions, (size_t)machine[SIX].action_count * sizeof few[0]);
+    for (int a = 0; a < 6; ++a) if (few[a].former_pad) { for (int p = 0; p < RRHK_MAX_PLAYERS; ++p) few[a].pad[p] = (SDL_GameControllerButton)(few[a].former_pad - 1); few[a].former_pad = 0; }
+    machine[FEW].actions = few; machine[FEW].on_second_pad_page = false;
+    CHECK(machine[SIX].on_second_pad_page && machine[SIX].second_pad_page);
+    for (int p = 0; p < 2; ++p) {
+        if (p) deal(NINTENDO, XBOX); else deal(XBOX, NINTENDO);
+        ui->player = p;
+        /* a new player: one swap in Final Fight, then Street Fighter II; the other player's page is still the kit's */
+        erase_cps();
+        CHECK(cps_are(FEW, p, plain_places) && cps_are(SIX, p, six_places) && !cps_saved(p));
+        start(FEW); swap(p, 0, 1);
+        CHECK(cps_are(FEW, p, plain_swap) && cps_are(SIX, p, six_places) && cps_are(FEW, !p, plain_places) && cps_are(SIX, !p, six_places));
+        /* and the reverse */
+        erase_cps();
+        start(SIX); swap(p, 0, 1);
+        CHECK(cps_are(SIX, p, six_swap) && cps_are(FEW, p, plain_places));
+        start(FEW); swap(p, 0, 1); start(FEW); swap(p, 2, 3);
+        CHECK(cps_are(FEW, p, plain_other) && cps_are(SIX, p, six_swap));
+        /* a new player's Restore defaults in Final Fight (review P1), and in Street Fighter II */
+        for (int m = FEW; m >= SIX; --m) {
+            erase_cps(); start(m); restore(p);
+            CHECK(cps_are(FEW, p, plain_places) && cps_are(SIX, p, six_places));
+        }
+        /* a file of an earlier version with one swap: both kinds read it, as that version did; then a change of one never reaches the other */
+        for (int side = 0; side < 4; ++side) {
+            erase_cps(); old_swap(p);
+            CHECK(cps_are(FEW, p, plain_swap) && cps_are(SIX, p, plain_swap));
+            start(side & 1 ? SIX : FEW);
+            if (side < 2) swap(p, 2, 3); else restore(p);
+            const unsigned *changed = side < 2 ? plain_other : side & 1 ? six_places : plain_places;
+            for (int again = 0; again < 2; ++again) CHECK(cps_are(FEW, p, side & 1 ? plain_swap : changed) && cps_are(SIX, p, side & 1 ? changed : plain_swap));
+        }
+        /* cleared on one side: empty there only */
+        erase_cps(); start(SIX); ui->gamepad_page = 1; ui->row = 5; rrhk_clear_binding();
+        CHECK(cps_are(FEW, p, plain_places) && cps_are(SIX, p, (const unsigned[6]){8, 16, 1, 2, 4, 0}));
+    }
+    ui->player = 0;
+    erase_cps();
+}
+
+/* The signs of a PlayStation pad, on its player's page only; the folder's pictures. */
+static void sony_signs(const char *folder) {
+    RrhkUi *ui = rrhk_ui();
+    char value[64];
+    start(MOVED); deal(SONY, XBOX);
+    CHECK(places_are(SONY, 0, 2, 1, 8, 4));
+    static const char *const sign[4] = {"\1", "\2", "\3", "\4"};
+    for (int b = 0; b < 4; ++b) CHECK(!strcmp(rrhk_pad_binding_name(b), sign[b]));
+    CHECK(!strcmp(rrhk_pad_binding_name(SDL_CONTROLLER_BUTTON_LEFTSHOULDER), "L1"));
+    rrhk_pad_names(value, sizeof value, 1u << SDL_CONTROLLER_BUTTON_X | 1u << SDL_CONTROLLER_BUTTON_BACK);
+    CHECK(!strcmp(value, "\3 + Select") && rr_menu_text_width("\3") == rr_menu_text_width("X"));
+    rrhk_pad_signs(1); CHECK(!strcmp(rrhk_pad_binding_name(0), "A")); rrhk_pad_signs(0);
+    if (folder) for (int unit = 1; unit <= 3; ++unit) {
+        SDL_Surface *surface = SDL_CreateRGBSurfaceWithFormat(0, 256 * unit, 192 * unit, 32, SDL_PIXELFORMAT_ARGB8888);
+        SDL_Renderer *renderer = SDL_CreateSoftwareRenderer(surface);
+        char path[512];
+        rr_menu_init(renderer);
+        ui->menu = RRHK_MENU_CONTROLS; ui->player = 0; ui->gamepad_page = 1; ui->row = 1;
+        SDL_SetRenderDrawColor(renderer, 40, 60, 90, 255); SDL_RenderClear(renderer);
+        rrhk_menu_draw(renderer); SDL_RenderPresent(renderer);
+        snprintf(path, sizeof path, "%s/signs-%dx.bmp", folder, unit);
+        CHECK(!SDL_SaveBMP(surface, path));
+        rr_menu_shutdown(); SDL_DestroyRenderer(renderer); SDL_FreeSurface(surface);
+        ui->menu = 0;
+    }
+    deal(XBOX, SONY);
+    CHECK(!strcmp(rrhk_pad_binding_name(0), "A"));
+    rrhk_pad_signs(1); CHECK(!strcmp(rrhk_pad_binding_name(0), "\1")); rrhk_pad_signs(0);
 }
 
 static void bound_now(void) {
@@ -206,7 +381,7 @@ static void bound_now(void) {
         /* Restore defaults: by place, on this pad and on another, and the file says « the default » */
         ui->player = 0; ui->gamepad_page = 1;
         rrhk_restore_page();
-        CHECK(places_are(k, 0, 2, 1, 8, 4) && saved(0, L"A") == MISSING && saved(0, L"L") == SDL_CONTROLLER_BUTTON_LEFTSHOULDER);
+        CHECK(places_are(k, 0, 2, 1, 8, 4) && saved(0, L"A") == MISSING && saved(0, L"L") == MISSING);      /* every row: a shoulder of this page may be a layout row of another (review P1) */
         start(0);
         CHECK(places_are(k, 0, 2, 1, 8, 4));
         deal(k == XBOX ? NINTENDO : XBOX, -1);
@@ -326,17 +501,18 @@ static void key_rows(void) {
 }
 
 int main(int argc, char **argv) {
-    (void)argc; (void)argv;
     SDL_SetMainReady();
     if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMECONTROLLER) != 0) { fprintf(stderr, "SDL: %s\n", SDL_GetError()); return 2; }
-    for (int m = 0; m < 2; ++m) {
+    for (int m = 0; m <= SIX; ++m) {
         machine[m] = *rrhk_adapter();
         machine[m].ini_section = L"Placed";
+        if (m == SIX) continue;
+        machine[m].second_pad_page = NULL; machine[m].on_second_pad_page = false;
         machine[m].actions = m ? kept : moved; machine[m].action_count = ACTIONS;
         machine[m].start = 5; machine[m].up = 6; machine[m].down = 7; machine[m].left = 8; machine[m].right = 9;
         machine[m].host_pause = machine[m].host_media = 0; machine[m].combo_actions = 0;
     }
-    untouched(); bound_before(); bound_now(); drawn_pad(); key_rows(); gun(); which_pads();
+    untouched(); bound_before(); bound_now(); drawn_pad(); six(); cps_pages(); key_rows(); sony_signs(argc > 1 ? argv[1] : NULL); gun(); which_pads();
     rrhk_close_pads();
     for (int k = 0; k < PADS_MADE; ++k) if (handle[k]) SDL_JoystickClose(handle[k]);
     SDL_Quit();

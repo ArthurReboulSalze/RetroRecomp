@@ -180,6 +180,9 @@ bool rrhk_frame_key(SDL_Scancode key, Uint16 mod) {
     if (key != SDL_SCANCODE_F4 || (mod & KMOD_ALT)) return false;
     return rrhk_fkeys_guest() ? (mod & KMOD_SHIFT) != 0 : !(mod & KMOD_SHIFT);
 }
+bool rrhk_swap_key(SDL_Scancode key, Uint16 mod) {
+    return rrhk.machine->swap && rrhk_hotkey_row(key, mod) == RRHK_COMBO_SWAP && row_acts(RRHK_COMBO_SWAP, key);
+}
 /* Its name, as the F1 page and the F2 pages write it. */
 const char *rrhk_frame_key_name(void) {
     const RrhkMachine *m = rrhk.machine;
@@ -481,6 +484,7 @@ static bool filter_texture(RrhkRun *run, int filter) {
     return true;
 }
 static void save_filter(void) {
+    rrhk_crt_curved_set(rrhk_crt_curved());
     if (!rrhk_write_ready() || !rr_display_save(rrhk.ini_file, rrhk.data_dir, rrhk.video_section, L"filter", rrhk.filter))
         snprintf(rrhk.status, sizeof(rrhk.status), "%s", rrhk_tr("Config unavailable", "Config inaccessible"));
 }
@@ -515,6 +519,7 @@ static void settings_switch(RrhkRun *run) {
     rrhk.filter = filter; rrhk.fullscreen = fullscreen;
     if (wanted_filter != filter && !filter_texture(run, wanted_filter)) { run->running = false; return; }
     rrhk_display_set(wanted_mode);
+    rrhk_window_shape_changed();        /* D74: the other file's shape, at once too */
     for (int i = 0; i < m->gfx_option_count && i < RRHK_MAX_GFX_OPTIONS; ++i)
         if (m->gfx_apply && rrhk.gfx[i] != gfx[i]) m->gfx_apply(i, rrhk.gfx[i]);
     rrhk_notice(rr_tr(on ? "This game now keeps its own settings" : "Shared settings again"), 2600);
@@ -525,7 +530,7 @@ static void settings_switch(RrhkRun *run) {
 static bool named_look(RrhkRun *run, int step) {
     if (!rrhk_step_look(run, step)) return false;
     char named[96];
-    const bool crt = rrhk.filter == RR_FILTER_CRT_FLAT || rrhk.filter == RR_FILTER_CRT_CURVED;
+    const bool crt = rrhk_crt_shown();
     if (crt || rrhk.filter == RR_FILTER_LCD)
         snprintf(named, sizeof named, "%s - %s", rrhk_filter_name(rrhk.filter),
                  crt ? rrhk_crt_style_name(rrhk.crt_style) : rrhk_lcd_style_name(rrhk.lcd_style));
@@ -537,22 +542,33 @@ bool rrhk_next_look(RrhkRun *run) { return named_look(run, 1); }
 bool rrhk_previous_look(RrhkRun *run) { return named_look(run, -1); }
 
 bool rrhk_set_filter(RrhkRun *run, int filter) {
+    rrhk.crt_curved = rrhk_crt_curved();      /* a CRT look left keeps its form for the next one */
     if (!filter_texture(run, filter)) return false;
     save_filter();
     return true;
 }
 /* G9 (Arthur, 6 December 2026): F3, and the filter row of a 3D machine's graphics page, walk F3's looks (retro_menu.h): the
- * next (step 1) or previous (-1) one this machine offers, a CRT look with its style. False when the picture's texture fails. */
+ * next (step 1) or previous (-1) one this machine offers, a CRT look with its style, flat or curved as « Curved screen » says and
+ * never changing it. False when the picture's texture fails. */
 bool rrhk_step_look(RrhkRun *run, int step) {
     const RrhkMachine *m = run->machine;
+    const bool curved = rrhk_crt_curved();
     int look = rr_menu_look_at(rrhk.filter, rrhk.crt_style, rrhk.lcd_style);
     for (int turn = 0; turn < RR_MENU_LOOKS; ++turn) {
-        look = rr_menu_look_step(look, step, m->lcd_screen);
+        look = rr_menu_look_step(look, step, m->lcd_screen, curved);
         if (rrhk_filter_offered(rr_menu_look_filter(look))) break;
     }
     if (rr_menu_look_filter(look) == RR_FILTER_LCD) rrhk_lcd_style_set(rr_menu_look_style(look));
     else rrhk_crt_style_set(rr_menu_look_style(look));
     return rrhk_set_filter(run, rr_menu_look_filter(look));
+}
+bool rrhk_curve_toggle(RrhkRun *run) {
+    if (!rrhk_crt_shown()) return true;
+    const bool on = !rrhk_crt_curved();
+    char named[80];
+    snprintf(named, sizeof named, rr_tr("Curved screen: %s"), rr_tr(on ? "ON" : "OFF"));
+    rrhk_notice(named, 1800);       /* first: « Config unavailable » takes its place when the choice cannot be kept */
+    return rrhk_set_filter(run, on ? RR_FILTER_CRT_CURVED : RR_FILTER_CRT_FLAT);
 }
 
 /* The options list on its first row, the first graphics row (D57), or closed (rrhk_open_graphics: a machine's own way in). Opened from
@@ -594,6 +610,7 @@ static void graphics_key(RrhkRun *run, SDL_Scancode key) {
     } else if (enter) {
         rrhk_gfx_defaults();
         if (rrhk.filter != 0 && !rrhk_set_filter(run, 0)) run->running = false;
+        rrhk_crt_curved_set(false);
         const int style = m->crt_style >= 0 && m->crt_style < RR_CRT_STYLES ? m->crt_style : RR_CRT_SOFT;
         if (rrhk.crt_style != style) { rrhk_crt_style_set(style); rrhk_notice(rrhk_crt_style_name(style), 1800); }
         if (rrhk.crt_picture != RRHK_CRT_PICTURE_INTERNAL) rrhk_crt_picture_next(-rrhk.crt_picture);
@@ -674,6 +691,8 @@ static int kit_of(SDL_Scancode key, Uint16 mod) {
         (kit == RRHK_KIT_REWIND && rrhk_hotkey_moved(RRHK_COMBO_REWIND))) return RRHK_KIT_NONE;      /* moved away from this key */
     return kit;
 }
+/* The machine's own swap (RrhkMachine.swap), by its keys or its buttons: in play only. */
+void rrhk_swap_press(void) { if (rrhk.machine->swap && !rrhk.menu && !rrhk_refresh_asking()) rrhk.machine->swap->press(); }
 static SDL_Scancode fast_key = SDL_SCANCODE_UNKNOWN, rewind_key = SDL_SCANCODE_UNKNOWN;    /* the key each hold was begun with */
 
 static void toggle_max_speed(void) {
@@ -779,11 +798,13 @@ static bool next_event(SDL_Event *event) {
 void rrhk_poll_events(RrhkRun *run) {
     const RrhkMachine *m = run->machine;
     SDL_Event event;
+    rrhk_restart_event(NULL, -1);
     for (host_press_step(); next_event(&event) || host_press_next(&event) || repeat_next(&event); host_press_step()) {
         const bool ours = repeat_mine;
         repeat_mine = false;
         const bool held_since_menu = !ours && key_judged(&event);
         if (!ours && rrhk_touch_event(&event)) continue;
+        if (!ours && rrhk_restart_event(&event, event_player(event.cbutton.which))) continue;     /* D71: still held since the window before this one (`which`: a trigger's too) */
         if (!ours) repeat_observe(&event);             /* a direction held in a menu repeats */
         if (rrhk_refresh_event(&event)) continue;      /* D54: the screen-mode question's own presses (dropped or its answer) */
         speed_event(&event);
@@ -983,6 +1004,7 @@ void rrhk_poll_events(RrhkRun *run) {
             if (m->key_event) m->key_event(&rrhk, key, &run->running);      /* a machine key, or nothing */
             continue;
         }
+        if (hot == RRHK_COMBO_SWAP) { rrhk_swap_press(); continue; }      /* the machine's own, at its default keys too: no key of the kit's below stands for it */
         if (hot >= 0 && menu_ok && rrhk_hotkey_moved(hot) && hot != RRHK_COMBO_FRAME &&
             hot != RRHK_COMBO_FAST && hot != RRHK_COMBO_REWIND && hot != RRHK_COMBO_MAX)
             key = (SDL_Scancode)rrhk_hotkey_key(hot);        /* the speed rows go through kit_of */
@@ -1057,6 +1079,10 @@ void rrhk_poll_events(RrhkRun *run) {
             rrhk_widescreen_toggle();
         } else if ((key == RRHK_KEY_CRT_STYLE || key == RRHK_KEY_LCD_STYLE) && from_row) {
             rrhk_look_style_next(key == RRHK_KEY_LCD_STYLE, 1);
+        } else if (key == RRHK_KEY_CRT_CURVED && from_row) {
+            if (!rrhk_curve_toggle(run)) { run->running = false; break; }
+        } else if (key == RRHK_KEY_TV_SHAPE && from_row) {
+            rrhk_tv_shape_next();
         } else if (key == RRHK_KEY_CRT_MASK && from_row) {
             rrhk_crt_mask_next(1);
         } else if (key == RRHK_KEY_TOUCH_STICK && from_row) {

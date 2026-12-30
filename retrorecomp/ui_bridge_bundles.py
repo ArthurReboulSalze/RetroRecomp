@@ -269,7 +269,8 @@ class BundleServices:
         plans, self.bundle_plans = self.bundle_plans, []
         errors = []
         with self.bundle_lock:
-            for plan in plans:
+            for done, plan in enumerate(plans):
+                self.channel.event('deleting', done=done, total=len(plans))
                 try:
                     if bundle_files.is_open(plan.game.data):
                         raise OSError(self.tr('bundle_busy'))

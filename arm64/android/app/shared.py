@@ -14,7 +14,7 @@ HERE = Path(__file__).resolve().parent
 TOP = HERE.parents[2]
 sys.path.insert(0, str(TOP))
 
-from retrorecomp.console_menu import alphabetical, family, menu_label          # noqa: E402
+from retrorecomp.console_menu import FAMILIES, alphabetical, family, menu_label          # noqa: E402
 from retrorecomp.i18n import STRINGS, catalog                                 # noqa: E402
 from retrorecomp.languages import LANGUAGES, LANGUAGE_NAMES                   # noqa: E402
 from retrorecomp.machine_icon_pins import ICONS                               # noqa: E402
@@ -30,6 +30,7 @@ SAME = {
     'never': 'front_end_never_played', 'today': 'front_end_played_today', 'yesterday': 'front_end_played_yesterday', 'days': 'front_end_played_days',
     'back': 'front_end_back', 'actions': 'front_end_actions', 'cancel': 'front_end_cancel', 'ok': 'front_end_ok', 'games': 'games_count', 'game': 'games_count_one',
     'language': 'language', 'close': 'close',
+    'systems': 'front_end_consoles', **{f'family_{name}': f'family_{name}' for name in FAMILIES},
 }
 # The words the PC does not have, in the order of LANGUAGES: en, fr, it, es, de, zh, ja, ru.
 OWN = {
@@ -43,6 +44,7 @@ OWN = {
                     'Es verschwindet von diesem Telefon. Die Spielstände bleiben, falls du es wieder sendest.', '它会从这部手机中删除。存档会保留，供以后再次发送时使用。',
                     'この電話から削除します。セーブは残り、また送れば続きから遊べます。', 'Игра удаляется с телефона. Сохранения остаются — на случай, если отправишь её снова.'),
     'theme': ('Theme', 'Thème', 'Tema', 'Tema', 'Design', '主题', 'テーマ', 'Тема'),
+    'theme_pc': ('Same as my PC', 'Comme mon PC', 'Come il mio PC', 'Como mi PC', 'Wie mein PC', '与我的电脑相同', 'マイPCと同じ', 'Как на моём компьютере'),
     'about': ('About', 'À propos', 'Informazioni', 'Acerca de', 'Über', '关于', 'このアプリについて', 'О программе'),
     'about_text': ('Your own games, converted to run by themselves.', 'Tes propres jeux, convertis pour tourner tout seuls.', 'I tuoi giochi, convertiti per funzionare da soli.',
                    'Tus propios juegos, convertidos para funcionar solos.', 'Deine eigenen Spiele, konvertiert, damit sie allein laufen.', '你自己的游戏，转换后可独立运行。',
@@ -126,6 +128,7 @@ LINES = {
     'sync': ('M19.5,11a7.6,7.6 0 0,0 -13.6,-3.6M4.5,13a7.6,7.6 0 0,0 13.6,3.6M5.4,3.6v4.1h4.1M18.6,20.4v-4.1h-4.1', False), 'pc': ('M3.5,5h17v11h-17zM12,16v3.500M8,19.5h8', False),
     'up': ('M7,14.500l5,-5l5,5', False), 'down': ('M7,9.500l5,5l5,-5', False),
     'page': ('M6,3.500h8.500l4,4v13H6zM14,3.500v4.500h4.500M9,12h6.500M9,15.500h6.500', False), 'box': ('M5,5h14v14h-14z', False), 'boxed': ('M5,5h14v14h-14zM8,12.2l3,3 5,-6', False),
+    'all': ('M4,4h6v6H4zM14,4h6v6h-6zM4,14h6v6H4zM14,14h6v6h-6z', False), 'shoot': (circle(12, 12, 6) + 'M12,2v6M12,16v6M2,12h6M16,12h6', False),
     'close': ('M6,6l12,12M18,6L6,18', False), 'check': ('M5,12.5l4.5,4.5L19,7.5', False), 'none': ('M0,0', False),
 }
 

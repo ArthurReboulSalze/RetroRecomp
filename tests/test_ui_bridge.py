@@ -538,6 +538,16 @@ class BridgeTest(unittest.TestCase):
         self.window.ask('preferences', values={'card_width': 3})
         self.assertEqual(self.window.ask('hello')['card_width'], 0)
 
+    def test_the_windows_style_and_its_side_bar_are_told(self):
+        hello = self.window.ask('hello')
+        self.assertEqual((hello['window_style'], hello['bar_closed']), ('classic', None), 'never chosen, never folded')
+        self.window.ask('preferences', values={'window_style': 'modern'})
+        self.assertEqual(self.window.ask('hello')['window_style'], 'modern')
+        self.assertEqual(self.window.ask('options')['values']['window_style'], 'modern')
+        for said, told in ((True, True), (False, False), ('x', None), (1, None)):
+            self.window.ask('preferences', values={'bar_closed': said})
+            self.assertIs(self.window.ask('hello')['bar_closed'], told, repr(said))
+
     # --- Options (ui_bridge_options.py) -------------------------------------------------------------------------------
     def test_options_give_the_values_and_every_machine_page(self):
         from retrorecomp import machine_cores       # PSXRecomp is offered on Windows alone
@@ -547,7 +557,7 @@ class BridgeTest(unittest.TestCase):
         values = answer['values']
         self.assertEqual(Path(values['output']), Path(self.games.name).resolve())       # whole, where a runner's folder has a short name
         self.assertTrue(values['custom_output'])
-        for key in ('passes', 'frames', 'jobs', 'theme', 'pad_light', 'front_end_menu', 'object_store_gb'):
+        for key in ('passes', 'frames', 'jobs', 'theme', 'window_style', 'pad_light', 'front_end_menu', 'object_store_gb'):
             self.assertIsInstance(values[key], str, key)
         self.assertEqual(answer['scan_levels'], list(LEVELS))
         self.assertEqual({machine['id'] for machine in answer['machines']}, {profile.id for profile in PROFILES})
@@ -564,7 +574,7 @@ class BridgeTest(unittest.TestCase):
                     self.assertIn(values[option['name']], [choice['value'] for choice in option['choices']])
         # the window draws a machine's core first, under the machine list, and the choice of BIOS; no other row asks for that place
         tops = {machine['id']: [option['name'] for option in machine['options'] if option.get('top')] for machine in answer['machines']}
-        self.assertEqual({system: names for system, names in tops.items() if names}, {**({'psx': ['psx_core']} if len(machine_cores.offered('psx')) > 1 else {}), 'sms': ['sms_core'], 'gg': ['gg_core'], 'ng': ['ng_firmware'],
+        self.assertEqual({system: names for system, names in tops.items() if names}, {**({'psx': ['psx_core']} if len(machine_cores.offered('psx')) > 1 else {}), 'sms': ['sms_core'], 'gg': ['gg_core'], 'ng': ['ng_firmware'], 'gba': ['gba_firmware'],
                                                                                                'amiga': ['amiga_core'], 'a1200': ['a1200_core']})
         self.assertTrue(answer['covers']['providers'])
         self.assertGreaterEqual(answer['max_jobs'], 1)

@@ -25,9 +25,8 @@ class PublicationTests(unittest.TestCase):
             knowledge.write_bytes(gzip.compress(json.dumps({'schema': 1, 'consoles': {}}).encode()))
             (source / 'assets/cover-references.json').write_text(
                 json.dumps({'format': 1, 'entries': []}), encoding='utf-8')
-            from retrorecomp.neogeo_neofree import ARCHIVE
-            from tools.prepare_publication import UPX_SOURCE
-            for catalogue in ('assets/neogeo-catalogue.json', 'assets/cps1-catalogue.json', ARCHIVE, UPX_SOURCE[0]):      # checked by their content
+            from tools.prepare_publication import UPX_SOURCE, free_bioses
+            for catalogue in ('assets/neogeo-catalogue.json', 'assets/cps1-catalogue.json', *free_bioses(), UPX_SOURCE[0]):      # checked by their content
                 (source / catalogue).write_bytes((script.parents[1] / catalogue).read_bytes())
             report = folder / 'audit.json'
             result = subprocess.run([sys.executable, '-I', str(script), '--source', str(source),
@@ -71,6 +70,10 @@ class PublicationTests(unittest.TestCase):
         modules = re.findall(r'^\s*(?:pub(?:\(crate\))?\s+)?mod\s+(\w+)\s*;', main.read_text(encoding='utf-8'), re.M)
         self.assertTrue(modules)
         self.assertEqual([name for name in modules if f'gui/src/{name}.rs' not in PUBLIC_FILES], [])
+        # the parts of the app, one folder down (30 December 2026)
+        parts = re.findall(r'^mod\s+(\w+);', main.with_name('app.rs').read_text(encoding='utf-8'), re.M)
+        self.assertIn('answers', parts)
+        self.assertEqual([name for name in parts if not {f'gui/src/app/{name}.rs', f'gui/src/{name}.rs'} & set(PUBLIC_FILES)], [])
 
     def test_game_files_and_private_histories_are_not_public(self):
         for name in ("ROMS/game.sms", "ROMS/game.neo", "assets/cartridge.pack", "boxart/game.png", "Export/game.exe",

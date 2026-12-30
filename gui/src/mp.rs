@@ -29,7 +29,14 @@ pub const REASONS: [(&str, &str); 7] = [("converter version", "mp_reason_convert
                                         ("options", "mp_reason_options"), ("learned paths", "mp_reason_paths"),
                                         ("firmware", "mp_reason_firmware"), ("identity rules", "mp_reason_rules"),
                                         ("no simulation identity", "mp_reason_old")];
-pub const FIREWALL_CAUSES: [&str; 6] = ["block_all", "block_rule", "profile", "remote", "no_profile", "firewalld"];
+pub const FIREWALL_CAUSES: [&str; 7] = ["block_all", "block_rule", "profile", "remote", "no_rule", "no_profile", "firewalld"];
+/// The rooms' usual port, the one the installer's rule opens (netplay/invitation.py DEFAULT_PORT).
+pub const USUAL_PORT: i64 = 24611;
+
+/// Whether the installer's rule would let the guests of a closed room in: it opens the usual port on private networks only.
+pub fn installer_opens(cause: &str, network: &str, port: i64) -> bool {
+    cause == "no_rule" && network == "private" && port == USUAL_PORT
+}
 pub const PATHS: [&str; 3] = ["lan", "ipv4", "ipv6"];
 pub const CHAT_MAX: usize = 80;
 pub const NAME_MAX: usize = 16;
@@ -334,6 +341,8 @@ pub struct Mp {
     pub ready: bool,
     pub auto_ready: bool,
     pub auto_readied: Option<(i64, String)>,
+    /// The pick for which the guest himself said « not ready »: nothing readies him again for that one, until he says ready or the host picks again.
+    pub ready_held: Option<i64>,
     pub keep_open: bool,
     pub lobby_console: String,
     /// The game the host last picked in the lobby (its inventory key).
@@ -685,6 +694,7 @@ impl Mp {
         self.chat.clear();
         self.ready = false;
         self.auto_readied = None;
+        self.ready_held = None;
         self.drawn_game = None;
         self.sharing_moved = None;
         self.forced = None;
@@ -795,6 +805,12 @@ impl Words<'_> {
 
     /// One player's check, worded from its fields; the run options that differ named instead of a bare « (options) ».
     pub fn check(&self, player: &Player, guest_name: Option<&str>) -> String {
+        let differs = |name: &str| player.reasons.iter().any(|reason| reason == name);
+        // converting again is of no use before the two players have the same BIOS; between two versions of the converter it is the update that
+        // is missing: a game of an earlier one may not name its BIOS at all
+        if player.check == "other" && differs("firmware") && !differs("converter version") {
+            return self.t("mp_check_bios");
+        }
         if player.check == "other" && !player.differs.is_empty() {
             let others = self.reasons(&player.reasons, true);
             let named = self.differences(&player.differs, guest_name);
@@ -935,11 +951,24 @@ mod tests {
             ("mp_option_differs_guest".to_string(), "{option}: {here} here, {there} at {name}'s".to_string()),
             ("mp_check_other".to_string(), "Another build ({parts})".to_string()),
             ("mp_check_other_plain".to_string(), "Another build".to_string()),
+            ("mp_check_bios".to_string(), "Not the same BIOS".to_string()),
             ("mp_reason_engine".to_string(), "engine".to_string()),
+            ("mp_reason_converter".to_string(), "converter".to_string()),
+            ("mp_reason_firmware".to_string(), "firmware".to_string()),
             ("mp_reason_options".to_string(), "options".to_string()),
             ("mp_check_same".to_string(), "Same game".to_string()),
         ]));
         strings
+    }
+
+    #[test]
+    fn the_installer_is_named_only_where_its_rule_opens_the_room() {
+        assert!(installer_opens("no_rule", "private", USUAL_PORT));
+        assert!(!installer_opens("no_rule", "public", USUAL_PORT), "its rule is for private networks");
+        assert!(!installer_opens("no_rule", "domain", USUAL_PORT));
+        assert!(!installer_opens("no_rule", "", USUAL_PORT), "a hotspot without a profile");
+        assert!(!installer_opens("no_rule", "private", USUAL_PORT + 1), "its rule names one port");
+        assert!(!installer_opens("block_rule", "private", USUAL_PORT), "a rule that blocks wins");
     }
 
     #[test]
@@ -952,6 +981,10 @@ mod tests {
         let player = Player { check: "other".into(), reasons: vec!["engine".into(), "options".into()], differs: vec![differ], ..Player::default() };
         assert_eq!(words.check(&player, None), "Another build (engine)\nVideo standard: PAL here, NTSC at the host's");
         assert_eq!(words.check(&player, Some("Lucas")), "Another build (engine)\nVideo standard: PAL here, NTSC at Lucas's");
+        let bios = Player { check: "other".into(), reasons: vec!["learned paths".into(), "firmware".into()], ..Player::default() };
+        assert_eq!(words.check(&bios, None), "Not the same BIOS", "converting again changes nothing before that");
+        let older = Player { check: "other".into(), reasons: ["converter version", "engine", "firmware"].map(String::from).into(), ..Player::default() };
+        assert_eq!(words.check(&older, None), "Another build (converter, engine, firmware)", "both may have the original: the update is what is missing");
         let plain = Player { check: "other".into(), reasons: vec!["options".into()], ..Player::default() };
         assert_eq!(words.check(&plain, None), "Another build (options)");
         assert_eq!(words.check(&Player { check: "same".into(), ..Player::default() }, None), "Same game");

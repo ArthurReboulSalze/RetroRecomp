@@ -23,7 +23,8 @@ bool rrhk_options_hidden(int p, int button);
 #define RRHK_COMBO_MODE 11
 #define RRHK_COMBO_FRAME 12   /* D68: « Frame on this screen » on the pad (held 0.25 s), Ctrl+F4 on the keyboard */
 #define RRHK_COMBO_BACK 13    /* Arthur, 16 December 2026: the previous look (a press), Shift+F3 on the keyboard */
-#define RRHK_COMBO_ALL 14     /* the table's rows (game_options.h's RR_COMBO_ROWS) */
+#define RRHK_COMBO_SWAP 14    /* 30 December 2026: RrhkMachine.swap, only where a machine has it: the last row */
+#define RRHK_COMBO_ALL 15     /* the table's rows (game_options.h's RR_COMBO_ROWS) */
 int rrhk_combo_rows(void);        /* menu.c: how many combinations player 1's pages show (Rewind only where it is offered) */
 int rrhk_combo_at(int shown);     /* the table's row of the shown-th combination of those pages, -1 past them */
 
@@ -167,8 +168,10 @@ void rrhk_sync_notice(void);              /* the outcome, named by a notice */
 #define RRHK_KEY_PRECISION (SDL_NUM_SCANCODES + 28)    /* the "Precision mode" row (G10, D57) */
 #define RRHK_KEY_PAD_LIGHT (SDL_NUM_SCANCODES + 29)    /* the "Pad light" row (D61, 7 December 2026) */
 #define RRHK_KEY_FIT (SDL_NUM_SCANCODES + 30)          /* the "Fit the picture" row (D65, 13 December 2026): opens the bar */
-#define RRHK_KEY_CRT_MASK (SDL_NUM_SCANCODES + 31)     /* the "CRT mask" row (D35), while a CRT look is shown */
+#define RRHK_KEY_CRT_MASK (SDL_NUM_SCANCODES + 31)     /* the "CRT mask" row (D35) */
 #define RRHK_KEY_TOUCH_STICK (SDL_NUM_SCANCODES + 32)  /* the "Touch pad" row, where the pad is drawn on the screen (Android) */
+#define RRHK_KEY_TV_SHAPE (SDL_NUM_SCANCODES + 33)     /* the "Picture shape" row (D74, 30 December 2026) */
+#define RRHK_KEY_CRT_CURVED (SDL_NUM_SCANCODES + 34)   /* the "Curved screen" row (D35, 30 December 2026) */
 /* D57: the graphics rows of a machine with graphics options, in the options list: RRHK_KEY_GFX_ROW + the row of rrhk_graphics_rows */
 #define RRHK_KEY_GFX_ROW (SDL_NUM_SCANCODES + 64)
 /* G1 (Arthur, 6 December 2026, choice B): the kit's menus at 66 % of the window (rr_menu_panel_layout), the game visible around */
@@ -209,6 +212,11 @@ void rrhk_refresh_draw(SDL_Renderer *renderer);   /* just before a present: the 
 void rrhk_refresh_presented(bool visible);   /* just after it: a frame that showed the question counts, if it could be seen */
 void rrhk_hold_input(void);               /* every key, pad and mouse button down now is hidden from the game until let go */
 void rrhk_pad_hide_held(int p);           /* the buttons that player's pad holds now, kept from the game, each until let go */
+unsigned rrhk_trigger_bit(int axis);      /* a trigger's place in that word; 0: another axis */
+unsigned rrhk_pad_down(int p, bool release);   /* what that player's pad holds now, as one word (SDL's buttons, RR_PAD_L2 and RR_PAD_R2), its triggers at their press or release step */
+void rrhk_pad_hide_buttons(int p, unsigned pad);   /* those of them that are down: kept from the game, each until let go */
+void rrhk_hide_key(SDL_Scancode key);     /* and one key of the keyboard, if it is down */
+bool rrhk_restart_event(const SDL_Event *event, int player);   /* D71: a press begun in the window before this one: dropped; NULL: once a frame */
 void rrhk_pointer_hide_buttons(void);
 bool rrhk_picture_seen(SDL_Renderer *renderer, int x, int y);   /* that output pixel shows the picture: not past it, nor under the gun border */
 void rrhk_mouse_hide(Uint32 buttons);       /* those buttons are no one's until released (rrhk_mouse_shown) */
@@ -260,6 +268,9 @@ void rrhk_restore_page(void);
 bool rrhk_restore_row(void);
 bool rrhk_combo_plain(int index, bool gamepad);
 bool rrhk_combo_moving(void);            /* options.c: the question « move it here? » waits for its answer */
+int rrhk_shown_width(void);              /* video.c: display_width(), or the width of a television (D74) or of 16:9, for raster_height() rows */
+void rrhk_window_shape_changed(void);    /* video.c: the player changed it: the window takes it at once */
+void rrhk_tv_shape_next(void);           /* input.c: Square pixels <-> TV, named and kept */
 double rrhk_picture_shape(void);         /* video.c: width over height as Fit shows it */
 bool rrhk_options_screenshot(int menu);  /* options.c: pressed once, and the key is the player's, not the computer's */
 bool rrhk_combo_may_speak(int index);    /* options.c: a refused press of this combination is no press of the game's own button */
@@ -297,6 +308,7 @@ enum { RRHK_LETTERS_XBOX, RRHK_LETTERS_NINTENDO, RRHK_LETTERS_GAMECUBE, RRHK_LET
 int rrhk_pad_letters_of(SDL_JoystickGUID guid, SDL_GameControllerType type, const char *name, const char *mapping, bool labels);
 int rrhk_letter_at(int order, int button);
 int rrhk_gun_role_button(int p, int role);
+void rrhk_pad_signs(int p);
 unsigned rrhk_gun_buttons_theirs(void);
 const char *rrhk_pad_binding_name(int value);     /* "A", "L2", "L stick up" (English, for rr_tr), NULL for none */   /* L2/R2 as a button: game_options.h's one reading (threshold, hysteresis) */
 bool rrhk_options_fast_forward(int menu);   /* 1.7.6: player 1's pad combination held (R2 by default) */
@@ -399,6 +411,7 @@ void rrhk_border_draw(SDL_Renderer *renderer);
  * gun's pointer again; rrhk_pointer_reticle is where it is drawn. Playing alone, rrhk_pointer_sample shows each gun's own. */
 void rrhk_pointer_show(int player, const RrhkPointer *pointer);
 RrhkPointer rrhk_pointer_reticle(int player);
+bool rrhk_reticle_shown(int player);        /* false: hidden by the player's choice, or a finger is what aims this gun */
 /* The reticle on the screen (rrhk_pointer.c): its arms' length and width in screen pixels for a size of the gun page's row and the
  * height the picture is shown at, the same share of it on every machine. */
 void rrhk_reticle_size(int size, int picture_height, int *arm, int *width);
@@ -532,6 +545,12 @@ void rrhk_crt_picture_next(int step);
 enum { RRHK_CRT_MASK_FIRST = RRHK_NO_WINDOW ? RR_CRT_MASK_GAME : RR_CRT_MASK_SCREEN };
 const char *rrhk_crt_mask_name(int mask);
 void rrhk_crt_mask_next(int step);
+/* D35, « Curved screen » (Arthur, 30 December 2026): F3 walks the CRT looks in this form alone, and only this row changes it. The form
+ * is the shown CRT look's own (filter 4 flat, 5 curved), else the one kept ([<Console>.Video] crt_curved; flat at first). */
+bool rrhk_crt_shown(void);             /* the filter is a CRT look */
+bool rrhk_crt_curved(void);
+void rrhk_crt_curved_set(bool curved); /* kept for the next CRT look, written when the file says another */
+bool rrhk_curve_toggle(RrhkRun *run);  /* the row: the other form of the look shown; false when the picture's texture fails */
 void rrhk_look_style_next(bool lcd, int step);
 void rrhk_crt_style_set(int style);   /* G9: the CRT style an F3 look sets, kept without a notice of its own */
 void rrhk_lcd_style_set(int style);   /* the LCD style an F3 look sets (the soft or the real screen), kept quietly */
@@ -589,6 +608,8 @@ bool rrhk_options_look(int menu);           /* 15 December 2026: F3's look (a pr
 bool rrhk_options_display(int menu);
 bool rrhk_options_frame(int menu);         /* D68: player 1's pad combination, held 0.25 s */
 bool rrhk_options_look_back(int menu);     /* 16 December 2026: the previous look on player 1's pad, a press */
+bool rrhk_options_swap(int menu);         /* RrhkMachine.swap, on the pad */
+void rrhk_swap_press(void);               /* events.c: it acts, in play */
 /* 16 December 2026: every row of the table on keys the player chooses (rrhk_options.c). The row a real key press completes (the longest),
  * -1: none (Quit, Restart and Screenshot keep their own paths); whether its keys are no longer the default ones; the key the kit's own
  * handling knows it by (F8 for Quick save...); whether they hold Ctrl or Alt. */
@@ -627,7 +648,6 @@ bool rrhk_unpack_file(const wchar_t *path, size_t skip, void *out, size_t size);
 void rrhk_pad_hide(int player, unsigned pad);       /* a combination of two buttons or more acted: kept from the game until all are up */
 void rrhk_combo_hide(int index);                    /* the same for a row of the table held on player 1's pad */
 void rrhk_pad_names(char *out, size_t size, unsigned pad);
-bool rrhk_combo_busy(void);                         /* a combination is being captured, or « move it here? » waits */
 void rrhk_action_combo_start(int action);           /* Enter on such a row of the gamepad page */
 bool rrhk_action_combo_here(int action);            /* this row waits for its buttons */
 void rrhk_options_audio(void *pcm, unsigned frames, int channels, int floating, int rate);
@@ -653,6 +673,7 @@ const char *rrhk_option_text(int row);      /* a row's text in the player's lang
 void rrhk_option_select(int row);           /* the options list's selected row (F3 opens it on its first graphics row) */
 int rrhk_option_count(void);                /* the rows of the options list */
 int rrhk_option_index(int key);             /* the row of the options list whose key is `key`, -1 for none */
+bool rrhk_option_idle(int row);             /* greyed, passed over by Up and Down: it sets a look the filter does not show */
 int rrhk_option_part(int row);              /* D57: the part of a row, RRHK_PART_* */
 const char *rrhk_option_note(int row);      /* the note under a row (English), NULL: none */
 /* The F1 page's texts wider than their room at its last drawing (squeezed), and the first of them; 0: every one fits. */
@@ -743,6 +764,7 @@ bool rrhk_session_states(void);             /* this seat is the host and its mac
 void rrhk_session_close(RrhkRun *run, int reason);
 /* input.c: the pad word of this PC's player as today's solo game reads it (player `player`'s bindings, autofire applied). */
 uint16_t rrhk_local_pad_word(int player, uint64_t frame);
+bool rrhk_control_key(const Uint8 *state, int player, int action);      /* the key of a player's control, in a state of rrhk_keyboard_state */
 bool rrhk_local_pad_axes(int player, uint64_t frame, int16_t axes[RRHK_AXES]);   /* this PC's sticks, never the session's */
 void rrhk_session_axes(int port, int16_t axes[RRHK_AXES]);                         /* a port's sticks of the frame being run */
 /* chat.inc (in session.inc): the in-game chat of a session. rrhk_chat_event comes before every other handler; rrhk_chat_draw

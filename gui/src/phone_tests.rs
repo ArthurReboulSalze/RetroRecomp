@@ -107,7 +107,7 @@ fn paint(app: &mut App, size: (i32, i32), scale: f32) -> Vec<u32> {
     let mut text = app.text.take().unwrap();
     app.layout = crate::view::layout(&app.ui, &mut text, Scale(scale), size);
     let mut canvas = Canvas::new(&mut pixels, size.0, size.1);
-    canvas.corners = app.ui.corners;
+    app.ui.dress(&mut canvas);
     let pal = app.ui.pal;
     let mut paint = Paint { c: &mut canvas, text: &mut text, icons: &mut app.icons, pal, s: Scale(scale) };
     crate::view::paint(&mut app.ui, &app.layout, &mut paint);
@@ -413,6 +413,150 @@ fn everything_fits_in_the_narrowest_windows() {
     }
 }
 
+/// Arthur, 30 December 2026: a game was being made for his phone, and only the log moved.
+#[test]
+fn the_strip_says_what_is_made_for_the_phone_from_the_first_second_to_the_last() {
+    use std::time::{Duration, Instant};
+    let Some(mut app) = window("en", true) else { return };
+    let line = |app: &App| app.ui.strip.shown().map(|item| (item.text.clone(), item.detail.clone(), item.share, item.cancel)).unwrap();
+    let words = "Kirby's Dream Land 2 for the phone".to_string();
+    for (work, detail, share) in [
+        (r#""step":"waiting","number":1,"count":1"#, "waiting", None), (r#""step":"tools","number":1,"count":1,"done":2000000,"total":8000000"#, "Android files 25 %", Some(0.25)),
+        (r#""step":"converting","number":2,"count":5"#, "2 of 5 · converting", None), (r#""step":"converting","number":2,"count":5,"pass":2,"passes":4"#, "2 of 5 · pass 2/4", None),
+        (r#""step":"converting","number":2,"count":5,"pass":3"#, "2 of 5 · pass 3", None), (r#""step":"checking","number":2,"count":5"#, "2 of 5 · checking", None),
+        (r#""step":"building","number":2,"count":5,"done":31,"total":62"#, "2 of 5 · building 50 %", Some(0.5)), (r#""step":"sending","number":2,"count":5,"done":1,"total":4"#, "2 of 5 · sending 25 %", Some(0.25)),
+    ] {
+        app.on_event("phone_work", &json(&format!(r#"{{"on":true,"title":"Kirby's Dream Land 2",{work},"stop":true}}"#)));
+        assert_eq!(line(&app), (words.clone(), detail.to_string(), share, true));
+        app.ui.strip.settled();
+        assert!(app.ui.strip.moving(), "it always moves: {detail}");
+        assert_eq!(app.ui.strip.whole().count, 1, "one line for them all");
+    }
+    // a click on it opens the card; its × stops the game
+    paint(&mut app, SIZE, 1.0);
+    let strip = app.layout.strip.unwrap();
+    assert_eq!(crate::view::hit(&app.ui, &app.layout, strip.x + 20, strip.y + 8), Some(Target::StripPhone));
+    let cross = crate::strip::cancel_box(Scale(1.0), strip).centre();
+    assert_eq!(crate::view::hit(&app.ui, &app.layout, cross.0, cross.1), Some(Target::StripCancel));
+    app.phone_act(PAct::Open);
+    assert_eq!(app.sent.last().unwrap().0, "phone");
+    app.strip_cancel();
+    assert_eq!(app.sent.last().unwrap().0, "phone_stop");
+    // the same line for every style of the window, with nothing drawn
+    use crate::strip::{Fill, Line, Opens};
+    assert_eq!(app.ui.strip_line(), None, "stopped: gone at once");
+    app.on_event("phone_work", &json(r#"{"on":true,"title":"Kirby's Dream Land 2","step":"building","number":2,"count":5,"done":31,"total":62,"stop":true}"#));
+    let said = Line { tag: crate::strip::PHONE, text: words.clone(), figures: "2 of 5 · building 50 %".into(), fill: Fill::ShareMoving(0.5), stoppable: true, opens: Some(Opens::Phone), more: 0 };
+    assert_eq!(app.ui.strip_line(), Some(said.clone()));
+    app.on_event("transfer", &json(r#"{"kind":"covers","name":"","done":0,"total":0,"on":true}"#));
+    assert_eq!(app.ui.strip_line().unwrap().more, 1);
+    app.on_event("transfer", &json(r#"{"kind":"covers","name":"","done":0,"total":0,"on":false}"#));
+    app.ui.strip.tick(Instant::now() + Duration::from_secs(3));
+    // one that fails says so before everything else, for the time to read it; the next one is behind
+    app.on_event("phone_work", &json(r#"{"on":true,"title":"Kirby's Dream Land 2","step":"converting","number":3,"count":5}"#));
+    app.on_event("phone_failed", &json(r#"{"title":"Zelda","why":"no room"}"#));
+    assert_eq!(line(&app).0, "Zelda for the phone: failed (no room)");
+    assert_eq!(app.ui.strip_line().map(|line| (line.fill, line.stoppable, line.opens, line.figures)), Some((Fill::Failed, false, Some(Opens::Phone), String::new())));
+    assert_eq!(app.ui.strip.whole(), crate::strip::Whole { share: None, bytes: None, count: 1 }, "no part of the total");
+    assert!(!app.ui.strip.tick(Instant::now() + Duration::from_secs(4)) && app.ui.strip.tick(Instant::now() + Duration::from_secs(7)));
+    assert_eq!(line(&app).0, words);
+    // the last one: gone, once read
+    app.on_event("phone_work", &json(r#"{"on":false}"#));
+    app.ui.strip.tick(Instant::now() + Duration::from_secs(3));
+    assert!(app.ui.strip.shown().is_none() && app.ui.phone.work.is_none());
+    // a window that starts in the middle of it
+    app.phone_answer(PPending::State, &json(&ON.replace("\"games\":[]", r#""games":[],"work":{"title":"Sonic","step":"checking","number":1,"count":1}"#)), None);
+    assert_eq!(line(&app).1, "checking");
+}
+
+/// The phone's app can wear the window's colours: they are said whole, « My colours » as they are derived here.
+#[test]
+fn the_window_says_its_colours_at_the_start_and_at_each_change() {
+    use crate::theme::Palette;
+    let Some(mut app) = window("en", true) else { return };
+    let told = |app: &App| sent(app, "phone_colours").iter().map(|asked| {
+        let colours = asked.get("colours");
+        assert_eq!(colours.obj().len(), 12);
+        (asked.get("name").str().to_string(), colours.get("background").num() as u32, colours.get("gold").num() as u32)
+    }).collect::<Vec<_>>();
+    (app.ui.theme, app.ui.pal) = ("lava".into(), Palette::named("lava"));
+    app.phone_colours();
+    app.phone_colours();
+    assert_eq!(told(&app), [("lava".to_string(), 0x1d1513, 0xff6a1a)], "once");
+    // looked at in Options, not chosen yet
+    app.ui.options_open = true;
+    (app.ui.theme, app.ui.pal) = ("custom".into(), Palette::custom(0x6f6f6f, 0x2bffc5));
+    app.phone_colours();
+    assert_eq!(told(&app).len(), 1);
+    app.ui.options_open = false;
+    app.phone_colours();
+    assert_eq!(told(&app)[1], ("custom".to_string(), 0x6f6f6f, app.ui.pal.gold));
+    // a converter that starts again knows none
+    app.ui.phone.colours_told = None;
+    app.phone_colours();
+    assert_eq!(told(&app).len(), 3);
+    if let Some(folder) = std::env::var_os("RETRO_RECOMP_PREVIEW") {        // for the pictures of the app (arm64/android/app/check_screens.py)
+        let said = |colours: [crate::theme::Rgb; 12]| crate::phone::COLOURS.iter().zip(colours).map(|(name, colour)| format!("\"{name}\":{colour}")).collect::<Vec<_>>().join(",");
+        let lines: Vec<String> = crate::theme::custom_samples().into_iter().chain([("mint".to_string(), Palette::custom(0x6f6f6f, 0x2bffc5)), ("mine".to_string(), Palette::custom(0x101820, 0xf2aa4c))])
+            .map(|(name, pal)| format!("\"{name}\":{{{}}}", said(crate::phone::colours(&pal)))).collect();
+        std::fs::write(Path::new(&folder).join("colours.json"), format!("{{{}}}", lines.join(","))).unwrap();
+    }
+    // nothing is said where no phone can be served
+    let Some(mut app) = window("en", false) else { return };
+    app.phone_colours();
+    assert!(sent(&app, "phone_colours").is_empty());
+}
+
+#[test]
+fn a_row_whose_pc_game_is_there_says_that_android_s_turn_came() {
+    let Some(mut app) = window("en", true) else { return };
+    let row = |app: &App| row_way(&app.ui, app.ui.queue.rows.iter().find(|row| row.title == "Bomb Jack").unwrap()).map(|way| (way.pc, way.phone, way.words));
+    assert_eq!(row(&app), None);
+    app.on_event("rows_android", &json(r#"{"rows":{"Bomb Jack":{"android":true}}}"#));
+    assert_eq!(row(&app), Some((Stage::Runs, Stage::Waits, "")));
+    app.on_event("rows_android", &json(r#"{"rows":{"Bomb Jack":{"android":true,"android_state":"making"}}}"#));
+    assert_eq!(row(&app), Some((Stage::Done, Stage::Runs, "phone_row_making")));
+    // the queue's card has a line for it, while it lasts
+    app.ui.games.open = false;
+    app.ui.converting = true;
+    paint(&mut app, SIZE, 1.0);
+    let before = app.layout.progress.as_ref().unwrap().rect.h;
+    app.on_event("phone_work", &json(r#"{"on":true,"title":"Bomb Jack","step":"building","done":3,"total":9,"number":1,"count":1,"beside":true,"stop":false}"#));
+    paint(&mut app, SIZE, 1.0);
+    assert!(app.layout.progress.as_ref().unwrap().rect.h > before);
+    assert!(!app.ui.strip.shown().unwrap().cancel, "the queue's own Stop is there");
+}
+
+/// The app's button on the number's card, in each of its states: whole, inside the card, clear of the two others. Beside the code where the app has an
+/// address to scan (over the two others' line), at the left of their line where it has none.
+#[test]
+fn the_apps_button_fits_on_the_number_card_in_every_language() {
+    use crate::phone::Fetch;
+    for language in ["en", "fr", "it", "es", "de", "zh", "ja", "ru"] {
+        let Some(mut app) = window(language, true) else { return };
+        for fetch in [Fetch::Before, Fetch::Running(1.0), Fetch::There, Fetch::Failed] {
+            app.ui.phone.app = Some(crate::phone::AppFile { fetch, ..crate::phone::AppFile::published() });
+            app.phone_act(PAct::Another);
+            for (size, scale) in [((1060, 530), 1.0), ((1325, 663), 1.25), ((2120, 1060), 2.0), ((520, 900), 1.0)] {
+                paint(&mut app, size, scale);
+                let Some(Overlay::Prompt(card)) = &app.ui.overlay else { panic!("the number") };
+                let (frame, buttons) = card.drawn();
+                assert_eq!((buttons.len(), buttons[0].intersect(frame)), (3, buttons[0]), "{language} {fetch:?}");
+                assert!(buttons[0].bottom() <= buttons[1].y && buttons[1].right() < buttons[2].x, "{language} {fetch:?} {size:?}: {buttons:?}");
+                // without an address: no code, and the button at the left of the two others
+                let address = std::mem::take(&mut app.ui.phone.app.as_mut().unwrap().address);
+                app.phone_act(PAct::Another);
+                paint(&mut app, size, scale);
+                let Some(Overlay::Prompt(card)) = &app.ui.overlay else { panic!("the number") };
+                let (frame, buttons) = card.drawn();
+                assert!(card.code.is_none() && buttons[0].intersect(frame) == buttons[0] && buttons[0].right() < buttons[1].x && buttons[1].right() < buttons[2].x, "{language} {fetch:?} {size:?}: {buttons:?}");
+                app.ui.phone.app.as_mut().unwrap().address = address;
+                app.phone_act(PAct::Another);
+            }
+        }
+    }
+}
+
 /// The scenes of the approved pictures, drawn by the window itself: RETRO_RECOMP_PREVIEW=<folder>, RETRO_RECOMP_PREVIEW_LANGUAGE.
 #[test]
 #[ignore = "writes pictures: RETRO_RECOMP_PREVIEW=<folder>"]
@@ -422,13 +566,16 @@ fn phone_pictures() {
     let language = std::env::var("RETRO_RECOMP_PREVIEW_LANGUAGE").unwrap_or_else(|_| "en".into());
     let sizes: &[(&str, (i32, i32), f32)] = &[("", SIZE, 1.0), ("-least", (1060, 530), 1.0), ("-upright", (554, 1230), 1.0), ("-2x", (2240, 1880), 2.0)];
     for &(suffix, size, scale) in sizes {
-        for scene in ["off", "on", "here", "number", "none", "games", "games-menu", "games-menu-several", "queue-pc", "queue-both", "queue-menu", "for-list", "tip"] {
+        for scene in ["strip-pass", "strip-building", "strip-sending", "strip-failed", "strip-beside", "strip-games", "off", "on", "here", "number", "number-app", "number-app-getting", "number-app-failed", "none", "games", "games-menu", "games-menu-several", "queue-pc", "queue-both", "queue-menu", "for-list", "tip"] {
             let Some(mut app) = window(&language, true) else { return };
             (app.ui.version, app.ui.platform) = ("1.20.0".into(), "Windows version".into());
+            if let Ok(theme) = std::env::var("RETRO_RECOMP_PREVIEW_THEME") {
+                (app.ui.pal, app.ui.theme) = (crate::theme::Palette::named(&theme), theme);
+            }
             app.ui.languages = vec![("en".into(), "English".into()), ("fr".into(), "Français".into())];
             app.ui.player.available = true;
             app.ui.discord = std::fs::read(Path::new(env!("CARGO_MANIFEST_DIR")).join("../assets/discord-symbol-white.png")).ok().and_then(|file| crate::png::decode(&file));
-            app.ui.games.open = !scene.starts_with("queue") && !scene.starts_with("for");
+            app.ui.games.open = !scene.starts_with("queue") && !scene.starts_with("for") && (!scene.starts_with("strip") || scene == "strip-games");
             let at = if size.0 < 700 { (60, 300) } else { ((300.0 * scale) as i32, (220.0 * scale) as i32) };
             say(&mut app, if scene == "here" { HERE } else { ON });
             app.ui.converting = scene.starts_with("queue-b");
@@ -436,7 +583,23 @@ fn phone_pictures() {
             if !app.ui.converting {
                 app.ui.queue.rows[1].status = "waiting".into();
             }
+            let made = |work: &str| format!(r#"{{"on":true,"title":"Kirby's Dream Land 2","number":2,"count":5,"beside":false,"stop":true,{work}}}"#);
             match scene {
+                "strip-pass" | "strip-games" => app.on_event("phone_work", &json(&made(r#""step":"converting","pass":2,"passes":4"#))),
+                "strip-building" => app.on_event("phone_work", &json(&made(r#""step":"building","done":31,"total":49"#))),
+                "strip-sending" => app.on_event("phone_work", &json(&made(r#""step":"sending","done":31,"total":42"#).replace("\"stop\":true", "\"stop\":false"))),
+                "strip-failed" => {
+                    app.on_event("phone_work", &json(&made(r#""step":"converting","pass":1,"passes":4"#)));
+                    app.on_event("phone_failed", &json(&format!(r#"{{"title":"Zelda","why":"{}"}}"#, app.ui.tr("phone_no_original"))));
+                }
+                "strip-beside" => {
+                    app.ui.converting = true;
+                    app.ui.counts = (1, 2, 9);
+                    app.ui.phone.both = true;
+                    app.ui.queue.rows[1].status = "converting".into();
+                    app.on_event("rows_android", &json(r#"{"rows":{"Bomb Jack":{"android":true,"android_state":"making"}}}"#));
+                    app.on_event("phone_work", &json(r#"{"on":true,"title":"Bomb Jack","number":1,"count":1,"beside":true,"stop":false,"step":"building","done":31,"total":49}"#));
+                }
                 "off" => open(&mut app, &ON.replace("\"serving\":true", "\"serving\":false")),
                 "on" => open(&mut app, ON),
                 "here" => open(&mut app, HERE),
@@ -445,6 +608,17 @@ fn phone_pictures() {
                     app.ui.phone.copies.clear();
                 }
                 "number" => app.ui.overlay = Some(Overlay::Prompt(crate::phone_app::number_card(&app.ui, Some("Sonic the Hedgehog".into())))),
+                "number-app" | "number-app-getting" | "number-app-failed" => {
+                    app.ui.phone.app = Some(crate::phone::AppFile::published());
+                    app.phone_act(PAct::Another);
+                    if scene != "number-app" {
+                        app.phone_act(PAct::AppGet);
+                        app.on_event("phone_app", &json(r#"{"number":1,"done":63,"total":100}"#));
+                    }
+                    if scene == "number-app-failed" {
+                        app.phone_answer(PPending::AppGet(1), &json(r#"{"said":"setup_phone_failed"}"#), None);
+                    }
+                }
                 "games-menu" | "games-menu-several" => {
                     let chosen: &[&str] = if scene == "games-menu" { &["Super Mario Bros. 3"] } else { &["Castle of Illusion", "Sonic the Hedgehog", "Zool 2"] };
                     app.ui.games.selected = chosen.iter().map(|key| key.to_string()).collect();
@@ -472,6 +646,7 @@ fn phone_pictures() {
                 }
                 _ => {}
             }
+            app.ui.strip.settled();
             let pixels = paint(&mut app, size, scale);
             let mut file = std::fs::File::create(folder.join(format!("{scene}{suffix}-{language}.ppm"))).unwrap();
             write!(file, "P6\n{} {}\n255\n", size.0, size.1).unwrap();
@@ -479,3 +654,118 @@ fn phone_pictures() {
         }
     }
 }
+
+/// The code a phone scans: black on white with its quiet margin of four modules, each module a whole square, whatever the theme and the scale; and it says
+/// the app's own address, nothing else.
+#[test]
+fn the_code_is_black_on_white_with_its_quiet_margin_whatever_the_theme() {
+    let app_file = crate::phone::AppFile::published();
+    let code = app_file.code().expect("an address of a hundred letters has its code");
+    assert!(crate::phone::AppFile::default().code().is_none(), "no address, no code");
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+    let mut text = crate::text::Text::load(&root.join("assets"), false).unwrap();
+    let mut icons = crate::icons::Icons::default();
+    for (theme, scale) in [("retro", 1.0), ("daylight", 1.0), ("phosphor", 1.25), ("polar", 1.5), ("lava", 2.0)] {
+        let pal = crate::theme::Palette::named(theme);
+        let (width, height) = (600, 600);
+        let mut pixels = vec![0x123456u32; (width * height) as usize];
+        let mut canvas = Canvas::new(&mut pixels, width, height);
+        let mut p = Paint { c: &mut canvas, text: &mut text, icons: &mut icons, pal, s: Scale(scale) };
+        let module = p.code_module();
+        assert!(module >= 3 && (module as f32 - 3.0 * scale).abs() <= 0.5, "{theme} x{scale}: whole pixels, about three a module at 100 %");
+        let side = Paint::code_side(&code, module);
+        assert_eq!(side, (code.side() as i32 + 8) * module);
+        let (x, y) = (20, 30);
+        p.code(&code, x, y, module);
+        let at = |px: i32, py: i32| pixels[(py * width + px) as usize];
+        for row in -4..code.side() as i32 + 4 {
+            for column in -4..code.side() as i32 + 4 {
+                let inside = row >= 0 && column >= 0 && (row as usize) < code.side() && (column as usize) < code.side();
+                let dark = inside && code.dark(column as usize, row as usize);
+                // the middle of the module and its four corners' neighbours (the plate's own corners are round: a pixel in from them)
+                let (left, top) = (x + (column + 4) * module, y + (row + 4) * module);
+                // (the plate's four corners are round, by a module: those four of the margin are not all white)
+                if (row == -4 || row == code.side() as i32 + 3) && (column == -4 || column == code.side() as i32 + 3) {
+                    continue;
+                }
+                for (dx, dy) in [(module / 2, module / 2), (1, 1), (module - 2, 1), (1, module - 2), (module - 2, module - 2)] {
+                    assert_eq!(at(left + dx, top + dy), if dark { 0x000000 } else { 0xffffff }, "{theme} x{scale}: module ({column}, {row})");
+                }
+            }
+        }
+        assert_eq!(at(x - 1, y + side / 2), 0x123456, "nothing outside its plate");
+    }
+}
+
+/// The number's card shows the code only where the app has an address: beside it, what it is, what to do with it, « or », and the PC's way.
+#[test]
+fn the_number_card_has_the_code_where_the_app_has_an_address() {
+    let Some(mut app) = window("en", true) else { return };
+    app.ui.phone.app = Some(crate::phone::AppFile::published());
+    app.phone_act(PAct::Another);
+    let Some(Overlay::Prompt(card)) = &app.ui.overlay else { panic!("the number") };
+    let (_, words) = card.code.as_ref().expect("its code");
+    assert_eq!(words, &["Get the app".to_string(), "Scan it with your phone".to_string(), "or".to_string()]);
+    assert_eq!(card.buttons[0].label, "Download to this PC");
+    app.ui.phone.app = Some(crate::phone::AppFile::default());
+    app.phone_act(PAct::Another);
+    let Some(Overlay::Prompt(card)) = &app.ui.overlay else { panic!("the number") };
+    assert!(card.code.is_none() && card.first_apart, "no address: the button alone, as before");
+    app.ui.phone.app = None;
+    app.phone_act(PAct::Another);
+    let Some(Overlay::Prompt(card)) = &app.ui.overlay else { panic!("the number") };
+    assert!(card.code.is_none() && !card.first_apart && card.buttons.len() == 2, "no app to be had: nothing of it");
+}
+
+/// The code leaves the card when it has no more to say: the phone is linked, or its number was read on it (the app is there, and the address it shows is
+/// asked for). And a window too low for the card with its code has the card without it, whole, the other way's button at the left of the two others.
+#[test]
+fn the_code_leaves_the_card_once_the_phone_is_there_or_the_window_is_too_low() {
+    let fresh = |app: &mut App| {
+        app.ui.phone.app = Some(crate::phone::AppFile::published());
+        app.phone_act(PAct::Another);
+    };
+    let card = |app: &App| match &app.ui.overlay {
+        Some(Overlay::Prompt(card)) => (card.code.is_some(), card.code_drawn(), card.drawn().0, card.drawn().1.to_vec()),
+        _ => panic!("the number"),
+    };
+    let Some(mut app) = window("fr", true) else { return };
+    // linked
+    fresh(&mut app);
+    let Some(Overlay::Prompt(prompt)) = &mut app.ui.overlay else { panic!() };
+    prompt.busy = true;
+    app.phone_answer(PPending::Pair, &json(r#"{"paired":"Pixel 7"}"#), None);
+    paint(&mut app, (1060, 530), 1.0);
+    assert!(!card(&app).0 && card(&app).1.is_empty() && card(&app).3.len() == 1, "linked: Close alone, no code and no « or »");
+    // not found by itself: the address the phone shows is asked for
+    fresh(&mut app);
+    let Some(Overlay::Prompt(prompt)) = &mut app.ui.overlay else { panic!() };
+    prompt.busy = true;
+    app.phone_answer(PPending::Pair, &json(r#"{"said":"phone_not_found"}"#), None);
+    assert!(!card(&app).0, "its number was read on the phone: the app is there");
+    // every window: the card whole inside it, with the code where the height allows
+    // (`coded`: what is sure; between the two, the style's text decides, and the card is whole either way)
+    let mut without = 0;
+    for (size, scale, coded) in [((1060, 530), 1.0, Some(true)), ((1113, 932), 1.0, Some(true)), ((870, 422), 1.0, None), ((853, 390), 1.0, None), ((1305, 633), 1.5, None), ((1280, 585), 1.5, None),
+                                 ((1325, 663), 1.25, Some(true)), ((2120, 1060), 2.0, Some(true)), ((554, 940), 1.0, Some(true)), ((800, 342), 1.0, Some(false))] {
+        for style in crate::theme::WindowStyle::ALL {
+            app.ui.style = style;
+            fresh(&mut app);
+            paint(&mut app, size, scale);
+            let (has, drawn, frame, buttons) = card(&app);
+            let at = format!("{size:?} x{scale} {style:?}");
+            assert!(has && frame.y >= 0 && frame.bottom() <= size.1 && frame.x >= 0 && frame.right() <= size.0, "{at}: the card {frame:?} is whole in the window");
+            assert!(buttons.iter().all(|button| button.intersect(frame) == *button), "{at}: {buttons:?}");
+            let shown = !drawn.is_empty();
+            assert!(coded.is_none_or(|coded| coded == shown), "{at}: {drawn:?}");
+            without += usize::from(!shown);
+            if shown {
+                assert!(drawn.intersect(frame) == drawn && buttons[0].x >= drawn.right() && buttons[0].bottom() <= buttons[1].y, "{at}: the other way beside the code");
+            } else {
+                assert!(buttons[0].right() < buttons[1].x && buttons[0].y == buttons[1].y, "{at}: the other way at the left of the two others");
+            }
+        }
+    }
+    assert!(without >= 3, "the low windows of a small screen are among them: {without}");
+}
+

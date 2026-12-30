@@ -67,8 +67,8 @@ that converts a real game needs the player's own ROM, outside the repository.
   purpose: screenshots of Retro-Recomp's own interface (`MEDIAS/`, the README)
   may show covers as they appear in the app (Arthur, 20 November 2026); do not
   flag them.
-  The one ROM held here is the project's own: NeoFree BIOS (MIT, `assets/neofree-bios/`), which
-  `prepare_publication.py` lets through by its hash alone.
+  Two system ROMs are held here, both free, which `prepare_publication.py` lets through by their hash alone: the project's own
+  NeoFree BIOS (MIT, `assets/neofree-bios/`) and emibios for the Game Boy Advance (LGPL, `assets/emibios/`, with its source).
 - **Every file has a declared role** (host, build or game) and its owners in
   `retrorecomp/stamp_inputs.py`, or in `retrorecomp/machine_inputs/inputs_<machine>.py` when one machine owns it
   alone; stamps hash those explicit lists, never what is on disk. A new file under `native/`, `assets/`, `profiles/` or

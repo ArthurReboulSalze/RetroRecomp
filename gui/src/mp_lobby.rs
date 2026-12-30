@@ -5,7 +5,7 @@
 
 use crate::gfx::Rect;
 use crate::i18n::Arg;
-use crate::mp::{shared_only, Area, Field, Hit, Mp, Player, Room, Tone, Words, BACKS, BLOCKING, FIREWALL_CAUSES, GUN_MODES, LIST_WATCHING, SEAT_COLOURS};
+use crate::mp::{shared_only, Area, Field, Hit, Mp, Player, Room, Tone, Words, BACKS, BLOCKING, FIREWALL_CAUSES, GUN_MODES, LIST_WATCHING, SEAT_COLOURS, installer_opens};
 use crate::mp_draw::{begin, colours, end, head, sharing_choice, Glyph, Kind, Kit};
 use crate::text::Style;
 use crate::theme::Rgb;
@@ -474,7 +474,8 @@ fn action_card(k: &mut Kit, mp: &mut Mp, words: &Words, room: &Room, rect: Rect,
             y += k.px(4.0);
             let rect = Rect::new(x + k.px(10.0), y, w - k.px(20.0), bh);
             if mine.asked == want {
-                k.p.c.round_rect(rect.inset(-2, -2), bh / 2 + 2, pal.gold);
+                let radius = if k.p.modern() { k.px(10.0) + 2 } else { bh / 2 + 2 };
+                k.p.c.round_rect(rect.inset(-2, -2), radius, pal.gold);
             }
             k.button(rect, &label, Kind::Soft, hit, true, None);
             y += bh;
@@ -987,9 +988,13 @@ pub fn invite_card(k: &mut Kit, mp: &mut Mp, words: &Words, room: &Room, rect: R
                 let cause = room.firewall_cause.as_str();
                 let key = if FIREWALL_CAUSES.contains(&cause) { format!("mp_fw_{cause}") } else { "mp_notice_firewall_blocked".into() };
                 let network = if room.firewall_network.is_empty() { String::new() } else { words.t(&format!("mp_network_{}", room.firewall_network)) };
-                let text = words.f(&key, &[("network", network.into())]);
+                let port = room.address.as_ref().map_or(0, |(_, port)| *port);
+                let text = words.f(&key, &[("network", network.into()), ("port", port.to_string().into())]);
                 let colour = if room.firewall.as_deref() == Some("blocked") { pal.error } else { pal.gold_hover };
                 y += k.para(x, y, w, &text, small, colour);
+                if k.windows && installer_opens(cause, &room.firewall_network, port) {
+                    y += k.para(x, y, w, &words.t("mp_fw_installer"), small, pal.muted);
+                }
                 if k.windows {
                     let open = words.t("mp_firewall_open");
                     let ow = k.button_w(&open, Kind::Soft, false).min(w);
@@ -1102,7 +1107,7 @@ pub fn details(k: &mut Kit, mp: &mut Mp, words: &Words, size: (i32, i32)) {
     let Some(room) = mp.room.clone() else { return };
     let pal = k.p.pal;
     let c = colours(k.p);
-    k.p.c.fill_alpha(Rect::new(0, 0, size.0, size.1), 0x000000, 90);
+    k.p.veil(size, 90);
     let width = k.px(520.0).min(size.0 - k.px(24.0));
     let pad = k.px(18.0);
     let x0 = 0;

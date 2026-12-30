@@ -59,7 +59,7 @@ def cmake_text() -> str:
 # stick, widescreen and graphics runs), about 22 s on a quiet PC (766 checks, 568 frames, 20 Nov 2026) and 60 s with every core
 # busy with conversions (12.8 s of CPU). 2069 checks take 220 s on a PC at 100 % (13 Dec 2026): 420 s keeps a full suite under
 # load from failing on time alone.
-HANG_SECONDS = 420
+HANG_SECONDS = 600     # 30 Dec 2026: 24 runs more (the greyed rows, the curved screen); 298 s on a PC at 100 %
 
 
 def png_pixels(data: bytes) -> tuple[int, int, list[bytes]]:

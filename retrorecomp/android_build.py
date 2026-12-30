@@ -16,6 +16,7 @@ import json
 import os
 import re
 import shutil
+import subprocess
 import tempfile
 import threading
 import time
@@ -125,8 +126,27 @@ def recorded(cache: Path) -> tuple[Path, list[str]]:
     return Path(home), [f'-D{match[1]}={match[3]}' for line in lines if (match := _SETTING.match(line)) and match[3]]
 
 
-def build(system: str, report: dict, folder: Path, emit=print) -> Path:
-    """The project a finished conversion names, as a library the app loads. `folder` is emptied and used for the build."""
+def _watched(ninja, folder: Path, target: str, compiled):
+    """While the build runs: how many of its steps are done, by ninja's own list and its own log. Never the build's trouble."""
+    over = threading.Event()
+
+    def watch():
+        try:
+            said = subprocess.run([str(ninja), '-C', str(folder), '-t', 'commands', target], capture_output=True, text=True, encoding='utf-8', errors='replace', timeout=60,
+                                  creationflags=subprocess.CREATE_NO_WINDOW if os.name == 'nt' else 0)
+            total = len(said.stdout.splitlines()) if said.returncode == 0 else 0
+            while total and not over.wait(0.4):
+                log = folder / '.ninja_log'
+                done = len({line.rsplit('\t', 2)[-2] for line in log.read_text(encoding='utf-8', errors='replace').splitlines() if line.count('\t') == 4}) if log.is_file() else 0
+                compiled(min(done, total), total)
+        except (OSError, ValueError, subprocess.SubprocessError):
+            pass
+    threading.Thread(target=watch, daemon=True, name='retro-recomp-android-build').start()
+    return over
+
+
+def build(system: str, report: dict, folder: Path, emit=print, compiled=lambda done, total: None) -> Path:
+    """The project a finished conversion names, as a library the app loads. `folder` is emptied and used for the build. `compiled(done, total)`: its steps."""
     from .build_cleanup import report_project
     from .core import run
     from .platforms import build_jobs
@@ -147,7 +167,11 @@ def build(system: str, report: dict, folder: Path, emit=print) -> Path:
              'RR_ANDROID_HERE': HERE, 'RR_ANDROID_SDL': kit / 'sdl', 'RR_GAME_TARGET': target}
     emit('Building it for Android.')
     run([cmake, '-S', source, '-B', folder, '-G', 'Ninja', *settings, *(f'-D{name}={value.as_posix() if isinstance(value, Path) else value}' for name, value in given.items())], log=log)
-    run([cmake, '--build', folder, '--config', 'Release', '--parallel', build_jobs(), '--target', target], log=log, timeout=7200)
+    over = _watched(ninja, folder, target, compiled)
+    try:
+        run([cmake, '--build', folder, '--config', 'Release', '--parallel', build_jobs(), '--target', target], log=log, timeout=7200)
+    finally:
+        over.set()
     return next(folder.rglob(target + '.so'))
 
 
@@ -218,26 +242,49 @@ def cover(game) -> bytes | None:
 class Progress:
     """What a phone is told while its game is made: the step (0 converted, 1 checked, 2 built for Android; the fourth is the sending) and the lines of
     the log since it was last told. The step comes from the conversion's own recorder and never goes back."""
+    STEPS = ('converting', 'checking', 'building')
+    PASS = re.compile(r'(?<!of )\b[Pp]asse? (\d+)(?:/(\d+))?')
     CHECKS = ('reference_runs', 'reference_and_native_runs', 'packed_replays', 'state_checks', 'save_checks', 'packing')
     MOST = 12
 
     def __init__(self):
         self._recorder, self._step, self._lines, self._lock = None, 0, [], threading.Lock()
+        self._pass, self._files = (0, 0), (0, 0)
 
     def line(self, text: str) -> None:
         from . import timings
         self._recorder = timings.current() or self._recorder
         lines = [re.sub(r'^\[\d+/\d+[^]]*\] ', '', line).strip()[:160] for line in str(text).splitlines()]
+        for number, passes in self.PASS.findall(str(text)):
+            if int(number) > self._pass[0] or number == '1':        # a check names an earlier one again; the level tried next starts over
+                self._pass = int(number), int(passes or 0)
         with self._lock:
             self._lines = [*self._lines, *(line for line in lines if line)][-self.MOST:]
 
     def building(self) -> None:
         self._step = 2
 
-    def told(self) -> dict:
-        """The step, and each line once."""
+    def compiled(self, done: int, total: int) -> None:
+        self._files = done, total
+
+    def _now(self) -> int:
         if self._step < 1 and self._recorder is not None and self._recorder.now() in self.CHECKS:
             self._step = 1
+        return self._step
+
+    def work(self) -> dict:
+        """For the window (phone_work.py): the step by its name, the pass while it converts, the compiled files while Android's turn lasts."""
+        step = self._now()
+        out = {'step': self.STEPS[step]}
+        if step == 0 and self._pass[0]:
+            out.update({'pass': self._pass[0], 'passes': self._pass[1]})
+        if step == 2:
+            out.update(done=self._files[0], total=self._files[1])
+        return out
+
+    def told(self) -> dict:
+        """The step, and each line once."""
+        self._now()
         with self._lock:
             lines, self._lines = self._lines, []
         return {'step': self._step, 'lines': lines}
@@ -258,14 +305,14 @@ def _delivered(game, made_so: Path, finished: dict, title: str, gun: bool, langu
     return Made(out, name, (out / name).stat().st_size, digest)
 
 
-def make_beside(game, report: dict, title: str, *, gun: bool = False, language: str = 'en', emit=print) -> Made:
+def make_beside(game, report: dict, title: str, *, gun: bool = False, language: str = 'en', emit=print, compiled=lambda done, total: None) -> Made:
     """`game`, just converted for this computer, built for the phone too from the same project: `also_build` of its conversion."""
     if not supported(game):
         raise NotForPhone('Games of this machine do not run on the phone yet.')
     place = folder_of(game.system, game.identity)
     shutil.rmtree(place, ignore_errors=True)
     try:
-        return _delivered(game, build(game.system, report, place / 'build', emit), report, title, gun, language, place / 'phone')
+        return _delivered(game, build(game.system, report, place / 'build', emit, compiled), report, title, gun, language, place / 'phone')
     except BaseException:
         shutil.rmtree(place, ignore_errors=True)
         raise
@@ -273,7 +320,7 @@ def make_beside(game, report: dict, title: str, *, gun: bool = False, language: 
         shutil.rmtree(place / 'build', ignore_errors=True)
 
 
-def make(game, source: Path, preferences: dict, *, gun: bool = False, emit=print, building=lambda: None) -> Made:
+def make(game, source: Path, preferences: dict, *, gun: bool = False, emit=print, building=lambda: None, compiled=lambda done, total: None) -> Made:
     """`game` (compiled_games.Game) made for the phone from `source`, its dump. `building()` is called when the conversion is over and Android's
     turn comes. Raises what stopped it; the PC's game is not touched."""
     from .batch import _Conversion, _convert_in_budget, identify
@@ -316,7 +363,7 @@ def make(game, source: Path, preferences: dict, *, gun: bool = False, emit=print
             def also(finished, path=None):
                 building()
                 try:
-                    library.append((build(game.system, finished, place / 'build', emit), finished))
+                    library.append((build(game.system, finished, place / 'build', emit, compiled), finished))
                 except StopRequested:
                     raise
                 except Exception as error:          # the conversion itself is good: neither tried again nor held against its paths

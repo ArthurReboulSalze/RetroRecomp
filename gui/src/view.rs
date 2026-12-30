@@ -74,6 +74,16 @@ pub enum Btn {
     // the header's account corner
     Board,
     Sign,
+    // « Moderne » alone (modern.rs): its side bar's fold and menu, the columns' and the log's buttons, the player in short
+    Fold,
+    More,
+    Columns,
+    LogCopy,
+    Account,
+    // its bar's own ways to what a menu or the pane gives today: make the chosen games again, open a room, enter one
+    Reconvert,
+    MpHost,
+    MpJoin,
 }
 
 impl Btn {
@@ -123,6 +133,14 @@ impl Btn {
             Btn::GamesStop => (Some("stop"), "tip_stop"),
             Btn::Board => (None, "tip_leaderboard"),
             Btn::Sign => (None, "tip_account"),
+            Btn::Fold => (None, "bar_close"),
+            Btn::More => (Some("more_word"), "tip_more"),
+            Btn::Columns => (Some("columns_word"), "tip_columns_button"),
+            Btn::LogCopy => (Some("log_copy"), "tip_log_copy"),
+            Btn::Account => (None, "tip_account"),
+            Btn::Reconvert => (Some("reconvert"), "tip_reconvert"),
+            Btn::MpHost => (Some("mp_host"), "mp_host_card_note"),
+            Btn::MpJoin => (Some("mp_join"), "mp_join_card_note"),
         }
     }
 
@@ -151,7 +169,7 @@ impl Btn {
             Btn::ScanGames => Icon::Refresh,
             Btn::ScanFolder => Icon::AddExeFolder,
             Btn::GamesStop => Icon::Stop,
-            Btn::Board | Btn::Sign => return None,
+            Btn::Board | Btn::Sign | Btn::Fold | Btn::More | Btn::Columns | Btn::LogCopy | Btn::Account | Btn::Reconvert | Btn::MpHost | Btn::MpJoin => return None,
             Btn::Queue | Btn::Library | Btn::FrontEnd | Btn::Multiplayer | Btn::Visible | Btn::Phone | Btn::PhoneServe => return None, // the band's own drawings
         })
     }
@@ -201,6 +219,8 @@ pub enum Target {
     TipArrow,
     /// The « i » of the time left (progress.rs).
     TimeInfo,
+    /// « Moderne »: what goes on, said in the bar (doing.rs); its words whole as a hint.
+    Doing,
     /// A widget of Options: its list (options.rs PANEL or STAYS) and its number there.
     Opt(usize, usize),
     /// The scrollbar of Options' panel, and the panel's free room.
@@ -211,6 +231,8 @@ pub enum Target {
     GState,
     GFavorites,
     GSearch,
+    /// A machine of « Moderne »'s side bar, by its place in the console list (0: all of them).
+    GMachine(usize),
     GHeading(usize),
     GHeadingEdge(usize),
     GRow(usize),
@@ -224,6 +246,8 @@ pub enum Target {
     Wordmark,
     /// The × of the downloads' strip in the toolbar.
     StripCancel,
+    /// The strip while it tells of the phone: a click opens « My phone ».
+    StripPhone,
     // the header's account corner: the portrait, the name, the lines under it
     Portrait,
     PlayerName,
@@ -291,6 +315,8 @@ pub struct Layout {
     pub games: Option<crate::games::GamesLayout>,
     /// The front-end, when shown: in place of everything under the toolbar, or of the whole window full screen.
     pub wall: Option<crate::wall_draw::WallLayout>,
+    /// « Moderne »'s own places (modern.rs); None: today's style.
+    pub modern: Option<crate::modern::Placed>,
 }
 
 fn small_style(s: Scale) -> Style {
@@ -340,6 +366,9 @@ pub fn narrow((width, height): (i32, i32), s: Scale) -> bool {
 }
 
 pub fn layout(ui: &Ui, text: &mut Text, s: Scale, size: (i32, i32)) -> Layout {
+    if ui.modern() && !ui.wall.open {
+        return crate::modern::layout(ui, text, s, size);
+    }
     let (width, height) = size;
     let edge = s.px(EDGE);
     let mut l = Layout { size, narrow: narrow(size, s), ..Layout::default() };
@@ -451,7 +480,7 @@ pub fn layout(ui: &Ui, text: &mut Text, s: Scale, size: (i32, i32)) -> Layout {
         return l;
     }
     if ui.games.open {
-        l.games = Some(crate::games::layout(ui, text, s, Rect::new(edge, area_top, width - 2 * edge, area_h), l.narrow));
+        l.games = Some(crate::games::layout(ui, text, s, Rect::new(edge, area_top, width - 2 * edge, area_h), l.narrow, false));
         return l;
     }
     // Convert all and Convert as wide as their words need, the panel never narrower than PANEL (gui_panel.panel_faces_update)
@@ -513,7 +542,7 @@ pub fn layout(ui: &Ui, text: &mut Text, s: Scale, size: (i32, i32)) -> Layout {
         Some(card) => y = card.rect.bottom(),
         None => ui.carded.set(false),
     }
-    let tip_text = ui.strings.t(&format!("daily_tip_{}", ui.tip + 1));
+    let tip_text = tip_text(ui);
     let arrow = s.px(12.0);
     let pad = (s.px(8.0), s.px(6.0));
     let tip_lines = text.wrap(&tip_text, panel_w - 2 - 2 * pad.0 - s.px(6.0) - arrow, style);
@@ -572,6 +601,26 @@ pub fn layout(ui: &Ui, text: &mut Text, s: Scale, size: (i32, i32)) -> Layout {
     l
 }
 
+/// The tip of the day.
+pub fn tip_text(ui: &Ui) -> String {
+    ui.strings.t(&format!("daily_tip_{}", ui.tip + 1))
+}
+
+/// How many ROMs the queue holds or games Play shows; Options has neither.
+pub fn page_count(ui: &Ui) -> String {
+    if ui.options_open { String::new() } else if ui.games.open { ui.games.count_text(&ui.strings) } else { ui.count_text() }
+}
+
+/// The last line's words, and whether discoveries are being counted (its dot turns then).
+pub fn footer_words(ui: &Ui) -> (String, bool) {
+    let counting = ui.player.counting();
+    let words = match &ui.player.progress {
+        Some(progress) => progress.clone(),
+        None => ui.strings.t(if counting { "knowledge_counting" } else { "footer" }),
+    };
+    (words, counting)
+}
+
 /// A list's columns, x and width in `room`, from their design widths, whether they stretch and their least width: more room
 /// goes to the stretching ones in proportion, less is taken from every column in proportion, none below its least, the
 /// first ones cut first.
@@ -626,6 +675,12 @@ pub fn hit(ui: &Ui, l: &Layout, x: i32, y: i32) -> Option<Target> {
         if crate::strip::cancel_box(Scale(l.strip_scale), strip).contains(x, y) {
             return Some(Target::StripCancel);
         }
+    }
+    if l.strip.is_some_and(|strip| strip.contains(x, y)) && ui.strip_line().is_some_and(|line| line.opens == Some(crate::strip::Opens::Phone)) {
+        return Some(Target::StripPhone);
+    }
+    if let Some(target) = l.modern.as_ref().and_then(|placed| crate::modern::hit(l, placed, x, y)) {
+        return Some(target);
     }
     if l.header.contains(x, y) {
         if let Some(btn) = l.band.hit(x, y).filter(|_| ui.ready) {
@@ -696,6 +751,9 @@ pub fn hit(ui: &Ui, l: &Layout, x: i32, y: i32) -> Option<Target> {
     if l.log_bar.contains(x, y) {
         return Some(Target::LogBar);
     }
+    if l.modern.as_ref().is_some_and(|placed| placed.log_head.contains(x, y)) {
+        return None;            // the log's title: nothing to select there
+    }
     if l.log.contains(x, y) {
         return Some(Target::Log);
     }
@@ -709,6 +767,19 @@ pub fn paint(ui: &mut Ui, l: &Layout, p: &mut Paint) {
     if let (true, Some(wall)) = (ui.ready || ui.wall.fullscreen, &l.wall) {
         crate::wall_draw::paint(ui, wall, p);
         paint_overlays(ui, l, p);
+        return;
+    }
+    if let Some(placed) = &l.modern {
+        // what is covered moves no more: the growing line is for what the pointer is really on
+        let grown = p.c.lit;
+        if ui.overlay.is_some() || ui.covers.is_some() || ui.board.is_some() || ui.memory.is_some() || ui.mp.modal() || !ui.extras.panels.is_empty() {
+            p.c.lit = 1.0;
+        }
+        crate::modern::paint(ui, l, placed, p);
+        p.c.lit = grown;
+        if ui.ready {
+            paint_overlays(ui, l, p);
+        }
         return;
     }
     paint_header(ui, l, p);
@@ -843,7 +914,7 @@ fn paint_button(ui: &Ui, p: &mut Paint, btn: Btn, rect: Rect) {
     let enabled = ui.enabled(btn);
     let target = Target::Button(btn);
     let held = ui.pressed == Some(target) && ui.hover == Some(target) || btn == Btn::Options && ui.options_open;
-    let state = State { hover: ui.hover == Some(target), pressed: held, disabled: !enabled };
+    let state = State { hover: ui.hover == Some(target), pressed: held, disabled: !enabled, keyed: false };
     p.button_face(rect, btn.look(), state);
     let accent = matches!(btn, Btn::Help | Btn::ConvertAll);
     let badge = (btn == Btn::NewPaths || btn == Btn::Update && ui.extras.news()) && enabled;
@@ -1060,6 +1131,9 @@ fn paint_file(p: &mut Paint, path: &str, cell: Rect, ink: crate::theme::Rgb, dim
 pub fn paint_heading(p: &mut Paint, heading: Rect, bar: Rect, captions: &[(String, i32, i32)], hovered: Option<usize>,
                      sorted: Option<(usize, bool)>) {
     let pal = p.pal;
+    if p.modern() {
+        return paint_heading_modern(p, heading, bar, captions, hovered, sorted);
+    }
     let style = p.ui(9.0);
     p.c.fill(heading, pal.panel);
     p.c.fill(Rect::new(bar.x, heading.y, bar.w, heading.h), pal.panel);
@@ -1088,6 +1162,28 @@ pub fn paint_heading(p: &mut Paint, heading: Rect, bar: Rect, captions: &[(Strin
     }
 }
 
+/// The same in « Moderne »: quiet captions on the list's own ground, the sorted one lit, a thin line under them.
+fn paint_heading_modern(p: &mut Paint, heading: Rect, bar: Rect, captions: &[(String, i32, i32)], hovered: Option<usize>, sorted: Option<(usize, bool)>) {
+    use crate::modern::kit;
+    let (t, hair, k) = (p.tones(), kit::hair(p.s), p.s.0);
+    p.c.fill(Rect::new(heading.x, heading.bottom() - hair, bar.right() - heading.x, hair), t.line);
+    let style = kit::plain(p.s, kit::SMALL);
+    let pad = p.px(crate::games::cell_pad(true));
+    for (index, (caption, at, w)) in captions.iter().enumerate() {
+        let reverse = sorted.filter(|(column, _)| *column == index).map(|(_, reverse)| reverse);
+        let mark = if reverse.is_some() { p.px(14.0) } else { 0 };
+        let shown = p.text.elide(caption, w - 2 * pad - mark, style);
+        let ink = if hovered == Some(index) || reverse.is_some() { t.text } else { t.muted };
+        p.text_left(Rect::new(heading.x + at + pad, heading.y, w - 2 * pad, heading.h), &shown, style, ink);
+        if let Some(reverse) = reverse {
+            let (x, y) = ((heading.x + at + pad + p.text.width(&shown, style) + p.px(9.0)) as f32, (heading.y + heading.h / 2) as f32);
+            let (tip, base) = if reverse { (y + 1.8 * k, y - 1.8 * k) } else { (y - 1.8 * k, y + 1.8 * k) };
+            p.c.line((x - 3.5 * k, base), (x, tip), 1.5 * k, t.accent);
+            p.c.line((x, tip), (x + 3.5 * k, base), 1.5 * k, t.accent);
+        }
+    }
+}
+
 fn paint_log(ui: &Ui, l: &Layout, p: &mut Paint) {
     let pal = p.pal;
     if l.log.h < p.px(14.0) {
@@ -1095,6 +1191,12 @@ fn paint_log(ui: &Ui, l: &Layout, p: &mut Paint) {
     }
     p.c.fill(l.log, pal.border);
     p.c.fill(l.log.inset(1, 1), pal.field);
+    paint_log_text(ui, l, p);
+}
+
+/// The log's lines, its selection, its times and its scrollbar: the same in every style.
+pub fn paint_log_text(ui: &Ui, l: &Layout, p: &mut Paint) {
+    let pal = p.pal;
     let style = mono_style(p.s);
     let line = p.text.line_height(style);
     let lines = &ui.log.lines;
@@ -1130,7 +1232,7 @@ fn paint_log(ui: &Ui, l: &Layout, p: &mut Paint) {
                 if let Some(seconds) = ui.log.stamp(row.line.wrapping_sub(ui.log.dropped)) {
                     let words = crate::model::clock_text(seconds);
                     let w = p.text.width(&words, style);
-                    p.text.draw(c, &words, area.x - stamp_gap - w, row.y, style, pal.subtle_border);
+                    p.text.draw(c, &words, area.x - stamp_gap - w, row.y, style, if ui.modern() { pal.disabled } else { pal.subtle_border });
                 }
             }
             // the welcome resting at the top keeps its colours: the logo in gold, the message's prefix in gold and its words in the text's
@@ -1162,8 +1264,8 @@ fn paint_footer(ui: &Ui, l: &Layout, p: &mut Paint) {
     let dot = p.px(7.0);
     // while the discoveries are counted, the green dot becomes a small turning gold circle and the line says so; what leaves
     // shows in the toolbar's strip
-    let sending = ui.player.counting().then(|| "knowledge_counting".to_string());
-    if sending.is_some() {
+    let (words, counting) = footer_words(ui);
+    if counting {
         let centre = (f.x + dot / 2, f.y + f.h / 2);
         p.spinner(centre, p.px(5.0) as f32, ui.clock.elapsed().as_secs_f32() * 1.2, pal.gold);
     } else {
@@ -1184,14 +1286,9 @@ fn paint_footer(ui: &Ui, l: &Layout, p: &mut Paint) {
     }
     let left = f.x + dot + p.px(6.0);
     // how many ROMs the queue holds or games Play shows; Options has neither
-    let count = if ui.options_open { String::new() } else if ui.games.open { ui.games.count_text(&ui.strings) } else { ui.count_text() };
+    let count = page_count(ui);
     let count_w = p.text.width(&count, style);
     let footer_room = ((right - left) / 2 - count_w / 2 - p.px(12.0)).max(0);
-    let words = match (&ui.player.progress, sending) {
-        (Some(progress), _) => progress.clone(),
-        (None, Some(key)) => ui.strings.t(key.as_str()),
-        (None, None) => ui.strings.t("footer"),
-    };
     let footer = p.text.elide(&words, footer_room, style);
     let footer_w = p.text.draw(p.c, &footer, left, y, style, pal.muted);
     // the count in the middle of the room the two texts leave
@@ -1202,10 +1299,10 @@ fn paint_footer(ui: &Ui, l: &Layout, p: &mut Paint) {
 }
 
 fn paint_tooltip(p: &mut Paint, text: &str, at: (i32, i32), size: (i32, i32)) {
-    let pal = p.pal;
-    let style = p.ui(9.0);
-    let (pad_x, pad_y) = (p.px(14.0), p.px(10.0));
-    let room = p.px(420.0).min(size.0 - 2 * pad_x - p.px(8.0));
+    let (pal, modern) = (p.pal, p.modern());
+    let style = if modern { crate::modern::kit::plain(p.s, 12.5) } else { p.ui(9.0) };
+    let (pad_x, pad_y) = if modern { (p.px(11.0), p.px(8.0)) } else { (p.px(14.0), p.px(10.0)) };
+    let room = p.px(if modern { 330.0 } else { 420.0 }).min(size.0 - 2 * pad_x - p.px(8.0));
     let lines = p.text.wrap(text, room, style);
     let line = p.text.line_height(style);
     let w = lines.iter().map(|text| p.text.width(text, style)).max().unwrap_or(0) + 2 * pad_x + 2;
@@ -1220,7 +1317,12 @@ fn paint_tooltip(p: &mut Paint, text: &str, at: (i32, i32), size: (i32, i32)) {
         y = (at.1 - h - p.px(8.0)).max(4);
     }
     let rect = Rect::new(x, y, w, h);
-    p.card(rect, pal.gold, pal.field);
+    if modern {
+        let t = p.tones();
+        p.boxed(rect, 10.0, t.line_strong, t.over);
+    } else {
+        p.card(rect, pal.gold, pal.field);
+    }
     let mut top = y + 1 + pad_y;
     for text in &lines {
         p.text.draw(p.c, text, x + 1 + pad_x, top, style, pal.text);

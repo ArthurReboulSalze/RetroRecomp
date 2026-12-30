@@ -463,7 +463,7 @@ class ConversionWiringTests(unittest.TestCase):
         self.addCleanup(knowledge._side_games.cache_clear)
         for item in (mock.patch.dict(os.environ, environment, clear=True), mock.patch('retrorecomp.paths.data_directory', return_value=self.datas),
                      mock.patch('retrorecomp.library.library_root', side_effect=lambda system='sms': self.root / 'library' / system),
-                     mock.patch('retrorecomp.paths.ROOT', self.root), mock.patch('retrorecomp.gba.bios_status', return_value='known'),
+                     mock.patch('retrorecomp.paths.ROOT', self.root), mock.patch('retrorecomp.gba_bios.record', return_value={'sha256': 'ab' * 32, 'kind': 'original'}),
                      mock.patch('retrorecomp.platforms.require_backend'), mock.patch('retrorecomp.core.toolchain', return_value=(None, 'Ninja')),
                      mock.patch('retrorecomp.gba_engine.checkout', return_value=self.root),
                      mock.patch('retrorecomp.gba_engine.stage', return_value=(self.root, [])), mock.patch.object(build, 'recompiler', return_value=self.root),
@@ -477,7 +477,7 @@ class ConversionWiringTests(unittest.TestCase):
         self.configs.append(Path(config).read_text(encoding='utf-8'))
         return {'functions': 10 + len(self.configs), 'arm': 5, 'thumb': 5, 'shards': 1}
 
-    def run_scenario(self, host, rom_file, sha1, bios, runs, name, frames, script, timeout=None, reference=False):
+    def run_scenario(self, host, rom_file, sha1, bios, runs, name, frames, script, timeout=None, reference=False, bios_sha1=''):
         number = len(self.configs)
         misses = '' if reference else self.misses.get(number, '')
         interpreted = 0 if reference or not misses else 40

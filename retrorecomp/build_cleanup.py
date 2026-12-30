@@ -75,9 +75,9 @@ REMOVING = '.retro-recomp-removing-'
 #   mitchell arcade_conversion mitchell/<set>-<sha12>      (the same)
 #   scummvm scummvm_export.py  scummvm/<sha12>
 #   x68     x68000_conversion  x68/<win|win-llvm|linux>/<SDK12>/<machine16>
-#   amiga   amiga_conversion   amiga/<win|win-llvm|linux>/<SDK12>/<sha16>
+#   amiga   amiga_conversion   amiga/<win|win-llvm|linux|linux-anvil>/<SDK12>/<sha16>
 #   n64     n64_conversion     n64/<win|win-llvm|linux>/<SDK12>/<sha16>
-#   atarist atarist_conversion atarist/<win|win-llvm|linux>/<SDK12>/<sha16>/<TOS16>
+#   atarist atarist_conversion atarist/<win|win-llvm|linux|linux-anvil>/<SDK12>/<sha16>/<TOS16>
 #                              (the <SDK12> base is shared: only the game below)
 #   c64     c64_conversion     c64/<win|win-llvm|linux>/<SDK12>/<sha16>/<ROMs12>
 #                              (the Atari ST's layout, the ROMs' tag being 12 hex; beside the games, the base keeps `reference/`
@@ -92,7 +92,7 @@ _SNES = re.compile(r'snes-rom-([0-9a-f]{16}|[0-9a-f]{32}|[0-9a-f]{64})')
 _NG = re.compile(r'ng-([0-9a-f]{20})(?:-native|-[0-9a-f]{8})?')
 _CPS1 = re.compile(r'[0-9a-z_]+-([0-9a-f]{12})')
 _PCE = re.compile(r'([0-9a-f]{12})')
-_X68_HOST = re.compile(r'win(?:-llvm)?|linux')
+_X68_HOST = re.compile(r'win(?:-llvm)?|linux(?:-anvil)?')      # each compiler's own folder (toolchain.suffix)
 _X68_SDK = re.compile(r'[0-9a-f]{12}')
 _X68_GAME = re.compile(r'[0-9a-f]{16}')
 _MSX = re.compile(r'([0-9a-f]{12})-[0-9a-f]{8}')

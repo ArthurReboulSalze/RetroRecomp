@@ -224,7 +224,8 @@ class CoverApplier:
 
     def start_cover_apply(self, jobs, each=None):
         """Apply each (game, image) in turn on a thread of its own; `each(outcome)` (any thread) follows every game, and the
-        end posts one summary line. One run at a time: a second request waits for the first to end."""
+        end posts one summary line. One run at a time: a second request waits for the first to end. `covers_writing` (done, total)
+        says how far it is, before each game and once it is over, whatever ended it."""
         from .cover_apply import apply_cover
         from .paths import data_directory
         work = data_directory() / 'cover-apply'
@@ -236,23 +237,27 @@ class CoverApplier:
         def worker():
             from .core import outside_conversions
             with lock, outside_conversions():       # the window's own work: a batch's Pause and Stop leave its UPX alone (R3)
-                applied, refused = 0, 0
-                for game, image in jobs:
-                    if image is None:
-                        refused += 1
-                        continue
-                    outcome = apply_cover(game, image, work=work, busy=self.cover_game_busy,
-                                          emit=lambda text: self.messages.put(('log', text)))
-                    applied += outcome.applied
-                    refused += not outcome.applied
-                    if not outcome.applied:
-                        self.messages.put(('log', self.tr_en('cover_apply_left', title=game.title,
-                                                             reason=self.en.cover_apply_reason(outcome))))
-                    if each is not None:
-                        each(outcome)
-                    self.messages.put(('cover_applied', game))
-                self.messages.put(('log', self.tr_en('cover_apply_done', applied=applied, refused=refused)))
-                self.messages.put(('collection_changed',))
+                try:
+                    applied, refused = 0, 0
+                    for done, (game, image) in enumerate(jobs):
+                        self.messages.put(('covers_writing', done, len(jobs)))
+                        if image is None:
+                            refused += 1
+                            continue
+                        outcome = apply_cover(game, image, work=work, busy=self.cover_game_busy,
+                                              emit=lambda text: self.messages.put(('log', text)))
+                        applied += outcome.applied
+                        refused += not outcome.applied
+                        if not outcome.applied:
+                            self.messages.put(('log', self.tr_en('cover_apply_left', title=game.title,
+                                                                 reason=self.en.cover_apply_reason(outcome))))
+                        if each is not None:
+                            each(outcome)
+                        self.messages.put(('cover_applied', game))
+                    self.messages.put(('log', self.tr_en('cover_apply_done', applied=applied, refused=refused)))
+                    self.messages.put(('collection_changed',))
+                finally:
+                    self.messages.put(('covers_writing', len(jobs), len(jobs)))
         threading.Thread(target=worker, daemon=True).start()
 
     def cover_apply_reason(self, outcome):

@@ -349,21 +349,35 @@ impl App {
 
     /// Scroll so the tile shows, its growth and frame included.
     pub(crate) fn wall_see(&mut self, index: usize) {
-        let wall = &mut self.ui.wall;
-        let grid = wall.grid;
-        if grid.columns == 0 {
-            wall.see_after_layout = true;
+        if self.ui.wall.grid.columns == 0 {
+            self.ui.wall.see_after_layout = true;
             return;
         }
-        let px = |value: f32| (value * if wall.fullscreen { crate::wall::SCALE_TV } else { 1.0 } * self.scale).round() as i32;
-        let (_, y) = grid.origin(index);
-        let top = y - (grid.cover_h as f32 * (FOCUS_GROWTH - 1.0)).round() as i32 - px(8.0);
-        let bottom = top + grid.tile_h + px(8.0);
+        let (top, bottom) = self.tile_span(index);
+        let wall = &mut self.ui.wall;
         if top < wall.scroll {
             wall.scroll = top.max(0);
         } else if bottom > wall.scroll + wall.view_h {
             wall.scroll = (bottom - wall.view_h).max(0);
         }
+    }
+
+    /// From where to where a tile is seen whole in the wall, its growth and frame included.
+    fn tile_span(&self, index: usize) -> (i32, i32) {
+        let wall = &self.ui.wall;
+        let grid = wall.grid;
+        let growth = if self.ui.modern() { 0.0 } else { FOCUS_GROWTH - 1.0 };       // « Moderne » has an edge round it
+        let px = |value: f32| (value * if wall.fullscreen { crate::wall::SCALE_TV } else { 1.0 } * self.scale).round() as i32;
+        let (_, y) = grid.origin(index);
+        let top = y - (grid.cover_h as f32 * growth).round() as i32 - px(8.0);
+        (top, top + grid.tile_h + px(8.0))
+    }
+
+    /// Its cover and its title are all in a wall `view_h` high; the empty gap under the title does not count.
+    fn seen_whole(&self, index: usize, view_h: i32) -> bool {
+        let wall = &self.ui.wall;
+        let y = wall.grid.origin(index).1 - wall.scroll;
+        y >= 0 && y + wall.grid.tile_h - wall.grid.gap <= view_h
     }
 
     pub(crate) fn wall_step(&mut self, dx: i32, dy: i32) {
@@ -815,8 +829,17 @@ impl App {
     /// How often the front-end draws while something of it moves (the strip, a menu, the recompilations' ring).
     pub(crate) fn wall_period(&self) -> Option<u64> {
         let now = self.now();
-        let wall = &self.ui.wall;
-        (wall.open && wall.animated(now)).then(|| if wall.badge.0 > 0 && !wall.strip.moving(now) { 50 } else { 16 })
+        let ui = &self.ui;
+        let wall = &ui.wall;
+        if !wall.open {
+            return None;
+        }
+        // the line of what goes on (wall_draw/work.rs), and « Moderne »'s Refresh picture that turns
+        let line = ui.strip.moving().then_some(33);
+        let doing = (crate::wall_draw::says_doing(ui) && ui.doing().is_some_and(|doing| doing.turns)).then_some(50);
+        let turns = (ui.modern() && (ui.games.working || wall.refresh_turn(now).is_some())).then_some(33);
+        let own = wall.animated(now).then(|| if wall.badge.0 > 0 && !wall.strip.moving(now) { 50 } else { 16 });
+        own.into_iter().chain(line).chain(doing).chain(turns).min()
     }
 
     pub(crate) fn wall_tick(&mut self) -> Option<Instant> {
@@ -825,7 +848,8 @@ impl App {
         }
         let now = self.now();
         if let Some(l) = &self.layout.wall {
-            let (grid, view_h) = (l.grid, l.wall.h);
+            let (grid, view_h, worked) = (l.grid, l.wall.h, crate::wall_draw::work_lines(l));
+            let painted = self.ui.wall.scroll;
             let wall = &mut self.ui.wall;
             let bound = (grid.cover_w, grid.cover_h);
             if grid != wall.grid {
@@ -837,13 +861,23 @@ impl App {
                 }
                 wall.grid = grid;
             }
-            wall.view_h = view_h;
+            // the line of what goes on takes its height from the wall: the chosen cover, seen whole before, still is
+            let (comes, before) = (worked > wall.worked, wall.view_h);
+            (wall.view_h, wall.worked) = (view_h, worked);
+            if comes {
+                let focus = self.ui.wall.focus;
+                self.ui.wall.see_after_layout |= self.seen_whole(focus, before) && self.tile_span(focus).1 - self.ui.wall.scroll > view_h;
+            }
+            let wall = &mut self.ui.wall;
             let most = (grid.height(wall.games.len()) - view_h).max(0);
             wall.scroll = wall.scroll.clamp(0, most);
             if wall.see_after_layout {
                 wall.see_after_layout = false;
                 let focus = wall.focus;
                 self.wall_see(focus);
+            }
+            if self.ui.wall.scroll != painted {
+                self.redraw();              // the frame on the screen has the other place: a click would not find what it shows
             }
             self.wall_covers(bound);
         }
@@ -875,7 +909,13 @@ impl App {
         }
         // the green tick goes away by itself; the covers behind the screen are planned again when due
         let planned = self.wall_decoder.as_ref().and_then(|decoder| decoder.planner.next).filter(|at| *at > now);
-        self.ui.wall.badge.1.into_iter().chain(planned).min()
+        let wall = &mut self.ui.wall;
+        let turns = wall.quiet_refresh.map(|(since, _)| since + crate::wall::TURNS_AFTER);
+        if turns.is_some_and(|at| at <= now) && wall.refresh_turn(now).is_none() {
+            wall.quiet_refresh = None;                  // its last turn is over: the picture at rest
+            self.redraw();
+        }
+        self.ui.wall.badge.1.into_iter().chain(planned).chain(turns.filter(|at| *at > now)).min()
     }
 
     // --- the services' answers and events -------------------------------------------------------------------------------
@@ -1047,6 +1087,10 @@ impl App {
             "pad" => {
                 let button = event.get("button").str().to_string();
                 self.pad_event(&button, event.get("dx").num() as i32, event.get("dy").num() as i32);
+            }
+            "games_refreshing" => {
+                let now = self.now();
+                self.ui.wall.refresh_told(event.get("on").bool(), now);
             }
             "programs_changed" => {
                 if self.ui.wall.open {

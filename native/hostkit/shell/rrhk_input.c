@@ -348,6 +348,36 @@ static void binding_entry(wchar_t *sec, wchar_t *key, int p, int action, bool pa
         swprintf(key, 48, L"%ls", rrhk.machine->actions[action].ini_key);
     }
 }
+/* The second gamepad page of a console (RrhkMachine.second_pad_page): the CPS games with six buttons, whose layout is not that of the others.
+ * What it reads until it has entries of its own is the page they all shared before 1.20.0, so a choice made then is kept. The first change made to
+ * either page writes it whole as it reads at that moment: a change of one page then never reaches the other. */
+static bool second_own[RRHK_MAX_PLAYERS];      /* it has entries of its own in the file in use */
+static void second_entry(wchar_t *sec, wchar_t *key, int p, int action) {
+    section(sec, p, true);
+    swprintf(key, 48, L"%ls%ls", rrhk.machine->second_pad_page, rrhk.machine->actions[action].ini_key);
+}
+static bool second_present(int p, const wchar_t *file) {
+    enum { ABSENT = PAD_DEFAULT - 1 };         /* « the default » is an entry: a page given back to the kit is still its own */
+    wchar_t sec[64], key[48];
+    for (int a = 0; rrhk.machine->second_pad_page && file[0] && a < rrhk.machine->action_count; ++a) {
+        second_entry(sec, key, p, a);
+        if (rr_ini_int(sec, key, ABSENT, file) != ABSENT) return true;
+    }
+    return false;
+}
+static void second_give(int p) {               /* the file can be written (rrhk_write_ready) */
+    if (!rrhk.machine->second_pad_page || second_own[p]) return;
+    second_own[p] = true;
+    if (second_present(p, rrhk.ini_file)) return;
+    wchar_t sec[64], key[48], value[16];
+    if (!rrhk_write_ready()) return;
+    for (int a = 0; a < rrhk.machine->action_count; ++a) {
+        binding_entry(sec, key, p, a, true);
+        swprintf(value, 16, L"%d", rr_ini_int(sec, key, PAD_DEFAULT, rrhk.ini_file));
+        second_entry(sec, key, p, a);
+        rr_ini_set(sec, key, value, rrhk.ini_file);
+    }
+}
 
 static void load_choice(int p);
 static void load_capabilities(void);
@@ -449,7 +479,8 @@ void rrhk_load_bindings(void) {
     const int crt_default = m->crt_style >= 0 && m->crt_style < RR_CRT_STYLES ? m->crt_style : RR_CRT_SOFT;
     rrhk.fullscreen_last = 1;
     if (RRHK_NO_WINDOW) rrhk.fullscreen = rrhk.fullscreen_last = RRHK_FIRST_DISPLAY;
-    rrhk.crt_style = crt_default; rrhk.lcd_style = RR_LCD_REAL; rrhk.crt_picture = RRHK_CRT_PICTURE_INTERNAL;
+    rrhk.crt_style = crt_default; rrhk.lcd_style = RR_LCD_REAL; rrhk.crt_picture = RRHK_CRT_PICTURE_INTERNAL; rrhk.crt_curved = 0;
+    rrhk.tv_shape = 0;
     rrhk.crt_mask = RRHK_CRT_MASK_FIRST; rrhk.touch_stick = rrhk.touch_gun = 0;
     fit_reset(); fit_game_pair[0] = fit_game_pair[1] = false;
     wheel_load_actions();
@@ -462,10 +493,12 @@ void rrhk_load_bindings(void) {
         const int lcd = rr_ini_int(rrhk.video_section, L"lcd_style", RR_LCD_REAL, rrhk.read_file);
         rrhk.crt_style = crt >= 0 && crt < RR_CRT_STYLES ? crt : crt_default;
         rrhk.lcd_style = lcd >= 0 && lcd < RR_LCD_STYLES ? lcd : RR_LCD_REAL;
+        rrhk.crt_curved = rr_ini_int(rrhk.video_section, L"crt_curved", 0, rrhk.read_file) == 1;      /* a file of 1.15.6 has the filter alone */
         const int picture = rr_ini_int(rrhk.video_section, L"crt_picture", RRHK_CRT_PICTURE_INTERNAL, rrhk.read_file);
         rrhk.crt_picture = picture >= 0 && picture < RRHK_CRT_PICTURES ? picture : RRHK_CRT_PICTURE_INTERNAL;
         const int mask = rr_ini_int(rrhk.video_section, L"crt_mask", RRHK_CRT_MASK_FIRST, rrhk.read_file);
         rrhk.crt_mask = mask >= 0 && mask < RR_CRT_MASKS ? mask : RRHK_CRT_MASK_FIRST;
+        rrhk.tv_shape = m->tv_width && rr_ini_int(rrhk.video_section, L"picture_shape", 0, rrhk.read_file) == 1;       /* D74 */
         rrhk.touch_stick = rr_ini_int(rrhk.video_section, L"touch_stick", 0, rrhk.read_file) == 1;
         rrhk.touch_gun = rr_ini_int(rrhk.video_section, L"touch_gun", 0, rrhk.read_file) == 1;
         fit_scope_load(-1);                                                                        /* D65 */
@@ -493,8 +526,10 @@ void rrhk_load_bindings(void) {
      * (rrhk_assign), and the Delete of a clearable machine (X68000) writes it too. A missing entry keeps the default. */
     enum { MISSING = PAD_DEFAULT };
     for (int p = 0; p < m->players(); ++p) for (int mode = 0; mode < 2; ++mode) {
+        if (mode) second_own[p] = second_present(p, rrhk.read_file);
         for (int a = 0; a < m->action_count; ++a) {
-            binding_entry(sec, entry, p, a, mode != 0);
+            if (mode && m->on_second_pad_page && second_own[p]) second_entry(sec, entry, p, a);
+            else binding_entry(sec, entry, p, a, mode != 0);
             const int value = rr_ini_int(sec, entry, MISSING, rrhk.read_file);
             if (mode && value != MISSING) saved_button[p][a] = true;
             if (mode && RRHK_PAD_IS_COMBO(value) && rrhk_action_combines(a)) rrhk_combo_load(p, a, value);      /* D44 */
@@ -588,17 +623,19 @@ void rrhk_key_rows_settle(void) {
 static bool write_entry(int p, int action, bool pad, int number) {
     if (!rrhk_write_ready()) return false;
     wchar_t sec[64], entry[48], value[16];
-    binding_entry(sec, entry, p, action, pad);
+    if (pad) second_give(p);
+    if (pad && rrhk.machine->on_second_pad_page) second_entry(sec, entry, p, action);
+    else binding_entry(sec, entry, p, action, pad);
     swprintf(value, 16, L"%d", number);
     return rr_ini_set(sec, entry, value, rrhk.ini_file) != 0;
 }
 static bool store_entry(int p, int action, bool pad) {
     if (pad) {
-        const bool layout = face(place[p][action]) || face((int)rrhk.buttons[p][action]);
+        const bool moves = layout(p, action) || face((int)rrhk.buttons[p][action]);
         placed[p][action] = false; saved_button[p][action] = true;
         /* D73: the page is the player's, as it stands. What the next start gives anyway is not written, nor a « Key » row that was dropped: it is
          * still no choice of the player's (D48). */
-        if (layout) for (int a = 0; a < rrhk.machine->action_count; ++a) if (placed[p][a]) {
+        if (moves) for (int a = 0; a < rrhk.machine->action_count; ++a) if (placed[p][a]) {
             const bool dropped = rrhk.machine->key_rows && a >= rrhk.machine->key_rows - 1 && (int)rrhk.buttons[p][a] < 0;
             placed[p][a] = false;
             if (dropped || rrhk.buttons[p][a] == former_place(p, a)) continue;
@@ -698,7 +735,7 @@ void rrhk_restore_page(void) {
         if (!pad) kit_key[p][a] = wanted_kit[a];
     }
     if (pad) {      /* D73: the page is the kit's again, by place on this pad and on the next one */
-        for (int a = 0; a < m->action_count; ++a) if (face(place[p][a])) { placed[p][a] = true; saved_button[p][a] = false; write_entry(p, a, true, PAD_DEFAULT); }
+        for (int a = 0; a < m->action_count; ++a) { placed[p][a] = layout(p, a); saved_button[p][a] = false; write_entry(p, a, true, PAD_DEFAULT); }
         place_follow(p);
     }
     if (p == 0) rrhk_combo_restore(pad);
@@ -1044,6 +1081,7 @@ void rrhk_keep_held_keys(void) {
     for (int k = 0; k < count && k < SDL_NUM_SCANCODES; ++k) if (state[k]) { held_back[k] = 1; any_held_back = true; }
     for (int p = 0; p < RRHK_MAX_PLAYERS; ++p) rrhk_pad_hide_held(p);
 }
+void rrhk_hide_key(SDL_Scancode key) { if (key && SDL_GetKeyboardState(NULL)[key]) { held_back[key] = 1; any_held_back = true; } }
 const Uint8 *rrhk_keyboard_state(void);
 /* Every frame, read or not by the game: what was let go is the game's again, so a new press after it is never kept back. */
 void rrhk_kept_update(void) {
@@ -1092,6 +1130,11 @@ bool rrhk_alt_enter(const SDL_Event *event) {
     return true;
 }
 
+/* The key of player p's control `a` is down in `state`. Either Shift is Select/Coin (retro_keyboard.h). */
+bool rrhk_control_key(const Uint8 *state, int p, int a) {
+    return rr_keyboard_held(state, rrhk.keys[p][a], &rrhk.keys[0][0], (int)(sizeof rrhk.keys / sizeof rrhk.keys[0][0]));
+}
+
 uint16_t rrhk_local_pad_word(int p, uint64_t frame) {
     if (rrhk_script_on) return rrhk_script_word(p, frame);      /* a hidden-window test run with a script: rrhk_script.inc */
     const RrhkMachine *m = rrhk.machine;
@@ -1100,8 +1143,7 @@ uint16_t rrhk_local_pad_word(int p, uint64_t frame) {
     const bool keyboard = !m->keyboard_pad || m->keyboard_pad();
     for (int a = 0; a < m->action_count; ++a) {
         const RrhkAction *action = &m->actions[a];
-        /* Enter is Start and either Shift is Select/Coin (retro_keyboard.h). */
-        bool down = (keyboard && rr_keyboard_held(state, rrhk.keys[p][a], &rrhk.keys[0][0], (int)(sizeof rrhk.keys / sizeof rrhk.keys[0][0]))) ||
+        bool down = (keyboard && rrhk_control_key(state, p, a)) ||
             (pad_held(p, rrhk.pads[p], rrhk.buttons[p][a]) && !rrhk_gun_button(p, rrhk.buttons[p][a]) && !wheel_button(p, rrhk.buttons[p][a])) ||
             (m->action_held && m->action_held(p, a));
         if (action->group == RRHK_FACE) down = rr_autofire(&fire_state[p][a], down, rrhk.autofire != 0, frame);
@@ -1320,6 +1362,16 @@ void rrhk_lcd_style_set(int style) {
         snprintf(rrhk.status, sizeof rrhk.status, "%s", rr_tr("Config unavailable"));
 }
 
+bool rrhk_crt_shown(void) { return rrhk.filter == RR_FILTER_CRT_FLAT || rrhk.filter == RR_FILTER_CRT_CURVED; }
+bool rrhk_crt_curved(void) { return rrhk_crt_shown() ? rrhk.filter == RR_FILTER_CRT_CURVED : rrhk.crt_curved != 0; }
+/* Compared with the file, not with the memory: an older game may have left the filter curved and no key, or changed the filter alone. */
+void rrhk_crt_curved_set(bool curved) {
+    rrhk.crt_curved = curved;
+    if (!rrhk.ini_file[0] || (rr_ini_int(rrhk.video_section, L"crt_curved", 0, rrhk.read_file) == 1) == curved) return;
+    if (!rrhk_write_ready() || !rr_display_save(rrhk.ini_file, rrhk.data_dir, rrhk.video_section, L"crt_curved", curved))
+        snprintf(rrhk.status, sizeof rrhk.status, "%s", rr_tr("Config unavailable"));
+}
+
 /* D35, a 3D machine's « CRT picture »: the next value, named and kept in [<Console>.Video] crt_picture. */
 void rrhk_crt_picture_next(int step) {
     rrhk.crt_picture = ((rrhk.crt_picture + step) % RRHK_CRT_PICTURES + RRHK_CRT_PICTURES) % RRHK_CRT_PICTURES;
@@ -1332,6 +1384,18 @@ void rrhk_crt_mask_next(int step) {
     rrhk.crt_mask = ((rrhk.crt_mask + step) % RR_CRT_MASKS + RR_CRT_MASKS) % RR_CRT_MASKS;
     rrhk_notice(rrhk_crt_mask_name(rrhk.crt_mask), 1800);
     if (!rrhk_write_ready() || !rr_display_save(rrhk.ini_file, rrhk.data_dir, rrhk.video_section, L"crt_mask", rrhk.crt_mask))
+        snprintf(rrhk.status, sizeof rrhk.status, "%s", rr_tr("Config unavailable"));
+}
+/* D74, « Picture shape »: square pixels or a television's, named and kept in [<Console>.Video] picture_shape (0, 1). The window follows at once. */
+void rrhk_tv_shape_next(void) {
+    const RrhkMachine *m = rrhk.machine;
+    SDL_Window *win = rrhk_window();
+    if (!m->tv_width) return;
+    rrhk.tv_shape = !rrhk.tv_shape;
+    if (win && m->minimum_window) SDL_SetWindowMinimumSize(win, rrhk_shown_width(), m->raster_height());
+    rrhk_window_shape_changed();
+    rrhk_notice(rr_tr(rrhk.tv_shape ? "TV" : "Square pixels"), 1800);
+    if (!rrhk_write_ready() || !rr_display_save(rrhk.ini_file, rrhk.data_dir, rrhk.video_section, L"picture_shape", rrhk.tv_shape))
         snprintf(rrhk.status, sizeof rrhk.status, "%s", rr_tr("Config unavailable"));
 }
 /* D65: the size where the player is; set at each step, written once (rrhk_events.c: let go, the bar left, the game closed). */

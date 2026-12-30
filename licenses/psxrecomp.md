@@ -16,7 +16,7 @@ under PSXRecomp's terms.
 | `native/psxr_machine/psxr_precision.h` | the rules of `runtime/src/pgxp.cpp` for a load, a store, an operation and a move to the GTE, and the layout of its slot |
 
 They are under PSXRecomp's terms, not under the MIT licence of this repository, and are here with the permission of its author (mstan, RetroPortingToolKit), as the
-owner of Retro-Recomp received it. That is a permission given to this project, not a licence for others beyond the one below.
+owner of Retro-Recomp received it in writing on 30 December 2026: [psxrecomp-saturnllr-permission.md](psxrecomp-saturnllr-permission.md). That is a permission given to this project, not a licence for others beyond the one below.
 
 Everything else in `native/psxr_machine` is Retro-Recomp's own, under MIT: it calls the engine or is called by it. `psxr_card.h` and `psxr_display.h` are compiled as a part of
 an engine's file, and are under its terms in the program that results. The console's clock is not here: `psxr_translated.h` has the engine's own `psx_cyc.h` read when a game is built.

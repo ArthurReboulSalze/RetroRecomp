@@ -286,7 +286,7 @@ static void own_path(void) {
  * while a menu is open. */
 static void enter_row(void) {
     rrhk_ui()->menu = RRHK_MENU_OPTIONS;
-    for (int k = rrhk_option_selected(); k < rrhk_option_index(RRHK_KEY_PROFILE); ++k) key(SDL_SCANCODE_DOWN);
+    for (int k = rrhk_option_selected(); k < rrhk_option_index(RRHK_KEY_PROFILE); ++k) if (!rrhk_option_idle(k)) key(SDL_SCANCODE_DOWN);
     key(SDL_SCANCODE_RETURN); key(SDL_SCANCODE_ESCAPE);
 }
 static void switch_script(int frame) {

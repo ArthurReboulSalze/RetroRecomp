@@ -112,7 +112,7 @@ ROMs. Without the mark, so with a player's own BIOS, the bit is never touched. A
 ### NeoFree BIOS
 
 [NeoFree BIOS](https://github.com/ArthurReboulSalze/NeoFree-BIOS) is a free system ROM written from nothing, MIT, by its own project. Release
-0.3.2 is inside the converter and is the only ROM of this repository ([notice](../licenses/neofree-bios.md)); one release is accepted at a time,
+0.3.2 is inside the converter ([notice](../licenses/neofree-bios.md)); one release is accepted at a time,
 by the exact content of its four system files (`retrorecomp/neogeo_neofree.py`). The archive is the one its project publishes, unchanged: it holds
 the same system ROM under 18 more names, for other emulators. None of them is read here, `neo-epo.bin` included (no console AES comes with it), and
 a game embeds the four files alone. A player who chooses that download as their own BIOS gets the same games as with the one inside.

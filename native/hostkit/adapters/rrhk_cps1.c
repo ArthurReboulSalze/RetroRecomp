@@ -21,6 +21,13 @@ static unsigned save_notice(void) { return rr_cps1_save_held() ? RRHK_SAVE_IN_US
  * 1-3, Start and Coin), and F2 binds the rest. */
 #define PADS(button) {button, button, button, button}
 enum { A, B, C, X, Y, Z, START, COIN, UP, DOWN, LEFT, RIGHT, ACTIONS };
+#define SYSTEM_AND_DIRECTIONS \
+    {"Start", L"Start", 64, RRHK_SYSTEM, 0, {SDL_SCANCODE_RETURN, SDL_SCANCODE_KP_ENTER}, PADS(SDL_CONTROLLER_BUTTON_START)}, \
+    {"Coin", L"Coin", 128, RRHK_SYSTEM, 0, {SDL_SCANCODE_LSHIFT, SDL_SCANCODE_KP_0}, PADS(SDL_CONTROLLER_BUTTON_BACK)}, \
+    {"Up", L"Up", 256, RRHK_DIR, 0, {SDL_SCANCODE_UP, SDL_SCANCODE_KP_5}, PADS(SDL_CONTROLLER_BUTTON_DPAD_UP)}, \
+    {"Down", L"Down", 512, RRHK_DIR, 0, {SDL_SCANCODE_DOWN, SDL_SCANCODE_KP_2}, PADS(SDL_CONTROLLER_BUTTON_DPAD_DOWN)}, \
+    {"Left", L"Left", 1024, RRHK_DIR, 0, {SDL_SCANCODE_LEFT, SDL_SCANCODE_KP_1}, PADS(SDL_CONTROLLER_BUTTON_DPAD_LEFT)}, \
+    {"Right", L"Right", 2048, RRHK_DIR, 0, {SDL_SCANCODE_RIGHT, SDL_SCANCODE_KP_3}, PADS(SDL_CONTROLLER_BUTTON_DPAD_RIGHT)}
 static const RrhkAction actions[ACTIONS] = {
     {"Button 1", L"B1", 1, RRHK_FACE, 0, {SDL_SCANCODE_S, SDL_SCANCODE_KP_7}, PADS(SDL_CONTROLLER_BUTTON_A), NULL, SDLK_w},
     {"Button 2", L"B2", 2, RRHK_FACE, 0, {SDL_SCANCODE_D, SDL_SCANCODE_KP_8}, PADS(SDL_CONTROLLER_BUTTON_B), NULL, SDLK_x},
@@ -28,12 +35,27 @@ static const RrhkAction actions[ACTIONS] = {
     {"Button 4", L"B4", 8, RRHK_FACE, 0, {SDL_SCANCODE_E, SDL_SCANCODE_KP_4}, PADS(SDL_CONTROLLER_BUTTON_Y), NULL, SDLK_a},
     {"Button 5", L"B5", 16, RRHK_FACE, 0, {SDL_SCANCODE_R, SDL_SCANCODE_KP_6}, PADS(SDL_CONTROLLER_BUTTON_LEFTSHOULDER), NULL, SDLK_s},
     {"Button 6", L"B6", 32, RRHK_FACE, 0, {SDL_SCANCODE_T, SDL_SCANCODE_KP_PLUS}, PADS(SDL_CONTROLLER_BUTTON_RIGHTSHOULDER), NULL, SDLK_d},
-    {"Start", L"Start", 64, RRHK_SYSTEM, 0, {SDL_SCANCODE_RETURN, SDL_SCANCODE_KP_ENTER}, PADS(SDL_CONTROLLER_BUTTON_START)},
-    {"Coin", L"Coin", 128, RRHK_SYSTEM, 0, {SDL_SCANCODE_LSHIFT, SDL_SCANCODE_KP_0}, PADS(SDL_CONTROLLER_BUTTON_BACK)},
-    {"Up", L"Up", 256, RRHK_DIR, 0, {SDL_SCANCODE_UP, SDL_SCANCODE_KP_5}, PADS(SDL_CONTROLLER_BUTTON_DPAD_UP)},
-    {"Down", L"Down", 512, RRHK_DIR, 0, {SDL_SCANCODE_DOWN, SDL_SCANCODE_KP_2}, PADS(SDL_CONTROLLER_BUTTON_DPAD_DOWN)},
-    {"Left", L"Left", 1024, RRHK_DIR, 0, {SDL_SCANCODE_LEFT, SDL_SCANCODE_KP_1}, PADS(SDL_CONTROLLER_BUTTON_DPAD_LEFT)},
-    {"Right", L"Right", 2048, RRHK_DIR, 0, {SDL_SCANCODE_RIGHT, SDL_SCANCODE_KP_3}, PADS(SDL_CONTROLLER_BUTTON_DPAD_RIGHT)}};
+    SYSTEM_AND_DIRECTIONS};
+/* A six-button panel by place (D73): two rows of three, the punches (1 to 3) above on the left button, the top one and L1, the kicks (4 to 6) below on the
+ * bottom button, the right one and R1. Which sets have one is the board's catalogue's word: buttons 5 and 6 are in this game's input table. */
+static const RrhkAction six_actions[ACTIONS] = {
+    {"Button 1", L"B1", 1, RRHK_FACE, 0, {SDL_SCANCODE_S, SDL_SCANCODE_KP_7}, PADS(SDL_CONTROLLER_BUTTON_X), NULL, SDLK_w, RRHK_FORMER_PAD(SDL_CONTROLLER_BUTTON_A)},
+    {"Button 2", L"B2", 2, RRHK_FACE, 0, {SDL_SCANCODE_D, SDL_SCANCODE_KP_8}, PADS(SDL_CONTROLLER_BUTTON_Y), NULL, SDLK_x, RRHK_FORMER_PAD(SDL_CONTROLLER_BUTTON_B)},
+    {"Button 3", L"B3", 4, RRHK_FACE, 0, {SDL_SCANCODE_F, SDL_SCANCODE_KP_9}, PADS(SDL_CONTROLLER_BUTTON_LEFTSHOULDER), NULL, SDLK_c, RRHK_FORMER_PAD(SDL_CONTROLLER_BUTTON_X)},
+    {"Button 4", L"B4", 8, RRHK_FACE, 0, {SDL_SCANCODE_E, SDL_SCANCODE_KP_4}, PADS(SDL_CONTROLLER_BUTTON_A), NULL, SDLK_a, RRHK_FORMER_PAD(SDL_CONTROLLER_BUTTON_Y)},
+    {"Button 5", L"B5", 16, RRHK_FACE, 0, {SDL_SCANCODE_R, SDL_SCANCODE_KP_6}, PADS(SDL_CONTROLLER_BUTTON_B), NULL, SDLK_s, RRHK_FORMER_PAD(SDL_CONTROLLER_BUTTON_LEFTSHOULDER)},
+    {"Button 6", L"B6", 32, RRHK_FACE, 0, {SDL_SCANCODE_T, SDL_SCANCODE_KP_PLUS}, PADS(SDL_CONTROLLER_BUTTON_RIGHTSHOULDER), NULL, SDLK_d},
+    SYSTEM_AND_DIRECTIONS};
+static bool six_buttons(void) {
+#ifdef RR_CPS1_INPUT_TABLE
+    static const struct { int port; unsigned mask; int action, player; } inputs[] = {RR_CPS1_INPUT_TABLE};
+    unsigned seen = 0;
+    for (size_t i = 0; i < sizeof inputs / sizeof inputs[0]; ++i) if (inputs[i].player == 1 && inputs[i].action >= A && inputs[i].action <= Z) seen |= 1u << inputs[i].action;
+    return seen == 0x3f;
+#else
+    return false;
+#endif
+}
 
 /* Autofire counts guest frames; a reset or a load forgets held buttons. */
 void rr16_host_discontinuity(void) { rrhk_autofire_reset(); }
@@ -247,7 +269,7 @@ const RrhkMachine *rrhk_adapter(void) {
             .ini_section = RR16_SECTION, .console_name = cps1_is_cps2() ? "CPS-2" : RR16_CONSOLE,
             .crt_style = RRHK_CRT_ARCADE, .arcade = true,          /* D35: an arcade monitor's look when the CRT is chosen */
             .table_players = 4, .players = players,
-            .actions = actions, .action_count = ACTIONS,
+            .actions = six_buttons() ? six_actions : actions, .action_count = ACTIONS, .second_pad_page = L"Six", .on_second_pad_page = six_buttons(),
             .up = UP, .down = DOWN, .left = LEFT, .right = RIGHT, .start = START,
             .max_width = RR16_WIDTH, .max_height = RR16_HEIGHT, .frame_seconds = RR16_FRAME_SECONDS,
             .reset = rr16_reset, .run_frame = run_frame, .pause = rr16_pause,

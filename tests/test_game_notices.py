@@ -37,6 +37,7 @@ UPSTREAM_NOTICES = {
     'mame': ('licenses/cps1-machine.md', 'licenses/konami-machine.md', 'licenses/konami-gx400.md', 'licenses/mitchell.md', 'licenses/sega-system16.md', 'licenses/sega-xboard.md', 'licenses/sega-yboard.md', 'licenses/sega-system24.md'),
     'mame-sys32': ('licenses/sys32-mame.md',),                  # the Sega System 32 (in development): its catalogue, its board model and the V60 core
     'gbarecomp': ('licenses/gbarecomp.md',),
+    'emibios': ('licenses/emibios.md',),                       # in a game made with it
     'arm-recomp-core': ('licenses/gbarecomp.md',),               # the page holds the submodule's MIT terms too
     'px68k': ('licenses/x68000-machine.md',),
     'vamiga': ('licenses/vamiga.md',),

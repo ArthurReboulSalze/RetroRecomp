@@ -167,7 +167,10 @@ static bool shot_copy_raw(RrhkRun *r) {
     const RrhkMachine *m = r->machine;
     const uint32_t *pixels = m->pixels();
     const int w = m->visible_width(), h = m->visible_height(), pitch = m->pixel_pitch ? m->pixel_pitch() : m->max_width;
-    const double squash = w > 0 && h > 0 && rrhk_picture_shape() > 0.0 ? (double)w / h / rrhk_picture_shape() : 1.0;
+    /* D74: with « Picture shape: TV » too, the file of the square one: a whole number of repeats cannot give a television's width */
+    const bool tv = m->tv_width && rrhk.tv_shape && !(m->widescreen && rrhk.widescreen);
+    const double shape = tv ? (double)m->display_width() / m->raster_height() : rrhk_picture_shape();
+    const double squash = w > 0 && h > 0 && shape > 0.0 ? (double)w / h / shape : 1.0;
     int rows = squash >= 1.5 ? SDL_min((int)(squash + 0.5), 4) : 1, columns = squash <= 1.0 / 1.5 ? SDL_min((int)(1.0 / squash + 0.5), 4) : 1;
     if ((int64_t)w * columns * h * rows > SHOT_REPEATED_MAX) rows = columns = 1;
     const size_t line = (size_t)w * columns * 3 + 1;

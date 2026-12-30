@@ -120,7 +120,7 @@ mod tests {
 
     #[test]
     fn every_view_that_opens_a_dropdown_is_covered_by_the_wheel() {
-        // the views whose opener `open_dropdown_under_pointer` calls: main window (app.rs: console, language, video timing), Compiled
+        // the views whose opener `open_dropdown_under_pointer` calls: main window (app/input.rs: console, language, video timing), Compiled
         // Games, multiplayer, the memory window, Options. A dropdown opened from another file would not answer the wheel.
         let sources = [("app.rs", include_str!("app.rs")), ("games_app.rs", include_str!("games_app.rs")), ("mp_app.rs", include_str!("mp_app.rs")),
                        ("memory.rs", include_str!("memory.rs")), ("options_app.rs", include_str!("options_app.rs")),

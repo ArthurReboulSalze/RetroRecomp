@@ -73,7 +73,7 @@ regional dump takes no gun until it is added with its own SHA-256.
 - A second gun that is absent and one that is idle look the same to the console,
   so there is no plug setting.
 - Player 1 aims the first gun (mouse left button the trigger, Enter or the pad's
-  Start the gun's Start), player 2 the chained one: the host kit's one gun per
+  Start the gun's Start), player 2 the chained one (its Start: pad 2's, or keypad 7 since 1.20.0): the host kit's one gun per
   player ([HOST_KIT.md](HOST_KIT.md), D37: a second mouse or pad 2).
 - The two guns, the shift register and the sensing gun are part of quick states
   and rollback snapshots.

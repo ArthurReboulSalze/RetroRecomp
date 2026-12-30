@@ -43,6 +43,8 @@ NOT_INPUTS = (
     'assets/Retro-Recomp-mark.png',
     # NeoFree BIOS's logo on the question about the Neo Geo's BIOS (gui/src/firmware_app.rs): read by the interface only.
     'assets/neofree-bios-logo.png',
+    # emibios's logo on the same question about the Game Boy Advance's.
+    'assets/emibios-logo.png',
     'assets/compilation-knowledge.json.gz', 'assets/cover-references.json', 'assets/font-coverage.json',
     # The window's conversion time estimates (time_estimates.py): read by the interface only.
     'assets/conversion-times.json',
@@ -56,6 +58,8 @@ NOT_INPUTS = (
     # NeoFree BIOS, the free system ROM of the Neo Geo (neogeo_neofree.py). The identity of the archive a game is made with is in that
     # game's own request, so another release of it moves nothing of a game made with a player's own BIOS.
     'assets/neofree-bios/neofree-bios-0.3.2.zip',
+    # emibios, the free BIOS of the Game Boy Advance (gba_emibios.py), and its source: the same for a game made with a player's own.
+    'assets/emibios/emibios-0.2.2.bin', 'assets/emibios/emibios-0.2.2-src.tar.xz',
     'assets/credits/', 'assets/locales/', 'assets/tools/',
     # emu2413's own licence file, kept beside the vendored sources (its text is licenses/emu2413.md, which games embed).
     'native/msx_machine/emu2413/LICENSE',
@@ -71,6 +75,8 @@ NOT_INPUTS = (
     'licenses/SingleStepTests-sm83.md', 'licenses/SingleStepTests-huc6280.md',
     # The m68k-recomp-core author's permission for the Atari ST (13 Nov 2026): a document of the repository, embedded in no game.
     'licenses/m68k-recomp-core-atari-st-permission.md',
+    # The same author's permission for the PlayStation's second core and the Saturn (30 Dec 2026): a document of the repository, embedded in no game.
+    'licenses/psxrecomp-saturnllr-permission.md',
     # The notice of four rules of the CD-i's converter: embedded in no game.
     'licenses/m68k-recomp-core-scc68070.md', 'licenses/xdms.md',
     # The PlayStation's core in development (psxr_engine.py): no game embeds it yet.

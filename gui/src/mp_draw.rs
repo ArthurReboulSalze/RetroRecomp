@@ -8,8 +8,9 @@ use crate::app::Ui;
 use crate::form::Editing;
 use crate::gfx::{Image, Rect};
 use crate::i18n::Arg;
+use crate::modern::kit;
 use crate::mp::{hint, Area, Field, Hit, Mp, Page, Tone, Words, SHARINGS};
-use crate::paint::{Paint, State};
+use crate::paint::{Look, Paint, State};
 use crate::raster::{Fill, Pic};
 use crate::text::Style;
 use crate::theme::{mix, Rgb};
@@ -191,11 +192,20 @@ impl Kit<'_, '_, '_> {
 
     /// A card: a rounded block of `colour`.
     pub fn card(&mut self, rect: Rect, colour: Rgb, radius: f32) {
+        if self.p.modern() {
+            // an edge parts it from the page, but for a card that is a sign (tinted by the accent)
+            let edge = if colour == self.p.pal.selected { colour } else { self.p.pal.subtle_border };
+            return self.p.boxed(rect, radius.clamp(8.0, kit::CARD), edge, colour);
+        }
         let radius = self.px(radius);
         self.p.c.round_rect(rect, radius, colour);
     }
 
     pub fn card_outlined(&mut self, rect: Rect, colour: Rgb, outline: Rgb, radius: f32) {
+        if self.p.modern() {
+            let edge = if colour == colours(self.p).warn { self.p.tones().soft_line } else { self.p.pal.border };
+            return self.p.boxed(rect, radius.min(kit::CARD), edge, colour);
+        }
         let radius = self.px(radius);
         self.p.c.round_rect(rect, radius, outline);
         self.p.c.round_rect(rect.inset(1, 1), (radius - 1).max(0), colour);
@@ -203,16 +213,18 @@ impl Kit<'_, '_, '_> {
 
     /// A card's heading: an optional picture, then its words in capitals, gold. Its height.
     pub fn heading(&mut self, x: i32, y: i32, w: i32, text: &str, icon: Option<Glyph>) -> i32 {
-        let style = self.bold(9.0);
+        let modern = self.p.modern();
+        let style = if modern { kit::strong(self.p.s, kit::BODY) } else { self.bold(9.0) };
         let line = self.line(style);
         let gold = self.p.pal.gold_hover;
+        let (ink, text) = if modern { (self.p.pal.text, text.to_string()) } else { (gold, text.to_uppercase()) };
         let mut left = x;
         if let Some(icon) = icon {
             let size = self.px(16.0);
             self.picture(icon, size, gold, (x + size / 2, y + line / 2));
             left += size + self.px(6.0);
         }
-        self.label(left, y, w - (left - x), &text.to_uppercase(), style, gold);
+        self.label(left, y, w - (left - x), &text, style, ink);
         line
     }
 
@@ -261,6 +273,18 @@ impl Kit<'_, '_, '_> {
             (if held { pal.selected } else if hover { pal.hover } else { pal.button }, pal.text)
         };
         match kind {
+            _ if self.p.modern() => {
+                let state = State { hover, pressed: held, disabled: !enabled, keyed: false };
+                match kind {
+                    Kind::Soft if enabled => {
+                        self.p.filled(rect, kit::FIELD, if hover { pal.hover } else { pal.button });
+                        if hover {
+                            self.p.lit_line(rect, kit::FIELD, pal.gold);
+                        }
+                    }
+                    _ => self.p.button_face(rect, if gold { Look::Primary } else { Look::Plain }, state),
+                }
+            }
             _ if matches!(kind, Kind::Ghost | Kind::RowSoft) || self.pane && kind == Kind::Soft => {
                 self.p.c.round_rect(rect, radius, if hover { pal.gold } else { pal.border });
                 self.p.c.round_rect(rect.inset(1, 1), (radius - 1).max(0), fill);
@@ -292,7 +316,7 @@ impl Kit<'_, '_, '_> {
         let focused = editing.is_some();
         self.p.text_field(rect, text, secret, style, State { hover, disabled: !enabled, ..State::default() }, editing);
         if text.is_empty() && !focused && !example.is_empty() {
-            let pad = self.px(6.0);
+            let pad = crate::form::field_pad(self.p.s, self.p.modern());
             let line = self.line(style);
             let disabled = self.p.pal.disabled;
             self.label(rect.x + pad, rect.y + (rect.h - line) / 2, rect.w - 2 * pad, example, style, disabled);
@@ -385,17 +409,25 @@ impl Kit<'_, '_, '_> {
                                                     + if icon.is_some() { self.px(20.0) } else { 0 }).collect();
         let track = Rect::new(x, y, widths.iter().sum::<i32>() + 2 * pad, h + 2 * pad);
         let _ = background;
-        self.card_outlined(track, pal.field, pal.gold, 16.0);
+        let modern = self.p.modern();
+        if modern {
+            self.p.boxed(track, kit::FIELD, pal.subtle_border, pal.field);
+        } else {
+            self.card_outlined(track, pal.field, pal.gold, 16.0);
+        }
         let mut left = x + pad;
         for ((label, icon, chosen, enabled, hit), w) in parts.iter().zip(widths) {
             let rect = Rect::new(left, y + pad, w, h);
             let hover = *enabled && self.hovered(*hit);
-            if *chosen {
+            if modern && (*chosen || hover) {
+                let lit = self.p.tones().row_lit;
+                self.p.filled(rect, 8.0, if *chosen { pal.button } else { lit });
+            } else if *chosen {
                 self.p.c.round_rect(rect, h / 2, pal.gold);
             } else if hover {
                 self.p.c.round_rect(rect, h / 2, pal.hover);
             }
-            let ink = if !enabled { pal.disabled } else if *chosen { pal.gold_text } else { pal.muted };
+            let ink = if !enabled { pal.disabled } else if *chosen { if modern { pal.text } else { pal.gold_text } } else { pal.muted };
             let words = self.width(label, style);
             let size = self.px(14.0);
             let total = words + if icon.is_some() { size + self.px(6.0) } else { 0 };
@@ -479,6 +511,16 @@ pub fn end(k: &mut Kit, mp: &mut Mp, area: Area, room: Rect, saved: Rect, top: i
     let first = mp.scroll.get(&area).copied().unwrap_or(0).clamp(0, most);
     mp.scroll.insert(area, first);
     mp.extent.insert(area, (room, content));
+    if k.pane && k.p.modern() && most > 0 {
+        // the pane has no frame in « Moderne »: what goes on above or under its view dissolves
+        let (ground, shown) = (k.p.tones().page, room.intersect(saved));
+        if first > 0 {
+            k.p.dissolved(shown, true, ground);
+        }
+        if first < most {
+            k.p.dissolved(shown, false, ground);
+        }
+    }
     k.scrollbar(area, room, content, first);
     let shown = room.intersect(saved);
     if content > room.h && !shown.is_empty() {
@@ -562,7 +604,7 @@ pub fn with_kit(ui: &mut Ui, p: &mut Paint, pane: bool, draw: impl FnOnce(&mut K
     if let Some((rect, _)) = mp.pad.and_then(|pad| kit.hits.iter().find(|(_, hit)| *hit == pad).copied()) {
         let (gap, width) = (kit.px(3.0), kit.px(2.0));
         let ring = rect.inset(-gap, -gap);
-        let radius = if pane { kit.px(5.0) + gap } else { ring.h / 2 };
+        let radius = if kit.p.modern() { kit.px(kit::FIELD) + gap } else if pane { kit.px(5.0) + gap } else { ring.h / 2 };
         let gold = kit.p.pal.gold_hover;
         kit.p.c.round_frame(ring, radius, width, gold);
     }
@@ -577,7 +619,7 @@ pub fn with_kit(ui: &mut Ui, p: &mut Paint, pane: bool, draw: impl FnOnce(&mut K
 /// The whole window, over the front-end: its frame, its cross and the page shown.
 pub fn paint(ui: &mut Ui, p: &mut Paint, size: (i32, i32)) {
     let pal = p.pal;
-    p.c.fill_alpha(Rect::new(0, 0, size.0, size.1), 0x000000, 110);
+    p.veil(size, 110);
     with_kit(ui, p, false, |k, mp, words| {
         let width = k.px(900.0).min(size.0 - k.px(16.0));
         // a room of three or four players shows them all where the window is tall enough
@@ -1136,7 +1178,7 @@ fn call_dialog(k: &mut Kit, mp: &mut Mp, words: &Words, size: (i32, i32)) {
     let Some(dialog) = mp.call_dialog.clone() else { return };
     let pal = k.p.pal;
     let c = colours(k.p);
-    k.p.c.fill_alpha(Rect::new(0, 0, size.0, size.1), 0x000000, 90);
+    k.p.veil(size, 90);
     let body = k.ui(10.0);
     let pad = k.px(18.0);
     let fh = k.field_h();

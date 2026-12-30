@@ -101,6 +101,8 @@ enum Part {
     Head,
     Bar,
     Line(usize),
+    /// The phone's version of the row that runs: its PC game is made already.
+    Phone,
     Time,
     Elapsed,
 }
@@ -124,6 +126,64 @@ fn lines_shown(tally: &Tally, converting: bool) -> Vec<usize> {
     values(tally).iter().enumerate().filter(|&(index, count)| *count > 0 && (index != 5 || converting)).map(|(index, _)| index).collect()
 }
 
+/// « PC + Android », while the phone's version of a row is made: how far its build is, « … » before it is known.
+fn beside(ui: &Ui) -> Option<String> {
+    let work = ui.phone.work.as_ref().filter(|work| work.get("beside").bool())?;
+    let (done, total) = (work.get("done").num(), work.get("total").num());
+    Some(if total > 0.0 { format!("{} %", (done / total * 100.0).clamp(0.0, 100.0) as i64) } else { "…".into() })
+}
+
+/// What a line of the queue's figures counts.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Kind {
+    Ready,
+    There,
+    Same,
+    Ignored,
+    Failed,
+    Left,
+    Refused,
+    /// The phone's version being made beside.
+    Phone,
+}
+
+const KINDS: [Kind; 7] = [Kind::Ready, Kind::There, Kind::Same, Kind::Ignored, Kind::Failed, Kind::Left, Kind::Refused];
+
+/// What the card says, for a style that draws it otherwise (modern.rs): the same figures and words, no place. `share`: done, failures counted;
+/// `good`: done without them.
+pub struct Said {
+    pub done: String,
+    pub total: String,
+    pub percent: String,
+    pub share: f32,
+    pub good: f32,
+    pub lines: Vec<(Kind, String, String)>,
+    pub time: Option<String>,
+    pub elapsed: Option<String>,
+}
+
+/// None: nothing in the queue and nothing made again. A reconversion of Compiled Games says its own figures.
+pub fn said(ui: &Ui) -> Option<Said> {
+    let number = |value: usize| compact_number(value as i64, &ui.language, i64::MAX);
+    let elapsed = (ui.converting && !ui.extras.times.elapsed.is_empty()).then(|| ui.extras.times.elapsed.clone());
+    if ui.converting && ui.games.reconverting {
+        let (_, done, total) = ui.counts;
+        let share = done as f32 / total.max(1) as f32;
+        return Some(Said { done: number(done), total: number(total), percent: format!("{} %", done * 100 / total.max(1)), share, good: share, lines: Vec::new(), time: None, elapsed });
+    }
+    if ui.queue.rows.is_empty() {
+        return None;
+    }
+    let tally = Tally::of(&ui.queue.rows);
+    let (total, values) = (tally.total().max(1) as f32, values(&tally));
+    let mut lines: Vec<(Kind, String, String)> = lines_shown(&tally, ui.converting).into_iter().map(|index| (KINDS[index], ui.strings.t(LABELS[index]), number(values[index]))).collect();
+    lines.extend(beside(ui).map(|value| (Kind::Phone, ui.strings.t("panel_phone"), value)));
+    let times = &ui.extras.times;
+    let time = (times.high > 0.0 && tally.left > 0).then(|| span(times.low, times.high)).map(|words| if words.starts_with('<') { words } else { format!("~ {words}") });
+    Some(Said { done: number(tally.done()), total: number(tally.total()), percent: format!("{} %", tally.percent()), share: tally.done() as f32 / total,
+                good: (tally.done() - tally.failed) as f32 / total, lines, time, elapsed })
+}
+
 /// The card in `room` pixels of height at most, None when the queue is empty. Short of room, what is said elsewhere goes first: the
 /// time elapsed, then the quiet outcomes; what is done and its bar stay.
 pub fn layout(ui: &Ui, text: &mut Text, s: Scale, at: (i32, i32), width: i32, room: i32) -> Option<Card> {
@@ -136,12 +196,15 @@ pub fn layout(ui: &Ui, text: &mut Text, s: Scale, at: (i32, i32), width: i32, ro
     let height = |part: &Part| match part {
         Part::Head => head + s.px(4.0),
         Part::Bar => s.px(6.0) + s.px(7.0),
-        Part::Line(_) => line,
+        Part::Line(_) | Part::Phone => line,
         Part::Time => s.px(7.0) + 2 * line,
         Part::Elapsed => line,
     };
     let mut parts = vec![Part::Head, Part::Bar];
     parts.extend(lines_shown(&tally, ui.converting).into_iter().map(Part::Line));
+    if beside(ui).is_some() {
+        parts.push(Part::Phone);
+    }
     let times = &ui.extras.times;
     if times.high > 0.0 && tally.left > 0 {
         parts.push(Part::Time);
@@ -151,7 +214,7 @@ pub fn layout(ui: &Ui, text: &mut Text, s: Scale, at: (i32, i32), width: i32, ro
     }
     let pad = s.px(8.0);
     let tall = |parts: &[Part]| parts.iter().map(height).sum::<i32>() + 2 * pad;
-    for least in [Part::Elapsed, Part::Line(6), Part::Line(3), Part::Line(2), Part::Line(1), Part::Time, Part::Line(5), Part::Line(0), Part::Line(4)] {
+    for least in [Part::Elapsed, Part::Line(6), Part::Line(3), Part::Line(2), Part::Line(1), Part::Time, Part::Line(5), Part::Line(0), Part::Phone, Part::Line(4)] {
         if tall(&parts) <= room {
             break;
         }
@@ -216,6 +279,13 @@ pub fn paint(ui: &Ui, card: &Card, hover: bool, p: &mut Paint) {
                 let w = p.text.width(&value, bold);
                 p.text.draw(p.c, &value, right - w, y, bold, ink);
                 let label = p.text.elide(&ui.strings.t(LABELS[index]), right - left - w - p.px(6.0), style);
+                p.text.draw(p.c, &label, left, y, style, pal.muted);
+            }
+            Part::Phone => {
+                let value = beside(ui).unwrap_or_default();
+                let w = p.text.width(&value, bold);
+                p.text.draw(p.c, &value, right - w, y, bold, pal.gold);
+                let label = p.text.elide(&ui.strings.t("panel_phone"), right - left - w - p.px(6.0), style);
                 p.text.draw(p.c, &label, left, y, style, pal.muted);
             }
             Part::Time => {

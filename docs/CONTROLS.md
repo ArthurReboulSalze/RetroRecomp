@@ -19,7 +19,7 @@ recognised Light Phaser, Zapper, Menacer and Super Scope games: see
 | --- | --- |
 | F1 | Help; **Shift+F1** restarts at once, without confirmation (so does the F2 tile **Restart the game**; in multiplayer the host's only) |
 | F2 | The menu: tiles for the **Controls**, the **Display** mode, the **Options**, the DIP switches of an arcade board, the **Saves**, **Restart**, **Help** (the page of F1) and **Quit** ([F2 settings pages](#f2-settings-pages)). Enter opens a page, Esc comes back. In the options, Graphics, **Fit the picture** (D65; also Space, or the pad's X, on the Display tile): its width and height, a **Scale** that moves both at the same shape (on the pad: the right stick for the width and the height, L2/R2 for the scale), and « Frame on this screen », which takes off the black borders shown; the window and full screen each keep their own size |
-| F3 | Next look: sharp, Scale2x, xBR smooth, light scanlines, strong scanlines, then CRT flat and CRT curved in each style (light, soft, sharp, Hyllian, arcade), and the LCD looks (soft screen, then real screen) on the Game Boy, Game Boy Color, Game Boy Advance and Game Gear ([VIDEO.md](VIDEO.md#crt-and-lcd-looks)); the CRT style (in the same order) and the LCD style (soft screen, real screen, grid, SameBoy, Authentic GBC) are also rows of the options page. On a 3D machine (PlayStation, Nintendo 64): the Graphics part of the options, see [Sticks, vibration, graphics and discs](#sticks-vibration-graphics-and-discs) |
+| F3 | Next look: sharp, Scale2x, xBR smooth, light scanlines, strong scanlines, then the CRT look in each style (light, soft, sharp, Hyllian, arcade), flat or curved as the **Curved screen** row says (F2, Options), and the LCD looks (soft screen, then real screen) on the Game Boy, Game Boy Color, Game Boy Advance and Game Gear ([VIDEO.md](VIDEO.md#crt-and-lcd-looks)); the CRT style (in the same order) and the LCD style (soft screen, real screen, grid, SameBoy, Authentic GBC) are also rows of the options page. On a 3D machine (PlayStation, Nintendo 64): the Graphics part of the options, see [Sticks, vibration, graphics and discs](#sticks-vibration-graphics-and-discs) |
 | Alt+Enter | Fullscreen and back: from the window to the last fullscreen mode you used (pixel-perfect the first time), from any of them to the window. Neither key reaches the game, a menu or the chat. On a computer whose whole keyboard is the machine's (Ctrl+Alt+K) it is the computer's: **Ctrl+Alt+Enter** there. Adventure (ScummVM) has its own Alt+Enter |
 | F4 | Window (at whole pixels; resized, it snaps to the nearest whole multiple of the picture, which fills it, D63) → pixel-perfect fullscreen → fit fullscreen → **stretched fullscreen** (1.7.4: the whole screen, the aspect ignored) → window; a short notice names the mode. In full screen, F2 › Options › **Real full screen** (Graphics): OFF is borderless, ON sets the screen to the game's rate (D54) |
 | F5 | Master System, Game Gear, SG-1000, ColecoVision and NES: toggle extra sprites (flicker reduction); Neo Geo: toggle enhanced mode; on the computers **Ctrl+F5** held is fast loading, which the Amiga, the Atari ST and the Commodore 64 also do by themselves while they read a disk behind a still picture, and the MSX's sprite flicker reduction is a row of the F2 options page. On the Game Gear the option exists from 1.6.5 on (before, F5 answered "Config unavailable", since 0.25.0) |
@@ -117,8 +117,8 @@ F1 in a game lists the keys of that game, as you set them (its last section, **T
 | Sharp X68000 | [function keys](#computer-function-keys-the-computers), [mouse](#the-mouse-of-a-computer) | [X68000.md](X68000.md#5-controls-and-options) |
 | Atari ST | [keyboard games](#keyboard-games-on-a-computer) | [ATARI_ST.md](ATARI_ST.md#4-controls) |
 | Amiga and Amiga 1200 | [second joystick](#the-amigas-second-joystick-175), [mouse](#the-mouse-of-a-computer), [the CD32's pad](#the-cd32s-pad-amiga-1200) | [AMIGA.md](AMIGA.md) |
-| Amiga CD32 | [function keys](#computer-function-keys-the-computers), [mouse](#the-mouse-of-a-computer), [the CD32's pad](#the-cd32s-pad-amiga-1200) | [AMIGA_CD32.md](AMIGA_CD32.md#3-the-conversion) |
-| Commodore CDTV | [function keys](#computer-function-keys-the-computers), [mouse](#the-mouse-of-a-computer) | [AMIGA_CDTV.md](AMIGA_CDTV.md#3-the-conversion) |
+| Amiga CD32 | [keys](#the-amiga-cd32-and-the-cdtv), [mouse](#the-mouse-of-a-computer), [the CD32's pad](#the-cd32s-pad-amiga-1200) | [AMIGA_CD32.md](AMIGA_CD32.md#3-the-conversion) |
+| Commodore CDTV | [keys](#the-amiga-cd32-and-the-cdtv), [mouse](#the-mouse-of-a-computer) | [AMIGA_CDTV.md](AMIGA_CDTV.md#3-the-conversion) |
 | Philips CD-i | [the pointer](#the-pointer-of-a-cd-i) | [CDI.md](CDI.md#4-the-game) |
 | ZX Spectrum, Amstrad CPC | [keyboard games](#keyboard-games-on-a-computer) |  |
 | Commodore 64 | [here](#commodore-64) | [COMMODORE_64.md](COMMODORE_64.md#4-controls-saves-and-states) |
@@ -128,8 +128,10 @@ F1 in a game lists the keys of that game, as you set them (its last section, **T
 
 Arrows move; S/D/F are buttons 1–3 and E/R/T buttons 4–6 (Light Punch to
 Heavy Kick in Street Fighter II). Enter is Start and Shift (or Back on a
-controller) inserts a coin. On a controller, A/B/X/Y and the two shoulder
-buttons are buttons 1–6. Player 2 uses the numeric keypad or the second
+controller) inserts a coin. On a controller, buttons 1 to 4 are the bottom, right, left and top ones. A game with
+six buttons has the arcade's two rows since 1.20.0: buttons 1 to 3 (the punches) on the left one, the top one and L1, buttons 4 to 6 (the
+kicks) on the bottom one, the right one and R1 ([by place](#pad-buttons-by-place)). Those games have a gamepad page of their own: a change there does not
+reach the games with fewer buttons, nor the other way round. Player 2 uses the numeric keypad or the second
 controller. Only the buttons a game reads do anything; its F2 page still lists
 all six. Three- and four-player boards (Captain Commando, The King of Dragons,
 Knights of the Round, Mercs) add F2 pages for players 3 and 4, played with
@@ -188,7 +190,7 @@ menu (Configuration, System, *Chute type* in Shadow over Mystara) is set to more
 
 Sega's System 16, 18, 24, 32, X Board and Y Board, Konami's 68000 and GX400 boards, and Mitchell's board from 1.15.7, share one player:
 
-- **Keys and pad**: the [CPS-1's](#capcom-cps-1) (arrows, S/D/F then E/R/T for the buttons, Enter for Start, Shift or Back for a coin), a page in F2 for each of up to four players.
+- **Keys and pad**: those of a [CPS-1](#capcom-cps-1) game with fewer than six buttons (arrows, S/D/F then E/R/T for the buttons, Enter for Start, Shift or Back for a coin), a page in F2 for each of up to four players.
 - **Test** (key 0) and **Service** (key 9) are the buttons inside the cabinet: Test opens the game's own menu, Service often moves in it. They have no pad button until you give them one. A board that reads its test switch
   at power-on wants the key held while you restart (Shift+F1).
 - **DIP switches** are a page of F2, with MAME's names: Up/Down choose one, Enter or A the next setting. Most boards read them at power-on: restart with Shift+F1. The choice is kept per game;
@@ -369,16 +371,25 @@ The preferences are `audio_volume`, `audio_muted` and `audio_device` under `[<Co
 
 ## Pad buttons by place
 
-A game's default buttons stand by their place on the pad, not by the letter printed on it (1.20.0). On the Super Nintendo the bottom button is B, the
-right one A, the left one Y and the top one X, as on the console's own pad, whether yours is an Xbox, a PlayStation or a Nintendo pad. On the NES the
-bottom button is B and the right one A.
+A game's default buttons stand by their place on the pad, not by the letter printed on it (1.20.0), as on the console's own pad or the arcade's panel, whether yours is an Xbox, a
+PlayStation or a Nintendo pad:
+
+| Machine | Left | Bottom | Right | Top | L1 | R1 |
+|---|---|---|---|---|---|---|
+| Super Nintendo | Y | B | A | X | L | R |
+| NES | | B | A | | | |
+| Mega Drive, Mega-CD, 32X | A | B | C | Y | X | Z |
+| Saturn (L and R on the triggers) | A | B | C | Y | X | Z |
+| CPS-1 and CPS-2, games with six buttons | light punch | light kick | medium kick | medium punch | heavy punch | heavy kick |
+| CD32 | green | red | blue | yellow | reverse | forward |
 
 - **A Nintendo pad**, or one with Nintendo's letters (many 8BitDo pads): the same places as any other pad, on every machine. F2 shows the letter
   printed on your pad. In the menus A still accepts and B still goes back, as printed. A pad whose buttons are not in a diamond (the Nintendo 64's,
   the Mega Drive's, 8BitDo's M30) stays as it was.
-- **Buttons you chose in F2 do not move**, on any pad: once you have bound one of the four buttons of a player's page, the whole page is yours.
+- **A PlayStation pad**: the menus, the gamepad page and the notices show its signs (cross, circle, square, triangle).
+- **Buttons you chose in F2 do not move**, on any pad: once you have bound one of these buttons on a player's page, the whole page is yours.
 - **To have the new places on a page you had changed:** F2, that player's gamepad page, **Restore defaults** (the last row).
-- **To go back to the former ones:** on the same page, choose A and press the button you want, then the next.
+- **To go back to the former ones:** on the same page, choose a button of the game and press the one you want, then the next.
 - The pad drawn on a phone's screen shows its own letters and works as before.
 
 ## Sticks, vibration, graphics and discs
@@ -407,7 +418,7 @@ first:
   sets its own). Over Bluetooth it turns on the pad's full mode, as the gyro does; a pad behind Steam Input keeps Steam's colour
   ([HOST_KIT D61](HOST_KIT.md#d61)).
 - **The Graphics part of the options** (F2, Options; a page of its own before 1.15.0, which F3 opened until 1.15: F3 now walks the looks here too, as on every machine).
-  One row per option of the machine's renderer (internal resolution and the like; Enter/A the next value, - the one before), the **Filter** row (above), the **CRT style** row, the **CRT mask** row while a CRT look is on ([VIDEO](VIDEO.md#crt-and-lcd-looks)),
+  One row per option of the machine's renderer (internal resolution and the like; Enter/A the next value, - the one before), the **Filter** row (above), then **Curved screen**, **CRT style** and **CRT mask**, greyed while the filter is not a CRT look ([VIDEO](VIDEO.md#crt-and-lcd-looks)),
   the **CRT picture** row (since 1.11.1: **Internal resolution**, the default, keeps the picture as drawn at 2x, 4x or 8x under
   the CRT look; **Console resolution** reduces it to the machine's lines first, a television picture), and **Restore graphics
   defaults**.
@@ -445,7 +456,7 @@ F2 gathers every setting in one place, on every machine. It opens a **menu of ti
   touchpad ([below](#a-pads-gyro-and-touchpad)). A game with a mouse has a page **Pointer** instead, with the gyro and touchpad rows, when player 1's pad has one of them. Player 1's
   pages end with the combinations: Quit, Restart and the others.
 - **Display**: each press goes to the next window or full-screen mode, as F4 does; Space, or the pad's X, opens **Fit the picture** there (its line under the tiles says so), and Esc or B comes back.
-- **Options**: one list in three parts. **Graphics**: the F3 look and its style, the display mode, Real full screen, Fit the picture, the screen format, Sync to display,
+- **Options**: one list in three parts. **Graphics**: the F3 look and its style, the display mode, Real full screen, Fit the picture, the picture's shape (square pixels, or as wide as on a television: NES, Super Nintendo, Master System, Mega Drive, Mega-CD and 32X), the screen format, Sync to display,
   a machine's own picture rows. **Misc**: « Settings » (below), the language, autofire, a machine's own rows, vibration, the sound (on or off, volume, filter, output device), a
   computer's function keys, the pad's light, the start-up reminders, Resume last session, Rewind. **Optimisations**: Precision mode, the processor's speed or the
   Neo Geo's enhanced mode where they exist, Max speed and the fallback recording. Enter or A on a row that names a function key does exactly what that key does; the keys keep
@@ -544,6 +555,7 @@ with this version yet. Its trigger is the left button; the right, middle and sid
 - **One gun and a mouse:** both move the same cursor, so the one that moved last aims. A gun with a camera reports all the time, so it wins over a mouse at rest.
 - **Two guns:** pull the trigger of the first gun in the game, then of the second. Each aims where it points when the system sees two
   absolute mice (Windows, or Linux in an X11 session). **Mice** on the same page swaps them or forgets them.
+- **Player 2's Start without a pad** (1.20.0), with a second mouse or a second gun: player 2's Start key, keypad 7 on the Mega Drive, the Mega-CD and the Super Nintendo; F2 › **Controls** › player 2's keyboard moves it.
 - **Recoil** is the gun's own: nothing is sent to it.
 - **A plain mouse** plays every gun game ([HOST_KIT D49](HOST_KIT.md#d49)): left is the trigger, right the gun's second button, and a turn of the **wheel** is the
   shot off the screen, the reload of most gun games (the side button does it too).
@@ -625,7 +637,7 @@ PLAY CD-I.
 ### Commodore 64
 
 In play, **player 1's joystick is in control port 2** (where the games for one player
-read it) and player 2's in port 1; **Ctrl+Alt+J** swaps them, kept per game. The pad's A is the fire button; **Ctrl+Alt+K** sends every key to the machine.
+read it) and player 2's in port 1; **Ctrl+Alt+J** swaps them, kept per game (the row **Swap ports** of the combinations: a button of the pad can do it too, [below](#one-key-for-the-pad-or-the-mouse)). The pad's A is the fire button; **Ctrl+Alt+K** sends every key to the machine.
 The keyboard is read by position: **Escape** is RUN/STOP, **Tab** CTRL, the left **Ctrl** (and left Alt) the Commodore key, **Page Up** RESTORE, **F1 to F8** the
 machine's f1 to f8 (an even one is SHIFT with the key before it), and the cursor keys are its two cursor keys. **Ctrl+Alt+Page Up / Page Down** change the disk of the set, the
 blank save disk last; a game on several disks says so at start, and the help lists both keys first. As on the other computers, the common shortcuts are under Ctrl: **Ctrl+M**, **Ctrl+`**, **Ctrl+Tab** held, **Ctrl+Backspace** held.
@@ -637,9 +649,17 @@ On the Amiga, player 2's gamepad page starts with a **Mouse port** row (1.7.5): 
 Enter or A changes it, and its icon shows what is plugged in the port now.
 
 On the Atari ST and the Amiga, player 1's gamepad page starts with an **Acts as** row (1.15.7): Joystick, or Mouse for a game that reads the
-mouse only. As the mouse, the left stick and the directions move the pointer, Button A is the left click, Button B the right click and Start
+mouse only, or **Both** at once (1.20.0; never at first: many two-player games read the mouse's port as the second joystick, so the pad would press for player 2 as well, until a second pad has played). As the mouse, the left stick and the directions move the pointer, Button A is the left click, Button B the right click and Start
 the Return key. It is kept per game; Captain Blood on the Atari ST starts on Mouse, every other game on Joystick. On the Amiga, choosing Mouse puts **Mouse port** back to Auto when it was on Pad 2, and a CD32 install
-has no such row. A CD32 disc has it: as the mouse, the pad keeps Play and its four other buttons.
+has no such row. The two consoles with a disc drive have it, with a third value, **Both** ([below](#the-amiga-cd32-and-the-cdtv)): as the mouse, a CD32's pad keeps Play and its four other buttons.
+
+### One key for the pad or the mouse
+
+**Ctrl+Alt+J** changes **Acts as** at once, in play (since 1.20.0): on the Amiga 500 and 1200 and the Atari ST the pad is the joystick, then the mouse (**Both** is chosen on the row); on the CD32 and the CDTV it is both, the
+joystick, then the mouse. A plate says it (« Pad: mouse »), and it is kept per game like the row, which shows the key. On the Commodore 64 the same key swaps the two joystick ports.
+
+It is a row of player 1's combinations in F2, **Pad or mouse** (**Swap ports** on the Commodore 64), the last one. Its keys can be moved or cleared there, always with Ctrl or Alt, and the gamepad page gives it a
+button or a combination of the pad, which has none at first. In a multiplayer match everyone's pad is their own; a guest who has a controller port of their own plays it as a joystick, and the key says so.
 
 On the computers (Sharp X68000 and Commodore Amiga), a click in the window captures the mouse and a mouse game
 captures it at launch. **Ctrl+Alt+M** or, since 1.7.0, a **press of the middle button** (the wheel) releases it: neither
@@ -652,10 +672,21 @@ player 2's pad does it: as soon as it is used, port 1 holds the joystick, and a 
 mouse; a plate says which device the port holds. **Mouse port**, on player 2's pad page, keeps the port on one device for a game that
 needs it (Auto, Mouse or Pad 2, kept per game). Player 2's keys and buttons are set on player 2's own pages, as on the other machines.
 
+### The Amiga CD32 and the CDTV
+
+They were sold without a keyboard, so since 1.20.0 Retro-Recomp's keys are direct there, as on a console: F1 help, F2 menu, F3 picture, F5 held for fast loading, F8 and F9 the quick
+states, M the sound, Tab held for fast forward. A game that wants the Amiga's function keys gets them with **Ctrl+F1 to Ctrl+F10** (F4 with Ctrl+Shift+F4, since Ctrl+F4 frames the picture on every
+console). **Ctrl+Alt+K** gives the whole keyboard to the game: F1 to F10, M and Tab are then the Amiga's and Retro-Recomp's keys are under Ctrl, as on the Amiga 500, until the same keys give it back.
+
+**A game made for the mouse** is played with the pad from its first second. On the CDTV the pad is the joystick and the mouse at once, as its remote control is either; on a disc that hears the mouse only it is
+the mouse, and on one that the mouse stops it is the joystick. On the CD32 it is the console's pad, whose games read the mouse's port as a second player's pad, and the mouse on a disc made for the mouse. The conversion
+decides from what the disc answered on its routes (`controls` in the report); **Acts as** on player 1's gamepad page (Joystick, Mouse, Both) changes it, per game. Once a second pad plays in the mouse's port, the first one
+leaves it alone. The PC's own mouse is taken by a click in the window.
+
 ### The CD32's pad (Amiga 1200)
 
-A CD32 install is played with the console's seven-button pad ([AMIGA.md](AMIGA.md#7-the-amiga-1200-a1200)). On a gamepad, A is the red button, B the blue one, X the yellow one and Y the
-green one; L1 and R1 are Reverse and Forward, and **Start** is Play. On the keyboard: S red, D blue, A yellow,
+A CD32 install is played with the console's seven-button pad ([AMIGA.md](AMIGA.md#7-the-amiga-1200-a1200)). On a gamepad, the bottom button is the red one, the right one blue, the left one green and the top
+one yellow, as on the console's own pad (since 1.20.0; before, green and yellow were the other way); L1 and R1 are Reverse and Forward, and **Start** is Play. On the keyboard: S red, D blue, A yellow,
 W green, Q reverse, E forward, Enter play. F2 names them and moves them like any other control.
 
 ## Game options (1.1.8)
@@ -750,7 +781,7 @@ controls when games share an executable folder.
 
 <a id="neo-geo-defaults"></a>
 
-The Neo Geo MVS profile shares the same menus and the F3 filters, CRT flat and CRT curved included.
+The Neo Geo MVS profile shares the same menus and the F3 filters, the CRT looks included.
 Player 1: arrows, **S/D/F/E** for **A/B/C/D**, **Enter** for Start and either
 **Shift** for Coin. Player 2: keypad **5/2/1/3**, **8/9/6/4**, keypad Enter and
 keypad 0 respectively. Two controllers use D-pad/left stick, A/B/X/Y, Start

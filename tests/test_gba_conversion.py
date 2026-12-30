@@ -431,7 +431,7 @@ class ConversionTests(unittest.TestCase):
                 raise build.GeneratorTimeout('The generator did not end')
             return {'functions': 1, 'shards': 1}
 
-        def scenario(host, rom, sha1, bios, folder, name, frames, script, timeout=900, reference=False):
+        def scenario(host, rom, sha1, bios, folder, name, frames, script, timeout=900, reference=False, bios_sha1=''):
             misses = f'[[extra_func]]\naddr = 0x{0x08000200 + 0x10 * len(builds):08X}\nmode = "thumb"\n'
             return build.Run(name, frames, 0, '', {'interpreted_insns': 5}, misses, None, '', 'other' if reference else 'sha', 1, 'm', 'c', audio_hash='s', audio_samples=1)
 
@@ -441,7 +441,8 @@ class ConversionTests(unittest.TestCase):
             rom.write_bytes(synthetic_cartridge())
             nothing = lambda *a, **k: root
             with patch.dict(os.environ, {'RETRO_RECOMP_LIBRARY_DIR': str(root / 'library')}), patch('retrorecomp.paths.ROOT', root), \
-                    patch.object(gba, 'bios_status', lambda path: 'known'), patch('retrorecomp.paths.selected_bios_path', nothing), \
+                    patch('retrorecomp.gba_bios.read', lambda path: b'authored'), patch('retrorecomp.gba_bios.record', lambda data: {'sha256': 'ab' * 32, 'kind': 'original'}), \
+                    patch('retrorecomp.paths.selected_bios_path', nothing), \
                     patch.object(platforms, 'require_backend', nothing), patch.object(core, 'toolchain', lambda: ('cmake', 'Ninja')), \
                     patch.object(engine, 'checkout', nothing), patch.object(engine, 'stage', lambda *a: (root, [])), \
                     patch.object(build, 'recompiler', nothing), patch.object(build, 'generate_bios', nothing), patch.object(build, 'host_project', nothing), \
@@ -510,7 +511,7 @@ class ConversionTests(unittest.TestCase):
         self.assertFalse(report['validation']['gameplay']['validated'])
         self.assertEqual(report_schema.fallback_summary(report)['main_interpreted_opcodes'], 4173616)
 
-    def test_a_conversion_needs_the_players_own_bios(self):
+    def test_a_conversion_refuses_a_file_that_is_no_bios(self):
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / 'Authored.gba'
             path.write_bytes(synthetic_cartridge())
@@ -521,7 +522,7 @@ class ConversionTests(unittest.TestCase):
             stranger.write_bytes(bytes(gba.BIOS_BYTES))
             with self.assertRaises(ConversionError) as caught:
                 gba_conversion.convert(path, gba_bios=str(stranger), emit=lambda text: None)
-            self.assertIn('not the 16 KiB image', str(caught.exception))
+            self.assertIn('neither the original 16 KiB BIOS nor emibios', str(caught.exception))
 
     def test_the_pins_are_the_ones_the_engine_records(self):
         self.assertNotEqual(gba_conversion.ENGINE_REV, gba_conversion.ARM_CORE_REV)

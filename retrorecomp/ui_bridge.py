@@ -19,12 +19,12 @@ import threading
 import time
 import types
 
-from . import android_build, core_budget, data_places, run_priority, version_text
+from . import android_app, android_build, core_budget, data_places, run_priority, version_text
 from .batch import BatchItem
 from .conversion_run import BatchSide, RunHost, check_firmware
 from .cover_requests import COVER_EXTENSIONS
 from .gui_common import (CUSTOM_THEME_START, DEFAULT_THEME, LOCAL_PLATFORM, PLATFORMS, PROFILES, SENDING_AVAILABLE, corner_strength,
-                         custom_theme, random_theme, reset_look, run_options)
+                         custom_theme, random_theme, reset_look, run_options, window_style)
 from .game_logs import record_failure, start_bridge_log
 from .i18n import STRINGS, catalog, english_of, game_boy_validation_default, log_back, log_text, tr
 from .languages import LANGUAGE_NAMES, LANGUAGES, language_code
@@ -535,6 +535,7 @@ class Bridge(RunHost, SharedBaseRun, OptionsServices, GamesServices, OnlineServi
     queue_taken = False
     queue_told = ''
     waiting_told = 0
+    lines_opened = 0                    # the lines so far: the number of the last one, which `counts` and `line_done` say
     tidied = None                       # what this start did in the data folder (serve): said once in the log
 
     def __init__(self, channel: Channel):
@@ -661,6 +662,7 @@ class Bridge(RunHost, SharedBaseRun, OptionsServices, GamesServices, OnlineServi
             mode = 'auto'
         split = self.saved.get('log_split')
         card, multi = self.saved.get('card_width'), self.saved.get('multi_height')
+        bar = self.saved.get('bar_closed')
         answer = {'protocol': PROTOCOL, 'version': version_text(), 'platform': PLATFORMS[LOCAL_PLATFORM],
                 'languages': [{'code': code, 'name': name} for code, name in zip(LANGUAGES, LANGUAGE_NAMES)],
                 'language': self.language, 'strings': interface_strings(self.language), 'strings_en': log_strings(self.language),
@@ -669,6 +671,7 @@ class Bridge(RunHost, SharedBaseRun, OptionsServices, GamesServices, OnlineServi
                 'theme_random': random_theme(self.saved), 'theme_last': str(self.saved.get('theme_last') or ''),
                 'theme_custom': custom_theme(self.saved) or list(CUSTOM_THEME_START),
                 'rounded_corners': self.saved.get('rounded_corners') is True, 'corner_strength': corner_strength(self.saved),
+                'window_style': window_style(self.saved),
                 # the log's times (Options, off by default) and this PC's time zone, which the window has no library for
                 'log_timestamps': self.saved.get('log_timestamps') is True, 'utc_offset': time.localtime().tm_gmtoff,
                 'show_tips': self.saved.get('show_tips') is not False,         # the tips at the foot of the left panel (Options)
@@ -677,11 +680,12 @@ class Bridge(RunHost, SharedBaseRun, OptionsServices, GamesServices, OnlineServi
                 'log_closed': self.saved.get('log_closed') is True or split == 1,
                 'card_width': card if isinstance(card, (int, float)) and 100 <= card <= 4000 else 0,        # 0: the usual width
                 'card_closed': self.saved.get('card_closed') is True,
+                'bar_closed': bar if isinstance(bar, bool) else None,          # « Moderne »'s side bar; None: never folded nor opened by hand
                 'multi_height': multi if isinstance(multi, (int, float)) and 100 <= multi <= 4000 else 0,
                 'multi_open': self.saved.get('multi_open') is True,
                 'queue_columns': columns(self.saved.get('queue_columns')), 'games_columns': columns(self.saved.get('games_columns')),
                 'roms': str(ROOT / 'ROMS'), 'home': str(Path.home()), 'assets': str(ASSETS / 'assets'),
-                'rom_patterns': rom_patterns().split(), 'sending_available': SENDING_AVAILABLE, 'phone': self.phone_available(), 'android_systems': list(android_build.MACHINES), 'convert_android': self.saved.get('convert_android') is True,
+                'rom_patterns': rom_patterns().split(), 'sending_available': SENDING_AVAILABLE, 'phone': self.phone_available(), 'phone_app': android_app.available(), 'phone_app_address': android_app.address() if android_app.available() else '', 'android_systems': list(android_build.MACHINES), 'convert_android': self.saved.get('convert_android') is True,
                 'max_jobs': core_budget.max_conversions(), 'target': target_id(), 'boxart': str(ROOT / 'BoxArt'),
                 'cover_patterns': ['*' + suffix for suffix in COVER_EXTENSIONS],
                 'ready_en': tr('ready', 'en'), 'start_front_end': self.saved.get('start_front_end') is True,
@@ -1294,7 +1298,7 @@ class Bridge(RunHost, SharedBaseRun, OptionsServices, GamesServices, OnlineServi
         try:
             return self.convert_rows(keys, new_only, asked, picked)
         finally:
-            if for_phone:
+            if android or for_phone:
                 self.phone_rows_joined(for_phone, self.line)
             asked.rest(self.log)            # nothing left in it when a line took the rows
 
@@ -1349,6 +1353,7 @@ class Bridge(RunHost, SharedBaseRun, OptionsServices, GamesServices, OnlineServi
         line = self.line = LiveLine(int(jobs), per_console, self.cancel,
                                     on_change=lambda: self.messages.put(('queue_changed',)))
         line.batch_side = line.reconvert_side = None
+        line.number = self.lines_opened = self.lines_opened + 1
         line.low_priority = bool(self.saved.get('low_priority_conversions') is True)
         line.shared_source = {'keys': set(), 'systems': set(), 'lock': threading.Lock()}
         return line
@@ -1431,7 +1436,7 @@ class Bridge(RunHost, SharedBaseRun, OptionsServices, GamesServices, OnlineServi
             self.close_line()
             if record is not None:
                 self.announce(record)
-            self.channel.event('line_done', record=_summary(record), fatal=log_text(fatal, self.language) if fatal else None,
+            self.channel.event('line_done', line=line.number, record=_summary(record), fatal=log_text(fatal, self.language) if fatal else None,
                                fatal_log=log_text(fatal_log, 'en') if fatal else None,
                                unfinished=sorted(self.running), counts=counts)
             self.running.clear()
@@ -1450,7 +1455,9 @@ class Bridge(RunHost, SharedBaseRun, OptionsServices, GamesServices, OnlineServi
         self.log_lines(['', '=' * 72, line, '=' * 72])
 
     def counts(self):
-        """The indicator's numbers: games running, finished and in the line, and the pause."""
+        """The indicator's numbers: games running, finished and in the line, and the pause. `converting`, `reconverting`: a line runs, with
+        games of the collection: one put off (start_deferred) opens without a request of the window, which learns it here. `line`: which
+        one; these numbers can reach the window after the `line_done` of the line they count."""
         line = self.line
         pending = tasks_running = tasks_done = 0
         if line is not None:
@@ -1462,7 +1469,8 @@ class Bridge(RunHost, SharedBaseRun, OptionsServices, GamesServices, OnlineServi
         done = self.finished + tasks_done
         self.channel.event('counts', running=len(self.running) + tasks_running, done=done, total=done + pending,
                            paused=pause is not None and pause.active, held=pause is not None and pause.settled(),
-                           converting=self.line is not None, stopping=self.cancel.is_set())
+                           converting=line is not None, reconverting=getattr(line, 'reconvert_side', None) is not None,
+                           line=getattr(line, 'number', 0), stopping=self.cancel.is_set())
 
     def op_stop(self, now=False):
         """« Stop now »: no more games start and the running ones are killed; otherwise the running ones finish."""

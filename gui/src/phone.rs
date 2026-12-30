@@ -57,10 +57,62 @@ pub struct Copy {
     pub older: bool,
 }
 
+/// How far the Android app's own file is.
+#[derive(Clone, Copy, Default, Debug, PartialEq)]
+pub enum Fetch {
+    #[default]
+    Before,
+    /// The share that arrived.
+    Running(f32),
+    There,
+    Failed,
+}
+
+/// The Android app's file on this PC, for the player to put on the phone (retrorecomp/android_app.py).
+#[derive(Clone, Default, Debug, PartialEq)]
+pub struct AppFile {
+    /// Where it is, or will be.
+    pub file: String,
+    /// Where a phone gets it by itself: this converter's own release (the code the player scans says it).
+    pub address: String,
+    pub bytes: f64,
+    pub fetch: Fetch,
+}
+
+impl AppFile {
+    /// For the pictures and the tests: the app as a converter that has it says it, with the address its code holds.
+    #[cfg(test)]
+    pub fn published() -> AppFile {
+        AppFile { address: "https://github.com/ArthurReboulSalze/RetroRecomp/releases/download/v1.20.0/Retro-Recomp-Android-beta.apk".into(), ..AppFile::default() }
+    }
+
+    /// Its folder and its name, whichever system's converter said them.
+    fn parts(&self) -> (&str, &str) {
+        self.file.rfind(['/', '\\']).map_or(("", self.file.as_str()), |at| (&self.file[..at], &self.file[at + 1..]))
+    }
+
+    /// The code a phone scans to get the app by itself: its address (none where the converter gave none, or one too long for a code).
+    pub fn code(&self) -> Option<crate::qr::Code> {
+        if self.address.is_empty() { None } else { crate::qr::encode(&self.address) }
+    }
+
+    pub fn folder(&self) -> String {
+        self.parts().0.to_string()
+    }
+
+    pub fn name(&self) -> String {
+        self.parts().1.to_string()
+    }
+}
+
 #[derive(Default)]
 pub struct Phone {
     /// This converter can make a phone's game: its kit is here, or can be fetched.
     pub offered: bool,
+    /// The app's own file; None where it cannot be had: nothing of it shows.
+    pub app: Option<AppFile>,
+    /// The number of the last download of it asked for.
+    pub app_asked: u32,
     /// The machines whose games run on Android.
     pub systems: Vec<String>,
     /// « For: PC + Android ».
@@ -75,6 +127,10 @@ pub struct Phone {
     pub notice: String,
     pub now: Vec<Now>,
     pub copies: Vec<Copy>,
+    /// `phone_work`, as the converter last said it: what is made for the phone now. None: nothing.
+    pub work: Option<Json>,
+    /// The theme's name and colours the converter was last told, for the phone's app to wear the same.
+    pub colours_told: Option<(String, [Rgb; 12])>,
     /// `copies` are older than what the converter last said of them.
     pub stale: bool,
     /// The number was asked for by itself once in this run: a player without a phone near is not asked at every game.
@@ -126,6 +182,13 @@ impl Phone {
     pub fn plays(&self, system: &str) -> bool {
         self.systems.iter().any(|known| known == system)
     }
+}
+
+/// The colours the phone's app draws with, by the names of the window's themes (arm64/android/app/src/Calls.java, COLOURS).
+pub const COLOURS: [&str; 12] = ["background", "header", "panel", "button", "border", "subtle_border", "text", "muted", "disabled", "gold", "gold_text", "selected"];
+
+pub fn colours(pal: &crate::theme::Palette) -> [Rgb; 12] {
+    [pal.background, pal.header, pal.panel, pal.button, pal.border, pal.subtle_border, pal.text, pal.muted, pal.disabled, pal.gold, pal.gold_text, pal.selected]
 }
 
 /// « Convert for Android » for `count` games of `total`: greyed when the machine is not there yet; how many it takes when it cannot take them all.
@@ -225,7 +288,9 @@ pub fn row_way(ui: &Ui, row: &Row) -> Option<RowWay> {
     }
     let (phone, words, tip) = match row.android_state.as_str() {
         "ready" => (Stage::Done, "", "phone_row_ready_tip"),
-        "making" => (Stage::Runs, if pc == Stage::Runs { "" } else { "phone_state_making" }, ""),
+        // « PC + Android »: its PC game is there already, the phone's is made after it
+        "making" if pc == Stage::Runs => return Some(RowWay { pc: Stage::Done, phone: Stage::Runs, words: "phone_row_making", tip: "phone_row_making_tip" }),
+        "making" => (Stage::Runs, "phone_state_making", ""),
         "waiting" => (Stage::Waits, if fresh { "" } else { "phone_state_waiting" }, ""),
         "failed" => (Stage::Failed, if fresh { "" } else { "phone_row_failed" }, ""),
         _ if row.android || ui.phone.both && fresh => (Stage::Waits, "", ""),

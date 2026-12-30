@@ -56,6 +56,9 @@ it is ([below](#a-game-left-as-it-is)). With NeoFree BIOS chosen in Options, a f
 name a game's file, or add `--force`, to switch it. A shell that turns `*.zip` into file names names them all. While your archive cannot be read,
 a folder leaves every game made with it.
 
+**The Game Boy Advance's BIOS** follows the same rule: `--gba-bios FILE` takes your own `gba_bios.bin` (or an emibios you built), `--gba-bios emibios` the
+free one that comes with Retro-Recomp, and without it the choice saved in Options, else emibios.
+
 **Cores.** Some machines can be converted with more than one core (the Master System and the Game Gear: `banked`, shown
 as RR-Banked, the default, and `functions`, shown as « Functions (smsggrecomp, mstan) », experimental; the Amiga 500 and the Amiga 1200:
 `vamiga`, and `chips`, shown as RR-Chips, the default, [AMIGA.md](AMIGA.md#a-second-core-rr-chips); the PlayStation, on Windows:
@@ -244,8 +247,8 @@ game reads `status`: `success` or `current`.
 
 ### A game left as it is
 
-Some games are not converted on purpose, and nothing of them is touched: one made with a newer Retro-Recomp, and a Neo Geo game made with your own BIOS
-that this run would make again with NeoFree BIOS unasked, or whose BIOS cannot be read to tell whether the
+Some games are not converted on purpose, and nothing of them is touched: one made with a newer Retro-Recomp, and a Neo Geo or Game Boy Advance game made with your own BIOS
+that this run would make again with the free one unasked, or whose BIOS cannot be read to tell whether the
 game is up to date. Its `status` is `skipped`, with the reason in `message`. `batch` counts it in `skipped`, not as an error (exit code 0 when nothing else failed); `convert`, asked for that game, says the sentence and returns 4.
 
 ## JSON
@@ -285,6 +288,7 @@ results (one game: its result, as before).
 | Settings (`Retro-Recomp.json`), list of games, queue, front end, what is remembered of the ROM files | `datas/settings/` |
 | Account, leaderboard, shop, reports sent, portraits and frames | `datas/online/` |
 | The Android versions kept for a phone ([ANDROID.md](ANDROID.md)), one folder a game | `datas/android/` |
+| The Android app's own file, once the window was asked for it | `datas/android-app/` |
 | Compiled games | `Games/<console>/` in the games folder, each with `datas/reports/<game>/conversion-report.json` |
 | Batch record | `<output>/datas/Retro-Recomp-batch.json` |
 | Game logs | `datas/logs/games/` |

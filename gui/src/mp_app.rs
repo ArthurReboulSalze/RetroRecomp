@@ -167,6 +167,11 @@ impl App {
         self.ui.overlay = Some(Overlay::Dialog(question(&self.ui, text, yes)));
     }
 
+    /// « Moderne »'s side bar: the pane's own two buttons, the room for the chosen game and the page of an invitation.
+    pub(crate) fn mp_choice(&mut self, host: bool) {
+        self.mp_press(if host { Hit::OpenRoom } else { Hit::Choice(1) });
+    }
+
     fn mp_show(&mut self, page: Page) {
         let mp = &mut self.ui.mp;
         if mp.page == page {
@@ -443,13 +448,17 @@ impl App {
                 self.mp_publish();
             }
         } else if let Some(mine) = self.ui.mp.mine().cloned() {
-            // ready by itself: once per pick (and again after each match), never against a « not ready » clicked for it
+            // ready by itself: whenever the room's game can be played and he is not, a match that just ended included, however it ended (Arthur, 30
+            // December 2026: a game that closed by itself at its start left him « not ready », to be clicked again). Only his own « not ready » holds it
+            // back, until he says ready or the host picks again. `auto_readied`: asked for this moment, the room has not answered yet.
+            // A snapshot can still say « ready » after the match is over (the seats are cleared a moment later): it must not use the moment up.
             let mp = &mut self.ui.mp;
             mp.ready = mine.ready;
             let moment = (room.selection, room.back.as_ref().map_or(String::new(), |(id, _)| id.clone()));
             if mine.ready {
-                mp.auto_readied = Some(moment);
-            } else if mp.auto_ready && room.game.is_some() && room.phase == "lobby" && mine.check == "same" && mp.auto_readied.as_ref() != Some(&moment) {
+                mp.auto_readied = None;         // (his own « not ready » stays: this word may be older than his click)
+            } else if mp.auto_ready && room.game.is_some() && room.phase == "lobby" && mine.check == "same" && mp.ready_held != Some(room.selection)
+                && mp.auto_readied.as_ref() != Some(&moment) {
                 mp.auto_readied = Some(moment);
                 mp.ready = true;
                 self.mp_send("mp_ready", obj([("on", true.into())]));
@@ -1108,7 +1117,7 @@ impl App {
                 let style = if mono { Style::mono(s.pt(10.0)) } else { Style::ui(s.pt(10.0)) };
                 let shown = crate::form::shown_text(&text, secret);
                 if let Some(measure) = self.text.as_mut() {
-                    edit.place(&text, &shown, x - rect.x - s.px(6.0), measure, style, self.mods.shift_key());
+                    edit.place(&text, &shown, x - rect.x - crate::form::field_pad(s, self.ui.modern()), measure, style, self.mods.shift_key());
                 }
                 self.ui.mp.editing = Some(edit);
             }
@@ -1225,6 +1234,8 @@ impl App {
                 } else {
                     let on = !(state.look == Look::Green);
                     self.ui.mp.ready = on;
+                    // his own « not ready » holds for this pick; his own « ready » lets go of it
+                    self.ui.mp.ready_held = if on { None } else { self.ui.mp.room.as_ref().map(|room| room.selection) };
                     self.mp_send("mp_ready", obj([("on", on.into())]));
                 }
             }
@@ -1244,7 +1255,7 @@ impl App {
                 mp.auto_ready = !mp.auto_ready;
                 let on = mp.auto_ready;
                 if on {
-                    mp.auto_readied = None;
+                    (mp.auto_readied, mp.ready_held) = (None, None);
                 }
                 self.mp_send("mp_auto_ready", obj([("on", on.into())]));
                 // ticked in a lobby with a pick this PC has: ready now

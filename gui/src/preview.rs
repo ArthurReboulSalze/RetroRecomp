@@ -7,6 +7,8 @@ use std::io::Write as _;
 
 #[path = "pictures.rs"]
 mod pictures;
+#[path = "modern_scenes.rs"]
+mod modern_scenes;
 
 /// The Python of the converter's services for the previews: `python` on Windows (where `python3` is the Store's stub).
 fn python() -> &'static str {
@@ -131,7 +133,7 @@ fn motion() {
         let layout = view::layout(&ui, &mut text, s, (width, (940.0 * scale) as i32));
         let mut pixels = vec![0u32; (width * height) as usize];
         let (mut canvas, pal) = (Canvas::new(&mut pixels, width, height), ui.pal);
-        canvas.corners = ui.corners; // as the window draws it (app.rs)
+        ui.dress(&mut canvas); // as the window draws it (app/frame.rs)
         view::paint(&mut ui, &layout, &mut Paint { c: &mut canvas, text: &mut text, icons: &mut icons, pal, s });
         // the left part, where the band's group is
         let shown = (700.0 * scale) as usize;
@@ -175,7 +177,7 @@ fn band_states() {
         let layout = view::layout(ui, &mut text, s, (width, (940.0 * scale) as i32));
         let mut pixels = vec![0u32; (width * height) as usize];
         let (mut canvas, pal) = (Canvas::new(&mut pixels, width, height), ui.pal);
-        canvas.corners = ui.corners;
+        ui.dress(&mut canvas);
         view::paint(ui, &layout, &mut Paint { c: &mut canvas, text: &mut text, icons: &mut icons, pal, s });
         // the band's group, a little room on each side
         let band = &layout.band;
@@ -319,7 +321,7 @@ fn preview() {
              ("earlier-least", 1060, 530, 1.0, false), ("copies-1", 1120, 940, 1.0, false), ("copies-3", 1120, 940, 1.0, false),
              ("copies-40", 1120, 940, 1.0, false), ("copies-least", 1060, 530, 1.0, false),
              ("ngbios-options", 1120, 940, 1.0, false), ("ngbios-options-own", 1120, 940, 1.0, false), ("ngbios-options-list", 1120, 940, 1.0, false), ("ngbios-options-tip", 1120, 940, 1.0, false), ("ngbios-options-least", 1060, 530, 1.0, false), ("ngbios-options-own-least", 1060, 530, 1.0, false),
-             ("ngbios-card", 1120, 940, 1.0, false), ("ngbios-card-new", 1120, 940, 1.0, false), ("ngbios-card-least", 1060, 530, 1.0, false), ("ngbios-card-hidpi", 2240, 1880, 2.0, false),
+             ("ngbios-card", 1120, 940, 1.0, false), ("ngbios-card-new", 1120, 940, 1.0, false), ("ngbios-card-least", 1060, 530, 1.0, false), ("ngbios-card-hidpi", 2240, 1880, 2.0, false), ("gbabios-card", 1120, 940, 1.0, false), ("gbabios-card-least", 1060, 530, 1.0, false),
              ("wall-other", 1120, 940, 1.0, false), ("wall-other-tv", 1920, 1080, 1.0, false), ("wall-other-add", 1120, 940, 1.0, false), ("wall-other-menu", 1120, 940, 1.0, false), ("wall-other-missing", 1120, 940, 1.0, false), ("wall-other-find", 1120, 940, 1.0, false), ("wall-other-remove", 1120, 940, 1.0, false), ("wall-other-empty", 1120, 940, 1.0, false), ("wall-other-favorites", 1120, 940, 1.0, false), ("wall-other-card", 1120, 940, 1.0, false), ("wall-other-card-tip", 1120, 940, 1.0, false), ("wall-other-card-error", 1120, 940, 1.0, false), ("wall-other-edit", 1120, 940, 1.0, false), ("wall-other-edit-least", 1060, 530, 1.0, false),
              // the last: the chosen game becomes a Neo Geo one
              ("games-ngbios", 1120, 940, 1.0, false)];
@@ -366,12 +368,12 @@ fn preview() {
             use crate::strip::Item;
             let base = Item { tag: "base", text: ui.tr("base_progress_download"), share: Some(0.3075),
                               detail: crate::strip::figures(&ui.strings, &language, 12.3 * 1_048_576.0, 40.0 * 1_048_576.0), cancel: true,
-                              bytes: (12.3 * 1_048_576.0, 40.0 * 1_048_576.0) };
+                              bytes: (12.3 * 1_048_576.0, 40.0 * 1_048_576.0), ..Item::default() };
             let tools = Item { tag: "tools", text: if ui.strings.has("tools_step_unpack") { ui.strings.f("tools_step_unpack", &[("name", "Retro-Anvil".into())]) } else { "Décompression de Retro-Anvil…".into() },
                                share: None, ..Item::default() };
             let update = Item { tag: "update", text: ui.strings.f("downloading_update", &[("version", "1.15.2".into())]), share: Some(0.64),
                                 detail: crate::strip::figures(&ui.strings, &language, 98.0 * 1_048_576.0, 153.4 * 1_048_576.0), cancel: true,
-                                bytes: (98.0 * 1_048_576.0, 153.4 * 1_048_576.0) };
+                                bytes: (98.0 * 1_048_576.0, 153.4 * 1_048_576.0), ..Item::default() };
             // the others, as the converter's `transfer` events write them
             let told = |ui: &mut Ui, kind: &str, file: &str, done: f64, total: f64| {
                 let event = format!(r#"{{"kind":"{kind}","name":"{file}","done":{done},"total":{total},"on":true}}"#);
@@ -618,6 +620,7 @@ fn preview() {
         if ui.options_open {
             let machine = match name { "options-neogeo" | "options-machines-ng" => "ng", "options-megacd" => "megacd", "options-msx2plus" => "msx2plus", "options-least-machines" => "snes", "options-sms" => "sms", "options-gg" => "gg", _ if name.starts_with("ngbios") => "ng", _ => "scummvm" };
             ui.options.load(&answer, &ui.strings, machine);
+            ui.options.set_text(crate::options::STYLE, ui.style.name().into());
             if name.starts_with("ngbios-options-own") {
                 ui.options.set_text("ng_firmware", "own".into());
                 ui.options.set_text("ng_bios", r"D:\Retro-Recomp\datas\bios\Arcade\SNK\Neo Geo\neogeo.zip".into());
@@ -789,9 +792,17 @@ fn preview() {
             ui.queue.rows = ["Metal Slug", "Garou - Mark of the Wolves", "Blazing Star", "Windjammers"].iter().enumerate()
                 .map(|(index, title)| row(&format!("n{index}"), title, "ng", "waiting", "")).collect();
             // what the converter says of the player: a BIOS with the console mode and games made with it, or neither (« -new »)
-            let known = if name.ends_with("-new") { r#"{"saves":"","console":false}"# } else { r#"{"saves":"carried","console":true}"# };
-            let logo = crate::firmware_app::logo(&root.join("assets"));
-            ui.overlay = Some(Overlay::Dialog(crate::firmware_app::card(&ui, &Json::parse(known).unwrap(), logo)));
+            let known = if name.ends_with("-new") { r#"{"machine":"ng","option":"ng_firmware","saves":"","console":false}"# }
+                        else { r#"{"machine":"ng","option":"ng_firmware","saves":"carried","console":true}"# };
+            ui.overlay = Some(Overlay::Dialog(crate::firmware_app::card(&ui, &Json::parse(known).unwrap(), &root.join("assets"))));
+        }
+        if name.starts_with("gbabios-card") {
+            ui.converting = false;
+            ui.systems.insert("gba".into(), System { id: "gba".into(), label: "Game Boy Advance".into(), name: "Game Boy Advance".into(), ..Default::default() });
+            ui.queue.rows = ["Metroid Fusion", "Advance Wars", "Golden Sun", "Wario Land 4"].iter().enumerate()
+                .map(|(index, title)| row(&format!("g{index}"), title, "gba", "waiting", "")).collect();
+            let known = r#"{"machine":"gba","option":"gba_firmware","saves":"kept","console":false}"#;
+            ui.overlay = Some(Overlay::Dialog(crate::firmware_app::card(&ui, &Json::parse(known).unwrap(), &root.join("assets"))));
         }
         if name == "menu" {
             let items = vec![Item::Command { label: ui.tr("start_selected"), enabled: true, action: Action::None }, Item::Separator,
@@ -933,7 +944,7 @@ fn preview() {
         }
         let mut pixels = vec![0u32; (width * height) as usize];
         let mut canvas = Canvas::new(&mut pixels, width, height);
-        canvas.corners = ui.corners; // as the window draws it (app.rs)
+        ui.dress(&mut canvas); // as the window draws it (app/frame.rs)
         let pal = ui.pal;
         let mut paint = Paint { c: &mut canvas, text: &mut text, icons: &mut icons, pal, s };
         view::paint(&mut ui, &layout, &mut paint);
@@ -1403,7 +1414,7 @@ fn drawn(ui: &mut Ui, text: &mut Text, icons: &mut Icons, size: (i32, i32), scal
     let layout = view::layout(ui, text, Scale(scale), size);
     let mut pixels = vec![0u32; (size.0 * size.1) as usize];
     let (mut canvas, pal) = (Canvas::new(&mut pixels, size.0, size.1), ui.pal);
-    canvas.corners = ui.corners; // as the window draws it (app.rs)
+    ui.dress(&mut canvas); // as the window draws it (app/frame.rs)
     let mut p = Paint { c: &mut canvas, text, icons, pal, s: Scale(scale) };
     match layout.games.as_ref().map(|games| games.multi).filter(|pane| !ui.mp.popup && !pane.is_empty()) {
         Some(pane) => crate::mp_pane::paint(ui, pane, &mut p),
@@ -1472,6 +1483,7 @@ fn state(ui: &mut Ui, name: &str) {
             if let Some(room) = &mut mp.room {
                 room.listed = vec![3];
                 room.firewall = Some("blocked".into());
+                room.firewall_cause = "no_rule".into();          // an installer's rule of before 1.20.0, or none
                 if let Some(game) = &mut room.game {
                     (game.gun_mode, game.gun_choices) = ("turns".into(), vec!["turns".into(), "gun_and_pad".into(), "two_guns".into()]);
                 }

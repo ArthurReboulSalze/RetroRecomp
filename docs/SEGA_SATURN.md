@@ -89,8 +89,8 @@ One executable: your disc is at its end, compressed without loss, and your BIOS 
 | Control | Keyboard, player 1 | Gamepad |
 |---|---|---|
 | Directions | arrows | D-pad |
-| A, B, C | S, D, F | A, B, right shoulder |
-| X, Y, Z | E, R, T | X, Y, left shoulder |
+| A, B, C | S, D, F | left, bottom, right button ([by place](CONTROLS.md#pad-buttons-by-place)) |
+| X, Y, Z | E, R, T | left shoulder, top button, right shoulder |
 | L, R | Q, W | left trigger, right trigger |
 | Start | Enter | Start |
 
@@ -127,7 +127,7 @@ reach, since one frame of a 3D game takes most of the time a frame has. The two 
 The machine is [saturnllr](https://github.com/mstan/saturnllr), by mstan: a whole Saturn written for recompiled games, with both SH-2, the SCU and its DSP, the two video chips (VDP1 and VDP2), the SCSP and its DSP, the
 SMPC and the CD block. The three processors run as native code; the hardware around them is emulated by the engine.
 
-The converter fetches it at a pinned revision when a conversion needs it and applies the patches of `native/saturn_machine/patches`. Its terms are noncommercial, used with its author's permission; those of each part are in
+The converter fetches it at a pinned revision when a conversion needs it and applies the patches of `native/saturn_machine/patches`. Its terms are noncommercial, used with its author's written permission ([30 December 2026](../licenses/psxrecomp-saturnllr-permission.md): for this project alone, in games that stay free of charge); those of each part are in
 [saturn-engine.md](../licenses/saturn-engine.md), which goes with each game.
 
 **Assumptions about the hardware.** Where neither a manual nor a console settles a point, the engine takes one answer, counts each use, and the report names it (`hardware_assumptions`): a drawing asked for in the first line

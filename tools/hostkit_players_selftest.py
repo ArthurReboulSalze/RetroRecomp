@@ -67,6 +67,8 @@ def cmake_text(out: Path) -> str:
         adapter = '' if name in ADAPTER_INCLUDED else f' "{native}/hostkit/adapters/rrhk_cps1.c"'
         lines += [f'add_executable({name} "{(ROOT / "tools/hostkit_players" / source).as_posix()}"{adapter})',
                   f'target_compile_definitions({name} PRIVATE RR16_CPS1=1 RR_CPS1_PLAYERS={players})',
+                  # place.c asks the adapter for a six-button game's page: the table an export writes in cps1_game.h
+                  *([f'target_compile_definitions({name} PRIVATE "RR_CPS1_INPUT_TABLE=' + ','.join('{%d,%d,%d,1}' % (1 + n // 3, 1 << n, n) for n in range(6)) + '")'] if name == 'place' else []),
                   f'target_link_libraries({name} PRIVATE kit)']
     return '\n'.join(lines) + '\n'
 

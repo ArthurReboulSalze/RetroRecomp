@@ -108,7 +108,7 @@ class AndroidSharedTests(unittest.TestCase):
                     self.assertEqual(places(words[name]), places(english))
 
     def test_the_app_asks_for_words_and_icons_that_exist(self):
-        asked = set(re.findall(r'\bsay\("(\w+)"', self.source)) - {'theme_'}
+        asked = set(re.findall(r'\bsay\("(\w+)"', self.source)) - {'theme_', 'family_'} | {'family_' + one['family'] for one in self.machines}
         self.assertGreater(len(asked), 25)
         self.assertEqual(asked - set(self.words['words']['en']), set())
         self.assertEqual(set(re.findall(r'R\.drawable\.(\w+)', self.source)) - self.icons, set())

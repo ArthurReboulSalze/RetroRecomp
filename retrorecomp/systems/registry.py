@@ -112,7 +112,6 @@ FIRMWARE_NEED = {
     'cdi': (OWN, 'cdi_player_rom'),
     'megacd': (OWN, 'megacd_bios'),
     'saturn': (OWN, 'saturn_bios'),
-    'gba': (OWN, 'gba_bios'),
     'cps2': (OWN, 'qsound_rom'),
     'cd32': (OWN, 'cd32_roms'),
     'cdtv': (OWN, 'cdtv_roms'),
@@ -125,6 +124,7 @@ FIRMWARE_NEED = {
     'msx2': (SOME, 'msx2_bios', 'msx2_subrom'),
     'msx2plus': (SOME, 'msx2plus_bios', 'msx2plus_subrom', 'msx2plus_diskrom'),        # and the disks
     'ng': (NOTHING, 'ng_bios'),                         # NeoFree BIOS, built in
+    'gba': (NOTHING, 'gba_bios'),                       # emibios, built in
     'psx': (NOTHING, 'psx_bios'),                       # OpenBIOS
     'atarist': (NOTHING, 'atarist_tos'),                # EmuTOS
     'zxs': (NOTHING, 'zxs_rom48', 'zxs_rom128'),        # fetched
