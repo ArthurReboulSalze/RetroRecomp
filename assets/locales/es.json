@@ -1341,7 +1341,7 @@
     "credits_cdtv_drive": "Lector de CD y chip de puertos del CDTV, reescritos en C++ · Dirk Best, Peter Trauner",
     "credits_chd": "Lector de imágenes de disco CHD · Romain Tisserand",
     "credits_contributor_popcar2": "La ventana del convertidor reescrita en Rust · menú de partidas guardadas en el juego · juegos de Super Nintendo, Mega Drive y NES más ligeros · el primer pull request del proyecto",
-    "credits_contributor_sanviler": "Commodore Amiga: juegos en imágenes .hdf, correcciones de la pantalla y del Kickstart · nombres que distinguen dos ediciones de un juego",
+    "credits_contributor_sanviler": "Commodore Amiga: RR-Chips, nuestros propios chips para el Amiga 500 y el 1200 · el Amiga CD32 y el Commodore CDTV · juegos en disquetes y en imágenes .hdf",
     "credits_contributors_feedback": "Y gracias a todas las personas que nos han dado su opinión: vuestros informes e ideas han hecho mejorar Retro-Recomp muy rápido.",
     "credits_contributors_title": "COLABORADORES",
     "credits_cps1_board": "Lógica de la placa, catálogo de romsets y DIP · driver CPS-1 (Paul Leaman), OKI MSM6295 (Mirko Buffoni, Aaron Giles)",

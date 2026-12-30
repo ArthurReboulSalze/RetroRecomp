@@ -1341,7 +1341,7 @@
     "credits_cdtv_drive": "CDTV 的 CD 光驱和端口芯片 (用 C++ 重写) · Dirk Best, Peter Trauner",
     "credits_chd": "CHD 光盘映像读取 · Romain Tisserand",
     "credits_contributor_popcar2": "用 Rust 重写转换器窗口 · 游戏内存档菜单 · 更小的超级任天堂、Mega Drive 和 NES 游戏 · 项目的第一个 pull request",
-    "credits_contributor_sanviler": "Commodore Amiga：支持 .hdf 映像格式的游戏，修正显示和 Kickstart · 用名称区分同一游戏的两个版本",
+    "credits_contributor_sanviler": "Commodore Amiga：RR-Chips，我们自己的 Amiga 500 和 1200 芯片 · Amiga CD32 和 Commodore CDTV · 软盘和 .hdf 映像格式的游戏",
     "credits_contributors_feedback": "也感谢所有向我们提出意见的人：你们的报告和建议让 Retro-Recomp 很快变得更好。",
     "credits_contributors_title": "贡献者",
     "credits_cps1_board": "主板逻辑、ROM 集目录与 DIP 开关 · CPS-1 驱动 (Paul Leaman)、OKI MSM6295 (Mirko Buffoni, Aaron Giles)",
