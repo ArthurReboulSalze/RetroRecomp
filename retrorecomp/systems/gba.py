@@ -36,6 +36,7 @@ class GameBoyAdvanceProfile(SystemProfile):
                           SimulationSource('player/gba_game.h', drop=('RR_GBA_TITLE', 'RR_GBA_NAME')),)
     # The third-party components compiled into its games (retrorecomp/notices.py); the player shell's are added.
     notice_files = ('licenses/gbarecomp.md',)
+    optional_notice_files = ('licenses/emibios.md',)          # in a game that holds emibios (gba_player.EMIBIOS_NOTICE)
     name = 'Game Boy Advance'
     extensions = ('.gba',)
     # A cartridge is at most 32 MiB; a ZIP may hold one (the shared reader of cartridges in ZIPs reads this table).
@@ -60,7 +61,7 @@ class GameBoyAdvanceProfile(SystemProfile):
     default_frames = 3600
     quick_frames = 1800
     fallback_display = 'opcodes'
-    option_keys = (OptionKey('gba_bios', signature=False, kind='path', label='gba_bios'),)
+    option_keys = (OptionKey('gba_bios', signature=False, kind='path', label='gba_bios'),)          # with emibios beside it: bios_choice.CHOICES
     path_spec = PathSpec(order=11, sections=(('arm7tdmi', 'gba'),),
                          source_bounds=(('rom', (0xC0, 32 * 1024 * 1024)),),
                          required_sources=('rom',), hashed_sources=('rom',),

@@ -215,6 +215,9 @@ assets/cps1-catalogue.json
 assets/cps2-catalogue.json
 assets/credits/NOTICE.md
 assets/discord-symbol-white.png
+assets/emibios-logo.png
+assets/emibios/emibios-0.2.2-src.tar.xz
+assets/emibios/emibios-0.2.2.bin
 assets/font-coverage.json
 assets/gx400-catalogue.json
 assets/konami-catalogue.json
@@ -474,6 +477,7 @@ licenses/crt-lottes.md
 licenses/cryptography.md
 licenses/dear-imgui.md
 licenses/disc-decoders.md
+licenses/emibios.md
 licenses/emu2413.md
 licenses/emutos.md
 licenses/fmgen.md
@@ -955,6 +959,7 @@ native/hostkit/words/cdi.inc
 native/hostkit/words/cdtv.inc
 native/hostkit/words/coleco.inc
 native/hostkit/words/cpc.inc
+native/hostkit/words/gba.inc
 native/hostkit/words/msx.inc
 native/hostkit/words/ng.inc
 native/hostkit/words/psx.inc
@@ -1753,6 +1758,7 @@ retrorecomp/build_cleanup.py
 retrorecomp/bundle.py
 retrorecomp/bundle_files.py
 retrorecomp/bundle_format.py
+retrorecomp/bundled_file.py
 retrorecomp/c64_build.py
 retrorecomp/c64_conversion.py
 retrorecomp/c64_core.py
@@ -1884,8 +1890,10 @@ retrorecomp/gameboy_runtime.py
 retrorecomp/gamelist_xml.py
 retrorecomp/gba.py
 retrorecomp/gba_analysis.py
+retrorecomp/gba_bios.py
 retrorecomp/gba_build.py
 retrorecomp/gba_conversion.py
+retrorecomp/gba_emibios.py
 retrorecomp/gba_engine.py
 retrorecomp/gba_knowledge.py
 retrorecomp/gba_link.py
@@ -2647,6 +2655,7 @@ tests/test_gameboy_states_tool.py
 tests/test_gameboy_testroms.py
 tests/test_gameboy_unused_io.py
 tests/test_gamelist_xml.py
+tests/test_gba_bios.py
 tests/test_gba_bogus_rows_audit.py
 tests/test_gba_bridge_selftest.py
 tests/test_gba_conversion.py

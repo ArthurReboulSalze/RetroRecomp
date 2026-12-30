@@ -699,4 +699,10 @@ PATCHES: tuple[tuple[str, str, str, str], ...] = (
      '            if (!privileged) byte_mask &= 0xFF000000u;\n'
      '            src |= 0x10u;          // Retro-Recomp: bit 4 of the mode is always 1\n',
      'Mode bit 4 of the CPSR is always 1 (interpreter)'),
+    # A match on the link cable, with the BIOS the game was made with: the player's own, emibios or a changed emibios (gba_bios.py). The game names its
+    # SHA-1 (`--bios-sha1`), the check of the image it carries stays.
+    ('src/runtime/runtime.cpp',
+     '                bios.sha1_hex()!=gba::GbaBios::kExpectedSha1)\n',
+     '                bios.sha1_hex()!=(args.bios_sha1.empty() ? std::string(gba::GbaBios::kExpectedSha1) : args.bios_sha1))   // Retro-Recomp: the game\'s own BIOS\n',
+     'the BIOS of a match is the one the game was made with'),
 )

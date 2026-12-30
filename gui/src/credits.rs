@@ -140,6 +140,7 @@ pub const REPOSITORIES: &[(&str, &[Project])] = &[
     ("Game Boy Advance", &[
         ("mstan/gbarecomp", "https://github.com/mstan/gbarecomp", "credits_recompiler"),
         ("mstan/arm-recomp-core", "https://github.com/mstan/arm-recomp-core", "credits_arm_core"),
+        ("coolbho3k/emibios", "https://github.com/coolbho3k/emibios", "credits_gba_bios"),
     ]),
     ("Commodore 64", &[
         ("dirkwhoffmann/virtualc64", "https://github.com/dirkwhoffmann/virtualc64", "credits_c64_hardware"),

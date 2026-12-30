@@ -47,7 +47,7 @@ by the boot record of its first data track (never by its extension), converts th
 `Games/PC Engine CD`, the disc held by the game; no path is shared for a disc (declined, QUALIFICATION.md; its path order, 21, is declared for later); see [PC Engine CD](PC_ENGINE_CD.md).
 The **Game Boy Advance** profile (`gba`, supported since 1.7.6, listed since 1.7.0 when the installation carries its native files) identifies `.gba`
 cartridges, or a ZIP holding exactly one (the profile declares the 32 MiB cartridge limit the shared ZIP reader uses), converts them to
-Windows games with your own BIOS (`gba_bios.bin`, supplied in Options; a converted game holds code derived from it and stays private) and
+Windows games with emibios, a free BIOS that comes with the converter, or your own (`gba_bios.bin`, chosen in Options) and
 exports to `Games/Game Boy Advance`. Its status is supported; its paths come after the others in the path order (11) and its
 gameplay feedback kind is 21. See [Game Boy Advance](GAME_BOY_ADVANCE.md).
 

@@ -84,13 +84,11 @@ class ReaderTests(unittest.TestCase):
         with self.assertRaises(ConversionError):
             gba.read_rom(path)
 
-    def test_the_bios_is_only_hashed_and_a_stranger_is_unknown(self):
+    def test_the_request_names_a_bios_by_its_hash(self):
         missing = self.root / 'none.bin'
-        self.assertEqual(gba.bios_status(str(missing)), 'missing')
         self.assertIsNone(gba.bios_identity(str(missing)))
         stranger = self.root / 'gba_bios.bin'
         stranger.write_bytes(bytes(gba.BIOS_BYTES))
-        self.assertEqual(gba.bios_status(str(stranger)), 'unknown')
         self.assertEqual(len(gba.bios_identity(str(stranger))), 64)
         self.assertEqual(gba.KNOWN_BIOS_SHA1, '300c20df6731a33952ded8c436f7f186d25d3492')
 
@@ -138,10 +136,10 @@ class ProfileTests(unittest.TestCase):
         with self.assertRaises(UnsupportedConsoleError):
             profile_for_path(other)
 
-    def test_a_conversion_without_the_players_bios_says_what_is_missing(self):
+    def test_a_conversion_given_no_bios_says_what_to_choose(self):
         with self.assertRaises(ConversionError) as caught:
             get_profile('gba').convert(self.path)
-        self.assertIn('needs your own BIOS', str(caught.exception))
+        self.assertIn('emibios', str(caught.exception))
 
     def test_the_request_identity_carries_the_bios_hash_not_its_path(self):
         profile = get_profile('gba')
@@ -199,7 +197,7 @@ class SharedPiecesTests(unittest.TestCase):
 
     def test_the_engine_is_pinned_and_declared(self):
         keys = {item.key for item in upstreams.MACHINE_UPSTREAMS['gba']}
-        self.assertEqual(keys, {'gbarecomp', 'arm-recomp-core'})
+        self.assertEqual(keys, {'gbarecomp', 'arm-recomp-core', 'emibios'})
         engine = next(item for item in upstreams.MACHINE_UPSTREAMS['gba'] if item.key == 'gbarecomp')
         self.assertEqual(upstreams.pin_of(engine), gba_conversion.ENGINE_REV)
         self.assertRegex(gba_conversion.ENGINE_REV, r'^[0-9a-f]{40}$')

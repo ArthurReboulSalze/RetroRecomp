@@ -48,7 +48,7 @@ class Choice:
     path: str           # the firmware option it goes with: the player's own archive
     module: str         # OFFERED, FAMILY, LABEL and `archive()` of the free BIOS
     check: str          # `module:function`, the machine's check of an archive
-    saves: str = ''     # its `take_over`: the scores made with the player's BIOS, for the game made with the free one ('' = they start again)
+    saves: str = ''     # its `take_over`: the scores made with the player's BIOS, for the game made with the free one ('' = nothing to do)
 
     @property
     def free(self) -> str:
@@ -69,7 +69,9 @@ class Choice:
         return self.free, OWN
 
 
-CHOICES = {'ng': Choice('ng_firmware', 'ng_bios', 'neogeo_neofree', 'neogeo:validate_bios', 'neogeo_takeover')}
+CHOICES = {'ng': Choice('ng_firmware', 'ng_bios', 'neogeo_neofree', 'neogeo:validate_bios', 'neogeo_takeover'),
+           # its save file is the cartridge's, whatever the BIOS: nothing to take over
+           'gba': Choice('gba_firmware', 'gba_bios', 'gba_emibios', 'gba_bios:validate')}
 
 
 def of(system: str) -> Choice | None:
@@ -95,7 +97,7 @@ def apply(options: dict, saved: dict, given=()) -> dict:
         choice = of(system)
         if choice is None:
             continue
-        if choice.path in given:            # `--ng-bios neofree` names the free one; a file of that name wins
+        if choice.path in given:            # `--ng-bios neofree`, `--gba-bios emibios` name the free one; a file of that name wins
             named = Path(str(options.get(choice.path) or '.'))
             if named.name.casefold() == choice.free and not named.exists():
                 options = {**options, choice.path: str(choice.source().archive())}

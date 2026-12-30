@@ -4,8 +4,7 @@ Identification only: the header is checked, the cartridge is hashed and the save
 identification strings the Nintendo SDK links into a game ("SRAM_V", "FLASH1M_V", "EEPROM_V"...). Nothing is
 converted here. A cartridge image is never copied or stored: the reader keeps numbers and names about it.
 
-The player's BIOS is a firmware the player supplies (like the Neo Geo BIOS and the X68000 IPL). Only its size
-and its hash are used here: the one known image is recognised by its SHA-1, a public identification value.
+The BIOS (the player's own, or the free one that comes with Retro-Recomp) is told by `gba_bios`; only its hash is read here.
 """
 from __future__ import annotations
 
@@ -19,7 +18,7 @@ from .core import ConversionError
 
 MIN_ROM_BYTES = 0xC0
 MAX_ROM_BYTES = 32 * 1024 * 1024
-# SHA-1 of the one 16 KiB system ROM the pinned engine recognises (an identification value, not content).
+# SHA-1 of the original 16 KiB system ROM (an identification value, not content).
 KNOWN_BIOS_SHA1 = '300c20df6731a33952ded8c436f7f186d25d3492'
 BIOS_BYTES = 16 * 1024
 # Save library identification strings, longest first so that FLASH1M_V is not read as FLASH_V.
@@ -152,16 +151,6 @@ def bios_identity(value) -> str | None:
     if not chosen or not chosen.is_file():
         return None
     return hashlib.sha256(chosen.read_bytes()).hexdigest()
-
-
-def bios_status(value) -> str:
-    """'known' (size and SHA-1 of the supported image), 'unknown' (another file) or 'missing'."""
-    from .paths import selected_bios_path
-    chosen = selected_bios_path(value)
-    if not chosen or not chosen.is_file():
-        return 'missing'
-    data = chosen.read_bytes()
-    return 'known' if len(data) == BIOS_BYTES and hashlib.sha1(data).hexdigest() == KNOWN_BIOS_SHA1 else 'unknown'
 
 
 # What a Game Boy Advance conversion needs from the installation itself (the engine's sources are fetched at their pinned

@@ -129,8 +129,9 @@ BUNDLED_FILES = frozenset(p for p in PUBLIC_FILES
                           # X68000 generators: hashed into the SDK stamp, read as files by CMake.
                           or p.removeprefix("tools/") in X68000_SDK_TOOLS)
                           and (p not in PACKERS or p == PACKER))
-# Game and system data, which neither the repository nor the executable may hold. One exception, by its name and its content: NeoFree BIOS,
-# our own MIT system ROM of the Neo Geo (retrorecomp/neogeo_neofree.py).
+# Game and system data, which neither the repository nor the executable may hold. Two exceptions, each by its name and its content: NeoFree BIOS,
+# our own MIT system ROM of the Neo Geo (retrorecomp/neogeo_neofree.py), and emibios, a free BIOS of the Game Boy Advance (LGPL,
+# retrorecomp/gba_emibios.py), with its source. `free_bioses` names them.
 GAME_DATA = (".sms", ".gg", ".gb", ".nes", ".fds", ".rom", ".bin", ".sfc", ".smc", ".gen", ".smd", ".neo", ".rrfb",
              ".rrstate", ".rrsave", ".manifest", ".patterns", "bios.zip")
 # In the repository only: PyInstaller puts a base_library.zip of its own in the executable.
@@ -143,6 +144,14 @@ UPX_SOURCE = ("licenses/upx-5.3.1-src.tar.xz", "ece4a0cbbe9b6584de2e39d0d887b3ec
 KNOWN_ARCHIVES = frozenset((*UNBUNDLED_FILES, UPX_SOURCE[0]))
 # How an archive starts, whatever it is called: ZIP (also an empty one), 7z, RAR, gzip, XZ, bzip2, CHD.
 ARCHIVE_STARTS = (b"PK\x03\x04", b"PK\x05\x06", b"7z\xbc\xaf\x27\x1c", b"Rar!\x1a\x07", b"\x1f\x8b", b"\xfd7zXZ\0", b"BZh", b"MComprHD")
+
+
+def free_bioses() -> dict:
+    """{file: (its SHA-256, what it is)}: the free system ROMs the repository and the executable hold, and the source that goes with one."""
+    from retrorecomp import gba_emibios, neogeo_neofree
+    return {neogeo_neofree.ARCHIVE: (neogeo_neofree.ARCHIVE_SHA256, f'the accepted release {neogeo_neofree.VERSION} of NeoFree BIOS'),
+            gba_emibios.ARCHIVE: (gba_emibios.SHA256, f'the accepted release {gba_emibios.VERSION} of emibios'),
+            gba_emibios.SOURCE: (gba_emibios.SOURCE_SHA256, f'the source archive of emibios {gba_emibios.VERSION}')}
 
 
 def game_extensions() -> tuple:
@@ -168,10 +177,10 @@ def check_public_file(name: str, data: bytes) -> None:
     """Fail with the rule name only, without printing sensitive contents."""
     if not is_public(name):
         raise ValueError(f"Not on the public allowlist: {name}")
-    from retrorecomp import neogeo_neofree
-    if name == neogeo_neofree.ARCHIVE:
-        if digest(data) != neogeo_neofree.ARCHIVE_SHA256:
-            raise ValueError(f'NeoFree BIOS is not the accepted release {neogeo_neofree.VERSION}: {name}')
+    free = free_bioses()
+    if name in free:
+        if digest(data) != free[name][0]:
+            raise ValueError(f'Not {free[name][1]}: {name}')
     elif name not in KNOWN_ARCHIVES and (name.lower().endswith(game_extensions()) or data.startswith(ARCHIVE_STARTS)):
         raise ValueError(f'Game or system data in the repository: {name}')
     if name == UPX_SOURCE[0] and digest(data) != UPX_SOURCE[1]:
@@ -329,10 +338,10 @@ def audit_executable(executable: Path, source: Path, contents: Path | None = Non
             data = archive.extract(original)
             if data != (source / name).read_bytes():
                 raise ValueError(f"Executable payload differs from public source: {name}")
-            if name.startswith('assets/neofree-bios/') or name == 'assets/cover-references.json':
+            if name in free_bioses() or name == 'assets/cover-references.json':
                 check_public_file(name, data)
             bundled[name] = digest(data)
-        if name.lower().endswith(GAME_DATA):
+        if name.lower().endswith(GAME_DATA) and name not in free_bioses():
             raise ValueError(f"Game data in executable: {name}")
     if set(bundled) != BUNDLED_FILES:
         raise ValueError("The executable is missing public resources.")

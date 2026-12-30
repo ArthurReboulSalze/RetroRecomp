@@ -1,6 +1,6 @@
 /* Game Boy Advance adapter: the machine contract of the host kit over the pinned gbarecomp engine, which native/gba_machine.cpp
  * drives one frame at a time (the engine's own window loop is not used). Original Retro-Recomp code: MIT; the linked engine
- * keeps its own terms (PolyForm Noncommercial) and so does the player's own BIOS, which the exported game carries privately.
+ * keeps its own terms (PolyForm Noncommercial) and so does the BIOS the exported game carries: the player's own, privately, or emibios (LGPL).
  * This file is the machine's own: the ten buttons and their defaults, the picture (240 x 160), the sound (mono, 32768 Hz), the
  * quick state and the entry the engine's driver reaches (rrhk_main). One player, or in a link match (native/gba_machine.cpp, the engine's own cable session) one console per seat. A multiplayer session (hostkit_session.h) plays on the delay tier: the digest
  * comes from native/gba_machine.cpp and there is no in-process snapshot (the engine's state container allocates per call), so no rollback. */
@@ -15,6 +15,7 @@
 #include "retro_menu.h"
 #include "hostkit/hostkit.h"
 #include "runtime_i18n.h"
+#include "hostkit/words/gba.inc"   /* its own game-menu words (rr_words_add) */
 
 static const struct { bool windowed; } ca = {true};   /* what the shared notice asks of a computer's adapter: here the kit always runs the loop */
 #include "hostkit/adapters/rrhk_save_held.inc"
@@ -45,6 +46,8 @@ static int height(void) { return HEIGHT; }
 static void reset(void) { rrgba_reset(); }
 static bool run_frame(uint16_t p1, uint16_t p2) {
     rrc_save_held_notice(rrgba_save_refused(), true);
+    /* said by the frame after the refusal: the shell has its own line for any state it could not load, in the same step */
+    if (rrgba_state_other_bios()) rrhk_notice(rr_tr("This quick state was made with another BIOS"), 4000);
     return rrgba_frame_pads(p1, p2);
 }
 static unsigned save_notice(void) { return rrc_save_aside_notice(rrgba_save_aside()); }
@@ -78,7 +81,7 @@ const RrhkMachine *rrhk_adapter(void) {
             .digest = rrgba_digest, .side_effects = rrgba_side_effects,
             .session_save = rrgba_session_save, .session_save_put = rrgba_session_save_put,
             .session_save_commit = rrgba_session_save_commit, .session_begin = rrgba_session_begin,
-            .save_notice = save_notice,
+            .save_notice = save_notice, .words = RR_WORDS_GBA_ROWS, .word_count = RR_WORDS_GBA_COUNT,
             .link_consoles = (int)rrgba_link_seats(),
         };
     }

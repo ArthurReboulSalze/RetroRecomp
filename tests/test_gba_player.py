@@ -10,6 +10,9 @@ from retrorecomp.paths import ASSETS, ROOT
 from retrorecomp.systems import get_profile
 
 
+OWN = {'sha256': 'ef' * 32, 'kind': 'original'}
+
+
 class PlayerProjectTests(unittest.TestCase):
     def setUp(self):
         self.folder = tempfile.TemporaryDirectory()
@@ -24,7 +27,7 @@ class PlayerProjectTests(unittest.TestCase):
         (self.root / 'bios.bin').write_bytes(b'\x02' * 64)
         player = self.root / 'player'
         gba_player.prepare(player, self.root / 'stage', self.root / 'generated', self.root / 'bios_code', self.root / 'rom.gba',
-                           self.root / 'bios.bin', title=title, name='An Authored Game', sha1='ab' * 20, sha256='cd' * 32,
+                           (self.root / 'bios.bin', '12' * 20, OWN), title=title, name='An Authored Game', sha1='ab' * 20, sha256='cd' * 32,
                            version='1.7.0')
         return player
 
@@ -55,7 +58,7 @@ class PlayerProjectTests(unittest.TestCase):
         (self.root / 'stage/engine').mkdir(parents=True, exist_ok=True)
         (self.root / 'rom.gba').write_bytes(b'\x01' * 64)
         (self.root / 'bios.bin').write_bytes(b'\x02' * 64)
-        gba_player.prepare(player, self.root / 'stage', self.root / 'generated', self.root / 'bios_code', self.root / 'rom.gba', self.root / 'bios.bin',
+        gba_player.prepare(player, self.root / 'stage', self.root / 'generated', self.root / 'bios_code', self.root / 'rom.gba', (self.root / 'bios.bin', '12' * 20, OWN),
                            title='An Authored Game', name='An Authored Game', sha1='ab' * 20, sha256=sha256, version='1.7.0')
         self.assertIn(f'#define RR_GBA_LINK_SEATS {gba_link.seats(sha256)}', (player / 'gba_game.h').read_text(encoding='utf-8'))
 
@@ -95,7 +98,7 @@ class PlayerProjectTests(unittest.TestCase):
         (self.root / 'bios.bin').write_bytes(b'' * 64)
         player = self.root / 'fresh' / 'player'
         art = gba_player.prepare(player, self.root / 'stage', self.root / 'generated', self.root / 'bios_code', self.root / 'rom.gba',
-                                 self.root / 'bios.bin', title='A Game', name='A Game', sha1='ab' * 20, sha256='cd' * 32,
+                                 (self.root / 'bios.bin', '12' * 20, OWN), title='A Game', name='A Game', sha1='ab' * 20, sha256='cd' * 32,
                                  version='1.7.0', presentation={'rom_path': self.root / 'rom.gba', 'online_cover': False,
                                                                 'cover': ASSETS / 'assets/Retro-Recomp-icon-256.png',
                                                                 'emit': lambda text: None})

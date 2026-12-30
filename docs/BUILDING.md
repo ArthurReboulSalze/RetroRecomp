@@ -355,7 +355,7 @@ reference (delivered file kind `unpacked`, the comparison line says "unpacked").
 applies to the conversions started afterwards and does not enter a game's request signature: a
 game that is up to date is not rebuilt because it was switched; use **Force regeneration** or
 `--force` to publish it again.
-A Neo Geo game needs no BIOS file: NeoFree BIOS is in the converter. A player's own archive is used when chosen, never downloaded.
+A Neo Geo or Game Boy Advance game needs no BIOS file: NeoFree BIOS and emibios are in the converter. A player's own archive is used when chosen, never downloaded.
 The UPX license and packed-executable exception are in
 [licenses/UPX.md](../licenses/UPX.md).
 
@@ -501,8 +501,8 @@ The current MVS Europe scope verifies `sp-s2.sp1`, `sfix.sfix`, `sm1.sm1` and
 `000-lo.lo` by size, CRC and selected-component SHA identity. Paths inside the
 converter folder are saved relatively; external paths are remembered explicitly.
 The CLI accepts `--system ng` and `--ng-bios` for single games or mixed batches.
-Without `--ng-bios`, and unless "My own BIOS" is chosen in Options, a new game is made with NeoFree BIOS, the one BIOS
-bundled in the converter; no cartridge is. Locally generated Neo Geo
+Without `--ng-bios`, and unless "My own BIOS" is chosen in Options, a new game is made with NeoFree BIOS, one of the two
+BIOSes bundled in the converter (the other is the Game Boy Advance's emibios); no cartridge is. Locally generated Neo Geo
 games embed the selected data and need no separate BIOS file to play.
 Optional verified `neo-epo.bin` enables console AES on F11 for compatible
 cartridges; no extra firmware means MVS-only output. Switching restarts the game

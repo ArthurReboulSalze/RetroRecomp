@@ -165,7 +165,8 @@ def _convert(path: Path, *, output: Path | None = None, title: str | None = None
     from .core import slug, toolchain
     from .delivery_evidence import report_fields
     from .conversion_gates import route_warnings
-    from .gba import bios_status, read_bytes
+    from . import gba_bios as firmware
+    from .gba import read_bytes
     from .library import atomic_json, library_root
     from .paths import ROOT, selected_bios_path
     from .platforms import require_backend
@@ -174,12 +175,14 @@ def _convert(path: Path, *, output: Path | None = None, title: str | None = None
     started = time.perf_counter()
     rom = read_rom(path)
     data = read_bytes(path)
-    status = bios_status(gba_bios)
-    if status != 'known':
-        raise ConversionError('The Game Boy Advance profile needs your own BIOS (gba_bios.bin) in Options: '
-                              + ('no file was chosen or found.' if status == 'missing' else
-                                 'this file is not the 16 KiB image the engine supports.'))
-    bios = selected_bios_path(gba_bios)
+    image = firmware.read(gba_bios)
+    if image is None:
+        raise ConversionError('This Game Boy Advance conversion was given no BIOS: choose emibios, the free one, or your own (gba_bios.bin) in Options.')
+    try:
+        bios_record = firmware.record(image)
+    except ValueError as error:
+        raise ConversionError(f'Game Boy Advance: {error}. Choose another in Options.') from error
+    bios, bios_sha1 = selected_bios_path(gba_bios), hashlib.sha1(image).hexdigest()
     require_backend('gba')
     cmake, generator = toolchain()
     title = title or rom.path.stem.split(' (')[0].strip() or rom.path.stem
@@ -277,7 +280,7 @@ def _convert(path: Path, *, output: Path | None = None, title: str | None = None
         # The phase is opened here, around the pool: one opened by a pool thread is not the recorder's and would leave the time in `other`.
         try:
             with timings.phase('native_runs'):
-                outcomes = replay_routes(scenarios, lambda s: build.run_scenario(host, rom_file, sha1, bios, project / 'runs', s[0], s[1], paths[s[0]]),
+                outcomes = replay_routes(scenarios, lambda s: build.run_scenario(host, rom_file, sha1, bios, project / 'runs', s[0], s[1], paths[s[0]], bios_sha1=bios_sha1),
                                          workers=core_budget.workers(len(scenarios), per_worker_mb=PROBE_MEMORY_MB))
         except subprocess.TimeoutExpired:
             # A probe that never ends after a pass that did (a player's report of 13 Dec 2026: the third pass, one new entry, then 15 minutes on 600
@@ -337,7 +340,7 @@ def _convert(path: Path, *, output: Path | None = None, title: str | None = None
     emit("Game Boy Advance: replaying the scenarios with the engine's own interpreter alone…")
     judged = [(row, name, count) for row, (name, count, _) in zip(rows, scenarios) if not runs[name].returncode]
     with timings.phase('reference_runs'):
-        references = replay_routes(judged, lambda j: build.run_scenario(host, rom_file, sha1, bios, project / 'runs', j[1], j[2], paths[j[1]], timeout=3600, reference=True),
+        references = replay_routes(judged, lambda j: build.run_scenario(host, rom_file, sha1, bios, project / 'runs', j[1], j[2], paths[j[1]], timeout=3600, reference=True, bios_sha1=bios_sha1),
                                    workers=core_budget.workers(len(judged), per_worker_mb=PROBE_MEMORY_MB))
     for (row, name, _), reference in zip(judged, references):
         row['reference_match'] = _matches(runs[name], reference)
@@ -377,11 +380,11 @@ def _convert(path: Path, *, output: Path | None = None, title: str | None = None
                 'tested_scenarios': [name for name, *_ in scenarios],
                 'unit': 'interpreted ARM and Thumb instructions, counted by the engine'}
     compiler = {'url': ENGINE_URL, 'revision': ENGINE_REV, 'license': LICENSE, 'arm_core_revision': ARM_CORE_REV,
-                'patch_digest': digest, 'patches': notes, 'bios': "generated from the player's own system ROM, private"}
+                'patch_digest': digest, 'patches': notes, 'bios': 'generated from emibios' if firmware.holds_emibios(bios_record) else "generated from the player's own system ROM, private"}
     exported = artwork = None
     delivery_extra: dict = {}
     if player and output is not None:
-        exported, artwork = _export_player(project, stage_root, bios_code, bios, rom_file, rom, title, sha1, emit,
+        exported, artwork = _export_player(project, stage_root, bios_code, (bios, bios_sha1, bios_record), rom_file, rom, title, sha1, emit,
                                            {'rom_path': rom.path, 'cover': cover, 'boxart_dir': boxart_dir,
                                             'online_cover': online_cover, 'use_cover': use_cover, 'emit': emit})
         delivered, liveness = _delivery_evidence(exported, project, scenarios, paths, emit)
@@ -392,7 +395,7 @@ def _convert(path: Path, *, output: Path | None = None, title: str | None = None
         delivery_extra = {**delivered.report_fields(), 'delivered_file': delivered.kind, 'route_warnings': route_warnings(rows),
                           'sound_routes': {name: bool(record['audible_frames']) for name, record in liveness.items()}}
     report = report_of(rom, level, rows, validation=validation, coverage=coverage, compiler=compiler,
-                       extra={'history': history, 'backend': 'gbarecomp-player' if exported else 'gbarecomp-probe-host',
+                       extra={'bios': bios_record, 'history': history, 'backend': 'gbarecomp-player' if exported else 'gbarecomp-probe-host',
                               'executable': exported.name if exported else build.HOST_NAME,
                               'build_executable': str(exported) if exported else str(host),
                               'build_directory': str(project), 'artwork': artwork,
@@ -470,9 +473,9 @@ def _delivery_evidence(executable: Path, project: Path, scenarios: list, paths: 
     return delivered, liveness
 
 
-def _export_player(project: Path, stage_root: Path, bios_code: Path, bios: Path, rom_file: Path, rom, title: str, sha1: str,
+def _export_player(project: Path, stage_root: Path, bios_code: Path, bios: tuple, rom_file: Path, rom, title: str, sha1: str,
                    emit, presentation: dict | None = None) -> tuple[Path, dict | None]:
-    """Build the player of this cartridge on the host kit. The publication (compaction, the games folder) is the batch's."""
+    """Build the player of this cartridge on the host kit. `bios`: its file, the file's SHA-1 and its record (gba_bios). The publication (compaction, the games folder) is the batch's."""
     from . import __version__, gba_player, timings
     from .core import dependencies, executable_name, toolchain
     from .platforms import sdl_install, sdl_library

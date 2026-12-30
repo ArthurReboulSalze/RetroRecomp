@@ -338,7 +338,9 @@ JUDGE_MODULES = frozenset((
     'neogeo_homebrew',
     # Which release of NeoFree BIOS is accepted, by its identity, and whether it is offered (26 December 2026). The identity of the
     # system ROM a game is converted with is in that game's request already: another release moves no other game.
-    'neogeo_neofree',
+    'neogeo_neofree', 'gba_emibios',
+    # Whether a file that comes with the converter is whole: the two free BIOSes above.
+    'bundled_file',
 ))
 
 # Modules hashed by value, not by code (compilation_inputs.value_fingerprint): they declare data and hold no logic

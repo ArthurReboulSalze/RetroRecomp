@@ -38,6 +38,7 @@ __pycache__/
 *.neo
 *.pack
 *.bin
+!assets/emibios/*.bin
 *.zip
 # The one ROM of the repository, ours and MIT (retrorecomp/neogeo_neofree.py).
 !assets/neofree-bios/neofree-bios-0.3.2.zip

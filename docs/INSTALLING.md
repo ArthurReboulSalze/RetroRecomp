@@ -89,7 +89,7 @@ machine's page gives the accepted images.
 | Machine | What it needs |
 | --- | --- |
 | [Neo Geo](NEOGEO.md) | nothing: NeoFree BIOS comes with Retro-Recomp; your own BIOS ZIP if you prefer it |
-| [Game Boy Advance](GAME_BOY_ADVANCE.md) | your BIOS |
+| [Game Boy Advance](GAME_BOY_ADVANCE.md) | nothing: emibios, a free BIOS, comes with Retro-Recomp; your own `gba_bios.bin` if you prefer it |
 | [ColecoVision](COLECOVISION.md) | your BIOS |
 | [PC Engine CD](PC_ENGINE_CD.md) | your Super System Card 3.0 (USA or Japan) |
 | [Philips CD-i](CDI.md) | your player ROM (CD-i 220 F2 or CD-i 200) |
@@ -133,7 +133,7 @@ MSX2 and MSX2+ BIOS files (with the MSX2+ sub-ROM, disk ROM, MSX-MUSIC BIOS and 
   makes when it converts (hashes, sizes, headers), never by its name: a renamed
   BIOS is found, an unknown or damaged one is left out. For the X68000, whose
   conversion checks sizes only, the search knows the public digests of the IPL
-  and font ROM images. C-BIOS and OpenBIOS are not proposed (the converter brings
+  and font ROM images. C-BIOS, OpenBIOS and emibios are not proposed (the converter brings
   its own).
 - The PlayStation, Mega-CD, Amiga and Atari ST options receive the folder that holds the
   images: the converter picks the one each game needs there.
@@ -181,7 +181,8 @@ change or clear the model. The models' names, and their sources, are in
 
 ## What the installers contain
 
-Installers and portable downloads contain the same converter. No ROM, BIOS,
+Installers and portable downloads contain the same converter. No ROM, no BIOS but the free ones
+of the Neo Geo and the Game Boy Advance, no
 downloaded cover, save or personal compilation library is included. Installing
 the converter does not install the native development tools needed to compile
 games; see [BUILDING.md](BUILDING.md). Exported games need no development tools.
