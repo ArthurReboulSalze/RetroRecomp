@@ -41,7 +41,7 @@ impl Ui {
             sending_available: false, phone: Default::default(), ready: false, failure: None, queue: Queue::default(), log: Log::default(),
             status: ("ready".into(), Vec::new()), before_prep: None, converting: false, stopping: false, paused: false, held: false, counts: (0, 0, 0),
             scanning: None, scan: ScanWatch::default(), log_share: crate::grip::LOG_USUAL, queue_columns: Default::default(), log_hidden: false, tip: seed % DAILY_TIPS, table_first: 0, hover: None, pressed: None, overlay: None,
-            tooltip: None, spin: 0.0, discord: None, logo: None, options: Options::default(), options_open: false, then_front_end: false, then_home: false, corners: crate::gfx::CORNERS_SQUARE, style: Ui::first_style(), bar_closed: None, bar_folded: Default::default(), bar_logo: None, tips: true, picker_for: None,
+            tooltip: None, spin: 0.0, discord: None, logo: None, options: Options::default(), options_open: false, then_front_end: false, then_home: false, corners: crate::gfx::CORNERS_SQUARE, style: Ui::first_style(), bar_closed: None, machines_down: 0, bar_folded: Default::default(), bar_logo: None, tips: true, picker_for: None,
             games: Default::default(), covers: None, target: String::new(), player: Default::default(), trophy: None, board: None, memory: None,
             clock: Instant::now(), knowledge: Default::default(), wall: Default::default(), mp: Default::default(),
             mp_pictures: Default::default(), visible: false, nearby_count: 0, extras: Default::default(), extras_stage: None, gripped: None, multi: Default::default(), multi_held: false, strip: Default::default(),
@@ -337,6 +337,11 @@ impl Ui {
         self.scanning.is_none() && !self.stopping && !self.options.cleaning && !self.knowledge.busy
     }
 
+    /// Games already made may be made again.
+    pub fn may_reconvert(&self) -> bool {
+        !self.games.looking_up && !self.options.cleaning && !self.stopping && self.scanning.is_none()
+    }
+
     /// A line of the queue runs (not only reconversions of Compiled Games).
     pub fn queue_converting(&self) -> bool {
         self.converting && !self.games.reconverting
@@ -369,6 +374,9 @@ impl Ui {
             Btn::Sign => self.player.available && !self.busy(),
             Btn::Multiplayer | Btn::Visible | Btn::Phone | Btn::PhoneServe | Btn::Help | Btn::Credits | Btn::Fold | Btn::More | Btn::Columns | Btn::Account => true,
             Btn::LogCopy => !self.log.lines.is_empty(),
+            Btn::Reconvert => !self.games.working && self.may_reconvert() && self.games.chosen().iter().any(|game| !game.is_bundle()),
+            Btn::MpHost => self.mp.role.is_none() && self.mp.open_ready() && crate::mp_pane::hostable(self).is_some(),
+            Btn::MpJoin => self.mp.role.is_none(),
             Btn::Update => !self.extras.updating && !self.busy(),
             Btn::Report => self.sending_available,
         }

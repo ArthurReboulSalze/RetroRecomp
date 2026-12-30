@@ -236,6 +236,8 @@ pub struct Ui {
     /// The window's style (modern.rs), whether the player folded « Moderne »'s side bar (None: by the window's width), its logo as drawn.
     pub style: crate::theme::WindowStyle,
     pub bar_closed: Option<bool>,
+    /// How far its list of machines is scrolled, in pixels.
+    pub machines_down: i32,
     /// The bar as last laid out, for the hint of its button.
     pub bar_folded: std::cell::Cell<bool>,
     pub bar_logo: Option<((i32, u32, u32), Image)>,

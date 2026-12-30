@@ -119,6 +119,24 @@ fn over(ui: &Ui, name: &str, size: (i32, i32), scale: f32) -> Option<Overlay> {
     }
 }
 
+/// The games made, the mock-up's nine: Compiled Games, its line running, the multiplayer pane open under them.
+fn made(ui: &mut Ui, name: &str) {
+    let games = [("Alex Kidd in Miracle World", "sms", "extended", true), ("Bomb Jack", "cpc", "standard", false), ("Castle of Illusion", "sms", "standard", false),
+                 ("Kirby's Dream Land", "gb", "standard", false), ("Lotus Turbo Challenge 2", "amiga", "thorough", true), ("Sonic the Hedgehog", "sms", "standard", false),
+                 ("Super Mario Bros. 3", "nes", "extended", false), ("Wonder Boy", "gg", "standard", false), ("Zool 2", "amiga", "standard", false)];
+    ui.games.list = games.iter().enumerate().map(|(index, &(title, system, level, favorite))| crate::games::Game {
+        key: format!("/games/{index}"), executable: format!(r"D:\Games\{title}.exe"), system: system.into(), identity: format!("{index:064}"), title: title.into(), real_title: title.into(),
+        level: level.into(), version: "1.20.0".into(), status: "no_hints".into(), favorite, target: "Windows".into(), modified: index as i64, ..Default::default()
+    }).collect();
+    (ui.games.open, ui.games.loaded) = (true, true);
+    ui.games.selected = ["/games/6".to_string()].into();
+    ui.games.card.key = Some("/games/6".into());
+    ui.multi.open = name == "multi";
+    (ui.converting, ui.games.reconverting, ui.counts) = (name == "games-running", name == "games-running", (1, 2, 6));
+    let (strings, systems, order) = (&ui.strings, &ui.systems, &ui.system_order);
+    ui.games.refilter(strings, systems, order);
+}
+
 pub(super) fn draw(ui: &mut Ui, text: &mut Text, icons: &mut Icons, size: (i32, i32), scale: f32) -> Vec<u32> {
     let s = Scale(scale);
     let layout = view::layout(ui, text, s, size);
@@ -145,12 +163,19 @@ fn modern_pictures() {
         ("empty", "empty", (1500, 950), 1.0), ("folded", "folded", (1500, 950), 1.0), ("arthur", "running", (1113, 932), 1.0), ("small", "running-open", (1060, 720), 1.0), ("wide", "folded", (1920, 1030), 1.0), ("ready-arthur", "ready", (1113, 932), 1.0), ("failed-least", "failed-open", (1060, 530), 1.0), ("empty-least", "empty-open", (1060, 530), 1.0), ("ready-upright", "ready", (554, 940), 1.0), ("empty-upright", "empty", (554, 940), 1.0), ("failed-520", "failed", (520, 800), 1.0),
         ("small-folded", "folded", (1060, 720), 1.0), ("least", "running-open", (1060, 530), 1.0), ("least-folded", "folded", (1060, 530), 1.0), ("upright", "running", (554, 940), 1.0),
         ("more", "running", (1500, 950), 1.0), ("more-least", "running", (1060, 530), 1.0), ("language", "ready", (1500, 950), 1.0), ("stop", "running", (1500, 950), 1.0),
-        ("player", "running", (1060, 720), 1.0), ("125", "running", (1400, 1175), 1.25), ("200", "running", (2240, 1880), 2.0),
+        ("player", "running", (1060, 720), 1.0), ("games", "games", (1500, 950), 1.0), ("games-arthur", "games", (1113, 932), 1.0), ("games-running", "games-running", (1113, 932), 1.0), ("games-least", "games", (1060, 530), 1.0),
+        ("games-upright", "games", (554, 940), 1.0), ("multi", "multi", (1113, 932), 1.0), ("125", "running", (1400, 1175), 1.25), ("200", "running", (2240, 1880), 2.0),
     ] {
         if !only.is_empty() && !only.split(',').any(|start| name.starts_with(start)) {
             continue;
         }
+        ui.games.open = false;
+        ui.multi.open = false;
+        ui.games.reconverting = false;
         state(&mut ui, scene);
+        if scene.starts_with("games") || scene == "multi" {
+            made(&mut ui, scene);
+        }
         ui.overlay = over(&ui, name, size, scale);
         let pixels = draw(&mut ui, &mut text, &mut icons, size, scale);
         let mut file = std::io::BufWriter::new(std::fs::File::create(folder.join(format!("modern-{name}-{language}.ppm"))).unwrap());

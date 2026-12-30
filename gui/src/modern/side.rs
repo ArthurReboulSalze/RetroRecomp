@@ -67,6 +67,59 @@ pub struct Glance {
     time: Option<(String, i32)>,
 }
 
+/// The machines of the games made, family by family, in the open bar: a click shows that machine's games alone, as the list of machines does.
+#[derive(Clone, Default, Debug)]
+pub struct Machines {
+    pub view: Rect,
+    pub lines: Vec<Line>,
+    /// How far it scrolls, and a line's height.
+    pub most: i32,
+    pub row: i32,
+}
+
+/// A machine (its place in the console list, 0 for all of them), or a family's name over its machines.
+#[derive(Clone, Debug)]
+pub struct Line {
+    pub index: Option<usize>,
+    pub rect: Rect,
+    words: String,
+    maker: String,
+    count: String,
+}
+
+/// The machines that have games, in `room`; none when it is too low for a few of them: the page keeps its list then.
+fn machines(ui: &Ui, s: Scale, room: Rect) -> Machines {
+    let row = s.px(if room.h >= s.px(260.0) { 31.0 } else { 28.0 });
+    if room.h < 4 * row || ui.games.list.is_empty() {
+        return Machines::default();
+    }
+    let mut counts: std::collections::HashMap<&str, usize> = Default::default();
+    for game in &ui.games.list {
+        *counts.entry(game.system.as_str()).or_default() += 1;
+    }
+    let mut lines = vec![(Some(0), ui.strings.t("all_consoles"), String::new(), ui.games.list.len().to_string())];
+    let mut last = "";
+    for (at, id) in ui.system_order.iter().enumerate() {
+        let (Some(system), Some(count)) = (ui.systems.get(id), counts.get(id.as_str())) else { continue };
+        if !system.family.is_empty() && system.family != last {
+            lines.push((None, ui.strings.t(&format!("family_{}", system.family)).to_uppercase(), String::new(), String::new()));
+        }
+        last = &system.family;
+        lines.push((Some(at + 1), system.label.clone(), system.maker.clone(), count.to_string()));
+    }
+    let caption = s.px(26.0);
+    let tall: i32 = lines.iter().map(|(index, ..)| if index.is_some() { row } else { caption }).sum();
+    let view = Rect { h: room.h.min(tall), ..room };
+    let most = (tall - view.h).max(0);
+    let mut y = view.y - ui.machines_down.clamp(0, most);
+    let lines = lines.into_iter().map(|(index, words, maker, count)| {
+        let h = if index.is_some() { row } else { caption };
+        y += h;
+        Line { index, rect: Rect::new(view.x, y - h, view.w, h), words, maker, count }
+    }).collect();
+    Machines { view, lines, most, row }
+}
+
 /// The parts of the program, their pictures and their words.
 pub const PARTS: [(Btn, Thin, &str); 3] = [(Btn::Queue, Thin::Convert, "start_word"), (Btn::Library, Thin::Games, "compiled_games"), (Btn::Multiplayer, Thin::Multi, "mp_title")];
 
@@ -143,16 +196,33 @@ pub fn layout(ui: &Ui, text: &mut Text, s: Scale, l: &mut Layout, m: &mut Placed
     // --- between them: the page's own buttons, then what goes on
     y = page_buttons(ui, text, s, l, m, (x, w), y, at, middle, height);
     let room = foot - s.px(8.0) - y;
+    // the queue at rest is told on its own page; what runs, on every one
+    let told = ui.converting || !ui.games.open && !ui.options_open;
+    if !m.folded && ui.games.open && !ui.options_open && !ui.multi_shown() {
+        // the machines take the room; under them, what runs
+        ui.carded.set(true);
+        let mut end = foot - s.px(10.0);
+        if ui.converting {
+            m.glance = glance(ui, text, s, Rect::new(x, y, w, room), if height >= LOW { 1 } else { 0 });
+            if let Some(glance) = &mut m.glance {
+                glance.moved(end - glance.rect.bottom());
+                end = glance.rect.y - s.px(10.0);
+            }
+        }
+        m.machines = machines(ui, s, Rect::new(x, y + s.px(4.0), w, end - y - s.px(4.0)));
+        ui.carded.set(m.glance.is_some());
+        return;
+    }
     ui.carded.set(!ui.queue.rows.is_empty());       // before the running line is measured: with the figures beside it, it says them no more
     if m.folded {
         let side = s.px(40.0);
-        if progress::said(ui).is_some() && room >= side + s.px(2.0) {
+        if progress::said(ui).is_some() && told && room >= side + s.px(2.0) {
             m.ring = Some(Rect::new(x + (w - side) / 2, y + s.px(2.0), side, side));
         }
     } else {
         let shown = if height >= MIDDLE { 2 } else if height >= LOW { 1 } else { 0 };
         let above = if height >= LOW { s.px(4.0) } else { 0 };
-        m.glance = glance(ui, text, s, Rect::new(x, y + above, w, room - above), shown);
+        m.glance = glance(ui, text, s, Rect::new(x, y + above, w, room - above), shown).filter(|_| told);
         if let Some(glance) = &m.glance {
             y = glance.rect.bottom();
         }
@@ -162,6 +232,19 @@ pub fn layout(ui: &Ui, text: &mut Text, s: Scale, l: &mut Layout, m: &mut Placed
         }
     }
     ui.carded.set(m.glance.is_some() || m.ring.is_some());
+}
+
+impl Glance {
+    /// The same `down` pixels lower.
+    fn moved(&mut self, down: i32) {
+        for y in [&mut self.rect.y, &mut self.head, &mut self.track.y].into_iter().chain(self.split.as_mut()).chain(self.running.as_mut()).chain(self.time.as_mut().map(|(_, y)| y))
+            .chain(self.words.iter_mut().map(|(_, _, _, (_, y))| y)) {
+            *y += down;
+        }
+        if !self.info.is_empty() {
+            self.info.y += down;
+        }
+    }
 }
 
 /// The page's own buttons under the line; the height reached.
@@ -177,7 +260,14 @@ fn page_buttons(ui: &Ui, text: &mut Text, s: Scale, l: &mut Layout, m: &Placed, 
         return y;
     }
     if ui.games.open {
-        row(l, &mut y, Btn::Play, at.primary);
+        if !ui.multi_shown() {
+            row(l, &mut y, Btn::Play, at.primary);
+            row(l, &mut y, Btn::Reconvert, at.second);
+        } else if ui.mp.role.is_none() {
+            // (in a room, the pane has all there is to do)
+            row(l, &mut y, Btn::MpHost, at.primary);
+            row(l, &mut y, Btn::MpJoin, at.second);
+        }
         if ui.converting {
             row(l, &mut y, Btn::GamesStop, at.plain);
         }
@@ -443,6 +533,7 @@ pub fn paint(ui: &mut Ui, l: &Layout, m: &Placed, p: &mut Paint) {
     if let Some(glance) = &m.glance {
         paint_glance(ui, glance, p);
     }
+    paint_machines(ui, &m.machines, p);
     if let (Some(ring), Some(said)) = (m.ring, progress::said(ui)) {
         paint_ring(ring, &said, p);
     }
@@ -478,6 +569,9 @@ pub(super) fn face(ui: &Ui, btn: Btn, ground: Rgb) -> Option<(Kind, Thin, &'stat
         Btn::Stop | Btn::GamesStop => (Kind::Outlined(ground), Thin::Stop, "stop", None),
         Btn::Retry => (Kind::Outlined(ground), Thin::Retry, "retry", count(ui.queue.failed_keys().len())),
         Btn::Play => (Kind::Primary, Thin::Play, "play", None),
+        Btn::Reconvert => (Kind::Tinted, Thin::Retry, "reconvert", count(ui.games.chosen().len()).filter(|many| many != "1")),
+        Btn::MpHost => (Kind::Primary, Thin::Multi, "mp_host", None),
+        Btn::MpJoin => (Kind::Tinted, Thin::SignIn, "mp_join", None),
         _ => return None,
     })
 }
@@ -662,7 +756,11 @@ fn paint_glance(ui: &Ui, g: &Glance, p: &mut Paint) {
         p.turning((left + p.px(6.5), y + line / 2), 13.0, (!ui.held).then_some(ui.spin), ink, if ui.paused { t.line } else { t.soft_line });
         let x = left + p.px(20.0);
         let taken = said.elapsed.as_ref().map_or(0, |elapsed| p.text_right(right, y, right - x, elapsed, words, ink) + p.px(8.0));
-        let shown = p.text.elide(&ui.pill_text().unwrap_or_default(), right - x - taken, words);
+        let mut state = ui.pill_text().unwrap_or_default();
+        if ui.games.reconverting {
+            state.truncate(state.rfind(" · ").unwrap_or(state.len()));       // its figures stand over it already
+        }
+        let shown = p.text.elide(&state, right - x - taken, words);
         p.text.draw(p.c, &shown, x, y, words, ink);
     }
     if let Some((time, y)) = &g.time {
@@ -672,6 +770,45 @@ fn paint_glance(ui: &Ui, g: &Glance, p: &mut Paint) {
         p.text.draw(p.c, &name, left, *y, words, t.muted);
         let lit = ui.hover == Some(Target::TimeInfo);
         p.thin(Thin::Info, if lit { t.text } else { t.muted }, 16.0, g.info.centre());
+    }
+}
+
+fn paint_machines(ui: &Ui, list: &Machines, p: &mut Paint) {
+    if list.lines.is_empty() {
+        return;
+    }
+    let (t, pal) = (p.tones(), p.pal);
+    let gap = p.px(11.0);
+    p.c.clipped(list.view, |c| {
+        let p = &mut Paint { c, text: p.text, icons: p.icons, pal, s: p.s };
+        let (body, small, caption) = (plain(p.s, BODY), plain(p.s, 11.5), plain(p.s, 10.5));
+        for line in list.lines.iter().filter(|line| line.rect.bottom() > list.view.y && line.rect.y < list.view.bottom()) {
+            let r = line.rect;
+            let Some(index) = line.index else {
+                let words = kit::airy(p.s, &line.words);
+                p.text_left(Rect::new(r.x + gap, r.y + p.px(5.0), r.w - 2 * gap, r.h - p.px(5.0)), &words, caption, t.muted);
+                continue;
+            };
+            let (chosen, lit) = (ui.games.console == index, ui.hover == Some(Target::GMachine(index)));
+            if chosen || lit {
+                p.filled(r, 10.0, if chosen { t.control } else { t.bar_lit });
+            }
+            let count = p.text.width(&line.count, small);
+            p.line_left(Rect::new(r.right() - gap - count, r.y, count, r.h), &line.count, small, if chosen { t.accent } else { t.muted });
+            let room = r.w - 3 * gap - count;
+            let name = p.text.elide(&line.words, room, body);
+            p.line_left(Rect::new(r.x + gap, r.y, room, r.h), &name, body, t.text);
+            let used = p.text.width(&name, body) + gap;
+            if used + p.text.width(&line.maker, small) <= room {
+                p.line_left(Rect::new(r.x + gap + used, r.y, room - used, r.h), &line.maker, small, t.muted);
+            }
+        }
+    });
+    if list.most > 0 {
+        // it goes on: a thin mark at its right edge says where it is
+        let tall = (list.view.h as f32 * list.view.h as f32 / (list.view.h + list.most) as f32) as i32;
+        let down = (list.view.h - tall) * ui.machines_down.clamp(0, list.most) / list.most;
+        p.filled(Rect::new(list.view.right() + p.px(2.0), list.view.y + down, p.px(3.0).max(2), tall), 1.5, t.line_strong);
     }
 }
 

@@ -167,6 +167,11 @@ impl App {
         self.ui.overlay = Some(Overlay::Dialog(question(&self.ui, text, yes)));
     }
 
+    /// « Moderne »'s side bar: the pane's own two buttons, the room for the chosen game and the page of an invitation.
+    pub(crate) fn mp_choice(&mut self, host: bool) {
+        self.mp_press(if host { Hit::OpenRoom } else { Hit::Choice(1) });
+    }
+
     fn mp_show(&mut self, page: Page) {
         let mp = &mut self.ui.mp;
         if mp.page == page {

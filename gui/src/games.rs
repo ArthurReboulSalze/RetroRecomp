@@ -554,7 +554,7 @@ fn title_style(s: Scale, modern: bool) -> Style {
 fn own_columns(ui: &Ui) -> crate::columns::Own {
     let mut own = ui.games.columns.clone();
     if ui.modern() {
-        for (column, wide) in [(GCol::Title, 240.0), (GCol::System, 122.0), (GCol::Level, 80.0), (GCol::Version, 88.0), (GCol::Hints, 112.0)] {
+        for (column, wide) in [(GCol::Title, 240.0), (GCol::System, 122.0), (GCol::Level, 80.0), (GCol::Version, 88.0), (GCol::Hints, 112.0), (GCol::Status, 140.0)] {
             own.widths.entry(column.name().to_string()).or_insert(wide);
         }
     }
@@ -659,7 +659,8 @@ fn status_turns(ui: &Ui) -> bool {
     ui.games.spinning() || ui.converting && !ui.held && !ui.queue_converting()
 }
 
-pub fn layout(ui: &Ui, text: &mut Text, s: Scale, area: Rect, narrow: bool) -> GamesLayout {
+/// `machines`: the side bar lists them (« Moderne »), no list of them is needed here.
+pub fn layout(ui: &Ui, text: &mut Text, s: Scale, area: Rect, narrow: bool, machines: bool) -> GamesLayout {
     let games = &ui.games;
     let mut l = GamesLayout::default();
     // a size of today's page, or the one « Moderne » has in its place
@@ -674,13 +675,21 @@ pub fn layout(ui: &Ui, text: &mut Text, s: Scale, area: Rect, narrow: bool) -> G
     let console_w = (widest(text, console_entries(ui)) + s.px(32.0)).clamp(s.px(110.0), size(190.0, 206.0));
     let state_w = (widest(text, state_entries(ui)) + s.px(32.0)).clamp(s.px(130.0), size(240.0, 260.0));
     let mut x = area.x;
-    l.console = Rect::new(x, area.y, console_w, field_h);
-    x += console_w + s.px(8.0);
+    if !machines {
+        l.console = Rect::new(x, area.y, console_w, field_h);
+        x += console_w + s.px(8.0);
+    }
     l.state = Rect::new(x, area.y, state_w, field_h);
     x += state_w + s.px(10.0);
     let favorites_w = s.px(15.0) + s.px(7.0) + text.width(&ui.strings.t("favorites_only"), field) + s.px(4.0);
     l.favorites = Rect::new(x, area.y + (field_h - s.px(15.0).max(text.line_height(field))) / 2, favorites_w, s.px(15.0).max(text.line_height(field)));
-    x += favorites_w + s.px(14.0);
+    if modern {
+        let wide = crate::modern::kit::button_width(text, s, &ui.strings.t("favorites_only"), None, true);
+        l.favorites = Rect::new(x - s.px(2.0), area.y, wide, field_h);
+        x += wide + s.px(6.0);
+    } else {
+        x += favorites_w + s.px(14.0);
+    }
     // « Moderne » says it in the field itself
     let label_w = if modern { -s.px(6.0) } else { text.width(&ui.strings.t("search"), field) };
     l.search_label = (x, area.y + (field_h - text.line_height(field)) / 2);
@@ -693,6 +702,9 @@ pub fn layout(ui: &Ui, text: &mut Text, s: Scale, area: Rect, narrow: bool) -> G
     // « Moderne » counts the games beside the page's name: here whole, or not at all
     let summary_room = if modern && summary_room < summary_w { 0 } else { summary_room };
     l.search = Rect::new(x, area.y, (right - x - if summary_room > 0 { summary_room + s.px(12.0) } else { 0 }).max(s.px(60.0)), field_h);
+    if modern {
+        l.search.w = l.search.w.min(s.px(340.0));
+    }
     l.summary = Rect::new(right - summary_room, area.y, summary_room, field_h);
     // an upright window has the two lists on a line, the favourites and the search on the next
     let filters_h = if l.under {
@@ -701,6 +713,7 @@ pub fn layout(ui: &Ui, text: &mut Text, s: Scale, area: Rect, narrow: bool) -> G
         l.state = Rect::new(area.x + half + s.px(8.0), area.y, area.w - half - s.px(8.0), field_h);
         let down = field_h + s.px(8.0);
         let shift = l.favorites.x - area.x;
+        let shift = if modern { l.favorites.x - area.x } else { shift };
         l.favorites = Rect::new(area.x, l.favorites.y + down, l.favorites.w, l.favorites.h);
         l.search_label = (l.search_label.0 - shift, l.search_label.1 + down);
         let x = l.search_label.0 + label_w + s.px(6.0);
@@ -932,11 +945,18 @@ pub fn paint(ui: &mut Ui, l: &GamesLayout, p: &mut Paint) {
     let states = state_entries(ui);
     for (target, rect, value) in [(Target::GConsole, l.console, consoles.get(ui.games.console).cloned().unwrap_or_default()),
                                   (Target::GState, l.state, states.get(ui.games.state).cloned().unwrap_or_default())] {
+        if rect.is_empty() {
+            continue;
+        }
         let state = State { hover: ui.hover == Some(target), ..State::default() };
         p.dropdown_field(rect, &value, field, state, pal.field);
     }
     let state = State { hover: ui.hover == Some(Target::GFavorites), ..State::default() };
-    p.check_box(l.favorites, &ui.strings.t("favorites_only"), ui.games.favorites, field, state);
+    if modern {
+        p.chip(l.favorites, crate::modern::pictures::Thin::Star, &ui.strings.t("favorites_only"), ui.games.favorites, state);
+    } else {
+        p.check_box(l.favorites, &ui.strings.t("favorites_only"), ui.games.favorites, field, state);
+    }
     if !modern {
         p.text.draw(p.c, &ui.strings.t("search"), l.search_label.0, l.search_label.1, field, pal.text);
     }

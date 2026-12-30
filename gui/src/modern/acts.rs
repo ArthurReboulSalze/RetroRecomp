@@ -156,6 +156,8 @@ impl App {
             }
             Btn::More => self.ui.overlay = beside(more_items(&self.ui)),
             Btn::Account => self.ui.overlay = beside(player_items(&self.ui)),
+            Btn::Reconvert => self.games_act(GAct::Reconvert),
+            Btn::MpHost | Btn::MpJoin => self.mp_choice(btn == Btn::MpHost),
             Btn::Columns => self.columns_menu(false),
             Btn::LogCopy => {
                 // what is chosen, else the whole log; the choice stays as it was

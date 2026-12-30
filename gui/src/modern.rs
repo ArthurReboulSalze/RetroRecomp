@@ -48,6 +48,8 @@ pub struct Placed {
     /// The account in its short form: a click opens its small panel.
     pub short: bool,
     pub log_head: Rect,
+    /// The machines of the games made, in the open bar.
+    pub machines: side::Machines,
 }
 
 /// Whether the bar is folded in a window of this size: always in the upright one, else as the player left it, else by the width.
@@ -86,6 +88,9 @@ pub fn stops(l: &Layout) -> Vec<Btn> {
 pub fn hit(l: &Layout, m: &Placed, x: i32, y: i32) -> Option<Target> {
     if l.tip.is_some() && l.tip_arrow.inset(-4, -4).contains(x, y) {
         return Some(Target::TipArrow);
+    }
+    if m.machines.view.contains(x, y) {
+        return m.machines.lines.iter().find(|line| line.rect.contains(x, y)).and_then(|line| line.index).map(Target::GMachine);
     }
     // the time's « i »; without it (a low window, the bar folded) the figures themselves give its hint
     let told = match (&m.glance, m.ring) {

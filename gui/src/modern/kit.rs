@@ -254,6 +254,17 @@ impl Paint<'_, '_> {
         }
     }
 
+    /// A filter on or off: its picture filled and the whole tinted while it is on.
+    pub fn chip(&mut self, rect: Rect, icon: Thin, words: &str, on: bool, state: State) {
+        let t = self.tones();
+        let (edge, inside) = if on { (t.soft_line, t.soft) } else { (if state.hover { t.line_strong } else { t.line }, t.page) };
+        self.boxed(rect, 10.0, edge, inside);
+        let middle = rect.y + rect.h / 2;
+        self.thin_whole(icon, if on { t.accent } else { t.muted }, 16.0, (rect.x + self.px(19.0), middle), on);
+        let style = plain(self.s, BODY);
+        self.line_left(Rect::new(rect.x + self.px(33.0), rect.y, rect.w - self.px(39.0), rect.h), words, style, t.text);
+    }
+
     /// A picture alone that acts: no edge, lit under the pointer. `on`: what it stands for is on.
     pub fn thin_tool(&mut self, rect: Rect, icon: Thin, size: f32, on: bool, state: State) {
         let t = self.tones();

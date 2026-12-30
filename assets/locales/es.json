@@ -3016,6 +3016,7 @@
     "tip_portrait": "Abre la página de tu cuenta en el sitio.",
     "tip_psx_static_discovery": "Desactivado por defecto. Convierte también en código nativo el código hallado en el disco (incluidos los overlays comprimidos) antes de que el juego lo ejecute: las partes que la conversión no jugó usan mucho menos el intérprete. El juego pesa de 55 a 80 MB más y la conversión tarda unos minutos más (medido con dos juegos). El juego también puede ir más lento: Gran Turismo 2 tarda de un 11 a un 20 % más por imagen (medido). Mismas imágenes; el informe cuenta aparte esas instrucciones.",
     "tip_recompile_new_paths": "Reconvierte solo los juegos en los que tus partidas encontraron caminos nuevos desde su última conversión (pistas guardadas al cerrar el juego). Los juegos cuya ROM no se encuentre esperan a otra ocasión.",
+    "tip_reconvert": "Volver a crear los juegos elegidos, con las rutas encontradas desde entonces",
     "tip_report_problem": "Describe un problema con tus palabras. El mantenedor lee cada informe y ves todo antes de enviarlo.",
     "tip_restore_queue_at_start": "Al iniciar, recupera la cola como la dejaste. Desactivado: solo vuelven la carpeta ROMS (su opción) y un lote interrumpido.",
     "tip_resume": "Reanuda las conversiones en pausa: siguen al instante desde donde se detuvieron.",

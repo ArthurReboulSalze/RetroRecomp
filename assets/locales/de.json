@@ -3016,6 +3016,7 @@
     "tip_portrait": "Öffnet Deine Kontoseite auf der Website.",
     "tip_psx_static_discovery": "Standardmäßig aus. Übersetzt auch den auf der Disc gefundenen Code (samt komprimierter Overlays) in nativen Code, bevor das Spiel ihn ausgeführt hat: Nie gespielte Teile brauchen den Interpreter viel seltener. Das Spiel wird 55 bis 80 MB größer und die Konvertierung dauert einige Minuten länger (an zwei Spielen gemessen). Das Spiel kann dabei auch langsamer werden: Gran Turismo 2 braucht 11 bis 20 % mehr Zeit pro Bild (gemessen). Gleiche Bilder; der Bericht zählt diese Befehle getrennt.",
     "tip_recompile_new_paths": "Konvertiert nur die Spiele neu, in denen deine Partien seit der letzten Konvertierung neue Pfade gefunden haben (beim Beenden gespeicherte Hinweise). Spiele, deren ROM nicht gefunden wird, warten auf ein nächstes Mal.",
+    "tip_reconvert": "Die gewählten Spiele neu erstellen, mit den seitdem gefundenen Pfaden",
     "tip_report_problem": "Beschreibe ein Problem mit deinen eigenen Worten. Der Maintainer liest jede Meldung, und du siehst alles, bevor es gesendet wird.",
     "tip_restore_queue_at_start": "Stellt beim Start die Liste so wieder her, wie du sie verlassen hast. Aus: Nur der Ordner ROMS (eigene Option) und ein unterbrochener Stapel kommen zurück.",
     "tip_resume": "Setzt die angehaltenen Konvertierungen fort: Sie laufen sofort dort weiter, wo sie angehalten wurden.",

@@ -166,7 +166,7 @@ pub fn layout(ui: &Ui, text: &mut Text, s: Scale, l: &mut Layout, m: &mut Placed
         return;
     }
     if ui.games.open {
-        l.games = Some(crate::games::layout(ui, text, s, area, l.narrow));
+        l.games = Some(crate::games::layout(ui, text, s, area, l.narrow, !m.machines.lines.is_empty()));
         return;
     }
     fields(ui, text, s, l, area);

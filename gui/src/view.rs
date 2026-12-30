@@ -80,6 +80,10 @@ pub enum Btn {
     Columns,
     LogCopy,
     Account,
+    // its bar's own ways to what a menu or the pane gives today: make the chosen games again, open a room, enter one
+    Reconvert,
+    MpHost,
+    MpJoin,
 }
 
 impl Btn {
@@ -134,6 +138,9 @@ impl Btn {
             Btn::Columns => (Some("columns_word"), "tip_columns_button"),
             Btn::LogCopy => (Some("log_copy"), "tip_log_copy"),
             Btn::Account => (None, "tip_account"),
+            Btn::Reconvert => (Some("reconvert"), "tip_reconvert"),
+            Btn::MpHost => (Some("mp_host"), "mp_host_card_note"),
+            Btn::MpJoin => (Some("mp_join"), "mp_join_card_note"),
         }
     }
 
@@ -162,7 +169,7 @@ impl Btn {
             Btn::ScanGames => Icon::Refresh,
             Btn::ScanFolder => Icon::AddExeFolder,
             Btn::GamesStop => Icon::Stop,
-            Btn::Board | Btn::Sign | Btn::Fold | Btn::More | Btn::Columns | Btn::LogCopy | Btn::Account => return None,
+            Btn::Board | Btn::Sign | Btn::Fold | Btn::More | Btn::Columns | Btn::LogCopy | Btn::Account | Btn::Reconvert | Btn::MpHost | Btn::MpJoin => return None,
             Btn::Queue | Btn::Library | Btn::FrontEnd | Btn::Multiplayer | Btn::Visible | Btn::Phone | Btn::PhoneServe => return None, // the band's own drawings
         })
     }
@@ -222,6 +229,8 @@ pub enum Target {
     GState,
     GFavorites,
     GSearch,
+    /// A machine of « Moderne »'s side bar, by its place in the console list (0: all of them).
+    GMachine(usize),
     GHeading(usize),
     GHeadingEdge(usize),
     GRow(usize),
@@ -469,7 +478,7 @@ pub fn layout(ui: &Ui, text: &mut Text, s: Scale, size: (i32, i32)) -> Layout {
         return l;
     }
     if ui.games.open {
-        l.games = Some(crate::games::layout(ui, text, s, Rect::new(edge, area_top, width - 2 * edge, area_h), l.narrow));
+        l.games = Some(crate::games::layout(ui, text, s, Rect::new(edge, area_top, width - 2 * edge, area_h), l.narrow, false));
         return l;
     }
     // Convert all and Convert as wide as their words need, the panel never narrower than PANEL (gui_panel.panel_faces_update)

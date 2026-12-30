@@ -50,7 +50,7 @@ impl App {
                     Btn::PhoneServe => self.phone_act(crate::phone_app::PAct::Switch),
                     Btn::Help | Btn::Credits | Btn::Update | Btn::Report => self.extra_button(btn),
                     // « Moderne » (modern/acts.rs): its own buttons, and a list that is one part, its pane another
-                    Btn::Fold | Btn::More | Btn::Columns | Btn::LogCopy | Btn::Account => self.modern_button(btn),
+                    Btn::Fold | Btn::More | Btn::Columns | Btn::LogCopy | Btn::Account | Btn::Reconvert | Btn::MpHost | Btn::MpJoin => self.modern_button(btn),
                     Btn::Library if self.ui.modern() => {
                         self.show_games(true);
                         if self.ui.multi.open && self.ui.games.open {

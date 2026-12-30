@@ -454,6 +454,7 @@ STRINGS = {
     'add_folder_word': ('Add a folder', 'Ajouter un dossier'),
     'scan_folder_word': ('Add a games folder', 'Ajouter un dossier de jeux'),
     'new_paths_word': ('New paths', 'Nouveaux chemins'),
+    'tip_reconvert': ('Make the chosen games again, with the paths found since', 'Refaire les jeux choisis, avec les chemins trouvés depuis'),
     'tip_columns_button': ('Choose the columns of the list', 'Choisir les colonnes de la liste'),
     'folder_short': ('Folder', 'Dossier'),
     'roms_short': ('ROMs', 'ROMs'),

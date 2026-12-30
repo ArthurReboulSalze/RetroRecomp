@@ -728,7 +728,7 @@ impl App {
 
     /// Whether a reconversion can be asked now (gui_conversion.can_reconvert): one ROM lookup at a time, never after Stop.
     pub(crate) fn can_reconvert(&self) -> bool {
-        !self.ui.games.looking_up && !self.ui.options.cleaning && !self.ui.stopping && self.ui.scanning.is_none()
+        self.ui.may_reconvert()
     }
 
     pub(crate) fn reconvert(&mut self, keys: Vec<String>, level: Option<String>, skip_missing: bool) {
@@ -1204,6 +1204,7 @@ impl App {
             self.ui.games.editing = None;
         }
         match target {
+            Target::GMachine(index) if !right => self.games_act(GAct::Console(index)),
             Target::GConsole if !right => {
                 let entries = crate::games::console_entries(&self.ui);
                 let mut list = Dropdown::new(l.console, entries, self.ui.games.console, |index| Action::Games(GAct::Console(index)));
@@ -1306,6 +1307,10 @@ impl App {
     pub(crate) fn games_wheel(&mut self, lines: i32) {
         let Some(l) = &self.layout.games else { return };
         let (x, y) = self.mouse;
+        if let Some(bar) = self.layout.modern.as_ref().filter(|bar| bar.machines.view.contains(x, y)) {
+            self.ui.machines_down = (self.ui.machines_down.min(bar.machines.most) - lines * bar.machines.row).clamp(0, bar.machines.most);
+            return;
+        }
         if l.info.contains(x, y) {
             let card = &mut self.ui.games.card;
             card.info_first = (card.info_first as i32 - lines).clamp(0, card.info_lines as i32) as usize;
