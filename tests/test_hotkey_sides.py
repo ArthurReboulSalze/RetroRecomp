@@ -15,6 +15,10 @@ ADAPTERS = ROOT / 'native' / 'hostkit' / 'adapters'
 MODULE_ADAPTERS = {'amiga': 'rrhk_amiga.inc', 'a1200': 'rrhk_amiga.inc', 'atarist': 'rrhk_atarist.inc', 'x68': 'rrhk_x68k.inc',
                    'n64': 'rrhk_n64.inc'}
 
+# Consoles whose games can read a keyboard that neither was sold with: the hotkeys are a console's, the keyboard is the game's under Ctrl+Alt+K
+# (Arthur, 30 December 2026)
+KEYBOARD_AT_WILL = {'cd32', 'cdtv'}
+
 # the machines with no adapter of the kit
 NO_ADAPTER = {'scummvm': "the Adventure runtime: not the kit's shell"}
 
@@ -32,7 +36,7 @@ def adapter_text(profile):
 
 
 def expected_side(profile):
-    if profile.capabilities.keyboard:
+    if profile.capabilities.keyboard and profile.id not in KEYBOARD_AT_WILL:
         return 'computer'
     if profile.id != 'scummvm' and (profile.media_kinds == ('romset',) or profile.title_from_romset):
         return 'arcade'

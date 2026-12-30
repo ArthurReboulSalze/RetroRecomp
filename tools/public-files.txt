@@ -544,6 +544,7 @@ native/amiga_cd32/CMakeLists.txt
 native/amiga_cd32/akiko.cpp
 native/amiga_cd32/akiko.h
 native/amiga_cd32/akiko_checks.cpp
+native/amiga_cd32/cd32_beat.h
 native/amiga_cd32/cd32_board.cpp
 native/amiga_cd32/cd32_code.cpp
 native/amiga_cd32/cd32_code.h
@@ -3288,6 +3289,7 @@ tools/hostkit_padkeys/adapters.c
 tools/hostkit_padkeys/amiga_match_mouse.inc
 tools/hostkit_padkeys/amiga_pad_mouse.inc
 tools/hostkit_padkeys/atarist_pad_mouse.inc
+tools/hostkit_padkeys/cd_keys.inc
 tools/hostkit_padkeys/cd_pad_mouse.inc
 tools/hostkit_padkeys/checks.c
 tools/hostkit_padkeys/mouse_held.inc

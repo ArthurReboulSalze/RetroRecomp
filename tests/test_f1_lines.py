@@ -89,7 +89,7 @@ class MachineHelpLines(unittest.TestCase):
 
     def test_every_word_of_a_row_is_in_the_five_languages(self):
         rows = catalogue()
-        same = {'Menu', 'CRT', 'LCD', 'xBR', 'Scale2x', 'Chat', 'B', 'C', 'AES -> Arcade', 'Arcade -> AES', 'R3 + Select'}
+        same = {'Menu', 'CRT', 'LCD', 'xBR', 'Scale2x', 'Chat', 'B', 'C', 'AES -> Arcade', 'Arcade -> AES', 'R3 + Select', 'Ctrl+F1-F10'}
         missing, read = [], 0
         for path in [*sorted(ADAPTERS.glob('*')), KIT / 'rrhk_help.inc', *sorted((ROOT / 'native').glob('*.h'))]:
             for call in re.findall(r'rrhk_help_(?:fkey|key|input|note)\((?:help|h), [^;]*;|#define RRC_HELP_FKEYS .*', path.read_text(encoding='utf-8', errors='replace')):

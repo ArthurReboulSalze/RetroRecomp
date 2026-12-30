@@ -35,6 +35,7 @@ ROUTE_PEAK_MB = 400             # core_budget: one run, its memory and the disc'
 STATE_SETTLE = 600
 RESTART_AT, RESTART_FRAMES = 900, 1200
 SAVES_FRAMES = 60
+ANSWERS_LESS = 20               # `acts_as`: a pad that shows this many times fewer new pictures than the mouse does nothing
 OBSERVED_LIMIT = 1048576
 
 
@@ -61,29 +62,32 @@ def play_rows(frames: int, seed: int) -> list[tuple[int, int]]:
     return rows
 
 
-def script_text(rows, remote: bool = False, *, mouse: bool = True) -> str:
+def script_text(rows, remote: bool = False, *, mouse: bool = True, pad_too: bool = True) -> str:
     """'frame pad second' lines (native/amiga_cd32/cd32_game.cpp), followed for a console with a remote control (the CDTV) by 'dx dy buttons key': some of its titles listen to the joystick, others to
-    the mouse, and its remote control is either, as its player sets it. The walk holds both, or the joystick alone without `mouse`; its other buttons are keys of the remote control."""
-    if not remote:
+    the mouse, and its remote control is either, as its player sets it. The walk holds both, or the joystick alone without `mouse`; its other buttons are keys of the remote control.
+    Without `pad_too`, the mouse alone and no key, on either console."""
+    if not remote and pad_too:
         return ''.join(f'{frame} {pad} 0\n' for frame, pad in rows)
     lines = []
     for frame, pad in rows:
         dx, dy = (MOUSE_STEP * (bool(pad & more) - bool(pad & less)) for more, less in ((RIGHT, LEFT), (DOWN, UP)))
-        key = next((code for button, code in REMOTE_KEYS if pad & button), -1)
+        key = next((code for button, code in REMOTE_KEYS if pad & button), -1) if pad_too else -1
         moved = (dx, dy, bool(pad & RED) + 2 * bool(pad & BLUE)) if mouse else (0, 0, 0)
-        lines.append(' '.join(map(str, (frame, pad & (UP | DOWN | LEFT | RIGHT | RED | BLUE), 0, *moved, key))) + '\n')
+        lines.append(' '.join(map(str, (frame, pad & (UP | DOWN | LEFT | RIGHT | RED | BLUE) if pad_too else 0, 0, *moved, key))) + '\n')
     return ''.join(lines)
 
 
 def routes(identity: str, *, frames: int, level: str, remote: bool = False) -> list[tuple[str, int, str]]:
     """(name, frames, script): `play`; but at the quick level, `attract` (nothing touched) and, with a remote control (the CDTV), `joystick` (`play` without the mouse: Tie Break
-    stays on a black screen when the mouse clicks while it starts); then the long routes of the extended and thorough levels."""
+    stays on a black screen when the mouse clicks while it starts), or without one (the CD32) `mouse`, that one alone (few discs are made for it: `acts_as`); then the long routes of the extended and thorough levels."""
     seed, play = int(identity[:8], 16), max(frames, PLAY_FRAMES)
     rows = [('play', play, script_text(play_rows(play, seed), remote))]
     if level != 'quick':
         rows.append(('attract', frames, ''))
         if remote:
             rows.append(('joystick', play, script_text(play_rows(play, seed), remote, mouse=False)))
+        else:
+            rows.append(('mouse', play, script_text(play_rows(play, seed), pad_too=False)))
     for index in range(LONG_ROUTES[level]):
         rows.append((f'long-{index + 1}', LONG_FRAMES, script_text(play_rows(LONG_FRAMES, seed + 7919 * (index + 1)), remote)))
     return rows
@@ -132,6 +136,25 @@ def route_liveness(trace: Path) -> dict:
         'frames', 'distinct_pictures', 'picture_changes', 'last_picture_change_frame', 'audible_frames', 'last_audible_frame')})
 
 
+def acts_as(console, traces: dict[str, Path]) -> dict:
+    """What player 1's pad is when the game is first played (`acts_as`: joystick, mouse or both), from the pictures of each route that `attract`, nothing touched, never shows, up
+    to its end. The CDTV: both, as its remote control is either, but the joystick alone where the mouse holds the game back, and the mouse alone where nothing else is
+    heard. The CD32: the joystick, whose games read the mouse's port as a second pad; the mouse where the pad does nothing and the mouse does. `sure` is
+    false when neither did anything: the game says then where the choice is."""
+    usual = 'both' if console.remote else 'joystick'
+    if 'attract' not in traces:
+        return {'acts_as': usual, 'sure': True, 'answers': None}
+    pictures = {name: [row.picture for row in trace_rows(trace)] for name, trace in traces.items() if name in ('play', 'attract', 'joystick', 'mouse')}
+    end, still = len(pictures['attract']), set(pictures.pop('attract'))
+    answers = {name: len(set(rows[:end]) - still) for name, rows in pictures.items()}
+    pad, mouse = (answers['joystick'], answers['play']) if console.remote else (answers['play'], answers['mouse'])
+    if mouse and pad * ANSWERS_LESS < mouse:
+        return {'acts_as': 'mouse', 'sure': True, 'answers': answers}
+    if console.remote and mouse * 2 < pad:
+        return {'acts_as': 'joystick', 'sure': True, 'answers': answers}
+    return {'acts_as': usual, 'sure': bool(pad or mouse), 'answers': answers}
+
+
 # ------------------------------------------------------------------ what the runs saw
 
 def read_observations(console, paths) -> list[tuple[int, str]]:
@@ -172,6 +195,24 @@ def played(console, identity: str) -> list[tuple[int, str]]:
             continue
         found.add((row.address, row.data.hex()))
     return sorted(found)
+
+
+def hardware_devices(console, blitter_shapes: int) -> list[dict]:
+    """The chips of the machine in the common report: none is a processor of its own, none has a count or a fallback."""
+    drive = {'by': 'Retro-Recomp', 'sound': 'the disc\'s samples on the console\'s clock, brought to 48,000 a second and added to Paula\'s',
+             'times': 'modelled, never compared with a console'}
+    if console.remote:
+        board = [{'id': 'cd_drive', 'kind': 'audio_unit', 'mode': 'emulated', 'details': {**drive, 'board': 'the DMA controller, the 6525 and the CR-511 drive, rewritten from MAME (licenses/mame-cdtv.md)'}}]
+    else:
+        board = [{'id': 'akiko', 'kind': 'video_unit', 'mode': 'emulated',
+                  'details': {'by': 'Retro-Recomp', 'is': 'the chunky-to-planar converter, the memory of the saves and the drive\'s controller, rewritten from CopperScreen (licenses/copperscreen.md)'}},
+                 {'id': 'cd_drive', 'kind': 'audio_unit', 'mode': 'emulated', 'details': drive}]
+    return [{'id': 'blitter', 'kind': 'video_unit', 'mode': 'copy blits of the shapes seen: specialised routines; line blits and other shapes: emulated',
+             'details': {'by': 'vAmiga', 'shapes_with_a_routine': blitter_shapes}},
+            {'id': 'agnus_copper', 'kind': 'video_unit', 'mode': 'emulated', 'details': {'by': 'vAmiga', 'copper': 'not compiled'}},
+            {'id': 'denise', 'kind': 'video_unit', 'mode': 'emulated', 'details': {'by': 'vAmiga'}},
+            {'id': 'paula', 'kind': 'audio_unit', 'mode': 'emulated', 'details': {'by': 'vAmiga'}},
+            *board]
 
 
 def generate(console, project: Path, samples: list, opcodes: Path, images: list, blitter: list[dict], hints: list) -> dict:
@@ -342,6 +383,9 @@ def convert(path, *, system='cd32', title=None, output=None, cover=None, use_cov
             require(result['lit_frames'] > 0, lambda: ConversionError(f'{console.name} {name}: no picture was produced.'))
         require_moving_picture(route_liveness(reference['play']['trace']), lambda: ConversionError(
             f'{console.name}: the picture never changed during the play route; the game is stuck.'))
+        controls = acts_as(console, {name: result['trace'] for name, result in reference.items()})
+        amiga_cd32_build.pad_config(work / 'payload', controls)
+        emit(f"{console.name}: player 1's pad is " + {'joystick': 'the joystick', 'mouse': 'the mouse', 'both': 'the joystick and the mouse'}[controls['acts_as']] + ' at first.')
         phase = timed('reference_runs', phase)
         with stages.phase('code_generation'):
             samples = read_observations(console, (seen / f'{name}.txt' for name in scripts))
@@ -411,12 +455,13 @@ def convert(path, *, system='cd32', title=None, output=None, cover=None, use_cov
                                     'reference_kind': 'the same machine with every instruction on its interpreter', 'cpu_agreement': True, 'cpu_fidelity_validated': False,
                                     'independent_cpu_oracle': False, 'hardware_fidelity_validated': False, 'full_game_validated': False},
               'video_model': {'standard': standard}, 'audio_cpu': None, 'audio_model': {'kind': 'Paula and the CD\'s sound, mixed', 'rate': 48000, 'channels': 2},
+              'hardware_devices': hardware_devices(console, generation['blitter_shapes']),
               'counter_unit': 'retired instructions', 'runtime_learning': False, 'runtime_feedback': feedback,
               'physical_latency_measured': False, 'latency_ms': None, 'hardware_accuracy_validated': False, 'full_game_validated': False,
               'game_states': {'supported': True, 'save_key': 'F8', 'load_key': 'F9', 'compatibility': 'exact disc, ROMs, machine sources and target', 'validation': states},
               'battery_memory': {'supported': True, 'bytes': console.saves_bytes, 'file': 'datas/saves/<game>-<disc>.rrsram', 'compatibility': 'exact disc; survives a rebuild',
                                  'validation': saves},
-              'restart': {'supported': True, 'validation': restart},
+              'restart': {'supported': True, 'validation': restart}, 'controls': controls,
               **prepared, 'executable': executable_name(title), 'build_executable': str(game), 'toolchain': toolchain_description(), 'build_directory': str(work),
               **delivered.report_fields(), 'scan_level': level, 'conversion_phases_seconds': timings,
               'conversion_wall_seconds': round(time.perf_counter() - started, 3),

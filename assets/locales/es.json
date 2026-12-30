@@ -819,12 +819,22 @@
     "Mouse port: pad 2": "Puerto del ratón: mando 2",
     "Normal (this game)": "Normal (este juego)",
     "Pad 2": "Mando 2",
+    "Pad or mouse": "Pad o ratón",
+    "Pad: both": "Mando: ambos",
+    "Pad: joystick": "Mando: joystick",
+    "Pad: mouse": "Mando: ratón",
+    "Press: pad as joystick or mouse": "Pulsa: mando como joystick o ratón",
     "Reverse": "Retroceso",
     "Yellow": "Amarillo"
   },
   "runtime:atarist": {
     "Acts as": "Actúa como",
-    "Ctrl+Alt+Page Down  Next disk": "Ctrl+Alt+Av Pág  Disco siguiente"
+    "Ctrl+Alt+Page Down  Next disk": "Ctrl+Alt+Av Pág  Disco siguiente",
+    "Pad or mouse": "Pad o ratón",
+    "Pad: both": "Mando: ambos",
+    "Pad: joystick": "Mando: joystick",
+    "Pad: mouse": "Mando: ratón",
+    "Press: pad as joystick or mouse": "Pulsa: mando como joystick o ratón"
   },
   "runtime:c64": {
     "Ctrl or Alt": "Ctrl o Alt",
@@ -837,7 +847,6 @@
     "Esc / pad X  RUN/STOP | pad B  SPACE": "Esc / pad X  RUN/STOP | pad B  ESPACIO",
     "Esc, pad X": "Esc, pad X",
     "F1-F8 alone: the C64's f1-f8; pad Select: f1": "F1-F8 solas: f1-f8 del C64; pad Select: f1",
-    "Joystick port 1 or 2": "Puerto mando 1 o 2",
     "Key above Tab": "Tecla sobre Tab",
     "Loading the disk at its real speed": "Carga a velocidad real",
     "Loading the disk, sped up": "Carga acelerada",
@@ -845,20 +854,32 @@
     "Page Up": "Re Pág",
     "Player 1's joystick: port %s": "Mando del jugador 1: puerto %s",
     "Player 1's port (Ctrl+Alt+J): %s": "Puerto jugador 1 (Ctrl+Alt+J): %s",
+    "Press: swap the joystick ports": "Pulsa: cambia los puertos de mando",
     "RUN/STOP": "RUN/STOP",
     "S, pad A": "S, pad A",
-    "Save disk in the drive": "Disco de guardado en la unidad"
+    "Save disk in the drive": "Disco de guardado en la unidad",
+    "Swap ports": "Cambiar puerto"
   },
   "runtime:cd32": {
     "2 players: game menu | pad 2: mouse port": "2 jugadores: menú del juego | mando 2: puerto ratón",
+    "A mouse game? Ctrl+Alt+J: pad as the mouse": "Juego de ratón: Ctrl+Alt+J, mando como ratón",
+    "A mouse game? F2, gamepad page: Acts as": "Juego de ratón: F2, página del mando, Actúa como",
     "Acts as": "Actúa como",
     "Auto (last used)": "Auto (último usado)",
+    "Both": "Ambos",
     "Forward": "Avance",
     "Mouse port": "Puerto del ratón",
     "Mouse port: mouse": "Puerto del ratón: ratón",
     "Mouse port: pad 2": "Puerto del ratón: mando 2",
     "Pad 2": "Mando 2",
+    "Pad or mouse": "Pad o ratón",
+    "Pad or mouse (click the window)": "Mando o ratón (haz clic en la ventana)",
+    "Pad: both": "Mando: ambos",
+    "Pad: joystick": "Mando: joystick",
+    "Pad: mouse": "Mando: ratón",
+    "Press: pad as joystick or mouse": "Pulsa: mando como joystick o ratón",
     "Reverse": "Retroceso",
+    "The Amiga's F1 to F10": "F1 a F10 del Amiga",
     "Yellow": "Amarillo"
   },
   "runtime:cdi": {
@@ -869,12 +890,22 @@
   },
   "runtime:cdtv": {
     "2 players: game menu | pad 2: mouse port": "2 jugadores: menú del juego | mando 2: puerto ratón",
+    "A mouse game? Ctrl+Alt+J: pad as the mouse": "Juego de ratón: Ctrl+Alt+J, mando como ratón",
+    "A mouse game? F2, gamepad page: Acts as": "Juego de ratón: F2, página del mando, Actúa como",
     "Acts as": "Actúa como",
     "Auto (last used)": "Auto (último usado)",
+    "Both": "Ambos",
     "Mouse port": "Puerto del ratón",
     "Mouse port: mouse": "Puerto del ratón: ratón",
     "Mouse port: pad 2": "Puerto del ratón: mando 2",
-    "Pad 2": "Mando 2"
+    "Pad 2": "Mando 2",
+    "Pad or mouse": "Pad o ratón",
+    "Pad or mouse (click the window)": "Mando o ratón (haz clic en la ventana)",
+    "Pad: both": "Mando: ambos",
+    "Pad: joystick": "Mando: joystick",
+    "Pad: mouse": "Mando: ratón",
+    "Press: pad as joystick or mouse": "Pulsa: mando como joystick o ratón",
+    "The Amiga's F1 to F10": "F1 a F10 del Amiga"
   },
   "runtime:coleco": {
     "On-screen keypad": "Teclado en pantalla"

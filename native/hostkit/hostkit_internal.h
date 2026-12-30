@@ -23,7 +23,8 @@ bool rrhk_options_hidden(int p, int button);
 #define RRHK_COMBO_MODE 11
 #define RRHK_COMBO_FRAME 12   /* D68: « Frame on this screen » on the pad (held 0.25 s), Ctrl+F4 on the keyboard */
 #define RRHK_COMBO_BACK 13    /* Arthur, 16 December 2026: the previous look (a press), Shift+F3 on the keyboard */
-#define RRHK_COMBO_ALL 14     /* the table's rows (game_options.h's RR_COMBO_ROWS) */
+#define RRHK_COMBO_SWAP 14    /* 30 December 2026: RrhkMachine.swap, only where a machine has it: the last row */
+#define RRHK_COMBO_ALL 15     /* the table's rows (game_options.h's RR_COMBO_ROWS) */
 int rrhk_combo_rows(void);        /* menu.c: how many combinations player 1's pages show (Rewind only where it is offered) */
 int rrhk_combo_at(int shown);     /* the table's row of the shown-th combination of those pages, -1 past them */
 
@@ -607,6 +608,8 @@ bool rrhk_options_look(int menu);           /* 15 December 2026: F3's look (a pr
 bool rrhk_options_display(int menu);
 bool rrhk_options_frame(int menu);         /* D68: player 1's pad combination, held 0.25 s */
 bool rrhk_options_look_back(int menu);     /* 16 December 2026: the previous look on player 1's pad, a press */
+bool rrhk_options_swap(int menu);         /* RrhkMachine.swap, on the pad */
+void rrhk_swap_press(void);               /* events.c: it acts, in play */
 /* 16 December 2026: every row of the table on keys the player chooses (rrhk_options.c). The row a real key press completes (the longest),
  * -1: none (Quit, Restart and Screenshot keep their own paths); whether its keys are no longer the default ones; the key the kit's own
  * handling knows it by (F8 for Quick save...); whether they hold Ctrl or Alt. */
@@ -645,7 +648,6 @@ bool rrhk_unpack_file(const wchar_t *path, size_t skip, void *out, size_t size);
 void rrhk_pad_hide(int player, unsigned pad);       /* a combination of two buttons or more acted: kept from the game until all are up */
 void rrhk_combo_hide(int index);                    /* the same for a row of the table held on player 1's pad */
 void rrhk_pad_names(char *out, size_t size, unsigned pad);
-bool rrhk_combo_busy(void);                         /* a combination is being captured, or « move it here? » waits */
 void rrhk_action_combo_start(int action);           /* Enter on such a row of the gamepad page */
 bool rrhk_action_combo_here(int action);            /* this row waits for its buttons */
 void rrhk_options_audio(void *pcm, unsigned frames, int channels, int floating, int rate);

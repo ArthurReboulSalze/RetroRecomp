@@ -92,6 +92,7 @@ static void pad_mouse_checks(void) {
 
     pm_axis(0); in_session = is_guest = false; ports = 2; run_pointer = (RrhkPointer){.x = -1, .y = -1, .offscreen = true};
     s_pad_mouse = mouse_game = false; remove("pad-mode.cfg");
+    pm_swap_checks(2); remove("pad-mode.cfg");
     pm_unplug();
     for (int a = 0; a <= S_START; ++a) rrhk_ui()->buttons[0][a] = SDL_CONTROLLER_BUTTON_INVALID;
     frame(0, 0);
