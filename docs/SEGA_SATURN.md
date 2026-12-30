@@ -128,6 +128,7 @@ registers (`57-byte-accesses.patch`, `e3d5988`) and addresses that repeat every 
 
 1. The disc's header gives the first program and its address. The disc's other program files are placed where the game loads them.
 2. A preparation run plays 6,400 fields (about 107 seconds of the console): the demo, then Start several times, then every button and direction in turn. It records the code the three processors execute.
+   A disc whose menus that never passes may have a route of its own, reviewed by hand (`retrorecomp/saturn_routes.py`; Tomb Raider so far); the report names it.
 3. That code is translated to C and compiled, with the player shell.
 4. The game plays the same route again, without a window. Each address where it could not go back to native code is added, and the game is built again: three passes. **Up to four more passes** follow while a processor
    runs less than 99 % native, and each one only if the last pass gained at least 0.1 point on one of the two SH-2

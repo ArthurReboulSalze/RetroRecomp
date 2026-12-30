@@ -13,6 +13,7 @@ INPUTS = {
         'retrorecomp.saturn_files',
         'retrorecomp.saturn_learned',
         'retrorecomp.saturn_limits',
+        'retrorecomp.saturn_routes',
         'retrorecomp.saturn_script',
         'retrorecomp.saturn_split',
         'retrorecomp.saturn_title',

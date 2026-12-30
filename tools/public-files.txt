@@ -2171,6 +2171,7 @@ retrorecomp/saturn_files.py
 retrorecomp/saturn_guns.py
 retrorecomp/saturn_learned.py
 retrorecomp/saturn_limits.py
+retrorecomp/saturn_routes.py
 retrorecomp/saturn_script.py
 retrorecomp/saturn_split.py
 retrorecomp/saturn_title.py
@@ -2859,6 +2860,7 @@ tests/test_saturn_engine.py
 tests/test_saturn_files.py
 tests/test_saturn_learned.py
 tests/test_saturn_limits.py
+tests/test_saturn_routes.py
 tests/test_saturn_script.py
 tests/test_saturn_tracks.py
 tests/test_saturn_words.py

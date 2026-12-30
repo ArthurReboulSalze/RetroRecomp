@@ -31,7 +31,7 @@ import shutil
 import subprocess
 import time
 
-from . import __version__, disc_pack, psx_disc, saturn, saturn_build, saturn_disc, saturn_engine, saturn_files, saturn_limits, saturn_title, saturn_words
+from . import __version__, disc_pack, psx_disc, saturn, saturn_build, saturn_disc, saturn_engine, saturn_files, saturn_limits, saturn_routes, saturn_title, saturn_words
 from . import saturn_bios as bios_check
 from .core import ConversionError, executable_name
 from .platforms import target_id
@@ -271,6 +271,10 @@ def convert(path, *, title=None, output=None, cover=None, use_cover=True, online
     held: dict = {}
     files, entries = program_files(item, project, held)
     own_words = saturn_words.own_words(held['first'])
+    route = saturn_routes.own_route(held['first'])
+    pads = saturn_routes.pads(route)
+    if route is not None:
+        emit(f'Sega Saturn: this disc is played with a route of its own: {route.why}.')
     replaced: list[int] | None = None
     history, timings = [], {}
     exe = result = None
@@ -282,7 +286,7 @@ def convert(path, *, title=None, output=None, cover=None, use_cover=True, online
         for _ in range(saturn_title.CAPTURES_TOTAL + 1):
             try:
                 exe = saturn_build.build(project, item.identity, item.path, item.sha256, bios, roots=roots, overlays=overlays,
-                                         files=files, entries=entries, replaced=replaced, name=name, presentation=presentation, own_words=own_words, emit=emit)
+                                         files=files, entries=entries, replaced=replaced, name=name, presentation=presentation, own_words=own_words, pads=pads, emit=emit)
                 break
             except saturn_build.CaptureNotReached as missed:
                 # The preparation run never met that place from that field on (its clock and route differ a little from the release
@@ -294,7 +298,7 @@ def convert(path, *, title=None, output=None, cover=None, use_cover=True, online
         timings[f'build_{attempt + 1}'] = round(time.perf_counter() - phase, 3)
         phase = time.perf_counter()
         result = saturn_build.probe(exe, bios, project / 'disc' / 'disc.cue', check_frames, log=project / f'check-{attempt + 1}.log',
-                                    first_field=saturn_title.first_game_field(item.identity, bios_sha))
+                                    first_field=saturn_title.first_game_field(item.identity, bios_sha), pads=pads)
         timings[f'check_{attempt + 1}'] = round(time.perf_counter() - phase, 3)
         row = check_row(f'pass {attempt + 1}', check_frames, result)
         history.append({key: row[key] for key in ('native_entries', 'interpreted_opcodes', 'sub_native_entries', 'sub_interpreted_opcodes',
@@ -325,7 +329,7 @@ def convert(path, *, title=None, output=None, cover=None, use_cover=True, online
     phase = time.perf_counter()
     emit('Sega Saturn: checking the delivered game, with the disc and the BIOS it holds.')
     same_from_its_disc(result, saturn_build.probe(exe, saturn_build.HELD, saturn_build.HELD, check_frames, log=project / 'check-delivered.log',
-                                                  first_field=saturn_title.first_game_field(item.identity, bios_sha)))
+                                                  first_field=saturn_title.first_game_field(item.identity, bios_sha), pads=pads))
     timings['check_delivered'] = round(time.perf_counter() - phase, 3)
     phase = time.perf_counter()
     window = window_check(exe, project / 'window')
@@ -346,7 +350,7 @@ def convert(path, *, title=None, output=None, cover=None, use_cover=True, online
         'compiler': {'engine': 'saturnllr, a whole-machine Saturn engine by mstan (licences in the game\'s notices)',
                      'engine_identity': saturn_engine.identity(), 'native_cpu': 'both SH-2 from native functions the engine\'s build '
                      'generated from a preparation run; the sound 68000 from a guarded catalog of the sound driver\'s span'},
-        'saturn_checks': {'passes': len(history), 'pass_history': history, 'declared_entries': {module['symbol']: len(module['roots'])
+        'saturn_checks': {'passes': len(history), 'pass_history': history, 'play_route': 'common' if route is None else f'its own: {route.why}', 'declared_entries': {module['symbol']: len(module['roots'])
                                                                                    for module in saturn_title.modules(item.identity, roots, overlays, files, entries, replaced)
                                                                                    if module.get('roots')},
                           'learned_spans': [{'base': f'{span["base"]:08x}', 'size': span['size'],

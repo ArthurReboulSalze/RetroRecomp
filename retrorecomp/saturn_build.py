@@ -129,11 +129,11 @@ PREPARATION_CATALOGUE = (
 
 def write_title(project: Path, identity: saturn_disc.DiscIdentity, engine: Path, host: Path | None = None, *,
                 roots=(), overlays=(), files=(), entries=(), replaced=None, sound_ranges: list = (),
-                bios_sha256: str = saturn_bios.MPR_17933) -> Path:
+                bios_sha256: str = saturn_bios.MPR_17933, pads: list[str] | None = None) -> Path:
     """The title folder of the game (rewritten only where it changes, so the engine's build keeps its receipts)."""
     title = project / 'title'
     manifest = saturn_title.manifest(identity, roots=roots, overlays=overlays, files=files, entries=entries, replaced=replaced,
-                                     sound_ranges=sound_ranges, bios_sha256=bios_sha256)
+                                     sound_ranges=sound_ranges, bios_sha256=bios_sha256, pads=pads)
     for placement in files:
         write_if_changed(title / 'files' / f'{saturn_title.file_symbol(placement)}.bin', placement.data)
     write_if_changed(title / 'title.json', (json.dumps(manifest, indent=2) + '\n').encode('utf-8'))
@@ -201,7 +201,8 @@ def _configure_values() -> list[str]:
 
 def build(project: Path, identity: saturn_disc.DiscIdentity, disc: Path, digest: str, bios: Path, *,
           profile: str = 'release', roots=(), overlays=(), files=(), entries=(), replaced=None, sound_ranges: list = (), name: str = 'saturn',
-          presentation: dict | None = None, own_words: saturn_words.OwnWords | None = None, emit: Callable[[str], None] = print) -> Path:
+          presentation: dict | None = None, own_words: saturn_words.OwnWords | None = None, pads: list[str] | None = None,
+          emit: Callable[[str], None] = print) -> Path:
     """The game's executable, built by the engine's title build. Returns its path in the build folder."""
     from . import core
     from .platforms import build_jobs
@@ -214,7 +215,7 @@ def build(project: Path, identity: saturn_disc.DiscIdentity, disc: Path, digest:
     found = saturn_bios.identify(bios)
     bios_sha256 = found[1] if found else saturn_bios.MPR_17933
     title = write_title(project, identity, engine, host, roots=roots, overlays=overlays, files=files, entries=entries,
-                        replaced=replaced, sound_ranges=sound_ranges, bios_sha256=bios_sha256)
+                        replaced=replaced, sound_ranges=sound_ranges, bios_sha256=bios_sha256, pads=pads)
     cue = write_disc(disc, project, digest)
     cmake, _ = core.toolchain()
     compilers = [(tools_directory() / 'llvm-mingw' / 'bin' / name).as_posix() for name in ('clang.exe', 'clang++.exe')] if sys.platform == 'win32' else ['cc', 'c++']
@@ -307,8 +308,8 @@ def liveness(drawn: Path, first_field: int, frames: int) -> dict:
             'from_field': first_field, 'one_picture_in': PICTURE_PERIOD}
 
 
-def probe(exe: Path, bios: Path | str, cue: Path | str, frames: int, *, log: Path, first_field: int = 0) -> dict:
-    """A headless release run of the built game on the preparation's own route (`saturn_title.play_route`; the runner's own options): each
+def probe(exe: Path, bios: Path | str, cue: Path | str, frames: int, *, log: Path, first_field: int = 0, pads: list[str] | None = None) -> dict:
+    """A headless release run of the built game on the preparation's own route (`pads`, else `saturn_title.play_route`; the runner's own options): each
     CPU's native and interpreted counts, the restarts that found no native entry (`saturn_title.discovered_roots`), and the native code held
     against the interpreter on many stretches of the run: one that differs refuses the conversion. One picture in `PICTURE_PERIOD` is drawn,
     to know the ones the engine cannot draw and whether the game's own, from `first_field` on, stay black or still (`liveness`); `heard` is
@@ -320,7 +321,7 @@ def probe(exe: Path, bios: Path | str, cue: Path | str, frames: int, *, log: Pat
         with open(log, 'w', encoding='utf-8', errors='replace') as out:
             code = subprocess.run([str(exe), '--headless', str(bios), '--frames', str(frames), '--disc', str(cue), '--check-native', str(CHECK_PERIOD),
                                    '--capture-every', str(PICTURE_PERIOD), str(drawn), '--audio', str(sound),
-                                   *(part for pulse in saturn_title.play_route() for part in ('--pad', pulse))],
+                                   *(part for pulse in (saturn_title.play_route() if pads is None else pads) for part in ('--pad', pulse))],
                                   stdout=out, stderr=subprocess.STDOUT, timeout=PROBE_TIMEOUT).returncode    # the converter's priority
         pictures = [(path.name, hashlib.sha256(path.read_bytes()).hexdigest()) for path in sorted(drawn.glob('*.png'))]
         seen = liveness(drawn, first_field, frames)

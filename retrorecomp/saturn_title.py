@@ -252,6 +252,7 @@ def _same_region(limits, first: int, end: int) -> bool:
 
 # The pad's buttons as the engine reads them.
 START, A, B, C, UP, DOWN, LEFT, RIGHT = 0x0800, 0x0400, 0x0100, 0x0200, 0x1000, 0x2000, 0x4000, 0x8000
+R = 0x0080
 PLAY_FROM = 1800                        # thirty seconds of the game's own start and demo before the first Start
 PLAY_STARTS, PLAY_START_EVERY = 6, 200  # the title, the menus and the choices, each on its first answer
 PLAY_HELD = (B, A, C, B | RIGHT, A | RIGHT, B | LEFT, C | RIGHT, A | DOWN, B, A | UP, C | LEFT, RIGHT)
@@ -260,7 +261,7 @@ PADS_MAX = 32                           # the engine's runner takes no more puls
 
 
 def play_route() -> list[str]:
-    """What the preparation and the check run press, the same for every game (start:fields:mask): the demo first, then Start several
+    """What the preparation and the check run press, the same for every game but those of `saturn_routes` (start:fields:mask): the demo first, then Start several
     times, then each button and direction held in turn. A game that only shows its demo never loads its play code, and that code would
     run interpreted for the player. No Start once the play may have begun: it would pause the game."""
     starts = [(PLAY_FROM + PLAY_START_EVERY * i, 10, START) for i in range(PLAY_STARTS)]
@@ -307,7 +308,7 @@ def area_code(bios_sha256: str = saturn_bios.MPR_17933) -> int:
 
 
 def manifest(identity: DiscIdentity, frames: int = PREPARE_FRAMES, *, roots=(), overlays=(), files=(), entries=(), replaced=None,
-             sound_ranges: list[dict] = (), bios_sha256: str = saturn_bios.MPR_17933) -> dict:
+             sound_ranges: list[dict] = (), bios_sha256: str = saturn_bios.MPR_17933, pads: list[str] | None = None) -> dict:
     header, first = identity.header, identity.first_file
     product = header.product or 'saturn'
     return {
@@ -328,6 +329,6 @@ def manifest(identity: DiscIdentity, frames: int = PREPARE_FRAMES, *, roots=(), 
         'sources': ['src/empty.c'],
         'widescreen': False,
         'prepare': {'frames': frames, 'function_modules': modules(identity, roots, overlays, files, entries, replaced, bios_sha256), 'sound_ranges': list(sound_ranges),
-                    'pad': play_route()},          # the engine's own preparation plays it (its build_title.py), and keeps it in what makes a capture
+                    'pad': play_route() if pads is None else pads},          # the engine's own preparation plays it (its build_title.py), and keeps it in what makes a capture
         'bios_name': bios_name(bios_sha256),
     }
