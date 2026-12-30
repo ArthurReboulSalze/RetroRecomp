@@ -1325,12 +1325,33 @@ fn paint_details(ui: &Ui, l: &WallLayout, z: &Sizes, p: &mut Paint) {
     // right to left, the hints; those that do not fit beside the title's least room are left out, the leftmost first
     let least = d.x + z.cx(16.0) + z.cx(180.0);
     let mut x = d.right() - z.cx(14.0);
-    for (glyphs, key) in hints(ui).into_iter().rev() {
-        let label = ui.tr(key);
-        let mut need = p.text.width(&label, hint) + z.cx(6.0) + apart;
-        for glyph in &glyphs {
+    let mut said = hints(ui);
+    let needs = |p: &mut Paint, glyphs: &[String], key: &str| {
+        let mut need = p.text.width(&ui.tr(key), hint) + z.cx(6.0) + apart;
+        for glyph in glyphs {
             need += if glyph == CHORD { p.text.width("+", hint) + z.cx(3.0) } else { pill_size(p, z, glyph).0 + z.cx(3.0) };
         }
+        need
+    };
+    if z.modern {
+        // « Moderne »: short of room the least useful go first (the covers a row, the consoles, the search…); what starts a game and what goes back
+        // are the last to go (today's style leaves out the leftmost first, which is the one that starts a game)
+        const FIRST_TO_GO: [&str; 7] = ["front_end_density", "front_end_consoles", "front_end_search", "front_end_windowed", "front_end_fullscreen", "front_end_hint_quit",
+                                       "front_end_actions"];
+        let mut wide: i32 = said.iter().map(|(glyphs, key)| needs(p, glyphs, key)).sum();
+        for gone in FIRST_TO_GO {
+            if x - wide >= least {
+                break;
+            }
+            if let Some(at) = said.iter().position(|(_, key)| *key == gone).filter(|at| *at >= 2) {
+                wide -= needs(p, &said[at].0, said[at].1);
+                said.remove(at);
+            }
+        }
+    }
+    for (glyphs, key) in said.into_iter().rev() {
+        let label = ui.tr(key);
+        let need = needs(p, &glyphs, key);
         if x - need < least {
             break;
         }

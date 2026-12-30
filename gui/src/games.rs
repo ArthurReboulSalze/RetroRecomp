@@ -551,12 +551,18 @@ fn title_style(s: Scale, modern: bool) -> Style {
 }
 
 /// The columns as the player set them; in « Moderne » those he never touched are as wide as its larger text and its margins ask.
-fn own_columns(ui: &Ui) -> crate::columns::Own {
+fn own_columns(ui: &Ui, room: i32, s: Scale) -> crate::columns::Own {
     let mut own = ui.games.columns.clone();
     if ui.modern() {
-        for (column, wide) in [(GCol::Title, 240.0), (GCol::System, 122.0), (GCol::Level, 80.0), (GCol::Version, 88.0), (GCol::Hints, 112.0), (GCol::Status, 140.0)] {
+        for (column, wide) in [(GCol::Title, 240.0), (GCol::System, 122.0), (GCol::Level, 80.0), (GCol::Version, 88.0), (GCol::Hints, 112.0)] {
             own.widths.entry(column.name().to_string()).or_insert(wide);
         }
+        // the conversion's usual sentence whole where the list is wide enough for it; in a narrower one the game's name keeps the room
+        const SENTENCE: f32 = 192.0;
+        let mut wide = own.clone();
+        wide.widths.entry(GCol::Status.name().to_string()).or_insert(SENTENCE);
+        let holds = wide.fitting::<GCol>(room, s).iter().any(|(column, _, w)| *column == GCol::Status && *w >= s.px(SENTENCE - 14.0));        // (its margins give a little)
+        own.widths.entry(GCol::Status.name().to_string()).or_insert(if holds { SENTENCE } else { 140.0 });
     }
     own
 }
@@ -783,7 +789,7 @@ pub fn layout(ui: &Ui, text: &mut Text, s: Scale, area: Rect, narrow: bool, mach
     // closer in a low list, to show more than two games
     l.row = size(24.0, if l.body.h < s.px(4.0 * 38.0) { 30.0 } else { 38.0 });
     l.rows_shown = (l.body.h / l.row.max(1)).max(1) as usize;
-    let columns = own_columns(ui);
+    let columns = own_columns(ui, l.heading.w, s);
     l.columns = if l.under || modern { columns.fitting(l.heading.w, s) } else { columns.place(l.heading.w, s) };
     // --- the card: its title, its cover at the pane's width, its details, the notice and the buttons
     if games.card_closed {

@@ -118,10 +118,6 @@ pub fn layout(ui: &Ui, text: &mut Text, s: Scale, l: &mut Layout, m: &mut Placed
     let order: Vec<usize> = (0..tools.len()).rev().filter(|index| Some(*index) != kept).chain(kept).collect();
     if sum(&widths, gap) > room {
         (widths, gap) = (whole(text, true), s.px(6.0));
-        // the switch's two pictures say it without words: it gives its words up before any button does
-        if let Some(index) = kept.filter(|_| !l.narrow && sum(&widths, gap) > room) {
-            widths[index] = super::kit::view_switch_width(text, s, ("", ""));
-        }
         for &index in &order {
             if sum(&widths, gap) <= room {
                 break;
@@ -133,6 +129,11 @@ pub fn layout(ui: &Ui, text: &mut Text, s: Scale, l: &mut Layout, m: &mut Placed
                     m.shortened.push(btn);
                 }
             }
+        }
+        // « List | Front-end » keeps its words as long as the buttons have theirs, short ones included (it is the way to the front-end, and Arthur calls
+        // it by those two words); then its two pictures say it, before any button loses its own
+        if let Some(index) = kept.filter(|_| !l.narrow && sum(&widths, gap) > room) {
+            widths[index] = super::kit::view_switch_width(text, s, ("", ""));
         }
         for &index in &order {
             if sum(&widths, gap) <= room {

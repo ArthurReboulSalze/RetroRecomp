@@ -22,6 +22,11 @@ const LOW: f32 = 601.0;
 /// Folded and under this, two buttons share a place and the two signs stay in « More » only.
 const FOLDED_LOW: f32 = 691.0;
 
+/// The badges by the player's name: the plain bold, not the thickened one, which fills such small capitals (« X68K » read « X65K »).
+fn badge_style(s: Scale) -> crate::text::Style {
+    crate::text::Style::bold(10.0 * s.0)
+}
+
 /// The measures of one height of window.
 #[derive(Clone, Copy)]
 struct Steps {
@@ -508,7 +513,7 @@ fn player(ui: &Ui, text: &mut Text, s: Scale, l: &mut Layout, m: &mut Placed, (x
     let place = player.place().map(|place| place.to_string());
     let medal = place.as_ref().map_or(0, |place| s.px(18.0).max(text.width(place, strong(s, 10.5)) + s.px(8.0)));
     let looks = if player.signed { player.looks.clone() } else { crate::looks::Looks::default() };
-    let badges = if looks.badges.is_empty() { 0 } else { crate::looks::badges_width(text, &looks.badges, strong(s, 9.5), s.0) + s.px(10.0) };
+    let badges = if looks.badges.is_empty() { 0 } else { crate::looks::badges_width(text, &looks.badges, badge_style(s), s.0) + s.px(10.0) };
     let title = if player.signed { title_in(&player.title, &ui.language) } else { String::new() };
     // the pseudonym's hint stands where the title would, until the player has chosen one
     let second = if !title.is_empty() { title } else if player.signed && corner.notes.is_empty() { player.notes(ui).into_iter().next().unwrap_or_default() } else { String::new() };
@@ -961,7 +966,7 @@ fn paint_player(ui: &mut Ui, l: &Layout, m: &Placed, p: &mut Paint) {
     let mut live = Vec::new();
     crate::name_looks::draw_name(p.c, p.text, &name, (corner.name.x, corner.name.y), style, t.text, looks.name_style, p.s.0, ui.names.clock(), &mut live);
     if let Some(rect) = corner.badge {
-        crate::looks::draw_badges(p, rect.x, rect.y + rect.h / 2, &looks.badges, &looks.top, strong(p.s, 9.5));
+        crate::looks::draw_badges(p, rect.x, rect.y + rect.h / 2, &looks.badges, &looks.top, badge_style(p.s));
     }
     if let (Some(pin), Some(rect)) = (&looks.pin, corner.pin) {
         crate::looks::draw_pin(p.c, rect.x, rect.y, pin, p.s.0, behind);
