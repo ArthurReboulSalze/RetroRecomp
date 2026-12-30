@@ -102,8 +102,8 @@ on the Options page, with `--cd32-core chips`, or « Reconvert with RR-Chips… 
 - A game's 1 KiB of saves is the same file for both cores. Quick states are each core's own, and so is the play record (`cd32-<game>.chips.rrfb`).
 
 `tools/amiga_cd32_chips_selftest.py` compares the two machines on random programs of its own, with no ROM: Akiko's registers in bytes, words and longs, its converter, the drive's commands and transfers, the interrupts, code in the
-extended ROM and RESET. On 30 December 2026 (Linux, GCC), 200 programs of 100 frames, half at 50 Hz and half at 60 Hz: the same registers, clock, RAM and picture in all. In 100 others of 150 frames, two had one point of the picture different
-in one frame; the cause was not found. Left out of the comparison: the clock of the first frame (it ends before the first instruction), the picture of a frame a RESET cuts short (vAmiga has none) and the sound, which two mixers never give alike.
+extended ROM and RESET. On 30 December 2026 (Linux, GCC), 200 programs of 100 frames, half at 50 Hz and half at 60 Hz: the same registers, clock, RAM and picture in all. These programs do not read CIA A's event counter:
+vAmiga lets an idle CIA sleep and shows a new count late, ours at once. In 100 others that read it six differed, all by that count. Left out of the comparison: the clock of the first frame (it ends before the first instruction), the picture of a frame a RESET cuts short (vAmiga has none) and the sound, which two mixers never give alike.
 Buttons held while the program executes RESET are forgotten by vAmiga and kept here.
 
 ## 3. The conversion
