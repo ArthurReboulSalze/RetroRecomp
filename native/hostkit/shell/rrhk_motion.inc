@@ -384,7 +384,7 @@ static int motion_next(const int *choices, int current, int other, int direction
     for (int step = 1; step <= MOTION_CHOICES; ++step) {
         const int value = choices[(at + direction * step + 2 * MOTION_CHOICES) % MOTION_CHOICES];
         bool taken = value >= 0 && value == other;
-        for (int r = 0; r < RRHK_GUN_PAD_ROLES && rrhk_gun_plugged(); ++r) if (value >= 0 && role_button(r) == value) taken = true;
+        for (int r = 0; r < RRHK_GUN_PAD_ROLES && rrhk_gun_plugged(); ++r) if (value >= 0 && role_button(0, r) == value) taken = true;
         if (!taken) return value;
     }
     return current;

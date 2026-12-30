@@ -3649,7 +3649,7 @@ static void clear_again(void) {
     case 5:
         button(SDL_CONTROLLER_BUTTON_A, false);
         CHECK(ui->buttons[0][A_SQUARE] == SDL_CONTROLLER_BUTTON_X && ui->buttons[0][A_CROSS] == SDL_CONTROLLER_BUTTON_A);
-        CHECK(ini(L"Test3D.Gamepad.Player1", L"Square") == SDL_CONTROLLER_BUTTON_X && rrhk_combo_set(RRHK_COMBO_FAST, true));
+        CHECK(ini(L"Test3D.Gamepad.Player1", L"Square") == -1000000 /* « the default » (D73) */ && rrhk_combo_set(RRHK_COMBO_FAST, true));
         key(SDL_SCANCODE_ESCAPE); key(SDL_SCANCODE_ESCAPE); key(SDL_SCANCODE_ESCAPE);   /* the page, Controls, the main page */
         break;
     case 6: stop = true; break;

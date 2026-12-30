@@ -116,7 +116,12 @@ typedef struct {
     /* 1.7.6: player 1's letter default before 1.7.6 (W X C A S D, layout-aware), when the row's default moved (to S D F E R T, by
      * position): a saved key still equal to it on this layout moves to the new default by itself; a key the player chose stays. */
     SDL_Keycode    former_letter;
+    /* D73: the pad's default before 1.20.0 when the row's moved, RRHK_FORMER_PAD(button), for every player; 0: it did not. A player who
+     * had bound one of the face buttons keeps it for the others. `pad` itself names a face button by its PLACE, with the Xbox pad's
+     * letters (A bottom, B right, X left, Y top): a pad whose letters stand elsewhere gets the button at that place. */
+    int            former_pad;
 } RrhkAction;
+#define RRHK_FORMER_PAD(button) (1 + (button))
 
 /* One option of a 3D machine's graphics page (decision D14), declared by the adapter. Changing it changes only what the
  * player sees, never the machine's timing: an option that changes the guest's speed (CPU or disc speed, overclock) is not

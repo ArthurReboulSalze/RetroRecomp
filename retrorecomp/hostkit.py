@@ -30,6 +30,7 @@ SHELL_INCLUDED = ('shell/rrhk_session.inc', 'shell/rrhk_chat.inc',   # rrhk_sess
                   'shell/rrhk_wheel.inc',   # rrhk_input.c: wheels and pedals (D40, 2 December 2026)
                   'shell/rrhk_flash.inc',   # rrhk_video.c: a light gun's flash, not shown to the player (D64, 13 December 2026)
                   'shell/rrhk_light.inc',   # rrhk_input.c: a pad's light (D61, 7 December 2026); also the converter's bridge
+                  'shell/rrhk_place.inc',   # rrhk_input.c: a default button by its place on the pad in hand (D73, 30 December 2026)
                   'shell/rrhk_rewind.inc',   # rrhk_main.c: rewind, held in play, off by default (D53, 6 December 2026)
                   'shell/rrhk_profile_switch.inc',   # rrhk_input.c: this game's own settings, switched on F2 (D36, 3 December 2026)
                   'shell/rrhk_touch.inc',   # rrhk_events.c: the menus by finger and with the mouse (26 December 2026)
