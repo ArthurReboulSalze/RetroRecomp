@@ -481,6 +481,7 @@ static bool filter_texture(RrhkRun *run, int filter) {
     return true;
 }
 static void save_filter(void) {
+    rrhk_crt_curved_set(rrhk_crt_curved());
     if (!rrhk_write_ready() || !rr_display_save(rrhk.ini_file, rrhk.data_dir, rrhk.video_section, L"filter", rrhk.filter))
         snprintf(rrhk.status, sizeof(rrhk.status), "%s", rrhk_tr("Config unavailable", "Config inaccessible"));
 }
@@ -526,7 +527,7 @@ static void settings_switch(RrhkRun *run) {
 static bool named_look(RrhkRun *run, int step) {
     if (!rrhk_step_look(run, step)) return false;
     char named[96];
-    const bool crt = rrhk.filter == RR_FILTER_CRT_FLAT || rrhk.filter == RR_FILTER_CRT_CURVED;
+    const bool crt = rrhk_crt_shown();
     if (crt || rrhk.filter == RR_FILTER_LCD)
         snprintf(named, sizeof named, "%s - %s", rrhk_filter_name(rrhk.filter),
                  crt ? rrhk_crt_style_name(rrhk.crt_style) : rrhk_lcd_style_name(rrhk.lcd_style));
@@ -538,22 +539,33 @@ bool rrhk_next_look(RrhkRun *run) { return named_look(run, 1); }
 bool rrhk_previous_look(RrhkRun *run) { return named_look(run, -1); }
 
 bool rrhk_set_filter(RrhkRun *run, int filter) {
+    rrhk.crt_curved = rrhk_crt_curved();      /* a CRT look left keeps its form for the next one */
     if (!filter_texture(run, filter)) return false;
     save_filter();
     return true;
 }
 /* G9 (Arthur, 6 December 2026): F3, and the filter row of a 3D machine's graphics page, walk F3's looks (retro_menu.h): the
- * next (step 1) or previous (-1) one this machine offers, a CRT look with its style. False when the picture's texture fails. */
+ * next (step 1) or previous (-1) one this machine offers, a CRT look with its style, flat or curved as « Curved screen » says and
+ * never changing it. False when the picture's texture fails. */
 bool rrhk_step_look(RrhkRun *run, int step) {
     const RrhkMachine *m = run->machine;
+    const bool curved = rrhk_crt_curved();
     int look = rr_menu_look_at(rrhk.filter, rrhk.crt_style, rrhk.lcd_style);
     for (int turn = 0; turn < RR_MENU_LOOKS; ++turn) {
-        look = rr_menu_look_step(look, step, m->lcd_screen);
+        look = rr_menu_look_step(look, step, m->lcd_screen, curved);
         if (rrhk_filter_offered(rr_menu_look_filter(look))) break;
     }
     if (rr_menu_look_filter(look) == RR_FILTER_LCD) rrhk_lcd_style_set(rr_menu_look_style(look));
     else rrhk_crt_style_set(rr_menu_look_style(look));
     return rrhk_set_filter(run, rr_menu_look_filter(look));
+}
+bool rrhk_curve_toggle(RrhkRun *run) {
+    if (!rrhk_crt_shown()) return true;
+    if (!rrhk_set_filter(run, rrhk_crt_curved() ? RR_FILTER_CRT_FLAT : RR_FILTER_CRT_CURVED)) return false;
+    char named[80];
+    snprintf(named, sizeof named, rr_tr("Curved screen: %s"), rr_tr(rrhk_crt_curved() ? "ON" : "OFF"));
+    rrhk_notice(named, 1800);
+    return true;
 }
 
 /* The options list on its first row, the first graphics row (D57), or closed (rrhk_open_graphics: a machine's own way in). Opened from
@@ -595,6 +607,7 @@ static void graphics_key(RrhkRun *run, SDL_Scancode key) {
     } else if (enter) {
         rrhk_gfx_defaults();
         if (rrhk.filter != 0 && !rrhk_set_filter(run, 0)) run->running = false;
+        rrhk_crt_curved_set(false);
         const int style = m->crt_style >= 0 && m->crt_style < RR_CRT_STYLES ? m->crt_style : RR_CRT_SOFT;
         if (rrhk.crt_style != style) { rrhk_crt_style_set(style); rrhk_notice(rrhk_crt_style_name(style), 1800); }
         if (rrhk.crt_picture != RRHK_CRT_PICTURE_INTERNAL) rrhk_crt_picture_next(-rrhk.crt_picture);
@@ -1060,6 +1073,8 @@ void rrhk_poll_events(RrhkRun *run) {
             rrhk_widescreen_toggle();
         } else if ((key == RRHK_KEY_CRT_STYLE || key == RRHK_KEY_LCD_STYLE) && from_row) {
             rrhk_look_style_next(key == RRHK_KEY_LCD_STYLE, 1);
+        } else if (key == RRHK_KEY_CRT_CURVED && from_row) {
+            if (!rrhk_curve_toggle(run)) { run->running = false; break; }
         } else if (key == RRHK_KEY_TV_SHAPE && from_row) {
             rrhk_tv_shape_next();
         } else if (key == RRHK_KEY_CRT_MASK && from_row) {

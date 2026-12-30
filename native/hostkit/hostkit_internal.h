@@ -167,10 +167,11 @@ void rrhk_sync_notice(void);              /* the outcome, named by a notice */
 #define RRHK_KEY_PRECISION (SDL_NUM_SCANCODES + 28)    /* the "Precision mode" row (G10, D57) */
 #define RRHK_KEY_PAD_LIGHT (SDL_NUM_SCANCODES + 29)    /* the "Pad light" row (D61, 7 December 2026) */
 #define RRHK_KEY_FIT (SDL_NUM_SCANCODES + 30)          /* the "Fit the picture" row (D65, 13 December 2026): opens the bar */
-#define RRHK_KEY_CRT_MASK (SDL_NUM_SCANCODES + 31)     /* the "CRT mask" row (D35), while a CRT look is shown */
+#define RRHK_KEY_CRT_MASK (SDL_NUM_SCANCODES + 31)     /* the "CRT mask" row (D35) */
 #define RRHK_KEY_TOUCH_STICK (SDL_NUM_SCANCODES + 32)  /* the "Touch pad" row, where the pad is drawn on the screen (Android) */
 /* D57: the graphics rows of a machine with graphics options, in the options list: RRHK_KEY_GFX_ROW + the row of rrhk_graphics_rows */
 #define RRHK_KEY_TV_SHAPE (SDL_NUM_SCANCODES + 33)     /* the "Picture shape" row (D74, 30 December 2026) */
+#define RRHK_KEY_CRT_CURVED (SDL_NUM_SCANCODES + 34)   /* the "Curved screen" row (D35, 30 December 2026) */
 #define RRHK_KEY_GFX_ROW (SDL_NUM_SCANCODES + 64)
 /* G1 (Arthur, 6 December 2026, choice B): the kit's menus at 66 % of the window (rr_menu_panel_layout), the game visible around */
 #define RRHK_BAR_PERCENT 66            /* the bar of « Fit the picture »: the picture must stay in sight */
@@ -543,6 +544,12 @@ void rrhk_crt_picture_next(int step);
 enum { RRHK_CRT_MASK_FIRST = RRHK_NO_WINDOW ? RR_CRT_MASK_GAME : RR_CRT_MASK_SCREEN };
 const char *rrhk_crt_mask_name(int mask);
 void rrhk_crt_mask_next(int step);
+/* D35, « Curved screen » (Arthur, 30 December 2026): F3 walks the CRT looks in this form alone, and only this row changes it. The form
+ * is the shown CRT look's own (filter 4 flat, 5 curved), else the one kept ([<Console>.Video] crt_curved; flat at first). */
+bool rrhk_crt_shown(void);             /* the filter is a CRT look */
+bool rrhk_crt_curved(void);
+void rrhk_crt_curved_set(bool curved); /* kept for the next CRT look, written when the file says another */
+bool rrhk_curve_toggle(RrhkRun *run);  /* the row: the other form of the look shown; false when the picture's texture fails */
 void rrhk_look_style_next(bool lcd, int step);
 void rrhk_crt_style_set(int style);   /* G9: the CRT style an F3 look sets, kept without a notice of its own */
 void rrhk_lcd_style_set(int style);   /* the LCD style an F3 look sets (the soft or the real screen), kept quietly */
@@ -664,6 +671,7 @@ const char *rrhk_option_text(int row);      /* a row's text in the player's lang
 void rrhk_option_select(int row);           /* the options list's selected row (F3 opens it on its first graphics row) */
 int rrhk_option_count(void);                /* the rows of the options list */
 int rrhk_option_index(int key);             /* the row of the options list whose key is `key`, -1 for none */
+bool rrhk_option_idle(int row);             /* greyed, passed over by Up and Down: it sets a look the filter does not show */
 int rrhk_option_part(int row);              /* D57: the part of a row, RRHK_PART_* */
 const char *rrhk_option_note(int row);      /* the note under a row (English), NULL: none */
 /* The F1 page's texts wider than their room at its last drawing (squeezed), and the first of them; 0: every one fits. */

@@ -19,7 +19,7 @@ recognised Light Phaser, Zapper, Menacer and Super Scope games: see
 | --- | --- |
 | F1 | Help; **Shift+F1** restarts at once, without confirmation (so does the F2 tile **Restart the game**; in multiplayer the host's only) |
 | F2 | The menu: tiles for the **Controls**, the **Display** mode, the **Options**, the DIP switches of an arcade board, the **Saves**, **Restart**, **Help** (the page of F1) and **Quit** ([F2 settings pages](#f2-settings-pages)). Enter opens a page, Esc comes back. In the options, Graphics, **Fit the picture** (D65; also Space, or the pad's X, on the Display tile): its width and height, a **Scale** that moves both at the same shape (on the pad: the right stick for the width and the height, L2/R2 for the scale), and « Frame on this screen », which takes off the black borders shown; the window and full screen each keep their own size |
-| F3 | Next look: sharp, Scale2x, xBR smooth, light scanlines, strong scanlines, then CRT flat and CRT curved in each style (light, soft, sharp, Hyllian, arcade), and the LCD looks (soft screen, then real screen) on the Game Boy, Game Boy Color, Game Boy Advance and Game Gear ([VIDEO.md](VIDEO.md#crt-and-lcd-looks)); the CRT style (in the same order) and the LCD style (soft screen, real screen, grid, SameBoy, Authentic GBC) are also rows of the options page. On a 3D machine (PlayStation, Nintendo 64): the Graphics part of the options, see [Sticks, vibration, graphics and discs](#sticks-vibration-graphics-and-discs) |
+| F3 | Next look: sharp, Scale2x, xBR smooth, light scanlines, strong scanlines, then the CRT look in each style (light, soft, sharp, Hyllian, arcade), flat or curved as the **Curved screen** row says (F2, Options), and the LCD looks (soft screen, then real screen) on the Game Boy, Game Boy Color, Game Boy Advance and Game Gear ([VIDEO.md](VIDEO.md#crt-and-lcd-looks)); the CRT style (in the same order) and the LCD style (soft screen, real screen, grid, SameBoy, Authentic GBC) are also rows of the options page. On a 3D machine (PlayStation, Nintendo 64): the Graphics part of the options, see [Sticks, vibration, graphics and discs](#sticks-vibration-graphics-and-discs) |
 | Alt+Enter | Fullscreen and back: from the window to the last fullscreen mode you used (pixel-perfect the first time), from any of them to the window. Neither key reaches the game, a menu or the chat. On a computer whose whole keyboard is the machine's (Ctrl+Alt+K) it is the computer's: **Ctrl+Alt+Enter** there. Adventure (ScummVM) has its own Alt+Enter |
 | F4 | Window (at whole pixels; resized, it snaps to the nearest whole multiple of the picture, which fills it, D63) → pixel-perfect fullscreen → fit fullscreen → **stretched fullscreen** (1.7.4: the whole screen, the aspect ignored) → window; a short notice names the mode. In full screen, F2 › Options › **Real full screen** (Graphics): OFF is borderless, ON sets the screen to the game's rate (D54) |
 | F5 | Master System, Game Gear, SG-1000, ColecoVision and NES: toggle extra sprites (flicker reduction); Neo Geo: toggle enhanced mode; on the computers **Ctrl+F5** held is fast loading, which the Amiga, the Atari ST and the Commodore 64 also do by themselves while they read a disk behind a still picture, and the MSX's sprite flicker reduction is a row of the F2 options page. On the Game Gear the option exists from 1.6.5 on (before, F5 answered "Config unavailable", since 0.25.0) |
@@ -418,7 +418,7 @@ first:
   sets its own). Over Bluetooth it turns on the pad's full mode, as the gyro does; a pad behind Steam Input keeps Steam's colour
   ([HOST_KIT D61](HOST_KIT.md#d61)).
 - **The Graphics part of the options** (F2, Options; a page of its own before 1.15.0, which F3 opened until 1.15: F3 now walks the looks here too, as on every machine).
-  One row per option of the machine's renderer (internal resolution and the like; Enter/A the next value, - the one before), the **Filter** row (above), the **CRT style** row, the **CRT mask** row while a CRT look is on ([VIDEO](VIDEO.md#crt-and-lcd-looks)),
+  One row per option of the machine's renderer (internal resolution and the like; Enter/A the next value, - the one before), the **Filter** row (above), then **Curved screen**, **CRT style** and **CRT mask**, greyed while the filter is not a CRT look ([VIDEO](VIDEO.md#crt-and-lcd-looks)),
   the **CRT picture** row (since 1.11.1: **Internal resolution**, the default, keeps the picture as drawn at 2x, 4x or 8x under
   the CRT look; **Console resolution** reduces it to the machine's lines first, a television picture), and **Restore graphics
   defaults**.
@@ -761,7 +761,7 @@ controls when games share an executable folder.
 
 <a id="neo-geo-defaults"></a>
 
-The Neo Geo MVS profile shares the same menus and the F3 filters, CRT flat and CRT curved included.
+The Neo Geo MVS profile shares the same menus and the F3 filters, the CRT looks included.
 Player 1: arrows, **S/D/F/E** for **A/B/C/D**, **Enter** for Start and either
 **Shift** for Coin. Player 2: keypad **5/2/1/3**, **8/9/6/4**, keypad Enter and
 keypad 0 respectively. Two controllers use D-pad/left stick, A/B/X/Y, Start

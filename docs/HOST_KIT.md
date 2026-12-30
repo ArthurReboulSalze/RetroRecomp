@@ -939,7 +939,22 @@ X68000 too, without asking again**.
       real screen. Checks: `tools/crt_shader_selftest.py` (each style drawn by the card on Direct3D 11 and OpenGL, its own
       picture, the response kept, both drivers agreeing; with the pass off, the real screen exactly), `crt_look_checks.c`
       (the row's order).
-    * F3's notice names the look with its style (« CRT curved - Arcade »). Presentation only, as before: the session
+    * **A row that sets a look not shown is greyed, and « Curved screen »** (Arthur, 30 December 2026: « que l'option soit sélectionnable que
+      quand on est sur le bon filter », « soit bombé, soit non bombé »). Under Filter, in both lists (with graphics options or without):
+      **Curved screen**, **CRT style**, CRT picture (a 3D machine) and **CRT mask** act on a CRT look, **LCD style** on the LCD screen. Elsewhere
+      they are idle (`RrhkOptionRows.idle`, `rrhk_option_idle`): drawn as a guest's rows are in a match, passed over by Up and Down, no place for
+      a click or a finger, and nothing acts on them. They stay in the list, which never changes its length. A look that leaves the selection on
+      an idle row (F3 in the list) sends it to Filter.
+      « Curved screen: ON / OFF » shows the other form of the same style at once. The walk of F3, of its reverse and of the Filter row meets the
+      CRT looks in the chosen form alone (`rr_menu_look_step`'s last argument) and never changes it: 10 looks on a 2D machine, 12 on a handheld,
+      8 on a 3D one. Every CRT style has both forms, Hyllian included, so the row acts on all of them.
+      **Kept** as before in `[<Console>.Video] filter`, whose 4 and 5 say the form of the CRT look shown: an older game reads the file as it always
+      did, and a file of 1.15.6 opens on its own form. `crt_curved` (0, 1; flat when missing) keeps the form while another look is shown; it is
+      written only when it differs from the file, and `filter` wins over it. Restore graphics defaults gives flat, a game's profile (D36) keeps its
+      own. The Adventure games have their own page, where the CRT style is already greyed without a CRT effect (patch 0006) and flat and curved are
+      two effects of its list: unchanged. Checks: `crt_look_checks.c` (each walk, both forms), `hostkit_capabilities` (F3 and the rows in both
+      forms, the idle rows by keys, pad, mouse and finger, and the files of 1.15.6, on a 2D machine, a handheld and a 3D machine).
+    * F3's notice names the look with its style (« CRT - Arcade »; « CRT curved - Arcade » before the « Curved screen » row). Presentation only, as before: the session
       self-test now runs its look scenario in the arcade style. `RETRORECOMP_HOST_TEST_CRT_STYLE` and `_LCD_STYLE` set a
       hidden-window test run's styles. Checks: `tools/crt_look_selftest.py` (the soft numbers are the merged ones, each style
       its own picture, the panels' texels, the slow response reaching a still picture exactly) and
@@ -984,7 +999,7 @@ X68000 too, without asking again**.
     * **« CRT mask »** (26 December 2026; Arthur on a phone, where the mask could not be seen: « s'adapter aux pixels du jeu ou aux pixels de
       l'écran … que ça soit au choix »): **Screen pixels** (a cell of `rr_crt_mask_scale`, as before: PC pictures unchanged) or **Game pixels**
       (a red, a green and a blue stripe for a line of the machine), in whole output pixels and never finer than the style's own
-      (`rr_crt_mask_cell`), in both stages and in Hyllian's shader. The row is there while a CRT look is shown. Kept in `[<Console>.Video]
+      (`rr_crt_mask_cell`), in both stages and in Hyllian's shader. The row acts while a CRT look is shown (greyed otherwise since 1.20.0). Kept in `[<Console>.Video]
       crt_mask` (0 or 1); the default is Game pixels where a game has no window (Android), Screen pixels elsewhere. While the bar of « Fit the
       picture » moves, the mask is drawn again once its size rests. Test switch `RETRORECOMP_HOST_TEST_CRT_MASK`.
     * **« True colours »** (26 December 2026; the same phone: the looks « dénaturent trop les couleurs »): stage 1's boost is one gain for the

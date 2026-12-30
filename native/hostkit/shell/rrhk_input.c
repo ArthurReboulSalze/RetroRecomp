@@ -478,7 +478,7 @@ void rrhk_load_bindings(void) {
     const int crt_default = m->crt_style >= 0 && m->crt_style < RR_CRT_STYLES ? m->crt_style : RR_CRT_SOFT;
     rrhk.fullscreen_last = 1;
     if (RRHK_NO_WINDOW) rrhk.fullscreen = rrhk.fullscreen_last = RRHK_FIRST_DISPLAY;
-    rrhk.crt_style = crt_default; rrhk.lcd_style = RR_LCD_REAL; rrhk.crt_picture = RRHK_CRT_PICTURE_INTERNAL;
+    rrhk.crt_style = crt_default; rrhk.lcd_style = RR_LCD_REAL; rrhk.crt_picture = RRHK_CRT_PICTURE_INTERNAL; rrhk.crt_curved = 0;
     rrhk.tv_shape = 0;
     rrhk.crt_mask = RRHK_CRT_MASK_FIRST; rrhk.touch_stick = rrhk.touch_gun = 0;
     fit_reset(); fit_game_pair[0] = fit_game_pair[1] = false;
@@ -492,6 +492,7 @@ void rrhk_load_bindings(void) {
         const int lcd = rr_ini_int(rrhk.video_section, L"lcd_style", RR_LCD_REAL, rrhk.read_file);
         rrhk.crt_style = crt >= 0 && crt < RR_CRT_STYLES ? crt : crt_default;
         rrhk.lcd_style = lcd >= 0 && lcd < RR_LCD_STYLES ? lcd : RR_LCD_REAL;
+        rrhk.crt_curved = rr_ini_int(rrhk.video_section, L"crt_curved", 0, rrhk.read_file) == 1;      /* a file of 1.15.6 has the filter alone */
         const int picture = rr_ini_int(rrhk.video_section, L"crt_picture", RRHK_CRT_PICTURE_INTERNAL, rrhk.read_file);
         rrhk.crt_picture = picture >= 0 && picture < RRHK_CRT_PICTURES ? picture : RRHK_CRT_PICTURE_INTERNAL;
         const int mask = rr_ini_int(rrhk.video_section, L"crt_mask", RRHK_CRT_MASK_FIRST, rrhk.read_file);
@@ -1353,6 +1354,16 @@ void rrhk_lcd_style_set(int style) {
     if (style < 0 || style >= RR_LCD_STYLES || style == rrhk.lcd_style) return;
     rrhk.lcd_style = style;
     if (!rrhk_write_ready() || !rr_display_save(rrhk.ini_file, rrhk.data_dir, rrhk.video_section, L"lcd_style", style))
+        snprintf(rrhk.status, sizeof rrhk.status, "%s", rr_tr("Config unavailable"));
+}
+
+bool rrhk_crt_shown(void) { return rrhk.filter == RR_FILTER_CRT_FLAT || rrhk.filter == RR_FILTER_CRT_CURVED; }
+bool rrhk_crt_curved(void) { return rrhk_crt_shown() ? rrhk.filter == RR_FILTER_CRT_CURVED : rrhk.crt_curved != 0; }
+/* Compared with the file, not with the memory: an older game may have left the filter curved and no key, or changed the filter alone. */
+void rrhk_crt_curved_set(bool curved) {
+    rrhk.crt_curved = curved;
+    if (!rrhk.ini_file[0] || (rr_ini_int(rrhk.video_section, L"crt_curved", 0, rrhk.read_file) == 1) == curved) return;
+    if (!rrhk_write_ready() || !rr_display_save(rrhk.ini_file, rrhk.data_dir, rrhk.video_section, L"crt_curved", curved))
         snprintf(rrhk.status, sizeof rrhk.status, "%s", rr_tr("Config unavailable"));
 }
 

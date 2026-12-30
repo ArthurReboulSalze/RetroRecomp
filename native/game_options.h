@@ -902,7 +902,8 @@ static void rr_option_shared_rows(RrOptionRows *d) {
     }
 }
 static const char *rr_option_filter_name(int filter) {
-    static const char *const names[] = {"Sharp pixels", "xBR smooth", "Scale2x", "Strong scanlines", "CRT flat", "CRT curved", "LCD screen",
+    /* « CRT », flat or curved: the row « Curved screen » says which (30 December 2026) */
+    static const char *const names[] = {"Sharp pixels", "xBR smooth", "Scale2x", "Strong scanlines", "CRT", "CRT", "LCD screen",
                                          "Light scanlines"};
     typedef char rr_one_name_per_filter[sizeof names / sizeof names[0] == RR_FILTERS ? 1 : -1];   /* C and C++ alike */
     (void)sizeof(rr_one_name_per_filter);

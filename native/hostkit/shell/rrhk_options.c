@@ -23,9 +23,10 @@ typedef char rrhk_menu_numbers_follow_game_options[
 #define RRHK_OPTION_ROWS 48
 /* icons: -1 by key. run: the row changes the run (multiplayer: the host sets it for everyone, the row is faded and its key
  * refused during a match). part: RRHK_PART_*. note: a line under the row (English, translated when drawn), or NULL: only where
- * the row alone would mislead (Arthur, 7 December 2026: no note under a row that says what it does). */
+ * the row alone would mislead (Arthur, 7 December 2026: no note under a row that says what it does). idle: the row sets a look the
+ * filter does not show (Arthur, 30 December 2026): greyed, Up and Down pass over it, nothing acts on it. */
 struct RrhkOptionRows { char text[RRHK_OPTION_ROWS][80]; int keys[RRHK_OPTION_ROWS], icons[RRHK_OPTION_ROWS], count;
-                        bool run[RRHK_OPTION_ROWS]; unsigned char part[RRHK_OPTION_ROWS]; const char *note[RRHK_OPTION_ROWS];
+                        bool run[RRHK_OPTION_ROWS], idle[RRHK_OPTION_ROWS]; unsigned char part[RRHK_OPTION_ROWS]; const char *note[RRHK_OPTION_ROWS];
                         int part_now; };
 
 static void add_row(RrhkOptionRows *rows, int key, const char *text) {
@@ -38,7 +39,7 @@ static void add_row(RrhkOptionRows *rows, int key, const char *text) {
     char under_ctrl[80];
     snprintf(rows->text[rows->count], sizeof rows->text[0], "%s", rrhk_ctrl_keys(text, under_ctrl, sizeof under_ctrl));      /* R26: a computer's F6 is Ctrl+F6 */
     rows->icons[rows->count] = -1;
-    rows->run[rows->count] = false;
+    rows->run[rows->count] = rows->idle[rows->count] = false;
     rows->part[rows->count] = (unsigned char)rows->part_now;
     rows->note[rows->count] = NULL;
     rows->keys[rows->count++] = key;
@@ -659,6 +660,19 @@ static void shared_row(RrhkOptionRows *d, const RrOptionRows *shared, int key) {
 /* The game window's renderer, asked each time (never kept: a renderer made again, or one a check drew on, would be freed). */
 static SDL_Renderer *window_renderer(void) { SDL_Window *win = rrhk_window(); return win ? SDL_GetRenderer(win) : NULL; }
 
+/* A row of the looks' settings, idle while the filter shows another kind of look: the row stays, so that the list keeps its length. */
+static void look_row(RrhkOptionRows *d, bool acts, int key, const char *format, const char *value) {
+    const int before = d->count;
+    rrhk_option_row_icon(d, key, RR_ICON_ROW_FILTER, format, value);
+    if (d->count > before) d->idle[before] = !acts;
+}
+/* Right under Filter, where F3 no longer changes it; every CRT style has both forms. */
+static void curved_row(RrhkOptionRows *d) {
+    look_row(d, rrhk_crt_shown(), RRHK_KEY_CRT_CURVED, "Curved screen: %s", rr_tr(rrhk_crt_curved() ? "ON" : "OFF"));
+}
+/* The Filter row's key: where the selection goes when a look leaves it on an idle row. */
+static int filter_row_key(void) { return rrhk.machine->gfx_option_count > 0 ? RRHK_KEY_GFX_ROW + rrhk_graphics_rows() - 4 : SDL_SCANCODE_F3; }
+
 /* Option rows run their function keys exactly as the shortcuts do. In the order of the sheet Arthur chose (en-jeu/02, way A):
  * Graphics, Misc, Optimisations. */
 static RrhkOptionRows option_rows(void) {
@@ -694,16 +708,17 @@ static RrhkOptionRows option_rows(void) {
         else snprintf(name, sizeof name, "%s", rrhk_filter_name(rrhk.filter));
         /* F3 walks these looks here too (15 December 2026): the row wears its key, as on every machine */
         hotkey_option_row(&d, RR_COMBO_LOOK, RRHK_KEY_GFX_ROW + options, RR_ICON_ROW_FILTER, "F3 Filter: %s", name);
-        rrhk_option_row_icon(&d, RRHK_KEY_GFX_ROW + options + 1, RR_ICON_ROW_FILTER, "CRT style: %s", rrhk_crt_style_name(rrhk.crt_style));
-        rrhk_option_row_icon(&d, RRHK_KEY_GFX_ROW + options + 2, RR_ICON_ROW_FILTER, "CRT picture: %s", rrhk_crt_picture_name(rrhk.crt_picture));
+        curved_row(&d);
+        look_row(&d, rrhk_crt_shown(), RRHK_KEY_GFX_ROW + options + 1, "CRT style: %s", rrhk_crt_style_name(rrhk.crt_style));
+        look_row(&d, rrhk_crt_shown(), RRHK_KEY_GFX_ROW + options + 2, "CRT picture: %s", rrhk_crt_picture_name(rrhk.crt_picture));
     } else {
         hotkey_option_row(&d, RR_COMBO_LOOK, SDL_SCANCODE_F3, -1, "F3 Filter: %s", rr_option_filter_name(rrhk.filter));
+        curved_row(&d);
         /* D35: the looks' styles, kept per machine */
-        rrhk_option_row_icon(&d, RRHK_KEY_CRT_STYLE, RR_ICON_ROW_FILTER, "CRT style: %s", rrhk_crt_style_name(rrhk.crt_style));
+        look_row(&d, rrhk_crt_shown(), RRHK_KEY_CRT_STYLE, "CRT style: %s", rrhk_crt_style_name(rrhk.crt_style));
     }
-    if (rrhk.filter == RR_FILTER_CRT_FLAT || rrhk.filter == RR_FILTER_CRT_CURVED)      /* the other looks have no mask */
-        rrhk_option_row_icon(&d, RRHK_KEY_CRT_MASK, RR_ICON_ROW_FILTER, "CRT mask: %s", rrhk_crt_mask_name(rrhk.crt_mask));
-    if (m->lcd_screen) rrhk_option_row_icon(&d, RRHK_KEY_LCD_STYLE, RR_ICON_ROW_FILTER, "LCD style: %s", rrhk_lcd_style_name(rrhk.lcd_style));
+    look_row(&d, rrhk_crt_shown(), RRHK_KEY_CRT_MASK, "CRT mask: %s", rrhk_crt_mask_name(rrhk.crt_mask));
+    if (m->lcd_screen) look_row(&d, rrhk.filter == RR_FILTER_LCD, RRHK_KEY_LCD_STYLE, "LCD style: %s", rrhk_lcd_style_name(rrhk.lcd_style));
     hotkey_option_row(&d, RR_COMBO_MODE, SDL_SCANCODE_F4, -1, "F4 Display: %s", rr_option_mode_name(rrhk.fullscreen));
     /* D54 (Arthur, 6 December 2026): in full screen, the desktop's rate or the game's (a changed mode); one choice for this PC.
      * Named for what the player sees (Arthur, 7 December 2026, who looked for it in vain on Alex Kidd): borderless, or real. */
@@ -802,11 +817,28 @@ const char *rrhk_option_text(int row) {
     snprintf(text, sizeof text, "%s", row >= 0 && row < all.count ? all.text[row] : "");
     return text;
 }
+bool rrhk_option_idle(int row) {
+    RrhkOptionRows all = option_rows();
+    return row >= 0 && row < all.count && all.idle[row];
+}
 int rrhk_option_part(int row) {
     RrhkOptionRows all = option_rows();
     return row >= 0 && row < all.count ? all.part[row] : -1;
 }
 void rrhk_option_select(int row) { rr_options.row = row; rr_options.status[0] = 0; }
+/* The selection on a row that can have it. True: F3 (or the settings switched) had left it on an idle one, it is on Filter now. */
+static bool option_settle(const RrhkOptionRows *all) {
+    if (rr_options.row < 0 || rr_options.row >= all->count) rr_options.row = 0;
+    if (!all->count || !all->idle[rr_options.row]) return false;
+    const int filter = filter_row_key();
+    for (int i = 0; i < all->count; ++i) if (all->keys[i] == filter) rr_options.row = i;
+    return true;
+}
+static void option_move(const RrhkOptionRows *all, int step) {
+    int row = rr_options.row;
+    do row = (row + all->count + step) % all->count; while (all->idle[row] && row != rr_options.row);
+    rr_options.row = row;
+}
 
 /* The list's lines: each part's title (before its first row), each row, a row's note under it. */
 enum { LINE_TITLE, LINE_ROW, LINE_NOTE };
@@ -825,7 +857,7 @@ enum { OPTION_SHOWN = 13 };      /* from RRHK_TITLE_BODY, thirteen lines of ten 
 /* The first line shown: it moves only when the selected row (with its part's title just above it, and its notes) would leave. */
 static int option_first;
 static int option_scroll_in(const RrhkOptionRows *all, const OptionLine *lines, int n) {
-    if (rr_options.row < 0 || rr_options.row >= all->count) rr_options.row = 0;
+    option_settle(all);
     int at = 0;
     while (at < n && !(lines[at].kind == LINE_ROW && lines[at].row == rr_options.row)) ++at;
     const int top = at > 0 && lines[at - 1].kind == LINE_TITLE ? at - 1 : at;
@@ -843,27 +875,29 @@ int rrhk_option_scroll(void) {
     OptionLine lines[OPTION_LINES];
     return option_scroll_in(&all, lines, option_lines(&all, lines));
 }
-int rrhk_option_selected(void) { return rr_options.row; }
+int rrhk_option_selected(void) { const RrhkOptionRows all = option_rows(); option_settle(&all); return rr_options.row; }
 int rrhk_option_selected_key(void) {        /* the key the selected row stands for (a self-test finds a row by it) */
     const RrhkOptionRows all = option_rows();
+    option_settle(&all);
     return rr_options.row >= 0 && rr_options.row < all.count ? all.keys[rr_options.row] : 0;
 }
 
-/* Up and Down move over the whole list; Enter, A, + and = change the row to its next value, - to the one before. The graphics
+/* Up and Down move over the whole list, past the idle rows; Enter, A, + and = change the row to its next value, - to the one before. The graphics
  * rows (D57) change here; the shared rows (game_options.h) too; the others return their key, which the loop runs as the shortcut.
  * -1: the event was used; 0: the loop keeps it (Left/Right turn the ring, Esc and B close, the function keys). */
 int rrhk_option_page_event(RrhkRun *run, const SDL_Event *event) {
     RrhkOptionRows all = option_rows();
     if (all.count <= 0) return 0;
-    if (rr_options.row < 0 || rr_options.row >= all.count) rr_options.row = 0;
+    const bool moved = option_settle(&all);
     const int key = event->type == SDL_KEYDOWN && !event->key.repeat ? event->key.keysym.scancode : 0;
     const int button = event->type == SDL_CONTROLLERBUTTONDOWN ? event->cbutton.button : -1;
-    if (key == SDL_SCANCODE_UP || button == SDL_CONTROLLER_BUTTON_DPAD_UP) { rr_options.row = (rr_options.row + all.count - 1) % all.count; return -1; }
-    if (key == SDL_SCANCODE_DOWN || button == SDL_CONTROLLER_BUTTON_DPAD_DOWN) { rr_options.row = (rr_options.row + 1) % all.count; return -1; }
+    if (key == SDL_SCANCODE_UP || button == SDL_CONTROLLER_BUTTON_DPAD_UP) { option_move(&all, -1); return -1; }
+    if (key == SDL_SCANCODE_DOWN || button == SDL_CONTROLLER_BUTTON_DPAD_DOWN) { option_move(&all, 1); return -1; }
     const bool back = key == SDL_SCANCODE_MINUS || key == SDL_SCANCODE_KP_MINUS;
     const bool next = key == SDL_SCANCODE_RETURN || key == SDL_SCANCODE_KP_ENTER || key == SDL_SCANCODE_EQUALS ||
                       key == SDL_SCANCODE_KP_PLUS || button == SDL_CONTROLLER_BUTTON_A;
     if (!back && !next) return 0;
+    if (moved) return -1;       /* pressed on the row the look just greyed: nothing, and never on the one the player has not seen chosen */
     const int row = rr_options.row, own = all.keys[row];
     rr_options.status[0] = 0; rrhk.status[0] = 0; rrhk.status_until = 0;   /* what the row says next is the list's (0: until the next change) */
     if (own >= RRHK_KEY_GFX_ROW && own < RRHK_KEY_GFX_ROW + RRHK_MAX_GFX_OPTIONS + 4) {
@@ -910,11 +944,11 @@ const char *rrhk_row_key(const char *text, RrhkHelpCap cap) {
     return text + n + 1;
 }
 static const char *const part_names[RRHK_PARTS] = {"Graphics", "Misc", "Optimisations"};
-/* Multiplayer: the rows the host sets are drawn faded on a guest (the panel's colour over them, the selected one included):
+/* The rows of a look not shown (idle), and in multiplayer: the rows the host sets are drawn faded on a guest (the panel's colour over them, the selected one included):
  * they show the host's value. The host changes them (session ABI 9: the match then starts again for everyone with the new
  * value); only the pace (` Max speed) stays the session's, faded on every seat. */
 static bool faded(const RrhkOptionRows *all, int row) {
-    return rrhk_session_on && all->run[row] && (rrhk_session_guest() || all->keys[row] == SDL_SCANCODE_GRAVE);
+    return all->idle[row] || (rrhk_session_on && all->run[row] && (rrhk_session_guest() || all->keys[row] == SDL_SCANCODE_GRAVE));
 }
 /* NEW-A (6 December 2026): the hint line as the list drew it last, for the self-test. */
 static char hint_shown[120];
@@ -953,7 +987,7 @@ void rrhk_option_page_draw(SDL_Renderer *renderer) {
         }
         const int row = line->row;
         const bool lit = row == rr_options.row;
-        rr_menu_hot(c.ox, c.oy, c.unit, 12, y, 232, RR_MENU_LINE, &rr_options.row, row, SDL_SCANCODE_RETURN);
+        if (!all.idle[row]) rr_menu_hot(c.ox, c.oy, c.unit, 12, y, 232, RR_MENU_LINE, &rr_options.row, row, SDL_SCANCODE_RETURN);
         if (lit) {
             rr_menu_box(renderer, c.ox, c.oy, c.unit, 12, y, 232, RR_MENU_LINE, RR_MENU_SELECT, 255);
             rr_menu_text(renderer, c.ox, c.oy, c.unit, 14, y, ">", RR_MENU_ACCENT);
