@@ -336,14 +336,17 @@ def entries(images: list[tuple[int, bytes]], left_out: dict[int, int] | None = N
     named = [(set(_call_targets(data)), {address for at in range(0, len(data) - 3, 4) if (address := _pointer(data, at)) is not None}) for _, data in images]
     out = {}
     for index, (base, data) in enumerate(images):
-        end, starts, prologues = base + len(data), function_starts(data), _prologues(data)
+        end = base + len(data)
+        starts, prologues = ({base + at for at in found} for found in (function_starts(data), _prologues(data)))
+        tables = {address for address in starts if address + 4 > end or _pointer(data, address - base) is not None}
         sure, more = set(), set()
         for other, (called, pointed) in enumerate(named):
             over = other != index and images[other][0] < end and base < images[other][0] + len(images[other][1])
-            sure.update(address for address in called if base <= address < end and address - base in (prologues if over else starts))
-            for address in pointed:
-                if base <= address < end - 3 and address - base in (prologues if over else starts) and _pointer(data, address - base) is None:
-                    (sure if address - base in prologues else more).add(address)
+            sure |= called & (prologues if over else starts)
+            sure |= pointed & prologues - tables
+            if not over:
+                more |= pointed & starts
+        more -= tables
         found = sorted(sure) + sorted(more - sure)
         if len(found) > MOST_ENTRIES and left_out is not None:
             left_out[index] = len(found) - MOST_ENTRIES
