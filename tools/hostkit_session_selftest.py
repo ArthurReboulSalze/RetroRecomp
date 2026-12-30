@@ -1816,6 +1816,7 @@ def hub_scenarios(executable: Path, out: Path) -> list[str]:
     # there and Ctrl+F4 frames as out of a match (the fake's picture fills the screen: nothing to frame); the match goes on as before
     said = result['frame_said'].replace('_', ' ')
     assert result['frame_note'] == '1' and (said.startswith('Framed') or said == 'Nothing to frame on this screen'), (result.get('frame_note'), said)
+    assert result['fast_refused'] == '1', text[-600:]
     assert (shots / 'hub-first.bmp').is_file() and (shots / 'hub-last.bmp').is_file(), sorted(p.name for p in shots.iterdir())
     return ['F2 tiles at their fullest (the host of a match in turns, two pages of its own): 12 tiles, two lines shown of 4 + 4 + 4, '
             'the last reached from the first; pictures in ' + shots.name]

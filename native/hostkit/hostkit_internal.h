@@ -301,6 +301,7 @@ bool rrhk_rewinding(void);              /* held now: the machine is in its past,
 void rrhk_rewind_forget(void);            /* a reset: the copies go (Shift+F1) */
 const char *rrhk_rewind_value(void);
 void rrhk_rewind_cycle(void);
+void rrhk_rewind_refused(void);         /* its key or button pressed while it cannot act: a notice says why (issue 48) */
 unsigned rrhk_combo_triggers(int index);    /* the triggers of a combination's buttons: 1 right, 2 left */
 void rrhk_speed_combos(void);
 void rrhk_open_graphics(void);

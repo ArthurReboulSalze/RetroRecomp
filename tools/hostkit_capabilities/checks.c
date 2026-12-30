@@ -4307,6 +4307,8 @@ static void rewind_work_memory_script(void) {
     else if (s == 260) {
         CHECK(!rrhk_rewind_on() && !strcmp(rrhk_rewind_value(), "Not with this game"));
         rrhk_rewind_cycle(); CHECK(!rrhk_rewind_on());               /* the row cannot turn it back on in this run */
+        rrhk_ui()->status[0] = 0; rrhk_rewind_refused();
+        CHECK(!strcmp(rrhk_ui()->status, "This game writes its save all the time: no rewind"));
         stop = true;
     }
 }
@@ -4330,12 +4332,53 @@ static void rewind_burst_script(void) {
     }
 }
 static size_t rewind_no_bound(void) { return 0; }
+/* GitHub issue 48: Rewind given a key and a button while it is off. Each press says so once, with the way as the pages name it; nothing is
+ * turned on, nothing rewinds, no copy is asked for. */
+static const char *refused_way;             /* the notice expected of this run */
+static void rewind_refused_script(void) {
+    RrhkUi *ui = rrhk_ui();
+    const int s = step++;
+    SDL_Event event;
+    if (s == 1) { CHECK(rrhk_rewind_offered() && !rrhk_rewind_on()); ui->status[0] = 0; key(SDL_SCANCODE_BACKSPACE); }
+    else if (s == 2) {
+        CHECK(!strcmp(ui->status, refused_way) && !ui->rewind_hold);
+        if (strcmp(ui->status, refused_way)) fprintf(stderr, "  said \"%s\", not \"%s\"\n", ui->status, refused_way);
+        ui->status[0] = 0;
+        SDL_zero(event);                     /* the key held: its repeats say nothing more */
+        event.type = SDL_KEYDOWN; event.key.state = SDL_PRESSED; event.key.repeat = 1; event.key.keysym.scancode = SDL_SCANCODE_BACKSPACE;
+        SDL_PushEvent(&event);
+    } else if (s == 3) { CHECK(!ui->status[0]); axis(SDL_CONTROLLER_AXIS_TRIGGERLEFT, 32767); }
+    else if (s == 6) { CHECK(!strcmp(ui->status, refused_way) && !ui->rewind_hold && !ui->max_speed); ui->status[0] = 0; }
+    else if (s == 12) { CHECK(!ui->status[0]); axis(SDL_CONTROLLER_AXIS_TRIGGERLEFT, -32768); }      /* held: said once */
+    else if (s == 14) axis(SDL_CONTROLLER_AXIS_TRIGGERLEFT, 32767);
+    else if (s == 17) { CHECK(!strcmp(ui->status, refused_way)); ui->status[0] = 0; axis(SDL_CONTROLLER_AXIS_TRIGGERLEFT, -32768); }
+    else if (s == 19) { key(SDL_SCANCODE_F1); axis(SDL_CONTROLLER_AXIS_TRIGGERLEFT, 32767); }
+    else if (s == 22) { CHECK(ui->menu == RRHK_MENU_HELP && !ui->status[0]); key(SDL_SCANCODE_ESCAPE); }            /* pulled in a menu */
+    else if (s == 25) { CHECK(!ui->menu && !ui->status[0]); axis(SDL_CONTROLLER_AXIS_TRIGGERLEFT, -32768); }       /* no press in play */
+    else if (s == 27) {
+        /* in a match: Rewind and Fast forward are not there, Max speed is the host's; nothing begins and no button is hidden */
+        rrhk_session_on = true;
+        rrhk_speed_combos();
+        axis(SDL_CONTROLLER_AXIS_TRIGGERLEFT, 32767); SDL_PumpEvents();
+        rrhk_session_on = false;
+    } else if (s == 30) {
+        ui->status[0] = 0; rrhk_session_on = true; rrhk_rewind_refused(); rrhk_session_on = false;
+        CHECK(!strcmp(ui->status, rr_tr("Not during a multiplayer game")));
+        axis(SDL_CONTROLLER_AXIS_TRIGGERLEFT, -32768);
+        CHECK(rewind_bound_calls == 0 && ini(L"Test3D.Options", L"rewind") <= 0 && !rrhk_rewind_on());
+        /* on: the press rewinds, and says nothing of the sort */
+        rrhk_rewind_cycle(); CHECK(rrhk_rewind_on()); ui->status[0] = 0; rrhk_rewind_refused(); CHECK(!ui->status[0]);
+        rrhk_rewind_cycle(); rrhk_rewind_cycle(); CHECK(!rrhk_rewind_on());
+        stop = true;
+    }
+}
 static void rewind_nothing_script(void) {      /* a build without a copy (a bound of 0): turned on, it says « Not with this game » */
     const int s = step++;
     if (s == 1) {
         CHECK(rrhk_rewind_offered() && !rrhk_rewind_on());
         rrhk_rewind_cycle();
         CHECK(!rrhk_rewind_on() && !strcmp(rrhk_rewind_value(), "Not with this game") && ini(L"Test3D.Options", L"rewind") == 0);
+        rrhk_rewind_refused(); CHECK(!strcmp(rrhk_ui()->status, "Rewind: Not with this game"));
     } else if (s == 3) stop = true;
 }
 static void (*script)(void);
@@ -5704,6 +5747,33 @@ int main(int argc, char **argv) {
     {   RrhkMachine back = full;
         back.rewind = true; back.snap_bound = rewind_bound; back.snap_save = rewind_snap_save; back.snap_load = rewind_snap_load;
         back.session_save = rewind_session_save; back.side_effects = rewind_side_effects;
+        {   /* issue 48, before any copy was asked for: the key's name as the player has it, and the languages of the games */
+            RrhkMachine off = back;
+            static RrhkAction own[ACTIONS]; memcpy(own, actions, sizeof actions);
+            own[A_L2].pad[0] = SDL_CONTROLLER_BUTTON_PADDLE2; own[A_R2].pad[0] = SDL_CONTROLLER_BUTTON_PADDLE3;
+            off.actions = own; off.analog_sticks = 0; off.script_axes = NULL;
+            const wchar_t *ini_file = rrhk_ui()->ini_file;
+            CHECK(rr_ini_set(L"Test3D.Options", L"rewind_pad", L"16777216", ini_file) && rr_ini_set(L"Test3D.Options", L"max_speed_pad", L"0", ini_file));
+            refused_way = "Rewind is off: F2 > Options > Rewind";
+            begin(rewind_refused_script);
+            CHECK(rrhk_main(&off, "Capabilities", 2) == 0);
+            CHECK(step >= 31);
+            rewind_bound_calls = 0;
+            CHECK(rr_ini_set(L"Interface", L"language", L"fr", rrhk_base_file()) && rr_ini_set(L"Test3D.Options", L"options_key0", L"67", ini_file));
+            refused_way = "Rembobiner est coupe : F10 > Options > Rembobiner";
+            begin(rewind_refused_script);
+            CHECK(rrhk_main(&off, "Capabilities", 2) == 0);
+            CHECK(step >= 31);
+            rewind_bound_calls = 0;
+            CHECK(rr_ini_set(L"Interface", L"language", L"en", rrhk_base_file()) && rr_ini_set(L"Test3D.Options", L"options_key0", L"0", ini_file));
+            refused_way = "Rewind is off: Options > Rewind";
+            begin(rewind_refused_script);
+            CHECK(rrhk_main(&off, "Capabilities", 2) == 0);
+            CHECK(step >= 31);
+            rewind_bound_calls = 0;
+            CHECK(rr_ini_set(L"Test3D.Options", L"options_key0", L"59", ini_file) && rr_ini_set(L"Test3D.Options", L"rewind_pad", L"0", ini_file) &&
+                  rr_ini_set(L"Test3D.Options", L"max_speed_pad", L"16777216", ini_file));      /* the defaults */
+        }
         begin(rewind_script);
         CHECK(rrhk_main(&back, "Capabilities", 2) == 0);
         CHECK(step >= 367);

@@ -611,6 +611,7 @@ static const char *const rr_translations[][5] = {
     {"RetroRecomp - Help","RetroRecomp - Aide","RetroRecomp - Guida","RetroRecomp - Ayuda","RetroRecomp - Hilfe"},
     {"RetroRecomp - Pause","RetroRecomp - Pause","RetroRecomp - Pausa","RetroRecomp - Pausa","RetroRecomp - Pause"},
     {"Rewind","Rembobiner","Riavvolgi","Rebobinar","Zurueckspulen"},
+    {"Rewind is off: %s","Rembobiner est coupe : %s","Riavvolgi e disattivato: %s","Rebobinar esta desactivado: %s","Zurueckspulen ist aus: %s"},
     {"Rewind: %s","Rembobiner : %s","Riavvolgi: %s","Rebobinar: %s","Zurueckspulen: %s"},
     {"Rewind: nothing further back","Rembobiner : rien de plus ancien","Riavvolgi: niente di piu vecchio","Rebobinar: nada mas atras","Zurueckspulen: nichts weiter zurueck"},
     {"Rewinding: %d s","Rembobinage : %d s","Riavvolgimento: %d s","Rebobinando: %d s","Zurueckspulen: %d s"},

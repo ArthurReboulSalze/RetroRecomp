@@ -1516,6 +1516,12 @@ X68000 too, without asking again**.
   a machine whose guest owns its loop is not offered yet. The fallback counters stay cumulative: a frame run again counts, and teaches nothing. Shell:
   `native/hostkit/shell/rrhk_rewind.inc`. Self-test: `tools/hostkit_capabilities_selftest.py` (`rewind_script`). `RETRORECOMP_NO_REWIND`
   keeps it off (`tools/hostkit_ab.py` sets it, so its scripts count the same rows on both sides of a comparison).
+  * **Off, a press says so** (GitHub issue 48, 30 December 2026: a player gave it L2, pulled it, and nothing happened). Its key or its button pressed in play
+    says why, once a press: « Rewind is off: F2 > Options > Rewind » (the menu's key as the player set it, the tile's and the row's own names), « Rewind: Not
+    with this game », « This game writes its save all the time: no rewind ». Nothing is turned on: the copies take memory (`rrhk_rewind_refused`).
+    The same rule holds for the kit's other commands: in a match Rewind, Fast forward and a computer's fast loading say « Not during a multiplayer game »,
+    the pad's Max speed « Set by the host in multiplayer » as its key did, and Change disc with no disc « Not with this game ». A button the game itself has stays the
+    game's, without a word. Self-tests: `rewind_refused_script`, and the match's tiles in `tools/hostkit_session_selftest.py`.
   * **Off, nothing runs.** The size of a copy (`snap_bound`, one snapshot on some machines) is asked only once the option is on; a
     build without a copy (a bound of 0) then reads « Not with this game ». Every reset forgets the copies: Shift+F1 and the pad's
     Restart (`rrhk_rewind_forget`), a quick load, a resumed session.
