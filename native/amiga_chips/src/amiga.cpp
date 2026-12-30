@@ -196,6 +196,7 @@ void Machine::others(const RrMemory &memory) {
     if (memory.board && h == ROW_START) {
         if (agnus.blitter.owes()) agnus.blitter.pay({memory.chip, memory.chip_size});
         memory.board->line(memory.board->self, agnus.now, cia[0].pins(0) & 1);
+        follow_picture(memory);
         board_asks = memory.board->interrupt(memory.board->self);
     }
     const uint16_t from_disk = agnus.now >= disk.next || bus.owner == OWNER_DISK || disk_news ? disk_clock(memory) : uint16_t{0};
@@ -297,6 +298,15 @@ void Machine::pay_sound(const RrMemory &memory) {
     int16_t sample[2];
     while (sound.owes())
         if (sound.next_sample(sample)) keep_sample(memory, sample);
+}
+
+// Another board's host counts a frame's time by its picture, 50 or 60 Hz, as vAmiga does: a program that changes it on a console with the other
+// crystal gives the sound that lasts such a frame. The real crystal stays what it is: 0.9 % of the time and of the pitch.
+void Machine::follow_picture(const RrMemory &memory) {
+    const uint32_t clocks = agnus.is_pal() ? CLOCK_RATE : CLOCK_RATE_NTSC;
+    if (sound.clocks_in_a_second() == clocks) return;
+    settle(), pay_sound(memory);
+    sound.clocks_in_a_second(clocks);
 }
 
 RR_APART void Machine::note_window(uint16_t v) {

@@ -3,7 +3,7 @@
  * Included by native/c64_machine/c64_player.c, which owns the session (c64_session.h) and defines the frontend variables that rrhk_computer.inc
  * reads. What the computers share comes from rrhk_computer.inc, unchanged; what is the C64's stays here:
  *  - the joysticks: player 1 plays in control port 2, where the games for one player read it, player 2 in port 1; « Player 1's port » (F2's
- *    options, Ctrl+Alt+J) swaps them, per game;
+ *    options, Ctrl+Alt+J: RrhkMachine.swap) swaps them, per game;
  *  - the keyboard by position (c_key_at): Escape is RUN/STOP, Tab CTRL, Ctrl and Alt the Commodore key, Page Up RESTORE, F1-F8 the C64's f1-f8
  *    (an even one is SHIFT and the key before, as on the machine), the cursor keys its two keys with or without SHIFT;
  *  - the disks of the game and the blank save disk (Ctrl+Alt+Page Up/Down);
@@ -161,13 +161,14 @@ static void c_port_load(void) {
 static void c_port_swap(void) {
    char path[PATH_CAP + 16], text[96];
    FILE *f;
-   if (rrc_session()) return;
+   if (rrc_session()) { player_notice("Not during a multiplayer game"); return; }
    sa.port1 = !sa.port1;
    snprintf(path, sizeof path, "%s/joystick-port.cfg", game_dir);
    if ((f = open_utf8(path, L"wb"))) { fprintf(f, "%s\n", c_port_value()); fclose(f); }
    snprintf(text, sizeof text, rr_tr("Player 1's joystick: port %s"), c_port_value());
    rrhk_notice(text, 3000);
 }
+static const RrhkSwap c_swap = {"Swap ports", "Press: swap the joystick ports", c_port_swap};
 
 /* The disks by Ctrl+Alt+Page Up/Down: the game's, then the blank save disk. */
 static void c_disks(void) {
@@ -206,7 +207,7 @@ static void c_loading_notice(void) {
    if (!rr_c64_starting(session)) {
       /* What the first page of many games asks for. A swap is kept for the game's next starts, where nothing else would say why the fire is dead (Arthur on
        * Bombjack, 13 December 2026). */
-      if (sa.port1) rrc_start_hint(rr_tr("Ctrl+Alt+J  Player 1's joystick is in port 1"), false);
+      if (sa.port1) { char named[96]; rrc_start_hint(rrhk_swap_key_text(rr_tr("Ctrl+Alt+J  Player 1's joystick is in port 1"), named, sizeof named), false); }
       /* A game on several disks asks for the other one without saying which keys change it (Arthur on Turrican II, 16 December 2026). */
       else if (rr_c64_disk_count(session) > 1 && !rrc_session()) rrc_start_hint(rr_tr("Ctrl+Alt+Page Down  Next disk or side"), true);
       else rrc_start_hint(rr_tr("Esc / pad X  RUN/STOP | pad B  SPACE"), true);
@@ -271,18 +272,16 @@ static bool c_media_select(int index) {
 
 static void c_option_rows(int slot, RrhkOptionRows *rows) {
    x_option_rows(slot, rows);
-   if (slot == 1 && !rrc_session())
-      rrhk_option_row_icon(rows, C_ROW_PORT, RR_ICON_ROW_PORT_JOYSTICK, "Player 1's port (Ctrl+Alt+J): %s", c_port_value());
+   if (slot == 1 && !rrc_session()) {
+      char text[80], named[80];
+      snprintf(text, sizeof text, rr_tr("Player 1's port (Ctrl+Alt+J): %s"), c_port_value());
+      rrhk_option_row_icon(rows, C_ROW_PORT, RR_ICON_ROW_PORT_JOYSTICK, "%s", rrhk_swap_key_text(text, named, sizeof named));
+   }
 }
 static bool c_key_event(RrhkUi *ui, SDL_Scancode key, bool *running) {
    if ((int)key != C_ROW_PORT) return x_key_event(ui, key, running);
    c_port_swap();
    return true;
-}
-static bool c_event(const SDL_Event *e, bool *running) {
-   if (e->type == SDL_KEYDOWN && !e->key.repeat && e->key.keysym.sym == SDLK_j && (e->key.keysym.mod & KMOD_CTRL) && (e->key.keysym.mod & KMOD_ALT) &&
-       !rrhk_ui()->capturing) { c_port_swap(); rrhk_options_observe(e); return true; }
-   return x_event(e, running);
 }
 /* The C64's part of the F1 page (D66): first the keys a PC does not have, each with the PC key or the pad button that presses it, then the
  * computers' own rows. The words are the group runtime:c64 (words/c64.inc). */
@@ -298,7 +297,6 @@ static void c_help_rows(RrhkHelp *help) {
    }
    for (n = 0; n < sizeof keys / sizeof keys[0]; n++) rrhk_help_input(help, RRHK_HELP_MACHINE, keys[n][0], keys[n][1]);
    rrhk_help_input(help, RRHK_HELP_MACHINE, "Fire", "S, pad A");
-   rrhk_help_key(help, RRHK_HELP_MACHINE, SDLK_j, RRHK_HELP_CTRL | RRHK_HELP_ALT | RRHK_HELP_LETTER, "Joystick port 1 or 2");
    x_help_rows(help);
 }
 
@@ -422,7 +420,7 @@ const RrhkMachine *rrhk_adapter(void) {
       t->settings_loaded = x_settings_loaded; t->help_rows = c_help_rows; t->words = RR_WORDS_C64_ROWS; t->word_count = RR_WORDS_C64_COUNT;
       t->option_rows = c_option_rows; t->key_event = c_key_event;
       t->frame_start = x_frame_start; t->finished = x_finished;
-      t->event = c_event; t->keyboard_pad = x_keyboard_pad; t->fast_forward = c_fast_forward; t->game_rect = x_game_rect;
+      t->event = x_event; t->swap = &c_swap; t->keyboard_pad = x_keyboard_pad; t->fast_forward = c_fast_forward; t->game_rect = x_game_rect;
       t->action_held = x_action_held; t->combo_actions = 1u << RRC_PAUSE;
       t->media_count = c_media_count; t->media_current = c_media_current; t->media_select = c_media_select;
       t->snap_bound = c_snap_bound; t->snap_save = c_snap_save; t->snap_load = c_snap_load; t->digest = c_digest; t->side_effects = c_side_effects;

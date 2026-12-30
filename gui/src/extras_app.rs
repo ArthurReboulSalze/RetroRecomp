@@ -250,9 +250,15 @@ impl App {
             }
             return Some(changed);
         }
+        if let Panel::Setup(setup) = panel {
+            let changed = setup.moved(x, y);
+            if changed {
+                self.ui.tooltip = setup.tip().map(|key| (self.ui.strings.t(key), (x, y)));
+            }
+            return Some(changed);
+        }
         Some(match panel {
-            Panel::Roms(_) => false,
-            Panel::Setup(setup) => setup.moved(x, y),
+            Panel::Roms(_) | Panel::Setup(_) => false,
             Panel::Help(help) => help.moved(x, y),
             Panel::Credits(credits) => credits.moved(x, y),
             Panel::Notices(notices) => notices.view.dragged(y) || notices.hits.moved(x, y),
@@ -1355,7 +1361,7 @@ pub(crate) fn firmware_sheet(ui: &Ui, lines: &[Json], summary: &str) -> (Sheet, 
 
 /// The veil a panel puts over the window under it.
 pub(crate) fn dim(p: &mut Paint, size: (i32, i32)) {
-    p.c.fill_alpha(crate::gfx::Rect::new(0, 0, size.0, size.1), 0x000000, 110);
+    p.veil(size, 110);
 }
 
 fn panel_period(top: Option<&Panel>, seen: bool) -> Option<u64> {

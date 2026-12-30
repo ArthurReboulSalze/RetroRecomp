@@ -215,6 +215,7 @@ static void help_kit_keys(RrhkHelp *h) {
     if (help_moved(h, RRHK_COMBO_FRAME, "Frame the picture")) {}
     else if (m->kit_keys_alt) rrhk_help_key(h, RRHK_HELP_MACHINE, SDLK_c, RRHK_HELP_CTRL | RRHK_HELP_ALT | RRHK_HELP_LETTER, "Frame the picture");
     else rrhk_help_key(h, RRHK_HELP_MACHINE, SDL_SCANCODE_F4, RRHK_HELP_CTRL | (rrhk_fkeys_guest() ? RRHK_HELP_SHIFT : 0), "Frame the picture");
+    if (m->swap && !help_moved(h, RRHK_COMBO_SWAP, m->swap->label)) rrhk_help_key(h, RRHK_HELP_MACHINE, SDL_SCANCODE_J, RRHK_HELP_CTRL | RRHK_HELP_ALT, m->swap->label);
     rrhk_help_key(h, RRHK_HELP_MACHINE, SDL_SCANCODE_ESCAPE, 0, "Close / Quit");
 }
 /* Player 1's combinations as they are bound now; one that does nothing now (a trigger the game has, a pace in a match) is left out. Then

@@ -285,6 +285,7 @@ results (one game: its result, as before).
 | Settings (`Retro-Recomp.json`), list of games, queue, front end, what is remembered of the ROM files | `datas/settings/` |
 | Account, leaderboard, shop, reports sent, portraits and frames | `datas/online/` |
 | The Android versions kept for a phone ([ANDROID.md](ANDROID.md)), one folder a game | `datas/android/` |
+| The Android app's own file, once the window was asked for it | `datas/android-app/` |
 | Compiled games | `Games/<console>/` in the games folder, each with `datas/reports/<game>/conversion-report.json` |
 | Batch record | `<output>/datas/Retro-Recomp-batch.json` |
 | Game logs | `datas/logs/games/` |

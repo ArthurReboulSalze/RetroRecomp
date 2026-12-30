@@ -133,14 +133,25 @@ impl Band {
 /// The button the Tab key goes to from `at`: the tiles then the radio's switch, the phone and its own where it is (`phone`), round; none lit, the first (the last with Shift).
 pub fn next(at: Option<Btn>, back: bool, phone: bool) -> Option<Btn> {
     let all = [Btn::Queue, Btn::Library, Btn::FrontEnd, Btn::Multiplayer, Btn::Visible, Btn::Phone, Btn::PhoneServe];
-    let all = &all[..if phone { 7 } else { 5 }];
+    after(&all[..if phone { 7 } else { 5 }], at, back)
+}
+
+/// The same in the window as it stands: « Moderne » has an order of its own, of the buttons that are on screen (modern.rs).
+pub fn next_in(ui: &Ui, l: &crate::view::Layout, at: Option<Btn>, back: bool) -> Option<Btn> {
+    match &l.modern {
+        Some(_) => after(&crate::modern::stops(l), at, back),
+        None => next(at, back, ui.phone.offered),
+    }
+}
+
+fn after(all: &[Btn], at: Option<Btn>, back: bool) -> Option<Btn> {
     let at = at.and_then(|btn| all.iter().position(|found| *found == btn));
-    Some(all[match (at, back) {
+    all.get(match (at, back) {
         (None, false) => 0,
-        (None, true) => all.len() - 1,
+        (None, true) => all.len().saturating_sub(1),
         (Some(at), false) => (at + 1) % all.len(),
         (Some(at), true) => (at + all.len() - 1) % all.len(),
-    }])
+    }).copied()
 }
 
 /// The page this button leads to is the one shown.

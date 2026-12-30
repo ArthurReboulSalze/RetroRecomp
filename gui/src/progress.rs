@@ -133,6 +133,57 @@ fn beside(ui: &Ui) -> Option<String> {
     Some(if total > 0.0 { format!("{} %", (done / total * 100.0).clamp(0.0, 100.0) as i64) } else { "…".into() })
 }
 
+/// What a line of the queue's figures counts.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Kind {
+    Ready,
+    There,
+    Same,
+    Ignored,
+    Failed,
+    Left,
+    Refused,
+    /// The phone's version being made beside.
+    Phone,
+}
+
+const KINDS: [Kind; 7] = [Kind::Ready, Kind::There, Kind::Same, Kind::Ignored, Kind::Failed, Kind::Left, Kind::Refused];
+
+/// What the card says, for a style that draws it otherwise (modern.rs): the same figures and words, no place. `share`: done, failures counted;
+/// `good`: done without them.
+pub struct Said {
+    pub done: String,
+    pub total: String,
+    pub percent: String,
+    pub share: f32,
+    pub good: f32,
+    pub lines: Vec<(Kind, String, String)>,
+    pub time: Option<String>,
+    pub elapsed: Option<String>,
+}
+
+/// None: nothing in the queue and nothing made again. A reconversion of Compiled Games says its own figures.
+pub fn said(ui: &Ui) -> Option<Said> {
+    let number = |value: usize| compact_number(value as i64, &ui.language, i64::MAX);
+    let elapsed = (ui.converting && !ui.extras.times.elapsed.is_empty()).then(|| ui.extras.times.elapsed.clone());
+    if ui.converting && ui.games.reconverting {
+        let (_, done, total) = ui.counts;
+        let share = done as f32 / total.max(1) as f32;
+        return Some(Said { done: number(done), total: number(total), percent: format!("{} %", done * 100 / total.max(1)), share, good: share, lines: Vec::new(), time: None, elapsed });
+    }
+    if ui.queue.rows.is_empty() {
+        return None;
+    }
+    let tally = Tally::of(&ui.queue.rows);
+    let (total, values) = (tally.total().max(1) as f32, values(&tally));
+    let mut lines: Vec<(Kind, String, String)> = lines_shown(&tally, ui.converting).into_iter().map(|index| (KINDS[index], ui.strings.t(LABELS[index]), number(values[index]))).collect();
+    lines.extend(beside(ui).map(|value| (Kind::Phone, ui.strings.t("panel_phone"), value)));
+    let times = &ui.extras.times;
+    let time = (times.high > 0.0 && tally.left > 0).then(|| span(times.low, times.high)).map(|words| if words.starts_with('<') { words } else { format!("~ {words}") });
+    Some(Said { done: number(tally.done()), total: number(tally.total()), percent: format!("{} %", tally.percent()), share: tally.done() as f32 / total,
+                good: (tally.done() - tally.failed) as f32 / total, lines, time, elapsed })
+}
+
 /// The card in `room` pixels of height at most, None when the queue is empty. Short of room, what is said elsewhere goes first: the
 /// time elapsed, then the quiet outcomes; what is done and its bar stay.
 pub fn layout(ui: &Ui, text: &mut Text, s: Scale, at: (i32, i32), width: i32, room: i32) -> Option<Card> {

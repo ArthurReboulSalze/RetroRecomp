@@ -413,11 +413,17 @@ each, unless another window of the installation is open or may be; the living co
 so a file that would not move is used where it is. An object that keeps its path for a whole session asks again at each use
 (`data_places.Kept`). The two that stay, `cover-sources.json` and `cdi-video.json`, belong to modules the stamps hash.
 
-A first start, and once the start after an update that brings them, shows four panels over the window (`gui/src/first_start.rs` draws them,
+A first start, and once the start after an update that brings them, shows a few panels over the window (`gui/src/first_start.rs` draws them,
 `first_start_app.rs` asks): the hello says whether they are due (`retrorecomp/first_start.py`, the preference `setup` with the number of
 the panels gone through), never in a test nor beside the installation. What would open by itself meanwhile waits until they end. Nothing
 they do reads a ROM: the folder is kept (`ui_bridge_setup.py`), and the one thing that runs by itself with it, the send of discoveries,
-looks at known paths only.
+looks at known paths only. The last panel, the phone's, is among them only when the hello says that the Android app can be had
+(`retrorecomp/android_app.py`: a file pinned by its hash, of this converter's own release); the window keeps where its download stands
+(`gui/src/phone_app.rs`) for that panel and for the card of « My phone » alike.
+
+The window has two styles (`theme.rs`, `WindowStyle`; the preference `window_style`), chosen in Options › Appearance or on a first start and
+applied at the next frame. The second one, « Modern », fills the same `view::Layout` from its own functions (`modern.rs`), so what a button does
+is written once; the first one never goes through them.
 
 The window does not wait for the bridge to draw. Each `hello` is kept in the data folder (`settings/window-start.json`,
 `ui_bridge.START_FILE`), and the next start opens with it, the preferences read again on top (`gui/src/local.rs`). The
@@ -431,6 +437,8 @@ credits' list). The bridge opens only the addresses it must work out: the FAQ, t
 | --- | --- |
 | `app.rs`, `view.rs`, `model.rs` | the state of the window, its layout and painting, the queue's rows |
 | `app/` | what the app does, by kind: `state.rs` (words, status, what may be pressed), `answers.rs` (the services' answers and events), `acts.rs` (buttons, menus, conversions), `input.rs` (mouse and keyboard), `frame.rs` (when to draw what, the window's size), `run.rs` (the window's own events), `tests.rs` |
+| `modern.rs`, `modern/` | the second style: its side bar (`side.rs`), its page (`page.rs`), the menus of its own buttons (`acts.rs`), its drawing pieces and thin icons (`kit.rs`, `pictures.rs`) |
+| `first_start.rs`, `first_start_app.rs` | the panels of a first start: drawn, then what they ask |
 | `paint.rs`, `raster.rs`, `text.rs`, `gfx.rs`, `icons.rs`, `png.rs` | drawing: shapes, text layout, the toolbar's pictures, PNG reading |
 | `overlay.rs`, `prompt.rs`, `sheet.rs`, `form.rs`, `bars.rs` | menus, dialogs, the file picker, lists of choices, text fields, the drag of their scrollbars |
 | `options*.rs`, `games*.rs`, `covers.rs`, `memory.rs` | Options, Compiled Games, box art, Game memory |

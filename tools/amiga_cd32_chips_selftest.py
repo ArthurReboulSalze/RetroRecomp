@@ -95,7 +95,7 @@ def screen(code: Code, r: random.Random, aga: bool) -> None:
     code.custom(0x08E, 0x2C81), code.custom(0x090, 0x2CC1)
     code.custom(0x092, 0x38), code.custom(0x094, 0xD0)
     planes = r.randrange(1, 7)
-    code.custom(0x100, 0x200 | planes << 12)
+    code.custom(0x100, 0x200 | planes << 12 | r.choice((0, 0, 0x400)))         # one playfield or two
     code.custom(0x102, r.randrange(256)), code.custom(0x104, 0x24), code.custom_long(0x108, 0)
     if aga:
         code.custom(0x106, 0x0C00), code.custom(0x1FC, r.choice((0, 0, 1, 3)))
@@ -110,7 +110,7 @@ def step(code: Code, r: random.Random, machine: str, base: int, resets: bool) ->
     d, s = r.randrange(6), r.randrange(6)
     size = r.choice((1, 2, 4))
     log = 4 * r.randrange(0x3F0)
-    kind = r.randrange(22)
+    kind = r.randrange(23)
     if kind == 0:
         code.w(0xD080 | d << 9 | s)                             # add.l ds,dd
     elif kind == 1:
@@ -161,6 +161,8 @@ def step(code: Code, r: random.Random, machine: str, base: int, resets: bool) ->
             code.l(0xDC0000 + r.randrange(64))
         else:
             code.custom(0x02A, 0x8000)
+    elif kind == 22:                                            # where the second playfield's colours begin, in the middle of a line
+        code.custom(0x106, r.randrange(8) << 10)
     elif machine == 'cd32':
         akiko_step(code, r, kind, d, size, log)
     else:

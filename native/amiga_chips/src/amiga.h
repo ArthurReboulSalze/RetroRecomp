@@ -185,6 +185,7 @@ private:
     void board_done(const RrBoard &board);
     uint32_t board_access(const RrMemory &memory, uint32_t address, uint32_t bytes, bool write, uint32_t value);
     void pay_sound(const RrMemory &memory);
+    void follow_picture(const RrMemory &memory);
     void keep_sample(const RrMemory &memory, const int16_t sample[2]);
     void remember(const RrMemory &memory);
     void hear(const RrMemory &memory, const Word &write);

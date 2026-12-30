@@ -2,7 +2,7 @@
  * at one speed, the play of the tracks of sound.
  *
  * Its commands, its answers and its status bits are rewritten from MAME's cr511b.cpp (Dirk Best, BSD-3-Clause: licenses/mame-cdtv.md), and
- * checked against what the CDTV's own cdtv.device asks for. Its times are not known: an answer takes four lines, the head the time of a
+ * checked against what the CDTV's own cdtv.device asks for. A stop is not MAME's: it is told twice (cr511.cpp, play). Its times are not known: an answer takes four lines, the head the time of a
  * CD32's (cd_board.h, travel). Original Retro-Recomp code, MIT, that notice apart. */
 #ifndef RR_CDTV_CR511_H
 #define RR_CDTV_CR511_H
@@ -67,11 +67,11 @@ private:
     std::array<uint8_t, 7> command{};
     std::array<uint8_t, 16> answer{};
     std::array<uint8_t, Disc::RAW> data{}, music{};
-    int64_t answer_at = NEVER, tick_at = NEVER, sector_at = NEVER, sound_at = NEVER;    /* when the next of each is due */
+    int64_t answer_at = NEVER, tick_at = NEVER, sector_at = NEVER, sound_at = NEVER, still_at = NEVER;    /* when the next of each is due */
     int32_t sector = 0, left = 0, last_sector = 0, sound_sector = 0, sound_end = 0;
     int received = 0, answer_length = 0, answer_index = 0, data_at = 0, data_size = 0, sector_size = 2048, loudness = 0;
     uint8_t status = READY, error = 0, play_state = 0x15;       /* 0x11 playing, 0x12 paused, 0x13 ended, 0x15 nothing */
-    bool enabled = false, commanding = false, told = false, answering = false, ticked = false, paused = false, sounding = false;
+    bool enabled = false, commanding = false, told = false, answering = false, ticked = false, paused = false, sounding = false, turning = false;   /* turning: a command wants the motor on after the stop under way */
 };
 
 }

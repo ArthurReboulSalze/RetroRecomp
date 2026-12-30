@@ -393,7 +393,7 @@ static void views(void) {
     button(8,Y,0);button(8,SEL,0);assert(!rr_options_frame(0));
     rr_combo_clear(RR_COMBO_FRAME,true);rr_options_init(L"Fixture");assert(!rr_options.combo[RR_COMBO_FRAME].pad);
     /* 16 December 2026: Previous look, after Frame in the table: unassigned on the pad, Shift+F3 on the keyboard (fixed), a press */
-    assert(RR_COMBO_BACK==RR_COMBO_FRAME+1 && RR_COMBO_ROWS==RR_COMBO_BACK+1 && !rr_options.combo[RR_COMBO_BACK].pad);
+    assert(RR_COMBO_BACK==RR_COMBO_FRAME+1 && RR_COMBO_SWAP==RR_COMBO_BACK+1 && RR_COMBO_ROWS==RR_COMBO_SWAP+1 && !rr_options.combo[RR_COMBO_BACK].pad);
     assert(!rr_combo_fixed(RR_COMBO_BACK,false) && !strcmp(rr_combo_label(RR_COMBO_BACK),"Previous look") && !rr_combo_info[RR_COMBO_BACK].hold_ms);
     rr_combo_value(value,sizeof value,RR_COMBO_BACK,false);
     {char want[64];snprintf(want,sizeof want,"%s + %s",rr_keyboard_name(SDL_SCANCODE_LSHIFT),rr_keyboard_name(SDL_SCANCODE_F3));assert(!strcmp(value,want));}
@@ -402,6 +402,34 @@ static void views(void) {
     button(8,X,0);button(8,SEL,0);assert(!rr_options_look_back(0));
     rr_options_init(L"Fixture");assert(rr_options.combo[RR_COMBO_BACK].pad==((1<<SEL)|(1<<X)));
     rr_combo_clear(RR_COMBO_BACK,true);rr_options_init(L"Fixture");assert(!rr_options.combo[RR_COMBO_BACK].pad);
+    /* 30 December 2026: the machine's own swap, the last row: nothing at all until a host names it; then Ctrl+Alt+J, no pad button, a press */
+    assert(!rr_options.combo[RR_COMBO_SWAP].pad && !rr_options.combo[RR_COMBO_SWAP].key[0] && !*rr_combo_label(RR_COMBO_SWAP) && !rr_combo_info[RR_COMBO_SWAP].hold_ms);
+    const int chord[3]={SDL_SCANCODE_LCTRL,SDL_SCANCODE_LALT,SDL_SCANCODE_J};
+    rr_options.swap_label="Joystick or mouse";rr_options.swap_hint="Press: test";rr_options_key_default(RR_COMBO_SWAP,chord);
+    assert(!strcmp(rr_combo_label(RR_COMBO_SWAP),"Joystick or mouse") && !strcmp(rr_combo_hint(RR_COMBO_SWAP,true),"Press: test") && rr_same_keys(rr_options.combo[RR_COMBO_SWAP].key,chord));
+    bind_pad(RR_COMBO_SWAP,SEL,X);assert(rr_ini_int(L"Fixture.Options",L"swap_pad",-1,rr_options.file)==((1<<SEL)|(1<<X)));
+    button(8,SEL,1);button(8,X,1);assert(rr_options_swap(0));now_ms+=1000;assert(!rr_options_swap(0));button(8,X,0);button(8,SEL,0);assert(!rr_options_swap(0));
+    /* its buttons asked for by another row: said by the machine's name of it, moved on a yes */
+    bind_pad(RR_COMBO_LOOK,SEL,X);assert(rr_options.move_to==RR_COMBO_LOOK+1 && !strcmp(rr_options.status,"Joystick or mouse uses it: move it here?"));
+    key(SDL_SCANCODE_RETURN,1);key(SDL_SCANCODE_RETURN,0);assert(!rr_options.combo[RR_COMBO_SWAP].pad && rr_options.combo[RR_COMBO_LOOK].pad==((1<<SEL)|(1<<X)));
+    rr_combo_clear(RR_COMBO_LOOK,true);
+    /* a computer's fixed keys leave it to the player, with Ctrl or Alt, and never on the machine's own chords */
+    rr_options.keys_fixed=true;assert(rr_combo_fixed(RR_COMBO_LOOK,false) && !rr_combo_fixed(RR_COMBO_SWAP,false));
+    rr_combo_start(RR_COMBO_SWAP,false);key(SDL_SCANCODE_A,0);key(SDL_SCANCODE_K,1);key(SDL_SCANCODE_K,0);
+    assert(!strcmp(rr_options.status,"Ctrl or Alt with a key") && rr_same_keys(rr_options.combo[RR_COMBO_SWAP].key,chord));
+    rr_combo_start(RR_COMBO_SWAP,false);key(SDL_SCANCODE_A,0);key(SDL_SCANCODE_LCTRL,1);key(SDL_SCANCODE_L,1);key(SDL_SCANCODE_L,0);key(SDL_SCANCODE_LCTRL,0);
+    assert(rr_options.combo[RR_COMBO_SWAP].key[0]==SDL_SCANCODE_LCTRL && rr_options.combo[RR_COMBO_SWAP].key[1]==SDL_SCANCODE_L && !rr_options.combo[RR_COMBO_SWAP].key[2]);
+    rr_combo_clear(RR_COMBO_SWAP,false);rr_options.keys_fixed=false;
+    rr_options_read_keys();assert(!rr_options.combo[RR_COMBO_SWAP].key[0]);      /* cleared is kept */
+    rr_combo_default(RR_COMBO_SWAP,false);assert(rr_same_keys(rr_options.combo[RR_COMBO_SWAP].key,chord));
+    for (int i=0;i<3;++i) rr_ini_erase(L"Fixture.Options",i==0?L"swap_key0":i==1?L"swap_key1":L"swap_key2",rr_options.file);
+    rr_ini_erase(L"Fixture.Options",L"swap_pad",rr_options.file);
+    /* a file of before that has these keys on Quit: Quit keeps them, the new row has none */
+    rr_ini_set(L"Fixture.Options",L"quit_key0",L"224",rr_options.file);rr_ini_set(L"Fixture.Options",L"quit_key1",L"226",rr_options.file);rr_ini_set(L"Fixture.Options",L"quit_key2",L"13",rr_options.file);
+    rr_options_init(L"Fixture");rr_options_key_default(RR_COMBO_SWAP,chord);
+    assert(rr_same_keys(rr_options.combo[RR_COMBO_QUIT].key,chord) && !rr_options.combo[RR_COMBO_SWAP].key[0]);
+    for (int i=0;i<3;++i) rr_ini_erase(L"Fixture.Options",i==0?L"quit_key0":i==1?L"quit_key1":L"quit_key2",rr_options.file);
+    rr_options_init(L"Fixture");
     /* the keyboard's Quick save and Quick load stay F8 and F9 (fixed, the host's keys): no hold there either */
     assert(rr_combo_hold_ms(RR_COMBO_SAVE,1)==0 && rr_combo_hold_ms(RR_COMBO_SAVE,2)==250 && rr_combo_hold_ms(RR_COMBO_QUIT,1)==0);
 }

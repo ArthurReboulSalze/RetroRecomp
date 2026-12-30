@@ -123,7 +123,7 @@ API int rr_music_start(rr_music *p) {
     config.pUserData = p;
     if (ma_device_init(NULL, &config, &p->device) != MA_SUCCESS) return -2;
     p->device_ready = 1;
-    ma_device_set_master_volume(&p->device, 0.55f);
+    ma_device_set_master_volume(&p->device, 0.25f);   /* quieter (Arthur, 30 December 2026: far too loud, at least halved) */
     return ma_device_start(&p->device) == MA_SUCCESS ? 0 : -3;
 }
 

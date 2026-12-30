@@ -5,7 +5,7 @@ vAmiga has the CD32's processor, chips, memory and extended ROM, but no Akiko. T
 one call per line, the level 2 interrupt held while Akiko asks for it, and the CPU's RESET instruction. A quick state holds the mouse, which the Core leaves out. Two things are the console's too:
 the first bit of CIA-A's port is not the ROM's overlay, as on an Amiga 500, but the mute of the CD's sound (the overlay ends when the
 bit first falls and comes back only with a reset); and the internal floppy
-drive can be taken away. With nothing plugged in, only the last one is there.
+drive can be taken away. With nothing plugged in, only the last one is there. The picture has one correction of its own (`PICTURE`).
 
 It is chained after the Amiga's own layers (`amiga_vamiga_session`, the last) and adapts a copy of its own, used by the CD32 alone: no
 stamp and no build of the Amiga 500 and 1200 depends on it.
@@ -114,13 +114,38 @@ REPLACEMENTS = [
      f'        << mouseX << mouseY   // {_NOTE}\n        << mouseCounterX\n        << mouseCounterY\n'),
 ]
 
+# Where the second playfield's colours begin (BPLCON3's PF2OF) counts from the pixel it is written at, as BPLCON4's colour XOR does. vAmiga draws a line at clock 18 of the next one and read the
+# register then: a Copper that changes it at the start of each line gave every line the next one's (Dangerous Streets: the backgrounds in wrong colours down to the last line it does so).
+_SWITCH_4 = ('            case Reg::BPLCON4:\n\n                state.colxor = bplam(change.value);\n                break;\n')
+PICTURE = [
+    ('Components/Denise/Denise.h',
+     'bool ham; u8 colxor; } PFState;', f'bool ham; u8 colxor; u8 ofs2; }} PFState;   // {_NOTE}: ofs2'),
+    ('Components/Denise/Denise.cpp',
+     '    state.colxor = bplam(initialBplcon4);\n\n    bool dual',
+     f'    state.colxor = bplam(initialBplcon4);\n    state.ofs2 = (u8)colorOffset(pf2of(initialBplcon3));   // {_NOTE}\n\n    bool dual'),
+    ('Components/Denise/Denise.cpp',
+     '    state.colxor = bplam(initialBplcon4);\n    const bool dual',
+     '    state.colxor = bplam(initialBplcon4);\n    state.ofs2 = (u8)colorOffset(pf2of(initialBplcon3));\n    const bool dual'),
+    ('Components/Denise/Denise.cpp',
+     _SWITCH_4, _SWITCH_4 + f'\n            case Reg::BPLCON3:   // {_NOTE}\n\n                state.ofs2 = (u8)colorOffset(pf2of(change.value));\n                break;\n'),
+    ('Components/Denise/Denise.cpp', '(u64)(dual ? (u8)colorOffset(pf2of()) : 0);', '(u64)(dual ? state.ofs2 : 0);'),
+    ('Components/Denise/Denise.cpp', '                    (u64)(u8)colorOffset(pf2of());\n', '                    (u64)state.ofs2;\n'),
+    ('Components/Denise/Denise.cpp', '    u8 ofs2 = (u8)colorOffset(pf2of());\n', f'    u8 ofs2 = state.ofs2;   // {_NOTE}\n'),
+    ('Components/Denise/DeniseRegs.cpp',
+     '    if (brdrblnk(oldValue) != brdrblnk(value)) {\n',
+     f'    // {_NOTE}: at its pixel, as setBPLCON4\n'
+     '    if (isAGA() && pf2of(oldValue) != pf2of(value))\n'
+     '        conChanges.insert(agnus.pos.pixel() + 8, RegChange { .reg = Reg::BPLCON3, .value = value });\n\n'
+     '    if (brdrblnk(oldValue) != brdrblnk(value)) {\n'),
+]
+
 MARKER = 'rr-cd32.json'      # inside Core/, so it goes when `amiga_vamiga.adapt` makes the folder again
 
 
 def adaptation_digest() -> str:
     """What the adapted tree depends on: the Amiga's layers and the replacements of this module."""
     value = hashlib.sha256(b'amiga-cd32-vamiga\0' + amiga_vamiga_session.adaptation_digest().encode())
-    for rel, old, new in REPLACEMENTS:
+    for rel, old, new in REPLACEMENTS + PICTURE:
         value.update(b'\0' + rel.encode() + b'\0' + old.encode() + b'\0' + new.encode())
     return value.hexdigest()
 
@@ -137,11 +162,11 @@ def adapt(checkout: Path, target: Path) -> Path:
         pass
     (core / amiga_vamiga_session.MARKER).unlink(missing_ok=True)      # the layers below are made again too
     core = amiga_vamiga_session.adapt(checkout, target)
-    for rel, old, new in REPLACEMENTS:
+    for rel, old, new in REPLACEMENTS + PICTURE:
         path = core / rel
         text = path.read_text(encoding='utf-8')
         if text.count(old) != 1:
             raise ValueError(f'vAmiga {rel}: the pinned text was not found exactly once.')
         path.write_text(text.replace(old, new), encoding='utf-8', newline='\n')
-    (core / MARKER).write_text(json.dumps({'adaptation': digest, 'replacements': len(REPLACEMENTS)}) + '\n', encoding='utf-8')
+    (core / MARKER).write_text(json.dumps({'adaptation': digest, 'replacements': len(REPLACEMENTS + PICTURE)}) + '\n', encoding='utf-8')
     return core

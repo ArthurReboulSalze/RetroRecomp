@@ -119,7 +119,7 @@ bool Sound::fits(const Sound &now_there) const {
     if (rate != now_there.rate || clock_rate != now_there.clock_rate || byte_of(fixed_filter) != byte_of(now_there.fixed_filter) || fixed_step != now_there.fixed_step ||
         output_step != now_there.output_step || std::memcmp(light, now_there.light, sizeof light) || std::memcmp(few, now_there.few, sizeof few) ||
         std::memcmp(lots, now_there.lots, sizeof lots)) return false;
-    if (!flags(silent, with_light) || owed || phase >= clock_rate || clocks > clock_rate || unseen > clocks) return false;
+    if (!flags(silent, with_light) || owed || (counted != clock_rate && counted != CLOCK_RATE && counted != CLOCK_RATE_NTSC) || phase >= counted || clocks > counted || unseen > clocks) return false;
     for (const int level : given)
         if (level < -65536 || level > 65536) return false;
     for (const Filters &side : at)

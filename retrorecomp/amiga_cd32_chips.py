@@ -105,7 +105,8 @@ class Chips(VAmiga):
                             'reference': 'RR-Chips (native/amiga_chips, MIT) with every instruction on Moira (MIT), with our own board and drive',
                             'as_shipped': 'where the published hardware and vAmiga differ the chips follow the hardware (native/amiga_chips/README.md)'},
                 'hardware_devices': [{'id': name, 'kind': kind, 'mode': 'emulated', 'details': {'by': CHIP}} for name, kind in
-                                     (('blitter', 'video_unit'), ('agnus_copper', 'video_unit'), (self.console.video.lower(), 'video_unit'), ('paula', 'audio_unit'))],
+                                     (('blitter', 'video_unit'), ('agnus_copper', 'video_unit'), (self.console.video.lower(), 'video_unit'), ('paula', 'audio_unit'))]
+                                    + [device for device in report.get('hardware_devices', ()) if device['details'].get('by') != 'vAmiga'],         # the board and the drive
                 'vamiga_comparison': compared, 'game_states': {**states, 'compatibility': states['compatibility'] + ', this core only'}}
 
 

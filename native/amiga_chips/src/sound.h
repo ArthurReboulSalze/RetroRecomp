@@ -22,6 +22,10 @@ public:
     // The same in an Amiga of another clock, from silence.
     Sound at_clock_rate(uint32_t clocks_per_second) const { return {rate, fixed_filter, clocks_per_second}; }
 
+    // The samples come as at this clock from here on, one of the two above; the filters stay what they are. Nothing may be owed.
+    uint32_t clocks_in_a_second() const { return counted; }
+    void clocks_in_a_second(uint32_t clocks) { counted = clocks, phase = phase < clocks ? phase : clocks - 1; }
+
     // One colour clock. `left` and `right`: the sums of Paula's converters on that side; `light_filter`: the power light is bright.
     // True when a sample was due and written to `out`.
     bool clock(int left, int right, bool light_filter, int16_t out[2]);
@@ -61,7 +65,7 @@ private:
     [[maybe_unused]] uint8_t unused_too[3]{};
     uint32_t unseen = 0;
     uint32_t owed = 0;
-    RR_HOLE(4);
+    uint32_t counted = clock_rate;      // `clocks_in_a_second`
 
     void one_clock(Filters &f, bool with_light) const;
     static Filters after(const Clocks &clocks, const Filters &before);

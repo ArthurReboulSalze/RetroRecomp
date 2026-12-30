@@ -17,7 +17,7 @@ static void pad_mouse_checks(void) {
     const RrhkPadRow *row = rrhk_adapter()->pad_rows;
     static uint8_t one[sizeof given];
     RrhkPointer moved, other;
-    PM_CHECK(rrhk_adapter()->pad_row_count == 1 && row->player == 1 && row->count == 2);
+    PM_CHECK(rrhk_adapter()->pad_row_count == 1 && row->player == 1 && row->count == 3);
     remove("pad-mode.cfg");
     s_pad_mode_load();
     PM_CHECK(row->get() == 0);                                              /* the joystick, for every game, until the player chooses */
@@ -37,6 +37,16 @@ static void pad_mouse_checks(void) {
     pm_button(SDL_CONTROLLER_BUTTON_DPAD_DOWN, 1); pm_alone();
     PM_CHECK(!given[901] && !given[902] && (int8_t)given[903] > 0);
     pm_button(SDL_CONTROLLER_BUTTON_DPAD_DOWN, 0);
+    /* both: the joystick and the mouse together, until player 2's joystick plays in the mouse's port */
+    s_second_plays = false; row->set(2); pm_axis(-32000); pm_button(SDL_CONTROLLER_BUTTON_A, 1); pm_alone();
+    PM_CHECK(given[901] == (RR_ST_JOY_LEFT | RR_ST_JOY_FIRE) && (int8_t)given[902] < 0 && given[904] == 1 && !rrhk_adapter()->pad_default(0, S_FIRE));
+    frame(0, 1u << S_FIRE); pm_alone();
+    PM_CHECK(given[901] == (RR_ST_JOY_LEFT | RR_ST_JOY_FIRE) && !given[902] && !given[904]);
+    row->set(2); pm_alone(); PM_CHECK((int8_t)given[902] < 0 && given[904] == 1);                         /* chosen again */
+    frame(0, 1u << S_FIRE); pm_alone(); PM_CHECK(!given[902]);
+    mouse_grab = true; mouse_dx = 3; pm_alone(); mouse_dx = 0; pm_alone(); PM_CHECK((int8_t)given[902] < 0); mouse_grab = false;      /* the PC's own mouse, moved */
+    x_pad_apply(0); s_pad_mode_load(); PM_CHECK(row->get() == 2);
+    pm_axis(0); pm_button(SDL_CONTROLLER_BUTTON_A, 0); row->set(1);
     frame(0, 1u << S_FIRE);
     PM_CHECK(!given[901] && given[900] == RR_ST_JOY_FIRE);                  /* player 2's joystick is not concerned */
     /* kept for the game; a damaged file is the default */
@@ -92,6 +102,7 @@ static void pad_mouse_checks(void) {
 
     pm_axis(0); in_session = is_guest = false; ports = 2; run_pointer = (RrhkPointer){.x = -1, .y = -1, .offscreen = true};
     s_pad_mouse = mouse_game = false; remove("pad-mode.cfg");
+    pm_swap_checks(2); remove("pad-mode.cfg");
     pm_unplug();
     for (int a = 0; a <= S_START; ++a) rrhk_ui()->buttons[0][a] = SDL_CONTROLLER_BUTTON_INVALID;
     frame(0, 0);

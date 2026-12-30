@@ -4,7 +4,7 @@
 //! what came back and shows it.
 
 use crate::app::failure_log_of;
-use crate::app::{Action, App, Pending};
+use crate::app::{Action, App, Pending, Ui};
 use crate::i18n::Arg;
 use crate::json::{obj, Json};
 use crate::overlay::{Choice, Dialog, Item, Menu, Overlay};
@@ -76,6 +76,25 @@ pub struct Knowledge {
     pub code_stage: bool,
 }
 
+/// The site's pages about the player, and his pseudonym.
+pub(crate) fn site_items(ui: &Ui) -> Vec<Item> {
+    vec![
+        Item::Command { label: ui.tr("account_items_site"), enabled: true, action: Action::Account(AAct::Site("/account#items")) },
+        Item::Command { label: ui.tr("account_open_site"), enabled: true, action: Action::Account(AAct::Site("/account")) },
+        Item::Command { label: ui.tr("account_pseudonym_change"), enabled: !ui.busy(), action: Action::Account(AAct::Pseudonym) },
+    ]
+}
+
+/// Knowledge: Sync first, then Import, Export, Game memory.
+pub(crate) fn knowledge_items(ui: &Ui) -> Vec<Item> {
+    vec![
+        Item::Command { label: ui.tr("knowledge_sync"), enabled: ui.player.available, action: Action::Account(AAct::Sync) },
+        Item::Command { label: ui.tr("knowledge_import"), enabled: true, action: Action::Account(AAct::Import) },
+        Item::Command { label: ui.tr("knowledge_export"), enabled: true, action: Action::Account(AAct::Export) },
+        Item::Command { label: ui.tr("memory"), enabled: true, action: Action::Account(AAct::Memory) },
+    ]
+}
+
 impl App {
     fn account_request(&mut self, op: &str, fields: Json, pending: APending) {
         self.request(op, fields, Pending::Account(pending));
@@ -122,12 +141,7 @@ impl App {
             AAct::Name if self.ui.player.may_choose() && !self.ui.busy() => self.pseudonym_card(),
             AAct::Name => {}
             AAct::Menu(at) if available && self.ui.player.signed => {
-                let ui = &self.ui;
-                let items = vec![
-                    Item::Command { label: ui.tr("account_items_site"), enabled: true, action: Action::Account(AAct::Site("/account#items")) },
-                    Item::Command { label: ui.tr("account_open_site"), enabled: true, action: Action::Account(AAct::Site("/account")) },
-                    Item::Command { label: ui.tr("account_pseudonym_change"), enabled: !ui.busy(), action: Action::Account(AAct::Pseudonym) },
-                ];
+                let items = site_items(&self.ui);
                 self.ui.overlay = Some(Overlay::Menu(Menu::new(at, items)));
             }
             AAct::Menu(_) => {}
@@ -182,13 +196,7 @@ impl App {
     /// The Knowledge button's small menu: Sync (first, in gold: what players come for), Import, Export, Game memory.
     pub(crate) fn knowledge_menu(&mut self) {
         let Some(rect) = self.layout.buttons.iter().find(|(btn, _)| *btn == Btn::Knowledge).map(|(_, rect)| *rect) else { return };
-        let ui = &self.ui;
-        let items = vec![
-            Item::Command { label: ui.tr("knowledge_sync"), enabled: ui.player.available, action: Action::Account(AAct::Sync) },
-            Item::Command { label: ui.tr("knowledge_import"), enabled: true, action: Action::Account(AAct::Import) },
-            Item::Command { label: ui.tr("knowledge_export"), enabled: true, action: Action::Account(AAct::Export) },
-            Item::Command { label: ui.tr("memory"), enabled: true, action: Action::Account(AAct::Memory) },
-        ];
+        let items = knowledge_items(&self.ui);
         let mut menu = Menu::new((rect.x, rect.bottom()), items);
         menu.accent = Some(0);
         self.ui.overlay = Some(Overlay::Menu(menu));

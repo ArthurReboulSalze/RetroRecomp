@@ -67,7 +67,7 @@ class Adapters(unittest.TestCase):
         self.assertGreaterEqual(len(self.machines), 20)
         self.assertIn('rrhk_saturn.c', self.machines)
         folder = {path.name for path in (KIT / 'adapters').iterdir() if 'RrhkMachine ' in path.read_text(encoding='utf-8')}
-        shared = {'rrhk_computer.inc', 'rrhk_keypad.inc'}        # parts several adapters include, no table of their own
+        shared = {'rrhk_computer.inc', 'rrhk_keypad.inc', 'rrhk_pad_mouse.inc'}        # parts several adapters include, no table of their own
         self.assertEqual(folder - shared - set(self.machines), set())
 
     def test_a_hook_called_without_a_check_is_declared(self):

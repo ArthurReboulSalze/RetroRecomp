@@ -180,6 +180,9 @@ bool rrhk_frame_key(SDL_Scancode key, Uint16 mod) {
     if (key != SDL_SCANCODE_F4 || (mod & KMOD_ALT)) return false;
     return rrhk_fkeys_guest() ? (mod & KMOD_SHIFT) != 0 : !(mod & KMOD_SHIFT);
 }
+bool rrhk_swap_key(SDL_Scancode key, Uint16 mod) {
+    return rrhk.machine->swap && rrhk_hotkey_row(key, mod) == RRHK_COMBO_SWAP && row_acts(RRHK_COMBO_SWAP, key);
+}
 /* Its name, as the F1 page and the F2 pages write it. */
 const char *rrhk_frame_key_name(void) {
     const RrhkMachine *m = rrhk.machine;
@@ -688,6 +691,8 @@ static int kit_of(SDL_Scancode key, Uint16 mod) {
         (kit == RRHK_KIT_REWIND && rrhk_hotkey_moved(RRHK_COMBO_REWIND))) return RRHK_KIT_NONE;      /* moved away from this key */
     return kit;
 }
+/* The machine's own swap (RrhkMachine.swap), by its keys or its buttons: in play only. */
+void rrhk_swap_press(void) { if (rrhk.machine->swap && !rrhk.menu && !rrhk_refresh_asking()) rrhk.machine->swap->press(); }
 static SDL_Scancode fast_key = SDL_SCANCODE_UNKNOWN, rewind_key = SDL_SCANCODE_UNKNOWN;    /* the key each hold was begun with */
 
 static void toggle_max_speed(void) {
@@ -999,6 +1004,7 @@ void rrhk_poll_events(RrhkRun *run) {
             if (m->key_event) m->key_event(&rrhk, key, &run->running);      /* a machine key, or nothing */
             continue;
         }
+        if (hot == RRHK_COMBO_SWAP) { rrhk_swap_press(); continue; }      /* the machine's own, at its default keys too: no key of the kit's below stands for it */
         if (hot >= 0 && menu_ok && rrhk_hotkey_moved(hot) && hot != RRHK_COMBO_FRAME &&
             hot != RRHK_COMBO_FAST && hot != RRHK_COMBO_REWIND && hot != RRHK_COMBO_MAX)
             key = (SDL_Scancode)rrhk_hotkey_key(hot);        /* the speed rows go through kit_of */

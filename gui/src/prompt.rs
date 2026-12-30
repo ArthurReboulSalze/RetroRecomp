@@ -44,6 +44,8 @@ pub struct Prompt {
     pub note: String,
     pub message: String,
     pub buttons: Vec<Button>,
+    /// The first button is no answer to the card: it stands at the other end, on the left.
+    pub first_apart: bool,
     /// What Escape and Cancel do.
     pub escape: Action,
     /// What a click on the link does.
@@ -73,7 +75,7 @@ enum Hit {
 impl Prompt {
     pub fn new(title: String, intro: String, buttons: Vec<Button>, escape: Action) -> Prompt {
         Prompt {
-            title, trophy: None, lead: String::new(), intro, fields: Vec::new(), check: None, note: String::new(), message: String::new(), buttons, escape,
+            title, trophy: None, lead: String::new(), intro, fields: Vec::new(), check: None, note: String::new(), message: String::new(), buttons, first_apart: false, escape,
             link: Action::None, busy: false, editing: None, focus_field: 0, opened: Instant::now(), hover: None, frame: Rect::default(),
             field_rects: Vec::new(), check_rect: Rect::default(), link_rect: Rect::default(), button_rects: Vec::new(),
         }
@@ -104,16 +106,17 @@ impl Prompt {
 
     pub fn paint(&mut self, p: &mut Paint, window: (i32, i32)) {
         let pal = p.pal;
-        p.c.fill_alpha(Rect::new(0, 0, window.0, window.1), 0x000000, 110);
+        p.veil(window, 110);
         let width = p.px(460.0).min(window.0 - p.px(24.0));
         let pad = p.px(22.0);
         let inner = width - 2 * pad;
-        let (title_style, body, small) = (p.bold(9.0), p.ui(9.0), p.ui(8.0));
+        let (body, small) = (p.body(), p.small());
         let line = p.text.line_height(body);
         let control = line + p.px(10.0);
         let art = p.px(72.0);
         // the text beside the trophy is narrower
         let text_left = if self.trophy.is_some() { art + p.px(16.0) } else { 0 };
+        let title_style = p.title_style(&self.title, inner - text_left);
         let intro = if self.intro.is_empty() { Vec::new() } else { p.text.wrap(&self.intro, inner, body) };
         let note = if self.note.is_empty() { Vec::new() } else { p.text.wrap(&self.note, inner, small) };
         let message = if self.message.is_empty() { Vec::new() } else { p.text.wrap(&self.message, inner, body) };
@@ -163,7 +166,7 @@ impl Prompt {
                     p.c.fill(Rect::new(left + p.px(sx as f32), y + p.px(sy as f32), p.px(3.0).max(2), p.px(3.0).max(2)), pal.gold_hover);
                 }
             }
-            p.text.draw(p.c, &self.title.to_uppercase(), left + text_left, y, title_style, pal.gold);
+            p.title(&self.title, left + text_left, y, title_style);
             let progress = (self.opened.elapsed().as_secs_f32() / ROLL).min(1.0);
             let shown = (*count as f32 * (1.0 - (1.0 - progress).powi(3))).round() as usize;
             let number_y = y + p.text.line_height(title_style) + p.px(2.0);
@@ -174,7 +177,7 @@ impl Prompt {
             p.text.draw(p.c, &word, left + text_left + number_w + p.px(8.0), word_y, p.ui(11.0), pal.text);
             y += art + p.px(4.0);
         } else {
-            p.text.draw(p.c, &self.title.to_uppercase(), left, y, title_style, pal.gold);
+            p.title(&self.title, left, y, title_style);
             y += p.text.line_height(title_style);
         }
         if !lead.is_empty() {
@@ -250,12 +253,13 @@ impl Prompt {
             right -= w + p.px(8.0);
         }
         rects.reverse();
+        if let (true, Some(first)) = (self.first_apart, rects.first_mut()) {
+            first.x = left;
+        }
         for (index, (button, rect)) in self.buttons.iter().zip(&rects).enumerate() {
             let disabled = button.primary && self.busy;
             let state = State { hover: self.hover == Some(Hit::Button(index)), disabled, ..State::default() };
-            p.button_face(*rect, if button.primary { Look::Primary } else { Look::Plain }, state);
-            let ink = if disabled { pal.disabled } else if button.primary { pal.gold_text } else { pal.text };
-            p.text_centred(*rect, &button.label, body, ink);
+            p.button(*rect, &button.label, if button.primary { Look::Primary } else { Look::Plain }, state, body);
         }
         self.button_rects = rects;
     }
@@ -353,6 +357,11 @@ impl Prompt {
         if let (Some(editing), Some(field)) = (self.editing.as_mut(), self.fields.get_mut(index)) {
             editing.insert(&mut field.text, text.lines().next().unwrap_or(""));
         }
+    }
+
+    #[cfg(test)]
+    pub fn drawn(&self) -> (Rect, &[Rect]) {
+        (self.frame, &self.button_rects)
     }
 
     #[allow(dead_code)] // the shown text of a field, for tests

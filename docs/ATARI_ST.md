@@ -251,7 +251,7 @@ The start of the machine counts as one, up to its first reading; loading a quick
 three minutes of the same picture (a game that asks its drive again and again until the player changes the disk). A page that stays still and silent for longer than a second while the drive reads cannot be told from
 a loading: it is on screen for a shorter time. Nothing changes in the machine: the same frames run, only without a wait between them. That the drive works is read from the line Hatari writes for a status bar about its
 disk controller (the command, the track, the sector), so an IPF counts like the others.
-**A game that reads the mouse only** (Captain Blood): the row **Acts as** at the top of player 1's gamepad page makes the gamepad the mouse (1.15.7, kept per game). Captain Blood starts
+**A game that reads the mouse only** (Captain Blood): the row **Acts as** at the top of player 1's gamepad page makes the gamepad the mouse (1.15.7, kept per game; **Ctrl+Alt+J** in play since 1.20.0). Captain Blood starts
 on Mouse (its disks are in a reviewed table, `PAD_MOUSE` in `retrorecomp/atarist_notes.py`; the report says so in `pad_acts_as`), every other game on Joystick. The left stick
 and the directions move the pointer, A is the left click, B the right click, Start stays Return; the disk is still changed from the keyboard.
 A pad button can press a key of the machine, for a game played at the keyboard ([how](CONTROLS.md#a-key-of-the-computer-on-the-pad)).
