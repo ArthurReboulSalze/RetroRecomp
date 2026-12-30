@@ -24,7 +24,7 @@ WAIT = 60
 
 
 class Channel:
-    """The window's side: it shows the rows it receives, but not those of a list it emptied (gui/src/app.rs, `of_this_queue`)."""
+    """The window's side: it shows the rows it receives, but not those of a list it emptied (gui/src/app/state.rs, `of_this_queue`)."""
 
     def __init__(self):
         self.lock, self.seen, self.answers, self.epoch, self.shown = threading.Lock(), [], {}, 0, []

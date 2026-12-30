@@ -61,7 +61,7 @@ impl App {
     pub(crate) fn pad_event(&mut self, button: &str, dx: i32, dy: i32) {
         self.ui.wall.other.by_pad = true;
         let target = pad_target(&self.ui);
-        // as a click on another button does (app.rs, Action::Btn): the bar on its way to the front-end's tile gives it up
+        // as a click on another button does (app/acts.rs, Action::Btn): the bar on its way to the front-end's tile gives it up
         if !matches!(target, PadTarget::Wall | PadTarget::Setup | PadTarget::Nothing) && matches!(button, "lb" | "rb" | "y" | "a" | "quit") {
             self.ui.band_motion.lead(None, Instant::now());
         }
