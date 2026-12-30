@@ -535,6 +535,7 @@ class Bridge(RunHost, SharedBaseRun, OptionsServices, GamesServices, OnlineServi
     queue_taken = False
     queue_told = ''
     waiting_told = 0
+    lines_opened = 0                    # the lines so far: the number of the last one, which `counts` and `line_done` say
     tidied = None                       # what this start did in the data folder (serve): said once in the log
 
     def __init__(self, channel: Channel):
@@ -1352,6 +1353,7 @@ class Bridge(RunHost, SharedBaseRun, OptionsServices, GamesServices, OnlineServi
         line = self.line = LiveLine(int(jobs), per_console, self.cancel,
                                     on_change=lambda: self.messages.put(('queue_changed',)))
         line.batch_side = line.reconvert_side = None
+        line.number = self.lines_opened = self.lines_opened + 1
         line.low_priority = bool(self.saved.get('low_priority_conversions') is True)
         line.shared_source = {'keys': set(), 'systems': set(), 'lock': threading.Lock()}
         return line
@@ -1434,7 +1436,7 @@ class Bridge(RunHost, SharedBaseRun, OptionsServices, GamesServices, OnlineServi
             self.close_line()
             if record is not None:
                 self.announce(record)
-            self.channel.event('line_done', record=_summary(record), fatal=log_text(fatal, self.language) if fatal else None,
+            self.channel.event('line_done', line=line.number, record=_summary(record), fatal=log_text(fatal, self.language) if fatal else None,
                                fatal_log=log_text(fatal_log, 'en') if fatal else None,
                                unfinished=sorted(self.running), counts=counts)
             self.running.clear()
@@ -1453,7 +1455,9 @@ class Bridge(RunHost, SharedBaseRun, OptionsServices, GamesServices, OnlineServi
         self.log_lines(['', '=' * 72, line, '=' * 72])
 
     def counts(self):
-        """The indicator's numbers: games running, finished and in the line, and the pause."""
+        """The indicator's numbers: games running, finished and in the line, and the pause. `converting`, `reconverting`: a line runs, with
+        games of the collection: one put off (start_deferred) opens without a request of the window, which learns it here. `line`: which
+        one; these numbers can reach the window after the `line_done` of the line they count."""
         line = self.line
         pending = tasks_running = tasks_done = 0
         if line is not None:
@@ -1465,7 +1469,8 @@ class Bridge(RunHost, SharedBaseRun, OptionsServices, GamesServices, OnlineServi
         done = self.finished + tasks_done
         self.channel.event('counts', running=len(self.running) + tasks_running, done=done, total=done + pending,
                            paused=pause is not None and pause.active, held=pause is not None and pause.settled(),
-                           converting=self.line is not None, stopping=self.cancel.is_set())
+                           converting=line is not None, reconverting=getattr(line, 'reconvert_side', None) is not None,
+                           line=getattr(line, 'number', 0), stopping=self.cancel.is_set())
 
     def op_stop(self, now=False):
         """« Stop now »: no more games start and the running ones are killed; otherwise the running ones finish."""

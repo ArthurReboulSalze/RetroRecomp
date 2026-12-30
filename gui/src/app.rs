@@ -177,6 +177,13 @@ pub struct ScanWatch {
     before: Option<(String, Vec<(String, Arg)>)>,
 }
 
+impl ScanWatch {
+    /// It runs, and nobody asked for it now: nothing says it yet.
+    pub fn silent(&self) -> bool {
+        self.silent_until.is_some()
+    }
+}
+
 /// Everything the window shows.
 pub struct Ui {
     pub strings: Strings,
@@ -301,6 +308,8 @@ pub struct Ui {
     pub multi_held: bool,
     /// The downloads under way, in the toolbar's strip (strip.rs).
     pub strip: crate::strip::Strip,
+    /// What else the program is busy with (doing.rs).
+    pub jobs: crate::doing::Jobs,
 }
 
 
@@ -547,6 +556,7 @@ impl App {
     pub(crate) fn request(&mut self, op: &str, fields: Json, pending: Pending) {
         #[cfg(test)]
         self.sent.push((op.to_string(), fields.clone()));
+        self.ui.jobs.asked(op, &fields);
         if crate::local::serves(op) {
             // answered here, on a thread (a clipboard tool may take a moment), through the same path as the bridge's answers
             let number = self.local_next;
@@ -590,6 +600,7 @@ impl App {
             Incoming::Closed(why) => {
                 self.bridge = None;
                 self.ui.extras.tools_checking = false;          // its answer will not come
+                self.ui.jobs = Default::default();
                 if self.close_when_idle {
                     event_loop.exit();
                     return;

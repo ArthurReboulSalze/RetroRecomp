@@ -154,15 +154,7 @@ impl App {
                 self.ask_estimate(false);
             }
             Action::SelectAll => self.ui.queue.selected = self.ui.queue.rows.iter().map(|row| row.key.clone()).collect(),
-            Action::StopNow | Action::StopWait => {
-                if !self.ui.converting || self.ui.stopping {
-                    return;
-                }
-                let now = matches!(action, Action::StopNow);
-                self.request("stop", obj([("now", now.into())]), Pending::Ignore);
-                self.ui.stopping = true;
-                self.ui.set_status(if now { "stopping" } else { "stopping_wait" }, Vec::new());
-            }
+            Action::StopNow | Action::StopWait => self.stop_line(matches!(action, Action::StopNow)),
             Action::CloseNow => {
                 // a send left waiting by the spacing leaves with the window first (gui.send_before_closing)
                 if self.close_deadline.is_none() && self.bridge.is_some() && self.ui.player.signed && self.ui.player.available {
@@ -299,6 +291,17 @@ impl App {
             self.other_go_on();         // a card of « Other » keeps what was typed, and comes back after it
             self.ui.overlay = Some(Overlay::Dialog(dialog));
         }
+    }
+
+    /// Stop: now, or once the running games are done.
+    pub(crate) fn stop_line(&mut self, now: bool) {
+        if !self.ui.converting || self.ui.stopping {
+            return;
+        }
+        self.request("stop", obj([("now", now.into())]), Pending::Ignore);
+        self.ui.stopping = true;
+        self.ui.jobs.stop_waits = !now;
+        self.ui.set_status(if now { "stopping" } else { "stopping_wait" }, Vec::new());
     }
 
     fn stop_dialog(&mut self, now: Action, wait: Action) {

@@ -25,6 +25,7 @@ mod covers;
 mod cover_cache;
 mod credits;
 mod display;
+mod doing;
 mod earlier;
 mod extras;
 mod extras_app;

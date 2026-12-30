@@ -7,7 +7,8 @@ cross the bridge as plain records (`game_record`), named by their key (the execu
 Long work runs in workers and answers with events: games_progress / games_done (a scan), games_changed (the collection was
 written: the window asks `games` again), card / card_cover / meta_found / meta_saved (the card), explored, lookup_ask /
 lookup_end (a reconversion's ROM lookup), reconverted (a game of a reconversion ended), covers (the box-art window's rows),
-cover_applied (an executable got its cover), played (a game started from the window ended)."""
+cover_applied (an executable got its cover), covers_writing and deleting (how far a run of covers or a deletion is), played (a game
+started from the window ended)."""
 from __future__ import annotations
 
 from dataclasses import asdict
@@ -602,7 +603,8 @@ class GamesServices(BundleServices, CoverApplier):
         from .game_removal import delete
         plans, self.delete_plans = self.delete_plans, []
         errors = []
-        for item in plans:
+        for done, item in enumerate(plans):
+            self.channel.event('deleting', done=done, total=len(plans))     # one at a time, and the other requests wait meanwhile
             try:
                 delete(item, bool(with_saves))
                 self.compiled_inventory.forget(item.game)
@@ -1205,6 +1207,8 @@ class GamesServices(BundleServices, CoverApplier):
                     self.log_tr('cover_ask_applied_log' if applied else 'cover_ask_failed_log',
                                      title=request.game.title, error=message)
                     self.covers_event()
+        elif kind == 'covers_writing':
+            self.channel.event('covers_writing', done=rest[0], total=rest[1])
         elif kind == 'collection_changed':
             self.channel.event('games_changed')
         elif kind == 'cover_applied':

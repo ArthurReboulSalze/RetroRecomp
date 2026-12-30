@@ -375,6 +375,8 @@ gui/src/cover_cache.rs
 gui/src/covers.rs
 gui/src/credits.rs
 gui/src/display.rs
+gui/src/doing.rs
+gui/src/doing_tests.rs
 gui/src/earlier.rs
 gui/src/extras.rs
 gui/src/extras_app.rs

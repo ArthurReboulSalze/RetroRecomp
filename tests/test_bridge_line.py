@@ -197,6 +197,28 @@ class Line(unittest.TestCase):
         begin.assert_called_once_with(['game'], None, kept, None)
         self.assertEqual(self.bridge.deferred_reconversions, [])
 
+    def test_a_reconversion_put_off_tells_the_window_the_line_it_opens(self):
+        """The window asks nothing then: it showed neither the line nor Pause and Stop (30 December 2026)."""
+        first = self.bridge.open_line(1, {})
+        self.bridge.counts()
+        with patch.object(self.bridge, 'joinable', return_value=False):
+            self.assertFalse(self.bridge.begin_reconvert(['game']))
+        release = threading.Event()
+        self.addCleanup(release.set)
+        with patch('retrorecomp.ui_bridge_games.ReconvertSide') as side:
+            side.return_value.tasks.return_value = [('sms', (('id', 'sms', 'x'),), lambda: release.wait(WAIT))]
+            side.return_value.finish.return_value = {}
+            self.bridge.run_line(first)
+            told = [(call.args[0], call.kwargs) for call in self.channel.event.call_args_list if call.args[0] in ('counts', 'line_done')]
+            over = next(at for at, (name, _) in enumerate(told) if name == 'line_done')
+            release.set()
+            self.done()
+        self.assertFalse(told[0][1]['reconverting'])
+        self.assertTrue(told[over + 1:])
+        for _, counts in told[over + 1:]:
+            self.assertTrue(counts['converting'] and counts['reconverting'])
+            self.assertGreater(counts['line'], told[over][1]['line'], 'never taken for the line that ended')
+
     def test_a_reconversion_joins_the_running_line(self):
         line = self.bridge.open_line(1, {})
         with patch('retrorecomp.ui_bridge_games.ReconvertSide') as side, patch.object(line, 'add_tasks', return_value=True) as add:
