@@ -219,6 +219,8 @@ pub enum Target {
     TipArrow,
     /// The « i » of the time left (progress.rs).
     TimeInfo,
+    /// « Moderne »: what goes on, said in the bar (doing.rs); its words whole as a hint.
+    Doing,
     /// A widget of Options: its list (options.rs PANEL or STAYS) and its number there.
     Opt(usize, usize),
     /// The scrollbar of Options' panel, and the panel's free room.

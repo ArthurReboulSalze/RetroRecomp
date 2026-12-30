@@ -164,7 +164,8 @@ fn modern_pictures() {
         ("small-folded", "folded", (1060, 720), 1.0), ("least", "running-open", (1060, 530), 1.0), ("least-folded", "folded", (1060, 530), 1.0), ("upright", "running", (554, 940), 1.0),
         ("more", "running", (1500, 950), 1.0), ("more-least", "running", (1060, 530), 1.0), ("language", "ready", (1500, 950), 1.0), ("stop", "running", (1500, 950), 1.0),
         ("player", "running", (1060, 720), 1.0), ("games", "games", (1500, 950), 1.0), ("games-arthur", "games", (1113, 932), 1.0), ("games-running", "games-running", (1113, 932), 1.0), ("games-least", "games", (1060, 530), 1.0),
-        ("games-upright", "games", (554, 940), 1.0), ("multi", "multi", (1113, 932), 1.0), ("hover-button", "ready", (1113, 932), 1.0), ("hover-growing", "ready", (1113, 932), 1.0),
+        ("games-upright", "games", (554, 940), 1.0), ("multi", "multi", (1113, 932), 1.0), ("voice-scan", "ready", (1113, 932), 1.0), ("voice-stop", "running", (1113, 932), 1.0), ("voice-folded", "folded", (1060, 720), 1.0), ("voice-games", "games", (1113, 932), 1.0),
+        ("hover-button", "ready", (1113, 932), 1.0), ("hover-growing", "ready", (1113, 932), 1.0),
         ("hover-part", "ready", (1113, 932), 1.0), ("hover-main", "ready", (1113, 932), 1.0), ("hover-field", "ready", (1113, 932), 1.0), ("125", "running", (1400, 1175), 1.25), ("200", "running", (2240, 1880), 2.0),
     ] {
         if !only.is_empty() && !only.split(',').any(|start| name.starts_with(start)) {
@@ -178,6 +179,12 @@ fn modern_pictures() {
             made(&mut ui, scene);
         }
         ui.overlay = over(&ui, name, size, scale);
+        // a silent job said in the bar: ROMs being read, a line being stopped
+        ui.scanning = name.starts_with("voice").then_some((40, 12, 40)).filter(|_| name != "voice-stop");
+        ui.stopping = name == "voice-stop";
+        if name.starts_with("voice") {
+            ui.doing_settled();
+        }
         // the pointer on a button: its line whole, or as it grows
         ui.hover = match name {
             "hover-button" | "hover-growing" => Some(crate::view::Target::Button(crate::view::Btn::RomFolders)),

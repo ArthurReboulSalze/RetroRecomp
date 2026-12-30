@@ -48,6 +48,8 @@ pub struct Placed {
     /// The account in its short form: a click opens its small panel.
     pub short: bool,
     pub log_head: Rect,
+    /// What goes on besides the queue (doing.rs): its line over « More », a sign alone when the bar is folded.
+    pub voice: Option<Rect>,
     /// The machines of the games made, in the open bar.
     pub machines: side::Machines,
 }
@@ -88,6 +90,9 @@ pub fn stops(l: &Layout) -> Vec<Btn> {
 pub fn hit(l: &Layout, m: &Placed, x: i32, y: i32) -> Option<Target> {
     if l.tip.is_some() && l.tip_arrow.inset(-4, -4).contains(x, y) {
         return Some(Target::TipArrow);
+    }
+    if m.voice.is_some_and(|voice| voice.contains(x, y)) {
+        return Some(Target::Doing);
     }
     if m.machines.view.contains(x, y) {
         return m.machines.lines.iter().find(|line| line.rect.contains(x, y)).and_then(|line| line.index).map(Target::GMachine);

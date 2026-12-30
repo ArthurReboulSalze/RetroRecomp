@@ -193,6 +193,13 @@ pub fn layout(ui: &Ui, text: &mut Text, s: Scale, l: &mut Layout, m: &mut Placed
         l.buttons.push((Btn::More, Rect::new(x, top, right - x, s.px(at.part))));
         foot = top;
     }
+    // --- over « More », on every page: a long job that the queue's figures do not say (ROMs read, a line prepared or stopped, games deleted)
+    if ui.doing().is_some() {
+        let h = s.px(if m.folded { 30.0 } else { 34.0 });
+        let voice = Rect::new(x, foot - h - s.px(2.0), w, h);
+        foot = voice.y;
+        m.voice = Some(voice);
+    }
     // --- between them: the page's own buttons, then what goes on
     y = page_buttons(ui, text, s, l, m, (x, w), y, at, middle, height);
     let room = foot - s.px(8.0) - y;
@@ -541,6 +548,9 @@ pub fn paint(ui: &mut Ui, l: &Layout, m: &Placed, p: &mut Paint) {
     if let (Some(ring), Some(said)) = (m.ring, progress::said(ui)) {
         paint_ring(ring, &said, p);
     }
+    if let (Some(voice), Some(doing)) = (m.voice, ui.doing()) {
+        paint_voice(ui, voice, &doing, m.folded, p);
+    }
     if let Some(cell) = l.tip {
         p.boxed(cell, 12.0, t.bar_faint, t.bar_lit);
         let head = Rect::new(cell.x + p.px(12.0), cell.y + p.px(10.0), cell.w - p.px(24.0), p.px(24.0));
@@ -824,6 +834,39 @@ fn paint_machines(ui: &Ui, list: &Machines, p: &mut Paint) {
 }
 
 /// The queue's ring, the bar folded: how much is done, and its figures when they fit.
+/// A silent job: its sign turning, its words, and how far it is when that is known (a thin bar under the words; folded, the sign's own ring).
+fn paint_voice(ui: &Ui, at: Rect, doing: &crate::doing::Doing, folded: bool, p: &mut Paint) {
+    let t = p.tones();
+    let phase = doing.turns.then_some(ui.spin);
+    let ink = if doing.turns { t.accent } else { t.muted };
+    if folded {
+        let (x, y) = at.centre();
+        match doing.share {
+            Some(share) => {
+                let (radius, wide) = (8.0 * p.s.0, 2.5 * p.s.0);
+                p.c.ring(x as f32, y as f32, radius + wide / 2.0, wide, t.line);
+                p.arc((x as f32, y as f32), radius, wide, -0.25, share.clamp(0.02, 1.0), ink);
+            }
+            None => p.turning((x, y), 18.0, phase, ink, t.soft_line),
+        }
+        return;
+    }
+    let style = plain(p.s, 12.5);
+    let line = p.text.line_height(style);
+    let left = at.x + p.px(8.0);
+    let top = at.y + (at.h - line - if doing.share.is_some() { p.px(7.0) } else { 0 }) / 2;
+    p.turning((left + p.px(6.5), top + line / 2), 13.0, phase, ink, t.soft_line);
+    let x = left + p.px(21.0);
+    let words = p.text.elide(&doing.words, at.right() - p.px(6.0) - x, style);
+    p.text.draw(p.c, &words, x, top, style, t.text);
+    if let Some(share) = doing.share {
+        let track = Rect::new(x, top + line + p.px(3.0), at.right() - p.px(8.0) - x, p.px(3.0).max(2));
+        p.c.round_rect(track, track.h / 2, t.line);
+        let w = ((track.w as f32 * share).round() as i32).clamp(track.h, track.w);
+        p.c.round_rect(Rect { w, ..track }, track.h / 2, ink);
+    }
+}
+
 fn paint_ring(at: Rect, said: &progress::Said, p: &mut Paint) {
     let t = p.tones();
     let (x, y) = (at.x as f32 + at.w as f32 / 2.0, at.y as f32 + at.h as f32 / 2.0);

@@ -497,6 +497,7 @@ impl Ui {
             Target::TipArrow => self.tr("daily_tip_next"),
             Target::Grip(crate::grip::Grip::Card) if self.games.card_closed => self.tr("card_show"),
             // what the time left is worth: the reference PC, the other players' paths, the running line's own words
+            Target::Doing => self.doing().map(|doing| doing.words).unwrap_or_default(),
             Target::TimeInfo => [self.clock_line(), &self.extras.estimate].into_iter().filter(|text| !text.is_empty()).collect::<Vec<_>>().join("\n\n"),
             _ => return None,
         };
