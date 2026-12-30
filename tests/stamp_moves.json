@@ -2107,6 +2107,17 @@
    ],
    "why": "« Curved screen: ON / OFF » and the greyed rows of the options (HOST_KIT D35): F3 walks the CRT looks flat or curved, as the row says (retro_menu.h rr_menu_look_step), and a row that sets a look not shown is passed over (rrhk_options.c). The menu and which look is drawn only; the machine hears nothing of it.",
    "change": "docs/UPGRADES.md#curved-screen-a-choice-of-its-own-in-the-options-1200"
+  },
+  {
+   "release": "1.20.0",
+   "machines": [
+    "n64"
+   ],
+   "roles": [
+    "game"
+   ],
+   "why": "Our glsm/glsmsym.h stands in for the core's, which asks for <GL/gl.h>: a Linux conversion with Retro-Anvil stopped there. The Windows object is the same, code and data. A graphics card that the renderer refuses is named as the cause.",
+   "change": "docs/UPGRADES.md#nintendo-64-a-conversion-on-linux-no-longer-stops-on-a-missing-opengl-header-1200"
   }
  ]
 }

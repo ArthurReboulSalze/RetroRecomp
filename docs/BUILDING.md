@@ -156,6 +156,10 @@ Linux: Retro-Anvil for every machine when it is installed; the system's compiler
 to fall back. Each one keeps its own build folders (`-llvm`, `-anvil` suffixes) and its own SDL install key (the kit's carries its
 number: a new kit's SDL2 is never mistaken for an older one).
 
+**What a source may include on Linux.** The kit gives the headers of the C and C++ libraries, of Linux, of SDL2 and X11 (`tests/anvil_kit_headers.txt`), and never reads the system's: a
+header that only a development package brings (`<GL/gl.h>`, `<alsa/asoundlib.h>`) stops the conversion on every player's PC. `tests/test_linux_headers.py` checks it from any computer, without a ROM: our own
+sources for every machine, and everything a machine's Linux build compiles, its upstream included, for those in its table `MACHINES` (the Nintendo 64), where the checkout is in `.deps`. A machine with a CMake project joins with one function that names it.
+
 **The prebuilt SDL2.** `platforms.sdl_install()` is where every machine finds SDL (installs in `.deps/SDL-installs`, beside the
 source checkout `.deps/SDL` and never inside it, so that a prebuilt one placed first never stops the clone; the
 build folders stay in the checkout); when the SDL of the current settings
