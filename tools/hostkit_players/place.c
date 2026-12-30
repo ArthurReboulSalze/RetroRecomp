@@ -10,6 +10,8 @@
  *     the versions before, written here apart);
  *   - one button bound now keeps the other three where they stand, at the next start too; « Restore defaults » gives the page back;
  *   - the gun's buttons follow the same rules; the drawn pad keeps the former letters;
+ *   - on a computer, a « Key » row whose default a combination or another control uses stays dropped when the pads open, are plugged again or
+ *     change hands (D48), by the letters of the pad in hand, and one the player bound stays;
  *   - which pads are named by letters (rrhk_pad_letters_of), from their GUIDs;
  *   - a PlayStation pad's buttons are named by their signs, on its player's page only, and a keyboard's letter stays a letter.
  * Given a folder, it also draws a gamepad page there at three sizes with a PlayStation pad in hand (to look at).
@@ -280,7 +282,8 @@ static void bound_now(void) {
         rrhk_assign(0, A, true, ui->buttons[0][B]);                         /* A and B swap places */
         for (int round = 0; round < 2; ++round) {
             CHECK(places_are(k, 0, 1, 2, 8, 4));
-            for (int a = A; a <= Y; ++a) CHECK(saved(0, moved[a].ini_key) == (int)ui->buttons[0][a]);
+            /* the two that moved are in the file; the others too, unless the next start gives them anyway (its former letter) */
+            for (int a = A; a <= Y; ++a) CHECK(saved(0, moved[a].ini_key) == (int)ui->buttons[0][a] || (a > B && saved(0, moved[a].ini_key) == MISSING && (int)ui->buttons[0][a] == a));
             CHECK(saved(1, L"A") == MISSING);                               /* player 2's page is still the kit's */
             start(0);
         }
@@ -358,6 +361,58 @@ static void which_pads(void) {
     CHECK(rrhk_letter_at(RRHK_LETTERS_NINTENDO, SDL_CONTROLLER_BUTTON_START) == SDL_CONTROLLER_BUTTON_START && rrhk_letter_at(RRHK_LETTERS_NINTENDO, -1) == -1);
 }
 
+/* The start of a game on a computer, in the order of rrhk_main: the preferences, the combinations, the « Key » rows, then the pads. */
+enum { KEY_1 = 8, KEY_2, KEY_3, KEY_4, COMPUTER_ACTIONS };
+static void computer_start(const RrhkMachine *m, int first, int second) {
+    rrhk_bind(m); rrhk_load_bindings(); rrhk_options_init(m->ini_section); rrhk_key_rows_settle();
+    deal(first, second);
+}
+static void key_rows(void) {
+    static const RrhkAction table[COMPUTER_ACTIONS] = {
+        {"Fire", L"A", 1, RRHK_FACE, 0, {0}, BOTH(A)}, {"Fire 2", L"B", 2, RRHK_FACE, 0, {0}, BOTH(B)}, REST,
+        RRHK_KEY_ROW_(1, KEY_1, SDL_CONTROLLER_BUTTON_X), RRHK_KEY_ROW_(2, KEY_1, SDL_CONTROLLER_BUTTON_Y),
+        RRHK_KEY_ROW_(3, KEY_1, SDL_CONTROLLER_BUTTON_LEFTSHOULDER), RRHK_KEY_ROW_(4, KEY_1, SDL_CONTROLLER_BUTTON_RIGHTSHOULDER)};
+    RrhkUi *ui = rrhk_ui();
+    RrhkMachine computer = machine[0];
+    computer.ini_section = L"PlacedPC";
+    computer.actions = table; computer.action_count = COMPUTER_ACTIONS; computer.key_rows = KEY_1 + 1;
+    computer.start = 3; computer.up = 4; computer.down = 5; computer.left = 6; computer.right = 7;
+    computer_start(&computer, XBOX, NINTENDO);
+    CHECK((int)ui->buttons[0][KEY_1] == SDL_CONTROLLER_BUTTON_X && (int)ui->buttons[0][KEY_2] == SDL_CONTROLLER_BUTTON_Y);
+    CHECK((int)ui->buttons[0][KEY_3] == -1 && (int)ui->buttons[0][KEY_4] == SDL_CONTROLLER_BUTTON_RIGHTSHOULDER);      /* L1 is a control of the machine */
+    CHECK((int)ui->buttons[1][KEY_1] == SDL_CONTROLLER_BUTTON_Y && (int)ui->buttons[1][KEY_2] == SDL_CONTROLLER_BUTTON_X);
+    /* quick save on Select + X: the row that stands on the letter X of the pad in hand has no button, the other keeps its own */
+    wchar_t value[16];
+    swprintf(value, 16, L"%d", 1 << SDL_CONTROLLER_BUTTON_BACK | 1 << SDL_CONTROLLER_BUTTON_X);
+    CHECK(rr_ini_set(L"PlacedPC.Options", L"quick_save_pad", value, ui->ini_file));
+    computer_start(&computer, XBOX, -1);
+    CHECK(rrhk_combo_buttons() >> SDL_CONTROLLER_BUTTON_X & 1u);
+    CHECK((int)ui->buttons[0][KEY_1] == -1 && (int)ui->buttons[0][KEY_2] == SDL_CONTROLLER_BUTTON_Y);
+    deal(XBOX, -1);                                         /* plugged again */
+    CHECK((int)ui->buttons[0][KEY_1] == -1);
+    deal(NINTENDO, XBOX);                                   /* another pad in hand: its letter X is at the top, the place of « Key 2 » */
+    CHECK((int)ui->buttons[0][KEY_1] == SDL_CONTROLLER_BUTTON_Y && (int)ui->buttons[0][KEY_2] == -1);
+    CHECK((int)ui->buttons[1][KEY_1] == SDL_CONTROLLER_BUTTON_X);      /* the combinations are player 1's */
+    computer_start(&computer, NINTENDO, -1);
+    CHECK((int)ui->buttons[0][KEY_1] == SDL_CONTROLLER_BUTTON_Y && (int)ui->buttons[0][KEY_2] == -1);
+    /* a fire button moved: the page is the player's, and a row that was dropped is not written as the player's choice */
+    computer_start(&computer, XBOX, -1);
+    rrhk_assign(0, 0, true, SDL_CONTROLLER_BUTTON_B);
+    CHECK(rr_ini_int(L"PlacedPC.Gamepad.Player1", L"Key1", MISSING, ui->ini_file) == MISSING && rr_ini_int(L"PlacedPC.Gamepad.Player1", L"Key2", MISSING, ui->ini_file) == MISSING);
+    computer_start(&computer, XBOX, -1);
+    CHECK((int)ui->buttons[0][KEY_1] == -1 && (int)ui->buttons[0][KEY_2] == SDL_CONTROLLER_BUTTON_Y);
+    /* what the player binds there stays, in this run already */
+    rrhk_assign(0, KEY_1, true, SDL_CONTROLLER_BUTTON_X);
+    deal(XBOX, -1);
+    CHECK((int)ui->buttons[0][KEY_1] == SDL_CONTROLLER_BUTTON_X);
+    computer_start(&computer, XBOX, -1);
+    CHECK((int)ui->buttons[0][KEY_1] == SDL_CONTROLLER_BUTTON_X);
+    /* Restore defaults brings the combinations back too: nothing uses X any more */
+    ui->player = 0; ui->gamepad_page = 1;
+    rrhk_restore_page();
+    CHECK((int)ui->buttons[0][KEY_1] == SDL_CONTROLLER_BUTTON_X);
+}
+
 int main(int argc, char **argv) {
     SDL_SetMainReady();
     if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMECONTROLLER) != 0) { fprintf(stderr, "SDL: %s\n", SDL_GetError()); return 2; }
@@ -369,7 +424,7 @@ int main(int argc, char **argv) {
         machine[m].start = 5; machine[m].up = 6; machine[m].down = 7; machine[m].left = 8; machine[m].right = 9;
         machine[m].host_pause = machine[m].host_media = 0; machine[m].combo_actions = 0;
     }
-    untouched(); bound_before(); bound_now(); drawn_pad(); six(); sony_signs(argc > 1 ? argv[1] : NULL); gun(); which_pads();
+    untouched(); bound_before(); bound_now(); drawn_pad(); six(); key_rows(); sony_signs(argc > 1 ? argv[1] : NULL); gun(); which_pads();
     rrhk_close_pads();
     for (int k = 0; k < PADS_MADE; ++k) if (handle[k]) SDL_JoystickClose(handle[k]);
     SDL_Quit();

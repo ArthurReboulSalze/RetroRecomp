@@ -18,6 +18,7 @@ console's own pad, or the arcade's panel, had them:
 - **A PlayStation pad's buttons are shown by their signs** (cross, circle, square, triangle) in the games' menus, on the gamepad page and in the notices, instead of A, B, X and Y.
 - **Buttons you chose yourself do not move.** If you had changed even one button of these on a player's page, that whole page stays as it was.
 - **You want the new places on a page you had changed:** F2, that player's gamepad page, **Restore defaults**, the last row.
+- A page once given back by an older version's **Restore defaults** counts as chosen by you: that version wrote its buttons in the file. Restore defaults again gives the new places.
 - **You prefer the former ones:** on the same page, choose a button of the game and press the one you want on the pad: the two change places. It is kept for all the games of the
   machine, or for one game only with « Settings: This game ».
 - A game converted before keeps its former buttons until it is converted again. The pad drawn on a phone's screen does not change.
