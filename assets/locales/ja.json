@@ -609,6 +609,7 @@
     "RetroRecomp - Help": "RetroRecomp - ヘルプ",
     "RetroRecomp - Pause": "RetroRecomp - 一時停止",
     "Rewind": "巻き戻し",
+    "Rewind is off: %s": "巻き戻しはオフです: %s",
     "Rewind: %s": "巻き戻し: %s",
     "Rewind: nothing further back": "巻き戻し: これ以上戻れません",
     "Rewinding: %d s": "巻き戻し中: %d 秒",
