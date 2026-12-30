@@ -266,7 +266,7 @@ class Transfer:
     """The computer's part while a phone's page is open: says what it has, makes what is ticked and not here, sends it.
 
     `rows()` gives the list offered (android_copies.Copies.rows); `copy(row)` a context that gives the folder with the game, card.json and cover.png, or None;
-    `make(row)` makes it first when there is none; `told(state, row, **values)` follows: connected, making, sending, received, failed, ended. `version()` changes
+    `make(row)` makes it first when there is none; `told(state, row, **values)` follows: connected, asked (`rows`, what the phone still waits for), making, sending, received, failed, ended. `version()` changes
     when the list does. `progress()`: what the phone is told while a game is made (android_build.Progress.told)."""
 
     def __init__(self, link: Link, rows, copy, make, told=lambda state, row=None, **values: None, stop: threading.Event | None = None,
@@ -352,7 +352,9 @@ class Transfer:
                         self._patiently(lambda: self.link.tell(console, file, 'failed', 'it is not on the computer any more'))
                     else:
                         asked.append({**row, 'file': file})         # under the name it was ticked by, whatever the list calls it now
-                row = next((row for row in asked if row.get('size')), asked[0] if asked else None)      # what is here goes before what is still to be made
+                asked.sort(key=lambda row: not row.get('size'))
+                self.told('asked', rows=asked)
+                row = asked[0] if asked else None           # what is here goes before what is still to be made
                 if row is None:
                     self.stop.wait(self.pause)
                     if not self.stop.is_set():
@@ -364,7 +366,7 @@ class Transfer:
                     for one in self._patiently(self.link.wanted).get('wanted') or ():
                         failed.add((one.get('console'), one.get('file')))
                         self._patiently(lambda: self.link.tell(one.get('console'), one.get('file'), 'failed', str(error)))
-                    self.told('failed', row, why=str(error))
+                    self.told('failed', row, why=str(error), stopped=True)
                 answer = self._patiently(self.link.wanted)
         except Lost:
             self.told('ended')           # the page was closed, or the phone went away

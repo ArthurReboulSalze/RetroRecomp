@@ -28,6 +28,7 @@ published yet.
   modules and `assets/android/` are in no stamp.
 - **From Android 10 on,** tried on a phone that is not rooted (Android 10) and on Android 15.
 - **« For » is read as it stands:** back on « PC », the rows that have not begun make the PC's game alone, but those marked by their own right-click. A marked row always shows its sign.
+- **The toolbar's bar says what is made for the phone,** from the first second to the end of the sending: the game, how many wait behind it, the pass, then the share of the files built or sent. A click opens « My phone », its × stops it, and a game that fails says why. In a run « PC + Android » the row and the panel at the left say when the Android version's turn comes.
 - **On a row of the queue** the choice is kept with the row from the press on: the build tools to install, a BIOS or the copies to answer for cannot lose it.
 - **Tried** from the real window, on Windows and on Linux, to a real phone; each of the twelve machines made on Windows and started there.
 - **Not tried:** an Android from 11 to 14, games on several discs, the machines outside `android_build.MACHINES`.

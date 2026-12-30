@@ -75,6 +75,8 @@ pub struct Phone {
     pub notice: String,
     pub now: Vec<Now>,
     pub copies: Vec<Copy>,
+    /// `phone_work`, as the converter last said it: what is made for the phone now. None: nothing.
+    pub work: Option<Json>,
     /// `copies` are older than what the converter last said of them.
     pub stale: bool,
     /// The number was asked for by itself once in this run: a player without a phone near is not asked at every game.
@@ -225,7 +227,9 @@ pub fn row_way(ui: &Ui, row: &Row) -> Option<RowWay> {
     }
     let (phone, words, tip) = match row.android_state.as_str() {
         "ready" => (Stage::Done, "", "phone_row_ready_tip"),
-        "making" => (Stage::Runs, if pc == Stage::Runs { "" } else { "phone_state_making" }, ""),
+        // « PC + Android »: its PC game is there already, the phone's is made after it
+        "making" if pc == Stage::Runs => return Some(RowWay { pc: Stage::Done, phone: Stage::Runs, words: "phone_row_making", tip: "phone_row_making_tip" }),
+        "making" => (Stage::Runs, "phone_state_making", ""),
         "waiting" => (Stage::Waits, if fresh { "" } else { "phone_state_waiting" }, ""),
         "failed" => (Stage::Failed, if fresh { "" } else { "phone_row_failed" }, ""),
         _ if row.android || ui.phone.both && fresh => (Stage::Waits, "", ""),

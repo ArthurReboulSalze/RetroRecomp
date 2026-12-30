@@ -848,6 +848,7 @@ impl App {
             // the download's own Cancel (`update_cancel`), never `update_stop`: that one is the window closing, which every
             // base update obeys too
             strip::UPDATE => self.request("update_cancel", Json::Obj(Vec::new()), Pending::Ignore),
+            strip::PHONE => self.phone_act(crate::phone_app::PAct::Stop),
             _ => return,
         }
         self.ui.strip.cancelled(item.tag);

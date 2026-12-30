@@ -101,6 +101,8 @@ enum Part {
     Head,
     Bar,
     Line(usize),
+    /// The phone's version of the row that runs: its PC game is made already.
+    Phone,
     Time,
     Elapsed,
 }
@@ -124,6 +126,13 @@ fn lines_shown(tally: &Tally, converting: bool) -> Vec<usize> {
     values(tally).iter().enumerate().filter(|&(index, count)| *count > 0 && (index != 5 || converting)).map(|(index, _)| index).collect()
 }
 
+/// « PC + Android », while the phone's version of a row is made: how far its build is, « … » before it is known.
+fn beside(ui: &Ui) -> Option<String> {
+    let work = ui.phone.work.as_ref().filter(|work| work.get("beside").bool())?;
+    let (done, total) = (work.get("done").num(), work.get("total").num());
+    Some(if total > 0.0 { format!("{} %", (done / total * 100.0).clamp(0.0, 100.0) as i64) } else { "…".into() })
+}
+
 /// The card in `room` pixels of height at most, None when the queue is empty. Short of room, what is said elsewhere goes first: the
 /// time elapsed, then the quiet outcomes; what is done and its bar stay.
 pub fn layout(ui: &Ui, text: &mut Text, s: Scale, at: (i32, i32), width: i32, room: i32) -> Option<Card> {
@@ -136,12 +145,15 @@ pub fn layout(ui: &Ui, text: &mut Text, s: Scale, at: (i32, i32), width: i32, ro
     let height = |part: &Part| match part {
         Part::Head => head + s.px(4.0),
         Part::Bar => s.px(6.0) + s.px(7.0),
-        Part::Line(_) => line,
+        Part::Line(_) | Part::Phone => line,
         Part::Time => s.px(7.0) + 2 * line,
         Part::Elapsed => line,
     };
     let mut parts = vec![Part::Head, Part::Bar];
     parts.extend(lines_shown(&tally, ui.converting).into_iter().map(Part::Line));
+    if beside(ui).is_some() {
+        parts.push(Part::Phone);
+    }
     let times = &ui.extras.times;
     if times.high > 0.0 && tally.left > 0 {
         parts.push(Part::Time);
@@ -151,7 +163,7 @@ pub fn layout(ui: &Ui, text: &mut Text, s: Scale, at: (i32, i32), width: i32, ro
     }
     let pad = s.px(8.0);
     let tall = |parts: &[Part]| parts.iter().map(height).sum::<i32>() + 2 * pad;
-    for least in [Part::Elapsed, Part::Line(6), Part::Line(3), Part::Line(2), Part::Line(1), Part::Time, Part::Line(5), Part::Line(0), Part::Line(4)] {
+    for least in [Part::Elapsed, Part::Line(6), Part::Line(3), Part::Line(2), Part::Line(1), Part::Time, Part::Line(5), Part::Line(0), Part::Phone, Part::Line(4)] {
         if tall(&parts) <= room {
             break;
         }
@@ -216,6 +228,13 @@ pub fn paint(ui: &Ui, card: &Card, hover: bool, p: &mut Paint) {
                 let w = p.text.width(&value, bold);
                 p.text.draw(p.c, &value, right - w, y, bold, ink);
                 let label = p.text.elide(&ui.strings.t(LABELS[index]), right - left - w - p.px(6.0), style);
+                p.text.draw(p.c, &label, left, y, style, pal.muted);
+            }
+            Part::Phone => {
+                let value = beside(ui).unwrap_or_default();
+                let w = p.text.width(&value, bold);
+                p.text.draw(p.c, &value, right - w, y, bold, pal.gold);
+                let label = p.text.elide(&ui.strings.t("panel_phone"), right - left - w - p.px(6.0), style);
                 p.text.draw(p.c, &label, left, y, style, pal.muted);
             }
             Part::Time => {

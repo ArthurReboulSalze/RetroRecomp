@@ -2141,6 +2141,7 @@ retrorecomp/pcecd_routes.py
 retrorecomp/peripherals.py
 retrorecomp/pgo_guard.py
 retrorecomp/phone_link.py
+retrorecomp/phone_work.py
 retrorecomp/pinned_files.py
 retrorecomp/pinned_text.py
 retrorecomp/platforms.py
