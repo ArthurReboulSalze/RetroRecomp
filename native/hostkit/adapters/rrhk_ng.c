@@ -120,7 +120,8 @@ static bool key_event(RrhkUi *ui, SDL_Scancode key, bool *running) {
                 /* The host in a match: the session starts the match again in the other machine (a guest never gets here: the
                  * kit refuses the key). Alone: this game restarts itself in it. */
                 if (rrhk_session_active()) session_system = next;
-                else { rr_ng_request_mode_restart(); rrhk_resume_fresh_child(); *running = false; }   /* D38: the other mode starts fresh */
+                else if (rr_ng_request_mode_restart()) *running = false;
+                else rr_display_save(rrhk_base_file(), ui->data_dir, L"NeoGeo.Runtime", L"aes", next == MVS);      /* not started: this mode stays */
             } else rrhk_notice("Config unavailable", 2500);
         } else rrhk_notice("AES requires neo-epo.bin in your BIOS archive. Regenerate this game.", 5000);
         return true;

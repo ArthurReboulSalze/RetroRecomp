@@ -400,6 +400,9 @@ static unsigned pad_down(int p, bool release) {
     if (rr_trigger_step(release, SDL_GameControllerGetAxis(pad, SDL_CONTROLLER_AXIS_TRIGGERRIGHT))) down |= RR_PAD_R2;
     return down;
 }
+unsigned rrhk_trigger_bit(int axis) { return axis == SDL_CONTROLLER_AXIS_TRIGGERLEFT ? RR_PAD_L2 : axis == SDL_CONTROLLER_AXIS_TRIGGERRIGHT ? RR_PAD_R2 : 0; }
+unsigned rrhk_pad_down(int p, bool release) { return p >= 0 && p < RRHK_MAX_PLAYERS ? pad_down(p, release) : 0; }
+void rrhk_pad_hide_buttons(int p, unsigned pad) { if (pad) question_hidden[p] |= pad & rrhk_pad_down(p, true); }
 void rrhk_pad_hide_held(int p) {
     /* taken as the game reads a trigger (pressed past its step): one resting a little open is not held for ever */
     if (p >= 0 && p < RRHK_MAX_PLAYERS) question_hidden[p] = pad_down(p, false);
@@ -710,6 +713,10 @@ static RrhkOptionRows option_rows(void) {
     /* D65 (Arthur, 13 December 2026: « not a tile, in the options, the graphics part »): Enter opens the bar where the player sets the
      * size; no figure on the row (Arthur, the same day: « 125 % » read as a preset) */
     rrhk_option_row(&d, RRHK_KEY_FIT, "%s", rr_tr("Fit the picture..."));
+    if (m->tv_width) {      /* D74: a console whose pixels were not square on a television */
+        rrhk_option_row_icon(&d, RRHK_KEY_TV_SHAPE, RR_ICON_ROW_WIDESCREEN, "Picture shape: %s", rr_tr(rrhk.tv_shape ? "TV" : "Square pixels"));
+        if (d.count && d.keys[d.count - 1] == RRHK_KEY_TV_SHAPE) d.note[d.count - 1] = "Wider or narrower, as on an old TV set.";
+    }
     /* 1.7.6: on a machine whose games may draw a widescreen picture, this game's screen format */
     if (m->widescreen) rrhk_option_row_icon(&d, RRHK_KEY_WIDESCREEN, RR_ICON_ROW_WIDESCREEN, "Screen format: %s", rrhk.widescreen ? "16:9" : "4:3");
     if (!RRHK_NO_WINDOW) {   /* 1.7.7 (D30): Sync to display, kept for this machine */

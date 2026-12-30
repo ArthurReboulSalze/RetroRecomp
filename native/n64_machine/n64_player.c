@@ -33,7 +33,7 @@
 
 static RrN64Session *session;
 static unsigned frame_limit, frame_number;
-static bool quit_requested, restart_requested, failed;
+static bool quit_requested, failed;
 static int interpreted_sites_on;   /* --interpreted-sites: the report lists where the interpreter ran beside the blocks (G3) */
 /* --captures DIR --capture-every N: a picture every N frames of a test run, DIR/<frame>.ppm (route tuning and reading) */
 static const char *captures_dir;
@@ -466,17 +466,6 @@ static int run_headless(const char *trace_path, const char *report_path, const c
     return stopped ? 2 : 0;
 }
 
-static void restart_self(void) {
-#ifdef _WIN32
-    STARTUPINFOW si;
-    PROCESS_INFORMATION pi;
-    wchar_t *line = _wcsdup(GetCommandLineW());
-    memset(&si, 0, sizeof si); si.cb = sizeof si;
-    if (line && CreateProcessW(NULL, line, NULL, NULL, FALSE, 0, NULL, NULL, &si, &pi)) { CloseHandle(pi.hThread); CloseHandle(pi.hProcess); }
-    free(line);
-#endif
-}
-
 #ifdef _WIN32
 /* A crash in a headless run says where (offsets into the executable), for the conversion's diagnostics; nothing else is read. */
 static LONG WINAPI crash_filter(EXCEPTION_POINTERS *e) {
@@ -648,7 +637,8 @@ int main(int argc, char **argv) {
 #endif
         saves_store();
         if (frame_log) fclose(frame_log);
-        if (restart_requested) { hints_finish(); restart_self(); }
+        hints_finish();
+        if (!rrhk_start_again_now()) failed = true;     /* a restart: every file is written */
 #else
         fail("This build has no window (RR_N64_SDL off)");
         result = 1;

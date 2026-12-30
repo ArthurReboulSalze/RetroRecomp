@@ -6,7 +6,7 @@ The game's own main (native/psxr_machine/psxr_main.c) and the host kit, built as
 does nothing (tools/psxr_controls/engine.c), and linked as the game is. Its --input-check posts the key of each control of both pads to the hidden window, as Windows
 gives a key to a window, and reads the word the engine was handed. Built again with an engine that loses Cross and never changes a pad's mode,
 which the check must see, and with a keyboard whose letters are not Latin, which it must not stop at. The focus is not checked: a posted key
-needs none. The same game asked to draw with a graphics card that is not there, or that is lost while it plays, must go on with the CPU (psxr_video.c).
+needs none. Its Restart starts the program again, which plays on. The same game asked to draw with a graphics card that is not there, or that is lost while it plays, must go on with the CPU (psxr_video.c).
 Two of it play a match through the host kit's session (tools/netplay_game_smoke.py): the same digests on both seats, on the host's memory card; the guest writes
 no card file, and the host's is kept beside the one written at the end (psxr_match.inc). Windows only, as this core is."""
 from __future__ import annotations
@@ -18,6 +18,7 @@ from pathlib import Path
 import shutil
 import subprocess
 import sys
+import time
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
@@ -103,6 +104,21 @@ def check(out: Path) -> dict:
             answer['free bios'].append((done.returncode, json.loads(said)['frames']))
         except ConversionError as error:
             answer['free bios'].append(str(error))
+    # Restart: the program starts itself again (rrhk_restart.inc), with the same command line; the one that follows plays the whole run and writes over the report.
+    folder = out / 'run-restart'
+    shutil.rmtree(folder, ignore_errors=True)
+    folder.mkdir()
+    done, said = psxr_conversion.hidden_game(out / 'build' / 'whole.exe', folder, '--report', 'report.json', 90, 120, RR_RESTART='1', **files)
+    frames, limit = [json.loads(said)['frames']], time.monotonic() + 60
+    while len(frames) < 2 and time.monotonic() < limit:
+        time.sleep(0.2)
+        try:
+            now = json.loads((folder / 'report.json').read_text(encoding='utf-8'))['frames']
+        except (OSError, ValueError):           # being written
+            continue
+        if now != frames[0]:
+            frames.append(now)
+    answer['restart'] = {'exit': done.returncode, 'stopped early': frames[0] < 60, 'then': frames[1:]}
     # A folder so deep that Windows opens no file of the game's own there: the game says it. Windows itself starts it: its own path is short enough.
     folder = out / 'run-long-path'
     shutil.rmtree(folder, ignore_errors=True)
@@ -176,7 +192,7 @@ def main() -> int:
     answer['match'] = match(out)
     print('\n'.join(f'{name}: {said}' for name, said in answer.items()))
     cpu = {'exit': 0, 'renderer': 'cpu', 'card_refused': True, 'scale': 4, 'drawn': 4, 'frames': 90}
-    return 0 if answer['free bios'] == [(0, 30), (0, 30)] and 'too long' in answer['long path'] and answer['shapes'] == SHAPES and answer['match'] == MATCHES and answer['heavy'] == {'resolution=0': 0, 'resolution=1': 1} and answer['no card'] == answer['lost card'] == cpu and isinstance(answer['whole'], dict) and isinstance(answer['russian'], dict) and 'Cross' in answer['broken'] else 1
+    return 0 if answer['restart'] == {'exit': 0, 'stopped early': True, 'then': [90]} and answer['free bios'] == [(0, 30), (0, 30)] and 'too long' in answer['long path'] and answer['shapes'] == SHAPES and answer['match'] == MATCHES and answer['heavy'] == {'resolution=0': 0, 'resolution=1': 1} and answer['no card'] == answer['lost card'] == cpu and isinstance(answer['whole'], dict) and isinstance(answer['russian'], dict) and 'Cross' in answer['broken'] else 1
 
 
 if __name__ == '__main__':

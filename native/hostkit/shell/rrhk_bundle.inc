@@ -24,7 +24,7 @@
  * another process is lost at the player's next input that is not its own. So the choice is made when Enter or A is let go (its
  * key-up is then behind it); the game the player leaves hands the right to the launcher (AllowSetForegroundWindow) at the choice
  * and again just before its window closes (rrhk_bundle_close: the session's save may take a moment), the launcher hands it to the
- * new game before it runs, and the new game raises its window once it is shown (rrhk_bundle_raise). Each refusal is logged. On Linux the new game
+ * new game once it can be given, and the new game raises its window once it is shown (rrhk_bundle_raise). Each refusal is logged. On Linux the new game
  * raises its window once too; a compositor or window manager that prevents focus stealing may still keep it behind (no activation
  * token is passed yet: docs/BUNDLES.md).
  *

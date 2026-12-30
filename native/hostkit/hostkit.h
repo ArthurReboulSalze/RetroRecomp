@@ -199,6 +199,7 @@ typedef struct RrhkUi {
     bool on_title;                         /* the graphics or wheel page has the focus on its title, no row: reached by
                                             * turning the ring, its Left / Right keep turning it (4 December 2026) */
     int rumble;                            /* the shared Vibration row: [Manettes] rumble, default on */
+    int tv_shape;                          /* D74: the picture as wide as on a television ([<Console>.Video] picture_shape=1) */
     int widescreen;                        /* 1.7.6: this game shown at 16:9 ([<Console>.Widescreen] <game>=1) */
     /* D36, 3 December 2026: true while the settings are read again in play (the F2 switch « Settings: Shared / This game »);
      * settings_loaded then leaves what is not a setting as it is (a computer's typing mode). */
@@ -478,6 +479,10 @@ typedef struct RrhkMachine {
      * offers "Screen format: 4:3 / 16:9", kept per game, and at 16:9 the kit shows the picture 16 wide for 9 high. Only the
      * displayed rectangle changes; the machine and its picture do not. false: no row. */
     bool widescreen;
+    /* D74: a console whose pixels were not square on a television: the width its picture had there, for its raster_height() rows, on a set of
+     * this game's region (rrhk_tv_width). The options page then offers « Picture shape: Square pixels / TV ». Only the rectangle shown
+     * changes: display_width() stays what the guns and the mouse are told in. NULL: no row. */
+    int (*tv_width)(void);
     /* Rows of the machine on a player's gamepad page, above its controls (RrhkPadRow). NULL / 0: none. */
     const RrhkPadRow *pad_rows;
     int pad_row_count;
@@ -624,9 +629,18 @@ void rrhk_resume_skip(void);
  * machine says that its states hold them all (`whole`), and it gives their image (session_save): the closing one is written with the mark of the save
  * resumed, and the next start sets it aside when the file holds another. */
 void rrhk_save_held(bool whole);
-/* A machine that starts itself again (a restart: the Amiga, the Atari ST, a Neo Geo changing mode): no save at this stop, and
- * the process it starts next begins fresh (RETRORECOMP_RESUME_FRESH, for that process only). */
+/* No save at this stop, and the process this one starts next begins fresh (RETRORECOMP_RESUME_FRESH, for that process only).
+ * rrhk_start_again does it. */
 void rrhk_resume_fresh_child(void);
+/* D71 (rrhk_restart.inc): a machine whose session is one per process restarts by starting its program again. The adapter asks with
+ * rrhk_start_again (`argument`: the only one of the new run, NULL for the same command line; false in a match, or when the program cannot
+ * start, which the kit tells the player: nothing was asked, the game goes on) and ends its loop. Its main calls rrhk_start_again_now once
+ * the window is closed and every file is written: true when nothing was asked or the new run is on its way (Linux: does not return then, the
+ * program is replaced), false when it could not be, which the kit has told the player. The new window comes up in front, where this one was. */
+bool rrhk_start_again(const char *argument);
+bool rrhk_start_again_now(void);
+/* A variable of this process and of the one it starts; "" removes it. */
+void rrhk_environment(const char *name, const char *value);
 /* A Master System or Game Gear game of 1.12.1 or earlier, killed while it wrote its last session, left its F8 file as `hold`: given back
  * (rrhk_resume.inc). Nothing sets an F8 file aside any more. */
 bool rrhk_hold_recover(const wchar_t *quick, const wchar_t *hold);
@@ -710,6 +724,9 @@ bool rrhk_frame_key(SDL_Scancode key, Uint16 mod);
 /* An adapter's own text naming the menu's key (« F2: controls & options »): that key as the player set it, or the text without it when
  * cleared (16 December 2026). */
 const char *rrhk_menu_key_text(const char *text, char *out, size_t size);
+/* `shown` columns of a line of `line`, as wide as a television showed them against its rows: the consoles of 256 columns (a dot clock of 5.37 MHz) and
+ * the Mega Drive's 320 (6.71 MHz) fill the same line: 292.6 rows wide on a 60 Hz set (12.27 MHz for square pixels), 354.9 on a 50 Hz one (14.75). */
+static inline int rrhk_tv_width(int shown, int line, bool pal) { return (shown * (pal ? 35487 : 29257) + line * 50) / (line * 100); }
 static inline int rrhk_kit_chord(const RrhkMachine *m, int key, Uint16 mod) {
     const bool alt = m && m->kit_keys_alt;
     if (!(mod & KMOD_CTRL) || (alt ? !(mod & KMOD_ALT) : (mod & KMOD_ALT) != 0)) return RRHK_KIT_NONE;

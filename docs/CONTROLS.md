@@ -455,7 +455,7 @@ F2 gathers every setting in one place, on every machine. It opens a **menu of ti
   touchpad ([below](#a-pads-gyro-and-touchpad)). A game with a mouse has a page **Pointer** instead, with the gyro and touchpad rows, when player 1's pad has one of them. Player 1's
   pages end with the combinations: Quit, Restart and the others.
 - **Display**: each press goes to the next window or full-screen mode, as F4 does; Space, or the pad's X, opens **Fit the picture** there (its line under the tiles says so), and Esc or B comes back.
-- **Options**: one list in three parts. **Graphics**: the F3 look and its style, the display mode, Real full screen, Fit the picture, the screen format, Sync to display,
+- **Options**: one list in three parts. **Graphics**: the F3 look and its style, the display mode, Real full screen, Fit the picture, the picture's shape (square pixels, or as wide as on a television: NES, Super Nintendo, Master System, Mega Drive, Mega-CD and 32X), the screen format, Sync to display,
   a machine's own picture rows. **Misc**: « Settings » (below), the language, autofire, a machine's own rows, vibration, the sound (on or off, volume, filter, output device), a
   computer's function keys, the pad's light, the start-up reminders, Resume last session, Rewind. **Optimisations**: Precision mode, the processor's speed or the
   Neo Geo's enhanced mode where they exist, Max speed and the fallback recording. Enter or A on a row that names a function key does exactly what that key does; the keys keep

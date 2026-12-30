@@ -35,6 +35,13 @@ void rrhk_scale2x(const uint32_t *source, uint32_t *target) {
     scale2x_store(source, m->max_width, m->max_width, m->max_height, m->visible_width(), m->visible_height(), target);
 }
 
+/* 1.7.6: a game shown at 16:9 (its own anamorphic widescreen option, RrhkMachine.widescreen) is 16 wide for 9 high. D74: a console's picture as
+ * wide as on a television, when the player chose it. The machine, the pointer and the guns never hear of either. */
+int rrhk_shown_width(void) {
+    const RrhkMachine *m = rrhk.machine;
+    if (m->widescreen && rrhk.widescreen) return (m->raster_height() * 16 + 4) / 9;
+    return m->tv_width && rrhk.tv_shape ? m->tv_width() : m->display_width();
+}
 /* The picture's rectangle in an output of w x h in display mode `mode` (0 window, 1 Pixel, 2 Fit, 3 stretched). */
 static SDL_Rect placed_mode(int w, int h, int mode) {
     const RrhkMachine *m = rrhk.machine;
@@ -51,9 +58,7 @@ static SDL_Rect placed_mode(int w, int h, int mode) {
     if (m->even_scale2x && rrhk.filter == 2 && density < 2 && w >= 2 * m->display_width() && h >= 2 * m->raster_height()) density = 2;
     /* Divergence 9 (decided, D2): whole pixels, centred, in the window and in the first fullscreen mode; only the second
      * fullscreen mode (Fit) stretches to the largest size that keeps the aspect. */
-    /* 1.7.6: a game shown at 16:9 (its own anamorphic widescreen option, RrhkMachine.widescreen) is 16 wide for 9 high */
-    const int display_width = m->widescreen && rrhk.widescreen ? (m->raster_height() * 16 + 4) / 9 : m->display_width();
-    Rr16Rect r = rr16_video_rect(w, h, display_width, m->raster_height(), density, mode != 2);
+    Rr16Rect r = rr16_video_rect(w, h, rrhk_shown_width(), m->raster_height(), density, mode != 2);
     SDL_Rect rect = {r.x, r.y, r.w, r.h};
     return rect;
 }
@@ -123,6 +128,7 @@ void rrhk_window_kit_resize(bool refit_shape) {
     if (refit_shape) { fit.shape = 0.0; fit.scale = -1; }     /* the opening: the largest multiple its size holds, first frames */
 }
 void rrhk_window_display_changed(void) { fit.display_moved = true; }   /* another screen: its own usable area */
+void rrhk_window_shape_changed(void) { const Uint64 now = SDL_GetTicks64(); fit.shape_since = now > FIT_SHAPE_MS ? now - FIT_SHAPE_MS : 1; }
 void rrhk_window_resized(SDL_Window *win) {
     int w = 0, h = 0;
     if (!win) return;
@@ -230,8 +236,8 @@ double rrhk_picture_shape(void) {
     const RrhkMachine *m = rrhk.machine;
     SDL_Rect own;
     if (m->game_rect && m->game_rect(4000, 4000, 2, &own) && own.w > 0 && own.h > 0) return (double)own.w / own.h;
-    const int w = m->display_width(), h = m->raster_height();
-    return w > 0 && h > 0 ? (m->widescreen && rrhk.widescreen ? 16.0 / 9.0 : (double)w / h) : 0.0;
+    const int w = m->widescreen && rrhk.widescreen ? 16 : rrhk_shown_width(), h = m->widescreen && rrhk.widescreen ? 9 : m->raster_height();
+    return w > 0 && h > 0 ? (double)w / h : 0.0;
 }
 
 /* The place the display mode gives the picture in an output of w x h, before the player's own size (D65): inside the border of a

@@ -168,6 +168,8 @@ static void pointer_input(int player, RrhkPointer p) {
 #endif
 typedef char pointer_kinds_agree[(RRHK_POINTER_MENACER == RR_GUN_MENACER && RRHK_POINTER_JUSTIFIER == RR_GUN_JUSTIFIER &&
                                   RRHK_POINTER_SCOPE == RR_GUN_SCOPE) ? 1 : -1];
+/* 256 and 320 columns, the 32X's too, filled the same line of a television */
+static int tv_width(void) { return rrhk_tv_width(1, 1, RR16_FRAME_SECONDS > 1.0 / 55.0); }
 
 const RrhkMachine *rrhk_adapter(void) {
     static RrhkMachine machine;
@@ -184,7 +186,7 @@ const RrhkMachine *rrhk_adapter(void) {
             .pointer = RR16_GUN, .pointer_players = RR16_GUNS, .own_audio = true,     /* guns16.py's count, as the SNES */
             .reset = rr16_reset, .run_frame = run_frame, .pause = rr16_pause,
             .pixels = rr16_pixels, .visible_width = rr16_visible_width, .visible_height = rr16_visible_height,
-            .raster_height = rr16_raster_height, .display_width = rr16_visible_width,
+            .raster_height = rr16_raster_height, .display_width = rr16_visible_width, .tv_width = tv_width,
             .audio = rr16_audio, .interpreted = rr16_interpreted, .audio_interpreted = rr16_audio_interpreted,
             .state_path = rr16_state_path, .state_ready = rr16_state_ready, .state_file = rr16_state_file, .resume = true,
             .pointer_input = pointer_input,

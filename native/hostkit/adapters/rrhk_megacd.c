@@ -65,6 +65,7 @@ static const uint32_t *pixels(void) { return &rr_megacd()->pixels[0][0]; }
 static int visible_width(void) { return rr_megacd()->width ? (int)rr_megacd()->width : 320; }
 static int visible_height(void) { return rr_megacd()->height ? (int)rr_megacd()->height : 224; }
 static int display_width(void) { return 320; }             /* 256 and 320 dots fill the same lines of the set */
+static int tv_width(void) { return rrhk_tv_width(1, 1, RR_MEGACD_PAL != 0); }
 static size_t audio(int16_t *pcm, size_t capacity) { return rr_megacd_take_audio(pcm, capacity) / 2; }
 static bool audio_enable(unsigned rate) { return rate == RR_MEGACD_AUDIO_RATE; }
 static uint64_t interpreted(void) { RrMegaCdCounts n; rr_megacd_counts(&n); return n.interpreted[0] + n.interpreted[1]; }
@@ -107,7 +108,7 @@ const RrhkMachine *rrhk_adapter(void) {
 #endif
             .audio_model = RRHK_AUDIO_RING, .audio_rate = RR_MEGACD_AUDIO_RATE, .audio_enable = audio_enable, .audio_channels = 2,
             .reset = reset, .run_frame = run_frame, .pause = pause_machine,
-            .pixels = pixels, .visible_width = visible_width, .visible_height = visible_height, .raster_height = visible_height, .display_width = display_width,
+            .pixels = pixels, .visible_width = visible_width, .visible_height = visible_height, .raster_height = visible_height, .display_width = display_width, .tv_width = tv_width,
             .audio = audio, .interpreted = interpreted, .audio_interpreted = audio_interpreted,
             .state_path = rr16_state_path, .state_ready = rr16_state_ready, .state_file = rr16_state_file, .resume = true,
             .input_frame = input_frame, .help_rows = help_rows,

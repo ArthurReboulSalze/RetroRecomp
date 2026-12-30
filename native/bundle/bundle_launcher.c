@@ -60,6 +60,7 @@
 #define MAX_MANIFEST (4u << 20)
 #define MAX_GAMES 256
 #define MENU_HEADER "RRBUNDLE-MENU 1"
+#define FOREGROUND_MS 5000              /* most time a new game takes to its first call to the window system */
 #define EXIT_NOT_BUNDLE 90
 #define EXIT_DAMAGED 91
 #define EXIT_START 92
@@ -520,7 +521,7 @@ static int run_game(const PathChar *exe, wchar_t **args, int count, int *exit_co
     si.hStdInput = GetStdHandle(STD_INPUT_HANDLE); si.hStdOutput = GetStdHandle(STD_OUTPUT_HANDLE); si.hStdError = GetStdHandle(STD_ERROR_HANDLE);
     /* The game ends with this program (a Stop from the converter closes both): a job that kills its processes when closed. A
      * machine that starts itself again as a new process and ends the first one (the Amiga, the Atari ST, a Neo Geo changing
-     * mode: rrhk_resume_fresh_child) stays in the job, and the game is over only when the job has no process left: its port
+     * mode: rrhk_start_again) stays in the job, and the game is over only when the job has no process left: its port
      * says so (JOB_OBJECT_MSG_ACTIVE_PROCESS_ZERO). Without a job or its port, the first process alone is waited for. */
     HANDLE job = CreateJobObjectW(NULL, NULL), port = NULL;
     if (job) {
@@ -539,12 +540,18 @@ static int run_game(const PathChar *exe, wchar_t **args, int count, int *exit_co
         return 0;
     }
     const bool in_job = job && AssignProcessToJobObject(job, pi.hProcess);
-    /* The window coming to the front after a switch: the game that ended handed this program the right to set the foreground
-     * (AllowSetForegroundWindow, rrhk_bundle.inc); it is handed on to the new game before it runs, which raises its window once. */
-    if (!AllowSetForegroundWindow(pi.dwProcessId))      /* refused when no right came this far: the window may come up behind */
-        fprintf(stderr, "[bundle] the foreground was not handed to the game (error %lu)\n", (unsigned long)GetLastError());
     ResumeThread(pi.hThread);
     CloseHandle(pi.hThread);
+    /* The window coming to the front after a switch: the game that ended handed this program the right to set the foreground
+     * (AllowSetForegroundWindow, rrhk_bundle.inc); it is handed on to the new game, which raises its window once. Windows refuses it
+     * (error 87) until the new process has made its first call to the window system, long before it shows a window: asked again until then. */
+    DWORD refused = 0;
+    for (const ULONGLONG until = GetTickCount64() + FOREGROUND_MS;;) {
+        refused = AllowSetForegroundWindow(pi.dwProcessId) ? 0 : GetLastError();
+        if (refused != ERROR_INVALID_PARAMETER || GetTickCount64() >= until || WaitForSingleObject(pi.hProcess, 5) != WAIT_TIMEOUT) break;
+    }
+    if (refused)      /* no right came this far: the window may come up behind */
+        fprintf(stderr, "[bundle] the foreground was not handed to the game (error %lu)\n", (unsigned long)refused);
     WaitForSingleObject(pi.hProcess, INFINITE);
     DWORD code = 1;
     GetExitCodeProcess(pi.hProcess, &code);
@@ -729,6 +736,7 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE previous, LPSTR command, int sh
     int argc = 0;
     wchar_t **argv = CommandLineToArgvW(GetCommandLineW(), &argc);
     if (!argv) return EXIT_OPTION;
+    IsGUIThread(TRUE);      /* a program of the window system from now on: the game that ends for a switch can hand it the foreground */
 #define ARG_IS(i, text) (!wcscmp(argv[i], L##text))
 #else
 int main(int argc, char **argv) {

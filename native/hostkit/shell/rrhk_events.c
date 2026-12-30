@@ -515,6 +515,7 @@ static void settings_switch(RrhkRun *run) {
     rrhk.filter = filter; rrhk.fullscreen = fullscreen;
     if (wanted_filter != filter && !filter_texture(run, wanted_filter)) { run->running = false; return; }
     rrhk_display_set(wanted_mode);
+    rrhk_window_shape_changed();        /* D74: the other file's shape, at once too */
     for (int i = 0; i < m->gfx_option_count && i < RRHK_MAX_GFX_OPTIONS; ++i)
         if (m->gfx_apply && rrhk.gfx[i] != gfx[i]) m->gfx_apply(i, rrhk.gfx[i]);
     rrhk_notice(rr_tr(on ? "This game now keeps its own settings" : "Shared settings again"), 2600);
@@ -779,11 +780,13 @@ static bool next_event(SDL_Event *event) {
 void rrhk_poll_events(RrhkRun *run) {
     const RrhkMachine *m = run->machine;
     SDL_Event event;
+    rrhk_restart_event(NULL, -1);
     for (host_press_step(); next_event(&event) || host_press_next(&event) || repeat_next(&event); host_press_step()) {
         const bool ours = repeat_mine;
         repeat_mine = false;
         const bool held_since_menu = !ours && key_judged(&event);
         if (!ours && rrhk_touch_event(&event)) continue;
+        if (!ours && rrhk_restart_event(&event, event_player(event.cbutton.which))) continue;     /* D71: still held since the window before this one (`which`: a trigger's too) */
         if (!ours) repeat_observe(&event);             /* a direction held in a menu repeats */
         if (rrhk_refresh_event(&event)) continue;      /* D54: the screen-mode question's own presses (dropped or its answer) */
         speed_event(&event);
@@ -1057,6 +1060,8 @@ void rrhk_poll_events(RrhkRun *run) {
             rrhk_widescreen_toggle();
         } else if ((key == RRHK_KEY_CRT_STYLE || key == RRHK_KEY_LCD_STYLE) && from_row) {
             rrhk_look_style_next(key == RRHK_KEY_LCD_STYLE, 1);
+        } else if (key == RRHK_KEY_TV_SHAPE && from_row) {
+            rrhk_tv_shape_next();
         } else if (key == RRHK_KEY_CRT_MASK && from_row) {
             rrhk_crt_mask_next(1);
         } else if (key == RRHK_KEY_TOUCH_STICK && from_row) {
