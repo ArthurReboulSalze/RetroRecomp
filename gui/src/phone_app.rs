@@ -177,21 +177,24 @@ impl App {
         if let Some(app) = &mut self.ui.phone.app {
             app.fetch = fetch;
         }
-        self.app_told();
+        self.app_told(false);
     }
 
     /// The app's state changed: the first start's panels and the number's card, whichever is open, show it.
-    fn app_told(&mut self) {
+    /// `failed`: the download has just failed (said once on the number's card, whose line also carries what the pairing says).
+    fn app_told(&mut self, failed: bool) {
         let (app, button) = (self.ui.phone.app.clone(), app_button(&self.ui));
-        let failed = app.as_ref().is_some_and(|app| app.fetch == Fetch::Failed).then(|| self.ui.tr("setup_phone_failed"));
+        let own = self.ui.tr("setup_phone_failed");
         let running = app.as_ref().is_some_and(|app| matches!(app.fetch, Fetch::Running(_)));
+        let failed = failed.then(|| own.clone());
         // the panels keep the steps they opened with
         if let Some(setup) = self.setup().filter(|setup| setup.app.is_some() && app.is_some()) {
             setup.app = app;
         }
         if let (Some(card), Some(button)) = (self.phone_number().filter(|card| card.first_apart), button) {
             card.buttons[0] = button;
-            if running {
+            // a new download takes its own failure off; what the pairing said stays
+            if running && card.message == own {
                 card.message.clear();
             }
             if let Some(words) = failed {
@@ -205,25 +208,29 @@ impl App {
         let Some(app) = &mut self.ui.phone.app else { return };
         let running = matches!(app.fetch, Fetch::Running(_));
         let file = answer.get("file").str();
+        let mut failed = false;
         match number {
             // one asked for before the last says nothing any more
             Some(number) if number != last => return,
             Some(_) if !file.is_empty() => (app.file, app.fetch) = (file.into(), Fetch::There),
             // stopped: it was said when it was pressed
             Some(_) if !running => return,
-            Some(_) => app.fetch = if error.is_none() && answer.get("cancelled").bool() { Fetch::Before } else { Fetch::Failed },
+            Some(_) => {
+                failed = error.is_some() || !answer.get("cancelled").bool();
+                app.fetch = if failed { Fetch::Failed } else { Fetch::Before };
+            }
             None if error.is_some() || !answer.get("available").bool() => return,
             None => {
                 (app.file, app.bytes) = (file.into(), answer.get("bytes").num());
                 match (app.fetch, answer.get("here").bool()) {
                     (Fetch::Running(_), _) => {}
                     (_, true) => app.fetch = Fetch::There,
-                    (Fetch::There, false) => app.fetch = Fetch::Before,
+                    (Fetch::There | Fetch::Failed, false) => app.fetch = Fetch::Before,
                     _ => {}
                 }
             }
         }
-        self.app_told();
+        self.app_told(failed);
     }
 
     pub(crate) fn phone_answer(&mut self, pending: PPending, answer: &Json, error: Option<String>) {

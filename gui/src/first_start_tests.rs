@@ -810,14 +810,10 @@ fn enter_on_the_phones_panel_gets_the_app_and_never_ends_nor_stops_anything() {
     }
     assert_eq!((sent(&app, "phone_app_get").len(), sent(&app, "phone_app_stop").len(), step(&app)), (1, 0, Some(PHONE)));
     app.phone_answer(PPending::AppGet(1), &json(APP), None);
+    // the file is there: the first Enter only lights the way on (it may be the press that waited for the download), the next one takes it, and
+    // none opens the file manager
     key(&mut app, NamedKey::Enter);
-    assert_eq!((panel(&mut app).focus, step(&app)), (Some(SAct::PhoneShow), Some(PHONE)));
-    // a gamepad reaches the end of it
-    for button in ["b", "a"] {
-        app.pad_event(button, 0, 0);
-        assert!(app.ui.wall.pad_keys.pop().is_some());
-    }
-    key(&mut app, NamedKey::ArrowDown);
+    assert_eq!((panel(&mut app).focus, step(&app)), (Some(SAct::Next), Some(PHONE)));
     key(&mut app, NamedKey::Enter);
     assert_eq!(step(&app), None);
 }
@@ -848,4 +844,28 @@ fn the_number_card_has_the_apps_button_under_the_same_condition() {
     let Some(Overlay::Prompt(card)) = &mut app.ui.overlay else { panic!() };
     let pressed = card.key(&Key::Named(NamedKey::Enter), None, false, false);
     assert!(matches!(pressed, crate::overlay::Outcome::Stay(crate::app::Action::Phone(PAct::Go))));
+}
+
+#[test]
+fn the_apps_download_leaves_the_pairings_words_and_an_old_failure_is_not_said_again() {
+    let message = |app: &App| match &app.ui.overlay {
+        Some(Overlay::Prompt(card)) => card.message.clone(),
+        _ => panic!("the number"),
+    };
+    let Some(mut app) = started_with("{}", true) else { return };
+    app.phone_act(PAct::Another);
+    app.phone_answer(PPending::App, &json(APP), None);
+    app.phone_act(PAct::AppGet);
+    // what the pairing says while the app comes down stays on the card
+    let Some(Overlay::Prompt(card)) = &mut app.ui.overlay else { panic!() };
+    card.message = "This is not the number on the phone.".into();
+    app.on_event("phone_app", &json(r#"{"number":1,"done":45,"total":100}"#));
+    assert_eq!(message(&app), "This is not the number on the phone.");
+    app.phone_answer(PPending::AppGet(1), &json(r#"{"said":"setup_phone_failed"}"#), None);
+    assert_eq!(app.ui.phone.app.as_ref().unwrap().fetch, Fetch::Failed);
+    // the card closed and opened again: where the app stands is asked, and the failure of before is not written on it
+    app.ui.overlay = None;
+    app.phone_act(PAct::Another);
+    app.phone_answer(PPending::App, &json(APP), None);
+    assert_eq!((message(&app).as_str(), app.ui.phone.app.as_ref().unwrap().fetch), ("", Fetch::Before));
 }

@@ -219,7 +219,8 @@ impl Setup {
             (PHONE, _) => match self.fetch() {
                 Fetch::Before | Fetch::Failed => Some(SAct::PhoneGet),
                 Fetch::Running(_) => None,
-                Fetch::There => Some(SAct::PhoneShow),
+                // the file is there: Enter goes on, as on every panel that is settled (« Show the file » stays a press or an arrow away)
+                Fetch::There => Some(SAct::Next),
             },
             _ => Some(SAct::Next),
         }

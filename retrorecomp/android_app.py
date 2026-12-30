@@ -69,7 +69,11 @@ def get(progress=lambda done, total: None, stopped=lambda: False) -> Path:
     part = target.with_name(f'.{NAME}.part')
     try:
         if (source := local()) is not None:
-            part.write_bytes(source.read_bytes())
+            data = source.read_bytes()
+            # the very bytes that were measured: a file being built again meanwhile is refused, as a download that does not match is
+            if len(data) != size or hashlib.sha256(data).hexdigest() != digest:
+                raise ToolInstallError(f'{NAME}: the file changed while it was read.')
+            part.write_bytes(data)
             progress(size, size)
         else:
             # the window's bar shows it too: the player may have gone on meanwhile

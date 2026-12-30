@@ -227,10 +227,10 @@ fn first_start_fits_in_every_language() {
         let Some(mut app) = window(&root, language, "retro", OWN, false, false) else { return };
         app.ui.logo = None;             // no word in it, and its size is made again at each scale
         // a new player and one after an update, with and without the Android app: six panels, or five
-        for (updated, phone) in [(false, false), (true, false), (false, true), (true, true)] {
+        // each in both of the window's styles: the card is the same, its words are not written alike
+        for (updated, phone, style) in [(false, false, 0), (true, false, 1), (false, true, 1), (true, true, 0), (false, true, 0), (false, false, 1)] {
             app.ui.phone.app = phone.then(AppFile::default);
-            // each in one of the window's styles: the card is the same
-            app.ui.style = WindowStyle::ALL[usize::from(updated)];
+            app.ui.style = WindowStyle::ALL[style];
             app.ui.theme = if updated { CUSTOM } else { "retro" }.into();
             for state in ["1-language", "2-colours", "style", "style-note-step", "3-roms", "3-roms-chosen", "3-roms-chosen-other", "3-roms-silent", "3-roms-own", "3-roms-looking", "4-bios", "4-bios-no-folder",
                           "4-bios-searching", "4-bios-found", "4-bios-found-some", "4-bios-none", "4-bios-nothing-new", "4-bios-choose", "4-bios-limited", "4-bios-search-failed",

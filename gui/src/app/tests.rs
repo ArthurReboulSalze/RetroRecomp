@@ -356,3 +356,22 @@ fn a_message_with_no_words_is_no_dialog() {
     assert!(Dialog::notice("Retro-Recomp".into(), "  \n ".into(), "OK".into()).is_none());
     assert!(Dialog::notice("Retro-Recomp".into(), "A line to read".into(), "OK".into()).is_some());
 }
+
+/// The one word that makes the Android app's panel and button exist (first_start.rs, phone_app.rs): `phone_app` of the hello.
+#[test]
+fn the_hello_says_whether_the_android_app_can_be_had_and_a_download_goes_on_through_a_second_one() {
+    use crate::phone::Fetch;
+    let Some(mut app) = App::for_tests() else { return };
+    let hello = |app: &str| Json::parse(&format!(r#"{{"protocol":1,"phone":true,"phone_app":{app}}}"#)).unwrap();
+    for none in ["false", "null"] {
+        app.hello(&hello(none));
+        assert!(app.ui.phone.app.is_none(), "{none}");
+    }
+    app.hello(&hello("true"));
+    assert_eq!(app.ui.phone.app.as_ref().map(|app| app.fetch), Some(Fetch::Before));
+    app.ui.phone.app.as_mut().unwrap().fetch = Fetch::Running(0.4);
+    app.hello(&hello("true"));
+    assert_eq!(app.ui.phone.app.as_ref().map(|app| app.fetch), Some(Fetch::Running(0.4)));
+    app.hello(&hello("false"));
+    assert!(app.ui.phone.app.is_none());
+}
