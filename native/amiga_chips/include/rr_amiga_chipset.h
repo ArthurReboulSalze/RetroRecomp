@@ -120,6 +120,22 @@ typedef struct RrMachine RrMachine;
 enum { RR_DISK_TRACKS = 168, RR_TRACK_BYTES = 12668, RR_TRACK_ROOM = 16384 };
 typedef struct RrDisk { uint32_t length[RR_DISK_TRACKS]; uint8_t track[RR_DISK_TRACKS][RR_TRACK_ROOM]; } RrDisk; /* bytes, 1 to RR_TRACK_ROOM */
 int32_t rr_disk_from_adf(RrDisk *disk, const uint8_t *image, size_t size); /* from a double-density image, 11 sectors a track, of up to 84 cylinders; 0: it is none */
+/* What another board beside the chips answers: a CD drive's controller and its ROM. Its state is the caller's, who keeps it with a snapshot. The time is in
+   colour clocks, counted from the machine's start; none of the calls may come back into the machine, but for a look at the RAM, which is up to date in each. */
+typedef struct RrBoard {
+    void *self;
+    const uint8_t *rom;                                                 /* its own ROM, or NULL: it repeats over the 512 KiB from `rom_at` on */
+    uint32_t rom_at, rom_size;                                          /* a power of two */
+    uint8_t banks[512];                                                 /* 1: the board answers in these 32 KiB, and nothing else does. The CPU never waits there */
+    int32_t wide;                                                       /* it takes 32 bits at once (kind 4 of rr_machine_access); else words */
+    int32_t overlay_ends;                                               /* the ROM leaves 0 the first time CIA A's port says so, and comes back with a RESET only: the pin has another use then */
+    int32_t no_drive;                                                   /* there is no floppy drive at all */
+    uint32_t (*read)(void *self, uint32_t address, uint32_t bytes, uint64_t now);
+    void (*write)(void *self, uint32_t address, uint32_t bytes, uint32_t value, uint64_t now);
+    void (*line)(void *self, uint64_t now, int32_t pin);                /* in clock $12 of each line; `pin`: bit 0 of CIA A's port A */
+    int32_t (*interrupt)(void *self);                                   /* 1: it holds the level 2 line, the CIA A's; asked after each of the others */
+    void (*reset)(void *self, uint64_t now);                            /* the 68000's RESET instruction */
+} RrBoard;
 typedef struct RrMemory {
     uint8_t *chip, *slow, *fast;                                        /* at 0, $C00000, $200000; big-endian */
     const uint8_t *rom;                                                 /* at $F80000 to $FFFFFF, and at 0 until CIA A's port A turns that off */
@@ -130,6 +146,7 @@ typedef struct RrMemory {
     uint32_t pictures;                                                  /* 2: `picture` has room for two, and takes the frames in turn; else one */
     RrDisk *disk;                                                       /* the disk in df0, or NULL. It stays there, and part of a snapshot, as long as it is in */
     uint32_t *wide;                                                     /* an Amiga 1200's picture in place of `picture`: 1816 pixels (1824 at 60 Hz) of $00RRGGBB by 313 lines, or NULL */
+    const RrBoard *board;                                               /* or NULL */
 } RrMemory;
 size_t rr_machine_size(void);                                           /* bytes to reserve, aligned to 16 */
 int32_t rr_machine_fits(const RrMachine *image, const RrMachine *m, const RrMemory *memory); /* a copy of a machine's bytes that comes from outside, aligned to 16: 1 when it may take the place of `m`, with this memory (src/fits.cpp). Taken when the machine owed nothing: after rr_machine_run with 0 clocks */

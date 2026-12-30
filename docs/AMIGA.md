@@ -469,11 +469,11 @@ Its reference is our own machine with every instruction interpreted; picture, so
 Then the delivered game plays the same routes once more with the chips « like vAmiga », against vAmiga itself. The report's `vamiga_comparison` counts the frames that differ. This says how near two
 emulated machines are, not how near the real one. The game itself runs without that mode: in the five places its README lists the chips follow the published hardware where vAmiga does not, and in a sixth, a key pressed during an answer the keyboard does not wait for, the two differ and which is right is not known.
 
-**What stays on vAmiga**, whatever is chosen:
-- **Amiga 500 installs that need a Kickstart.** An Amiga 1200 install that needs a Kickstart 3.1 runs on RR-Chips, with the player's own.
-- **The Amiga CD32 and the Commodore CDTV**, which have one core, vAmiga.
+**What stays on vAmiga**, whatever is chosen: **Amiga 500 installs that need a Kickstart.** An Amiga 1200 install that needs a Kickstart 3.1 runs on RR-Chips, with the player's own.
 
 Such an Amiga 500 install is converted with vAmiga; the log says so before the conversion, then the row and the report (`core_instead`).
+
+The Amiga CD32 and the Commodore CDTV have both cores too, vAmiga first ([AMIGA_CD32.md](AMIGA_CD32.md#a-second-core-rr-chips), [AMIGA_CDTV.md](AMIGA_CDTV.md#a-second-core-rr-chips)).
 
 **Games on floppy disks** run on it like the others, on both machines, with the player's Kickstart as the ROM (section 2d): everything said there holds for either core, and the files that keep what a game writes on its disks
 (`disk1.rrdisk`...) are the same for both. Traps 'n' Treasures, Devious Designs and Gravity Force, three Amiga 500 games, were played by hand on Windows on this drive (Arthur, 29 December 2026); no Amiga 1200 game on floppy disks

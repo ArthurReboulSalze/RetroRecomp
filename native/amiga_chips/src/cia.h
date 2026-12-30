@@ -49,6 +49,8 @@ public:
     bool holds_serial_line() const { return a.control & 0x40; }
     // A pulse on the event counter's pin: CIA A counts frames, CIA B lines.
     void count_event();
+    // vAmiga's RESET leaves the event counter at 0 and running; when the power comes on it stands at $010000.
+    void count_from_zero() { events = Events{}, events.counter = 0, events.stopped = events.matching = false; }
     // A falling edge on the FLAG pin (CIA B: the disk's index).
     void flag() { coming[1] |= 0x10; }
     // The CNT line rises with a bit on the serial line (the keyboard's clock and data).

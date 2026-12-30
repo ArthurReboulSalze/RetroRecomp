@@ -61,13 +61,13 @@ free one that comes with Retro-Recomp, and without it the choice saved in Option
 
 **Cores.** Some machines can be converted with more than one core (the Master System and the Game Gear: `banked`, shown
 as RR-Banked, the default, and `functions`, shown as « Functions (smsggrecomp, mstan) », experimental; the Amiga 500 and the Amiga 1200:
-`vamiga`, and `chips`, shown as RR-Chips, the default, [AMIGA.md](AMIGA.md#a-second-core-rr-chips); the PlayStation, on Windows:
+`vamiga`, and `chips`, shown as RR-Chips, the default, [AMIGA.md](AMIGA.md#a-second-core-rr-chips); the Amiga CD32 and the CDTV: `vamiga`, the default, and `chips`, experimental; the PlayStation, on Windows:
 `beetle`, the default, and `psxrecomp`, experimental, [PLAYSTATION.md](PLAYSTATION.md)). `convert` and `batch`
 use what Options say, as the window does: « Automatic », unless you named a core there. **Automatic**: a game that is already there keeps its core, and a game never
 made takes the machine's default. `--core NAME` asks for a core, by its id or its name, and the games are made again with it; `--core automatic` asks for Automatic,
 whatever Options say. In a mixed batch it
 applies to the machines that have it, and a command none of whose games has it is refused (exit code 2). `--sms-core`,
-`--gg-core`, `--amiga-core`, `--a1200-core` and `--psx-core` take the same words for one machine and win over `--core`; `--backend banked|functions` is the former
+`--gg-core`, `--amiga-core`, `--a1200-core`, `--cd32-core`, `--cdtv-core` and `--psx-core` take the same words for one machine and win over `--core`; `--backend banked|functions` is the former
 name of `--core` for the first two machines, and says nothing to the others. For one game made already, `batch GAME --core NAME` makes it again with that core, as « Reconvert with… » does in the window, but for a game that core cannot run: the window leaves it as it is. A game the chosen core cannot run (RR-Chips: an Amiga 500 install that needs a Kickstart; PSXRecomp: a light gun game, a set of discs that holds two programs) is
 converted with the primary one: the log says why, and the row (`core`, `core_instead`) and the report say it too. In a mixed batch, the note that `--core` is left aside for other machines is written on stderr only (not in
 the `--json` envelope). `games` shows each game's core, none when its report cannot be read or names a core this version does

@@ -95,12 +95,12 @@ def routes(identity: str, *, frames: int, level: str, remote: bool = False) -> l
 
 # ------------------------------------------------------------------ the runs
 
-def spawn_game(executable: Path, folder: Path, frames: int, *extra):
+def spawn_game(executable: Path, folder: Path, frames: int, *extra, env: dict | None = None):
     from .conversion_common import spawn
-    return spawn([executable, '--headless', '--frames', frames, *extra], cwd=folder, timeout=max(600, frames), capture_output=True, text=True)
+    return spawn([executable, '--headless', '--frames', frames, *extra], cwd=folder, timeout=max(600, frames), env=env, capture_output=True, text=True)
 
 
-def run(executable: Path, folder: Path, name: str, frames: int, script: Path, *extra, ends_at: int | None = None) -> dict:
+def run(executable: Path, folder: Path, name: str, frames: int, script: Path, *extra, ends_at: int | None = None, env: dict | None = None) -> dict:
     """One route on a build: its report, with the path of its per-frame trace."""
     from .conversion_common import check_exit
     folder.mkdir(parents=True, exist_ok=True)
@@ -109,7 +109,7 @@ def run(executable: Path, folder: Path, name: str, frames: int, script: Path, *e
     def failure(result):
         detail = (result.stderr or result.stdout).strip().splitlines()[-1:] or ['no output']
         return ConversionError(f'The {name} run failed ({result.returncode}): {detail[0]}')
-    check_exit(spawn_game(executable, folder, frames, '--script', script, '--trace', trace, '--report', report, *extra), failure)
+    check_exit(spawn_game(executable, folder, frames, '--script', script, '--trace', trace, '--report', report, *extra, env=env), failure)
     result = json.loads(report.read_text(encoding='utf-8'))
     if result['frames'] != (frames if ends_at is None else ends_at) or result['save_failed']:
         raise ConversionError(f'The {name} run ended early or could not save its state.')
@@ -184,11 +184,40 @@ def read_memory(path: Path) -> list[tuple[int, bytes]]:
     return [(int.from_bytes(data[:4], 'big'), data[8:8 + int.from_bytes(data[4:8], 'big')])]
 
 
-def played(console, identity: str) -> list[tuple[int, str]]:
+class VAmiga:
+    """What a conversion asks of the core it is made for: here the primary one's answers, vAmiga's. RR-Chips has its own (amiga_cd32_chips.Chips)."""
+    id = amiga_cd32_build.VAMIGA
+    sources = (amiga_cd32_build.MACHINE,)           # its own files of ours, for a quick state's
+    folder = record_suffix = ''                     # what its work folder and its play records are named with: nothing
+
+    def __init__(self, console):
+        self.console = console
+
+    def ingest(self, identity: str, output: Path, emit) -> dict:
+        """The player's own records of this game, taken in: what the report says of them."""
+        from .feedback import ingest
+        return ingest(self.console.system, identity, output, emit=emit)
+
+    def records(self, identity: str, kind: int) -> list:
+        from .feedback import records
+        return records(self.console.system, identity, kind)
+
+    def notices(self) -> str:
+        from .notices import notice_text
+        return notice_text(self.console.system)
+
+    def compared(self, plan, *, checks: Path, game: Path, reference, scripts: dict, emit) -> dict | None:
+        """The delivered game's routes against another core: none, vAmiga is the one the others are compared with. `reference()`: vAmiga's own player, built."""
+        return None
+
+    def completed(self, report: dict, compared: dict | None) -> dict:
+        return report
+
+
+def played(engine: VAmiga, identity: str) -> list[tuple[int, str]]:
     """The instructions the interpreter ran in the player's own game (F12): hints, native code to build, never recorded as seen by a route and never shared."""
-    from .feedback import records
-    found = set()
-    for row in records(console.system, identity, FEEDBACK_KIND):
+    console, found = engine.console, set()
+    for row in engine.records(identity, FEEDBACK_KIND):
         try:
             console.profile.observed_code.check_sample(row.address, row.data.hex())
         except ValueError:
@@ -306,8 +335,9 @@ def check_saves(console, executable: Path, folder: Path, frames: int, script: Pa
 # ------------------------------------------------------------------ the conversion
 
 def convert(path, *, system='cd32', title=None, output=None, cover=None, use_cover=True, online_cover=True, boxart_dir=None, frames=3000, scan_level=None,
-            standard_override=None, amiga_kickstart=None, emit=print, **unused) -> Path:
+            standard_override=None, amiga_kickstart=None, emit=print, engine: VAmiga | None = None, **unused) -> Path:
     console = amiga_cd32_build.CONSOLES[system]
+    engine = engine or VAmiga(console)
     if not amiga_cd32_build.converter_available(console):
         raise ConversionError(f'The {console.name} converter files are missing from this installation.')
     if standard_override not in (None, 'auto', 'native', 'pal', 'ntsc'):
@@ -326,7 +356,6 @@ def convert(path, *, system='cd32', title=None, output=None, cover=None, use_cov
     from .conversion_common import resolve_scan_level
     from .conversion_gates import require, require_same_file
     from .delivery_evidence import deliver_packed, replay_packed, require_moving_picture, same_trace
-    from .feedback import ingest
     from .library import entry_lock, file_sha256
     from .packing import refuse_compression
     from .paths import ROOT, games_directory
@@ -334,11 +363,11 @@ def convert(path, *, system='cd32', title=None, output=None, cover=None, use_cov
     level = resolve_scan_level(scan_level)
     output = Path(output or games_directory(system_id=system) / 'datas/reports' / item.sha256).resolve()
     output.mkdir(parents=True, exist_ok=True)
-    feedback = ingest(system, item.sha256, output, emit=emit)
+    feedback = engine.ingest(item.sha256, output, emit)
     plan = routes(item.sha256, frames=max(1500, min(int(frames or 3000), 20000)), level=level, remote=console.remote)
     play_frames = plan[0][1]
     base = ROOT / '.build' / system
-    work, timings, suffix = base / item.sha256[:12], {}, '.exe' if os.name == 'nt' else ''
+    work, timings, suffix = base / (item.sha256[:12] + engine.folder), {}, '.exe' if os.name == 'nt' else ''
 
     def timed(name: str, since: float) -> float:
         timings[name] = round(time.perf_counter() - since, 3)
@@ -367,10 +396,10 @@ def convert(path, *, system='cd32', title=None, output=None, cover=None, use_cov
         phase = timed('machine_build', phase)
         presentation = {'rom_path': Path(path), 'cover': Path(cover) if cover else None, 'use_cover': use_cover, 'online_cover': online_cover,
                         'boxart_dir': boxart_dir, 'emit': emit}
-        prepared = amiga_cd32_build.payload(console, work / 'payload', item, roms, title=title, ntsc=ntsc, presentation=presentation)
+        prepared = amiga_cd32_build.payload(console, work / 'payload', item, roms, title=title, ntsc=ntsc, presentation=presentation, engine=engine)
         with stages.phase('compile'):
             observer = checks / ('observer' + suffix)
-            shutil.copy2(amiga_cd32_build.game(console, work / 'observer', shared, work / 'payload', emit=emit), observer)
+            shutil.copy2(amiga_cd32_build.game(console, work / 'observer', shared, work / 'payload', emit=emit, core=engine.id), observer)
         phase = timed('reference_build', phase)
         emit(f'{console.name}: fresh reference runs (every instruction interpreted).')
         seen = checks / 'seen'
@@ -389,7 +418,7 @@ def convert(path, *, system='cd32', title=None, output=None, cover=None, use_cov
         phase = timed('reference_runs', phase)
         with stages.phase('code_generation'):
             samples = read_observations(console, (seen / f'{name}.txt' for name in scripts))
-            hints = played(console, item.sha256)
+            hints = played(engine, item.sha256)
             generation = generate(console, work / 'native', samples, shared['opcodes-' + console.cpu], [read_memory(seen / f'{name}.memory') for name in scripts],
                                   [json.loads((seen / f'{name}.json').read_text(encoding='ascii')) for name in scripts], hints)
         shutil.rmtree(seen)             # the game's memory and words: read for the native code, not kept
@@ -397,7 +426,7 @@ def convert(path, *, system='cd32', title=None, output=None, cover=None, use_cov
              f'{generation["forms"]} forms of native code; compiling the game.')
         phase = timed('code_generation', phase)
         with stages.phase('compile'):
-            executable = amiga_cd32_build.game(console, work / 'game', shared, work / 'payload', work / 'native', emit)
+            executable = amiga_cd32_build.game(console, work / 'game', shared, work / 'payload', work / 'native', emit, engine.id)
         phase = timed('native_build', phase)
         with stages.phase('native_runs'):
             native = dict(zip(scripts, side_by_side(plan, lambda row: run(
@@ -428,7 +457,10 @@ def convert(path, *, system='cd32', title=None, output=None, cover=None, use_cov
             states, restart, saves = side_by_side((lambda: check_states(console, packed, checks / 'states', play_frames, scripts['play'], final['play']['trace']),
                                           lambda: check_restart(packed, checks / 'restart', scripts['play']),
                                           lambda: check_saves(console, packed, checks / 'saves', play_frames, scripts['play'], item.sha256)), lambda check: check())
-        timed('state_checks', phase)
+        phase = timed('state_checks', phase)
+        compared = engine.compared(plan, checks=checks, game=packed, scripts=scripts, emit=emit,
+                                   reference=lambda: amiga_cd32_build.game(console, work / 'vamiga', shared, work / 'payload', emit=emit))
+        timed('core_comparison', phase)
     rows = []
     for name, count, text in plan:
         result = final[name]
@@ -466,6 +498,7 @@ def convert(path, *, system='cd32', title=None, output=None, cover=None, use_cov
               **delivered.report_fields(), 'scan_level': level, 'conversion_phases_seconds': timings,
               'conversion_wall_seconds': round(time.perf_counter() - started, 3),
               'qualification_scope': {'controls': 'bounded scripts: ' + ('the joystick with and without the mouse, three keys of the remote control' if console.remote else 'the first pad'), 'universal_zero_fallback_claim': False}}
+    report = engine.completed(report, compared)
     write_report(output / 'conversion-report.json', report)
     emit(f'{console.name}: {title} ready ({"no interpreter on the routes played" if native_coverage else "interpreter fallback reported"}).')
     return game

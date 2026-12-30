@@ -68,6 +68,7 @@ public:
     void run(const RrMemory &memory, uint32_t count);
     // The CIAs, Paula and the keyboard as they are now: before a caller looks into them or changes them.
     void settle();
+    void catch_up();
     // A read of the CPU: a word at an even address, or a byte. `waited`: the colour clocks the CPU waited.
     uint16_t read(const RrMemory &memory, uint32_t address, bool byte, uint32_t &waited);
     // A write of the CPU. A byte is on both halves of the bus. Returns the clocks waited.
@@ -128,11 +129,11 @@ private:
     static constexpr int WRITES = 512;
     // More clocks than any beam takes for its frame: the most lines it can be told, each as long as one can be.
     static constexpr uint64_t LONGEST_FRAME = uint64_t{0x801} * MOST_CLOCKS;
-    enum class Place : uint8_t { Chip, Slow, Fast, Rom, Cia, Custom, Nowhere };
+    enum class Place : uint8_t { Chip, Slow, Fast, Rom, Cia, Custom, Nowhere, Board, BoardRom };
 
     RR_IS_1200(aga);
     bool has_sound;
-    RR_HOLE(1);
+    bool board_asks = false;    // another board holds the level 2 line
     // The CIAs, the keyboard, Paula and the sound stand still, but for their counting, for `quiet` clocks; `late` of them are not counted yet.
     uint32_t quiet = 0, late = 0;
     bool remembered = true;     // the present colour clock, and what the bus did in it, are among those Denise has to draw
@@ -163,7 +164,9 @@ private:
     RR_HOLE(7);
     Sound sound;
     uint16_t disk_news = 0;     // the disk's interrupts from a write, for the next clock
-    RR_HOLE(6);
+    bool is_ntsc = false;       // as `model` was told
+    bool begun_again = false;   // vAmiga's RESET: this frame gives CIA A no pulse, as the first one of all
+    RR_HOLE(4);
 
     // Pixels a colour clock has in the picture: high resolution, or super high with the ECS Denise or Lisa.
     uint32_t pixels() const { return aga ? Lisa::PIXELS : denise.ecs ? FINE_PIXELS : PIXELS; }
@@ -175,10 +178,14 @@ private:
     void others(const RrMemory &memory);
     void end_frame(const RrMemory &memory);
     uint16_t disk_clock(const RrMemory &memory);
+    void from_the_top(const RrMemory &memory);
     void disk_requests() { agnus.disk_requests(disk.slots(), disk.to_ram(), disk.word()); }
     bool words_align() const { return paula.adkcon & 0x0400; }
-    uint32_t quiet_clocks(uint16_t raised) const;
+    uint32_t quiet_clocks(uint16_t raised, bool every_line) const;
+    void board_done(const RrBoard &board);
+    uint32_t board_access(const RrMemory &memory, uint32_t address, uint32_t bytes, bool write, uint32_t value);
     void pay_sound(const RrMemory &memory);
+    void follow_picture(const RrMemory &memory);
     void keep_sample(const RrMemory &memory, const int16_t sample[2]);
     void remember(const RrMemory &memory);
     void hear(const RrMemory &memory, const Word &write);
@@ -195,12 +202,14 @@ private:
     void on_bus(uint16_t word) { data = word, data_owed = false; }
     uint16_t last_on_bus(const RrMemory &memory);
     uint32_t wait(const RrMemory &memory, Place where);
+    // Observed on vAmiga: a write to the clock's addresses waits for the chips' bus like one to the chips, a read does not.
+    static Place met(Place where, uint32_t address, bool write) { return write && where == Place::Nowhere && address >> 16 == 0xdc ? Place::Custom : where; }
     uint16_t get(const RrMemory &memory, Place where, uint32_t address, bool byte);
     void put(const RrMemory &memory, Place where, uint32_t address, uint16_t value, bool byte);
     uint32_t wait_for_bus(const RrMemory &memory);
     void same_slot(const RrMemory &memory, uint32_t address);
     static uint16_t touch(uint8_t *ram, uint32_t address, uint32_t bytes, bool write, uint32_t &value);
-    uint16_t cia_read(const RrMemory &memory, uint32_t address, bool byte);
+    uint16_t cia_read(uint32_t address, bool byte);
     void cia_write(const RrMemory &memory, uint32_t address, uint16_t value);
     uint16_t beam_ahead(uint16_t reg, uint32_t clocks) const;
     uint16_t custom_read(const RrMemory &memory, uint16_t reg);

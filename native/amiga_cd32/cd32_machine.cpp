@@ -4,6 +4,7 @@
 #include "Amiga.h"
 
 #include "cd32_machine.h"
+#include "cd32_frame.h"
 #include "cd32_sound.h"
 
 #include <algorithm>
@@ -16,15 +17,6 @@ using namespace vamiga;
 namespace vamiga { extern bool rr_overlay_over; }       // amiga_vamiga.py, Memory.cpp
 
 namespace rr_cd32 {
-
-// The Core counts its time in clocks of the 28 MHz crystal, 8 per colour clock, 227 colour clocks per line.
-static constexpr int64_t CRYSTAL_PAL = 28375160, CRYSTAL_NTSC = 28636360, LINE_CLOCKS = 227 * 8;
-// The first line and texel of the picture in the Core's texture, a super-hires texel each. The console's screen starts at line 29, texel 244.
-static constexpr int FIRST_LINE_PAL = 28, FIRST_LINE_NTSC = 26, FIRST_TEXEL = 240;
-
-// What two of Paula's channels at their loudest give on one side in the Core (AudioPort: 128 * 64 * 0.000025 each). A disc at full scale is
-// given the same: the level between the two on a real console has not been measured.
-static constexpr float PAULA_FULL = 0.4096f;
 
 struct Machine::Parts {
     explicit Parts(bool ntsc) : view(PICTURE_WIDTH, ntsc ? PICTURE_LINES_NTSC : PICTURE_LINES_PAL, ntsc) {}
@@ -42,9 +34,7 @@ struct Machine::Parts {
     Disc *disc = nullptr;
     std::vector<uint8_t> beginning;                     // the machine as it was switched on (restart)
     uint64_t frames = 0;
-    std::vector<uint32_t> picture, field, before;       // what is shown; this frame's lines, and the last frame's while interlaced
-    int lines = 0;                                      // of `picture`
-    bool before_long = false;
+    Fields shown;                                       // the picture, made of the last frame's lines
     std::vector<int16_t> sound;
     std::vector<float> mix;
 
@@ -149,8 +139,7 @@ Machine::Machine(const std::vector<uint8_t> &kickstart, const std::vector<uint8_
     p.amiga->controlPort2.setDevice(ControlPortDevice::JOYSTICK);
     p.amiga->controlPort1.joystick.rrCd32 = p.amiga->controlPort2.joystick.rrCd32 = model.cd32;
     for (isize i = 0; i < RUN_BEHIND_FRAMES + 2; i++) p.blacken(p.amiga->denise.pixelEngine.getStableBuffer(-i));
-    p.lines = ntsc ? PICTURE_LINES_NTSC : PICTURE_LINES_PAL;
-    p.picture.assign((size_t)PICTURE_WIDTH * (size_t)p.lines, 0xFF000000u);
+    p.shown.start(p.height());
     // The first frame starts from the loaded copy, as every restart will: the two are then the same run. The first load of all names the Core's
     // empty hard drives, which makes its state longer: the copy to start from again is the second one.
     for (int time = 0; time < 2; time++) {
@@ -188,37 +177,21 @@ void Machine::frame() {
     p.mix.resize(count * 2);
     const size_t got = count ? (size_t)amiga.audioPort.copyInterleaved(p.mix.data(), (isize)count) : 0;
     p.board->sound().render(p.mix.data(), got, PAULA_FULL);
-    p.sound.resize(got * 2);
-    for (size_t i = 0; i < got * 2; i++) p.sound[i] = (int16_t)std::clamp(p.mix[i] * 32767.0f, -32768.0f, 32767.0f);
+    to_samples(p.mix, got, p.sound);
 
     const Texture &texture = amiga.denise.pixelEngine.getStableBuffer();
     const uint32_t *pixels = (const uint32_t *)texture.pixels.ptr;
     const int first = p.ntsc ? FIRST_LINE_NTSC : FIRST_LINE_PAL;
     const int height = p.ntsc ? PICTURE_LINES_NTSC : PICTURE_LINES_PAL;
-    p.field.resize((size_t)PICTURE_WIDTH * (size_t)height);
+    std::vector<uint32_t> &field = p.shown.field;
+    field.resize((size_t)PICTURE_WIDTH * (size_t)height);
     for (int y = 0; y < height; y++) {
         const uint32_t *row = pixels + (size_t)(first + y) * Tex::width + FIRST_TEXEL;
-        uint32_t *out = p.field.data() + (size_t)y * PICTURE_WIDTH;
+        uint32_t *out = field.data() + (size_t)y * PICTURE_WIDTH;
         for (int x = 0; x < PICTURE_WIDTH; x++) out[x] = 0xFF000000u | row[2 * x];
     }
     p.blacken(texture);                                 // shown: the Core draws the next frames over it
-    if (!amiga.denise.lace()) {
-        p.lines = height;
-        p.picture = p.field;
-        p.before.clear();
-        return;
-    }
-    // The long field's line y is row 2y, the short field's row 2y + 1; a field without its pair is shown on both.
-    const bool long_field = texture.lof;
-    const std::vector<uint32_t> &other = p.before.size() == p.field.size() && p.before_long != long_field ? p.before : p.field;
-    p.lines = 2 * height;
-    p.picture.resize((size_t)PICTURE_WIDTH * (size_t)p.lines);
-    for (int row = 0; row < p.lines; row++) {
-        const std::vector<uint32_t> &from = (row % 2 == 0) == long_field ? p.field : other;
-        std::copy_n(from.data() + (size_t)(row / 2) * PICTURE_WIDTH, PICTURE_WIDTH, p.picture.data() + (size_t)row * PICTURE_WIDTH);
-    }
-    p.before.swap(p.field);
-    p.before_long = long_field;
+    p.shown.show(height, amiga.denise.lace(), texture.lof);
 }
 
 void Machine::Parts::hold(Joystick &joy, unsigned from, unsigned bits) {
@@ -272,8 +245,8 @@ void Machine::pad(unsigned bits, unsigned second) {
 }
 
 uint64_t Machine::frames() const { return parts->frames; }
-const std::vector<uint32_t> &Machine::picture() const { return parts->picture; }
-int Machine::picture_lines() const { return parts->lines; }
+const std::vector<uint32_t> &Machine::picture() const { return parts->shown.picture; }
+int Machine::picture_lines() const { return parts->shown.lines; }
 const std::vector<int16_t> &Machine::sound() const { return parts->sound; }
 const Rect &Machine::shown() const { return parts->view.shown(); }
 uint32_t Machine::pc() const { return parts->amiga->cpu.getPC() & 0xFFFFFF; }
@@ -281,20 +254,7 @@ Board &Machine::board() { return *parts->board; }
 Code &Machine::code() { return *parts->code; }
 
 void Machine::write_memory(const std::string &path) const {
-    std::ofstream out(path, std::ios::binary);
-    const uint32_t size = (uint32_t)parts->amiga->mem.chipRamSize();
-    const char head[8] = {0, 0, 0, 0, (char)(size >> 24), (char)(size >> 16), (char)(size >> 8), (char)size};
-    out.write(head, sizeof head);
-    out.write((const char *)parts->amiga->mem.chip, size);
-    if (!out.flush()) throw std::runtime_error("cannot write " + path);
-}
-
-// FNV-1a over 8 bytes at a time: a whole memory for every frame.
-static uint64_t wide_hash(const void *data, size_t size, uint64_t h = 14695981039346656037ull) {
-    const uint8_t *p = (const uint8_t *)data;
-    for (; size >= 8; size -= 8, p += 8) { uint64_t v; std::memcpy(&v, p, 8); h = (h ^ v) * 1099511628211ull; h ^= h >> 29; }
-    while (size--) h = (h ^ *p++) * 1099511628211ull;
-    return h;
+    write_chip_ram(path, parts->amiga->mem.chip, (uint32_t)parts->amiga->mem.chipRamSize());
 }
 
 Machine::Hashes Machine::hashes() const {
@@ -304,11 +264,7 @@ Machine::Hashes Machine::hashes() const {
     for (int i = 0; i < 8; i++) { registers[i] = amiga.cpu.getD(i); registers[8 + i] = amiga.cpu.getA(i); }
     registers[16] = amiga.cpu.getPC0();
     registers[17] = amiga.cpu.getSR();
-    const int64_t clock = p.now();
-    const auto saves = p.board->saves();
-    return {wide_hash(saves.data(), saves.size(), wide_hash(&clock, sizeof clock, wide_hash(registers, sizeof registers))),
-            wide_hash(amiga.mem.chip, (size_t)amiga.mem.chipRamSize()), wide_hash(p.picture.data(), p.picture.size() * sizeof(uint32_t)),
-            wide_hash(p.sound.data(), p.sound.size() * sizeof(int16_t))};
+    return frame_hashes(registers, p.now(), p.board->saves(), amiga.mem.chip, (size_t)amiga.mem.chipRamSize(), p.shown.picture, p.sound);
 }
 
 // ---- the whole machine as bytes. The Core's own walk of its state (as the Amiga's snapshots, amiga_session.cpp), the memory of its sound
@@ -358,11 +314,11 @@ size_t Machine::save(uint8_t *out, size_t capacity) const {
         const uint32_t *row = p.working_row(y);
         for (int x = 0; x < PICTURE_WIDTH; x++) put(&row[2 * x], sizeof *row);
     }
-    head.before = p.before.empty() ? 0 : 1;
-    put(p.before.data(), p.before.size() * sizeof(uint32_t));
+    head.before = p.shown.before.empty() ? 0 : 1;
+    put(p.shown.before.data(), p.shown.before.size() * sizeof(uint32_t));
     head.magic = STATE_MAGIC;
     head.next_long = amiga.denise.pixelEngine.getWorkingBuffer().lof;
-    head.before_long = p.before_long;
+    head.before_long = p.shown.before_long;
     head.mounted = p.board->mounted();
     head.held = p.held;
     head.heard = vamiga::rr_akiko_bus.heard;
@@ -410,9 +366,9 @@ bool Machine::load(const uint8_t *in, size_t size) {
         uint32_t *row = p.working_row(y);
         for (int x = 0; x < PICTURE_WIDTH; x++) { take(&row[2 * x], sizeof *row); row[2 * x + 1] = row[2 * x]; }
     }
-    p.before.resize(head.before ? field : 0);
-    take(p.before.data(), p.before.size() * sizeof(uint32_t));
-    p.before_long = head.before_long != 0;
+    p.shown.before.resize(head.before ? field : 0);
+    take(p.shown.before.data(), p.shown.before.size() * sizeof(uint32_t));
+    p.shown.before_long = head.before_long != 0;
     p.held = head.held != 0;
     vamiga::rr_akiko_bus.heard = head.heard != 0;
     p.frames = head.frames;

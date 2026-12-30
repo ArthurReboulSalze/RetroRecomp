@@ -164,9 +164,9 @@ class StampTests(unittest.TestCase):
             self.assertLessEqual(set(own), {name for name, _ in compilation_inputs.input_fingerprints(system, 'chips')}, system)
         for system, unit in (('amiga', ''), ('a1200', ''), ('cd32', ''), ('cdtv', '')):
             self.assertFalse(set(own) & {name for name, _ in compilation_inputs.input_fingerprints(system, unit)}, system)
-        # and no file of that folder is another machine's
+        # and no file of that folder is another machine's, nor another core's: the second core of the CD32 and the CDTV is made of the chips too, not of the session
         for owners, names in stamp_inputs.INPUTS.items():
-            if owners != ('amiga/chips', 'a1200/chips'):
+            if not all(owner.endswith('/chips') for owner in owners):
                 self.assertFalse([name for name in names if 'amiga_chips' in name], owners)
 
     def test_no_shared_file_of_the_conversion_names_the_core(self):

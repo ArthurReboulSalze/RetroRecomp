@@ -145,6 +145,19 @@ TEST(sound_sides_are_apart_and_samples_come_at_their_rate) {
     CHECK(samples == 479 || samples == 480);
 }
 
+TEST(sound_can_count_as_at_the_other_clock) {
+    Sound sound(48000, false, CLOCK_RATE_NTSC);
+    int16_t out[2];
+    const auto samples_of = [&](uint32_t clocks) {
+        int samples = 0;
+        while (clocks--) samples += sound.clock(0, 0, false, out);
+        return samples;
+    };
+    CHECK(std::abs(samples_of(CLOCK_RATE_NTSC) - 48000) <= 1);
+    sound.clocks_in_a_second(CLOCK_RATE);
+    CHECK(std::abs(samples_of(CLOCK_RATE) - 48000) <= 1);
+}
+
 TEST(sound_comes_to_rest_and_starts_again) {
     Sound sound(48000, true);
     int16_t sample[2];

@@ -61,6 +61,7 @@ void Agnus::measure() {
         clocks_now = PAL_CLOCKS + is_long_line;
         sprite_next = SPRITE_NEXT;
     }
+    last_refresh = cut_short ? UINT16_MAX : static_cast<uint16_t>(clocks_now - 1);
     blocked_now = clocks_now & 1 ? static_cast<uint16_t>(clocks_now - 3) : UINT16_MAX;
     sprite_first = beamcon0 & VARVB ? vbstop : pal ? SPRITE_LINE : SPRITE_LINE_NTSC;
     no_limits = beamcon0 & HARD_OFF;
@@ -90,7 +91,15 @@ void Agnus::plan_fetches() {
         per_plane = static_cast<uint8_t>(8 >> kind);
     }
     planes_fetched = static_cast<uint8_t>(planes);
-    unit_last = static_cast<uint8_t>(std::max<int>(per_plane, 8) - 1);
+    const auto begun = static_cast<uint8_t>(h - units_from), was_last = std::exchange(unit_last, static_cast<uint8_t>(std::max<int>(per_plane, 8) - 1));
+    // Units that change length in the middle of a line stand where they would, had the fetch begun with them (observed on vAmiga). The next
+    // clock of theirs is this one, or the one after it where this one has been.
+    if (aga && fetching && was_last != unit_last) {
+        const int next = h + (fetch_clock != (begun & was_last));
+        fetch_clock = static_cast<uint8_t>(next - units_from) & unit_last;
+        // The line's last one is the one that begins at DDFSTOP or after it.
+        if (!no_limits) last_unit = stop_asked && next - fetch_clock >= fetch_stop;
+    }
     fetches = 0;
     for (int at = 0; at < 32; at++) {
         const int place = at % per_plane;
@@ -115,7 +124,7 @@ Bus Agnus::clock(ChipRam ram) {
         if (fetch_edge && fetch_start == past && !fetching && fetch_enabled) begin_fetching();
         // Alice's long units end with the line (observed on vAmiga).
         if (unit_last > 7) fetching = false, last_unit = false;
-        h = 0;
+        h = 0, units_from = -fetch_clock & 31;
         next_line();
     }
     dmacon_before[0] = dmacon_before[1], dmacon_before[1] = dmacon;
@@ -127,7 +136,7 @@ Bus Agnus::clock(ChipRam ram) {
         bus = fetch_plane(ram, number);
         // An early or late fetch takes the slot of a refresh.
         if (h == 1) bus = {}, bus.owner = OWNER_REFRESH;
-    } else if (h == clocks_now - 1 || (h <= 0x05 && (h & 1))) {
+    } else if (h == last_refresh || (h <= 0x05 && (h & 1))) {
         bus.owner = OWNER_REFRESH;
     } else if (h <= 0x33 && (h & 1)) {
         if (h >= 0x15) {
@@ -188,7 +197,7 @@ int Agnus::leap(ChipRam ram, int count, Leap &leap) {
         if (number) {
             bus = fetch_plane(ram, number);
             if (h == 1) bus = {}, bus.owner = OWNER_REFRESH;
-        } else if (h == clocks_now - 1 || (h <= 0x05 && (h & 1))) {
+        } else if (h == last_refresh || (h <= 0x05 && (h & 1))) {
             bus.owner = OWNER_REFRESH;
         }
         if (bus.owner == OWNER_FREE) {
@@ -378,6 +387,7 @@ RR_APART_500 void Agnus::find_calm() {
 void Agnus::next_line() {
     restless();
     copper.line_ends(clocks_now);
+    cut_short = false;
     // In NTSC lines come long and short in turn.
     is_long_line = !is_long_line && !(beamcon0 & (BEAM_PAL | NO_LONG_LINES));
     v++;
@@ -437,6 +447,7 @@ void Agnus::fetch_gate() {
 void Agnus::begin_fetching() {
     fetching = true;
     fetch_ends = false, fetch_clock = 0, stop_asked = false, last_unit = false;
+    units_from = h & 31;
 }
 
 // One clock of the fetch units: the plane fetched in it, 0 for none.
@@ -484,7 +495,7 @@ int Agnus::fetch_step() {
         silent = began = true;
     }
     // Observed on vAmiga: a DDFSTRT before $18 gives the first line of the window one unit more, at its very beginning.
-    if (h == 0 && !fetching && window_opened && fetch_start < FETCH_FIRST && unit_last == 7) fetching = true, fetch_ends = false, fetch_clock = 0, last_unit = true;
+    if (h == 0 && !fetching && window_opened && fetch_start < FETCH_FIRST && unit_last == 7) fetching = true, fetch_ends = false, fetch_clock = units_from = 0, last_unit = true;
     if (h == FETCH_LAST && !no_limits && fetching && !began) stop_asked = true, fetch_allowed = false;
     if (!fetching) return 0;
     sprites_barred |= !silent;
@@ -788,7 +799,15 @@ void Agnus::apply(uint16_t reg, uint16_t value) {
         if (aga) fmode = value, plan_fetches();
         break;
 #endif
-    case 0x02a: is_long = value & 0x8000, measure(); break;
+    case 0x02a: {
+        // At 60 Hz it also makes the line a short one: this one too, but for a write in its last two clocks (observed on vAmiga).
+        const bool too_late = is_long_line && h + 2 >= clocks_now;
+        cut_short |= like_vamiga && is_long_line && !too_late && h > 0;
+        is_long = value & 0x8000, is_long_line = false;
+        measure();
+        if (too_late) last_refresh = clocks_now++;
+        break;
+    }
     case 0x108: modulo[0] = static_cast<int16_t>(value & 0xfffe); break;
     case 0x10a: modulo[1] = static_cast<int16_t>(value & 0xfffe); break;
     default: break;

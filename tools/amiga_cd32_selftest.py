@@ -1,6 +1,6 @@
 """The whole conversion of an Amiga CD32 disc, or a CDTV one, without a ROM: an authored program in place of the console's, and an authored disc.
 
-    python -B tools/amiga_cd32_selftest.py [--work FOLDER] [--machine cdtv]
+    python -B tools/amiga_cd32_selftest.py [--work FOLDER] [--machine cdtv] [--core chips]
 
 The program changes the background colour, reads the pad's port and the mouse's, and plays a sample, in chip RAM. What is checked is the conversion's own: the native build and the
 interpreted one agree on every frame, a CD32 program reads each of the seven buttons of both pads in the delivered game (one by one, as lowlevel.library does, and
@@ -199,10 +199,12 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument('--work', type=Path)
     parser.add_argument('--machine', choices=('cd32', 'cdtv'), default='cd32')
+    parser.add_argument('--core', choices=('vamiga', 'chips'), default='vamiga', help='whose chips the console has: vAmiga\'s, or RR-Chips (retrorecomp/amiga_cd32_chips.py)')
     args = parser.parse_args()
-    from retrorecomp import amiga_cd32_conversion, amiga_cd32_rom
+    from retrorecomp import amiga_cd32_chips, amiga_cd32_conversion, amiga_cd32_rom
     from tests.test_amiga_cd32_disc import user_sectors
-    work = (args.work or ROOT / '.build' / f'amiga-{args.machine}-selftest').resolve()
+    work = (args.work or ROOT / '.build' / f'amiga-{args.machine}-selftest{"" if args.core == "vamiga" else "-" + args.core}').resolve()
+    convert = (amiga_cd32_conversion if args.core == 'vamiga' else amiga_cd32_chips).convert
     work.mkdir(parents=True, exist_ok=True)
     disc = work / 'Authored.iso'
     disc.write_bytes(b''.join(user_sectors(root=(b'CDTV.TM;1',)) if args.machine == 'cdtv' else user_sectors()).ljust(2048 * 400, b'\0'))
@@ -210,13 +212,16 @@ def main() -> int:
     roms = amiga_cd32_rom.Roms(console(size, PROGRAM if args.machine == 'cdtv' else pad_program()), bytes(size))
     # Long enough for the walk to move before the quick state is taken.
     with mock.patch.object(amiga_cd32_rom, 'find', lambda paths, system: roms), mock.patch.object(amiga_cd32_conversion, 'PLAY_FRAMES', 3600):
-        game = amiga_cd32_conversion.convert(disc, system=args.machine, output=work / 'report', use_cover=False, online_cover=False, frames=1500)
+        game = convert(disc, system=args.machine, output=work / 'report', use_cover=False, online_cover=False, frames=1500)
     report = json.loads((work / 'report/conversion-report.json').read_text(encoding='utf-8'))
     for row in report['final_checks']:
         print(f"{row['name']}: {row['native_entries']} native and {row['interpreted_opcodes']} interpreted instructions, {row['liveness']}")
         if row['interpreted_opcodes'] or not row['liveness']['audible_frames'] or row['liveness']['distinct_pictures'] < 100:
             print('The authored program did not run natively, seen and heard.', file=sys.stderr)
             return 1
+    if (compared := report.get('vamiga_comparison')) and not compared['same']:
+        print(f'RR-Chips and vAmiga do not agree: {compared["routes"]}', file=sys.stderr)
+        return 1
     if faults := check_window(Path(game), work / 'window'):
         print('\n'.join(faults), file=sys.stderr)
         return 1
