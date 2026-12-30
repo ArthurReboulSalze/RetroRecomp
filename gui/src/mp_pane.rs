@@ -67,7 +67,7 @@ pub fn paint(ui: &mut Ui, rect: Rect, p: &mut Paint) {
     if p.modern() {
         // on the page itself, a thin line over it: its cards are the only frames
         let t = p.tones();
-        p.shaded(Rect::new(rect.x, rect.y, rect.w, crate::modern::kit::hair(p.s)), false, &[(0.0, t.accent, 255), (0.3, t.line, 255), (1.0, t.line, 0)]);
+        p.c.fill(Rect::new(rect.x, rect.y, rect.w, crate::modern::kit::hair(p.s)), t.line);
     } else {
         p.block(rect, pal.border, pal.background, 14.0);
     }

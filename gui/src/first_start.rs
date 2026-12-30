@@ -483,13 +483,12 @@ fn modern_window(p: &mut Paint, window: Rect) {
     let foot = window.bottom() - p.px(16.0);
     p.c.disc((left + p.px(8.0)) as f32, foot as f32, p.s.0 * 6.0, pal.gold);
     stroke(p, left + p.px(19.0), foot, p.px(28.0), pal.text);
-    // one ground: a thin line parts the bar from the page, the accent where it meets the line under the page's name (no frame inside a frame)
+    // one ground: a thin line parts the bar from the page, another stands under the page's name (no frame inside a frame)
     let page = Rect::new(left + bar + p.px(8.0), window.y + p.px(6.0), window.right() - left - bar - p.px(14.0), window.h - p.px(12.0));
     let inside = page.inset(p.px(8.0), p.px(8.0));
     let (beside, under) = (page.x, inside.y + p.px(14.0));
-    let meet = ((under - window.y) as f32 / window.h.max(1) as f32).clamp(0.05, 0.5);
-    p.shaded(Rect::new(beside, window.y + edge, edge, window.h - 2 * edge), true, &[(0.0, pal.gold, 0), (meet, pal.gold, 255), (meet + 0.3, pal.border, 255), (1.0, pal.border, 0)]);
-    p.shaded(Rect::new(beside, under, window.right() - edge - beside, edge), false, &[(0.0, pal.gold, 255), (0.35, pal.border, 255), (1.0, pal.border, 0)]);
+    p.c.fill(Rect::new(beside, window.y + edge, edge, window.h - 2 * edge), pal.border);
+    p.c.fill(Rect::new(beside, under, window.right() - edge - beside, edge), pal.border);
     stroke(p, inside.x, inside.y + p.px(5.0), p.px(34.0), pal.text);
     for at in 0..3 {
         let w = p.px(16.0);

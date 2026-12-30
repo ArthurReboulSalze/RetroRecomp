@@ -209,7 +209,8 @@ fn the_wall_the_strip_and_the_foot_are_on_the_ground_the_corners_are_cut_with() 
             let t = crate::modern::kit::Tones::of(&ui.pal);
             assert_eq!((wanted, at(2, l.details.bottom() - 2)), (t.window, wanted), "{case}: the bar's and the pages' ground, the details line's too");
             for y in [l.strip.bottom() - 1, l.details.y] {
-                assert_eq!((at(0, y), at(size.0 - 1, y)), (t.accent, wanted), "{case}: the line at {y} has the accent at its left and fades away");
+                // (plain: Arthur had asked for a coloured, fading line and took it off the same evening)
+                assert_eq!((at(0, y), at(size.0 - 1, y)), (t.line, t.line), "{case}: the line at {y} is the pages' thin plain one, from side to side");
             }
         }
     }

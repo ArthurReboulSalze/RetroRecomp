@@ -584,11 +584,7 @@ pub fn paint(ui: &mut Ui, l: &Layout, m: &Placed, p: &mut Paint) {
         p.text_centred(at, &words, style, t.muted);
     }
     for split in m.splits.iter().filter(|split| split.x < m.bar.right()) {
-        if split.w > split.h {
-            p.shaded(*split, false, &[(0.0, t.accent, 200), (0.4, t.line, 255), (1.0, t.line, 0)]);
-        } else {
-            p.c.fill(*split, t.line);
-        }
+        p.c.fill(*split, t.line);
     }
     if !ui.ready {
         return;

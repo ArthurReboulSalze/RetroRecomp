@@ -358,7 +358,7 @@ pub fn paint(ui: &mut Ui, l: &Layout, m: &Placed, p: &mut Paint) {
     let t = p.tones();
     // --- the head
     let under = Rect::new(m.bar.right(), m.head.bottom() - hair(p.s), l.size.0 - m.bar.right(), hair(p.s));
-    p.shaded(under, false, &[(0.0, t.accent, 255), (0.3, t.line, 255), (1.0, t.line, 0)]);
+    p.c.fill(under, t.line);
     let name_font = strong(p.s, m.name_px);
     let count_font = plain(p.s, BODY);
     let name = p.text.elide(&ui.strings.t(title(ui)), m.title.w, name_font);

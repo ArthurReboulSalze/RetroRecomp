@@ -36,10 +36,10 @@ fn at(p: &mut Paint, s: Scale, draw: impl FnOnce(&mut Paint)) {
     p.s = kept;
 }
 
-/// What parts two places of the front-end: the thin line of the pages (modern/page.rs), the accent at its left, fading to the right.
+/// What parts two places of the front-end: the thin plain line of the pages (modern/page.rs).
 fn parting(p: &mut Paint, area: Rect, y: i32) {
     let t = p.tones();
-    p.shaded(Rect::new(area.x, y, area.w, hair(p.s)), false, &[(0.0, t.accent, 255), (0.3, t.line, 255), (1.0, t.line, 0)]);
+    p.c.fill(Rect::new(area.x, y, area.w, hair(p.s)), t.line);
 }
 
 /// The edge over the foot: over the line of what goes on when there is one, which a fainter line then parts from the details.
@@ -47,7 +47,7 @@ pub(super) fn paint_foot_edge(p: &mut Paint, details: Rect, work: Option<Rect>) 
     let Some(work) = work else { return parting(p, details, details.y) };
     parting(p, work, work.y);
     let line = p.tones().line;
-    p.shaded(Rect::new(details.x, details.y, details.w, hair(p.s)), false, &[(0.0, line, 200), (1.0, line, 0)]);
+    p.c.fill(Rect::new(details.x, details.y, details.w, hair(p.s)), crate::theme::mix(p.tones().page, line, 0.6));
 }
 
 fn lit(ui: &Ui, hit: WHit) -> bool {
@@ -426,7 +426,7 @@ pub(super) fn paint_words_field(p: &mut Paint, z: &Sizes, rect: Rect, pad: i32) 
         let field = Rect::new(rect.x + pad - p.px(8.0), rect.y + pad + p.px(8.0) - high / 2, rect.w - 2 * pad + p.px(16.0), high);
         p.filled(field, kit::FIELD, t.inset);
         let (margin, wide) = (p.px(kit::FIELD), hair(p.s));
-        p.shaded(Rect::new(field.x + margin, field.bottom() - wide, field.w - 2 * margin, wide), false, &[(0.0, t.accent, 255), (0.6, t.accent, 0), (1.0, t.accent, 0)]);
+        p.c.fill(Rect::new(field.x + margin, field.bottom() - wide, field.w - 2 * margin, wide), t.line_strong);
     });
 }
 

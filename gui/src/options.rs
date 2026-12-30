@@ -743,8 +743,8 @@ pub fn paint(ui: &mut Ui, placed: &Placed, p: &mut Paint) {
         // the parts and the panel stand on the page itself, a thin line between them: its groups are the only frames (no frame inside a frame)
         let t = p.tones();
         let beside = Rect::new(placed.panel.x - p.px(5.0), placed.panel.y + p.px(8.0), kit::hair(p.s), placed.panel.h - p.px(16.0));
-        p.shaded(beside, true, &[(0.0, t.line, 0), (0.15, t.line, 255), (0.85, t.line, 255), (1.0, t.line, 0)]);
-        p.shaded(Rect { h: kit::hair(p.s), ..rule }, false, &[(0.0, t.accent, 255), (0.3, t.line, 255), (1.0, t.line, 0)]);
+        p.c.fill(beside, t.line);
+        p.c.fill(Rect { h: kit::hair(p.s), ..rule }, t.line);
     } else {
         p.card(placed.list, pal.subtle_border, pal.panel);
         p.card(placed.panel, pal.subtle_border, pal.background);
@@ -766,10 +766,10 @@ pub fn paint(ui: &mut Ui, placed: &Placed, p: &mut Paint) {
             let words = p.text.elide(title, rect.w - p.px(24.0), title_style);
             let w = p.text.width(&words, title_style);
             if modern {
-                // no frame round a group (its fields have theirs: never a frame inside a frame): its title, and a thin line that fades after it
+                // no frame round a group (its fields have theirs: never a frame inside a frame): its title, and a thin line after it
                 let t = p.tones();
                 let from = rect.x + p.px(12.0) + w + p.px(10.0);
-                p.shaded(Rect::new(from, frame.y, (rect.right() - from).max(0), kit::hair(p.s)), false, &[(0.0, t.line_strong, 255), (1.0, t.line, 0)]);
+                p.c.fill(Rect::new(from, frame.y, (rect.right() - from).max(0), kit::hair(p.s)), t.line);
                 p.text.draw(p.c, &words, rect.x + p.px(12.0), rect.y, title_style, t.accent);
                 continue;
             }
