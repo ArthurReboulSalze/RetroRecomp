@@ -15,6 +15,9 @@ from .saturn_title import A, B, C, LEFT, RIGHT, START, UP
 NAME = 'Virtua Gun'
 # The product codes of the games played with the gun from end to end, each read from its disc.
 GUN_FIRST = {'MK-81015': 'Virtua Cop', 'MK-81043': 'Virtua Cop 2', 'MK-81802': 'The House of the Dead', 'T-9509H': 'Crypt Killer'}
+# Those of them seen to start, to start again and to play with the pads too: only they have the choice. A game that starts with the pads always has it,
+# since its conversion plays with them.
+PADS_SEEN = {'MK-81043'}
 # How late the gun sees the beam, in dots and lines: a real one does, and each game takes away its own measure of it. Read in the game's memory after
 # scripted shots at four places (30 December 2026); with the game's own value a shot lands where the player aims. A game not here has the engine's
 # value between the two, and its own page to adjust the aim.
@@ -40,12 +43,18 @@ def gun_first(peripherals: str, product: str) -> bool:
     return takes_gun(peripherals) and product in GUN_FIRST
 
 
+def has_choice(product: str) -> bool:
+    """Whether a gun game's player may give the pads back (F2, « Ports »)."""
+    return product not in GUN_FIRST or product in PADS_SEEN
+
+
 def config(peripherals: str, product: str) -> str:
     """The lines of the game's own header that give it a gun in each port; empty for the other games."""
     if not takes_gun(peripherals):
         return ''
     late = LATE.get(product)
-    return f'#define RR_SATURN_GUN {1 if product in GUN_FIRST else 2}\n' + (f'#define RR_SATURN_GUN_LATE {late[0]}, {late[1]}\n' if late else '')
+    return (f'#define RR_SATURN_GUN {1 if product in GUN_FIRST else 2}\n' + ('' if has_choice(product) else '#define RR_SATURN_GUN_ONLY 1\n')
+            + (f'#define RR_SATURN_GUN_LATE {late[0]}, {late[1]}\n' if late else ''))
 
 
 def _shots() -> list[str]:
@@ -74,5 +83,5 @@ def describe(peripherals: str, product: str) -> dict | None:
         return None
     first = gun_first(peripherals, product)
     return {'port1': NAME, 'port2': NAME, 'evidence': 'named', 'source': 'the disc\'s header (supported devices: G)',
-            'gun_choice': {'ports': [1, 2], 'options': [NAME, 'Pad'], 'default': NAME if first else 'Pad',
+            'gun_choice': {'ports': [1, 2], 'options': [NAME, 'Pad'] if has_choice(product) else [NAME], 'default': NAME if first else 'Pad',
                            'routes': 'a gun in port 1, a pad in port 2' if first else 'the pads'}}

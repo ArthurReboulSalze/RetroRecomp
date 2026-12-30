@@ -279,7 +279,8 @@ def convert(path, *, title=None, output=None, cover=None, use_cover=True, online
     if route is not None:
         emit(f'Sega Saturn: this disc is played with a route of its own: {route.why}.')
     if gun:
-        emit('Sega Saturn: this disc takes the light gun: ' + ('a gun in each port, or the pads again (F2). The check plays with a gun and a pad.' if gun_first else
+        emit('Sega Saturn: this disc takes the light gun: ' + ('a gun in each port' + (', or the pads again (F2)' if saturn_guns.has_choice(header.product) else '')
+                                                               + '. The check plays with a gun and a pad.' if gun_first else
                                                                'the pads first, a gun in each port on the player\'s choice (F2). The check plays with the pad.'))
     replaced: list[int] | None = None
     history, timings = [], {}

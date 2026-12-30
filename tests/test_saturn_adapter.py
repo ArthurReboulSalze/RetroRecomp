@@ -106,7 +106,7 @@ class PageToPictureTests(unittest.TestCase):
 
     def test_a_game_that_takes_the_light_gun_has_one_in_each_port(self):
         config = saturn_guns.config('JG', 'MK-81043')
-        for other in (config, saturn_guns.config('JG', 'another game')):
+        for other in (config, saturn_guns.config('JG', 'another game'), saturn_guns.config('JG', 'MK-81802')):
             code, said = self.run_checks(config=other)
             self.assertEqual(code, 0, said)
         self.assertNotEqual(self.run_checks(('saturn_host.c', 'gun_game && port < 2', 'port < 2'))[0], 0)      # a game without a gun: its ports stay closed

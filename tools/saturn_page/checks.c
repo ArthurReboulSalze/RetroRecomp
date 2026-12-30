@@ -84,6 +84,9 @@ static void ports_are(bool guns_there) {
 #ifndef RR_SATURN_GUN
 #define RR_SATURN_GUN 0
 #endif
+#ifndef RR_SATURN_GUN_ONLY
+#define RR_SATURN_GUN_ONLY 0
+#endif
 
 const RrhkPage rrhk_pointer_page;   /* the kit's own page of the gun, not called here */
 static void guns(void) {
@@ -96,6 +99,14 @@ static void guns(void) {
     }
     static RrhkUi ui;
     bool running = true;
+    if (RR_SATURN_GUN_ONLY) {                                                       /* no choice: a kept word, a row or a host's word changes nothing */
+        CHECK(rr_saturn_keep_ports(false));
+        page->settings_loaded(&ui);
+        CHECK(!page->key_event(&ui, PORTS_ROW, &running) && !page->session_options(said, sizeof(said)) && !page->session_option("ports", "pads"));
+        page->session_begin(0);
+        CHECK(page->run_frame(0, 0) && page->pointer_active() && plugged[0].connected && plugged[1].connected);
+        return;
+    }
     CHECK(rr_saturn_ports_kept() == -1);
     page->settings_loaded(&ui);
     ports_are(RR_SATURN_GUN == 1);                                                  /* nothing kept: the game's own order */
