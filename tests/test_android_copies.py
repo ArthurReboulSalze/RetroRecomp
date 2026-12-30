@@ -126,6 +126,7 @@ class RowTests(Kept):
 
 class Line:
     """The window's line of conversions: runs what it is given when told to."""
+    batch_side = reconvert_side = None
 
     def __init__(self):
         self.tasks, self.held = [], {0}             # `held`: the rows it has not finished

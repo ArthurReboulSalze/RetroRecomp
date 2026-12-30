@@ -32,6 +32,10 @@ pub struct Item {
     pub share: Option<f32>,
     pub cancel: bool,
     pub bytes: (f64, f64),
+    /// Something that failed, said for a while before everything else: no bar of its own, and no part of the total.
+    pub failed: bool,
+    /// Its share can stand still for a minute while the work goes on (the last file of a build is the longest): stripes go along what is left.
+    pub lively: bool,
 }
 
 /// The tags of what tells its own steps: the paths database (and the paths of the games in hand), the build tools, the software
@@ -40,6 +44,11 @@ pub const BASE: &str = "base";
 pub const TOOLS: &str = "tools";
 pub const UPDATE: &str = "update";
 pub const PATHS: &str = "paths";
+/// A game made for the phone, from its asking to the end of its sending (`phone_work`: retrorecomp/phone_work.py): one line for them all.
+pub const PHONE: &str = "phone";
+const PHONE_FAILED: &str = "phone_failed";
+/// How long a failure stays: a whole sentence is read.
+pub const READ: Duration = Duration::from_millis(6000);
 
 /// The downloads under way, the first shown.
 #[derive(Clone, Debug, Default)]
@@ -102,6 +111,12 @@ impl Strip {
         self.past = (0.0, 0.0);
     }
 
+    /// This failed: its sentence stays READ, whatever goes on; the last one said is the one shown.
+    pub fn failed(&mut self, tag: &'static str, text: String) {
+        self.leaving.retain(|(gone, _)| !gone.failed);
+        self.leaving.push((Item { tag, text, failed: true, ..Item::default() }, Instant::now() + READ));
+    }
+
     /// The lines that stayed long enough go. Whether one did: the window draws again.
     pub fn tick(&mut self, now: Instant) -> bool {
         let count = self.leaving.len();
@@ -114,13 +129,13 @@ impl Strip {
     }
 
     fn all(&self) -> impl Iterator<Item = &Item> {
-        self.items.iter().chain(self.leaving.iter().map(|(item, _)| item))
+        self.items.iter().chain(self.leaving.iter().map(|(item, _)| item).filter(|item| !item.failed))
     }
 
     /// The line shown: the first that its × can stop, else the first whose size is known, else the first (review of 16 December
     /// 2026: the build tools, which have none, never hide the × of a download that has one; each × reached in turn).
     pub fn shown(&self) -> Option<&Item> {
-        self.all().find(|item| item.cancel).or(self.all().find(|item| item.share.is_some())).or(self.all().next())
+        self.leaving.iter().map(|(item, _)| item).find(|item| item.failed).or(self.all().find(|item| item.cancel)).or(self.all().find(|item| item.share.is_some())).or(self.all().next())
     }
 
     /// The bar and the figures of all of them together: the bytes added up, or the mean when some count something else. One
@@ -160,7 +175,7 @@ impl Strip {
     /// The window draws again often: stripes go along, the bar still fills, or a line waits to go.
     pub fn moving(&self) -> bool {
         !self.leaving.is_empty()
-            || self.shown().is_some() && (self.whole().share.is_none() || self.began.is_some_and(|began| began.elapsed() < FILL + Duration::from_millis(80)))
+            || self.all().next().is_some() && (self.whole().share.is_none() || self.shown().is_some_and(|item| item.lively) || self.began.is_some_and(|began| began.elapsed() < FILL + Duration::from_millis(80)))
     }
 }
 
@@ -230,6 +245,16 @@ pub fn cancel_box(s: crate::paint::Scale, rect: Rect) -> Rect {
 pub fn paint(ui: &Ui, rect: Rect, p: &mut Paint, hover: bool) {
     let Some(item) = ui.strip.shown() else { return };
     let whole = ui.strip.whole();
+    if item.failed {
+        let line = fit(p, rect, item, 0);
+        let style = p.ui(9.0);
+        let h = p.text.line_height(style);
+        p.text.draw(p.c, &line.words, rect.x, rect.y + p.px(3.0), style, p.pal.error);
+        let bar_h = p.px(3.0).max(2);
+        let bar = Rect::new(rect.x, (rect.y + p.px(8.0) + h).min(rect.bottom() - bar_h - p.px(2.0)), line.room, bar_h);
+        p.c.round_rect(bar, bar_h / 2, p.pal.error);
+        return;
+    }
     let item = &match (whole.count, whole.bytes, whole.share) {
         (0 | 1, None, _) | (_, None, None) => item.clone(),
         // several: the figures of the bar, which is their total
@@ -261,24 +286,24 @@ pub fn paint(ui: &Ui, rect: Rect, p: &mut Paint, hover: bool) {
     let bar_h = p.px(3.0).max(2);
     let bar = Rect::new(rect.x, (text_y + line_h + p.px(5.0)).min(rect.bottom() - bar_h - p.px(2.0)), room, bar_h);
     p.c.round_rect(bar, bar_h / 2, pal.subtle_border);
-    if let Some(share) = whole.share {
-        let share = ui.strip.drawn(share.clamp(0.0, 1.0));
-        if share > 0.0 {
-            p.c.round_rect(Rect::new(bar.x, bar.y, ((bar.w as f32 * share).round() as i32).max(bar_h), bar_h), bar_h / 2, pal.gold);
-        }
-    } else {
-        // no size known: slanted stripes along the whole bar, one step a second and a half
+    let full = whole.share.map(|share| ui.strip.drawn(share.clamp(0.0, 1.0)));
+    if full.is_none() || item.lively {
+        // no size known: slanted stripes along the whole bar, one step a second and a half; dim behind a share that can stand still
+        let ink = if full.is_some() { crate::theme::mix(pal.subtle_border, pal.gold, 0.35) } else { pal.gold };
         let (stripe, step) = (p.px(14.0), p.px(24.0));
         let at = (ui.clock.elapsed().as_secs_f32() / 0.75 * step as f32) as i32 % step;
         p.c.clipped(bar, |c| {
             for row in 0..bar_h {
                 let mut x = bar.x - 2 * step + at + (bar_h - row);
                 while x < bar.right() {
-                    c.fill(Rect::new(x, bar.y + row, stripe, 1), pal.gold);
+                    c.fill(Rect::new(x, bar.y + row, stripe, 1), ink);
                     x += step;
                 }
             }
         });
+    }
+    if let Some(share) = full.filter(|share| *share > 0.0) {
+        p.c.round_rect(Rect::new(bar.x, bar.y, ((bar.w as f32 * share).round() as i32).max(bar_h), bar_h), bar_h / 2, pal.gold);
     }
     // the ×
     if !item.cancel {
@@ -343,7 +368,7 @@ impl Ui {
         };
         let detail = if step == "base_progress_download" && total > 0.0 { figures(&self.strings, &self.language, done, total) } else { String::new() };
         let bytes = if step == "base_progress_download" { (done, total) } else { (0.0, 0.0) };
-        self.strip.set(Item { tag: BASE, text: self.tr(step), detail, share, cancel: true, bytes });
+        self.strip.set(Item { tag: BASE, text: self.tr(step), detail, share, cancel: true, bytes, ..Item::default() });
     }
 
     /// A software update's download starts: its line at once, and no « Restart » left waiting for the one it replaces (the
@@ -367,7 +392,7 @@ impl Ui {
         let text = self.strings.f("downloading_update", &[("version", crate::i18n::Arg::S(version))]);
         let (share, detail) = if total > 0.0 { (Some((done / total).clamp(0.0, 1.0) as f32), figures(&self.strings, &self.language, done, total)) }
                               else { (Some(0.0), String::new()) };
-        self.strip.set(Item { tag: UPDATE, text, detail, share, cancel: true, bytes: (done, total) });
+        self.strip.set(Item { tag: UPDATE, text, detail, share, cancel: true, bytes: (done, total), ..Item::default() });
     }
 
     /// The converter's `transfer` events: every other sending and download, one line for each kind. The build tools' line
@@ -381,12 +406,11 @@ impl Ui {
             "file" => ("file", self.strings.f("tools_step_download", &[("name", crate::i18n::Arg::S(event.get("name").str().to_string()))])),
             "sending" => ("sending", self.tr("sending_discoveries")),
             "report" => ("report", self.tr("report_sending")),
-            "phone" => ("phone", self.strings.f("phone_sending", &[("name", crate::i18n::Arg::S(event.get("name").str().to_string()))])),
             _ => return,
         };
         let on = event.get("on").bool();
         if !matches!(tag, "sources" | "file") || !self.strip.has(TOOLS) {
-            let item = if matches!(tag, "file" | "phone") && total > 0.0 {
+            let item = if tag == "file" && total > 0.0 {
                 // under a tenth of a megabyte the figures would say 0.0
                 let detail = if total >= 104_858.0 { figures(&self.strings, &self.language, done, total) } else { String::new() };
                 Item { detail, share: Some((done / total).clamp(0.0, 1.0) as f32), bytes: (done, total), ..Item::default() }
@@ -398,6 +422,38 @@ impl Ui {
         if !on {
             self.strip.remove(tag);
         }
+    }
+
+    /// `phone_work`: the game made for the phone now, or the first that waits; nothing left takes the line away. The bar fills where the converter
+    /// counts something (bytes, compiled files); its stripes go along else, and the words say the step.
+    pub(crate) fn phone_work_told(&mut self, event: &crate::json::Json) {
+        use crate::i18n::Arg;
+        self.phone.work = Some(event.clone()).filter(|work| !work.get("step").str().is_empty() && !matches!(work.get("on"), crate::json::Json::Bool(false)));
+        let Some(work) = &self.phone.work else {
+            self.strip.remove(PHONE);
+            return;
+        };
+        let (done, total, count) = (work.get("done").num(), work.get("total").num(), work.get("count").num());
+        let share = (total > 0.0).then(|| (done / total).clamp(0.0, 1.0) as f32);
+        let number = |key: &str| Arg::N(work.get(key).num());
+        let step = match work.get("step").str() {
+            "converting" if work.get("passes").num() > 0.0 => self.strings.f("phone_work_pass", &[("number", number("pass")), ("count", number("passes"))]),
+            "converting" if work.get("pass").num() > 0.0 => self.strings.f("phone_work_pass_one", &[("number", number("pass"))]),
+            step => {
+                let words = self.strings.t(&format!("phone_work_{step}"));
+                share.map_or(words.clone(), |share| format!("{words} {} %", (share * 100.0) as i64))
+            }
+        };
+        let detail = if count > 1.0 { format!("{} · {step}", self.strings.f("phone_work_of", &[("number", number("number")), ("count", number("count"))])) } else { step };
+        let text = self.strings.f("phone_work", &[("title", Arg::S(work.get("title").str().to_string()))]);
+        self.strip.set(Item { tag: PHONE, text, detail, share, cancel: work.get("stop").bool(), lively: true, ..Item::default() });
+    }
+
+    /// `phone_failed`: a game that was not made, or not sent, and why; the next one goes on behind it.
+    pub(crate) fn phone_failed_told(&mut self, event: &crate::json::Json) {
+        use crate::i18n::Arg;
+        let text = self.strings.f("phone_work_failed", &[("title", Arg::S(event.get("title").str().to_string())), ("reason", Arg::S(event.get("why").str().to_string()))]);
+        self.strip.failed(PHONE_FAILED, text);
     }
 
     /// The build tools' line (`tools_progress`): a named step without a size (unpacking, building the shared pieces), or a
@@ -420,7 +476,7 @@ impl Ui {
             } else {
                 let text = strings.f("tools_step_download", &[("name", crate::i18n::Arg::S(label.to_string()))]);
                 let detail = if total > 0.0 { figures(strings, &self.language, done, total) } else { String::new() };
-                Item { tag: TOOLS, text, detail, share, cancel: false, bytes: (done, total) }
+                Item { tag: TOOLS, text, detail, share, bytes: (done, total), ..Item::default() }
             }
         };
         self.strip.set(item);

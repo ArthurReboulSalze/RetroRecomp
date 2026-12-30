@@ -366,12 +366,12 @@ fn preview() {
             use crate::strip::Item;
             let base = Item { tag: "base", text: ui.tr("base_progress_download"), share: Some(0.3075),
                               detail: crate::strip::figures(&ui.strings, &language, 12.3 * 1_048_576.0, 40.0 * 1_048_576.0), cancel: true,
-                              bytes: (12.3 * 1_048_576.0, 40.0 * 1_048_576.0) };
+                              bytes: (12.3 * 1_048_576.0, 40.0 * 1_048_576.0), ..Item::default() };
             let tools = Item { tag: "tools", text: if ui.strings.has("tools_step_unpack") { ui.strings.f("tools_step_unpack", &[("name", "Retro-Anvil".into())]) } else { "Décompression de Retro-Anvil…".into() },
                                share: None, ..Item::default() };
             let update = Item { tag: "update", text: ui.strings.f("downloading_update", &[("version", "1.15.2".into())]), share: Some(0.64),
                                 detail: crate::strip::figures(&ui.strings, &language, 98.0 * 1_048_576.0, 153.4 * 1_048_576.0), cancel: true,
-                                bytes: (98.0 * 1_048_576.0, 153.4 * 1_048_576.0) };
+                                bytes: (98.0 * 1_048_576.0, 153.4 * 1_048_576.0), ..Item::default() };
             // the others, as the converter's `transfer` events write them
             let told = |ui: &mut Ui, kind: &str, file: &str, done: f64, total: f64| {
                 let event = format!(r#"{{"kind":"{kind}","name":"{file}","done":{done},"total":{total},"on":true}}"#);
