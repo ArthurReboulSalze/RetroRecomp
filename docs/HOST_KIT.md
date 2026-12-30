@@ -1863,6 +1863,22 @@ X68000 too, without asking again**.
     included, so the machine ran the same. On the nine Master System and NES games above, sudden changes of the picture within 20 frames of a shot: 407 shown, 34 hidden before
     the rule of the scene, the fades and cuts of the games themselves for most.
     A test run's script takes a gun's shots since: `FRAME gunN X Y trigger` (`rrhk_script.inc`), and `RETRORECOMP_HOST_TEST_CAPTURE_FRAMES=<a>-<b>` keeps every frame of a range.
+* <a id="d74"></a>**D74 — « Picture shape: Square pixels / TV »** (GitHub issue 47; Arthur, 30 December 2026: « Oui, ajoute-la »). The NES, the Super Nintendo, the
+  Master System, the Mega Drive, the Mega-CD and the 32X show each point of their picture square, as before; a television showed 256 columns 8/7 wider,
+  and the Mega Drive's 320 a little narrower. The row, in Graphics under « Fit the picture... », gives that shape. Square is the default: no picture changes unasked. Kept for
+  the console (`[<Console>.Video] picture_shape`, 0 or 1) or in the game's own settings (D36).
+  * **The width.** A line of these consoles fills the line of the set: 292.6 of its rows on a 60 Hz one, 354.9 on a 50 Hz one, by the dot clock of the console against
+    the clock of square pixels (12.27 and 14.75 MHz, halved: one field). `rrhk_tv_width` (`hostkit.h`), for the region the game was made for. A Master System that blanks its left
+    column shows the 248 others at the same scale. Its 192 rows at 50 Hz are wider than a 16:9 screen (1.85): the bands are then above and below.
+  * **Only the place changes.** The machine says it in `RrhkMachine.tv_width`; `rrhk_shown_width` gives it to the placement alone (`placed_mode`, the opening window), as the
+    16:9 format does, which comes first. `display_width` stays what the guns, the mouse and a pad's crosshair are told in, so they aim at what is drawn under them. The machine,
+    its states and a match hear nothing: in a match each player chooses. The Master System places its picture itself (`game_rect`) and applies the same width.
+  * **In a window** the picture keeps its height and the window takes the new width at once. In « Pixel perfect » a row is a whole number of screen rows and a column is not:
+    some are one screen column wider than others, as on the PC Engine and the MSX, which have always had their television's shape.
+  * **Not offered** where it would say nothing: a machine that has its set's shape already (PC Engine, MSX, SG-1000, ColecoVision, PlayStation, Nintendo 64, Saturn, CD-i, the arcade
+    boards), one with a screen of its own (the handhelds), a computer, whose « Fit to screen » has its monitor's, and the Neo Geo (2 %).
+  * **Proof:** `tools/hostkit_shape_selftest.py`: on each of these consoles, 60 and 50 Hz, in both shapes, each display mode, a size of the player's, a camera gun's border:
+    the point drawn under the mouse, or under a gun that says where it is, is the point the machine is told.
 * <a id="d73"></a>**D73 — A pad's default buttons stand by place** (Arthur, 30 December 2026, « Oui, par position »; issue 49: on a DualShock 4 the four buttons of
   the Super Nintendo were all in the wrong place, the defaults following SDL's letters).
   * **The table is a table of places.** `RrhkAction.pad` names a face button by the Xbox pad's letter at that place (A bottom, B right, X left, Y top). Super Nintendo: B

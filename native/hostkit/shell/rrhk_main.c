@@ -109,13 +109,16 @@ static void opening_size(const RrhkMachine *m, int scale, int *width, int *heigh
     const int reported_w = m->display_width(), reported_h = m->raster_height();
     const int native_w = m->open_width ? m->open_width : reported_w, native_h = m->open_height ? m->open_height : reported_h;
     *width = reported_w * scale; *height = reported_h * scale;
-    if (native_w <= 0 || native_h <= 0 || (*width % native_w == 0 && *height % native_h == 0 && *width / native_w == *height / native_h)) return;
-    SDL_Rect usable;
+    const int television = m->tv_width && rrhk.tv_shape ? m->tv_width() : 0;       /* D74: the same scale, as wide as the picture will be */
     int k = scale;
-    if (SDL_GetDisplayUsableBounds(0, &usable) == 0 && usable.w > 0 && usable.h > 0)
-        k = SDL_min(usable.w * 85 / 100 / native_w, usable.h * 85 / 100 / native_h);
-    if (k < 1) k = 1;
-    *width = native_w * k; *height = native_h * k;
+    if (!(native_w <= 0 || native_h <= 0 || (*width % native_w == 0 && *height % native_h == 0 && *width / native_w == *height / native_h))) {
+        SDL_Rect usable;
+        if (SDL_GetDisplayUsableBounds(0, &usable) == 0 && usable.w > 0 && usable.h > 0)
+            k = SDL_min(usable.w * 85 / 100 / (television ? television : native_w), usable.h * 85 / 100 / native_h);
+        if (k < 1) k = 1;
+        *width = native_w * k; *height = native_h * k;
+    } else if (native_h > 0) k = *height / native_h;
+    if (television) *width = television * k;
 }
 
 /* ---- 1.7.6: a Linux game heals its own launcher after its folder moved (HOST_KIT D29). The launcher `<game>.desktop` beside
@@ -356,7 +359,7 @@ static bool open_picture(RrhkRun *r, const RrhkMachine *m, int open_w, int open_
         rrhk_window_kit_resize(true);       /* D63: the opening; the window takes the picture's shape at its first frames */
     }
     if (m->window_icon) m->window_icon(r->win);
-    if (m->minimum_window) SDL_SetWindowMinimumSize(r->win, m->display_width(), m->raster_height());
+    if (m->minimum_window) SDL_SetWindowMinimumSize(r->win, rrhk_shown_width(), m->raster_height());
     if (!rrhk.fullscreen) restore_window();
     if (saved_maximized && !r->test_frames) SDL_MaximizeWindow(r->win);
     saved_maximized = false;

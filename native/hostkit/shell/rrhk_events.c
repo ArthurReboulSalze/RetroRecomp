@@ -515,6 +515,7 @@ static void settings_switch(RrhkRun *run) {
     rrhk.filter = filter; rrhk.fullscreen = fullscreen;
     if (wanted_filter != filter && !filter_texture(run, wanted_filter)) { run->running = false; return; }
     rrhk_display_set(wanted_mode);
+    rrhk_window_shape_changed();        /* D74: the other file's shape, at once too */
     for (int i = 0; i < m->gfx_option_count && i < RRHK_MAX_GFX_OPTIONS; ++i)
         if (m->gfx_apply && rrhk.gfx[i] != gfx[i]) m->gfx_apply(i, rrhk.gfx[i]);
     rrhk_notice(rr_tr(on ? "This game now keeps its own settings" : "Shared settings again"), 2600);
@@ -1059,6 +1060,8 @@ void rrhk_poll_events(RrhkRun *run) {
             rrhk_widescreen_toggle();
         } else if ((key == RRHK_KEY_CRT_STYLE || key == RRHK_KEY_LCD_STYLE) && from_row) {
             rrhk_look_style_next(key == RRHK_KEY_LCD_STYLE, 1);
+        } else if (key == RRHK_KEY_TV_SHAPE && from_row) {
+            rrhk_tv_shape_next();
         } else if (key == RRHK_KEY_CRT_MASK && from_row) {
             rrhk_crt_mask_next(1);
         } else if (key == RRHK_KEY_TOUCH_STICK && from_row) {

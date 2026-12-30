@@ -450,6 +450,7 @@ void rrhk_load_bindings(void) {
     rrhk.fullscreen_last = 1;
     if (RRHK_NO_WINDOW) rrhk.fullscreen = rrhk.fullscreen_last = RRHK_FIRST_DISPLAY;
     rrhk.crt_style = crt_default; rrhk.lcd_style = RR_LCD_REAL; rrhk.crt_picture = RRHK_CRT_PICTURE_INTERNAL;
+    rrhk.tv_shape = 0;
     rrhk.crt_mask = RRHK_CRT_MASK_FIRST; rrhk.touch_stick = rrhk.touch_gun = 0;
     fit_reset(); fit_game_pair[0] = fit_game_pair[1] = false;
     wheel_load_actions();
@@ -466,6 +467,7 @@ void rrhk_load_bindings(void) {
         rrhk.crt_picture = picture >= 0 && picture < RRHK_CRT_PICTURES ? picture : RRHK_CRT_PICTURE_INTERNAL;
         const int mask = rr_ini_int(rrhk.video_section, L"crt_mask", RRHK_CRT_MASK_FIRST, rrhk.read_file);
         rrhk.crt_mask = mask >= 0 && mask < RR_CRT_MASKS ? mask : RRHK_CRT_MASK_FIRST;
+        rrhk.tv_shape = m->tv_width && rr_ini_int(rrhk.video_section, L"picture_shape", 0, rrhk.read_file) == 1;       /* D74 */
         rrhk.touch_stick = rr_ini_int(rrhk.video_section, L"touch_stick", 0, rrhk.read_file) == 1;
         rrhk.touch_gun = rr_ini_int(rrhk.video_section, L"touch_gun", 0, rrhk.read_file) == 1;
         fit_scope_load(-1);                                                                        /* D65 */
@@ -1333,6 +1335,18 @@ void rrhk_crt_mask_next(int step) {
     rrhk.crt_mask = ((rrhk.crt_mask + step) % RR_CRT_MASKS + RR_CRT_MASKS) % RR_CRT_MASKS;
     rrhk_notice(rrhk_crt_mask_name(rrhk.crt_mask), 1800);
     if (!rrhk_write_ready() || !rr_display_save(rrhk.ini_file, rrhk.data_dir, rrhk.video_section, L"crt_mask", rrhk.crt_mask))
+        snprintf(rrhk.status, sizeof rrhk.status, "%s", rr_tr("Config unavailable"));
+}
+/* D74, « Picture shape »: square pixels or a television's, named and kept in [<Console>.Video] picture_shape (0, 1). The window follows at once. */
+void rrhk_tv_shape_next(void) {
+    const RrhkMachine *m = rrhk.machine;
+    SDL_Window *win = rrhk_window();
+    if (!m->tv_width) return;
+    rrhk.tv_shape = !rrhk.tv_shape;
+    if (win && m->minimum_window) SDL_SetWindowMinimumSize(win, rrhk_shown_width(), m->raster_height());
+    rrhk_window_shape_changed();
+    rrhk_notice(rr_tr(rrhk.tv_shape ? "TV" : "Square pixels"), 1800);
+    if (!rrhk_write_ready() || !rr_display_save(rrhk.ini_file, rrhk.data_dir, rrhk.video_section, L"picture_shape", rrhk.tv_shape))
         snprintf(rrhk.status, sizeof rrhk.status, "%s", rr_tr("Config unavailable"));
 }
 /* D65: the size where the player is; set at each step, written once (rrhk_events.c: let go, the bar left, the game closed). */

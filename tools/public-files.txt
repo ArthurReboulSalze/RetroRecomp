@@ -2677,6 +2677,7 @@ tests/test_hostkit_restart.py
 tests/test_hostkit_resume.py
 tests/test_hostkit_rewind.py
 tests/test_hostkit_session.py
+tests/test_hostkit_shape.py
 tests/test_hostkit_wheel.py
 tests/test_hotkey_sides.py
 tests/test_i18n.py
@@ -3274,6 +3275,8 @@ tools/hostkit_resume_selftest.py
 tools/hostkit_screen_stand_in.c
 tools/hostkit_session/fake.c
 tools/hostkit_session_selftest.py
+tools/hostkit_shape/checks.c
+tools/hostkit_shape_selftest.py
 tools/hostkit_shell_stubs.h
 tools/hostkit_wheel/checks.c
 tools/hostkit_wheel_selftest.py

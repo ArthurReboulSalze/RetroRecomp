@@ -170,6 +170,7 @@ void rrhk_sync_notice(void);              /* the outcome, named by a notice */
 #define RRHK_KEY_CRT_MASK (SDL_NUM_SCANCODES + 31)     /* the "CRT mask" row (D35), while a CRT look is shown */
 #define RRHK_KEY_TOUCH_STICK (SDL_NUM_SCANCODES + 32)  /* the "Touch pad" row, where the pad is drawn on the screen (Android) */
 /* D57: the graphics rows of a machine with graphics options, in the options list: RRHK_KEY_GFX_ROW + the row of rrhk_graphics_rows */
+#define RRHK_KEY_TV_SHAPE (SDL_NUM_SCANCODES + 33)     /* the "Picture shape" row (D74, 30 December 2026) */
 #define RRHK_KEY_GFX_ROW (SDL_NUM_SCANCODES + 64)
 /* G1 (Arthur, 6 December 2026, choice B): the kit's menus at 66 % of the window (rr_menu_panel_layout), the game visible around */
 #define RRHK_BAR_PERCENT 66            /* the bar of « Fit the picture »: the picture must stay in sight */
@@ -265,6 +266,9 @@ void rrhk_restore_page(void);
 bool rrhk_restore_row(void);
 bool rrhk_combo_plain(int index, bool gamepad);
 bool rrhk_combo_moving(void);            /* options.c: the question « move it here? » waits for its answer */
+int rrhk_shown_width(void);              /* video.c: display_width(), or the width of a television (D74) or of 16:9, for raster_height() rows */
+void rrhk_window_shape_changed(void);    /* video.c: the player changed it: the window takes it at once */
+void rrhk_tv_shape_next(void);           /* input.c: Square pixels <-> TV, named and kept */
 double rrhk_picture_shape(void);         /* video.c: width over height as Fit shows it */
 bool rrhk_options_screenshot(int menu);  /* options.c: pressed once, and the key is the player's, not the computer's */
 bool rrhk_combo_may_speak(int index);    /* options.c: a refused press of this combination is no press of the game's own button */

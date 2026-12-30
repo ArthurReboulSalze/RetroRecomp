@@ -713,6 +713,10 @@ static RrhkOptionRows option_rows(void) {
     /* D65 (Arthur, 13 December 2026: « not a tile, in the options, the graphics part »): Enter opens the bar where the player sets the
      * size; no figure on the row (Arthur, the same day: « 125 % » read as a preset) */
     rrhk_option_row(&d, RRHK_KEY_FIT, "%s", rr_tr("Fit the picture..."));
+    if (m->tv_width) {      /* D74: a console whose pixels were not square on a television */
+        rrhk_option_row_icon(&d, RRHK_KEY_TV_SHAPE, RR_ICON_ROW_WIDESCREEN, "Picture shape: %s", rr_tr(rrhk.tv_shape ? "TV" : "Square pixels"));
+        if (d.count && d.keys[d.count - 1] == RRHK_KEY_TV_SHAPE) d.note[d.count - 1] = "Wider or narrower, as on an old TV set.";
+    }
     /* 1.7.6: on a machine whose games may draw a widescreen picture, this game's screen format */
     if (m->widescreen) rrhk_option_row_icon(&d, RRHK_KEY_WIDESCREEN, RR_ICON_ROW_WIDESCREEN, "Screen format: %s", rrhk.widescreen ? "16:9" : "4:3");
     if (!RRHK_NO_WINDOW) {   /* 1.7.7 (D30): Sync to display, kept for this machine */

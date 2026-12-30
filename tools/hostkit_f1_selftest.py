@@ -129,7 +129,7 @@ MACHINES = {
     'pcecd': console('pcecd', dim=(12,), folders=('pce_machine', 'pcecd_machine'), headers={'pce_game.h': '#include "pce_machine.h"\n#define RR_PCE_TITLE "x"\n#define RR_PCE_VERSION "x"\n#define RR_PCE_BOARD PCE_BOARD_BASE\n'
                                                      '#define RR_PCE_PAD_BUTTONS 2\n#define RR_PCE_MULTITAP 1\n#define RR_PCE_PLAYERS 2\n'}),
     'psx': console('psx', headers={'psx_game.h': '#define RR_PSX_TITLE "x"\n#define RR_PSX_VERSION "x"\n#define RR_PSX_FPS 59.94\n#define RR_PSX_GUN1 0\n#define RR_PSX_GUN2 0\n#define RR_PSX_GUN_CHOICE 0\n'}),
-    'megacd': console('megacd', defines=('RR16_MD=1',), headers={**MD, 'machine.h': MEGACD, 'retro_gun_game.h': GUNS.format(gun=0), 'megacd_game.h': '#include "megacd_machine.h"\n#define RR_MEGACD_TITLE "x"\n#define RR_MEGACD_VERSION "x"\n'
+    'megacd': console('megacd', defines=('RR16_MD=1', 'RR_MEGACD_PAL=0'), headers={**MD, 'machine.h': MEGACD, 'retro_gun_game.h': GUNS.format(gun=0), 'megacd_game.h': '#include "megacd_machine.h"\n#define RR_MEGACD_TITLE "x"\n#define RR_MEGACD_VERSION "x"\n'
                                                                                                   '#define RR_MEGACD_ZONE 0\n#define RR_MEGACD_SIX_BUTTONS 0\n'}),
     'cdi': console('cdi', headers={'cdi.h': 'enum { CDI_SCREEN_W = 768, CDI_SCREEN_H = 560, CDI_CLOCK = 30000000, CDI_AUDIO_RATE = 37800 };\n', 'cdi_game.h': '#define RR_CDI_TITLE "x"\n#define RR_CDI_VERSION "x"\n#define RR_CDI_PAL 0\n#define RR_CDI_HELP_HOTEL_MARIO\n'}),
     'cd32': console('cd32', own=COMPUTER_KEYS),             # its page and the CDTV's are the common rrhk_amiga_cd.inc
