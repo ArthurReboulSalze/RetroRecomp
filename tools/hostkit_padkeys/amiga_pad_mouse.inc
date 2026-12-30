@@ -16,11 +16,11 @@ static void pad_mouse_checks(void) {
     const RrhkPadRow *row = pm_row(1), *port = pm_row(2);
     PM_CHECK(port && port->count == 3);
 #ifdef PADKEYS_CD32
-    PM_CHECK(!row && !x_pad_is_mouse());                                    /* no row on a CD32 install: its pad keeps its seven buttons */
+    PM_CHECK(!row && !x_pad_is_mouse() && !rrhk_adapter()->swap && !rrhk_swap_key(SDL_SCANCODE_J, (Uint16)(KMOD_LCTRL | KMOD_LALT)));                                    /* no row on a CD32 install: its pad keeps its seven buttons */
 #else
     const RrhkPointer still = {.x = -1, .y = -1, .offscreen = true};
     RrhkPointer moved, other;
-    PM_CHECK(row && row->count == 2);
+    PM_CHECK(row && row->count == 3);
     if (!row) return;
     remove("pad-mode.cfg");
     x_pad_mode_load();
@@ -54,6 +54,13 @@ static void pad_mouse_checks(void) {
     pm_alone(0); PM_CHECK(!port1.joystick && port1.dx > 0);
     port->set(RR_AMIGA_PORT1_MOUSE); row->set(1); PM_CHECK(port->get() == RR_AMIGA_PORT1_MOUSE);
     port->set(RR_AMIGA_PORT1_FOLLOW); pm_axis(0);
+    /* both: the joystick and the mouse move together, the page names the joystick; once player 2's pad has the port, it is its own */
+    row->set(2); pm_axis(-32000); pm_button(SDL_CONTROLLER_BUTTON_A, 1); pm_alone(0);
+    PM_CHECK(given[200] == (RR_AMIGA_JOY_LEFT | RR_AMIGA_JOY_FIRE) && !port1.joystick && port1.dx < 0 && port1.left && !rrhk_adapter()->pad_default(0, A_FIRE));
+    pm_button(SDL_CONTROLLER_BUTTON_A, 0); pm_axis(0); pm_alone(0); pm_alone(1u << A_FIRE); pm_axis(-32000); pm_button(SDL_CONTROLLER_BUTTON_A, 1); pm_alone(0); pm_alone(0);
+    PM_CHECK(port1.joystick && given[200] == (RR_AMIGA_JOY_LEFT | RR_AMIGA_JOY_FIRE));
+    pm_button(SDL_CONTROLLER_BUTTON_A, 0); pm_axis(0); memset(&port1, 0, sizeof port1); a_set_port1_mode(RR_AMIGA_PORT1_FOLLOW, false);
+    x_pad_apply(0); x_pad_mode_load(); PM_CHECK(row->get() == 2); row->set(1);
     /* kept for the game; a damaged file is the default */
     x_pad_mouse = false; x_pad_mode_load();
     PM_CHECK(row->get() == 1);
@@ -108,6 +115,7 @@ static void pad_mouse_checks(void) {
     pm_axis(0); in_session = is_guest = false; ports = 2; run_pointer = still; a_boot_used = 0;
     x_pad_mouse = mouse_game = false; remove("pad-mode.cfg"); a_set_port1_mode(RR_AMIGA_PORT1_FOLLOW, false);
     memset(&port1, 0, sizeof port1);
+    pm_swap_checks(2); remove("pad-mode.cfg");
     pm_unplug();
     for (int a = 0; a <= A_START; ++a) rrhk_ui()->buttons[0][a] = SDL_CONTROLLER_BUTTON_INVALID;
     frame(0, 0);

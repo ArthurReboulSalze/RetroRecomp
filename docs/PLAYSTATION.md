@@ -444,7 +444,7 @@ Beetle PSX is the PlayStation's core and what « Automatic » gives a new game. 
 **experimental**: few games were tried, no route is compared with another emulator nor with a console, and section 5's gates are the other core's
 ([QUALIFICATION.md](QUALIFICATION.md) has this one's state). It is built on Windows only, for 64-bit Intel and AMD: elsewhere it is not offered, and asking for it says why.
 
-Its licence is noncommercial and Beetle PSX's is the GPL, so one game is made by one core. Some of the engine's runtime still follows Beetle PSX's source, as
+Its licence is noncommercial and Beetle PSX's is the GPL, so one game is made by one core. The engine's author has given this project a written permission for it (30 December 2026: [text](../licenses/psxrecomp-saturnllr-permission.md)): both cores in one application, never in one game, and games that stay free of charge. Some of the engine's runtime still follows Beetle PSX's source, as
 its authors say; they are replacing it ([licenses/psxrecomp.md](../licenses/psxrecomp.md)). What they say follows DuckStation is not in our games: it is taken out when a game is built, and six small pieces were written
 again from the public hardware documentation ([UPSTREAMS.md](UPSTREAMS.md#playstation-second-core-what-is-taken-out-of-psxrecomp-and-written-again)).
 

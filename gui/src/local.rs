@@ -9,6 +9,7 @@
 //! here. The hello that follows replaces all of it.
 
 use crate::json::Json;
+use crate::theme::WindowStyle;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
@@ -99,6 +100,9 @@ pub fn start_answer(data: &Path, protocol: f64) -> Option<Json> {
     if let Some(strength) = saved.get("corner_strength").opt_num().filter(|_| !reset) {
         set(&mut answer, "corner_strength", Json::Num(strength.clamp(0.0, f64::from(crate::gfx::CORNERS_PILL)).round()));
     }
+    // written even when it is absent, unlike the corners: the kept hello is not written again at a save of Options, and may say the other style
+    set(&mut answer, "window_style", WindowStyle::read(saved.get("window_style").str()).name().into());
+    set(&mut answer, "bar_closed", match saved.get("bar_closed") { Json::Bool(closed) => (*closed).into(), _ => Json::Null });
     let split = saved.get("log_split").opt_num().filter(|split| (0.05..=1.0).contains(split)).unwrap_or(crate::grip::LOG_USUAL_SPLIT);
     set(&mut answer, "log_split", Json::Num(split));
     set(&mut answer, "log_closed", Json::Bool(saved.get("log_closed").bool() || split >= 0.999));
@@ -117,6 +121,11 @@ pub fn start_answer(data: &Path, protocol: f64) -> Option<Json> {
         set(&mut answer, key, matches!(saved.get(key), Json::Bool(true)).into());
     }
     Some(answer)
+}
+
+/// The window's style, by the preferences alone: what a window without a usable hello (a first start, another language) waits in.
+pub fn saved_style(data: &Path) -> WindowStyle {
+    settings(data, PREFERENCES_FILE).map_or_else(WindowStyle::default, |saved| WindowStyle::read(saved.get("window_style").str()))
 }
 
 // --- the window's place and size --------------------------------------------------------------------------------------
@@ -659,6 +668,18 @@ mod tests {
         std::fs::write(data.join(PREFERENCES_FILE), r#"{"theme":"retro","theme_random":false,"theme_last":"lava","look_reset":1}"#).unwrap();
         let answer = start_answer(&data, 1.0).unwrap();
         assert_eq!((answer.get("theme_random").bool(), answer.get("theme_last").str()), (false, "lava"));
+        // the window's style and its bar: the preferences', never the kept hello's
+        let kept = std::fs::read_to_string(data.join(START_FILE)).unwrap();
+        for (kept_style, saved, style, closed) in [("classic", r#"{"window_style":"modern","bar_closed":false}"#, "modern", Json::Bool(false)), ("modern", "{}", "classic", Json::Null),
+                                                   ("modern", r#"{"window_style":"x","bar_closed":"x"}"#, "classic", Json::Null), ("modern", r#"{"window_style":true,"bar_closed":true}"#, "classic", Json::Bool(true))] {
+            std::fs::write(data.join(START_FILE), kept.replacen('{', &format!(r#"{{"window_style":"{kept_style}","bar_closed":true,"#), 1)).unwrap();
+            std::fs::write(data.join(PREFERENCES_FILE), saved).unwrap();
+            let answer = start_answer(&data, 1.0).unwrap();
+            assert_eq!((answer.get("window_style").str(), answer.get("bar_closed").to_string()), (style, closed.to_string()), "{saved} over {kept_style}");
+            assert_eq!(saved_style(&data).name(), style);
+        }
+        std::fs::remove_file(data.join(PREFERENCES_FILE)).unwrap();
+        assert_eq!(saved_style(&data), WindowStyle::Classic, "no preferences yet");
         std::fs::write(data.join(PREFERENCES_FILE), r#"{"language":"de"}"#).unwrap();
         assert!(start_answer(&data, 1.0).is_none(), "another language: its strings are not these");
         assert!(start_answer(&data, 2.0).is_none(), "another protocol");

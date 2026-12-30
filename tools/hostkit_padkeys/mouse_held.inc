@@ -80,8 +80,14 @@ static void mouse_held_checks(Uint8 *held) {
         in_session = false;
         for (int way = 0; way < 3; ++way) {
             guest_keyboard = way == 1; SDL_SetModState(way == 2 ? KMOD_LCTRL | KMOD_LALT : KMOD_NONE); mouse_game = true;
+#ifdef RR_CD_HARNESS
+            cd_keys_owner();                /* what its loop does; a console whose keys are direct has no chord to leave its controls out of */
+            const bool keys_play = way != 1;
+#else
+            const bool keys_play = way == 0;
+#endif
             MH_CHECK(!mh_alone(action), name);
-            held[key] = keyed; MH_CHECK(mh_alone(action) == (keyed && way == 0), name);
+            held[key] = keyed; MH_CHECK(mh_alone(action) == (keyed && keys_play), name);
             held[key] = 0; mh_button(button, 1); MH_CHECK(mh_alone(action) == 1, name);
             mh_button(button, 0);
         }

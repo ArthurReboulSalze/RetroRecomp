@@ -5,10 +5,15 @@ use crate::app::Action;
 use crate::bars::Bar;
 use crate::form::{Edit, Editing};
 use crate::gfx::Rect;
-use crate::paint::{Look, Paint, Scale, State};
+use crate::modern::{kit, pictures::Thin};
+use crate::paint::{body_style, small_style, Look, Paint, Scale, State};
 use crate::text::{Style, Text};
 use std::time::{Duration, Instant};
 use winit::keyboard::{Key, NamedKey};
+
+mod modern;
+
+use modern::{AROUND, INDENT};
 
 pub enum Outcome {
     Nothing,
@@ -34,6 +39,33 @@ pub enum Item {
     Check { label: String, checked: bool, enabled: bool, action: Action },
     Cascade { label: String, enabled: bool, items: Vec<Item> },
     Separator,
+    /// One of the above with what « Moderne » draws around its words: its picture, what stands at the right of its line (a dot before it when
+    /// it is news), and its hint. The other style shows the words alone.
+    With { icon: Option<Thin>, right: String, news: bool, hint: Option<String>, item: Box<Item> },
+}
+
+impl Item {
+    fn bare(&self) -> &Item {
+        if let Item::With { item, .. } = self { item } else { self }
+    }
+
+    fn bare_mut(&mut self) -> &mut Item {
+        if let Item::With { item, .. } = self { item } else { self }
+    }
+
+    /// « Moderne »: its picture (the mark of a choice made comes first), and whether what it does cannot be undone.
+    fn picture(&self) -> (Option<Thin>, bool) {
+        let (own, danger) = match self.bare() {
+            Item::Radio { checked: true, .. } | Item::Check { checked: true, .. } => return (Some(Thin::Check), false),
+            Item::Command { action, .. } => crate::modern::acts::picture(action),
+            _ => (None, false),
+        };
+        (if let Item::With { icon: Some(icon), .. } = self { Some(*icon) } else { own }, danger)
+    }
+
+    fn right(&self) -> (&str, bool) {
+        if let Item::With { right, news, .. } = self { (right, *news) } else { ("", false) }
+    }
 }
 
 pub struct Menu {
@@ -41,6 +73,7 @@ pub struct Menu {
     pub items: Vec<Item>,
     /// An entry shown in gold and bold: what the menu is mostly for (Knowledge › Sync).
     pub accent: Option<usize>,
+    up: bool,
     hover: Option<usize>,
     sub: Option<(usize, Box<Menu>)>,
     rects: Vec<Rect>,
@@ -48,15 +81,15 @@ pub struct Menu {
 }
 
 fn item_label(item: &Item) -> Option<(&str, bool)> {
-    match item {
+    match item.bare() {
         Item::Command { label, enabled, .. } | Item::Radio { label, enabled, .. } | Item::Check { label, enabled, .. } | Item::Cascade { label, enabled, .. } => Some((label, *enabled)),
-        Item::Separator => None,
+        Item::Separator | Item::With { .. } => None,
     }
 }
 
 impl Menu {
     pub fn new(at: (i32, i32), items: Vec<Item>) -> Menu {
-        Menu { at, items, accent: None, hover: None, sub: None, rects: Vec::new(), frame: Rect::default() }
+        Menu { at, items, accent: None, up: false, hover: None, sub: None, rects: Vec::new(), frame: Rect::default() }
     }
 
     fn layout(&mut self, text: &mut Text, s: Scale, window: (i32, i32)) {
@@ -84,7 +117,15 @@ impl Menu {
         }
     }
 
+    /// Its foot at `at`, not its head (the menus of « Moderne »'s side bar).
+    pub fn rising(self) -> Menu {
+        Menu { up: true, ..self }
+    }
+
     pub fn paint(&mut self, p: &mut Paint, window: (i32, i32)) {
+        if p.modern() {
+            return self.paint_modern(p, window);
+        }
         self.layout(p.text, p.s, window);
         let pal = p.pal;
         p.c.fill(self.frame, pal.border);
@@ -106,16 +147,16 @@ impl Menu {
             let ink = if !enabled { pal.disabled } else if lit { pal.gold_hover } else if accent { pal.gold } else { pal.text };
             let text_rect = Rect::new(rect.x + pad + mark, rect.y, rect.w - 2 * pad - 2 * mark, rect.h);
             p.text_left(text_rect, label, if accent { p.bold(9.0) } else { style }, ink);
-            if let Item::Radio { checked: true, .. } = item {
+            if let Item::Radio { checked: true, .. } = item.bare() {
                 p.c.disc((rect.x + pad + mark / 2) as f32, (rect.y + rect.h / 2) as f32, p.s.0 * 3.5, ink);
             }
-            if let Item::Check { checked: true, .. } = item {
+            if let Item::Check { checked: true, .. } = item.bare() {
                 let (cx, cy, r) = ((rect.x + pad + mark / 2 - p.px(2.0)) as f32, (rect.y + rect.h / 2) as f32, p.s.0 * 5.0);
                 let ink = if enabled { pal.gold } else { ink };
                 p.c.line((cx - r * 0.8, cy), (cx - r * 0.2, cy + r * 0.6), p.s.0 * 1.6, ink);
                 p.c.line((cx - r * 0.2, cy + r * 0.6), (cx + r * 0.9, cy - r * 0.6), p.s.0 * 1.6, ink);
             }
-            if let Item::Cascade { .. } = item {
+            if let Item::Cascade { .. } = item.bare() {
                 p.chevron((rect.right() - pad - mark / 2, rect.y + rect.h / 2), p.s.0 * 8.0, ink);
             }
         }
@@ -135,7 +176,7 @@ impl Menu {
             return;
         }
         let rect = self.rects[index];
-        if let Item::Cascade { items, enabled: true, .. } = &mut self.items[index] {
+        if let Item::Cascade { items, enabled: true, .. } = self.items[index].bare_mut() {
             let items = std::mem::take(items);
             self.close_sub();
             self.sub = Some((index, Box::new(Menu::new((rect.right() - 2, rect.y - 4), items))));
@@ -146,10 +187,18 @@ impl Menu {
 
     fn close_sub(&mut self) {
         if let Some((index, sub)) = self.sub.take() {
-            if let Item::Cascade { items, .. } = &mut self.items[index] {
+            if let Item::Cascade { items, .. } = self.items[index].bare_mut() {
                 *items = sub.items;
             }
         }
+    }
+
+    /// The hint of the line under the pointer, if it has one, and the pointer's place that puts it beside the menu (view::paint_tooltip):
+    /// never over the lines to choose from.
+    pub fn tip(&self) -> Option<(&str, (i32, i32))> {
+        let hover = self.hover.filter(|_| self.sub.is_none())?;
+        let Item::With { hint: Some(hint), .. } = self.items.get(hover)? else { return None };
+        Some((hint, (self.frame.right(), self.rects.get(hover)?.y - 12)))
     }
 
     pub fn contains(&self, x: i32, y: i32) -> bool {
@@ -166,7 +215,7 @@ impl Menu {
         let changed = found != self.hover;
         self.hover = found;
         if let Some(index) = found {
-            if matches!(self.items[index], Item::Cascade { .. }) {
+            if matches!(self.items[index].bare(), Item::Cascade { .. }) {
                 self.open_sub(index);
             } else if self.sub.is_some() {
                 self.close_sub();
@@ -185,7 +234,7 @@ impl Menu {
         if !self.frame.contains(x, y) {
             return Outcome::Close;
         }
-        match self.rects.iter().position(|rect| rect.contains(x, y)).map(|index| (index, &self.items[index])) {
+        match self.rects.iter().position(|rect| rect.contains(x, y)).map(|index| (index, self.items[index].bare())) {
             Some((_, Item::Command { enabled: true, action, .. })) | Some((_, Item::Radio { enabled: true, action, .. })) => Outcome::Act(action.clone()),
             Some((_, Item::Check { enabled: true, action, .. })) => Outcome::Stay(action.clone()),
             Some((index, Item::Cascade { .. })) => {
@@ -218,6 +267,8 @@ pub struct Dropdown {
     pub(crate) first: usize,
     frame: Rect,
     row: i32,
+    /// Between its frame and its rows.
+    inset: i32,
     shown: usize,
     /// Its scrollbar as drawn (none: every row shows), and whether the pointer is on it.
     track: Rect,
@@ -231,7 +282,7 @@ const MAKER_INDENT: f32 = 12.0;
 impl Dropdown {
     pub fn new(anchor: Rect, items: Vec<String>, selected: usize, pick: fn(usize) -> Action) -> Dropdown {
         // the first row shown is set at the first layout, once the headings are known (`usize::MAX` until then)
-        Dropdown { anchor, items, selected, pick, footer: None, groups: Vec::new(), makers: Vec::new(), tips: Vec::new(), hover: Some(selected), first: usize::MAX, frame: Rect::default(), row: 0,
+        Dropdown { anchor, items, selected, pick, footer: None, groups: Vec::new(), makers: Vec::new(), tips: Vec::new(), hover: Some(selected), first: usize::MAX, frame: Rect::default(), row: 0, inset: 1,
                    shown: 0, track: Rect::default(), over_bar: false }
     }
 
@@ -263,19 +314,22 @@ impl Dropdown {
         index + self.groups.iter().chain(&self.makers).filter(|(at, _)| *at <= index && *at < self.items.len()).count()
     }
 
-    fn layout(&mut self, text: &mut Text, s: Scale, window: (i32, i32)) {
-        let style = Style::ui(s.pt(9.0));
-        self.row = s.px(24.0);
-        let heading = Style::ui(s.pt(8.0));
+    fn layout(&mut self, text: &mut Text, s: Scale, window: (i32, i32), modern: bool) {
+        let style = body_style(s, modern);
+        self.row = s.px(if modern { 32.0 } else { 24.0 });
+        self.inset = if modern { s.px(AROUND) } else { 1 };
+        let heading = small_style(s, modern);
+        // between the field and its list
+        let apart = if modern { s.px(AROUND) } else { 1 };
         let widest = self.items.iter().map(|item| text.width(item, style)).max().unwrap_or(0);
         let widest = self.groups.iter().map(|(_, words)| text.width(words, heading)).fold(widest, i32::max);
         let widest = self.makers.iter().map(|(_, words)| text.width(words, heading) + s.px(10.0)).fold(widest, i32::max);
-        let width = widest + s.px(28.0) + if self.makers.is_empty() { 0 } else { s.px(MAKER_INDENT) };
+        let width = widest + if modern { 2 * (self.inset + s.px(INDENT)) + s.px(12.0) } else { s.px(28.0) } + if self.makers.is_empty() { 0 } else { s.px(MAKER_INDENT) };
         let foot_w = self.footer.as_ref().map_or(0, |(_, words)| text.width(words, style) + s.px(44.0));
         let foot = if self.footer.is_some() { self.row + s.px(7.0) } else { 0 };
         let width = width.max(foot_w).max(self.anchor.w).min(window.0 - 4);
-        let below = window.1 - self.anchor.bottom() - 4 - foot;
-        let above = self.anchor.y - 4 - foot;
+        let below = window.1 - self.anchor.bottom() - 4 - foot - if modern { apart + 2 * self.inset } else { 0 };
+        let above = self.anchor.y - 4 - foot - if modern { apart + 2 * self.inset } else { 0 };
         let total = self.rows().len();
         if self.first == usize::MAX {
             self.first = self.row_of(self.selected).saturating_sub(DROPDOWN_ROWS / 2);
@@ -286,59 +340,70 @@ impl Dropdown {
         let (shown, down) = if fit_below >= wanted || fit_below >= fit_above { (wanted.min(fit_below).max(1), true) } else { (wanted.min(fit_above).max(1), false) };
         self.shown = shown;
         self.first = self.first.min(total.saturating_sub(shown));
-        let height = shown as i32 * self.row + 2 + foot;
+        let height = shown as i32 * self.row + 2 * self.inset + foot;
         let x = self.anchor.x.min(window.0 - width - 2).max(2);
-        let y = if down { self.anchor.bottom() + 1 } else { self.anchor.y - height - 1 };
+        let y = if down { self.anchor.bottom() + apart } else { self.anchor.y - height - apart };
         self.frame = Rect::new(x, y, width, height);
     }
 
     pub fn paint(&mut self, p: &mut Paint, window: (i32, i32)) {
-        self.layout(p.text, p.s, window);
-        let pal = p.pal;
-        p.c.fill(self.frame, pal.gold);
-        p.c.fill(self.frame.inset(1, 1), pal.field);
-        let style = p.ui(9.0);
+        let modern = p.modern();
+        self.layout(p.text, p.s, window, modern);
+        let (pal, t, inset) = (p.pal, p.tones(), self.inset);
+        if modern {
+            p.boxed(self.frame, kit::CARD, t.line_strong, t.over);
+        } else {
+            p.c.fill(self.frame, pal.gold);
+            p.c.fill(self.frame.inset(1, 1), pal.field);
+        }
+        let style = p.body();
         let scrolls = self.rows().len() > self.shown;
         let bar = if scrolls { p.px(10.0) } else { 0 };
-        self.track = if scrolls { Rect::new(self.frame.right() - 1 - bar, self.frame.y + 1, bar, self.shown as i32 * self.row) } else { Rect::default() };
+        self.track = if scrolls { Rect::new(self.frame.right() - inset - bar, self.frame.y + inset, bar, self.shown as i32 * self.row) } else { Rect::default() };
         let rows = self.rows();
         for slot in 0..self.shown {
             let Some(row) = rows.get(self.first + slot) else { break };
-            let rect = Rect::new(self.frame.x + 1, self.frame.y + 1 + slot as i32 * self.row, self.frame.w - 2 - bar, self.row);
+            let rect = Rect::new(self.frame.x + inset, self.frame.y + inset + slot as i32 * self.row, self.frame.w - 2 * inset - bar, self.row);
             let index = match row {
                 Ok(index) => *index,
                 Err((words, maker)) => {
-                    let small = p.ui(8.0);
-                    let (indent, ink) = if *maker { (p.px(10.0), pal.muted) } else { (p.px(6.0), pal.gold) };
+                    let small = p.small();
+                    let (indent, ink) = if modern {
+                        (p.px(if *maker { INDENT + 6.0 } else { INDENT }), if *maker { t.muted } else { t.accent })
+                    } else if *maker { (p.px(10.0), pal.muted) } else { (p.px(6.0), pal.gold) };
                     p.text_left(Rect::new(rect.x + indent, rect.y, rect.w - indent - p.px(4.0), rect.h), words, small, ink);
                     continue;
                 }
             };
             let item = &self.items[index];
             let lit = self.hover == Some(index);
-            if lit || index == self.selected {
+            if modern && (lit || index == self.selected) {
+                p.filled(rect, kit::LINE, if index == self.selected { t.soft } else { t.control });
+            } else if lit || index == self.selected {
                 p.c.fill(rect, pal.selected);
             }
-            let ink = if lit { pal.gold_hover } else { pal.text };
+            let ink = if lit && !modern { pal.gold_hover } else { pal.text };
             // under the makers' sub-headings, the machines one step further in: family, maker, machine
-            let indent = p.px(8.0) + if self.makers.is_empty() { 0 } else { p.px(MAKER_INDENT) };
+            let indent = p.px(if modern { INDENT } else { 8.0 }) + if self.makers.is_empty() { 0 } else { p.px(MAKER_INDENT) };
             p.text_left(Rect::new(rect.x + indent, rect.y, rect.w - indent - p.px(4.0), rect.h), item, style, ink);
         }
         if scrolls {
             p.scrollbar(self.track, self.first as f32, self.shown as f32, rows.len() as f32, self.over_bar);
         }
         if let Some((icon, words)) = &self.footer {
-            let rect = Rect::new(self.frame.x + 1, self.frame.bottom() - 1 - self.row, self.frame.w - 2, self.row);
+            let rect = Rect::new(self.frame.x + inset, self.frame.bottom() - inset - self.row, self.frame.w - 2 * inset, self.row);
             let line = p.px(4.0);
             p.c.fill(Rect::new(rect.x + p.px(6.0), rect.y - line, rect.w - p.px(12.0), 1), pal.subtle_border);
             let lit = self.hover == Some(self.items.len());
-            if lit {
+            if lit && modern {
+                p.filled(rect, kit::LINE, t.control);
+            } else if lit {
                 p.c.fill(rect, pal.selected);
             }
             let size = p.px(16.0);
             p.icon(*icon, pal.gold, size, false, (rect.x + p.px(16.0), rect.y + rect.h / 2));
             let words_rect = Rect::new(rect.x + p.px(30.0), rect.y, rect.w - p.px(32.0), rect.h);
-            p.text_left(words_rect, words, style, if lit { pal.gold_hover } else { pal.gold });
+            p.text_left(words_rect, words, style, if modern { t.text } else if lit { pal.gold_hover } else { pal.gold });
         }
     }
 
@@ -351,10 +416,10 @@ impl Dropdown {
         if !self.frame.contains(x, y) || self.track.contains(x, y) {
             return None;
         }
-        if self.footer.is_some() && y >= self.frame.y + 1 + self.shown as i32 * self.row {
-            return (y >= self.frame.bottom() - 1 - self.row).then_some(self.items.len());
+        if self.footer.is_some() && y >= self.frame.y + self.inset + self.shown as i32 * self.row {
+            return (y >= self.frame.bottom() - self.inset - self.row).then_some(self.items.len());
         }
-        let slot = ((y - self.frame.y - 1).max(0) / self.row.max(1)) as usize;
+        let slot = ((y - self.frame.y - self.inset).max(0) / self.row.max(1)) as usize;
         if slot >= self.shown {
             return None;
         }
@@ -473,10 +538,10 @@ impl Dialog {
             self.plate = Some(plate);
             return;
         }
-        let pal = p.pal;
-        p.c.fill_alpha(Rect::new(0, 0, window.0, window.1), 0x000000, 110);
+        let (pal, modern) = (p.pal, p.modern());
+        p.veil(window, 110);
         let pad = p.px(22.0);
-        let (title_style, body, note) = (p.bold(9.0), p.ui(9.0), p.ui(9.0));
+        let (body, note) = (p.body(), p.body());
         let (gap, column_gap) = (p.px(8.0), p.px(24.0));
         // the columns' widths: the longest words of each, as wide as the language needs
         let column_w = |p: &mut Paint, indices: &[usize]| indices.iter()
@@ -487,13 +552,17 @@ impl Dialog {
         });
         let width = match &columns {
             Some((_, _, lw, rw)) => (lw + column_gap + rw + 2 * pad).max(p.px(400.0)),
-            None => p.px(460.0),
+            None => p.px(if modern { 480.0 } else { 460.0 }),
         }.min(window.0 - p.px(24.0));
         let inner = width - 2 * pad;
+        let title_style = p.title_style(&self.title, inner);
         let stacked = self.choices.iter().any(|choice| !choice.note.is_empty());
+        if stacked && modern {
+            return self.paint_tiles(p, window, width);
+        }
         let line = p.text.line_height(body);
         let message_lines = if self.message.is_empty() { Vec::new() } else { p.text.wrap(&self.message, inner, body) };
-        let button_h = p.px(32.0);
+        let button_h = p.px(if modern { 34.0 } else { 32.0 });
         let mut height = pad + p.text.line_height(title_style) + pad / 2 + message_lines.len() as i32 * line;
         let notes: Vec<Vec<String>> = self.choices.iter().map(|choice| p.text.wrap(&choice.note, inner, note)).collect();
         if stacked {
@@ -512,7 +581,7 @@ impl Dialog {
         self.frame = frame;
         p.card(frame, pal.gold, pal.panel);
         let mut y = frame.y + pad;
-        p.text.draw(p.c, &self.title.to_uppercase(), frame.x + pad, y, title_style, pal.gold);
+        p.title(&self.title, frame.x + pad, y, title_style);
         y += p.text.line_height(title_style) + pad / 2;
         for text in &message_lines {
             p.text.draw(p.c, text, frame.x + pad, y, body, pal.text);
@@ -524,9 +593,8 @@ impl Dialog {
                 y += p.px(14.0);
                 let rect = Rect::new(frame.x + pad, y, inner, button_h);
                 self.rects.push(rect);
-                let state = State { hover: self.hover == Some(index) || self.focus == index, ..State::default() };
-                p.button_face(rect, if choice.primary { Look::Primary } else { Look::Plain }, state);
-                p.text_centred(rect, &choice.label, body, if choice.primary { pal.gold_text } else { pal.text });
+                let state = State { hover: self.hover == Some(index) || self.focus == index, keyed: self.hover != Some(index), ..State::default() };
+                p.button(rect, &choice.label, if choice.primary { Look::Primary } else { Look::Plain }, state, body);
                 y += button_h;
                 if notes[index].iter().any(|l| !l.is_empty()) {
                     y += p.px(4.0);
@@ -551,9 +619,8 @@ impl Dialog {
                 rects[*index] = Rect::new(frame.right() - pad - rw, y + row as i32 * (button_h + gap), rw, button_h);
             }
             for (index, (choice, rect)) in self.choices.iter().zip(&rects).enumerate() {
-                let state = State { hover: self.hover == Some(index) || self.focus == index, ..State::default() };
-                p.button_face(*rect, if choice.primary { Look::Primary } else { Look::Plain }, state);
-                p.text_centred(*rect, &choice.label, body, if choice.primary { pal.gold_text } else { pal.text });
+                let state = State { hover: self.hover == Some(index) || self.focus == index, keyed: self.hover != Some(index), ..State::default() };
+                p.button(*rect, &choice.label, if choice.primary { Look::Primary } else { Look::Plain }, state, body);
             }
             self.rects = rects;
         } else {
@@ -570,9 +637,8 @@ impl Dialog {
             }
             rects.reverse();
             for (index, (choice, rect)) in self.choices.iter().zip(&rects).enumerate() {
-                let state = State { hover: self.hover == Some(index) || self.focus == index, ..State::default() };
-                p.button_face(*rect, if choice.primary { Look::Primary } else { Look::Plain }, state);
-                p.text_centred(*rect, &choice.label, body, if choice.primary { pal.gold_text } else { pal.text });
+                let state = State { hover: self.hover == Some(index) || self.focus == index, keyed: self.hover != Some(index), ..State::default() };
+                p.button(*rect, &choice.label, if choice.primary { Look::Primary } else { Look::Plain }, state, body);
             }
             self.rects = rects;
         }
@@ -747,7 +813,7 @@ impl Picker {
         if self.path.ends_with(['/', '\\']) { format!("{}{name}", self.path) } else { format!("{}{separator}{name}", self.path) }
     }
 
-    fn layout(&mut self, text: &mut Text, s: Scale, window: (i32, i32)) {
+    fn layout(&mut self, text: &mut Text, s: Scale, window: (i32, i32), modern: bool) {
         let width = s.px(760.0).min(window.0 - s.px(24.0));
         let height = s.px(520.0).min(window.1 - s.px(24.0));
         self.frame = Rect::new((window.0 - width) / 2, (window.1 - height) / 2, width, height);
@@ -759,20 +825,21 @@ impl Picker {
         self.bar = Rect::new(self.up.right() + s.px(6.0), top, width - 2 * pad - self.up.w - s.px(6.0), s.px(28.0));
         let list_top = top + s.px(28.0) + s.px(8.0);
         self.places_area = Rect::new(self.frame.x + pad, list_top, side - s.px(8.0), (bottom - list_top).max(s.px(28.0)));
-        self.places_fit = (self.places_area.h / s.px(28.0)).max(1) as usize;
+        let place = s.px(if modern { 32.0 } else { 28.0 });
+        self.places_fit = (self.places_area.h / place).max(1) as usize;
         self.places_first = self.places_first.min(self.places.len().saturating_sub(self.places_fit));
         let (first, fit) = (self.places_first, self.places_fit);
         self.places_rects = (0..self.places.len()).map(|index| {
             if index < first || index >= first + fit {
                 return Rect::default();
             }
-            Rect::new(self.frame.x + pad, list_top + (index - first) as i32 * s.px(28.0), side - s.px(8.0) - s.px(8.0), s.px(26.0))
+            Rect::new(self.frame.x + pad, list_top + (index - first) as i32 * place, side - s.px(8.0) - s.px(8.0), place - s.px(2.0))
         }).collect();
         self.list = Rect::new(self.frame.x + pad + side, list_top, width - 2 * pad - side, bottom - list_top);
-        self.row = s.px(24.0);
+        self.row = s.px(if modern { 30.0 } else { 24.0 });
         self.rows = (self.list.h / self.row).max(1) as usize;
         let button_y = self.frame.bottom() - pad - s.px(32.0);
-        let style = Style::ui(s.pt(9.0));
+        let style = body_style(s, modern);
         let choose_w = (text.width(&self.words.choose, style) + s.px(28.0)).max(s.px(100.0));
         let cancel_w = (text.width(&self.words.cancel, style) + s.px(28.0)).max(s.px(100.0));
         self.choose = Rect::new(self.frame.right() - pad - choose_w, button_y, choose_w, s.px(32.0));
@@ -783,13 +850,14 @@ impl Picker {
     }
 
     pub fn paint(&mut self, p: &mut Paint, window: (i32, i32)) {
-        self.layout(p.text, p.s, window);
+        let modern = p.modern();
+        self.layout(p.text, p.s, window, modern);
         let pal = p.pal;
-        p.c.fill_alpha(Rect::new(0, 0, window.0, window.1), 0x000000, 110);
+        p.veil(window, 110);
         p.card(self.frame, pal.gold, pal.panel);
         let pad = p.px(14.0);
-        let (style, title) = (p.ui(9.0), p.bold(9.0));
-        p.text_left(Rect::new(self.frame.x + pad, self.frame.y + pad, self.frame.w - 2 * pad, p.px(24.0)), &self.words.title, title, pal.gold);
+        let (style, title, ink) = (p.body(), p.title_style(&self.words.title, self.frame.w - 2 * pad), p.title_ink());
+        p.text_left(Rect::new(self.frame.x + pad, self.frame.y + pad, self.frame.w - 2 * pad, p.px(24.0)), &self.words.title, title, ink);
         // the way up and the folder shown
         let up_state = State { hover: self.hover == Some(PickerHit::Up), ..State::default() };
         p.button_face(self.up, Look::Plain, up_state);
@@ -801,8 +869,13 @@ impl Picker {
             let state = State { hover: true, ..State::default() };
             p.text_field(self.bar, &self.typed, false, style, state, self.editing.as_mut());
         } else {
-            p.c.fill(self.bar, pal.field);
-            p.c.frame(self.bar, if self.hover == Some(PickerHit::Bar) { pal.gold } else { pal.border }, 1);
+            let lit = self.hover == Some(PickerHit::Bar);
+            if modern {
+                p.boxed(self.bar, kit::FIELD, if lit { pal.border } else { pal.subtle_border }, pal.field);
+            } else {
+                p.c.fill(self.bar, pal.field);
+                p.c.frame(self.bar, if lit { pal.gold } else { pal.border }, 1);
+            }
             let shown_path = self.path.clone();
             p.text_left(self.bar.inset(p.px(8.0), 0), &shown_path, style, pal.text);
         }
@@ -813,7 +886,7 @@ impl Picker {
                 continue;
             }
             if self.hover == Some(PickerHit::Place(index)) {
-                p.c.round_rect(rect, p.px(3.0), pal.hover);
+                p.c.round_rect(rect, p.px(if modern { kit::LINE } else { 3.0 }), if modern { pal.button } else { pal.hover });
             }
             let name = place.trim_end_matches(['/', '\\']).rsplit(['/', '\\']).next().filter(|n| !n.is_empty()).unwrap_or(place);
             p.icon(crate::icons::Icon::Folder, pal.muted, p.px(16.0), false, (rect.x + p.px(14.0), rect.y + rect.h / 2));
@@ -825,8 +898,7 @@ impl Picker {
             p.scrollbar(self.places_track, self.places_first as f32, self.places_fit as f32, self.places.len() as f32, lit);
         }
         // the entries
-        p.c.fill(self.list, pal.field);
-        p.c.frame(self.list, pal.border, 1);
+        let under = p.list_ground(self.list, pal.border);
         let bar = p.px(12.0);
         let inner = Rect::new(self.list.x + 1, self.list.y + 1, self.list.w - 2 - bar, self.list.h - 2);
         // a folder that cannot be listed (not there, not reachable, no right) says so in place of the entries
@@ -842,11 +914,7 @@ impl Picker {
                 let entry = &self.entries[index];
                 let rect = Rect::new(inner.x, inner.y + slot as i32 * self.row, inner.w, self.row);
                 let position = self.first + slot;
-                if self.selected.contains(&position) {
-                    paint.c.fill(rect, pal.selected);
-                } else if self.hover == Some(PickerHit::Entry(position)) {
-                    paint.c.fill(rect, pal.hover);
-                }
+                paint.row_ground(rect, self.selected.contains(&position), self.hover == Some(PickerHit::Entry(position)), false);
                 let icon_x = rect.x + paint.px(14.0);
                 if entry.dir {
                     paint.icon(crate::icons::Icon::Folder, pal.gold, paint.px(16.0), false, (icon_x, rect.y + rect.h / 2));
@@ -862,6 +930,7 @@ impl Picker {
         });
         self.track = Rect::new(self.list.right() - 1 - bar, self.list.y + 1, bar, self.list.h - 2);
         p.scrollbar(self.track, self.first as f32, self.rows as f32, self.shown.len() as f32, self.hover == Some(PickerHit::Scroll));
+        p.list_end(self.list, under);
         // the buttons
         if !self.folders_only {
             let label = if self.only_roms { self.words.rom_files.clone() } else { self.words.all_files.clone() };
@@ -870,10 +939,8 @@ impl Picker {
         }
         let can_choose = self.folders_only || !self.selected.is_empty();
         let choose_state = State { hover: self.hover == Some(PickerHit::Choose), disabled: !can_choose, ..State::default() };
-        p.button_face(self.choose, Look::Primary, choose_state);
-        p.text_centred(self.choose, &self.words.choose, style, if can_choose { pal.gold_text } else { pal.disabled });
-        p.button_face(self.cancel, Look::Plain, State { hover: self.hover == Some(PickerHit::Cancel), ..State::default() });
-        p.text_centred(self.cancel, &self.words.cancel, style, pal.text);
+        p.button(self.choose, &self.words.choose, Look::Primary, choose_state, style);
+        p.button(self.cancel, &self.words.cancel, Look::Plain, State { hover: self.hover == Some(PickerHit::Cancel), ..State::default() }, style);
     }
 
     /// The scrollbars of its entries and of its places (bars.rs), None when they all show.
@@ -1195,7 +1262,7 @@ mod picker_tests {
         let mut picker = Picker::new(true, words, "C:\\".into(), Vec::new());
         picker.show("C:\\".into(), "C:\\".into(), Vec::new(), (0..places).map(|index| format!("{}:\\", (b'A' + (index % 26) as u8) as char)).collect());
         let mut text = Text::load(&std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../assets"), false).unwrap();
-        picker.layout(&mut text, Scale(1.0), (1120, 480));
+        picker.layout(&mut text, Scale(1.0), (1120, 480), false);
         (picker, text)
     }
 
@@ -1213,7 +1280,7 @@ mod picker_tests {
         assert_eq!(picker.places_first, 3);
         picker.wheel(-1000);
         assert_eq!(picker.places_first, total - picker.places_fit, "no further than the last place");
-        picker.layout(&mut text, Scale(1.0), (1120, 480));
+        picker.layout(&mut text, Scale(1.0), (1120, 480), false);
         assert!(picker.places_rects[total - 1].w > 0 && picker.places_rects[0].w == 0, "the last places show, the first are scrolled out");
     }
 

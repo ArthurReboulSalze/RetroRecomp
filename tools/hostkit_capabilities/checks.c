@@ -816,6 +816,10 @@ static void test_run_script(void) {
     }
 }
 
+static int swap_calls;
+static void swap_press(void) { ++swap_calls; }
+static const RrhkSwap test_swap = {"Test swap", "Press: test", swap_press};
+static const char *help_cap(const char *text);
 /* Every new field left out: the machine of every console today. */
 static int plain_filter;
 static void plain_script(void) {
@@ -871,7 +875,34 @@ static void plain_script(void) {
         CHECK(ui->fast_hold != 0 && (last_pad[0] & R2_BIT) == 0);
         axis(SDL_CONTROLLER_AXIS_TRIGGERRIGHT, -32768);
         break;
+    case 11:    /* 30 December 2026, RrhkMachine.swap: no row and no key without it; with it the last row, Ctrl+Alt+J, and the button of the pad the player gave it */
+        CHECK(!rrhk_swap_key(SDL_SCANCODE_J, (Uint16)(KMOD_LCTRL | KMOD_LALT)) && !help_cap("Test swap"));
+        ((RrhkMachine *)rrhk_adapter())->swap = &test_swap;
+        CHECK(rr_ini_set(L"Test3D.Options", L"swap_pad", L"524288", ui->ini_file));       /* a paddle no other combination holds */
+        rrhk_options_reload(rrhk_adapter()->ini_section);
+        CHECK(rrhk_combo_at(rrhk_combo_rows() - 1) == RRHK_COMBO_SWAP && !strcmp(rrhk_combo_label(RRHK_COMBO_SWAP), "Test swap"));
+        CHECK(help_cap("Test swap") && !strcmp(help_cap("Test swap"), "Ctrl+Alt+J"));
+        {
+            SDL_Event event;
+            memset(&event, 0, sizeof event);
+            event.type = SDL_KEYDOWN; event.key.state = SDL_PRESSED;
+            event.key.keysym.scancode = SDL_SCANCODE_J; event.key.keysym.sym = SDLK_j; event.key.keysym.mod = KMOD_LCTRL | KMOD_LALT;
+            SDL_PushEvent(&event);
+            event.type = SDL_KEYUP; event.key.state = SDL_RELEASED;
+            SDL_PushEvent(&event);
+        }
+        break;
+    case 12:
+        CHECK(swap_calls == 1);
+        button(SDL_CONTROLLER_BUTTON_PADDLE4, true);
+        break;
     case 13:
+        CHECK(swap_calls == 2);
+        button(SDL_CONTROLLER_BUTTON_PADDLE4, false);
+        CHECK(rr_ini_set(L"Test3D.Options", L"swap_pad", L"0", ui->ini_file));
+        ((RrhkMachine *)rrhk_adapter())->swap = NULL;
+        rrhk_options_reload(rrhk_adapter()->ini_section);
+        CHECK(rrhk_combo_at(rrhk_combo_rows() - 1) == RRHK_COMBO_FRAME);
         CHECK(ui->fast_hold == 0);
         key(SDL_SCANCODE_F2);
         break;

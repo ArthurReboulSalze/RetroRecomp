@@ -143,9 +143,9 @@ impl App {
             }
             OAct::Close => (self.ui.overlay, self.ui.wall.other.kept) = (None, None),
             OAct::PlaceCursor => {
-                let (x, shift, scale) = (self.mouse.0, self.mods.shift_key(), crate::paint::Scale(self.scale));
+                let (x, shift, scale, modern) = (self.mouse.0, self.mods.shift_key(), crate::paint::Scale(self.scale), self.ui.modern());
                 if let (Some(Overlay::Program(card)), Some(text)) = (&mut self.ui.overlay, &mut self.text) {
-                    card.place(x, text, scale, shift);
+                    card.place(x, text, scale, shift, modern);
                 }
             }
             OAct::Copy(text) => self.request("clipboard_set", obj([("text", text.into())]), Pending::Ignore),

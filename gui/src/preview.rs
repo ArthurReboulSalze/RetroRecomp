@@ -7,6 +7,8 @@ use std::io::Write as _;
 
 #[path = "pictures.rs"]
 mod pictures;
+#[path = "modern_scenes.rs"]
+mod modern_scenes;
 
 /// The Python of the converter's services for the previews: `python` on Windows (where `python3` is the Store's stub).
 fn python() -> &'static str {
@@ -131,7 +133,7 @@ fn motion() {
         let layout = view::layout(&ui, &mut text, s, (width, (940.0 * scale) as i32));
         let mut pixels = vec![0u32; (width * height) as usize];
         let (mut canvas, pal) = (Canvas::new(&mut pixels, width, height), ui.pal);
-        canvas.corners = ui.corners; // as the window draws it (app/frame.rs)
+        ui.dress(&mut canvas); // as the window draws it (app/frame.rs)
         view::paint(&mut ui, &layout, &mut Paint { c: &mut canvas, text: &mut text, icons: &mut icons, pal, s });
         // the left part, where the band's group is
         let shown = (700.0 * scale) as usize;
@@ -175,7 +177,7 @@ fn band_states() {
         let layout = view::layout(ui, &mut text, s, (width, (940.0 * scale) as i32));
         let mut pixels = vec![0u32; (width * height) as usize];
         let (mut canvas, pal) = (Canvas::new(&mut pixels, width, height), ui.pal);
-        canvas.corners = ui.corners;
+        ui.dress(&mut canvas);
         view::paint(ui, &layout, &mut Paint { c: &mut canvas, text: &mut text, icons: &mut icons, pal, s });
         // the band's group, a little room on each side
         let band = &layout.band;
@@ -618,6 +620,7 @@ fn preview() {
         if ui.options_open {
             let machine = match name { "options-neogeo" | "options-machines-ng" => "ng", "options-megacd" => "megacd", "options-msx2plus" => "msx2plus", "options-least-machines" => "snes", "options-sms" => "sms", "options-gg" => "gg", _ if name.starts_with("ngbios") => "ng", _ => "scummvm" };
             ui.options.load(&answer, &ui.strings, machine);
+            ui.options.set_text(crate::options::STYLE, ui.style.name().into());
             if name.starts_with("ngbios-options-own") {
                 ui.options.set_text("ng_firmware", "own".into());
                 ui.options.set_text("ng_bios", r"D:\Retro-Recomp\datas\bios\Arcade\SNK\Neo Geo\neogeo.zip".into());
@@ -933,7 +936,7 @@ fn preview() {
         }
         let mut pixels = vec![0u32; (width * height) as usize];
         let mut canvas = Canvas::new(&mut pixels, width, height);
-        canvas.corners = ui.corners; // as the window draws it (app/frame.rs)
+        ui.dress(&mut canvas); // as the window draws it (app/frame.rs)
         let pal = ui.pal;
         let mut paint = Paint { c: &mut canvas, text: &mut text, icons: &mut icons, pal, s };
         view::paint(&mut ui, &layout, &mut paint);
@@ -1403,7 +1406,7 @@ fn drawn(ui: &mut Ui, text: &mut Text, icons: &mut Icons, size: (i32, i32), scal
     let layout = view::layout(ui, text, Scale(scale), size);
     let mut pixels = vec![0u32; (size.0 * size.1) as usize];
     let (mut canvas, pal) = (Canvas::new(&mut pixels, size.0, size.1), ui.pal);
-    canvas.corners = ui.corners; // as the window draws it (app/frame.rs)
+    ui.dress(&mut canvas); // as the window draws it (app/frame.rs)
     let mut p = Paint { c: &mut canvas, text, icons, pal, s: Scale(scale) };
     match layout.games.as_ref().map(|games| games.multi).filter(|pane| !ui.mp.popup && !pane.is_empty()) {
         Some(pane) => crate::mp_pane::paint(ui, pane, &mut p),

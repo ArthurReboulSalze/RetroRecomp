@@ -59,7 +59,7 @@ class Scripts(unittest.TestCase):
         self.assertIn('bool rrhk_restore_row(void) { return rrhk.row == rrhk_page_rows() - 1; }', menu)
         # the nine combinations, then Picture, Previous look, Display and Frame (15 and 16 December 2026: F3, Shift+F3, F4 and Ctrl+F4 on the
         # pad), then the Gamepad row and Restore defaults
-        self.assertIn('return RRHK_COMBO_ROWS + (rrhk_rewind_offered() ? 1 : 0) + 4;', menu)
+        self.assertIn('return RRHK_COMBO_ROWS + (rrhk_rewind_offered() ? 1 : 0) + 4 + (rrhk.machine->swap ? 1 : 0);', menu)      # the last: the machine's own swap, on none of these machines
         self.assertEqual((ab.DEVICE_ROW_UPS, ab.QUIT_PAD_UPS, ab.QUIT_KEY_UPS), (2, ab.COMBO_ROWS + 6, ab.COMBO_ROWS + 5))
 
 

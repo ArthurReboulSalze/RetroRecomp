@@ -65,6 +65,7 @@ public:
         plan_fetches();
     }
     // An NTSC Agnus, to be said before the first clock.
+    bool is_pal() const { return beamcon0 & 0x0020; }       // the 50 Hz picture is asked for, whatever the crystal
     void make_ntsc() { beamcon0 = 0, measure(); }
     // Moves the beam by one colour clock.
     Bus clock(ChipRam ram);

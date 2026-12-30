@@ -8,10 +8,9 @@ use crate::first_start::{SAct, Search, Setup, BIOS, LANGUAGE, ROMS};
 use crate::form::{Edit, Editing};
 use crate::json::{obj, Json};
 use crate::overlay::{Overlay, Picker, PickerWords};
-use crate::theme::{hex, Palette, CUSTOM};
+use crate::phone_app::PAct;
+use crate::theme::{hex, Palette, WindowStyle, CUSTOM};
 use winit::keyboard::Key;
-
-const STEPS: usize = 4;
 
 /// The panels, when they are on top.
 pub(crate) fn shown(ui: &Ui) -> Option<&Setup> {
@@ -31,7 +30,7 @@ fn waits(overlay: &Overlay) -> bool {
 }
 
 impl App {
-    fn setup(&mut self) -> Option<&mut Setup> {
+    pub(crate) fn setup(&mut self) -> Option<&mut Setup> {
         match self.ui.extras.panels.last_mut() {
             Some(Panel::Setup(setup)) => Some(setup),
             _ => None,
@@ -50,10 +49,11 @@ impl App {
 
     pub(crate) fn setup_open(&mut self, updated: Option<String>, again: bool) {
         self.ui.tooltip = None;
-        self.ui.extras.panels.push(Panel::Setup(Box::new(Setup::new(updated, again, crate::theme::CUSTOM_START))));
+        self.ui.extras.panels.push(Panel::Setup(Box::new(Setup::new(updated, again, crate::theme::CUSTOM_START, self.ui.phone.app.clone()))));
         self.x_request("setup", Json::Obj(Vec::new()), XPending::Setup);
         self.setup_roms(None);
         self.x_request("setup_bios", Json::Obj(Vec::new()), XPending::SetupBios);
+        self.phone_app_look();
     }
 
     /// What opened by itself since the last event waits behind the panels.
@@ -101,6 +101,7 @@ impl App {
 
     pub(crate) fn setup_act(&mut self, act: SAct) {
         let by_pad = self.ui.wall.other.by_pad;
+        self.ui.tooltip = None;
         let Some(setup) = self.setup() else { return };
         let step = setup.step;
         match act {
@@ -120,6 +121,13 @@ impl App {
                 }
             }
             SAct::Own => self.setup_theme(CUSTOM),
+            // as a theme: at once, and kept
+            SAct::Style(at) => {
+                if let Some(style) = WindowStyle::ALL.get(at).copied() {
+                    self.show_style(style);
+                    self.request("preferences", obj([("values", obj([("window_style", style.name().into())]))]), Pending::Ignore);
+                }
+            }
             SAct::Field(at) => {
                 setup.focus = None;
                 if setup.editing.as_ref().is_none_or(|(typing, _)| *typing != at) {
@@ -156,20 +164,31 @@ impl App {
                 setup.bios.search = Search::Copying;
                 self.x_request("setup_copy", Json::Obj(Vec::new()), XPending::SetupCopy);
             }
+            SAct::PhoneGet => self.phone_act(PAct::AppGet),
+            SAct::PhoneStop => self.phone_act(PAct::AppStop),
+            SAct::PhoneShow => self.phone_act(PAct::AppShow),
             SAct::Back => setup.go(step.saturating_sub(1)),
             // nothing is set by a skip: what was there stays
             SAct::Skip => setup.go(step + 1),
-            SAct::Next if step + 1 < STEPS => {
+            SAct::Next if step + 1 < setup.steps().len() => {
                 setup.go(step + 1);
                 if step == LANGUAGE {
-                    // the language the window opened in is the player's from now on, for the command line and the games too
-                    let language = setup.asked.clone().unwrap_or_else(|| self.ui.language.clone());
-                    self.request("preferences", obj([("values", obj([("language", language.into())]))]), Pending::Ignore);
+                    self.setup_language_kept();
                 }
+            }
+            SAct::SkipAll => {
+                self.setup_language_kept();
+                self.setup_close(Some(false));
             }
             SAct::Next => self.setup_close(Some(false)),
             SAct::Keep => self.setup_close(Some(true)),
         }
+    }
+
+    /// The language the window opened in, or the one just chosen, is the player's from now on, for the command line and the games too.
+    fn setup_language_kept(&mut self) {
+        let language = self.setup().and_then(|setup| setup.asked.clone()).unwrap_or_else(|| self.ui.language.clone());
+        self.request("preferences", obj([("values", obj([("language", language.into())]))]), Pending::Ignore);
     }
 
     fn setup_pick(&mut self, purpose: &str, title: &str, start: Option<String>) {
@@ -258,7 +277,7 @@ impl App {
     /// A theme chosen: the window takes it at once, and it is kept. One chosen by hand ends the random ones.
     fn setup_theme(&mut self, name: &str) {
         let custom = self.setup().and_then(|setup| setup.custom());
-        self.ui.pal = Palette::of(name, custom);
+        self.take_colours(Palette::of(name, custom));
         self.ui.theme = name.to_string();
         let mut values = vec![("theme".to_string(), Json::from(name)), ("theme_random".to_string(), false.into())];
         if let (CUSTOM, Some((background, accent))) = (name, custom) {
@@ -288,9 +307,9 @@ impl App {
             return;
         }
         let (control, shift) = (self.mods.control_key() || self.mods.super_key(), self.mods.shift_key());
-        let (language, theme) = (self.ui.language.clone(), self.ui.theme.clone());
+        let (language, theme, style) = (self.ui.language.clone(), self.ui.theme.clone(), self.ui.style);
         let languages = std::mem::take(&mut self.ui.languages);
-        let asked = self.setup().map(|setup| setup.key(key, typed, control, shift, (&language, &theme), &languages));
+        let asked = self.setup().map(|setup| setup.key(key, typed, control, shift, (&language, &theme, style), &languages));
         self.ui.languages = languages;
         match asked {
             Some(Ok(Some(act))) => self.extra_act(act),
@@ -311,6 +330,9 @@ impl App {
             if !answer.get("theme").is_null() {
                 self.ui.theme.clear();
                 self.start_theme(answer, true);
+            }
+            if let Some(style) = answer.get("window_style").opt_str() {
+                self.show_style(WindowStyle::read(style));
             }
             return;
         }

@@ -74,6 +74,13 @@ pub(crate) struct Asked {
     next: VecDeque<(Waiting, Option<Reply>)>,
 }
 
+impl Asked {
+    /// What waits while the converter looks; None once its card is on the screen.
+    pub(crate) fn looks(&self) -> Option<&Waiting> {
+        self.waiting.as_ref().filter(|_| self.looking)
+    }
+}
+
 /// The card: each copy by its file's name and its machine, its whole path while the pointer is on it. Keep is the gold button, and
 /// what Enter, Escape and a click outside the card do: a file goes on a press of « Remove » only.
 pub(crate) fn sheet(ui: &Ui, copies: &[Copy]) -> Sheet {

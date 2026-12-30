@@ -95,13 +95,13 @@ bool Sound::clock(int left, int right, bool light_filter, int16_t out[2]) {
     unseen++;
     clocks++;
     phase += rate;
-    if (phase < clock_rate) return false;
+    if (phase < counted) return false;
     sample(out);
     return true;
 }
 
 bool Sound::next_sample(int16_t out[2]) {
-    const uint32_t due = (clock_rate - phase + rate - 1) / rate, count = std::min(owed, due);
+    const uint32_t due = (counted - phase + rate - 1) / rate, count = std::min(owed, due);
     owed -= count, unseen += count, clocks += count, phase += count * rate;
     if (count < due) return false;
     sample(out);
@@ -109,7 +109,7 @@ bool Sound::next_sample(int16_t out[2]) {
 }
 
 void Sound::sample(int16_t out[2]) {
-    phase -= clock_rate;
+    phase -= counted;
     catch_up();
     for (int n = 0; n < 2; n++) {
         out[n] = static_cast<int16_t>(std::clamp(std::round(at[n].of[SUM] / clocks * LOUDNESS), -32768.0, 32767.0));

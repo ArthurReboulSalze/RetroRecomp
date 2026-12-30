@@ -59,8 +59,9 @@ pub enum Icon {
     // Options › Appearance: save the custom theme's colours under a name, and delete a theme saved so (24 px designs)
     Floppy,
     Cross,
-    /// The language, in the first start's panels.
+    /// The language and the window's style, in the first start's panels.
     Globe,
+    Window,
     // the parts of Options (24 px designs)
     Sliders,
     Chip,
@@ -87,9 +88,15 @@ impl Icon {
 #[derive(Default)]
 pub struct Icons {
     cache: HashMap<(Icon, Rgb, u32, bool), Image>,
+    /// « Moderne »'s thin-line pictures (modern/pictures.rs), by size and whether their outline is filled.
+    thin: HashMap<(crate::modern::pictures::Thin, usize, bool), Vec<u8>>,
 }
 
 impl Icons {
+    pub fn thin(&mut self, icon: crate::modern::pictures::Thin, side: usize, whole: bool) -> &[u8] {
+        self.thin.entry((icon, side, whole)).or_insert_with(|| crate::modern::pictures::mask(icon, side, whole))
+    }
+
     /// `icon` in `colour`, `size` real pixels wide (its height follows its design), with the red notification dot when
     /// `badge`.
     pub fn get(&mut self, icon: Icon, colour: Rgb, size: u32, badge: bool) -> &Image {
@@ -191,6 +198,14 @@ fn draw(icon: Icon, colour: Rgb, size: u32, badge: bool) -> Image {
             for (x, y) in [(7.5, 12.0), (10.0, 7.5), (15.0, 7.5)] {
                 p.disc(x, y, 1.6, Fill::Ink);
             }
+        }
+        Icon::Window => {
+            // a bar at its side, a list beside it
+            p.frame(2.0, 3.0, 22.0, 21.0, 2.0, 2.0, Fill::Ink);
+            p.rect(8.0, 3.0, 10.0, 21.0, 0.0, Fill::Ink);
+            p.rect(12.0, 7.0, 19.0, 9.0, 0.0, Fill::Ink);
+            p.rect(12.0, 11.0, 19.0, 13.0, 0.0, Fill::Ink);
+            p.rect(12.0, 15.0, 16.0, 17.0, 0.0, Fill::Ink);
         }
         Icon::Picture => {
             // the front of a game's box: its title's strip, then its picture

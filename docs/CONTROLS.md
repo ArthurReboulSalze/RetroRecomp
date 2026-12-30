@@ -117,8 +117,8 @@ F1 in a game lists the keys of that game, as you set them (its last section, **T
 | Sharp X68000 | [function keys](#computer-function-keys-the-computers), [mouse](#the-mouse-of-a-computer) | [X68000.md](X68000.md#5-controls-and-options) |
 | Atari ST | [keyboard games](#keyboard-games-on-a-computer) | [ATARI_ST.md](ATARI_ST.md#4-controls) |
 | Amiga and Amiga 1200 | [second joystick](#the-amigas-second-joystick-175), [mouse](#the-mouse-of-a-computer), [the CD32's pad](#the-cd32s-pad-amiga-1200) | [AMIGA.md](AMIGA.md) |
-| Amiga CD32 | [function keys](#computer-function-keys-the-computers), [mouse](#the-mouse-of-a-computer), [the CD32's pad](#the-cd32s-pad-amiga-1200) | [AMIGA_CD32.md](AMIGA_CD32.md#3-the-conversion) |
-| Commodore CDTV | [function keys](#computer-function-keys-the-computers), [mouse](#the-mouse-of-a-computer) | [AMIGA_CDTV.md](AMIGA_CDTV.md#3-the-conversion) |
+| Amiga CD32 | [keys](#the-amiga-cd32-and-the-cdtv), [mouse](#the-mouse-of-a-computer), [the CD32's pad](#the-cd32s-pad-amiga-1200) | [AMIGA_CD32.md](AMIGA_CD32.md#3-the-conversion) |
+| Commodore CDTV | [keys](#the-amiga-cd32-and-the-cdtv), [mouse](#the-mouse-of-a-computer) | [AMIGA_CDTV.md](AMIGA_CDTV.md#3-the-conversion) |
 | Philips CD-i | [the pointer](#the-pointer-of-a-cd-i) | [CDI.md](CDI.md#4-the-game) |
 | ZX Spectrum, Amstrad CPC | [keyboard games](#keyboard-games-on-a-computer) |  |
 | Commodore 64 | [here](#commodore-64) | [COMMODORE_64.md](COMMODORE_64.md#4-controls-saves-and-states) |
@@ -636,7 +636,7 @@ PLAY CD-I.
 ### Commodore 64
 
 In play, **player 1's joystick is in control port 2** (where the games for one player
-read it) and player 2's in port 1; **Ctrl+Alt+J** swaps them, kept per game. The pad's A is the fire button; **Ctrl+Alt+K** sends every key to the machine.
+read it) and player 2's in port 1; **Ctrl+Alt+J** swaps them, kept per game (the row **Swap ports** of the combinations: a button of the pad can do it too, [below](#one-key-for-the-pad-or-the-mouse)). The pad's A is the fire button; **Ctrl+Alt+K** sends every key to the machine.
 The keyboard is read by position: **Escape** is RUN/STOP, **Tab** CTRL, the left **Ctrl** (and left Alt) the Commodore key, **Page Up** RESTORE, **F1 to F8** the
 machine's f1 to f8 (an even one is SHIFT with the key before it), and the cursor keys are its two cursor keys. **Ctrl+Alt+Page Up / Page Down** change the disk of the set, the
 blank save disk last; a game on several disks says so at start, and the help lists both keys first. As on the other computers, the common shortcuts are under Ctrl: **Ctrl+M**, **Ctrl+`**, **Ctrl+Tab** held, **Ctrl+Backspace** held.
@@ -648,9 +648,17 @@ On the Amiga, player 2's gamepad page starts with a **Mouse port** row (1.7.5): 
 Enter or A changes it, and its icon shows what is plugged in the port now.
 
 On the Atari ST and the Amiga, player 1's gamepad page starts with an **Acts as** row (1.15.7): Joystick, or Mouse for a game that reads the
-mouse only. As the mouse, the left stick and the directions move the pointer, Button A is the left click, Button B the right click and Start
+mouse only, or **Both** at once (1.20.0; never at first: many two-player games read the mouse's port as the second joystick, so the pad would press for player 2 as well, until a second pad has played). As the mouse, the left stick and the directions move the pointer, Button A is the left click, Button B the right click and Start
 the Return key. It is kept per game; Captain Blood on the Atari ST starts on Mouse, every other game on Joystick. On the Amiga, choosing Mouse puts **Mouse port** back to Auto when it was on Pad 2, and a CD32 install
-has no such row. A CD32 disc has it: as the mouse, the pad keeps Play and its four other buttons.
+has no such row. The two consoles with a disc drive have it, with a third value, **Both** ([below](#the-amiga-cd32-and-the-cdtv)): as the mouse, a CD32's pad keeps Play and its four other buttons.
+
+### One key for the pad or the mouse
+
+**Ctrl+Alt+J** changes **Acts as** at once, in play (since 1.20.0): on the Amiga 500 and 1200 and the Atari ST the pad is the joystick, then the mouse (**Both** is chosen on the row); on the CD32 and the CDTV it is both, the
+joystick, then the mouse. A plate says it (« Pad: mouse »), and it is kept per game like the row, which shows the key. On the Commodore 64 the same key swaps the two joystick ports.
+
+It is a row of player 1's combinations in F2, **Pad or mouse** (**Swap ports** on the Commodore 64), the last one. Its keys can be moved or cleared there, always with Ctrl or Alt, and the gamepad page gives it a
+button or a combination of the pad, which has none at first. In a multiplayer match everyone's pad is their own; a guest who has a controller port of their own plays it as a joystick, and the key says so.
 
 On the computers (Sharp X68000 and Commodore Amiga), a click in the window captures the mouse and a mouse game
 captures it at launch. **Ctrl+Alt+M** or, since 1.7.0, a **press of the middle button** (the wheel) releases it: neither
@@ -662,6 +670,17 @@ On a real Amiga a two-player game (Lotus 2's split screen, Speedball 2) takes th
 player 2's pad does it: as soon as it is used, port 1 holds the joystick, and a motion or a click of the mouse gives the port back to the
 mouse; a plate says which device the port holds. **Mouse port**, on player 2's pad page, keeps the port on one device for a game that
 needs it (Auto, Mouse or Pad 2, kept per game). Player 2's keys and buttons are set on player 2's own pages, as on the other machines.
+
+### The Amiga CD32 and the CDTV
+
+They were sold without a keyboard, so since 1.20.0 Retro-Recomp's keys are direct there, as on a console: F1 help, F2 menu, F3 picture, F5 held for fast loading, F8 and F9 the quick
+states, M the sound, Tab held for fast forward. A game that wants the Amiga's function keys gets them with **Ctrl+F1 to Ctrl+F10** (F4 with Ctrl+Shift+F4, since Ctrl+F4 frames the picture on every
+console). **Ctrl+Alt+K** gives the whole keyboard to the game: F1 to F10, M and Tab are then the Amiga's and Retro-Recomp's keys are under Ctrl, as on the Amiga 500, until the same keys give it back.
+
+**A game made for the mouse** is played with the pad from its first second. On the CDTV the pad is the joystick and the mouse at once, as its remote control is either; on a disc that hears the mouse only it is
+the mouse, and on one that the mouse stops it is the joystick. On the CD32 it is the console's pad, whose games read the mouse's port as a second player's pad, and the mouse on a disc made for the mouse. The conversion
+decides from what the disc answered on its routes (`controls` in the report); **Acts as** on player 1's gamepad page (Joystick, Mouse, Both) changes it, per game. Once a second pad plays in the mouse's port, the first one
+leaves it alone. The PC's own mouse is taken by a click in the window.
 
 ### The CD32's pad (Amiga 1200)
 

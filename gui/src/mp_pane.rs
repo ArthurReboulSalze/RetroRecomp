@@ -64,8 +64,13 @@ struct Pick {
 
 pub fn paint(ui: &mut Ui, rect: Rect, p: &mut Paint) {
     let pal = p.pal;
-    p.c.fill(rect, pal.border);
-    p.c.fill(rect.inset(1, 1), pal.background);
+    if p.modern() {
+        // on the page itself, a thin line over it: its cards are the only frames
+        let t = p.tones();
+        p.c.fill(Rect::new(rect.x, rect.y, rect.w, crate::modern::kit::hair(p.s)), t.line);
+    } else {
+        p.block(rect, pal.border, pal.background, 14.0);
+    }
     let pick = Pick { title: selected(ui).map(|game| game.title.clone()), key: hostable(ui) };
     with_kit(ui, p, true, |k, mp, words| {
         mp.frame = rect;
@@ -104,7 +109,11 @@ pub fn close_mark(k: &mut Kit, rect: Rect, hit: Hit) {
     let pal = k.p.pal;
     let hover = k.hovered(hit);
     if hover {
-        k.p.c.round_rect(rect, k.px(5.0), pal.hover);
+        k.p.c.round_rect(rect, k.px(if k.p.modern() { 8.0 } else { 5.0 }), if k.p.modern() { pal.button } else { pal.hover });
+    }
+    if k.p.modern() {
+        k.p.thin(crate::modern::pictures::Thin::Cross, if hover { pal.text } else { pal.muted }, 18.0, rect.centre());
+        return k.hit(rect, hit);
     }
     let (cx, cy) = (rect.x as f32 + rect.w as f32 / 2.0, rect.y as f32 + rect.h as f32 / 2.0);
     let (arm, thick) = (k.p.s.0 * 4.5, k.p.s.0 * 1.6);
@@ -515,7 +524,7 @@ fn launch(k: &mut Kit, mp: &Mp, words: &Words, rect: Rect) -> i32 {
         Look::Grey => (pal.button, pal.disabled),
         Look::Refused => (pal.button, pal.error),
     };
-    k.p.c.round_rect(face, k.px(6.0), if held { crate::theme::mix(fill, 0x000000, 0.12) } else { fill });
+    k.p.c.round_rect(face, k.px(if k.p.modern() { 12.0 } else { 6.0 }), if held { crate::theme::mix(fill, 0x000000, 0.12) } else { fill });
     let word = if mp.host() && state.look == Look::Gold { words.t("mp_pane_launch") } else { state.word.clone() };
     let style = k.bold(12.0);
     let w = k.width(&word, style).min(rect.w - k.px(16.0));

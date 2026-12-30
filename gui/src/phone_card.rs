@@ -139,7 +139,7 @@ impl Card {
 
     pub fn paint(&mut self, p: &mut Paint, ui: &Ui, window: (i32, i32)) {
         let pal = p.pal;
-        p.c.fill_alpha(Rect::new(0, 0, window.0, window.1), 0, 110);
+        p.veil(window, 110);
         (self.asks, self.tips, self.hits) = Default::default();
         let phone = &ui.phone;
         let Some(known) = phone.first() else { return };
@@ -147,7 +147,7 @@ impl Card {
         let width = p.px(460.0).min(window.0 - p.px(24.0));
         let pad = p.px(22.0);
         let inner = width - 2 * pad;
-        let (heading, body, small) = (p.bold(9.0), p.ui(9.0), p.ui(8.0));
+        let (heading, body, small) = (p.title_style(&ui.tr("phone_title"), inner / 2), p.body(), p.small());
         let (heading_h, line, small_h) = (p.text.line_height(heading), p.text.line_height(body), p.text.line_height(small));
         // how many are ready, and what to do next
         let words = if phone.ready == 0 { ui.tr("phone_list_none") } else {
@@ -172,8 +172,7 @@ impl Card {
         let mut y = frame.y + pad;
 
         // the title, and the switch at its end, with its words
-        let title = ui.tr("phone_title").to_uppercase();
-        let title_w = p.text.draw(p.c, &title, x, y, heading, pal.gold);
+        let title_w = p.title(&ui.tr("phone_title"), x, y, heading);
         let (w, h) = crate::band::switch_size(p.s);
         let at = Rect::new(right - w, y + (heading_h - h) / 2, w, h);
         let lit = self.hover == Some(Hit::Switch);
@@ -222,8 +221,7 @@ impl Card {
         if !all.is_empty() {
             y += p.px(12.0);
             let list = Rect::new(x, y, inner, self.shown as i32 * row_h + 2);
-            p.c.fill(list, pal.border);
-            p.c.fill(list.inset(1, 1), pal.field);
+            let under = p.list_ground(list, pal.border);
             let bar = if self.total > self.shown { p.px(12.0) } else { 0 };
             for (slot, index) in (self.first..self.first + self.shown).enumerate() {
                 let rect = Rect::new(list.x + 1, list.y + 1 + slot as i32 * row_h, list.w - 2 - bar, row_h);
@@ -233,6 +231,7 @@ impl Card {
                 self.bar = Rect::new(list.right() - 1 - bar, list.y + 1, bar, list.h - 2);
                 p.scrollbar(self.bar, self.first as f32, self.shown as f32, self.total as f32, false);
             }
+            p.list_end(list, under);
             y = list.bottom();
         }
         y += p.px(16.0);
@@ -241,8 +240,7 @@ impl Card {
             let label = ui.tr(key);
             let w = (p.text.width(&label, body) + p.px(28.0)).max(p.px(90.0));
             let rect = Rect::new(end - w, y, w, button_h);
-            p.button_face(rect, Look::Plain, State { hover: self.hover.as_ref() == Some(&hit), ..State::default() });
-            p.text_centred(rect, &label, body, pal.text);
+            p.button(rect, &label, Look::Plain, State { hover: self.hover.as_ref() == Some(&hit), ..State::default() }, body);
             self.put(rect, hit, Some(act), None);
             end -= w + p.px(8.0);
         }
@@ -250,7 +248,7 @@ impl Card {
 
     fn paint_line(&mut self, p: &mut Paint, ui: &Ui, rect: Rect, index: usize, slot: usize, one: &Line) {
         let pal = p.pal;
-        let (style, small) = (p.ui(9.0), p.ui(8.0));
+        let (style, small) = (p.body(), p.small());
         if slot > 0 {
             p.c.fill(Rect::new(rect.x, rect.y, rect.w, 1), pal.subtle_border);
         }
