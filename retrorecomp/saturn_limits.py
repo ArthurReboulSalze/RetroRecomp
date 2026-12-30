@@ -137,8 +137,6 @@ def _settings(registers: dict[int, int]) -> list[str]:
     shown = get(0x020, 0)
     layers = [index for index in range(4) if shown & 1 << index] + ([4] if shown & 0x10 else [])
     found = []
-    if get(0x000, 0) & 2:
-        found.append('a 640-dot picture')
     if shown & 0x20:
         found.append('a second rotating layer')
     if any(get(0x0EA, 0) >> 2 * index & 3 > 1 for index in layers):
@@ -151,8 +149,6 @@ def _settings(registers: dict[int, int]) -> list[str]:
     mixed = get(0x0EC, 0)
     if special and mixed & 0x420 == 0x420 and not get(0x000, 0) & 2 and get(0x0E8, 0) & (mixed & shown & 0x1F | (mixed & 0x40) >> 1):
         found.append('four images mixed in one dot')
-    if 4 in layers and get(0x0B0, 0) & 3 > 1:
-        found.append('two rotations in one layer')
     windows = [get(0x0D0 + (index & 2), 0) >> 8 * (index & 1) & 0xFF for index in layers if index < 4] + ([get(0x0D4, 0) & 0xFF] if 4 in layers else [])
     mixing = get(0x0D6, 0) >> 8 if special else 0        # the window of the colour calculation, looked at for that transparency only
     if any(window & 0x20 for window in windows) or (mixing & 0x20 and get(0x0E0, 0) & 0x10):

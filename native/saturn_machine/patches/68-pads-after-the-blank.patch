@@ -4,8 +4,24 @@ Sega's SMPC User's Manual (1st edition, Rel.2, 1997; "Command issuance timing", 
 optimized") has the program ask during the vertical blank and the SMPC begin the collection at V-BLANK-OUT. The engine answered about 1 ms after the
 request, still inside the blank; V.R. Virtua Racing empties its buffer at V-BLANK-OUT and never heard a button. The manual gives no length: the
 engine's 1 ms is kept. Not done: with the collection time optimized (OPE 0), a console moves it later in the field, to end about 1 ms before the
-next blank. Changes the moment every game gets its pads. Test: tests/board.c.
+next blank. The packet holds the pads the host gave for
+the field: the copy made at the blank's beginning, which the released build handed out, would now be a field old, and has no reader left.
+Tests: tests/board.c, tests/pads.c.
 
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index fab33384b8164a77fbf75e9965092642c48a6961..40f57ec770161b80f985d65300398188bc301097 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -516,6 +516,9 @@ if(BUILD_TESTING)
+     target_include_directories(saturn-cd-pass-test PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/engine")
+     target_link_libraries(saturn-cd-pass-test PRIVATE saturnllr::machine)
+     add_test(NAME saturn_cd_pass COMMAND saturn-cd-pass-test)
++    add_executable(saturn-pads-test tests/pads.c)
++    target_link_libraries(saturn-pads-test PRIVATE saturnllr::machine)
++    add_test(NAME saturn_pads COMMAND saturn-pads-test)
+     if(NOT SATURNLLR_STOP_ON_MISS)
+         add_executable(saturn-sound-lost-test tests/sound_lost.c)
+         target_include_directories(saturn-sound-lost-test PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/engine")
 diff --git a/engine/digest.inc b/engine/digest.inc
 index 583c92fc3da84441c7d70818df1cd4eb6e5315e9..b81841ed54c119e0594d6064561e6d7a1c5bd26f 100644
 --- a/engine/digest.inc
@@ -21,10 +37,22 @@ index 583c92fc3da84441c7d70818df1cd4eb6e5315e9..b81841ed54c119e0594d6064561e6d7a
      TAKE_ARRAY(digest, smpc->input);
      TAKE_ARRAY(digest, smpc->output);
 diff --git a/engine/machine.c b/engine/machine.c
-index a21e437604aa4d3a1bedb44b5df27805d00b591b..1fa8b1f8044a474200cbfdb1e17c56f983b396b9 100644
+index a21e437604aa4d3a1bedb44b5df27805d00b591b..709339defc8f800b744b3e2dec4275ced6095bbc 100644
 --- a/engine/machine.c
 +++ b/engine/machine.c
-@@ -1867,6 +1867,7 @@ static Sh2StepResult advance_board(SaturnMachine *machine, uint64_t clocks, Sh2S
+@@ -1769,11 +1769,7 @@ static Sh2StepResult advance_board(SaturnMachine *machine, uint64_t clocks, Sh2S
+     SaturnProfiler *profile = machine->profile;
+     ++profile->live.board_passes;
+     saturn_profile_bucket(profile, SATURN_PERF_SMPC);
+-#ifdef SATURNLLR_FUNCTION_CPU
+-    const SaturnDigitalPad *pads = machine->latched_pads;
+-#else
+     const SaturnDigitalPad *pads = machine->pads;
+-#endif
+     const SaturnSmpcEvent system_event = saturn_smpc_advance(
+         &machine->smpc, pads, machine->sound.running, clocks);
+     if (system_event == SATURN_SMPC_INTERRUPT)
+@@ -1867,6 +1863,7 @@ static Sh2StepResult advance_board(SaturnMachine *machine, uint64_t clocks, Sh2S
          machine->execution->field = machine->frames;
  #endif
          machine->scu.irq_pending |= SCU_IRQ_VBLANK_OUT;
@@ -152,3 +180,115 @@ index 841dcc1c3e879e01e8accbc9d35dff08593aa53c..0555a183b201548ecf2ce77958fd262e
      static SaturnCdBlock cd;
      saturn_cd_reset(&cd, NULL);
      CHECK(saturn_cd_read(&cd, 0x05890018, 2, &value) && value == 0x0043);
+diff --git a/tests/pads.c b/tests/pads.c
+new file mode 100644
+index 0000000000000000000000000000000000000000..e39ddded295d351183cfe73a0ce7c3d28ac90359
+--- /dev/null
++++ b/tests/pads.c
+@@ -0,0 +1,106 @@
++#include "saturnllr/machine.h"
++#include "saturnllr/mods.h"
++#include "signal_program.h"
++
++#include <stdio.h>
++#include <string.h>
++
++/* The pads a program holds at the end of a field are those the host gave before it, in every build. The program asks for them in each vertical blank,
++   alone or after the status, as nearly all games do, and waits for them; they come after the blank (68), when the host has given the next field's:
++   a copy made at the blank's beginning would be one field old. The buttons change at each field. A state taken while it waits goes on the same. */
++#define CHECK(test) do { if (!(test)) { fprintf(stderr, "pads, %s: line %d: %s\n", status ? "after the status" : "alone", __LINE__, #test); return 1; } } while (0)
++
++enum { HELD = 0, PACKETS = 1, IN_THE_BLANK = 2 };                       /* words at SIGNAL_DATA */
++
++static uint8_t bios[SATURN_BIOS_SIZE];
++
++static bool pads_program(bool status)
++{
++    enum { TO_MASTER, SLAVE, DISPLAY, BLANK, STATUS, PADS, BUSY };
++    static SignalAssembler assembler;
++    SignalAssembler *a = &assembler;
++    *a = (SignalAssembler){.bios = bios, .ok = true};
++    begin(a, TO_MASTER, SLAVE);
++    literal(a, 8, 0x25f80000);                                          /* the VDP2 */
++    literal(a, 2, 0x8000); op(a, 0x2821);                               /* MOV.W R2,@R8: the display on */
++    literal(a, 7, 0x20100000);                                          /* the SMPC: its inputs, */
++    literal(a, 10, 0x2010001f);                                         /* its command, */
++    literal(a, 11, 0x20100063);                                         /* its busy flag, */
++    literal(a, 12, 0x20100021);                                         /* its answers */
++    literal(a, 3, 0x20100061);                                          /* and its status */
++    op(a, 0xe600);                                                      /* MOV #0,R6: packets */
++    a->label[DISPLAY] = a->pc;
++    op(a, 0x8582); op(a, 0xc808); jump(a, BF, DISPLAY);                 /* MOV.W @(4,R8),R0; TST #8,R0; BF: until the display */
++    a->label[BLANK] = a->pc;
++    op(a, 0x8582); op(a, 0xc808); jump(a, BT, BLANK);                   /* until the next blank */
++    op(a, 0xe000 | status); op(a, 0x8071);                              /* MOV #status,R0; MOV.B R0,@(1,R7) */
++    op(a, 0xe008); op(a, 0x8073);                                       /* the pads */
++    op(a, 0xe0f0); op(a, 0x8075);
++    op(a, 0xe001); op(a, 0x2b00);                                       /* busy */
++    op(a, 0xe010); op(a, 0x2a00);                                       /* INTBACK */
++    if (status) {
++        a->label[STATUS] = a->pc;
++        op(a, 0x6030); op(a, 0xc820); jump(a, BT, STATUS);              /* MOV.B @R3,R0; TST #20h,R0; BT: more to come */
++        op(a, 0xe080); op(a, 0x8071);                                   /* continue */
++        a->label[PADS] = a->pc;
++        op(a, 0x6030); op(a, 0xc880); jump(a, BT, PADS);
++    }
++    a->label[BUSY] = a->pc;
++    op(a, 0x60b0); op(a, 0xc801); jump(a, BF, BUSY);                    /* MOV.B @R11,R0; TST #1,R0; BF */
++    op(a, 0x84c4); op(a, 0x600c); op(a, 0x4018); op(a, 0x6203);         /* the third answer: MOV.B @(4,R12),R0; EXTU.B; SHLL8; MOV R0,R2 */
++    op(a, 0x84c6); op(a, 0x600c); op(a, 0x220b); op(a, 0x2922);         /* the fourth: OR R0,R2; MOV.L R2,@R9 */
++    op(a, 0x7601); op(a, 0x1961);                                       /* ADD #1,R6; MOV.L R6,@(4,R9) */
++    op(a, 0x8582); op(a, 0xc908); op(a, 0x1902);                        /* AND #8,R0; MOV.L R0,@(8,R9): was it still the blank */
++    jump(a, BRA, DISPLAY);
++    a->label[SLAVE] = a->pc;
++    jump(a, BRA, SLAVE);
++    link(a);
++    return a->ok;
++}
++
++static uint32_t word(SaturnMachine *machine, unsigned number)
++{
++    uint8_t bytes[4] = {0};
++    saturn_machine_mod_read(machine, SIGNAL_DATA + 4 * number, bytes, sizeof(bytes));
++    return (uint32_t)bytes[0] << 24 | (uint32_t)bytes[1] << 16 | (uint32_t)bytes[2] << 8 | bytes[3];
++}
++
++static Sh2StepResult field(SaturnMachine *machine, unsigned number)     /* the host: the field's number is its buttons */
++{
++    saturn_machine_set_digital_pad(machine, 1, true, (uint16_t)(number << 3));
++    return saturn_machine_run_frame(machine);
++}
++
++static int run(bool status)
++{
++    static const Sh2Catalog none = {0};
++    memset(bios, 0, sizeof(bios));
++    CHECK(pads_program(status));
++    SaturnMachine *machine = saturn_machine_create(bios, sizeof(bios), &none, NULL, 0);
++    CHECK(machine && saturn_machine_power_on(machine) == SH2_STEP_OK);
++    for (unsigned number = 1; number < 60; ++number) {
++        CHECK(field(machine, number) == SH2_STEP_OK);
++        if (number < 5)
++            continue;
++        CHECK(((uint16_t)~word(machine, HELD) >> 3) == number && !word(machine, IN_THE_BLANK));
++    }
++    const uint32_t packets = word(machine, PACKETS);
++    CHECK(packets >= 56);
++    /* A field ends after the blank does, before the pads come: this state is taken while the program waits for them. */
++    SaturnMachineState *state = saturn_machine_save_state(machine);
++    CHECK(state && field(machine, 60) == SH2_STEP_OK && word(machine, PACKETS) == packets + 1);
++    const uint64_t after = saturn_machine_digest(machine);
++    CHECK(field(machine, 61) == SH2_STEP_OK && saturn_machine_load_state(machine, state));
++    CHECK(field(machine, 60) == SH2_STEP_OK && saturn_machine_digest(machine) == after && ((uint16_t)~word(machine, HELD) >> 3) == 60);
++    saturn_machine_free_state(state);
++    saturn_machine_destroy(machine);
++    return 0;
++}
++
++int main(void)
++{
++    if (run(false) || run(true))
++        return 1;
++    puts("pads: the program has this field's at its end");
++    return 0;
++}

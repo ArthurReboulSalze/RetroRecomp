@@ -50,7 +50,9 @@ class PictureTests(unittest.TestCase):
     def test_the_settings_of_a_lost_picture_are_named_for_the_layers_shown_only(self):
         found = saturn_limits.pictures(lost(1680, '000=8010 020=0011 0ea=0202 0d0=0020') + lost(1696, '000=8012 020=0021 0ea=0008'), 400)
         self.assertEqual((found['checked'], found['not_drawn'], found['first_not_drawn']), (400, 2, 1680))
-        self.assertEqual(found['asked_for'], ['a priority that changes with the dot', 'a window made of sprites', 'a 640-dot picture', 'a second rotating layer'])
+        self.assertEqual(found['asked_for'], ['a priority that changes with the dot', 'a window made of sprites', 'a second rotating layer'])
+        # A 640-dot screen and two rotations in one layer are drawn: neither is the reason.
+        self.assertEqual(saturn_limits.pictures(lost(16, '000=8002 020=0011 0b0=0002'), 4)['asked_for'], [])
         unknown = saturn_limits.pictures(lost(16, '000=8010 00e=930b'), 4)
         self.assertEqual(unknown['asked_for'], [])
         self.assertIn('VDP2 settings 000=8010 00e=930b', saturn_limits.pictures_in_words(unknown))
