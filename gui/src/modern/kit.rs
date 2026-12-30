@@ -415,6 +415,10 @@ impl Paint<'_, '_> {
             self.lit_line(rect, 10.0, t.accent);
         }
         let middle = rect.y + rect.h / 2;
+        if rect.w <= rect.h + self.px(4.0) {
+            // no room for its words: its picture alone (its hint says them)
+            return self.thin_whole(icon, if on || state.hover { t.accent } else { t.muted }, 16.0, rect.centre(), on);
+        }
         self.thin_whole(icon, if on || state.hover { t.accent } else { t.muted }, 16.0, (rect.x + self.px(19.0), middle), on);
         let style = plain(self.s, BODY);
         self.line_left(Rect::new(rect.x + self.px(33.0), rect.y, rect.w - self.px(39.0), rect.h), words, style, t.text);

@@ -194,7 +194,25 @@ pub fn layout(ui: &Ui, text: &mut Text, s: Scale, l: &mut Layout, m: &mut Placed
         foot = top;
     }
     // --- between them: the page's own buttons, then what goes on
+    let first = l.buttons.len();
     y = page_buttons(ui, text, s, l, m, (x, w), y, at, middle, height);
+    // a window lower than the bar's buttons (the least one of a small screen at 150 or 200 %): what does not fit over « More » is left to its menu,
+    // which lists it first. Nothing is ever placed under « More » or the player (review of 30 December 2026)
+    let limit = foot - s.px(2.0);
+    let mut left_out = Vec::new();
+    let mut at_button = 0;
+    l.buttons.retain(|(btn, rect)| {
+        at_button += 1;
+        let fits = at_button <= first || rect.bottom() <= limit;
+        if !fits {
+            left_out.push(*btn);
+        }
+        fits
+    });
+    if !left_out.is_empty() {
+        y = l.buttons[first..].iter().map(|(_, rect)| rect.bottom() + s.px(at.gap)).max().unwrap_or(y.min(limit));
+    }
+    *ui.bar_left_out.borrow_mut() = left_out;
     middle_of(ui, text, s, l, m, (x, w), (y, foot), height);
     // --- over « More », on every page: a long job that the queue's figures do not say (ROMs read, a line prepared or stopped, games deleted). It
     // takes its line only where nothing is lost for it: beside the queue's ring, or where it would hide the queue's figures or the machines, the
@@ -304,11 +322,20 @@ fn page_buttons(ui: &Ui, text: &mut Text, s: Scale, l: &mut Layout, m: &Placed, 
         return y;
     }
     row(l, &mut y, Btn::ConvertAll, at.primary);
-    row(l, &mut y, Btn::Convert, at.second);
+    if !m.folded {
+        row(l, &mut y, Btn::Convert, at.second);
+    }
     if m.folded {
         if height < FOLDED_LOW && !ui.converting {
+            row(l, &mut y, Btn::Convert, at.second);
             row(l, &mut y, Btn::Retry, at.plain);           // Pause and Stop have nothing to hold: their room is the ring's
+        } else if height < FOLDED_LOW {
+            // a line runs in a low window: what holds it comes before what adds to it (the last ones are the first left to « More »)
+            for (btn, h) in [(Btn::Pause, at.plain), (Btn::Stop, at.plain), (Btn::Convert, at.second), (Btn::Retry, at.plain)] {
+                row(l, &mut y, btn, h);
+            }
         } else {
+            row(l, &mut y, Btn::Convert, at.second);
             for btn in [Btn::Pause, Btn::Stop, Btn::Retry] {
                 row(l, &mut y, btn, at.plain);
             }

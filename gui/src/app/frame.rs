@@ -185,7 +185,8 @@ impl App {
         if let Some(at) = self.mp_tick() {
             wake = Some(wake.map_or(at, |other| other.min(at)));
         }
-        if self.ui.modern() && !self.ui.wall.open && self.ui.portrait_play().is_some() {
+        // (as today's corner: only while the window is in front; and nothing plays behind its own menu)
+        if self.ui.modern() && !self.ui.wall.open && self.ui.wall.focused_window && self.ui.overlay.is_none() && self.ui.portrait_play().is_some() {
             moving(33);
         }
         self.pad_gate();

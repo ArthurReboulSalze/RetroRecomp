@@ -249,6 +249,8 @@ pub struct Ui {
     pub lit_since: Option<Instant>,
     /// The bar as last laid out, for the hint of its button.
     pub bar_folded: std::cell::Cell<bool>,
+    /// « Moderne »: the page's buttons the bar had no room for in this window (a low one); « More » lists them first.
+    pub bar_left_out: std::cell::RefCell<Vec<crate::view::Btn>>,
     pub bar_logo: Option<((i32, u32, u32), Image)>,
     /// Options › « Tips »: the card at the foot of the left panel (on unless turned off; Arthur, 18 December 2026).
     pub tips: bool,

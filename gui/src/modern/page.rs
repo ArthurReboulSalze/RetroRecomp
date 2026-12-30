@@ -278,19 +278,27 @@ fn columns(ui: &Ui, room: i32, s: Scale) -> crate::columns::Own {
 /// The empty list's block, from its top: the picture when there is room for it, the title, the sentence, the two buttons.
 struct Blank {
     art: Option<i32>,
-    title: i32,
-    hint: i32,
+    title: Option<i32>,
+    hint: Option<i32>,
     buttons: i32,
 }
 
 fn blank(text: &Text, s: Scale, area: Rect) -> Blank {
     let (title_h, hint_h, tile) = (text.line_height(strong(s, 18.0)), text.line_height(plain(s, 14.0)), s.px(54.0));
-    let words = title_h + s.px(8.0) + hint_h + s.px(20.0) + s.px(36.0);
+    let (buttons, around) = (s.px(36.0), 2 * s.px(8.0));
+    let words = title_h + s.px(8.0) + hint_h + s.px(20.0) + buttons;
+    // a list lower than its words (the least window of a small screen): the sentence goes first, then the title; the two buttons always stay inside it
+    if area.h < words + around {
+        let titled = area.h >= title_h + s.px(12.0) + buttons + around;
+        let high = buttons + if titled { title_h + s.px(12.0) } else { 0 };
+        let y = area.y + ((area.h - high) / 2).max(0);
+        return Blank { art: None, title: titled.then_some(y), hint: None, buttons: y + high - buttons };
+    }
     let art = area.h >= words + tile + s.px(16.0) + s.px(64.0);
     let mut y = area.y + (area.h - words - if art { tile + s.px(16.0) } else { 0 }) / 2;
     let picture = art.then_some(y);
     y += if art { tile + s.px(16.0) } else { 0 };
-    Blank { art: picture, title: y, hint: y + title_h + s.px(8.0), buttons: y + title_h + s.px(8.0) + hint_h + s.px(20.0) }
+    Blank { art: picture, title: Some(y), hint: Some(y + title_h + s.px(8.0)), buttons: y + title_h + s.px(8.0) + hint_h + s.px(20.0) }
 }
 
 /// The count behind the page's name: nothing for an empty list.
@@ -703,11 +711,15 @@ fn empty(ui: &Ui, area: Rect, p: &mut Paint) {
         p.thin(Thin::Tray, t.accent, 26.0, at.centre());
     }
     let room = frame.inset(p.px(16.0), 0);
-    let line = p.text.line_height(title);
-    p.text_centred(Rect::new(room.x, block.title, room.w, line), &ui.strings.t("empty_title"), title, t.text);
-    let words = ui.strings.t(if crate::display::drops_off() { "empty_hint_no_drop" } else { "empty_hint" });
-    let line = p.text.line_height(hint);
-    p.text_centred(Rect::new(room.x, block.hint, room.w, line), &words, hint, t.muted);
+    if let Some(y) = block.title {
+        let line = p.text.line_height(title);
+        p.text_centred(Rect::new(room.x, y, room.w, line), &ui.strings.t("empty_title"), title, t.text);
+    }
+    if let Some(y) = block.hint {
+        let words = ui.strings.t(if crate::display::drops_off() { "empty_hint_no_drop" } else { "empty_hint" });
+        let line = p.text.line_height(hint);
+        p.text_centred(Rect::new(room.x, y, room.w, line), &words, hint, t.muted);
+    }
 }
 
 /// A silent job the bar has no line for (side.rs): the window's last line says it, whatever the page.

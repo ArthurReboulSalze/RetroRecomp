@@ -674,6 +674,18 @@ pub fn layout(ui: &Ui, text: &mut Text, s: Scale, area: Rect, narrow: bool, mach
     let widest = |text: &mut Text, entries: Vec<String>| entries.iter().map(|entry| text.width(entry, field)).max().unwrap_or(0);
     let console_w = (widest(text, console_entries(ui)) + s.px(32.0)).clamp(s.px(110.0), size(190.0, 206.0));
     let state_w = (widest(text, state_entries(ui)) + s.px(32.0)).clamp(s.px(130.0), size(240.0, 260.0));
+    // « Moderne », a narrow page (a small screen's window with the bar opened by hand): the favourites' picture alone, then the lists give of their
+    // width, so that the search stays in the window
+    let chip_whole = crate::modern::kit::button_width(text, s, &ui.strings.t("favorites_only"), None, true);
+    let taken = |console: i32, state: i32, chip: i32| if machines { 0 } else { console + s.px(8.0) } + state + s.px(10.0) + chip + s.px(6.0) + s.px(120.0);
+    let chip_w = if modern && !narrow && taken(console_w, state_w, chip_whole) > area.w { field_h } else { chip_whole };
+    let (mut console_w, mut state_w) = (console_w, state_w);
+    if modern && !narrow {
+        let over = (taken(console_w, state_w, chip_w) - area.w).max(0);
+        let from_state = over.min(state_w - s.px(130.0));
+        state_w -= from_state;
+        console_w -= (over - from_state).min(console_w - s.px(110.0));
+    }
     let mut x = area.x;
     if !machines {
         l.console = Rect::new(x, area.y, console_w, field_h);
@@ -684,9 +696,8 @@ pub fn layout(ui: &Ui, text: &mut Text, s: Scale, area: Rect, narrow: bool, mach
     let favorites_w = s.px(15.0) + s.px(7.0) + text.width(&ui.strings.t("favorites_only"), field) + s.px(4.0);
     l.favorites = Rect::new(x, area.y + (field_h - s.px(15.0).max(text.line_height(field))) / 2, favorites_w, s.px(15.0).max(text.line_height(field)));
     if modern {
-        let wide = crate::modern::kit::button_width(text, s, &ui.strings.t("favorites_only"), None, true);
-        l.favorites = Rect::new(x - s.px(2.0), area.y, wide, field_h);
-        x += wide + s.px(6.0);
+        l.favorites = Rect::new(x - s.px(2.0), area.y, chip_w, field_h);
+        x += chip_w + s.px(6.0);
     } else {
         x += favorites_w + s.px(14.0);
     }

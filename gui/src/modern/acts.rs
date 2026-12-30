@@ -27,6 +27,12 @@ pub fn picture(action: &Action) -> (Option<Thin>, bool) {
             Btn::Discord => Thin::Community,
             Btn::Credits => Thin::Info,
             Btn::Board => Thin::Trophy,
+            Btn::Pause => Thin::Pause,
+            Btn::Stop | Btn::GamesStop => Thin::Stop,
+            Btn::Retry | Btn::Reconvert => Thin::Retry,
+            Btn::Play => Thin::Play,
+            Btn::MpHost => Thin::Multi,
+            Btn::MpJoin => Thin::SignIn,
             _ => return (None, false),
         },
         Action::Retry => Thin::Retry,
@@ -95,10 +101,15 @@ pub(crate) fn more_items(ui: &Ui) -> Vec<Item> {
     let cascade = |icon: Thin, key: &str, enabled: bool, right: String, items: Vec<Item>| Item::With {
         icon: Some(icon), right, news: false, hint: None, item: Box::new(Item::Cascade { label: ui.tr(key), enabled, items }),
     };
-    let mut items = vec![
+    // what the bar had no room for in this window, first
+    let mut items: Vec<Item> = ui.bar_left_out.borrow().iter().filter_map(|btn| Some(button(*btn, btn.words(ui.paused).0?, String::new()))).collect();
+    if !items.is_empty() {
+        items.push(Item::Separator);
+    }
+    items.extend([
         if ui.options_open { line(Btn::Options, ui.tr("options_close"), true, String::new(), false) } else { button(Btn::Options, "options", String::new()) },
         line(Btn::Update, ui.tr("updates_word"), ui.enabled(Btn::Update), if news { ui.tr("new_word") } else { String::new() }, news),
-    ];
+    ]);
     if ui.phone.offered {
         items.push(button(Btn::Phone, "phone_title", ui.phone.first().map_or(String::new(), |known| known.name.clone())));
         items.push(line(Btn::PhoneServe, ui.tr("phone_serve"), true, switch(ui.phone.serving), false));
