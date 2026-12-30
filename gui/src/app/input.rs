@@ -258,7 +258,10 @@ impl App {
         self.ui.hover = target;
         self.ui.tooltip = None;
         self.hover_since = target.map(|_| Instant::now());
-        self.ui.lit_since = self.hover_since.filter(|_| self.ui.modern());
+        // « Moderne »: a button's line grows; a list's rows passed over ask no frames of their own
+        let grows = matches!(target, Some(Target::Button(_) | Target::SystemField | Target::VideoField | Target::FormatField | Target::Opt(..) | Target::GConsole | Target::GState
+                                          | Target::GFavorites | Target::Card(_) | Target::GMachine(_)));
+        self.ui.lit_since = self.hover_since.filter(|_| grows && self.ui.modern());
         let field = self.option_field_at(target);
         if let Some(window) = &self.window {
             window.set_cursor(match target {
