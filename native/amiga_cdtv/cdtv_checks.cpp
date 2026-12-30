@@ -231,6 +231,14 @@ static void sound() {
     check(first == second, "and ends in the same state");
     b.lines(160 * SECTOR_LINES);
     check(!(b.status() & 0x04) && !b.board->playing(), "it ends by itself");
+    // A stop is told twice, or cdtv.device never gives back the play it stops (Defender of the Crown II).
+    b.send({0x0B, 2, 1, 0, 0, 0, 0});
+    b.lines(60 * SECTOR_LINES);
+    b.status();
+    b.send({0x0A, 0, 0, 0, 0, 0, 0});
+    check((b.status() & 0x04) && !b.board->playing(), "a stop is told at once, still playing, and nothing is heard");
+    b.lines(2 * SECTOR_LINES);
+    check(!(b.status() & 0x24), "then the disc is still");
 }
 
 // The part of the picture a player is shown: in the middle of what the program opens, whatever the console's own screen was.
