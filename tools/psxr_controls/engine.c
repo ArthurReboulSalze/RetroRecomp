@@ -29,9 +29,18 @@ static void end_of_frame(void) {
     pads[0] = pads[1] = 0xFFFF;
     for (int p = 0; p < 2; ++p) if (analog_asked[p] && !--analog_asked[p]) analog[p] = !analog[p];
 }
+/* RR_FREE_BIOS: a game whose only BIOS is the free one. The engine then looks for this name beside its program, whatever path it is given. */
+int psx_bios_has_selectable(void) { return !SDL_getenv("RR_FREE_BIOS"); }
+static int free_bios_there(void) {
+    char held[16] = "";
+    FILE *file = fopen("bios/openbios.bin", "rb");
+    if (file) { held[fread(held, 1, sizeof held - 1, file)] = 0; fclose(file); }
+    return !strcmp(held, "not read");
+}
 int SDL_main(int argc, char *argv[]) {
     (void)argc; (void)argv;
     wchar_t own[1024];
+    if (free_bios_there() == psx_bios_has_selectable()) return 7;
     if (!rr_psxr_module(NULL, own, 1024)) return 8;             /* dropped by the linker once: psxr_main.c, module_kept */
     rr_psxr_cards("cards", (const MemcardSlotConfig[2]){{NULL, 1}, {NULL, 1}});
     rr_psxr_vblank(end_of_frame);

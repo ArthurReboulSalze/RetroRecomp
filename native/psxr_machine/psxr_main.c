@@ -784,6 +784,7 @@ DWORD WINAPI rr_psxr_module(HMODULE module, wchar_t *out, DWORD size) {
 static DWORD (WINAPI *const volatile module_kept)(HMODULE, wchar_t *, DWORD) = rr_psxr_module;
 /* The BIOS travels in the program, as in the other core's games (psx_build.py): the engine reads it by its path, so it is put in the folder. */
 enum { BIOS_RESOURCE = 104 };
+static bool cannot_write;               /* why the game does not start: its folder, not its file */
 static bool write_bios(const wchar_t *folder) {
     static wchar_t file[4200];
     size_t size;
@@ -795,10 +796,26 @@ static bool write_bios(const wchar_t *folder) {
     free(old);
     return same || write_whole(_wfopen(file, L"wb"), data, size, NULL, 0);
 }
+/* A game with no other BIOS than the free one: the engine takes no path for it and goes by a name of its own, bios/openbios.bin beside the program (main.cpp, resolve_bios_for_runtime),
+ * which for it is `home` (rr_psxr_module). Until 30 December 2026 it was not there, and no game without a BIOS of the player's started. `given`: that BIOS, where the game has it. */
+int psx_bios_has_selectable(void);      /* 0: the free BIOS is the only one in the program */
+static bool free_bios(const wchar_t *given) {
+    static wchar_t file[4200];
+    if (psx_bios_has_selectable()) return true;
+    if (swprintf(file, 4200, L"%ls\\bios", home) < 0) return false;
+    rr_mkdir(file);
+    if (rr_wide_append(file, 4200, L"\\openbios.bin")) return false;
+    size_t size = 0, there = 0;
+    uint8_t *data = read_whole(given, &size), *old = read_whole(file, &there);
+    const bool same = data && old && there == size && !memcmp(old, data, size), done = same || (data && write_whole(_wfopen(file, L"wb"), data, size, NULL, 0));
+    cannot_write = data && !done;
+    free(data);
+    free(old);
+    return done;
+}
 /* Where the engine finds the sheets of the discs and the BIOS: engine/disc in the game's own place, written from the game itself. Its images are
  * read out of the game (psxr_pack.hpp). A check may name a folder that has them all as files instead, in RR_PSXR_FILES. */
 int rr_pack_open(const char *program, const char *folder);
-static bool cannot_write;               /* why the game does not start: its folder, not its file */
 static bool files_folder(wchar_t *out, size_t capacity) {
     static wchar_t self[4096];
     static char program[8192], folder[8192];
@@ -821,7 +838,7 @@ static bool describe_game(void) {
     if (!files_folder(folder, 4096)) return false;
     if (swprintf(file, 4200, L"%ls\\bios.bin", folder) < 0) return false;
     if (given && *given && rr_wide_copy(file, 4200, given)) return false;
-    if (!rr_exists(file) || !rr_to_utf8(file, bios_file, sizeof bios_file)) return false;
+    if (!rr_exists(file) || !free_bios(file) || !rr_to_utf8(file, bios_file, sizeof bios_file)) return false;
     if (swprintf(file, 4200, L"%ls\\game.toml", home) < 0 || !rr_to_utf8(file, description, sizeof description)) return false;
     FILE *f = _wfopen(file, L"wb");
     if (!f) { cannot_write = true; return false; }

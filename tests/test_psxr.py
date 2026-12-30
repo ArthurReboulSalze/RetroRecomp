@@ -661,6 +661,7 @@ class OurWindow(unittest.TestCase):
         # no graphics card, or one that stops giving pictures: the CPU draws and the game goes on to its last frame
         for name in ('no card', 'lost card'):
             self.assertEqual(answer[name], {'exit': 0, 'renderer': 'cpu', 'card_refused': True, 'scale': 4, 'drawn': 4, 'frames': 90}, name)
+        self.assertEqual(answer['free bios'], [(0, 30), (0, 30)])       # a player with no BIOS: the free one is where the engine looks for it
         self.assertEqual(answer['shapes'], selftest.SHAPES)       # Aspect ratio and Overscan crop
         self.assertEqual(answer['heavy'], {'resolution=0': 0, 'resolution=1': 1})        # a resolution too heavy for the PC is said, once
         # a pad that loses a button, and a pad whose mode never changes, are seen
