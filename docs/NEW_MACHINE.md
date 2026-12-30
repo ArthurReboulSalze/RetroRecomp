@@ -482,7 +482,8 @@ label=...)` plus a `request_identity` hook that hashes the verified firmware: a 
 differ from one run to the next (`tests/test_std_baseline.py` caught it). Each firmware option also gets its line in
 `RECOGNISERS` of `retrorecomp/firmware_search.py` (keyed by the option's name: the check the conversion already makes, or digests
 in `KNOWN_DIGESTS`), so that Options' « Find firmware in a folder… » looks for it; that module is interface code, so the line
-moves no stamp. Gate: G1.
+moves no stamp. And its line in `FIRMWARE_NEED` of `retrorecomp/systems/registry.py`: whether every game needs the player's file, some do, or none
+(a free one or a fetched one takes its place), as the machine's page says it; the first start's BIOS panel reads it. Gate: G1.
 
 **3. Detection and input.** `retrorecomp/<module>.py` (a reader returning an object with `sha256`, `size` or `data`). The
 extensions come from `profile.extensions` (`ROM_CANDIDATE_EXTENSIONS` is derived; only a foreign format the converter does

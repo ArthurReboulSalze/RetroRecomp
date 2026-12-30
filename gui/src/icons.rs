@@ -53,7 +53,6 @@ pub enum Icon {
     Floppy,
     Cross,
     /// The language, in the first start's panels.
-    #[cfg(test)]
     Globe,
     // the parts of Options (24 px designs)
     Sliders,
@@ -139,7 +138,6 @@ fn draw(icon: Icon, colour: Rgb, size: u32, badge: bool) -> Image {
             p.rect(8.0, 14.0, 16.0, 15.0, 0.0, Fill::Ink);
             p.rect(8.0, 16.5, 14.0, 17.5, 0.0, Fill::Ink);
         }
-        #[cfg(test)]
         Icon::Globe => {
             p.ring(12.0, 12.0, 10.0, 2.0, None, Fill::Ink);
             p.ring(12.0, 12.0, 4.5, 1.8, Some(10.0), Fill::Ink);

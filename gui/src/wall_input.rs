@@ -62,13 +62,14 @@ impl App {
         self.ui.wall.other.by_pad = true;
         let target = pad_target(&self.ui);
         // as a click on another button does (app.rs, Action::Btn): the bar on its way to the front-end's tile gives it up
-        if !matches!(target, PadTarget::Wall | PadTarget::Nothing) && matches!(button, "lb" | "rb" | "y" | "a" | "quit") {
+        if !matches!(target, PadTarget::Wall | PadTarget::Setup | PadTarget::Nothing) && matches!(button, "lb" | "rb" | "y" | "a" | "quit") {
             self.ui.band_motion.lead(None, Instant::now());
         }
         match (target, button) {
             (PadTarget::Wall, _) => self.wall_pad(button, dx, dy),
             (PadTarget::Nothing, _) => {}
             (PadTarget::Dialog, _) => self.pad_dialog(button, dx, dy),
+            (PadTarget::Setup, _) => self.setup_pad(button, dx, dy),
             (PadTarget::Room, "move" | "a" | "b") => self.mp_pad(button, dx, dy),
             (PadTarget::Room, "lb" | "rb" | "start" | "y") if self.ui.mp.popup => {}     // the front-end behind it stays as it is
             (PadTarget::List, "move") if dx != 0 && self.ui.room_shown() => self.mp_pad(button, dx, dy),
@@ -524,6 +525,8 @@ pub(crate) enum PadTarget {
     Room,
     /// A dialog of the window over the converter (the quit card, a question): the pad answers it, nothing behind it acts.
     Dialog,
+    /// The first start's panels.
+    Setup,
     Nothing,
 }
 
@@ -543,6 +546,10 @@ pub(crate) fn pad_target(ui: &Ui) -> PadTarget {
     let typing = ui.games.editing.is_some() || ui.mp.editing.is_some() || ui.options.editing.is_some();
     if ui.room_shown() && ui.overlay.is_none() && ui.extras.panels.is_empty() && ui.wall.menu.is_none() && (ui.mp.popup || ui.mp.pad.is_some()) {
         return if typing { PadTarget::Nothing } else { PadTarget::Room };
+    }
+    // the first start's panels are over everything, the front-end too; the folder picker they open is a dialog
+    if crate::first_start_app::shown(ui).is_some() {
+        return if ui.overlay.is_some() { PadTarget::Dialog } else { PadTarget::Setup };
     }
     if ui.wall.open {
         return PadTarget::Wall;
@@ -566,6 +573,7 @@ pub(crate) fn question_shown(ui: &Ui) -> Option<String> {
         (Some(Overlay::Dialog(dialog)), _) => Some(format!("{}\n{}", dialog.title, dialog.message)),
         (Some(Overlay::Program(card)), _) => Some(format!("program {}", card.draft)),
         (Some(Overlay::Picker(picker)), _) => Some(picker.words.title.clone()),
+        (None, _) if crate::first_start_app::shown(ui).is_some() => Some("first start".into()),
         (None, Some(menu)) if ui.wall.open => Some(menu.heading.clone()),
         _ => None,
     }

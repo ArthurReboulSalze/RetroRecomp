@@ -1,0 +1,324 @@
+//! What the first start's panels ask of the window and of the converter (first_start.rs draws them, retrorecomp/ui_bridge_setup.py answers).
+//! Each choice applies and is kept at once. While they show, what would open by itself waits behind (`setup_first`) and comes when they end;
+//! the queue, a restored batch and dropped files go on under them.
+
+use crate::app::{Action, App, Pending, Ui};
+use crate::extras_app::{Panel, XPending};
+use crate::first_start::{SAct, Search, Setup, LANGUAGE, ROMS};
+use crate::form::{Edit, Editing};
+use crate::json::{obj, Json};
+use crate::overlay::{Overlay, Picker, PickerWords};
+use crate::theme::{hex, Palette, CUSTOM};
+use winit::keyboard::Key;
+
+const STEPS: usize = 4;
+
+/// The panels, when they are on top.
+pub(crate) fn shown(ui: &Ui) -> Option<&Setup> {
+    match ui.extras.panels.last() {
+        Some(Panel::Setup(setup)) => Some(setup),
+        _ => None,
+    }
+}
+
+/// A card that is not the panels' own to have over them: a picker they opened, the window's closing question, a player's call.
+fn waits(overlay: &Overlay) -> bool {
+    match overlay {
+        Overlay::Picker(_) => false,
+        Overlay::Dialog(dialog) => !dialog.choices.iter().any(|choice| matches!(choice.action, Action::Mp(_))),
+        _ => true,
+    }
+}
+
+impl App {
+    fn setup(&mut self) -> Option<&mut Setup> {
+        match self.ui.extras.panels.last_mut() {
+            Some(Panel::Setup(setup)) => Some(setup),
+            _ => None,
+        }
+    }
+
+    /// The hello says they are due: `updated`, the version of a player who had an earlier one, '' for a new player.
+    pub(crate) fn setup_at_start(&mut self, hello: &Json) {
+        let due = hello.get("setup");
+        if due.is_null() || self.ui.extras.panels.iter().any(|panel| matches!(panel, Panel::Setup(_))) {
+            return;
+        }
+        let updated = Some(due.get("updated").str().to_string()).filter(|version| !version.is_empty());
+        self.setup_open(updated, false);
+    }
+
+    pub(crate) fn setup_open(&mut self, updated: Option<String>, again: bool) {
+        self.ui.tooltip = None;
+        self.ui.extras.panels.push(Panel::Setup(Box::new(Setup::new(updated, again, crate::theme::CUSTOM_START))));
+        self.x_request("setup", Json::Obj(Vec::new()), XPending::Setup);
+        self.x_request("setup_roms", Json::Obj(Vec::new()), XPending::SetupRoms);
+        self.x_request("setup_bios", Json::Obj(Vec::new()), XPending::SetupBios);
+    }
+
+    /// What opened by itself since the last event waits behind the panels.
+    pub(crate) fn setup_first(&mut self) {
+        if shown(&self.ui).is_some() && self.ui.overlay.as_ref().is_some_and(waits) {
+            self.ui.extras.setup_waiting.extend(self.ui.overlay.take());
+        }
+    }
+
+    /// The panels are over: what waited comes, one card at a time. And the panels asked for in Options, once it is saved and closed.
+    pub(crate) fn setup_due(&mut self) -> bool {
+        if self.ui.extras.setup_again && !self.ui.options_open && self.quiet() {
+            self.ui.extras.setup_again = false;
+            self.setup_open(None, true);
+            return true;
+        }
+        if self.ui.extras.setup_waiting.is_empty() || !self.quiet() {
+            return false;
+        }
+        self.ui.overlay = Some(self.ui.extras.setup_waiting.remove(0));
+        true
+    }
+
+    /// Closed: at once with `ended`, else to come back at the next start, on the first panel.
+    pub(crate) fn setup_close(&mut self, ended: Option<bool>) {
+        let searching = self.setup().is_some_and(|setup| matches!(setup.bios.search, Search::Running(_)));
+        self.ui.extras.panels.retain(|panel| !matches!(panel, Panel::Setup(_)));
+        self.ui.tooltip = None;
+        if searching {
+            self.request("firmware_cancel", Json::Obj(Vec::new()), Pending::Ignore);
+        }
+        if let Some(keep) = ended {
+            self.x_request("setup_end", obj([("keep", keep.into())]), XPending::SetupEnd);
+        }
+    }
+
+    pub(crate) fn setup_act(&mut self, act: SAct) {
+        let Some(setup) = self.setup() else { return };
+        let step = setup.step;
+        match act {
+            SAct::Language(at) => self.pick_language(at),
+            SAct::Theme(at) => {
+                if let Some(name) = crate::theme::names().nth(at) {
+                    self.setup_theme(name);
+                }
+            }
+            SAct::Own => self.setup_theme(CUSTOM),
+            SAct::Field(at) => {
+                setup.focus = None;
+                if setup.editing.as_ref().is_none_or(|(typing, _)| *typing != at) {
+                    let text = setup.colours[at].clone();
+                    setup.editing = Some((at, Editing::new(String::new(), &text)));
+                }
+            }
+            SAct::Colour(at) => {
+                let colour = setup.colours[at].clone();
+                let title = self.ui.tr(if at == 0 { "theme_background" } else { "theme_accent" });
+                let fields = obj([("colour", colour.into()), ("title", title.into()), ("owner", Json::Num(self.owner_handle()))]);
+                self.x_request("native_colour", fields, XPending::SetupColour(at));
+            }
+            SAct::RomFolder => {
+                let start = setup.roms.as_ref().filter(|folder| folder.answered).map(|folder| folder.path.clone());
+                self.setup_pick("setup_roms", "roms_root", start);
+            }
+            SAct::BiosFolder => {
+                let start = setup.bios.folder.as_ref().map(|(path, _)| path.clone());
+                self.setup_pick("setup_bios", "firmware_search_choose", start);
+            }
+            SAct::BiosSearch => {
+                let folder = setup.bios.folder.as_ref().map(|(path, _)| path.clone());
+                self.setup_search(folder);
+            }
+            SAct::BiosStop => {
+                setup.bios.search = Search::Before;
+                self.ui.extras.setup_search += 1;
+                self.request("firmware_cancel", Json::Obj(Vec::new()), Pending::Ignore);
+            }
+            SAct::BiosCopy => {
+                setup.bios.search = Search::Copying;
+                self.x_request("setup_copy", Json::Obj(Vec::new()), XPending::SetupCopy);
+            }
+            SAct::Back => setup.go(step.saturating_sub(1)),
+            // nothing is set by a skip: what was there stays
+            SAct::Skip => setup.go(step + 1),
+            SAct::Next if step + 1 < STEPS => {
+                setup.go(step + 1);
+                if step == LANGUAGE {
+                    // the language the window opened in is the player's from now on, for the command line and the games too
+                    let language = self.ui.language.clone();
+                    self.request("preferences", obj([("values", obj([("language", language.into())]))]), Pending::Ignore);
+                }
+            }
+            SAct::Next => self.setup_close(Some(false)),
+            SAct::Keep => self.setup_close(Some(true)),
+        }
+    }
+
+    fn setup_pick(&mut self, purpose: &str, title: &str, start: Option<String>) {
+        let ui = &self.ui;
+        let words = PickerWords { title: ui.tr(title), choose: ui.tr("picker_choose"), cancel: ui.tr("picker_cancel"), all_files: ui.tr("picker_all_files"),
+                                  rom_files: ui.tr("picker_all_files") };
+        let start = start.unwrap_or_else(|| self.home_dir.clone());
+        self.ui.picker_for = Some(purpose.into());
+        self.show_picker(Picker::new(true, words, start.clone(), Vec::new()), start);
+    }
+
+    /// A folder chosen for one of the panels.
+    pub(crate) fn setup_picked(&mut self, purpose: &str, paths: Vec<String>) {
+        let Some(folder) = paths.into_iter().next() else { return };
+        if purpose == "setup_roms" {
+            self.setup_root(folder);
+        } else {
+            if let Some(setup) = self.setup() {
+                setup.bios.folder = Some((folder.clone(), false));
+            }
+            self.setup_search(Some(folder));
+        }
+    }
+
+    fn setup_root(&mut self, folder: String) {
+        let Some(setup) = self.setup() else { return };
+        setup.looking = Some(folder.clone());
+        self.x_request("setup_roms", obj([("root", folder.into())]), XPending::SetupRoms);
+    }
+
+    /// A folder dropped on the ROM folder's panel is the one to keep; anything else, or anywhere else, joins the queue behind as ever.
+    pub(crate) fn setup_drop(&mut self, paths: &[String]) -> bool {
+        let folder = paths.first().filter(|path| paths.len() == 1 && std::path::Path::new(path).is_dir()).cloned();
+        match (self.setup().map(|setup| setup.step), folder) {
+            (Some(ROMS), Some(folder)) => {
+                self.setup_root(folder);
+                true
+            }
+            _ => false,
+        }
+    }
+
+    fn setup_search(&mut self, folder: Option<String>) {
+        let (Some(folder), Some(setup)) = (folder, self.setup()) else { return };
+        setup.bios.search = Search::Running(0);
+        self.ui.extras.setup_search += 1;
+        let asked = self.ui.extras.setup_search;
+        self.x_request("setup_search", obj([("folder", folder.into())]), XPending::SetupSearch(asked));
+    }
+
+    /// A theme chosen: the window takes it at once, and it is kept. One chosen by hand ends the random ones.
+    fn setup_theme(&mut self, name: &str) {
+        let custom = self.setup().and_then(|setup| setup.custom());
+        self.ui.pal = Palette::of(name, custom);
+        self.ui.theme = name.to_string();
+        let mut values = vec![("theme".to_string(), Json::from(name)), ("theme_random".to_string(), false.into())];
+        if let (CUSTOM, Some((background, accent))) = (name, custom) {
+            values.push(("theme_custom".into(), vec![hex(background), hex(accent)].into()));
+        }
+        self.request("preferences", obj([("values", Json::Obj(values))]), Pending::Ignore);
+    }
+
+    fn setup_colour_changed(&mut self) {
+        if self.setup().is_some_and(|setup| setup.custom().is_some()) {
+            self.setup_theme(CUSTOM);
+        }
+    }
+
+    pub(crate) fn setup_paste(&mut self, pasted: &str) {
+        if let Some((at, mut editing)) = self.setup().and_then(|setup| setup.editing.take()) {
+            if let Some(setup) = self.setup() {
+                editing.insert(&mut setup.colours[at], pasted.trim());
+                setup.editing = Some((at, editing));
+            }
+            self.setup_colour_changed();
+        }
+    }
+
+    pub(crate) fn setup_key(&mut self, key: &Key, typed: Option<&str>) {
+        let (control, shift) = (self.mods.control_key() || self.mods.super_key(), self.mods.shift_key());
+        let (language, theme) = (self.ui.language.clone(), self.ui.theme.clone());
+        let languages = std::mem::take(&mut self.ui.languages);
+        let asked = self.setup().map(|setup| setup.key(key, typed, control, shift, (&language, &theme), &languages));
+        self.ui.languages = languages;
+        match asked {
+            Some(Ok(Some(act))) => self.extra_act(act),
+            Some(Err(Edit::Changed)) => self.setup_colour_changed(),
+            Some(Err(Edit::Paste)) => self.x_request("clipboard_get", Json::Obj(Vec::new()), XPending::SetupPaste),
+            Some(Err(Edit::Copy(chosen))) => self.request("clipboard_set", obj([("text", chosen.into())]), Pending::Ignore),
+            _ => {}
+        }
+    }
+
+    pub(crate) fn setup_answer(&mut self, pending: XPending, answer: &Json, error: Option<String>) {
+        if let XPending::SetupEnd = pending {
+            // « Keep my settings »: the window shows again what the settings were
+            if !answer.get("strings").obj().is_empty() {
+                let code = answer.get("language").str().to_string();
+                self.setup_language(code, answer);
+            }
+            if !answer.get("theme").is_null() {
+                self.ui.theme.clear();
+                self.start_theme(answer, true);
+            }
+            return;
+        }
+        let asked = self.ui.extras.setup_search;
+        let Some(setup) = self.setup() else { return };
+        match pending {
+            XPending::Setup => {
+                setup.pc = answer.get("language").str().to_string();
+                if let Some((background, accent)) = crate::theme::custom_pair(answer.get("theme_custom")) {
+                    setup.colours = [hex(background), hex(accent)];
+                }
+            }
+            XPending::SetupRoms if error.is_some() => setup.looking = None,
+            XPending::SetupRoms if answer.get("late").bool() => {}
+            XPending::SetupRoms => setup.take_roms(answer),
+            XPending::SetupBios => setup.take_machines(answer),
+            // one that was stopped since says nothing any more
+            XPending::SetupSearch(number) if number != asked => {}
+            XPending::SetupSearch(_) if error.is_some() || answer.get("cancelled").bool() => setup.bios.search = Search::Before,
+            XPending::SetupSearch(_) => {
+                setup.take_machines(answer);
+                setup.bios.search = Search::Done { found: answer.get("found").num() as usize, already: answer.get("already").num() as usize };
+            }
+            XPending::SetupCopy if error.is_some() => setup.bios.search = Search::Before,
+            XPending::SetupCopy => {
+                setup.take_machines(answer);
+                setup.bios.search = Search::Copied { copied: answer.get("copied").num() as usize, failed: answer.get("failed").num() as usize };
+            }
+            XPending::SetupColour(_) if error.is_some() || !answer.get("available").bool() => setup.no_chooser = true,
+            XPending::SetupColour(at) => {
+                if let Some(colour) = crate::theme::parse_colour(answer.get("colour").str()) {
+                    setup.colours[at] = hex(colour);
+                    self.setup_colour_changed();
+                }
+            }
+            XPending::SetupPaste => self.setup_paste(answer.get("text").str()),
+            _ => {}
+        }
+    }
+
+    /// How many files the search looked at so far.
+    pub(crate) fn setup_progress(&mut self, files: u64) {
+        if let Some(Search::Running(seen)) = self.setup().map(|setup| &mut setup.bios.search) {
+            *seen = files;
+        }
+    }
+
+    /// The gamepad on the panels: its directions are the arrows, A is Enter, B is Back. B never closes them.
+    pub(crate) fn setup_pad(&mut self, button: &str, dx: i32, dy: i32) {
+        use winit::keyboard::NamedKey;
+        let key = match button {
+            "move" if dx < 0 => NamedKey::ArrowLeft,
+            "move" if dx > 0 => NamedKey::ArrowRight,
+            "move" if dy < 0 => NamedKey::ArrowUp,
+            "move" => NamedKey::ArrowDown,
+            "a" => NamedKey::Enter,
+            "b" => NamedKey::BrowserBack,
+            _ => return,
+        };
+        self.ui.wall.pad_keys.push(key);
+    }
+
+    pub(crate) fn setup_escape(&mut self) -> bool {
+        if shown(&self.ui).is_none() {
+            return false;
+        }
+        self.setup_close(None);
+        true
+    }
+}

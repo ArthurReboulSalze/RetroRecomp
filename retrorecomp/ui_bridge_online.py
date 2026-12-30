@@ -250,7 +250,8 @@ class OnlineServices:
                 for item in self.items.values() if item.system and item.sha256]
 
     def collector(self, cancel, progress=True):
-        """base_sync.discoveries_collector with the bridge's values; its progress as `knowledge_progress` events."""
+        """base_sync.discoveries_collector with the bridge's values; its progress as `knowledge_progress` events. Without progress it is the
+        send that leaves by itself: it reads no folder of the player's (Arthur, 30 December 2026)."""
         from .base_sync import discoveries_collector
         from .ui_bridge import conversion_preferences
         last = [0.0]
@@ -262,7 +263,7 @@ class OnlineServices:
             last[0] = now
             self.channel.event('knowledge_progress', stage=stage, done=done, total=total)
         return discoveries_collector(self.compiled_inventory, conversion_preferences(self.saved), self.knowledge_known(),
-                                     cancel, told if progress else None, log=self.log)
+                                     cancel, told if progress else None, log=self.log, search=progress)
 
     @background
     def op_knowledge_collect(self, kind):

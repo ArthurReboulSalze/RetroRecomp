@@ -101,6 +101,43 @@ for _profile in (MASTER_SYSTEM, GAME_GEAR, GAME_BOY, NES, MEGA_DRIVE, SUPER_NINT
 del _profile
 
 
+# What each machine that takes firmware asks of its player: `own`, no game starts without the player's file; `some`, only some games do;
+# `nothing`, a free BIOS, or one the converter fetches with its owner's leave, takes the place of an empty field. Then the options of that
+# file. As its page of docs/ says. It is here, beside the registration, and not in the profile: a word there moves the machine's game stamp.
+# tests/test_first_start.py holds it against the profiles' own options, a machine more or less fails it.
+OWN, SOME, NOTHING = 'own', 'some', 'nothing'
+FIRMWARE_NEED = {
+    'coleco': (OWN, 'coleco_bios'),
+    'pcecd': (OWN, 'pcecd_system_card'),
+    'cdi': (OWN, 'cdi_player_rom'),
+    'megacd': (OWN, 'megacd_bios'),
+    'saturn': (OWN, 'saturn_bios'),
+    'gba': (OWN, 'gba_bios'),
+    'cps2': (OWN, 'qsound_rom'),
+    'cd32': (OWN, 'cd32_roms'),
+    'cdtv': (OWN, 'cdtv_roms'),
+    'c64': (OWN, 'c64_kernal', 'c64_basic', 'c64_chars', 'c64_drive'),
+    'x68': (OWN, 'x68_ipl', 'x68_cgrom'),
+    'cps1': (SOME, 'qsound_rom'),                       # the QSound boards
+    'amiga': (SOME, 'amiga_kickstart'),                 # the games on disks, and the WHDLoad installs that ask for one
+    'a1200': (SOME, 'a1200_kickstart'),
+    'msx': (SOME, 'msx_bios'),                          # the cartridges written in BASIC
+    'msx2': (SOME, 'msx2_bios', 'msx2_subrom'),
+    'msx2plus': (SOME, 'msx2plus_bios', 'msx2plus_subrom', 'msx2plus_diskrom'),        # and the disks
+    'ng': (NOTHING, 'ng_bios'),                         # NeoFree BIOS, built in
+    'psx': (NOTHING, 'psx_bios'),                       # OpenBIOS
+    'atarist': (NOTHING, 'atarist_tos'),                # EmuTOS
+    'zxs': (NOTHING, 'zxs_rom48', 'zxs_rom128'),        # fetched
+    'cpc': (NOTHING, 'cpc_system', 'cpc_amsdos'),       # fetched
+}
+
+
+def firmware_need(system_id: str) -> tuple[str, tuple[str, ...]]:
+    """(what the machine asks: OWN, SOME or NOTHING, '' for one that takes no firmware; the options of that file)."""
+    need = FIRMWARE_NEED.get(system_id)
+    return (need[0], tuple(need[1:])) if need else ('', ())
+
+
 def all_profiles() -> tuple[SystemProfile, ...]:
     """Every console the converter knows, whether or not this installation can convert it."""
     return tuple(_REGISTERED)

@@ -28,11 +28,12 @@ mod display;
 mod earlier;
 mod extras;
 mod extras_app;
-// drawn for Arthur's word, not wired yet: nothing outside the pictures uses it
-#[cfg(test)]
 mod first_start;
+mod first_start_app;
 #[cfg(test)]
 mod first_start_scenes;
+#[cfg(test)]
+mod first_start_tests;
 mod form;
 mod games;
 mod games_app;

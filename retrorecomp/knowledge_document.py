@@ -472,7 +472,7 @@ def _collect_schema3(game, report: dict | None, outcome: dict) -> None:
 _collect_cps1 = _collect_schema3
 
 
-def collect_knowledge(games, locate=None, context: str = '', progress=None) -> dict:
+def collect_knowledge(games, locate=None, context: str = '', progress=None, keep_missing: bool = True) -> dict:
     """The discoveries of `games` (compiled-games entries), counted, unwritten.
 
     Qualified hints come from successful conversions; raw observations are
@@ -487,7 +487,8 @@ def collect_knowledge(games, locate=None, context: str = '', progress=None) -> d
     located or read, nothing is validated again and the cache file is not
     rewritten when no game changed). The cache is also saved every
     CACHE_CHECKPOINT games and when the count stops on an error, so a count
-    that is interrupted does not start over.
+    that is interrupted does not start over. `keep_missing` False (`locate` looked nowhere): a game whose ROM was not
+    found is not kept so.
     """
     current = _current_engines()
     (cache, cache_why), fresh, outcomes, misses, seen = _read_cache(), {}, {}, [], set()
@@ -564,7 +565,7 @@ def collect_knowledge(games, locate=None, context: str = '', progress=None) -> d
                         outcome['omitted']['ram_only'] += ram_only
             outcomes[key] = (game, outcome)
             counted.add(key)
-            if signature:
+            if signature and (keep_missing or not outcome['omitted']['missing_rom']):
                 fresh[f'{game.system}:{game.identity}'] = {'signature': signature, 'outcome': outcome}
             if (done + 1) % CACHE_CHECKPOINT == 0:
                 _save_cache(fresh)

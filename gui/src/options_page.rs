@@ -344,6 +344,7 @@ fn general(ui: &Ui, f: &mut Flow) {
     }, |f| {
         f.section(t("options_startup"));
         checks(f, &["load_roms_at_start", "restore_queue_at_start", "use_shared_base", "startup_update_check", "beta_channel"]);
+        f.line(vec![Piece::Button(Act::Setup, t("setup_again"), free, tip(&ui.strings, "tip_setup_again"))]);
         f.end();
         f.section(t("front_end"));
         checks(f, &["start_front_end"]);

@@ -329,6 +329,35 @@ class StartTests(PlacesCase):
         self.assertEqual(data_places.at_start().news(self.data), [])
         self.assertFalse(data_places.file(data_places.SAID).exists())
 
+    def test_a_copy_left_for_ever_asks_nobody(self):
+        """On a computer whose port is reserved, the question takes two seconds: once is enough."""
+        self.put(f'{SETTINGS}/queue.json', 'mine')
+        self.put('queue.json', 'by 1.15.6')
+        self.player(1)
+        with patch('retrorecomp.window.another_open', side_effect=AssertionError('asked')):
+            self.assertEqual(list(data_places.at_start().double), ['queue.json'])
+        self.put('front-end.json')
+        with patch('retrorecomp.window.another_open', return_value=False) as asked:
+            self.assertEqual(data_places.at_start().moved, ['front-end.json'])
+        asked.assert_called_once()
+
+    def test_a_link_at_the_root_beside_a_file_in_its_place_is_one_too_many(self):
+        self.put(f'{SETTINGS}/queue.json', 'mine')
+        (self.data / 'kept.json').write_text('elsewhere', encoding='utf-8')
+        try:
+            (self.data / 'queue.json').symlink_to('kept.json')
+        except OSError:
+            self.skipTest('no right to make a link')
+        report = data_places.settle(self.data)
+        self.assertEqual((list(report.double), report.held), (['queue.json'], []), 'the one in settings is used: not « used where it is »')
+
+    def test_a_mark_no_reader_can_follow_is_said_again(self):
+        self.put(f'{SETTINGS}/queue.json', 'mine')
+        self.put('queue.json', 'by 1.15.6')
+        self.put(f'{SETTINGS}/{data_places.SAID}', '[' * 200_000)
+        self.assertEqual(len(data_places.at_start().news(self.data)), 1)
+        self.assertEqual(data_places.at_start().news(self.data), [])
+
     def test_the_files_of_a_folder_that_does_not_move_are_said_in_one_line(self):
         self.old_folder()
         with patch.object(data_places, '_rename', side_effect=PermissionError(13, 'Accès refusé')):

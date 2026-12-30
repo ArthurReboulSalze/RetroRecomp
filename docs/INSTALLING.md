@@ -25,6 +25,26 @@ about an unknown publisher: it is explained in
 [Windows security warnings](#windows-security-warnings) and is not a virus
 alert.
 
+## The first start
+
+Four panels open over the window the first time, and once after the update to 1.20.0. Each applies at once and can be changed later in
+Options:
+
+1. **The language**, the installer's or your computer's already chosen.
+2. **The colours**: one of the ten themes, or your own from a background and an accent.
+3. **Your ROM folder**, when all your games are already in one. It is only remembered: no game in it is read, counted, added to the list
+   or converted, then or at the next start. Retro-Recomp looks at the names of its direct subfolders to know which machine has which (the names
+   Batocera, Recalbox, RetroPie and RetroBat use). A network folder that does not answer within three seconds is kept as you gave it. One
+   exception, said on the panel: Retro-Recomp's own `ROMS` folder, whose games join the list at each start because an option of its own says
+   so ([ROM folders](#rom-folders)).
+4. **The BIOS files**, for the machines whose games need yours: it looks in a folder when you ask, and copies what it finds when you ask
+   ([below](#files-some-machines-need-from-you)).
+
+**Skip** changes nothing. Closed before the end (Escape, or the window), they come back at the next start with what you had chosen. After an update
+they show your present settings, and **Keep my settings** ends them at once, with everything as it was. Your list, a batch that was interrupted and files
+dropped on the window are behind them and there afterwards. The keyboard (arrows, Tab, Enter) and the gamepad (directions, A, B to go back) work
+too. To see them again: Options › General › **First-start panels…**. The command line never shows them.
+
 ## Your first game
 
 1. Start Retro-Recomp.

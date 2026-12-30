@@ -577,8 +577,9 @@ class RomSources:
             files = disk_sets(files, self.directory / 'x68000-sets').paths
         return files[:MAX_GAMES]
 
-    def resolve(self, games, preferences, *, known=(), cancel=None, progress=lambda title:None):
-        """Worker-only: bounded recursive lookup, ZIPs included, no writes to ROMs."""
+    def resolve(self, games, preferences, *, known=(), cancel=None, progress=lambda title:None, search=True):
+        """Worker-only: bounded recursive lookup, ZIPs included, no writes to ROMs. `search` False: only the paths already known are looked at,
+        no folder is walked (what runs by itself, never at the player's word)."""
         cancel = cancel or Event()
         candidates = {}
         resolved = []
@@ -592,7 +593,7 @@ class RomSources:
                 direct += [report.get('source_rom', ''), report.get('rom', {}).get('path', '')]
             except (OSError, ValueError, TypeError):pass
             source = next((Path(p) for p in dict.fromkeys(direct) if p and self.matches(p, game)), None)
-            if source is None:
+            if source is None and search:
                 if game.system not in candidates:
                     candidates[game.system] = self.candidates(preferences, game.system, cancel)
                 if candidates[game.system]:
