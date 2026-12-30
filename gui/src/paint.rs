@@ -109,6 +109,30 @@ impl Paint<'_, '_> {
         if self.modern() { self.pal.text } else { self.pal.gold }
     }
 
+    /// The side of a QR code drawn with modules of `module` pixels, its quiet margin of four modules included.
+    pub fn code_side(code: &crate::qr::Code, module: i32) -> i32 {
+        (code.side() as i32 + 8) * module
+    }
+
+    /// How many pixels a module of a QR code takes: whole ones at every scale, so that it stays sharp (three at 100 %: a code of 41 modules is about
+    /// four centimetres wide, which a phone reads from where the player sits).
+    pub fn code_module(&self) -> i32 {
+        (3.0 * self.s.0).round().max(2.0) as i32
+    }
+
+    /// A QR code from (x, y): black on white with its quiet margin, whatever the theme (a coloured or inverted one is not read by every phone).
+    pub fn code(&mut self, code: &crate::qr::Code, x: i32, y: i32, module: i32) {
+        let side = Self::code_side(code, module);
+        self.c.round_rect(Rect::new(x, y, side, side), module, 0xffffff);
+        for row in 0..code.side() {
+            for column in 0..code.side() {
+                if code.dark(column, row) {
+                    self.c.fill(Rect::new(x + (column as i32 + 4) * module, y + (row as i32 + 4) * module, module, module), 0x000000);
+                }
+            }
+        }
+    }
+
     /// A card's title from (x, y); its width.
     pub fn title(&mut self, words: &str, x: i32, y: i32, style: Style) -> i32 {
         let ink = self.title_ink();

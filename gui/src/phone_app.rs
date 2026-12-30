@@ -83,6 +83,8 @@ pub(crate) fn number_card(ui: &crate::app::Ui, lead: Option<String>) -> Prompt {
     card.lead = lead.map(|title| ui.strings.f("phone_making", &[("title", Arg::S(title))])).unwrap_or_default();
     card.focus(0);
     card.first_apart = apart;
+    // no cable, no folder: the phone gets the app by itself from the code
+    card.code = ui.phone.app.as_ref().and_then(|app| app.code()).map(|code| (code, [ui.tr("setup_phone_app"), ui.tr("setup_phone_scan"), ui.tr("setup_phone_or")]));
     card
 }
 
@@ -374,6 +376,7 @@ impl App {
             card.message = words;
             if matches!(said.as_deref(), Some("phone_not_found" | "phone_several")) {
                 card.fields[1].shown = true;
+                card.code = None;              // the number was read on the phone: the app is there
                 card.focus(1);
             } else {
                 card.focus(0);
@@ -384,6 +387,7 @@ impl App {
                 words.clear();
             }
             card.fields.clear();
+            card.code = None;
             card.first_apart = false;
             card.editing = None;
             card.buttons = vec![Button { label: close, primary: true, action: Action::Phone(PAct::Close) }];

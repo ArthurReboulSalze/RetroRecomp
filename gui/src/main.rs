@@ -77,6 +77,7 @@ mod png;
 mod process;
 mod progress;
 mod prompt;
+mod qr;
 mod raster;
 mod roms;
 mod runtime;

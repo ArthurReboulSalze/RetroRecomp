@@ -527,21 +527,31 @@ fn a_row_whose_pc_game_is_there_says_that_android_s_turn_came() {
     assert!(!app.ui.strip.shown().unwrap().cancel, "the queue's own Stop is there");
 }
 
-/// The app's button at the left of the number's card, in each of its states: whole, inside the card, clear of the two others.
+/// The app's button on the number's card, in each of its states: whole, inside the card, clear of the two others. Beside the code where the app has an
+/// address to scan (over the two others' line), at the left of their line where it has none.
 #[test]
 fn the_apps_button_fits_on_the_number_card_in_every_language() {
     use crate::phone::Fetch;
     for language in ["en", "fr", "it", "es", "de", "zh", "ja", "ru"] {
         let Some(mut app) = window(language, true) else { return };
         for fetch in [Fetch::Before, Fetch::Running(1.0), Fetch::There, Fetch::Failed] {
-            app.ui.phone.app = Some(crate::phone::AppFile { fetch, ..Default::default() });
+            app.ui.phone.app = Some(crate::phone::AppFile { fetch, ..crate::phone::AppFile::published() });
             app.phone_act(PAct::Another);
             for (size, scale) in [((1060, 530), 1.0), ((1325, 663), 1.25), ((2120, 1060), 2.0), ((520, 900), 1.0)] {
                 paint(&mut app, size, scale);
                 let Some(Overlay::Prompt(card)) = &app.ui.overlay else { panic!("the number") };
                 let (frame, buttons) = card.drawn();
                 assert_eq!((buttons.len(), buttons[0].intersect(frame)), (3, buttons[0]), "{language} {fetch:?}");
-                assert!(buttons[0].right() < buttons[1].x && buttons[1].right() < buttons[2].x, "{language} {fetch:?} {size:?}: {buttons:?}");
+                assert!(buttons[0].bottom() <= buttons[1].y && buttons[1].right() < buttons[2].x, "{language} {fetch:?} {size:?}: {buttons:?}");
+                // without an address: no code, and the button at the left of the two others
+                let address = std::mem::take(&mut app.ui.phone.app.as_mut().unwrap().address);
+                app.phone_act(PAct::Another);
+                paint(&mut app, size, scale);
+                let Some(Overlay::Prompt(card)) = &app.ui.overlay else { panic!("the number") };
+                let (frame, buttons) = card.drawn();
+                assert!(card.code.is_none() && buttons[0].intersect(frame) == buttons[0] && buttons[0].right() < buttons[1].x && buttons[1].right() < buttons[2].x, "{language} {fetch:?} {size:?}: {buttons:?}");
+                app.ui.phone.app.as_mut().unwrap().address = address;
+                app.phone_act(PAct::Another);
             }
         }
     }
@@ -559,6 +569,9 @@ fn phone_pictures() {
         for scene in ["strip-pass", "strip-building", "strip-sending", "strip-failed", "strip-beside", "strip-games", "off", "on", "here", "number", "number-app", "number-app-getting", "number-app-failed", "none", "games", "games-menu", "games-menu-several", "queue-pc", "queue-both", "queue-menu", "for-list", "tip"] {
             let Some(mut app) = window(&language, true) else { return };
             (app.ui.version, app.ui.platform) = ("1.20.0".into(), "Windows version".into());
+            if let Ok(theme) = std::env::var("RETRO_RECOMP_PREVIEW_THEME") {
+                (app.ui.pal, app.ui.theme) = (crate::theme::Palette::named(&theme), theme);
+            }
             app.ui.languages = vec![("en".into(), "English".into()), ("fr".into(), "Français".into())];
             app.ui.player.available = true;
             app.ui.discord = std::fs::read(Path::new(env!("CARGO_MANIFEST_DIR")).join("../assets/discord-symbol-white.png")).ok().and_then(|file| crate::png::decode(&file));
@@ -596,7 +609,7 @@ fn phone_pictures() {
                 }
                 "number" => app.ui.overlay = Some(Overlay::Prompt(crate::phone_app::number_card(&app.ui, Some("Sonic the Hedgehog".into())))),
                 "number-app" | "number-app-getting" | "number-app-failed" => {
-                    app.ui.phone.app = Some(crate::phone::AppFile::default());
+                    app.ui.phone.app = Some(crate::phone::AppFile::published());
                     app.phone_act(PAct::Another);
                     if scene != "number-app" {
                         app.phone_act(PAct::AppGet);
@@ -641,3 +654,118 @@ fn phone_pictures() {
         }
     }
 }
+
+/// The code a phone scans: black on white with its quiet margin of four modules, each module a whole square, whatever the theme and the scale; and it says
+/// the app's own address, nothing else.
+#[test]
+fn the_code_is_black_on_white_with_its_quiet_margin_whatever_the_theme() {
+    let app_file = crate::phone::AppFile::published();
+    let code = app_file.code().expect("an address of a hundred letters has its code");
+    assert!(crate::phone::AppFile::default().code().is_none(), "no address, no code");
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+    let mut text = crate::text::Text::load(&root.join("assets"), false).unwrap();
+    let mut icons = crate::icons::Icons::default();
+    for (theme, scale) in [("retro", 1.0), ("daylight", 1.0), ("phosphor", 1.25), ("polar", 1.5), ("lava", 2.0)] {
+        let pal = crate::theme::Palette::named(theme);
+        let (width, height) = (600, 600);
+        let mut pixels = vec![0x123456u32; (width * height) as usize];
+        let mut canvas = Canvas::new(&mut pixels, width, height);
+        let mut p = Paint { c: &mut canvas, text: &mut text, icons: &mut icons, pal, s: Scale(scale) };
+        let module = p.code_module();
+        assert!(module >= 3 && (module as f32 - 3.0 * scale).abs() <= 0.5, "{theme} x{scale}: whole pixels, about three a module at 100 %");
+        let side = Paint::code_side(&code, module);
+        assert_eq!(side, (code.side() as i32 + 8) * module);
+        let (x, y) = (20, 30);
+        p.code(&code, x, y, module);
+        let at = |px: i32, py: i32| pixels[(py * width + px) as usize];
+        for row in -4..code.side() as i32 + 4 {
+            for column in -4..code.side() as i32 + 4 {
+                let inside = row >= 0 && column >= 0 && (row as usize) < code.side() && (column as usize) < code.side();
+                let dark = inside && code.dark(column as usize, row as usize);
+                // the middle of the module and its four corners' neighbours (the plate's own corners are round: a pixel in from them)
+                let (left, top) = (x + (column + 4) * module, y + (row + 4) * module);
+                // (the plate's four corners are round, by a module: those four of the margin are not all white)
+                if (row == -4 || row == code.side() as i32 + 3) && (column == -4 || column == code.side() as i32 + 3) {
+                    continue;
+                }
+                for (dx, dy) in [(module / 2, module / 2), (1, 1), (module - 2, 1), (1, module - 2), (module - 2, module - 2)] {
+                    assert_eq!(at(left + dx, top + dy), if dark { 0x000000 } else { 0xffffff }, "{theme} x{scale}: module ({column}, {row})");
+                }
+            }
+        }
+        assert_eq!(at(x - 1, y + side / 2), 0x123456, "nothing outside its plate");
+    }
+}
+
+/// The number's card shows the code only where the app has an address: beside it, what it is, what to do with it, « or », and the PC's way.
+#[test]
+fn the_number_card_has_the_code_where_the_app_has_an_address() {
+    let Some(mut app) = window("en", true) else { return };
+    app.ui.phone.app = Some(crate::phone::AppFile::published());
+    app.phone_act(PAct::Another);
+    let Some(Overlay::Prompt(card)) = &app.ui.overlay else { panic!("the number") };
+    let (_, words) = card.code.as_ref().expect("its code");
+    assert_eq!(words, &["Get the app".to_string(), "Scan it with your phone".to_string(), "or".to_string()]);
+    assert_eq!(card.buttons[0].label, "Download to this PC");
+    app.ui.phone.app = Some(crate::phone::AppFile::default());
+    app.phone_act(PAct::Another);
+    let Some(Overlay::Prompt(card)) = &app.ui.overlay else { panic!("the number") };
+    assert!(card.code.is_none() && card.first_apart, "no address: the button alone, as before");
+    app.ui.phone.app = None;
+    app.phone_act(PAct::Another);
+    let Some(Overlay::Prompt(card)) = &app.ui.overlay else { panic!("the number") };
+    assert!(card.code.is_none() && !card.first_apart && card.buttons.len() == 2, "no app to be had: nothing of it");
+}
+
+/// The code leaves the card when it has no more to say: the phone is linked, or its number was read on it (the app is there, and the address it shows is
+/// asked for). And a window too low for the card with its code has the card without it, whole, the other way's button at the left of the two others.
+#[test]
+fn the_code_leaves_the_card_once_the_phone_is_there_or_the_window_is_too_low() {
+    let fresh = |app: &mut App| {
+        app.ui.phone.app = Some(crate::phone::AppFile::published());
+        app.phone_act(PAct::Another);
+    };
+    let card = |app: &App| match &app.ui.overlay {
+        Some(Overlay::Prompt(card)) => (card.code.is_some(), card.code_drawn(), card.drawn().0, card.drawn().1.to_vec()),
+        _ => panic!("the number"),
+    };
+    let Some(mut app) = window("fr", true) else { return };
+    // linked
+    fresh(&mut app);
+    let Some(Overlay::Prompt(prompt)) = &mut app.ui.overlay else { panic!() };
+    prompt.busy = true;
+    app.phone_answer(PPending::Pair, &json(r#"{"paired":"Pixel 7"}"#), None);
+    paint(&mut app, (1060, 530), 1.0);
+    assert!(!card(&app).0 && card(&app).1.is_empty() && card(&app).3.len() == 1, "linked: Close alone, no code and no « or »");
+    // not found by itself: the address the phone shows is asked for
+    fresh(&mut app);
+    let Some(Overlay::Prompt(prompt)) = &mut app.ui.overlay else { panic!() };
+    prompt.busy = true;
+    app.phone_answer(PPending::Pair, &json(r#"{"said":"phone_not_found"}"#), None);
+    assert!(!card(&app).0, "its number was read on the phone: the app is there");
+    // every window: the card whole inside it, with the code where the height allows
+    // (`coded`: what is sure; between the two, the style's text decides, and the card is whole either way)
+    let mut without = 0;
+    for (size, scale, coded) in [((1060, 530), 1.0, Some(true)), ((1113, 932), 1.0, Some(true)), ((870, 422), 1.0, None), ((853, 390), 1.0, None), ((1305, 633), 1.5, None), ((1280, 585), 1.5, None),
+                                 ((1325, 663), 1.25, Some(true)), ((2120, 1060), 2.0, Some(true)), ((554, 940), 1.0, Some(true)), ((800, 342), 1.0, Some(false))] {
+        for style in crate::theme::WindowStyle::ALL {
+            app.ui.style = style;
+            fresh(&mut app);
+            paint(&mut app, size, scale);
+            let (has, drawn, frame, buttons) = card(&app);
+            let at = format!("{size:?} x{scale} {style:?}");
+            assert!(has && frame.y >= 0 && frame.bottom() <= size.1 && frame.x >= 0 && frame.right() <= size.0, "{at}: the card {frame:?} is whole in the window");
+            assert!(buttons.iter().all(|button| button.intersect(frame) == *button), "{at}: {buttons:?}");
+            let shown = !drawn.is_empty();
+            assert!(coded.is_none_or(|coded| coded == shown), "{at}: {drawn:?}");
+            without += usize::from(!shown);
+            if shown {
+                assert!(drawn.intersect(frame) == drawn && buttons[0].x >= drawn.right() && buttons[0].bottom() <= buttons[1].y, "{at}: the other way beside the code");
+            } else {
+                assert!(buttons[0].right() < buttons[1].x && buttons[0].y == buttons[1].y, "{at}: the other way at the left of the two others");
+            }
+        }
+    }
+    assert!(without >= 3, "the low windows of a small screen are among them: {without}");
+}
+

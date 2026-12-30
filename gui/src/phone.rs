@@ -73,14 +73,27 @@ pub enum Fetch {
 pub struct AppFile {
     /// Where it is, or will be.
     pub file: String,
+    /// Where a phone gets it by itself: this converter's own release (the code the player scans says it).
+    pub address: String,
     pub bytes: f64,
     pub fetch: Fetch,
 }
 
 impl AppFile {
+    /// For the pictures and the tests: the app as a converter that has it says it, with the address its code holds.
+    #[cfg(test)]
+    pub fn published() -> AppFile {
+        AppFile { address: "https://github.com/ArthurReboulSalze/RetroRecomp/releases/download/v1.20.0/Retro-Recomp-Android-beta.apk".into(), ..AppFile::default() }
+    }
+
     /// Its folder and its name, whichever system's converter said them.
     fn parts(&self) -> (&str, &str) {
         self.file.rfind(['/', '\\']).map_or(("", self.file.as_str()), |at| (&self.file[..at], &self.file[at + 1..]))
+    }
+
+    /// The code a phone scans to get the app by itself: its address (none where the converter gave none, or one too long for a code).
+    pub fn code(&self) -> Option<crate::qr::Code> {
+        if self.address.is_empty() { None } else { crate::qr::encode(&self.address) }
     }
 
     pub fn folder(&self) -> String {

@@ -34,17 +34,18 @@ fn started_with(due: &str, phone: bool) -> Option<App> {
         .map(|(code, name)| (code.to_string(), name.to_string())).to_vec();
     (ui.language, ui.ready, ui.theme, ui.pal) = ("en".into(), true, "ocean".into(), Palette::named("ocean"));
     app.text = Some(crate::text::Text::load(&std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../assets"), false).unwrap());
-    app.ui.phone.app = phone.then(AppFile::default);
+    app.ui.phone.app = phone.then(AppFile::published);
     app.setup_at_start(&json(due));
     drawn(&mut app, (1060, 530), 1.0);
     Some(app)
 }
 
-fn drawn(app: &mut App, size: (i32, i32), scale: f32) {
+fn drawn(app: &mut App, size: (i32, i32), scale: f32) -> Vec<u32> {
     let mut pixels = vec![0u32; (size.0 * size.1) as usize];
     let (mut text, mut icons, pal) = (app.text.take().unwrap(), crate::icons::Icons::default(), app.ui.pal);
     App::paint_panels(&mut app.ui, &mut Paint { c: &mut Canvas::new(&mut pixels, size.0, size.1), text: &mut text, icons: &mut icons, pal, s: Scale(scale) }, size);
     app.text = Some(text);
+    pixels
 }
 
 fn panel(app: &mut App) -> &mut Setup {
@@ -830,12 +831,12 @@ fn the_number_card_has_the_apps_button_under_the_same_condition() {
     let Some(mut app) = started_with("{}", true) else { return };
     app.phone_act(PAct::Another);
     app.phone_answer(PPending::App, &json(APP), None);
-    assert_eq!((button(&app).0, button(&app).1.as_str(), sent(&app, "phone_app").len()), (true, "Get the app", 1));
+    assert_eq!((button(&app).0, button(&app).1.as_str(), sent(&app, "phone_app").len()), (true, "Download to this PC", 1));
     app.phone_act(PAct::AppGet);
     app.on_event("phone_app", &json(r#"{"number":1,"done":45,"total":100}"#));
     assert_eq!(button(&app).1, "Stop (45 %)");
     app.phone_answer(PPending::AppGet(1), &json(r#"{"said":"setup_phone_failed"}"#), None);
-    assert_eq!((button(&app).1.as_str(), button(&app).2.as_str()), ("Get the app", "The download failed. Try again, or later from “My phone”."));
+    assert_eq!((button(&app).1.as_str(), button(&app).2.as_str()), ("Download to this PC", "The download failed. Try again, or later from “My phone”."));
     app.phone_act(PAct::AppGet);
     assert_eq!(button(&app).2, "");
     app.phone_answer(PPending::AppGet(2), &json(APP), None);
@@ -869,3 +870,37 @@ fn the_apps_download_leaves_the_pairings_words_and_an_old_failure_is_not_said_ag
     app.phone_answer(PPending::App, &json(APP), None);
     assert_eq!((message(&app).as_str(), app.ui.phone.app.as_ref().unwrap().fetch), ("", Fetch::Before));
 }
+
+/// The phone's panel shows the code while the app has still to be had (before, or after a failure): at the left of its three lines, inside the card, black on
+/// white. Once the PC's way is taken, or where the app has no address, the panel is the one of the cable's lines, without a code.
+#[test]
+fn the_phones_panel_shows_the_code_until_the_pcs_way_is_taken() {
+    let Some(mut app) = at_the_phone() else { return };
+    let size = (1060, 530);
+    let pixels = drawn(&mut app, size, 1.0);
+    let at = panel(&mut app).code_at;
+    let side = (41 + 8) * 3;
+    assert_eq!((at.w, at.h), (side, side), "the address of a release: 41 modules, three pixels each, and the margin");
+    let pixel = |x: i32, y: i32| pixels[(y * size.0 + x) as usize];
+    // the margin is white, the corner of the first finder black, the middle of its ring white
+    assert_eq!((pixel(at.x + 6, at.y + 6), pixel(at.x + 13, at.y + 13), pixel(at.x + 16, at.y + 16)), (0xffffff, 0x000000, 0xffffff));
+    assert!(!at.is_empty() && at.x > 0 && at.right() < size.0 && at.bottom() < size.1);
+    // a failure leaves it there; the PC's way takes it away, and so does its end
+    app.phone_act(PAct::AppGet);
+    drawn(&mut app, size, 1.0);
+    assert!(panel(&mut app).code_at.is_empty(), "the file comes down: the cable's lines");
+    app.phone_answer(PPending::AppGet(1), &json(r#"{"said":"setup_phone_failed"}"#), None);
+    drawn(&mut app, size, 1.0);
+    assert_eq!(panel(&mut app).code_at, at, "a failure: the code again");
+    app.phone_act(PAct::AppGet);
+    app.phone_answer(PPending::AppGet(2), &json(APP), None);
+    drawn(&mut app, size, 1.0);
+    assert!(panel(&mut app).code_at.is_empty(), "the file is there");
+    // an app without an address has no code: the panel of before
+    let Some(mut app) = at_the_phone() else { return };
+    app.ui.phone.app.as_mut().unwrap().address.clear();
+    panel(&mut app).app.as_mut().unwrap().address.clear();
+    drawn(&mut app, size, 1.0);
+    assert!(panel(&mut app).code_at.is_empty());
+}
+

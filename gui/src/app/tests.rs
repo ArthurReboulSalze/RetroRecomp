@@ -362,13 +362,14 @@ fn a_message_with_no_words_is_no_dialog() {
 fn the_hello_says_whether_the_android_app_can_be_had_and_a_download_goes_on_through_a_second_one() {
     use crate::phone::Fetch;
     let Some(mut app) = App::for_tests() else { return };
-    let hello = |app: &str| Json::parse(&format!(r#"{{"protocol":1,"phone":true,"phone_app":{app}}}"#)).unwrap();
+    let hello = |app: &str| Json::parse(&format!(r#"{{"protocol":1,"phone":true,"phone_app":{app},"phone_app_address":"https://example.org/app.apk"}}"#)).unwrap();
     for none in ["false", "null"] {
         app.hello(&hello(none));
         assert!(app.ui.phone.app.is_none(), "{none}");
     }
     app.hello(&hello("true"));
     assert_eq!(app.ui.phone.app.as_ref().map(|app| app.fetch), Some(Fetch::Before));
+    assert_eq!(app.ui.phone.app.as_ref().map(|app| app.address.as_str()), Some("https://example.org/app.apk"), "what its code will say");
     app.ui.phone.app.as_mut().unwrap().fetch = Fetch::Running(0.4);
     app.hello(&hello("true"));
     assert_eq!(app.ui.phone.app.as_ref().map(|app| app.fetch), Some(Fetch::Running(0.4)));
@@ -494,4 +495,78 @@ fn a_job_the_front_end_does_not_say_draws_no_frame_of_it() {
     app.ui.doing_settled();
     app.next_wake();
     assert!(app.anim_next.is_some(), "its line is there");
+}
+
+/// « Moderne »: an animated portrait under the pointer asks for its frames only while the window is in front and nothing is open over it (the lead's read of
+/// 30 December 2026, A2: behind another window, or behind its own menu, the whole window was drawn 30 times a second).
+#[test]
+fn an_animated_portrait_asks_no_frames_behind_another_window_nor_behind_its_own_menu() {
+    use crate::overlay::Overlay;
+    use crate::view::{Btn, Target};
+    for (focused, menu) in [(true, false), (false, false), (true, true)] {
+        let Some(mut app) = App::for_tests() else { return };
+        app.ui.style = crate::theme::WindowStyle::Modern;
+        (app.ui.ready, app.ui.log.welcome) = (true, None);
+        app.ui.player.take(&Json::parse(r#"{"available":true,"signed":true,"name":"A","chosen":true,"title":{},"rank":3,"total":1,"coins":1,"pending":0}"#).unwrap());
+        app.ui.player.looks.effect = Some(crate::looks::Effect::Shine);
+        app.ui.wall.focused_window = focused;
+        app.ui.hover = Some(Target::Button(Btn::Account));
+        if menu {
+            app.ui.overlay = Some(Overlay::Menu(crate::overlay::Menu::new((10, 10), crate::modern::acts::player_items(&app.ui))));
+        }
+        app.next_wake();
+        assert_eq!(app.anim_next.is_some(), focused && !menu, "in front: {focused}, its menu open: {menu}");
+    }
+}
+
+/// « Ready automatically », for a guest: a match that ended, however it ended, makes him ready again by itself. Arthur's evening of 30 December 2026: a
+/// game closed by itself at the start of a match and he came back « not ready », to be clicked again. The room's first snapshot after the match can still
+/// say his seat is ready (the seats are cleared a moment later): the old rule took that moment as used, and nothing readied him when the next one said
+/// « not ready ». Only his own « not ready » holds it back, until he says ready or the host picks again.
+#[test]
+fn a_guest_ready_automatically_is_ready_again_after_a_match_however_it_ended() {
+    let room = |phase: &str, selection: i64, back: &str, ready: bool| Json::parse(&format!(
+        r#"{{"room":"joined","phase":"{phase}","me":1,"seats_max":2,"sharing":"per_player","selection":{selection},"back":{back},
+            "game":{{"title":"Line of Fire","machine":"sys16"}},
+            "players":[{{"seat":0,"guest":0,"name":"Host","ready":true,"check":"same","role":"host"}},
+                       {{"seat":1,"guest":1,"name":"Guest","ready":{ready},"check":"same","role":"guest"}}]}}"#)).unwrap();
+    let readied = |app: &App| app.sent.iter().filter(|(name, fields)| name == "mp_ready" && fields.get("on").bool()).count();
+    let Some(mut app) = App::for_tests() else { return };
+    (app.ui.mp.open, app.ui.mp.role) = (true, Some("guest".into()));
+    app.ui.mp.auto_ready = true;
+    // the host picks: ready by itself, asked once however many snapshots still say « not ready »
+    app.mp_event("mp_room", &room("lobby", 1, "null", false));
+    app.mp_event("mp_room", &room("lobby", 1, "null", false));
+    assert_eq!(readied(&app), 1);
+    app.mp_event("mp_room", &room("lobby", 1, "null", true));
+    // the match starts, and the game closes by itself: the first word of its end still says « ready », the next one « not ready »
+    app.mp_event("mp_room", &room("playing", 1, "null", true));
+    app.mp_event("mp_room", &room("lobby", 1, r#"{"match_id":15,"reason":"seat_left"}"#, true));
+    app.mp_event("mp_room", &room("lobby", 1, r#"{"match_id":15,"reason":"seat_left"}"#, false));
+    assert_eq!(readied(&app), 2, "ready again after a match that ended by itself, with nothing to click");
+    app.mp_event("mp_room", &room("lobby", 1, r#"{"match_id":15,"reason":"seat_left"}"#, false));
+    assert_eq!(readied(&app), 2, "asked once: the room has not answered yet");
+    app.mp_event("mp_room", &room("lobby", 1, r#"{"match_id":15,"reason":"seat_left"}"#, true));
+    // and again after the next one, whose end comes in one word
+    app.mp_event("mp_room", &room("playing", 1, r#"{"match_id":15,"reason":"seat_left"}"#, true));
+    app.mp_event("mp_room", &room("lobby", 1, r#"{"match_id":16,"reason":"seat_left"}"#, false));
+    assert_eq!(readied(&app), 3);
+    app.mp_event("mp_room", &room("lobby", 1, r#"{"match_id":16,"reason":"seat_left"}"#, true));
+    // his own « not ready » holds: no snapshot of this pick readies him, not even the end of a match he did not play
+    (app.ui.mp.ready, app.ui.mp.ready_held) = (false, Some(1));
+    app.mp_event("mp_room", &room("lobby", 1, r#"{"match_id":16,"reason":"seat_left"}"#, false));
+    app.mp_event("mp_room", &room("lobby", 1, r#"{"match_id":17,"reason":"ended"}"#, false));
+    assert_eq!(readied(&app), 3, "he said « not ready » himself");
+    // until the host picks again
+    app.mp_event("mp_room", &room("lobby", 2, r#"{"match_id":17,"reason":"ended"}"#, false));
+    assert_eq!(readied(&app), 4, "a new pick");
+    // a word of the room older than his click still says « ready »: his « not ready » holds all the same
+    app.ui.mp.ready_held = Some(2);
+    app.mp_event("mp_room", &room("lobby", 2, r#"{"match_id":17,"reason":"ended"}"#, true));
+    app.mp_event("mp_room", &room("lobby", 2, r#"{"match_id":17,"reason":"ended"}"#, false));
+    assert_eq!(readied(&app), 4, "he is not readied against his own click");
+    // the box off: nothing by itself
+    app.ui.mp.auto_ready = false;
+    app.mp_event("mp_room", &room("lobby", 3, r#"{"match_id":17,"reason":"ended"}"#, false));
+    assert_eq!(readied(&app), 4);
 }

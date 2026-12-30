@@ -448,13 +448,17 @@ impl App {
                 self.mp_publish();
             }
         } else if let Some(mine) = self.ui.mp.mine().cloned() {
-            // ready by itself: once per pick (and again after each match), never against a « not ready » clicked for it
+            // ready by itself: whenever the room's game can be played and he is not, a match that just ended included, however it ended (Arthur, 30
+            // December 2026: a game that closed by itself at its start left him « not ready », to be clicked again). Only his own « not ready » holds it
+            // back, until he says ready or the host picks again. `auto_readied`: asked for this moment, the room has not answered yet.
+            // A snapshot can still say « ready » after the match is over (the seats are cleared a moment later): it must not use the moment up.
             let mp = &mut self.ui.mp;
             mp.ready = mine.ready;
             let moment = (room.selection, room.back.as_ref().map_or(String::new(), |(id, _)| id.clone()));
             if mine.ready {
-                mp.auto_readied = Some(moment);
-            } else if mp.auto_ready && room.game.is_some() && room.phase == "lobby" && mine.check == "same" && mp.auto_readied.as_ref() != Some(&moment) {
+                mp.auto_readied = None;         // (his own « not ready » stays: this word may be older than his click)
+            } else if mp.auto_ready && room.game.is_some() && room.phase == "lobby" && mine.check == "same" && mp.ready_held != Some(room.selection)
+                && mp.auto_readied.as_ref() != Some(&moment) {
                 mp.auto_readied = Some(moment);
                 mp.ready = true;
                 self.mp_send("mp_ready", obj([("on", true.into())]));
@@ -1230,6 +1234,8 @@ impl App {
                 } else {
                     let on = !(state.look == Look::Green);
                     self.ui.mp.ready = on;
+                    // his own « not ready » holds for this pick; his own « ready » lets go of it
+                    self.ui.mp.ready_held = if on { None } else { self.ui.mp.room.as_ref().map(|room| room.selection) };
                     self.mp_send("mp_ready", obj([("on", on.into())]));
                 }
             }
@@ -1249,7 +1255,7 @@ impl App {
                 mp.auto_ready = !mp.auto_ready;
                 let on = mp.auto_ready;
                 if on {
-                    mp.auto_readied = None;
+                    (mp.auto_readied, mp.ready_held) = (None, None);
                 }
                 self.mp_send("mp_auto_ready", obj([("on", on.into())]));
                 // ticked in a lobby with a pick this PC has: ready now
