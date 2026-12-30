@@ -6,5 +6,5 @@
   Pinball Fantasies was seen to stop; whether another one saves better now was not tried. Reconverting a game of that kind gives it its folder.
 - A game converted from now on gives its empty folders back when it is reconverted from its export.
 
-**What moves:** the game stamps of the Amiga and the Amiga 1200 (`amiga_whdload.py`, `amiga_hdf.py`, `amiga_conversion.py`, `rr_resload.c`). An install without an empty folder
+**What moves:** the game stamps of the Amiga and the Amiga 1200 (`amiga_whdload.py`, `amiga_lha.py`, `amiga_hdf.py`, `amiga_conversion.py`, `rr_resload.c`). An install without an empty folder
 gives the same game.

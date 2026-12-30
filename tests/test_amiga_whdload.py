@@ -142,6 +142,8 @@ class InstallTest(unittest.TestCase):
         self.assertEqual(i.folders, ('Highs/Pinball/', 'Save/'))        # not one that a file or another folder already names, nor one outside the data
         self.assertEqual(sorted(i.files), ['Disk.1', 'disk.2', 'levels/l1'])
         self.assertEqual(W.install(self.archive()).folders, ())
+        own = b''.join(level1('', b'', method='-lhd-', directory=name) for name in ('Game/', 'Game/data/', 'Game/data/Save/'))      # each an entry of its own kind
+        self.assertEqual(W.install(self.archive()[:-1] + own + b'\x00').folders, ('Save/',))
 
     def test_the_data_folder_is_found_whatever_its_case(self):
         blob = level1('Game/Game.Slave', hunk_file(slave_code(current='DATA/'))) + level1('Game/data/Disk.1', b'x') + b'\x00'
