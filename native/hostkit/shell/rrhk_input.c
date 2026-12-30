@@ -370,6 +370,7 @@ static void second_give(int p) {               /* the file can be written (rrhk_
     second_own[p] = true;
     if (second_present(p, rrhk.ini_file)) return;
     wchar_t sec[64], key[48], value[16];
+    if (!rrhk_write_ready()) return;
     for (int a = 0; a < rrhk.machine->action_count; ++a) {
         binding_entry(sec, key, p, a, true);
         swprintf(value, 16, L"%d", rr_ini_int(sec, key, PAD_DEFAULT, rrhk.ini_file));
