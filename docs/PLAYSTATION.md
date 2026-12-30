@@ -436,11 +436,12 @@ zeros give the R3000A's NOP, which real code holds too).
 Mouse, multitap, a second light gun, the hardware renderers, LibCrypt and other sub-channel protections, the PSP-derived BIOS. (CHD
 images were here until 1.10.0: section 1.)
 
-### A second core in development: PSXRecomp (developer only)
+### A second core: PSXRecomp (experimental, on Windows, from 1.20.0)
 
-Beetle PSX is the PlayStation's core and the only one offered. A second one is in development beside it, since 22 December 2026: PSXRecomp
-(RetroPortingToolKit, mstan), which translates a disc's boot program and the BIOS to C ahead of time. It appears only where a developer names a checkout of it
-(`RETRO_RECOMP_PSXRECOMP`), and no game of it is published before `retrorecomp/psxr_gate.py` says so. What follows is what it does there. It is declared in `machine_cores.py`, has stamps of its own (`psx/psxrecomp`) and changes nothing of the other core's games. Few games were tried, no route is compared with another emulator nor with a console, and section 5's gates are the other core's
+Beetle PSX is the PlayStation's core and what « Automatic » gives a new game. A second one is offered beside it, on Arthur's word of 29 December 2026: PSXRecomp
+(RetroPortingToolKit, mstan), which translates a disc's boot program and the BIOS to C ahead of time. Options › Sony PlayStation › Core chooses it, or
+`--psx-core psxrecomp`. It is declared in `machine_cores.py`, has stamps of its own (`psx/psxrecomp`) and changes nothing of the other core's games. It is
+**experimental**: few games were tried, no route is compared with another emulator nor with a console, and section 5's gates are the other core's
 ([QUALIFICATION.md](QUALIFICATION.md) has this one's state). It is built on Windows only, for 64-bit Intel and AMD: elsewhere it is not offered, and asking for it says why.
 
 Its licence is noncommercial and Beetle PSX's is the GPL, so one game is made by one core. Some of the engine's runtime still follows Beetle PSX's source, as
@@ -673,7 +674,7 @@ DualShock's own 8-bit precision), and the profile answers a session (`netplay_se
 Not shown yet: two PCs, a stretch of play whose run depends on the sticks, and a Linux graphics card with PGXP On (WSL has none
 the game accepts).
 
-### The other core, PSXRecomp (in development, 29 December 2026)
+### The other core, PSXRecomp (experimental, 29 December 2026)
 
 The same tier and the same kit; the engine's own network play is not in the build. `native/psxr_machine/psxr_match.inc` holds all of it.
 

@@ -124,10 +124,10 @@ SEGA8 = (Core('banked', 'RR-Banked', backend=BANKED_MODE, about='core_about_bank
               about='core_about_functions', quick_states=False,         # sega8_conversion's `game_states`: the banked engine alone serves a state
               imported=False))          # systems.master_system.convert_checked sets them aside
 # The PlayStation (22 December 2026, Arthur's word: start on mstan's PSXRecomp beside Beetle PSX): Beetle PSX stays the primary core and
-# the only one offered. PSXRecomp is in development, developer only (psxr_engine.offered: a developer names a checkout), and publishes no
-# game yet. A game is built by one of the two: Beetle PSX is GPL, PSXRecomp noncommercial.
+# the one « Automatic » gives. PSXRecomp is offered beside it as experimental, on Windows (psxr_engine.offered); psxr_gate.py is the other half of the switch.
+# A game is built by one of the two: Beetle PSX is GPL, PSXRecomp noncommercial.
 PLAYSTATION = (Core('beetle', 'Beetle PSX (libretro)', origin='libretro', upstreams=('beetle-psx-libretro', 'Vulkan-Headers')),
-               Core('psxrecomp', 'PSXRecomp (RetroPortingToolKit, mstan)', status='experimental', developer_only=True,
+               Core('psxrecomp', 'PSXRecomp (RetroPortingToolKit, mstan)', status='experimental',
                     available='retrorecomp.psxr_engine:offered', unavailable='retrorecomp.psxr_engine:unavailable',
                     refusal='retrorecomp.psxr_conversion:refusal',         # the games played with a light gun alone
                     upstreams=('psxrecomp',), origin='RetroPortingToolKit, mstan',

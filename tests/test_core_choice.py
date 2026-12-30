@@ -18,6 +18,14 @@ from tests.test_default_core import BatchCase
 from tests.test_machine_cores import command_line
 
 
+def setUpModule():
+    """The PlayStation's second core as it is while it is developer only, whatever its switch says and on both systems: these are the rules of any core. Where one is offered, a test says so."""
+    beetle, second = machine_cores.CORES['psx']
+    closed = patch.dict(machine_cores.CORES, {'psx': (beetle, replace(second, developer_only=True))})
+    closed.start()
+    unittest.addModuleCleanup(closed.stop)
+
+
 def english(key, **values):
     return tr(key, 'en', **values)
 

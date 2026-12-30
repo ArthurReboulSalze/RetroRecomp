@@ -602,7 +602,7 @@ cases, no failed gate. Synthetic profiles prove each gap is found.
 A machine may be converted by **more than one core** (engine), so that a new one grows beside the core players use and takes
 its place when it is ready (1.15.2). Each game is converted by one core only, so a GPL core and a noncommercial one never meet in
 one executable. The Master System and the Game Gear declare two (« RR-Banked » and « Functions (smsggrecomp, mstan) », two modes of
-one build: `Core.backend`), and the PlayStation a second one in development, offered nowhere (« PSXRecomp (RetroPortingToolKit,
+one build: `Core.backend`), and the PlayStation a second one, experimental and on Windows only (« PSXRecomp (RetroPortingToolKit,
 mstan) » beside Beetle PSX, with a converter of its own, as the Amiga's « RR-Chips » beside vAmiga: `Core.converter`, which receives the batch's file as it is, before the machine's converter unpacks it, and
 ends with an exception whose `nothing_published` is true while it publishes no game: the row's outcome is then `measured`,
 neither a success nor a failure);
@@ -613,7 +613,7 @@ game, and the card that says what stays. All three come from the core's record i
 `tests/test_core_choice.py` (`RecordAloneTests`) gives an invented second core to every machine that has one and reads the three.
 
 **A second core may open as experimental on one system only** (declared exception, 29 December 2026). The rule that an experimental machine is offered on Windows and on Linux is a rule for a
-*machine*: a player must not be left without a way to convert the game. Beside a supported core that runs on both, that way is there. PSXRecomp, in development, is built on Windows alone: `Core.available` says no elsewhere,
+*machine*: a player must not be left without a way to convert the game. Beside a supported core that runs on both, that way is there. PSXRecomp opens on Windows alone: `Core.available` says no elsewhere,
 the choice does not show, and the page and the notes say « on Windows ». To become `supported`, or the first core, it needs Linux as any machine does.
 
 1. **Declare the cores** in `retrorecomp/machine_cores.py` (`CORES`), never in the machine's profile: the profile module is a

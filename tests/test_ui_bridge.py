@@ -510,6 +510,7 @@ class BridgeTest(unittest.TestCase):
 
     # --- Options (ui_bridge_options.py) -------------------------------------------------------------------------------
     def test_options_give_the_values_and_every_machine_page(self):
+        from retrorecomp import machine_cores       # PSXRecomp is offered on Windows alone
         from retrorecomp.gui_common import PROFILES
         from retrorecomp.scan_levels import LEVELS
         answer = self.window.ask('options')
@@ -533,7 +534,7 @@ class BridgeTest(unittest.TestCase):
                     self.assertIn(values[option['name']], [choice['value'] for choice in option['choices']])
         # the window draws a machine's core first, under the machine list, and the choice of BIOS; no other row asks for that place
         tops = {machine['id']: [option['name'] for option in machine['options'] if option.get('top')] for machine in answer['machines']}
-        self.assertEqual({system: names for system, names in tops.items() if names}, {'sms': ['sms_core'], 'gg': ['gg_core'], 'ng': ['ng_firmware'],
+        self.assertEqual({system: names for system, names in tops.items() if names}, {**({'psx': ['psx_core']} if len(machine_cores.offered('psx')) > 1 else {}), 'sms': ['sms_core'], 'gg': ['gg_core'], 'ng': ['ng_firmware'],
                                                                                                'amiga': ['amiga_core'], 'a1200': ['a1200_core']})
         self.assertTrue(answer['covers']['providers'])
         self.assertGreaterEqual(answer['max_jobs'], 1)

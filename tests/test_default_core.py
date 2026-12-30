@@ -1,6 +1,7 @@
 """A machine's default core apart from its primary one (machine_cores.Core.default): what a game never made is converted with when the
 player chose nothing. The primary stays what every game that names no core runs on, so no game already made changes core, stamp or
 request. No ROM, no window, no sound."""
+from dataclasses import replace
 import json
 from pathlib import Path
 import tempfile
@@ -16,6 +17,14 @@ from tests.test_machine_cores import command_line
 AMIGAS = ('amiga', 'a1200')
 EVERY = ('sms', 'gg', *AMIGAS)           # the machines with several cores for a player
 UNCHOSEN = 'cores_unchosen'
+
+
+def setUpModule():
+    """The PlayStation's second core as it is while it is developer only, whatever its switch says and on both systems: these are the rules of any core. Where one is offered, a test says so."""
+    beetle, second = machine_cores.CORES['psx']
+    closed = patch.dict(machine_cores.CORES, {'psx': (beetle, replace(second, developer_only=True))})
+    closed.start()
+    unittest.addModuleCleanup(closed.stop)
 
 
 class OldGamesTests(unittest.TestCase):

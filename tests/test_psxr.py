@@ -15,6 +15,7 @@ import sys
 import tempfile
 import tomllib
 import unittest
+from dataclasses import replace
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
@@ -256,7 +257,11 @@ class InABatch(unittest.TestCase):
         with patch.dict(os.environ, {psxr_engine.CHECKOUT: str(self.checkout)}), patch.object(psxr_engine, 'unavailable', return_value=''):       # on Linux too
             self.assertFalse(machine_cores.reads_imported('psx', {'psx_core': 'psxrecomp'}))
 
-    def test_the_batch_publishes_no_game_of_it_whatever_its_converter_returns(self):
+    def test_the_batch_publishes_no_game_of_a_developer_s_core_whatever_its_converter_returns(self):
+        beetle, second = machine_cores.CORES['psx']
+        closed = patch.dict(machine_cores.CORES, {'psx': (beetle, replace(second, developer_only=True))})
+        closed.start()
+        self.addCleanup(closed.stop)
         built, given = self.root / 'build' / 'RetroPsxr.exe', []
 
         def makes_a_game(path, *, output, **options):

@@ -82,6 +82,15 @@ class FromTheStampsOnly(unittest.TestCase):
 class DeveloperOnlyCores(unittest.TestCase):
     """A core in development has stamps, and no released game: its key is in no release's table and asked of no export."""
 
+    def setUp(self):
+        """The PlayStation's second core as it was in development, whatever its switch says now."""
+        from dataclasses import replace
+        from retrorecomp import machine_cores
+        beetle, second = machine_cores.CORES['psx']
+        closed = patch.dict(machine_cores.CORES, {'psx': (beetle, replace(second, developer_only=True))})
+        closed.start()
+        self.addCleanup(closed.stop)
+
     def test_its_key_is_computed_and_never_released(self):
         self.assertEqual(compatibility.stamp_keys('psx'), ['psx', 'psx/psxrecomp'])
         self.assertEqual(compatibility.released_keys('psx'), ['psx'])
