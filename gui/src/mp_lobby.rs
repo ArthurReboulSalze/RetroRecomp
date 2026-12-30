@@ -5,7 +5,7 @@
 
 use crate::gfx::Rect;
 use crate::i18n::Arg;
-use crate::mp::{shared_only, Area, Field, Hit, Mp, Player, Room, Tone, Words, BACKS, BLOCKING, FIREWALL_CAUSES, GUN_MODES, LIST_WATCHING, SEAT_COLOURS};
+use crate::mp::{shared_only, Area, Field, Hit, Mp, Player, Room, Tone, Words, BACKS, BLOCKING, FIREWALL_CAUSES, GUN_MODES, LIST_WATCHING, SEAT_COLOURS, USUAL_PORT};
 use crate::mp_draw::{begin, colours, end, head, sharing_choice, Glyph, Kind, Kit};
 use crate::text::Style;
 use crate::theme::Rgb;
@@ -987,9 +987,13 @@ pub fn invite_card(k: &mut Kit, mp: &mut Mp, words: &Words, room: &Room, rect: R
                 let cause = room.firewall_cause.as_str();
                 let key = if FIREWALL_CAUSES.contains(&cause) { format!("mp_fw_{cause}") } else { "mp_notice_firewall_blocked".into() };
                 let network = if room.firewall_network.is_empty() { String::new() } else { words.t(&format!("mp_network_{}", room.firewall_network)) };
-                let text = words.f(&key, &[("network", network.into())]);
+                let port = room.address.as_ref().map_or(0, |(_, port)| *port);
+                let text = words.f(&key, &[("network", network.into()), ("port", port.to_string().into())]);
                 let colour = if room.firewall.as_deref() == Some("blocked") { pal.error } else { pal.gold_hover };
                 y += k.para(x, y, w, &text, small, colour);
+                if k.windows && cause == "no_rule" && port == USUAL_PORT {
+                    y += k.para(x, y, w, &words.t("mp_fw_installer"), small, pal.muted);
+                }
                 if k.windows {
                     let open = words.t("mp_firewall_open");
                     let ow = k.button_w(&open, Kind::Soft, false).min(w);
