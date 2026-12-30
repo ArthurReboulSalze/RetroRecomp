@@ -271,6 +271,12 @@ uint32_t Machine::quiet_clocks(uint16_t raised, bool every_line) const {
 }
 
 void Machine::settle() {
+    catch_up();
+    quiet = 0;
+}
+
+// The clocks that went by reach the chips that mostly stand still. What is left of the quiet ones stays quiet.
+void Machine::catch_up() {
     if (late > 0) {
         // The CIAs tick in the clock after `tick` more, and every fifth from there on.
         const uint32_t ticks = late > tick ? (late - tick - 1) / E_CLOCK + 1 : 0;
@@ -279,8 +285,8 @@ void Machine::settle() {
         keyboard.pass(late, cia[0].holds_serial_line());
         paula.pass(late);
         if (has_sound) sound.pass(late);
+        quiet -= late, late = 0;
     }
-    quiet = late = 0;
 }
 
 void Machine::keep_sample(const RrMemory &memory, const int16_t sample[2]) {
@@ -367,12 +373,12 @@ uint32_t Machine::wait_for_cia(const RrMemory &memory) {
     const uint8_t answers = aga ? E_CLOCK - 3 : E_CLOCK - 2;
     uint32_t waited = 0;
     went_ahead();
-    settle();
+    catch_up();
     // From 0 the count goes on at 4.
     uint32_t clocks = 3;
     while ((tick + 5 * E_CLOCK - clocks) % E_CLOCK != answers) clocks++;
     while (waited < clocks) waited += advance(memory, clocks - waited);
-    settle();
+    catch_up();
     return waited;
 }
 
@@ -403,7 +409,7 @@ uint16_t Machine::get(const RrMemory &memory, Place where, uint32_t address, boo
     case Place::Rom: word = from(memory.rom, address & (memory.rom_size - 1), memory.rom_size); break;
     case Place::BoardRom: word = from(memory.board->rom, address & (memory.board->rom_size - 1), memory.board->rom_size); break;
     case Place::Board: return static_cast<uint16_t>(board_access(memory, odd, byte ? 1 : 2, false, 0));
-    case Place::Cia: word = cia_read(memory, odd, byte); break;
+    case Place::Cia: word = cia_read(odd, byte); break;
     case Place::Custom: word = custom_read(memory, address & 0x1fe), on_bus(word); break;
     case Place::Nowhere:
         word = last_on_bus(memory);
@@ -419,7 +425,7 @@ uint16_t Machine::get(const RrMemory &memory, Place where, uint32_t address, boo
 uint32_t Machine::write(const RrMemory &memory, uint32_t address, uint16_t value, bool byte) {
     address &= 0xffffff;
     const Place where = place(memory, address);
-    const uint32_t waited = wait(memory, where);
+    const uint32_t waited = wait(memory, met(where, address, true));
     put(memory, where, address, value, byte);
     return waited;
 }
@@ -586,7 +592,7 @@ RR_APART uint32_t Machine::access_now(const RrMemory &memory, uint32_t address, 
         }
     }
     run_some(memory, clocks);
-    waited += wait(memory, where);
+    waited += wait(memory, met(where, address, write));
     // The 68EC020 sees at once what its access changes.
     if (!aga) with.state = state() | (address < 0xa00000 ? still() << 8 : 0);
     uint32_t &value = with.value;
@@ -623,20 +629,24 @@ RR_INTO_CALLER uint16_t Machine::touch(uint8_t *ram, uint32_t address, uint32_t 
     return static_cast<uint16_t>(value >> 16);
 }
 
-// CIA A sits on the low half of the bus and answers when A12 is 0, CIA B on the high half when A13 is 0.
-uint16_t Machine::cia_read(const RrMemory &memory, uint32_t address, bool byte) {
+// CIA A sits on the low half of the bus and answers when A12 is 0, CIA B on the high half when A13 is 0. A half where
+// nobody answers reads all ones; the CPU knows what else can be there.
+uint16_t Machine::cia_read(uint32_t address, bool byte) {
     const auto reg = static_cast<uint8_t>(address >> 8 & 15);
     const bool low = !byte || (address & 1), high = !byte || !(address & 1);
-    uint16_t word = last_on_bus(memory);
+    uint16_t word = 0xffff;
     // The drive's answers come from the time, when somebody asks.
     if (reg == 0) cia[0].outside[0] = static_cast<uint8_t>((cia[0].outside[0] & 0xc3) | (disk.status(agnus.now) & 0x3c));
     if (!(address & 0x1000) && low) word = static_cast<uint16_t>((word & 0xff00) | cia[0].read(reg));
     if (!(address & 0x2000) && high) word = static_cast<uint16_t>((word & 0x00ff) | cia[1].read(reg) << 8);
+    // Reading ICR lets the interrupt line go; any other register is only looked at.
+    if (reg == 13) settle();
     return word;
 }
 
 void Machine::cia_write(const RrMemory &memory, uint32_t address, uint16_t value) {
     const auto reg = static_cast<uint8_t>(address >> 8 & 15);
+    settle();
     if (!(address & 0x1000)) {
         cia[0].write(reg, static_cast<uint8_t>(value));
         if (!(reg & 1)) follow_pads();       // port A and its directions

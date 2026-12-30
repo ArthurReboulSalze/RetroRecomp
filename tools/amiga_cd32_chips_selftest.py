@@ -109,7 +109,7 @@ def step(code: Code, r: random.Random, machine: str, base: int, resets: bool) ->
     d, s = r.randrange(6), r.randrange(6)
     size = r.choice((1, 2, 4))
     log = 4 * r.randrange(0x3F0)
-    kind = r.randrange(20)
+    kind = r.randrange(22)
     if kind == 0:
         code.w(0xD080 | d << 9 | s)                             # add.l ds,dd
     elif kind == 1:
@@ -149,6 +149,17 @@ def step(code: Code, r: random.Random, machine: str, base: int, resets: bool) ->
         code.l(0xF80010 if machine == 'cd32' else 0xFC0010)
     elif kind == 11:
         code.w(0x46FC, 0x2000 | r.choice((0, 0, 0, 0x100, 0x200, 0x300)))      # move #n,sr
+    elif kind == 20:                                            # among the CIAs' addresses, where one answers or none: a Kickstart looks there too
+        wide = r.random() < 0.7
+        code.w((0x3039 if wide else 0x1039) | d << 9)           # move.w or move.b,dd
+        code.l(r.choice((0xA00000, 0xA80000, 0xBF0000)) | r.choice((0xD200, 0xE200, 0xF200, 0xF300)) | (0 if wide else r.randrange(2)))
+        code.keep(d, log)
+    elif kind == 21:                                            # a write where an Amiga 2000 has its clock, or VPOSW: at 60 Hz a long line becomes a short one
+        if r.random() < 0.5:
+            code.w(0x4239)                                      # clr.b
+            code.l(0xDC0000 + r.randrange(64))
+        else:
+            code.custom(0x02A, 0x8000)
     elif machine == 'cd32':
         akiko_step(code, r, kind, d, size, log)
     else:
@@ -266,7 +277,8 @@ def roms(number: int, machine: str) -> tuple[bytes, bytes]:
 
     # The start, in the ROM: stack and first address, then at +$10 the way every RESET takes, and the first time after it all the rest.
     start = Code(kick + 16)
-    start.w(0x40E7, 0x46FC, 0x2700, 0x4E70)                     # move sr,-(sp) ; move #$2700,sr ; reset
+    # move sr,-(sp) ; move #$2700,sr ; no interrupt waits when RESET comes: vAmiga's processor goes on seeing its level for ever ; reset
+    start.w(0x40E7, 0x46FC, 0x2700, 0x33FC, 0x4000), start.l(CUSTOM + 0x09A), start.w(*[0x4E71] * 8, 0x4E70)
     start.w(0x13FC, 3), start.l(0xBFE201)
     start.w(0x13FC, 2), start.l(0xBFE001)
     start.w(0x4BF9), start.l(CUSTOM)

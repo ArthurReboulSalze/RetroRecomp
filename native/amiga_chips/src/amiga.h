@@ -68,6 +68,7 @@ public:
     void run(const RrMemory &memory, uint32_t count);
     // The CIAs, Paula and the keyboard as they are now: before a caller looks into them or changes them.
     void settle();
+    void catch_up();
     // A read of the CPU: a word at an even address, or a byte. `waited`: the colour clocks the CPU waited.
     uint16_t read(const RrMemory &memory, uint32_t address, bool byte, uint32_t &waited);
     // A write of the CPU. A byte is on both halves of the bus. Returns the clocks waited.
@@ -200,12 +201,14 @@ private:
     void on_bus(uint16_t word) { data = word, data_owed = false; }
     uint16_t last_on_bus(const RrMemory &memory);
     uint32_t wait(const RrMemory &memory, Place where);
+    // Observed on vAmiga: a write to the clock's addresses waits for the chips' bus like one to the chips, a read does not.
+    static Place met(Place where, uint32_t address, bool write) { return write && where == Place::Nowhere && address >> 16 == 0xdc ? Place::Custom : where; }
     uint16_t get(const RrMemory &memory, Place where, uint32_t address, bool byte);
     void put(const RrMemory &memory, Place where, uint32_t address, uint16_t value, bool byte);
     uint32_t wait_for_bus(const RrMemory &memory);
     void same_slot(const RrMemory &memory, uint32_t address);
     static uint16_t touch(uint8_t *ram, uint32_t address, uint32_t bytes, bool write, uint32_t &value);
-    uint16_t cia_read(const RrMemory &memory, uint32_t address, bool byte);
+    uint16_t cia_read(uint32_t address, bool byte);
     void cia_write(const RrMemory &memory, uint32_t address, uint16_t value);
     uint16_t beam_ahead(uint16_t reg, uint32_t clocks) const;
     uint16_t custom_read(const RrMemory &memory, uint16_t reg);

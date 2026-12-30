@@ -151,6 +151,29 @@ TEST(machine_cpu_waits_for_a_slot_of_the_chips_but_not_for_fast_ram) {
     SAME(board.wait_of(0xc00000), 1);
 }
 
+// $DC0000, the clock of the bigger Amigas: nothing answers here, but a write to it goes over the chips' bus and waits like them.
+TEST(machine_write_to_the_clock_area_waits_for_the_chips) {
+    Board board;
+    board.beam_to(40, 1);
+    uint32_t waited = board.machine.write(board.memory(), 0xdc0000, 0, true);
+    SAME(waited, 1);
+    board.beam_to(41, 1);
+    SAME(board.wait_of(0xdc0000), 0);
+}
+
+// At 60 Hz every other line is a clock longer; VPOSW makes the line it is written on a short one.
+TEST(machine_vposw_ends_a_long_line_early) {
+    Board board;
+    board.machine.model(true, true);
+    int v = 60;
+    board.beam_to(v, 100);
+    if (!board.machine.agnus.long_line()) board.beam_to(++v, 100);
+    CHECK(board.machine.agnus.long_line());
+    board.write(0xdff02a, 0x8000);
+    board.clocks(2);
+    CHECK(!board.machine.agnus.long_line());
+}
+
 TEST(machine_cia_answers_once_every_five_clocks) {
     Board board;
     board.wait_of(0xbfe001);

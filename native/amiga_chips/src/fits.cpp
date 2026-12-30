@@ -58,7 +58,7 @@ bool Copper::fits() const {
 bool Agnus::fits(const Agnus &now_there) const {
     if (byte_of(aga) != byte_of(now_there.aga) || byte_of(blitter.alice) != byte_of(now_there.blitter.alice) || byte_of(like_vamiga) != byte_of(now_there.like_vamiga)) return false;
     if (!flags(hold_blitter, waits_for_genlock, by_copper, is_long_line, is_long, last_was_long, no_limits, window_open, fetch_wanted, fetch_allowed, fetch_edge, fetch_enabled,
-               sprites_barred, window_opened, fetch_ends, fetching, silent, stop_asked, last_unit, disk_to_ram)) return false;
+               sprites_barred, window_opened, fetch_ends, fetching, silent, stop_asked, last_unit, cut_short, disk_to_ram)) return false;
     for (const Sprite &s : sprite)
         if (!flags(s.on, s.doubled)) return false;
     // The beam: `h` is a place in `Machine::owners`, and so is every clock before the two ends.

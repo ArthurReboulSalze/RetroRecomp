@@ -231,7 +231,11 @@ private:
     bool silent = false;
     bool stop_asked = false, last_unit = false;
     uint8_t fetch_clock = 0;
-    RR_HOLE(7);
+    uint8_t units_from = 0;                     // where in the line the fetch began, counted to 32 like the longest unit
+    uint16_t last_refresh = 0;                  // the line's last clock, which is a refresh
+    // Observed on vAmiga: a long line that VPOSW cuts short after its first clock has no refresh at its end.
+    bool cut_short = false;
+    RR_HOLE(3);
     Sprite sprite[8]{};
     // The sound channels' pointers, AUDxLC, and the channels that wait for a word.
     uint32_t sound[4]{}, sound_start[4]{};

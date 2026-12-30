@@ -48,6 +48,12 @@ enum { WRITE = 8 };
 RR_APART static u32 any_access(Amiga &amiga, u32 address, u32 owed, u32 kind, RrAccess *with) {
     return rr_machine_access(amiga.machine, amiga.memory, address, owed, kind, with);
 }
+// A read among the CIAs' addresses which no CIA answers finds the instruction's own word still there.
+static u32 unanswered(const Moira &cpu, u32 address, u32 kind, u32 value) {
+    if (kind == 2) return (address & 0x3000) == 0x3000 ? cpu.getIRD() : value;
+    if (address & (address & 1 ? 0x1000 : 0x2000)) return (address & 1 ? cpu.getIRD() : cpu.getIRD() >> 8) & 0xff;
+    return value;
+}
 template <u32 kind> static u32 access(Moira *cpu, i64 &clock, Amiga &amiga, u32 address, u32 value) {
     const bool quick = amiga.wide || amiga.pace > 1; // the 68EC020, or a faster 68000, which waits for the start of a colour clock
     Place where = place(amiga, address);
@@ -65,6 +71,7 @@ template <u32 kind> static u32 access(Moira *cpu, i64 &clock, Amiga &amiga, u32 
     } else if (now >= amiga.limit) [[unlikely]] {
         run(cpu, amiga, owed + waited);
     }
+    if constexpr (kind < 4) if (where == CIAS) return unanswered(*cpu, address, kind, with.value);
     return with.value;
 }
 #define RR_ACCESS(kind, address, value) access<kind>(const_cast<Moira *>(this), const_cast<Moira *>(this)->clock, amiga, address, value)
@@ -97,12 +104,12 @@ void Moira::write32(u32 addr, u32 val) const {
     if (amiga.wide) RR_ACCESS(4 | WRITE, addr, val);
     else write16(addr, (u16)(val >> 16)), write16(addr + 2, (u16)val);
 }
-// How wide the 68EC020 finds what it talks to: 0 for 32 bits, 1 for 16, 2 for 8.
+// How wide the 68EC020 finds what it talks to: 0 for 32 bits, 1 for 16. The two CIAs share one word, a half each.
 u8 Moira::dsack(u32 addr) const {
     if (amiga.narrow_kick && (addr & 0xffffff) >= 0xf80000) return 1;
     if (amiga.memory->board && amiga.memory->board->banks[addr >> 15 & 511]) return amiga.memory->board->wide ? 0 : 1;
     const Place where = place(amiga, addr);
-    return where == CIAS ? 2 : where == CHIPS && (addr & 0xffffff) >= 0xc00000 ? 1 : 0;
+    return where == CIAS || (where == CHIPS && (addr & 0xffffff) >= 0xc00000) ? 1 : 0;
 }
 u16 Moira::readIrqUserVector(u8) const { return 0; }
 void Moira::cpuDidReset() {}
