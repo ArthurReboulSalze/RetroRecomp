@@ -484,7 +484,7 @@ of the game (`game.toml`) with the paths of the moment; a file there with a disc
 engine refuses to start, says so in a box and ends. **A byte altered in the middle of a disc is not noticed**: the game reads it as it is, since a digest of
 hundreds of megabytes at each start would be slow. `tools/psxr_pack_selftest.py` checks that reader on authored discs.
 
-**The game's file is not to be shared: it holds the player's own disc and BIOS.** Nor is the folder `datas/psxrecomp`, where a copy of the BIOS (`bios.bin`)
+**The game's file is not to be shared: it holds the player's own disc and BIOS** (made without a BIOS, the disc and the free OpenBIOS). Nor is the folder `datas/psxrecomp`, where a copy of the BIOS (`bios.bin`)
 stays after the game ends: to give someone a save, give the file in `saves` alone. The report (`holds`), the log and the notices in the game say so too.
 To move a game, move `datas` with it, or it starts with an empty card. A trial made before 26 December 2026 kept its discs and the BIOS in a folder `disc`
 beside the program: the new game does not read it, and it can be deleted.

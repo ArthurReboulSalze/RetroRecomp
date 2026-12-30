@@ -21,9 +21,10 @@ sound's envelopes, the instruction cache and the clock, the film decoder, times 
 and this game holds them as they are today. They also name parts that follow DuckStation. **This game holds none of those**: Retro-Recomp takes them out when the game is built, or
 puts its own in their place, written from public hardware documentation (`retrorecomp/psxr_parts.py` in Retro-Recomp lists each place). Those pieces are Retro-Recomp's own, under the MIT licence.
 
-**The game itself.** These licences give no right to the original game or to the console's BIOS. Both were supplied by the player, belong to
-their owners, and are not to be passed on. **This program's own file holds both**, the player's disc and BIOS, and a copy of the BIOS (`bios.bin`)
-stays in the folder `datas/psxrecomp` beside it: neither the file nor that folder is to be shared, not even for free.
+**The game itself.** These licences give no right to the original game or to the console's BIOS. They belong to their owners and are not to be
+passed on. **This program's own file holds the player's disc**, and the player's BIOS when one was given; a copy of that BIOS (`bios.bin`) then stays in the
+folder `datas/psxrecomp` beside it. Neither the file nor that folder is to be shared, not even for free. When no BIOS was given, the game runs on OpenBIOS, which
+is free: its licence is below.
 
 The texts below are, in order: PSXRecomp's licence, its additional permissions, its list of third-party parts, the licences of those parts,
 and Retro-Recomp's own licence (MIT) with the parts it adds.

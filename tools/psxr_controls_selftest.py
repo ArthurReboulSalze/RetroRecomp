@@ -103,6 +103,17 @@ def check(out: Path) -> dict:
             answer['free bios'].append((done.returncode, json.loads(said)['frames']))
         except ConversionError as error:
             answer['free bios'].append(str(error))
+    # A folder so deep that Windows opens no file of the game's own there: the game says it. Windows itself starts it: its own path is short enough.
+    folder = out / 'run-long-path'
+    shutil.rmtree(folder, ignore_errors=True)
+    while (left := 229 - len(str(folder / 'whole.exe'))) > 0:
+        folder = folder / ('d' * min(60, max(1, left - 1)))
+    folder.mkdir(parents=True)
+    try:
+        psxr_conversion.hidden_game(out / 'build' / 'whole.exe', folder, '--report', 'report.json', 30, 120, **files)
+        answer['long path'] = 'started'
+    except ConversionError:
+        answer['long path'] = (folder / 'run.log').read_text(errors='replace').strip().splitlines()[-1]
     # The shape and the edges the graphics rows give a picture of 320 dots and 240 rows: (its points and rows, the width it is shown at for those rows).
     answer['shapes'] = {}
     for rows in SHAPES:
@@ -165,7 +176,7 @@ def main() -> int:
     answer['match'] = match(out)
     print('\n'.join(f'{name}: {said}' for name, said in answer.items()))
     cpu = {'exit': 0, 'renderer': 'cpu', 'card_refused': True, 'scale': 4, 'drawn': 4, 'frames': 90}
-    return 0 if answer['free bios'] == [(0, 30), (0, 30)] and answer['shapes'] == SHAPES and answer['match'] == MATCHES and answer['heavy'] == {'resolution=0': 0, 'resolution=1': 1} and answer['no card'] == answer['lost card'] == cpu and isinstance(answer['whole'], dict) and isinstance(answer['russian'], dict) and 'Cross' in answer['broken'] else 1
+    return 0 if answer['free bios'] == [(0, 30), (0, 30)] and 'too long' in answer['long path'] and answer['shapes'] == SHAPES and answer['match'] == MATCHES and answer['heavy'] == {'resolution=0': 0, 'resolution=1': 1} and answer['no card'] == answer['lost card'] == cpu and isinstance(answer['whole'], dict) and isinstance(answer['russian'], dict) and 'Cross' in answer['broken'] else 1
 
 
 if __name__ == '__main__':

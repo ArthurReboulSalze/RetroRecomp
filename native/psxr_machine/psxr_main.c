@@ -917,7 +917,9 @@ int main(int argc, char *argv[]) {
     else if (argc != 1) { fprintf(stderr, "Usage: %s [--report FILE | --input-check FILE | --state-check FILE FRAME | --disc-check FILE DISC]\n", argv[0]); return 2; }
     if (!own_folder()) cannot_write = true;
     if (cannot_write || !describe_game()) {
-        refuse(cannot_write ? "The game cannot write in its folder, datas beside it: the folder or a file in it may be read-only, or the disk full."
+        /* Windows stops at 260 letters, and the files of a game are in folders of its own beside it: at 237 for `home` they still fit */
+        refuse(cannot_write && wcslen(home) > 237 ? "The path of this game is too long for Windows. Move the game to a folder with a shorter path."
+             : cannot_write ? "The game cannot write in its folder, datas beside it: the folder or a file in it may be read-only, or the disk full."
                             : "The game cannot read its own disc: its file may be cut short or damaged.");
         return 3;
     }
