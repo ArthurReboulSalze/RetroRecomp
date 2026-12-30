@@ -112,6 +112,11 @@ class CoreLayerTests(unittest.TestCase):
                 self.assertRegex(added, r'if \(rr_akiko_bus\.(read|line|irq|reset|cd32)\b', rel)
 
     @unittest.skipUnless(at_pin(), 'the pinned vAmiga is not in this tree')
+    def test_every_build_of_vamiga_takes_its_build_stamp_with_the_linux_kit(self):
+        root = Path(__file__).resolve().parents[1] / 'native'       # Retro-Anvil's clang refuses __DATE__ under vAmiga's -Werror: no disc converted with it
+        for build in ('amiga_machine', 'amiga_cd32'):
+            self.assertIn('PRIVATE -Wno-error=date-time', (root / build / 'CMakeLists.txt').read_text(encoding='utf-8'), build)
+
     def test_every_replacement_applies_once_above_the_amiga_layers(self):
         with tempfile.TemporaryDirectory() as folder:
             core = amiga_cd32_vamiga.adapt(PINNED.parent, Path(folder))
