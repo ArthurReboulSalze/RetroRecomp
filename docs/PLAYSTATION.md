@@ -455,7 +455,9 @@ A further disc has one route, 26 seconds long when it holds the first disc's pro
 
 What it reads: every container of this machine, zipped or not, but a CloneCD image (our reader writes each disc as BIN/CUE for it), one disc or
 several,
-with the version 3.0 BIOS of each region, or OpenBIOS. The boot program is translated from its entry and its JAL targets, nothing written for
+with the version 3.0 BIOS of each region, or OpenBIOS. Without a BIOS of the player's the game opens on OpenBIOS's turning cube (or a grey screen, on a PAL disc) instead of the console's logo, and there is
+no console menu for the memory cards behind it: a game's own menus read and write the card as usual. Tried without a BIOS on 30 December 2026, as finished games: Tomba! (NTSC-U), WipEout 2097 (PAL; a save
+written by the game and read back after another start, a match on one PC), R4 (Japan) and both discs of Abe's Exoddus; every conversion starts its finished game, so one that OpenBIOS does not start is refused. The boot program is translated from its entry and its JAL targets, nothing written for
 one title; the code a game loads later from the disc is seen on our routes, translated too and linked, and what is left runs on the engine's
 interpreter, counted. The routes skip the BIOS's introduction; one more run plays it, checks that the game is reached and counts it apart. The program of
 that introduction, the BIOS's shell, is translated at each conversion from the player's own BIOS (`psxr_conversion.shell_record`): the engine has no
@@ -484,7 +486,7 @@ of the game (`game.toml`) with the paths of the moment; a file there with a disc
 engine refuses to start, says so in a box and ends. **A byte altered in the middle of a disc is not noticed**: the game reads it as it is, since a digest of
 hundreds of megabytes at each start would be slow. `tools/psxr_pack_selftest.py` checks that reader on authored discs.
 
-**The game's file is not to be shared: it holds the player's own disc and BIOS.** Nor is the folder `datas/psxrecomp`, where a copy of the BIOS (`bios.bin`)
+**The game's file is not to be shared: it holds the player's own disc and BIOS** (made without a BIOS, the disc and the free OpenBIOS). Nor is the folder `datas/psxrecomp`, where a copy of the BIOS (`bios.bin`)
 stays after the game ends: to give someone a save, give the file in `saves` alone. The report (`holds`), the log and the notices in the game say so too.
 To move a game, move `datas` with it, or it starts with an empty card. A trial made before 26 December 2026 kept its discs and the BIOS in a folder `disc`
 beside the program: the new game does not read it, and it can be deleted.

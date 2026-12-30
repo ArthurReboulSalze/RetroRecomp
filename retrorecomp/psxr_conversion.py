@@ -1062,7 +1062,7 @@ def trial(path: Path, *, title=None, psx_bios=None, frames: int = 3600, scan_lev
         'simulation_identity': match_identity(project, item.sha256, video_mode), 'engine_revision': psxr_engine.PSXRECOMP_REV, 'engine_with_our_corrections': psxr_engine.revision(), 'title': title,
         'serial': item.serial, 'identity': item.sha256, 'bios': bios.metadata() if bios else {'model': 'OpenBIOS', 'free': True}, 'video_mode': video_mode,
         'boot_program': {'name': boot, 'bytes': len(exe), 'starting_points': len(seeds)}, 'translation': generated, 'overlays': seen,
-        'executable': game.name, 'build_executable': str(game), 'executable_bytes': game.stat().st_size, 'program_bytes': program.stat().st_size, 'holds': HOLDS, 'checked_executable': str(executable), 'final_checks': rows, 'before_the_overlays': observed,
+        'executable': game.name, 'build_executable': str(game), 'executable_bytes': game.stat().st_size, 'program_bytes': program.stat().st_size, 'holds': HOLDS if bios else HOLDS_FREE, 'checked_executable': str(executable), 'final_checks': rows, 'before_the_overlays': observed,
         'counter_unit': 'retired instructions', 'phases_seconds': timings, 'wall_seconds': round(time.perf_counter() - began, 1),
         # Five measures, never one figure. The first is the only one measured here: the counts above are of the CPU's instructions alone.
         'measures': {
@@ -1080,12 +1080,13 @@ def trial(path: Path, *, title=None, psx_bios=None, frames: int = 3600, scan_lev
     for row, how in ((report['player_start'], 'frames with the introduction'), (report['player_start']['and_further'], 'frames, a quick state loaded in them')):
         emit(f'PlayStation (PSXRecomp): a start as a player makes it, {row["frames"]} {how}: {row["native_entries"]:,} native instructions, '
              f'{row["interpreted_opcodes"]:,} interpreted ({row["interpreter_percent"]} %), counted.')
-    emit(f'PlayStation (PSXRecomp): {HOLDS}')
+    emit(f'PlayStation (PSXRecomp): {report["holds"]}')
     return {**report, 'report': str(project / 'psxr-report.json'), 'dressed': dressed, 'game': game}
 
 
 # Said by the report, the log, docs/PLAYSTATION.md and the notices in the game (licenses/psxrecomp-game.md).
 HOLDS = ("The game's file holds the player's own disc and BIOS, and the folder datas/psxrecomp beside it a copy of the BIOS (bios.bin): neither is to be shared.")
+HOLDS_FREE = "The game's file holds the player's own disc: it is not to be shared. Its BIOS is the free OpenBIOS."
 
 
 # What this core's console is known to do otherwise, declared in every report and in docs/PLAYSTATION.md. Seen against Beetle PSX or read in the

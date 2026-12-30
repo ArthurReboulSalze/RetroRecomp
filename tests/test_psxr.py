@@ -661,6 +661,7 @@ class OurWindow(unittest.TestCase):
         # no graphics card, or one that stops giving pictures: the CPU draws and the game goes on to its last frame
         for name in ('no card', 'lost card'):
             self.assertEqual(answer[name], {'exit': 0, 'renderer': 'cpu', 'card_refused': True, 'scale': 4, 'drawn': 4, 'frames': 90}, name)
+        self.assertIn('The path of this game is too long', answer['long path'])
         self.assertEqual(answer['free bios'], [(0, 30), (0, 30)])       # a player with no BIOS: the free one is where the engine looks for it
         self.assertEqual(answer['shapes'], selftest.SHAPES)       # Aspect ratio and Overscan crop
         self.assertEqual(answer['heavy'], {'resolution=0': 0, 'resolution=1': 1})        # a resolution too heavy for the PC is said, once
@@ -931,15 +932,17 @@ class WholeTrial(unittest.TestCase):
 
     def test_the_report_and_the_log_say_what_the_file_holds_and_what_a_player_s_start_interprets(self):
         report = self.tried()
-        self.assertEqual(report['holds'], psxr_conversion.HOLDS)
+        self.assertEqual(report['holds'], psxr_conversion.HOLDS_FREE)          # this trial has no BIOS of the player's
+        self.assertNotIn('own disc and BIOS', psxr_conversion.HOLDS_FREE)
         self.assertEqual((report['player_start']['interpreted_opcodes'], 'player_start' in report['quick_states']), (3, False))
         self.assertTrue(any('3360 frames with the introduction: 7 native instructions, 3 interpreted (30.0 %), counted' in line for line in self.said))
         self.assertTrue(any('4460 frames, a quick state loaded in them: 1 native instructions, 1 interpreted (50.0 %), counted' in line for line in self.said))
-        self.assertIn(psxr_conversion.HOLDS, self.said[-1])
+        self.assertIn(psxr_conversion.HOLDS_FREE, self.said[-1])
         page, notice = ((psxr_engine.ROOT / name).read_text(encoding='utf-8') for name in ('docs/PLAYSTATION.md', 'licenses/psxrecomp-game.md'))
         for text in (psxr_conversion.HOLDS, page.split('Its game opens in')[1].split('Known differences')[0], notice):
             for word in ('BIOS', 'bios.bin', 'disc', 'shared'):
                 self.assertIn(word, text)
+        self.assertTrue(all('OpenBIOS' in text for text in (psxr_conversion.HOLDS_FREE, page, notice)))
 
     def test_the_other_discs_are_changed_to_started_and_compared(self):
         report = self.tried('quick', discs=2)
