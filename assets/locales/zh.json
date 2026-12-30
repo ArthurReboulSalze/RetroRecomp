@@ -1216,7 +1216,7 @@
     "copies_title": "这些游戏的其他复制件",
     "copies_title_one": "此游戏的另一份复制件",
     "core_about_banked": "转换所有ROM存储体的代码，支持快速存档",
-    "core_about_chips": "我们自己的芯片，由Lorenzo Castelletta编写",
+    "core_about_chips": "我们自己的芯片，由sanviler编写",
     "core_about_functions": "mstan的原始引擎，保留作参考",
     "core_about_vamiga": "支持所有游戏",
     "core_change_made": "游戏将用{core}重新生成。",

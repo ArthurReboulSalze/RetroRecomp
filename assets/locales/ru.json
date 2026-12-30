@@ -1216,7 +1216,7 @@
     "copies_title": "Другие копии этих игр",
     "copies_title_one": "Ещё одна копия этой игры",
     "core_about_banked": "код всех банков ROM, быстрые сохранения",
-    "core_about_chips": "наши собственные чипы, автор Lorenzo Castelletta",
+    "core_about_chips": "наши собственные чипы, автор sanviler",
     "core_about_functions": "исходный движок mstan, оставлен как эталон",
     "core_about_vamiga": "все игры",
     "core_change_made": "Игра будет создана заново с ядром {core}.",
