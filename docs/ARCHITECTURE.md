@@ -440,6 +440,7 @@ credits' list). The bridge opens only the addresses it must work out: the FAQ, t
 | `modern.rs`, `modern/` | the second style: its side bar (`side.rs`), its page (`page.rs`), the menus of its own buttons (`acts.rs`), its drawing pieces and thin icons (`kit.rs`, `pictures.rs`) |
 | `first_start.rs`, `first_start_app.rs` | the panels of a first start: drawn, then what they ask |
 | `paint.rs`, `raster.rs`, `text.rs`, `gfx.rs`, `icons.rs`, `png.rs` | drawing: shapes, text layout, the toolbar's pictures, PNG reading |
+| `qr.rs` | a QR code from a text (byte mode, level M, versions 1 to 10), for the address a phone scans to get the Android app |
 | `overlay.rs`, `prompt.rs`, `sheet.rs`, `form.rs`, `bars.rs` | menus, dialogs, the file picker, lists of choices, text fields, the drag of their scrollbars |
 | `options*.rs`, `games*.rs`, `covers.rs`, `memory.rs` | Options, Compiled Games, box art, Game memory |
 | `progress.rs` | the queue at a glance in the left panel: done, one line per outcome, the time left |

@@ -34,7 +34,7 @@ fn started_with(due: &str, phone: bool) -> Option<App> {
         .map(|(code, name)| (code.to_string(), name.to_string())).to_vec();
     (ui.language, ui.ready, ui.theme, ui.pal) = ("en".into(), true, "ocean".into(), Palette::named("ocean"));
     app.text = Some(crate::text::Text::load(&std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../assets"), false).unwrap());
-    app.ui.phone.app = phone.then(AppFile::default);
+    app.ui.phone.app = phone.then(AppFile::published);
     app.setup_at_start(&json(due));
     drawn(&mut app, (1060, 530), 1.0);
     Some(app)
@@ -830,12 +830,12 @@ fn the_number_card_has_the_apps_button_under_the_same_condition() {
     let Some(mut app) = started_with("{}", true) else { return };
     app.phone_act(PAct::Another);
     app.phone_answer(PPending::App, &json(APP), None);
-    assert_eq!((button(&app).0, button(&app).1.as_str(), sent(&app, "phone_app").len()), (true, "Get the app", 1));
+    assert_eq!((button(&app).0, button(&app).1.as_str(), sent(&app, "phone_app").len()), (true, "Download to this PC", 1));
     app.phone_act(PAct::AppGet);
     app.on_event("phone_app", &json(r#"{"number":1,"done":45,"total":100}"#));
     assert_eq!(button(&app).1, "Stop (45 %)");
     app.phone_answer(PPending::AppGet(1), &json(r#"{"said":"setup_phone_failed"}"#), None);
-    assert_eq!((button(&app).1.as_str(), button(&app).2.as_str()), ("Get the app", "The download failed. Try again, or later from “My phone”."));
+    assert_eq!((button(&app).1.as_str(), button(&app).2.as_str()), ("Download to this PC", "The download failed. Try again, or later from “My phone”."));
     app.phone_act(PAct::AppGet);
     assert_eq!(button(&app).2, "");
     app.phone_answer(PPending::AppGet(2), &json(APP), None);

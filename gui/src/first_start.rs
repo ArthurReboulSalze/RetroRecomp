@@ -1140,12 +1140,68 @@ impl Setup {
         self.words(p, Rect::new(body.x, y + p.px(1.0), body.w, body.bottom() - y), &words, style, pal.muted);
     }
 
-    /// The app: its file and what is done with it, then the way to the phone, which is the player's.
+    /// The app. A phone gets it by itself from the code (scan, open, allow); « or » the PC fetches the file, and the cable's way is said once that is asked.
     fn phone(&mut self, p: &mut Paint, body: Rect, v: &View) {
         let pal = p.pal;
         let app = self.app.clone().unwrap_or_default();
         let there = app.fetch == Fetch::There;
-        let card = Rect::new(body.x, body.y, body.w, p.px(66.0));
+        let code = app.code().filter(|_| matches!(app.fetch, Fetch::Before | Fetch::Failed));
+        let small = p.ui(8.5);
+        let Some(code) = code else {
+            // the PC's way, asked for (or no code to show): the file, then the three things to do with a cable
+            let card = Rect::new(body.x, body.y, body.w, p.px(66.0));
+            self.app_plate(p, card, &app, v);
+            let last = self.steps_of(p, Rect::new(body.x + p.px(15.0), card.bottom() + p.px(26.0), body.w - p.px(15.0), 0), p.px(48.0), "setup_phone_cable", there, v);
+            let x = body.x + p.px(54.0);
+            self.words(p, Rect::new(x, last + p.px(24.0), body.right() - x, body.bottom() - last - p.px(24.0)), &v.t("setup_phone_note"), small, pal.muted);
+            return;
+        };
+        // the code at the left, the three things to do beside it
+        let module = p.code_module();
+        let side = Paint::code_side(&code, module);
+        p.code(&code, body.x, body.y, module);
+        let beside = body.x + side + p.px(20.0);
+        let pitch = p.px(40.0).min((side - p.px(26.0)) / 2);
+        self.steps_of(p, Rect::new(beside, body.y + (side - 2 * pitch - p.px(26.0)) / 2, body.right() - beside, 0), pitch, "setup_phone", false, v);
+        // « or »: a thin line with the word in it, then the PC's way
+        let (style, y) = (p.ui(9.5), body.y + side + p.px(12.0));
+        let (or, line) = (v.t("setup_phone_or"), p.text.line_height(style));
+        let wide = p.text.width(&or, style);
+        let middle = body.x + body.w / 2;
+        for (from, to) in [(body.x, middle - wide / 2 - p.px(10.0)), (middle + wide / 2 + p.px(10.0), body.right())] {
+            p.c.fill(Rect::new(from, y + line / 2, (to - from).max(0), 1), pal.subtle_border);
+        }
+        p.text.draw(p.c, &or, middle - wide / 2, y, style, pal.muted);
+        let card = Rect::new(body.x, y + line + p.px(10.0), body.w, p.px(58.0));
+        self.app_plate(p, card, &app, v);
+        self.words(p, Rect::new(body.x, card.bottom() + p.px(10.0), body.w, body.bottom() - card.bottom() - p.px(10.0)), &v.t("setup_phone_note"), small, pal.muted);
+    }
+
+    /// The three things to do, on one trace as the panels are, from `at` (its width: the room of the words), `pitch` apart; lit once `done`. The foot of the last.
+    fn steps_of(&mut self, p: &mut Paint, at: Rect, pitch: i32, key: &str, done: bool, v: &View) -> i32 {
+        let pal = p.pal;
+        let disc = p.px(26.0);
+        let (style, number) = (p.ui(10.5), p.bold(9.5));
+        let (edge, thick) = (if done { pal.gold } else { pal.border }, p.px(2.0).max(1));
+        for step in 0..3 {
+            let rect = Rect::new(at.x, at.y + step * pitch, disc, disc);
+            let (cx, cy) = rect.centre();
+            if step < 2 {
+                p.c.fill(Rect::new(cx - thick / 2, rect.bottom(), thick, pitch - disc), edge);
+            }
+            p.c.disc(cx as f32, cy as f32, disc as f32 / 2.0, edge);
+            p.c.disc(cx as f32, cy as f32, disc as f32 / 2.0 - thick as f32, pal.background);
+            p.text_centred(rect, &(step + 1).to_string(), number, if done { pal.gold } else { pal.muted });
+            let x = at.x + p.px(39.0);
+            self.line(p, Rect::new(x, rect.y, at.right() - x, disc), &v.t(&format!("{key}_{}", step + 1)), style, pal.text);
+        }
+        at.y + 2 * pitch + disc
+    }
+
+    /// The app's file in its plate: what it is, how far it is, where it is, and the button of what can be done with it.
+    fn app_plate(&mut self, p: &mut Paint, card: Rect, app: &AppFile, v: &View) {
+        let pal = p.pal;
+        let there = app.fetch == Fetch::There;
         plate(p, card);
         let (label, act, look) = match app.fetch {
             Fetch::Before | Fetch::Failed => ("setup_phone_get", SAct::PhoneGet, Look::Convert),
@@ -1200,25 +1256,6 @@ impl Setup {
                 _ => {}
             }
         }
-        // the three things to do, on one trace as the panels are; lit once the file is there to be moved
-        let (disc, pitch, top) = (p.px(26.0), p.px(48.0), card.bottom() + p.px(26.0));
-        let (style, number) = (p.ui(10.5), p.bold(9.5));
-        let (edge, thick) = (if there { pal.gold } else { pal.border }, p.px(2.0).max(1));
-        for at in 0..3 {
-            let rect = Rect::new(body.x + p.px(15.0), top + at * pitch, disc, disc);
-            let (cx, cy) = rect.centre();
-            if at < 2 {
-                p.c.fill(Rect::new(cx - thick / 2, rect.bottom(), thick, pitch - disc), edge);
-            }
-            p.c.disc(cx as f32, cy as f32, disc as f32 / 2.0, edge);
-            p.c.disc(cx as f32, cy as f32, disc as f32 / 2.0 - thick as f32, pal.background);
-            p.text_centred(rect, &(at + 1).to_string(), number, if there { pal.gold } else { pal.muted });
-            let x = body.x + p.px(54.0);
-            self.line(p, Rect::new(x, rect.y, body.right() - x, disc), &v.t(&format!("setup_phone_{}", at + 1)), style, pal.text);
-        }
-        let y = top + 2 * pitch + disc + p.px(24.0);
-        let x = body.x + p.px(54.0);
-        self.words(p, Rect::new(x, y, body.right() - x, body.bottom() - y), &v.t("setup_phone_note"), small, pal.muted);
     }
 
     #[cfg(test)]

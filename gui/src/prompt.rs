@@ -46,6 +46,8 @@ pub struct Prompt {
     pub buttons: Vec<Button>,
     /// The first button is no answer to the card: it stands at the other end, on the left.
     pub first_apart: bool,
+    /// A code to scan with a phone, with its words: what it is, what to do with it and « or ». The first button, then, is the other way and stands beside it.
+    pub code: Option<(crate::qr::Code, [String; 3])>,
     /// What Escape and Cancel do.
     pub escape: Action,
     /// What a click on the link does.
@@ -75,7 +77,7 @@ enum Hit {
 impl Prompt {
     pub fn new(title: String, intro: String, buttons: Vec<Button>, escape: Action) -> Prompt {
         Prompt {
-            title, trophy: None, lead: String::new(), intro, fields: Vec::new(), check: None, note: String::new(), message: String::new(), buttons, first_apart: false, escape,
+            title, trophy: None, lead: String::new(), intro, fields: Vec::new(), check: None, note: String::new(), message: String::new(), buttons, first_apart: false, code: None, escape,
             link: Action::None, busy: false, editing: None, focus_field: 0, opened: Instant::now(), hover: None, frame: Rect::default(),
             field_rects: Vec::new(), check_rect: Rect::default(), link_rect: Rect::default(), button_rects: Vec::new(),
         }
@@ -143,6 +145,9 @@ impl Prompt {
         height += if note.is_empty() { 0 } else { p.px(4.0) + note.len() as i32 * p.text.line_height(small) };
         height += if message.is_empty() { 0 } else { p.px(10.0) + message.len() as i32 * line };
         let button_h = p.px(32.0);
+        let module = p.code_module();
+        let coded = self.code.as_ref().map(|(code, ..)| Paint::code_side(code, module));
+        height += coded.map_or(0, |side| p.px(14.0) + side);
         height += p.px(16.0) + button_h + pad;
         let frame = Rect::new((window.0 - width) / 2, ((window.1 - height) / 3).max(p.px(8.0)), width, height);
         self.frame = frame;
@@ -244,6 +249,31 @@ impl Prompt {
                 y += line;
             }
         }
+        // the code, then beside it: what to do with it, « or », and the other way
+        let mut beside = None;
+        if let (Some((code, [what, scan, or])), Some(side)) = (&self.code, coded) {
+            y += p.px(14.0);
+            p.code(code, left, y, module);
+            let x = left + side + p.px(18.0);
+            let room = frame.right() - pad - x;
+            let strong = p.bold(10.0);
+            let lines = p.text.wrap(scan, room, strong);
+            let high = p.text.line_height(strong);
+            let caption = p.text.line_height(small);
+            let block = caption + p.px(3.0) + lines.len() as i32 * high + p.px(8.0) + line + p.px(8.0) + button_h;
+            let mut at = y + ((side - block) / 2).max(0);
+            let named = p.text.elide(what, room, small);
+            p.text.draw(p.c, &named, x, at, small, pal.muted);
+            at += caption + p.px(3.0);
+            for text in &lines {
+                p.text.draw(p.c, text, x, at, strong, pal.text);
+                at += high;
+            }
+            at += p.px(8.0);
+            p.text.draw(p.c, or, x, at, body, pal.muted);
+            beside = Some((x, at + line + p.px(8.0), room));
+            y += side;
+        }
         y += p.px(16.0);
         let mut right = frame.right() - pad;
         let mut rects = Vec::new();
@@ -254,7 +284,10 @@ impl Prompt {
         }
         rects.reverse();
         if let (true, Some(first)) = (self.first_apart, rects.first_mut()) {
-            first.x = left;
+            match beside {
+                Some((x, y, room)) => *first = Rect::new(x, y, first.w.min(room), button_h),
+                None => first.x = left,
+            }
         }
         for (index, (button, rect)) in self.buttons.iter().zip(&rects).enumerate() {
             let disabled = button.primary && self.busy;

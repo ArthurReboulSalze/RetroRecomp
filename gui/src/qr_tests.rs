@@ -344,11 +344,16 @@ fn one_flipped_module_is_noticed() {
 #[test]
 #[ignore = "writes text files: RETRO_RECOMP_QR_DUMP=<folder>"]
 fn qr_dump() {
-    let folder = std::path::PathBuf::from(std::env::var_os("RETRO_RECOMP_QR_DUMP").expect("RETRO_RECOMP_QR_DUMP"));
-    let texts = std::fs::read_to_string(std::env::var_os("RETRO_RECOMP_QR_TEXTS").expect("RETRO_RECOMP_QR_TEXTS")).unwrap();
+    // (as the tests that write pictures: nothing asked, nothing done)
+    let (Some(folder), Some(texts)) = (std::env::var_os("RETRO_RECOMP_QR_DUMP").map(std::path::PathBuf::from), std::env::var_os("RETRO_RECOMP_QR_TEXTS")) else { return };
+    let texts = std::fs::read_to_string(texts).unwrap();
     std::fs::create_dir_all(&folder).unwrap();
     for (index, text) in texts.lines().enumerate() {
-        let code = encode(text).unwrap_or_else(|| panic!("line {}: more than 213 bytes", index + 1));
+        // a text too long for a code has no file, and the next ones are written all the same
+        let Some(code) = encode(text) else {
+            println!("{}: {} bytes, no code", index + 1, text.len());
+            continue;
+        };
         let mut out = String::new();
         for y in 0..code.side() {
             out.extend((0..code.side()).map(|x| if code.dark(x, y) { '1' } else { '0' }));
@@ -357,4 +362,38 @@ fn qr_dump() {
         std::fs::write(folder.join(format!("{}.txt", index + 1)), out).unwrap();
         println!("{}: {} bytes, version {}, mask {}, penalty {}", index + 1, text.len(), version_of(&code), mask_of(&code), penalty(&code));
     }
+}
+
+/// Two texts whose mask the share of dark modules decides (the fourth rule of the penalty): without it they would take masks 6 and 4. Found by the
+/// second implementation that checked this one (30 December 2026).
+#[test]
+fn the_share_of_dark_modules_decides_between_two_masks() {
+    for text in ["284", "326"] {
+        assert_eq!(mask_of(&encode(text).unwrap()), 2, "{text}");
+    }
+}
+
+/// Whole codes, pinned: a second encoder written apart, an encoder and a decoder from outside agreed with these, module for module (30 December 2026). The
+/// decoder above shares the tables of the blocks and of the alignment patterns with the encoder: a wrong figure there would pass it, and not this.
+#[test]
+fn four_whole_codes_are_what_three_other_programs_made_of_them() {
+    const PIN6: u64 = 0x5977_d9fa_f3af_a418;
+    const PIN7: u64 = 0xfae9_b112_3633_f23f;
+    const PIN8: u64 = 0x089a_09f5_5c6f_73d3;
+    const PIN10: u64 = 0x3646_8f59_5ace_ee23;
+    let pinned = |code: &Code| {
+        let mut hash = 0xcbf2_9ce4_8422_2325u64;
+        for y in 0..code.side() {
+            for x in 0..code.side() {
+                hash = (hash ^ code.dark(x, y) as u64).wrapping_mul(0x0000_0100_0000_01b3);
+            }
+        }
+        hash
+    };
+    let address = "https://github.com/ArthurReboulSalze/RetroRecomp/releases/download/v1.20.0/Retro-Recomp-Android-beta.apk";
+    let found: Vec<(usize, u64)> = [address.to_string(), letters(107), letters(123), letters(213)].iter().map(|text| {
+        let code = encode(text).unwrap();
+        (version_of(&code), pinned(&code))
+    }).collect();
+    assert_eq!(found, [(6, PIN6), (7, PIN7), (8, PIN8), (10, PIN10)], "{found:#x?}");
 }

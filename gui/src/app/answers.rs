@@ -196,6 +196,9 @@ impl App {
         ui.phone.offered = answer.get("phone").bool();
         // where the app stands is asked with what shows it; one being fetched goes on
         ui.phone.app = answer.get("phone_app").bool().then(|| ui.phone.app.take().unwrap_or_default());
+        if let Some(app) = &mut ui.phone.app {
+            app.address = answer.get("phone_app_address").str().to_string();
+        }
         ui.phone.colours_told = None;               // this converter knows none yet
         ui.phone.systems = answer.get("android_systems").arr().iter().map(|id| id.str().to_string()).collect();
         ui.phone.both = answer.get(crate::phone::BOTH_KEY).bool();

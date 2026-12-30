@@ -109,6 +109,7 @@ class BridgeTests(AppFolder):
     def test_the_window_is_told_whether_it_can_be_had(self):
         source = (Path(__file__).resolve().parents[1] / 'retrorecomp/ui_bridge.py').read_text(encoding='utf-8')
         self.assertIn("'phone_app': android_app.available()", source)
+        self.assertIn("'phone_app_address': android_app.address() if android_app.available() else ''", source)
         self.assertEqual(self.owner.op_phone_app(), {'available': True, 'here': False, 'file': str(self.place), 'bytes': len(DATA)})
         os.environ.pop(android_app.FILE_VARIABLE)
         with patch.object(android_app, 'SHA256', ''):

@@ -63,7 +63,7 @@ fn window(root: &Path, language: &str, theme: &str, custom: (u32, u32), updated:
         }
     }
     ui.set_status("ready", Vec::new());
-    ui.phone.app = phone.then(AppFile::default);
+    ui.phone.app = phone.then(AppFile::published);
     app.text = Some(crate::text::Text::load(&root.join("assets"), language == "zh").unwrap());
     app.setup_open(updated.then(|| "1.20.0".to_string()), false);
     setup(&mut app).pc = language.into();
@@ -171,7 +171,7 @@ fn first_start_pictures() {
     let (first, least, twice) = ((1120, 940, 1.0f32), (1060, 530, 1.0), (2120, 1060, 2.0));
     let start = crate::theme::CUSTOM_START;
     // the picture's name, the panel's state, the window, the theme, its two colours, after an update
-    let scenes: [(&str, &str, (i32, i32, f32), &str, (u32, u32), bool); 38] = [
+    let scenes: [(&str, &str, (i32, i32, f32), &str, (u32, u32), bool); 42] = [
         ("1-language", "1-language", first, "retro", start, false), ("2-colours", "2-colours", first, "retro", start, false),
         ("2-colours-my-own", "2-colours", first, CUSTOM, OWN, false), ("2-colours-light", "2-colours", first, "daylight", start, false),
         ("2-style", "style", first, "retro", start, false), ("2-style-my-own", "style", first, CUSTOM, OWN, false), ("2-style-light", "style", first, "daylight", start, false),
@@ -191,6 +191,8 @@ fn first_start_pictures() {
         ("7-first", "1-language", first, "retro", start, false), ("7-phone-before", "phone", first, "retro", start, false), ("7-phone-getting", "phone-getting", first, "retro", start, false),
         ("7-phone-there", "phone-there", first, "retro", start, false), ("7-phone-failed", "phone-failed", first, "retro", start, false),
         ("7-small-window-after-an-update", "phone-there", least, "retro", start, true), ("7-bios", "4-bios", first, "retro", start, false),
+        ("7-phone-before-light", "phone", first, "daylight", start, false), ("7-phone-there-light", "phone-there", first, "daylight", start, false),
+        ("7-phone-before-least", "phone", least, "retro", start, false), ("7-phone-before-200", "phone", twice, "retro", start, false),
     ];
     for (name, state, (width, height, scale), theme, custom, updated) in scenes {
         if !name.starts_with(&only) {
@@ -229,7 +231,7 @@ fn first_start_fits_in_every_language() {
         // a new player and one after an update, with and without the Android app: six panels, or five
         // each in both of the window's styles: the card is the same, its words are not written alike
         for (updated, phone, style) in [(false, false, 0), (true, false, 1), (false, true, 1), (true, true, 0), (false, true, 0), (false, false, 1)] {
-            app.ui.phone.app = phone.then(AppFile::default);
+            app.ui.phone.app = phone.then(AppFile::published);
             app.ui.style = WindowStyle::ALL[style];
             app.ui.theme = if updated { CUSTOM } else { "retro" }.into();
             for state in ["1-language", "2-colours", "style", "style-note-step", "3-roms", "3-roms-chosen", "3-roms-chosen-other", "3-roms-silent", "3-roms-own", "3-roms-looking", "4-bios", "4-bios-no-folder",
