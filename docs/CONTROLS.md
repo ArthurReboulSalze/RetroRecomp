@@ -347,7 +347,7 @@ the Game Boy's own):
 - **Backspace, held**: rewinds, where F2 › Options › **Rewind** is on (off by default; 30 s or 1 min). The row is there on the NES, the Super Nintendo, the Mega Drive, the
   PC Engine, the CPS-1 and the CPS-2, and reads « Not with this game » for a game that writes its save memory all the time. A pad combination can do it too
   (the « Rewind » row of player 1's gamepad page, no button by default). It goes back no further than the game's own last save, and never in a
-  multiplayer match.
+  multiplayer match. Pressed while it is off, it says so and where to turn it on.
 - **On a computer** (X68000, Amiga, Atari ST, MSX, Amstrad CPC, Commodore 64) these keys are under Ctrl in play, as the function keys are:
   **Ctrl+M** mutes, **Ctrl+`** toggles the maximum speed, **Ctrl+Tab** held fast-forwards, **Ctrl+Backspace** held rewinds where
   Rewind is on. On the **ZX Spectrum**, whose Ctrl is SYMBOL SHIFT (and Right Ctrl the Fire), they are **Ctrl+Alt+S** (sound),

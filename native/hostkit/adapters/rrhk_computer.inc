@@ -479,6 +479,7 @@ static bool x_event(const SDL_Event *e, bool *running) {
    }
    if (key >= SDL_SCANCODE_F1 && key <= SDL_SCANCODE_F12 && player_host_fkey(key, mod)) {
       fkey_host[key - SDL_SCANCODE_F1] = 1;                         /* the host's until it is let go */
+      if (key == SDL_SCANCODE_F5 && rrc_session() && !ui->menu) player_notice(rr_tr("Not during a multiplayer game"));    /* no fast loading in a match */
       /* only when Ctrl is what made it the host's: a Spectrum's SYMBOL SHIFT held while F8 is tapped stays the guest's */
       if ((mod & KMOD_CTRL) && !(mod & KMOD_ALT) && !player_host_fkey(key, (SDL_Keymod)(mod & ~KMOD_CTRL))) ctrl_taken = true;
    }

@@ -123,6 +123,20 @@ const char *rrhk_rewind_value(void) {
     else snprintf(rw.value, sizeof rw.value, "%s", rw.seconds == 60 ? "1 min" : "30 s");
     return rw.value;
 }
+/* Pressed while it cannot act (GitHub issue 48: a player gave it a button, and nothing happened): why, and where it is turned on, by the
+ * names of the F2 tile and of the row. It turns nothing on: a copy takes memory. */
+void rrhk_rewind_refused(void) {
+    const RrhkMachine *m = rrhk.machine;
+    char key[64], way[128], text[sizeof rrhk.status];
+    if (rrhk_session_on) { if (m && m->rewind) rrhk_notice(rr_tr("Not during a multiplayer game"), 1800); return; }
+    if (!rrhk_rewind_offered() || rrhk_rewind_on()) return;
+    if (rw.work_memory) { rrhk_notice(rr_tr("This game writes its save all the time: no rewind"), 2600); return; }
+    if (rw.no_copy) { snprintf(text, sizeof text, rr_tr("Rewind: %s"), rrhk_rewind_value()); rrhk_notice(text, 2600); return; }
+    if (!rrhk_hotkey_name(RRHK_COMBO_OPTIONS, key, sizeof key)) snprintf(key, sizeof key, "%s", rrhk_fkeys_guest() ? "Ctrl+F2" : "F2");
+    snprintf(way, sizeof way, "%s%s%s > %s", key, key[0] ? " > " : "", rr_tr("Options"), rr_tr("Rewind"));
+    snprintf(text, sizeof text, rr_tr("Rewind is off: %s"), way);
+    rrhk_notice(text, 2600);
+}
 /* The options row: Off, 30 s, 1 min, Off… kept for this machine; the ring is made or freed at once. */
 void rrhk_rewind_cycle(void) {
     const RrhkMachine *m = rrhk.machine;
