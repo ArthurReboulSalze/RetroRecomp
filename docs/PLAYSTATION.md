@@ -457,8 +457,8 @@ A further disc has one route, 26 seconds long when it holds the first disc's pro
 What it reads: every container of this machine, zipped or not, but a CloneCD image (our reader writes each disc as BIN/CUE for it), one disc or
 several,
 with the version 3.0 BIOS of each region, or OpenBIOS. Without a BIOS of the player's the game opens on OpenBIOS's turning cube (or a grey screen, on a PAL disc) instead of the console's logo, and there is
-no console menu for the memory cards behind it: a game's own menus read and write the card as usual. Tried without a BIOS on 30 December 2026, as finished games: Tomba! (NTSC-U), WipEout 2097 (PAL; a save
-written by the game and read back after another start, a match on one PC), R4 (Japan) and both discs of Abe's Exoddus; every conversion starts its finished game, so one that OpenBIOS does not start is refused. The boot program is translated from its entry and its JAL targets, nothing written for
+no console menu for the memory cards behind it: a game's own menus read and write the card as usual. Tried without a BIOS on 30 December 2026, as finished games, and no others: Tomba!, Tekken 3 and Legend of Mana (NTSC-U),
+WipEout 2097 (PAL; a save written by the game and read back after another start), R4 (Japan) and both discs of Abe's Exoddus (NTSC-U). Every conversion starts its finished game, so one that OpenBIOS does not start is refused. The boot program is translated from its entry and its JAL targets, nothing written for
 one title; the code a game loads later from the disc is seen on our routes, translated too and linked, and what is left runs on the engine's
 interpreter, counted. The routes skip the BIOS's introduction; one more run plays it, checks that the game is reached and counts it apart. The program of
 that introduction, the BIOS's shell, is translated at each conversion from the player's own BIOS (`psxr_conversion.shell_record`): the engine has no
