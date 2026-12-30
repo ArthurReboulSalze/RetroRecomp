@@ -2081,6 +2081,7 @@ retrorecomp/netplay/lan_transport.py
 retrorecomp/netplay/late_join.py
 retrorecomp/netplay/launch.py
 retrorecomp/netplay/limits.py
+retrorecomp/netplay/link_measure.py
 retrorecomp/netplay/link_simulator.py
 retrorecomp/netplay/lobby.py
 retrorecomp/netplay/lobby_check.py
@@ -2780,6 +2781,7 @@ tests/test_nes_refusal.py
 tests/test_nes_state_layout.py
 tests/test_netplay_adapters.py
 tests/test_netplay_closing.py
+tests/test_netplay_delay_measure.py
 tests/test_netplay_firewall_check.py
 tests/test_netplay_guns.py
 tests/test_netplay_internet_key.py

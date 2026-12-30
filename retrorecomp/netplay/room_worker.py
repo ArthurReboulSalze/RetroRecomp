@@ -111,6 +111,7 @@ class _Match:
         self.finished = threading.Event()
         self.cleared = threading.Event()      # set once the worker no longer holds this match (after `finished`)
         self.slow_told = False
+        self.delay_logged = False
 
 
 UDP_QUIET = 10.0                    # a gate that waited this long without one datagram of a seat: its UDP does not pass
@@ -366,6 +367,9 @@ class RoomWorker:
                 last = status
                 self.writer.send(channel.STATUS, json.dumps(status).encode('utf-8'))
             delay = match.driver.delay
+            if not match.delay_logged and match.driver.delay_note is not None:
+                match.delay_logged = True       # what was measured, so that a report of a player answers by itself
+                self.log.delay(match.match_id, match.driver.delay_note)
             if match.host and not match.slow_told and delay is not None and delay > SLOW_LINK and match.driver.settings.delay is None:
                 match.slow_told = True        # applied automatically; the lobby says so (the owner's decision of 17 November)
                 self.emit({'event': 'slow_link', 'match_id': match.match_id, 'delay': delay,

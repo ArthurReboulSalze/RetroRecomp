@@ -74,6 +74,7 @@ There is a [short video](https://retro-recomp.com/#video-multiplayer) on the web
 | **Link cable** | On the Game Boy, the Game Boy Color, the Game Gear and the Game Boy Advance, **One controller per player** plays over the link cable: each player plays their own console, linked as by a real cable. Every PC runs every console, so only the controllers travel, and each PC shows and plays the sound of its own player's console (F2 says « You are P2 »). Two consoles. Every console starts from the host's save, and only the host's console's save is written back at the end. On the Game Boy Advance every game links: the code only the cable runs is interpreted when the game's cable code has not been reviewed (counted and written in the game's log, never a stop of the match). Single-Pak (multiboot) link modes, where one cartridge sends its game to consoles that have none (Bomberman Tournament's Group mode, Mario Kart's one-cartridge race), are not supported yet. |
 | **Advanced mode (rollback)** | The game does not wait for the other players' buttons. It guesses them and corrects itself at once when the true ones arrive, so a far player does not slow the game down. Up to five frames are guessed; a slower link adds input delay instead. |
 | **Standard mode (synchronised)** | Every PC waits for every player's buttons, one or two frames on a local network. It is used for the PlayStation, the Nintendo 64, the Game Boy Advance, the Mega-CD, the Sega 32X and the Sega Saturn, and for any game that cannot rewind. |
+| **Input delay** | The host measures the link just before the first frame and chooses the delay for the whole match. It takes about half a second on a calm link, up to two seconds or a little more when the link stands still or is irregular. One pause during it is left out; a link that stands still again and again gets the longer delay it needs. A new launch measures again. The room log says what was measured. |
 | **Pause** | The pause and the menus (F1, F2) pause the match for everyone. The player who paused, or the host, resumes it. |
 | **A player who stops** | A PC that gives nothing for ten seconds (its game held by a system dialog, its window dragged, its line cut) ends the match for everyone. |
 | **Restart** | Shift+F1, the pad's Restart combination or F2's **Restart the game** tile restarts the game for everyone, from the host only. On the Amiga and the Atari ST, once somebody joined or watched a match that was running, it starts the whole match again. |
@@ -263,6 +264,7 @@ Each PC keeps what happened in the converter's `datas/logs` folder. Nothing in i
 - `room.log`: the room's events, the host's and the guest's, with one line per match saying how it ended: the outcome, the
   game's exit code and the game's own reason line, for example
   « match 5 over: broke (the machine stopped), exit 0 - [host] the link cable stopped: … ».
+  A line at the start of each match gives its input delay and what was measured of the link.
 - `games/`: what each game started by the converter wrote (multiplayer, Compiled Games, the Front-end), one file per
   launch. Each file is cut to its last 64 KB and only the 20 most recent are kept.
 
