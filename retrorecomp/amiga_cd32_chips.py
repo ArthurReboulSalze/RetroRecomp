@@ -150,3 +150,8 @@ def convert(path, *, system='cd32', **options) -> Path:
     from .amiga_cd32_conversion import convert as machine_convert
     options.setdefault('amiga_kickstart', options.pop(f'{system}_roms', None))              # as the profile's `convert` names it
     return machine_convert(path, system=system, engine=Chips(CONSOLES[system]), **options)
+
+
+def convert_cdtv(path, **options) -> Path:
+    """The same on the CDTV: a core's converter is given the player's options, and not its machine."""
+    return convert(path, system='cdtv', **options)

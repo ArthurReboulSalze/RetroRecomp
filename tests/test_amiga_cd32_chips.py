@@ -5,7 +5,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from retrorecomp import amiga_cd32_build, amiga_cd32_chips, amiga_cd32_conversion, machine_cores
-from retrorecomp.amiga_cd32_chips import Chips, UNFINISHED, convert, differences, told
+from retrorecomp.amiga_cd32_chips import Chips, UNFINISHED, convert, convert_cdtv, differences, told
 
 CD32 = amiga_cd32_build.CONSOLES['cd32']
 HEAD = 'frame,cpu,ram,image,sound,audible'
@@ -64,7 +64,16 @@ class CoreTests(unittest.TestCase):
         self.assertEqual((given['system'], given['amiga_kickstart'], given['engine'].console.system), ('cdtv', 'roms', 'cdtv'))
         self.assertIn('native/amiga_chips/src/amiga.cpp', given['engine'].sources)
         self.assertIn('## rr-chips\n', given['engine'].notices())
-        self.assertIs(machine_cores.converter(amiga_cd32_chips.core('cdtv'), amiga_cd32_build.CONSOLES['cdtv'].profile), convert)
+        self.assertIs(machine_cores.converter(amiga_cd32_chips.core('cdtv'), amiga_cd32_build.CONSOLES['cdtv'].profile), convert_cdtv)
+
+    def test_a_player_s_disc_goes_to_its_own_machine(self):
+        # As the batch calls it: the file and the options of the page, which name no machine. A CDTV disc was refused for want of the CD32's ROMs.
+        for system, console in amiga_cd32_build.CONSOLES.items():
+            with patch.object(amiga_cd32_conversion, 'convert') as machine:
+                machine_cores.converter(amiga_cd32_chips.core(system), console.profile)('disc.cue', **{f'{system}_roms': 'roms'})
+            given = machine.call_args.kwargs
+            self.assertEqual((given['system'], given['engine'].console.system, given['amiga_kickstart']), (system, system, 'roms'))
+            self.assertNotIn(f'{system}_roms', given)
 
     def test_the_first_core_has_its_machine_s_status(self):
         # vAmiga is what a new disc gets: the day a machine leaves the experimental ones, its first core does with it, and RR-Chips on its own proofs.

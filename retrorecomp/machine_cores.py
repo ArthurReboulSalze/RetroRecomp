@@ -149,7 +149,8 @@ AMIGA_1200 = (AMIGA[0], replace(AMIGA[1], converter='retrorecomp.amiga_chips_gam
 CD32 = (replace(AMIGA[0], status='experimental'),       # the machine's own status
         Core('chips', 'RR-Chips', status='experimental', about='core_about_chips', made_of='core_made_of_chips', imported=False,
              converter='retrorecomp.amiga_cd32_chips:convert'))
-CORES: dict[str, tuple[Core, ...]] = {'sms': SEGA8, 'gg': SEGA8, 'psx': PLAYSTATION, 'amiga': AMIGA, 'a1200': AMIGA_1200, 'cd32': CD32, 'cdtv': CD32}
+CDTV = (CD32[0], replace(CD32[1], converter='retrorecomp.amiga_cd32_chips:convert_cdtv'))
+CORES: dict[str, tuple[Core, ...]] = {'sms': SEGA8, 'gg': SEGA8, 'psx': PLAYSTATION, 'amiga': AMIGA, 'a1200': AMIGA_1200, 'cd32': CD32, 'cdtv': CDTV}
 
 
 def cores(system: str) -> tuple[Core, ...]:
