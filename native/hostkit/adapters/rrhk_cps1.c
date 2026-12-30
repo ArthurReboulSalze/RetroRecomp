@@ -269,7 +269,7 @@ const RrhkMachine *rrhk_adapter(void) {
             .ini_section = RR16_SECTION, .console_name = cps1_is_cps2() ? "CPS-2" : RR16_CONSOLE,
             .crt_style = RRHK_CRT_ARCADE, .arcade = true,          /* D35: an arcade monitor's look when the CRT is chosen */
             .table_players = 4, .players = players,
-            .actions = six_buttons() ? six_actions : actions, .action_count = ACTIONS,
+            .actions = six_buttons() ? six_actions : actions, .action_count = ACTIONS, .second_pad_page = L"Six", .on_second_pad_page = six_buttons(),
             .up = UP, .down = DOWN, .left = LEFT, .right = RIGHT, .start = START,
             .max_width = RR16_WIDTH, .max_height = RR16_HEIGHT, .frame_seconds = RR16_FRAME_SECONDS,
             .reset = rr16_reset, .run_frame = run_frame, .pause = rr16_pause,

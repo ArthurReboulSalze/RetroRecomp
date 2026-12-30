@@ -130,7 +130,8 @@ Arrows move; S/D/F are buttons 1–3 and E/R/T buttons 4–6 (Light Punch to
 Heavy Kick in Street Fighter II). Enter is Start and Shift (or Back on a
 controller) inserts a coin. On a controller, buttons 1 to 4 are the bottom, right, left and top ones. A game with
 six buttons has the arcade's two rows since 1.20.0: buttons 1 to 3 (the punches) on the left one, the top one and L1, buttons 4 to 6 (the
-kicks) on the bottom one, the right one and R1 ([by place](#pad-buttons-by-place)). Player 2 uses the numeric keypad or the second
+kicks) on the bottom one, the right one and R1 ([by place](#pad-buttons-by-place)). Those games have a gamepad page of their own: a change there does not
+reach the games with fewer buttons, nor the other way round. Player 2 uses the numeric keypad or the second
 controller. Only the buttons a game reads do anything; its F2 page still lists
 all six. Three- and four-player boards (Captain Commando, The King of Dragons,
 Knights of the Round, Mercs) add F2 pages for players 3 and 4, played with

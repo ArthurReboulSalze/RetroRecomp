@@ -16,6 +16,8 @@ console's own pad, or the arcade's panel, had them:
 - **A Nintendo pad, or a pad with Nintendo's letters (many 8BitDo pads), on every machine:** the buttons stand at the same places as on any other pad. This puts the Game Boy and the Game
   Boy Advance right, whose A and B were swapped there. In the menus A still accepts and B still goes back, as printed.
 - **A PlayStation pad's buttons are shown by their signs** (cross, circle, square, triangle) in the games' menus, on the gamepad page and in the notices, instead of A, B, X and Y.
+- **On the CPS-1 and CPS-2, the games with six buttons now have a gamepad page of their own:** what you change in Street Fighter II no longer reaches Final Fight, nor the other way round,
+  and what you had chosen before stays in both.
 - **Buttons you chose yourself do not move.** If you had changed even one button of these on a player's page, that whole page stays as it was.
 - **You want the new places on a page you had changed:** F2, that player's gamepad page, **Restore defaults**, the last row.
 - A page once given back by an older version's **Restore defaults** counts as chosen by you: that version wrote its buttons in the file. Restore defaults again gives the new places.
