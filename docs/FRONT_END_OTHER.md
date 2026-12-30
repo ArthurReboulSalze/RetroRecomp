@@ -59,7 +59,8 @@ For `flatpak run …` the program is flatpak itself: « Not found » cannot tell
 
 ## The file: `front-end-other.json`, format 1
 
-It is in the front end's data folder (on a PC, `datas`; on the phone, beside `player.json`), with a folder `front-end-other` for the pictures.
+On a PC it is in `datas/settings` (at the root of `datas` until 1.15.6), its pictures in the folder `datas/front-end-other`; on the phone both are beside
+`player.json`.
 
 ```json
 {"format": 1,

@@ -3,7 +3,7 @@
 ## Compiled Games collection
 
 The Windows/Linux converter keeps its collection in the private
-`datas/compiled-games.json`. Opening the app restores this index without scanning
+`datas/settings/compiled-games.json`. Opening the app restores this index without scanning
 the executables again. Successful conversions register their original ROM path,
 exact identity, version and report before the batch finishes. Scan games refreshes
 the usual export folders; Add a games folder remembers another search root.

@@ -57,7 +57,7 @@ class LanguageTests(unittest.TestCase):
             directory = Path(folder).resolve()
             with patch('retrorecomp.paths.ROOT', directory):
                 save_preferences({'output': str(directory / 'Export'), 'language': 'fr'})
-                saved = json.loads((directory / 'Export/datas/Retro-Recomp.json').read_text())
+                saved = json.loads((directory / 'Export/datas/settings/Retro-Recomp.json').read_text())
                 self.assertEqual(saved['output'], '.')
                 self.assertEqual(games_directory(saved['output']), directory / 'Export')
     def test_old_default_is_upgraded_but_later_explicit_opt_out_is_preserved(self):

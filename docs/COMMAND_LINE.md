@@ -211,7 +211,7 @@ distribution, the dependency check of the window, the toolchain, each `.deps` pi
 core budget's view (conversions running, share, compile jobs, and what "Automatic" and the maximum mean on this PC), the local path base
 (`shared_base`: `version`; `store`, which is `copy` for the program's own copy read in place, `archive` for a complete base kept as downloaded, or `files`
 for one a release before 1.15.0 unpacked; `files` and `bytes` in `datas/knowledge/base`; `copy_version`; `missing`, how many entries the base in use names and
-no longer finds) and the newest `N` (default 5) logs: the converter's own, the games', the conversions', the shared-source setup log, and the last
+no longer finds), the files that have a folder in `datas` and are still at its root (`loose_files`), and the newest `N` (default 5) logs: the converter's own, the games', the conversions', the shared-source setup log, and the last
 batch record. **It redacts** the user name and the computer's name, the home folder and every absolute path (`<app>`, `<games>`,
 `<datas>`, `<home>`, `<path>`), e-mail addresses, the account token and IP addresses; `doctor.json` lists what was redacted. It
 reads no ROM, save, cover or account file and makes no network call. The exit code is 3 when the dependencies are not ready.
@@ -269,7 +269,7 @@ may gain keys and statuses without a new number: read them by name, ignore a key
 | `covers apply` | `dry_run would_change[] without_cover[] already_applied[] busy[] applied[] refused[]` |
 | `sync` | `base_version base_previous base_downloaded_bytes base_error base_needed_bytes base_free_bytes base_host base_received_bytes base_file_bytes base_store signed_in sign_in_needed pending_games sent error` |
 | `profile` | `title system executable action supported ticked profile_exists profile active` |
-| `doctor` | the content of `doctor.json` (`converter system resources dependencies shared_base redacted files`) and `bundle` |
+| `doctor` | the content of `doctor.json` (`converter system resources dependencies shared_base loose_files redacted files`) and `bundle` |
 | `inspect`, `memory`, `recipe`, `convert`, `batch`, `setup` | what they print without `--json` (the ROM's metadata, the record of the batch...), inside `result` |
 
 A file that holds several games (an Amiga archive of two WHDLoad installs: [variants](ARCHITECTURE.md#variants-one-file-several-games))
@@ -280,7 +280,9 @@ results (one game: its result, as before).
 
 | What | Where |
 |---|---|
-| Converter settings, account, collection list | `datas/` beside the converter (`Export/datas` from sources); `RETRO_RECOMP_DATA_DIR` moves it |
+| The converter's data folder | `datas/` beside the converter (`Export/datas` from sources); `RETRO_RECOMP_DATA_DIR` moves it. The first start of 1.20.0 puts the files of an older version in the two folders below, also there, but not while a window of the installation is open |
+| Settings (`Retro-Recomp.json`), list of games, queue, front end, what is remembered of the ROM files | `datas/settings/` |
+| Account, leaderboard, shop, reports sent, portraits and frames | `datas/online/` |
 | Compiled games | `Games/<console>/` in the games folder, each with `datas/reports/<game>/conversion-report.json` |
 | Batch record | `<output>/datas/Retro-Recomp-batch.json` |
 | Game logs | `datas/logs/games/` |

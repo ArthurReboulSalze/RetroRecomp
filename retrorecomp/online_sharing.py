@@ -10,7 +10,8 @@ from pathlib import Path
 import tempfile
 import threading
 
-from .online_account import _account_path, _save_account, account
+from . import data_places
+from .online_account import _data, _save_account, account
 from .online_base import _SHA256, _base_use, _is_count
 from .online_link import (ServiceConnectionError, ServiceError, UPLOAD_LIMIT, _ROM_KEY, _call, _write_bytes,
                           minimum_converter, sending_available)
@@ -65,7 +66,7 @@ _CONVERTED_LOCK = threading.Lock()
 
 
 def _converted_path() -> Path:
-    return _account_path().with_name(CONVERTED_NAME)
+    return data_places.file(CONVERTED_NAME, _data())
 
 
 def _converted_state(current: dict | None = None) -> tuple:
@@ -456,7 +457,7 @@ def _deliver_claims(contribution: int, games: list, levels: dict, current: dict)
 
 
 def _claims_path() -> Path:
-    return _account_path().with_name(CLAIMS_NAME)
+    return data_places.file(CLAIMS_NAME, _data())
 
 
 def _waiting_claims() -> list:
@@ -472,7 +473,7 @@ def _keep_claims(entries: list) -> None:
     if entries:
         _write_bytes(_claims_path(), json.dumps(entries[-CLAIMS_KEPT:], separators=(',', ':')).encode('utf-8'))
     else:
-        _claims_path().unlink(missing_ok=True)
+        data_places.remove(CLAIMS_NAME, _data())
 
 
 def _queue_claims(contribution: int, games: list, current: dict) -> None:

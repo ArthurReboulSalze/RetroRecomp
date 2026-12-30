@@ -17,6 +17,9 @@ use std::time::{Duration, Instant};
 pub const START_FILE: &str = "window-start.json";
 /// The preferences, in the data folder (paths.load_preferences).
 pub const PREFERENCES_FILE: &str = "Retro-Recomp.json";
+/// The folder of the data folder both are kept in (retrorecomp/data_places.py, which moves them there; tests/test_data_places.py
+/// compares the names).
+pub const SETTINGS_FOLDER: &str = "settings";
 /// The revision of the window's look reset (gui_common.LOOK_RESET): below it, the bridge puts the look back to its defaults at
 /// this start, and the early start shows them already.
 const LOOK_RESET: f64 = 1.0;
@@ -39,8 +42,22 @@ pub fn data_folder(root: &Path) -> PathBuf {
     }
 }
 
-fn read_json(path: &Path) -> Option<Json> {
-    Json::parse(&std::fs::read_to_string(path).ok()?)
+/// What a settings file of `data` holds: in its folder, else at the root of `data`, where every version before 1.20.0 kept it and where one
+/// that could not be moved stays (data_places.file). The converter's services may move it at this very moment, so its folder is looked at
+/// once more when neither has it. A file that is there and cannot be read is not looked for elsewhere.
+pub fn settings_text(data: &Path, name: &str) -> Option<String> {
+    let kept = data.join(SETTINGS_FOLDER).join(name);
+    for path in [&kept, &data.join(name), &kept] {
+        match std::fs::read_to_string(path) {
+            Err(error) if matches!(error.kind(), std::io::ErrorKind::NotFound | std::io::ErrorKind::NotADirectory) => {}
+            read => return read.ok(),
+        }
+    }
+    None
+}
+
+fn settings(data: &Path, name: &str) -> Option<Json> {
+    Json::parse(&settings_text(data, name)?)
 }
 
 fn set(object: &mut Json, key: &str, value: Json) {
@@ -55,11 +72,11 @@ fn set(object: &mut Json, key: &str, value: Json) {
 /// The hello the window opens with, read from `data`: None when there is none yet (a first start), when it was written for
 /// another protocol, or when the language changed since (its strings would be the wrong ones).
 pub fn start_answer(data: &Path, protocol: f64) -> Option<Json> {
-    let mut answer = read_json(&data.join(START_FILE))?;
+    let mut answer = settings(data, START_FILE)?;
     if answer.get("protocol").opt_num() != Some(protocol) || answer.get("strings").obj().is_empty() {
         return None;
     }
-    let saved = read_json(&data.join(PREFERENCES_FILE)).unwrap_or(Json::Null);
+    let saved = settings(data, PREFERENCES_FILE).unwrap_or(Json::Null);
     if let Some(language) = saved.get("language").opt_str() {
         if language != answer.get("language").str() {
             return None;
@@ -147,7 +164,7 @@ impl Geometry {
 
 /// The place and size the preferences in `data` keep, if any (an older file has none: the window opens as it always did).
 pub fn saved_geometry(data: &Path) -> Option<Geometry> {
-    Geometry::from_json(read_json(&data.join(PREFERENCES_FILE))?.get(WINDOW_KEY))
+    Geometry::from_json(settings(data, PREFERENCES_FILE)?.get(WINDOW_KEY))
 }
 
 /// A screen: its place and size on the desktop in physical pixels, and its scale.
@@ -576,6 +593,31 @@ mod tests {
                 assert_eq!(size, (physical, physical * 3 / 4), "{scale} x, {physical} pixels");
             }
         }
+    }
+
+    /// Before the converter's services move them (retrorecomp/data_places.py) and after: the window opens with the same settings.
+    #[test]
+    fn the_settings_are_found_at_the_root_and_in_their_folder() {
+        let data = scratch("two-places");
+        assert_eq!(settings_text(&data, PREFERENCES_FILE), None);
+        std::fs::write(data.join(PREFERENCES_FILE), "old").unwrap();
+        assert_eq!(settings_text(&data, PREFERENCES_FILE).as_deref(), Some("old"), "not moved yet");
+        let folder = data.join(SETTINGS_FOLDER);
+        std::fs::create_dir_all(&folder).unwrap();
+        assert_eq!(settings_text(&data, PREFERENCES_FILE).as_deref(), Some("old"), "its folder is there, not the file");
+        std::fs::write(folder.join(PREFERENCES_FILE), "new").unwrap();
+        assert_eq!(settings_text(&data, PREFERENCES_FILE).as_deref(), Some("new"), "both: the folder's");
+        std::fs::remove_file(data.join(PREFERENCES_FILE)).unwrap();
+        assert_eq!(settings_text(&data, PREFERENCES_FILE).as_deref(), Some("new"));
+        // there but unreadable (not text here): never the older one in its stead
+        std::fs::write(data.join(PREFERENCES_FILE), "old").unwrap();
+        std::fs::write(folder.join(PREFERENCES_FILE), [0xffu8, 0xfe, 0x00]).unwrap();
+        assert_eq!(settings_text(&data, PREFERENCES_FILE), None);
+        // the folder is a file of the player's
+        let odd = scratch("two-places-odd");
+        std::fs::write(odd.join(SETTINGS_FOLDER), "a file").unwrap();
+        std::fs::write(odd.join(PREFERENCES_FILE), "old").unwrap();
+        assert_eq!(settings_text(&odd, PREFERENCES_FILE).as_deref(), Some("old"));
     }
 
     #[test]

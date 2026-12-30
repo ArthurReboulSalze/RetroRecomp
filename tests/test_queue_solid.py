@@ -58,7 +58,7 @@ class Solid(unittest.TestCase):
         self.root = Path(folder.name).resolve()
         self.datas = self.root / 'datas'
         (self.root / 'ROMS').mkdir()
-        self.datas.mkdir()
+        (self.datas / 'settings').mkdir(parents=True)
         for module in (ui_bridge, conversion_run):
             self.patched(module, 'data_directory', Mock(return_value=self.datas))
         self.patched(ui_bridge, 'ROOT', self.root)
@@ -119,7 +119,7 @@ class Solid(unittest.TestCase):
         return bytes(data)
 
     def saved(self):
-        return queue_state.saved_queue(self.datas / queue_state.QUEUE_FILE)
+        return queue_state.saved_queue(self.datas / 'settings' / queue_state.QUEUE_FILE)
 
     def items(self, count=3):
         return [BatchItem(self.root / f'Game {number}.sms', f'Game {number}', 'sms', f'{number:064x}') for number in range(count)]
@@ -483,7 +483,7 @@ class SavedFile(Solid):
                            f'Authored game number {number:05d}', 'amiga', f'{number:064x}') for number in range(30000)]
         for item in items:
             item.file_stat = (880000, 1700000000000000000)
-        path = self.datas / queue_state.QUEUE_FILE
+        path = self.datas / 'settings' / queue_state.QUEUE_FILE
         self.assertTrue(queue_state.save_queue(path, [queue_state.queue_row(item) for item in items]))
         self.assertEqual(len(queue_state.saved_queue(path)), 30000)
 
@@ -498,12 +498,12 @@ class SavedFile(Solid):
 
     def test_a_damaged_queue_is_kept_under_another_name_and_said(self):
         for text in ('{"schema": 2, "rows": [', '{"schema": 9, "rows": []}'):
-            (self.datas / queue_state.QUEUE_FILE).write_text(text, encoding='utf-8')
+            (self.datas / 'settings' / queue_state.QUEUE_FILE).write_text(text, encoding='utf-8')
             host = self.start()
             self.assertEqual(self.opened(host), [])
             host.items = {'r0': self.items()[0]}
             host.close()
-            kept = list(self.datas.glob('*.unread'))
+            kept = list((self.datas / 'settings').glob('*.unread'))
             self.assertEqual([path.read_text(encoding='utf-8') for path in kept], [text])
             self.assertIn(kept[0].name, host.channel.lines()[0])
             kept[0].unlink()
@@ -512,20 +512,20 @@ class SavedFile(Solid):
         host = self.start()
         host.items = {'r0': self.items()[0]}
         host.save_queue()
-        before = (self.datas / queue_state.QUEUE_FILE).read_bytes()
+        before = (self.datas / 'settings' / queue_state.QUEUE_FILE).read_bytes()
         host = self.start()
         with patch.object(queue_state, 'read_queue', side_effect=PermissionError('locked by an antivirus')):
             self.assertEqual(self.opened(host), [])
             host.items = {'r0': self.items()[1]}
             host.save_queue()
-        self.assertEqual((self.datas / queue_state.QUEUE_FILE).read_bytes(), before)
+        self.assertEqual((self.datas / 'settings' / queue_state.QUEUE_FILE).read_bytes(), before)
         self.assertEqual(len(host.channel.lines()), 1)
         host.save_queue()                                # readable again: its rows join those of now
         self.assertEqual([Path(row['path']).name for row in self.saved()], ['Game 1.sms', 'Game 0.sms'])
 
     def test_rows_that_cannot_be_understood_are_counted(self):
         good = {'path': str(self.file('One.sms')), 'variant': '', 'system': '', 'video': None, 'cover': None}
-        (self.datas / queue_state.QUEUE_FILE).write_text(json.dumps({'schema': 2, 'app': '1.15.6', 'rows': [good, {'path': 'One.sms'}, 7]}),
+        (self.datas / 'settings' / queue_state.QUEUE_FILE).write_text(json.dumps({'schema': 2, 'app': '1.15.6', 'rows': [good, {'path': 'One.sms'}, 7]}),
                                                          encoding='utf-8')
         host = self.start()
         self.assertEqual([item.title for item in self.opened(host)], ['One'])
@@ -536,9 +536,9 @@ class SavedFile(Solid):
         host = self.start()
         host.items = {'r0': self.items()[0]}
         host.save_queue()
-        before = (self.datas / queue_state.QUEUE_FILE).read_bytes()
+        before = (self.datas / 'settings' / queue_state.QUEUE_FILE).read_bytes()
         self.start().close()
-        self.assertEqual((self.datas / queue_state.QUEUE_FILE).read_bytes(), before)
+        self.assertEqual((self.datas / 'settings' / queue_state.QUEUE_FILE).read_bytes(), before)
         host = self.start()                              # closed while a file dropped at once is all it has
         host.items = {'r0': self.items()[1]}
         host.close()
@@ -589,7 +589,7 @@ class Restored(Solid):
                 del row['ident'], row['file']
             for name in ('error', 'refusal', 'unknown', 'skipped'):
                 row.get('ident', {}).pop(name, None)
-        (self.datas / queue_state.QUEUE_FILE).write_text(json.dumps({'schema': 2, 'app': version, 'rows': rows}, indent=2), encoding='utf-8')
+        (self.datas / 'settings' / queue_state.QUEUE_FILE).write_text(json.dumps({'schema': 2, 'app': version, 'rows': rows}, indent=2), encoding='utf-8')
 
     def read_at_start(self, host):
         with patch.object(ui_bridge, 'prepare_path', side_effect=ui_bridge.prepare_path) as read:

@@ -49,10 +49,10 @@ class BoardPortraits(unittest.TestCase):
 
     def setUp(self):
         self.folder = Path(tempfile.mkdtemp())
+        self.portraits = self.folder / 'online/portraits'
         for patcher in (patch.dict(os.environ, {'RETRO_RECOMP_SERVICE': 'https://retro-recomp.com'}),
-                        patch('retrorecomp.online._account_path', return_value=self.folder / 'account.json'),
-                        patch('retrorecomp.online_account._account_path', return_value=self.folder / 'account.json'),
-                        patch('retrorecomp.online_board._account_path', return_value=self.folder / 'account.json')):
+                        patch('retrorecomp.online_account._data', return_value=self.folder),
+                        patch('retrorecomp.online_board._data', return_value=self.folder)):
             patcher.start()
             self.addCleanup(patcher.stop)
 
@@ -79,11 +79,11 @@ class BoardPortraits(unittest.TestCase):
         self.assertNotIn('Authorization', request.headers)                               # a public file
         self.assertEqual(opened.call_args.kwargs['timeout'], online.BOARD_PORTRAIT_TIMEOUT)
         self.assertLessEqual(online.BOARD_PORTRAIT_TIMEOUT, 10)
-        self.assertEqual((self.folder / 'board-portrait-p1.webp').read_bytes(), body)
+        self.assertEqual((self.portraits / 'board-portrait-p1.webp').read_bytes(), body)
         self.assertEqual(online.board_portrait('/avatars/p1.webp', download=False), body)
         self.assertEqual(online.board_portrait('https://retro-recomp.com/avatars/p1.webp'), body)
         self.assertEqual(opened.call_count, 1)
-        self.assertEqual(sorted(p.name for p in self.folder.iterdir()), ['board-portrait-p1.webp'])
+        self.assertEqual(sorted(p.name for p in self.portraits.iterdir()), ['board-portrait-p1.webp'])
 
     def test_a_failure_or_something_else_than_a_picture_gives_none_and_writes_nothing(self):
         self.opener(Response(b'<html>', 'text/html'), Response(b''),
@@ -97,9 +97,9 @@ class BoardPortraits(unittest.TestCase):
         self.opener(*[Response(picture()) for _ in range(online.BOARD_PORTRAIT_KEEP + 3)])
         for index in range(online.BOARD_PORTRAIT_KEEP + 3):
             online.board_portrait(f'/avatars/p{index}.webp')
-            os.utime(self.folder / f'board-portrait-p{index}.webp', (1_000_000 + index, 1_000_000 + index))
+            os.utime(self.portraits / f'board-portrait-p{index}.webp', (1_000_000 + index, 1_000_000 + index))
         online._prune_board_portraits()
-        kept = sorted(int(p.stem[len('board-portrait-p'):]) for p in self.folder.glob('board-portrait-*'))
+        kept = sorted(int(p.stem[len('board-portrait-p'):]) for p in self.portraits.glob('board-portrait-*'))
         self.assertEqual(kept, list(range(3, online.BOARD_PORTRAIT_KEEP + 3)))
 
 

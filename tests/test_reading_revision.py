@@ -36,7 +36,7 @@ HOOKS = ('identify_path', 'identify_content', 'identify_playlist', 'identify_ima
 # Followed no further: what they do is not how a file is recognised (the export a row already has and the core it runs on, its readable title, the words said,
 # the building of a reader's tool, how many processors it takes).
 OUTSIDE = frozenset('retrorecomp' + ('.' + name if name else '') for name in (
-    '', 'report_folders', 'game_titles', 'i18n', 'library', 'publishing', 'report_schema', 'paths', 'compilation_inputs', 'toolchain',
+    '', 'report_folders', 'game_titles', 'i18n', 'library', 'publishing', 'report_schema', 'paths', 'data_places', 'compilation_inputs', 'toolchain',
     'conversion_common', 'core_budget', 'updater', 'platforms', 'timings', 'anvil', 'pcecd_build',
     'machine_cores'))
 # Of these, only what reads a file or says which reader is built.

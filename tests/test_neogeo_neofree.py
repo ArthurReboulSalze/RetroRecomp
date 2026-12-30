@@ -12,6 +12,9 @@ from retrorecomp import neogeo, neogeo_build, neogeo_home, neogeo_neofree
 
 ROOT = Path(__file__).resolve().parents[1]
 CART = 'c' * 64
+# Names under which other emulators ask for the same system ROM: the public release holds it under each. One is the console's own, others
+# have the ending of a cartridge of another machine.
+OTHER_NAMES = ('sp-s.sp1', 'sp-e.sp1', 'sp-j2.sp1', 'sp1-u2', 'vs-bios.rom', 'neo-po.bin', 'japan-j3.bin', neogeo_home.CONSOLE_BIOS)
 
 
 class NeoFreeCase(unittest.TestCase):
@@ -71,6 +74,34 @@ class RecognitionTests(NeoFreeCase):
             found = neogeo.validate_bios(own)
         self.assertEqual(set(found), {'system', 'region', 'members', 'sha256'})
         self.assertEqual(found['sha256'], hashlib.sha256(json.dumps(found['members'], sort_keys=True).encode()).hexdigest())
+
+    def test_the_same_rom_under_other_names_changes_nothing(self):
+        plain = self.archive('plain.zip', 'free')
+        self.accept(plain)
+        full = self.archive('neogeo.zip', 'free', **{name: b'free sp-s2.sp1' for name in OTHER_NAMES})
+        found = neogeo.validate_bios(full)
+        self.assertEqual(found, neogeo.validate_bios(plain))            # so no console mode either
+        self.assertEqual([row['name'] for row in found['members']], list(neogeo.BIOS_MEMBERS))
+        with mock.patch.object(neogeo_neofree, 'OFFERED', False), self.assertRaisesRegex(ValueError, 'Incorrect BIOS'):
+            neogeo.validate_bios(full)
+
+    def test_a_game_carries_the_four_files_it_needs_and_no_other_name(self):
+        """The archive a game embeds, as the conversion writes it: the run is stopped where the engine's sources would be staged."""
+        from tests.test_neogeo_homebrew import neo_container
+        cartridge, project = self.root / 'game.neo', self.root / 'project'
+        cartridge.write_bytes(neo_container())
+        packed = []
+        for name, extra in (('plain.zip', ()), ('full.zip', OTHER_NAMES)):
+            bios = self.archive(name, 'free', **{member: b'free sp-s2.sp1' for member in extra})
+            self.accept(bios)
+            with mock.patch.object(neogeo_build, 'preparation_tool'), mock.patch.object(neogeo_build, 'load_catalogue', return_value=[]), \
+                    mock.patch.object(neogeo_build, 'staging_project', return_value=project), \
+                    mock.patch.object(neogeo_build, 'prepare_project', side_effect=InterruptedError), self.assertRaises(InterruptedError):
+                neogeo_build.convert_reference(cartridge, bios=bios)
+            with ZipFile(project / 'bios.zip') as archive:
+                self.assertEqual(archive.namelist(), list(neogeo.BIOS_MEMBERS))
+            packed.append((project / 'bios.zip').read_bytes())
+        self.assertEqual(packed[0], packed[1])
 
 
 class SaveTests(NeoFreeCase):
@@ -158,12 +189,24 @@ class ReleaseTests(unittest.TestCase):
         self.assertEqual((found['family'], found['sha256']), (neogeo_neofree.FAMILY, neogeo_neofree.IDENTITY))
         self.assertTrue(neogeo_home.home_by_program(path))
         self.assertNotIn('aes', found)
+        self.assertEqual([row['name'] for row in found['members']], list(neogeo.BIOS_MEMBERS))
         page = (ROOT / neogeo_home.FAMILY_NOTICE).read_text(encoding='utf-8')
         with ZipFile(path) as archive:
             self.assertIn(archive.read('LICENSE.txt').decode('utf-8').replace('\r\n', '\n').strip(), page)
         public = (ROOT / 'THIRD_PARTY_NOTICES.md').read_text(encoding='utf-8')
         for text in (f'NeoFree BIOS {neogeo_neofree.VERSION} ', neogeo_neofree.ARCHIVE_SHA256, neogeo_neofree.ARCHIVE):
             self.assertIn(text, public)
+
+    def test_a_player_who_downloads_it_has_the_same_bios_and_no_game(self):
+        from retrorecomp import batch, firmware_search
+        with tempfile.TemporaryDirectory() as folder:
+            for name in ('neogeo.zip', Path(neogeo_neofree.ARCHIVE).name):
+                own = Path(folder) / name
+                own.write_bytes(neogeo_neofree.archive().read_bytes())
+                found = neogeo.validate_bios(own)                       # chosen as their own BIOS
+                self.assertEqual((found['family'], found['sha256']), (neogeo_neofree.FAMILY, neogeo_neofree.IDENTITY))
+                self.assertEqual([(row.system, bool(row.error)) for row in batch.identify_all(own)], [('', True)])       # dropped as a game
+            self.assertEqual(firmware_search.search(Path(folder)).hits.get('ng_bios', []), [])      # not proposed as the player's BIOS
 
     def test_the_repository_holds_this_rom_only_and_by_its_content(self):
         from tools import prepare_publication as publication

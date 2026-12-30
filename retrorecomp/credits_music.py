@@ -7,6 +7,7 @@ from pathlib import Path
 import random
 import threading
 
+from . import data_places
 from .paths import ASSETS, data_directory
 from .library import atomic_text
 
@@ -76,8 +77,10 @@ class MusicSession:
 
     Disk writes occur on user actions and when the scene settles on a stage.
     """
+    path = data_places.Kept()
+
     def __init__(self, path=None):
-        self.path = path or data_directory() / 'credits-player.json'
+        self.path = path or data_places.file('credits-player.json', data_directory())
         try:
             state = json.loads(self.path.read_text(encoding='utf-8'))
         except (OSError, ValueError):

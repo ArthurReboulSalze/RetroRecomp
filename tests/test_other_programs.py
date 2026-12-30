@@ -49,15 +49,16 @@ class Case(unittest.TestCase):
     def setUp(self):
         room = tempfile.TemporaryDirectory(prefix='rr-other-', ignore_cleanup_errors=True)
         self.addCleanup(room.cleanup)
+        (Path(room.name) / 'settings').mkdir()
         self.root = Path(room.name).resolve()         # Windows may name the temporary folder shortly (RUNNER~1); a shortcut gives the long name
 
     def write(self, value):
         text = value if isinstance(value, str) else json.dumps(value)
-        (self.root / 'front-end-other.json').write_text(text, encoding='utf-8')
+        (self.root / 'settings/front-end-other.json').write_text(text, encoding='utf-8')
         return Programs(self.root)
 
     def kept(self):
-        return json.loads((self.root / 'front-end-other.json').read_text(encoding='utf-8'))
+        return json.loads((self.root / 'settings/front-end-other.json').read_text(encoding='utf-8'))
 
 
 class FileTests(Case):
@@ -82,12 +83,12 @@ class FileTests(Case):
             self.assertEqual((programs.all(), programs.unreadable), ([], True), text[:40])
         programs.save(Choice('One', 'file', PATH), 'One')
         self.assertEqual(len(Programs(self.root).all()), 1)
-        aside, = self.root.glob('front-end-other.unreadable-*.json')
+        aside, = (self.root / 'settings').glob('front-end-other.unreadable-*.json')
         self.assertEqual(aside.read_text(encoding='utf-8'), '[' * 100000, 'the player\'s file is not lost')
         # and a second one never takes its place
         self.write('{')
         Programs(self.root).save(Choice('One', 'file', PATH), 'One')
-        self.assertEqual(sorted(path.stat().st_size for path in self.root.glob('front-end-other.unreadable-*.json')), [1, 100000])
+        self.assertEqual(sorted(path.stat().st_size for path in (self.root / 'settings').glob('front-end-other.unreadable-*.json')), [1, 100000])
 
     def test_a_file_held_by_another_program_is_not_a_damaged_one(self):
         self.write({'format': 1, 'programs': [entry(1), entry(2), entry(3)]})
@@ -108,7 +109,7 @@ class FileTests(Case):
         kernel = ctypes.WinDLL('kernel32')
         kernel.CreateFileW.restype = ctypes.c_void_p
         kernel.CreateFileW.argtypes = [ctypes.c_wchar_p, ctypes.c_uint32, ctypes.c_uint32, ctypes.c_void_p, ctypes.c_uint32, ctypes.c_uint32, ctypes.c_void_p]
-        held = kernel.CreateFileW(str(self.root / 'front-end-other.json'), 0x80000000, 0, None, 3, 0, None)
+        held = kernel.CreateFileW(str(self.root / 'settings/front-end-other.json'), 0x80000000, 0, None, 3, 0, None)
         programs = Programs(self.root)
         self.assertTrue(programs.held)
         kernel.CloseHandle(ctypes.c_void_p(held))
@@ -166,7 +167,7 @@ class FileTests(Case):
         """A path to run comes from the player's own choice: no bundle, shared file, match, report or request knows this list."""
         root = Path(other_programs.__file__).parent
         named = {path.name for path in root.rglob('*.py') if 'other_programs' in path.read_text(encoding='utf-8') or 'front-end-other' in path.read_text(encoding='utf-8')}
-        self.assertEqual(named - {'stamp_inputs.py'}, {'other_programs.py', 'other_shortcuts.py', 'other_start.py', 'ui_bridge_programs.py', 'ui_bridge_front_end.py'})
+        self.assertEqual(named - {'stamp_inputs.py', 'data_places.py'}, {'other_programs.py', 'other_shortcuts.py', 'other_start.py', 'ui_bridge_programs.py', 'ui_bridge_front_end.py'})
         saves = {path.name for path in root.rglob('*.py') if '.save(' in path.read_text(encoding='utf-8') and 'other_shortcuts.read' in path.read_text(encoding='utf-8')}
         self.assertEqual(saves, {'ui_bridge_programs.py'})
 
@@ -505,7 +506,7 @@ class ServiceTests(Case):
         self.assertEqual([row['key'] for row in again.op_programs()['programs']], [key])
         self.assertEqual(again.program_picture(key), PIXEL)
         self.assertTrue(Path(again.op_program_edit(key)['picture']).is_file())
-        kept = json.loads((self.root / 'front-end-other.json').read_text(encoding='utf-8'))['programs'][0]
+        kept = json.loads((self.root / 'settings/front-end-other.json').read_text(encoding='utf-8'))['programs'][0]
         self.assertNotIn(str(dropped.parent), json.dumps(kept), 'never a path to the player\'s own picture')
 
     def test_nothing_goes_online_for_a_program(self):

@@ -2122,7 +2122,7 @@ from it (hints the bundled snapshot lacks and raw observation keys, at most
 of the qualified conversion (standard for raw observations alone). The claims
 carry no other data; they let the first finder's points count at once.
 Large claims leave in several requests, gzipped. Claims that could not be
-delivered (offline, service busy) wait in `datas/account-claims.json` for the
+delivered (offline, service busy) wait in `datas/online/account-claims.json` for the
 next send; claims the service refuses for good are mentioned once in the log.
 With a service that does not know claims, the converter sends the scan levels
 as 1.5.0 did.
@@ -2242,9 +2242,9 @@ portrait frame (drawn larger than the portrait)
 and the header theme (classic, neon, night, gold). The leaderboard shows
 name styles, the machine badge shown (one, the site's `RR_SHOP_BADGES`;
 `online.SHOP_BADGES`), pins and titles. The public catalog
-(`GET shop`, `datas/shop-catalog.json`) is refreshed at most every 30 minutes
+(`GET shop`, `datas/online/shop-catalog.json`) is refreshed at most every 30 minutes
 (`SHOP_REFRESH`) and frame pictures are downloaded once
-(`datas/shop-frame-*`); without a catalog nothing extra is drawn.
+(`datas/online/frames`); without a catalog nothing extra is drawn.
 
 After 1.5.2 (26 October 2026, interface modules only: `online`, `gui`,
 `compiled_games`, `compiled_games_view`, `knowledge_exchange`, `i18n`):
@@ -2269,7 +2269,7 @@ After 1.5.2 (26 October 2026, interface modules only: `online`, `gui`,
   too): the server generates the name, and a new account is asked for one
   once, right after signing in.
 - **Conversions reported.** Each successful conversion made while signed in
-  is noted (`datas/account-converted.json`); the next send carries the noted
+  is noted (`datas/online/account-converted.json`); the next send carries the noted
   games, a record without hints (engine and ROM size only) when they bring
   nothing new, at most 50 per send, and claims them `converted` with the
   deepest level the report's discovery completed (`report_level`: a quick

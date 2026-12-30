@@ -112,8 +112,10 @@ ROMs. Without the mark, so with a player's own BIOS, the bit is never touched. A
 ### NeoFree BIOS
 
 [NeoFree BIOS](https://github.com/ArthurReboulSalze/NeoFree-BIOS) is a free system ROM written from nothing, MIT, by its own project. Release
-0.3.1 is inside the converter and is the only ROM of this repository ([notice](../licenses/neofree-bios.md)); one release is accepted at a time,
-by the exact content of its four system files (`retrorecomp/neogeo_neofree.py`).
+0.3.2 is inside the converter and is the only ROM of this repository ([notice](../licenses/neofree-bios.md)); one release is accepted at a time,
+by the exact content of its four system files (`retrorecomp/neogeo_neofree.py`). The archive is the one its project publishes, unchanged: it holds
+the same system ROM under 18 more names, for other emulators. None of them is read here, `neo-epo.bin` included (no console AES comes with it), and
+a game embeds the four files alone. A player who chooses that download as their own BIOS gets the same games as with the one inside.
 
 - **Which BIOS a conversion takes** (`retrorecomp/bios_choice.py`): `--ng-bios` when given; else the answer saved for the machine; else
   NeoFree BIOS, also when a BIOS of the player's own is set, except for a game already made with that one, which keeps it (below).
@@ -164,6 +166,12 @@ by the exact content of its four system files (`retrorecomp/neogeo_neofree.py`).
 - **Checked on release 0.3.1**, on Windows, on one converted game, Blazing Star, which restarts the board by itself at its first start in Arcade: one opening
   (two with 0.3), a short black, then the game; one opening and no restart at the next start with its save, and in Home; F11 to Home and back.
   No interpreted instruction on the checked route. The other games were seen with 0.3.1 in MAME only.
+- **Checked on release 0.3.2**, on Windows, against 0.3.1, on Blazing Star and Metal Slug, both converted with each release: only the system ROM changed,
+  which looks at the coin inputs once at a power-on in Home. No interpreted instruction. In Arcade every picture and every sound sample is the same (up to
+  9,000 frames, enhanced and standard mode). In Home the start is a few clocks later: one picture of 9,000 differs in a played game (up to twelve of
+  3,000 in standard mode, two or three dots each where it was looked at), and part of the sound falls at another sample, as loud as before. A save and a
+  memory card made with 0.3.1 are read and kept byte for byte, in both modes. F11 to Home and back twice, a restart from the menu and a new start of the
+  program in each mode: one opening each time. The two games wrote nothing on their card in these runs: the filled card came from another game.
 
 **CPU timing.** The native 68000 keeps Geolith's instruction-boundary schedule
 with operand-dependent costs and disabled prefetch; the Mega Drive bus and prefetch timing is not

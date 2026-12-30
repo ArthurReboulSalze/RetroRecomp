@@ -10,7 +10,7 @@ from pathlib import Path
 
 from retrorecomp import game_names
 from retrorecomp.compiled_games import Game
-from retrorecomp.paths import data_directory
+from retrorecomp import data_places
 from retrorecomp.ui_bridge_games import GamesServices, game_record
 
 TURTLES = 'Teenage Mutant Ninja Turtles - Turtles in Time'
@@ -26,7 +26,7 @@ def arcade_game(folder: Path, set_name: str, title: str = TURTLES) -> Game:
 
 class Store(unittest.TestCase):
     def setUp(self):
-        self.path = data_directory() / game_names.FILE
+        self.path = data_places.file(game_names.FILE)
         self.path.unlink(missing_ok=True)
         self.addCleanup(self.path.unlink, missing_ok=True)
 
@@ -103,7 +103,7 @@ class Bridge(unittest.TestCase):
     """`game_rename` and `games` on a stand-in for the bridge: the collection and the channel only."""
 
     def setUp(self):
-        self.path = data_directory() / game_names.FILE
+        self.path = data_places.file(game_names.FILE)
         self.path.unlink(missing_ok=True)
         self.addCleanup(self.path.unlink, missing_ok=True)
 

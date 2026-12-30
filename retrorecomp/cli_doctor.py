@@ -111,6 +111,13 @@ def resources() -> dict:
     return found
 
 
+def loose_files() -> list[str]:
+    """The files of the data folder still at its root that have a place elsewhere: not moved yet, or a copy left there (data_places.py)."""
+    from . import data_places
+    from .paths import data_directory
+    return data_places.loose(data_directory())
+
+
 def shared_base() -> dict:
     """The local path base: which version, in which form, how much room it takes (knowledge_exchange.base_facts)."""
     from .knowledge_exchange import base_facts
@@ -175,6 +182,7 @@ def gather(keep: int = KEEP_LOGS) -> tuple[dict, dict[str, str]]:
     redact = Redactor()
     report = {'schema': SCHEMA, 'created': time.strftime('%Y-%m-%dT%H:%M:%S'), 'converter': converter(), 'system': system(),
               'resources': resources(), 'dependencies': dependencies(), 'shared_base': shared_base(),
+              'loose_files': loose_files(),
               'redacted': list(REDACTS), 'files': []}
     files: dict[str, str] = {}
     sources = [('logs/converter', logs_folder(), '*.log'), ('logs/games', logs_folder() / 'games', '*.log'),
@@ -215,6 +223,7 @@ def text_report(report: dict) -> str:
              f"compile jobs {r['budget']['compile_jobs']}; conversions at once: automatic "
              f"{r['budget'].get('automatic_conversions')}, at most {r['budget'].get('max_conversions')}",
              base_line(report['shared_base']),
+             *([f"Still at the root of datas: {', '.join(report['loose_files'])}"] if report['loose_files'] else []),
              f"Dependencies ready: {d['ready']}" + (f" (missing: {', '.join(d['unready'])})" if d['unready'] else ''),
              f"Toolchain: {d['toolchain']['cmake'] if d['toolchain'] else d['toolchain_error']}"]
     lines += [f"Pin {pin['name']}: {pin['state']}" for pin in d['pins']]
