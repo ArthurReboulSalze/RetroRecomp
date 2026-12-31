@@ -27,7 +27,7 @@ class AmigaCd32Profile(SystemProfile):
     export_folder = 'Amiga CD32'
     video_modes = ('pal', 'ntsc')
     status = 'experimental'
-    linux = 'pending'
+    linux = 'witnessed'        # 31 December 2026: Rise of the Robots, both cores, converted in WSL Debian 13 with the build kit, every check passed
     # The per-game generated files of the simulation identity, below the build project: the Amiga's step functions, the same generator.
     simulation_sources = (SimulationSource('native/steps/*.cpp'), SimulationSource('native/steps/*.c'))
     notice_files = ('licenses/vamiga.md', 'licenses/copperscreen.md', 'licenses/disc-decoders.md')      # the machine, its Akiko and the disc's decoders

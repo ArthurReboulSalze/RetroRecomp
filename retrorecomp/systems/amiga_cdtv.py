@@ -27,7 +27,7 @@ class AmigaCdtvProfile(SystemProfile):
     export_folder = 'Commodore CDTV'
     video_modes = ('pal', 'ntsc')
     status = 'experimental'
-    linux = 'pending'
+    linux = 'witnessed'        # 31 December 2026: Psycho Killer, both cores, converted in WSL Debian 13 with the build kit, every check passed
     # The per-game generated files of the simulation identity, below the build project: the Amiga's step functions, the same generator.
     simulation_sources = (SimulationSource('native/steps/*.cpp'), SimulationSource('native/steps/*.c'))
     notice_files = ('licenses/vamiga.md', 'licenses/mame-cdtv.md', 'licenses/copperscreen.md', 'licenses/disc-decoders.md')      # the machine, its drive (and its head's times) and the disc's decoders
