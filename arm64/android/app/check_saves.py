@@ -193,9 +193,9 @@ class SavesTests(unittest.TestCase):
 
     def test_the_names_of_a_real_game(self):
         """What the games of ten machines said of themselves on 31 December 2026, from their own logs."""
-        for path, key in (('Amstrad CPC/datas/games/cpc-8d23497fd0f2/quick.rrstate', 'g835744e15b704407'), ('Game Boy/datas/games/marioland-470d6c45c9bc/marioland-470d6c45c9bc.state1', 'gc7d378e34325a77d'),
-                          ('Nintendo NES/datas/states/smb3-4377a7f5e6eb.rrstate', 'g4954e32eec8b37bb'), ('PC Engine/datas/states/victory-769aafaee889.rrstate', 'gf715f5d6153ba796')):
-            self.assertEqual(resume('/home/arthur/arm64/saves-try/files', path), key)
+        for path, key in (('Amstrad CPC/datas/games/cpc-8d23497fd0f2/quick.rrstate', 'gb8cffec72a321b57'), ('Game Boy/datas/games/marioland-470d6c45c9bc/marioland-470d6c45c9bc.state1', 'g164718fdeeaa9f0d'),
+                          ('Nintendo NES/datas/states/smb3-4377a7f5e6eb.rrstate', 'g87a3568a981f830b'), ('PC Engine/datas/states/victory-769aafaee889.rrstate', 'gef8c30e29d1f1f66'), ('ZX Spectrum/datas/games/zxs-edc383904c40/quick.rrstate', 'g7f5d87a6bc072842')):
+            self.assertEqual(resume('/tmp/rr-real-saves/files', path), key)
 
     def test_a_game_that_saves_on_its_disk(self):
         first = self.full(**{f'{CPC}/datas/games/cpc-{THREE[:12]}/disk-1.dsk': 'the disk, written'})
@@ -258,6 +258,24 @@ class SavesTests(unittest.TestCase):
                 self.assertEqual(self.files(root, '.'), {f'Games/{NES}/datas/games/Tetris_2-{TWO[:12]}/Tetris_2-{TWO[:12]}.sav': 'save', f'Games/{NES}/datas/games/Tetris_2-{TWO[:12]}/Tetris_2.x': 'more', f'Games/{NES}/datas/profiles/Tetris 2.ini': 'p',
                                                          f'Games/{NES}/datas/Retro-Recomp.ini': f'[NES.Frame]\n{framing("Tetris 2")}=4,5\n'})
                 self.assertFalse((root / f'Games/{NES}/datas/games/Tetris-{TWO[:12]}').exists())
+
+    def test_two_titles_left_beside_each_other(self):
+        """A copy that holds one dump under two titles comes back to a game of the second one: each title stays whole, none is mixed with the other."""
+        files = {f'{NES}/datas/games/A-{ONE[:12]}/A-{ONE[:12]}.sav': 'a', f'{NES}/datas/games/A-{ONE[:12]}/A.state1.last': 'a last', f'{NES}/datas/games/B-{ONE[:12]}/B-{ONE[:12]}.sav': 'b', f'{NES}/datas/games/B-{ONE[:12]}/B.state1': 'b state'}
+        self.copy(self.phone('first', files, A=(NES, ONE, 'A', ['A', 'A'], True)))
+        other = self.phone('other', {}, B=(NES, ONE, 'B', ['B', 'B'], True))
+        self.assertEqual(self.bring(other)['back'], 1)
+        self.assertEqual(self.files(other), {f'{NES}/datas/games/B-{ONE[:12]}/B-{ONE[:12]}.sav': 'a', f'{NES}/datas/games/B-{ONE[:12]}/B.state1.last': 'a last', f'{NES}/datas/games/B (2)-{ONE[:12]}/B (2)-{ONE[:12]}.sav': 'b', f'{NES}/datas/games/B (2)-{ONE[:12]}/B (2).state1': 'b state'})
+        self.assertEqual({v.split('|')[1] for v in self.do('open', other, self.zip)['games'].values()}, {'same'})
+
+    def test_a_title_there_and_back(self):
+        """What a game that was killed left in its folder does not stand in the way."""
+        root = self.phone('p', {f'{NES}/datas/games/A-{ONE[:12]}/A.sav': 'save', f'{NES}/datas/games/A-{ONE[:12]}/A.state1.undo0': 'passing'}, A=(NES, ONE, 'A', ['A', 'A'], True))
+        card = root / f'Cards/{NES}/A/card.json'
+        for names, there in ((['B', 'B'], 'B'), (['A', 'A'], 'A')):
+            self.assertEqual(self.do('follow', root, NES, ONE, 'A', ';'.join(names), ''), 'true')
+            card.write_text(json.dumps({**json.loads(card.read_text()), 'saves': names}))
+            self.assertEqual(self.files(root)[f'{NES}/datas/games/{there}-{ONE[:12]}/{there}.sav'], 'save')
 
     def test_two_dumps_of_one_name_wait_apart(self):
         games = {'Zelda': (NES, ONE, 'Zelda', ['Zelda', 'Zelda'], True), 'Zelda (2)': (NES, TWO, 'Zelda', ['Zelda', 'Zelda'], True)}

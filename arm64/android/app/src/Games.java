@@ -611,13 +611,20 @@ public class Games extends Activity {
     /** To the player's place, then read back from there: he may be about to remove the app. */
     private void put(Uri place, File made, Saves.Made what, String sum) {
         apart("copy_make", "copy_failed", new Slow() {
+            /** Whether the player's file was made for this copy: another one is never deleted. */
+            private boolean empty(Uri place) throws IOException { try (android.os.ParcelFileDescriptor f = holds(getContentResolver().openFileDescriptor(place, "r"))) { return f != null && f.getStatSize() == 0; } catch (IOException | RuntimeException e) { return false; } }
             @Override public Runnable run() throws IOException {
                 boolean good = false, empty = empty(place);
                 try {
-                    try (java.io.InputStream in = new java.io.FileInputStream(made); java.io.OutputStream out = holds(writing(place))) { Saves.pour(in, out, Long.MAX_VALUE); }
+                    try (java.io.InputStream in = new java.io.FileInputStream(made); java.io.OutputStream out = holds(writing(place, this))) { Saves.pour(in, out, Long.MAX_VALUE); }
                     try (java.io.InputStream in = holds(getContentResolver().openInputStream(place))) { if (in == null || !Saves.pour(in, null, Long.MAX_VALUE).equals(sum)) throw new IOException("it is not read as it was written"); }
                     good = true;
+                    late = null;
                     return () -> tell("copy_done", count(what.games) + " · " + Formatter.formatShortFileSize(Games.this, what.bytes) + "\n" + Shared.say("copy_done_text") + (what.disk ? "\n\n" + Shared.say("copy_done_disk") : ""));
+                } catch (IOException | RuntimeException e) {
+                    if (!opened || empty) throw e;
+                    late = "copy_lost";                              // a copy he had there was opened to be written over
+                    throw new Saves.Refused(late, e);
                 } finally {
                     made.delete();
                     if (!good && empty) try { android.provider.DocumentsContract.deleteDocument(getContentResolver(), place); } catch (Exception e) { /* it stays, and is refused when it is read */ }
@@ -625,12 +632,13 @@ public class Games extends Activity {
             }
         });
     }
-    /** Whether the player's file was made for this copy: another one is never deleted. */
-    private boolean empty(Uri place) { try (android.os.ParcelFileDescriptor f = getContentResolver().openFileDescriptor(place, "r")) { return f != null && f.getStatSize() == 0; } catch (IOException | RuntimeException e) { return false; } }
-    private java.io.OutputStream writing(Uri place) throws IOException {
-        try { java.io.OutputStream out = getContentResolver().openOutputStream(place, "wt"); if (out != null) return out; } catch (IOException | RuntimeException e) { /* a place that knows only « w » */ }
+    private java.io.OutputStream writing(Uri place, Slow by) throws IOException {
+        by.still();
+        try { java.io.OutputStream out = getContentResolver().openOutputStream(place, "wt"); if (out != null) { by.opened = true; return out; } } catch (IOException | RuntimeException e) { /* a place that knows only « w » */ }
+        by.still();
         java.io.OutputStream out = getContentResolver().openOutputStream(place, "w");
         if (out == null) throw new IOException("no place to write to");
+        by.opened = true;
         return out;
     }
     private void copyFrom(Uri place) {
@@ -665,7 +673,7 @@ public class Games extends Activity {
         boolean[] yes = new boolean[1];
         Sheet q = new Sheet(this, true, null, Shared.say("back_question"), about.toString(), () -> { shut(); if (!yes[0]) behind.execute(saves::drop); });
         if (other > 0) {
-            q.note(Shared.say("back_other"));
+            q.note(Shared.say(p.count(Saves.Kept.OTHER) > 0 ? "back_other" : "back_other_settings"));
             for (Saves.Kept k : p.games) if (k.state == Saves.Kept.OTHER) q.tick(titled(k, p), called(k.console) + "\n" + Shared.say("back_dates", "here", date(k.here), "there", date(k.there)), games.contains(k.id()), () -> flip(games, k.id()));
             for (String console : p.otherSettings) q.tick(called(console), Shared.say("back_settings"), settings.contains(console), () -> flip(settings, console));
         }
@@ -723,6 +731,9 @@ public class Games extends Activity {
     /** The player's own place may be a cloud and take its time, or never answer: it has a thread of its own, holds nothing of the app, and he can leave it. */
     private abstract static class Slow implements Work {
         volatile boolean gone;
+        boolean opened;                                              // his file, to be written
+        volatile String late;                                        // what he is told even when he left
+        void still() throws IOException { if (gone) throw new IOException("he left"); }
         private volatile java.io.Closeable open;
         <T extends java.io.Closeable> T holds(T one) throws IOException { open = one; if (gone && one != null) one.close(); return one; }
         void stop() { gone = true; java.io.Closeable one = open; if (one != null) try { one.close(); } catch (IOException | RuntimeException e) { /* it ends */ } }
@@ -730,7 +741,10 @@ public class Games extends Activity {
     }
     private void apart(String title, String otherwise, Slow work) {
         waits(() -> new Thread(work::stop, "saves-stop").start());
-        new Thread(() -> { Runnable last = done(title, otherwise, work); runOnUiThread(() -> { if (isDestroyed() || work.gone) return; waited(); last.run(); }); }, "saves-file").start();
+        new Thread(() -> { Runnable last = done(title, otherwise, work); runOnUiThread(() -> { if (isDestroyed()) return;
+            if (!work.gone) { waited(); last.run(); }
+            else if (work.late != null) { if (sheet == null && page == null) tell(title, Shared.say(work.late)); else say(work.late); }
+        }); }, "saves-file").start();
     }
 
     // ---- games that come from the computer

@@ -123,6 +123,8 @@ final class Saves {
     private static void write(File to, byte[] what) throws IOException { try (FileOutputStream out = new FileOutputStream(to)) { out.write(what); out.getFD().sync(); } }
     private static byte[] ini(String what) { return what.getBytes(StandardCharsets.ISO_8859_1); }
     private static void clear(File what) { if (what.isDirectory()) for (File in : list(what)) clear(in); what.delete(); }
+    /** Folders that nothing is left in. */
+    private void tidy(File folder) { while (!folder.equals(root) && folder.delete()) folder = folder.getParentFile(); }
     private static List<String> strings(JSONArray from) { List<String> out = new ArrayList<>(); for (int i = 0; from != null && i < from.length(); ++i) out.add(from.optString(i)); return out; }
 
     // ---- what is on this phone
@@ -179,13 +181,16 @@ final class Saves {
     // ---- a machine's settings: one file for all its games, in which some lines belong to one game alone
 
     /** « Resume last session » (rrhk_resume.inc) is named by the hash of the state's whole path, the picture's framing (rrhk_profile_switch.inc) by that of the game's file. What those of `k`,
-     *  left under `there`, are called here for a game whose saves begin with `to` and whose file is `file`. */
-    private Map<String, String> keys(Kept k, String there, List<String> to, String file) {
+     *  left under `there`, are called here for a game whose saves have these `names` and whose file is `file`. */
+    private Map<String, String> keys(Kept k, String there, Map<String, String> names, List<String> to, String file) {
         Map<String, String> out = new HashMap<>();
         Set<String> states = new TreeSet<>();
         for (One f : k.files) { String p = f.path; for (int n = 0; n < 4; ++n) { states.add(p); if (last(p).lastIndexOf('.') <= 0) break; p = p.substring(0, p.lastIndexOf('.')); } }
-        for (int i = 0; i < k.names.size(); ++i) for (String p : new String[] {"states/%s-%s.rrstate", "games/%1$s-%2$s/%1$s-%2$s.state1", "games/%1$s-%2$s/%1$s-quicksave.state"}) states.add(String.format(Locale.ROOT, p, k.names.get(i), k.dump));       // it may be on while no session waits
-        for (String p : states) out.put(resume(there, k.console, p), resume(root.getPath(), k.console, under(p, k.system, k.names, to, file)));
+        Map<String, String> all = new HashMap<>(names);
+        int own = named(k.system, "states");
+        if (own < k.names.size() && own < to.size()) for (String kind : KINDS) all.putIfAbsent(kind + "/" + k.names.get(own), to.get(own));
+        if (own < k.names.size()) for (String p : new String[] {"states/%s-%s.rrstate", "games/%1$s-%2$s/%1$s-%2$s.state1", "games/%1$s-%2$s/%1$s-quicksave.state"}) states.add(String.format(Locale.ROOT, p, k.names.get(own), k.dump));       // it may be on while no session waits
+        for (String p : states) out.put(resume(there, k.console, p), resume(root.getPath(), k.console, under(p, all, file)));
         if (!k.file.isEmpty() && !file.isEmpty()) out.put(frame(k.file), frame(file));
         return out;
     }
@@ -238,35 +243,38 @@ final class Saves {
 
     /** Which of a game's two names (android_build.save_names) its saves have: the title's plain form, or its file's name (pce_build.state_config; msx_conversion, for the cartridge's memory). */
     private static int named(String system, String kind) { return system.equals("pce") || (system.equals("msx") || system.equals("msx2")) && kind.equals("saves") ? 1 : 0; }
-    /** Where the files of `k` go. Of two that would have one name (a former title's beside this one's), the one that has the names of `k` takes it, the other keeps its own. */
-    private static Map<One, String> places(Kept k, List<String> to, String file) {
-        Map<One, String> out = new LinkedHashMap<>();
-        Set<String> taken = new HashSet<>();
-        for (boolean own : new boolean[] {true, false}) for (One f : k.files) {
-            Matcher m = OWNED.matcher(f.path.split("/")[1]);
-            int at = named(k.system, f.path.split("/")[0]);
-            if (own != (f.path.startsWith("profiles/") || !m.find() || at >= k.names.size() || m.group(1).equals(k.names.get(at)))) continue;
-            String place = under(f.path, k.system, k.names, to, file);
-            if (!taken.add(place)) taken.add(place = f.path);
-            out.put(f, place);
+    /** How the saves of `k` are called for a game whose own begin with `to`: by kind of file and former name (« states/Sonic »). What an earlier title left beside them is a name of its own, whole:
+     *  one that would take a name already there gives way. `stay`: nothing that is there moves (follow), so it is the game's own that does. */
+    private static Map<String, String> names(Kept k, List<String> to, boolean stay) {
+        Map<String, String> out = new LinkedHashMap<>();
+        Set<String> there = new TreeSet<>(), taken = new HashSet<>();
+        for (One f : k.files) { String[] parts = f.path.split("/"); Matcher m = OWNED.matcher(parts[1]); if (!parts[0].equals("profiles") && m.find()) there.add(parts[0] + "/" + m.group(1)); }
+        for (boolean own : new boolean[] {true, false}) for (String one : there) {
+            String kind = one.substring(0, one.indexOf('/')), was = one.substring(kind.length() + 1), now = was;
+            int at = named(k.system, kind);
+            boolean mine = at < k.names.size() ? k.names.get(at).equals(was) : !k.names.contains(was);
+            if (mine != own) continue;
+            if (!mine) at = k.names.indexOf(was);                       // the other of its two names takes the other one
+            if (at >= 0 && at < to.size() && (!k.names.isEmpty() || !to.contains(was) && !was.equals(k.system)) && Calls.plain(to.get(at))) now = to.get(at);          // or nothing says how it was named: as this game names its own
+            if (stay && !now.equals(was) && there.contains(kind + "/" + now)) now = was;
+            if (!taken.add(kind + "/" + now) && !taken.add(kind + "/" + (now = was))) for (int n = 2; !taken.add(kind + "/" + (now = was + " (" + n + ")")); ) ++n;
+            out.put(one, now);
         }
         return out;
     }
-    /** Where a file goes for a game whose saves begin with `to`, when they began with `from`; `file`: the game's own file, which names its settings. */
-    private static String under(String path, String system, List<String> from, List<String> to, String file) {
+    /** Where a file goes, its game's names being those; `file`: the game's own file, which names its settings. */
+    private static String under(String path, Map<String, String> names, String file) {
         String[] parts = path.split("/");
         if (parts[0].equals("profiles")) return file.isEmpty() ? path : "profiles/" + file + ".ini";
         Matcher m = OWNED.matcher(parts[1]);
         if (!m.find()) return path;
-        String was = m.group(1), now = was;
-        int at = named(system, parts[0]);
-        if (!from.isEmpty() && !(at < from.size() && from.get(at).equals(was))) at = from.indexOf(was);          // the other of its two names: it takes the other one
-        if (at >= 0 && at < to.size() && (!from.isEmpty() || !to.contains(was) && !was.equals(system))) now = to.get(at);          // or nothing says how it was named: as this game names its own
-        if (now.equals(was) || !Calls.plain(now)) return path;
+        String was = m.group(1), now = names.getOrDefault(parts[0] + "/" + was, was);
+        if (now.equals(was)) return path;
         parts[1] = now + parts[1].substring(was.length());
         if (parts.length == 3 && parts[2].startsWith(was)) parts[2] = now + parts[2].substring(was.length());
         return String.join("/", parts);
     }
+    private static Map<One, String> places(Kept k, Map<String, String> names, String file) { Map<One, String> out = new LinkedHashMap<>(); for (One f : k.files) out.put(f, under(f.path, names, file)); return out; }
     private static String renamed(String ini, Map<String, String> keys) { for (Map.Entry<String, String> k : keys.entrySet()) ini = ini.replace(k.getKey() + "=", k.getValue() + "="); return ini; }
 
     /** Whether the name `file` belongs to the saves of another dump that wait for their game. */
@@ -286,17 +294,15 @@ final class Saves {
             if (!k.names.isEmpty() && !to.isEmpty()) {
                 String datas = "Games/" + console + "/datas/";
                 File ini = new File(root, datas + INI);
-                Map<String, String> keys = keys(k, root.getPath(), to, file);
-                Map<String, Boolean> taken = new HashMap<>();
-                for (Map.Entry<One, String> e : places(k, to, file).entrySet()) {
-                    String from = e.getKey().path, there = e.getValue(), first = String.join("/", Arrays.copyOf(there.split("/"), 2));
+                Map<String, String> names = names(k, to, true), keys = keys(k, root.getPath(), names, to, file);
+                for (Map.Entry<One, String> e : places(k, names, file).entrySet()) {
+                    String from = e.getKey().path, there = e.getValue();
                     if (from.startsWith("profiles/") && (there.equals(from) || !new File(root, datas + there).exists())) {
                         String was = ini(e.getKey().at), now = renamed(was, keys);
                         if (!there.equals(from) || !now.equals(was)) { m.aside(datas + from); m.in(ini(now), datas + there); }
                         continue;
                     }
-                    if (there.equals(from) || taken.computeIfAbsent(first, one -> new File(root, datas + one).exists())) continue;          // a folder that is there is the other one's, whole
-                    m.add(datas + from, datas + there);
+                    if (!there.equals(from) && !from.startsWith("profiles/")) m.add(datas + from, datas + there);
                 }
                 String was = ini(ini), now = null;
                 if (was != null) { keys.values().removeIf(key -> was.contains(key + "=")); now = renamed(was, keys); }          // a line that is there already is the other title's
@@ -490,7 +496,7 @@ final class Saves {
     }
 
     /** Where the files of a copy's game go on this phone. */
-    private static final class Way { Kept mine; List<String> to; String file; Map<One, String> places; }
+    private static final class Way { Kept mine; List<String> to; String file; Map<String, String> names; Map<One, String> places; }
     /** `given`: the names of games that are not here, already said for this copy. */
     private Way way(Kept k, Map<String, Kept> known, Set<String> given) {
         Way w = new Way();
@@ -501,7 +507,7 @@ final class Saves {
             if (w.mine == null || w.mine.file.isEmpty()) for (int n = 2; !w.file.isEmpty() && (given.contains(k.console + "/" + w.file) || new File(root, "Cards/" + k.console + "/" + w.file).exists()); ++n) w.file = k.file + " (" + n + ")";
             given.add(k.console + "/" + w.file);
         }
-        w.places = places(k, w.to, w.file);
+        w.names = names(k, w.to, false); w.places = places(k, w.names, w.file);
         return w;
     }
     private void weigh(Plan p) throws IOException {
@@ -525,7 +531,7 @@ final class Saves {
         for (One f : w.mine.files) here.put(f.path, f);
         for (Map.Entry<One, String> e : w.places.entrySet()) {
             One f = here.get(e.getValue()), other = e.getKey();
-            if (f == null || !(f.path.startsWith("profiles/") ? renamed(ini(other.at), keys(k, there, w.to, w.file)).equals(ini(f.at)) : f.size == other.size && digest(f.at).equals(other.sha256))) return Kept.OTHER;
+            if (f == null || !(f.path.startsWith("profiles/") ? renamed(ini(other.at), keys(k, there, w.names, w.to, w.file)).equals(ini(f.at)) : f.size == other.size && digest(f.at).equals(other.sha256))) return Kept.OTHER;
         }
         return Kept.SAME;
     }
@@ -556,7 +562,7 @@ final class Saves {
             if (!last.getAsBoolean()) return false;
             if (!new File(at, JOURNAL).delete()) throw new IOException("the list stays");
             clear(at);
-            for (int i = 0; i < all.length(); ++i) { File left = new File(root, all.getJSONArray(i).getString(0)).getParentFile(); if (!left.equals(root)) left.delete(); }          // a folder that nothing is left in
+            for (int i = 0; i < all.length(); ++i) tidy(new File(root, all.getJSONArray(i).getString(0)).getParentFile());
             return true;
         }
     }
@@ -572,12 +578,13 @@ final class Saves {
                 for (Kept k : p.games) {
                     if (!all.containsKey(k.console)) all.put(k.console, known(k.console));
                     Way w = way(k, all.get(k.console), given);
+                    k.present = w.mine != null && w.mine.present;       // it may have come meanwhile
                     int state = weigh(k, w, p.root);                               // as it is now: a save written since the question is not replaced without one
-                    if (state == Kept.SAME || state == Kept.OTHER && !(k.state == Kept.OTHER && games.contains(k.id()))) { stay.addAll(keys(k, p.root, w.to, w.file).keySet()); continue; }
+                    if (state == Kept.SAME || state == Kept.OTHER && !(k.state == Kept.OTHER && games.contains(k.id()))) { stay.addAll(keys(k, p.root, w.names, w.to, w.file).keySet()); continue; }
                     ++back.games;
                     String datas = "Games/" + k.console + "/datas/";
                     if (w.mine != null) for (One f : w.mine.files) m.aside(datas + f.path);
-                    Map<String, String> own = keys(k, p.root, w.to, w.file);
+                    Map<String, String> own = keys(k, p.root, w.names, w.to, w.file);
                     for (Map.Entry<One, String> e : w.places.entrySet()) {
                         One f = e.getKey();
                         if (!f.path.startsWith("profiles/")) { f.at.setLastModified(f.time); m.in(f.at, datas + e.getValue()); }
@@ -627,7 +634,7 @@ final class Saves {
                 if (from.exists() || !to.exists()) continue;            // this one was not done, or is undone
                 from.getParentFile().mkdirs();
                 if (!to.renameTo(from)) throw new IOException(from + " is not put back");
-                for (File in = to.getParentFile(); !in.getPath().startsWith(at.getPath()) && !in.equals(root) && in.delete(); ) in = in.getParentFile();          // the folders made for it, while they are empty
+                if (!to.getPath().startsWith(at.getPath())) tidy(to.getParentFile());          // the folders made for it
             }
             if (!journal.delete()) throw new IOException("the list stays");
         } catch (JSONException e) { throw new IOException(e); }

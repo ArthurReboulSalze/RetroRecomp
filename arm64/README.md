@@ -90,7 +90,8 @@ buttons: L1 and R1 change the machine, Y opens the actions, Select searches, B g
 |---|---|
 | `Games/<console's folder of the PC>/<game>`, `datas` beside it | the game, one file; its settings and saves. Deleting a game leaves its saves |
 | `Cards/<console>/<game>/card.json`, `cover.png` | what the PC knows of it, all optional: `system`, `identity` (the dump's SHA-256), `title`, `year`, `developer`, `gun`, `converted` (milliseconds), `made`, `sha256`, `saves` (how its saves begin); its cover |
-| `saves-coming` | there only while saves are brought back: what comes, what it replaces, and the list with which an app closed in the middle puts everything back |
+| `saves-coming` | there only while a copy of the saves is checked or brought back: what comes, what it replaces, and the list with which an app closed in the middle puts everything back |
+| `saves-renamed` | there only while a game takes another title: the same list, for its saves |
 | `player.json` | the player's own choices; a game is known there by its machine and its dump's digest, never by a path |
 
 **From the computer to the phone.** The phone fetches. The sync sign of the app opens « My PC » and only then does the phone listen, on the player's own network; the computer

@@ -192,7 +192,8 @@ final class Library {
     boolean delete(Game g) {
         if (!g.file.delete() && g.file.exists()) return false;
         File[] card = g.card.listFiles();
-        if (card != null) for (File one : card) if (one.getName().equals("card.json")) one.renameTo(new File(g.card, Calls.FORMER)); else one.delete();
+        if (card != null) for (File one : card) if (!one.getName().equals("card.json")) one.delete();
+        new File(g.card, "card.json").renameTo(new File(g.card, Calls.FORMER));
         g.card.delete();                                             // it stays when it holds that
         games.removeIf(one -> one.file.equals(g.file));
         return true;
