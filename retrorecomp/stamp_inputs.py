@@ -1156,23 +1156,31 @@ SHARED_INPUTS = {
     # What the Amiga CD32 shares with the other two: vAmiga as they adapt it, the pad's bits, the reading of a ROM file and the generator of native code.
     # RR-Chips, the second core of the Amiga 500 and the Amiga 1200 (machine_cores.py): its stamps only, never the primary core's.
     ('amiga/chips', 'a1200/chips'): (
-        'licenses/rr-chips.md',
         'retrorecomp.amiga_chips',
         'retrorecomp.amiga_chips_game',
+        'native/amiga_chips/session/CMakeLists.txt',
+        'native/amiga_chips/session/RrBlitterShape.h',
+        'native/amiga_chips/session/floppy.cpp',
+        'native/amiga_chips/session/floppy.h',
+        'native/amiga_chips/session/session.cpp',
+        'native/amiga_chips/session/session.h',
+    ),
+    # The second core of the Amiga CD32 and of the CDTV (machine_cores.py): RR-Chips in the place of vAmiga's chips.
+    ('cd32/chips', 'cdtv/chips'): (
+        'native/amiga_cd32/cd32_chips.cpp',
+        'retrorecomp.amiga_cd32_chips',
+    ),
+    # The chips themselves, which those two are made of too, with the processor's side of them.
+    ('amiga/chips', 'a1200/chips', 'cd32/chips', 'cdtv/chips'): (
+        'licenses/rr-chips.md',
         'native/amiga_chips/CMakeLists.txt',
         'native/amiga_chips/check/cpu68000/SubComponent.h',
         'native/amiga_chips/check/cpu68000/utl/hints.h',
         'native/amiga_chips/check/cpu68000/utl/support/Bits.h',
         'native/amiga_chips/check/cpu68000/vaconfig.h',
         'native/amiga_chips/include/rr_amiga_chipset.h',
-        'native/amiga_chips/session/CMakeLists.txt',
-        'native/amiga_chips/session/RrBlitterShape.h',
-        'native/amiga_chips/session/floppy.cpp',
-        'native/amiga_chips/session/floppy.h',
         'native/amiga_chips/session/game_cpu.cpp',
         'native/amiga_chips/session/game_cpu.h',
-        'native/amiga_chips/session/session.cpp',
-        'native/amiga_chips/session/session.h',
         'native/amiga_chips/src/agnus.cpp',
         'native/amiga_chips/src/agnus.h',
         'native/amiga_chips/src/amiga.cpp',
@@ -1221,6 +1229,7 @@ SHARED_INPUTS = {
         'native/amiga_cd32/cd32_disc.cpp',
         'native/amiga_cd32/cd32_beat.h',
         'native/amiga_cd32/cd32_disc.h',
+        'native/amiga_cd32/cd32_frame.h',
         'native/amiga_cd32/cd32_game.cpp',
         'native/amiga_cd32/cd32_host.h',
         'native/amiga_cd32/cd32_machine.cpp',

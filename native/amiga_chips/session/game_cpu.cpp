@@ -36,16 +36,27 @@ static constexpr auto PLACES = [] {
     for (int n = 0; n < 256; n++) of[n] = n >= 0xa0 && n < 0xc0 ? CIAS : n == 0xdc ? CLOCK : n == 0xdd || n == 0xde ? ALONE : n < 0x20 || (n >= 0xc0 && n < 0xe0) ? CHIPS : ALONE;
     return of;
 }();
-static Place place(u32 address) { return PLACES[address >> 16 & 0xff]; }
+static Place place(const Amiga &amiga, u32 address) {
+    const Place where = PLACES[address >> 16 & 0xff];
+    // Another board among the CIAs' addresses, or past the clock's: it answers at once.
+    if (where > CHIPS && amiga.memory->board && amiga.memory->board->banks[address >> 15 & 511]) return ALONE;
+    return where;
+}
 // One function for each size, to read and to write: `kind` is rr_machine_access's.
 enum { WRITE = 8 };
 // A 68000's have one copy of the machine's part for all of them: it has its words of RAM from `read16`, and the processor's cache more room for the rest.
 RR_APART static u32 any_access(Amiga &amiga, u32 address, u32 owed, u32 kind, RrAccess *with) {
     return rr_machine_access(amiga.machine, amiga.memory, address, owed, kind, with);
 }
+// A read among the CIAs' addresses which no CIA answers finds the instruction's own word still there.
+static u32 unanswered(const Moira &cpu, u32 address, u32 kind, u32 value) {
+    if (kind == 2) return (address & 0x3000) == 0x3000 ? cpu.getIRD() : value;
+    if (address & (address & 1 ? 0x1000 : 0x2000)) return (address & 1 ? cpu.getIRD() : cpu.getIRD() >> 8) & 0xff;
+    return value;
+}
 template <u32 kind> static u32 access(Moira *cpu, i64 &clock, Amiga &amiga, u32 address, u32 value) {
     const bool quick = amiga.wide || amiga.pace > 1; // the 68EC020, or a faster 68000, which waits for the start of a colour clock
-    Place where = place(address);
+    Place where = place(amiga, address);
     if (where == CLOCK) where = kind & WRITE ? CHIPS : ALONE;
     i64 now = clock;
     if (quick && where != ALONE) now = amiga.to_clock(now);
@@ -60,6 +71,7 @@ template <u32 kind> static u32 access(Moira *cpu, i64 &clock, Amiga &amiga, u32 
     } else if (now >= amiga.limit) [[unlikely]] {
         run(cpu, amiga, owed + waited);
     }
+    if constexpr (kind < 4) if (where == CIAS) return unanswered(*cpu, address, kind, with.value);
     return with.value;
 }
 #define RR_ACCESS(kind, address, value) access<kind>(const_cast<Moira *>(this), const_cast<Moira *>(this)->clock, amiga, address, value)
@@ -92,11 +104,12 @@ void Moira::write32(u32 addr, u32 val) const {
     if (amiga.wide) RR_ACCESS(4 | WRITE, addr, val);
     else write16(addr, (u16)(val >> 16)), write16(addr + 2, (u16)val);
 }
-// How wide the 68EC020 finds what it talks to: 0 for 32 bits, 1 for 16, 2 for 8.
+// How wide the 68EC020 finds what it talks to: 0 for 32 bits, 1 for 16. The two CIAs share one word, a half each.
 u8 Moira::dsack(u32 addr) const {
     if (amiga.narrow_kick && (addr & 0xffffff) >= 0xf80000) return 1;
-    const Place where = place(addr);
-    return where == CIAS ? 2 : where == CHIPS && (addr & 0xffffff) >= 0xc00000 ? 1 : 0;
+    if (amiga.memory->board && amiga.memory->board->banks[addr >> 15 & 511]) return amiga.memory->board->wide ? 0 : 1;
+    const Place where = place(amiga, addr);
+    return where == CIAS || (where == CHIPS && (addr & 0xffffff) >= 0xc00000) ? 1 : 0;
 }
 u16 Moira::readIrqUserVector(u8) const { return 0; }
 void Moira::cpuDidReset() {}

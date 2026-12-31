@@ -22,6 +22,7 @@ struct Board {
     Bytes chip = Bytes(CHIP), slow = Bytes(0x80000), fast = Bytes(0x100000), rom = Bytes(0x40000);
     Words picture = Words(228 * 8 * 313);
     uint32_t *wide = nullptr;
+    const RrBoard *door = nullptr;
     std::vector<int16_t> sound;     // left and right in turn, SAMPLES of each; empty: none is kept
     Machine machine;
 
@@ -39,7 +40,7 @@ struct Board {
     void end_overlay() { write(0xbfe201, 3, true), write(0xbfe001, 2, true); }
     RrMemory memory() {
         return {chip.data(), slow.data(), fast.data(), rom.data(), CHIP, 0x80000, 0x100000, 0x40000, picture.data(),
-                sound.empty() ? nullptr : reinterpret_cast<int16_t(*)[2]>(sound.data()), static_cast<uint32_t>(sound.size() / 2), 1, nullptr, wide};
+                sound.empty() ? nullptr : reinterpret_cast<int16_t(*)[2]>(sound.data()), static_cast<uint32_t>(sound.size() / 2), 1, nullptr, wide, door};
     }
     uint16_t read(uint32_t address) {
         uint32_t waited;
@@ -148,6 +149,29 @@ TEST(machine_cpu_waits_for_a_slot_of_the_chips_but_not_for_fast_ram) {
     SAME(board.wait_of(0xc00000), 0);
     board.beam_to(40, 3);
     SAME(board.wait_of(0xc00000), 1);
+}
+
+// $DC0000, the clock of the bigger Amigas: nothing answers here, but a write to it goes over the chips' bus and waits like them.
+TEST(machine_write_to_the_clock_area_waits_for_the_chips) {
+    Board board;
+    board.beam_to(40, 1);
+    uint32_t waited = board.machine.write(board.memory(), 0xdc0000, 0, true);
+    SAME(waited, 1);
+    board.beam_to(41, 1);
+    SAME(board.wait_of(0xdc0000), 0);
+}
+
+// At 60 Hz every other line is a clock longer; VPOSW makes the line it is written on a short one.
+TEST(machine_vposw_ends_a_long_line_early) {
+    Board board;
+    board.machine.model(true, true);
+    int v = 60;
+    board.beam_to(v, 100);
+    if (!board.machine.agnus.long_line()) board.beam_to(++v, 100);
+    CHECK(board.machine.agnus.long_line());
+    board.write(0xdff02a, 0x8000);
+    board.clocks(2);
+    CHECK(!board.machine.agnus.long_line());
 }
 
 TEST(machine_cia_answers_once_every_five_clocks) {
@@ -682,4 +706,117 @@ TEST(machine_diwhigh_widens_the_window_noted) {
     board.custom(0x1e4, 0x2100);
     board.beam_to(150, 0);
     CHECK(board.window_is({4 * 0x81, 100, 4 * 0x140, 150}));
+}
+
+namespace {
+
+// Another board beside the chips: a word in two banks, a ROM, and what it was asked.
+struct Door : RrBoard {
+    Bytes own = Bytes(0x20000);
+    uint32_t held = 0, wrote_at = 0, wrote_bytes = 0;
+    int lines = 0, resets = 0, pin = -1;
+    bool wants = false;
+    uint64_t line_at = 0;
+
+    Door() : RrBoard{} {
+        self = this, rom = own.data(), rom_at = 0xe00000, rom_size = 0x20000;
+        banks[0xb80000 >> 15] = banks[0xe90000 >> 15] = 1;
+        put(own, 0, {0xbeef, 0xcafe});
+        RrBoard::read = [](void *it, uint32_t, uint32_t bytes, uint64_t) { return static_cast<Door *>(it)->held >> (32 - 8 * bytes); };
+        RrBoard::write = [](void *it, uint32_t address, uint32_t bytes, uint32_t value, uint64_t) {
+            Door &d = *static_cast<Door *>(it);
+            d.held = value, d.wrote_at = address, d.wrote_bytes = bytes;
+        };
+        line = [](void *it, uint64_t now, int32_t up) { Door &d = *static_cast<Door *>(it); d.lines++, d.pin = up, d.line_at = now; };
+        interrupt = [](void *it) -> int32_t { return static_cast<Door *>(it)->wants; };
+        reset = [](void *it, uint64_t) { static_cast<Door *>(it)->resets++; };
+    }
+};
+
+}  // namespace
+
+TEST(machine_board_answers_in_its_banks_and_its_rom_repeats) {
+    Door door;
+    Board board;
+    board.door = &door;
+    door.held = 0x12345678;
+    SAME(board.read(0xb80010), 0x1234);
+    board.write(0xe97ffe, 0xabcd);
+    CHECK(door.wrote_at == 0xe97ffe && door.wrote_bytes == 2 && door.held == 0xabcd);
+    SAME(board.read(0xe00000), 0xbeef), SAME(board.read(0xe20002), 0xcafe);
+    // The bank after its own is not the board's, and neither is anything once it is taken out.
+    board.write(0xe98000, 0x5555);
+    SAME(door.held, 0xabcd);
+    board.door = nullptr;
+    CHECK(board.read(0xe00000) != 0xbeef);
+}
+
+TEST(machine_board_takes_a_long_at_once_or_in_words) {
+    Door door;
+    Board board = Board::amiga_1200();
+    board.door = &door, door.wide = 1;
+    board.machine.write_long(board.memory(), 0xb80038, 0x12345678);
+    CHECK(door.wrote_at == 0xb80038 && door.wrote_bytes == 4 && door.held == 0x12345678);
+    uint32_t waited;
+    SAME(board.machine.read_long(board.memory(), 0xb80038, waited), 0x12345678);
+    SAME(waited, 0);
+    SAME(board.machine.read_long(board.memory(), 0xe00000, waited), 0xbeefcafe);
+}
+
+TEST(machine_board_is_told_of_every_line_and_of_the_pin) {
+    Door door;
+    Board board;
+    board.door = &door;
+    board.beam_to(20, 0);
+    const int before = door.lines;
+    const uint64_t at = door.line_at;
+    board.beam_to(30, 0);
+    SAME(door.lines, before + 10), SAME(door.line_at - at, 10 * 227), SAME(door.pin, 0);
+    board.write(0xbfe001, 3, true);
+    board.beam_to(31, 0);
+    SAME(door.pin, 1);
+}
+
+TEST(machine_board_holds_the_level_2_line) {
+    Door door;
+    Board board;
+    board.door = &door;
+    board.custom(0x09a, 0xc008);
+    board.beam_to(20, 0);
+    SAME(board.read(0xdff01e) & 8, 0);
+    door.wants = true;
+    board.beam_to(22, 0);
+    SAME(board.read(0xdff01e) & 8, 8);
+    // Put out while the board still asks: it comes back.
+    board.custom(0x09c, 0x0008);
+    board.beam_to(24, 0);
+    SAME(board.read(0xdff01e) & 8, 8);
+    door.wants = false;
+    board.beam_to(26, 0);
+    board.custom(0x09c, 0x0008);
+    board.beam_to(28, 0);
+    SAME(board.read(0xdff01e) & 8, 0);
+}
+
+TEST(machine_reset_reaches_the_board_and_brings_its_overlay_back) {
+    Door door;
+    Board board(true);
+    board.door = &door, door.overlay_ends = 1;
+    board.end_overlay();
+    // The pin is the board's from now on: the ROM does not come back with it.
+    board.write(0xbfe001, 3, true);
+    CHECK(board.read(0) != 0x1111);
+    board.machine.restart(board.memory());
+    SAME(door.resets, 1);
+    SAME(board.read(0), 0x1111);
+}
+
+TEST(machine_without_a_drive_hears_none) {
+    Door door;
+    Board board;
+    board.door = &door, door.no_drive = 1;
+    // Motor on, df0 selected: nobody pulls a line of the drive's low.
+    board.write(0xbfd300, 0xff, true), board.write(0xbfd100, 0x77, true);
+    board.clocks(2000);
+    SAME(board.read(0xbfe000) & 0x3c, 0x3c);
 }

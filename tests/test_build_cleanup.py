@@ -88,6 +88,8 @@ class IdentificationTests(unittest.TestCase):
             ('cps2', 'ssf2-22897b4338a7'): ('cps2', '22897b4338a7'),
             ('psx', '22897b4338a7'): ('psx', '22897b4338a7'),
             ('msx', '22897b4338a7-0a1b2c3d'): ('msx', '22897b4338a7'),
+            ('cd32', '22897b4338a7'): ('cd32', '22897b4338a7'),
+            ('cdtv', '22897b4338a7-chips'): ('cdtv', '22897b4338a7-chips'),
             ('amiga', 'win-llvm', '10032de82080', '37b8afa13b085e80'): ('amiga', '37b8afa13b085e80'),
             ('amiga', 'linux-anvil', '10032de82080', '37b8afa13b085e80'): ('amiga', '37b8afa13b085e80'),
             ('atarist', 'linux-anvil', '848b26c7b196', '18b18806f73926f2', '0f6dba94fae29150'): ('atarist', '18b18806f73926f2'),
@@ -127,7 +129,7 @@ class IdentificationTests(unittest.TestCase):
                       ('n64', 'win-llvm', 'core-11dcc7fc056c'), ('n64', 'win-llvm', 'core-11dcc7fc056c', 'core'),
                       ('atarist', 'win-llvm', 'hatari-e89a52b7e31d', 'hatari'),
                       ('atarist', 'win', '848b26c7b196', '18b18806f73926f2'),     # the game's folder: its TOS folders are the projects
-                      ('atarist', 'win', '848b26c7b196', 'reference-lock'), ('psx',), ('msx', '22897b4338a7'),
+                      ('atarist', 'win', '848b26c7b196', 'reference-lock'), ('psx',), ('msx', '22897b4338a7'), ('cd32', '22897b4338a7-other'),
                       # The Commodore 64's base: the shared reference player, the host's core library, the game's folder (its ROMs tags are the projects).
                       ('c64', 'win-llvm', '848b26c7b196', 'reference'), ('c64', 'win-llvm', 'core-0f6dba94fae2'),
                       ('c64', 'win-llvm', '848b26c7b196', '18b18806f73926f2'),
@@ -301,8 +303,8 @@ class RemovalTests(unittest.TestCase):
         # left its project on the player's disk, 100 MB for a System 32 one, without a line.
         from retrorecomp import build_cleanup
         for folder, pattern in build_cleanup._FLAT:
-            name = {'_CPS1': 'set-' + SHA[:12], '_PCE': SHA[:12], '_MSX': SHA[:12] + '-0a1b2c3d'}[
-                next(key for key in ('_CPS1', '_PCE', '_MSX') if getattr(build_cleanup, key) is pattern)]
+            name = {'_CPS1': 'set-' + SHA[:12], '_PCE': SHA[:12], '_AMIGA_CD': SHA[:12], '_MSX': SHA[:12] + '-0a1b2c3d'}[
+                next(key for key in ('_CPS1', '_PCE', '_AMIGA_CD', '_MSX') if getattr(build_cleanup, key) is pattern)]
             with self.subTest(machine=folder):
                 path = files(self.build / folder / name)
                 system = build_cleanup._SECOND.get(folder, folder)          # a second core's folder holds the machine's games
@@ -314,6 +316,23 @@ class RemovalTests(unittest.TestCase):
                 path = files(self.build.joinpath(folder, 'win-llvm', '10032de82080', SHA[:16], *[last] * (depth - 1)))
                 report = {'build_directory': str(path), 'source_identity': SHA}
                 self.assertEqual(game_projects(folder, SHA, report, self.root), [path])
+
+    def test_a_disc_of_the_amiga_consoles_goes_on_the_core_it_was_made_with(self):
+        # One disc, two cores, a project each: a conversion removes its own, never the other core's, which may be converting now.
+        from retrorecomp.amiga_cd32_build import CONSOLES
+        from retrorecomp.amiga_cd32_chips import Chips
+        from retrorecomp.amiga_cd32_conversion import VAmiga
+        for system, console in CONSOLES.items():
+            names = [SHA[:12] + engine(console).folder for engine in (VAmiga, Chips)]
+            for mine in (0, 1):
+                with self.subTest(machine=system, name=names[mine]):
+                    made, other = [age(files(self.build / system / names[at])) for at in (mine, 1 - mine)]
+                    another = age(files(self.build / system / (OTHER[:12] + names[mine][12:])))
+                    self.assertLessEqual({made, other, another}, {project.path for project in leftover_projects(self.root)})
+                    report = {'build_directory': str(made / 'native')}
+                    self.assertEqual(game_projects(system, SHA, report, self.root), [made])
+                    self.assertGreater(release_build(self.item(system), report, self.log.append, root=self.root), 0)
+                    self.assertEqual([path.exists() for path in (made, other, another)], [False, True, True])
 
     def test_paths_outside_the_build_folder_and_shared_caches_are_refused(self):
         outside = files(self.root / 'elsewhere' / f'gb_Tetris_{SHA[:12]}_9150f87d')

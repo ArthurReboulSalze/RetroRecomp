@@ -90,6 +90,32 @@ Pinball Illusions, 6,000 frames, every sample of Paula's is exchanged.
 `native/amiga_cd32` starts the machine by itself because the Amiga's session starts WHDLoad installs only. The two are meant to become
 one when that session starts from a Kickstart.
 
+### A second core: RR-Chips
+
+vAmiga is this machine's core and what « Automatic » gives. **RR-Chips**, our own Amiga chips ([native/amiga_chips](../native/amiga_chips/README.md), MIT, contributed by sanviler), is the second choice, experimental:
+on the Options page, with `--cd32-core chips`, or « Reconvert with RR-Chips… » on one game. One commercial disc has gone through a whole conversion with it, Rise of the Robots; four more have played its routes, below. None was played by a person yet.
+
+- `cd32_chips.cpp` is a second machine behind `cd32_machine.h`: the chips of our Amiga 1200 with this console's board. Akiko, the drive, the CD's sound, the disc and the window are the same files as on vAmiga;
+  what both make of a frame is in `cd32_frame.h`. `RR_CD_CORE` chooses at build time.
+- The chips have a door for such a board (`RrBoard`): its ROM, its addresses, a call per line, the level 2 interrupt, RESET, and no floppy drive.
+- The conversion is the one of section 3, on our machine: the reference, the native game, its compressed copy, its quick states, its restart and its saves. Then the delivered game plays the same routes once more with the chips « like vAmiga »,
+  against vAmiga (`retrorecomp/amiga_cd32_chips.py`); the report's `vamiga_comparison` counts the frames that differ. This says how near two emulated machines are, not how near the real one.
+- A game's 1 KiB of saves is the same file for both cores. Quick states are each core's own, in a file of its own (RR-Chips' end in `-rr-chips.rrstate`), and so is the play record (`cd32-<game>.chips.rrfb`).
+  A last session always goes with the saves it knew: one written since on the other core sets it aside, and no save is lost.
+  When the save file cannot be written at the close, the session goes with the save the file still holds: the next start loads it and writes the newer one.
+
+`tools/amiga_cd32_chips_selftest.py` compares the two machines on random programs of its own, with no ROM: Akiko's registers in bytes, words and longs, its converter, the drive's commands and transfers, the interrupts, code in the
+extended ROM and RESET. On 30 December 2026 (Linux, GCC), 200 programs of 100 frames, half at 50 Hz and half at 60 Hz: the same registers, clock, RAM and picture in all. These programs do not read CIA A's event counter:
+vAmiga lets an idle CIA sleep and shows a new count late, ours at once. In 100 others that read it six differed, all by that count. Left out of the comparison: the clock of the first frame (it ends before the first instruction), the picture of a frame a RESET cuts short (vAmiga has none) and the sound, which two mixers never give alike.
+A button held and the mouse's counters across a RESET are forgotten by vAmiga and kept here.
+
+**With commercial discs**, the same day (Linux, the player's own ROMs, every instruction interpreted, the chips « like vAmiga »): Banshee, Shadow Fighter, Super Stardust and Ultimate Super SkidMarks on the conversion's routes, 12,000 frames each at 50 Hz and
+4,500 at 60 Hz. The RAM is the same in all 66,000. The picture differs in one frame of each start, while the ROM's logo goes out: FMODE changes in the middle of a line (about 1,000 of its 204,480 pixels, half of them on one line); vAmiga works such a line out again from its beginning. At 60 Hz it differs in one more,
+where the program goes to 50 Hz and vAmiga shows its own chequerboard for a frame. The registers with the clock differ in some of the first eight frames, before the first picture. A frame's sound lasts as long as its picture's standard says, 50 or 60 Hz, as in vAmiga, whatever the console's crystal: the window's clock reads it (`cd32_beat.h`). Processor time a frame: 67 to 93 % of vAmiga's.
+
+**A whole conversion on Windows**, 31 December 2026: Rise of the Robots, standard level, three routes, 10,500 frames, no instruction interpreted; its quick states, its restart and its saves pass their checks. « Like vAmiga », the RAM is the same in every frame, the picture differs in one a route
+(538, the logo going out) and the registers in six of the first eight. As shipped, 202 pictures of the console's own start differ, all before the game's first one; then none. The memory of the saves it writes is the same as with vAmiga. Processor time a frame: 96 % of vAmiga's native game (a tendency, the PC in use).
+
 ## 3. The conversion
 
 `retrorecomp/amiga_cd32_conversion.py` (`tools/amiga_cd32_convert.py --roms FOLDER --out FOLDER IMAGE...` converts several discs in one go for a developer). The game's own program runs on the
@@ -118,7 +144,7 @@ The seven buttons of both pads reach the game: read one by one, as `lowlevel.lib
 A game is named after its file. It gives back the ROMs and the disc it was made from when they are no longer on the PC, for a new conversion
 (`firmware_back.py`, `rom_from_export.py`).
 
-`tools/amiga_cd32_selftest.py` does the whole conversion of an authored program and an authored disc: no ROM is needed.
+`tools/amiga_cd32_selftest.py` does the whole conversion of an authored program and an authored disc: no ROM is needed (`--core chips` for RR-Chips).
 On 24 December 2026 it passed on Windows and on a Debian 13 PC, with the same count of instructions on both. The same day the console was started from the real
 ROMs with no disc on the two systems: the pictures of frames 200, 500 and 900 are the same files.
 On 30 December 2026 Dangerous Streets was converted on Windows and on Debian 13 with Retro-Anvil: processor, memory, picture and sound of every frame of its three routes are the same.

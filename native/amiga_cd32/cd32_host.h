@@ -33,6 +33,8 @@ size_t rr_cd32_take_audio(int16_t *out, size_t capacity);            /* the last
 uint64_t rr_cd32_interpreted(void);
 size_t rr_cd32_session_save(void *out, size_t capacity);             /* the memory of the saves as it is now, read only; `out` NULL: its size */
 unsigned rr_cd32_save_notice(void);                                  /* what became of the save file at this start (RrhkMachine.save_notice) */
+bool rr_cd32_resume_save(uint64_t *saves);                           /* RrhkMachine.resume_save */
+bool rr_cd32_state_path(wchar_t *path, size_t capacity);             /* the quick states of this disc on this core */
 
 int rr_cd32_window(const char *title);                               /* the adapter's: the game in its window, until it is closed */
 

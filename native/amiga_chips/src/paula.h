@@ -54,6 +54,8 @@ public:
     void pass(uint32_t clocks) { now += clocks; }
     // A CPU write, in the clock that has just passed.
     Requests write(uint16_t reg, uint16_t value);
+    // The level 2 and 6 lines as they are from this very clock on (INTREQ's bits): another board's, which the CPU just reached.
+    void hold(uint16_t lines) { held = lines, intreq |= lines; }
     // INTREQR, INTENAR, ADKCONR, POTGOR, POT0DAT and POT1DAT; 0 for what this Paula does not answer.
     uint16_t read(uint16_t reg) const;
     // SERDATR: room for a word, and nothing on its way.

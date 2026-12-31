@@ -1,10 +1,10 @@
 """The whole conversion of an Amiga CD32 disc, or a CDTV one, without a ROM: an authored program in place of the console's, and an authored disc.
 
-    python -B tools/amiga_cd32_selftest.py [--work FOLDER] [--machine cdtv]
+    python -B tools/amiga_cd32_selftest.py [--work FOLDER] [--machine cdtv] [--core chips]
 
 The program changes the background colour, reads the pad's port and the mouse's, and plays a sample, in chip RAM. What is checked is the conversion's own: the native build and the
 interpreted one agree on every frame, a CD32 program reads each of the seven buttons of both pads in the delivered game (one by one, as lowlevel.library does, and
-red and blue as a joystick's two buttons), the window follows a display window open from line 0, the delivered file holds its disc, quick states and saves survive a fresh process, damaged ones are refused, a last session never goes over a newer save. It needs a
+red and blue as a joystick's two buttons), the window follows a display window open from line 0, the delivered file holds its disc, quick states and saves survive a fresh process, damaged ones are refused, a last session never goes over a newer save and brings back one that could not be written. It needs a
 compiler and builds vAmiga's Core the first time (about ten minutes). Nothing is written outside `--work` and .build/cd32 (and .build/cdtv).
 """
 import argparse
@@ -118,8 +118,32 @@ def held(path: Path):
         kernel.CloseHandle(ctypes.c_void_p(handle))
 
 
-def check_last_session(game: Path, folder: Path, system: str, sha256: str) -> list[str]:
-    """« Resume last session » never goes over a newer save: one written by a run that does not resume, and one that another program holds at a start.
+@contextmanager
+def kept_from_writing(path: Path):
+    """The file as another program reads it: the game reads it too, and cannot put another in its place."""
+    if sys.platform == 'win32':
+        with path.open('rb'):               # shared for reading and writing, not for a replacement
+            yield
+        return
+    mode = path.parent.stat().st_mode
+    path.parent.chmod(0o500)
+    try:
+        yield
+    finally:
+        path.parent.chmod(mode)
+
+
+def fnv(data: bytes) -> int:
+    value = 14695981039346656037
+    for byte in data:
+        value = (value ^ byte) * 1099511628211 % 2 ** 64
+    return value
+
+
+def check_last_session(game: Path, folder: Path, system: str, sha256: str, core: str) -> list[str]:
+    """« Resume last session » never goes over a newer save: one written by the same disc's game on the other core, which leaves no trace beside the session,
+    one written by a run that does not resume, and one that another program holds at a start. A save that could not be written at the close comes back with
+    the session that holds it. The two cores keep their states in files of their own.
     The game runs as a player's, its window never shown and its sound never heard."""
     from retrorecomp.amiga_cd32_build import CONSOLES
     from retrorecomp.conversion_gates import cart_save_file
@@ -151,17 +175,28 @@ def check_last_session(game: Path, folder: Path, system: str, sha256: str) -> li
     last = next(iter(folder.rglob('*.last')), None)
     if last is None:
         return ['last session: none was kept at the close']
+    mine = '.rrstate.last' if core == 'vamiga' else '-rr-chips.rrstate.last'
+    if not last.name.endswith(mine) or (core == 'vamiga' and last.name.endswith('-rr-chips' + mine)):
+        return [f'last session: {last.name} is not the file of this core']
+    faults = []
+    save = folder / 'datas/saves' / (last.name.removesuffix(mine) + '.rrsram')
+    save.parent.mkdir(parents=True, exist_ok=True)
+    others = cart_save_file(CONSOLES[system].saves_magic, bytes(range(255, -1, -1)) * (CONSOLES[system].saves_bytes // 256), sha256)
+    save.write_bytes(others)
+    played(300)
+    if save.read_bytes() != others:
+        faults.append('last session: it went over the save of the other core')
+    last = next(iter(folder.rglob('*.last')), None)
+    if last is None:
+        return [*faults, 'last session: none was kept after the save of the other core']
     # A run that does not resume (`play --headless`) leaves the mark of the save it found: it is ended once the mark is there.
     other, until = start(0, RETRORECOMP_NO_RESUME='1'), time.monotonic() + 20
     while time.monotonic() < until and other.poll() is None and not last.with_name(last.name + '.save').exists():
         time.sleep(0.1)
     other.kill()
     other.communicate()
-    save = folder / 'datas/saves' / (last.name.removesuffix('.rrstate.last') + '.rrsram')
-    save.parent.mkdir(parents=True, exist_ok=True)
     newer = cart_save_file(CONSOLES[system].saves_magic, bytes(range(256)) * (CONSOLES[system].saves_bytes // 256), sha256)
     save.write_bytes(newer)
-    faults = []
     played(300)
     if save.read_bytes() != newer:
         faults.append('last session: it went over a save written since by a run that does not resume')
@@ -174,6 +209,22 @@ def check_last_session(game: Path, folder: Path, system: str, sha256: str) -> li
     played(300)
     if save.read_bytes() != newer:
         faults.append('last session: it went over a save that another program held')
+    # The session has `newer` in it. The file is given an older save, the one its mark names: as after a close at which the file refused the newer one.
+    last, mark = next(iter(folder.rglob('*.last')), None), next(iter(folder.rglob('*.last.save')), None)
+    if last is None or mark is None:
+        return [*faults, 'last session: none was kept once the save was free']
+    save.write_bytes(others)
+    older = 'RRSAVE2 %016x' % fnv(bytes(range(255, -1, -1)) * (CONSOLES[system].saves_bytes // 256))
+    mark.write_text(older, 'ascii')
+    with kept_from_writing(save):
+        said = played(300)
+    if save.read_bytes() != others or 'could not be written' not in said:
+        faults.append('last session: the save that refuses to be written was not told')
+    if not last.exists() or mark.read_text('ascii') != older:
+        faults.append('last session: it does not go with the save its file holds')
+    played(300)
+    if save.read_bytes() != newer:
+        faults.append('last session: the save that could not be written was lost')
     return faults
 
 
@@ -199,10 +250,12 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument('--work', type=Path)
     parser.add_argument('--machine', choices=('cd32', 'cdtv'), default='cd32')
+    parser.add_argument('--core', choices=('vamiga', 'chips'), default='vamiga', help='whose chips the console has: vAmiga\'s, or RR-Chips (retrorecomp/amiga_cd32_chips.py)')
     args = parser.parse_args()
-    from retrorecomp import amiga_cd32_conversion, amiga_cd32_rom
+    from retrorecomp import amiga_cd32_chips, amiga_cd32_conversion, amiga_cd32_rom
     from tests.test_amiga_cd32_disc import user_sectors
-    work = (args.work or ROOT / '.build' / f'amiga-{args.machine}-selftest').resolve()
+    work = (args.work or ROOT / '.build' / f'amiga-{args.machine}-selftest{"" if args.core == "vamiga" else "-" + args.core}').resolve()
+    convert = (amiga_cd32_conversion if args.core == 'vamiga' else amiga_cd32_chips).convert
     work.mkdir(parents=True, exist_ok=True)
     disc = work / 'Authored.iso'
     disc.write_bytes(b''.join(user_sectors(root=(b'CDTV.TM;1',)) if args.machine == 'cdtv' else user_sectors()).ljust(2048 * 400, b'\0'))
@@ -210,21 +263,24 @@ def main() -> int:
     roms = amiga_cd32_rom.Roms(console(size, PROGRAM if args.machine == 'cdtv' else pad_program()), bytes(size))
     # Long enough for the walk to move before the quick state is taken.
     with mock.patch.object(amiga_cd32_rom, 'find', lambda paths, system: roms), mock.patch.object(amiga_cd32_conversion, 'PLAY_FRAMES', 3600):
-        game = amiga_cd32_conversion.convert(disc, system=args.machine, output=work / 'report', use_cover=False, online_cover=False, frames=1500)
+        game = convert(disc, system=args.machine, output=work / 'report', use_cover=False, online_cover=False, frames=1500)
     report = json.loads((work / 'report/conversion-report.json').read_text(encoding='utf-8'))
     for row in report['final_checks']:
         print(f"{row['name']}: {row['native_entries']} native and {row['interpreted_opcodes']} interpreted instructions, {row['liveness']}")
         if row['interpreted_opcodes'] or not row['liveness']['audible_frames'] or row['liveness']['distinct_pictures'] < 100:
             print('The authored program did not run natively, seen and heard.', file=sys.stderr)
             return 1
+    if (compared := report.get('vamiga_comparison')) and not compared['same']:
+        print(f'RR-Chips and vAmiga do not agree: {compared["routes"]}', file=sys.stderr)
+        return 1
     if faults := check_window(Path(game), work / 'window'):
         print('\n'.join(faults), file=sys.stderr)
         return 1
     from retrorecomp import amiga_cd32
-    if faults := check_last_session(Path(game), work / 'last', args.machine, amiga_cd32.read_input(disc, args.machine).sha256):
+    if faults := check_last_session(Path(game), work / 'last', args.machine, amiga_cd32.read_input(disc, args.machine).sha256, args.core):
         print('\n'.join(faults), file=sys.stderr)
         return 1
-    print('A last session never goes over a newer save.')
+    print('A last session never goes over a newer save, and brings back one that could not be written.')
     if args.machine == 'cd32':
         faults = check_pads(Path(game), work / 'pads')
         print('\n'.join(faults) or 'The seven buttons of both pads are read, one by one and as a joystick.')

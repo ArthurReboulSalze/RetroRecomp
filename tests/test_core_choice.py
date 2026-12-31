@@ -77,8 +77,8 @@ class SavedTests(unittest.TestCase):
         with everything_offered():
             options = run_options({'psx_core': None, 'sms_core': 'functions'})
             self.assertEqual({system: options[f'{system}_core'] for system in machine_cores.CORES},
-                             {'sms': 'functions', 'gg': 'banked', 'psx': 'beetle', 'amiga': 'chips', 'a1200': 'chips'})
-            self.assertEqual(options[UNCHOSEN], ('gg', 'psx', 'amiga', 'a1200'))
+                             {'sms': 'functions', 'gg': 'banked', 'psx': 'beetle', 'amiga': 'chips', 'a1200': 'chips', 'cd32': 'vamiga', 'cdtv': 'vamiga'})
+            self.assertEqual(options[UNCHOSEN], ('gg', 'psx', 'amiga', 'a1200', 'cd32', 'cdtv'))
         self.assertNotIn('psx_core', run_options({}), 'one core offered here')
         self.assertIsNone(machine_cores.apply_default({'psx_core': AUTOMATIC})['psx_core'])
 
@@ -202,6 +202,9 @@ class WordsTests(unittest.TestCase):
             kept = '\n\nYour saves stay. Each core keeps its own quick states. The last session starts anew.'
             self.assertEqual(said(system, 'chips', 'vamiga'), f'The game is made again with vAmiga. {match}{kept}')
             self.assertEqual(said(system, 'vamiga', 'chips'), f'The game is made again with RR-Chips, our own chips. {match}{kept}')
+        for system in ('cd32', 'cdtv'):         # the same, and no match on these two
+            self.assertEqual(said(system, 'chips', 'vamiga', match=False), f'The game is made again with vAmiga.{kept}')
+            self.assertEqual(said(system, 'vamiga', 'chips', match=False), f'The game is made again with RR-Chips, our own chips.{kept}')
         for system in ('sms', 'gg'):            # one save file; the banked engine alone has quick states
             self.assertEqual(said(system, 'banked', 'functions'), f'The game is made again with Functions. {match}\n\nYour saves stay. Functions has no quick states.')
             self.assertEqual(said(system, 'functions', 'banked'), f'The game is made again with RR-Banked. {match}\n\nYour saves stay.')
@@ -227,6 +230,7 @@ class WordsTests(unittest.TestCase):
         self.assertIn('4096, "saves"', text('native/psx_machine/psx_main.c'))
         self.assertIn('"supported": banked', text('retrorecomp/sega8_conversion.py'), 'Core.quick_states')
         self.assertIn('RR_AMIGA_OTHER_STATE_FILE="quick.rrstate"', text('native/amiga_chips/session/CMakeLists.txt'), 'Core.own_session')
+        self.assertIn('STATE_FILE[] = "-rr-chips.rrstate"', text('native/amiga_cd32/cd32_game.cpp'), 'Core.own_session')
 
     def test_no_string_names_a_core(self):
         from retrorecomp.interface_strings.strings_options import STRINGS

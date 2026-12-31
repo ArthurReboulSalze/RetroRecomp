@@ -83,7 +83,7 @@ class Core:
     `quick_states`, `own_saves`, `own_session`: what a game keeps when its core changes, said on that card (`change_words`): whether this core's games
     have quick states; whether they keep the game's saves in a place of their own, that the machine's other cores do not read (`carry_saves`,
     below); whether a game
-    of this core and one of another set each other's last session aside;
+    of this core and one of another set each other's last session aside, or keep one each: it does not follow the change;
     `carry_saves`: 'module:function', named by one core for all of its machine's, where they keep saves apart. The batch calls it once a game is
     delivered, or found up to date, and never while the game is open, for it may still save (batch._Conversion.carry_saves): `function(folder, title, sha256, core_id)`, the folder the game's file is in, its title, its
     original's SHA-256 and the id of the core it has now, and logs the sentence it returns ('' for nothing done). It copies the saves another core of the machine
@@ -144,7 +144,14 @@ AMIGA = (Core('vamiga', 'vAmiga (Dirk W. Hoffmann)', origin='Dirk W. Hoffmann', 
 # The Amiga 1200 has the same two: one machine of ours, with Alice, Lisa and a 68EC020 in the place of the first chips. A switch of its own:
 # `developer_only=True, available='retrorecomp.amiga_chips:offered'` here takes it from the players and leaves the Amiga 500's.
 AMIGA_1200 = (AMIGA[0], replace(AMIGA[1], converter='retrorecomp.amiga_chips_game:convert_1200'))
-CORES: dict[str, tuple[Core, ...]] = {'sms': SEGA8, 'gg': SEGA8, 'psx': PLAYSTATION, 'amiga': AMIGA, 'a1200': AMIGA_1200}
+# The Amiga CD32 and the CDTV (30 December 2026): vAmiga stays the primary core and the one « Automatic » gives. RR-Chips, the chips of our Amiga 1200 and Amiga 500 with
+# the console's own board, is the second choice. Both keep a game's saves in the same file.
+CD32 = (replace(AMIGA[0], status='experimental'),       # the machine's own status
+        Core('chips', 'RR-Chips', status='experimental', about='core_about_chips', made_of='core_made_of_chips', imported=False,
+             own_session=True,          # a state file each, and the row of « Resume last session » goes by its name
+             converter='retrorecomp.amiga_cd32_chips:convert'))
+CDTV = (CD32[0], replace(CD32[1], converter='retrorecomp.amiga_cd32_chips:convert_cdtv'))
+CORES: dict[str, tuple[Core, ...]] = {'sms': SEGA8, 'gg': SEGA8, 'psx': PLAYSTATION, 'amiga': AMIGA, 'a1200': AMIGA_1200, 'cd32': CD32, 'cdtv': CDTV}
 
 
 def cores(system: str) -> tuple[Core, ...]:

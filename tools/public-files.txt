@@ -553,10 +553,12 @@ native/amiga_cd32/akiko.h
 native/amiga_cd32/akiko_checks.cpp
 native/amiga_cd32/cd32_beat.h
 native/amiga_cd32/cd32_board.cpp
+native/amiga_cd32/cd32_chips.cpp
 native/amiga_cd32/cd32_code.cpp
 native/amiga_cd32/cd32_code.h
 native/amiga_cd32/cd32_disc.cpp
 native/amiga_cd32/cd32_disc.h
+native/amiga_cd32/cd32_frame.h
 native/amiga_cd32/cd32_game.cpp
 native/amiga_cd32/cd32_host.h
 native/amiga_cd32/cd32_machine.cpp
@@ -1718,6 +1720,7 @@ retrorecomp/a1200_knowledge.py
 retrorecomp/amiga.py
 retrorecomp/amiga_cd32.py
 retrorecomp/amiga_cd32_build.py
+retrorecomp/amiga_cd32_chips.py
 retrorecomp/amiga_cd32_conversion.py
 retrorecomp/amiga_cd32_disc.py
 retrorecomp/amiga_cd32_rom.py
@@ -2455,6 +2458,7 @@ tests/state_keys.json
 tests/test_ab_conversion_guard.py
 tests/test_accent_folders.py
 tests/test_amiga_blitter.py
+tests/test_amiga_cd32_chips.py
 tests/test_amiga_cd32_conversion.py
 tests/test_amiga_cd32_disc.py
 tests/test_amiga_cd32_machine.py
@@ -3106,6 +3110,7 @@ tests/x68000_text_line_harness.c
 tests/x68_generator_pins.json
 tools/ab_conversion.py
 tools/amiga_blitter_selftest.py
+tools/amiga_cd32_chips_selftest.py
 tools/amiga_cd32_convert.py
 tools/amiga_cd32_pad_selftest.py
 tools/amiga_cd32_reference.py

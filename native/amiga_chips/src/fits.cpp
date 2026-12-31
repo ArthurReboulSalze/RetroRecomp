@@ -58,7 +58,7 @@ bool Copper::fits() const {
 bool Agnus::fits(const Agnus &now_there) const {
     if (byte_of(aga) != byte_of(now_there.aga) || byte_of(blitter.alice) != byte_of(now_there.blitter.alice) || byte_of(like_vamiga) != byte_of(now_there.like_vamiga)) return false;
     if (!flags(hold_blitter, waits_for_genlock, by_copper, is_long_line, is_long, last_was_long, no_limits, window_open, fetch_wanted, fetch_allowed, fetch_edge, fetch_enabled,
-               sprites_barred, window_opened, fetch_ends, fetching, silent, stop_asked, last_unit, disk_to_ram)) return false;
+               sprites_barred, window_opened, fetch_ends, fetching, silent, stop_asked, last_unit, cut_short, disk_to_ram)) return false;
     for (const Sprite &s : sprite)
         if (!flags(s.on, s.doubled)) return false;
     // The beam: `h` is a place in `Machine::owners`, and so is every clock before the two ends.
@@ -119,7 +119,7 @@ bool Sound::fits(const Sound &now_there) const {
     if (rate != now_there.rate || clock_rate != now_there.clock_rate || byte_of(fixed_filter) != byte_of(now_there.fixed_filter) || fixed_step != now_there.fixed_step ||
         output_step != now_there.output_step || std::memcmp(light, now_there.light, sizeof light) || std::memcmp(few, now_there.few, sizeof few) ||
         std::memcmp(lots, now_there.lots, sizeof lots)) return false;
-    if (!flags(silent, with_light) || owed || phase >= clock_rate || clocks > clock_rate || unseen > clocks) return false;
+    if (!flags(silent, with_light) || owed || (counted != clock_rate && counted != CLOCK_RATE && counted != CLOCK_RATE_NTSC) || phase >= counted || clocks > counted || unseen > clocks) return false;
     for (const int level : given)
         if (level < -65536 || level > 65536) return false;
     for (const Filters &side : at)
@@ -152,8 +152,8 @@ bool Disk::fits(const Disk &now_there, const RrDisk *disk, uint8_t wanted) const
 bool Pad::fits() const { return flags(there, serial, clock) && place <= 8; }
 
 bool Machine::fits(const Machine &now, const RrMemory &memory) const {
-    if (byte_of(aga) != byte_of(now.aga) || byte_of(has_sound) != byte_of(now.has_sound) || clocks_drawn != now.clocks_drawn || byte_of(by_clock) != byte_of(now.by_clock)) return false;
-    if (!flags(frame_over, overlay_over, remembered, data_owed)) return false;
+    if (byte_of(aga) != byte_of(now.aga) || byte_of(begun_again) > 1 || byte_of(is_ntsc) != byte_of(now.is_ntsc) || byte_of(has_sound) != byte_of(now.has_sound) || clocks_drawn != now.clocks_drawn || byte_of(by_clock) != byte_of(now.by_clock)) return false;
+    if (!flags(frame_over, overlay_over, remembered, data_owed, board_asks) || (byte_of(board_asks) && !memory.board)) return false;
     // Nothing is owed between two frames.
     if (frame_ends_by <= agnus.now || frame_ends_by - agnus.now > LONGEST_FRAME) return false;
     if (quiet || late || data_owed || ahead_at || tick > 5 || missed > Agnus::CPU_PATIENCE || samples > memory.sample_room) return false;
