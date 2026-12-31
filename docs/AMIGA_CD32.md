@@ -92,7 +92,7 @@ one when that session starts from a Kickstart.
 
 ### A second core: RR-Chips
 
-vAmiga is this machine's core and what « Automatic » gives. **RR-Chips**, our own Amiga chips ([native/amiga_chips](../native/amiga_chips/README.md), MIT, contributed by Lorenzo Castelletta), is the second choice, experimental:
+vAmiga is this machine's core and what « Automatic » gives. **RR-Chips**, our own Amiga chips ([native/amiga_chips](../native/amiga_chips/README.md), MIT, contributed by sanviler), is the second choice, experimental:
 on the Options page, with `--cd32-core chips`, or « Reconvert with RR-Chips… » on one game. One commercial disc has gone through a whole conversion with it, Rise of the Robots; four more have played its routes, below. None was played by a person yet.
 
 - `cd32_chips.cpp` is a second machine behind `cd32_machine.h`: the chips of our Amiga 1200 with this console's board. Akiko, the drive, the CD's sound, the disc and the window are the same files as on vAmiga;

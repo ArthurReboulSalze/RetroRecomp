@@ -1,6 +1,6 @@
 ## Amiga CD32: RR-Chips as a second core (1.20.0)
 
-- **An Amiga CD32 disc can be converted with RR-Chips**, Lorenzo Castelletta's Amiga chips, beside vAmiga: on the machine's Options page, with `--cd32-core chips`, or « Reconvert with RR-Chips… » on one game. It is experimental.
+- **An Amiga CD32 disc can be converted with RR-Chips**, sanviler's Amiga chips, beside vAmiga: on the machine's Options page, with `--cd32-core chips`, or « Reconvert with RR-Chips… » on one game. It is experimental.
   vAmiga stays what a new disc gets, and no game changes core by itself ([AMIGA_CD32.md](AMIGA_CD32.md#a-second-core-rr-chips)).
 - The console's own parts (Akiko, the CD drive and its sound, the saves, the window and the pads) are the same as with vAmiga. A game's saves are the same file for both cores; its quick states are each core's own, in a file of its own.
   « Resume last session » compares the saves at every start: a save made on the other core is never replaced by an older session.
