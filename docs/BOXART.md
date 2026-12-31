@@ -127,7 +127,8 @@ GitHub request can use the public server without a GitHub API catalogue.
 Downloaded artwork is retained under `datas/BoxArt/<console>/Downloaded` beside
 the converter. A small `Saved` record associates each ROM's SHA-256 with its image
 using relative paths. Regeneration reuses the validated image before browsing local
-collections or making any network request, even after a ROM rename, a new export
+collections or making any network request, even after a ROM rename (a list of disks
+or tracks, `.m3u` or `.cue`, is known by its name and its folder's too), a new export
 folder, a converter restart or changes to API credentials. Moving the app together
 with `datas` preserves the cache. Conversions share this behavior across all machines.
 

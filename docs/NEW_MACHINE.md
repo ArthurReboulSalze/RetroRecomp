@@ -540,7 +540,7 @@ from the profiles (a share that names its folders differently is told in `SHARE_
 **11. Interface.** The machine's page of Options, the firmware fields and their saved paths (`paths.py`), the command-line flags
 (`RetroRecomp.py`) and the preferences are generated from `option_keys` and `firmware`; the pad of the random routes from
 `input_layout` (a new script format needs a writer in `random_routes.SCRIPT_WRITERS`); the box-art repository and the
-catalogue tables from `catalogues`; the memory window from `library_layout` (a machine may decline the pad layout, the
+catalogue tables from `catalogues`; the memory window from `library_layout` (a machine may decline the pad layout
 or the memory window with a reason in `DECLINED` of `tests/test_machine_registry.py`).
 
 **12. Translations.** Keys `options_<id>` (the first three consoles kept `options_master_system`, `options_game_gear`, `options_game_boy`),
