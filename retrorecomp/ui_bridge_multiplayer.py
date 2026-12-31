@@ -568,6 +568,7 @@ class MultiplayerServices:
             checks = {guest: dict(value) for guest, value in model.checks.items()}
             chat, notices, errors = list(model.chat), list(model.notices), list(model.errors)
             matches = [dict(match) for match in model.matches]
+            starting = bool(getattr(model, 'starting', False))
             vacant, late_events = getattr(model, 'vacant', 0), list(getattr(model, 'late', ()))
             fields = {'room': model.room, 'address': list(model.address) if model.address else None,
                       'back': dict(model.last_back) if model.last_back else None, 'internet': model.internet,
@@ -615,7 +616,7 @@ class MultiplayerServices:
         last = matches[-1] if matches else {}
         late = services.late_state(players, vacant, late_events)
         offered = late_join.offers_late_join(machine, seat_map.BY_NAME.get(sharing, seat_map.LINK))
-        return {**fields, 'role': self.mp_role or '', 'mode': self.mp_mode, 'phase': phase, 'me': me, 'seats_max': seats_max,
+        return {**fields, 'role': self.mp_role or '', 'mode': self.mp_mode, 'phase': phase, 'starting': starting and phase == 'lobby', 'me': me, 'seats_max': seats_max,
                 'sharing': sharing, 'selection': selection, 'vacant': vacant, 'players': rows,
                 'game': ({key: game.get(key) for key in ('title', 'machine', 'gun_mode', 'gun_choices', 'gun_note')}
                          if isinstance(game, dict) else None),

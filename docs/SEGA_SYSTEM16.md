@@ -15,7 +15,7 @@ board model of our own after MAME's BSD-3-Clause drivers, the shared 68000 and Z
 | Controls | a joystick and up to three buttons; Laser Ghost's guns with the mouse or a pad ([section 4](#4-controls)) |
 | Switches, test menu, quick states | F2's DIP switches page, the cabinet's Test (key 0) and Service (key 9), F8, F9 and F2 › Saves: [what the arcade boards of 1.15.0 share](CONTROLS.md#the-arcade-boards-of-1150) |
 | What the cabinet keeps | the 16 KiB of work RAM, as MAME keeps them; no game was shown to keep its scores there |
-| Players | the set's own number, up to four, in the advanced mode; tried on one PC only ([MULTIPLAYER.md](MULTIPLAYER.md#machines)) |
+| Players | the set's own number, up to four, in the advanced mode; played by the owner between two PCs (Altered Beast, Alien Storm, 30 December 2026; [MULTIPLAYER.md](MULTIPLAYER.md#machines)) |
 | Native code | 0 interpreted instructions of the 68000 and the Z80 on the final routes ([section 3](#3-where-the-work-stands)); the i8751 and the uPD7751 are emulated and counted apart |
 | CPU fidelity | the native run equals a fresh interpreted one at every frame; the shared 68000 and Z80 pass their vectors |
 | Hardware fidelity | none claimed: compared with MAME 0.289, an emulator, whose own timing of the 16A is « to be verified » |
@@ -221,7 +221,7 @@ counter and the sound are the same bytes at every frame. The three then converte
 | Alien Storm | delay tier, the match's state saved at frame 700 and loaded at 1,100 |
 | Shadow Dancer | rollback with the same link and a restart for everyone |
 
-No two PCs, no person, no Internet.
+No two PCs, no person, no Internet in those runs; the owner played Altered Beast and Alien Storm between two PCs on 30 December 2026.
 
 ### Twelve sets at the extended level (3 December 2026)
 
@@ -380,7 +380,7 @@ D. D. Crew); no 16A set, Alien Storm nor Clutch Hitter. The others were not done
 2. Play the System 18: Shadow Dancer, Alien Storm (its first-person stages use the VDP), Moonwalker with three, Clutch Hitter, and look at what passes in front of what.
 3. Listen: the balance of the music and the voices on the 16B (filters from the circuit) and on the 16A (MAME's gains), and clicks over a long time.
 4. The vertical games (`wrestwar`, `passsht`, `desertbr`, `hamaway`): the rotated picture on the screen it will be played on.
-5. A match over a network between two PCs, and Passing Shot or D. D. Crew with four players.
+5. A match over the Internet, and Passing Shot or D. D. Crew with four players.
 6. Whether a real board kept its work RAM without power.
 7. A real board beside the game, for the speed and the timing MAME calls unverified.
 

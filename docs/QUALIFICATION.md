@@ -2174,7 +2174,7 @@ measures stay apart; nothing here says hardware fidelity, whole games or latency
 
 Also proved, outside the gates: two players on the rollback tier on one PC (Windows and Debian).
 
-**Multiplayer, two PCs:** no match between two PCs over a network was run. The owner validated it without running it (16 December 2026: « si tu as fait tous les tests en WSL en réel, vu qu'on a exactement le même fonctionnel que les autres et que les autres ont marché, on va valider le test 64 réseau »), the netplay path being the one every machine shares. What was run: the rollback tier with two copies on one PC, under simulated latency, jitter and loss (Bomb Jack on Windows and on Debian 13 in WSL, the same start on both; the nine panel games on Windows). Speed was taken on a quiet PC the same night ([COMMODORE_64.md](COMMODORE_64.md#5-the-five-measures)).
+**Multiplayer, two PCs:** no match between two PCs over a network was run before the release (the owner played IK+ between two PCs on 30 December 2026). The owner validated it without running it (16 December 2026: « si tu as fait tous les tests en WSL en réel, vu qu'on a exactement le même fonctionnel que les autres et que les autres ont marché, on va valider le test 64 réseau »), the netplay path being the one every machine shares. What was run: the rollback tier with two copies on one PC, under simulated latency, jitter and loss (Bomb Jack on Windows and on Debian 13 in WSL, the same start on both; the nine panel games on Windows). Speed was taken on a quiet PC the same night ([COMMODORE_64.md](COMMODORE_64.md#5-the-five-measures)).
 
 ## Mitchell's board: evidence behind its column (23 December 2026)
 
@@ -2199,7 +2199,7 @@ The exit from the experimental status is the owner's decision (above). Read on b
 | G15 Honesty | Y | The page, the report and the interface give the figures and their limits. A reader who had no part in the work read the whole change on 23 December 2026: three claims said more than the evidence, and were corrected before this status | |
 | G16 Shared hints | - | Declined on the owner's decision of 23 December 2026 (« Oui, sans partage »), on this measure: Super Pang is the only game (with its variants) that learns code in RAM; known paths save it one pass, 16.6 s in place of 23.5 s, and change no native instruction, 0 interpreted either way; `DECLINED['path_sharing']` in `tests/test_machine_registry.py` | |
 
-Outside the gates: two players on one PC, four games, 3,000 frames on each of the two tiers, every digest equal; again with a save, a load and a restart during the match, and with a save of the host's that the guest does not have (Pang, Super Pang). No match between two PCs.
+Outside the gates: two players on one PC, four games, 3,000 frames on each of the two tiers, every digest equal; again with a save, a load and a restart during the match, and with a save of the host's that the guest does not have (Pang, Super Pang). The owner played Super Pang between two PCs on 30 December 2026.
 
 ## Sega Saturn: evidence behind its column (29 December 2026)
 

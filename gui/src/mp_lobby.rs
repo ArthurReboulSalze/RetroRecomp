@@ -65,6 +65,9 @@ pub fn round_state(mp: &Mp, words: &Words) -> Round {
         if matches!(phase, "launching" | "playing") {
             return round(Look::Grey, Glyph::Play, "mp_state_playing", words.t("mp_match_running"));
         }
+        if room.starting {
+            return round(Look::Grey, Glyph::Wait, "mp_launch", words.t("mp_launch_starting"));
+        }
         if alone {
             return round(Look::Gold, Glyph::Play, "mp_launch", words.t("mp_go_alone_note"));
         }

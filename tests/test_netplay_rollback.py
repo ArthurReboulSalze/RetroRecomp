@@ -875,6 +875,7 @@ class LaunchTierTests(unittest.TestCase):
         class Game:
             def hold(self): pass
             def wait_hello(self, timeout): return SNAP
+            def alive(self): return True
         room = RoomWorker.__new__(RoomWorker)
         started = []
         room._open_game = lambda game: started.append(game) or Game()
@@ -882,6 +883,37 @@ class LaunchTierTests(unittest.TestCase):
         self.assertEqual(room._decide_tier({}, {}, 'psx')[1], 0)                            # the same HELLO, another machine's word
         self.assertEqual(started[0]['env'], {'RETRORECOMP_NETPLAY_HOST': '1'})              # the host's game is told so, a guest's never
         self.assertEqual(room._decide_tier({}, {'tier': 'rollback', 'rollback': 2}, 'psx')[1], 2)
+
+    def test_a_host_s_game_that_does_not_answer_in_time_is_refused_with_the_reason_and_the_window_says_it_was_starting(self):
+        """Launched without its HELLO it gave no save, and every guest was told that their game differs from the host's."""
+        import threading
+        import types
+        from retrorecomp.netplay.lobby_client import LobbyModel
+        from retrorecomp.netplay.room_worker import SLOW_START
+
+        def launch(alive):
+            dropped, said = [], []
+            game = types.SimpleNamespace(hold=lambda: None, wait_hello=lambda timeout: None, alive=lambda: alive)
+            room = RoomWorker.__new__(RoomWorker)
+            room.lock, room.match, room.pending, room.emit = threading.Lock(), None, None, said.append
+            room._open_game, room._drop_game, room._kept_open = lambda config: game, dropped.append, lambda *args: 0
+            room._with_link = lambda config, *args: config
+            lobby = types.SimpleNamespace(game=None, sharing='per_player', seat_limit=lambda: 2)
+            room.room = types.SimpleNamespace(lobby=lobby, lobby_can_launch=lambda *args: None,
+                                              lobby_launch=lambda **kwargs: Refusal('the launch was asked for'))
+            room._lobby_launch({'game': {'exe': 'C:/games/Alien3.exe'}, 'settings': {}})
+            return dropped, said
+        dropped, said = launch(alive=True)
+        self.assertEqual(said, [{'event': 'host_starting'}, {'event': 'launch_error', 'detail': SLOW_START, 'code': 'launch_slow'}])
+        self.assertTrue(dropped)
+        # a game that ended at once is no slow game: the launch goes on and says so itself, as before
+        self.assertEqual(launch(alive=False)[1][-1]['detail'], 'the launch was asked for')
+        model = LobbyModel()
+        model.apply(said[0])
+        self.assertTrue(model.starting)
+        model.apply(said[1])
+        self.assertFalse(model.starting)
+        self.assertEqual(model.errors[-1]['code'], 'launch_slow')
 
     def test_the_host_can_override_the_decision_and_a_forced_rollback_is_refused_with_a_reason_when_a_game_cannot(self):
         self.assertEqual(rollback.choose_tier('delay', [SNAP, SNAP]), 0)

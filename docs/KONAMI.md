@@ -12,7 +12,7 @@ Sources and licences: [konami-machine.md](../licenses/konami-machine.md).
 | Controls | a joystick and two or three buttons ([CONTROLS.md](CONTROLS.md#konami-68000): cabinets without a Start button, Run and Gun's number of players) |
 | Switches, test menu, quick states | F2's DIP switches page, the cabinet's Test (key 0) and Service (key 9), F8, F9 and F2 › Saves: [what the arcade boards of 1.15.0 share](CONTROLS.md#the-arcade-boards-of-1150) |
 | What the cabinet keeps | the EEPROM of the six boards that have one; the others keep nothing |
-| Players | up to four, in the advanced mode; tried on one PC only ([MULTIPLAYER.md](MULTIPLAYER.md#machines)) |
+| Players | up to four, in the advanced mode; automatic runs on one PC and between two ([MULTIPLAYER.md](MULTIPLAYER.md#machines)) |
 | Qualification | the `konami` column of [QUALIFICATION.md](QUALIFICATION.md#progress-through-the-qualification-list); partial: the hardware proof (G11) |
 | Sources | the pins of MAME's driver, of the 68000 and Z80 translation and of the sound chips are in [UPSTREAMS.md](UPSTREAMS.md#the-pins) |
 
@@ -73,7 +73,7 @@ part goes into a game. The 68000 and the Z80 run on the modules shared by the ar
 | Run and Gun: the K053936 and its line RAM, the K055673, the text layer, two K054539 and the timer of the first, the K053252 kept as written | runs (stage 6), section 4 |
 | Native code and player, on the shared arcade player | all ten board types convert (stages 3 to 6), section 5 |
 | Linux, matches on one PC | sections 5.1 and 5.2 |
-| A match between two PCs | not done |
+| A match between two PCs | Turtles in Time, 1,500 frames of random buttons, digests equal, 30 December 2026; nobody has played one |
 | A person's play test | the owner played Run and Gun, X-Men and Turtles in Time on 7 December 2026 and reported no fault, then the five games of 13 December 2026: « Konami, les cinq jeux marchent parfaitement » (G14, [QUALIFICATION.md](QUALIFICATION.md)) |
 
 ## 3. How the two processors are kept in step
@@ -265,7 +265,7 @@ No window was opened: the display and the sound device are SDL's dummy drivers.
 | `xmen` | 4 | 2,400 | 30 ms, 10 ms of jitter, 2 % lost, rollback of 5 frames at most | a restart, a save, a load |
 
 Until 13 December 2026 a game converted by the window had no multiplayer identity (the profile named a folder nobody writes), so a room would have refused it: found by a conversion through the player's own command, corrected for this machine and the
-GX400, with a test. The runs of the table do not go through a room. The profile declares a session of four seats on this evidence. `rungun` is of 13 December 2026, two of its four seats playing as its switch has it. Not tried: two PCs, the EEPROM of the host carried to guests by a real game (the writer's checks cover its bytes),
+GX400, with a test. The runs of the table do not go through a room. The profile declares a session of four seats on this evidence. `rungun` is of 13 December 2026, two of its four seats playing as its switch has it. Not tried then: two PCs (section 1 names the later run), the EEPROM of the host carried to guests by a real game (the writer's checks cover its bytes),
 and the other sets.
 
 **Through a room**, 13 December 2026: two exports converted apart, the room on 127.0.0.1 with its key, hidden games, scripted pads, 3,000 frames, the rollback tier, 50 digests equal on every seat and the same history.
@@ -350,5 +350,5 @@ not promise more than that. Known limits:
   romsets have it. It is never supplied.
 - **Code the routes never reached** is interpreted and counted when you play it (F12 records it, and converting again translates it).
 - **Run and Gun** is four times louder than in MAME, on purpose (section 6), starts as a game for two (a switch makes it four) and takes no coin in its first 23 seconds.
-- **Multiplayer** was tried on one PC only (hidden copies), not between two PCs or over the Internet.
+- **Multiplayer** was tried by scripts only: hidden copies on one PC, and Turtles in Time between two PCs on a home network (30 December 2026). No person has played a match, and none went over the Internet.
 - The protections of Sunset Riders and Turtles in Time are simulated after MAME. The pictures and the sound are compared with MAME 0.289, an emulator, not with a board. Full-game coverage and physical latency are not claimed.

@@ -36,7 +36,7 @@ and gets a `launch` call back. No path, no file name and no command line ever cr
     EVENT   late_join {guest, seat, what: exported | joined | watching | dropped | left | refused, reason}, lobby_ask
     EVENT   ping_refused {guest, name, ping, max} (host: a member above the room's max ping); host_gone may carry "ping"
     EVENT   listed {guest, tag, watch} (host: a member let in by an online ask's pass: its account's tag, to block it)
-    EVENT   room_open, joined_room, joined, left, launching, launch_request, launch_failed, launch_error,
+    EVENT   room_open, joined_room, joined, left, host_starting, launching, launch_request, launch_failed, launch_error,
             launch_refused, slow_link, seat_dropped, host_gone, match_over, room_error (the room ended), room_trouble (one event or
             call failed, the room goes on), room_closed, and the lobby's
             (`lobby.EVENTS`): lobby_roster, lobby_selection, lobby_check_request, lobby_check, lobby_chat, lobby_notice,
@@ -81,6 +81,7 @@ STATUS_EVERY = 0.1
 END_WAIT = 20.0
 HELLO_WAIT = 45.0                # seconds the host waits for its own game's HELLO before it launches (a game that starts slowly; a gun game that
                                  # sets its guns first, once: 2,755 frames of Alien3, 8 s on a busy PC, more on an old one)
+SLOW_START = 'the host game did not start in time: start it once alone, then launch again'
 SLOW_LINK = 8                    # a measured delay above this on a local room is applied with a lobby line (decision of 17 Nov)
 TEST_FIELDS = ('local_source', 'words_filter', 'clock_ppm', 'keep_history', 'last_frame', 'waiting_after', 'drop_after',
                'packet_rate', 'probe_seconds', 'pace', 'desync_confirm')
@@ -579,6 +580,8 @@ class RoomWorker:
             session.hold()
             hello = session.wait_hello(HELLO_WAIT)
             save = None
+            if hello is None and session.alive():      # launched without its save, every guest would be told their game differs
+                raise RoomError(SLOW_START)
             if hello is not None and hello.save_size:      # the host's save, what every seat plays on (session ABI 8)
                 save = session.wait_save(hello.save_size, HELLO_WAIT)
                 if save is None:
@@ -674,6 +677,7 @@ class RoomWorker:
         session = None
         picked = self.room.lobby.game
         game = self._with_link(game, picked.machine if picked is not None else None, self.room.lobby.sharing)
+        self.emit({'event': 'host_starting'})       # its game may need seconds before it answers (its guns set, a slow PC): the window says so
         try:
             session, rollback, host_options, save = self._decide_tier(game, tier, picked.machine if picked is not None else None)
             with self.lock:             # held until `pending` is set: a guest that answers at once finds it there
@@ -705,7 +709,7 @@ class RoomWorker:
                                 'net': {**net, 'options': options, 'sharing': info.sharing, **self._tier_settings(rollback)}}
         except RoomError as error:
             self._drop_game(session)
-            self.emit({'event': 'launch_error', 'detail': error.reason})
+            self.emit({'event': 'launch_error', 'detail': error.reason, **({'code': 'launch_slow'} if error.reason == SLOW_START else {})})
             return
         except BaseException:
             self._drop_game(session)

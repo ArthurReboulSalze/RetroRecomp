@@ -21,7 +21,7 @@ pub const BACKS: [&str; 12] = ["ended", "game_closed", "pipe_lost", "left", "sea
 pub const NOTICES: [&str; 14] = ["chat_too_fast", "bad_text", "busy", "bad_pick", "wrong_key_attempts", "firewall_blocked",
                                 "firewall_ok", "ping_refused", "udp_closed", "ipv4_only", "ipv6_changed", "ipv6_lost", "ipv6_refused",
                                 "typed_refused"];
-pub const ERRORS: [&str; 6] = ["launch_error", "launch_failed", "launch_refused", "lobby_error", "late_listed", "late_machine"];
+pub const ERRORS: [&str; 7] = ["launch_error", "launch_slow", "launch_failed", "launch_refused", "lobby_error", "late_listed", "late_machine"];
 /// Watching from the online list is off (retrorecomp/multiplayer_services.py, LIST_WATCHING: change both together): the publish
 /// card does not show its box.
 pub const LIST_WATCHING: bool = false;
@@ -165,6 +165,7 @@ pub struct Room {
     pub phase: String,
     pub me: Option<i64>,
     pub seats_max: i64,
+    pub starting: bool,             // the host: its own game was started for a launch and has not answered yet
     pub sharing: String,
     pub selection: i64,
     pub players: Vec<Player>,
@@ -504,7 +505,7 @@ pub fn read_room(event: &Json) -> Room {
     let late = event.get("late");
     Room {
         room: event.get("room").str().to_string(), phase: event.get("phase").opt_str().unwrap_or("lobby").to_string(),
-        me: event.get("me").opt_num().map(|n| n as i64), seats_max: int(event.get("seats_max")),
+        me: event.get("me").opt_num().map(|n| n as i64), seats_max: int(event.get("seats_max")), starting: event.get("starting").bool(),
         sharing: event.get("sharing").str().to_string(), selection: int(event.get("selection")), players, game,
         address: (address.len() == 2).then(|| (address[0].str().to_string(), int(&address[1]))),
         back: (!back.is_null()).then(|| (back.get("match_id").display(), back.get("reason").str().to_string())),

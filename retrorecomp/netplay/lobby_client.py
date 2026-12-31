@@ -160,6 +160,7 @@ class LobbyModel:
         self.checks: dict[int, dict] = {}   # guest -> {status, reasons, version, text}, the host's view of each answer
         self.chat: collections.deque = collections.deque(maxlen=CHAT_KEPT)
         self.notices: collections.deque = collections.deque(maxlen=NOTICES_KEPT)
+        self.starting = False               # the host: its own game was started for a launch and has not answered yet
         self.last_launch: dict | None = None
         self.last_back: dict | None = None
         self.matches: list[dict] = []       # match_over events, in order (bounded by the worker's event list)
@@ -354,7 +355,11 @@ class LobbyModel:
 
     # The link line: the tier and cap the launch says, the delay the match applies (from the worker's status, `controller
     # .link()`), and `slow` when the host applied a delay above the slow-link threshold (the owner's decision: applied, said).
+    def _on_host_starting(self, _event: dict) -> None:
+        self.starting = True
+
     def _on_launching(self, event: dict) -> None:
+        self.starting = False
         self.link = {'tier': event.get('tier', 'delay'), 'prediction': event.get('prediction'), 'delay': None, 'slow': None,
                      'path': self._path()}
 
@@ -371,11 +376,13 @@ class LobbyModel:
             self.link = {'tier': None, 'prediction': None, 'delay': None, 'slow': None, 'path': self._path()}
         self.link['slow'] = event.get('delay')
 
-    # Launch errors: `code` is the event's name (launch_error: this PC could not start it; launch_failed: a seat did not start;
+    # Launch errors: `code` is the event's name (launch_error: this PC could not start it, launch_slow: not in time; launch_failed: a seat did not start;
     # launch_refused: this guest's game cannot play it; late_listed, late_machine: this PC takes no match in progress from a
     # room of the online list, or on that machine), the detail an English sentence for a log.
     def _on_launch_error(self, event: dict) -> None:
-        self.errors.append({'call': 'launch', 'code': 'launch_error', 'detail': event.get('detail', '')})
+        self.starting = False
+        code = 'launch_slow' if event.get('code') == 'launch_slow' else 'launch_error'
+        self.errors.append({'call': 'launch', 'code': code, 'detail': event.get('detail', '')})
 
     def _on_launch_failed(self, event: dict) -> None:
         self.errors.append({'call': 'launch', 'code': 'launch_failed', 'detail': event.get('detail', '')})

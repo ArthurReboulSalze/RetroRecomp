@@ -16,7 +16,7 @@ the shared 68000 translation for both 68000, and a counted interpreter for the r
 | Controls | flight stick and throttle, wheel and pedals, or guns, on a pad ([section 4](#4-controls)) |
 | Switches, test menu, quick states | F2's DIP switches page, the cabinet's Test (key 0) and Service (key 9), F8, F9 and F2 › Saves: [what the arcade boards of 1.15.0 share](CONTROLS.md#the-arcade-boards-of-1150) |
 | What the cabinet keeps | the two 16 KiB work RAMs with a battery |
-| Players | one or two, one-player games in turns, in the advanced mode; tried on one PC only ([MULTIPLAYER.md](MULTIPLAYER.md#machines)) |
+| Players | one or two, one-player games in turns, in the advanced mode; automatic runs on one PC and between two ([MULTIPLAYER.md](MULTIPLAYER.md#machines)) |
 | Native code | 0 interpreted instructions of the two 68000 and of the Z80 on the routes tried ([section 3](#3-where-the-work-stands)) |
 | CPU fidelity | the native run equals a fresh interpreted one at every frame, also with a state saved and loaded at each; the shared 68000 passes its vectors |
 | Hardware fidelity | none claimed: compared with MAME 0.289, which does not keep the two 68000 in the same order |
@@ -151,7 +151,7 @@ climbs, the throttle pushed up flies faster, given what the player's core sends 
 | Line of Fire (3 December 2026) | rollback (40 ms, 2 % loss), two guns that aim at random; the random shots may not have left the gun setting of the first start |
 | GP Rider (3 December 2026) | in turns, the sticks moved, the controls passed at frame 900 |
 
-No two PCs, no person, no Internet.
+No two PCs, no person, no Internet in those runs. Line of Fire ran between two PCs on 30 December 2026, 1,500 frames of random buttons, each side started alone before.
 
 The catalogue (`assets/xboard-catalogue.json`) is written by `tools/build_xboard_catalogue.py` from the pinned driver. It holds no ROM data and no key: only
 names, sizes, hashes, layouts, switches and the description of the controls.
@@ -196,7 +196,7 @@ arcade player and the host kit, which the [System 16](SEGA_SYSTEM16.md) uses too
 | Guns | Line of Fire and Rail Chase, by the mouse or the pad's pointer; Line of Fire asks to be set first. A gun set has two pages in F2, the gun's and the switches' |
 | Hints of a play (F12) | on the three boards. Shown on System 24 games ([SEGA_SYSTEM24.md](SEGA_SYSTEM24.md)); on the X and Y Board no set left anything to the interpreter, so only the rows and their reading are tested |
 | DIP switches, test menu, service | shared |
-| Multiplayer | rollback, delay and turns on one PC for the games named in each page; not two PCs, not Internet |
+| Multiplayer | rollback, delay and turns on one PC for the games named in each page; two PCs for Line of Fire only, by a script; not Internet |
 | Box art, front-end, command line | shared; offered since 13 December 2026 |
 | Windows and Linux | Bonanza Bros., Gain Ground, Power Drift, After Burner II and A.B. Cop were converted on both from one commit (standard level, Debian 13 in WSL, 3 December 2026): the frame traces of their ten routes are equal. The same five, Super Monaco GP, Galaxy Force 2 and Hot Rod at the extended level (three routes each, one of 18,000 frames): the 24 traces are equal too. On 21 December 2026 the traces of After Burner II, Super Monaco GP, Power Drift, Galaxy Force 2 and the three System 24 games were equal again (standard level), their states were refused when damaged or missing, and a window opened in WSL on SDL's offscreen driver. No Linux PC with a real display was used |
 
@@ -218,5 +218,5 @@ with a fully interpreted run. It does not promise more than that. Known limits:
 - **Code the routes never reached** is interpreted and counted when you play it.
 - **Controls**: flight sticks, wheels, throttles and pedals play on a pad (a held direction goes by steps, [section 4](#4-controls)), guns with the mouse or the pad's
   pointer. No real wheel is driven; the moving cabinets' motors, force feedback and the link between cabinets are left out.
-- **Netplay**: tried on one PC only, not between two PCs or over the Internet.
+- **Netplay**: tried by scripts only: on one PC, and Line of Fire between two PCs on a home network (30 December 2026). No person has played a match to its end, and none went over the Internet.
 - Not every set was played: Arthur played two games; the others were checked by conversions and captures. Nobody listened through the sound.

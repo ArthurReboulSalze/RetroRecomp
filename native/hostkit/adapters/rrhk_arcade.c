@@ -91,6 +91,7 @@ static void pointer_input(int player, RrhkPointer p)
  * Each window frame spends about SETTING_MS on it. Alone only: a match is set before its window opens (match_guns). */
 #define SETTING_MS 14
 static bool setting;
+static bool dark;                 /* a match whose guns were just set: nothing of the adjustment is shown before its first frame */
 /* Until the adjustment has run to its end the board's memory is half set: nothing of it is kept (the save file, a state, the last session), so that a game closed
  * during it plays it again at the next start instead of keeping empty limits for ever. */
 static bool half_set;
@@ -119,6 +120,7 @@ static bool setting_frame(void)
 static bool run_frame(uint16_t p1, uint16_t p2)
 {
     if (setting) return setting_frame();
+    dark = false;
     ArcadeHeld held;
     memset(&held, 0, sizeof held);
     const uint64_t frame = arcade_frame_index();
@@ -162,7 +164,7 @@ static int display_width(void) { return sideways() ? visible_height() * 3 / 4 : 
 static const uint32_t *pixels(void)
 {
     const ArcadePicture p = shown();
-    if (setting) {                                                        /* D49: the adjustment is not the player's to see */
+    if (setting || dark) {                                                /* D49: the adjustment is not the player's to see */
         for (size_t at = 0; at < (size_t)turned_side * turned_side; ++at) turned[at] = 0xff000000u;
         return turned;
     }
@@ -355,6 +357,7 @@ static void match_guns(void)
 {
     const char *host = getenv("RETRORECOMP_NETPLAY_HOST");
     half_set = !(host && !strcmp(host, "1") && match_guns_set());
+    dark = !half_set;
     fprintf(stderr, half_set ? "[host] a first start in a match: the guns of this PC's own game stay to be set\n" : "[host] guns set by the game's own adjustment (a first start, before the match)\n");
 }
 
