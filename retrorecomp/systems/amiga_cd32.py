@@ -1,4 +1,4 @@
-"""Amiga CD32 profile (experimental, from 22 December 2026: see docs/AMIGA_CD32.md).
+"""Amiga CD32 profile (from 22 December 2026, supported from 31 December 2026 on the owner's acceptance: see docs/AMIGA_CD32.md).
 
 What it converts: a CD32 disc as the player gives it (a CHD, a CUE sheet with its BIN files, or an ISO), with the player's own
 Kickstart and extended ROM. The machine is an Amiga 1200 (68EC020, AGA, 2 MiB of chip RAM) with a CD drive, the Akiko chip and 1 KiB of
@@ -26,7 +26,7 @@ class AmigaCd32Profile(SystemProfile):
     claimed_by_content = ('.bin',)
     export_folder = 'Amiga CD32'
     video_modes = ('pal', 'ntsc')
-    status = 'experimental'
+    status = 'supported'
     linux = 'witnessed'        # 31 December 2026: Rise of the Robots, both cores, converted in WSL Debian 13 with the build kit, every check passed
     # The per-game generated files of the simulation identity, below the build project: the Amiga's step functions, the same generator.
     simulation_sources = (SimulationSource('native/steps/*.cpp'), SimulationSource('native/steps/*.c'))

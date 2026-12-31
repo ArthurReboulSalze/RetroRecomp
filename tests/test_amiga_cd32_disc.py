@@ -224,9 +224,9 @@ class RecognitionTests(DiscCase):
 
 
 class ProfileTests(DiscCase):
-    def test_the_machine_is_experimental_and_asks_for_the_consoles_roms(self):
+    def test_the_machine_is_supported_and_asks_for_the_consoles_roms(self):
         self.assertFalse(in_development(AMIGA_CD32))
-        self.assertEqual((AMIGA_CD32.status, AMIGA_CD32.available()), ('experimental', True))
+        self.assertEqual((AMIGA_CD32.status, AMIGA_CD32.available()), ('supported', True))
         self.assertIs(AMIGA_CD32.identify_path(self.iso(), '.iso', None), AMIGA_CD32)
         with self.assertRaisesRegex(ConversionError, 'Kickstart 3.1'):
             AMIGA_CD32.convert(self.iso(), cd32_roms=self.folder, output=self.folder / 'out')

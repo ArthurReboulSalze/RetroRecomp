@@ -22,7 +22,7 @@ NO_GUN = {
     'gg', 'gb', 'gbc', 'gba', 'ng', 'cps1', 'cps2', 'pce', 'pcecd', 'n64', 'sg1000', 'coleco', 'msx', 'msx2', 'msx2plus', 'zxs', 'cpc', 'amiga',
     'a1200', 'atarist', 'x68', 'scummvm', 'sys16', 'sys24', 'konami', 'gx400', 'mitchell', 'cdi',
     's32x',
-    # The Amiga CD32 and the Commodore CDTV (experimental): no game with a gun was tried, so none is offered.
+    # The Amiga CD32 and the Commodore CDTV: no game with a gun was tried, so none is offered.
     'cd32',
     'cdtv',
     # The Commodore 64 (in development): no gun is offered yet. Some of its games take a light pen or a gun (the joystick port reads it),

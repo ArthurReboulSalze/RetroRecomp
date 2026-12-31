@@ -3,7 +3,7 @@
 Retro-Recomp turns the game files you own (cartridge dumps, arcade romsets, disk images) into standalone Windows or
 Linux programs. It translates as much of each game as possible into native code, checks that code against a reference
 processor, and keeps a counted interpreter as a fallback for the rest: what still runs interpreted is always reported,
-never hidden. 33 machines are statically recompiled, six more are supported on an emulator core:
+never hidden. 33 machines are statically recompiled, eight more are supported on an emulator core:
 the [table of the machines](../README.md#machines) names them all. Adventure (ScummVM) is a category of its own, supported, emulated and 0 % native.
 
 ## Find it fast
@@ -185,8 +185,8 @@ qualification, known limits), often a `_LOG` companion with the dated evidence, 
 - **Sega X Board** — [SEGA_XBOARD.md](SEGA_XBOARD.md) (supported from 1.15.0: scope, keys, controls, the five measures, what « supported » means here).
 - **Sega Y Board** — [SEGA_YBOARD.md](SEGA_YBOARD.md) (supported from 1.15.0: scope, board, what is measured and what is not).
 - **Sega Saturn** — [SEGA_SATURN.md](SEGA_SATURN.md) (experimental: the discs tried, what you need, what is refused, the engine, the five measures).
-- **Amiga CD32** — [AMIGA_CD32.md](AMIGA_CD32.md) (experimental: which discs are recognised and how, what is missing)
-- **Commodore CDTV** — [AMIGA_CDTV.md](AMIGA_CDTV.md) (experimental: the discs, the machine, what is missing)
+- **Amiga CD32** — [AMIGA_CD32.md](AMIGA_CD32.md) (which discs are recognised and how, what is missing)
+- **Commodore CDTV** — [AMIGA_CDTV.md](AMIGA_CDTV.md) (the discs, the machine, what is missing)
 - **Commodore 64** — [COMMODORE_64.md](COMMODORE_64.md) (D64 and G64 disks and single programs on VirtualC64's core with your own four ROMs, the 6510 on generated code counted from a table of shapes; scope, the ROMs, the start command, controls, the five measures, known limits).
 - **Adventure games (ScummVM)** — [SCUMMVM.md](SCUMMVM.md) (a category of its own, supported since 1.7.1: emulated and 0 % native, one executable per game, licences, limits, evidence).
 

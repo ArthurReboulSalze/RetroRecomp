@@ -40,6 +40,8 @@ MEDIAS/RetroRecomp_logo_black.png
 MEDIAS/RetroRecomp_logo_outlined.png
 MEDIAS/TAG_SHOOTING.png
 MEDIAS/table/advanced.svg
+MEDIAS/table/bar-72.svg
+MEDIAS/table/bar-75.svg
 MEDIAS/table/bar-84.svg
 MEDIAS/table/bar-90.svg
 MEDIAS/table/bar-91.svg

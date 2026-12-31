@@ -103,11 +103,11 @@ contains the game, so keep it for yourself.
 
 ### Which machines work, and which come next?
 
-33 machines are statically recompiled, six more are supported on an emulator core, and the ScummVM adventures come on top: the
-[table](../README.md#machines) has them all. New in 1.20.0: Mitchell's arcade board (Pang and its family).
+33 machines are statically recompiled, eight more are supported on an emulator core, and the ScummVM adventures come on top: the
+[table](../README.md#machines) has them all. New in 1.20.0: Mitchell's arcade board (Pang and its family), the [Amiga CD32](AMIGA_CD32.md) and
+the [Commodore CDTV](AMIGA_CDTV.md).
 
-Three more can be tried since 1.20.0, as experimental machines: the [Saturn](SEGA_SATURN.md) (North American and Japanese discs, few of them tried so far),
-the [Amiga CD32](AMIGA_CD32.md) and the [Commodore CDTV](AMIGA_CDTV.md). What may come next is in the [roadmap](ROADMAP.md#next-machines-order-of-1-december-2026).
+One more can be tried since 1.20.0, as an experimental machine: the [Saturn](SEGA_SATURN.md) (North American and Japanese discs, few of them tried so far). What may come next is in the [roadmap](ROADMAP.md#next-machines-order-of-1-december-2026).
 
 ### A game is taken for another machine. What can I do?
 

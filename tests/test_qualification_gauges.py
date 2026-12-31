@@ -213,8 +213,8 @@ class MachineCountTests(unittest.TestCase):
         supported = {profile.id for profile in RECOMPILED if profile.status == 'supported'}
         self.assertLessEqual(set(qg.EMULATOR_CORE), supported)
         self.assertEqual(qg.recompiled_count(), len(supported) - len(qg.EMULATOR_CORE))
-        # The pages say « five more » beside the number.
-        self.assertEqual(len(qg.EMULATOR_CORE), 6)
+        # The pages say « eight more » beside the number.
+        self.assertEqual(len(qg.EMULATOR_CORE), 8)
 
     def test_every_sentence_is_rewritten_and_a_lost_one_is_refused(self):
         number = str(qg.recompiled_count())

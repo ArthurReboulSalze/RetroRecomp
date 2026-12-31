@@ -1,6 +1,8 @@
 # Amiga CD32
 
-Experimental (`cd32`, new in 1.20.0, by sanviler): the window and the command line convert the discs, with **the player's own two ROMs** chosen in Options (a folder that
+Supported from 1.20.0 (`cd32`, by sanviler), on the owner's decision of 31 December 2026, after his play. It says what was checked, no more: four commercial discs of his own were converted, played, and are equal to the same machine
+interpreted; twelve more by the author. Nobody finished a game, and a match over the network is not offered.
+The window and the command line convert the discs, with **the player's own two ROMs** chosen in Options (a folder that
 holds them, one file with both, or either file with the other beside it; `--cd32-roms`). They are never supplied. Nothing was compared with a real console: the
 times of the CD drive and of Akiko's transfers are modelled, and are the first ones to check. WHDLoad installs of CD32 games are another road and already convert, for the
 Amiga 1200 ([AMIGA.md](AMIGA.md#1-what-is-converted-and-what-is-not)).
@@ -93,7 +95,7 @@ one when that session starts from a Kickstart.
 ### A second core: RR-Chips
 
 vAmiga is this machine's core and what « Automatic » gives. **RR-Chips**, our own Amiga chips ([native/amiga_chips](../native/amiga_chips/README.md), MIT, contributed by sanviler), is the second choice, experimental:
-on the Options page, with `--cd32-core chips`, or « Reconvert with RR-Chips… » on one game. One commercial disc has gone through a whole conversion with it, Rise of the Robots; four more have played its routes, below. None was played by a person yet.
+on the Options page, with `--cd32-core chips`, or « Reconvert with RR-Chips… » on one game. One commercial disc has gone through a whole conversion with it, Rise of the Robots, and the owner played it on 31 December 2026; four more have played its routes, below.
 
 - `cd32_chips.cpp` is a second machine behind `cd32_machine.h`: the chips of our Amiga 1200 with this console's board. Akiko, the drive, the CD's sound, the disc and the window are the same files as on vAmiga;
   what both make of a frame is in `cd32_frame.h`. `RR_CD_CORE` chooses at build time.

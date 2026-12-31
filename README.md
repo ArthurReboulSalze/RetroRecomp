@@ -95,7 +95,7 @@ More help: [your first game](docs/INSTALLING.md#your-first-game), [Linux](docs/I
 
 ## Machines
 
-33 machines are statically recompiled, six more are supported on an emulator core (the asterisk: native code for their main CPU),
+33 machines are statically recompiled, eight more are supported on an emulator core (the asterisk: native code for their main CPU),
 and Adventure (ScummVM) comes beside them: point-and-click games, emulated, [a category of its own](docs/SCUMMVM.md).
 Each name opens the machine's page: what it takes, and its limits. The table also has [a page of its own](docs/MACHINES.md).
 See too [what each version brought](docs/RELEASE_NOTES.md) and [what is planned](docs/ROADMAP.md#next-machines-order-of-1-december-2026).
@@ -106,7 +106,9 @@ See too [what each version brought](docs/RELEASE_NOTES.md) and [what is planned]
 
 <table>
 <tr><th width="196" align="left">Machine</th><th width="112" align="left">Status</th><th width="148" align="left">Qualification</th><th width="200" align="left">Multiplayer</th><th width="98" align="right">Windows</th><th width="84" align="right">Linux</th></tr>
+<tr><td><a href="docs/AMIGA_CD32.md">Amiga CD32</a>&nbsp;*</td><td><img src="MEDIAS/table/supported.svg" alt="supported"></td><td><img src="MEDIAS/table/bar-75.svg" alt="">&nbsp;&nbsp;<b>75&nbsp;%</b></td><td>–</td><td align="right">–</td><td align="right">–</td></tr>
 <tr><td><a href="docs/COLECOVISION.md">ColecoVision</a></td><td><img src="MEDIAS/table/supported.svg" alt="supported"></td><td><img src="MEDIAS/table/bar-96.svg" alt="">&nbsp;&nbsp;<b>96&nbsp;%</b></td><td><img src="MEDIAS/table/advanced.svg" alt="">&nbsp;Advanced</td><td align="right">0.33&nbsp;ms</td><td align="right">0.31&nbsp;ms</td></tr>
+<tr><td><a href="docs/AMIGA_CDTV.md">Commodore CDTV</a>&nbsp;*</td><td><img src="MEDIAS/table/supported.svg" alt="supported"></td><td><img src="MEDIAS/table/bar-72.svg" alt="">&nbsp;&nbsp;<b>72&nbsp;%</b></td><td>–</td><td align="right">–</td><td align="right">–</td></tr>
 <tr><td><a href="docs/MASTER_SYSTEM.md">Master System</a></td><td><img src="MEDIAS/table/supported.svg" alt="supported"></td><td><img src="MEDIAS/table/bar-97.svg" alt="">&nbsp;&nbsp;<b>97&nbsp;%</b></td><td><img src="MEDIAS/table/advanced.svg" alt="">&nbsp;Advanced</td><td align="right">0.29&nbsp;ms</td><td align="right">0.31&nbsp;ms</td></tr>
 <tr><td><a href="docs/MEGADRIVE.md">Mega Drive</a></td><td><img src="MEDIAS/table/supported.svg" alt="supported"></td><td><img src="MEDIAS/table/bar-97.svg" alt="">&nbsp;&nbsp;<b>97&nbsp;%</b></td><td><img src="MEDIAS/table/advanced.svg" alt="">&nbsp;Advanced</td><td align="right">1.77&nbsp;ms</td><td align="right">1.58&nbsp;ms</td></tr>
 <tr><td><a href="docs/MEGACD.md">Mega-CD</a></td><td><img src="MEDIAS/table/supported.svg" alt="supported"></td><td><img src="MEDIAS/table/bar-91.svg" alt="">&nbsp;&nbsp;<b>91&nbsp;%</b></td><td><img src="MEDIAS/table/standard.svg" alt="">&nbsp;Standard</td><td align="right">4.59&nbsp;ms</td><td align="right">–</td></tr>
@@ -119,8 +121,6 @@ See too [what each version brought](docs/RELEASE_NOTES.md) and [what is planned]
 <tr><td><a href="docs/SG1000.md">SG-1000</a></td><td><img src="MEDIAS/table/supported.svg" alt="supported"></td><td><img src="MEDIAS/table/bar-96.svg" alt="">&nbsp;&nbsp;<b>96&nbsp;%</b></td><td><img src="MEDIAS/table/advanced.svg" alt="">&nbsp;Advanced</td><td align="right">0.37&nbsp;ms</td><td align="right">0.35&nbsp;ms</td></tr>
 <tr><td><a href="docs/PLAYSTATION.md">Sony PlayStation</a>&nbsp;*</td><td><img src="MEDIAS/table/supported.svg" alt="supported"></td><td><img src="MEDIAS/table/bar-94.svg" alt="">&nbsp;&nbsp;<b>94&nbsp;%</b></td><td><img src="MEDIAS/table/standard.svg" alt="">&nbsp;Standard</td><td align="right">4.18&nbsp;ms</td><td align="right">–</td></tr>
 <tr><td><a href="docs/SNES.md">Super Nintendo</a></td><td><img src="MEDIAS/table/supported.svg" alt="supported"></td><td><img src="MEDIAS/table/bar-94.svg" alt="">&nbsp;&nbsp;<b>94&nbsp;%</b></td><td><img src="MEDIAS/table/advanced.svg" alt="">&nbsp;Advanced</td><td align="right">4.08&nbsp;ms</td><td align="right">4.70&nbsp;ms</td></tr>
-<tr><td><a href="docs/AMIGA_CD32.md">Amiga CD32</a>&nbsp;*</td><td><img src="MEDIAS/table/experimental.svg" alt="experimental"></td><td>to come</td><td>–</td><td align="right">–</td><td align="right">–</td></tr>
-<tr><td><a href="docs/AMIGA_CDTV.md">Commodore CDTV</a>&nbsp;*</td><td><img src="MEDIAS/table/experimental.svg" alt="experimental"></td><td>to come</td><td>–</td><td align="right">–</td><td align="right">–</td></tr>
 <tr><td><a href="docs/SEGA_SATURN.md">Sega Saturn</a></td><td><img src="MEDIAS/table/experimental.svg" alt="experimental"></td><td>to come</td><td><img src="MEDIAS/table/standard.svg" alt="">&nbsp;Standard</td><td align="right">–</td><td align="right">–</td></tr>
 </table>
 
@@ -193,7 +193,7 @@ not been measured.
 
 ## Multiplayer
 
-Play with friends on every supported machine except ScummVM. One player hosts a room, the others join with an invitation, on a local network or over the Internet.
+Play with friends on every supported machine except ScummVM, the Amiga CD32 and the Commodore CDTV. One player hosts a room, the others join with an invitation, on a local network or over the Internet.
 [Up to four players](docs/MULTIPLAYER.md#machines) on the machines that had four, two on the others. The Game Boy, Game Boy Color, Game Gear and Game Boy Advance have their link cable.
 Only the controllers travel between the PCs. [How to host and join](docs/MULTIPLAYER.md#hosting-and-joining).
 

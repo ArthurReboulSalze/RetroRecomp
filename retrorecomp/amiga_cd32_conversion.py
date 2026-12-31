@@ -1,4 +1,4 @@
-"""Amiga CD32 and CDTV conversion (experimental: docs/AMIGA_CD32.md, docs/AMIGA_CDTV.md). Retro-Recomp's own code, MIT.
+"""Amiga CD32 and CDTV conversion (docs/AMIGA_CD32.md, docs/AMIGA_CDTV.md). Retro-Recomp's own code, MIT.
 
 The same routes are played twice. First on a build without native code (every instruction on the interpreter of the machine's Core), which also records each
 distinct instruction that ran, in the game and in the console's ROMs. Then on the build whose native code was written from that record and from what a sweep

@@ -146,7 +146,7 @@ AMIGA = (Core('vamiga', 'vAmiga (Dirk W. Hoffmann)', origin='Dirk W. Hoffmann', 
 AMIGA_1200 = (AMIGA[0], replace(AMIGA[1], converter='retrorecomp.amiga_chips_game:convert_1200'))
 # The Amiga CD32 and the CDTV (30 December 2026): vAmiga stays the primary core and the one « Automatic » gives. RR-Chips, the chips of our Amiga 1200 and Amiga 500 with
 # the console's own board, is the second choice. Both keep a game's saves in the same file.
-CD32 = (replace(AMIGA[0], status='experimental'),       # the machine's own status
+CD32 = (AMIGA[0],
         Core('chips', 'RR-Chips', status='experimental', about='core_about_chips', made_of='core_made_of_chips', imported=False,
              own_session=True,          # a state file each, and the row of « Resume last session » goes by its name
              converter='retrorecomp.amiga_cd32_chips:convert'))

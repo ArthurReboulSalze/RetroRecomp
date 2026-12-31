@@ -96,14 +96,14 @@ machine's status is never a threshold of this bar: leaving the experimental stat
 | Sega Saturn | experimental | `███████░░░` 66 % | ✅ 6 · 🟡 9 · ❔ 1 |
 | Commodore 64 | supported | `█████████░` 90 % | ✅ 12 · 🟡 3 · ❔ 0 |
 | Mitchell | supported | `█████████░` 93 % | ✅ 13 · 🟡 2 · ❔ 0 |
-| Amiga CD32 | experimental | `███████░░░` 66 % | ✅ 7 · 🟡 7 · ❔ 2 |
-| Commodore CDTV | experimental | `██████░░░░` 63 % | ✅ 6 · 🟡 8 · ❔ 2 |
+| Amiga CD32 | supported | `████████░░` 75 % | ✅ 9 · 🟡 6 · ❔ 1 |
+| Commodore CDTV | supported | `███████░░░` 72 % | ✅ 8 · 🟡 7 · ❔ 1 |
 
 **The matrix, with symbols** (the letters below are its source): ✅ met, 🟡 partial, ❌ no, ❔ unknown, ➖ not applicable.
 
 | Gate (short name) | Master System | Game Gear | Game Boy | Nintendo NES | Mega Drive | Super Nintendo | Neo Geo | Capcom CPS-1 | Sharp X68000 | Capcom CPS-2 | PC Engine / TurboGrafx-16 | Game Boy Advance | Commodore Amiga | Atari ST | Nintendo 64 | Sony PlayStation | MSX | MSX2 | MSX2+ | Commodore Amiga 1200 | ZX Spectrum | PC Engine CD / TurboGrafx-CD | SG-1000 | Game Boy Color | ColecoVision | Amstrad CPC | Konami 68000 | Philips CD-i | Sega System 16 | Sega System 18 | Sega System 32 | Mega-CD | Sega 32X | Sega X Board | Sega Y Board | Sega System 24 | Konami GX400 | Sega Saturn | Commodore 64 | Mitchell | Amiga CD32 | Commodore CDTV |
 | --- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
-| G1 Status | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | 🟡 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | 🟡 | ✅ | ✅ | 🟡 | 🟡 |
+| G1 Status | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | 🟡 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | 🟡 | ✅ | ✅ | ✅ | ✅ |
 | G2 Report | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | 🟡 | ✅ | ✅ | ✅ | ✅ |
 | G3 Native code | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | G4 CPU check | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | 🟡 | ✅ | ✅ | ✅ | ✅ |
@@ -116,7 +116,7 @@ machine's status is never a threshold of this bar: leaving the experimental stat
 | G11 Hardware proof | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | ❔ | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 |
 | G12 Panel | ✅ | 🟡 | ✅ | 🟡 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | 🟡 | ✅ | ✅ | ✅ | ✅ | ✅ | 🟡 | ✅ | ✅ | 🟡 | 🟡 |
 | G13 Cross-OS | ✅ | ✅ | ✅ | ✅ | ✅ | 🟡 | 🟡 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | 🟡 | 🟡 |
-| G14 Owner OK | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | 🟡 | ✅ | ✅ | ❔ | ❔ |
+| G14 Owner OK | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | 🟡 | ✅ | ✅ | ✅ | ✅ |
 | G15 Honesty | ✅ | ✅ | ✅ | 🟡 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | 🟡 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | 🟡 | ✅ | ✅ | 🟡 | 🟡 |
 | G16 Shared hints | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | 🟡 | 🟡 | 🟡 | 🟡 | 🟡 | ✅ | ➖ | 🟡 | ➖ | ➖ | 🟡 | 🟡 | ➖ | ➖ | ➖ | 🟡 | ➖ | ➖ | ➖ | ➖ | ➖ | ➖ | ➖ | ✅ | ➖ | ➖ | ➖ | ➖ | ➖ | ❔ | ➖ | ➖ | ❔ | ❔ |
 
@@ -129,11 +129,11 @@ machine's status is never a threshold of this bar: leaving the experimental stat
 sms = Master System, gg = Game Gear, gb = Game Boy, nes = Nintendo NES,
 md = Mega Drive, snes = Super Nintendo, ng = Neo Geo, cps1 = Capcom CPS-1,
 x68 = Sharp X68000, cps2 = Capcom CPS-2, pce = PC Engine / TurboGrafx-16, gba = Game Boy Advance, amiga = Commodore Amiga, atarist = Atari ST, n64 = Nintendo 64,
-psx = Sony PlayStation, msx = MSX, msx2 = MSX2, msx2plus = MSX2+, zxs = ZX Spectrum, sg1000 = SG-1000 (supported on the owner's acceptance of 27 November 2026), pcecd = PC Engine CD / TurboGrafx-CD, gbc = Game Boy Color, coleco = ColecoVision (supported on the owner's acceptance of 27 November 2026), cpc = Amstrad CPC (supported from 27 November 2026, on the owner's G14), konami = Konami 68000 (supported from 13 December 2026, on the owner's G14), cdi = Philips CD-i (supported from 13 December 2026, on the owner's G14), sys16 = Sega System 16 and sys18 = Sega System 18 (in development from 2 December 2026), sys32 = Sega System 32 (supported on the owner's acceptance of 13 December 2026), megacd = Mega-CD (supported from 13 December 2026, on the owner's G14), s32x = Sega 32X (supported on the owner's play test of 13 December 2026), xboard = Sega X Board (in development from 2 December 2026), yboard = Sega Y Board (the same), sys24 = Sega System 24 (the same), gx400 = Konami GX400 (supported from 13 December 2026, on the owner's G14), saturn = Sega Saturn (experimental from 1.20.0), mitchell = Mitchell (supported from 23 December 2026, on the owner's G14), cd32 = Amiga CD32 (experimental from 1.20.0), cdtv = Commodore CDTV (the same).
+psx = Sony PlayStation, msx = MSX, msx2 = MSX2, msx2plus = MSX2+, zxs = ZX Spectrum, sg1000 = SG-1000 (supported on the owner's acceptance of 27 November 2026), pcecd = PC Engine CD / TurboGrafx-CD, gbc = Game Boy Color, coleco = ColecoVision (supported on the owner's acceptance of 27 November 2026), cpc = Amstrad CPC (supported from 27 November 2026, on the owner's G14), konami = Konami 68000 (supported from 13 December 2026, on the owner's G14), cdi = Philips CD-i (supported from 13 December 2026, on the owner's G14), sys16 = Sega System 16 and sys18 = Sega System 18 (in development from 2 December 2026), sys32 = Sega System 32 (supported on the owner's acceptance of 13 December 2026), megacd = Mega-CD (supported from 13 December 2026, on the owner's G14), s32x = Sega 32X (supported on the owner's play test of 13 December 2026), xboard = Sega X Board (in development from 2 December 2026), yboard = Sega Y Board (the same), sys24 = Sega System 24 (the same), gx400 = Konami GX400 (supported from 13 December 2026, on the owner's G14), saturn = Sega Saturn (experimental from 1.20.0), mitchell = Mitchell (supported from 23 December 2026, on the owner's G14), cd32 = Amiga CD32 (supported from 1.20.0, on the owner's G14 of 31 December 2026), cdtv = Commodore CDTV (the same).
 
 | Gate | sms | gg | gb | nes | md | snes | ng | cps1 | x68 | cps2 | pce | gba | amiga | atarist | n64 | psx | msx | msx2 | msx2plus | a1200 | zxs | pcecd | sg1000 | gbc | coleco | cpc | konami | cdi | sys16 | sys18 | sys32 | megacd | s32x | xboard | yboard | sys24 | gx400 | saturn | c64 | mitchell | cd32 | cdtv |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| G1 | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | P | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | P | Y | Y | P | P |
+| G1 | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | P | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | P | Y | Y | Y | Y |
 | G2 | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | P | Y | Y | Y | Y |
 | G3 | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y |
 | G4 | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | P | Y | Y | Y | Y |
@@ -146,7 +146,7 @@ psx = Sony PlayStation, msx = MSX, msx2 = MSX2, msx2plus = MSX2+, zxs = ZX Spect
 | G11 | P | P | P | P | P | P | P | P | P | P | P | P | P | P | ? | P | P | P | P | P | P | P | P | P | P | P | P | P | P | P | P | P | P | P | P | P | P | P | P | P | P | P |
 | G12 | Y | P | Y | P | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | P | Y | Y | Y | Y | Y | P | Y | Y | P | P |
 | G13 | Y | Y | Y | Y | Y | P | P | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | P | P |
-| G14 | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | P | Y | Y | ? | ? |
+| G14 | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | P | Y | Y | Y | Y |
 | G15 | Y | Y | Y | P | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | P | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | Y | P | Y | Y | P | P |
 | G16 | Y | Y | Y | Y | Y | Y | Y | Y | P | P | P | P | P | Y | - | P | - | - | P | P | - | - | - | P | - | - | - | - | - | - | - | Y | - | - | - | - | - | ? | - | - | ? | ? |
 
@@ -1662,6 +1662,7 @@ owner fills it in.
 | 27 November 2026 | PC Engine CD / TurboGrafx-CD | Akumajou Dracula X - Chi no Rondo (Japan), Lords of Thunder (USA), Ys Book I & II - Ancient Ys Vanished (USA), delivered that morning in `Export\Games\PC Engine CD` from `spec/pcecd-g9` at `25b86572` | Arthur, after playing them: « PC Engine très bien »; later the same day: « Ok, je valide le G14 pour le PC Engine CD » | G14 `Y` (his words relayed by the lead session); the exit from the experimental status is not part of this row |
 | 13 December 2026 | Sega 32X | Doom, Knuckles' Chaotix and Virtua Racing Deluxe, delivered the same day at 18:00 in `Export\Games\Sega 32X` | Arthur, the same evening: « c'est jouable, pas de problèmes majeurs, ça rend bien graphiquement »; then, on speed, that it was just enough on his PC (a Ryzen 9 3900X) and had to be optimised; at the end of the evening: « on a une grosse amélioration de vitesse, et donc je valide aussi la 32X » | G14 `Y` (his words relayed by the lead session). The three files in the folder that evening were built from `48c809c3`: they are older than the start that adds up the cartridge, the new routes and all the speed work (`spec/s32x-order`, `spec/s32x-speed`), which he had not played then. A play impression of three games, not a measure: no claim of hardware fidelity, of gameplay beyond them, or of latency. |
 | 13 December 2026 | Sega System 32 | F1 Super Lap; in the afternoon, Alien3 and Jurassic Park with a mouse | F1 Super Lap perfect, « c'est le oui final de la G14 »; then « Alien 3 et Jurassic Park : parfaits, sans flash, impeccables » | The exit from the experimental status. A play impression, not a measure; no light gun was tried |
+| 31 December 2026 | Amiga CD32, Commodore CDTV | Rise of the Robots and Defender of the Crown II, converted on RR-Chips and delivered in `Export\Games` | Arthur, after playing both: « Je viens de tester les deux […]. Ça marche nickel. »; asked whether both are supported from 1.20.0, with their limits named: « Oui, les deux » | G14 `Y` and the exit from the experimental status, for both. vAmiga stays the default core and RR-Chips an experimental choice on these two machines |
 
 ### Commodore Amiga: the panel (9 November 2026)
 
@@ -2229,8 +2230,8 @@ Fighter Alpha 2 and Radiant Silvergun from an older one (25 December: their disc
 
 ## Amiga CD32 and Commodore CDTV: evidence behind their columns (30 December 2026)
 
-The profiles `cd32` and `cdtv` ([AMIGA_CD32.md](AMIGA_CD32.md), [AMIGA_CDTV.md](AMIGA_CDTV.md)), experimental: one code for both, measured by the same rules as the Amiga 1200, of which they share the
-processor's generator and vAmiga's Core. The owner alone decides the exit (G14). Nothing here says exact hardware, complete gameplay or latency; the five measures stay apart. No comparison with a real console was made.
+The profiles `cd32` and `cdtv` ([AMIGA_CD32.md](AMIGA_CD32.md), [AMIGA_CDTV.md](AMIGA_CDTV.md)), supported from 31 December 2026: one code for both, measured by the same rules as the Amiga 1200, of which they share the
+processor's generator and vAmiga's Core. The exit from the experimental status is the owner's decision (G14, below). Nothing here says exact hardware, complete gameplay or latency; the five measures stay apart. No comparison with a real console was made.
 
 **The discs converted from the owner's own dumps** (25 December 2026, the standard level, Windows, llvm-mingw): every check of each conversion passed and no instruction was interpreted on any route.
 
@@ -2252,7 +2253,7 @@ its first picture takes the console to 60 Hz, and the window kept 50: reproduced
 
 | Gate | cd32 | cdtv | Evidence | What is missing |
 |---|---|---|---|---|
-| G1 | P | P | One profile each, `experimental` on both pages, in this matrix and in the interface | The same word everywhere once the owner has decided (README, compatibility page, eight languages) |
+| G1 | Y | Y | Both profiles `supported`; both pages, README, the compatibility page, this matrix and the interface agree | |
 | G2 | Y | Y | The common report, its status read from the profile, its processor counted by route, and the chips of each machine named with whose code they are (`hardware_devices`, `tests/test_amiga_cd32_conversion.py`) | Dangerous Streets' own report is of before the list of chips: the next conversion of a CD32 disc closes it |
 | G3 | Y | Y | Interpreted instructions counted on every route and shown, the game's and the ROMs' apart: 0 on the 19 routes above | |
 | G4 | Y | Y | Processor, memory, picture and sound of every frame equal to a fresh interpreted reference, on every route of every conversion | The reference is our own machine, interpreted: a fault of the machine itself, as the stop of the CDTV's drive, passes |
@@ -2264,10 +2265,10 @@ its first picture takes the console to 60 Hz, and the window kept 50: reproduced
 | G10 | P | P | The Amiga 1200's processor for the CD32 and the Amiga 500's for the CDTV, with their evidence above | What is missing there |
 | G11 | P | P | The CD's sound compared with the disc's own samples (8 CD32 games, 5 CDTV); the console's two sides; the picture's place against WinUAE; a stage of Dangerous Streets against MAME 0.289 | No comparison over a panel, none with a console: the drives' times are modelled |
 | G12 | P | P | Four and three discs above, none dropped, played by the owner; twelve and eight by the author, reports not kept | A named panel of eight or nine discs a machine, as the Amiga 1200's |
-| G13 | P | P | The authored disc gives the same counts on Windows and Debian 13 (24 December 2026); the console without a disc gives the same pictures. On 30 December 2026 Dangerous Streets and Defender of the Crown II were converted at the standard level on WSL Debian 13 (Retro-Anvil) and on Windows (llvm), tree `70378436e`: every field of the three routes of both equal, trace digests included | More than one commercial disc a machine; a game played on Linux in its window |
-| G14 | ? | ? | The owner played the seven on 30 December 2026, before the corrections | His decision |
+| G13 | P | P | The authored disc gives the same counts on Windows and Debian 13 (24 December 2026); the console without a disc gives the same pictures. On 30 December 2026 Dangerous Streets and Defender of the Crown II were converted at the standard level on WSL Debian 13 (Retro-Anvil) and on Windows (llvm), tree `70378436e`: every field of the three routes of both equal, trace digests included. On 31 December 2026 Rise of the Robots and Psycho Killer were converted there with each core, every check passed | A game played on Linux in its window |
+| G14 | Y | Y | The owner played the seven on 30 December 2026, before the corrections; on 31 December 2026 Rise of the Robots and Defender of the Crown II, both on RR-Chips: « Ça marche nickel. » Told what is missing here (four and three discs instead of eight or nine; no save written by a game on the CDTV), he answered « Oui, les deux » | |
 | G15 | P | P | Both pages keep the five measures apart and name the failures | An exported game read in its window when the interpreter runs |
-| G16 | ? | ? | The numbers of the paths are declared (`path_spec`) and a conversion keeps its own | Whether shared paths help on either was not measured |
+| G16 | ? | ? | The numbers of the paths are declared (`path_spec`). What a player's own session found goes to the next conversion of that game on the same PC. Not shared in 1.20.0, as the Amiga 1200 at its own exit | The owner's play left 3,144 to 4,096 instruction places to the interpreter in three CD32 discs, so shared paths should help: a record written by each conversion, and the measure |
 
 ## Spot check across machines: 21 games converted from main (29 November 2026)
 

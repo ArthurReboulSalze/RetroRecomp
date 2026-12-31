@@ -1,6 +1,8 @@
 # Commodore CDTV
 
-Experimental (`cdtv`, new in 1.20.0, by sanviler): the window and the command line convert the discs, with **the player's own two ROMs** chosen in Options (a folder that
+Supported from 1.20.0 (`cdtv`, by sanviler), on the owner's decision of 31 December 2026, after his play. It says what was checked, no more: three commercial discs of his own were converted, played, and are equal to the same machine
+interpreted; eight more by the author. None of the three writes a save of its own, nobody finished a game, and a match over the network is not offered.
+The window and the command line convert the discs, with **the player's own two ROMs** chosen in Options (a folder that
 holds them, one file with both, or either file with the other beside it; `--cdtv-roms`). They are never supplied. Nothing was compared with a real
 console: no time of its CD drive is known, and those are the first to check.
 
@@ -92,7 +94,7 @@ A game's reference is our own machine, interpreted: it proves that the native co
 
 As on the Amiga CD32 ([there](AMIGA_CD32.md#a-second-core-rr-chips), with what the comparison leaves out): vAmiga is this machine's core and what « Automatic » gives; **RR-Chips** is the second choice, experimental, on the Options page, with
 `--cdtv-core chips`, or « Reconvert with RR-Chips… » on one game. The chips are those of our Amiga 500, with the Agnus of 1 MiB and OCS Denise, 1 MiB of chip RAM and no floppy drive; the board, the CR-511 drive, the port chip and the CD's sound are
-the same files as on vAmiga. A game's 2 KiB of battery memory is the same file for both cores. One commercial disc has gone through a whole conversion with it, Defender of the Crown II; three more have played its routes, below. None was played by a person yet.
+the same files as on vAmiga. A game's 2 KiB of battery memory is the same file for both cores. One commercial disc has gone through a whole conversion with it, Defender of the Crown II, and the owner played it on 31 December 2026; three more have played its routes, below.
 
 `tools/amiga_cd32_chips_selftest.py --machine cdtv` compares the two machines on random programs of its own, with no ROM: the controller's and the 6525's registers, the drive's commands and transfers, the interrupts, code in the extended ROM
 and RESET. On 30 December 2026 (Linux, GCC), 200 programs of 100 frames, half at 50 Hz and half at 60 Hz: the same registers, clock, RAM and picture in all. As on the CD32, a button held and the mouse's counters across a RESET are forgotten

@@ -1,4 +1,4 @@
-"""Commodore CDTV profile (experimental, from 23 December 2026: see docs/AMIGA_CDTV.md).
+"""Commodore CDTV profile (from 23 December 2026, supported from 31 December 2026 on the owner's acceptance: see docs/AMIGA_CDTV.md).
 
 What it converts: a CDTV disc as the player gives it (a CHD, a CUE sheet with its BIN files, or an ISO), with the player's own Kickstart 1.3 and
 extended ROM 1.0. The machine is an Amiga 500 with 1 MiB of chip RAM beside a CD drive with its controller and 2 KiB of battery memory.
@@ -26,7 +26,7 @@ class AmigaCdtvProfile(SystemProfile):
     claimed_by_content = ('.bin',)
     export_folder = 'Commodore CDTV'
     video_modes = ('pal', 'ntsc')
-    status = 'experimental'
+    status = 'supported'
     linux = 'witnessed'        # 31 December 2026: Psycho Killer, both cores, converted in WSL Debian 13 with the build kit, every check passed
     # The per-game generated files of the simulation identity, below the build project: the Amiga's step functions, the same generator.
     simulation_sources = (SimulationSource('native/steps/*.cpp'), SimulationSource('native/steps/*.c'))

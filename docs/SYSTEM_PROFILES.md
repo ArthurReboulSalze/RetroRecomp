@@ -141,11 +141,11 @@ The **Sega Saturn** profile (`saturn`, experimental, open to players from 1.20.0
 sector, at the identification order 71, and refuses a disc of another region or without its raw sectors with the reason. It exports to `Games/Sega Saturn`; its quick states are the engine's own family (`saturn`). Its CPUs are
 two `sh2` (main and sub) and the `m68000` (sound); its path section is `sh2/saturn` (sources `disc` and `bios`), path order 37, and no path is shared. The profile is `retrorecomp/systems/sega_saturn.py`; see [Sega Saturn](SEGA_SATURN.md).
 
-The **Amiga CD32** profile (`cd32`, experimental, from 22 December 2026) recognises a CHD, a CUE sheet or an ISO by the disc's label
+The **Amiga CD32** profile (`cd32`, from 22 December 2026, supported from 1.20.0) recognises a CHD, a CUE sheet or an ISO by the disc's label
 and its trademark file, at the identification order 72. It exports to `Games/Amiga CD32`; its quick states are the 16-bit family's, machine number 19. Its CPU is the `m68ec020` (main); its path section is `m68k/cd32`
 (sources `disc`, `kickstart` and `extended`), path order 40. The profile is `retrorecomp/systems/amiga_cd32.py`; see [Amiga CD32](AMIGA_CD32.md).
 
-The **Commodore CDTV** profile (`cdtv`, experimental, from 23 December 2026) recognises the same containers when the disc's root holds
+The **Commodore CDTV** profile (`cdtv`, from 23 December 2026, supported from 1.20.0) recognises the same containers when the disc's root holds
 `CDTV.TM`, at the identification order 73. It exports to `Games/Commodore CDTV`; its quick states have the number 20. Its CPU is the `m68000` (main); its path section is `m68k/cdtv`, path order 41.
 The profile is `retrorecomp/systems/amiga_cdtv.py`; see [Commodore CDTV](AMIGA_CDTV.md).
 

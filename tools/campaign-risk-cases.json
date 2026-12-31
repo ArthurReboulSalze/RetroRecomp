@@ -319,6 +319,20 @@
       {"title": "Radiant Silvergun", "category": "japanese-bios", "reason": "A Japanese disc on the player's Japanese BIOS, started through the firmware; its main SH-2 stays at 85.5 % native, the cause is not known", "source": "docs/SEGA_SATURN.md"},
       {"title": "Street Fighter Alpha 2", "category": "column-scroll", "reason": "2D: its opening movie scrolls column by column, and it changes the console's clock on the way", "source": "docs/SEGA_SATURN.md"},
       {"title": "Panzer Dragoon II Zwei", "category": "two-rotations", "reason": "Two turned planes in one layer, refused until patch 44; a lone disc image, whose music tracks are worked out", "source": "docs/SEGA_SATURN.md"}
+    ],
+    "cd32": [
+      {"title": "Dangerous Streets", "category": "two-playfields", "reason": "Two playfields whose palettes change by the line: its backgrounds had wrong colours above a line until 30 December 2026", "source": "docs/QUALIFICATION.md"},
+      {"title": "Pinball Illusions", "category": "save-memory", "reason": "Writes its tables of scores to the console's 1 KiB of memory, the case for saves read back in a fresh process", "source": "docs/QUALIFICATION.md"},
+      {"title": "Alien Breed 3D", "category": "manual-code", "reason": "Asks for the manual's code, which no route answers; 31 instructions stay interpreted after a wrong answer", "source": "docs/AMIGA_CD32.md"},
+      {"title": "Metro Siege", "category": "trademark-file", "reason": "Its trademark file is given with a size of 0, and the sweep of its code stops at its limit of instructions", "source": "docs/AMIGA_CD32.md"},
+      {"title": "Ultimate Super Skidmarks", "category": "iso-sectors", "reason": "Data in sectors of 2,048 bytes in a CHD (MODE1), which the common disc reader refuses", "source": "docs/AMIGA_CD32.md"}
+    ],
+    "cdtv": [
+      {"title": "Defender of the Crown II", "category": "drive-stop", "reason": "Waits for the drive's two answers to a stop of the music; it slept at its map until 30 December 2026. A click on its first picture takes the console to 60 Hz", "source": "docs/AMIGA_CDTV.md"},
+      {"title": "Xenon 2 - Megablast", "category": "pal-memory", "reason": "Stops in PAL before its program loads (AmigaDOS error 103), and starts in NTSC", "source": "docs/AMIGA_CDTV.md"},
+      {"title": "Lemmings", "category": "mouse-only", "reason": "Listens to the mouse only, and a long play still leaves code to the interpreter", "source": "docs/AMIGA_CDTV.md"},
+      {"title": "The Case of the Cautious Condor", "category": "volume-name", "reason": "Its volume names the system COMMODORE_AMIGA: taken for a CDTV only by its trademark file", "source": "docs/AMIGA_CDTV.md"},
+      {"title": "Battlestorm", "category": "cd-sound", "reason": "Its CD sound was compared with the disc, both sides", "source": "docs/AMIGA_CDTV.md"}
     ]
   }
 }

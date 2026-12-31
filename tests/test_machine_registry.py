@@ -124,7 +124,10 @@ DECLINED = {
     # Mitchell (the owner's decision of 23 December 2026, « Oui, sans partage »): the program is translated whole, and only Super Pang copies code to its work RAM; a library
     # that knows those paths takes one pass and 16.6 s in place of two and 23.5 s, for the same game and 0 interpreted either way (docs/QUALIFICATION.md, "Mitchell's
     # board: evidence behind its column"), with G16 `-`.
-    'path_sharing': {'mitchell', 'c64', 's32x', 'konami', 'gx400', 'sys16', 'sys18', 'sys24', 'sys32', 'xboard', 'yboard', 'msx', 'msx2', 'n64', 'sg1000', 'coleco', 'cpc', 'zxs', 'pcecd', 'cdi'},
+    # The Amiga CD32 and the Commodore CDTV: not shared in 1.20.0, for now, as the Amiga 1200 in 1.7.8. Not because it is useless: no route leaves anything to the interpreter, but
+    # the owner's play of CD32 discs did (3,144 to 4,096 places a game), so a received path would help. A conversion writes no record of paths yet, and nothing was measured
+    # (docs/QUALIFICATION.md, "Amiga CD32 and Commodore CDTV"), with G16 `?`.
+    'path_sharing': {'cd32', 'cdtv', 'mitchell', 'c64', 's32x', 'konami', 'gx400', 'sys16', 'sys18', 'sys24', 'sys32', 'xboard', 'yboard', 'msx', 'msx2', 'n64', 'sg1000', 'coleco', 'cpc', 'zxs', 'pcecd', 'cdi'},
     # A runtime-feedback kind: a machine in development that records nothing yet may wait for it. Since 1.15.0 a new machine
     # declares its own number, 32 to 255, in its profile (RR_FB_MAX_KIND, native/runtime_feedback.h, takes no more names), so no
     # other machine's stamp moves (stamps after 1.15.0, P3). The ZX Spectrum, SG-1000, ColecoVision and Amstrad CPC hold 28 to

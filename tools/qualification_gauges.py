@@ -49,8 +49,8 @@ SYMBOLS = {'Y': '✅', 'P': '🟡', 'N': '❌', '?': '❔', '-': '➖'}
 MEANING = {'Y': 'met', 'P': 'partial', 'N': 'no', '?': 'unknown', '-': 'not applicable'}
 CELLS = 10
 # The machines of the matrix whose game runs on a complete emulator core, marked with an asterisk in the README (docs/ARCHITECTURE.md).
-EMULATOR_CORE = ('amiga', 'a1200', 'atarist', 'c64', 'n64', 'psx')
-EXPERIMENTAL_ON_CORE = ('cd32', 'cdtv')      # the same, for machines not supported yet: marked, and in no count
+EMULATOR_CORE = ('amiga', 'a1200', 'atarist', 'c64', 'cd32', 'cdtv', 'n64', 'psx')
+EXPERIMENTAL_ON_CORE = ()      # the same, for machines not supported yet: marked, and in no count
 EMULATOR_CORE_NOTE = (
     "\\* The PlayStation, the Nintendo 64, the Atari ST, the Commodore 64, the two Amigas, the Amiga CD32 and the Commodore CDTV are not fully recompiled systems: each game runs on a complete emulator core "
     "inside its executable, with native code for the main CPU only, so their native share is not comparable with the other machines' "
@@ -71,7 +71,7 @@ EMULATED_PAGES = {'scummvm': 'SCUMMVM.md'}
 ADVANCED = 'Advanced rollback'
 STANDARD = 'Standard synchronised'
 MULTIPLAYER_NOTE = (
-    "**Multiplayer**: every supported machine but the ScummVM adventures plays with friends on a local network or over the Internet ([MULTIPLAYER.md](docs/MULTIPLAYER.md)). "
+    "**Multiplayer**: every supported machine but the ScummVM adventures, the Amiga CD32 and the Commodore CDTV plays with friends on a local network or over the Internet ([MULTIPLAYER.md](docs/MULTIPLAYER.md)). "
     "Advanced: the game does not wait for the other players' buttons, it predicts them and corrects itself when they arrive, so a "
     "far player does not slow it down. Standard: the game waits one or two frames for every player's buttons.")
 # The number of machines the public pages give: the supported machines whose games are statically recompiled (Arthur, 4 December
