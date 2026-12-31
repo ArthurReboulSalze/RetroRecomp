@@ -151,7 +151,7 @@ class Games(Fixture):
         self.assertEqual(json.loads(out)['result']['count'], 0)
 
     def test_each_game_says_its_core(self):
-        """From its report: `core` from 1.15.2, `backend` before; none for a machine with one core or without a report."""
+        """From its report: `core` from 1.15.2, `backend` before; the name alone for a machine with one core."""
         for title, report in (('Alex Kidd', {'core': 'functions', 'backend': 'functions'}),
                               ('Alex Kidd in Shinobi World', {'backend': 'banked'})):
             path = Path(self.games[title].report)
@@ -160,7 +160,7 @@ class Games(Fixture):
         code, out, _ = run('games', '--json', inventory=self.inventory)
         found = {row['title']: (row['core'], row['core_name']) for row in json.loads(out)['result']['games']}
         self.assertEqual(found, {'Alex Kidd': ('functions', 'Functions (smsggrecomp, mstan)'),
-                                 'Alex Kidd in Shinobi World': ('banked', 'RR-Banked'), 'Tetris': (None, None)})
+                                 'Alex Kidd in Shinobi World': ('banked', 'RR-Banked'), 'Tetris': (None, 'gb-recompiled (arcanite24)')})
         Path(self.games['Alex Kidd'].report).write_text(json.dumps({'core': 'gone'}), encoding='utf-8')
         _, out, _ = run('games', '--json', inventory=self.inventory)
         gone = next(row for row in json.loads(out)['result']['games'] if row['title'] == 'Alex Kidd')
@@ -169,16 +169,16 @@ class Games(Fixture):
         self.assertIn('CORE', out)
         self.assertIn('RR-Banked', out)
         _, out, _ = run('games', '--system', 'gb', inventory=self.inventory)
-        self.assertNotIn('CORE', out)
+        self.assertIn('gb-recompiled (arcanite24)', out)
 
-    def test_a_core_is_told_only_where_there_is_a_choice(self):
+    def test_a_core_has_its_value_only_where_there_is_a_choice(self):
         report = self.root / 'conversion-report.json'
         report.write_text(json.dumps({'core': 'beetle'}), encoding='utf-8')
         game = Game(str(self.root / 'Game.exe'), 'psx', 'd' * 64, 'Game', report=str(report))
         with patch('retrorecomp.psxr_engine.offered', return_value=False):
-            self.assertIsNone(cli_commands.game_core(game))
+            self.assertEqual(cli_commands.game_core(game), (None, 'Beetle PSX (libretro)'))
         with patch('retrorecomp.psxr_engine.offered', return_value=True):
-            self.assertEqual(cli_commands.game_core(game).id, 'beetle')
+            self.assertEqual(cli_commands.game_core(game)[0], 'beetle')
 
     def test_the_text_list_names_each_game(self):
         code, out, _ = run('games', inventory=self.inventory)

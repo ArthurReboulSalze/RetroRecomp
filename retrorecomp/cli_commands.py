@@ -56,20 +56,24 @@ def machine_name(system: str) -> str:
 
 
 def game_core(game):
-    """The core an export was built with, from its report; None for a machine that offers one core, an unreadable report, or a core
-    this version no longer declares."""
+    """(what `--core` takes for the core an export was built with, its name with whose it is), from its report. No id for a machine that offers
+    one core here: nothing to choose. (None, None) for an unreadable report and for a core this version does not declare."""
     from . import machine_cores
-    if not machine_cores.cores(game.system) or not game.report:
-        return None
+    if not machine_cores.cores(game.system):
+        only = machine_cores.ONE_CORE.get(game.system)
+        return None, only.label if only and game.core != machine_cores.NOT_KNOWN else None         # (the list read its report)
+    if not game.report:
+        return None, None
     try:
         report = json.loads(Path(game.report).read_text(encoding='utf-8'))
     except (OSError, ValueError):
-        return None
+        return None, None
     core = machine_cores.core_of_report(game.system, report) if isinstance(report, dict) else None
-    # nothing to tell while one core is offered here and it made the game (the PlayStation, whose second core is in development)
-    if core == machine_cores.primary(game.system) and len(machine_cores.offered(game.system)) < 2:
-        return None
-    return core
+    if core is None:
+        return None, None
+    # one core offered here, which made the game: the PlayStation where its second one is not (Linux)
+    chosen = core != machine_cores.primary(game.system) or len(machine_cores.offered(game.system)) > 1
+    return core.id if chosen else None, core.label
 
 
 def core_memories(system: str, rom) -> list:
@@ -147,9 +151,9 @@ def core_entries(system: str, identity: str) -> list:
 def game_row(game) -> dict:
     """One game as `games --json` lists it: stable keys (those of the envelope's schema)."""
     from . import game_profiles
-    core = game_core(game)
+    core, core_name = game_core(game)
     return {'title': game.title, 'system': game.system, 'machine': machine_name(game.system), 'version': game.version,
-            'core': core.id if core else None, 'core_name': core.label if core else None,
+            'core': core, 'core_name': core_name,
             'compatible': game.compatible, 'status': game.status, 'level': game.level, 'target': game.target,
             'executable': game.executable, 'report': game.report, 'exists': Path(game.executable).is_file(),
             'favorite': game.favorite, 'identity': game.identity, 'hints': game.hints,

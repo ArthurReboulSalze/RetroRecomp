@@ -498,6 +498,7 @@ impl Ui {
             Target::Grip(crate::grip::Grip::Card) if self.games.card_closed => self.tr("card_show"),
             // what the time left is worth: the reference PC, the other players' paths, the running line's own words
             Target::Doing => self.doing().map(|doing| doing.words).unwrap_or_default(),
+            Target::CardCore => crate::games::core_tip(self, self.games.game(self.games.card.key.as_deref()?)?)?,
             // (« Moderne » can show its picture alone)
             Target::GFavorites if self.modern() => self.tr("favorites_only"),
             Target::TimeInfo => [self.clock_line(), &self.extras.estimate].into_iter().filter(|text| !text.is_empty()).collect::<Vec<_>>().join("\n\n"),

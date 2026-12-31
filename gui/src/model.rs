@@ -99,6 +99,26 @@ pub struct System {
     pub maker: String,
     /// A word on it in the lists, as a tooltip (console_menu.MACHINE_TIPS); empty for none.
     pub tip: String,
+    /// Its cores as the converter names them, one alone included (machine_cores.names).
+    pub cores: Vec<CoreName>,
+}
+
+/// One core: its name in a row, its name with whose it is, and for one of our own what it is in a few words (a string's key, or empty) and the
+/// projects whose work is in it.
+#[derive(Clone, Debug, Default)]
+pub struct CoreName {
+    pub name: String,
+    pub label: String,
+    pub about: String,
+    pub parts: Vec<String>,
+}
+
+impl CoreName {
+    pub fn list(cores: &Json) -> Vec<CoreName> {
+        let text = |core: &Json, key: &str| core.get(key).str().to_string();
+        cores.arr().iter().map(|core| CoreName { name: text(core, "name"), label: text(core, "label"), about: text(core, "about"),
+                                                 parts: core.get("parts").arr().iter().map(|part| part.str().to_string()).collect() }).collect()
+    }
 }
 
 /// The headings of a list of machines shown by family: (the entry each family starts at, its words), for `Dropdown::groups`.

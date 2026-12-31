@@ -12,7 +12,7 @@ use crate::grip::Grip;
 use crate::i18n::{Arg, Strings};
 use crate::icons::Icon;
 use crate::json::Json;
-use crate::model::System;
+use crate::model::{CoreName, System};
 use crate::paint::{Look, Paint, Scale, State};
 use crate::text::{Style, Text};
 use crate::view::{paint_heading, Target};
@@ -47,7 +47,7 @@ pub struct Game {
     pub rebuilt: bool,
     /// Hardware its report says the game needs and is not emulated (`missing_<id>` in the strings).
     pub missing_hardware: Vec<String>,
-    /// The core it was made with, on a machine that has the choice (« RR-Chips »; « — » when its report does not say): a name, never translated.
+    /// The core it was made with (« RR-Chips »; « — » when its report does not say): a name, never translated.
     pub core: String,
     /// Its machine plays matches over the network, and this game does not.
     pub no_session: bool,
@@ -171,7 +171,7 @@ impl ListColumn for GCol {
             GCol::Favorite => (36.0, false, 32.0),
             GCol::Title => (200.0, true, 80.0),
             GCol::System => (108.0, false, 102.0),
-            GCol::Core => (84.0, false, 84.0),
+            GCol::Core => (86.0, false, 86.0),
             GCol::Level => (72.0, false, 68.0),
             GCol::Version => (85.0, false, 65.0),
             GCol::Hints => (95.0, false, 92.0),
@@ -224,6 +224,8 @@ pub struct Card {
     pub info_lines: usize,
     pub info_touched: Option<Instant>,
     pub info_hover: bool,
+    /// Where the line of its core was drawn; empty without one, or when its core has nothing more to say (core_tip).
+    pub core_at: Rect,
 }
 
 /// « Fetch info » over several games (game_card_view.search_games): one at a time, the player choosing among several matches.
@@ -564,11 +566,22 @@ fn place_columns(ui: &Ui, text: &mut Text, room: i32, s: Scale, under: bool) -> 
     // the counts of hints take what their caption asks, no more: the room is the titles'
     let caption = text.width(&ui.strings.t(GCol::Hints.words()), if modern { crate::modern::kit::plain(s, crate::modern::kit::SMALL) } else { Style::ui(s.pt(9.0)) });
     let hints = caption as f32 / s.0 + 2.0 * cell_pad(modern) + 14.0;
+    let cores: std::collections::BTreeSet<&str> = ui.games.list.iter().map(|game| game.core.as_str()).collect();
+    let row = field_style(s, modern);
+    let names = cores.into_iter().map(|core| text.width(core, row)).max().unwrap_or(0) as f32 / s.0 + 2.0 * cell_pad(modern) + 1.0;
     let narrowed = |own: &crate::columns::Own| {
         let mut own = own.clone();
         if !ui.games.columns.widths.contains_key(GCol::Hints.name()) {
             let usual = own.widths.get(GCol::Hints.name()).copied().unwrap_or(GCol::Hints.design().0);
             own.widths.insert(GCol::Hints.name().to_string(), usual.min(hints).max(GCol::Hints.design().2));
+        }
+        // the cores' names whole where every other column has its usual width already
+        let core = GCol::Core.name();
+        let wide: f32 = own.shown::<GCol>().iter().map(|column| own.widths.get(column.name()).copied().unwrap_or(column.design().0)).sum();
+        let over = room as f32 / s.0 - wide;
+        if over > 0.0 && !ui.games.columns.widths.contains_key(core) {
+            let usual = own.widths.get(core).copied().unwrap_or(GCol::Core.design().0);
+            own.widths.insert(core.to_string(), names.clamp(usual, usual + over));
         }
         own
     };
@@ -586,6 +599,7 @@ fn place_columns(ui: &Ui, text: &mut Text, room: i32, s: Scale, under: bool) -> 
     let all: f32 = own.shown::<GCol>().iter().map(|column| own.widths.get(column.name()).copied().unwrap_or(column.design().0)).sum();
     if s.px(all) > room && !own.widths.contains_key(&status) {
         own.widths.insert(status, 130.0);
+        own.widths.entry(GCol::Version.name().to_string()).or_insert(80.0);        // the usual sentence stays whole beside the cores
     }
     own.sparing(&[GCol::Core.name()], room, s)
 }
@@ -617,6 +631,30 @@ pub fn state_entries(ui: &Ui) -> Vec<String> {
     STATES.iter().map(|key| ui.strings.t(key)).collect()
 }
 
+/// The place of the core's line in the card's details, before they are wrapped.
+const CORE_LINE: usize = 1;
+
+/// A game's core as the converter names it; None when it is not one of its machine's (« — »).
+fn core_of<'a>(ui: &'a Ui, game: &Game) -> Option<&'a CoreName> {
+    ui.systems.get(&game.system)?.cores.iter().find(|core| core.name == game.core)
+}
+
+/// What more there is to say of a game's core: for one of our own, what it is and the projects whose work is in it (Arthur, 31 December 2026). None
+/// for another project's, whose label says whose it is, and for one that is not known.
+pub fn core_tip(ui: &Ui, game: &Game) -> Option<String> {
+    let core = core_of(ui, game).filter(|core| !core.parts.is_empty())?;
+    let credit = ui.strings.f("core_parts", &[("parts", core.parts.join(", ").into())]);
+    if core.about.is_empty() {
+        return Some(credit);
+    }
+    Some(format!("{}\n{credit}", ui.strings.f("option_core_hint_core", &[("core", core.name.clone().into()), ("about", ui.strings.t(&core.about).into())])))
+}
+
+/// The tooltip of a row's « Core »: its whole name, which the column may cut, then what more there is to say.
+pub fn core_cell_tip(ui: &Ui, game: &Game) -> Option<String> {
+    core_tip(ui, game).map(|tip| format!("{}\n{tip}", game.core)).or_else(|| core_of(ui, game).map(|core| core.label.clone()))
+}
+
 /// The card's details: the console, the release, developer, publisher, genre and players, the summary and its source.
 pub fn card_info(ui: &Ui) -> String {
     let games = &ui.games;
@@ -640,7 +678,8 @@ pub fn card_info(ui: &Ui) -> String {
         lines.insert(1, ui.strings.t(if game.android == "older" { "android_card_old" } else { "android_card" }));
     }
     if !game.core.is_empty() {
-        lines.insert(1, format!("{}: {}", ui.strings.t("option_core"), game.core));      // a narrow list has no room for its column
+        // with whose it is, and whatever room the list has for its column
+        lines.insert(CORE_LINE, format!("{}: {}", ui.strings.t("option_core"), core_of(ui, game).map_or(&game.core, |core| &core.label)));
     }
     let known = !data.obj().is_empty();
     for key in ["release", "developer", "publisher", "genre", "players"] {
@@ -987,7 +1026,7 @@ pub fn hit(ui: &Ui, l: &GamesLayout, x: i32, y: i32) -> Option<Target> {
         return Some(Target::Card(*btn));
     }
     if l.info.contains(x, y) {
-        return Some(Target::CardInfo);
+        return Some(if ui.games.card.core_at.contains(x, y) { Target::CardCore } else { Target::CardInfo });
     }
     None
 }
@@ -1258,14 +1297,27 @@ fn paint_card(ui: &mut Ui, l: &GamesLayout, p: &mut Paint) {
     let lines = p.text.wrap(&info, l.info.w, small);
     let line = p.text.line_height(small);
     let shown = (l.info.h / line.max(1)).max(0) as usize;
+    // the line of its core: lighter under the pointer, since it has more to say
+    let game = ui.games.card.key.as_deref().and_then(|key| ui.games.game(key)).filter(|game| !game.is_bundle() && core_tip(ui, game).is_some());
+    let mut above = info.splitn(CORE_LINE + 2, '\n').take(CORE_LINE + 1).map(|words| p.text.wrap(words, l.info.w, small).len());
+    let core = game.map_or(0..0, |_| {
+        let start = above.by_ref().take(CORE_LINE).sum::<usize>();
+        start..start + above.next().unwrap_or(0)
+    });
+    let lit = ui.hover == Some(Target::CardCore);
     let card = &mut ui.games.card;
     card.info_lines = if shown == 0 { 0 } else { lines.len().saturating_sub(shown) };
     card.info_first = card.info_first.min(card.info_lines);
     let first = card.info_first;
+    let seen = core.start.max(first)..core.end.min(first + shown);
+    card.core_at = if seen.is_empty() { Rect::default() } else {
+        let wide = lines[seen.clone()].iter().map(|words| p.text.width(words, small)).max().unwrap_or(0);
+        Rect::new(l.info.x, l.info.y + (seen.start - first) as i32 * line, wide, seen.len() as i32 * line)
+    };
     p.c.clipped(l.info, |c| {
         let mut y = l.info.y;
-        for text in lines.iter().skip(first).take(shown) {
-            p.text.draw(c, text, l.info.x, y, small, pal.muted);
+        for (at, text) in lines.iter().enumerate().skip(first).take(shown) {
+            p.text.draw(c, text, l.info.x, y, small, if lit && core.contains(&at) { pal.text } else { pal.muted });
             y += line;
         }
     });
@@ -1444,7 +1496,7 @@ mod tests {
     }
 
     #[test]
-    fn the_core_sorts_with_the_machines_without_a_choice_last_and_is_found_by_its_name() {
+    fn the_core_sorts_by_its_name_a_bundle_last_and_is_found_by_it() {
         let mut games = Games::default();
         games.list = vec![game("Zelda", "nes", "no_hints", false), game("Lotus 2", "amiga", "no_hints", false), game("Turrican", "amiga", "no_hints", false), game("Agony", "amiga", "no_hints", false)];
         (games.list[1].core, games.list[2].core, games.list[3].core) = ("RR-Chips".into(), "vAmiga".into(), "RR-Chips".into());
@@ -1466,6 +1518,7 @@ mod tests {
                 for (style, usual) in [(crate::theme::WindowStyle::Classic, (1120.0, 940.0)), (crate::theme::WindowStyle::Modern, (1500.0, 950.0))] {
                     let mut ui = Ui::new();
                     (ui.ready, ui.strings, ui.style, ui.games.open) = (true, Strings::of_repository(language), style, true);
+                    let sentence = text.width("No saved fallback", field_style(Scale(1.0), ui.modern())) as f32 + 2.0 * cell_pad(ui.modern());
                     let mut columns = |ui: &Ui, (w, h): (f32, f32)| {
                         let l = crate::view::layout(ui, &mut text, Scale(scale), ((w * scale) as i32, (h * scale) as i32)).games.unwrap();
                         assert_eq!(l.columns.iter().map(|(_, _, w)| w).sum::<i32>(), l.heading.w, "the list is filled");
@@ -1478,6 +1531,13 @@ mod tests {
                     assert!(width(&wide, GCol::Title) >= Some(150.0), "{:?}: {at}", width(&wide, GCol::Title));
                     let least = columns(&ui, (1060.0, 530.0));
                     assert!(width(&least, GCol::Core).is_none() && width(&least, GCol::Title) >= Some(150.0), "{least:?}: {at}");
+                    assert!(language != "en" || scale != 1.0 || width(&wide, GCol::Status) >= Some(sentence), "« No saved fallback » whole: {at}");
+                    // a long name whole in a wide window, and nothing taken from the titles for it in the usual one
+                    ui.games.list = vec![Game { core: "a-long-core-name-1".into(), ..game("Zelda", "nes", "no_hints", false) }];
+                    assert_eq!(width(&columns(&ui, usual), GCol::Title), width(&wide, GCol::Title), "{at}");
+                    let whole = width(&columns(&ui, (1920.0, 1030.0)), GCol::Core).unwrap();
+                    assert!(whole > width(&wide, GCol::Core).unwrap() + 15.0 && whole < 180.0, "{whole}: {at}");
+                    ui.games.list.clear();
                     // hidden by the player: not shown, and its room given back
                     ui.games.columns.hidden.insert("core".into());
                     let without = columns(&ui, usual);
@@ -1488,14 +1548,44 @@ mod tests {
     }
 
     #[test]
-    fn the_card_says_the_core_of_a_machine_that_has_the_choice() {
-        let mut ui = Ui::new();
-        ui.games.list = vec![game("Lotus 2", "amiga", "no_hints", false), game("Zelda", "nes", "no_hints", false)];
-        ui.games.list[0].core = "RR-Chips".into();
-        ui.games.card.key = Some("/g/Lotus 2".into());
-        assert_eq!(card_info(&ui).lines().nth(1), Some("option_core: RR-Chips"));
-        ui.games.card.key = Some("/g/Zelda".into());
-        assert!(!card_info(&ui).contains("option_core"));
+    fn the_card_says_each_core_whose_it_is_and_whose_work_is_in_ours() {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+        let mut text = Text::load(&root.join("assets"), false).unwrap();
+        for style in [crate::theme::WindowStyle::Classic, crate::theme::WindowStyle::Modern] {
+            let mut ui = Ui::new();
+            (ui.ready, ui.strings, ui.style, ui.games.open) = (true, Strings::of_repository("en"), style, true);
+            let cores = CoreName::list(&Json::parse(r#"[{"name":"RR-One","label":"RR-One","about":"core_about_chips","parts":["part (author)","other"]},
+                {"name":"engine","label":"engine (author)","about":"","parts":[]}]"#).unwrap());
+            ui.systems.insert("nes".into(), System { id: "nes".into(), name: "NES".into(), label: "NES".into(), cores, ..Default::default() });
+            ui.games.list = ["RR-One", "engine", "—", ""].map(|core| Game { core: core.into(), ..game(&format!("of {core}"), "nes", "no_hints", false) }).into();
+            let mut icons = crate::icons::Icons::default();
+            // the usual window, the smallest one and an upright one
+            for size in [(1120, 940), (1060, 530), (560, 940)] {
+                for (core, line, tip) in [("RR-One", Some("Core: RR-One"), Some("RR-One: our own chips, by sanviler.\nOur own core. Other projects' work is in it: part (author), other.")),
+                                          ("engine", Some("Core: engine (author)"), None), ("—", Some("Core: —"), None), ("", None, None)] {
+                    let at = format!("{style:?} {size:?} {core}");
+                    ui.games.card.key = Some(format!("/g/of {core}"));
+                    assert_eq!(card_info(&ui).lines().nth(CORE_LINE).filter(|line| !line.is_empty()), line, "{at}");
+                    crate::app::preview::modern_scenes::draw(&mut ui, &mut text, &mut icons, size, 1.0);
+                    let place = ui.games.card.core_at;
+                    assert_eq!(!place.is_empty(), tip.is_some(), "{at}");
+                    assert_eq!(ui.tooltip_for(Target::CardCore).as_deref(), tip, "{at}");
+                    let l = crate::view::layout(&ui, &mut text, Scale(1.0), size).games.unwrap();
+                    if tip.is_some() {
+                        assert_eq!(hit(&ui, &l, place.x + place.w / 2, place.y + place.h / 2), Some(Target::CardCore), "{at}");
+                        assert_eq!(hit(&ui, &l, place.x + 1, place.y - 1), Some(Target::CardInfo), "its line alone: {at}");
+                    }
+                }
+            }
+            // scrolled past, the line is no longer there to point at
+            ui.games.card.key = Some("/g/of RR-One".into());
+            ui.games.card.metadata = Json::parse(&format!(r#"{{"description":"{}"}}"#, "a long summary ".repeat(200))).unwrap();
+            ui.games.card.info_first = 3;
+            crate::app::preview::modern_scenes::draw(&mut ui, &mut text, &mut icons, (1120, 940), 1.0);
+            assert!(ui.games.card.info_first == 3 && ui.games.card.core_at.is_empty());
+            assert_eq!(core_cell_tip(&ui, &ui.games.list[1]).as_deref(), Some("engine (author)"), "the row's cell says a name it may cut");
+            assert!(core_cell_tip(&ui, &ui.games.list[2]).is_none() && core_cell_tip(&ui, &ui.games.list[0]).unwrap().starts_with("RR-One"));
+        }
     }
 
     #[test]

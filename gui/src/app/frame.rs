@@ -279,7 +279,7 @@ impl App {
                 if let Some(target) = self.ui.hover {
                     let text = match target {
                         Target::Row(index) => self.phone_hint(false, index).or_else(|| self.row_hint(index)),
-                        Target::GRow(index) => self.phone_hint(true, index),
+                        Target::GRow(index) => self.phone_hint(true, index).or_else(|| self.core_hint(index)),
                         Target::Heading(index) => self.column_tip(false, index),
                         Target::GHeading(index) => self.column_tip(true, index),
                         Target::Opt(column, index) => self.layout.options.as_ref().and_then(|placed| placed.widget(column, index))

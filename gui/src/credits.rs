@@ -41,6 +41,12 @@ pub const REPOSITORIES: &[(&str, &[Project])] = &[
         ("mstan/z80-recomp-core", "https://github.com/mstan/z80-recomp-core", "credits_native_core"),
         ("superzazu/z80", "https://github.com/superzazu/z80", "credits_reference_cpu"),
     ]),
+    ("MSX · MSX2 · MSX2+", &[
+        ("mstan/smsggrecomp", "https://github.com/mstan/smsggrecomp", "credits_sms_recompiler"),
+        ("mstan/z80-recomp-core", "https://github.com/mstan/z80-recomp-core", "credits_native_core"),
+        ("superzazu/z80", "https://github.com/superzazu/z80", "credits_reference_cpu"),
+        ("digital-sound-antiques/emu2413", "https://github.com/digital-sound-antiques/emu2413", "credits_msx_music"),
+    ]),
     ("Game Boy", &[
         ("arcanite24/gb-recompiled", "https://github.com/arcanite24/gb-recompiled", "credits_recompiler"),
     ]),

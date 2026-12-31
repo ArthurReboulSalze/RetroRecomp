@@ -91,7 +91,7 @@ class Game:
     missing_hardware: list | None = None
     # Its report says it plays no match though its machine does (no_session). Written only when True.
     no_session: bool = False
-    # The core the game was made with, where it is not the machine's primary one (machine_cores.row_core): the list names that one too
+    # The core the game was made with, where it is neither the machine's primary one nor its only one (machine_cores.row_core): the list names that one too
     # (Inventory.core_name). Written only when there is something to say, so that a library reads in the release before.
     core: str = ''
 
@@ -190,10 +190,12 @@ class Inventory:
         return {system for system in machine_cores.CORES if self.cores.get(system) != machine_cores.declared_ids(system)}
 
     def core_name(self, game) -> str:
-        """The « Core » of a game's row: the core it was made with, on a machine that has the choice; `NOT_KNOWN` without a report. '' for every
-        other machine, and as long as the row's report was not read since the machine has the choice."""
-        if game.core or not machine_cores.cores(game.system):
+        """The « Core » of a game's row: the core it was made with, the one of its machine where there is no choice; `NOT_KNOWN` without a report on
+        a machine that has the choice. '' as long as the row's report was not read since the machine has it."""
+        if game.core:
             return game.core
+        if not machine_cores.cores(game.system):
+            return machine_cores.short_name(machine_cores.ONE_CORE.get(game.system))
         if not game.report:
             return machine_cores.NOT_KNOWN
         return '' if game.system in self.cores_unread() else machine_cores.short_name(machine_cores.primary(game.system))

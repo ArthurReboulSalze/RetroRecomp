@@ -167,7 +167,7 @@ impl App {
                 fallback_display: entry.get("fallback_display").str().to_string(), session: entry.get("session").bool(), bundles: entry.get("bundles").bool(), memory: crate::memory::Layout::from_json(entry.get("memory")),
                 handheld: (entry.get("handheld").arr().first().is_some_and(Json::bool), entry.get("handheld").arr().get(1).is_some_and(Json::bool)),
                 family: entry.get("family").str().to_string(), maker: entry.get("maker").str().to_string(),
-                tip: entry.get("tip").str().to_string(),
+                tip: entry.get("tip").str().to_string(), cores: crate::model::CoreName::list(entry.get("cores")),
             };
             ui.system_order.push(system.id.clone());
             ui.systems.insert(system.id.clone(), system);

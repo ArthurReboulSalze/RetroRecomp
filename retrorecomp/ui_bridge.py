@@ -648,6 +648,7 @@ class Bridge(RunHost, SharedBaseRun, OptionsServices, GamesServices, OnlineServi
         output, _ = preferred_games_root(self.saved)
         from .multiplayer_services import handheld
         from .netplay.lobby_check import session_capable
+        from .machine_cores import names as core_names
         from .platforms import target_id
         shown = lambda profile: menu_label(profile, self.language)
         systems = [{'id': profile.id, 'label': shown(profile), 'name': profile.name, 'tip': machine_tip(profile, self.language),
@@ -655,7 +656,7 @@ class Bridge(RunHost, SharedBaseRun, OptionsServices, GamesServices, OnlineServi
                     'fallback_display': getattr(profile, 'fallback_display', 'cycles'),
                     'session': session_capable(profile.id), 'bundles': bool(profile.bundle_home), 'memory': memory_layout(profile),
                     'handheld': list(handheld(profile.id)), 'family': family(profile),
-                    'maker': maker(profile)}
+                    'maker': maker(profile), 'cores': core_names(profile.id)}
                    for profile in alphabetical(PROFILES, shown)]
         mode = self.saved.get('system_mode', 'auto')
         if mode not in ('auto', *(profile.id for profile in PROFILES)):
