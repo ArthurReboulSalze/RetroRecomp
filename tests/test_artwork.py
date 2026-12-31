@@ -116,8 +116,25 @@ class ArtworkTests(unittest.TestCase):
         with patch('retrorecomp.artwork._public_get', side_effect=lambda url, maximum, unavailable: answer(url, maximum)):
             report = prepare_icon(self.game, self.root / 'Pinball Illusions.cue', 'Pinball Illusions', self.root / 'cd32-art', system_id='cd32',
                                   settings=defaults(), emit=lambda text: None)
-        self.assertEqual((report['source'], report['media_style']), ('libretro', 'boxart'))
+        self.assertEqual((report['source'], report['media_style']), ('libretro', 'front'))
         self.assertTrue(any('api.github.com' in url for url in asked) and any('raw.githubusercontent.com' in url for url in asked))
+
+    def test_two_games_with_the_same_list_of_disks_keep_their_own_boxes(self):
+        """Turrican II took the box of Maniac Mansion: both lists said « disk1.d64, disk2.d64 » (31 December 2026)."""
+        cache = self.root / 'cache'
+        asked = []
+
+        def picture(url, maximum, unavailable):
+            asked.append(url)
+            out = BytesIO(); Image.new('RGB', (96, 120), (len(url) % 256, 60, 90)).save(out, format='PNG')
+            return out.getvalue()
+        for title in ('Maniac Mansion', 'Turrican II', 'Maniac Mansion'):
+            folder = self.root / title; folder.mkdir(exist_ok=True)
+            sheet = folder / (title + '.m3u'); sheet.write_text('disk1.d64\ndisk2.d64\n')
+            with patch('retrorecomp.artwork._public_get', side_effect=picture):
+                cover = resolve_cover(sheet, title, cache, online=True, system_id='c64', settings=defaults(), emit=lambda text: None)
+            self.assertIn(title, cover['path'].name)
+        self.assertEqual(len(asked), 2, 'the third answer is the saved one')
 
     def test_a_short_region_tag_chooses_the_box_of_that_region(self):
         names = ['Gex (Europe).png', 'Gex (Japan).png', 'Gex (USA).png']
@@ -362,7 +379,7 @@ class ArtworkTests(unittest.TestCase):
         self.assertEqual(Path(report["image"]).name, "Game (World).png")
         self.assertEqual(request.call_count, 4)
         # the category's own folder, from the root's listing: no recursive tree (a large repository refuses it)
-        self.assertTrue(request.call_args_list[1].args[0].endswith('/git/trees/master'))
+        self.assertTrue(request.call_args_list[1].args[0].endswith('/git/trees/HEAD'))
         self.assertTrue(request.call_args_list[2].args[0].endswith('/git/trees/' + 'a' * 40))
         self.assertFalse(any('thumbnails.libretro.com' in call.args[0] for call in request.call_args_list))
 
@@ -423,7 +440,7 @@ class ArtworkTests(unittest.TestCase):
         root = json.dumps({'tree': [{'type': 'tree', 'path': name, 'sha': c * 40}
                                     for name, c in (('Named_Boxarts', 'a'), ('Named_Titles', 'b'), ('Named_Snaps', 'c'))]})
         def answer(url, maximum):
-            if url.endswith('/git/trees/master'):
+            if url.endswith('/git/trees/HEAD'):
                 asked.append(url)
                 return root.encode()
             if '/git/trees/' in url:

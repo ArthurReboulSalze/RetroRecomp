@@ -221,9 +221,6 @@ class LegacyStampTests(unittest.TestCase):
         everywhere, windows = inputs.LEGACY_GAME_STAMPS, inputs.LEGACY_GAME_STAMPS_WINDOWS
         for table in (everywhere, windows):
             for key, listed in table.items():
-                if key == 'saturn':      # its development stamp of 31 December 2026: only the cover sources of its profile came after
-                    self.assertEqual(listed, ('46ed27468ce7c78c38ad361c6ae8ceead3d2fe582a710db3d88a2ec7f5d9bdda',))
-                    continue
                 self.assertEqual(listed, (released[key]['game'],), key)
         self.assertEqual(set(everywhere) & set(windows), set())
         # Selectable cores, the CD-i's Digital Video note and the 68000 STOP fix change what these games are.
@@ -280,7 +277,7 @@ class LegacyStampTests(unittest.TestCase):
         from retrorecomp.compatibility import stamp_keys
         for key in (key for system in sorted(inputs.SYSTEMS) for key in stamp_keys(system)):       # a machine, or one of its units
             with patch.dict(inputs.LEGACY_GAME_STAMPS, {key: ('1' * 64,)}), \
-                    patch.dict(inputs.LEGACY_GAME_STAMPS_WINDOWS, {}, clear=True):
+                    patch.dict(inputs.DEVELOPMENT_GAME_STAMPS, {}, clear=True), patch.dict(inputs.LEGACY_GAME_STAMPS_WINDOWS, {}, clear=True):
                 stamps = inputs.legacy_game_stamps(*key.split('/', 1))
             self.assertEqual(stamps, ('1' * 64,))
             self.assertRegex(stamps[0], r'^[0-9a-f]{64}$')
@@ -372,7 +369,7 @@ class LegacyReceiptTests(unittest.TestCase):
         for system in sorted(system for system in inputs.SYSTEMS - {'cps2'} if not inputs.stamp_units(system)):
             with self.subTest(system=system), tempfile.TemporaryDirectory() as folder, \
                     patch.dict(inputs.LEGACY_GAME_STAMPS, {system: ('synthetic-previous-release-' + system,)}), \
-                    patch.dict(inputs.LEGACY_GAME_STAMPS_WINDOWS, {}, clear=True):
+                    patch.dict(inputs.DEVELOPMENT_GAME_STAMPS, {}, clear=True), patch.dict(inputs.LEGACY_GAME_STAMPS_WINDOWS, {}, clear=True):
                 item, parts = self.parts(system)
                 # One form per release shape of the listed stamp (freshness.GAME_KEYS_ADDED), never today's game part. The machines
                 # that read a catalogue have one key more since 1.12.1 (`catalogue`, the set's record), hence one shape more.

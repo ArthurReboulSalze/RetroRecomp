@@ -250,10 +250,19 @@ def _read_image(path: Path) -> bytes:
     return data
 
 
+# A list of a game's disks or tracks, not the game: two games may have the same one, word for word (« disk1.d64, disk2.d64 »).
+SHEETS = frozenset(('.m3u', '.cue', '.ccd', '.gdi', '.toc'))
+
+
 def _rom_key(path: Path) -> str | None:
+    """What a saved cover is filed under: the file's SHA-256, whatever its name; a sheet's own name counts too (Turrican II had taken the
+    box of Maniac Mansion, 31 December 2026)."""
     try:
         with path.open('rb') as rom:
-            return hashlib.file_digest(rom, 'sha256').hexdigest()
+            digest = hashlib.file_digest(rom, 'sha256')
+        if path.suffix.casefold() in SHEETS:
+            digest.update(b'\0' + path.stem.casefold().encode('utf-8', 'surrogatepass'))
+        return digest.hexdigest()
     except OSError:
         return None
 

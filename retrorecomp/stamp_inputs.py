@@ -411,8 +411,6 @@ LEGACY_GAME_STAMPS: dict[str, tuple[str, ...]] = {
     'pce': ('ba9548007e0b9927675f2530ea9298b69ff5aa91aca8e6efd107bc23c8edc598',),
     'pcecd': ('939608ae5cbc4b96098e6482e16b881d1911ae95fec6fb0307e0729c02f29260',),
     'psx': ('e99071e04a922438d0b0aa7c88d1eff84524041816a291c60edcd1eda3ef52f0',),
-    # 1.20.0 in development, 31 December 2026: the stamp of just before the profile named its cover sources, which no game reads.
-    'saturn': ('46ed27468ce7c78c38ad361c6ae8ceead3d2fe582a710db3d88a2ec7f5d9bdda',),
     'scummvm': ('ea4b2e46155f700fac132ef7c5b423fb34fc4eadc7d00badd12295529f04fa88',),
     'sys16': ('163594d36e1972d1aa77dca83033ed742594a0cd774c318da1f8ad50cccae5a3',),
     'sys18': ('214cf27b793f17f038c5deb3030afedabe74ccff003eb0a33bd2175fafb94693',),
@@ -421,6 +419,11 @@ LEGACY_GAME_STAMPS: dict[str, tuple[str, ...]] = {
     'x68': ('c20fe31c34050c4a38640f83f0b820c593e192d8bf645e496dd49300e7c63649',),
     'xboard': ('0c9d82a5b79fd511b686418d8767271d54284103f11bc049dcd4b365105628b0',),
     'yboard': ('e762f8d2b64190a687538edc228fb48f9557410efaa915157f2c267fc6947dab',),
+}
+# Game stamps of a development build whose games are the same, for the machines no release has converted yet: the maintainer's own games keep
+# their place. Never a release's (LEGACY_GAME_STAMPS). The Saturn's of 31 December 2026: after it, only its profile named its cover sources.
+DEVELOPMENT_GAME_STAMPS: dict[str, tuple[str, ...]] = {
+    'saturn': ('46ed27468ce7c78c38ad361c6ae8ceead3d2fe582a710db3d88a2ec7f5d9bdda',),
 }
 # The same for the Windows converter only: on Linux these games really change (the Mega Drive, the Super Nintendo and the NES
 # take the clang profile or link-time optimisation there since 1.15.2).

@@ -32,7 +32,12 @@ class GunSourceTests(unittest.TestCase):
             text = read(path)
             if '.pointer_input' not in text:
                 continue
-            self.assertIn('static void pointer_input(int player, RrhkPointer p)', text, path.name)
+            self.assertRegex(text, r'static void pointer_input\(int player, RrhkPointer \w+\)', path.name)
+            if path.name == 'rrhk_saturn.c':
+                # A Virtua Gun in each port, or the pads (tests/test_saturn_adapter.py plays its page).
+                self.assertIn('.pointer_players = RR_SATURN_GUN ? 2 : 0', text)
+                self.assertIn('pointers[player] = pointer;', text)
+                continue
             if path.name == 'rrhk_md.c':
                 # Two Konami Justifiers: the second player's aim goes to the second gun.
                 self.assertIn('.pointer_players = RR16_GUNS', text)     # guns16.py's one count (review G3)

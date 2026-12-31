@@ -22,7 +22,7 @@ from functools import lru_cache
 
 from .stamp_inputs import (  # noqa: F401  (re-exported: the tables used to live here)
     ALL, BINARY_SUFFIXES, BUILD_MODULES, HOST_FILES, HOST_MODULES, HOST_NATIVE, HOST_NATIVE_PREFIXES, HOST_PREFIXES,
-    INPUTS, INTERFACE_MODULES, JUDGE_MODULES, LEGACY_GAME_STAMPS, LEGACY_GAME_STAMPS_WINDOWS, RAW_FILES, TEXT_SUFFIXES, VALUE_MODULES)
+    DEVELOPMENT_GAME_STAMPS, INPUTS, INTERFACE_MODULES, JUDGE_MODULES, LEGACY_GAME_STAMPS, LEGACY_GAME_STAMPS_WINDOWS, RAW_FILES, TEXT_SUFFIXES, VALUE_MODULES)
 from .systems import system_ids
 
 # Every console the converter knows: the profiles' list.
@@ -74,10 +74,10 @@ def _windows() -> bool:
 
 def legacy_game_stamps(system, unit=''):
     """The previous release's game stamps whose exports stay upgradable here: those listed for every converter, and on
-    Windows those listed for the Windows converter only."""
+    Windows those listed for the Windows converter only; then those of a development build (DEVELOPMENT_GAME_STAMPS)."""
     name = _unit(system, unit)
     windows = LEGACY_GAME_STAMPS_WINDOWS.get(name, ()) if _windows() else ()
-    return (*LEGACY_GAME_STAMPS.get(name, ()), *windows)
+    return (*LEGACY_GAME_STAMPS.get(name, ()), *windows, *DEVELOPMENT_GAME_STAMPS.get(name, ()))
 
 
 def role(name):
