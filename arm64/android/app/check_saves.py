@@ -1,0 +1,339 @@
+"""check_saves.py: the copy of the player's saves (src/Saves.java, the very file of the app) run on this computer: out of one phone and back into another, a file that lies, a phone
+that is full, an app killed at every step. Needs what check_link.py needs:  RR_JSON_JAR=json-20250517.jar python -B arm64/android/app/check_saves.py"""
+import hashlib
+import io
+import json
+import os
+import shutil
+import subprocess
+import tempfile
+import unittest
+import zipfile
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+HARNESS = r'''
+package com.retrorecomp.app;
+import java.io.*; import java.util.*; import java.nio.file.*; import org.json.*;
+class SavesHarness {
+    static long room = Long.MAX_VALUE;
+    static long room(File root) { return room; }
+    static boolean over(File from, File to) { try { Files.move(from.toPath(), to.toPath(), StandardCopyOption.REPLACE_EXISTING); return true; } catch (IOException e) { return false; } }
+    static final Map<String, String> machines = Map.of("Nintendo NES", "nes", "Amstrad CPC", "cpc", "Master System", "sms");
+    public static void main(String[] a) throws Exception {
+        BufferedReader in = new BufferedReader(new InputStreamReader(System.in, "UTF-8"));
+        PrintStream out = new PrintStream(System.out, true, "UTF-8");
+        for (String l; (l = in.readLine()) != null; ) {
+            String[] w = l.split("\t", -1); Object said = "ok";
+            Saves s = new Saves(new File(w[1]), machines::get);
+            try {
+                if (w[0].equals("room")) room = Long.parseLong(w[2]);
+                if (w[0].equals("mend")) s.mend();
+                if (w[0].equals("copy")) try (OutputStream to = new FileOutputStream(w[2])) {
+                    long most = Long.parseLong(w[4]);
+                    Saves.Made made = s.copy(new FilterOutputStream(to) { long all; @Override public void write(int b) throws IOException { write(new byte[] {(byte)b}, 0, 1); } @Override public void write(byte[] b, int at, int n) throws IOException { if ((all += n) > most) throw new IOException("no space left"); out.write(b, at, n); } }, new JSONObject(w[3]), "1.0");
+                    said = made == null ? "nothing" : made.games + " " + made.bytes;
+                }
+                if (w[0].equals("check")) try (InputStream f = new FileInputStream(w[2])) { s.check(f); }
+                if (w[0].equals("open") || w[0].equals("bring")) try (InputStream f = new FileInputStream(w[2])) {
+                    Saves.Plan p = s.open(f);
+                    JSONObject games = new JSONObject();
+                    for (Saves.Kept k : p.games) games.put(k.id(), k.title + "|" + new String[] {"new", "same", "other"}[k.state] + (k.present ? "" : "|waits"));
+                    said = new JSONObject().put("games", games).put("new", new JSONArray(p.newSettings)).put("other", new JSONArray(p.otherSettings)).put("waiting", p.waiting());
+                    if (w[0].equals("bring")) {
+                        int at = Integer.parseInt(w[5]); boolean halt = w[6].equals("halt");
+                        Saves.step = n -> { if (n == at) { if (halt) Runtime.getRuntime().halt(7); throw new IllegalStateException("at " + n); } };
+                        JSONObject[] player = {null};
+                        s.bring(p, new HashSet<>(Arrays.asList(w[3].split(";"))), new HashSet<>(Arrays.asList(w[4].split(";"))), one -> player[0] = one);
+                        said = ((JSONObject)said).put("player", player[0]);
+                    }
+                }
+            } catch (Saves.Refused e) { said = "refused " + e.word + " " + e.getMessage(); }
+            catch (Throwable e) { said = "threw " + e; }
+            Saves.step = n -> { };
+            out.println(String.valueOf(said).replace('\n', ' '));
+        }
+    }
+}
+'''
+NES, CPC = 'Nintendo NES', 'Amstrad CPC'
+ONE, TWO, THREE = (hashlib.sha256(name).hexdigest() for name in (b'one', b'two', b'three'))
+
+
+def fnv(text, start):
+    for byte in text.encode():
+        start = (start ^ byte) * 0x100000001b3 % 2 ** 64
+    return f'g{start:016x}'
+
+
+def resume(root, path):
+    """The name of a game's « Resume last session » (rrhk_resume.inc)."""
+    return fnv(f'{Path(root).as_posix()}/Games/{path}'.lower(), 0xcbf29ce484222325)
+
+
+def framing(file):
+    """That of its picture's framing (rrhk_profile_switch.inc, rrhk_game_key)."""
+    return fnv(file, 1469598103934665603)
+
+
+class SavesTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.built = Path(tempfile.mkdtemp())
+        cls.addClassCleanup(shutil.rmtree, cls.built, True)
+        jar = os.environ['RR_JSON_JAR']
+        for name in ('Saves', 'Calls'):
+            source = (HERE / f'src/{name}.java').read_text(encoding='utf-8').replace('root.getUsableSpace()', 'SavesHarness.room(root)')
+            if os.name == 'nt':                 # a phone renames over the file that is there; Java on Windows does not
+                source = source.replace('made.renameTo(what)', 'SavesHarness.over(made, what)')
+            (cls.built / f'{name}.java').write_text(source, encoding='utf-8')
+        (cls.built / 'SavesHarness.java').write_text(HARNESS, encoding='utf-8')
+        subprocess.run(['javac', '-encoding', 'UTF-8', '-cp', jar, '-d', str(cls.built), *(str(cls.built / f'{name}.java') for name in ('Saves', 'Calls', 'SavesHarness'))], check=True)
+        cls.run_with = ['java', '-Xmx96m', '-cp', os.pathsep.join((str(cls.built), str(Path(jar).resolve()))), 'com.retrorecomp.app.SavesHarness']
+
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
+        self.addCleanup(folder.cleanup)
+        self.top = Path(folder.name)
+        self.app = None
+        self.zip = self.top / 'saves.zip'
+
+    def do(self, *words):
+        if self.app is None or self.app.poll() is not None:
+            self.app = subprocess.Popen(self.run_with, stdin=subprocess.PIPE, stdout=subprocess.PIPE, encoding='utf-8')
+            for pipe in (self.app.stdin, self.app.stdout):
+                self.addCleanup(pipe.close)
+            self.addCleanup(self.app.wait)
+            self.addCleanup(self.app.kill)
+        self.app.stdin.write('\t'.join(str(word) for word in words) + '\n')
+        self.app.stdin.flush()
+        said = self.app.stdout.readline().strip()
+        return json.loads(said) if said.startswith('{') else said
+
+    # --- phones
+
+    def phone(self, name, files, **cards):
+        """`cards`: file name -> (console, dump, title, [names of its saves], here)."""
+        root = self.top / name
+        root.mkdir(parents=True, exist_ok=True)
+        for path, text in files.items():
+            place = root / 'Games' / path
+            place.parent.mkdir(parents=True, exist_ok=True)
+            place.write_bytes(text if isinstance(text, bytes) else text.encode())
+        for file, (console, dump, title, names, here) in cards.items():
+            card = root / 'Cards' / console / file
+            card.mkdir(parents=True)
+            (card / ('card.json' if here else 'former.json')).write_text(json.dumps({'system': 'nes', 'identity': dump, 'title': title, 'saves': names}))
+            if here:
+                (root / 'Games' / console).mkdir(parents=True, exist_ok=True)
+                (root / 'Games' / console / file).write_bytes(b'\x7fELF the game itself')
+        return root
+
+    def files(self, root, under='Games'):
+        """Everything of `root` that is not a game."""
+        return {path.relative_to(root / under).as_posix(): path.read_bytes().decode() for path in (root / under).rglob('*') if path.is_file() and not path.read_bytes().startswith(b'\x7fELF')}
+
+    def full(self, name='first', **more):
+        """A phone with a game that is here, one deleted, one that nothing is known of, their machines' settings, and what a computer left."""
+        root = self.top / name
+        state = f'{NES}/datas/states/Zelda-{ONE[:12]}.rrstate'
+        ini = f'[NES.Video]\nsync=2\n\n[Resume]\n{resume(root, state)}=1\ng{"0" * 16}=1\n\n[NES.Frame]\n{framing("Zelda")}=1,2\n'
+        return self.phone(name, {
+            f'{NES}/datas/games/Zelda-{ONE[:12]}.sav': 'save one', state: 'quick one', state + '.last': 'last one', state + '.slot2': 'slot', state + '.slot2.shot': 'picture', state + '.undo1': 'passing',
+            f'{NES}/datas/games/Zelda-{ONE[:12]}.sav.tmp': 'half', f'{NES}/datas/profiles/Zelda.ini': f'[Retro-Recomp.Profile]\nenabled=1\n[Resume]\n{resume(root, state)}=1\n', f'{NES}/datas/Retro-Recomp.ini': ini,
+            f'{NES}/datas/games/Tetris-{TWO[:12]}/Tetris-{TWO[:12]}.sav': 'save two', f'{CPC}/datas/games/cpc-{THREE[:12]}/player.cfg': 'three', f'{CPC}/datas/games/cpc-{THREE[:12]}/quick.rrstate': 'quick three',
+            f'{CPC}/datas/Retro-Recomp.ini': '[CPC.Video]\nsync=3\n', f'{NES}/datas/fallbacks/x.json': 'hints', **more}, Zelda=(NES, ONE, 'Zelda II', ['Zelda', 'Zelda'], True), Tetris=(NES, TWO, 'Tetris', ['Tetris', 'Tetris'], False))
+
+    def copy(self, root, player='{}'):
+        said = self.do('copy', root, self.zip, player, 2 ** 40)
+        self.assertRegex(said, r'^\d+ \d+$')
+        return said
+
+    def bring(self, root, games=(), settings=(), at=0, how=''):
+        return self.do('bring', root, self.zip, ';'.join(games), ';'.join(settings), at, how)
+
+    # --- there and back
+
+    def test_a_new_phone_has_what_the_other_had(self):
+        first = self.full()
+        os.utime(first / f'Games/{NES}/datas/games/Zelda-{ONE[:12]}.sav', (1_600_000_000, 1_600_000_000))
+        player = {'favorites': {f'nes:{ONE}': True}, 'names': {f'nes:{TWO}': 'My Tetris'}, 'played': {f'nes:{ONE}': 5}, 'phone': 'phone-id', 'computers': {'secretword': 'PC of Arthur'}, 'pc_theme': 'colours', 'language': 'fr'}
+        self.assertTrue(self.copy(first, json.dumps(player)).startswith('3 '))
+        self.assertEqual(self.do('check', first, self.zip), 'ok')
+        with zipfile.ZipFile(self.zip) as made:
+            inside = b''.join(made.read(name) for name in made.namelist())
+        for never in (b'\x7fELF', b'secretword', b'PC of', b'phone-id', b'colours', b'hints', b'passing', b'half'):
+            self.assertNotIn(never, inside)
+        other = self.top / 'elsewhere/files'
+        other.mkdir(parents=True)
+        said = self.do('open', other, self.zip)
+        self.assertEqual((said['games'], said['new'], said['other'], said['waiting']), ({f'{NES}/{ONE[:12]}': 'Zelda II|new|waits', f'{NES}/{TWO[:12]}': 'Tetris|new|waits', f'{CPC}/{THREE[:12]}': 'cpc|new|waits'}, [CPC, NES], [], 3))
+        self.assertEqual(self.bring(other)['player'], {key: player[key] for key in ('favorites', 'names', 'played')})
+        had, has = self.files(first), self.files(other)
+        for path in [p for p in had if 'undo' in p or '.tmp' in p or 'fallbacks' in p]:
+            had.pop(path)
+        old, new = (resume(root, f'{NES}/datas/states/Zelda-{ONE[:12]}.rrstate') for root in (first, other))
+        self.assertEqual(has[f'{NES}/datas/profiles/Zelda.ini'], had.pop(f'{NES}/datas/profiles/Zelda.ini').replace(old, new))
+        ini = has.pop(f'{NES}/datas/Retro-Recomp.ini')
+        for line in ('sync=2', f'{new}=1', f'{framing("Zelda")}=1,2'):
+            self.assertEqual(ini.splitlines().count(line), 1, ini)
+        self.assertNotIn(old, ini)
+        had.pop(f'{NES}/datas/Retro-Recomp.ini'), has.pop(f'{NES}/datas/profiles/Zelda.ini')
+        self.assertEqual(had, has)
+        self.assertEqual((other / f'Games/{NES}/datas/games/Zelda-{ONE[:12]}.sav').stat().st_mtime, 1_600_000_000)
+        self.assertEqual(sorted(p.name for p in other.iterdir()), ['Cards', 'Games'])
+        self.assertEqual(json.loads((other / f'Cards/{NES}/Zelda/former.json').read_text())['identity'], ONE)
+        self.assertEqual({v.split('|')[1] for v in self.do('open', other, self.zip)['games'].values()}, {'same'})        # a second time: nothing to do
+        self.assertEqual(self.do('open', first, self.zip)['other'], [])
+
+    def test_the_names_of_a_real_game(self):
+        """What the games of ten machines said of themselves on 31 December 2026, from their own logs."""
+        for path, key in (('Amstrad CPC/datas/games/cpc-8d23497fd0f2/quick.rrstate', 'g835744e15b704407'), ('Game Boy/datas/games/marioland-470d6c45c9bc/marioland-470d6c45c9bc.state1', 'gc7d378e34325a77d'),
+                          ('Nintendo NES/datas/states/smb3-4377a7f5e6eb.rrstate', 'g4954e32eec8b37bb'), ('PC Engine/datas/states/victory-769aafaee889.rrstate', 'gf715f5d6153ba796')):
+            self.assertEqual(resume('/home/arthur/arm64/saves-try/files', path), key)
+
+    def test_nothing_to_copy(self):
+        self.assertEqual(self.do('copy', self.phone('empty', {f'{NES}/datas/Retro-Recomp.ini': '[x]\na=1'}), self.zip, '{}', 2 ** 40), 'nothing')
+
+    # --- the same game under another title
+
+    def test_a_save_goes_to_its_game_under_another_title(self):
+        first = self.full()
+        self.copy(first)
+        other = self.phone('other', {}, **{'The Legend of Zelda': (NES, ONE, 'The Legend of Zelda', ['The_Legend_of_Zelda', 'The Legend of Zelda'], True), 'Zelda': (NES, THREE, 'Another', ['Zelda', 'Zelda'], True)})
+        said = self.bring(other)
+        self.assertEqual((said['games'][f'{NES}/{ONE[:12]}'], said['waiting']), ('Zelda II|new', 2))
+        has = self.files(other)
+        state = f'{NES}/datas/states/The_Legend_of_Zelda-{ONE[:12]}.rrstate'
+        self.assertEqual({path: text for path, text in has.items() if ONE[:12] in path}, {f'{NES}/datas/games/The_Legend_of_Zelda-{ONE[:12]}.sav': 'save one', state: 'quick one', state + '.last': 'last one', state + '.slot2': 'slot', state + '.slot2.shot': 'picture'})
+        self.assertIn(f'{resume(other, state)}=1', has[f'{NES}/datas/profiles/The Legend of Zelda.ini'])
+        self.assertIn(f'\n{resume(other, state)}=1\n', has[f'{NES}/datas/Retro-Recomp.ini'])
+        self.assertIn(f'\n{framing("The Legend of Zelda")}=1,2\n', has[f'{NES}/datas/Retro-Recomp.ini'])
+        self.assertNotIn(f'{NES}/datas/profiles/Zelda.ini', has)
+
+    # --- a save that is here already
+
+    def test_a_save_that_is_here_is_replaced_only_when_it_is_said(self):
+        self.copy(self.full())
+        mine = {f'{NES}/datas/games/Zelda-{ONE[:12]}.sav': 'mine', f'{NES}/datas/states/Zelda-{ONE[:12]}.rrstate.slot7': 'mine too', f'{NES}/datas/Retro-Recomp.ini': f'[NES.Video]\nsync=1\n[Resume]\ng{"7" * 16}=1\n'}
+        for name, games, settings in (('keeps', (), ()), ('takes', (f'{NES}/{ONE[:12]}',), (NES,))):
+            other = self.phone(name, mine, Zelda=(NES, ONE, 'Zelda II', ['Zelda', 'Zelda'], True))
+            said = self.do('open', other, self.zip)
+            self.assertEqual((said['games'][f'{NES}/{ONE[:12]}'], said['new'], said['other']), ('Zelda II|other', [CPC], [NES]))
+            self.assertEqual(self.files(other), mine)                           # a question changes nothing
+            self.bring(other, games, settings)
+            has = self.files(other)
+            self.assertEqual(has[f'{NES}/datas/games/Tetris-{TWO[:12]}/Tetris-{TWO[:12]}.sav'], 'save two')
+            self.assertIn(f'g{"7" * 16}=1', has[f'{NES}/datas/Retro-Recomp.ini'])         # another game's line
+            if games:
+                self.assertEqual((has[f'{NES}/datas/games/Zelda-{ONE[:12]}.sav'], f'{NES}/datas/states/Zelda-{ONE[:12]}.rrstate.slot7' in has), ('save one', False))
+                self.assertIn('sync=2', has[f'{NES}/datas/Retro-Recomp.ini'])
+            else:
+                self.assertEqual({path: has[path] for path in mine}, mine)
+            self.assertFalse((other / 'saves-coming').exists())
+
+    # --- a file that lies
+
+    def told(self, change, more=None):
+        """The copy of `full`, its manifest changed and signed again."""
+        with zipfile.ZipFile(self.zip) as made:
+            files = {name: made.read(name) for name in made.namelist()}
+        manifest = json.loads(files['manifest.json'])
+        change(manifest, files)
+        files['manifest.json'] = manifest if isinstance(manifest, bytes) else json.dumps(manifest).encode()
+        files['manifest.sha256'] = hashlib.sha256(files['manifest.json']).hexdigest().encode()
+        out = self.top / 'lies.zip'
+        with zipfile.ZipFile(out, 'w', zipfile.ZIP_DEFLATED) as made:
+            for name, data in {**files, **(more or {})}.items():
+                made.writestr(name, data)
+        return out
+
+    def test_a_file_that_lies_is_refused_whole(self):
+        self.copy(self.full())
+        other = self.phone('other', {f'{NES}/datas/games/Mine-{TWO[:12]}.sav': 'mine'})
+        before = self.files(self.top / 'other', '.')
+        game = lambda key, value: lambda m, f: m['games'][0].__setitem__(key, value)
+        path = lambda value: lambda m, f: m['games'][0]['files'][0].__setitem__('path', value)
+        lies = {f'path {one}': self.told(path(one)) for one in (
+            f'../../x-{ONE[:12]}.sav', f'games/../../../x-{ONE[:12]}', f'/games/x-{ONE[:12]}', f'games/x-{ONE[:12]}/../../../../player.json', f'games/x-{ONE[:12]}/..', f'games/.x-{ONE[:12]}', f'games\\x-{ONE[:12]}', f'reports/x-{ONE[:12]}',
+            'games/x.sav', f'games/x-{TWO[:12]}.sav', 'profiles/Another.ini', 'profiles/../Zelda.ini', 'Retro-Recomp.ini', '', f'games/x-{ONE[:12]}\0', f'games/x-{ONE[:12]}/a/b/c/d', f'games/{"y" * 300}-{ONE[:12]}')}
+        lies.update({f'console {one!r}': self.told(game('console', one)) for one in ('..', '../..', 'a/b', '', '.x', 'datas')})
+        lies.update({f'file {one!r}': self.told(game('file', one)) for one in ('..', '../x', 'a/b')})
+        lies.update({f'names {one!r}': self.told(game('saves', [one])) for one in ('..', '../x', 'a/b')})
+        size = lambda n: lambda m, f: m['games'][0]['files'][0].__setitem__('size', n)
+        lies.update({'smaller': self.told(size(3)), 'larger': self.told(size(2 ** 40)), 'negative': self.told(size(-1)), 'one more': self.told(lambda m, f: None, {'f/99': b'x'}), 'a program': self.told(lambda m, f: None, {'classes.dex': b'x'}),
+                     'one less': self.told(lambda m, f: f.pop('f/2')), 'another digest': self.told(lambda m, f: m['games'][0]['files'][0].__setitem__('sha256', '0' * 64)), 'twice': self.told(lambda m, f: m['games'].append(m['games'][0])),
+                     'two of one place': self.told(lambda m, f: m['games'][0]['files'][1].__setitem__('path', m['games'][0]['files'][0]['path'])), 'another format': self.told(lambda m, f: m.__setitem__('format', 'x')),
+                     'nothing': self.told(lambda m, f: m.clear()), 'odd player': self.told(lambda m, f: m['player'].__setitem__('names', {'a': {'b': 1}})), 'another kind': self.told(game('files', 'x'))})
+        bomb = self.told(lambda m, f: (f.__setitem__('f/1', b'\0' * 50_000_000)))
+        lies['a bomb'] = bomb
+        whole = self.zip.read_bytes()
+        for name, data in {'empty': b'', 'noise': os.urandom(5000), 'a picture': b'\x89PNG' + b'\0' * 100, 'a zip': None, 'deep': b'deep', 'other digest of the manifest': None}.items():
+            lies[name] = self.top / f'{name}.zip'
+            if data is not None and name != 'deep':
+                lies[name].write_bytes(data)
+                continue
+            deep = b'{"format":' + b'[' * 200_000 if name == 'deep' else b'hello'
+            with zipfile.ZipFile(lies[name], 'w') as made:
+                made.writestr('manifest.json' if name != 'a zip' else 'readme.txt', deep)
+                made.writestr('manifest.sha256', hashlib.sha256(deep).hexdigest() if name == 'deep' else '0' * 64)
+        for name, lie in lies.items():
+            with self.subTest(name):
+                self.assertRegex(str(self.do('bring', other, lie, '', '', 0, '')), '^refused copy_wrong ')
+                self.assertEqual(self.files(other, '.'), before)
+        self.assertRegex(self.do('bring', other, self.told(lambda m, f: m.__setitem__('version', 2)), '', '', 0, ''), '^refused copy_newer ')
+        cut = self.top / 'cut.zip'
+        for length in [*range(0, len(whole), max(1, len(whole) // 40)), len(whole) - 1]:                  # cut short anywhere
+            cut.write_bytes(whole[:length])
+            self.assertRegex(str(self.do('open', other, cut)), '^refused copy_wrong ', length)
+        with zipfile.ZipFile(io.BytesIO(whole)) as made:
+            spans = [(one.header_offset + 30 + len(one.filename), one.compress_size) for one in made.infolist()]
+        good, refused = self.do('open', other, self.zip), 0
+        for at in {at for start, length in spans for at in (start, start + length // 2, start + length - 1)}:          # one bit changed in any of its files
+            cut.write_bytes(whole[:at] + bytes([whole[at] ^ 0x10]) + whole[at + 1:])
+            said = self.do('open', other, cut)
+            refused += said != good
+            if said != good:                    # (some bits of a zip mean nothing: every digest is still right)
+                self.assertRegex(str(said), '^refused copy_wrong ', at)
+        self.assertGreater(refused, len(spans))
+        self.assertEqual(self.files(other, '.'), before)
+        self.assertIsInstance(self.bring(other), dict)                  # and the good one still comes
+
+    # --- a phone that is full, an app that is killed
+
+    def test_a_full_place_says_so(self):
+        first, other = self.full(), self.phone('other', {})
+        size = int(self.copy(first).split()[1])
+        for most in (0, 100, self.zip.stat().st_size - 40):
+            self.assertRegex(self.do('copy', first, self.top / 'full.zip', '{}', most), '^threw java.io.IOException: no space')
+        for room in (0, (32 << 20) + 10, (32 << 20) + size - 1):
+            self.do('room', other, room)
+            self.assertRegex(self.do('bring', other, self.zip, '', '', 0, ''), '^refused copy_room ')
+            self.assertEqual(self.files(other, '.'), {})
+
+    def test_killed_or_failed_at_any_step_the_phone_has_what_it_had(self):
+        self.copy(self.full())
+        mine = {f'{NES}/datas/games/Zelda-{ONE[:12]}.sav': 'mine', f'{NES}/datas/states/Zelda-{ONE[:12]}.rrstate.slot7': 'mine too', f'{NES}/datas/Retro-Recomp.ini': '[NES.Video]\nsync=1\n'}
+        choice = (f'{NES}/{ONE[:12]}',), (NES,)
+        other = self.phone('other', mine, Zelda=(NES, ONE, 'Zelda II', ['Zelda', 'Zelda'], True))
+        before, folders = self.files(other, '.'), sorted(p for p in other.rglob('*') if p.is_dir())
+        steps = 0
+        for at in range(1, 100):
+            said = self.bring(other, *choice, at, 'fail')
+            if isinstance(said, dict):
+                break
+            steps = at
+            self.assertRegex(said, '^refused back_failed ')
+            self.assertEqual((self.files(other, '.'), sorted(p for p in other.rglob('*') if p.is_dir())), (before, folders), at)
+        self.assertGreater(steps, 10)
+        shutil.rmtree(other)
+        for at in range(1, steps + 1):
+            other = self.phone('other', mine, Zelda=(NES, ONE, 'Zelda II', ['Zelda', 'Zelda'], True))
+            self.assertEqual(self.bring(other, *choice, at, 'halt'), '')                   # no answer: it is dead
+            self.assertEqual(self.app.wait(), 7)
+            self.assertEqual((self.do('mend', other), self.files(other, '.'), self.do('mend', other)), ('ok', before, 'ok'), at)
+            shutil.rmtree(other)
+
+
+if __name__ == '__main__':
+    unittest.main()

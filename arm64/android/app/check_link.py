@@ -78,7 +78,9 @@ class LinkTests(unittest.TestCase):
         if os.name == 'nt':                 # a phone renames over the file that is there; Java on Windows does not
             source = re.sub(r'\b(\w+)\.renameTo\(', r'Harness.over(\1, ', source)
         (cls.built / 'Calls.java').write_text(source, encoding='utf-8')
-        subprocess.run(['javac', '-encoding', 'UTF-8', '-cp', jar, '-d', str(cls.built), str(cls.built / 'Calls.java'), str(cls.built / 'Harness.java')], check=True)
+        saves = (HERE / 'src/Saves.java').read_text(encoding='utf-8')
+        (cls.built / 'Saves.java').write_text(saves.replace('made.renameTo(what)', 'Harness.over(made, what)') if os.name == 'nt' else saves, encoding='utf-8')
+        subprocess.run(['javac', '-encoding', 'UTF-8', '-cp', jar, '-d', str(cls.built), str(cls.built / 'Calls.java'), str(cls.built / 'Saves.java'), str(cls.built / 'Harness.java')], check=True)
         cls.path = os.pathsep.join((str(cls.built), str(Path(jar).resolve())))
 
     def setUp(self):

@@ -49,10 +49,12 @@ import java.util.concurrent.Executors;
 
 /** The front-end of the PC, made for a finger: the machines in a strip, their covers under it. A tap plays, a long press opens the game's actions; a pad or a keyboard has the PC's buttons. */
 public class Games extends Activity {
-    private static final int GAME = 1, PICTURE = 2;
+    private static final int GAME = 1, PICTURE = 2, COPY = 3, BACK = 4;
     static final int CONTRACT = 1;                                   // android_build.CONTRACT: the games this app can start
     private static final ExecutorService behind = Executors.newSingleThreadExecutor();
     private Library library;
+    private Saves saves;
+    private boolean moving;                                          // the saves go out or come back: no game starts meanwhile
     private FrameLayout root;
     private LinearLayout strip, info, empty;
     private HorizontalScrollView slide;
@@ -79,6 +81,8 @@ public class Games extends Activity {
         Shared.load(this);
         library = new Library(getFilesDir());
         library.phoneName = Link.name(this);
+        saves = new Saves(getFilesDir(), console -> { Shared.Machine m = Shared.machine(console); return m == null ? null : m.id; });
+        behind.execute(() -> { try { saves.mend(); } catch (IOException e) { android.util.Log.w("Retro-Recomp", "the saves of an app that was closed in the middle", e); } });
         try { library.app = getPackageManager().getPackageInfo(getPackageName(), 0).versionName; } catch (PackageManager.NameNotFoundException e) { /* it is this app */ }
         dress();
         if (state != null) { pictureFor = state.getString("picture"); shelf = state.getString("shelf", ""); }
@@ -460,7 +464,7 @@ public class Games extends Activity {
     }
     private void delete(Library.Game g) {
         Sheet q = new Sheet(this, true, null, Shared.say("delete_question", "title", g.title), Shared.say("delete_note"), this::shut);
-        q.buttons(Shared.say("cancel"), Shared.say("delete_yes"), () -> { q.close(); library.delete(g); fill(false); });
+        q.buttons(Shared.say("cancel"), Shared.say("delete_yes"), () -> { q.close(); if (moving) return; library.delete(g); fill(false); });
         open(q, () -> delete(g));
     }
     private void rename(Library.Game g, String text) {
@@ -479,6 +483,8 @@ public class Games extends Activity {
         TextView[] order = new TextView[1];
         s.row(R.drawable.i_sync, Shared.say("pc_games"), null, false, () -> { s.close(); fromPc(null); });
         order[0] = s.row(R.drawable.i_sort, Shared.say("sort"), Shared.say(library.order()), false, () -> { library.nextOrder(); order[0].setText(Shared.say(library.order())); fill(!pad); });
+        s.row(R.drawable.i_out, Shared.say("copy_make"), null, false, () -> { s.close(); makeCopy(); });
+        s.row(R.drawable.i_in, Shared.say("copy_back"), null, false, () -> { s.close(); pick(new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"), BACK, "back_failed"); });
         s.row(R.drawable.i_theme, Shared.say("theme"), Shared.say("theme_" + Shared.theme), false, this::chooseTheme);
         s.row(R.drawable.i_globe, Shared.say("language"), Shared.languageName(Shared.language), false, this::chooseLanguage);
         s.row(R.drawable.i_info, Shared.say("about"), null, false, this::about);
@@ -561,6 +567,88 @@ public class Games extends Activity {
         });
     }
 
+    // ---- the player's saves, in one file of his (Saves)
+
+    /** Android's own window to choose a place: it asks for no permission. */
+    private void pick(Intent what, int request, String without) {
+        if (moving) return;
+        if (closing()) { say("busy"); return; }                      // a game writes its saves as it ends
+        try { startActivityForResult(what, request); } catch (android.content.ActivityNotFoundException e) { tell(without, ""); }
+    }
+    private void makeCopy() {
+        pick(new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("application/zip").putExtra(Intent.EXTRA_TITLE, "Retro-Recomp saves " + LocalDate.now() + ".zip"), COPY, "copy_failed");
+    }
+    /** Written, then read back whole: the player may be about to remove the app. */
+    private void copyTo(Uri place) {
+        org.json.JSONObject mine = library.mine();
+        away("copy_failed", () -> {
+            boolean good = false;
+            try {
+                Saves.Made made;
+                try (java.io.OutputStream out = writing(place)) { made = saves.copy(out, mine, library.app); }
+                if (made != null) try (java.io.InputStream in = getContentResolver().openInputStream(place)) { saves.check(in); }
+                good = made != null;
+                return () -> { if (made == null) tell("copy_none", ""); else tell("copy_done", count(made.games) + " · " + Formatter.formatShortFileSize(this, made.bytes) + "\n" + Shared.say("copy_done_text")); };
+            } catch (Saves.Refused e) { throw new Saves.Refused("copy_failed", e); }
+            finally { if (!good) try { android.provider.DocumentsContract.deleteDocument(getContentResolver(), place); } catch (Exception e) { /* it stays, and is refused when it is read */ } }
+        });
+    }
+    private java.io.OutputStream writing(Uri place) throws IOException {
+        try { java.io.OutputStream out = getContentResolver().openOutputStream(place, "wt"); if (out != null) return out; } catch (IOException | RuntimeException e) { /* a place that knows only « w » */ }
+        java.io.OutputStream out = getContentResolver().openOutputStream(place, "w");
+        if (out == null) throw new IOException("no place to write to");
+        return out;
+    }
+    private void copyFrom(Uri place) {
+        away("copy_wrong", () -> {
+            Saves.Plan p;
+            try (java.io.InputStream in = getContentResolver().openInputStream(place)) { if (in == null) throw new IOException("nothing to read"); p = saves.open(in); }
+            boolean asks = p.count(Saves.Kept.NEW) + p.count(Saves.Kept.OTHER) + p.newSettings.size() + p.otherSettings.size() > 0;
+            if (!asks) saves.bring(p, java.util.Set.of(), java.util.Set.of(), library::back);
+            return () -> { if (asks) bringBack(p, new java.util.HashSet<>(), new java.util.HashSet<>()); else { tell("back_same", ""); look(); } };
+        });
+    }
+    /** What comes back, and what is here already: nothing of the phone is replaced that was not ticked. */
+    private void bringBack(Saves.Plan p, java.util.Set<String> games, java.util.Set<String> settings) {
+        int fresh = p.count(Saves.Kept.NEW), other = p.count(Saves.Kept.OTHER) + p.otherSettings.size(), waiting = p.waiting();
+        StringBuilder about = new StringBuilder(Shared.say("back_of", "date", date(p.made)));
+        if (fresh > 0) about.append("\n").append(Shared.say("back_new", "games", count(fresh)));
+        if (waiting > 0) about.append("\n").append(Shared.say("back_waiting", "games", count(waiting)));
+        boolean[] yes = new boolean[1];
+        Sheet q = new Sheet(this, true, null, Shared.say("back_question"), about.toString(), () -> { shut(); if (!yes[0]) behind.execute(saves::drop); });
+        if (other > 0) {
+            q.note(Shared.say("back_other"));
+            for (Saves.Kept k : p.games) if (k.state == Saves.Kept.OTHER) q.tick(titled(k, p), Shared.say("back_dates", "here", date(k.here), "there", date(k.there)), games.contains(k.id()), () -> flip(games, k.id()));
+            for (String console : p.otherSettings) q.tick(called(console), Shared.say("back_settings"), settings.contains(console), () -> flip(settings, console));
+        }
+        q.buttons(Shared.say("cancel"), Shared.say("back_yes"), () -> {
+            yes[0] = true; q.close();
+            if (closing()) { behind.execute(saves::drop); say("busy"); return; }
+            int all = fresh + games.size();
+            away("back_failed", () -> { saves.bring(p, games, settings, library::back); return () -> { tell("back_done", count(all) + (waiting > 0 ? "\n" + Shared.say("back_waiting", "games", count(waiting)) : "")); look(); }; });
+        });
+        open(q, () -> bringBack(p, games, settings));
+    }
+    private static boolean flip(java.util.Set<String> in, String one) { if (in.remove(one)) return false; in.add(one); return true; }
+    private String titled(Saves.Kept k, Saves.Plan p) { org.json.JSONObject names = p.player.optJSONObject("names"); String own = names == null ? "" : names.optString(k.system + ":" + k.identity); return own.isEmpty() ? k.title : own; }
+    private static String count(int n) { return Shared.say(n == 1 ? "game" : "games", "count", n); }
+    private static String date(long when) { return java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.MEDIUM, java.text.DateFormat.SHORT, new java.util.Locale(Shared.language)).format(new java.util.Date(when)); }
+    private void tell(String title, String text) { Sheet q = new Sheet(this, true, null, Shared.say(title), text.isEmpty() ? null : text, this::shut); q.buttons(null, Shared.say("ok"), q::close); open(q, () -> tell(title, text)); }
+    private interface Work { Runnable run() throws IOException; }
+    /** Files are read and written away from the screen; what `work` gives back is then done on it. `otherwise`: what is said of an error that has no word of its own. */
+    private void away(String otherwise, Work work) {
+        moving = true;
+        Sheet wait = new Sheet(this, true, null, Shared.say("copy_wait"), null, this::shut);
+        open(wait, () -> { });
+        behind.execute(() -> {
+            Runnable then;
+            try { then = work.run(); }
+            catch (Exception e) { android.util.Log.w("Retro-Recomp", "the saves", e); String word = e instanceof Saves.Refused ? ((Saves.Refused)e).word : otherwise; then = () -> tell(word, ""); }
+            Runnable last = then;
+            runOnUiThread(() -> { moving = false; if (isDestroyed()) return; if (wait.getParent() != null) wait.close(); last.run(); });
+        });
+    }
+
     // ---- games that come from the computer
 
     /** The page « My PC »: the phone listens from here on, and only then (Arthur, 27 December 2026: started by hand each time, even with a computer it knows). */
@@ -623,7 +711,7 @@ public class Games extends Activity {
     // ---- a game
 
     private void play(Library.Game g) {
-        if (g == null || starting || launched) return;
+        if (g == null || starting || launched || moving) return;
         if (g.contract > CONTRACT) { say("newer"); return; }            // made by a computer that is ahead of this app
         library.played(g);
         play(g.file.getPath(), null, 60);
@@ -647,5 +735,7 @@ public class Games extends Activity {
         if (result != RESULT_OK || data == null) return;
         if (request == GAME && data.getStringExtra("game") != null) play(data.getStringExtra("game"), data.getStringArrayExtra("args"), 60);
         if (request == PICTURE && data.getData() != null && pictureFor != null) cover(new File(pictureFor), data.getData());
+        if (request == COPY && data.getData() != null) copyTo(data.getData());
+        if (request == BACK && data.getData() != null) copyFrom(data.getData());
     }
 }

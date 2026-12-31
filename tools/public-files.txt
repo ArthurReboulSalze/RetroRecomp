@@ -62,6 +62,7 @@ arm64/README.md
 arm64/android/android.sh
 arm64/android/app/AndroidManifest.xml
 arm64/android/app/check_link.py
+arm64/android/app/check_saves.py
 arm64/android/app/check_screens.py
 arm64/android/app/shared.py
 arm64/android/app/src/Bars.java
@@ -74,6 +75,7 @@ arm64/android/app/src/Library.java
 arm64/android/app/src/Link.java
 arm64/android/app/src/Pad.java
 arm64/android/app/src/Play.java
+arm64/android/app/src/Saves.java
 arm64/android/app/src/Shared.java
 arm64/android/app/src/Sheet.java
 arm64/android/app/src/Wall.java
