@@ -63,7 +63,8 @@ class CompiledGamesTests(TestCase):
         self.assertEqual(named(core='functions'), 'Functions')
         self.assertEqual(named(backend='functions'), 'Functions')           # as a report of 1.15.1 says it
         self.assertEqual(named(core='one-day'), '—')                        # not one this version knows: no guess
-        self.assertEqual(named(system={'id': 'md'}), '')                    # a machine of one core
+        self.assertEqual(named(system={'id': 'md'}), 'segagenesisrecomp')   # a machine of one core
+        self.assertEqual(named(system={'id': 'md'}, core='one-day'), '—')
         self.assertEqual(self.inventory.core_name(Game(str(self.exe), 'sms', self.identity, 'Example')), '—')      # no report beside it
 
     def test_a_row_read_before_its_machine_had_a_choice_of_core_is_read_once_more(self):

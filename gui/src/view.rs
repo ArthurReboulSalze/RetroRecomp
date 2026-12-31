@@ -240,6 +240,8 @@ pub enum Target {
     GBar,
     Card(crate::games::CardBtn),
     CardInfo,
+    /// The card's line « Core: … », where there is something to say of it.
+    CardCore,
     /// The multiplayer pane, whose own buttons are mp.rs's.
     Multi,
     /// The wordmark and its motto: the site's home page.

@@ -1300,6 +1300,8 @@ impl App {
                 self.card_follow();
             }
             Target::Card(btn) if !right => self.card_button(btn),
+            // a finger has no pointer to rest
+            Target::CardCore if !right => self.ui.tooltip = self.ui.tooltip_for(target).map(|text| (text, self.mouse)),
             Target::Grip(grip) if !right => self.grip_press(grip),
             _ => {}
         }
@@ -1400,7 +1402,7 @@ impl App {
             }
         }
         let card = &mut self.ui.games.card;
-        if self.ui.games.open && card.info_lines > 0 && !card.info_hover {
+        if self.ui.games.open && card.info_lines > 0 && !card.info_hover && self.ui.hover != Some(Target::CardCore) {
             let touched = *card.info_touched.get_or_insert_with(Instant::now);
             let due = touched + INFO_REST.max(INFO_STEP);
             if due <= Instant::now() {

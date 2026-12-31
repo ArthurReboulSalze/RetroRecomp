@@ -40,7 +40,8 @@ b = Bridge(C()); b.language = sys.argv[1]; print(json.dumps(b.op_options()))";
 fn machines(root: &std::path::Path, language: &str) -> Json {
     let script = "import json, sys; from retrorecomp.gui_common import PROFILES\n\
 from retrorecomp.console_menu import alphabetical, family, machine_tip, maker, menu_label\n\
-print(json.dumps([{'id': p.id, 'label': menu_label(p, sys.argv[1]), 'name': p.name, 'family': family(p), 'maker': maker(p), 'tip': machine_tip(p, sys.argv[1])}\n\
+from retrorecomp.machine_cores import names\n\
+print(json.dumps([{'id': p.id, 'label': menu_label(p, sys.argv[1]), 'name': p.name, 'family': family(p), 'maker': maker(p), 'tip': machine_tip(p, sys.argv[1]), 'cores': names(p.id)}\n\
 for p in alphabetical(PROFILES, lambda p: menu_label(p, sys.argv[1]))]))";
     let data = std::env::temp_dir().join("retro-recomp-preview-data");
     let output = crate::process::command(python()).args(["-B", "-c", script, language]).current_dir(root)
@@ -233,7 +234,7 @@ fn preview() {
         ui.system_order.push(id.into());
         ui.systems.insert(id.into(), System { id: id.into(), label: label.into(), name: name.into(),
                                               video_modes: vec!["pal".into(), "ntsc".into()], fallback_display: "cycles".into(), bundles: false, session: true, memory: Some(crate::memory::Layout { folder: "/library".into(), glob: "*/compilation.json".into(), grandfolder: false, companion: None }),
-                                              handheld: (false, false), family: "home".into(), maker: if id == "sms" { "Sega" } else { "Nintendo" }.into(), tip: String::new() });
+                                              handheld: (false, false), family: "home".into(), maker: if id == "sms" { "Sega" } else { "Nintendo" }.into(), tip: String::new(), cores: Vec::new() });
     }
     ui.queue.rows = vec![
         row("r0", "Alex Kidd in Miracle World", "sms", "created", r#"{"status":"success","interpreter_cycles":12,"executable":"/x"}"#),
@@ -1460,7 +1461,7 @@ fn window_ui(language: &str) -> Ui {
         ui.system_order.push(id.into());
         ui.systems.insert(id.into(), System { id: id.into(), label: label.into(), name: label.into(), video_modes: vec!["pal".into(), "ntsc".into()],
                                               fallback_display: String::new(), bundles: false, session: true, memory: None, handheld: (false, false),
-                                              family: "home".into(), maker: String::new(), tip: String::new() });
+                                              family: "home".into(), maker: String::new(), tip: String::new(), cores: Vec::new() });
     }
     games(&mut ui, &PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(".."));
     ui.games.open = true;

@@ -137,7 +137,13 @@ fn core_pictures() {
     }
 }
 
-/// The « Core » column of Compiled Games in both styles: games of machines with a choice of core and of others.
+/// What the card says of the four games shown on it.
+const CARDS: [&str; 4] = [r#"{"release":"1991","developer":"Capcom","publisher":"Capcom","genre":"Fighting","players":"1-2"}"#,
+                          r#"{"release":"1991","developer":"Magnetic Fields","publisher":"Gremlin","genre":"Racing","players":"1-2"}"#,
+                          r#"{"release":"1994","developer":"Sculptured Software","publisher":"Acclaim","genre":"Fighting","players":"1-2"}"#,
+                          r#"{"release":"1989","developer":"Sega","publisher":"Sega","genre":"Beat 'em up","players":"1-2"}"#];
+
+/// The « Core » column of Compiled Games in both styles: games of machines with a choice of core and of others, and the card with the tooltip of its line.
 #[test]
 #[ignore = "writes pictures: RETRO_RECOMP_PREVIEW=<folder>"]
 fn core_column_pictures() {
@@ -147,13 +153,17 @@ fn core_column_pictures() {
     let language = std::env::var("RETRO_RECOMP_PREVIEW_LANGUAGE").unwrap_or_else(|_| "en".into());
     let mut text = crate::text::Text::load(&root.join("assets"), language == "zh").unwrap();
     let mut icons = crate::icons::Icons::default();
-    let games = [("Alex Kidd in Miracle World", "sms", "RR-Banked", "thorough", "covered", 3, true), ("Ape Escape", "psx", "Beetle PSX", "standard", "no_hints", 0, false),
-                 ("Bomb Jack", "cpc", "", "standard", "no_hints", 0, false), ("Chase H.Q.", "sms", "Functions", "standard", "no_hints", 0, false),
-                 ("Defender of the Crown II", "cdtv", "RR-Chips", "standard", "no_hints", 0, false), ("Lotus Turbo Challenge 2", "amiga", "RR-Chips", "thorough", "no_hints", 0, true),
-                 ("Pinball Fantasies", "a1200", "vAmiga", "extended", "no_hints", 0, false), ("Simon the Sorcerer", "cd32", "vAmiga", "standard", "no_hints", 0, false),
-                 ("Sonic Chaos", "gg", "RR-Banked", "extended", "new_hints", 5, false), ("Sonic the Hedgehog", "md", "", "thorough", "covered", 2, true),
-                 ("Super Mario Bros. 3", "nes", "", "extended", "no_hints", 0, false), ("The Legend of Zelda: A Link to the Past", "snes", "", "standard", "no_hints", 0, false),
-                 ("WipEout 2097", "psx", "PSXRecomp", "standard", "no_hints", 0, false), ("Zool 2", "a1200", "RR-Chips", "standard", "no_hints", 0, false)];
+    // (title, machine, the core of its row by its place among the machine's, level, state, hints, favourite)
+    let games = [("Alex Kidd in Miracle World", "sms", 0, "thorough", "covered", 3, true), ("Ape Escape", "psx", 0, "standard", "no_hints", 0, false),
+                 ("Bomb Jack", "cpc", 0, "standard", "no_hints", 0, false), ("Chase H.Q.", "sms", 1, "standard", "no_hints", 0, false),
+                 ("Defender of the Crown II", "cdtv", 1, "standard", "no_hints", 0, false), ("Doom", "s32x", 0, "standard", "no_hints", 0, false),
+                 ("Golden Axe", "sys16", 0, "extended", "no_hints", 0, false), ("Lotus Turbo Challenge 2", "amiga", 1, "thorough", "no_hints", 0, true),
+                 ("Metal Slug", "ng", 0, "thorough", "covered", 2, true), ("Mortal Kombat II", "snes", 0, "extended", "no_hints", 0, false),
+                 ("Simon the Sorcerer", "cd32", 0, "standard", "no_hints", 0, false), ("Sonic Chaos", "gg", 0, "extended", "new_hints", 5, false),
+                 ("Sonic the Hedgehog", "md", 0, "thorough", "covered", 2, true), ("Street Fighter II", "cps1", 0, "thorough", "no_hints", 0, true),
+                 ("Super Mario 64", "n64", 0, "standard", "no_hints", 0, false), ("Super Mario Bros. 3", "nes", 0, "extended", "no_hints", 0, false),
+                 ("Tetris", "gb", 0, "thorough", "no_hints", 0, false), ("The Legend of Zelda: A Link to the Past", "snes", 0, "standard", "no_hints", 0, false),
+                 ("WipEout 2097", "psx", 1, "standard", "no_hints", 0, false), ("Xevious", "atarist", 0, "standard", "no_hints", 0, false)];
     for (style, retro) in [("modern", false), ("retro", true)] {
         let mut ui = crate::app::preview::modern_scenes::modern(&root, &language);
         if retro {
@@ -162,19 +172,28 @@ fn core_column_pictures() {
         }
         ui.games.list = games.iter().enumerate().map(|(index, &(title, system, core, level, status, hints, favorite))| crate::games::Game {
             key: format!("/games/{index}"), executable: format!(r"D:\Games\{title}.exe"), system: system.into(), identity: format!("{index:064}"), title: title.into(), real_title: title.into(),
-            level: level.into(), version: "1.20.0".into(), status: status.into(), hints, favorite, core: core.into(), target: "Windows".into(), modified: index as i64, ..Default::default()
+            level: level.into(), version: "1.20.0".into(), status: status.into(), hints, favorite, core: ui.systems[system].cores[core].name.clone(), target: "Windows".into(), modified: index as i64, ..Default::default()
         }).collect();
         (ui.games.open, ui.games.loaded) = (true, true);
-        ui.games.selected = ["/games/5".to_string()].into();
-        ui.games.card.key = Some("/games/5".into());
-        ui.games.card.metadata = Json::parse(r#"{"release":"1991","developer":"Magnetic Fields","publisher":"Gremlin","genre":"Racing","players":"1-2"}"#).unwrap();
         let (strings, systems, order) = (&ui.strings, &ui.systems, &ui.system_order);
         ui.games.refilter(strings, systems, order);
-        for (name, size) in [("usual", if retro { (1120, 940) } else { (1500, 950) }), ("least", (1060, 530)), ("upright", (554, 940)), ("wide", (1920, 1030)), ("menu", (1120, 940))] {
-            ui.overlay = None;
+        for (name, size, chosen) in [("usual", if retro { (1120, 940) } else { (1500, 950) }, 13), ("1120", (1120, 940), 13), ("760", (760, 940), 13), ("560", (560, 940), 13), ("least", (1060, 530), 13),
+                                     ("wide", (1920, 1030), 13), ("tip-arcade", (1120, 940), 13), ("tip-amiga", (1120, 940), 7), ("tip-560", (560, 940), 6), ("card-other", (1120, 940), 9), ("menu", (1120, 940), 13)] {
+            (ui.overlay, ui.tooltip, ui.hover) = (None, None, None);
+            ui.games.selected = [format!("/games/{chosen}")].into();
+            ui.games.card.key = Some(format!("/games/{chosen}"));
+            ui.games.card.metadata = Json::parse(CARDS[usize::from(chosen == 7) + 2 * usize::from(chosen == 9) + 3 * usize::from(chosen == 6)]).unwrap();
             if name == "menu" {
                 let heading = crate::view::layout(&ui, &mut text, Scale(1.0), size).games.unwrap().heading;
                 ui.overlay = Some(Overlay::Menu(crate::overlay::Menu::new((heading.x + 330, heading.y + 14), crate::columns::menu_items(&ui, true))));
+            }
+            if name.starts_with("tip") {
+                // drawn once for the place of the line, then with the pointer on it
+                crate::app::preview::modern_scenes::draw(&mut ui, &mut text, &mut icons, size, 1.0);
+                let at = ui.games.card.core_at;
+                assert!(!at.is_empty(), "{style} {name}");
+                ui.hover = Some(crate::view::Target::CardCore);
+                ui.tooltip = ui.tooltip_for(crate::view::Target::CardCore).map(|tip| (tip, (at.x + at.w / 2, at.y + at.h / 2)));
             }
             let pixels = crate::app::preview::modern_scenes::draw(&mut ui, &mut text, &mut icons, size, 1.0);
             let mut file = std::io::BufWriter::new(std::fs::File::create(folder.join(format!("{style}-{name}-{language}.ppm"))).unwrap());

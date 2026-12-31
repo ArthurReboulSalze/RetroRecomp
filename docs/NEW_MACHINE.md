@@ -107,6 +107,7 @@ The registration steps below have the detail; this is the list a reviewer ticks 
 - [ ] `path_spec` with its shapes; the machine kept out of `path_profiles.SHARED_SYSTEMS` (registration 4).
 - [ ] Upstreams declared in `retrorecomp/upstreams.py` and in both tables of [UPSTREAMS.md](UPSTREAMS.md); `python -B
   tools/check_upstreams.py` shows each pin (registration 5).
+- [ ] Its core named in `machine_cores.ONE_CORE`, with whose it is, or for one of our own the projects whose work is in it (registration 5).
 - [ ] Host adapter on the kit, or its own loop calling the kit, with its quick-state family (registration 6).
 - [ ] Report through `report_schema.write_report`, its shape in `_SHAPES`; the fallback counted per CPU and per device, in
   one unit, never added across CPUs (registration 7).
@@ -506,7 +507,10 @@ check between sources, or layout fields, still needs a branch in `_validate_sour
 to `LEGACY_FIELDS` (schema 1 is closed) and leave `shared_knowledge` empty (see "Experimental, then supported"). Gate: G16 later.
 
 **5. Recompiler and runtime.** The machine's own `<module>_conversion.py` (+ `_codegen`, `_build`), pinned engine revision, build through
-`toolchain.py`. Reuse by CPU below. Declare the machine's upstream repositories (engine, reference CPU, libraries, test vectors) in `retrorecomp/upstreams.py` (`MACHINE_UPSTREAMS[<id>]`, or a reason in `NO_UPSTREAM`; an upstream another machine already uses is listed under it too) and add its rows to the two tables of [UPSTREAMS.md](UPSTREAMS.md); `tests/test_upstreams.py` fails otherwise. The module is an interface module of the stamps, so declaring moves no stamp. The counters of the interpreter fallback are per CPU and per cartridge device, in one unit
+`toolchain.py`. Reuse by CPU below. Declare the machine's upstream repositories (engine, reference CPU, libraries, test vectors) in `retrorecomp/upstreams.py` (`MACHINE_UPSTREAMS[<id>]`, or a reason in `NO_UPSTREAM`; an upstream another machine already uses is listed under it too) and add its rows to the two tables of [UPSTREAMS.md](UPSTREAMS.md); `tests/test_upstreams.py` fails otherwise. The module is an interface module of the stamps, so declaring moves no stamp.
+The machine **names its core** in `machine_cores.ONE_CORE`, for the « Core » column of Compiled Games, its card and `games`: another project's core keeps its name and says whose it is
+(« nesrecomp (mstan) »), one of our own is « RR-<name> » and lists in `parts` the projects whose work is in it. It is display alone: no choice, no stamp. `tests/test_core_names.py` fails without it.
+The counters of the interpreter fallback are per CPU and per cartridge device, in one unit
 (`Cpu.unit`), never added across CPUs. Gates: G3, G4, G10.
 
 **6. Host kit.** If the machine fits the 16-bit contract: `native/hostkit/adapters/rrhk_<id>.c` (action table, players, the
@@ -633,7 +637,8 @@ the choice does not show, and the page and the notes say « on Windows ». To be
    in no release's table; `available` alone is for a core some systems do not have, one built on Windows only: it is not offered where the
    function says no), `imported=False` when its converter reads no discovery other players shared (none is then part of its request, and a failed game is
    never converted a second time without them), the path `sections` it learns (some of the machine's `path_spec.sections`) and its
-   `upstreams` (keys of the machine's entries in `upstreams.py`).
+   `upstreams` (keys of the machine's entries in `upstreams.py`). A core of our own lists in `parts` the projects whose work is in it, which the card of a game tells.
+   The machine's line in `ONE_CORE` goes in the same change, and its first core keeps the name it had there: a machine is in one of the two, never in both.
 2. **Give it its files**: a core that is a mode of the machine's own build names the converter's `backend` value it runs
    with (`Core.backend`, every core of that machine then names one) and may own no file; otherwise every file only the new core uses is owned by `stamp_inputs.unit_owner(machine, core)`
    (`'psx/<core>'`) in the machine's `machine_inputs/inputs_<machine>.py`. The primary core is the whole machine (unit `''`, the stamps it had before):

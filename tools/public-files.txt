@@ -2579,6 +2579,7 @@ tests/test_conversion_pause.py
 tests/test_conversion_rewards.py
 tests/test_core_budget.py
 tests/test_core_choice.py
+tests/test_core_names.py
 tests/test_core_records.py
 tests/test_corner_strength.py
 tests/test_cover_apply.py

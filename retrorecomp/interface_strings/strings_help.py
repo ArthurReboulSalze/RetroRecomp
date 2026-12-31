@@ -146,6 +146,7 @@ STRINGS = {
     'credits_sys32_board': ("NEC V60 core, board model and romset catalogue · Aaron Giles, Farfetch'd, R. Belmont, hap, Ariane Fugmann", "Cœur NEC V60, modèle de la carte et catalogue des romsets · Aaron Giles, Farfetch'd, R. Belmont, hap, Ariane Fugmann"),
     'credits_fm_sound': ('FM sound (YM2151, YM3438) · Aaron Giles', 'Son FM (YM2151, YM3438) · Aaron Giles'),
     'credits_opll_sound': ('YM2413 sound · Aaron Giles', 'Son YM2413 · Aaron Giles'),
+    'credits_msx_music': ('YM2413 sound · Mitsutaka Okazaki', 'Son YM2413 · Mitsutaka Okazaki'),
     'credits_mitchell_board': ('Board model, romset catalogue and decryption · Nicola Salmoria; OKI MSM6295 (Mirko Buffoni, Aaron Giles)',
                                'Modèle de la carte, catalogue des romsets et déchiffrement · Nicola Salmoria ; OKI MSM6295 (Mirko Buffoni, Aaron Giles)'),
     'credits_z80': ('Z80 CPU', 'CPU Z80'),

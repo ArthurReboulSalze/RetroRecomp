@@ -25,6 +25,9 @@ STRINGS = {
         'nos propres puces, par sanviler'),
     'core_made_of_chips': ('our own chips',
         'nos propres puces'),
+    # Whose work is in a core of our own ({parts}: the projects, never translated), under its line on the card of Compiled Games.
+    'core_parts': ("Our own core. Other projects' work is in it: {parts}.",
+        "Notre propre cœur. Il contient du travail d'autres projets : {parts}."),
     'reconvert_with': ('Reconvert with {core}…',
         'Reconvertir avec {core}…'),
     'core_change_title': ('{title} with {core}',

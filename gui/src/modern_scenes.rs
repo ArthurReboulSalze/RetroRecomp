@@ -35,7 +35,7 @@ pub(crate) fn modern(root: &std::path::Path, language: &str) -> Ui {
         let text = |key: &str| entry.get(key).str().to_string();
         ui.system_order.push(text("id"));
         ui.systems.insert(text("id"), System { id: text("id"), label: text("label"), name: text("name"), family: text("family"), maker: text("maker"),
-                                               video_modes: vec!["pal".into(), "ntsc".into()], ..Default::default() });
+                                               cores: crate::model::CoreName::list(entry.get("cores")), video_modes: vec!["pal".into(), "ntsc".into()], ..Default::default() });
     }
     ui.log.timed = true;
     for line in ["Retro-Recomp 1.20.0", "Converting 9 ROMs", "Alex Kidd in Miracle World · Master System · NTSC", "Alex Kidd in Miracle World: created · fallback counted, shown in the game",

@@ -29,6 +29,9 @@ it learns stays in its own library folder (`library_root`). docs/NEW_MACHINE.md,
 `--core` and `--<machine>-core` flags, their help and refusals, `games`, the request, the identity and the recipe options all
 read this module; never name a machine, a core id or a `backend` value in the command line's code.
 `tests/test_machine_cores.py` (EveryCoreOnTheCommandLineTests) reaches every declared core, and one registered by the test.
+
+`ONE_CORE` names the core of every other machine (31 December 2026), for display alone: the « Core » column, the card, `games`. A machine is in
+`CORES` or there, never in both nor in neither (tests/test_core_names.py); `cores` stays () for it, so nothing else knows it has a record.
 """
 from __future__ import annotations
 
@@ -78,6 +81,7 @@ class Core:
     as it is; `no_match`: why a game of this core plays no multiplayer match, '' when it does (compiled_games.no_session);
     `identity_labels`: ((name, words), ...), what its games' simulation identity holds that is no choice of the player's, and the words
     the room names it with when two games of this core differ by it (`identity_label`);
+    `parts`: for a core of our own, whose work is in it besides ours (`OneCore.parts`);
     `about` and `made_of`: interface keys, what the core is in a few words, after its name in the tooltip (« our own chips, by … ») and on the card of
     « Reconvert with… » (« our own chips »), '' for nothing;
     `quick_states`, `own_saves`, `own_session`: what a game keeps when its core changes, said on that card (`change_words`): whether this core's games
@@ -107,11 +111,19 @@ class Core:
     identity_labels: tuple[tuple[str, str], ...] = ()
     about: str = ''
     made_of: str = ''
+    parts: tuple[str, ...] = ()
     quick_states: bool = True
     own_saves: bool = False
     carry_saves: str = ''
     own_session: bool = False
 
+
+# Whose work is in the cores of our own, as their credit says it: the project, and its author where its name does not say who that is. The engines and
+# chips of upstreams.py and of the notices a game carries; no BIOS, disc reader or build tool. A part of a part (m68k-recomp-core in segagenesisrecomp,
+# z80-recomp-core in smsggrecomp, both mstan's) is said by the whole.
+SMSGGRECOMP, SEGAGENESISRECOMP = 'smsggrecomp (mstan)', 'segagenesisrecomp (mstan)'
+MUSASHI, Z80 = 'Musashi (Karl Stenerud)', 'z80 (superzazu)'         # the two processors of Geolith's copy; the Master System's chain has the second too
+YMFM, MAME = 'ymfm (Aaron Giles)', 'MAME'
 
 # The Master System and the Game Gear (1.15.2, Arthur's decision of 15 December 2026): their two engines, built from one generator
 # file (core.patched_generator_source: the pinned « functions » generator with our banked emitter appended). Banked is the
@@ -119,7 +131,7 @@ class Core:
 # « Functions » is kept as the reference engine and the example of a second core, experimental.
 # The two modes of the Sega 8-bit build (Core.backend), as convert_sega8 takes them.
 BANKED_MODE, FUNCTIONS_MODE = 'banked', 'functions'
-SEGA8 = (Core('banked', 'RR-Banked', backend=BANKED_MODE, about='core_about_banked'),
+SEGA8 = (Core('banked', 'RR-Banked', backend=BANKED_MODE, about='core_about_banked', parts=(SMSGGRECOMP, Z80)),
          Core('functions', 'Functions (smsggrecomp, mstan)', status='experimental', backend=FUNCTIONS_MODE, origin='smsggrecomp, mstan',
               about='core_about_functions', quick_states=False,         # sega8_conversion's `game_states`: the banked engine alone serves a state
               imported=False))          # systems.master_system.convert_checked sets them aside
@@ -138,7 +150,7 @@ PLAYSTATION = (Core('beetle', 'Beetle PSX (libretro)', origin='libretro', upstre
 # (native/amiga_chips), offered since 27 December 2026, the default and supported since the 29th (Arthur). Its converter is the machine's own conversion on our chips
 # (amiga_chips_game), which compares each game with vAmiga: vAmiga is its upstream too. The games it cannot run stay vAmiga's (`refusal`).
 AMIGA = (Core('vamiga', 'vAmiga (Dirk W. Hoffmann)', origin='Dirk W. Hoffmann', about='core_about_vamiga'),
-         Core('chips', 'RR-Chips', default=True, about='core_about_chips', made_of='core_made_of_chips',
+         Core('chips', 'RR-Chips', default=True, about='core_about_chips', made_of='core_made_of_chips', parts=('Moira (Dirk W. Hoffmann)',),
               own_session=True,         # amiga_two_cores.h
               converter='retrorecomp.amiga_chips_game:convert', refusal='retrorecomp.amiga_chips_game:refusal'))
 # The Amiga 1200 has the same two: one machine of ours, with Alice, Lisa and a 68EC020 in the place of the first chips. A switch of its own:
@@ -148,10 +160,56 @@ AMIGA_1200 = (AMIGA[0], replace(AMIGA[1], converter='retrorecomp.amiga_chips_gam
 # the console's own board, is the second choice. Both keep a game's saves in the same file.
 CD32 = (AMIGA[0],
         Core('chips', 'RR-Chips', status='experimental', about='core_about_chips', made_of='core_made_of_chips', imported=False,
+             parts=('Moira (Dirk W. Hoffmann)', 'CopperScreen (ilehtoranta)'),
              own_session=True,          # a state file each, and the row of « Resume last session » goes by its name
              converter='retrorecomp.amiga_cd32_chips:convert'))
-CDTV = (CD32[0], replace(CD32[1], converter='retrorecomp.amiga_cd32_chips:convert_cdtv'))
+CDTV = (CD32[0], replace(CD32[1], converter='retrorecomp.amiga_cd32_chips:convert_cdtv',
+                         parts=(*CD32[1].parts, MAME)))
 CORES: dict[str, tuple[Core, ...]] = {'sms': SEGA8, 'gg': SEGA8, 'psx': PLAYSTATION, 'amiga': AMIGA, 'a1200': AMIGA_1200, 'cd32': CD32, 'cdtv': CDTV}
+
+
+@dataclass(frozen=True)
+class OneCore:
+    """The core of a machine that has one, for display alone. `label`, `origin`: as a `Core`'s, « RR-<name> » and '' for our own, else the project's own name
+    and whose it is; a project known by its name alone (Hatari, ScummVM) is its own `origin`. `parts`: for our own, whose work is in it besides ours."""
+    label: str
+    origin: str = ''
+    parts: tuple[str, ...] = ()
+
+
+# A 68000 board of ours: the native 68000 and its fallback, the Z80 of the sound where there is one, the FM chip, the board after MAME's driver.
+BOARD = (SEGAGENESISRECOMP, MUSASHI, Z80, YMFM, MAME)
+ARCADE = OneCore('RR-Arcade', parts=BOARD)
+COMBO = OneCore('RR-Combo', parts=BOARD)
+MICRO = OneCore('RR-Micro', parts=(SMSGGRECOMP, Z80))
+MSX = OneCore('RR-Micro', parts=(SMSGGRECOMP, Z80, 'emu2413 (Mitsutaka Okazaki)'))
+GB_RECOMPILED = OneCore('gb-recompiled (arcanite24)', 'arcanite24')
+PCENGINERECOMP = OneCore('pcenginerecomp (rages4calm)', 'rages4calm')
+ONE_CORE: dict[str, OneCore] = {
+    'nes': OneCore('nesrecomp (mstan)', 'mstan'),
+    'md': OneCore('segagenesisrecomp (mstan)', 'mstan'),
+    'megacd': OneCore('segacdrecomp (mstan)', 'mstan'),
+    'gba': OneCore('gbarecomp (mstan)', 'mstan'),
+    'saturn': OneCore('saturnllr (mstan)', 'mstan'),
+    'snes': OneCore('snesrecomp (RetroPortingToolKit)', 'RetroPortingToolKit'),
+    'gb': GB_RECOMPILED, 'gbc': GB_RECOMPILED,
+    'pce': PCENGINERECOMP, 'pcecd': PCENGINERECOMP,
+    'ng': OneCore('Geolith (Rupert Carmichael)', 'Rupert Carmichael'),          # its author (licenses/geolith.md); libretro keeps the port we pin
+    'cdi': OneCore('cdiPC (vs-sr-dev)', 'vs-sr-dev'),
+    'x68': OneCore('px68k (hissorii)', 'hissorii'),
+    'atarist': OneCore('Hatari', 'Hatari'),
+    'n64': OneCore('Mupen64Plus-Next (libretro)', 'libretro'),
+    'c64': OneCore('VirtualC64 (Dirk W. Hoffmann)', 'Dirk W. Hoffmann'),
+    'scummvm': OneCore('ScummVM', 'ScummVM'),
+    'konami': ARCADE, 'gx400': ARCADE, 'sys16': ARCADE, 'sys18': ARCADE, 'xboard': ARCADE, 'yboard': ARCADE,
+    'sys24': replace(ARCADE, parts=(SEGAGENESISRECOMP, MUSASHI, YMFM, MAME)),          # two 68000, no Z80
+    'sys32': replace(ARCADE, parts=(Z80, YMFM, MAME)),                                 # a V60, MAME's
+    'mitchell': replace(ARCADE, parts=(Z80, YMFM, MAME)),                              # one Z80
+    'cps1': COMBO, 'cps2': COMBO,
+    'msx': MSX, 'msx2': MSX, 'msx2plus': MSX,
+    'zxs': MICRO, 'cpc': MICRO, 'coleco': MICRO, 'sg1000': MICRO,
+    's32x': OneCore('RR-Twin', parts=(SEGAGENESISRECOMP, 'sh2-recomp-core (mstan)', 'ares', MAME, 'ChaotixRecompiled (YuutaTsubasa)')),
+}
 
 
 def cores(system: str) -> tuple[Core, ...]:
@@ -441,7 +499,7 @@ def change_words(now: Core, to: Core, tr, match: bool = True) -> str:
     return _sentences([made, tr('core_change_match') if match and not to.no_match else '']) + '\n\n' + _sentences(kept)
 
 
-def short_name(core: Core | None) -> str:
+def short_name(core: Core | OneCore | None) -> str:
     """A core's name in a row of the window: its label without whose it is."""
     return core.label.removesuffix(f' ({core.origin})') if core is not None else ''
 
@@ -461,12 +519,28 @@ NOT_KNOWN = '—'
 
 def row_core(system: str, report) -> str:
     """`told_core` for the row of a compiled game, and `NOT_KNOWN` where the report does not say which of the machine's cores it is:
-    '' is then the primary alone, or a machine without a choice."""
+    '' is then the primary alone, or the one core of its machine (`ONE_CORE`), unless the report names one: a later version's."""
     if not cores(system):
-        return ''
+        return NOT_KNOWN if _names_a_core(system, report) else ''
     if not isinstance(report, dict) or not report or unknown_core(system, report):
         return NOT_KNOWN
     return told_core(system, report)
+
+
+def _names_a_core(system: str, report) -> bool:
+    """Whether a report names a core of its own words, as `core_of_report` reads it. No report of a machine of one core does."""
+    if not isinstance(report, dict):
+        return False
+    identity = report.get('simulation_identity')
+    options = identity.get('options') if isinstance(identity, dict) else None
+    return isinstance(report.get('core'), str) or isinstance(options, dict) and isinstance(options.get(option_name(system)), str)
+
+
+def names(system: str) -> list[dict]:
+    """The cores of a machine as the window tells them, one alone included: `name` in a row, `label` on the card with whose it is, and for one of our own
+    `about` (an interface key, '' for nothing) and `parts`, whose work is in it (empty for another project's: its label says it)."""
+    return [{'name': short_name(core), 'label': core.label, 'about': '' if core.origin else getattr(core, 'about', ''), 'parts': list(core.parts)}
+            for core in cores(system) or filter(None, [ONE_CORE.get(system)])]
 
 
 def declared_ids(system: str) -> str:

@@ -42,6 +42,14 @@ pub(crate) fn card(ui: &Ui, key: &str, core: &OtherCore) -> Dialog {
 }
 
 impl App {
+    /// The tooltip of a row of Compiled Games with the pointer on its « Core »; None elsewhere on the row.
+    pub(crate) fn core_hint(&self, index: usize) -> Option<String> {
+        let (game, l) = (self.ui.games.shown_game(index)?, self.layout.games.as_ref()?);
+        let &(_, at, w) = l.columns.iter().find(|(column, _, _)| *column == crate::games::GCol::Core)?;
+        let x = self.mouse.0 - l.body.x - at;
+        if x < 0 || x >= w { None } else { crate::games::core_cell_tip(&self.ui, game) }
+    }
+
     pub(crate) fn ask_core(&mut self, key: &str, core: &OtherCore) {
         self.ui.overlay = Some(Overlay::Dialog(card(&self.ui, key, core)));
     }

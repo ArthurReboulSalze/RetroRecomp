@@ -214,7 +214,7 @@ class GamesServices(BundleServices, CoverApplier):
         records = [game_record(game, STABLE_SHARED, guns, shown) for game in games]
         for record, game in zip(records, games):
             if core := self.compiled_inventory.core_name(game):
-                record['core'] = core               # the « Core » column: the primary one is named too
+                record['core'] = core               # the « Core » column: the primary one, and a machine's only one, are named too
         android = self.phone_games()
         for record, game in zip(records, games):
             if android.get(game.key):
