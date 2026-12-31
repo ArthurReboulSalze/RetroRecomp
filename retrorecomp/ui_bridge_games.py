@@ -162,8 +162,6 @@ def game_record(game, shared=frozenset(), guns=frozenset(), shown=None) -> dict:
         record['missing_hardware'] = game.missing_hardware
     if game.no_session:
         record['no_session'] = True
-    if game.core:
-        record['core'] = game.core
     if game.key in guns:
         record['gun'] = True
     if game.system in shared:
@@ -214,6 +212,9 @@ class GamesServices(BundleServices, CoverApplier):
         given = game_names.names()
         shown = game_names.shown_names(games, given)
         records = [game_record(game, STABLE_SHARED, guns, shown) for game in games]
+        for record, game in zip(records, games):
+            if core := self.compiled_inventory.core_name(game):
+                record['core'] = core               # the « Core » column: the primary one is named too
         android = self.phone_games()
         for record, game in zip(records, games):
             if android.get(game.key):

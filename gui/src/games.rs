@@ -47,7 +47,7 @@ pub struct Game {
     pub rebuilt: bool,
     /// Hardware its report says the game needs and is not emulated (`missing_<id>` in the strings).
     pub missing_hardware: Vec<String>,
-    /// The core it runs on, where its row says it (« RR-Chips »): a name, never translated.
+    /// The core it was made with, on a machine that has the choice (« RR-Chips »; « — » when its report does not say): a name, never translated.
     pub core: String,
     /// Its machine plays matches over the network, and this game does not.
     pub no_session: bool,
@@ -141,6 +141,7 @@ pub enum GCol {
     Favorite,
     Title,
     System,
+    Core,
     Level,
     Version,
     Hints,
@@ -148,15 +149,16 @@ pub enum GCol {
 }
 
 impl ListColumn for GCol {
-    const ALL: &'static [GCol] = &[GCol::Favorite, GCol::Title, GCol::System, GCol::Level, GCol::Version, GCol::Hints, GCol::Status];
+    const ALL: &'static [GCol] = &[GCol::Favorite, GCol::Title, GCol::System, GCol::Core, GCol::Level, GCol::Version, GCol::Hints, GCol::Status];
     const FORMER: [&'static str; 7] = ["favorite", "title", "system", "level", "version", "hints", "status"];
-    const SPARE: &'static [&'static str] = &["version", "hints", "level", "system"];
+    const SPARE: &'static [&'static str] = &["core", "version", "hints", "level", "system"];
 
     fn name(self) -> &'static str {
         match self {
             GCol::Favorite => "favorite",
             GCol::Title => "title",
             GCol::System => "system",
+            GCol::Core => "core",
             GCol::Level => "level",
             GCol::Version => "version",
             GCol::Hints => "hints",
@@ -169,6 +171,7 @@ impl ListColumn for GCol {
             GCol::Favorite => (36.0, false, 32.0),
             GCol::Title => (200.0, true, 80.0),
             GCol::System => (108.0, false, 102.0),
+            GCol::Core => (84.0, false, 84.0),
             GCol::Level => (72.0, false, 68.0),
             GCol::Version => (85.0, false, 65.0),
             GCol::Hints => (95.0, false, 92.0),
@@ -182,6 +185,7 @@ impl ListColumn for GCol {
             GCol::Favorite => "front_end_favorites",
             GCol::Title => "game",
             GCol::System => "console",
+            GCol::Core => "option_core",
             GCol::Level => "scan_stars",
             GCol::Version => "build_version",
             GCol::Hints => "saved_hints_short",
@@ -342,7 +346,7 @@ impl Games {
                 && (self.state != 2 || game.hints > 0)
                 && (self.state != 3 || game.status == "missing")
                 && (self.state != EXPLORE || self.to_explore(game))
-                && (text.is_empty() || format!("{} {} {} {} {}", game.title, game.real_title, name(game), game.identity, game.bundle.join(" "))
+                && (text.is_empty() || format!("{} {} {} {} {} {}", game.title, game.real_title, name(game), game.core, game.identity, game.bundle.join(" "))
                     .to_lowercase().contains(&text))
         }).collect();
         let (column, reverse) = self.sort.unwrap_or((GCol::Title, false));
@@ -352,6 +356,8 @@ impl Games {
             GCol::Favorite => shown.sort_by_key(|&index| (!list[index].favorite, title(index))),
             GCol::Title => shown.sort_by_key(|&index| title(index)),
             GCol::System => shown.sort_by_key(|&index| name(&list[index])),
+            // the machines without a choice last
+            GCol::Core => shown.sort_by_key(|&index| (list[index].core.is_empty(), list[index].core.to_lowercase(), title(index))),
             GCol::Level => shown.sort_by_key(|&index| list[index].stars()),
             GCol::Version => shown.sort_by_key(|&index| {
                 let game = &list[index];
@@ -456,6 +462,7 @@ pub fn cell_text(game: &Game, column: GCol, strings: &Strings, systems: &HashMap
         GCol::Favorite | GCol::Level => String::new(),
         GCol::Title => game.title.clone(),
         GCol::System => systems.get(&game.system).map_or(game.system.clone(), |system| system.name.clone()),
+        GCol::Core => game.core.clone(),
         GCol::Version => {
             let version = if game.compatible.is_empty() { &game.version } else { &game.compatible };
             if version.is_empty() { "—".into() } else { version.clone() }
@@ -466,7 +473,7 @@ pub fn cell_text(game: &Game, column: GCol, strings: &Strings, systems: &HashMap
             format!("{}  ·  {}", strings.t("bundle_word"), strings.f("games_count", &[("count", game.bundle.len().into())]))
         }
         GCol::Status => game.missing_hardware.iter()
-            .fold(strings.t(&game.status_key()) + &if game.core.is_empty() { String::new() } else { format!(" · {}", game.core) }, |text, id| format!("{text} · {}", strings.t(&format!("missing_{id}")))),
+            .fold(strings.t(&game.status_key()), |text, id| format!("{text} · {}", strings.t(&format!("missing_{id}")))),
     }
 }
 
@@ -550,11 +557,44 @@ fn title_style(s: Scale, modern: bool) -> Style {
     if modern { crate::modern::kit::strong(s, 17.0) } else { Style::bold(s.pt(12.0)) }
 }
 
+/// The list's columns in the room it has: which are shown, and their widths. A column the player gave a width keeps it.
+fn place_columns(ui: &Ui, text: &mut Text, room: i32, s: Scale, under: bool) -> Vec<(GCol, i32, i32)> {
+    let modern = ui.modern();
+    let own = own_columns(ui, room, s);
+    // the counts of hints take what their caption asks, no more: the room is the titles'
+    let caption = text.width(&ui.strings.t(GCol::Hints.words()), if modern { crate::modern::kit::plain(s, crate::modern::kit::SMALL) } else { Style::ui(s.pt(9.0)) });
+    let hints = caption as f32 / s.0 + 2.0 * cell_pad(modern) + 14.0;
+    let narrowed = |own: &crate::columns::Own| {
+        let mut own = own.clone();
+        if !ui.games.columns.widths.contains_key(GCol::Hints.name()) {
+            let usual = own.widths.get(GCol::Hints.name()).copied().unwrap_or(GCol::Hints.design().0);
+            own.widths.insert(GCol::Hints.name().to_string(), usual.min(hints).max(GCol::Hints.design().2));
+        }
+        own
+    };
+    if under || modern {
+        // what a window has no room for is counted at the usual widths, so that a column less leaves its room to the titles
+        let shown: Vec<&str> = own.fitting::<GCol>(room, s).iter().map(|(column, _, _)| column.name()).collect();
+        let mut own = narrowed(&own);
+        own.hidden.extend(GCol::ALL.iter().map(|column| column.name()).filter(|name| !shown.contains(name)).map(String::from));
+        return own.place(room, s);
+    }
+    // beside the card, today's style keeps its columns, but for the core's, which goes before the titles are cut short; where there is not room for
+    // everything, the conversion's sentence gives before the titles
+    let mut own = narrowed(&own);
+    let status = GCol::Status.name().to_string();
+    let all: f32 = own.shown::<GCol>().iter().map(|column| own.widths.get(column.name()).copied().unwrap_or(column.design().0)).sum();
+    if s.px(all) > room && !own.widths.contains_key(&status) {
+        own.widths.insert(status, 130.0);
+    }
+    own.sparing(&[GCol::Core.name()], room, s)
+}
+
 /// The columns as the player set them; in « Moderne » those he never touched are as wide as its larger text and its margins ask.
 fn own_columns(ui: &Ui, room: i32, s: Scale) -> crate::columns::Own {
     let mut own = ui.games.columns.clone();
     if ui.modern() {
-        for (column, wide) in [(GCol::Title, 240.0), (GCol::System, 122.0), (GCol::Level, 80.0), (GCol::Version, 88.0), (GCol::Hints, 112.0)] {
+        for (column, wide) in [(GCol::Title, 240.0), (GCol::System, 122.0), (GCol::Core, 104.0), (GCol::Level, 80.0), (GCol::Version, 88.0), (GCol::Hints, 112.0)] {
             own.widths.entry(column.name().to_string()).or_insert(wide);
         }
         // the conversion's usual sentence whole where the list is wide enough for it; in a narrower one the game's name keeps the room
@@ -598,6 +638,9 @@ pub fn card_info(ui: &Ui) -> String {
     }
     if !game.android.is_empty() {
         lines.insert(1, ui.strings.t(if game.android == "older" { "android_card_old" } else { "android_card" }));
+    }
+    if !game.core.is_empty() {
+        lines.insert(1, format!("{}: {}", ui.strings.t("option_core"), game.core));      // a narrow list has no room for its column
     }
     let known = !data.obj().is_empty();
     for key in ["release", "developer", "publisher", "genre", "players"] {
@@ -789,8 +832,7 @@ pub fn layout(ui: &Ui, text: &mut Text, s: Scale, area: Rect, narrow: bool, mach
     // closer in a low list, to show more than two games
     l.row = size(24.0, if l.body.h < s.px(4.0 * 38.0) { 30.0 } else { 38.0 });
     l.rows_shown = (l.body.h / l.row.max(1)).max(1) as usize;
-    let columns = own_columns(ui, l.heading.w, s);
-    l.columns = if l.under || modern { columns.fitting(l.heading.w, s) } else { columns.place(l.heading.w, s) };
+    l.columns = place_columns(ui, text, l.heading.w, s, l.under);
     // --- the card: its title, its cover at the pane's width, its details, the notice and the buttons
     if games.card_closed {
         return l;
@@ -1285,7 +1327,8 @@ mod tests {
         let cell = cell_text(&row, GCol::Status, &Strings::default(), &HashMap::new());
         assert_eq!(cell, "game_covered · missing_digital_video");
         let row = Game::from_json(&Json::parse(r#"{"status":"no_hints","core":"RR-Chips"}"#).unwrap());
-        assert_eq!(cell_text(&row, GCol::Status, &Strings::default(), &HashMap::new()), "game_no_hints · RR-Chips");
+        // the core has its column, and is not said twice
+        assert_eq!([GCol::Core, GCol::Status].map(|column| cell_text(&row, column, &Strings::default(), &HashMap::new())), ["RR-Chips", "game_no_hints"]);
     }
 
     /// The Play view at `size`, the cover `width` units wide (0: the usual), a cover of `cover` pixels, in `language`.
@@ -1398,6 +1441,61 @@ mod tests {
         games.search = "in time".into();
         games.refilter(&Strings::default(), &HashMap::new(), &[]);
         assert_eq!(games.shown, [0]);
+    }
+
+    #[test]
+    fn the_core_sorts_with_the_machines_without_a_choice_last_and_is_found_by_its_name() {
+        let mut games = Games::default();
+        games.list = vec![game("Zelda", "nes", "no_hints", false), game("Lotus 2", "amiga", "no_hints", false), game("Turrican", "amiga", "no_hints", false), game("Agony", "amiga", "no_hints", false)];
+        (games.list[1].core, games.list[2].core, games.list[3].core) = ("RR-Chips".into(), "vAmiga".into(), "RR-Chips".into());
+        let titles = |games: &Games| games.shown.iter().map(|&index| games.list[index].title.clone()).collect::<Vec<_>>();
+        games.sort = Some((GCol::Core, false));
+        games.refilter(&Strings::default(), &HashMap::new(), &[]);
+        assert_eq!(titles(&games), ["Agony", "Lotus 2", "Turrican", "Zelda"]);
+        games.search = "rr-chips".into();
+        games.refilter(&Strings::default(), &HashMap::new(), &[]);
+        assert_eq!(titles(&games), ["Agony", "Lotus 2"]);
+    }
+
+    #[test]
+    fn the_core_shows_at_the_usual_size_and_leaves_the_smallest_window_to_the_titles() {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+        let mut text = Text::load(&root.join("assets"), false).unwrap();
+        for language in ["en", "fr", "it", "es", "de", "ja", "ru", "zh"] {
+            for scale in [1.0f32, 1.25, 1.5, 2.0] {
+                for (style, usual) in [(crate::theme::WindowStyle::Classic, (1120.0, 940.0)), (crate::theme::WindowStyle::Modern, (1500.0, 950.0))] {
+                    let mut ui = Ui::new();
+                    (ui.ready, ui.strings, ui.style, ui.games.open) = (true, Strings::of_repository(language), style, true);
+                    let mut columns = |ui: &Ui, (w, h): (f32, f32)| {
+                        let l = crate::view::layout(ui, &mut text, Scale(scale), ((w * scale) as i32, (h * scale) as i32)).games.unwrap();
+                        assert_eq!(l.columns.iter().map(|(_, _, w)| w).sum::<i32>(), l.heading.w, "the list is filled");
+                        l.columns.iter().map(|&(column, _, w)| (column, w as f32 / scale)).collect::<Vec<_>>()
+                    };
+                    let at = format!("{language} {style:?} {scale}");
+                    let wide = columns(&ui, usual);
+                    assert_eq!(wide.len(), GCol::ALL.len(), "every column: {at}");
+                    let width = |list: &[(GCol, f32)], wanted: GCol| list.iter().find(|(column, _)| *column == wanted).map(|(_, w)| *w);
+                    assert!(width(&wide, GCol::Title) >= Some(150.0), "{:?}: {at}", width(&wide, GCol::Title));
+                    let least = columns(&ui, (1060.0, 530.0));
+                    assert!(width(&least, GCol::Core).is_none() && width(&least, GCol::Title) >= Some(150.0), "{least:?}: {at}");
+                    // hidden by the player: not shown, and its room given back
+                    ui.games.columns.hidden.insert("core".into());
+                    let without = columns(&ui, usual);
+                    assert!(width(&without, GCol::Core).is_none() && width(&without, GCol::Title) > width(&wide, GCol::Title), "{at}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn the_card_says_the_core_of_a_machine_that_has_the_choice() {
+        let mut ui = Ui::new();
+        ui.games.list = vec![game("Lotus 2", "amiga", "no_hints", false), game("Zelda", "nes", "no_hints", false)];
+        ui.games.list[0].core = "RR-Chips".into();
+        ui.games.card.key = Some("/g/Lotus 2".into());
+        assert_eq!(card_info(&ui).lines().nth(1), Some("option_core: RR-Chips"));
+        ui.games.card.key = Some("/g/Zelda".into());
+        assert!(!card_info(&ui).contains("option_core"));
     }
 
     #[test]

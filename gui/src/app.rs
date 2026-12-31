@@ -669,7 +669,7 @@ pub(crate) fn compiled_prompt(strings: &Strings, keys: Vec<String>) -> (String, 
 
 #[cfg(test)]
 #[path = "preview.rs"]
-mod preview;
+pub(crate) mod preview;
 
 #[cfg(test)]
 #[path = "match_rig.rs"]

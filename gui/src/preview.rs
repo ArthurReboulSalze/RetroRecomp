@@ -8,7 +8,7 @@ use std::io::Write as _;
 #[path = "pictures.rs"]
 mod pictures;
 #[path = "modern_scenes.rs"]
-mod modern_scenes;
+pub(crate) mod modern_scenes;
 
 /// The Python of the converter's services for the previews: `python` on Windows (where `python3` is the Store's stub).
 fn python() -> &'static str {
