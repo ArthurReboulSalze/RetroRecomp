@@ -81,8 +81,13 @@ impl Own {
     /// The same in an upright window (view.rs, `narrow`): the columns the list can do without go, one by one, until the others have a fair
     /// width. What the player chose is not touched: a wider window shows it again.
     pub fn fitting<C: ListColumn>(&self, room: i32, s: Scale) -> Vec<(C, i32, i32)> {
+        self.sparing(C::SPARE, room, s)
+    }
+
+    /// The same with these columns alone to go without.
+    pub fn sparing<C: ListColumn>(&self, spares: &[&str], room: i32, s: Scale) -> Vec<(C, i32, i32)> {
         let mut own = self.clone();
-        for spare in C::SPARE {
+        for spare in spares {
             let wanted: f32 = own.shown::<C>().iter().map(|column| {
                 let (width, stretch, least) = own.design(*column);
                 if stretch { width.min(FAIR).max(least) } else { width }
@@ -313,8 +318,28 @@ mod tests {
         for room in [860.0, 934.0] {
             check::<Column>(room);
         }
-        for room in [560.0, 800.0] {
+        for room in [620.0, 800.0] {
             check::<GCol>(room);
+        }
+    }
+
+    #[test]
+    fn the_core_goes_first_where_the_titles_need_the_room_and_the_players_choices_stay() {
+        // widths and hidden columns saved before this one was there
+        let kept = r#"{"widths":{"title":310,"version":90},"hidden":["hints"]}"#;
+        let own = Own::read::<GCol>(&Json::parse(kept).unwrap());
+        assert_eq!((own.design(GCol::Title).0, own.design(GCol::Version).0, own.shown::<GCol>().contains(&GCol::Hints)), (310.0, 90.0, false));
+        assert!(own.shown::<GCol>().contains(&GCol::Core), "the new column is shown");
+        assert_eq!(own.json().to_string(), Json::parse(kept).unwrap().to_string(), "nothing is written of it");
+        for scale in [1.0f32, 1.25, 1.5, 2.0] {
+            let s = Scale(scale);
+            let names = |room: f32, spare: &[&str]| Own::default().sparing::<GCol>(spare, s.px(room), s).iter().map(|(column, _, _)| column.name()).collect::<Vec<_>>();
+            assert_eq!(names(760.0, &["core"])[..4], ["favorite", "title", "system", "core"], "after the machine");
+            let least = names(560.0, &["core"]);
+            assert_eq!((least.len(), least.contains(&"core")), (GCol::ALL.len() - 1, false), "today's style: the core alone goes");
+            let placed = Own::default().sparing::<GCol>(&["core"], s.px(560.0), s);
+            assert_eq!(placed.iter().map(|(_, _, w)| w).sum::<i32>(), s.px(560.0));
+            assert!(placed.iter().all(|(column, _, w)| *w >= s.px(column.design().2)));
         }
     }
 

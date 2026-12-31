@@ -121,6 +121,9 @@ class Bridge(unittest.TestCase):
                 def gun_games(self, games):
                     return set()
 
+                def core_name(self, game):
+                    return ''
+
             class Channel:
                 def event(self, name, **fields):
                     events.append(name)

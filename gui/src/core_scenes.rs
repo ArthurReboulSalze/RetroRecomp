@@ -1,6 +1,7 @@
 //! The pictures of a machine's « Core » (« Automatic », its list and its tooltip) and of « Reconvert with… » (the menu and the card), drawn by the
 //! window itself from what the converter answers, the PlayStation's core in development included, as a developer sees it:
-//! RETRO_RECOMP_PREVIEW=<folder> cargo test core_pictures -- --ignored (RETRO_RECOMP_PREVIEW_LANGUAGE; Python runs).
+//! RETRO_RECOMP_PREVIEW=<folder> cargo test core_pictures -- --ignored (RETRO_RECOMP_PREVIEW_LANGUAGE; Python runs). The « Core » column of Compiled
+//! Games is core_column_pictures.
 
 use crate::app::{Action, App, Pending};
 use crate::games_app::{GAct, GPending};
@@ -132,6 +133,53 @@ fn core_pictures() {
                 write!(file, "P6\n{} {}\n255\n", size.0, size.1).unwrap();
                 file.write_all(&pixels.iter().flat_map(|pixel| [(pixel >> 16) as u8, (pixel >> 8) as u8, *pixel as u8]).collect::<Vec<u8>>()).unwrap();
             }
+        }
+    }
+}
+
+/// The « Core » column of Compiled Games in both styles: games of machines with a choice of core and of others.
+#[test]
+#[ignore = "writes pictures: RETRO_RECOMP_PREVIEW=<folder>"]
+fn core_column_pictures() {
+    use std::io::Write;
+    let Some(folder) = std::env::var_os("RETRO_RECOMP_PREVIEW").map(PathBuf::from) else { return };
+    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("..");
+    let language = std::env::var("RETRO_RECOMP_PREVIEW_LANGUAGE").unwrap_or_else(|_| "en".into());
+    let mut text = crate::text::Text::load(&root.join("assets"), language == "zh").unwrap();
+    let mut icons = crate::icons::Icons::default();
+    let games = [("Alex Kidd in Miracle World", "sms", "RR-Banked", "thorough", "covered", 3, true), ("Ape Escape", "psx", "Beetle PSX", "standard", "no_hints", 0, false),
+                 ("Bomb Jack", "cpc", "", "standard", "no_hints", 0, false), ("Chase H.Q.", "sms", "Functions", "standard", "no_hints", 0, false),
+                 ("Defender of the Crown II", "cdtv", "RR-Chips", "standard", "no_hints", 0, false), ("Lotus Turbo Challenge 2", "amiga", "RR-Chips", "thorough", "no_hints", 0, true),
+                 ("Pinball Fantasies", "a1200", "vAmiga", "extended", "no_hints", 0, false), ("Simon the Sorcerer", "cd32", "vAmiga", "standard", "no_hints", 0, false),
+                 ("Sonic Chaos", "gg", "RR-Banked", "extended", "new_hints", 5, false), ("Sonic the Hedgehog", "md", "", "thorough", "covered", 2, true),
+                 ("Super Mario Bros. 3", "nes", "", "extended", "no_hints", 0, false), ("The Legend of Zelda: A Link to the Past", "snes", "", "standard", "no_hints", 0, false),
+                 ("WipEout 2097", "psx", "PSXRecomp", "standard", "no_hints", 0, false), ("Zool 2", "a1200", "RR-Chips", "standard", "no_hints", 0, false)];
+    for (style, retro) in [("modern", false), ("retro", true)] {
+        let mut ui = crate::app::preview::modern_scenes::modern(&root, &language);
+        if retro {
+            ui.style = crate::theme::WindowStyle::default();
+            ui.pal = crate::app::Ui::new().pal;
+        }
+        ui.games.list = games.iter().enumerate().map(|(index, &(title, system, core, level, status, hints, favorite))| crate::games::Game {
+            key: format!("/games/{index}"), executable: format!(r"D:\Games\{title}.exe"), system: system.into(), identity: format!("{index:064}"), title: title.into(), real_title: title.into(),
+            level: level.into(), version: "1.20.0".into(), status: status.into(), hints, favorite, core: core.into(), target: "Windows".into(), modified: index as i64, ..Default::default()
+        }).collect();
+        (ui.games.open, ui.games.loaded) = (true, true);
+        ui.games.selected = ["/games/5".to_string()].into();
+        ui.games.card.key = Some("/games/5".into());
+        ui.games.card.metadata = Json::parse(r#"{"release":"1991","developer":"Magnetic Fields","publisher":"Gremlin","genre":"Racing","players":"1-2"}"#).unwrap();
+        let (strings, systems, order) = (&ui.strings, &ui.systems, &ui.system_order);
+        ui.games.refilter(strings, systems, order);
+        for (name, size) in [("usual", if retro { (1120, 940) } else { (1500, 950) }), ("least", (1060, 530)), ("upright", (554, 940)), ("wide", (1920, 1030)), ("menu", (1120, 940))] {
+            ui.overlay = None;
+            if name == "menu" {
+                let heading = crate::view::layout(&ui, &mut text, Scale(1.0), size).games.unwrap().heading;
+                ui.overlay = Some(Overlay::Menu(crate::overlay::Menu::new((heading.x + 330, heading.y + 14), crate::columns::menu_items(&ui, true))));
+            }
+            let pixels = crate::app::preview::modern_scenes::draw(&mut ui, &mut text, &mut icons, size, 1.0);
+            let mut file = std::io::BufWriter::new(std::fs::File::create(folder.join(format!("{style}-{name}-{language}.ppm"))).unwrap());
+            write!(file, "P6\n{} {}\n255\n", size.0, size.1).unwrap();
+            file.write_all(&pixels.iter().flat_map(|pixel| [(pixel >> 16) as u8, (pixel >> 8) as u8, *pixel as u8]).collect::<Vec<u8>>()).unwrap();
         }
     }
 }

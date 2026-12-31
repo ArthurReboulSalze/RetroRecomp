@@ -22,7 +22,7 @@ fn queue(ui: &mut Ui, made: usize, running: bool, failed: usize) {
     ui.table_first = 0;
 }
 
-pub(super) fn modern(root: &std::path::Path, language: &str) -> Ui {
+pub(crate) fn modern(root: &std::path::Path, language: &str) -> Ui {
     let mut ui = Ui::new();
     ui.style = WindowStyle::Modern;
     ui.strings = strings(root, language);
@@ -137,7 +137,7 @@ fn made(ui: &mut Ui, name: &str) {
     ui.games.refilter(strings, systems, order);
 }
 
-pub(super) fn draw(ui: &mut Ui, text: &mut Text, icons: &mut Icons, size: (i32, i32), scale: f32) -> Vec<u32> {
+pub(crate) fn draw(ui: &mut Ui, text: &mut Text, icons: &mut Icons, size: (i32, i32), scale: f32) -> Vec<u32> {
     let s = Scale(scale);
     let layout = view::layout(ui, text, s, size);
     let mut pixels = vec![0u32; (size.0 * size.1) as usize];

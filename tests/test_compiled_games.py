@@ -53,6 +53,55 @@ class CompiledGamesTests(TestCase):
         self.assertEqual([asdict(g) for g in restored.snapshot()],[asdict(game)])
         self.assertEqual(restored.roots,self.inventory.roots)
 
+    def test_the_list_names_the_core_of_a_game_whose_machine_has_the_choice(self):
+        def named(**changed):
+            data = {key: value for key, value in {**self.data, **changed}.items() if value is not None}
+            self.report.write_text(json.dumps(data), encoding='utf8')
+            game = game_from_report(self.report)
+            return self.inventory.core_name(game)
+        self.assertEqual(named(), 'RR-Banked')                              # a report that names none: the machine's primary core
+        self.assertEqual(named(core='functions'), 'Functions')
+        self.assertEqual(named(backend='functions'), 'Functions')           # as a report of 1.15.1 says it
+        self.assertEqual(named(core='one-day'), '—')                        # not one this version knows: no guess
+        self.assertEqual(named(system={'id': 'md'}), '')                    # a machine of one core
+        self.assertEqual(self.inventory.core_name(Game(str(self.exe), 'sms', self.identity, 'Example')), '—')      # no report beside it
+
+    def test_a_row_read_before_its_machine_had_a_choice_of_core_is_read_once_more(self):
+        from retrorecomp.compiled_games import refresh_changed
+        # Defender of the Crown II, 31 December 2026: made with RR-Chips, listed by a version that knew one core for the CDTV
+        self.data['core'] = 'functions'
+        self.report.write_text(json.dumps(self.data), encoding='utf8')
+        game = refresh(game_from_report(self.report))
+        game.core = ''
+        self.inventory.remember(game)
+        self.inventory.save()
+        saved = json.loads(self.inventory.path.read_text(encoding='utf8'))
+        del saved['cores']                                                  # the release before writes none
+        self.inventory.path.write_text(json.dumps(saved), encoding='utf8')
+        restored = Inventory(self.inventory.path)
+        self.assertEqual(restored.core_name(restored.snapshot()[0]), '')    # not known yet, and not called the primary one
+        with patch('retrorecomp.compiled_games.refresh', side_effect=AssertionError('no file of it changed')):
+            self.assertTrue(refresh_changed(restored))
+            again = Inventory(self.inventory.path)
+            self.assertEqual([again.core_name(row) for row in again.snapshot()], ['Functions'])
+            with patch('retrorecomp.compiled_games.report_core', side_effect=AssertionError('read once')):
+                self.assertFalse(refresh_changed(again))
+        # its report away with its drive: not called the primary one, and read once it is back
+        self.inventory.path.write_text(json.dumps(saved), encoding='utf8')
+        away = Inventory(self.inventory.path)
+        kept = self.report.read_bytes()
+        self.report.unlink()
+        refresh_changed(away)
+        self.assertEqual(away.core_name(away.snapshot()[0]), '—')
+        self.report.write_bytes(kept)
+        refresh_changed(away)
+        self.assertEqual(away.core_name(away.snapshot()[0]), 'Functions')
+
+    def test_the_release_before_reads_the_list_with_the_primary_cores_games_in_it(self):
+        self.inventory.remember(refresh(game_from_report(self.report)))
+        self.inventory.save()
+        self.assertNotIn('core', json.loads(self.inventory.path.read_text(encoding='utf8'))['games'][0])
+
     def test_hardware_a_report_says_is_missing_stays_with_the_game_and_its_queue_row(self):
         from types import SimpleNamespace
         from retrorecomp.i18n import STRINGS

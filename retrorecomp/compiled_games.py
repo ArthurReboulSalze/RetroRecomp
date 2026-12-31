@@ -15,7 +15,7 @@ import time
 from threading import Event, Lock
 
 from .bundle_format import is_bundle
-from . import data_places
+from . import data_places, machine_cores
 from .paths import data_directory, games_root, preferred_games_root, feedback_search_paths
 from .systems import available_profiles, get_profile
 PROFILES = available_profiles()
@@ -91,7 +91,8 @@ class Game:
     missing_hardware: list | None = None
     # Its report says it plays no match though its machine does (no_session). Written only when True.
     no_session: bool = False
-    # The core the game runs on, where its row says it (machine_cores.told_core). Written only when it does.
+    # The core the game was made with, where it is not the machine's primary one (machine_cores.row_core): the list names that one too
+    # (Inventory.core_name). Written only when there is something to say, so that a library reads in the release before.
     core: str = ''
 
     @property
@@ -132,10 +133,15 @@ class Inventory:
         self.roots = []
         # What the player had set on a game that left the list because its files did (`leave`), by its key: given back if it returns.
         self.left = {}
+        # The cores each machine declared when its rows were read (machine_cores.declared_ids): a row read before a machine had this choice names
+        # none, whatever its report says, and no file of it changed since. `refresh_changed` reads those reports once more.
+        self.cores = {}
         self.lock = Lock()
         self.relocation_pending = False
         try:
             data = read_json(self.path)
+            cores = data.get('cores')
+            self.cores = {system: ids for system, ids in cores.items() if isinstance(ids, str)} if isinstance(cores, dict) else {}
             if data.get('schema') != 1 or not isinstance(data.get('games'), list):
                 return
             previous = data.get('base')
@@ -174,6 +180,23 @@ class Inventory:
                 self.roots = list(dict.fromkeys(_rebase(p, previous, self.base) for p in self.roots))
         except (OSError, ValueError, TypeError):
             pass
+        finally:
+            # A machine with no row yet: every row it gets is read by this version.
+            there = {game.system for game in self.games.values()}
+            self.cores.update({system: machine_cores.declared_ids(system) for system in machine_cores.CORES if system not in there})
+
+    def cores_unread(self) -> set:
+        """The machines whose rows were read before this version's cores."""
+        return {system for system in machine_cores.CORES if self.cores.get(system) != machine_cores.declared_ids(system)}
+
+    def core_name(self, game) -> str:
+        """The « Core » of a game's row: the core it was made with, on a machine that has the choice; `NOT_KNOWN` without a report. '' for every
+        other machine, and as long as the row's report was not read since the machine has the choice."""
+        if game.core or not machine_cores.cores(game.system):
+            return game.core
+        if not game.report:
+            return machine_cores.NOT_KNOWN
+        return '' if game.system in self.cores_unread() else machine_cores.short_name(machine_cores.primary(game.system))
 
     def save(self):
         with self.lock:
@@ -181,7 +204,7 @@ class Inventory:
             atomic_json(self.path.resolve(), {'schema': 1, 'base': str(self.base), 'roots': self.roots,
                 'games': [{key: value for key, value in asdict(game).items()
                            if key not in ('custom_settings', 'rebuilt', 'missing_hardware', 'no_session', 'core') or value}
-                          for game in self.games.values()], **({'left': self.left} if self.left else {})})
+                          for game in self.games.values()], 'cores': self.cores, **({'left': self.left} if self.left else {})})
 
     def snapshot(self):
         with self.lock:
@@ -397,7 +420,6 @@ def _platform(path):
 
 
 def game_from_report(path, folder=None, *, source=''):
-    from . import machine_cores
     data = read_json(path)
     if data.get('tool') != 'Retro-Recomp':
         raise ValueError('Unrecognized conversion report.')
@@ -424,14 +446,13 @@ def game_from_report(path, folder=None, *, source=''):
                 status='fallback' if fallback else 'chip' if chip else 'no_hints', tested_fallback=fallback, tested_chip=chip,
                 level='' if data.get('rebuilt') else report_level(data), rebuilt=bool(data.get('rebuilt')),
                 missing_hardware=report_missing_hardware(data), no_session=bool(no_session(data)),
-                core=machine_cores.told_core(system, data))
+                core=machine_cores.row_core(system, data))
 
 
 def no_session(raw) -> str:
     """Why this very game plays no match though its machine does, as its own report says (`multiplayer`: {'session': False, 'reason'}), or the
     core it was made with (`Core.no_match`), which a report rebuilt from the executable alone knows too; '' for every other game. A floppy
     game copied without its report is offered like the others, and refuses the match itself."""
-    from . import machine_cores
     said = raw.get('multiplayer') if isinstance(raw, dict) else None
     if not isinstance(said, dict) or said.get('session') is not False:
         system = raw.get('system') if isinstance(raw, dict) else None
@@ -498,7 +519,7 @@ def watch_signature(game):
     """Stat-only signature of what a row shows: the EXE, its report and the
     gameplay feedback beside it or in the converter bank. No file is read."""
     from .feedback import private_file
-    from . import core_records, machine_cores
+    from . import core_records
     executable = Path(game.executable)
     paths = [executable, Path(game.report) if game.report else None,
              executable.parent / 'datas/fallbacks' / f'{game.system}-{game.identity}.rrfb']
@@ -535,14 +556,21 @@ def refresh_changed(inventory, preferences=None, games=None, *, cancel=None, bud
     those machines' rows (the front-end's machine shown)."""
     changed = 0
     deadline = time.monotonic() + budget if budget is not None else None
+    unread = {system for system in inventory.cores_unread() if systems is None or system in systems}
+    whole = games is None
     for game in (inventory.snapshot() if games is None else games):
         if systems is not None and game.system not in systems:
             continue
         if cancel is not None and cancel.is_set() or deadline is not None and time.monotonic() > deadline:
+            whole = False
             break
         # It runs in a worker beside Tk's thread: hand the interpreter back after each game, so that the window's callbacks
         # never wait the 5 ms switch interval behind it (the window was slow for 1-2 s after start, 27 November 2026).
         time.sleep(0)
+        if game.system in unread and game.report:
+            game.core = report_core(game)
+            if game.core == machine_cores.NOT_KNOWN:
+                game.watch = ''                    # on a drive that is away, perhaps: read again once it is back
         # A row saved before scan levels were shown is read once more for its level.
         unsorted_chip = game.system == 'snes' and game.status == 'fallback' and game.tested_chip is None and game.report
         if watch_signature(game) == game.watch and (game.level or not game.report or game.rebuilt) and not unsorted_chip:
@@ -560,12 +588,26 @@ def refresh_changed(inventory, preferences=None, games=None, *, cancel=None, bud
         except (OSError, ValueError, TypeError, KeyError):
             continue
         changed += 1
+    if whole and unread:
+        inventory.cores.update({system: machine_cores.declared_ids(system) for system in unread})
+        changed += 1
     # The running converter may be newer than the rows (an update): their compatible version, from the stamps only.
     from .compatibility import update
     changed += update(inventory)
     if changed:
         inventory.save()
     return changed
+
+
+def report_core(game) -> str:
+    """What the report of a row says of its core (machine_cores.row_core), the report alone read."""
+    try:
+        report = read_json(game.report)
+        if report.get('rom', {}).get('sha256') != game.identity:
+            report = {}
+    except (OSError, ValueError, TypeError, AttributeError):
+        report = {}
+    return machine_cores.row_core(game.system, report)
 
 
 def refresh(game, preferences=None, *, verify_binary=False):
@@ -578,7 +620,7 @@ def refresh(game, preferences=None, *, verify_binary=False):
 
 def _refresh(game, preferences=None, *, verify_binary=False):
     from .feedback import _load, encode, limit
-    from . import core_records, machine_cores
+    from . import core_records
     from .freshness import feedback, digest
     path = Path(game.executable)
     try:
@@ -602,7 +644,7 @@ def _refresh(game, preferences=None, *, verify_binary=False):
         # A rebuilt report measured nothing: its level stays unknown, never « standard ».
         game.level = '' if report.get('rebuilt') else report_level(report)
         game.missing_hardware, game.no_session = report_missing_hardware(report), bool(no_session(report))
-        game.core = machine_cores.told_core(game.system, report)
+        game.core = machine_cores.row_core(game.system, report)
         if not report.get('rebuilt'):
             game.tested_fallback, game.tested_chip = report_fallbacks(report)
     receipt = report.get('export_receipt', {})

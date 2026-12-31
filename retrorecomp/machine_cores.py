@@ -455,6 +455,25 @@ def told_core(system: str, report) -> str:
     return short_name(core) if core is not None and (core != primary(system) or report.get('core_instead')) else ''
 
 
+# What a list says for a game whose core is not known: a report that names a core this version does not declare, or that cannot be read.
+NOT_KNOWN = '—'
+
+
+def row_core(system: str, report) -> str:
+    """`told_core` for the row of a compiled game, and `NOT_KNOWN` where the report does not say which of the machine's cores it is:
+    '' is then the primary alone, or a machine without a choice."""
+    if not cores(system):
+        return ''
+    if not isinstance(report, dict) or not report or unknown_core(system, report):
+        return NOT_KNOWN
+    return told_core(system, report)
+
+
+def declared_ids(system: str) -> str:
+    """The cores a machine declares, as one text: what a row read by another version may not have known."""
+    return ','.join(core.id for core in cores(system))
+
+
 def chosen(system: str, options: dict) -> Core | None:
     """The core a request converts with: the one its options name, else the core of its `backend` setting (`Core.backend`),
     else the primary (None for a machine without cores). A core the machine does not declare, or one this installation does
