@@ -106,8 +106,8 @@ contains the game, so keep it for yourself.
 34 machines are statically recompiled, five more are supported on an emulator core, and the ScummVM adventures come on top: the
 [table](../README.md#machines) has them all. New in 1.15.0: the Philips CD-i, the Mega-CD, the 32X, Sega's System 16, 18, 24, 32, X Board and Y Board, and Konami's 68000 and GX400 boards.
 
-The Commodore 64 (disks and programs, with your own ROMs) comes with 1.15.2. The [Saturn](SEGA_SATURN.md) can be tried from 1.15.7, as an experimental machine: North American and
-Japanese discs, few of them tried so far. Mitchell's arcade board (Pang and its family) comes with 1.15.7 ([roadmap](ROADMAP.md#next-machines-order-of-1-december-2026)).
+The Commodore 64 (disks and programs, with your own ROMs) comes with 1.15.2. The [Saturn](SEGA_SATURN.md) can be tried from 1.20.0, as an experimental machine: North American and
+Japanese discs, few of them tried so far. Mitchell's arcade board (Pang and its family) comes with 1.20.0 ([roadmap](ROADMAP.md#next-machines-order-of-1-december-2026)).
 
 ### A game is taken for another machine. What can I do?
 
@@ -118,7 +118,7 @@ machine's games in a folder named after it, or choose the machine yourself in th
 
 No, each arcade board has to be done one by one. Today it's the [Neo Geo](NEOGEO.md#at-a-glance), the [CPS-1](CPS1.md#at-a-glance),
 the [CPS-2](CPS2.md#at-a-glance), and Sega's [System 16 and 18](SEGA_SYSTEM16.md), [System 24](SEGA_SYSTEM24.md), [System 32](SYSTEM32.md),
-[X Board](SEGA_XBOARD.md) and [Y Board](SEGA_YBOARD.md), Konami's [68000](KONAMI.md) and [GX400](KONAMI_GX400.md) boards, and [Mitchell's board](MITCHELL.md) of Pang (from 1.15.7). Progear (Cave), Dimahoo and 1944 (Raizing) run on the CPS-2, so they are in it. Cave's and
+[X Board](SEGA_XBOARD.md) and [Y Board](SEGA_YBOARD.md), Konami's [68000](KONAMI.md) and [GX400](KONAMI_GX400.md) boards, and [Mitchell's board](MITCHELL.md) of Pang (from 1.20.0). Progear (Cave), Dimahoo and 1944 (Raizing) run on the CPS-2, so they are in it. Cave's and
 Raizing's own boards are on my list, without a date.
 
 ### Which arcade romsets do I need?
@@ -214,11 +214,11 @@ Older games: a few give their original back only if they were converted recently
 converting it again records what's needed.
 
 - Amiga (WHDLoad), Adventure (ScummVM) and PC Engine CD (CUE sheet): 1.15.0 or later.
-- ZX Spectrum: 1.15.7 or later for a tape or a `.szx`, and for about one `.z80` in ten.
+- ZX Spectrum: 1.20.0 or later for a tape or a `.szx`, and for about one `.z80` in ten.
 - F1 Super Lap, Jurassic Park, Rad Mobile and Rad Rally (System 32), M.I.A. and the first Teenage Mutant Ninja Turtles (Konami), and the prototype of Fantasy Zone (System 16):
-  1.15.7 or later. On the Neo Geo, the bootlegs and a few second versions (Fatal Fury Special, Fight Fever, Real Bout Fatal Fury).
+  1.20.0 or later. On the Neo Geo, the bootlegs and a few second versions (Fatal Fury Special, Fight Fever, Real Bout Fatal Fury).
 
-- The QSound chip's file of a CPS-1.5 or CPS-2 game: 1.15.7 or later (older games hold only part of it).
+- The QSound chip's file of a CPS-1.5 or CPS-2 game: 1.20.0 or later (older games hold only part of it).
 
 When a game can't give its file back for another reason (no room on the disk for a disc), or the conversion from it fails, the converter
 says so, asks for its folder at once, and keeps asking for it until a conversion of that game works again.

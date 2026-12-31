@@ -1,4 +1,4 @@
-"""Sega Saturn profile (experimental; in development from 6 December 2026, open to players from 1.15.7).
+"""Sega Saturn profile (experimental; in development from 6 December 2026, open to players from 1.20.0).
 
 What it converts: a North American or Japanese Saturn disc as the player gives it (a CUE sheet with its BIN files, a CHD, a CloneCD set or an
 image alone; a CUE sheet and its BIN files also in one ZIP), with the player's own BIOS (checked by its hash, never shipped). The machine is two Hitachi SH-2 (SH7604), the SCU with its DSP and DMA, VDP1 and VDP2, the

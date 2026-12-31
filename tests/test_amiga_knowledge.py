@@ -310,7 +310,7 @@ class ConversionTests(unittest.TestCase):
 
 
 class MovedLayoutTests(unittest.TestCase):
-    """1.15.7 (Arthur, 20 December 2026): every Amiga 1200 ExpMem in fast RAM. For an install whose ExpMem used to fit the slow RAM, the code
+    """1.20.0 (Arthur, 20 December 2026): every Amiga 1200 ExpMem in fast RAM. For an install whose ExpMem used to fit the slow RAM, the code
     of ExpMem and of the slave area moved; rows of the slow RAM remembered or received from before are left out, the chip RAM's kept."""
 
     def setUp(self):

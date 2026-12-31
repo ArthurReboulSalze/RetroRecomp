@@ -108,7 +108,7 @@ class AccentFolderTests(unittest.TestCase):
         root = Path(folder.name)
         write_game_metadata(root, 'Authored Game', 'Authored Game.exe', light_phaser=False, icon=False)
         resources = (root / 'game_resources.rc').read_text(encoding='utf-8')
-        # « before »: the same program without the code page, as a game made before 1.15.7
+        # « before »: the same program without the code page, as a game made before 1.20.0
         without = '\n'.join(line for line in resources.splitlines() if 'activeCodePage' not in line)
         (root / 'before.rc').write_text(without, encoding='utf-8')
         (root / 'main.cpp').write_text(PROGRAM, encoding='utf-8')
@@ -177,7 +177,7 @@ class AccentFolderTests(unittest.TestCase):
                     self.assertEqual(len(answers), 1, (key, answers))
                     if key == 'absent':
                         self.assertEqual(bytes.fromhex(answers.pop()).decode(), 'défaut')
-        # a file that a player saved in UTF-16 stays one; one written in UTF-8 (the PSXRecomp core before 1.15.7) is read as it was meant
+        # a file that a player saved in UTF-16 stays one; one written in UTF-8 (the PSXRecomp core before 1.20.0) is read as it was meant
         wide = self.root / 'wide.ini'
         wide.write_bytes('\ufeff[S]\r\nother=1\r\n'.encode('utf-16-le'))
         self.assertEqual(self.ask('game', 'set', wide, 'name', texts['name']), '1')

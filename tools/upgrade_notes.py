@@ -1,11 +1,11 @@
 """The change notes of the release being prepared: one file each in docs/upgrades/, joined into docs/UPGRADES.md at release.
 
-    python -B tools/upgrade_notes.py --new "Mega Drive: what changed (1.15.7)"    starts a note and prints its path
+    python -B tools/upgrade_notes.py --new "Mega Drive: what changed (1.20.0)"    starts a note and prints its path
     python -B tools/upgrade_notes.py                                              lists the notes that wait (--text: the joined page)
     python -B tools/upgrade_notes.py --write                                      at release: joins them into the page, removes them
 
 A note is one section of docs/UPGRADES.md: its first line is the `## ` title. Its links are written as on that page
-(`GAME_STATES.md#...`, from docs/). Its file name is the day and the title, `2026-12-22-mega-drive-what-changed-1157.md`, so two
+(`GAME_STATES.md#...`, from docs/). Its file name is the day and the title, `2026-12-22-mega-drive-what-changed-1200.md`, so two
 branches never choose the same one. The joined page has the notes at its marker line (MARKER), after the rules and above the sections of the
 last release, the highest file name first (the newest first). Every check of the page (tools/check_doc_links.py, tests/test_upgrade_notes.py) reads the joined text.
 """

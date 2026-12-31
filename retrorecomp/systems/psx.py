@@ -95,7 +95,7 @@ class PlayStationProfile(SystemProfile):
         from ..psx import claims_set
         return self.available() and claims_set(paths)
 
-    # Such a game was converted one exe per disc before 1.15.7: each disc alone as a game (earlier_exports), whose memory cards the
+    # Such a game was converted one exe per disc before 1.20.0: each disc alone as a game (earlier_exports), whose memory cards the
     # new game's card is made from the first time it is delivered (psx_cards).
     def earlier_games(self, path: Path, variant: str = '') -> tuple:
         from ..disc_digests import remembered

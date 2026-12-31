@@ -34,48 +34,48 @@
  "kept": [],
  "moves": [
   {
-   "release": "1.15.7",
+   "release": "1.20.0",
    "machines": [
     "cps1",
     "cps2"
    ],
    "why": "The CPS-B registers of Street Fighter II World 910228 are described in the board's own file (cps1_machine.c); then the native 68000 knows the words that are no instruction and the branch to itself (cps1_native.c).",
-   "change": "docs/UPGRADES.md#the-shared-68000-what-the-review-of-22-december-settled-1157"
+   "change": "docs/UPGRADES.md#the-shared-68000-what-the-review-of-22-december-settled-1200"
   },
   {
-   "release": "1.15.7",
+   "release": "1.20.0",
    "machines": [
     "cdi"
    ],
    "why": "The machine's own sources changed: a disc changed while the game runs, the drawer pushed back, the Digital Video cartridge.",
-   "change": "docs/UPGRADES.md, « Exports of 1.15.6 in 1.15.7: the CD-i »"
+   "change": "docs/UPGRADES.md, « Exports of 1.15.6 in 1.20.0: the CD-i »"
   },
   {
-   "release": "1.15.7",
+   "release": "1.20.0",
    "machines": [
     "psx"
    ],
    "why": "The adapted core changed: a state holds a disc swap that is going on, and its lid follows it.",
-   "change": "docs/UPGRADES.md#playstation-the-disc-change-works-and-an-iso-starts-1157"
+   "change": "docs/UPGRADES.md#playstation-the-disc-change-works-and-an-iso-starts-1200"
   },
   {
-   "release": "1.15.7",
+   "release": "1.20.0",
    "machines": [
     "sys32"
    ],
    "why": "The sprite buffers a state holds changed, with the V60's corrections.",
-   "change": "docs/UPGRADES.md#sega-system-32-opaque-tile-pens-sprites-that-blend-with-a-layer-below-pen-priority-1157"
+   "change": "docs/UPGRADES.md#sega-system-32-opaque-tile-pens-sprites-that-blend-with-a-layer-below-pen-priority-1200"
   },
   {
-   "release": "1.15.7",
+   "release": "1.20.0",
    "machines": [
     "konami/base"
    ],
    "why": "The board's picture leaves out the first 8 columns, in the file that also holds the board's state.",
-   "change": "docs/UPGRADES.md#konami-68000-teenage-mutant-ninja-turtles-without-the-overscan-columns-1157"
+   "change": "docs/UPGRADES.md#konami-68000-teenage-mutant-ninja-turtles-without-the-overscan-columns-1200"
   },
   {
-   "release": "1.15.7",
+   "release": "1.20.0",
    "machines": [
     "md",
     "s32x",
@@ -83,33 +83,33 @@
     "ng"
    ],
    "why": "The 68000 itself changed in the files a state's key hashes: the words that are no instruction and the write TAS loses (md_exception_decode.h, md_prefetch.h; the Mega-CD's patched engine), the Neo Geo's branch to itself (neogeo_native.c).",
-   "change": "docs/UPGRADES.md#the-shared-68000-what-the-review-of-22-december-settled-1157"
+   "change": "docs/UPGRADES.md#the-shared-68000-what-the-review-of-22-december-settled-1200"
   },
   {
-   "release": "1.15.7",
+   "release": "1.20.0",
    "machines": [
     "md"
    ],
    "why": "The 22 self-test programs the key also hashed are in it no more; in the same release as the 68000 change above, which refuses the same states.",
-   "change": "docs/UPGRADES.md#mega-drive-neo-geo-game-boy-and-game-gear-the-self-test-programs-leave-the-stamps-1157"
+   "change": "docs/UPGRADES.md#mega-drive-neo-geo-game-boy-and-game-gear-the-self-test-programs-leave-the-stamps-1200"
   },
   {
-   "release": "1.15.7",
+   "release": "1.20.0",
    "machines": [
     "snes",
     "pce",
     "pcecd"
    ],
    "why": "The writer of the save file, which the key hashes, tries a held file again and says that it is held (cart_save.c, pce_backup.c); the state's layout is the same.",
-   "change": "docs/UPGRADES.md#cartridges-consoles-memories-and-arcade-boards-a-save-that-another-program-holds-is-read-again-and-never-lost-to-the-last-session-1157"
+   "change": "docs/UPGRADES.md#cartridges-consoles-memories-and-arcade-boards-a-save-that-another-program-holds-is-read-again-and-never-lost-to-the-last-session-1200"
   },
   {
-   "release": "1.15.7",
+   "release": "1.20.0",
    "machines": [
     "megacd"
    ],
    "why": "Two answers of the machine that The Terminator needs: the 68000's program counter keeps its upper byte where a program sees it, and the Z80's bus is not granted while the Z80 is held in reset. An instruction past the last address stays with the interpreter.",
-   "change": "docs/UPGRADES.md#mega-cd-the-terminator-starts-1157"
+   "change": "docs/UPGRADES.md#mega-cd-the-terminator-starts-1200"
   }
  ]
 }

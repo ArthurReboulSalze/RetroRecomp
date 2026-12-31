@@ -539,7 +539,7 @@ def run_limited(entries, console, jobs, per_console, work, finished):
 # folder's games to it). Schema 2 (1.15.5) also keeps, per row, what reading its file found (`ident`: the game's identity, title and
 # machine, or why there is none; never ROM bytes) with the file's size and modification time (`file`): a file unchanged since is
 # restored from it without being read or hashed again, a file changed or new is read as a drop is. Schema 1 files are still read
-# (no `ident`: every file is read). Since 1.15.7 the file is compact and says with which `reading` its readings were made.
+# (no `ident`: every file is read). Since 1.20.0 the file is compact and says with which `reading` its readings were made.
 QUEUE_FILE = 'queue.json'
 QUEUE_SCHEMA = 2
 ALSO_FOR = ('android',)                  # what a row may make beside the PC's game (BatchItem.also_for)
@@ -552,22 +552,22 @@ IDENT_FLAGS = ('title_checked', 'unknown', 'skipped')
 # Raised when reading the same file can give another row than before (another machine, title, identity, refusal): the readings saved
 # with an older number are dropped and the files read again, once. tests/test_reading_revision.py fails when the code that
 # recognises a file changes, until this number or its pins say that the change was looked at.
-# 2 (1.15.7): a ColecoVision cartridge dumped as `.bin` or `.rom` is recognised in any folder.
-# 3 (1.15.7): a playlist of PlayStation discs is read whole (each disc checked, a disc in its own ZIP read): only `.m3u` is read again.
-# 4 (1.15.7): two CPS-1 sets refused until now are taken (Street Fighter II World and USA 910228, sf2ee and sf2ue): only `.zip` is
+# 2 (1.20.0): a ColecoVision cartridge dumped as `.bin` or `.rom` is recognised in any folder.
+# 3 (1.20.0): a playlist of PlayStation discs is read whole (each disc checked, a disc in its own ZIP read): only `.m3u` is read again.
+# 4 (1.20.0): two CPS-1 sets refused until now are taken (Street Fighter II World and USA 910228, sf2ee and sf2ue): only `.zip` is
 #   read again.
-# 5 (1.15.7): an Amiga WHDLoad install on a hard-disk image (`.hdf`) is read (it was an unread format): only `.hdf` is read again.
-# 6 (1.15.7): a zipped disc that holds its `.sbi` record is taken: only `.zip` is read again.
-# 7 (1.15.7): the romsets of Mitchell's board (Pang, Super Pang, Block Block, Dokaben, Capcom's quizzes) are taken: only `.zip` is
+# 5 (1.20.0): an Amiga WHDLoad install on a hard-disk image (`.hdf`) is read (it was an unread format): only `.hdf` is read again.
+# 6 (1.20.0): a zipped disc that holds its `.sbi` record is taken: only `.zip` is read again.
+# 7 (1.20.0): the romsets of Mitchell's board (Pang, Super Pang, Block Block, Dokaben, Capcom's quizzes) are taken: only `.zip` is
 #   read again.
-# 8 (1.15.7): a game on Amiga floppy disks (`.adf`, `.adz`, `.dms`, or a `.zip` or an `.m3u` of them) is the Amiga's, refused until now: only
+# 8 (1.20.0): a game on Amiga floppy disks (`.adf`, `.adz`, `.dms`, or a `.zip` or an `.m3u` of them) is the Amiga's, refused until now: only
 #   those are read again.
-# 9 (1.15.7): a playlist of Atari ST disks is the Atari ST's, refused until now: only `.m3u` is read again.
-# 10 (1.15.7): the discs of the Amiga CD32 and of the Commodore CDTV are read: a `.bin` track without its sheet, refused until now, is read
+# 9 (1.20.0): a playlist of Atari ST disks is the Atari ST's, refused until now: only `.m3u` is read again.
+# 10 (1.20.0): the discs of the Amiga CD32 and of the Commodore CDTV are read: a `.bin` track without its sheet, refused until now, is read
 #   again (a `.cue`, a `.chd` or an `.iso` that gave no game is always read again: ANSWERED_AGAIN).
-# 13 (1.15.7): a WHDLoad slave named as an AGA game's without the flag is the Amiga 1200's, the Amiga 500's until now: only `.lha`, `.lzh` and
+# 13 (1.20.0): a WHDLoad slave named as an AGA game's without the flag is the Amiga 1200's, the Amiga 500's until now: only `.lha`, `.lzh` and
 #   `.hdf` are read again.
-# 14 (1.15.7): the discs of the Sega Saturn are read: a `.bin` image without its sheet, refused until now, is read again (the other
+# 14 (1.20.0): the discs of the Sega Saturn are read: a `.bin` image without its sheet, refused until now, is read again (the other
 #   containers that gave no game always are: ANSWERED_AGAIN). 11 was this change alone, in developer builds; no build carried 12.
 READING_REVISION = 14
 # An older revision whose difference touches a few kinds of file only: {number: the suffixes read again}. The other readings stay

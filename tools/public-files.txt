@@ -348,7 +348,7 @@ docs/UPSTREAMS.md
 docs/VIDEO.md
 docs/X68000.md
 docs/ZX_SPECTRUM.md
-docs/upgrades/2026-12-26-commodore-amiga-a-second-core-in-development-rr-chips-1157-no-stamp-moves.md
+docs/upgrades/2026-12-26-commodore-amiga-a-second-core-in-development-rr-chips-1200-no-stamp-moves.md
 docs/upgrades/README.md
 gui/Cargo.lock
 gui/Cargo.toml

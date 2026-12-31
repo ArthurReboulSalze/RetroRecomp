@@ -1,4 +1,4 @@
-## Game Boy and Game Boy Color: a save that another program holds is never written over (1.15.7)
+## Game Boy and Game Boy Color: a save that another program holds is never written over (1.20.0)
 
 A backup, a synchronisation or an antivirus can hold a save file at the moment a game starts. The game then took it for « no save », started with an
 empty one, and the player's file was replaced when it closed.

@@ -870,7 +870,7 @@ def game_entry(source, kick=None, system: str = 'amiga', machine: VAmiga = VAMIG
     return entry / f'kick-{kick.sha256[:16]}' if kick is not None else entry
 
 
-# The Amiga 1200's memory since 1.15.7 (Arthur, 20 December 2026: « Pour tous », after a ten-game measure): every ExpMem in the fast RAM
+# The Amiga 1200's memory since 1.20.0 (Arthur, 20 December 2026: « Pour tous », after a ten-game measure): every ExpMem in the fast RAM
 # at $200000 and the slave area at the start of the slow RAM (native/amiga_machine/amiga_session.cpp, exp_in_fast). Before, an ExpMem that
 # fitted sat at $C00000 with the slave area after it. For those installs the code of ExpMem and of the slave area changed address, the chip
 # RAM did not: an address of the slow RAM remembered or received from before means something else now, one of the chip RAM the same, and
@@ -881,7 +881,7 @@ SLOW_RAM = (0xC00000, 0xD80000)
 
 
 def moved_window(model: 'Model', exp_mem: int) -> tuple[int, int] | None:
-    """The addresses (low, end) whose meaning the 1.15.7 layout changed for an install of `model` with this ws_ExpMem, or None when
+    """The addresses (low, end) whose meaning the 1.20.0 layout changed for an install of `model` with this ws_ExpMem, or None when
     nothing moved: the Amiga 500, an install without ExpMem, or one whose ExpMem was already in fast RAM (too large for the slow RAM)."""
     size = abs(int(exp_mem or 0))
     if model.system != 'a1200' or not size:
@@ -1099,7 +1099,7 @@ def load_remembered(memory: Path, kick, emit, moved=None) -> tuple[set, set, lis
             kept = outside(moved, remembered)
             if len(kept) < len(remembered):
                 emit(f'Amiga: {len(remembered) - len(kept)} remembered instructions of the slow RAM are left out (the Amiga 1200\'s memory '
-                     'changed in 1.15.7).')
+                     'changed in 1.20.0).')
             samples |= set(kept)
     return samples, addresses, ignored
 
@@ -1170,7 +1170,7 @@ def _convert_once(path, *, title=None, output=None, cover=None, use_cover=True, 
         kept_windows = outside(moved, windows)
         if len(kept_windows) < len(windows):
             emit(f'Amiga: {len(windows) - len(kept_windows)} windows of the play record in the slow RAM are left out (the Amiga 1200\'s memory '
-                 'changed in 1.15.7).')
+                 'changed in 1.20.0).')
         windows = kept_windows
         pad = cd32_pad(source, extracted['slave'])      # the reference runs hold the same pads as the exported game
         count = max(1000, min(int(frames or 3000), 36000))

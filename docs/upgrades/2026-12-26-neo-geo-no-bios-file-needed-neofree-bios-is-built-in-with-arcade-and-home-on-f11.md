@@ -1,4 +1,4 @@
-## Neo Geo: no BIOS file needed, NeoFree BIOS is built in, with Arcade and Home on F11 (1.15.7)
+## Neo Geo: no BIOS file needed, NeoFree BIOS is built in, with Arcade and Home on F11 (1.20.0)
 
 **A Neo Geo game needs no BIOS file any more.** [NeoFree BIOS](https://github.com/ArthurReboulSalze/NeoFree-BIOS) 0.3.2, our own free system ROM (MIT),
 is inside Retro-Recomp. Drop a game, press Convert.

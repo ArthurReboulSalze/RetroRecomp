@@ -137,7 +137,7 @@ the 16-bit family's, machine number 13. Its CPU is the `scc68070`, a name of its
 family is built into it. Its path section is `scc68070/cdi` (path order 27, sources `disc` and `bios`), and its gameplay feedback kind is 22, the Amiga's number in its own files.
 The profile is `retrorecomp/systems/philips_cdi.py`; see [Philips CD-i](CDI.md).
 
-The **Sega Saturn** profile (`saturn`, experimental, open to players from 1.15.7) recognises a CUE sheet (in a ZIP too), a CHD, a CloneCD set or an image alone by the header in the disc's first
+The **Sega Saturn** profile (`saturn`, experimental, open to players from 1.20.0) recognises a CUE sheet (in a ZIP too), a CHD, a CloneCD set or an image alone by the header in the disc's first
 sector, at the identification order 71, and refuses a disc of another region or without its raw sectors with the reason. It exports to `Games/Sega Saturn`; its quick states are the engine's own family (`saturn`). Its CPUs are
 two `sh2` (main and sub) and the `m68000` (sound); its path section is `sh2/saturn` (sources `disc` and `bios`), path order 37, and no path is shared. The profile is `retrorecomp/systems/sega_saturn.py`; see [Sega Saturn](SEGA_SATURN.md).
 

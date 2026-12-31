@@ -93,7 +93,7 @@ class FreeChoiceTests(Scratch):
         self.assertEqual(bios_tree.free_choices(saved, {'msx_bios': 'mine.rom'}), [], 'a path again: no longer free')
 
     def test_an_emptied_field_nothing_replaces_is_filled_from_the_tree(self):
-        """F9 (1.15.7): a player moved a BIOS into the tree and emptied its field: the field stayed « free » and the BIOS missing."""
+        """F9 (1.20.0): a player moved a BIOS into the tree and emptied its field: the field stayed « free » and the BIOS missing."""
         for name in ('ng_bios', 'megacd_bios', 'amiga_kickstart', 'gba_bios', 'coleco_bios', 'msx2plus_diskrom'):
             self.assertEqual(bios_tree.free_choices({name: 'old'}, {name: ''}), [], name)
             self.assertEqual(bios_tree.free_choices({name: '', 'bios_free': [name]}, {name: ''}), [], name)

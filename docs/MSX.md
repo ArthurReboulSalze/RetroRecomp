@@ -34,7 +34,7 @@ that BIOS and code translated from it, as on the other machines that take your o
    reference being equal on a broken run too. On 139 mapper cartridges of a player's two folders: five changed mapper, each checked on its
    picture (Animal Land, King Knight, Girly Block, Han Seimei Senki Andorogynus, Penguin-kun Wars 2), and five that stayed on the BIOS's
    screen under every mapper are now refused (Harryfox Yki No Maoh, Tumego 120, The Eidolon, Mirai, Super Load Runner).
-   A refusal on this board says first to try the game as an MSX2 one (1.15.7): nothing in a cartridge names its machine, and an MSX2 cartridge
+   A refusal on this board says first to try the game as an MSX2 one (1.20.0): nothing in a cartridge names its machine, and an MSX2 cartridge
    given as a plain `.rom` is converted here (section 9, the order of the choice).
 2. **Native code.** The cartridge and the BIOS are translated ahead of time to C by the shared banked Z80 chain, the one the Master System and the Game
    Gear use (`retrorecomp/z80_chain.py`), on the MSX's own description: a region map of eight 8 KiB regions with the cartridge and the BIOS as sources,
@@ -101,7 +101,7 @@ A pad button can press a key of the machine, for a game played at the keyboard (
 Since 1.7.6 player 1's buttons sit on keys at the same place on QWERTY, AZERTY and QWERTZ; a saved key still on the former default (W X) moves to the new one by itself, and a key you chose in F2 is kept.
 
 Ctrl+F8 saves a quick state and Ctrl+F9 loads it (F8 and F9 are the computer's since R26, 6 December 2026), at the end of a frame, in the game's folder beside its settings (`datas/games/msx-<identity>`, or `msx2-<identity>`
-on the MSX2). A state is refused, and the game goes on untouched, when anything differs: the cartridge, the BIOS, the options or the build. The state of a game of several disks also names the disk in drive A and puts it back when loaded (1.15.7; the
+on the MSX2). A state is refused, and the game goes on untouched, when anything differs: the cartridge, the BIOS, the options or the build. The state of a game of several disks also names the disk in drive A and puts it back when loaded (1.20.0; the
 states of before are refused), so its bytes land on that disk only (`tools/msx_drive_state_selftest.py`). Each conversion
 checks it on the delivered file: a state saved near the end of the route is loaded by a fresh process, which must continue the same frames for 600 frames,
 and damaged or missing states must be refused and left as they were. The F2 pages, autofire and the speed and sound controls are the common ones of the host kit.
@@ -290,7 +290,7 @@ result. The disk ROM is Z80 code like the game's and is translated with it; the 
 
 **What a game writes:** the embedded disks never change. A written disk is copied beside the game's settings
 (`datas/games/msx2plus-<id>/disk-N.dsk`) a few seconds after the last write and at exit, and is read back the next time the game starts; a copy
-of the wrong size is not read, and is set aside whole since 1.15.7 (`disk-N.dsk.unusable-1`, `-2`...; before, the next write went over it), which the player is told. **Disk change:** Page Up / Page Down, with the same notices as the Atari ST; the long routes of
+of the wrong size is not read, and is set aside whole since 1.20.0 (`disk-N.dsk.unusable-1`, `-2`...; before, the next write went over it), which the player is told. **Disk change:** Page Up / Page Down, with the same notices as the Atari ST; the long routes of
 a multi-disk game insert the next disk at frame 6,000 and then every 3,000 frames (the play route never changes disk). Quick states include
 the controller and the disk in the drive.
 

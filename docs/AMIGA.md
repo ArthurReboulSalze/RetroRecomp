@@ -16,10 +16,10 @@ core's interpreter; it cannot be compared with the figures of a machine whose ga
 
 | Converted | Not yet |
 | --- | --- |
-| Amiga 500 (68000, OCS/ECS) games installed for WHDLoad: one `.lha` (or `.lzh`) archive holding exactly one `.Slave` and the game's files or `Disk.N` images, or the same install on a hard-disk image (`.hdf`, one OFS volume, 1.15.7) | Installs that accept only the Kickstart 3.1 of the Amiga 1200 or 4000 (6 of the library's installs without a 68020/AGA flag: they convert for the Amiga 1200); the installs that also need resload calls the layer lacks stop with the call's number |
+| Amiga 500 (68000, OCS/ECS) games installed for WHDLoad: one `.lha` (or `.lzh`) archive holding exactly one `.Slave` and the game's files or `Disk.N` images, or the same install on a hard-disk image (`.hdf`, one OFS volume, 1.20.0) | Installs that accept only the Kickstart 3.1 of the Amiga 1200 or 4000 (6 of the library's installs without a 68020/AGA flag: they convert for the Amiga 1200); the installs that also need resload calls the layer lacks stop with the call's number |
 | Installs that need a Kickstart 1.3 (in the slave header or through `resload_LoadKick`), with the player's own image chosen in Options (section 2a). First milestone: about 230 of the library's installs ask for Kickstart 1.x and no resload service the layer lacked (1,280 ask for 1.3 in all); `resload_Examine`, `ExNext` and `ListFiles` are answered too: none of the Kickstart installs converted through the converter calls them (the five of section 3 and the 1.7.1 checks); tested on authored data only | The installs whose slave asks for a registered WHDLoad for an option of their icon (section 2c) |
 | WHDLoad installs of CD32 games kept in a CD32 folder, on the Amiga 1200, with the seven-button CD32 pad (1.15.0: red, blue, yellow, green, forward, reverse and play, read as lowlevel.library reads them; also for an install whose slave names lowlevel.library or says CD32; autofire, Ctrl+F6, applies to every button of the pad, the shoulders too) | CD32 disc images (a machine of its own: [AMIGA_CD32.md](AMIGA_CD32.md)) |
-| The joystick (port 2, two buttons); port 1, the mouse (captured on a click) or, since 1.7.5, the second player's joystick (the device used last holds the port, as when a mouse is unplugged for a two-player game; « Mouse port » on player 2's pad page keeps it on one; the game itself chooses one or two players in its own menu, as the F1 help says); player 1's gamepad as the mouse, for a game that reads the mouse only (1.15.7: « Acts as » on player 1's pad page, Joystick by default, kept per game; not on a CD32 install, whose pad would lose its other buttons); the keyboard; quick states (Ctrl+F8 and Ctrl+F9) and the files an install saves | Floppy games kept as IPF; hard-disk images on the Fast File System, partitioned (RDB) or started from their own startup-sequence without WHDLoad; CDTV. The Amiga 1200 (68020, AGA) has its own profile ([section 7](#7-the-amiga-1200-a1200)) |
+| The joystick (port 2, two buttons); port 1, the mouse (captured on a click) or, since 1.7.5, the second player's joystick (the device used last holds the port, as when a mouse is unplugged for a two-player game; « Mouse port » on player 2's pad page keeps it on one; the game itself chooses one or two players in its own menu, as the F1 help says); player 1's gamepad as the mouse, for a game that reads the mouse only (1.20.0: « Acts as » on player 1's pad page, Joystick by default, kept per game; not on a CD32 install, whose pad would lose its other buttons); the keyboard; quick states (Ctrl+F8 and Ctrl+F9) and the files an install saves | Floppy games kept as IPF; hard-disk images on the Fast File System, partitioned (RDB) or started from their own startup-sequence without WHDLoad; CDTV. The Amiga 1200 (68020, AGA) has its own profile ([section 7](#7-the-amiga-1200-a1200)) |
 | Games on floppy disks, for the Amiga 500 and, when a name says AGA, the Amiga 1200 (`.adf`, `.adz`, `.dms`; several disks as loose files, a `.zip` or an `.m3u`, which may also list one `.zip` for each disk), with the player's own Kickstart (section 2d) | `.ipf` images; a disk whose copy protection is not in its image |
 | Windows; Linux (`linux = 'witnessed'`): two conversions checked on a Debian 13 PC with the system GCC (9 November 2026, routes of 3,000 frames; Rick Dangerous: 0 interpreted; Civilization, with the player's Kickstart: 19, all the Kickstart's; both validated on both routes, compressed copy and quick state included, every frame compared equal to the Windows run of the same inputs), not played there | A panel on Linux: two installs were run there, none played |
 | | Qualified shared paths: the Amiga shares its paths since 1.7.5, none is qualified in the base yet |
@@ -48,7 +48,7 @@ and shares none. The player supplies the install; Retro-Recomp publishes no game
    `ws_` header (memory sizes, flags, the Kickstart it asks for) and lays out the install: the slave, its data folder, the disk
    images. The data folder is the one the icon's `DATA` ToolType names when the archive has it (1.7.2), else the one `ws_CurrentDir` names (Drakkhen's slave names none,
    its icon says `DATA=data`). The identity of a game is the SHA-256 of the archive.
-   A hard-disk image (`.hdf`, 1.15.7) is read by `retrorecomp/amiga_hdf.py` instead: one AmigaDOS volume on the Original File System
+   A hard-disk image (`.hdf`, 1.20.0) is read by `retrorecomp/amiga_hdf.py` instead: one AmigaDOS volume on the Original File System
    (`DOS\0`), no partition table, the install's folder as the volume's name. `retrorecomp/amiga_media.py` chooses the reader from the
    file's bytes, never its name, and lists the volume as an archive of the same install (`<volume>/<path>`), so everything after it is
    the same code. These images name the main slave `game.slave`, the name the launcher they were made for starts; the listing gives it
@@ -78,9 +78,9 @@ and shares none. The player supplies the install; Retro-Recomp publishes no game
    or a shared record; the report names it by numbers only. 256 KiB images (1.x), or a 512 KiB one a 68000 runs (the Kickstart 3.1 for the A500, A600 and A2000, section 2c).
    **Memory beyond the slow RAM** (1.7.1): an ExpMem too large for the 1.5 MiB of slow RAM at `$C00000` goes to a fast RAM board
    at `$200000` (up to 8 MiB; the slave area stays at `$C00000`), and the Kickstart copy and its ROM window follow it there. On the
-   Amiga 1200 every ExpMem goes there since 1.15.7 (section 7); a
+   Amiga 1200 every ExpMem goes there since 1.20.0 (section 7); a
    BaseMem above 1 MiB gets 2 MiB of chip RAM. CUSTOM1 to 5 come from the install's icon.
-2b. **The slave's keys** (1.15.7). WHDLoad always writes its own debug key into `ws_keydebug` before the slave starts (its autodoc, since
+2b. **The slave's keys** (1.20.0). WHDLoad always writes its own debug key into `ws_keydebug` before the slave starts (its autodoc, since
    version 17.0; the real WHDLoad 20.1 writes `$78`, a code no key sends); the session does the same. Left at the slave's value, most
    often 0, a game whose keyboard handler reads code 0 after a key (Project X SE, Unreal, the Turtles' coin-op game) was ended for
    debugging (`resload_Abort` reason 5).
@@ -128,7 +128,7 @@ and shares none. The player supplies the install; Retro-Recomp publishes no game
    standard window is shown (320 x 256 PAL, 320 x 200 NTSC). In the window and the first fullscreen mode the picture grows in whole
    steps of one lores pixel per line (320 x 256 PAL: 2x at 640 x 512, 3x at 960 x 768), as the other machines do; the second
    fullscreen mode fills the screen with the 4:3 aspect. The window opens at 3x.
-   A game that goes to 60 Hz itself (Fury of the Furries) draws 262 or 263 lines: the rows below them are black (1.15.7). Such a game runs at its own speed on a
+   A game that goes to 60 Hz itself (Fury of the Furries) draws 262 or 263 lines: the rows below them are black (1.20.0). Such a game runs at its own speed on a
    screen that is not at 50 Hz; on a 50 Hz screen it is locked to 50 frames a second, about 16 % slow, with gaps in the sound (measured on a stand-in screen, open).
 8. **The CPU's speed (1.7.6), a player's option.** The row « CPU speed » of the options (Ctrl+F2) sets Normal (the model's own clock: the
    68000's 7 MHz, the A1200's 68EC020 at 14 MHz), x2 or x4, as an accelerator card gave; it is kept per game (`cpu.cfg` beside its quick
@@ -325,7 +325,7 @@ validation routes are longer (9,000 frames at least; 12,000 for a game of severa
   they cure « the long-standing slowdown » by running the game in fast RAM and ask for 1,280 KiB of ExpMem, which our Amiga 500 puts on
   its fast RAM board; that install was not at hand and is not tested here.
 <a id="left-and-right"></a>
-- **Left and right** (1.15.7): Paula's channels 0 and 3 are heard on the left and 1 and 2 on the right; before, they were the other way round. vAmiga's pan defaults give the opposite, as Commodore's
+- **Left and right** (1.20.0): Paula's channels 0 and 3 are heard on the left and 1 and 2 on the right; before, they were the other way round. vAmiga's pan defaults give the opposite, as Commodore's
   Hardware Reference Manual does in its [third edition](http://amigadev.elowar.com/read/ADCD_2.1/Hardware_Manual_guide/node00D9.html) (the first edition, 1986, says left for 0 and 3 according to a reader who has both). What decided:
   a [study of the chip itself](http://forum.6502.org/viewtopic.php?f=4&t=7681) has channels 0 and 3 on its left pin; the [schematics](https://www.amigawiki.org/doku.php?id=en:service:schematics)
   of the Amiga 500 (rev. 6A/7, sheet 4), the Amiga 1200 (rev. 2, sheet 5) and the CD32 (rev. 4, sheets 5 and 7) lead that pin to the jack marked LEFT; owners who tried an A500 and an A1200
@@ -457,7 +457,7 @@ validation routes are longer (9,000 frames at least; 12,000 for a game of severa
 
 ### A second core: RR-Chips
 
-vAmiga is the Amiga's first core, and the one of every game made before there were two. A second one, RR-Chips, supported like the first since 1.15.7, is **what a new game gets on « Automatic »**, the Options page's first choice (since 29 December 2026); either is
+vAmiga is the Amiga's first core, and the one of every game made before there were two. A second one, RR-Chips, supported like the first since 1.20.0, is **what a new game gets on « Automatic »**, the Options page's first choice (since 29 December 2026); either is
 named on that page, or by `--amiga-core chips|vamiga|automatic` (Amiga 500) and `--a1200-core chips|vamiga|automatic` (Amiga 1200): the games are then made again with it. For one game, right-click it in Compiled Games: « Reconvert with vAmiga… » or
 « Reconvert with RR-Chips… ». **A game already made keeps its core** on Automatic:
 its quick states, its last session and its matches are that core's. The same game in another archive is not made a second time either, whichever core the first has. The second core is the chips of the Amiga 500 (OCS) and of the Amiga 1200 (AGA), written by us in C++, MIT ([native/amiga_chips](../native/amiga_chips/README.md)), contributed by sanviler: Agnus or
@@ -591,7 +591,7 @@ not changed by it.
 - **No battery clock (1.7.7, both Amigas).** A stock Amiga 500 or Amiga 1200 has no clock; vAmiga gave both an OKI clock reading the
   host's time, so a game or a Kickstart that read it would have seen another date in the reference run and in the native one. The
   clock is off; Pinball Illusions, Slam Tilt, Banshee, Fears, Gloom and Civilization give the same traces as before (none reads it).
-- **The Amiga 1200's ExpMem is in fast RAM, for every game (Arthur's decision, 20 December 2026: « Pour tous »; 1.15.7).** It replaces
+- **The Amiga 1200's ExpMem is in fast RAM, for every game (Arthur's decision, 20 December 2026: « Pour tous »; 1.20.0).** It replaces
   his decision of 16 November 2026 (« Ok, on garde comme ça, note-le »), which kept ExpMem in our 1.5 MiB of slow RAM at `$C00000`, on the
   chip bus, at a stock A1200's speed, with fast RAM at `$200000` only for an ExpMem too large for it. That reasoning said a game shows no
   gain; a ten-game measure showed one (20 December 2026, both routes of 3,600 frames and a quick state each, ExpMem at `$200000` against
@@ -678,7 +678,7 @@ they stay `P`; no gate was relaxed for the exit.
 (or 1.3) for those that ask for one, on the evidence above and [in QUALIFICATION.md](QUALIFICATION.md#commodore-amiga-1200-evidence-behind-its-column-15-november-2026).
 AGA games on floppy disks are converted too ([section 2d](#2d-games-on-floppy-disks)). Not converted here: CD32 and CDTV discs, which have machines of their own ([AMIGA_CD32.md](AMIGA_CD32.md), [AMIGA_CDTV.md](AMIGA_CDTV.md)); the WHDLoad installs of CD32 games are. Known: AGA super-hires at half its detail. Code past the routes runs interpreted, counted and
 shown; the hardware is vAmiga's (Alice, Lisa, Paula and the CIAs emulated, not translated), and neither its fidelity nor any latency is
-claimed. ExpMem is in fast RAM at `$200000` for every game since 1.15.7 (the owner's decision of 20 December 2026, replacing the slow RAM
+claimed. ExpMem is in fast RAM at `$200000` for every game since 1.20.0 (the owner's decision of 20 December 2026, replacing the slow RAM
 he had kept on 16 November; see above).
 
 ## 8. Multiplayer (1.9.0)
@@ -688,16 +688,16 @@ Both Amigas play in a multiplayer session at the NES's level: the rollback tier 
 
 - **What the session carries.** The two joysticks (port 2, and port 1) and Start, the guest's Return key; and the host's keyboard
   (Ctrl+Alt+K) and mouse, the same on every PC. A guest's own keyboard and mouse are not carried.
-- **Port 1 in a match (1.15.7)** holds the host's mouse until player 2's pad is used, then the pad; only a click of the mouse with that
+- **Port 1 in a match (1.20.0)** holds the host's mouse until player 2's pad is used, then the pad; only a click of the mouse with that
   pad at rest gives it back, so a nudged mouse never takes the port from player 2 (a CD32 install starts with the pad). Before, port 1
   held the joystick for the whole match and the mouse never reached the game. The host's gamepad set to « Acts as: Mouse » is that mouse
-  ([UPGRADES.md](UPGRADES.md#commodore-amiga-500-and-1200-the-hosts-mouse-works-in-a-match-1157)).
+  ([UPGRADES.md](UPGRADES.md#commodore-amiga-500-and-1200-the-hosts-mouse-works-in-a-match-1200)).
 - **The snapshot** (`rr_amiga_snap_*`, in memory only, one per frame on the rollback tier) is the whole machine: vAmiga's state through
   its own serialiser without its per-component checksums, the sound path, the resload state, the inputs and the keyboard's held keys,
   and the session's saves. No allocation per call. About 2.2 MB on the Amiga 500 and 3.7 MB on the Amiga 1200 (the boot ROM, the same on every
   seat and never written, is left out); its time is not measured yet.
-- **An image is checked before it is loaded (1.15.7)**: a match's image and a quick state's file go through the same checks, whole, before any part
-  is loaded ([UPGRADES.md](UPGRADES.md#commodore-amiga-500-and-1200-an-image-is-checked-whole-before-it-is-loaded-1157)).
+- **An image is checked before it is loaded (1.20.0)**: a match's image and a quick state's file go through the same checks, whole, before any part
+  is loaded ([UPGRADES.md](UPGRADES.md#commodore-amiga-500-and-1200-an-image-is-checked-whole-before-it-is-loaded-1200)).
 - **Saves.** The host's saves travel to every seat for the match (Arthur's rule of 17 November 2026): a guest plays on the host's
   save files instead of its own, in memory only. What the game saves during the match stays in memory (inside the snapshot, so a
   rollback takes it back) and no seat writes it during the match. When the match ends cleanly (it ended, or the host closed the room or
@@ -712,6 +712,6 @@ Both Amigas play in a multiplayer session at the NES's level: the rollback tier 
   code), and two copies of Lotus 2 on the rollback tier with the host's save, load and restart (`tools/netplay_game_smoke.py`); the
   same on All New World of Lemmings for the Amiga 1200; details
   in [UPGRADES.md](UPGRADES.md#commodore-amiga-500-and-1200-multiplayer-on-the-rollback-tier-190). Physical latency is not measured.
-- **With RR-Chips (1.15.7)** a match works the same way. Its snapshot is the chips' own state, the memory, the CPU, the resload state and the rows of the picture that were drawn (all of them, also when a long blit ends a frame late); what is compared between the PCs leaves the picture out, which is
+- **With RR-Chips (1.20.0)** a match works the same way. Its snapshot is the chips' own state, the memory, the CPU, the resload state and the rows of the picture that were drawn (all of them, also when a long blit ends a frame late); what is compared between the PCs leaves the picture out, which is
   drawn from the rest. `tools/amiga_rollback_selftest.py --chips` holds it to the same checks and damages an image byte by byte, then bends many fields of the machine at once (`native/amiga_chips/check/images.cpp`): each damaged one is refused whole, or runs without leaving its memory.
   Joining a match under way stays closed for the Amiga, with either core.

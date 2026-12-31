@@ -1,4 +1,4 @@
-"""A romset without its key file, for a game rebuilt from its own export: what its encrypted processor executes, taken from that export (1.15.7).
+"""A romset without its key file, for a game rebuilt from its own export: what its encrypted processor executes, taken from that export (1.20.0).
 
 An exported game of an encrypted board holds the images its processor executes, decrypted at its conversion with the key file of the player's
 romset: the CPS-2's opcode view, the FD1094's image of each state and their table, the FD1089's and the MC-8123's two views. It never holds the

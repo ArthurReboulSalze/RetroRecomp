@@ -304,12 +304,12 @@ peripherals, complete gameplay or physical latency. Timings and their conditions
   MBC3 also `<title>-<sha>.rtc`); the second finds the magic and reads the pattern back byte for byte (four bits per cell on MBC2; the
   clock registers 17 s, 11 min, 7 h, day 42 with the halt bit come back on MBC3), and rewrites nothing. A cartridge without a battery, and
   a battery cartridge that never writes, create no `datas` folder at all. A battery file or a clock file that is too short, too long or empty is not
-  used: the game starts with blank RAM (or a blank clock; the RAM still loads when only the clock file is damaged), and since 1.15.7 the file is set aside whole
+  used: the game starts with blank RAM (or a blank clock; the RAM still loads when only the clock file is damaged), and since 1.20.0 the file is set aside whole
   as `<file>.unusable-1`, the player is told and the game saves again. A clock file of the right size whose mark or version the runtime does not know is left as it was: the log says
   "Rejected RTC data …" and neither file is written in that run (« Save unreadable: saving is off »). The exit is normal. This tests the files and the reload, not a commercial game's own save code.
 - **A save that another program holds** (a backup, an antivirus) is tried for two seconds. If the `.sav` or the `.rtc` is still held, neither is written
   in that run and the game says that nothing is saved (`native/save_read.h`, `rr_gb_read_save` in `rrhk_gb.inc`); a match's end follows the same rule
-  on the host's PC (1.15.7, `tests/test_gameboy_held_save.py`).
+  on the host's PC (1.20.0, `tests/test_gameboy_held_save.py`).
 
 ## Qualification
 
@@ -523,9 +523,9 @@ The same two suites were run again on 4 December 2026 (tree `4b717435`, 1.12.1, 
 like a player's game and run with no window: 144 of 152 again, test for test. Mooneye passes 94 of 94; blargg passes 50 of 58, with
 the same six failures and two runs without a verdict, for the same causes.
 
-#### Run again on 21 December 2026, with the LY=LYC interrupt on time (1.15.7)
+#### Run again on 21 December 2026, with the LY=LYC interrupt on time (1.20.0)
 
-Two changes of 1.15.7 move the LY=LYC interrupt of a visible line from dot 80 (when the picture unit starts drawing) to dot 4, as on the console: the picture unit now
+Two changes of 1.20.0 move the LY=LYC interrupt of a visible line from dot 80 (when the picture unit starts drawing) to dot 4, as on the console: the picture unit now
 requests it when it shows the match in STAT (`adapt_lyc_interrupt` in `retrorecomp/gameboy_hardware.py`), and a halted CPU no longer skips from dot 0 to dot 80 of
 the line in one step (`adapt_halt_line_start` in `retrorecomp/gameboy_runtime.py`; the Game Boy only, the Color does not take that path). The picture test `dmg-acid2`,
 which changes registers from that interrupt in the middle of the picture, had 32 pixels in the wrong shade; it is now equal to its reference (0 differ, frames 30 and 60).
@@ -541,7 +541,7 @@ interrupt is requested in mode 2 at dot 4 of the line, once a frame, and the CPU
 
 **Only the visible lines (0 to 143) moved.** On the lines of vertical blank (144 to 153) the runtime still shows LY=LYC and requests the interrupt at dot 0. For line 153 the console
 does otherwise: the test ROMs gbmicrotest (`line_153_lyc*`) and wilbertpol (`ly_lyc_153-GS`) expect LY=LYC with 153 for one M-cycle from dot 4, and with 0 from dot 12. For lines 144
-to 152 no test ROM we ran decides. Not corrected; found on 22 December 2026. On the visible lines too, gbmicrotest still counts the interrupt one M-cycle late (`int_lyc_*`; 20 before 1.15.7).
+to 152 no test ROM we ran decides. Not corrected; found on 22 December 2026. On the visible lines too, gbmicrotest still counts the interrupt one M-cycle late (`int_lyc_*`; 20 before 1.20.0).
 
 ### Letters missing in a menu of Final Fantasy Legend II
 

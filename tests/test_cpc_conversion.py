@@ -171,7 +171,7 @@ class DiskCopyTests(unittest.TestCase):
                          (False, [], None))
 
     def test_a_copy_of_another_size_left_in_the_way_is_refused(self):
-        self.sets_aside = False         # as before 1.15.7: the game's next write went over it
+        self.sets_aside = False         # as before 1.20.0: the game's next write went over it
         with self.fake_game(writes=True), self.assertRaisesRegex(ConversionError, 'not set aside'):
             self.check()
 

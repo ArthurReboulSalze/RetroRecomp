@@ -174,7 +174,7 @@ class ManifestTests(unittest.TestCase):
         used = {group for profile in ALL_PROFILES for group in profile.stamp_groups}
         self.assertEqual(used, stamp_inputs.SHARED_GROUPS, 'a profile names a group nobody defines, or a group has no machine')
         # The reuse chains of the nine consoles of 1.6.2, now stated by the profiles.
-        # 1.15.7: the small helpers left the Mega Drive's modules, so each is owned by its machines only.
+        # 1.20.0: the small helpers left the Mega Drive's modules, so each is owned by its machines only.
         owners = lambda name: {system for system in inputs.SYSTEMS if name in inputs.machine_names(system)}
         self.assertEqual(owners('retrorecomp.megadrive_codegen'), {'md', 's32x'})
         # An edit of the Mega Drive's profile, build or quick states converts no PC Engine, PlayStation, CD-i, Neo Geo, CPS or arcade game again.

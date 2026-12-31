@@ -733,7 +733,7 @@ fn preview() {
             ui.overlay = Some(Overlay::Sheet(sheet));
         }
         if name.starts_with("earlier") {
-            // a PlayStation game converted one exe per disc before 1.15.7, queued again with its discs as one game (earlier.rs)
+            // a PlayStation game converted one exe per disc before 1.20.0, queued again with its discs as one game (earlier.rs)
             let done = r#"{"status":"success","interpreter_cycles":0,"executable":"/g/Command & Conquer (3).exe","earlier":[{"disc":1,"executable":"/g/Command & Conquer.exe"},{"disc":2,"executable":"/g/Command & Conquer (2).exe"}]}"#;
             let converted = name != "earlier-menu";
             ui.queue.rows = vec![row("p0", "Command & Conquer", "psx", if converted { "created" } else { "waiting" }, if converted { done } else { "" }),

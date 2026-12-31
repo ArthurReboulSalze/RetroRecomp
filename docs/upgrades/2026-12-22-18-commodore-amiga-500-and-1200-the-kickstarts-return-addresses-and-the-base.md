@@ -1,4 +1,4 @@
-## Commodore Amiga 500 and 1200: the Kickstart's return addresses and the base directory's name (1.15.7)
+## Commodore Amiga 500 and 1200: the Kickstart's return addresses and the base directory's name (1.20.0)
 
 Contributed by sanviler (GitHub pull request 23).
 
@@ -31,7 +31,7 @@ on seven cases; only a 256 KiB Kickstart is redirected, checked on the session's
 (the base directory named « WHDLoad », type `ST_ROOT`). Converted by the maintainers, Street Rod 2 reaches the garage and Leisure Suit
 Larry 5 plays its introduction and first scenes, natively, identical to the reference.
 
-**Proof (both sections, 18 installs as above, against 1.15.6's code with the 1.15.7 changes before them):** 7 whole traces equal (Armageddon
+**Proof (both sections, 18 installs as above, against 1.15.6's code with the 1.20.0 changes before them):** 7 whole traces equal (Armageddon
 Man, Cannon Fodder, Lotus 2, Jouster 3, Spot, Super Loopz, Zool 2); Ambermoon (DE), Banshee and Pinball Illusions differ in memory only;
 Butcher Hill, Dune 2, Skidmarks and Arcade Pool show the same pictures a few frames apart; Street Rod 2, Leisure Suit Larry 5 and
 Trivial Pursuit: A New Beginning are corrected. Only Alien Breed: Tower Assault differs between the two sections.

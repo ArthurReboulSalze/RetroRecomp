@@ -13,7 +13,7 @@ holds the lead too, is not doubled, or each command would come later than the on
 program gave up after two commands of six). So when the 68000 has read the reply register before a new reply came, and reads it again
 after, the count starts again from there.
 
-Since 1.15.7 this also holds when a frame ends between the two commands. The history used to be cleared there: the second command of
+Since 1.20.0 this also holds when a frame ends between the two commands. The history used to be cleared there: the second command of
 such a pair replaced the first before the Z80, still ahead, had read it (Blazing Star's music with NeoFree BIOS). The history is the
 68000 clocks since the last command (or since the reply that was waited for), the lead of the Z80 at that moment and where a wait for the
 reply stands; it is part of the saved state (`rr_ng_board_extra_save`, native/neogeo_code_view.inc), zero when it can no longer matter and

@@ -1,6 +1,6 @@
 # Mitchell's Kabuki board: Pang and its family
 
-**Supported from 1.15.7** (`mitchell`), on the owner's acceptance of 23 December 2026. The board converts through the shared arcade player ([ARCADE_PLAYER.md](ARCADE_PLAYER.md)). This page says what converts, what was
+**Supported from 1.20.0** (`mitchell`), on the owner's acceptance of 23 December 2026. The board converts through the shared arcade player ([ARCADE_PLAYER.md](ARCADE_PLAYER.md)). This page says what converts, what was
 measured and what is not known. The owner played two of its games, Pang and Quiz Tonosama no Yabou; the others were run by scripts only. Sources and licences: [mitchell.md](../licenses/mitchell.md).
 
 ## At a glance

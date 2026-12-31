@@ -1,4 +1,4 @@
-## Sega Saturn, developer-only: a disc image without its .cue gets its music tracks back (1.15.7)
+## Sega Saturn, developer-only: a disc image without its .cue gets its music tracks back (1.20.0)
 
 - A lone raw image (`.bin`, `.img`) of a disc with music was read as one data track: no music, and a game that looks for its music in the
   disc's table of contents left for the console's CD player (Panzer Dragoon II). The converter now works the tracks out of the image

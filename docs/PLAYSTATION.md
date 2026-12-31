@@ -16,9 +16,9 @@ compared with the figures of a machine whose game code is translated, and it say
 - **Discs as the player gives them**, read in place and never changed: a PS1 Classics EBOOT (`.pbp`, one to five discs), a CUE
   sheet with its BIN files (one file for the disc or one per track), a CloneCD image (`.ccd` + `.img` + `.sub`), a CHD image
   (`.chd`, see below), a bare raw image (`.bin`, `.img`) or an ISO (`.iso`, 2,048-byte sectors: such a dump holds the file system
-  only, so a game's films, XA sound and CD audio are missing from it, and the log and the report say so; until 1.15.7 such a dump opened the console's CD player and never
+  only, so a game's films, XA sound and CD audio are missing from it, and the log and the report say so; until 1.20.0 such a dump opened the console's CD player and never
   started the game). A multi-disc game is one EBOOT holding its discs (an `.m3u` playlist of discs is read too: it goes to the PlayStation by its first file, see [FORMATS.md](FORMATS.md)).
-  Since 1.15.7 the discs of one game kept as separate files are one game too: files of one folder named with the same title and a disc number
+  Since 1.20.0 the discs of one game kept as separate files are one game too: files of one folder named with the same title and a disc number
   (« (Disc 1) », « (Disc 1 of 2) », « (CD 1) », « (Disque 1) », « (1 of 2) », or « - Disc 1 », « CD1 » at the end of the name), each a CUE sheet,
   a CloneCD sheet, a CHD, an image, an EBOOT of one disc or a ZIP of one disc, become one row, a playlist written under `datas/psx-sets`
   (`rom_sources.disk_sets`, the profile's `disk_set`). It holds every disc and has the identity of the same discs in a player's own playlist, which
@@ -27,7 +27,7 @@ compared with the figures of a machine whose game code is translated, and it say
   editions side by side are two games. A missing disc is said in one log line and the discs found are converted. A disc dropped alone brings the
   others of its folder; a queue saved by 1.15.6 with the discs as separate rows comes back as one (`ui_bridge.regrouped`). A signed EBOOT from the PlayStation Store is refused (decrypting it would
   circumvent its protection).
-- **A game converted one exe per disc before 1.15.7** (« Game.exe », « Game (2).exe »): its discs grouped are a new game, and the earlier exes are
+- **A game converted one exe per disc before 1.20.0** (« Game.exe », « Game (2).exe »): its discs grouped are a new game, and the earlier exes are
   found by their reports (each disc alone has the identity the report's `rom.disc_games` lists; `earlier_exports.py`). The row's menu offers
   « Old exes, one per disc » › Keep both (default: the new game gets a name of its own) or Replace disc 1's exe: that exe, its report folder and its
   settings are removed (to the Recycle Bin, for good on a network or removable drive, which the log says) once the new game is in place
@@ -41,10 +41,10 @@ compared with the figures of a machine whose game code is translated, and it say
   room, discs grouped otherwise on the two sides give « other version » (identity rules); when the host has the whole game and the guest only the
   disc exes, that is found by the machine, the title and a numbered disc name, because no disc identity travels in the room (lobby 8).
 - **An EBOOT made by a PSP tool** may carry a table of contents of its own, the same on every disc (one data track, lead-out 27:19:22): since
-  1.15.7 the game gets the whole image the EBOOT holds, and the log and the report say « the disc's table of contents was shorter than its data:
+  1.20.0 the game gets the whole image the EBOOT holds, and the log and the report say « the disc's table of contents was shorter than its data:
   the data was used ». Before, the disc was cut there and the game stopped after the PlayStation logo (Arthur's French Command & Conquer).
   Such a table lists no music track either: when the EBOOT holds CD audio after its data (six of the test library's European EBOOTs, WipEout
-  2097 and Ridge Racer among them), the game finds none and that music is not heard. Since 1.15.7 the log and the report say so (« the EBOOT
+  2097 and Ridge Racer among them), the game finds none and that music is not heard. Since 1.20.0 the log and the report say so (« the EBOOT
   holds CD audio after its data, but its table of contents … lists no music track »; `psx_pack.unlisted_audio`: 64 sectors sampled over the
   data, CD audio has no sector sync and is not zeros; on the NAS's fifteen discs with that table, 0 against 49 to 62 of 64). A CUE/BIN or CHD
   of the same disc has the tracks. Rebuilding them from the audio the EBOOT holds was studied, not done: the boundaries need a reference.
@@ -58,12 +58,12 @@ compared with the figures of a machine whose game code is translated, and it say
   set's sheet, the same exported file byte for byte (docs/UPGRADES.md). The cost is the size: the game holds the decoded disc (as
   large as the BIN files), not the CHD. A CHD with a parent, a GD-ROM, a DVD or a track mode other than raw Mode 1, raw Mode 2 and
   audio is refused with its reason; a CHD of another machine's disc (the PC Engine CD's) is left to that machine. A CHD holds one
-  disc: a game of several discs is given as an `.m3u` playlist of its CHDs or CUE sheets. Sub-channel data a CHD may hold is not read. Since 1.15.7 a
+  disc: a game of several discs is given as an `.m3u` playlist of its CHDs or CUE sheets. Sub-channel data a CHD may hold is not read. Since 1.20.0 a
   LibCrypt record (`<name>.sbi`) kept beside a disc's sheet, CHD or image goes into the game, where the machine reads it (a protected PAL disc
-  without it may stop early). Nothing warns when one is missing in 1.15.7: the list of LibCrypt discs would come from Redump's public pages,
+  without it may stop early). Nothing warns when one is missing in 1.20.0: the list of LibCrypt discs would come from Redump's public pages,
   which could not be read when this was written (21 December 2026).
 - **The BIOS's region is the disc's** (its licence text, else its serial); a disc that says neither runs as an NTSC-U disc, as the machine
-  runs it, with an NTSC-U BIOS (1.15.7: before, any region's BIOS could be taken, and a BIOS of another region stops a game after its logo).
+  runs it, with an NTSC-U BIOS (1.20.0: before, any region's BIOS could be taken, and a BIOS of another region stops a game after its logo).
 - **NTSC-U, NTSC-J and PAL discs**, two players, the first memory card (kept beside the game; the second port is off).
 - **Light guns** (1.11.0): a game that reads a gun gets Beetle's GunCon or Justifier on its port, aimed with the player's
   mouse. The left button is the trigger, the right one the gun's A (the Justifier's Aux), the middle one its B (the Justifier's
@@ -111,10 +111,10 @@ compared with the figures of a machine whose game code is translated, and it say
   switches it itself. A stick pushed to its very edge is held at the edge of libretro's range (since 1.7.6: a gamepad whose
   stick read -32768 straight left was read by the core as full right; Ape Escape). While a pad is digital, the gamepad's left
   stick also works as the d-pad. A game the core's database knows
-  as digital-only gets a standard pad on that port (Crash Bandicoot). A multi-disc game has a **Change disc** action (N), which opens the lid, swaps the disc and closes it. On a pad (1.15.7): **Select + R1 held half a
+  as digital-only gets a standard pad on that port (Crash Bandicoot). A multi-disc game has a **Change disc** action (N), which opens the lid, swaps the disc and closes it. On a pad (1.20.0): **Select + R1 held half a
   second** (a fixed combination of the PlayStation, out of the menus, never in a match).
   **Restart** keeps the disc that is in the drive, as the console does: a game whose second disc is a game of its own (Command & Conquer's Nod
-  campaign, Resident Evil 2's Claire) starts by Change disc, then Restart. Until 1.15.7 the swap never worked: the core was given
+  campaign, Resident Evil 2's Claire) starts by Change disc, then Restart. Until 1.20.0 the swap never worked: the core was given
   the first disc only, so the lid closed on an empty drive (Arthur, 18 December 2026). Checked on 20 December 2026 with scripted runs of the
   player's USA discs: Abe's Exoddus asks for disc 2, takes it, plays a level of it and saves there, and that save loaded with disc 1 in asks for disc 2 again; Final
   Fantasy VII and Metal Gear Solid ask for disc 1 when started on disc 2, take it and start; Command & Conquer, Red Alert and Resident Evil 2 start their disc 2. These last
@@ -125,7 +125,7 @@ compared with the figures of a machine whose game code is translated, and it say
   loads. Whether that disc then starts by itself, shows a notice or waits is the game's: the report says it (`disc.changes`), it never refuses. A disc
   with a program of its own (Resident Evil 2) is played as long as the first one, so its code becomes native steps too: each further disc adds
   about 20 to 40 seconds to a conversion.
-- **Automatic disc change** (1.15.7, on unless turned off: the options' « Automatic disc change » row of a game of several discs, or `--auto-disc 0`).
+- **Automatic disc change** (1.20.0, on unless turned off: the options' « Automatic disc change » row of a game of several discs, or `--auto-disc 0`).
   A game that asks for another disc stops the drive (Stop) and then only asks for its status (GetStat), waiting for the lid to open. Two
   seconds of that, the lid closed and no change going on, and the next disc goes in, as Change disc puts it, with the notice « Disc 2/3 (automatic) »;
   a wrong disc makes the game ask again, and the next one goes in. Never in a multiplayer match (the host's Change disc changes everyone's disc).
@@ -278,7 +278,7 @@ A conversion plays its routes headless twice: on the observing build (the interp
 executable that is published (the disc inside it, its native steps): an attract route without input and a play route (Start and
 Cross through the title screens, then a deterministic walk), plus long routes at the higher scan levels. It requires a picture
 that changes and, on every frame of every route, the same picture, sound and RAM in both processes; it checks F8/F9 in a fresh
-process and, since 1.15.7, that twenty damaged states are refused and left as they were and that loading a missing state creates
+process and, since 1.20.0, that twenty damaged states are refused and left as they were and that loading a missing state creates
 nothing (`conversion_gates.check_quick_states`, the PC Engine's check; `retrorecomp/console16_states.py`). It also checks the controls of the published game: each one, pressed alone on
 each player's pad, must reach exactly its own button of the console, and no pad may be in analog mode at power-on.
 The game is published as built (not compressed: the disc follows the program).
@@ -290,7 +290,7 @@ neither figure. CPU fidelity: what the core's interpreter does (each route's nat
 `tools/psx_vector_selftest.py` runs independent vectors on both paths, without a game: see below. Hardware fidelity: not measured;
 with the free BIOS the report says so. Gameplay validation: only the conversion's routes. Physical latency: not measured.
 
-Test options of a delivered game (1.15.0, off unless asked; headless or not). `--disc-at FRAME:N` does what Change disc does, for disc N, and `--reset-at FRAME` what Restart does (1.15.7, headless). `--tty FILE` writes what the program prints
+Test options of a delivered game (1.15.0, off unless asked; headless or not). `--disc-at FRAME:N` does what Change disc does, for disc N, and `--reset-at FRAME` what Restart does (1.20.0, headless). `--tty FILE` writes what the program prints
 through the BIOS, each character of `std_out_putchar` (B3Dh, which the BIOS's printf, puts and putchar end in), as a console's serial
 TTY shows it; the native steps at the vectors A0h and B0h call the same hook as the interpreter, so a native run and the observing
 build print the same. `--vram FILE [--vram-at FRAME]` writes the console's VRAM after that frame (the last by default): 1024 x 512
@@ -310,7 +310,7 @@ Each line is one measure; none says anything about the others. The record is in
   Turismo 2's licence drive: 24 % interpreted before the owner's hints were taken, 2.2 % after).
 - **CPU fidelity**: every frame of every route equals the core's interpreter in RAM, picture, sound and CPU state (registers, COP0,
   GTE). Independently of any game, 55,000 R3000A vectors pass on the interpreter and on the native steps, and 1,150 GTE vectors
-  pass on the GTE; since 1.15.7 (21 December 2026) the GTE vectors also pass as COP2 instructions through the interpreter and the
+  pass on the GTE; since 1.20.0 (21 December 2026) the GTE vectors also pass as COP2 instructions through the interpreter and the
   native steps (1,100 commands, and 50 register tests moved by MTC2/CTC2/MFC2/CFC2). The CPU vectors come from ares's model, not
   from a console, and hold no COP0 or GTE instruction: this is agreement with a model, not proof against the silicon; the GTE's
   values were recorded on a console by their author, and ps1-tests' cpu/cop passes 19 of 19 on the delivered game.
@@ -361,7 +361,7 @@ The other gates are read as on the Amiga and the Atari ST:
 
 - **Saves (G7):** two games save to the first memory card on their route. A fresh process of the delivered file reads the card
   back, and a card file of another size is set aside and never blocks the game. One that cannot be read when the game starts (another program holds it) is left
-  alone for the run, and the player is told (1.15.7).
+  alone for the run, and the player is told (1.20.0).
 - **Liveness and depth (G8, G9):** each panel disc's long route gets past its loading screens and cut-scenes into play, and its
   pictures are read. A route that cannot do so (a protection, a peripheral the game requires) is named in the report with its
   reason, and is never forced past it by a patch.
@@ -385,9 +385,9 @@ player's own BIOS, then run headless with native code and on the interpreter (Be
 - **The differences from the console** belong to the machine (Beetle PSX), not to the translation. Five programs differ in timing (access times, DMA
   chains, timers). Eight differ in named behaviours: the DMA master enable, SWC2 with COP2 disabled, GPUSTAT bit 15, code run from the scratchpad,
   I/O read widths and the MDEC's DMA readout. The two remaining pictures are above 99.6 % of the console's.
-- **Three fixed in 1.15.7** (`psx_beetle.py`, one replacement each, offered upstream on Arthur's word): SWC2 with COP2 disabled raises Coprocessor
+- **Three fixed in 1.20.0** (`psx_beetle.py`, one replacement each, offered upstream on Arthur's word): SWC2 with COP2 disabled raises Coprocessor
   Unusable (cpu/cop 19 of 19), a GP0(E1h) write clears GPUSTAT bit 15 when texture disable may not change (gpu/gp0-e1 12 of 12), and a DMA channel
-  waits while its DPCR enable bit is off (dma/dpcr 15 of 15). Measured again on the 1.15.7 code (21 December 2026): the 27 other programs print what
+  waits while its DPCR enable bit is off (dma/dpcr 15 of 15). Measured again on the 1.20.0 code (21 December 2026): the 27 other programs print what
   they printed, and six games give the same trace, frame by frame, on an attract route and a play route with and without them. The DMA master enable
   and the others above stay as they are.
 - **AmiDog's tests:** `psxtest_cpu` shows every test OK; `psxtest_cpx` and `psxtest_gte` show errors; `psxtest_gpu` was not read, its screen

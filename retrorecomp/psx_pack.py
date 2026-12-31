@@ -136,7 +136,7 @@ def entries(path: Path) -> tuple[list[_Entry], list[str]]:
             sheets.append(f'{stem}.cue')
             sbi = None if disc.container == 'pbp' and disc.count > 1 else _sbi_beside(disc.path)
             if sbi is not None:
-                # LibCrypt (1.15.7): a PAL disc's sub-channel record, which the core reads beside the sheet it loads (CDAccess_Image).
+                # LibCrypt (1.20.0): a PAL disc's sub-channel record, which the core reads beside the sheet it loads (CDAccess_Image).
                 out.append(_Entry(f'{stem}.sbi', 'raw', sbi, 0, sbi.stat().st_size))
         finally:
             disc.close()

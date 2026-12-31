@@ -3,7 +3,7 @@
 Arthur's rule: a game is never reconverted only for its cover. The cover of an export lives in two places: the Windows icon
 resource (RT_GROUP_ICON, what Explorer and the taskbar show) and, on Linux (and in the Master System / Game Gear player on
 both systems), the 256 x 256 window icon linked into the program: packed
-(resources.window_icon, from 1.15.7) or a BMP (before). Both are rewritten here, on a scratch copy:
+(resources.window_icon, from 1.20.0) or a BMP (before). Both are rewritten here, on a scratch copy:
 
 1. the copy is unpacked (`upx -d`) when the published file was packed;
 2. the icon files are made by the conversion's own code (artwork.prepare_icon, with the game's own tags);
@@ -96,7 +96,7 @@ def read_report(game) -> tuple[Path, dict]:
 
 
 def window_bitmap(png: bytes) -> bytes:
-    """The window icon as the conversions before 1.15.7 linked it: the 256-pixel square in RGBA, saved as a BMP by the same
+    """The window icon as the conversions before 1.20.0 linked it: the 256-pixel square in RGBA, saved as a BMP by the same
     library."""
     with Image.open(BytesIO(png)) as image:
         buffer = BytesIO()

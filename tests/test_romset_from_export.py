@@ -32,7 +32,7 @@ SETS = (('cps1', 'ffight'), ('cps1', 'pang3'), ('cps1', 'dino'), ('cps1', 'forgo
 # Encrypted boards, one set each way: the CPS-2, the FD1094 of three machines, the two FD1089 and an MC-8123 sound processor.
 KEYED = (('cps2', 'ssf2'), ('sys16', 'bayroute'), ('sys16', 'aurail1'), ('sys16', 'wb35'), ('sys16', 'shinobi3'), ('sys18', 'astorm'), ('sys24', 'gground'),
          ('xboard', 'smgp'))
-# What the game of a set never holds: PROMs, the program of the link between two cabinets. A game from 1.15.7 on keeps them beside it.
+# What the game of a set never holds: PROMs, the program of the link between two cabinets. A game from 1.20.0 on keeps them beside it.
 # The unused end of Pang! 3's sound ROM is empty in the real one, which the game then gives back whole; here it is noise.
 KEPT = {'tmnt': {'proms'}, 'mia': {'proms'}, 'f1lap': {'user2'}, 'jpark': {'cpu2'}, 'pang3': {'audiocpu'}}
 

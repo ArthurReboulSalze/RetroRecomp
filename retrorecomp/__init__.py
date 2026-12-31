@@ -1,7 +1,7 @@
 """Retro-Recomp local cartridge-to-native build tool."""
 import os as _os
 
-__version__ = "1.15.6"
+__version__ = "1.20.0"
 # A bundle's launcher gives the game it starts where to keep its files and how to switch games (docs/BUNDLES.md). Neither the
 # converter nor any program it starts (a conversion's runs, a test, a game it plays) ever carries them on: a conversion's runs
 # never read a player's datas, and a game the converter starts keeps its own.

@@ -119,7 +119,7 @@ NOT_INPUTS = (
     'native/amiga_chips/check/vamiga_last_word.cpp',
     # tools/cdi_translate_selftest.py: the checking build of the CD-i's translated regions, never in a game.
     'native/cdi_machine/cdi_regions_check.inc', 'native/cdi_translate_checks.inc',
-    # The older harnesses of tools/megadrive_*_selftest.py, neogeo_*_selftest.py, gameboy_*_selftest.py and gg_ext_selftest.py, game inputs until 1.15.7:
+    # The older harnesses of tools/megadrive_*_selftest.py, neogeo_*_selftest.py, gameboy_*_selftest.py and gg_ext_selftest.py, game inputs until 1.20.0:
     # no game build compiles them and no converter module names them, so a stronger self-test moves no stamp and no quick-state key.
     # Mega Drive and 32X:
     'native/md_audio_bridge_checks.c', 'native/md_audio_mix_checks.c', 'native/md_boundary_checks.c', 'native/md_bus_checks.c',

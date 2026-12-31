@@ -78,10 +78,10 @@ INTERFACE_MODULES = frozenset(('__init__', 'i18n', 'interface_strings',
                                'gui_common', 'queue_import', 'conversion_run', 'shared_run', 'ui_bridge', 'window',
                                'ui_bridge_options', 'options_service', 'ui_bridge_games', 'reconvert_run', 'rom_from_export', 'disc_unpack',
                                # The same for arcade romsets (the loaders undone), Neo Geo cartridges and Spectrum snapshots; and what a game does not
-                               # give back of its original, put after its published program, which never reads it (1.15.7).
+                               # give back of its original, put after its published program, which never reads it (1.20.0).
                                'romset_from_export', 'neogeo_unprepare', 'zxs_from_export', 'kept_original',
                                # The games whose reconversion from their export failed (asked for their original), and the firmware taken back
-                               # from a game for its reconversion (1.15.7).
+                               # from a game for its reconversion (1.20.0).
                                'take_back_marks', 'firmware_back', 'cover_requests', 'ui_bridge_online',
                                'ui_bridge_front_end', 'board_data', 'ui_bridge_multiplayer', 'ui_bridge_nearby', 'ui_bridge_phone', 'ui_bridge_extras',
                                # the box-art cache's size, its measure and « Clear » (Options › Disk space): the window's pictures
@@ -159,7 +159,7 @@ INTERFACE_MODULES = frozenset(('__init__', 'i18n', 'interface_strings',
                                # The scores of a Neo Geo game made with the player's own BIOS, for the same game made with the free one:
                                # a save at its first delivery, never over one; the old one only read. Never into a game.
                                'neogeo_takeover',
-                               # The exes made of a game's parts before they were one game (one exe per disc before 1.15.7): found,
+                               # The exes made of a game's parts before they were one game (one exe per disc before 1.20.0): found,
                                # « Replace » takes disc 1's name, « Remove » sends them to the Recycle Bin. Never into a game.
                                'earlier_exports',
                                # The player's own copies of a converted game: found, kept, or removed on the window's answer once the
@@ -427,6 +427,11 @@ LEGACY_GAME_STAMPS: dict[str, tuple[str, ...]] = {
 DEVELOPMENT_GAME_STAMPS: dict[str, tuple[str, ...]] = {
     'saturn': ('46ed27468ce7c78c38ad361c6ae8ceead3d2fe582a710db3d88a2ec7f5d9bdda',
                '083d935d8991b5e1e3d11917b5ba928ec0787f4b3d8e86f0f668d05e5a5d3545'),
+    # The Amiga of 31 December 2026: a sentence of the log names the release by its number, nothing else.
+    'amiga': ('7ea2d48a66539ecc32d1468969670ac04b9eee0bf31881955587ad4ebcf29f32',),
+    'amiga/chips': ('ed472c23bb16bd9557ca9debca658663a8c440e87e4ff67312436bb5a589e2b9',),
+    'a1200': ('4865564fbc30eb26bef5a2cc3289119299eb0e2b5aad23ca465e4e27ac349021',),
+    'a1200/chips': ('5df67b0b65231927a641608878d5d604654481a59256e0a5a1985f4d22943e35',),
 }
 # The same for the Windows converter only: on Linux these games really change (the Mega Drive, the Super Nintendo and the NES
 # take the clang profile or link-time optimisation there since 1.15.2).
@@ -1041,7 +1046,7 @@ SHARED_INPUTS = {
         'retrorecomp.cps1_kabuki',
     ),
     # The encrypted processors of Sega's boards (docs/SEGA_SYSTEM16.md): neutral, a board that takes one adds its id.
-    # A set without its key file, rebuilt from its own game (1.15.7): what its processor executes, taken from that game. Read by the romset
+    # A set without its key file, rebuilt from its own game (1.20.0): what its processor executes, taken from that game. Read by the romset
     # readers and the decryptions of the encrypted boards; the CPS-1 owns the CPS-2's reader and decryption (one pipeline, cps1_conversion).
     ('cps1', 'cps2', 'sys16', 'sys18', 'sys24', 'xboard'): (
         'retrorecomp.taken_keys',
@@ -1455,7 +1460,7 @@ SHARED_INPUTS = {
     ('atarist', 'c64', 'cps1', 'cps2', 'gb', 'gbc', 'gba', 'n64', 'nes', 'ng', 'psx', 'x68', 'shares:disk_copies'): (
         'native/save_set_aside.c',
     ),
-    # A cartridge save that a game made before 1.15.7 left in a misspelled folder (Windows, a path with an accent), found again.
+    # A cartridge save that a game made before 1.20.0 left in a misspelled folder (Windows, a path with an accent), found again.
     ('gb', 'gbc', 'gba', 'nes'): (
         'native/save_misspelled.h',
     ),
@@ -1591,7 +1596,7 @@ SHARED_INPUTS = {
         'native/md_timing.h',
     ),
     # The small helpers of every generator of adapted engine text (replace, mask_source, write_changed). They name no machine: the module of
-    # one machine is an input of its machines only (1.15.7). Game role.
+    # one machine is an input of its machines only (1.20.0). Game role.
     ('family:m68000', 'a1200', 'snes', 'sys32', 'mitchell', 'cd32'): (
         'retrorecomp.pinned_text',
     ),

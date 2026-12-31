@@ -19,7 +19,7 @@ Contents: [At a glance](#at-a-glance) · [Structure of the machine](#structure-o
 | What is converted | The cartridge program (68000) and the sound program (Z80) become native C; the BIOS code is translated too. Code that was not translated runs in a counted interpreter fallback. |
 | Accepted files | A `.neo` container, or a MAME/FBNeo-style ZIP set. A ZIP is identified by the CRC of its program ROMs against a ROM-free catalogue of 282 cartridge layouts; renamed members and merged archives work, a split clone needs its parent ZIP in the same folder (nothing is written there). The catalogue describes layouts, not game bytes, and is not a list of approved titles. |
 | Where games are written | `Games/Neo Geo` in the export folder. |
-| Firmware needed | **None since 1.15.7: [NeoFree BIOS](#neofree-bios) comes with Retro-Recomp.** Or your own BIOS ZIP, chosen in **Options → Machines → Neo Geo**: it must hold `sp-s2.sp1`, `sfix.sfix`, `sm1.sm1` and `000-lo.lo` (MVS Europe, sizes and CRCs checked), and `neo-epo.bin` too for AES. That BIOS is never supplied, downloaded or embedded in the repository or the releases. |
+| Firmware needed | **None since 1.20.0: [NeoFree BIOS](#neofree-bios) comes with Retro-Recomp.** Or your own BIOS ZIP, chosen in **Options → Machines → Neo Geo**: it must hold `sp-s2.sp1`, `sfix.sfix`, `sm1.sm1` and `000-lo.lo` (MVS Europe, sizes and CRCs checked), and `neo-epo.bin` too for AES. That BIOS is never supplied, downloaded or embedded in the repository or the releases. |
 | Window caption | `Native code` or `Interpreter fallback`, from what actually ran (the caption stays in English). |
 
 **Decisions of 29 October 2026 (release 1.6.4, lot NGE).**
@@ -34,7 +34,7 @@ Contents: [At a glance](#at-a-glance) · [Structure of the machine](#structure-o
   validation hashes, reference comparisons and image dumps read the same
   pixels as before and nothing enters a saved state. It is a display
   heuristic judged on a sample of 118 games, not a hardware fact.
-- **A black edge mask left open at its top or bottom is closed on screen** (23 December 2026, 1.15.7). Metal Slug fills the two columns
+- **A black edge mask left open at its top or bottom is closed on screen** (23 December 2026, 1.20.0). Metal Slug fills the two columns
   with black, then the arcade credit line writes the whole last visible row with transparent blanks, and the scenery shows in the two
   bottom corners, in MAME 0.289 too. Where a side is black on at least 26 of its 28 rows, the rows at its very top or bottom
   that hold a fully transparent tile take the mask's own black, at display time only, frame by frame. A tile that draws anything is
@@ -42,7 +42,7 @@ Contents: [At a glance](#at-a-glance) · [Structure of the machine](#structure-o
 - **AES needs `neo-epo.bin` in the BIOS archive.** Without it F11 says "AES
   requires neo-epo.bin in your BIOS archive. Regenerate this game." The
   MVS-only archive stays supported.
-- **With no BIOS chosen, the conversion says so** (until 1.15.7, which uses NeoFree BIOS). The window asks you to select
+- **With no BIOS chosen, the conversion says so** (until 1.20.0, which uses NeoFree BIOS). The window asks you to select
   the archive in Options → Machines → Neo Geo; the command line and batch raise "Neo Geo
   needs the MVS BIOS archive (neogeo.zip): choose it in Options, Neo Geo page,
   then convert again." (before 1.6.4 this was an internal `NoneType` error).
@@ -85,7 +85,7 @@ reported, not fatal; the report records `scan_level`.
 **Enhanced mode (F5).** It doubles the virtual 68000 capacity (12 to 24 MHz) and
 raises the sprite limit from 96 to 381 columns per line. Video, Z80/YM audio and
 watchdog time stay on the master clocks. Two sound commands sent less than 12 ms apart in one frame keep the spacing they have at 12 MHz (1.15.0,
-`retrorecomp/neogeo_enhanced_sound.py`): Street Hoop and Blazing Star lost their sound without it. Since 1.15.7 the sound ends a frame at most one frame ahead
+`retrorecomp/neogeo_enhanced_sound.py`): Street Hoop and Blazing Star lost their sound without it. Since 1.20.0 the sound ends a frame at most one frame ahead
 and its buffer holds two frames (a long burst overflowed it and closed Blazing Star), and two commands on both sides of a frame's end keep their
 spacing too (up to 12 ms): the second no longer replaces the first before the Z80 reads it, which silenced Blazing Star. What the rule remembers
 of the last command is in the quick state. The time a game waits for the Z80's reply is not doubled. A burst that reaches the bound loses its spacing before it loses a command. Enhanced mode is the fresh-install default since
@@ -103,7 +103,7 @@ and fallback hints. A cartridge the pinned loader supports only in arcade shows
 "Arcade Only" and keeps running. The capability is read from the verified
 cartridge (including revision signatures), not from a title list.
 
-**Arcade and Home (F11), in a game made with NeoFree BIOS (1.15.7).** Its system ROM carries a mark (`NeoFree\0` at `$C00600`, bit 0 of the
+**Arcade and Home (F11), in a game made with NeoFree BIOS (1.20.0).** Its system ROM carries a mark (`NeoFree\0` at `$C00600`, bit 0 of the
 word at `$C0060A`) that lets the program hold Home: bit 7 of `$380000` reads 0 from the first instruction and for the whole session, and
 everything else stays the arcade board. F11 restarts the game in Arcade or in Home, in the place of the console AES
 (`retrorecomp/neogeo_home.py`). Quick states have one identity per mode; scores, memory card and fallback hints are shared: same board, same

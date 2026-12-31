@@ -431,7 +431,7 @@ pacing, the controls, the menus, the quick state and the sound.
 | Sound | the engine's mono blocks at 32,768 Hz times a power of two, averaged down to 32,768 Hz, into the kit's ring |
 | Controls | ten buttons (A, B, L, R, Select, Start, the pad), one player; the kit's bindings, autofire and controllers |
 | Quick state | F8 / F9, and ten slots in F2 › Saves: the engine's own container (magic, version, ROM SHA-1), 0.6 MB before it is packed, in `datas/states` |
-| Battery | SRAM, Flash or EEPROM, the engine's raw file in `datas/saves`, written at most every two seconds when it changed and at exit; a file that another program holds at the start is tried for two seconds, then left alone for the whole run, and the player is told (`native/save_read.h`, 1.15.7) |
+| Battery | SRAM, Flash or EEPROM, the engine's raw file in `datas/saves`, written at most every two seconds when it changed and at exit; a file that another program holds at the start is tried for two seconds, then left alone for the whole run, and the player is told (`native/save_read.h`, 1.20.0) |
 | Reset | a power cycle: the machine is built again in the same process (the window is created again) |
 | Honesty | the interpreter's instruction count and the engine's coverage report (with the addresses it ran), in `datas/learning` |
 | Not yet | the cartridge sensors, the box-art icon on a first conversion without the network, the gameplay feedback record (its number, 21, is reserved and nothing is recorded); Linux: the conversion is witnessed (below), the Linux player was never played |
@@ -479,7 +479,7 @@ every machine's game stamp hashes, is not edited and only the Game Boy Advance g
 * **A finding about the pinned generator.** `gba_recompile.exe` can loop forever on a wrong ARM or Thumb root inside cartridge data (one root of the Minish Cap was enough;
   20 random roots hung it in 3 of 4 seeds; 2,000 random RAM copies alone are fine, 45 s). A poisoned record could therefore make a conversion hang. The converter now stops
   the generator after 300 seconds when rows were received (900 seconds otherwise), turns that into a conversion error, and the conversion is converted again without **all**
-  received rows (qualified ones too: a row that hangs the generator is not a hint worth keeping). It is for the maintainer to report upstream. Since 1.15.7, when
+  received rows (qualified ones too: a row that hangs the generator is not a hint worth keeping). It is for the maintainer to report upstream. Since 1.20.0, when
   it does not end on a pass after one that ran, the conversion first goes back to that pass, once (tested with a simulated hang).
 * **Not done.** The site's limits for the `gba` machine are not regenerated or deployed, no record was uploaded, and the Linux witness is not run: sharing is code and tests
   in the tree, switched on only with the release and the maintainer's seeding. The local carry-over of paths at a pin bump is for later.
@@ -695,7 +695,7 @@ a control that never loads differs) passes on Golden Sun, on Windows and on Debi
 
 `gba_fresh_process.py damaged-saves` damages the save file five ways (emptied, cut in half, grown by 64 bytes, noise of the same size, one byte inverted) and starts the game with each. It found a
 **bug of the player**: a save file larger than the chip made the engine stop at its start (exit code 1, "save file too large") and the game never opened. The player now sets such a file aside whole
-(`<file>.unusable-1`, `.damaged` before 1.15.7) and starts without a save, as the other machines do. Since 1.15.7 so is a shorter one (an EEPROM's file has 512 bytes or 8 KB, both are its own):
+(`<file>.unusable-1`, `.damaged` before 1.20.0) and starts without a save, as the other machines do. Since 1.20.0 so is a shorter one (an EEPROM's file has 512 bytes or 8 KB, both are its own):
 the engine read what there was of it, and its next write went over the file; the player is told « Save unreadable: set aside ». What follows was seen before that rule. On the delivered F-Zero and The Minish Cap, every form starts the game; the large one is set aside and the game starts as
 with no save; an emptied file or noise gives a fresh start; a file cut in half or with one byte inverted keeps the profile (the game's own checks and the first half of the file); nothing crashes or
 blocks. Saves written by real hardware are not read.

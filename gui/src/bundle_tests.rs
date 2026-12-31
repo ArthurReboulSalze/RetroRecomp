@@ -29,11 +29,11 @@ fn json(text: &str) -> Json {
 fn answer(made: bool) -> Json {
     let folder = |system: &str| match system { "sg1000" => "SG-1000", "coleco" => "ColecoVision", "ng" => "Neo Geo", _ => "Master System" };
     let mut rows: Vec<String> = GAMES.iter().map(|(title, system, level, status)| format!(
-        r#"{{"key":"{title}","title":"{title}","system":"{system}","level":"{level}","status":"{status}","version":"1.15.7","identity":"{title}-dump","target":"Windows","hints":{},
+        r#"{{"key":"{title}","title":"{title}","system":"{system}","level":"{level}","status":"{status}","version":"1.20.0","identity":"{title}-dump","target":"Windows","hints":{},
             "favorite":{},"executable":"D:\\Retro-Recomp\\Games\\{}\\{title}.exe"}}"#,
         if *status == "covered" { 12 } else { 0 }, *title == "Flicky", folder(system))).collect();
     if made {
-        rows.push(format!(r#"{{"key":"{BUNDLE}","title":"{BUNDLE}","system":"sg1000","level":"","status":"bundle","version":"1.15.7","identity":"","target":"Windows","hints":0,
+        rows.push(format!(r#"{{"key":"{BUNDLE}","title":"{BUNDLE}","system":"sg1000","level":"","status":"bundle","version":"1.20.0","identity":"","target":"Windows","hints":0,
             "favorite":false,"executable":"D:\\Retro-Recomp\\Games\\SG-1000\\{BUNDLE}.exe","bundle":["Flicky","Congo Bongo","Sega-Galaga"],"size":3900000}}"#));
     }
     json(&format!(r#"{{"games":[{}],"unidentified":[],"rebuilt":0}}"#, rows.join(",")))
@@ -328,7 +328,7 @@ fn bundle_pictures() {
                                       ("make", false, four), ("make-replace", true, &["Flicky", "Congo Bongo"]), ("make-many", false, four), ("result", true, &[BUNDLE]), ("row", true, &[BUNDLE]),
                                       ("row-menu", true, &[BUNDLE]), ("rename", true, &[BUNDLE]), ("delete", true, &[BUNDLE]), ("delete-game", true, &["Flicky"])] {
             let Some(mut app) = window(&language, made, chosen) else { return };
-            app.ui.version = "1.15.7".into();
+            app.ui.version = "1.20.0".into();
             let at = if size.0 < 700 { (60, 300) } else { (300, 330) };
             if let (true, Some(path)) = (chosen == [BUNDLE], given("card.txt")) {
                 app.games_event("card", &crate::json::obj([("key", BUNDLE.into()), ("cover", path.trim().into()), ("metadata", Json::Null)]));

@@ -96,7 +96,7 @@ class PlanningTests(unittest.TestCase):
 
     def test_the_summary_is_printed_on_any_console(self):
         """A line with a character the console cannot write, in a run that passes: said with « ? », and the exit code stays 0."""
-        output = '.\nNOT COMPARED, 1.15.6 \u2192 1.15.7\nRan 1 test in 0.1s\n\nOK (skipped=1)'
+        output = '.\nNOT COMPARED, 1.15.6 \u2192 1.20.0\nRan 1 test in 0.1s\n\nOK (skipped=1)'
         for options in ([], ['--verbose']):
             console = io.TextIOWrapper(io.BytesIO(), encoding='cp1252')
             with patch.object(run_tests, 'modules', return_value=['test_one']), patch.object(run_tests, 'load_timings', return_value={}), \
@@ -104,7 +104,7 @@ class PlanningTests(unittest.TestCase):
                     patch.object(sys, 'stdout', console):
                 self.assertEqual(run_tests.run(run_tests.parser().parse_args(options)), 0)
             console.flush()
-            self.assertIn('NOT COMPARED, 1.15.6 ? 1.15.7', console.buffer.getvalue().decode('cp1252'))
+            self.assertIn('NOT COMPARED, 1.15.6 ? 1.20.0', console.buffer.getvalue().decode('cp1252'))
 
 
 if __name__ == '__main__':

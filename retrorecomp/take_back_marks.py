@@ -1,4 +1,4 @@
-"""The games whose last reconversion from their own export failed: their original is asked for until a conversion of the game succeeds (1.15.7).
+"""The games whose last reconversion from their own export failed: their original is asked for until a conversion of the game succeeds (1.20.0).
 
 A take-back can fail in many ways: the export does not give its original back, the rebuilt file is refused, or the conversion from it fails (a later
 change that breaks it). Each time the game is marked here, its original's folder is asked for at once (reconvert_run, ui_bridge_games), and every

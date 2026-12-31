@@ -1,4 +1,4 @@
-"""The log panel is English in every language (the owner's rule, 1.15.7), and a failure nobody is told about leaves a trace in
+"""The log panel is English in every language (the owner's rule, 1.20.0), and a failure nobody is told about leaves a trace in
 datas/logs/bridge.log (A5-1, A5-2 of the review of 1.15.6). The same scenarios run with the interface in English, Japanese and
 French: the lines must come out identical."""
 from __future__ import annotations

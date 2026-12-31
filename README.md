@@ -8,7 +8,7 @@
 <p align="center"><em>Less emulation. No FPGA. As native as possible.</em></p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/release-1.15.6-d4a737" alt="Release version 1.15.6">
+  <img src="https://img.shields.io/badge/release-1.20.0-d4a737" alt="Release version 1.20.0">
   <img src="https://img.shields.io/badge/recompiled_machines-34-626262" alt="34 statically recompiled machines">
   <a href="#multiplayer"><img src="https://img.shields.io/badge/multiplayer-rollback_%C2%B7_up_to_4_players_%C2%B7_LAN_%26_Internet-2ea44f" alt="Multiplayer: rollback, up to 4 players, on the local network or over the Internet"></a>
   <img src="https://img.shields.io/badge/platforms-Windows_x64_%7C_Linux_x86--64-343434" alt="Windows x64 and Linux x86-64">

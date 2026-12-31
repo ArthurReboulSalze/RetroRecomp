@@ -177,7 +177,7 @@ qualification, known limits), often a `_LOG` companion with the dated evidence, 
 - **Mega-CD / Sega CD** — [MEGACD.md](MEGACD.md) (supported: discs of every zone with your own BIOS; scope, route, licences, the engine gate, the five measures, what « supported » means here).
 - **Konami 68000 arcade boards** — [KONAMI.md](KONAMI.md) (supported: the Teenage Mutant Ninja Turtles family, X-Men and Run and Gun; scope, route, comparison with MAME, what « supported » means here).
 - **Konami GX400 arcade boards** — [KONAMI_GX400.md](KONAMI_GX400.md) (supported: nineteen sets; scope, comparison with MAME, the five measures, what « supported » means here).
-- **Mitchell's Kabuki board** — [MITCHELL.md](MITCHELL.md) (supported from 1.15.7: Pang and its family; scope, comparison with MAME, the five measures, what « supported » means here).
+- **Mitchell's Kabuki board** — [MITCHELL.md](MITCHELL.md) (supported from 1.20.0: Pang and its family; scope, comparison with MAME, the five measures, what « supported » means here).
 - **Philips CD-i** — [CDI.md](CDI.md) (supported: CHD or CUE discs with your own player ROM; the pointer on mouse or pad, saves, code translated to C, what is refused and why, the known limits).
 - **Sega System 32** — [SYSTEM32.md](SYSTEM32.md) (supported from 1.15.0: scope, known limits, what is left out and why, the five measures).
 - **Sega 32X** — [SEGA_32X.md](SEGA_32X.md) (supported from 1.15.0: scope, known limits, the SH-2 chain, the adapter, multiplayer, the five measures).

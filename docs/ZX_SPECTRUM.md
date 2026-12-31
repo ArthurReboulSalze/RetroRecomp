@@ -114,7 +114,7 @@ present (75 of them read screen bytes; the game plays on); Head over Heels reads
 Match Day II polled the Fuller port every frame (now given an idle Fuller box); the others read none.
 Nothing claims exact timing.
 
-The first fetch, corrected (25 December 2026, release 1.15.7). Until 1.15.6 it was the guide's: 14347 on the 48K (Clock Signal
+The first fetch, corrected (25 December 2026, release 1.20.0). Until 1.15.6 it was the guide's: 14347 on the 48K (Clock Signal
 agrees) and 14368 on the 128K. Test programs whose expected results were taken on real machines say 8 and 3 T-states
 earlier: Butler's Timing Tests 48K (tests 36 and 37 failed, all pass now) and fusetest's « Floating bus » (failed on both models,
 passes on both now); one T-state more or less fails fusetest on both. Seven panel games were replayed at the former and the

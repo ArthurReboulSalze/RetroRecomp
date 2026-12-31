@@ -1,4 +1,4 @@
-## Game Boy and Game Boy Color: the LY=LYC interrupt on time, and the speed profile used again (1.15.7)
+## Game Boy and Game Boy Color: the LY=LYC interrupt on time, and the speed profile used again (1.20.0)
 
 A game can ask for an interrupt when the line being drawn reaches a number it chose (LY=LYC). On a visible line the runtime raised it 76 dots late, when the
 line's picture transfer began instead of when the equality shows, and on the Game Boy a CPU waiting in HALT woke later still. A game that

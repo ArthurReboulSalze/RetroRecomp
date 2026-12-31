@@ -155,7 +155,7 @@ def _exports_discs(system) -> bool:
 
 
 def disc_tags(games) -> dict:
-    """{game key: ' (Disc 2 of 3)'} for an exe made of one disc alone (before the discs of a game were one game, 1.15.7) while the
+    """{game key: ' (Disc 2 of 3)'} for an exe made of one disc alone (before the discs of a game were one game, 1.20.0) while the
     game of all its discs is in the same list: the two are told apart. The words follow the discs' own file names (« (Disc 2) »),
     like the catalogue's « (4P) »."""
     games = list(games)

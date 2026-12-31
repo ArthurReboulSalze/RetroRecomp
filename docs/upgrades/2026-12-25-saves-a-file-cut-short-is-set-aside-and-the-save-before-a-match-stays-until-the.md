@@ -1,4 +1,4 @@
-## Saves: a file cut short is set aside, and the save before a match stays until the new one is written (1.15.7)
+## Saves: a file cut short is set aside, and the save before a match stays until the new one is written (1.20.0)
 
 Rare cases left by the work on saves that another program holds, found by reading the code. None was met in play. The rule is the same everywhere: a save that could not be read whole is
 never written over, the player is told, and the last good copy stays until the new one is on the disk.

@@ -1,4 +1,4 @@
-## Damaged files, Linux launchers and PlayStation records: sixteen fixes (1.15.7)
+## Damaged files, Linux launchers and PlayStation records: sixteen fixes (1.20.0)
 
 - **One bad file no longer stops the others.** A damaged archive, an incomplete CUE sheet or, on Linux, a file name that is not UTF-8 costs
   that file only: the scan, `batch` and the search of a reconversion's ROMs go on.

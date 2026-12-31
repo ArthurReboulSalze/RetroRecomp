@@ -72,7 +72,7 @@ class Failures(unittest.TestCase):
 
     def test_the_export_refuses(self):
         def refuses(game, folder):
-            raise rom_from_export.CannotGiveBack('rom_export_room', size=10, folder='x')     # not lasting before 1.15.7, asked all the same
+            raise rom_from_export.CannotGiveBack('rom_export_room', size=10, folder='x')     # not lasting before 1.20.0, asked all the same
         self.failed_alike(self.run_one(rom_from_export.Embedded(), taken=refuses))
 
     def test_the_export_gives_nothing(self):

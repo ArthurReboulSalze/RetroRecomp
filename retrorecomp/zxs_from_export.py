@@ -4,7 +4,7 @@ A game of the Spectrum holds the machine as it starts (zxs_build.zxs_image): the
 a `.sna` is that and little else: its compression is a fixed rule, and the few bits a conversion never reads (how a program wrote « interrupts on »,
 the emulator's own settings) take a handful of values. So the file is written with each of them, the likeliest first, until its SHA-256 is the
 game's identity. Nothing is taken without that proof. A tape leaves nothing of itself in the machine, and a `.szx` holds its maker's compression:
-those games keep their original beside the program instead (kept_original), as every Spectrum game converted from 1.15.7 on does.
+those games keep their original beside the program instead (kept_original), as every Spectrum game converted from 1.20.0 on does.
 
 The values tried were read from the headers of 367 snapshots (formats' descriptions: the World of Spectrum `.z80` reference, the `.sna` layout);
 no byte of a game is here. An interface module: no stamp hashes it.

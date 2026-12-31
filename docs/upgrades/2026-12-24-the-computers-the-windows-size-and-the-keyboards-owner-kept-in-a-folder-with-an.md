@@ -1,4 +1,4 @@
-## The computers: the window's size and the keyboard's owner kept in a folder with an accent (1.15.7)
+## The computers: the window's size and the keyboard's owner kept in a folder with an accent (1.20.0)
 
 A computer's game keeps its window's size and who owns the keyboard (the game or the controls) in its own `player.cfg`. On Windows,
 in a folder whose name has a letter beyond ASCII (an accent, another alphabet), that file was neither written nor read: the game

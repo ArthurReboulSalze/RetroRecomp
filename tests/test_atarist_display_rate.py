@@ -1,4 +1,4 @@
-"""The Atari ST's pace follows the machine's own picture rate (1.15.7): what the adapter does, and the judgement of tools/atarist_display_rate_check.py on made-up runs.
+"""The Atari ST's pace follows the machine's own picture rate (1.20.0): what the adapter does, and the judgement of tools/atarist_display_rate_check.py on made-up runs.
 
 The check itself builds the player and runs it against a stand-in screen, a few seconds once the core is built: here only when a current build of the core already exists in the
 workspace and a compiler is available, as tests/test_atarist_hardware.py."""

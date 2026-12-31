@@ -88,13 +88,13 @@ without any game of the gate needing them became behaviours, after the Mega-CD o
 | CD audio that cannot be played, de-emphasis, double speed | silence, counted; played plainly |
 | a word at an odd address | the 68000's exception (vector 3); its frame always says "read" and holds the address of the next instruction |
 | the Z80's I/O instructions | open bus, nothing |
-| the Z80's bus asked for while the Z80 is held in reset | not granted, since 1.15.7 (The Terminator waits for it; MAME 0.289 answers the same) |
-| an instruction whose words go past `$FFFFFF` | left to the interpreter, counted, since 1.15.7; one of them made the native machine refuse to start |
+| the Z80's bus asked for while the Z80 is held in reset | not granted, since 1.20.0 (The Terminator waits for it; MAME 0.289 answers the same) |
+| an instruction whose words go past `$FFFFFF` | left to the interpreter, counted, since 1.20.0; one of them made the native machine refuse to start |
 
-`TAS` on memory loses its write on the console's 68000 and keeps it on the CD unit's, since 1.15.7 ([CPU_68000.md](CPU_68000.md) names the sources); the self-test
+`TAS` on memory loses its write on the console's 68000 and keeps it on the CD unit's, since 1.20.0 ([CPU_68000.md](CPU_68000.md) names the sources); the self-test
 checks both processors, on RAM and on a register.
 
-The 68000's program counter keeps its upper byte since 1.15.7 (`megacd_patches.py`, `COUNTER`), as in [CPU_68000.md](CPU_68000.md#semantics-and-timing): The Terminator
+The 68000's program counter keeps its upper byte since 1.20.0 (`megacd_patches.py`, `COUNTER`), as in [CPU_68000.md](CPU_68000.md#semantics-and-timing): The Terminator
 compares an address taken from it with a sign-extended one. The code is still found by its 24 bits, and the carry of a program that runs past `$FFFFFF` is not kept.
 
 What still stops a game, with the reason and the program counters: an unreadable sector, a program that runs out of the memory, an instruction the interpreter

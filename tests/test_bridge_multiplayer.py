@@ -69,7 +69,7 @@ class Published(unittest.TestCase):
         self.assertIsNone(services.publish_fields(room(internet=True), None))
 
     def test_a_published_room_offers_no_watching_whatever_the_card_says(self):
-        """Since 1.15.7 (services.LIST_WATCHING): nobody is invited to watch from the list, on an older converter either. The
+        """Since 1.20.0 (services.LIST_WATCHING): nobody is invited to watch from the list, on an older converter either. The
         card's choice is kept for the day the loaders of a running match are proven."""
         choices = {'on': True, 'public': True, 'watch': True, 'ping': None, 'late': False, 'blocked': (), 'pending': 1}
         lobby_room = room(internet=True)

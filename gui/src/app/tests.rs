@@ -185,7 +185,7 @@ fn an_import_writes_its_found_files_its_reading_now_and_then_and_always_its_end(
     assert_eq!(ui.log.lines.iter().map(String::as_str).collect::<Vec<_>>(), ["Read 2 / 2"]);
 }
 
-/// F2 (1.15.7): a start that reads files again said nothing for minutes; it speaks once it lasts, and gives the status back.
+/// F2 (1.20.0): a start that reads files again said nothing for minutes; it speaks once it lasts, and gives the status back.
 #[test]
 fn a_silent_scan_speaks_once_it_lasts_and_gives_the_status_back() {
     let said = |ui: &Ui| ui.strings.f(&ui.status.0, &ui.status.1.iter().map(|(name, value)| (name.as_str(), value.clone())).collect::<Vec<_>>());
@@ -219,7 +219,7 @@ fn a_silent_scan_speaks_once_it_lasts_and_gives_the_status_back() {
     assert_eq!(said(&ui), "Read 0 / 3", "a drop speaks at once");
 }
 
-/// F1 (1.15.7): rows on their way when « Clear list » is pressed came back in the emptied list.
+/// F1 (1.20.0): rows on their way when « Clear list » is pressed came back in the emptied list.
 #[test]
 fn what_a_cleared_queue_still_sends_is_dropped() {
     let said = |ui: &Ui| ui.strings.f(&ui.status.0, &ui.status.1.iter().map(|(name, value)| (name.as_str(), value.clone())).collect::<Vec<_>>());

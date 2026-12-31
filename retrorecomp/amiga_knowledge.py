@@ -71,7 +71,7 @@ RECORD_RULES = {
 # 4: the Kickstart's return addresses (19 December 2026): a JSR of the Kickstart to code outside it leaves the address of its copy in ExpMem, as
 #    WHDLoad's relocated Kickstart would, and the copy runs at its ROM address (Moira's execJsr and the translator's JSR; amiga_vamiga.py).
 #    A RAM path's own JSR is unchanged, but the form of every JSR is new code.
-#    Also in 4, the same release (1.15.7): the vertical display window closes on the last line of a short frame too (vAmiga closed it only
+#    Also in 4, the same release (1.20.0): the vertical display window closes on the last line of a short frame too (vAmiga closed it only
 #    on a long frame's; 21 December 2026, Alien Breed: Tower Assault's title began 18 lines low). The generator is unchanged; the machine's
 #    DMA in such frames is not.
 #    Also in 4, the same release: a word that is no 68000 instruction is one word long in the table of lengths an Amiga 500 record is read with

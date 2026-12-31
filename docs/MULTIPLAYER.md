@@ -28,7 +28,7 @@ There is a [short video](https://retro-recomp.com/#video-multiplayer) on the web
   room checks it again by itself. When the host picks a game converted by an earlier version, the room offers to convert it again
   while it stays open. A host whose pick was converted with a forced standard is told so in the room.
 - To play on another PC, copy the game's executable **and** its `datas/reports/<game>` folder. The room tells your game from
-  its conversion report. Since 1.15.7, two exports made by two versions of the converter are the same game when everything
+  its conversion report. Since 1.20.0, two exports made by two versions of the converter are the same game when everything
   that computes it is equal (the engine, the options, the firmware and the generated code). A guest on an older version still
   has to convert again. For an executable copied alone, the converter recreates a short report from what the executable
   says. That report does not say which version the game is, so the room asks you to copy the original folder or
@@ -190,7 +190,7 @@ The online list is for finding a game with people you do not know. It opened wit
   - **On request**, the default: your address stays hidden, and only the players you accept receive it;
   - **Public**: your address is in the list, which anyone who reads it can see, not only the players of the converter.
     Players see your ping. Public needs an IPv4 route to your room; a room reachable over IPv6 alone is offered « On request ».
-  Nobody watches from the list since 1.15.7: a room offers no spectator place there, and an ask to watch from an older
+  Nobody watches from the list since 1.20.0: a room offers no spectator place there, and an ask to watch from an older
   converter is refused. Friends who have your key can still watch. A spectator never takes a seat by itself, neither by
   « Ready » nor at your next launch.
   You can set a maximum ping. A player whose link is slower is turned away, and both of you see the number.

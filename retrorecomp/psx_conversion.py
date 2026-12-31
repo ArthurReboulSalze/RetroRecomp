@@ -350,7 +350,7 @@ def identification_report(item, level: str = 'standard') -> dict:
     """The writer's keys for a disc that was identified and not converted: no measure is reported."""
     from .systems.psx import PLAYSTATION
     return {'tool': 'Retro-Recomp', 'version': __version__, 'created_utc': datetime.now(timezone.utc).isoformat(),
-            # the profile's status (supported since 1.7.6), as the converted report says it; it read « experimental » until 1.15.7
+            # the profile's status (supported since 1.7.6), as the converted report says it; it read « experimental » until 1.20.0
             'system': {'id': 'psx', 'name': 'Sony PlayStation', 'status': PLAYSTATION.status}, 'target': target_id(),
             'rom': {'name': item.path.name, 'serial': item.serial, 'region': item.region}, 'scan_level': level,
             'converted': False, 'disc': [d.metadata() for d in item.discs],

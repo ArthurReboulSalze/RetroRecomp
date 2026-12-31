@@ -1,8 +1,8 @@
-"""The firmware a game needs, taken back from its own exported game when the player's file is not on the PC (1.15.7, « comme pour les ROM »).
+"""The firmware a game needs, taken back from its own exported game when the player's file is not on the PC (1.20.0, « comme pour les ROM »).
 
 A converted game carries the firmware it was converted with, whole and as it was (the PlayStation, Mega-CD, Saturn, PC Engine CD and CD-i BIOS, the Game Boy
 Advance, ColecoVision, MSX and X68000 ROMs, the Commodore 64's four ROMs, the Amiga Kickstart, the two ROMs of an Amiga CD32 or of a CDTV, a player's TOS, the Neo Geo BIOS members; the QSound DSP's
-whole dump is kept beside a game from 1.15.7 on, kept_original). At a reconversion, a firmware option that is empty, or names a file that is gone, is
+whole dump is kept beside a game from 1.20.0 on, kept_original). At a reconversion, a firmware option that is empty, or names a file that is gone, is
 given those bytes, written in the reconversion's scratch folder and used for that conversion only; nothing is written into the player's BIOS folder.
 
 Each blob of the export is proved before it is used: the converter's own recogniser of the option (firmware_search.RECOGNISERS: the SHA-1 tables, the
@@ -150,7 +150,7 @@ def complete(game, options: dict, scratch, free=(), report: dict | None = None) 
     try:
         blobs = _blobs(game, scratch)
         _take(game, wanted, blobs, scratch, _report_digests(report or {}), outcome)
-    except Exception as error:                                   # the conversion goes on with the options it had: as before 1.15.7
+    except Exception as error:                                   # the conversion goes on with the options it had: as before 1.20.0
         from .game_logs import swallowed
         swallowed('firmware_back', error)
     return outcome

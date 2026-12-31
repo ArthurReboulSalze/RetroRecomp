@@ -187,7 +187,7 @@ impl ScanWatch {
 /// Everything the window shows.
 pub struct Ui {
     pub strings: Strings,
-    /// The words of the log panel: English in every language (the owner's rule, 1.15.7). The converter sends its English catalogue
+    /// The words of the log panel: English in every language (the owner's rule, 1.20.0). The converter sends its English catalogue
     /// (`strings_en`) when the interface is in another language; in English the log's words are the interface's own.
     pub log_strings: Strings,
     pub pal: Palette,

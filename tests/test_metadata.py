@@ -92,7 +92,7 @@ class ManifestTests(unittest.TestCase):
         settings = root.find('.//{urn:schemas-microsoft-com:asm.v3}windowsSettings')
         names = {child.tag.split('}')[1]: child.text for child in settings}
         self.assertEqual(names, {'dpiAware': 'true/pm', 'dpiAwareness': 'PerMonitorV2,PerMonitor', 'activeCodePage': 'UTF-8'})
-        # The UTF-8 code page, forbidden until 1.15.7 as a precaution, corrects a defect: the engines that open files with narrow calls put a
+        # The UTF-8 code page, forbidden until 1.20.0 as a precaution, corrects a defect: the engines that open files with narrow calls put a
         # save beside a folder with an accent, or did not start (tests/test_accent_folders.py). It is Windows 10 1903's own namespace.
         self.assertIsNotNone(settings.find('{http://schemas.microsoft.com/SMI/2019/WindowsSettings}activeCodePage'))
         # Nothing else that changes how a game behaves: no long paths or common controls.

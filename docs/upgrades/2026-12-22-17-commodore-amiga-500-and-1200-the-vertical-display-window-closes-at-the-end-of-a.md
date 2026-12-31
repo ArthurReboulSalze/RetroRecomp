@@ -1,4 +1,4 @@
-## Commodore Amiga 500 and 1200: the vertical display window closes at the end of a short frame too (1.15.7)
+## Commodore Amiga 500 and 1200: the vertical display window closes at the end of a short frame too (1.20.0)
 
 Contributed by sanviler (GitHub pull request 24).
 

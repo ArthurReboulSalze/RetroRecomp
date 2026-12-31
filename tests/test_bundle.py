@@ -273,7 +273,7 @@ class AssemblyTests(unittest.TestCase):
         self.assertFalse(bundle.proved(report, sha(b'other')))
 
     def test_a_game_that_keeps_its_original_goes_in_whole(self):
-        # A ZX Spectrum game converted from 1.15.7 keeps its snapshot or tape after its program, before its identity trailer
+        # A ZX Spectrum game converted from 1.20.0 keeps its snapshot or tape after its program, before its identity trailer
         # (retrorecomp/kept_original.py), and its report's trailer record names those bytes: the replay chain proves it, and the stored
         # copy is the whole file, so the original comes back from the game the bundle writes out.
         from retrorecomp import kept_original

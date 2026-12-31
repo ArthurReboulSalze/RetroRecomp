@@ -1,4 +1,4 @@
-## Sega Saturn, experimental: North American and Japanese discs convert, the disc inside the game (1.15.7)
+## Sega Saturn, experimental: North American and Japanese discs convert, the disc inside the game (1.20.0)
 
 - **The Saturn is offered to players, as an experimental machine** ([page](SEGA_SATURN.md)): few discs were tried, the page names them with what happens. North American and Japanese discs, as a CUE sheet with its BIN files (also in one
   ZIP), a CHD, a CloneCD set or an image alone, with your own BIOS of the disc's region. European discs, plain ISO files and games that need a cartridge do not convert or do not run.

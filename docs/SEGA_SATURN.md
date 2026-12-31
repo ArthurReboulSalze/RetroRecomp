@@ -1,6 +1,6 @@
 # Sega Saturn
 
-Status: **experimental**, from 1.15.7, on Windows and Linux. Some discs play well, others stop or lose pictures, and few were tried. This page says which, what you need, and what nobody has checked yet.
+Status: **experimental**, from 1.20.0, on Windows and Linux. Some discs play well, others stop or lose pictures, and few were tried. This page says which, what you need, and what nobody has checked yet.
 
 ### What "experimental" means here
 

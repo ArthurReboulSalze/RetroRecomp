@@ -119,7 +119,7 @@ def adapt_saves(saves: str) -> str:
         '/* A save that another program holds at the start is left alone for the whole run (save_read.h). [cartridge, Datach] */\n'
         'static RrSaveHold save_hold[2];\n'
         'static unsigned save_start_tries=RR_SAVE_TRIES;\n'
-        # Windows: a save that a game made before 1.15.7 left in a misspelled folder is looked for once (save_misspelled.h; a Game Boy game beside it could
+        # Windows: a save that a game made before 1.20.0 left in a misspelled folder is looked for once (save_misspelled.h; a Game Boy game beside it could
         # have made that folder); one that cannot be copied now is a held one. A drive or a share that is gone is no « no save » (rr_save_opened).
         'static FILE *save_open_read(const void *path) {\n'
         '    wchar_t wide[32768];\n'

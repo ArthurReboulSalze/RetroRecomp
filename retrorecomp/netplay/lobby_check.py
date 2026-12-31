@@ -354,7 +354,7 @@ class LocalLibrary:
         return found
 
     def discs_apart(self, game: control.Game) -> bool:
-        """This PC holds the host's game with its discs grouped otherwise (since 1.15.7 the separate disc files of a game are one game,
+        """This PC holds the host's game with its discs grouped otherwise (since 1.20.0 the separate disc files of a game are one game,
         before they were one exe per disc): « other version », by its identity rules, instead of « not found ». Either an export here
         of all the discs names the host's as one of them (its report's `rom.disc_games`), or the host's is the game of all the discs
         and an export here of the same machine and title was made of one numbered disc (the identity of a game of several discs

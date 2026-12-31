@@ -187,7 +187,7 @@ core is wrapped by a small `rrhk_libretro_machine()` helper so future
 libretro-shaped machines provide a core and a short action table only
 (`hosts.md:298-303`).
 
-### 2.3b The menus by finger and with the mouse (1.15.7)
+### 2.3b The menus by finger and with the mouse (1.20.0)
 
 A page says where a press counts **while it draws**: `rr_menu_hot(ox, oy, unit, x, y, w, h, &row, value, key)` in the menu's units (`native/retro_menu.h`).
 A press let go there puts `value` in `row` (NULL: no row), then sends `key` as the keyboard would (`RR_MENU_HOT_PAD(button)`: as a pad would; 0: nothing), so
@@ -1187,7 +1187,7 @@ X68000 too, without asking again**.
     exists only while the session before ended with its own save: it is **consumed when it loads**, and **any start that does
     not load it removes it** (the row off, for example in another profile; a network match, which commits the host's saves; a
     restart). One exception: a start that does not offer the row (the runs of « Never in » below but a match, a build without
-    states) keeps the waiting file, which is the player's, and since 1.15.7 leaves `<last>.save` beside it: the hash of the game's
+    states) keeps the waiting file, which is the player's, and since 1.20.0 leaves `<last>.save` beside it: the hash of the game's
     save as that start found it (`session_save`, the image a match carries; the first such run's stays). The next start that would
     resume compares it with the save it finds: the same, the session loads; written since, `.last` is set aside as `.last.<date it was left>.old`
     (`rrhk_last_session.inc`: the five most recent stay) and the game starts from the newer save, with one notice (none after an empty mark: nothing says that the game was saved). A `.last` that another
@@ -1197,12 +1197,12 @@ X68000 too, without asking again**.
     when that run wrote on it (GAME_STATES.md says it to the player). A game whose image
     holds the time (a clock in its save memory) loses the waiting session to such a run, never its save. A session that ends without its save (a crash, a kill, the bound, a failed write) leaves nothing to resume, and
     the next start begins from the saves as they are.
-  * **Saves that other programs of ours write too** (1.15.7, `RrhkMachine.resume_save`). The Amiga's games of one archive share their saves folder, and one game may be made on
+  * **Saves that other programs of ours write too** (1.20.0, `RrhkMachine.resume_save`). The Amiga's games of one archive share their saves folder, and one game may be made on
     two cores, each with quick states of its own: « the start that comes just after » says nothing there. Such a machine gives its saves in one number, as this run knows them (read at its
     start, written since: not as the folder is when it closes, or a save made by another program meanwhile would pass for known). The session always goes with that number as its
     `<last>.save`, and a start that finds another one sets it aside. It never reads the image of a match.
     When a save is held by another program the number is not known (false): the session and its mark stay, nothing is loaded in this run and a later start compares.
-  * **A run without the game's save writes none** (1.15.7). Another program held the save file at the start (`native/save_read.h`): the game plays from
+  * **A run without the game's save writes none** (1.20.0). Another program held the save file at the start (`native/save_read.h`): the game plays from
     its own disks, so its session holds none of the player's saves and the next start would put it over the file. The adapter says so
     (`rrhk_save_held`, called by `rrc_save_held_notice` on the computers, the X68000 and the NES), and the close writes nothing. Exception: the run resumed a last
     session, which brought the saves, and the adapter says that its states hold all of them (`whole`: the Atari ST, the Commodore 64, the Amstrad CPC,
@@ -1236,7 +1236,7 @@ X68000 too, without asking again**.
     * **Game Boy and Game Boy Color:** the adapter names the slot-1 file (`state_path`) once the game runs; the kit asks until it
       has the name, in every run (F8, F9 and the save menu need it too: without a name they are refused, and nothing is written). It reads and writes any other path
       with the runtime's file functions, with the slot's resets after a load.
-    * **Master System and Game Gear:** the runtime saves and loads the path it is given (`smsrecomp_state_file_now`, since 1.15.7), at the same instruction
+    * **Master System and Game Gear:** the runtime saves and loads the path it is given (`smsrecomp_state_file_now`, since 1.20.0), at the same instruction
       boundary as F8 and F9: the F8 file is never touched. Until 1.12.1 the adapter renamed it aside around the request; a file a killed game left
       so (`<game>-quicksave.state.hold`) is given back at the next start (`rrhk_hold_recover`).
     * **X68000:** the path the kit gives is used, and a resume is checked against the disks (`RrhkMachine.resume_allowed`).
@@ -1790,7 +1790,7 @@ X68000 too, without asking again**.
   the slots, Undo's, the last session) is packed the same way (`native/hostkit/shell/rrhk_pack.inc`, the screenshots' deflate with
   fixed codes and its reader): « RRZS », version 1, the machine's own state's size, then the machine's own file as a zlib stream,
   unpacked beside the state for a load (`<state>.raw`) and checked by its Adler-32. A file without « RRZS » (saved before) is read
-  as it is. Every machine writes and reads its state before `state_file` returns: since 1.15.7 the Master System and the Game Gear too, which
+  as it is. Every machine writes and reads its state before `state_file` returns: since 1.20.0 the Master System and the Game Gear too, which
   hand every frame to the kit at the end of an instruction, so their states are packed like the others and an unpacked one saved
   before still loads (the deferred way, `state_deferred` and `rrhk_state_done`, is gone from the kit). A build that keeps no state
   says so (`RrhkMachine.no_states`: the « Functions » core, the reference interpreter, two linked Game Gears): F8 and F9 show its own
@@ -2757,14 +2757,14 @@ mid-frame refresh of the pads (`host_refresh_input`, at most once a millisecond,
 shoot), the sprite-flicker option (F5, Master System only; the Game Gear keeps its "Config unavailable"), the Pause menu text, the
 crop of the picture (the Game Gear window inside the 256 x 192 frame, the Master System left column the VDP blanks) and its placement rule,
 the quick-state requests (`smsrecomp_request_state`, serviced by the guest at a banked-instruction boundary, reported by its callback;
-since 1.15.7 `smsrecomp_state_file_now`, at once, D60),
+since 1.20.0 `smsrecomp_state_file_now`, at once, D60),
 and the sound: `native/audio_output.inc` (the stereo callback ring with its FIR source conversion) is included by the adapter
 unchanged. D5 holds for it (a callback ring), but the kit's own mono ring (`rrhk_ring.c`, the NES) and this stereo one are still
 two implementations; merging them is a later step with its own measurement.
 
 New per-machine fields and hooks of `RrhkMachine` (all optional, none an `if` on the machine): `driven`, `host_pause` (a row that
 is the host's own, no pad bit), `pause_page` (the body of the Pause menu, `RRHK_MENU_PAUSE`), `minimum_window`, `state_deferred`
-(with `rrhk_state_done`; both gone in 1.15.7, D60: `no_states` says a build keeps none), `legacy_ini` (the former preferences file, read while `Retro-Recomp.ini` does not exist and copied to it
+(with `rrhk_state_done`; both gone in 1.20.0, D60: `no_states` says a build keeps none), `legacy_ini` (the former preferences file, read while `Retro-Recomp.ini` does not exist and copied to it
 before the first write, as the Master System host did), `window_icon`, and `RRHK_POINTER_PHASER` (the Light Phaser page; the
 `[MasterSystem.Pointer]` keys). Shell behaviour added for everyone, from the SMS/GG host: a menu opened from the Pause menu returns to it
 (`parent_menu`), `rrhk_write_ready` (the one place a preference write starts), the window rectangle and the hint set (below).

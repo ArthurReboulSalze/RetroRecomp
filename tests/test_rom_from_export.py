@@ -789,7 +789,7 @@ class FailureTests(unittest.TestCase):
                 patch('retrorecomp.game_details.Cards.override', return_value=None):
             for _, _, work in side.tasks([(game, reader.Embedded())], {}, 1, {}, False):
                 work()
-        # Since 1.15.7 a failed reconversion from the export puts the game's report back as it was (reconvert_run.Untouched).
+        # Since 1.20.0 a failed reconversion from the export puts the game's report back as it was (reconvert_run.Untouched).
         self.assertEqual(report.read_bytes(), before, side.errors)
         self.assertEqual(json.loads(before)['rom']['path'], r'D:\roms\Game.md')
 

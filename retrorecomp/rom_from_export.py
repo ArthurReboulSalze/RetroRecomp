@@ -21,7 +21,7 @@ says why.
 An arcade game holds the board's memory, and a Neo Geo game one image of its cartridge, as the loaders assembled them from the romset:
 the loaders are undone (romset_from_export, neogeo_unprepare) and the files come back in a ZIP, each proved by its checksums, the set by its
 identity. A ZX Spectrum snapshot is written again from the machine it describes (zxs_from_export). What a game cannot give back is kept at the
-end of its file from 1.15.7 on (kept_original). The key file of an encrypted processor never comes back: such a set asks for its archive.
+end of its file from 1.20.0 on (kept_original). The key file of an encrypted processor never comes back: such a set asks for its archive.
 
 The tables below say where each machine keeps it (verified on real exports for SMS, GB, NES, MD, GBA, N64 and MSX; the
 others use the same resource id in their converter).

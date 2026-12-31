@@ -74,7 +74,7 @@ converter, unfinished rows are restored without reading their ROMs or starting
 conversion automatically. Press Convert to resume, or Convert selected to process
 only the chosen rows. Other recovered rows remain available after closing.
 Remove/Clear retires them. Small checkpoint files wait in the converter's private
-`datas/pending-batches` until their run is over (since 1.15.7 they are then deleted);
+`datas/pending-batches` until their run is over (since 1.20.0 they are then deleted);
 they contain paths and progress, never ROM copies.
 
 Linux games request VSync by default, keeping the machine's clock limiter; since
@@ -338,7 +338,7 @@ SDL files keep their name for assertions), and the install and the build folder 
 (`.deps/SDL-installs/install-llvm-<key>`, `platforms.sdl_install`), so that an SDL built another way is built again beside the old one, once, and never
 kept silently, overwritten or deleted (the `convert` and `batch` commands do it once, before the workers start). (3) Every Windows game carries an application manifest (`metadata.MANIFEST_XML`, resource 1 of type 24, in the
 resource script; not for the Visual Studio fallback, whose MSBuild embeds its own): it runs as the user who starts it, names Windows 7 to 11, and states the per-monitor DPI awareness the
-host already asks SDL for at start (`SDL_HINT_WINDOWS_DPI_AWARENESS` "permonitorv2"). Since 1.15.7 it also asks for the UTF-8 code page
+host already asks SDL for at start (`SDL_HINT_WINDOWS_DPI_AWARENESS` "permonitorv2"). Since 1.20.0 it also asks for the UTF-8 code page
 (`activeCodePage`, Windows 10 version 1903 and later; an older Windows ignores it): the engines open files by UTF-8 names with narrow calls, which
 missed a folder with an accent. One thing must not follow it, the settings file shared with other games (`rr_ini_get` and `rr_ini_set`, `native/platform_io.h`,
 keep it in the PC's own code page). ScummVM has a manifest of its own, given the same line by its patch 0011. Nothing else is asked. Whether any of this
@@ -433,7 +433,7 @@ Gear game converted by the commit before and by this change are identical files.
 **A compressed copy that fails its replay is published unpacked (1.6.7).** Every conversion replays a compressed copy
 of the build on all its routes against the fresh reference (gate G5, `retrorecomp/delivery_evidence.py`). On Linux one
 X68000 game builds and runs unpacked and `upx -t` passes, but the compressed copy stopped at start (SIGTRAP, exit
-133) at `-9`, `-1` and `--lzma` (a bug of UPX 5.3.0's 64-bit Linux stub, upx/upx#18967, for about 0.27 % of builds, by where the executable segment ends; fixed in UPX 5.3.1, bundled since 1.15.7), and the replay refused the whole conversion. When the replay of a copy that really
+133) at `-9`, `-1` and `--lzma` (a bug of UPX 5.3.0's 64-bit Linux stub, upx/upx#18967, for about 0.27 % of builds, by where the executable segment ends; fixed in UPX 5.3.1, bundled since 1.20.0), and the replay refused the whole conversion. When the replay of a copy that really
 was compressed fails (the replay raises, or the comparison does not hold), the compressed copy is kept aside
 (`<file>.upx-failed`), the build exactly as built and validated takes its place, the conversion log says "the compressed
 copy failed its replay on this system (...); replaying the unpacked build instead", and every route is replayed again on
@@ -597,7 +597,7 @@ compiler made and gives it back only when every input is the same:
   preprocessed text of its file, the options that shape code, the compiler's bytes and, when there is one, the
   profile's bytes. A header that changes always changes the key; a definition the file does not use (the version
   label every game carries, the title) does not, so a new release recompiles `retro_menu.c` and the files it changed.
-  Two games share the object of the same file (`CCACHE_BASEDIR`, the `.build` folder, since 1.15.7): the paths ccache hashes
+  Two games share the object of the same file (`CCACHE_BASEDIR`, the `.build` folder, since 1.20.0): the paths ccache hashes
   and gives the compiler are relative to the game's folder. What is shared is the player shell above all, on the machines that
   compile it without a profile of the game: the Super Nintendo and the Mega Drive compile everything with the game's own
   profile, and find none of another game's objects. The published games had the same bytes with the cache and without it (NES,

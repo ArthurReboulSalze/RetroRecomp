@@ -1,4 +1,4 @@
-"""What an exported game does not hold of its original, kept at the end of its file for a later reconversion or update (1.15.7).
+"""What an exported game does not hold of its original, kept at the end of its file for a later reconversion or update (1.20.0).
 
 Most games give their original back from what they play (rom_from_export). A few do not: a ZX Spectrum game holds the machine as its program left it,
 not the tape or the snapshot; some arcade romsets have a file the board's model never reads. The batch asks this module once the game is built:

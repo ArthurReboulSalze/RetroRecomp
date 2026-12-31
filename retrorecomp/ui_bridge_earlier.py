@@ -1,4 +1,4 @@
-"""The window's requests about a game's earlier exports (earlier_exports): a PlayStation game converted one exe per disc before 1.15.7.
+"""The window's requests about a game's earlier exports (earlier_exports): a PlayStation game converted one exe per disc before 1.20.0.
 
 - The row's menu (op_row_info's `earlier`): the disc exports already in the games folder, and the row's choice « Keep both » (the
   default) or « Replace » (op_set_earlier: the new game takes disc 1's name, which goes to the Recycle Bin).

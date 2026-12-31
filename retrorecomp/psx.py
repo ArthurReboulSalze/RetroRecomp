@@ -169,7 +169,7 @@ class PsxInput:
 
     @property
     def earlier_games(self) -> tuple[str, ...]:
-        """Each disc alone as a game, in disc order (one exe per disc, as a conversion before 1.15.7 made of separate disc files): the
+        """Each disc alone as a game, in disc order (one exe per disc, as a conversion before 1.20.0 made of separate disc files): the
         identities that link such exports to this game (earlier_exports, psx_cards). Empty for a game of one disc."""
         return tuple(game_key((digest,)) for digest in self.disc_digests) if len(self.discs) > 1 else ()
 

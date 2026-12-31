@@ -1,6 +1,6 @@
 """PlayStation memory cards (the 128 KiB .mcr form): the saves of several cards put into one new card (Retro-Recomp's own code, MIT).
 
-A game converted once per disc (« Game.exe », « Game (2).exe ») kept one card per exe. Its discs grouped into one game (1.15.7) give one new
+A game converted once per disc (« Game.exe », « Game (2).exe ») kept one card per exe. Its discs grouped into one game (1.20.0) give one new
 game with its own card: the first time that game is delivered, and only when its card does not exist yet, its card is made from the old ones
 (`merge`). The old cards are only read, never written over or removed; what does not go in stays in them and is named.
 

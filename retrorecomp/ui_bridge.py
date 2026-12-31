@@ -591,7 +591,7 @@ class Bridge(RunHost, SharedBaseRun, OptionsServices, GamesServices, OnlineServi
         self.channel.event('log', lines=[log_text(line, 'en') if line else line for line in lines])
 
     def tr_en(self, key, **values):
-        """A sentence of the log panel: the log is always in English, whatever the interface language (the owner's rule, 1.15.7)."""
+        """A sentence of the log panel: the log is always in English, whatever the interface language (the owner's rule, 1.20.0)."""
         return tr(key, 'en', **values)
 
     @property

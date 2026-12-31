@@ -416,7 +416,7 @@ sets are simply not part of the qualification evidence.
 
 `sf2ee` and `sf2ue` (World and USA, 28 February 1991) have a B-board whose PAL maps the CPS-B registers at `0x8001C0` instead of
 `0x800140` (MAME's `init_sf2ee`); nothing else differs, so the board description carries that one address (`cps_b_base`). They convert
-since 1.15.7. Checked on 21 December 2026: both pixel-identical to MAME 0.289 on the attract and credited play routes (180 captured
+since 1.20.0. Checked on 21 December 2026: both pixel-identical to MAME 0.289 on the attract and credited play routes (180 captured
 frames a route). Sound and interactive play are not checked.
 
 ## Forgotten Worlds, Pang! 3 and the CPS Changer
@@ -495,7 +495,7 @@ processor. CPU fidelity: the reference run (every instruction interpreted) equal
 claimed; the pictures of five sets and the sound of the model agree with MAME. Gameplay: the routes of the conversion, not full games. Physical latency: not measured.
 
 **Saves.** The 93C46 EEPROM (settings, scores) is kept in `datas/saves/CPS1-<sha256 of the romset>.rrsave` in interactive play: written when the game changes it,
-loaded at start; a file that does not belong to the set or fails its checksum is set aside whole as `<file>.unusable-1` (since 1.15.7; it was left in its place), and the game starts with
+loaded at start; a file that does not belong to the set or fails its checksum is set aside whole as `<file>.unusable-1` (since 1.20.0; it was left in its place), and the game starts with
 a blank EEPROM and saves again. Validation runs never read or write it.
 
 **The sound CPU's ROM.** The Z80 translation covers the fixed 32 KiB and the first two 16 KiB banks of the sound ROM, as on the CPS-1

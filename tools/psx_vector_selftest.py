@@ -40,7 +40,7 @@ GTE_NO_COMMAND = 0xFFFFFFFF
 STEP_SPACING = 8                                # addresses of the steps: never consecutive, so each is one instruction
 MODEL_STATEMENT = ('SingleStepTests/r3000 is generated from ares\'s interpreter (a model of the R3000, MIT), not from hardware, and holds no '
                    'COP0 or GTE instruction. The GTE vectors (JaCzekanski/ps1-tests, MIT) hold values its author recorded from a console; '
-                   'since 1.15.7 each also runs as its COP2 instruction (commands, MTC2/CTC2, MFC2/CFC2) on the interpreter and the native steps. '
+                   'since 1.20.0 each also runs as its COP2 instruction (commands, MTC2/CTC2, MFC2/CFC2) on the interpreter and the native steps. '
                    'Independent CPU evidence against one other implementation; nothing about hardware fidelity, gameplay or latency.')
 _ENTRY = re.compile(r'\.input\s*=\s*\{(.*?)\},\s*\.opcode\s*=\s*(0x[0-9a-fA-F]+)\s*,[^\n]*\n\s*\.output\s*=\s*\{(.*?)\}', re.S)
 _VALUE = re.compile(r'^\s*(0x[0-9a-fA-F]+)\s*,', re.M)

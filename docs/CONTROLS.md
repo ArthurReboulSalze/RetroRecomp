@@ -188,7 +188,7 @@ menu (Configuration, System, *Chute type* in Shadow over Mystara) is set to more
 
 ### The arcade boards of 1.15.0
 
-Sega's System 16, 18, 24, 32, X Board and Y Board, Konami's 68000 and GX400 boards, and Mitchell's board from 1.15.7, share one player:
+Sega's System 16, 18, 24, 32, X Board and Y Board, Konami's 68000 and GX400 boards, and Mitchell's board from 1.20.0, share one player:
 
 - **Keys and pad**: those of a [CPS-1](#capcom-cps-1) game with fewer than six buttons (arrows, S/D/F then E/R/T for the buttons, Enter for Start, Shift or Back for a coin), a page in F2 for each of up to four players.
 - **Test** (key 0) and **Service** (key 9) are the buttons inside the cabinet: Test opens the game's own menu, Service often moves in it. They have no pad button until you give them one. A board that reads its test switch
@@ -648,7 +648,7 @@ While the first program loads (a minute or more on the real drive) the player fa
 On the Amiga, player 2's gamepad page starts with a **Mouse port** row (1.7.5): Auto (the device used last), Mouse or Pad 2;
 Enter or A changes it, and its icon shows what is plugged in the port now.
 
-On the Atari ST and the Amiga, player 1's gamepad page starts with an **Acts as** row (1.15.7): Joystick, or Mouse for a game that reads the
+On the Atari ST and the Amiga, player 1's gamepad page starts with an **Acts as** row (1.20.0): Joystick, or Mouse for a game that reads the
 mouse only, or **Both** at once (1.20.0; never at first: many two-player games read the mouse's port as the second joystick, so the pad would press for player 2 as well, until a second pad has played). As the mouse, the left stick and the directions move the pointer, Button A is the left click, Button B the right click and Start
 the Return key. It is kept per game; Captain Blood on the Atari ST starts on Mouse, every other game on Joystick. On the Amiga, choosing Mouse puts **Mouse port** back to Auto when it was on Pad 2, and a CD32 install
 has no such row. The two consoles with a disc drive have it, with a third value, **Both** ([below](#the-amiga-cd32-and-the-cdtv)): as the mouse, a CD32's pad keeps Play and its four other buttons.

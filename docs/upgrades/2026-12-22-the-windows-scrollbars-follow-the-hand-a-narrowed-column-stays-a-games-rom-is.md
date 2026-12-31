@@ -1,4 +1,4 @@
-## The window's scrollbars follow the hand, a narrowed column stays, a game's ROM is shown (1.15.7; no stamp moves)
+## The window's scrollbars follow the hand, a narrowed column stays, a game's ROM is shown (1.20.0; no stamp moves)
 
 Three defects of the window reported by a player on 19 December 2026.
 

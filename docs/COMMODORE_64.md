@@ -61,7 +61,7 @@ in the ROMs: it has started once BASIC runs a line of a program and the drive ha
 conversion waits 14,900 frames (five minutes) at most, for a small program that loads a whole game through the KERNAL, and stops waiting as soon as the program starts. A
 disk that starts nothing is refused with the place where the processor, the drive and the picture were.
 
-The loads that a game does later are sped up by themselves (1.15.7) while the drive sends to the machine and the picture has stood still and silent for a second
+The loads that a game does later are sped up by themselves (1.20.0) while the drive sends to the machine and the picture has stood still and silent for a second
 (`native/disk_loading.h`, shared with the Amiga and the Atari ST; `rr_c64_loading`): the same frames, only without a wait between them and
 without sound. A page that stays still and silent for longer than a second meanwhile cannot be told from a loading: it is on screen for a shorter
 time. A load behind a moving picture or a tune keeps the drive's own speed; Ctrl+F5 held speeds it up, and a notice says it at the

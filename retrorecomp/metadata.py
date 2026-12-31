@@ -45,7 +45,7 @@ def game_metadata(title: str, light_phaser: bool, standard: str | None = None,
 # for (7, 8, 8.1, 10 and 11 share the last identifier), and its DPI awareness is the one the host asks SDL for at start
 # (native/hostkit/shell/rrhk_main.c: SDL_HINT_WINDOWS_DPI_AWARENESS "permonitorv2"), stated before the first window
 # instead of after; "true/pm" and the PerMonitor fallback keep Windows 8.1 and older reading it. Its code page is UTF-8 (since
-# 1.15.7), as the engines of several machines expect: they open files with narrow calls, and a path in UTF-8 was read in the PC's own
+# 1.20.0), as the engines of several machines expect: they open files with narrow calls, and a path in UTF-8 was read in the PC's own
 # code page, so that a game in a folder « Été » kept its save in « Ã‰tÃ© » (native/save_misspelled.h finds it again) or did not start.
 # Windows 10 before version 1903, and older, ignore that line: there the game does as before. What stays in the PC's own code
 # page is the settings file (rr_ini_get and rr_ini_set, native/platform_io.h). No other setting (no long paths, no common-controls version).

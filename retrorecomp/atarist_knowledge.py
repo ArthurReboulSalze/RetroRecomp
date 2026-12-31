@@ -64,7 +64,7 @@ PATH_CAPS = {'atarist_span': SPAN_LIMIT, 'atarist_tos': TOS_LIMIT}
 # 1: first revision (14 November 2026, the Atari ST joins the base).
 # 2: every word that is no 68000 instruction is one word long, the illegal instruction (the table of lengths of m68k_media_knowledge.py and the
 #    decoder; 22 December 2026). A span of an older record that holds such a word reads as other instructions now, or is refused, so its paths are
-#    validated again. The decoder's two files are hashed from here on. The key moved in the same release anyway (the session files, 1.15.7).
+#    validated again. The decoder's two files are hashed from here on. The key moved in the same release anyway (the session files, 1.20.0).
 GENERATOR_REVISION = 2
 NATIVE_INPUTS = ('native/atarist_machine/CMakeLists.txt', 'native/atarist_machine/atarist_player.c', 'native/atarist_machine/atarist_session.c',
                  'native/atarist_machine/atarist_session.h',

@@ -1,4 +1,4 @@
-"""A game's earlier exports (retrorecomp/earlier_exports.py): a PlayStation game converted one exe per disc before 1.15.7, met again as one
+"""A game's earlier exports (retrorecomp/earlier_exports.py): a PlayStation game converted one exe per disc before 1.20.0, met again as one
 game. Synthetic folders, reports and cards only: no disc, no conversion."""
 from pathlib import Path
 from types import SimpleNamespace

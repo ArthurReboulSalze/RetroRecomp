@@ -67,7 +67,7 @@ class BatchItem:
     file_title: str = ""
     title_checked: bool = False
     # The parts of this game exported as games of their own by an earlier conversion (earlier_exports: a PlayStation game converted
-    # one exe per disc before 1.15.7), their identities in order; and the row's choice for them: « Replace » takes disc 1's name.
+    # one exe per disc before 1.20.0), their identities in order; and the row's choice for them: « Replace » takes disc 1's name.
     earlier: tuple = ()
     replace_earlier: bool = False
     # What this row makes beside this computer's game: `android` (« PC and Android », android_copies.py). Empty: the PC's game alone.

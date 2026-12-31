@@ -9,7 +9,7 @@ Four runs. On a screen of 59.95 Hz: a program at 50 Hz; one at 60 Hz; one that s
 locked it, the sound waiting in the player's queue, and how long after the white picture its tone leaves that queue. The last two are figures of our own queue, not a latency: what
 the screen and the sound device add on a real PC is not measured.
 
-Before 1.15.7 the adapter read the machine's rate once, before its first frame, when Hatari is still at the 60 Hz of its reset: the 50 Hz program fails this check with that adapter
+Before 1.20.0 the adapter read the machine's rate once, before its first frame, when Hatari is still at the 60 Hz of its reset: the 50 Hz program fails this check with that adapter
 (`--native DIR` builds the player from another copy of native/).
 """
 from __future__ import annotations

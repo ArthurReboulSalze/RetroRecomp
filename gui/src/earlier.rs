@@ -1,4 +1,4 @@
-//! The exes made one per disc of a game before its discs were one game (a PlayStation game converted before 1.15.7): the row's
+//! The exes made one per disc of a game before its discs were one game (a PlayStation game converted before 1.20.0): the row's
 //! « Keep both » or « Replace » in its menu, and « Remove » or « Keep » once the line has converted it. The converter finds them, takes
 //! disc 1's name on « Replace » and removes them on « Remove » (to the Recycle Bin, for good on a drive without one, which the
 //! question says as « Delete game » does), their saves kept (ui_bridge_earlier.py); this file asks and words the answers.

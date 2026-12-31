@@ -811,7 +811,7 @@ int main(void) {
 '''
 
 
-# A save that a game made before 1.15.7 left in the misspelled folder of `path` (Windows, native/save_misspelled.h), and the same held. For the machines that look for one.
+# A save that a game made before 1.20.0 left in the misspelled folder of `path` (Windows, native/save_misspelled.h), and the same held. For the machines that look for one.
 MISSPELLED = r'''
 #ifdef _WIN32
 static wchar_t wrong[1200];

@@ -1,6 +1,6 @@
 """Earlier exports of a game: the exes a conversion made of its parts before they were one game (Retro-Recomp's own code, MIT).
 
-Until 1.15.7 the discs of a PlayStation game kept as separate files were converted one exe per disc (« Game.exe », « Game (2).exe »).
+Until 1.20.0 the discs of a PlayStation game kept as separate files were converted one exe per disc (« Game.exe », « Game (2).exe »).
 Since then they are one game, with its own identity and exe. A player who converts it again finds both in the games folder. The
 machine names the identities of the parts as games of their own (its profile's optional `earlier_games(path, variant)`, in order); here:
 

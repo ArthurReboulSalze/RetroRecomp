@@ -5,7 +5,7 @@ The envelope (160 bytes, then the machine's payload): magic at 0, version at 8, 
 20, its FNV-1a 64 at 24, the disc or ROM identity (64 characters) at 32, the runtime ABI (64 characters) at 96. A game refuses a state
 whose header, length, checksum, identity or ABI is not its own, or which has a byte more or less, and keeps playing as it was.
 
-The one list of the machines on this envelope that a conversion checks from the converter: the PlayStation since 1.15.7. The PC Engine,
+The one list of the machines on this envelope that a conversion checks from the converter: the PlayStation since 1.20.0. The PC Engine,
 the Mega-CD and the CD-i carry copies of the same list in their own conversions (identity labelled `rom` or `disc`); they join this
 module when their game stamps may move (STANDARDS rule 1). Game role, owned by the machines that import it (retrorecomp/stamp_inputs.py).
 """
