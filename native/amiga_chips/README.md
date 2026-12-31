@@ -1,6 +1,6 @@
 # The Amiga's OCS, ECS and AGA chips in C++ (RR-Chips)
 
-The second core of the Amiga 500 and of the Amiga 1200, supported, and the one a new game gets; of the Amiga CD32 too, experimental and the player's to choose ([AMIGA_CD32.md](../../docs/AMIGA_CD32.md#a-second-core-rr-chips)) (`retrorecomp/machine_cores.py`, [AMIGA.md](../../docs/AMIGA.md#a-second-core-rr-chips), which says what stays on vAmiga). One small MIT library of our own in C++20, no
+The second core of the Amiga 500 and of the Amiga 1200, supported, and the one a new game gets; of the Amiga CD32 and of the CDTV too, experimental and the player's to choose ([AMIGA_CD32.md](../../docs/AMIGA_CD32.md#a-second-core-rr-chips), [AMIGA_CDTV.md](../../docs/AMIGA_CDTV.md#a-second-core-rr-chips)) (`retrorecomp/machine_cores.py`, [AMIGA.md](../../docs/AMIGA.md#a-second-core-rr-chips), which says what stays on vAmiga). One small MIT library of our own in C++20, no
 dependency, with a C interface (`include/rr_amiga_chipset.h`): Agnus (OCS/ECS) or the Amiga 1200's Alice, PAL and NTSC, with their Copper and their Blitter, Denise (OCS/ECS) or Lisa, Paula with the Amiga 500's two filters, the two
 CIAs, the floppy drive with its controller, the keyboard and the control ports, and `machine`, which joins them with the memory map and the CPU's bus. Written with an AI (Claude) for Lorenzo Castelletta.
 

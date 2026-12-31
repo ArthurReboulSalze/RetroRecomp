@@ -92,7 +92,7 @@ A game's reference is our own machine, interpreted: it proves that the native co
 
 As on the Amiga CD32 ([there](AMIGA_CD32.md#a-second-core-rr-chips), with what the comparison leaves out): vAmiga is this machine's core and what « Automatic » gives; **RR-Chips** is the second choice, experimental, on the Options page, with
 `--cdtv-core chips`, or « Reconvert with RR-Chips… » on one game. The chips are those of our Amiga 500, with the Agnus of 1 MiB and OCS Denise, 1 MiB of chip RAM and no floppy drive; the board, the CR-511 drive, the port chip and the CD's sound are
-the same files as on vAmiga. A game's 2 KiB of battery memory is the same file for both cores. No commercial disc has gone through a whole conversion with it yet; three have played its routes, below.
+the same files as on vAmiga. A game's 2 KiB of battery memory is the same file for both cores. One commercial disc has gone through a whole conversion with it, Defender of the Crown II; three more have played its routes, below. None was played by a person yet.
 
 `tools/amiga_cd32_chips_selftest.py --machine cdtv` compares the two machines on random programs of its own, with no ROM: the controller's and the 6525's registers, the drive's commands and transfers, the interrupts, code in the extended ROM
 and RESET. On 30 December 2026 (Linux, GCC), 200 programs of 100 frames, half at 50 Hz and half at 60 Hz: the same registers, clock, RAM and picture in all. As on the CD32, a button held and the mouse's counters across a RESET are forgotten
@@ -100,3 +100,7 @@ by vAmiga and kept here.
 
 **With commercial discs**, the same day (Linux, the player's own ROMs, every instruction interpreted, the chips « like vAmiga »): Lemmings, SimCity and Turrican on the conversion's three routes, 12,000 frames each at 50 Hz and as many at 60 Hz.
 Picture, RAM and registers are the same in all 72,000. Processor time a frame: Turrican as much as vAmiga, Lemmings 93 % and SimCity 85 %.
+
+**A whole conversion on Windows**, 31 December 2026: Defender of the Crown II, standard level, three routes, 10,500 frames, no instruction interpreted; its quick states, its restart and its saves pass their checks. « Like vAmiga », nothing differs in the route that presses nothing. In the two others, 11 pictures
+of 4,500, where the press on « Commodore presents » takes the console to 60 Hz: vAmiga leaves its own chequerboard in the rows it did not draw, these are black here. When the game leaves that picture an interrupt falls some instructions earlier or later: a few words left under the stack differ, for one frame and for 19,
+and the registers in one. The same disc past its map, 9,000 frames with the mouse's button: the same, no more. Each core reads the battery memory the other wrote, and the two write the same. In the window, one press on that picture and 5,500 frames: no gap in the sound. Processor time a frame: 93 % of vAmiga's native game (a tendency, the PC in use).

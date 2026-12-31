@@ -93,7 +93,7 @@ one when that session starts from a Kickstart.
 ### A second core: RR-Chips
 
 vAmiga is this machine's core and what « Automatic » gives. **RR-Chips**, our own Amiga chips ([native/amiga_chips](../native/amiga_chips/README.md), MIT, contributed by Lorenzo Castelletta), is the second choice, experimental:
-on the Options page, with `--cd32-core chips`, or « Reconvert with RR-Chips… » on one game. No commercial disc has gone through a whole conversion with it yet; four have played its routes, below.
+on the Options page, with `--cd32-core chips`, or « Reconvert with RR-Chips… » on one game. One commercial disc has gone through a whole conversion with it, Rise of the Robots; four more have played its routes, below. None was played by a person yet.
 
 - `cd32_chips.cpp` is a second machine behind `cd32_machine.h`: the chips of our Amiga 1200 with this console's board. Akiko, the drive, the CD's sound, the disc and the window are the same files as on vAmiga;
   what both make of a frame is in `cd32_frame.h`. `RR_CD_CORE` chooses at build time.
@@ -111,6 +111,9 @@ A button held and the mouse's counters across a RESET are forgotten by vAmiga an
 **With commercial discs**, the same day (Linux, the player's own ROMs, every instruction interpreted, the chips « like vAmiga »): Banshee, Shadow Fighter, Super Stardust and Ultimate Super SkidMarks on the conversion's routes, 12,000 frames each at 50 Hz and
 4,500 at 60 Hz. The RAM is the same in all 66,000. The picture differs in one frame of each start, while the ROM's logo goes out: FMODE changes in the middle of a line (about 1,000 of its 204,480 pixels, half of them on one line); vAmiga works such a line out again from its beginning. At 60 Hz it differs in one more,
 where the program goes to 50 Hz and vAmiga shows its own chequerboard for a frame. The registers with the clock differ in some of the first eight frames, before the first picture. A frame's sound lasts as long as its picture's standard says, 50 or 60 Hz, as in vAmiga, whatever the console's crystal: the window's clock reads it (`cd32_beat.h`). Processor time a frame: 67 to 93 % of vAmiga's.
+
+**A whole conversion on Windows**, 31 December 2026: Rise of the Robots, standard level, three routes, 10,500 frames, no instruction interpreted; its quick states, its restart and its saves pass their checks. « Like vAmiga », the RAM is the same in every frame, the picture differs in one a route
+(538, the logo going out) and the registers in six of the first eight. As shipped, 202 pictures of the console's own start differ, all before the game's first one; then none. The memory of the saves it writes is the same as with vAmiga. Processor time a frame: 96 % of vAmiga's native game (a tendency, the PC in use).
 
 ## 3. The conversion
 
