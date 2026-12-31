@@ -1,8 +1,6 @@
 # Retro-Recomp on an Android phone (beta)
 
-**The Android beta is not out yet.**
-
-**A beta, and a separate download.** Your PC makes the games, your phone plays them. This page says what it does today, what it does not, how to
+**A beta, and a separate download:** `Retro-Recomp-Android-beta.apk`, out with Retro-Recomp 1.20.0, free. Your PC makes the games, your phone plays them. This page says what it does today, what it does not, how to
 install it, and how to tell me what goes wrong.
 
 - [What you need](#what-you-need)
@@ -27,13 +25,34 @@ install it, and how to tell me what goes wrong.
 
 ## Install it
 
-1. On the phone, download `Retro-Recomp-Android-beta.apk` from the [releases page](https://github.com/ArthurReboulSalze/RetroRecomp/releases) and from nowhere else.
-2. Open it. Because the file does not come from Google Play, Android stops you the first time: « For your security, your phone is not allowed to install unknown apps from this
+**With your PC, the simplest.** At its first start, or later under « My phone », Retro-Recomp shows a code: scan it with the phone's camera, and the phone downloads the app of that very version. « Download to this PC »
+fetches the same file instead, checks it, and shows where it is, to put it on the phone with a cable. **Without it,** the file is attached to each version on the
+[releases page](https://github.com/ArthurReboulSalze/RetroRecomp/releases). Take it from nowhere else. Then, on the phone:
+
+1. Open the file. Because the file does not come from Google Play, Android stops you the first time: « For your security, your phone is not allowed to install unknown apps from this
    source » (the words change a little with the phone). This is **the one permission to give**: touch Settings, turn on « Allow from this source », go back, and choose Install.
    It is given to the app you opened the file with (your browser, or Files), not to Retro-Recomp; you can turn it off again afterwards.
-3. Google Play may offer to scan the file: on our Xiaomi it did, and found nothing.
+2. Google Play may offer to scan the file: on our Xiaomi it did, and found nothing.
 
-The app is called **Retro-Recomp Beta**.
+The app is called **Retro-Recomp Beta**. It is signed with Retro-Recomp's own key, always the same: once it is installed, Android takes an update only from the same key. For those who check such things, the SHA-256 of its
+certificate is `887895864cbaaf7f189993dc5d79442b16703f8c5fdeb52fbb4cc3efaae0f8b6`.
+
+### If Google asks for a « verified developer »
+
+Google is beginning to ask that the developers of Android apps register with it, with their identity. Retro-Recomp is not registered. What Google's pages said on 31 December 2026:
+
+- The first phase, set for 30 September 2026, is for **Brazil, Indonesia, Singapore and Thailand**, and for apps that come from [some stores](https://developer.android.com/developer-verification); an app installed by hand, like
+  this one, is [not concerned « yet »](https://developer.android.com/developer-verification/guides/faq). Another of its pages is
+  [stricter](https://developer.android.com/developer-verification/guides/limited-distribution), so I cannot promise anything in these four countries. The rest of the world is announced for 2027.
+- A phone that refuses such an app has a way to allow it, the « advanced flow »: turn on the developer mode, confirm that nobody is telling you what to do, restart the phone, wait one day, confirm with your finger or your
+  PIN, then choose 7 days or no limit. Turned off again, it stops the updates too. An installation from a computer with `adb` is not concerned.
+
+I have seen none of this on a phone. If yours refuses the app, [tell me](#report-a-problem) what it says, and in which country.
+
+### If you had a trial version
+
+An app from before 1.20.0 was signed with another key, and Android refuses to put this one over it (« App not installed »). Once, and only once: [save a copy of your saves](#a-copy-of-your-saves), uninstall the old
+app, install this one, bring your saves back, and get your games again from the PC.
 
 ## Get your games
 
@@ -79,7 +98,7 @@ A machine is offered only once one of its games was made by the PC and played on
 
 Tried means started and seen on a Samsung Galaxy A70 (2019) with Android 15 (LineageOS). The app also works on two ordinary phones, neither of them rooted: a Google Pixel 8
 with its latest Android (December 2026), where allowing the installation was all there was to do, and a Xiaomi Redmi Note 8 Pro with Android 10 (MIUI 12), where Sonic and
-Super Mario Bros. 3 were played. No other phone, and no Android from 11 to 14, has been tried: if yours works, or does not, [tell me](#report-a-problem).
+Super Mario Bros. 3 were played, and games were received from the PC with the latest app. Two real controllers were played with on Android, a Mocute and a PS4 controller. No other phone, and no Android from 11 to 14, has been tried: if yours works, or does not, [tell me](#report-a-problem).
 
 The other machines of Retro-Recomp are listed as « not on Android yet ».
 
@@ -93,7 +112,7 @@ The other machines of Retro-Recomp are listed as « not on Android yet ».
 
 ## Updates, and your saves
 
-Install the new app over the old one: games and saves stay. When the app and the PC are too far apart, the PC says which one to update.
+Install the new app over the old one: games and saves stay. It is downloaded as the first time. When the app and the PC are too far apart, the PC says which one to update.
 When a newer version of a game comes, its save stays with it, a quick save of the old version may be refused.
 
 **Uninstalling removes everything.** Android can ask whether to keep the app's data: say yes to keep your games and saves for the next time. Not every
