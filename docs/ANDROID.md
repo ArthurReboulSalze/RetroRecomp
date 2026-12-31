@@ -12,6 +12,7 @@ install it, and how to tell me what goes wrong.
 - [Machines](#machines)
 - [What it does not do](#what-it-does-not-do)
 - [Updates, and your saves](#updates-and-your-saves)
+- [A copy of your saves](#a-copy-of-your-saves)
 - [Your network](#your-network)
 - [Report a problem](#report-a-problem)
 
@@ -96,7 +97,21 @@ Install the new app over the old one: games and saves stay. When the app and the
 When a newer version of a game comes, its save stays with it, a quick save of the old version may be refused.
 
 **Uninstalling removes everything.** Android can ask whether to keep the app's data: say yes to keep your games and saves for the next time. Not every
-phone asks.
+phone asks, so [save a copy of your saves](#a-copy-of-your-saves) first.
+
+## A copy of your saves
+
+Before you remove the app, or change phones:
+
+1. Menu › **« Save a copy of my saves »**. Android asks where: Downloads, a USB stick, your cloud. Wait for « The copy is written and checked ». If the phone itself goes, keep the file somewhere else.
+2. In the new app, Menu › **« Bring my saves back »**, and choose that file. Your PC sends the games again; do it before or after, each save finds its own.
+
+The file holds your saves, your quick saves, « Resume last session », your settings, your favourites and the names you gave, for every game, one you deleted included. It holds no game and nothing of your PC. A quick save is the memory of the machine at that moment, with what the game or a BIOS had put in it.
+**One exception, the Amstrad CPC:** its games save on their own disk, so the file holds the disks they saved on, with the game on them, and their quick saves can hold them too. A disk
+on which nothing was written is not in it. The app says so when it writes the file: keep that file for yourself.
+
+A save that is already on the phone is never replaced without you: it is listed with both dates, and you tick those that the copy replaces. Nothing else changes when the file is damaged or is not a copy.
+The app's own settings (language, theme, order) are not in it, and saves do not go to the PC's games.
 
 ## Your network
 

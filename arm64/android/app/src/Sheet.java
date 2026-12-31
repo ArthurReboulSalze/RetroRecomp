@@ -22,6 +22,7 @@ final class Sheet extends FrameLayout {
     private final ScrollView all;
     private final int side, low;
     private final Runnable closed;
+    boolean firm;                                                    // it stays until the app takes it away
     private View first, shown;                                       // where a pad begins; the row to have in sight at the opening
 
     /** `middle`: a question. `cover`: the game it is about, or null. */
@@ -174,7 +175,8 @@ final class Sheet extends FrameLayout {
         LinearLayout line = new LinearLayout(c);
         line.setGravity(Gravity.END); line.setPadding(side, dp(c, 12), side, low);
         if (no != null) { View leave = button(c, no, false, this::close); line.addView(leave); if (first == null) first = leave; }
-        View does = button(c, yes, true, act); line.addView(does); if (first == null) first = does;
+        if (yes != null) { View does = button(c, yes, true, act); line.addView(does); if (first == null) first = does; }
+        if (first instanceof EditText) { line.setPadding(0, dp(c, 18), 0, 0); rows.addView(line, new LinearLayout.LayoutParams(-1, -2)); return; }          // the keyboard leaves little room: the field has it
         all.setPadding(side, all.getPaddingTop(), side, dp(c, 6));
         box.addView(line, new LinearLayout.LayoutParams(-1, -2));     // under the rows, always in sight
     }
@@ -199,7 +201,7 @@ final class Sheet extends FrameLayout {
             }
         });
     }
-    void close() { ViewGroup over = (ViewGroup)getParent(); if (over == null) return; over.removeView(this); closed.run(); }
+    void close() { ViewGroup over = (ViewGroup)getParent(); if (over == null || firm) return; over.removeView(this); closed.run(); }
     /** The room the phone keeps for its bars: the panel goes under them, its rows do not. */
     void clear(int top, int right, int bottom) {
         if (isMiddle()) setPadding(0, top, 0, bottom);                // a question stands in the middle of what the keyboard leaves

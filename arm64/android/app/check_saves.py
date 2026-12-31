@@ -19,7 +19,7 @@ class SavesHarness {
     static long room = Long.MAX_VALUE;
     static long room(File root) { return room; }
     static boolean over(File from, File to) { try { Files.move(from.toPath(), to.toPath(), StandardCopyOption.REPLACE_EXISTING); return true; } catch (IOException e) { return false; } }
-    static final Map<String, String> machines = Map.of("Nintendo NES", "nes", "Amstrad CPC", "cpc", "Master System", "sms");
+    static final Map<String, String> machines = Map.of("Nintendo NES", "nes", "Amstrad CPC", "cpc", "Master System", "sms", "PC Engine", "pce", "MSX", "msx");
     public static void main(String[] a) throws Exception {
         BufferedReader in = new BufferedReader(new InputStreamReader(System.in, "UTF-8"));
         PrintStream out = new PrintStream(System.out, true, "UTF-8");
@@ -29,14 +29,19 @@ class SavesHarness {
             try {
                 if (w[0].equals("room")) room = Long.parseLong(w[2]);
                 if (w[0].equals("mend")) s.mend();
+                if (w[0].equals("halt")) { int at = Integer.parseInt(w[2]); Saves.step = n -> { if (n == at) Runtime.getRuntime().halt(7); }; out.println("ok"); continue; }
                 if (w[0].equals("copy")) try (OutputStream to = new FileOutputStream(w[2])) {
                     long most = Long.parseLong(w[4]);
                     Saves.Made made = s.copy(new FilterOutputStream(to) { long all; @Override public void write(int b) throws IOException { write(new byte[] {(byte)b}, 0, 1); } @Override public void write(byte[] b, int at, int n) throws IOException { if ((all += n) > most) throw new IOException("no space left"); out.write(b, at, n); } }, new JSONObject(w[3]), "1.0");
-                    said = made == null ? "nothing" : made.games + " " + made.bytes;
+                    said = made == null ? "nothing" : made.games + " " + made.bytes + (made.disk ? " disk" : "");
                 }
-                if (w[0].equals("check")) try (InputStream f = new FileInputStream(w[2])) { s.check(f); }
-                if (w[0].equals("open") || w[0].equals("bring")) try (InputStream f = new FileInputStream(w[2])) {
-                    Saves.Plan p = s.open(f);
+                if (w[0].equals("check")) s.check(new File(w[2]));
+                if (w[0].equals("any")) said = s.any();
+                if (w[0].equals("follow")) said = s.follow(w[2], w[3], w[4], Arrays.asList(w[5].split(";")), () -> !w[6].equals("no"));
+                if (w[0].equals("open") || w[0].equals("bring")) {
+                    File here = new File(w[1] + ".fetched");
+                    Saves.Plan p;
+                    try (InputStream f = new FileInputStream(w[2])) { Saves.fetch(f, here, room); p = s.open(here); } finally { here.delete(); }
                     JSONObject games = new JSONObject();
                     for (Saves.Kept k : p.games) games.put(k.id(), k.title + "|" + new String[] {"new", "same", "other"}[k.state] + (k.present ? "" : "|waits"));
                     said = new JSONObject().put("games", games).put("new", new JSONArray(p.newSettings)).put("other", new JSONArray(p.otherSettings)).put("waiting", p.waiting());
@@ -44,8 +49,8 @@ class SavesHarness {
                         int at = Integer.parseInt(w[5]); boolean halt = w[6].equals("halt");
                         Saves.step = n -> { if (n == at) { if (halt) Runtime.getRuntime().halt(7); throw new IllegalStateException("at " + n); } };
                         JSONObject[] player = {null};
-                        s.bring(p, new HashSet<>(Arrays.asList(w[3].split(";"))), new HashSet<>(Arrays.asList(w[4].split(";"))), one -> player[0] = one);
-                        said = ((JSONObject)said).put("player", player[0]);
+                        Saves.Back back = s.bring(p, new HashSet<>(Arrays.asList(w[3].split(";"))), new HashSet<>(Arrays.asList(w[4].split(";"))), one -> player[0] = one);
+                        said = ((JSONObject)said).put("player", player[0]).put("back", back.games).put("settings", back.settings);
                     }
                 }
             } catch (Saves.Refused e) { said = "refused " + e.word + " " + e.getMessage(); }
@@ -56,7 +61,7 @@ class SavesHarness {
     }
 }
 '''
-NES, CPC = 'Nintendo NES', 'Amstrad CPC'
+NES, CPC, PCE, MSX = 'Nintendo NES', 'Amstrad CPC', 'PC Engine', 'MSX'
 ONE, TWO, THREE = (hashlib.sha256(name).hexdigest() for name in (b'one', b'two', b'three'))
 
 
@@ -123,7 +128,7 @@ class SavesTests(unittest.TestCase):
         for file, (console, dump, title, names, here) in cards.items():
             card = root / 'Cards' / console / file
             card.mkdir(parents=True)
-            (card / ('card.json' if here else 'former.json')).write_text(json.dumps({'system': 'nes', 'identity': dump, 'title': title, 'saves': names}))
+            (card / ('card.json' if here else 'former.json')).write_text(json.dumps({'system': {NES: 'nes', PCE: 'pce', MSX: 'msx'}[console], 'identity': dump, 'title': title, 'saves': names}))
             if here:
                 (root / 'Games' / console).mkdir(parents=True, exist_ok=True)
                 (root / 'Games' / console / file).write_bytes(b'\x7fELF the game itself')
@@ -192,6 +197,16 @@ class SavesTests(unittest.TestCase):
                           ('Nintendo NES/datas/states/smb3-4377a7f5e6eb.rrstate', 'g4954e32eec8b37bb'), ('PC Engine/datas/states/victory-769aafaee889.rrstate', 'gf715f5d6153ba796')):
             self.assertEqual(resume('/home/arthur/arm64/saves-try/files', path), key)
 
+    def test_a_game_that_saves_on_its_disk(self):
+        first = self.full(**{f'{CPC}/datas/games/cpc-{THREE[:12]}/disk-1.dsk': 'the disk, written'})
+        self.assertRegex(self.do('copy', first, self.zip, '{}', 2 ** 40), r'^3 \d+ disk$')
+        with zipfile.ZipFile(self.zip) as made:
+            told = json.loads(made.read('manifest.json'))['games']
+        self.assertEqual([(game['console'], game['disk'], [one['path'].rsplit('/', 1)[1] for one in game['files'] if one.get('disk')]) for game in told], [(CPC, True, ['disk-1.dsk']), (NES, False, []), (NES, False, [])])
+        (self.top / 'new').mkdir()
+        self.bring(self.top / 'new')
+        self.assertEqual(self.files(self.top / 'new')[f'{CPC}/datas/games/cpc-{THREE[:12]}/disk-1.dsk'], 'the disk, written')
+
     def test_nothing_to_copy(self):
         self.assertEqual(self.do('copy', self.phone('empty', {f'{NES}/datas/Retro-Recomp.ini': '[x]\na=1'}), self.zip, '{}', 2 ** 40), 'nothing')
 
@@ -210,6 +225,59 @@ class SavesTests(unittest.TestCase):
         self.assertIn(f'\n{resume(other, state)}=1\n', has[f'{NES}/datas/Retro-Recomp.ini'])
         self.assertIn(f'\n{framing("The Legend of Zelda")}=1,2\n', has[f'{NES}/datas/Retro-Recomp.ini'])
         self.assertNotIn(f'{NES}/datas/profiles/Zelda.ini', has)
+
+    def test_each_machine_names_its_saves_its_own_way(self):
+        """The PC Engine by the game's file, the MSX its cartridge's memory too, the others by the title's plain form: one word is both, two words are not."""
+        first = self.phone('first', {f'{PCE}/datas/saves/Bonk-{ONE[:12]}.rrsram': 'save', f'{PCE}/datas/states/Bonk-{ONE[:12]}.rrstate': 'state', f'{MSX}/datas/saves/Zanac-{TWO[:12]}.rrsram': 'msx', f'{MSX}/datas/games/msx-{TWO[:12]}/quick.rrstate': 'msx state'},
+                           Bonk=(PCE, ONE, 'Bonk', ['Bonk', 'Bonk'], True), Zanac=(MSX, TWO, 'Zanac', ['Zanac', 'Zanac'], True))
+        self.copy(first)
+        want = {f"{PCE}/datas/saves/Bonk's Adventure-{ONE[:12]}.rrsram": 'save', f"{PCE}/datas/states/Bonk's Adventure-{ONE[:12]}.rrstate": 'state', f'{MSX}/datas/saves/Zanac EX-{TWO[:12]}.rrsram': 'msx', f'{MSX}/datas/games/msx-{TWO[:12]}/quick.rrstate': 'msx state'}
+        other = self.phone('other', {}, **{"Bonk's Adventure": (PCE, ONE, "Bonk's Adventure", ['Bonk_s_Adventure', "Bonk's Adventure"], True), 'Zanac EX': (MSX, TWO, 'Zanac EX', ['Zanac_EX', 'Zanac EX'], True)})
+        self.assertEqual(self.bring(other)['back'], 2)
+        self.assertEqual(self.files(other), want)
+        self.assertEqual((self.do('follow', first, PCE, ONE, "Bonk's Adventure", "Bonk_s_Adventure;Bonk's Adventure", ''), self.do('follow', first, MSX, TWO, 'Zanac EX', 'Zanac_EX;Zanac EX', '')), ('true', 'true'))
+        self.assertEqual(self.files(first), want)
+        # a save an earlier app gave the other name, beside the one the game made since: both come, each under a name of its own
+        both = self.phone('both', {f"{PCE}/datas/saves/Bonk's Adventure-{ONE[:12]}.rrsram": 'new', f'{PCE}/datas/saves/Bonk_s_Adventure-{ONE[:12]}.rrsram': 'old'}, **{"Bonk's Adventure": (PCE, ONE, 'x', ['Bonk_s_Adventure', "Bonk's Adventure"], True)})
+        self.copy(both)
+        third = self.phone('third', {}, Bonk=(PCE, ONE, 'Bonk', ['Bonk', 'Bonk'], True))
+        self.assertEqual(self.bring(third)['back'], 1)
+        self.assertEqual(self.files(third), {f'{PCE}/datas/saves/Bonk-{ONE[:12]}.rrsram': 'new', f'{PCE}/datas/saves/Bonk_s_Adventure-{ONE[:12]}.rrsram': 'old'})
+
+    def test_a_game_that_follows_its_title_or_does_not(self):
+        before = {f'{NES}/datas/games/Tetris-{TWO[:12]}/Tetris-{TWO[:12]}.sav': 'save', f'{NES}/datas/games/Tetris-{TWO[:12]}/Tetris.x': 'more', f'{NES}/datas/profiles/Tetris.ini': 'p', f'{NES}/datas/Retro-Recomp.ini': f'[NES.Frame]\n{framing("Tetris")}=4,5\n'}
+        new = ('follow', NES, TWO, 'Tetris 2', 'Tetris_2;Tetris 2')
+        for how, value in (('no', 'false'), ('', 'true')):
+            root = self.phone('p' + how, before, Tetris=(NES, TWO, 'Tetris', ['Tetris', 'Tetris'], False))
+            (root / f'Games/{NES}').mkdir(parents=True, exist_ok=True)
+            was = self.files(root, '.')
+            self.assertEqual(self.do('follow', root, *new[1:], how), value)
+            if how:                             # the game was not put in place: its saves have their names back
+                self.assertEqual(self.files(root, '.'), was)
+            else:
+                self.assertEqual(self.files(root, '.'), {f'Games/{NES}/datas/games/Tetris_2-{TWO[:12]}/Tetris_2-{TWO[:12]}.sav': 'save', f'Games/{NES}/datas/games/Tetris_2-{TWO[:12]}/Tetris_2.x': 'more', f'Games/{NES}/datas/profiles/Tetris 2.ini': 'p',
+                                                         f'Games/{NES}/datas/Retro-Recomp.ini': f'[NES.Frame]\n{framing("Tetris 2")}=4,5\n'})
+                self.assertFalse((root / f'Games/{NES}/datas/games/Tetris-{TWO[:12]}').exists())
+
+    def test_two_dumps_of_one_name_wait_apart(self):
+        games = {'Zelda': (NES, ONE, 'Zelda', ['Zelda', 'Zelda'], True), 'Zelda (2)': (NES, TWO, 'Zelda', ['Zelda', 'Zelda'], True)}
+        self.copy(self.phone('first', {f'{NES}/datas/games/Zelda-{dump[:12]}.sav': dump for dump in (ONE, TWO)}, **games))
+        other = self.phone('other', {}, Zelda=(NES, THREE, 'Zelda', ['Zelda', 'Zelda'], True))
+        self.assertEqual(self.bring(other)['back'], 2)
+        waiting = {json.loads(path.read_text())['identity'] for path in (other / 'Cards').rglob('former.json')}
+        self.assertEqual(waiting, {ONE, TWO})
+        self.assertEqual({v.split('|')[1] for v in self.do('open', other, self.zip)['games'].values()}, {'same'})
+
+    def test_the_settings_of_one_game(self):
+        """The framing of a game that left no save comes back; two settings of one length are not the same."""
+        cards = {'Zelda': (NES, ONE, 'Zelda', ['Zelda', 'Zelda'], True), 'Pong': (NES, TWO, 'Pong', ['Pong', 'Pong'], True)}
+        files = lambda filter: {f'{NES}/datas/games/Zelda-{ONE[:12]}.sav': 'save', f'{NES}/datas/profiles/Zelda.ini': f'[x]\nfilter={filter}\n\xe9'.encode('latin-1')}
+        self.copy(self.phone('first', {**files(2), f'{NES}/datas/Retro-Recomp.ini': f'[NES.Frame]\n{framing("Pong")}=7,7\n'}, **cards))
+        other = self.phone('other', files(3), **cards)
+        self.assertEqual(self.do('open', other, self.zip)['games'], {f'{NES}/{ONE[:12]}': 'Zelda|other'})
+        said = self.bring(other, (f'{NES}/{ONE[:12]}',))
+        self.assertEqual((said['back'], (other / f'Games/{NES}/datas/profiles/Zelda.ini').read_bytes()), (1, b'[x]\nfilter=2\n\xe9'))
+        self.assertIn(f'{framing("Pong")}=7,7', self.files(other / f'Games/{NES}/datas', '.')['Retro-Recomp.ini'] if False else (other / f'Games/{NES}/datas/Retro-Recomp.ini').read_text())
 
     # --- a save that is here already
 
@@ -264,10 +332,15 @@ class SavesTests(unittest.TestCase):
         lies.update({'smaller': self.told(size(3)), 'larger': self.told(size(2 ** 40)), 'negative': self.told(size(-1)), 'one more': self.told(lambda m, f: None, {'f/99': b'x'}), 'a program': self.told(lambda m, f: None, {'classes.dex': b'x'}),
                      'one less': self.told(lambda m, f: f.pop('f/2')), 'another digest': self.told(lambda m, f: m['games'][0]['files'][0].__setitem__('sha256', '0' * 64)), 'twice': self.told(lambda m, f: m['games'].append(m['games'][0])),
                      'two of one place': self.told(lambda m, f: m['games'][0]['files'][1].__setitem__('path', m['games'][0]['files'][0]['path'])), 'another format': self.told(lambda m, f: m.__setitem__('format', 'x')),
-                     'nothing': self.told(lambda m, f: m.clear()), 'odd player': self.told(lambda m, f: m['player'].__setitem__('names', {'a': {'b': 1}})), 'another kind': self.told(game('files', 'x'))})
+                     'nothing': self.told(lambda m, f: m.clear()), 'many names': self.told(game('saves', ['x'] * 9)), 'a file in a file': self.told(lambda m, f: m['games'][0]['files'].__getitem__(1).__setitem__('path', m['games'][0]['files'][0]['path'] + '/b')), 'a long player': self.told(lambda m, f: m['player'].__setitem__('names', {f'nes:{n}': 'x' * 390 for n in range(4000)})), 'odd player': self.told(lambda m, f: m['player'].__setitem__('names', {'a': {'b': 1}})), 'another kind': self.told(game('files', 'x'))})
         bomb = self.told(lambda m, f: (f.__setitem__('f/1', b'\0' * 50_000_000)))
         lies['a bomb'] = bomb
         whole = self.zip.read_bytes()
+        with zipfile.ZipFile(self.top / 'wide.zip', 'w', zipfile.ZIP_DEFLATED) as made:         # eight megabytes of nothing, a few thousand bytes of file
+            wide = b'{"format":"retro-recomp-saves","x":[' + b'[],' * 2_700_000 + b'[]]}'
+            made.writestr('manifest.json', wide)
+            made.writestr('manifest.sha256', hashlib.sha256(wide).hexdigest())
+        lies['wide'] = self.top / 'wide.zip'
         for name, data in {'empty': b'', 'noise': os.urandom(5000), 'a picture': b'\x89PNG' + b'\0' * 100, 'a zip': None, 'deep': b'deep', 'other digest of the manifest': None}.items():
             lies[name] = self.top / f'{name}.zip'
             if data is not None and name != 'deep':
@@ -296,6 +369,7 @@ class SavesTests(unittest.TestCase):
             if said != good:                    # (some bits of a zip mean nothing: every digest is still right)
                 self.assertRegex(str(said), '^refused copy_wrong ', at)
         self.assertGreater(refused, len(spans))
+        self.do('mend', other)
         self.assertEqual(self.files(other, '.'), before)
         self.assertIsInstance(self.bring(other), dict)                  # and the good one still comes
 
@@ -333,6 +407,16 @@ class SavesTests(unittest.TestCase):
             self.assertEqual(self.app.wait(), 7)
             self.assertEqual((self.do('mend', other), self.files(other, '.'), self.do('mend', other)), ('ok', before, 'ok'), at)
             shutil.rmtree(other)
+        files = {f'{NES}/datas/games/Tetris-{TWO[:12]}/Tetris-{TWO[:12]}.sav': 'save', f'{NES}/datas/games/Tetris-{TWO[:12]}/Tetris.x': 'more', f'{NES}/datas/Retro-Recomp.ini': f'[NES.Frame]\n{framing("Tetris")}=4,5\n'}
+        for at in range(1, 20):
+            root = self.phone('turn', files, Tetris=(NES, TWO, 'Tetris', ['Tetris', 'Tetris'], False))
+            before = self.files(root, '.')
+            self.do('halt', root, at)
+            if self.do('follow', root, NES, TWO, 'Tetris 2', 'Tetris_2;Tetris 2', '') == 'true':
+                break
+            self.assertEqual((self.app.wait(), self.do('mend', root), self.files(root, '.')), (7, 'ok', before), at)
+            shutil.rmtree(root)
+        self.assertGreater(at, 5)
 
 
 if __name__ == '__main__':

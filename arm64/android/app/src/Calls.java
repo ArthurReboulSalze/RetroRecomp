@@ -349,7 +349,7 @@ class Calls {
             o.place = null;
             if (!o.identity.isEmpty()) for (Map.Entry<String, String> e : there.entrySet()) if (e.getValue().equals(o.identity)) { o.place = e.getKey(); break; }
             boolean mine = o.place != null || there.containsKey(o.file) && there.get(o.file).isEmpty();           // or put here by hand under this name: it says nothing of its dump
-            if (o.place == null) { o.place = o.file; for (int n = 2; !mine && there.containsKey(o.place); ++n) o.place = o.file + " (" + n + ")"; there.put(o.place, o.identity.isEmpty() ? "?" : o.identity); }
+            if (o.place == null) { o.place = o.file; for (int n = 2; !mine && (there.containsKey(o.place) || saves.waits(o.console, o.place, o.identity)); ++n) o.place = o.file + " (" + n + ")"; there.put(o.place, o.identity.isEmpty() ? "?" : o.identity); }
             if (!mine) { o.state = "new"; return; }
             JSONObject card = keeper.card(o.console, o.place);
             boolean same = o.here ? one.optString("sha256").equals(card == null ? "" : card.optString("sha256")) : card != null && one.optString("made").equals(card.optString("made"));
@@ -417,11 +417,17 @@ class Calls {
                 if (part.equals("card")) new File(card, "cover.new").delete();                                            // of another transfer, cut in the middle
                 if (!made.renameTo(new File(card, part + ".new"))) { made.delete(); no(500, 0); return; }
             } else {                                                    // whole: it takes its place, then its cover, then its card, which says which one it is
-                try { saves(card, o); } catch (JSONException | IOException e) { keeper.note("the saves of " + key, e); }
-                synchronized (Calls.this) {
-                    if (wanted.get(key) != o || !made.renameTo(new File(games, place))) { made.delete(); o = null; }
-                    else { ++arrived; ++received; wanted.remove(key); state = ""; last = System.currentTimeMillis(); }
-                }
+                Offer wants = o;
+                boolean[] here = new boolean[1];
+                java.util.function.BooleanSupplier in = () -> {
+                    synchronized (Calls.this) {
+                        if (wanted.get(key) != wants || !made.renameTo(new File(games, place))) return false;
+                        ++arrived; ++received; wanted.remove(key); state = ""; last = System.currentTimeMillis();
+                        return here[0] = true;
+                    }
+                };
+                try { saves(card, o, in); } catch (JSONException | IOException e) { keeper.note("the saves of " + key, e); if (!here[0]) in.getAsBoolean(); }
+                if (!here[0]) { made.delete(); o = null; }
                 if (o == null) { no(500, 0); return; }
                 for (String one : new String[] {"cover", "card"}) {
                     File p = new File(card, one + ".new");
@@ -435,11 +441,11 @@ class Calls {
         /** Where the game of this row was put, when it is not wanted any more. */
         private String place(String key) { synchronized (Calls.this) { for (Offer o : offers) if (o.key().equals(key)) return o.place; } return key.substring(key.indexOf('/') + 1); }
         /** A game names its saves by the title it was converted under, then its dump: the same game under another title finds them. */
-        private void saves(File card, Offer o) throws IOException, JSONException {
+        private void saves(File card, Offer o, java.util.function.BooleanSupplier place) throws IOException, JSONException {
             List<String> names = new ArrayList<>();
             JSONArray now = said(new File(card, "card.new")).optJSONArray("saves");
             for (int i = 0; now != null && i < now.length(); ++i) names.add(now.optString(i));
-            saves.follow(o.console, o.identity, card.getName(), names);
+            saves.follow(o.console, o.identity, card.getName(), names, place);
         }
         private JSONObject said(File card) throws IOException, JSONException { if (!card.isFile()) return new JSONObject(); try (InputStream f = new FileInputStream(card)) { return new JSONObject(new String(all(f), StandardCharsets.UTF_8)); } }
         private void drain(long left) throws IOException { byte[] some = new byte[1 << 16]; while (left > 0) left -= read(some, 0, (int)Math.min(some.length, left)); }

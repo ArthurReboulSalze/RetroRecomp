@@ -519,6 +519,23 @@ class LinkTests(unittest.TestCase):
         self.here(link, 'Duck Hunt', saves=['Duck_Hunt', 'Duck Hunt'])
         self.assertEqual(([path.name for path in save.parent.iterdir()], (console / 'Duck/former.json').exists()), ([f'Duck_Hunt-{start}.sav'], False))
 
+    def test_a_name_that_waits_for_its_game_is_left_to_it(self):
+        """A copy brought back the saves of « Duck » before its game: another dump of that name goes beside, and the first one still finds them, under a new title too."""
+        link, start, console = self.paired(), dump('Duck Hunt')[:12], self.root / f'Cards/{CONSOLE}'
+        save = self.root / f'Games/{CONSOLE}/datas/games/Duck-{start}.sav'
+        save.parent.mkdir(parents=True)
+        save.write_text('mine')
+        (console / 'Duck').mkdir(parents=True)
+        (console / 'Duck/former.json').write_bytes(card('Duck Hunt', saves=['Duck', 'Duck']))
+        link.offer([self.row('Duck', identity='f' * 64)])
+        self.assertEqual(self.state()['states'], ['Duck:new:Duck (2)'])
+        self.do('want', f'{CONSOLE}/Duck')
+        self.put(link, 'Duck', part='card', data=card('Duck', identity='f' * 64, saves=['Duck', 'Duck']))
+        self.assertEqual(self.put(link, 'Duck'), 201)
+        self.assertTrue((console / 'Duck/former.json').is_file())
+        self.here(link, 'Duck Hunt', saves=['Duck_Hunt', 'Duck Hunt'])
+        self.assertEqual([path.name for path in save.parent.iterdir()], [f'Duck_Hunt-{start}.sav'])
+
     def test_the_phone_says_which_game_it_wants(self):
         link = self.paired()
         self.asked(link, 'Duck Hunt')

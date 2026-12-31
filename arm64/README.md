@@ -69,11 +69,13 @@ on a PC, unchanged. Nothing here is released, signed for others or offered to pl
 | `build_game.sh` | a converted game's own project built for Android with Google's NDK, by hand; the converter does it by itself (below). What turns the project into a game of the app is in `assets/android/`, which the converter carries |
 | `fetch_kit.sh`, `pack_kit.py` | the one archive a computer needs to do the same with its own compiler (`retrorecomp/android_kit.py`): Android's headers and libraries out of its public source repositories, the SDL2 of `build_sdl.sh`, and the terms of each. The same bytes each time |
 | `check_link.py`, in `app/` | the app's own network code (`Calls.java`) run on a computer against the converter's: what a computer that was not paired can do, where a file can land. Needs a JDK and org.json |
+| `check_saves.py`, in `app/` | the copy of the player's saves (`Saves.java`) run on a computer: there and back, under another title, a file that lies, a full phone, the app killed at each step. Needs a JDK and org.json |
 | `check_screens.py`, in `app/` | the app's own first screen (`Games.java`) run and drawn on a computer, with no phone: the list of systems by finger, Back, a controller, the computer's theme and the readability of each, on a phone that is turned, in the eight languages. Needs a JDK and Robolectric |
 | `start.c` | starts a game inside the app, or from a shell for a trial |
 | `Games.java`, `Wall.java`, `Sheet.java` | the front-end: the machines in a strip, their covers, the panels (a game's actions, the menu, the questions) |
 | `Link.java`, `FromPc.java` | the transfer from the computer: the phone's side of `retrorecomp/phone_link.py`; its page and the bar under the covers |
 | `Library.java` | the games found, what the PC says of each one, and what belongs to the player: favourites, names, last played, order |
+| `Saves.java` | the player's saves in one file, out of the app and back: a zip with a manifest and a digest for each file, read whole before anything is changed |
 | `shared.py`, `Shared.java` | what the app takes from the converter as it is: the machines, the words in eight languages, the themes, the font; and the app's own words |
 | `AndroidManifest.xml`, `Play.java` | the app; a game's screen, turned or upright, made brighter while a CRT or LCD look darkens the picture (nothing is written in the phone's settings) |
 | (in `build_app.sh`) | one line added to SDL's `SDLControllerManager.java`, marked there: only what has a pad's buttons is a pad (`Play.isPad`). A Xiaomi's fingerprint reader says it is a joystick |
@@ -88,6 +90,7 @@ buttons: L1 and R1 change the machine, Y opens the actions, Select searches, B g
 |---|---|
 | `Games/<console's folder of the PC>/<game>`, `datas` beside it | the game, one file; its settings and saves. Deleting a game leaves its saves |
 | `Cards/<console>/<game>/card.json`, `cover.png` | what the PC knows of it, all optional: `system`, `identity` (the dump's SHA-256), `title`, `year`, `developer`, `gun`, `converted` (milliseconds), `made`, `sha256`, `saves` (how its saves begin); its cover |
+| `saves-coming` | there only while saves are brought back: what comes, what it replaces, and the list with which an app closed in the middle puts everything back |
 | `player.json` | the player's own choices; a game is known there by its machine and its dump's digest, never by a path |
 
 **From the computer to the phone.** The phone fetches. The sync sign of the app opens « My PC » and only then does the phone listen, on the player's own network; the computer
@@ -95,7 +98,7 @@ calls it while its window is open and its switch is on. The first time the phone
 said that one time, and proved in every later call (`phone_link.py` has the requests). A phone's version of a game is made on the computer, with the PC's game from one
 conversion (`also_build`) or alone (`retrorecomp/android_build.py`: the ordinary conversion again, from the dump, in a folder of its own, then built for Android), and kept
 there (`retrorecomp/android_copies.py`): ahead of time, or when it is ticked. Each file is checked by its SHA-256 and put in place of the one before; a game is known by its
-dump, so one of the same name goes beside it. The computer's own game is never touched. A game names its saves by the title it was converted under: the same game under another title has them renamed first (`Calls.java`, `saves`). Nothing is encrypted. The twelve machines tried so far are in `android_build.MACHINES`.
+dump, so one of the same name goes beside it. The computer's own game is never touched. A game names its saves by the title it was converted under: the same game under another title has them renamed first (`Saves.java`, `follow`). Nothing is encrypted. The twelve machines tried so far are in `android_build.MACHINES`.
 Some phones keep a new app from the network until its owner allows it (LineageOS): the app says so.
 
 **The floating stick** (options, « Touch pad », kept for each machine; the cross is the default). It comes where the thumb lands on the left half of
