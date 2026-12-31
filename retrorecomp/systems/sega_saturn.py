@@ -94,17 +94,25 @@ class SegaSaturnProfile(SystemProfile):
         from ..saturn import read_input
         return read_input(disc_path(path))
 
-    def default_video_mode(self, path: Path) -> str:
+    def disc_header(self, path: Path):
+        """The header of the disc at `path` (its areas, its video standard), None when it cannot be read."""
         from ..disc_zip import disc_path
+        from ..saturn_disc import describe
         try:
-            from ..saturn_disc import describe
-            return describe(disc_path(path)).header.video_mode
+            return describe(disc_path(path)).header
         except (OSError, ValueError):
-            return 'ntsc'
+            return None
+
+    def default_video_mode(self, path: Path) -> str:
+        header = self.disc_header(path)
+        return header.video_mode if header else 'ntsc'
 
     def request_identity(self, item, options: dict, settings: dict) -> None:
         from ..saturn_bios import bios_identity
-        settings['machine_identity'] = bios_identity(options.get('saturn_bios'), item.identity.header.area)
+        bios = options.get('saturn_bios')
+        # `item` is a row of the queue: the disc's areas are read from its file. They matter for a folder with a BIOS of each zone.
+        header = self.disc_header(item.path) if bios else None
+        settings['machine_identity'] = bios_identity(bios, header.area if header else None)
         settings.pop('saturn_bios', None)
 
     def convert(self, path, **options):

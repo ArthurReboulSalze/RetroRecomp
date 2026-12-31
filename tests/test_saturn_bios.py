@@ -102,18 +102,39 @@ class BothZonesTests(unittest.TestCase):
         self.assertEqual(hit.roles, ('Japan, BIOS 1.01', 'Japan, BIOS 1.00'))
 
     def test_a_folder_is_named_for_each_disc_as_its_conversion_takes_it(self):
-        from types import SimpleNamespace
+        """Through the queue's own row (batch.identify_all) of an authored disc of each area: a row has a path, not the disc's header."""
+        from retrorecomp import batch
         from retrorecomp.systems.sega_saturn import SEGA_SATURN
+        from tests.test_saturn_disc import header, write_disc
+        discs = tempfile.TemporaryDirectory()
+        self.addCleanup(discs.cleanup)
+
+        def identity(row, bios):
+            settings = {'saturn_bios': str(bios)}
+            SEGA_SATURN.request_identity(row, {'saturn_bios': str(bios)}, settings)
+            return settings
         for area, name in (('U', 'us'), ('J', 'jp101'), ('JU', 'us')):
-            settings = {}
-            item = SimpleNamespace(identity=SimpleNamespace(header=SimpleNamespace(area=area)))
-            SEGA_SATURN.request_identity(item, {'saturn_bios': str(self.root)}, settings)
-            self.assertEqual(settings, {'machine_identity': self.digests[name]}, area)
+            row, = batch.identify_all(write_disc(Path(discs.name), f'disc-{area}', header(area=area)))
+            self.assertEqual(identity(row, self.root), {'machine_identity': self.digests[name]}, area)
             self.assertEqual(saturn_bios.find(self.root, area)[2], self.digests[name])
-        settings = {}
-        SEGA_SATURN.request_identity(SimpleNamespace(identity=SimpleNamespace(header=SimpleNamespace(area='J'))),
-                                     {'saturn_bios': str(self.root / 'jp101.bin')}, settings)
-        self.assertEqual(settings['machine_identity'], self.digests['jp101'], 'the file alone and the folder: one identity')
+            self.assertEqual(identity(row, self.root / f'{name}.bin'), {'machine_identity': self.digests[name]}, 'the file alone and the folder: one identity')
+
+    def test_a_disc_goes_from_the_queue_to_its_converter(self):
+        from retrorecomp import batch
+        from retrorecomp.systems.sega_saturn import SegaSaturnProfile
+        from tests.test_saturn_disc import header, write_disc
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        disc = write_disc(Path(folder.name), 'disc', header())
+        reached = []
+
+        def convert(profile, path, **options):
+            reached.append(options.get('saturn_bios'))
+            raise batch.ConversionError('the converter was reached')
+        with mock.patch.object(SegaSaturnProfile, 'convert', convert), mock.patch.object(batch, '_prepare_shared', lambda *_, **__: None):
+            batch.convert_batch(batch.identify_all(disc), output=Path(folder.name) / 'out', emit=lambda _: None,
+                                use_cover=False, saturn_bios=str(self.root))
+        self.assertEqual(reached, [str(self.root)])
 
     def test_options_say_each_zone_and_offer_a_folder(self):
         from retrorecomp import firmware_held, options_service

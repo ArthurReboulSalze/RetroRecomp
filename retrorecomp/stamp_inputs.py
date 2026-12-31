@@ -429,7 +429,7 @@ DEVELOPMENT_GAME_STAMPS: dict[str, tuple[str, ...]] = {
                '083d935d8991b5e1e3d11917b5ba928ec0787f4b3d8e86f0f668d05e5a5d3545',
                # main 114e34808: then only how a save is read again and told (native/saturn_machine/saturn_game.c, saturn_host.c) and a disc's own BIOS
                '3dab35935974e8c907d71f2a1728947a87983cfdb28912ac6451b218d8fb5cd7'),
-    # The Amiga of 31 December 2026: a sentence of the log names the release by its number, nothing else.
+    # The Amiga of 31 December 2026: then a sentence of the log, and where and how its saves are written and told (platform_io.h, save_read.h).
     'amiga': ('7ea2d48a66539ecc32d1468969670ac04b9eee0bf31881955587ad4ebcf29f32',),
     'amiga/chips': ('ed472c23bb16bd9557ca9debca658663a8c440e87e4ff67312436bb5a589e2b9',),
     'a1200': ('4865564fbc30eb26bef5a2cc3289119299eb0e2b5aad23ca465e4e27ac349021',),
