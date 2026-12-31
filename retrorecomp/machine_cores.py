@@ -134,7 +134,7 @@ PLAYSTATION = (Core('beetle', 'Beetle PSX (libretro)', origin='libretro', upstre
                     converter='retrorecomp.psxr_conversion:convert', imported=False, own_saves=True,       # datas/psxrecomp/saves (psxr_main.c)
                     carry_saves='retrorecomp.psxr_cards:carry',
                     identity_labels=(('psx_disc_records', 'Disc protection files (.sbi)'),)))
-# The Amiga 500 (25 December 2026, proposed by Lorenzo Castelletta): vAmiga stays the primary core. RR-Chips is a machine of our own
+# The Amiga 500 (25 December 2026, proposed by sanviler): vAmiga stays the primary core. RR-Chips is a machine of our own
 # (native/amiga_chips), offered since 27 December 2026, the default and supported since the 29th (Arthur). Its converter is the machine's own conversion on our chips
 # (amiga_chips_game), which compares each game with vAmiga: vAmiga is its upstream too. The games it cannot run stay vAmiga's (`refusal`).
 AMIGA = (Core('vamiga', 'vAmiga (Dirk W. Hoffmann)', origin='Dirk W. Hoffmann', about='core_about_vamiga'),

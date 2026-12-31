@@ -1,6 +1,6 @@
 ## Commodore Amiga 500 and 1200: the vertical display window closes at the end of a short frame too (1.15.7)
 
-Contributed by Lorenzo Castelletta (GitHub pull request 24).
+Contributed by sanviler (GitHub pull request 24).
 
 vAmiga closed the vertical display window on its stop line or on line 312 (PAL) or 262 (NTSC), the last line of a long frame only. Once an
 interlaced screen ends on a short frame, the long-frame bit stays 0 and every frame is short: a window whose stop line lies past the frame never

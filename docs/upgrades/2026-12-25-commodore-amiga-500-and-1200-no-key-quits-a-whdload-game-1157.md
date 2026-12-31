@@ -1,6 +1,6 @@
 ## Commodore Amiga 500 and 1200: no key quits a WHDLoad game (1.15.7)
 
-Contributed by Lorenzo Castelletta.
+Contributed by sanviler.
 
 A WHDLoad install has a key that quits the game, F10 or Del most often: pressed by mistake in a converted game, it ended it at once. The
 player has its own menu to leave a game, so that key no longer quits; it goes to the game like any other. The other keys an install adds

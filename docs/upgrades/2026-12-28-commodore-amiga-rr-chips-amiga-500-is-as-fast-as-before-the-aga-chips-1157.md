@@ -5,6 +5,6 @@ the time they took before again ([native/amiga_chips](../native/amiga_chips/READ
 
 A new test starts blits without waiting for the one before.
 
-Work of Lorenzo Castelletta (pull request 45).
+Work of sanviler (pull request 45).
 
 **What moves:** RR-Chips' own stamps (`amiga/chips`, `a1200/chips`), so the games made with it; converted again, they refuse the quick states of the earlier build. No game of vAmiga moves.

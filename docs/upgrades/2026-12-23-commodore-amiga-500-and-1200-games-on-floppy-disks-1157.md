@@ -1,6 +1,6 @@
 ## Commodore Amiga 500 and 1200: games on floppy disks (1.15.7)
 
-Contributed by Lorenzo Castelletta.
+Contributed by sanviler.
 
 A game on floppy disks (`.adf`, `.adz`, `.dms`) converts, with the player's own Kickstart ([AMIGA.md](AMIGA.md#2d-games-on-floppy-disks)): 1.3 for the Amiga 500; 3.1 for
 the Amiga 1200, chosen when the name says « (AGA) », when the disks sit in an Amiga 1200 or CD32 folder, or by hand. Before, only WHDLoad installs did.

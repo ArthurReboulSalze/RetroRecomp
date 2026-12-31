@@ -2,7 +2,7 @@
 
 As RR-Chips was first offered. It is supported since, plays multiplayer matches and is what a new game gets, each with its own note.
 
-- **Options › Commodore Amiga › Core**, and the Amiga 1200's page, offer RR-Chips beside vAmiga, with what it lacks in the tooltip: the two machines' chips written by us, contributed by Lorenzo Castelletta. vAmiga stays
+- **Options › Commodore Amiga › Core**, and the Amiga 1200's page, offer RR-Chips beside vAmiga, with what it lacks in the tooltip: the two machines' chips written by us, contributed by sanviler. vAmiga stays
   the core used when nothing is chosen, and its games do not change. On the command line: `--amiga-core chips`, `--a1200-core chips`.
 - **Its games are finished games**: window, menus, saves, quick states, cover, notices and report, on Windows and Linux, checked as every Amiga
   game is. Each conversion also compares the game with vAmiga and writes the result in the report (`vamiga_comparison`).

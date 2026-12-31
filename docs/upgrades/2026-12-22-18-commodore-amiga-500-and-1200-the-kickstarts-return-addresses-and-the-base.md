@@ -1,6 +1,6 @@
 ## Commodore Amiga 500 and 1200: the Kickstart's return addresses and the base directory's name (1.15.7)
 
-Contributed by Lorenzo Castelletta (GitHub pull request 23).
+Contributed by sanviler (GitHub pull request 23).
 
 Street Rod 2 (A500, StingRay's v1.2 slave) stopped on a « Stack Overflow » requester, then, once past it, on « Insert 'SR_DISK2' floppy ».
 

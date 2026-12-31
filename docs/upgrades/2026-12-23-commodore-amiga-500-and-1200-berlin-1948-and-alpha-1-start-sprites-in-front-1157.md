@@ -1,6 +1,6 @@
 ## Commodore Amiga 500 and 1200: Berlin 1948 and Alpha-1 start, sprites in front by default (1.15.7)
 
-Contributed by Lorenzo Castelletta.
+Contributed by sanviler.
 
 Three faults of the machine a WHDLoad slave runs on, each found on one game.
 
