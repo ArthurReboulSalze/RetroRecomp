@@ -171,20 +171,33 @@ def prepare_path(environ=None) -> None:
     file does not record (anvil_git.Unrecorded: a pin that moved before the file was written again), so a computer with git
     never gets « install git ». The variables tell the front how to reach the converter."""
     environ = os.environ if environ is None else environ
+    _put_first(environ, [str(bin_directory())])
+    # Zig keeps what it compiles once for a target (the glibc stubs, libc++) in its global cache: inside the kit, so that
+    # removing the kit removes it and nothing is written in the player's home folder.
+    environ.setdefault('ZIG_GLOBAL_CACHE_DIR', str(kit_directory() / 'zig-cache'))
+
+
+def _put_first(environ, programs: list[str]) -> None:
+    """`programs`, then the kit's `git`, before what PATH holds; the variables that tell this `git` how to reach the converter."""
     entries = [entry for entry in environ.get('PATH', '').split(os.pathsep) if entry]
     front = kit_directory() / GIT_FRONT
     if SYSTEM_GIT_VARIABLE not in environ:
         system_git = shutil.which('git', path=os.pathsep.join(entry for entry in entries if Path(entry) != front))
         environ[SYSTEM_GIT_VARIABLE] = system_git or ''
     write_git_front()
-    wanted = [str(bin_directory()), str(front)]
+    wanted = [*programs, str(front)]
     environ['PATH'] = os.pathsep.join([*wanted, *(entry for entry in entries if entry not in wanted)])
     program, script = _converter_command()
     environ[PROGRAM_VARIABLE] = program
     environ[SCRIPT_VARIABLE] = script
-    # Zig keeps what it compiles once for a target (the glibc stubs, libc++) in its global cache: inside the kit, so that
-    # removing the kit removes it and nothing is written in the player's home folder.
-    environ.setdefault('ZIG_GLOBAL_CACHE_DIR', str(kit_directory() / 'zig-cache'))
+
+
+def keep_git(deps: Path, environ=None) -> None:
+    """The system's own tools, on an installation the kit has already fetched sources for: their folders are archives, no git repositories,
+    and the system's git stopped there on « not a git repository » (a player's Nintendo 64, 31 December 2026). The kit's `git` alone
+    goes first: it knows them, and hands every other checkout to the system's."""
+    if any(deps.glob('*/.git/retro-anvil.json')):
+        _put_first(os.environ if environ is None else environ, [])
 
 
 # --------------------------------------------------------------------------- the prebuilt SDL2

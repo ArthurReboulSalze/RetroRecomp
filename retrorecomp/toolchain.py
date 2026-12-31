@@ -153,6 +153,8 @@ def select_linux() -> Selection:
         return Selection(ANVIL, anvil.cmake(), 'Ninja')
     if wanted == ANVIL:
         raise ToolchainError('RETRO_RECOMP_TOOLCHAIN=anvil asks for Retro-Anvil, which is not installed.')
+    from .paths import ROOT
+    anvil.keep_git(ROOT / '.deps')
     _prepare_architecture()
     return Selection(NATIVE, Path(shutil.which('cmake') or 'cmake'), 'Ninja')
 

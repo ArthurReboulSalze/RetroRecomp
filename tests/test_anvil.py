@@ -70,6 +70,25 @@ class LinuxKitTests(Scratch):
         with patch.dict(os.environ, {'RETRO_RECOMP_TOOLCHAIN': 'system'}):
             self.assertEqual(toolchain.select_linux().kind, toolchain.NATIVE)
 
+    def test_the_system_s_tools_go_on_with_the_folders_the_kit_fetched(self):
+        """A player's Nintendo 64 (31 December 2026): the kit had fetched the sources, then the system's git was asked about them."""
+        from retrorecomp import anvil_git
+        root = Path(self.directory.name) / 'app'
+        with patch('retrorecomp.paths.ROOT', root), patch.dict(os.environ, {'RETRO_RECOMP_TOOLCHAIN': 'system'}):
+            before = os.environ['PATH']
+            toolchain.select_linux()
+            self.assertEqual(os.environ['PATH'], before, 'nothing of the kit where it fetched nothing')
+            (root / '.deps/core/.git').mkdir(parents=True)
+            (root / '.deps/core/.git' / anvil_git.STATE).write_text('{}', encoding='utf-8')
+            self.assertEqual(toolchain.select_linux().kind, toolchain.NATIVE)
+            entries = os.environ['PATH'].split(os.pathsep)
+            self.assertEqual(entries[0], str(anvil.kit_directory() / anvil.GIT_FRONT))
+            self.assertNotIn(str(anvil.bin_directory()), entries)               # the compiler stays the player's
+            self.assertNotIn('ZIG_GLOBAL_CACHE_DIR', os.environ)
+            self.assertIn(anvil.PROGRAM_VARIABLE, os.environ)
+            toolchain.select_linux()
+            self.assertEqual(os.environ['PATH'].split(os.pathsep).count(entries[0]), 1)
+
     def test_cmake_names_every_tool_of_the_kit(self):
         arguments = anvil.cmake_arguments()
         for name, program in (('CMAKE_C_COMPILER', 'cc'), ('CMAKE_CXX_COMPILER', 'c++'), ('CMAKE_AR', 'ar'),
