@@ -119,6 +119,23 @@ class Envelope(unittest.TestCase):
             self.assertEqual(cli.attach_console(['games']), '')
 
 
+class AnswerAlone(unittest.TestCase):
+    def test_what_a_module_prints_never_reaches_the_answer(self):
+        """A module's own `print` (« Downloading pinned … », a first conversion's) goes to stderr under --json, on an answer and on a failure."""
+        def says(answer):
+            def command(args):
+                print('Downloading pinned someone/engine sources…')
+                return answer(args)
+            return command
+        for answer, code in ((lambda args: cli.emit(args, 'folder-icons', {'folder_icons': 'on'}), cli.OK),
+                             (lambda args: cli.fail(args, 'folder-icons', cli.FAILED, 'no room'), cli.FAILED)):
+            with patch.object(cli_commands, 'cmd_folder_icons', says(answer)):
+                got, out, error = run('folder-icons', '--json')
+                self.assertEqual((got, json.loads(out)['exit_code']), (code, code))
+                self.assertIn('Downloading pinned', error)
+                self.assertIn('Downloading pinned', run('folder-icons')[1])          # without --json, where it always was
+
+
 class Games(Fixture):
     def test_the_list_has_stable_keys_and_filters(self):
         code, out, _ = run('games', '--json', inventory=self.inventory)

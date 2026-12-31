@@ -35,7 +35,7 @@ def emit(args, command: str, result, text=None, code: int = OK, status: str | No
     """Say a command's answer: the envelope on stdout under --json, else `text` (a string or a function of `result`), else the
     result as indented JSON. Returns `code`."""
     if getattr(args, 'json', False):
-        print(json.dumps(envelope(command, code, result, status=status), indent=2, ensure_ascii=False))
+        print(json.dumps(envelope(command, code, result, status=status), indent=2, ensure_ascii=False), file=vars(args).get('answer'))
     elif text is None:
         print(json.dumps(result, indent=2, ensure_ascii=False))
     else:
@@ -46,7 +46,7 @@ def emit(args, command: str, result, text=None, code: int = OK, status: str | No
 def fail(args, command: str, code: int, message: str, result=None) -> int:
     """A refusal or a failure: the envelope under --json (the message in `error`), else one line on stderr."""
     if getattr(args, 'json', False):
-        print(json.dumps(envelope(command, code, result, message), indent=2, ensure_ascii=False))
+        print(json.dumps(envelope(command, code, result, message), indent=2, ensure_ascii=False), file=vars(args).get('answer'))
     else:
         print('Retro-Recomp: ' + message, file=sys.stderr)
     return code
@@ -66,6 +66,18 @@ def exit_code_for(error: BaseException) -> int:
     if isinstance(error, (urllib.error.URLError, ConnectionError, TimeoutError)):
         return NETWORK_UNAVAILABLE if not isinstance(error, TimeoutError) else FAILED
     return FAILED
+
+
+def keep_stdout(args) -> None:
+    """Under --json stdout is for the envelope alone (`emit`, `fail`): whatever else a module prints there goes to stderr. A first conversion's
+    « Downloading pinned … » came before the envelope, on several machines."""
+    if getattr(args, 'json', False):
+        args.answer, sys.stdout = sys.stdout, sys.stderr
+
+
+def give_stdout_back(args) -> None:
+    if vars(args).get('answer') is not None:
+        sys.stdout, args.answer = args.answer, None
 
 
 def log_line(args):

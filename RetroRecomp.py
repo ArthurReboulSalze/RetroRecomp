@@ -578,6 +578,7 @@ def main() -> int:
         else:
             print(text)
     log_to = cli.log_line(args)
+    cli.keep_stdout(args)
     try:
         if args.command in ("convert", "batch", "setup", "recipe", "doctor"):
             # The converter's own build tools first on PATH (Retro-Anvil: Windows and Linux), as the window's bridge does.
@@ -954,6 +955,8 @@ def main() -> int:
             from retrorecomp.updater import linux_install_hint
             message += linux_install_hint()    # the packages to install, named for this distribution (apt or dnf)
         return cli.fail(args, args.command or 'gui', cli.exit_code_for(exc), message)
+    finally:
+        cli.give_stdout_back(args)
 
 
 if __name__ == "__main__":
