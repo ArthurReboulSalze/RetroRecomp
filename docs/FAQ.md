@@ -306,7 +306,7 @@ handheld PC under Windows takes the Windows version.
 
 ### Is there a Mac or Android version?
 
-For Android, yes, a beta: your PC makes the games and your phone plays them, for twelve machines so far ([ANDROID.md](ANDROID.md)). For the Mac, not today: the work hasn't started and there is no date: I'd like to do it after the main retro machines.
+For Android, yes, a beta: your PC makes the games and your phone plays them, for twelve machines so far ([ANDROID.md](ANDROID.md)). For the Mac, not today: the work hasn't started and there is no date. I'd like to do it after the main retro machines.
 
 ## AI, and helping
 
