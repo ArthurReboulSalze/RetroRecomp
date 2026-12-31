@@ -77,6 +77,8 @@ pub fn start_answer(data: &Path, protocol: f64) -> Option<Json> {
     if answer.get("protocol").opt_num() != Some(protocol) || answer.get("strings").obj().is_empty() {
         return None;
     }
+    // kept by the version before an update: the welcome says this one from its first word (a line of the services could set it in the log before the new hello)
+    set(&mut answer, "version", env!("CARGO_PKG_VERSION").into());
     let saved = settings(data, PREFERENCES_FILE).unwrap_or(Json::Null);
     if let Some(language) = saved.get("language").opt_str() {
         if language != answer.get("language").str() {
@@ -634,10 +636,11 @@ mod tests {
     fn the_start_takes_the_saved_hello_and_the_preferences_on_top() {
         let data = scratch("start");
         assert!(start_answer(&data, 1.0).is_none(), "a first start has nothing to open with");
-        std::fs::write(data.join(START_FILE), r#"{"protocol":1,"language":"fr","strings":{"ready":"Prêt"},"theme":"retro",
+        std::fs::write(data.join(START_FILE), r#"{"protocol":1,"version":"1.15.6","language":"fr","strings":{"ready":"Prêt"},"theme":"retro",
             "systems":[{"id":"nes"}],"system_mode":"auto","log_split":0.5,"rounded_corners":true}"#).unwrap();
         let answer = start_answer(&data, 1.0).unwrap();
         assert_eq!(answer.get("strings").get("ready").str(), "Prêt");
+        assert_eq!(answer.get("version").str(), env!("CARGO_PKG_VERSION"), "the first start after an update says the new version");
         assert!(!answer.get("start_front_end").bool());
         std::fs::write(data.join(PREFERENCES_FILE), r#"{"language":"fr","theme":"dark","rounded_corners":false,"log_split":2,"look_reset":1,
             "card_width":250,"card_closed":true,"system_mode":"nes","start_front_end":true}"#).unwrap();

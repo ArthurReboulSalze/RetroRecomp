@@ -121,6 +121,10 @@ class BridgeTest(unittest.TestCase):
         self.assertIsNotNone(reset_look({'look_reset': True}), 'a marker that is no revision')
         local_rs = (Path(__file__).resolve().parents[1] / 'gui' / 'src' / 'local.rs').read_text(encoding='utf-8')
         self.assertIn(f'const LOOK_RESET: f64 = {LOOK_RESET}.0;', local_rs, 'the window shows the reset before the bridge answers')
+        # and its version: a first start after an update says the new one at once (local.rs start_answer), so the two are raised together
+        from retrorecomp import __version__
+        cargo = (Path(__file__).resolve().parents[1] / 'gui' / 'Cargo.toml').read_text(encoding='utf-8')
+        self.assertIn(f'\nversion = "{__version__}"\n', cargo)
         # a player of 1.15.1: a preset, the random theme, rounded corners and a pair typed
         player = {key: value for key, value in load_preferences().items() if key != 'look_reset'}
         save_preferences({**player, 'theme': 'ocean', 'theme_random': True, 'rounded_corners': True, 'theme_custom': ['#101820', '#F2AA4C']})
