@@ -20,7 +20,7 @@ import zlib
 from pathlib import Path
 from typing import Callable
 
-from . import disc_pack, psx_disc, saturn_bios, saturn_disc, saturn_engine, saturn_limits, saturn_script, saturn_title, saturn_words
+from . import disc_pack, psx_disc, saturn_bios, saturn_disc, saturn_engine, saturn_guns, saturn_limits, saturn_script, saturn_title, saturn_words
 from .conversion_common import write_if_changed
 from .core import ConversionError
 from .paths import ASSETS, data_directory
@@ -50,7 +50,7 @@ def _png_1x1() -> bytes:
 
 
 def stage_host(project: Path, digest: str, engine: Path, bios: Path, name: str = 'saturn', presentation: dict | None = None,
-               own_words: saturn_words.OwnWords | None = None) -> Path:
+               own_words: saturn_words.OwnWords | None = None, gun: str = '') -> Path:
     """The player shell of the game, below `host/`: our game entry and host (native/saturn_machine), the host kit with the Saturn
     adapter, the reader of the disc the game holds, the shared menu and the exit-only recorder; the player's BIOS, the notices, the export marker, the icon
     and the game's properties as resources.
@@ -71,7 +71,7 @@ def stage_host(project: Path, digest: str, engine: Path, bios: Path, name: str =
     write_if_changed(host / 'export-identity.bin', export_identity_marker(digest))
     # The game's name and disc (its data folder, its saves and states: native/saturn_machine/saturn_game.c).
     write_if_changed(host / 'saturn_game_config.h', (f'#pragma once\n#define RR_SATURN_GAME_NAME {json.dumps(name)}\n'
-                                                     f'#define RR_SATURN_DISC_SHA {json.dumps(digest)}\n{saturn_words.config(own_words)}').encode('utf-8'))
+                                                     f'#define RR_SATURN_DISC_SHA {json.dumps(digest)}\n{saturn_words.config(own_words)}{gun}').encode('utf-8'))
     from .metadata import write_game_metadata
     from .core import executable_name
     title = (presentation or {}).get('title') or name
@@ -211,7 +211,7 @@ def build(project: Path, identity: saturn_disc.DiscIdentity, disc: Path, digest:
         engine = saturn_engine.stage(engine_cache())
     except saturn_engine.EngineError as error:
         raise ConversionError(str(error)) from None
-    host = stage_host(project, digest, engine, bios, name, presentation, own_words)
+    host = stage_host(project, digest, engine, bios, name, presentation, own_words, saturn_guns.config(identity.header.peripherals, identity.header.product))
     found = saturn_bios.identify(bios)
     bios_sha256 = found[1] if found else saturn_bios.MPR_17933
     title = write_title(project, identity, engine, host, roots=roots, overlays=overlays, files=files, entries=entries,
@@ -337,7 +337,7 @@ def probe(exe: Path, bios: Path | str, cue: Path | str, frames: int, *, log: Pat
         with open(log, 'w', encoding='utf-8', errors='replace') as out:
             code = subprocess.run([str(exe), '--headless', str(bios), '--frames', str(frames), '--disc', str(cue), '--check-native', str(CHECK_PERIOD),
                                    '--capture-every', str(PICTURE_PERIOD), str(drawn), '--audio', str(sound),
-                                   *(part for pulse in (saturn_title.play_route() if pads is None else pads) for part in ('--pad', pulse))],
+                                   *saturn_title.inputs(saturn_title.play_route() if pads is None else pads)],
                                   stdout=out, stderr=subprocess.STDOUT, timeout=PROBE_TIMEOUT).returncode    # the converter's priority
         pictures = [(path.name, hashlib.sha256(path.read_bytes()).hexdigest()) for path in sorted(drawn.glob('*.png'))]
         seen = liveness(drawn, first_field, frames)

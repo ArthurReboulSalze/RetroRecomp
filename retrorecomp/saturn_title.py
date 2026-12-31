@@ -270,6 +270,13 @@ def play_route() -> list[str]:
     return [f'{field}:{fields}:{mask:04x}' for field, fields, mask in starts + held]     # no 0x: the title's own form (engine's build_title.py)
 
 
+def inputs(route: list[str]) -> list[str]:
+    """The engine's runner's options for a route: `field:fields:mask` the first pad, `2:field:fields:mask` the second one, and
+    `port:field:fields:across:down:buttons` a light gun (saturn_guns.py). The engine's build_title.py reads the same forms."""
+    options = {2: '--pad', 3: '--pad2', 5: '--gun'}
+    return [part for pulse in route for part in (options[pulse.count(':')], pulse[2:] if pulse.count(':') == 3 else pulse)]
+
+
 # The discs that start through the firmware instead of the direct boot (patch 24: the console past its first setup), each with the reason: a program
 # that relies on what the firmware's own boot sets up. Keyed by the header's product and version, the edition the title declares. The firmware's
 # own start takes about 670 fields (logo and disc check), so the play route's first Start comes about 19 s into the game instead of 30.

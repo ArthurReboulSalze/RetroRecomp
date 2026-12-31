@@ -6,6 +6,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
+from retrorecomp import saturn_guns
+
 ROOT = Path(__file__).resolve().parents[1]
 ADAPTER = (ROOT / 'native/hostkit/adapters/rrhk_saturn.c').read_text(encoding='utf-8')
 HOST = (ROOT / 'native/saturn_machine/saturn_host.c').read_text(encoding='utf-8')
@@ -57,7 +59,7 @@ def _selftest():
 class PageToPictureTests(unittest.TestCase):
     """From a row of the page to the picture shown: the real adapter and the real shell, on a stand-in for the engine (tools/saturn_page/checks.c)."""
 
-    def run_checks(self, *changes):
+    def run_checks(self, *changes, config=''):
         """The checks' verdict, on the sources with `changes` made: (file name, text, text in its place)."""
         kit = _selftest()
         if reason := kit.ready():
@@ -66,7 +68,7 @@ class PageToPictureTests(unittest.TestCase):
             folder = Path(folder)
             build = kit.Build(folder, ROOT / '.deps')
             (folder / 'saturn_title_build.h').write_text('#define SATURN_TITLE_ENGINE_COMMIT "x"\n#define SATURN_TITLE_SOURCE_COMMIT "x"\n', encoding='utf-8')
-            (folder / 'saturn_game_config.h').write_text('#define RR_SATURN_GAME_NAME "x"\n#define RR_SATURN_DISC_SHA "x"\n', encoding='utf-8')
+            (folder / 'saturn_game_config.h').write_text(f'#pragma once\n#define RR_SATURN_GAME_NAME "x"\n#define RR_SATURN_DISC_SHA "x"\n{config}', encoding='utf-8')
             (folder / 'battery.h').write_text('#pragma once\n#include "saturnllr/machine.h"\nenum { SATURN_BATTERY_IMAGE_BYTES = 64 };\n'
                                              'size_t saturn_battery_image(SaturnMachine *, uint8_t *);\nbool saturn_battery_put(SaturnMachine *, const uint8_t *, size_t);\n'
                                              'bool saturn_battery_write(const char *, SaturnMachine *);\nbool saturn_battery_read(const char *, SaturnMachine *);\n'
@@ -101,6 +103,20 @@ class PageToPictureTests(unittest.TestCase):
         code, said = self.run_checks()
         self.assertEqual(code, 0, said)
         self.assertIn('right', said)
+
+    def test_a_game_that_takes_the_light_gun_has_one_in_each_port(self):
+        config = saturn_guns.config('JG', 'MK-81043')
+        for other in (config, saturn_guns.config('JG', 'another game'), saturn_guns.config('JG', 'MK-81802')):
+            code, said = self.run_checks(config=other)
+            self.assertEqual(code, 0, said)
+        self.assertNotEqual(self.run_checks(('saturn_host.c', 'gun_game && port < 2', 'port < 2'))[0], 0)      # a game without a gun: its ports stay closed
+        for change in (('saturn_host.c', 'saturn_machine_set_gun(machine, port + 1, guns[port]);', '(void)port;'),
+                       ('rrhk_saturn.c', '!in->offscreen && across', 'across'), ('rrhk_saturn.c', 'in->x * 65535 / (across - 1)', 'in->x * 65535 / across'),
+                       ('rrhk_saturn.c', 'if (RR_SATURN_GUN) plug(host_guns >= 0 ? host_guns != 0 : RR_SATURN_GUN == 1);', ''),
+                       ('rrhk_saturn.c', 'if (kept >= 0) plug(kept != 0);', ''), ('rrhk_saturn.c', 'if (in_match) { wanted_guns = guns; return true; }', ''),
+                       ('rrhk_saturn.c', 'if (!ran && PORTS_CHOICE', 'if (0 && PORTS_CHOICE'), ('rrhk_saturn.c', 'if (in_match && rrhk_session_guest())', 'if (0)'), ('saturn_host.c', 'chosen ? "guns" : "pads"', '"guns"'), ('rrhk_saturn.c', 'pads[port] & SATURN_PAD_START', 'pads[0] & SATURN_PAD_START')):
+            with self.subTest(change[1]):
+                self.assertNotEqual(self.run_checks(change, config=config)[0], 0)
 
     def test_a_match_that_writes_a_save_or_goes_on_without_the_hosts_is_seen(self):
         for change in (('saturn_host.c', "|| !saves_allowed || ++battery_frames", '|| ++battery_frames'),

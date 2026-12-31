@@ -938,6 +938,8 @@
     "Select + R1 held": "Select + R1 長押し"
   },
   "runtime:saturn": {
+    "Pads": "パッド",
+    "Ports: %s": "ポート: %s",
     "Texture filtering": "テクスチャフィルタリング",
     "The disc in this game file is damaged: convert it again.": "このゲームファイルのディスクは破損しています：もう一度変換してください。",
     "This game's save is damaged or in use by another program. Move it away to start without it:": "このゲームのセーブは破損しているか、別のプログラムが使用中です。セーブなしで始めるには、次のファイルを移動してください："

@@ -1,0 +1,755 @@
+The light gun (Sega's Virtua Gun, note STN-41, "Virtual Gun User's Manual").
+
+A port that holds a gun can be read by the program itself (IOSEL, DDR, PDR), as the note orders it: the identifier Ah, the trigger and Start; asked of
+the SMPC it is an unknown device, A0h. With EXLE and EXLTEN on, its light latches HCNT and VCNT where it aims, late by the delay of a real gun, and
+TVSTAT says so once (EXLTFG). How a pad answers is not here: in
+a game that takes a gun such a port reads as an empty one, from the start too, and any other program that wants the ports is refused, as before. Not modelled: a gun
+sees nothing in a dark place of the picture. The runner's --gun plays one, the title's preparation too. Test: tests/gun.c.
+
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index a30a784f8e96c184a51e082d3e9b380a88db8003..e0695c969570223a9e2ec79d4c423900fae3e6e4 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -523,6 +523,10 @@ if(BUILD_TESTING)
+     target_include_directories(saturn-system-dsp-test PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/engine")
+     target_link_libraries(saturn-system-dsp-test PRIVATE saturnllr::machine)
+     add_test(NAME saturn_system_dsp COMMAND saturn-system-dsp-test)
++    add_executable(saturn-gun-test tests/gun.c)
++    target_include_directories(saturn-gun-test PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/engine")
++    target_link_libraries(saturn-gun-test PRIVATE saturnllr::machine)
++    add_test(NAME saturn_gun COMMAND saturn-gun-test)
+     if(NOT SATURNLLR_STOP_ON_MISS)
+         add_executable(saturn-sound-lost-test tests/sound_lost.c)
+         target_include_directories(saturn-sound-lost-test PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/engine")
+diff --git a/engine/digest.inc b/engine/digest.inc
+index e0bfd72735a79d8468fa4de2827f00f06b04a56f..f991f2d5c12c6b3135d879b64b88f0a23abac577 100644
+--- a/engine/digest.inc
++++ b/engine/digest.inc
+@@ -90,6 +90,8 @@ static void take_smpc(Digest *digest, const SaturnSmpc *smpc)
+     TAKE_ARRAY(digest, smpc->rtc);
+     TAKE_ARRAY(digest, smpc->memory);
+     TAKE_ARRAY(digest, smpc->setting);
++    for (unsigned port = 0; smpc->program_ports && port < 2; ++port)
++        take(digest, (uint64_t)smpc->line_output[port] << 24 | (uint64_t)smpc->line_direction[port] << 16 | smpc->direct << 8 | smpc->latch);
+ }
+ 
+ static void take_cd(Digest *digest, const SaturnCdBlock *cd)
+@@ -142,6 +144,8 @@ static void take_vdp2(Digest *digest, const SaturnVdp2 *video)
+         video->raster_deadline, video->scan_clock, video->line_start, video->line, video->line_blank_clocks, video->hblank, video->wide_clock,
+         video->even_field};
+     TAKE_ARRAY(digest, fields);
++    if (video->light_latched)
++        take(digest, 1);
+     TAKE_ARRAY(digest, video->registers);
+     take_bytes(digest, video->vram, sizeof(video->vram));
+     take_bytes(digest, video->cram, sizeof(video->cram));
+diff --git a/engine/machine.c b/engine/machine.c
+index 59a717b6808cefb5ec9ad51ffc044b1a48405573..17037b1c8fa1d1a1d781a4df872e1fb1937fc717 100644
+--- a/engine/machine.c
++++ b/engine/machine.c
+@@ -128,6 +128,8 @@ struct SaturnMachine {
+     SaturnScu scu;
+     SaturnSmpc smpc;
+     SaturnDigitalPad pads[2];
++    SaturnGun guns[2];                    /* plugged before the power comes on, and kept over a reset */
++    bool gun_game;                        /* saturn_machine_set_gun was called */
+     SaturnPadPoll pad_poll;
+     void *pad_user;
+     SaturnVdp1 vdp1;
+@@ -1231,6 +1233,15 @@ bool saturn_machine_set_digital_pad(SaturnMachine *machine, unsigned port, bool
+     return true;
+ }
+ 
++bool saturn_machine_set_gun(SaturnMachine *machine, unsigned port, SaturnGun gun)
++{
++    if (port < 1 || port > 2 || (gun.pressed & ~(SATURN_GUN_TRIGGER | SATURN_GUN_START)))
++        return false;
++    machine->guns[port - 1] = machine->smpc.guns[port - 1] = gun;
++    machine->gun_game = machine->smpc.program_ports = true;
++    return true;
++}
++
+ void saturn_machine_set_pad_poll(SaturnMachine *machine, SaturnPadPoll poll, void *user)
+ {
+     machine->pad_poll = machine->smpc.pad_poll = poll;
+@@ -1460,6 +1471,8 @@ Sh2StepResult saturn_machine_power_on(SaturnMachine *machine)
+     saturn_smpc_power_on(&machine->smpc);
+     machine->smpc.pad_poll = machine->pad_poll;
+     machine->smpc.pad_user = machine->pad_user;
++    memcpy(machine->smpc.guns, machine->guns, sizeof(machine->guns));
++    machine->smpc.program_ports = machine->gun_game;
+     reset_sprite_video(&machine->vdp1, saturn_vdp1_power_on);
+     machine->vdp1.profile = machine->profile;
+     saturn_vdp2_power_on(&machine->vdp2);
+@@ -1845,7 +1858,8 @@ static Sh2StepResult advance_board(SaturnMachine *machine, uint64_t clocks, Sh2S
+     saturn_profile_bucket(profile, SATURN_PERF_CD);
+     saturn_cd_advance(&machine->cd, clocks);
+     saturn_profile_bucket(profile, SATURN_PERF_VDP2_TIMING);
+-    const unsigned video_edges = saturn_vdp2_advance(&machine->vdp2, clocks);
++    const SaturnGun *const lights[2] = {saturn_smpc_light(&machine->smpc, 0), saturn_smpc_light(&machine->smpc, 1)};
++    const unsigned video_edges = saturn_vdp2_advance_lights(&machine->vdp2, clocks, lights);
+     if (video_edges & SATURN_VBLANK_IN) {
+         machine->vblank = true;
+ #ifdef SATURNLLR_FUNCTION_CPU
+diff --git a/engine/smpc.c b/engine/smpc.c
+index b44548eb863812f6d5bd855ed5372385101a4eea..70f2a07af7812bf0dd056092c340b4b2f1d6680b 100644
+--- a/engine/smpc.c
++++ b/engine/smpc.c
+@@ -24,6 +24,17 @@ void saturn_smpc_power_on(SaturnSmpc *smpc)
+                          .rtc = {0x19, 0x93, 0x5c, 0x31, 0x23, 0x59, 0x59}};
+ }
+ 
++/* The seven lines of a port the program reads itself. The gun (STN-41): the trigger on line 4 and Start on line 5, 0 when pressed, line 6 at 1
++   but for the instant of the light; lines 3 to 0 hold 1100 whatever line 6 says, which makes its Mega Drive identifier Ah. A line the program
++   drives reads as it wrote it. A port without a gun reads as an empty one, all lines at 1, even with a pad: how a pad answers is not here. */
++static uint8_t port_lines(const SaturnSmpc *smpc, unsigned port)
++{
++    const SaturnGun *gun = &smpc->guns[port];
++    const uint8_t given = gun->connected ? (uint8_t)(0x7c & ~(gun->pressed & (SATURN_GUN_TRIGGER | SATURN_GUN_START))) : 0x7f;
++    const uint8_t driven = smpc->line_direction[port];
++    return (uint8_t)((given & ~driven) | (smpc->line_output[port] & driven));
++}
++
+ bool saturn_smpc_read(const SaturnSmpc *smpc, uint32_t address, unsigned size, uint32_t *value)
+ {
+     if (size != 1 || address < SMPC_BASE || address >= SMPC_END)
+@@ -36,6 +47,14 @@ bool saturn_smpc_read(const SaturnSmpc *smpc, uint32_t address, unsigned size, u
+     switch (offset) {
+     case 0x61: *value = smpc->status; return true;
+     case 0x63: *value = smpc->busy; return true;
++    case 0x75:
++    case 0x77: {
++        const unsigned port = (offset - 0x75) / 2;
++        if (!smpc->program_ports)
++            return false;     /* with IOSEL at 0 too, which no manual foresees: Virtua Cop 2 does it once when its gun is taken out */
++        *value = port_lines(smpc, port);
++        return true;
++    }
+     default: return false;
+     }
+ }
+@@ -277,12 +296,26 @@ bool saturn_smpc_write(SaturnSmpc *smpc, uint32_t address, unsigned size, uint32
+         if (!smpc->completion_clock && !smpc->awaiting_continue)
+             smpc->busy = (value & 1) != 0;
+         return true;
++    /* The ports in the program's own hands, in a game with a light gun alone: the protocol of the other devices is not here. The gun may be taken out
++       while the program reads its port. */
++    case 0x75:
++    case 0x77:
++        if (!smpc->program_ports)
++            return false;
++        smpc->line_output[(offset - 0x75) / 2] = (uint8_t)(value & 0x7f);
++        return true;
+     case 0x79:
+     case 0x7b:
+-        return !(value & 3); /* SH-2 direct I/O has a separate bus protocol. */
++        if ((value & 3) && !smpc->program_ports)
++            return false;
++        smpc->line_direction[(offset - 0x79) / 2] = (uint8_t)(value & 0x7f);
++        return true;
+     case 0x7d:
+     case 0x7f:
+-        return !(value & 3); /* No direct I/O or external latch is active. */
++        if ((value & 3) && !smpc->program_ports)
++            return false;
++        *(offset == 0x7d ? &smpc->direct : &smpc->latch) = (uint8_t)(value & 3);
++        return true;
+     default:
+         return false;
+     }
+@@ -324,6 +357,10 @@ static void report_peripherals(SaturnSmpc *smpc, const SaturnDigitalPad live_pad
+     for (unsigned port = 0; port < 2; ++port) {
+         if (!(ports & (1u << port)))
+             continue;
++        if (smpc->guns[port].connected) {
++            smpc->output[next++] = 0xa0; /* a device the SMPC does not know: its Mega Drive identifier, and no data (STN-41) */
++            continue;
++        }
+         const SaturnDigitalPad *pad = &pads[port];
+         smpc->output[next++] = pad->connected ? 0xf1 : 0xf0;
+         if (pad->connected) {
+diff --git a/engine/smpc.h b/engine/smpc.h
+index 9897946c4939edd83854d3e26002ab3855b857ac..d791fbad66080682b8bec3a1acc041cd23fd81fe 100644
+--- a/engine/smpc.h
++++ b/engine/smpc.h
+@@ -25,6 +25,10 @@ typedef struct {
+     bool busy, reset_disabled, want_peripherals, peripheral_packet, awaiting_continue;
+     bool blank;                   /* the vertical blank is on */
+     unsigned held_clocks;         /* a collection of the pads that waits for the end of the vertical blank, and its length; 0: none */
++    SaturnGun guns[2];
++    uint8_t line_output[2], line_direction[2]; /* PDR and DDR: what the program drives on a port's seven lines, and which of them (1) */
++    uint8_t direct, latch;                     /* IOSEL and EXLE: the ports the program reads itself, those whose line 6 latches the beam */
++    bool program_ports;                        /* a game that takes a gun, plugged or not (saturn_machine_set_gun): the program may read the ports itself */
+ } SaturnSmpc;
+ 
+ typedef enum {
+@@ -43,6 +47,12 @@ SaturnSmpcEvent saturn_smpc_advance(SaturnSmpc *smpc, const SaturnDigitalPad pad
+                                    bool sound_running, uint64_t clocks);
+ void saturn_smpc_vblank_in(SaturnSmpc *smpc, uint64_t clocks);
+ void saturn_smpc_vblank_out(SaturnSmpc *smpc, uint64_t clocks);
++/* The gun of `port` (0 or 1) whose light reaches the VDP2, NULL: none. */
++static inline const SaturnGun *saturn_smpc_light(const SaturnSmpc *smpc, unsigned port)
++{
++    const SaturnGun *gun = &smpc->guns[port];
++    return gun->connected && gun->aimed && (smpc->latch >> port & 1) ? gun : NULL;
++}
+ uint64_t saturn_smpc_event_deadline(const SaturnSmpc *smpc);
+ 
+ #endif
+diff --git a/engine/vdp2.c b/engine/vdp2.c
+index c1b1c0857882ca19a36d4d1749f4b8fcd8953142..f34bd49c721def18ea34e8c08b1992e4457bd701 100644
+--- a/engine/vdp2.c
++++ b/engine/vdp2.c
+@@ -6,7 +6,7 @@
+ enum {
+     VDP2_BASE = 0x05f80000, VDP2_END = 0x05fc0000,
+     VDP2_VRAM = 0x05e00000, VDP2_CRAM = 0x05f00000,
+-    DISP = 0x8000, EXLTEN = 0x0200, VBLANK = 8, HBLANK = 4, ODD = 2,
++    DISP = 0x8000, EXLTEN = 0x0200, EXLTFG = 0x0200, VBLANK = 8, HBLANK = 4, ODD = 2,
+     NTSC_LINES = 263, CPU_CLOCKS_PER_DOT = 4
+ };
+ 
+@@ -120,7 +120,36 @@ void saturn_vdp2_clock_reset(SaturnVdp2 *video, uint64_t clocks, bool wide)
+     begin_line(video);
+ }
+ 
++/* Double density: the line of the field in bits 9 to 1, and bit 0 is 1 in the even field (ST-058-R2, table 2.4), the inverse of ODD. */
++static uint16_t vertical_count(const SaturnVdp2 *video, unsigned line, bool even_field)
++{
++    return (uint16_t)(saturn_vdp2_double_density(video) ? line << 1 | even_field : line);
++}
++
++/* The end of a line's picture: a gun that aims at this line has seen the beam (EXLTEN on; STN-41). The counters take the place it aims at and the
++   gun's delay. A screen that is off gives no light; a dark place of the picture gives none on the console, and is not looked at here. */
++static void latch_lights(SaturnVdp2 *video, const SaturnGun *const lights[2])
++{
++    if (!(video->external_enable & EXLTEN) || !(video->tvmd & DISP) || video->line >= active_lines(video))
++        return;
++    for (unsigned port = 0; port < 2; ++port) {
++        if (!lights[port] || lights[port]->down * active_lines(video) >> 16 != video->line)
++            continue;
++        /* In normal resolution bit 0 of the horizontal counter says nothing (ST-058-R2, page 23). */
++        const unsigned half_dots = (lights[port]->across * (active_line_clocks(video) / 2) >> 16) + 2 * lights[port]->late_dots;
++        video->horizontal_latch = (uint16_t)(video->tvmd & 2 ? half_dots : half_dots & ~1u);
++        video->vertical_latch = vertical_count(video, video->line + lights[port]->late_lines, video->even_field);
++        video->light_latched = true;
++    }
++}
++
+ unsigned saturn_vdp2_advance(SaturnVdp2 *video, uint64_t clocks)
++{
++    static const SaturnGun *const none[2] = {NULL, NULL};
++    return saturn_vdp2_advance_lights(video, clocks, none);
++}
++
++unsigned saturn_vdp2_advance_lights(SaturnVdp2 *video, uint64_t clocks, const SaturnGun *const lights[2])
+ {
+     video->scan_clock = clocks;
+     unsigned events = 0;
+@@ -128,6 +157,8 @@ unsigned saturn_vdp2_advance(SaturnVdp2 *video, uint64_t clocks)
+         if (!video->hblank) {
+             video->hblank = true;
+             events |= SATURN_HBLANK_IN;
++            if (lights[0] || lights[1])
++                latch_lights(video, lights);
+             video->raster_deadline += video->line_blank_clocks;
+         } else {
+             if (++video->line == NTSC_LINES) {
+@@ -187,15 +218,14 @@ static bool read_register(SaturnVdp2 *video, const RasterPosition *raster, unsig
+         if (!(video->external_enable & EXLTEN)) {
+             /* In normal and high-resolution NTSC modes HCNT uses half-dot units. */
+             video->horizontal_latch = (uint16_t)((raster->clocks - raster->start) / 2);
+-            video->vertical_latch = (uint16_t)raster->line;
+-            /* Double density: the line of the field in bits 9 to 1, and bit 0 is 1 in the even field (ST-058-R2, table 2.4), the inverse
+-               of ODD. */
+-            if (saturn_vdp2_double_density(video))
+-                video->vertical_latch = (uint16_t)(raster->line << 1 | raster->even_field);
++            video->vertical_latch = vertical_count(video, raster->line, raster->even_field);
+         }
+         *value = video->external_enable;
+         return true;
+-    case 0x04: *value = tvstat(video, raster); return true;
++    case 0x04:
++        *value = tvstat(video, raster) | (video->light_latched ? EXLTFG : 0);
++        video->light_latched = false; /* "Clears to 0 when the screen status register reads out" (ST-058-R2, page 22). */
++        return true;
+     case 0x06: *value = 0; return true;
+     case 0x08: *value = video->horizontal_latch; return true;
+     case 0x0a: *value = video->vertical_latch; return true;
+diff --git a/engine/vdp2.h b/engine/vdp2.h
+index 18e4b4fa723715f16bc9718eb9e50ace4b346cc8..04ffbb5d29ee6f03a812c03654cc4ef447fb41e0 100644
+--- a/engine/vdp2.h
++++ b/engine/vdp2.h
+@@ -19,6 +19,7 @@ typedef struct {
+     uint64_t raster_deadline, scan_clock, line_start;
+     unsigned line, line_blank_clocks;
+     bool hblank, wide_clock;
++    bool light_latched;            /* EXLTFG: a gun's light has latched the counters since TVSTAT was read */
+     bool even_field;               /* interlaced modes: the field being scanned; false without interlace, where TVSTAT's ODD is always 1 */
+     struct SaturnProfiler *profile;
+     const SaturnWideHudLayout *wide_hud;
+@@ -35,6 +36,8 @@ enum { SATURN_VBLANK_IN = 1, SATURN_VBLANK_OUT = 2, SATURN_HBLANK_IN = 4 };
+ void saturn_vdp2_power_on(SaturnVdp2 *video);
+ void saturn_vdp2_clock_reset(SaturnVdp2 *video, uint64_t clocks, bool wide);
+ unsigned saturn_vdp2_advance(SaturnVdp2 *video, uint64_t clocks);
++/* The same with the light guns of the two ports, NULL where none sees the beam: each latches the counters as the beam passes where it aims. */
++unsigned saturn_vdp2_advance_lights(SaturnVdp2 *video, uint64_t clocks, const SaturnGun *const lights[2]);
+ uint64_t saturn_vdp2_event_deadline(const SaturnVdp2 *video, bool horizontal);
+ /* Master clocks in one NTSC field at the current dot clock and resolution. */
+ uint32_t saturn_vdp2_field_clocks(const SaturnVdp2 *video);
+diff --git a/include/saturnllr/machine.h b/include/saturnllr/machine.h
+index a951a5c10966e30c64150b0334df59d5f7de9db4..8f3a377cb8cedef203551d9ac4cc381a7693d610 100644
+--- a/include/saturnllr/machine.h
++++ b/include/saturnllr/machine.h
+@@ -37,6 +37,17 @@ typedef struct {
+     bool connected;
+ } SaturnDigitalPad;
+ 
++/* A light gun on a port (Sega's Virtua Gun, note STN-41): where it aims in the picture, 0 to 65535 across and down, or nowhere in it. A real one
++   sees the beam late: "the target position and the position of the HV counter will be different", and each game takes away what its makers measured:
++   33 dots and 7 lines in Virtua Cop, 45 and 7 in Virtua Cop 2 (read in both, 352 dots across). The usual delay is between the two. */
++enum { SATURN_GUN_TRIGGER = 1 << 4, SATURN_GUN_START = 1 << 5, SATURN_GUN_LATE_DOTS = 39, SATURN_GUN_LATE_LINES = 7 };
++typedef struct {
++    uint16_t across, down;
++    uint8_t pressed;
++    uint8_t late_dots, late_lines;
++    bool connected, aimed;
++} SaturnGun;
++
+ /* One index per delivered SMPC peripheral packet, starting at zero after
+    power-on. A poll can replace the live pad state for this packet only. */
+ typedef void (*SaturnPadPoll)(void *user, uint64_t index, unsigned ports, SaturnDigitalPad pads[2]);
+@@ -151,6 +162,9 @@ void saturn_machine_set_cd_command_sink(SaturnMachine *machine, SaturnCdCommandS
+ /* Controller ports are numbered 1 and 2. Pressed buttons are active high here. */
+ bool saturn_machine_set_digital_pad(SaturnMachine *machine, unsigned port, bool connected,
+                                     uint16_t pressed);
++/* For a game that takes a gun only: one in place of the port's pad, or the pad again (`connected` false). From the first call on the program may read
++   the ports itself; a port with a pad then reads as an empty one. Never called, a program that wants the ports is refused. */
++bool saturn_machine_set_gun(SaturnMachine *machine, unsigned port, SaturnGun gun);
+ void saturn_machine_set_pad_poll(SaturnMachine *machine, SaturnPadPoll poll, void *user);
+ uint64_t saturn_machine_pad_polls(const SaturnMachine *machine);
+ /* Supply an optional 44.1 kHz signed stereo output sink. The caller owns user. */
+diff --git a/runner/bios.c b/runner/bios.c
+index 21f2074eb7046c5890d9fa5e1c725a13a4cf4b0f..40847c82ef5f20d9c6cced82f7fbb6738e7e5328 100644
+--- a/runner/bios.c
++++ b/runner/bios.c
+@@ -244,6 +244,33 @@ static bool finish_wave(WaveOutput *wave)
+     return fclose(wave->file) == 0 && written;
+ }
+ 
++typedef struct {
++    uint64_t start, end;
++    SaturnGun gun;
++} GunPulse;
++
++/* --gun <port:start:duration:across:down:hex-buttons>: where the gun aims, in thousandths of the picture ("-" for both: beside it), and what is held.
++   The gun is plugged from the power-on; between two pulses it aims beside the picture. */
++static bool parse_gun_pulse(const char *text, GunPulse *pulse, unsigned *port)
++{
++    unsigned long long start, number;
++    unsigned across = 0, down = 0, buttons;
++    int used = 0;
++    bool aimed = true;
++    if (sscanf(text, "%1u:%llu:%llu:%4u:%4u:%2x%n", port, &start, &number, &across, &down, &buttons, &used) != 6) {
++        aimed = false;
++        if (sscanf(text, "%1u:%llu:%llu:-:-:%2x%n", port, &start, &number, &buttons, &used) != 4)
++            return false;
++    }
++    if (text[used] || *port < 1 || *port > 2 || !number || start > UINT64_MAX - number || across > 1000 || down > 1000 ||
++        (buttons & ~(unsigned)(SATURN_GUN_TRIGGER | SATURN_GUN_START)))
++        return false;
++    *pulse = (GunPulse){start, start + number, {.connected = true, .aimed = aimed, .late_dots = SATURN_GUN_LATE_DOTS,
++                                               .late_lines = SATURN_GUN_LATE_LINES, .across = (uint16_t)(across * 65535 / 1000),
++                                               .down = (uint16_t)(down * 65535 / 1000), .pressed = (uint8_t)buttons}};
++    return true;
++}
++
+ static bool parse_pad_pulse(const char *text, PadPulse *pulse)
+ {
+     char *next;
+@@ -529,7 +556,7 @@ int SATURNLLR_RUNNER_ENTRY(int argc, char **argv)
+         fputs("usage: saturn-bios <bios.bin> {<step-count>|--frames <frame-count>|--window} [--trace] [--trace-cd]"
+               " [--disc <disc.cue>] [--battery <file>] [--pad <start:duration:hex-mask>] [--pad2 <start:duration:hex-mask>]"
+               " [--capture-every <frames> <directory>] [--pad-replay <csv>] [--record-pad-reads <new-csv>]"
+-              " [--capture-from <first-field>]"
++              " [--capture-from <first-field>] [--gun <port:start:duration:across:down:hex-buttons>]"
+               " [--record-diagnostic <directory>] [--replay-diagnostic <directory>]"
+               " [--learn-programs <path-prefix>] [--dump-sound-ram <new-file>] [--dump-high-ram <new-file>] [--dump-low-ram <new-file>]"
+               " [--dump-scu-dsp <new-file>] [--dump-vdp1-ram <new-file>] [--dump-vdp1-frames <new-file>]"
+@@ -596,6 +623,8 @@ int SATURNLLR_RUNNER_ENTRY(int argc, char **argv)
+     bool state_check_ok = true;
+     PadPulse pads[2][32];
+     unsigned pad_count[2] = {0};
++    static GunPulse guns[2][96];
++    unsigned gun_count[2] = {0}, gun_pulse[2] = {0};
+     bool fit_to_screen = false;
+     bool hidden_window = false, start_paused = false;
+     unsigned fit_width = 0, fit_height = 0, viewport_width = 0, viewport_height = 0;
+@@ -833,6 +862,16 @@ int SATURNLLR_RUNNER_ENTRY(int argc, char **argv)
+             }
+             ++pad_count[port];
+         }
++        else if (strcmp(argv[i], "--gun") == 0 && i + 1 < argc) {
++            GunPulse shot;
++            unsigned port;
++            if (!parse_gun_pulse(argv[++i], &shot, &port) || gun_count[port - 1] == sizeof(guns[0]) / sizeof(*guns[0]) ||
++                (gun_count[port - 1] && shot.start < guns[port - 1][gun_count[port - 1] - 1].end)) {
++                fputs("Provide up to 96 non-overlapping pulses per gun in chronological order\n", stderr);
++                return 2;
++            }
++            guns[port - 1][gun_count[port - 1]++] = shot;
++        }
+ #ifdef SATURNLLR_TITLE_QA
+         else if (strcmp(argv[i], "--qa-assisted-finish") == 0 && !qa_scenario)
+             qa_scenario = "finish";
+@@ -1166,6 +1205,9 @@ int SATURNLLR_RUNNER_ENTRY(int argc, char **argv)
+     }
+     if (result == SH2_STEP_OK && pad_count[1])
+         saturn_machine_set_digital_pad(machine, 2, true, 0);
++    for (unsigned port = 0; port < 2; ++port)
++        if (gun_count[port])
++            saturn_machine_set_gun(machine, port + 1, (SaturnGun){.connected = true});
+     if (result == SH2_STEP_OK && ((battery_path && !saturn_battery_read(battery_path, machine)) ||
+         (diagnostic_playback && !saturn_battery_read_required(diagnostic.battery, machine)))) {
+ #ifdef SATURNLLR_GPU_VIDEO
+@@ -1348,6 +1390,15 @@ int SATURNLLR_RUNNER_ENTRY(int argc, char **argv)
+         }
+         if (fit_to_screen || diagnostic_playback)
+             saturn_machine_set_video_target(machine, field_width, field_height);
++        for (unsigned port = 0; port < 2; ++port) {
++            unsigned *index = &gun_pulse[port];
++            if (*index < gun_count[port] && i == guns[port][*index].end) {
++                saturn_machine_set_gun(machine, port + 1, (SaturnGun){.connected = true});
++                ++*index;
++            }
++            if (*index < gun_count[port] && i == guns[port][*index].start)
++                saturn_machine_set_gun(machine, port + 1, guns[port][*index].gun);
++        }
+         for (unsigned port = 0; port < 2; ++port) {
+             unsigned *index = &pulse[port];
+             const char *label = port ? "pad2" : "pad";
+@@ -1571,6 +1622,8 @@ review_finished:
+                missed.first_address, missed.first_value, missed.first_field);
+     }
+ #ifdef SATURNLLR_FUNCTION_CPU
++    if (gun_count[0] || gun_count[1])
++        printf("light_gun ports=%u\n", (gun_count[0] != 0) + (gun_count[1] != 0));
+     if (own_from)
+         printf("own_words from=%08" PRIx32 " bytes=%lu\n", (uint32_t)strtoul(own_from, NULL, 0), strtoul(own_bytes, NULL, 0));
+ #endif
+diff --git a/tests/gun.c b/tests/gun.c
+new file mode 100644
+index 0000000000000000000000000000000000000000..340aede2dd63ea0983f81c8122e0370c0ffc6538
+--- /dev/null
++++ b/tests/gun.c
+@@ -0,0 +1,288 @@
++#include "saturnllr/machine.h"
++#include "saturnllr/mods.h"
++#include "signal_program.h"
++#include "smpc.h"
++#include "vdp2.h"
++
++#include <stdio.h>
++#include <string.h>
++
++/* The light gun as Sega describes it (note STN-41, "Virtual Gun User's Manual"): a device the SMPC does not know; read by the program itself, its
++   identifier, its trigger and its Start; and its light, which latches the VDP2's counters when the beam passes where it aims. */
++#define CHECK(test) do { if (!(test)) { fprintf(stderr, "gun: line %d: %s\n", __LINE__, #test); return 1; } } while (0)
++
++enum { PDR1 = 0x00100075, PDR2 = 0x00100077, DDR1 = 0x00100079, DDR2 = 0x0010007b, IOSEL = 0x0010007d, EXLE = 0x0010007f,
++       TVMD = 0x05f80000, EXTEN = 0x05f80002, TVSTAT = 0x05f80004, HCNT = 0x05f80008, VCNT = 0x05f8000a, LINE = 427 * 4, FIELD = 263 * LINE };
++
++static int ports(void)
++{
++    static const SaturnDigitalPad pads[2] = {{.connected = true}, {.pressed = SATURN_PAD_A, .connected = true}};
++    SaturnSmpc smpc;
++    uint32_t value;
++    saturn_smpc_power_on(&smpc);
++    /* Without a gun nothing has changed: the ports in the program's hands are refused. */
++    CHECK(!saturn_smpc_read(&smpc, PDR1, 1, &value) && !saturn_smpc_write(&smpc, IOSEL, 1, 1, 0) && !saturn_smpc_write(&smpc, EXLE, 1, 1, 0));
++    CHECK(!saturn_smpc_write(&smpc, DDR1, 1, 3, 0) && saturn_smpc_write(&smpc, DDR1, 1, 0x60, 0) && saturn_smpc_write(&smpc, IOSEL, 1, 0, 0));
++    CHECK(!saturn_smpc_write(&smpc, PDR1, 1, 0x7f, 0));
++
++    smpc.guns[0] = (SaturnGun){.connected = true};
++    smpc.program_ports = true;
++    CHECK(saturn_smpc_write(&smpc, IOSEL, 1, 1, 0));
++    /* The identifier: line 6 driven, 1 then 0; ID3 and ID1 from lines 3 and 2, ID2 and ID0 from lines 1 and 0. */
++    CHECK(saturn_smpc_write(&smpc, DDR1, 1, 0x40, 0));
++    unsigned identifier = 0;
++    for (unsigned high = 2; high--;) {
++        CHECK(saturn_smpc_write(&smpc, PDR1, 1, high ? 0x7f : 0x3f, 0) && saturn_smpc_read(&smpc, PDR1, 1, &value));
++        CHECK((value >> 6) == high);
++        identifier = identifier << 2 | ((value & 0x0c) != 0) << 1 | ((value & 3) != 0);
++    }
++    CHECK(identifier == 0xa);
++    /* All lines in: the two buttons, 0 when pressed; line 6 at 1. */
++    CHECK(saturn_smpc_write(&smpc, DDR1, 1, 0, 0));
++    CHECK(saturn_smpc_read(&smpc, PDR1, 1, &value) && (value & 0x70) == 0x70);
++    smpc.guns[0].pressed = SATURN_GUN_TRIGGER;
++    CHECK(saturn_smpc_read(&smpc, PDR1, 1, &value) && (value & 0x70) == 0x60);
++    smpc.guns[0].pressed = SATURN_GUN_START;
++    CHECK(saturn_smpc_read(&smpc, PDR1, 1, &value) && (value & 0x70) == 0x50);
++    CHECK(saturn_smpc_read(&smpc, PDR2, 1, &value) && value == 0x7f);                  /* no gun there */
++
++    /* Asked of the SMPC: A0h and no data, then the pad of the other port. */
++    CHECK(saturn_smpc_write(&smpc, 0x00100001, 1, 0, 0) && saturn_smpc_write(&smpc, 0x00100003, 1, 8, 0));
++    CHECK(saturn_smpc_write(&smpc, 0x00100005, 1, 0xf0, 0) && saturn_smpc_write(&smpc, 0x0010001f, 1, 0x10, 0));
++    CHECK(saturn_smpc_advance(&smpc, pads, true, 100000) == SATURN_SMPC_INTERRUPT);
++    CHECK(smpc.output[0] == 0xa0 && smpc.output[1] == 0xf1 && smpc.output[2] == 0x02 && smpc.output[3] == 0xfb && smpc.output[4] == 0xff);
++
++    /* Its light goes through when it aims in the picture and EXLE names its port. */
++    CHECK(!saturn_smpc_light(&smpc, 0));
++    smpc.guns[0].aimed = true;
++    CHECK(!saturn_smpc_light(&smpc, 0) && saturn_smpc_write(&smpc, EXLE, 1, 1, 0) && saturn_smpc_light(&smpc, 0) == &smpc.guns[0]);
++    CHECK(!saturn_smpc_light(&smpc, 1));
++    /* The gun taken out while the program still reads its port: an empty one, which has no identifier but Fh. */
++    smpc.guns[0] = (SaturnGun){.aimed = true};
++    CHECK(!saturn_smpc_light(&smpc, 0) && saturn_smpc_write(&smpc, DDR1, 1, 0x40, 0) && saturn_smpc_write(&smpc, PDR1, 1, 0x3f, 0));
++    CHECK(saturn_smpc_read(&smpc, PDR1, 1, &value) && value == 0x3f && saturn_smpc_write(&smpc, DDR1, 1, 0, 0));
++    CHECK(saturn_smpc_read(&smpc, PDR1, 1, &value) && value == 0x7f && saturn_smpc_write(&smpc, IOSEL, 1, 3, 0));
++    CHECK(saturn_smpc_read(&smpc, PDR2, 1, &value) && value == 0x7f);
++    return 0;
++}
++
++static int beam(void)
++{
++    static SaturnVdp2 video;
++    SaturnGun one = {.across = 32768, .down = 32768, .connected = true, .aimed = true}, two = {.connected = true, .aimed = true};
++    const SaturnGun *const first[2] = {&one, NULL}, *const both[2] = {&one, &two};
++    uint32_t value, across, down;
++    saturn_vdp2_power_on(&video);
++    CHECK(saturn_vdp2_write(&video, TVMD, 2, 0x8000));
++    (void)saturn_vdp2_advance_lights(&video, 230 * LINE, first);
++    CHECK(saturn_vdp2_read(&video, TVSTAT, 2, &value) && !(value & 0x200));             /* the counters are the program's own (EXLTEN 0) */
++    CHECK(saturn_vdp2_write(&video, EXTEN, 2, 0x0200));
++    (void)saturn_vdp2_advance_lights(&video, FIELD + 111 * LINE, first);
++    CHECK(!video.light_latched);                                                        /* before the line aimed at */
++    (void)saturn_vdp2_advance_lights(&video, FIELD + 230 * LINE, first);
++    CHECK(saturn_vdp2_read(&video, HCNT, 2, &across) && saturn_vdp2_read(&video, VCNT, 2, &down) && across == 320 && down == 112);
++    CHECK(saturn_vdp2_read(&video, TVSTAT, 2, &value) && (value & 0x200) && saturn_vdp2_read(&video, TVSTAT, 2, &value) && !(value & 0x200));
++    /* The corners; two guns that both reach it: the later line stays. */
++    one = (SaturnGun){.across = 65535, .down = 65535, .connected = true, .aimed = true};
++    (void)saturn_vdp2_advance_lights(&video, 2 * FIELD + 230 * LINE, both);
++    CHECK(video.horizontal_latch == 638 && video.vertical_latch == 223 && video.light_latched);
++    one.across = one.down = 0;
++    (void)saturn_vdp2_advance_lights(&video, 3 * FIELD + 230 * LINE, first);
++    CHECK(video.horizontal_latch == 0 && video.vertical_latch == 0);
++    /* 352 dots and 240 lines: a place is a share of the picture. */
++    video.light_latched = false;
++    one.across = one.down = 32768;
++    CHECK(saturn_vdp2_write(&video, TVMD, 2, 0x8011));
++    (void)saturn_vdp2_advance_lights(&video, 6 * (uint64_t)FIELD, first);
++    CHECK(video.light_latched && video.horizontal_latch == 352 && video.vertical_latch == 120);
++    /* 640 and 704 dots: the same places, and bit 0 counts. Double density: each field latches its own line, bit 0 says which. */
++    one.across = 32818;
++    CHECK(saturn_vdp2_write(&video, TVMD, 2, 0x8002));
++    (void)saturn_vdp2_advance_lights(&video, 10 * (uint64_t)FIELD, first);
++    CHECK(video.light_latched && video.horizontal_latch == 320 && video.vertical_latch == 112);
++    CHECK(saturn_vdp2_write(&video, TVMD, 2, 0x8003));
++    one.across = 65535;
++    (void)saturn_vdp2_advance_lights(&video, 13 * (uint64_t)FIELD, first);
++    CHECK(video.horizontal_latch == 703);
++    CHECK(saturn_vdp2_write(&video, TVMD, 2, 0x80c3));
++    unsigned fields = 0;
++    for (unsigned i = 14; i < 22; ++i) {
++        (void)saturn_vdp2_advance_lights(&video, i * (uint64_t)FIELD, first);
++        CHECK(video.vertical_latch >> 1 == 112);
++        fields |= 1u << (video.vertical_latch & 1);
++    }
++    CHECK(fields == 3);
++    CHECK(saturn_vdp2_write(&video, TVMD, 2, 0x8011));
++    /* A real gun's delay, past the end of the picture too. */
++    one = (SaturnGun){.across = 65535, .down = 65535, .late_dots = 45, .late_lines = 7, .connected = true, .aimed = true};
++    (void)saturn_vdp2_advance_lights(&video, 25 * (uint64_t)FIELD, first);
++    CHECK(video.horizontal_latch == 702 + 90 && video.vertical_latch == 246);
++    one.across = one.down = 32768;
++    /* A screen that is off gives no light. */
++    video.light_latched = false;
++    CHECK(saturn_vdp2_write(&video, TVMD, 2, 0x0011));
++    (void)saturn_vdp2_advance_lights(&video, 28 * (uint64_t)FIELD, first);
++    CHECK(!video.light_latched);
++    return 0;
++}
++
++static uint8_t bios[SATURN_BIOS_SIZE];
++
++/* As the note orders it: EXTEN, IOSEL, DDR, PDR, EXLE; then at each vertical blank what TVSTAT said meanwhile, HCNT, VCNT and PDR. */
++static bool gun_program(void)
++{
++    enum { TO_MASTER, SLAVE, DISPLAY, BLANK };
++    static SignalAssembler assembler;
++    SignalAssembler *a = &assembler;
++    *a = (SignalAssembler){.bios = bios, .ok = true};
++    begin(a, TO_MASTER, SLAVE);
++    literal(a, 8, 0x25f80000);
++    literal(a, 2, 0x8000); op(a, 0x2821);                               /* the display on */
++    op(a, 0xe002); op(a, 0x4018); op(a, 0x8181);                        /* MOV #2,R0; SHLL8 R0; MOV.W R0,@(2,R8): EXLTEN */
++    literal(a, 7, 0x20100075);
++    op(a, 0xe001); op(a, 0x8078);                                       /* MOV.B R0,@(8,R7): IOSEL */
++    op(a, 0xe000); op(a, 0x8074);                                       /* DDR1 */
++    op(a, 0xe07f); op(a, 0x8070);                                       /* PDR1 */
++    op(a, 0xe001); op(a, 0x807a);                                       /* EXLE */
++    a->label[DISPLAY] = a->pc;
++    op(a, 0x8582); op(a, 0xc808); jump(a, BF, DISPLAY);                 /* until the display */
++    op(a, 0xe200);
++    a->label[BLANK] = a->pc;
++    op(a, 0x8582); op(a, 0x220b); op(a, 0xc808); jump(a, BT, BLANK);    /* MOV.W @(4,R8),R0; OR R0,R2: until the blank, the flag kept */
++    op(a, 0x2922);                                                      /* MOV.L R2,@R9 */
++    op(a, 0x8584); op(a, 0x1901);                                       /* HCNT */
++    op(a, 0x8585); op(a, 0x1902);                                       /* VCNT */
++    op(a, 0x8470); op(a, 0x1903);                                       /* PDR1 */
++    jump(a, BRA, DISPLAY);
++    a->label[SLAVE] = a->pc;
++    jump(a, BRA, SLAVE);
++    link(a);
++    return a->ok;
++}
++
++static uint32_t word(SaturnMachine *machine, unsigned number)
++{
++    uint8_t bytes[4] = {0};
++    saturn_machine_mod_read(machine, SIGNAL_DATA + 4 * number, bytes, sizeof(bytes));
++    return (uint32_t)bytes[0] << 24 | (uint32_t)bytes[1] << 16 | (uint32_t)bytes[2] << 8 | bytes[3];
++}
++
++static int machine_test(void)
++{
++    static const Sh2Catalog none = {0};
++    CHECK(gun_program());
++    SaturnMachine *machine = saturn_machine_create(bios, sizeof(bios), &none, NULL, 0);
++    SaturnGun gun = {.across = 16384, .down = 49152, .connected = true, .aimed = true};
++    CHECK(machine && !saturn_machine_set_gun(machine, 3, gun) && saturn_machine_set_gun(machine, 1, gun));
++    CHECK(saturn_machine_power_on(machine) == SH2_STEP_OK);
++    for (unsigned i = 0; i < 12; ++i)
++        CHECK(saturn_machine_run_frame(machine) == SH2_STEP_OK);
++    CHECK((word(machine, 0) & 0x200) && word(machine, 1) == 160 && word(machine, 2) == 168 && (word(machine, 3) & 0x70) == 0x70);
++    gun = (SaturnGun){.connected = true, .pressed = SATURN_GUN_TRIGGER};                /* the trigger pulled beside the picture */
++    CHECK(saturn_machine_set_gun(machine, 1, gun));
++    SaturnMachineState *state = saturn_machine_save_state(machine);
++    CHECK(state);
++    for (unsigned i = 0; i < 4; ++i)
++        CHECK(saturn_machine_run_frame(machine) == SH2_STEP_OK);
++    CHECK(!(word(machine, 0) & 0x200) && (word(machine, 3) & 0x70) == 0x60);
++    const uint64_t after = saturn_machine_digest(machine);
++    CHECK(saturn_machine_load_state(machine, state));
++    for (unsigned i = 0; i < 4; ++i)
++        CHECK(saturn_machine_run_frame(machine) == SH2_STEP_OK);
++    CHECK(saturn_machine_digest(machine) == after);
++    CHECK(saturn_machine_set_gun(machine, 1, (SaturnGun){.connected = false}));         /* taken out: the program goes on */
++    for (unsigned i = 0; i < 4; ++i)
++        CHECK(saturn_machine_run_frame(machine) == SH2_STEP_OK);
++    CHECK((word(machine, 3) & 0x7f) == 0x7f);
++    saturn_machine_free_state(state);
++    saturn_machine_destroy(machine);
++    return 0;
++}
++
++/* The same game started with the pads, then reset: its program finds an empty port and goes on. */
++static int pads_from_the_start(void)
++{
++    static const Sh2Catalog none = {0};
++    SaturnMachine *machine = saturn_machine_create(bios, sizeof(bios), &none, NULL, 0);
++    CHECK(machine && saturn_machine_set_gun(machine, 1, (SaturnGun){.connected = false}));
++    for (unsigned start = 0; start < 2; ++start) {
++        CHECK(saturn_machine_power_on(machine) == SH2_STEP_OK);
++        for (unsigned i = 0; i < 12; ++i)
++            CHECK(saturn_machine_run_frame(machine) == SH2_STEP_OK);
++        CHECK((word(machine, 3) & 0x7f) == 0x7f && !(word(machine, 0) & 0x200));
++    }
++    saturn_machine_destroy(machine);
++    /* A game that never says it takes a gun: refused, as before. */
++    machine = saturn_machine_create(bios, sizeof(bios), &none, NULL, 0);
++    CHECK(machine && saturn_machine_power_on(machine) == SH2_STEP_OK && saturn_machine_run_frame(machine) != SH2_STEP_OK);
++    saturn_machine_destroy(machine);
++    return 0;
++}
++
++/* Reads one word where it is told, writes one value to PDR1, and forgets both: two copies told differently differ in nothing else. */
++static bool told_program(void)
++{
++    enum { TO_MASTER, SLAVE, LOOP };
++    static SignalAssembler assembler;
++    SignalAssembler *a = &assembler;
++    memset(bios, 0, sizeof(bios));
++    *a = (SignalAssembler){.bios = bios, .ok = true};
++    begin(a, TO_MASTER, SLAVE);
++    literal(a, 8, 0x25f80000);
++    literal(a, 2, 0x8000); op(a, 0x2821);                               /* the display on */
++    op(a, 0xe002); op(a, 0x4018); op(a, 0x8181);                        /* EXLTEN */
++    literal(a, 7, 0x20100075);
++    op(a, 0xe001); op(a, 0x8078); op(a, 0x807a);                        /* IOSEL, EXLE */
++    a->label[LOOP] = a->pc;
++    op(a, 0x5191); op(a, 0x2118); jump(a, BT, LOOP);                    /* MOV.L @(4,R9),R1; TST R1,R1 */
++    op(a, 0x6011); op(a, 0x5092); op(a, 0x2700);                        /* MOV.W @R1,R0; MOV.L @(8,R9),R0; MOV.B R0,@R7 */
++    op(a, 0xe000); op(a, 0xe100); op(a, 0x1901); op(a, 0x1902);
++    jump(a, BRA, LOOP);
++    a->label[SLAVE] = a->pc;
++    jump(a, BRA, SLAVE);
++    link(a);
++    return a->ok;
++}
++
++/* The number a match compares, after such a program was told to read `where` and to write `lines`; 0: it did not run. */
++static uint64_t told(uint32_t where, uint8_t lines)
++{
++    static const Sh2Catalog none = {0};
++    SaturnMachine *machine = saturn_machine_create(bios, sizeof(bios), &none, NULL, 0);
++    uint64_t number = 0;
++    const uint8_t words[8] = {(uint8_t)(where >> 24), (uint8_t)(where >> 16), (uint8_t)(where >> 8), (uint8_t)where, 0, 0, 0, lines};
++    bool ok = machine && saturn_machine_set_gun(machine, 1, (SaturnGun){.across = 9000, .down = 9000, .connected = true, .aimed = true}) &&
++              saturn_machine_power_on(machine) == SH2_STEP_OK;
++    for (unsigned i = 0; ok && i < 6; ++i)
++        ok = saturn_machine_run_frame(machine) == SH2_STEP_OK;          /* the light is seen, and nothing asks */
++    ok = ok && saturn_machine_set_gun(machine, 1, (SaturnGun){.connected = true}) && saturn_machine_mod_begin(machine);
++    if (ok) {
++        ok = saturn_machine_mod_write(machine, SIGNAL_DATA + 4, words, sizeof(words));
++        saturn_machine_mod_finish(machine, ok);
++    }
++    for (unsigned i = 0; ok && i < 3; ++i)
++        ok = saturn_machine_run_frame(machine) == SH2_STEP_OK;
++    if (ok && !word(machine, 1) && !word(machine, 2))
++        number = saturn_machine_digest(machine);
++    saturn_machine_destroy(machine);
++    return number;
++}
++
++static int digest_test(void)
++{
++    CHECK(told_program());
++    const uint64_t number = told(0x25f80008, 0x15);
++    CHECK(number && told(0x25f80008, 0x15) == number);
++    const uint64_t other_lines = told(0x25f80008, 0x2a), light_read = told(0x25f80004, 0x15);
++    CHECK(other_lines && other_lines != number);                        /* what the program drives on the port */
++    CHECK(light_read && light_read != number);                          /* a light seen and not yet asked for (EXLTFG) */
++    return 0;
++}
++
++int main(void)
++{
++    if (ports() || beam() || machine_test() || pads_from_the_start() || digest_test())
++        return 1;
++    puts("gun: known, read and seen");
++    return 0;
++}
+diff --git a/tools/build_title.py b/tools/build_title.py
+index e901c2220ad31c670f0f4fa417f5448bb64a8830..6748445aa188fd673cdcf11b0cb7437b3b791925 100644
+--- a/tools/build_title.py
++++ b/tools/build_title.py
+@@ -130,13 +130,14 @@ def main():
+                        '-DSATURNLLR_SCU_DSP_PROGRAMS='])
+         run([args.cmake,'--build',args.build,'--target','saturn-bios','saturn-title-inputs','M68kStepRecomp',
+              '--parallel',args.jobs])
+-    # Controller pulses use the runner's field:duration:hex-mask syntax.
++    # Controller pulses use the runner's field:duration:hex-mask syntax, with 2: before it for the second pad; a light gun's have its port, then
++    # field:duration:across:down:hex-buttons, across and down in thousandths of the picture, or - and - beside it.
+     pulses=preparation.get('pad',[])
+     if not isinstance(pulses,list) or any(not isinstance(p,str) or not re.fullmatch(
+-            r'[0-9]+:[0-9]+:[0-9a-fA-F]+',p) for p in pulses):
++            r'(?:2:)?[0-9]+:[0-9]+:[0-9a-fA-F]+|[12]:[0-9]+:[0-9]+:(?:[0-9]+:[0-9]+|-:-):[0-9a-fA-F]+',p) for p in pulses):
+         raise ValueError('Expected a list of pad pulses in field:duration:hex-mask form')
+     identity['pad']=pulses
+-    pad_args=[value for pulse in pulses for value in ('--pad',pulse)]
++    pad_args=[value for pulse in pulses for value in ({2:('--pad',pulse),3:('--pad2',pulse[2:]),5:('--gun',pulse)}[pulse.count(':')])]
+     capture_images=[]
+     for item in preparation['function_modules']:
+         if item['source']=='capture':

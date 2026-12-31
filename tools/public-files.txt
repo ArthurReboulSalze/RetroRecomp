@@ -1406,6 +1406,8 @@ native/saturn_machine/patches/72-sprite-layer-window.patch
 native/saturn_machine/patches/73-line-colour-by-dot.patch
 native/saturn_machine/patches/74-screens-without-room.patch
 native/saturn_machine/patches/75-lost-sound-counted.patch
+native/saturn_machine/patches/76-dsp-next-address.patch
+native/saturn_machine/patches/77-light-gun.patch
 native/saturn_machine/saturn_bands.c
 native/saturn_machine/saturn_disc.c
 native/saturn_machine/saturn_disc_checks.c
@@ -2942,6 +2944,7 @@ tests/test_saturn_conversion.py
 tests/test_saturn_disc.py
 tests/test_saturn_engine.py
 tests/test_saturn_files.py
+tests/test_saturn_guns.py
 tests/test_saturn_learned.py
 tests/test_saturn_limits.py
 tests/test_saturn_routes.py

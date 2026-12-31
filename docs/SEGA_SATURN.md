@@ -23,20 +23,20 @@ Status: **experimental**, from 1.15.7, on Windows and Linux. Some discs play wel
 | Sega Rally Championship (USA) | plays: the demo, then races |
 | Sonic R (USA) | plays: the menus and a race |
 | Street Fighter Alpha 2 (USA) | plays: the opening movie, the menus and fights |
-| Virtua Fighter Remix (USA) | plays: the demo and a whole fight; from a lone image, so its music tracks are a guess |
+| Virtua Fighter Remix (USA) | plays: the demo and a whole fight; hits and pushes from far away are corrected in a game converted from 1.20.0 on; from a lone image, so its music tracks are a guess |
 | Virtual On: Cyber Troopers (USA) | plays: the title, the machine select and the first fight; from a lone image too. About 3 % of its main processor's code is interpreted |
 | Panzer Dragoon II Zwei (USA) | plays: the opening movie, the title, a new game and the first stage; from a lone image, so its music tracks are a guess |
 | Die Hard Arcade (USA) | plays: the opening, the first fight, to its game over; from a lone image too |
 | Road Rash (USA) | plays: the movies, the menus and the start of a race; from a lone image too |
 | Sonic 3D Blast (USA) | plays: the movie, the map and Green Grove act 1; from a lone image too |
 | Gex (USA) | plays: The Dome and the start of the cemetery |
-| Virtua Cop 2 (USA) | plays: the first shoot-out, with the pad |
+| Virtua Cop 2 (USA) | plays: the first shoot-out, with the pad; the light gun is new and is looked at once the game is converted again |
 | Sonic Jam (USA) | plays: Sonic 1, Sonic 2, Sonic 3 and Sonic & Knuckles, each at full speed for one player in its first level. **Sonic World is far too slow to play**; other parts slow down ([below](#sonic-jam-what-is-slow)) |
 
 **Tried on the engine's interpreter for 70 seconds of play, not converted yet** (North American discs, 29 December 2026; one picture a second looked at, all drawn where nothing else is said): Shining the Holy Ark to its
 first scene, Tomb Raider into its first level, played with a script. V.R. Virtua Racing into its race. Christmas NiGHTS into its dream (NiGHTS into Dreams is another disc, never tried), Clockwork Knight 2 into its first room, Mega Man X4 to its first briefing.
 Bug Too! goes through its menus. Golden Axe: The Duel and The House of the Dead stop in
-their first seconds: they read the pads straight from the ports, which the engine does not do yet. A game that stops is refused, with its reason, and so is one with more than half of its pictures missing; with fewer missing it is converted, and the log and the report say how many.
+their first seconds: the first reads the pads straight from the ports, which the engine does for a light gun only, and the second writes to registers that can only be read, which the engine refuses. Virtua Cop goes with the gun as far as its stage select. A game that stops is refused, with its reason, and so is one with more than half of its pictures missing; with fewer missing it is converted, and the log and the report say how many.
 
 « Plays » means that a script reached the parts named here and that their pictures were looked at. The owner played some of the games made in December 2026 for a while and named one fault, a slowdown in
 PowerSlave that did not end; it is corrected, and he has not played the corrected game yet. No game was played to its end.
@@ -79,7 +79,7 @@ The region is read in the disc's header, not in its name: a disc made for severa
 
 ### Left out
 
-The cartridges (RAM, ROM) and the games that ask for one; the 3D Control Pad, the light gun, the wheel and the multitap; games on several discs. No path sharing, no internal resolution above 2x, no finer picture in high resolution. They have no date ([ROADMAP.md](ROADMAP.md#next-machines-order-of-1-december-2026)).
+The cartridges (RAM, ROM) and the games that ask for one; the 3D Control Pad, the wheel and the multitap; games on several discs. No path sharing, no internal resolution above 2x, no finer picture in high resolution. They have no date ([ROADMAP.md](ROADMAP.md#next-machines-order-of-1-december-2026)).
 
 ## 3. The game you get
 
@@ -95,6 +95,10 @@ One executable: your disc is at its end, compressed without loss, and your BIOS 
 | Start | Enter | Start |
 
 Every control can be changed in the game (F2); the other keys are [those of every machine](CONTROLS.md#keys-of-every-game).
+
+**The light gun.** A game whose disc names Sega's Virtua Gun (the Stunner in North America) has one in each port: Virtua Cop 2 here; Virtua Cop, The House of the Dead and Crypt Killer name it too. The mouse aims, or a pad's stick, or a real gun that acts as a mouse; the first button is the
+trigger, the second one a shot beside the picture, which reloads. Player 2 has the second gun, from pad 2 or a second mouse. The F2 page has the aim's settings, and its row **Ports** gives the pads back to the game; the choice is kept for that game. Those four start with the guns, and only Virtua Cop 2, seen to play with the pads too, has that row. Any other game whose disc names the gun starts with the pads, since it may use the gun in a part of it only, and the row plugs the guns. In Virtua Cop and Virtua Cop 2 the delay each
+game expects from the gun was read in its memory, so that a shot lands on the crosshair; another game may need its own page to adjust the aim. A real gun sees nothing where the picture is dark, and ours does. In a match the host's choice, guns or pads, is everyone's; changed during the match, it starts it again.
 
 - **Saves.** The console's 32 KiB of battery memory is written to `datas/saves` soon after the game changes it, and again when you quit. Read back by a new start of the game (Sonic R).
 - **Quick states.** F8 keeps and F9 loads the whole machine. A state belongs to the very game it was made with: after a new conversion the old ones are refused, with a message. Keep using the game's own saves.
@@ -129,6 +133,7 @@ The converter fetches it at a pinned revision when a conversion needs it and app
 **Assumptions about the hardware.** Where neither a manual nor a console settles a point, the engine takes one answer, counts each use, and the report names it (`hardware_assumptions`): a drawing asked for in the first line
 after the vertical blank waits for the change of picture; a processor that reads an address the SH-2 reserves gets 0; a sound 68000 that meets an address nobody answers stands still until the game resets it (Tomb Raider starts it too early);
 and a single byte written to a VDP2 register, which Sega's manual forbids, changes that half of it (Virtua Cop 2). Code a game runs from the VDP2's memory is always interpreted, and its instructions are counted apart (`vdp2_code`).
+The light gun sees the beam in the dark places of the picture too, where a real one sees nothing (`light_gun_light`).
 **A sound the engine cannot make never stops a game:** a voice with settings Sega's manual forbids stays silent, a copy by the sound chip's own DMA is not made, an address of the chip without a register reads 0. Each is counted
 and named too, each under its own name (`sound_silent_voices`, `sound_dma_not_made`, `sound_unknown_registers`). What a player would hear: a silent voice is one instrument or effect missing; a copy not made leaves the voices or the echo with
 their earlier settings, so a note, an effect or the echo may be missing or wrong until the game writes them itself; the rest of the sound goes on. None of the ten games played again for this asks for any of the three.
@@ -143,6 +148,10 @@ One more is not counted, because every game meets it: **the time the CD drive ta
 here gives one and no console was measured. The data that follow come at once, much faster than a real drive's: loadings are shorter than on the console.
 Another is **when the pads' state reaches the game**: from the end of the vertical blank on, as Sega's SMPC manual says, about 1 millisecond later. That millisecond is the engine's (the manual gives none), and the later moment
 of a console that spaces the collections out (its `OPE` bit left at 0), close to the next blank, is not done.
+
+**Corrected in 1.20.0: hits from far away in Virtua Fighter Remix.** The game works out its collisions in a program of the SCU's DSP, which writes the address of its next transfer while the one before still moves; the engine wiped that address at the end of the transfer. A body part was then
+compared with another one's place, or with the middle of the ring. On three scripted fights 18 of 19 parts said to be touched were not, and 10 real touches were missed; after the correction (`76-dsp-next-address.patch`) 185 are touched, none wrongly, none missed, against the same geometry worked out
+outside the engine. This is inferred: Sega's manual is silent about such a write, and what speaks for it is the game's own program and that geometry. Of the other games made so far only Sonic R and Quake use that processor on their route, and the programs they load there do not do this; those they may load later were not seen.
 
 **A known difference: the caches of the two SH-2.** Native code reads the memory itself, where each processor of the console goes on with what its cache holds. It shows only where both use the same words at the same time. Virtua Fighter Remix does
 (its 3D matrices), and a fighter vanished now and then; its second SH-2 has its own copy of those words, each line read again at its first use after the game empties it. That is close to the console, not the same, so it is a list by game (`retrorecomp/saturn_words.py`), and the

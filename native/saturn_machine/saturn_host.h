@@ -32,6 +32,11 @@ bool saturn_external_host_requested(void);
 int saturn_external_host(SaturnMachine *machine, const char *battery_path);
 
 bool rr_saturn_frame(uint16_t pad1, uint16_t pad2);
+/* For a game that takes a light gun only: one in the port (0 or 1) in place of its pad from the next frame on, or the pad again (`connected` false). */
+void rr_saturn_gun(int port, SaturnGun gun);
+/* What this game's ports hold, kept beside its saves (datas/ports): 1 the guns, 0 the pads, -1 nothing kept. */
+int rr_saturn_ports_kept(void);
+bool rr_saturn_keep_ports(bool guns);
 const uint32_t *rr_saturn_pixels(int *width, int *height);
 /* The finer picture (45-fine-picture.patch): what is drawn and shown from the next frame on, for the eye only. */
 bool rr_saturn_fine_picture(SaturnFinePicture picture);

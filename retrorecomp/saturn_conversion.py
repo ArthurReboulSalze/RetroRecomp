@@ -31,7 +31,7 @@ import shutil
 import subprocess
 import time
 
-from . import __version__, disc_pack, psx_disc, saturn, saturn_build, saturn_disc, saturn_engine, saturn_files, saturn_limits, saturn_routes, saturn_title, saturn_words
+from . import __version__, disc_pack, psx_disc, saturn, saturn_build, saturn_disc, saturn_engine, saturn_files, saturn_guns, saturn_limits, saturn_routes, saturn_title, saturn_words
 from . import saturn_bios as bios_check
 from .core import ConversionError, executable_name
 from .platforms import target_id
@@ -273,9 +273,15 @@ def convert(path, *, title=None, output=None, cover=None, use_cover=True, online
     files, entries = program_files(item, project, held)
     own_words = saturn_words.own_words(held['first'])
     route = saturn_routes.own_route(held['first'])
-    pads = saturn_routes.pads(route)
+    gun = saturn_guns.describe(header.peripherals, header.product)
+    gun_first = saturn_guns.gun_first(header.peripherals, header.product)
+    pads = saturn_guns.route() if gun_first and route is None else saturn_routes.pads(route)
     if route is not None:
         emit(f'Sega Saturn: this disc is played with a route of its own: {route.why}.')
+    if gun:
+        emit('Sega Saturn: this disc takes the light gun: ' + ('a gun in each port' + (', or the pads again (F2)' if saturn_guns.has_choice(header.product) else '')
+                                                               + '. The check plays with a gun and a pad.' if gun_first else
+                                                               'the pads first, a gun in each port on the player\'s choice (F2). The check plays with the pad.'))
     replaced: list[int] | None = None
     history, timings = [], {}
     exe = result = None
@@ -353,7 +359,7 @@ def convert(path, *, title=None, output=None, cover=None, use_cover=True, online
         'compiler': {'engine': 'saturnllr, a whole-machine Saturn engine by mstan (licences in the game\'s notices)',
                      'engine_identity': saturn_engine.identity(), 'native_cpu': 'both SH-2 from native functions the engine\'s build '
                      'generated from a preparation run; the sound 68000 from a guarded catalog of the sound driver\'s span'},
-        'saturn_checks': {'passes': len(history), 'pass_history': history, 'play_route': 'common' if route is None else f'its own: {route.why}', 'declared_entries': {module['symbol']: len(module['roots'])
+        'saturn_checks': {'passes': len(history), 'pass_history': history, 'play_route': f'its own: {route.why}' if route else 'a light gun and a pad' if gun_first else 'common', 'declared_entries': {module['symbol']: len(module['roots'])
                                                                                    for module in saturn_title.modules(item.identity, roots, overlays, files, entries, replaced)
                                                                                    if module.get('roots')},
                           'learned_spans': [{'base': f'{span["base"]:08x}', 'size': span['size'],
@@ -387,7 +393,8 @@ def convert(path, *, title=None, output=None, cover=None, use_cover=True, online
         'executable': executable_name(title), 'build_executable': str(exe), 'toolchain': toolchain_description(),
         'build_directory': str(project), 'conversion_phases_seconds': timings,
         'conversion_wall_seconds': round(time.perf_counter() - started, 3),
-        'qualification_scope': {'controls': 'the digital pad, two players', 'universal_zero_fallback_claim': False},
+        'light_guns': gun,
+        'qualification_scope': {'controls': 'the light gun and the digital pad, two players' if gun_first else 'the digital pad, two players; the light gun not played' if gun else 'the digital pad, two players', 'universal_zero_fallback_claim': False},
     }
     write_report(output / 'conversion-report.json', report)
     emit(f'Sega Saturn: {title} ready (interpreter fallback reported per processor).')

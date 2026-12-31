@@ -1,0 +1,218 @@
+The SCU's DSP: an address written while a transfer moves is the next transfer's.
+
+The end of a transfer put RA0 or WA0 back at the address after its last word, and so wiped what the program had written there meanwhile. The register
+is now ahead from the start of the transfer, which keeps its own address. This is inferred, not read: the manual (ST-097, 4.3) says the address is
+added to for each word and is silent about a write in between. The program of Virtua Fighter Remix's collisions makes such writes, and its answers agree
+with plain geometry only this way: hits and pushes came from far away, and real ones were missed. Test: tests/system_dsp.c.
+
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 2ec865da24c7c6383851f77eae03211f063b2a19..a30a784f8e96c184a51e082d3e9b380a88db8003 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -519,6 +519,10 @@ if(BUILD_TESTING)
+     add_executable(saturn-pads-test tests/pads.c)
+     target_link_libraries(saturn-pads-test PRIVATE saturnllr::machine)
+     add_test(NAME saturn_pads COMMAND saturn-pads-test)
++    add_executable(saturn-system-dsp-test tests/system_dsp.c)
++    target_include_directories(saturn-system-dsp-test PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/engine")
++    target_link_libraries(saturn-system-dsp-test PRIVATE saturnllr::machine)
++    add_test(NAME saturn_system_dsp COMMAND saturn-system-dsp-test)
+     if(NOT SATURNLLR_STOP_ON_MISS)
+         add_executable(saturn-sound-lost-test tests/sound_lost.c)
+         target_include_directories(saturn-sound-lost-test PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/engine")
+diff --git a/engine/scu_dsp.c b/engine/scu_dsp.c
+index dc66cf33a5880dae9cdf4803a24db6190c5e8148..aae46a34051d33c0c468f078aa1141cc10f44d93 100644
+--- a/engine/scu_dsp.c
++++ b/engine/scu_dsp.c
+@@ -104,11 +104,6 @@ static bool dma_word(SaturnScuDsp *dsp, SaturnScuDmaRead read, SaturnScuDmaWrite
+         dsp->dma_deadline += SCU_DSP_CLOCKS;
+     } else {
+         dsp->dma_deadline = 0;
+-        if (!dsp->dma_hold) {
+-            uint32_t *address_reg = dsp->dma_write ? &dsp->write_address : &dsp->read_address;
+-            const uint32_t mask = SCU_DSP_ADDRESS_MASK >> 2;
+-            *address_reg = (*address_reg & ~mask) | (dsp->dma_address >> 2);
+-        }
+         dsp->flags &= ~(uint32_t)SCU_DSP_TRANSFER;
+     }
+     return true;
+diff --git a/engine/scu_dsp_ops.h b/engine/scu_dsp_ops.h
+index 5900dd3331fba5f829b5faa1a98486a2d29b478a..ab6f87eb4249252cc01cc93a70f303c38a3ad529 100644
+--- a/engine/scu_dsp_ops.h
++++ b/engine/scu_dsp_ops.h
+@@ -167,6 +167,15 @@ static inline bool scu_dsp_start_dma(SaturnScuDsp *dsp, uint32_t word)
+         dsp->dma_add = 4;
+     else if (dsp->dma_address >= 0x06000000)
+         dsp->dma_add = (add & 2) * 2;
++    if (!dsp->dma_hold) {
++        /* The transfer keeps its own address (dma_address), and RA0 or WA0 holds the end's from the start, so that an address the program writes
++           there while the words still move stays for the next transfer. The manual is silent about such a write; this is inferred from the program of
++           Virtua Fighter Remix's collisions, whose answers agree with plain geometry only so. */
++        const bool words = dsp->dma_write && dsp->dma_address >= 0x05a00000 && dsp->dma_address < 0x05fe0000;   /* two accesses for each */
++        const uint32_t mask = 0x07ffffff >> 2, end = dsp->dma_address + dsp->dma_count * dsp->dma_add * (words ? 2 : 1);
++        uint32_t *address_reg = dsp->dma_write ? &dsp->write_address : &dsp->read_address;
++        *address_reg = (*address_reg & ~mask) | (end >> 2 & mask);
++    }
+     dsp->dma_deadline = dsp->deadline + 8;
+     dsp->flags |= SCU_DSP_TRANSFER;
+     return true;
+diff --git a/tests/system_dsp.c b/tests/system_dsp.c
+new file mode 100644
+index 0000000000000000000000000000000000000000..06fc77eee322c4330b36d417a78bd6be99b6a610
+--- /dev/null
++++ b/tests/system_dsp.c
+@@ -0,0 +1,154 @@
++#include "scu_dsp.h"
++#include "scu_dsp_ops.h"
++
++#include <stdio.h>
++#include <string.h>
++
++/* The SCU DSP's transfers and their address registers: RA0 and WA0 go forward by the words moved, stay with a transfer that holds them, and keep
++   what the program writes there while the words still move (Virtua Fighter Remix's collisions start each transfer that way). */
++#define CHECK(test) do { if (!(test)) { fprintf(stderr, "system DSP, %s: line %d: %s\n", way, __LINE__, #test); return 1; } } while (0)
++
++enum { RAM = 0x06000000, SOUND = 0x05a00000, WORDS = 256, NOP = 0, END = (int)0xf8000000u };
++#define RA0(address) (UINT32_C(0x98000000) | (address) >> 2)
++#define WA0(address) (UINT32_C(0x9c000000) | (address) >> 2)
++#define READ(bank, count) (UINT32_C(0xc0018000) | (bank) << 8 | (count))
++#define WRITE(bank, count) (UINT32_C(0xc0019000) | (bank) << 8 | (count))
++#define WRITE_SOUND(bank, count) (UINT32_C(0xc0009000) | (bank) << 8 | (count))
++#define HOLD UINT32_C(0x4000)
++#define AT(address_reg) ((address_reg) & 0x01ffffff)   /* the 25 bits that reach the bus */
++#define CT(bank, value) (UINT32_C(0x1c00) | (bank) << 8 | (value))
++
++static uint32_t memory[WORDS];
++static bool after_list[WORDS];      /* the words that hold 0 */
++static struct { uint32_t address, value; } sound[16];
++static unsigned sounds;
++
++static bool read_word(void *user, uint32_t address, unsigned size, uint32_t *value)
++{
++    (void)user;
++    if (address < RAM || address >= RAM + 4 * WORDS || size != 4)
++        return false;
++    *value = memory[(address - RAM) / 4];
++    return true;
++}
++
++static bool write_word(void *user, uint32_t address, unsigned size, uint32_t value)
++{
++    (void)user;
++    if (address >= SOUND && address < SOUND + 0x100 && size == 2 && sounds < 16) {
++        sound[sounds].address = address;
++        sound[sounds++].value = value;
++        return true;
++    }
++    if (address < RAM || address >= RAM + 4 * WORDS || size != 4)
++        return false;
++    memory[(address - RAM) / 4] = value;
++    return true;
++}
++
++#ifdef SATURNLLR_FUNCTION_CPU
++static SaturnScuDspProgram generated;
++
++/* What tools/scu-dsp-aot.c writes for a program, as a loop. */
++static bool run_generated(SaturnScuDsp *dsp, uint64_t through)
++{
++    for (;;) {
++        const uint8_t pc = scu_dsp_program_pc(dsp);
++        const uint32_t word = generated.words[pc];
++        if (!scu_dsp_program_ready(dsp, through, word))
++            return true;
++        if (!scu_dsp_program_step(dsp, pc, word))
++            return false;
++        if ((word >> 28 == 12 && dsp->dma_count) || !scu_dsp_executing(dsp))
++            return true;
++    }
++}
++#endif
++
++/* The program from its first word to its end, `step` clocks at a time. */
++static bool run(SaturnScuDsp *dsp, const uint32_t *program, size_t count, bool native, unsigned step)
++{
++    memset(dsp, 0, sizeof(*dsp));
++    memcpy(dsp->program, program, count * sizeof(*program));
++    for (unsigned i = 0; i < WORDS; ++i)
++        memory[i] = after_list[i] ? 0 : 1000 + i;
++    sounds = 0;
++    saturn_scu_dsp_write_control(dsp, SCU_DSP_LOAD_PC);
++    saturn_scu_dsp_write_control(dsp, SCU_DSP_EXEC);
++#ifdef SATURNLLR_FUNCTION_CPU
++    SaturnScuDspEvent event = {.publish_at = 0};
++    const SaturnScuDspCatalog catalog = {.programs = &generated, .program_count = 1};
++    memcpy(generated.words, dsp->program, sizeof(generated.words));
++    generated.run = run_generated;
++    if (native)
++        dsp->catalog = &catalog;
++#endif
++    for (uint64_t clocks = 0; clocks < 2000; clocks += step) {
++#ifdef SATURNLLR_FUNCTION_CPU
++        if (native) {
++            if (saturn_scu_dsp_run_events(dsp, &event, clocks, false, read_word, write_word, NULL) != SATURN_SCU_DSP_OK)
++                return false;
++            continue;
++        }
++#endif
++        if (saturn_scu_dsp_advance(dsp, clocks, read_word, write_word, NULL) != SATURN_SCU_DSP_OK)
++            return false;
++    }
++    dsp->catalog = NULL;
++    return dsp->end_irq && !dsp->dma_count && (dsp->native_steps != 0) == native;
++}
++
++static int check(const char *way, bool native, unsigned step)
++{
++    SaturnScuDsp dsp;
++    /* The next address written while the first three words move. */
++    static const uint32_t next[] = {RA0(RAM + 40), CT(0, 0), CT(1, 0), READ(0, 3), NOP, RA0(RAM + 400), READ(1, 3), (uint32_t)END, NOP};
++    CHECK(run(&dsp, next, sizeof(next) / sizeof(*next), native, step));
++    CHECK(dsp.data[0] == 1010 && dsp.data[1] == 1011 && dsp.data[2] == 1012 && dsp.data[3] == 0);
++    CHECK(dsp.data[64] == 1100 && dsp.data[65] == 1101 && dsp.data[66] == 1102);
++    CHECK(AT(dsp.read_address) == (RAM + 412) >> 2);
++    /* As the collisions of Virtua Fighter Remix read a sphere's place now and its place before, from two lists of three words a sphere, with nothing
++       but zeros after them. For the last sphere, the second place is not what follows the first one: (0,0,0), the middle of the ring. */
++    enum { NOW = 20, BEFORE = 60, SPHERES = 5, LAST = 3 * (SPHERES - 1) };
++    static const uint32_t sphere[] = {RA0(RAM + 4 * (NOW + LAST)), CT(0, 0), READ(0, 3), NOP, RA0(RAM + 4 * (BEFORE + LAST)), CT(0, 3), READ(0, 3), (uint32_t)END, NOP};
++    for (unsigned i = NOW + 3 * SPHERES; i < BEFORE; ++i)
++        after_list[i] = true;
++    CHECK(run(&dsp, sphere, sizeof(sphere) / sizeof(*sphere), native, step));
++    CHECK(dsp.data[0] == 1032 && dsp.data[1] == 1033 && dsp.data[2] == 1034);
++    CHECK(!(dsp.data[3] == 0 && dsp.data[4] == 0 && dsp.data[5] == 0));
++    CHECK(dsp.data[3] == 1072 && dsp.data[4] == 1073 && dsp.data[5] == 1074);
++    memset(after_list, 0, sizeof(after_list));
++    /* Nothing written: the second transfer goes on where the first one ended. */
++    static const uint32_t on[] = {RA0(RAM + 40), CT(0, 0), CT(1, 0), READ(0, 3), READ(1, 3), (uint32_t)END, NOP};
++    CHECK(run(&dsp, on, sizeof(on) / sizeof(*on), native, step));
++    CHECK(dsp.data[0] == 1010 && dsp.data[2] == 1012 && dsp.data[64] == 1013 && dsp.data[66] == 1015 && AT(dsp.read_address) == (RAM + 64) >> 2);
++    /* A transfer that holds its address, then one written over it. */
++    static const uint32_t held[] = {RA0(RAM + 40), CT(0, 0), CT(1, 0), CT(2, 0), READ(0, 2) | HOLD, READ(1, 2) | HOLD, RA0(RAM + 80), READ(2, 2),
++                                    (uint32_t)END, NOP};
++    CHECK(run(&dsp, held, sizeof(held) / sizeof(*held), native, step));
++    CHECK(dsp.data[0] == 1010 && dsp.data[64] == 1010 && dsp.data[65] == 1011 && dsp.data[128] == 1020 && dsp.data[129] == 1021);
++    CHECK(AT(dsp.read_address) == (RAM + 88) >> 2);
++    /* The same towards the memory, and to the sound memory, which takes each word in two. */
++    static const uint32_t out[] = {RA0(RAM), CT(0, 0), READ(0, 4), WA0(RAM + 200), CT(0, 0), WRITE(0, 2), NOP, WA0(RAM + 600), WRITE(0, 2),
++                                   (uint32_t)END, NOP};
++    CHECK(run(&dsp, out, sizeof(out) / sizeof(*out), native, step));
++    CHECK(memory[50] == 1000 && memory[51] == 1001 && memory[52] == 1052 && memory[150] == 1002 && memory[151] == 1003 && memory[152] == 1152);
++    CHECK(AT(dsp.write_address) == (RAM + 608) >> 2 && AT(dsp.read_address) == (RAM + 16) >> 2);
++    static const uint32_t halves[] = {RA0(RAM), CT(0, 0), READ(0, 3), WA0(SOUND), CT(0, 0), WRITE_SOUND(0, 2), WRITE_SOUND(0, 1), (uint32_t)END, NOP};
++    CHECK(run(&dsp, halves, sizeof(halves) / sizeof(*halves), native, step));
++    CHECK(sounds == 6 && sound[1].address == SOUND + 2 && sound[1].value == 1000 && sound[3].address == SOUND + 6 && sound[5].address == SOUND + 10 &&
++          sound[5].value == 1002 && AT(dsp.write_address) == (SOUND + 12) >> 2);
++    return 0;
++}
++
++int main(void)
++{
++    if (check("interpreted", false, 1) || check("interpreted, in long turns", false, 64))
++        return 1;
++#ifdef SATURNLLR_FUNCTION_CPU
++    if (check("generated", true, 1) || check("generated, in long turns", true, 64))
++        return 1;
++#endif
++    puts("system DSP: transfers keep the address written while they move");
++    return 0;
++}

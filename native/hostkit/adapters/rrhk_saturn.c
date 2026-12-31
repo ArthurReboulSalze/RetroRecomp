@@ -3,13 +3,28 @@
 #include <SDL.h>
 #include <stdbool.h>
 #include <stdint.h>
+#include <stdio.h>
+#include <string.h>
 #include <wchar.h>
 
 #include "platform_io.h"
+#include "retro_menu.h"
 #include "runtime_i18n.h"
+#include "saturn_game_config.h"
 #include "saturn_host.h"
 #include "hostkit/hostkit.h"
 #include "hostkit/words/saturn.inc"   /* its own game-menu words (rr_words_add) */
+
+#ifndef RR_SATURN_GUN                 /* the disc's header names the light gun (retrorecomp/saturn_guns.py): 1 the guns first, 2 the pads first */
+#define RR_SATURN_GUN 0
+#endif
+#ifndef RR_SATURN_GUN_ONLY            /* 1: never seen to start with the pads, so the player has no such choice */
+#define RR_SATURN_GUN_ONLY 0
+#endif
+#define PORTS_CHOICE (RR_SATURN_GUN && !RR_SATURN_GUN_ONLY)
+#ifndef RR_SATURN_GUN_LATE            /* dots, lines: how late the gun sees the beam, the game's own value where it is known */
+#define RR_SATURN_GUN_LATE SATURN_GUN_LATE_DOTS, SATURN_GUN_LATE_LINES
+#endif
 
 /* One gamepad button for every player's table. */
 #define PADS(button) {button, button, button, button}
@@ -69,9 +84,96 @@ static void pause_machine(bool paused) { (void)paused; }
 
 #define FRAME_SECONDS (1.0 / 59.8261)              /* NTSC fields (the first BIOS supported is North America's) */
 
+static int raster_height(void);
+static int display_width(void);
+
+/* ---- the light gun (Sega's Virtua Gun), for the games whose disc names it: one in each port, or the pads again ----
+ * Each player's pointer (the kit's: a mouse, a real gun, or a pad as a gun reads it) aims the gun of that player's port. It has a trigger and Start;
+ * a shot beside the picture is the reload, which the kit makes with the second button (pointer_trigger_only). F2 has the row « Ports »: the
+ * change is between two frames, as when a gun is plugged on the console, and is kept for this game. In a match it is the host's, on every seat;
+ * the host may change it, and the match starts again with it (session ABI 9: session_options reports the new value). */
+#define PORTS_ROW (SDL_NUM_SCANCODES + 2)
+static bool guns_in = RR_SATURN_GUN == 1, in_match;
+static int wanted_guns = -1;          /* the host's row changed in a match: 1 the guns, 0 the pads; -1 what the ports hold */
+static int host_guns = -1;            /* the host's choice for the match; -1: not said */
+static RrhkPointer pointers[2] = {{.x = -1, .y = -1, .offscreen = true}, {.x = -1, .y = -1, .offscreen = true}};
+
+static bool guns_plugged(void) { return guns_in; }
+static void pointer_input(int player, RrhkPointer pointer) {
+    if (player >= 0 && player < 2) pointers[player] = pointer;
+}
+
+static void feed_guns(const uint16_t pads[2]) {
+    if (!RR_SATURN_GUN) return;
+    static const uint8_t late[2] = {RR_SATURN_GUN_LATE};
+    const int across = display_width(), down = raster_height();
+    for (int port = 0; port < 2; ++port) {
+        const RrhkPointer *in = &pointers[port];
+        SaturnGun gun = {.connected = guns_in, .late_dots = late[0], .late_lines = late[1]};
+        if (guns_in) {
+            /* The place in the shown picture, as a share of it: never through the size it is drawn at, which is each seat's own. */
+            if (!in->offscreen && across > 1 && down > 1 && in->x >= 0 && in->y >= 0 && in->x < across && in->y < down) {
+                gun.aimed = true;
+                gun.across = (uint16_t)((int64_t)in->x * 65535 / (across - 1));
+                gun.down = (uint16_t)((int64_t)in->y * 65535 / (down - 1));
+            }
+            gun.pressed = (uint8_t)((in->fire ? SATURN_GUN_TRIGGER : 0) | (in->start || (pads[port] & SATURN_PAD_START) ? SATURN_GUN_START : 0));
+        }
+        rr_saturn_gun(port, gun);
+    }
+}
+
+static const char *ports_label(void) { return rr_tr("Ports: %s"); }
+static bool guns_chosen(void) { return wanted_guns >= 0 ? wanted_guns != 0 : guns_in; }
+static const char *ports_value(void) { return guns_chosen() ? "Virtua Gun" : rr_tr("Pads"); }
+static void plug(bool guns) {
+    guns_in = guns;
+    for (int port = 0; port < 2; ++port) pointers[port] = (RrhkPointer){.x = -1, .y = -1, .offscreen = true};
+}
+static void settings_loaded(RrhkUi *ui) {
+    (void)ui;
+    const int kept = PORTS_CHOICE && !in_match ? rr_saturn_ports_kept() : -1;
+    if (kept >= 0) plug(kept != 0);
+}
+static void option_rows(int slot, RrhkOptionRows *rows) {
+    if (slot == 1 && PORTS_CHOICE) rrhk_option_row_run(rows, PORTS_ROW, RR_ICON_ROW_GAMEPAD, ports_label(), ports_value());
+}
+static bool key_event(RrhkUi *ui, SDL_Scancode key, bool *running) {
+    char plate[96];
+    (void)running;
+    if (!PORTS_CHOICE || (int)key != PORTS_ROW) return false;
+    if (in_match && rrhk_session_guest()) { rrhk_notice(rr_tr("Set by the host in multiplayer"), 4000); return true; }
+    const bool guns = !guns_chosen();
+    if (!rr_saturn_keep_ports(guns)) snprintf(ui->status, sizeof ui->status, "%s", rr_tr("Config unavailable"));
+    if (in_match) { wanted_guns = guns; return true; }
+    plug(guns);
+    snprintf(plate, sizeof plate, ports_label(), ports_value());
+    rrhk_notice(plate, 2500);
+    return true;
+}
+static bool session_option(const char *key, const char *value) {
+    if (!PORTS_CHOICE || strcmp(key, "ports") || (strcmp(value, "guns") && strcmp(value, "pads"))) return false;
+    host_guns = value[0] == 'g';
+    return true;
+}
+static size_t session_options(char *out, size_t capacity) {
+    if (!PORTS_CHOICE) return 0;
+    const int written = snprintf(out, capacity, "ports=%s\n", guns_chosen() ? "guns" : "pads");
+    return written > 0 && (size_t)written < capacity ? (size_t)written : 0;
+}
+static void session_begin(uint64_t clock) {
+    (void)clock;                      /* the console's clock comes with the host's battery record */
+    in_match = true;
+    wanted_guns = -1;
+    if (RR_SATURN_GUN) plug(host_guns >= 0 ? host_guns != 0 : RR_SATURN_GUN == 1);
+}
+
 static bool run_frame(uint16_t p1, uint16_t p2) {
+    feed_guns((const uint16_t[2]){p1, p2});
     static bool said;
     bool ran = rr_saturn_frame(p1, p2);
+    /* A game stopped with the ports the player chose: the next start has its own again, or it would stop at each one. */
+    if (!ran && PORTS_CHOICE && !in_match && !rr_saturn_save_stopped && guns_in != (RR_SATURN_GUN == 1)) rr_saturn_keep_ports(RR_SATURN_GUN == 1);
     if (!said && rr_saturn_media_fault()) {
         said = true;
         rrhk_notice(rrhk_tr("The disc in this game file is damaged: convert it again.",
@@ -116,6 +218,12 @@ const RrhkMachine *rrhk_adapter(void) {
             .digest = rr_saturn_digest, .side_effects = rr_saturn_saves_allowed,       /* the delay tier: no snapshot in memory */
             .session_save = rr_saturn_battery_image, .session_save_put = rr_saturn_battery_put, .session_save_commit = rr_saturn_battery_commit,
             .native_caption = RRHK_CORE_CAPTION,
+            .pointer = RR_SATURN_GUN ? RRHK_POINTER_JUSTIFIER : RRHK_POINTER_NONE, .pointer_name = "Virtua Gun",
+            .page = RR_SATURN_GUN ? &rrhk_pointer_page : NULL, .pointer_trigger_only = true, .pointer_active = RR_SATURN_GUN ? guns_plugged : NULL,
+            .pointer_input = pointer_input, .pointer_players = RR_SATURN_GUN ? 2 : 0,
+            .pointer_keeps_player2 = RR_SATURN_GUN != 0,          /* port 2's word is read beside its gun: Start is in it */
+            .settings_loaded = settings_loaded, .option_rows = option_rows, .key_event = key_event,
+            .session_option = session_option, .session_options = session_options, .session_begin = session_begin,
             .words = RR_WORDS_SATURN_ROWS, .word_count = RR_WORDS_SATURN_COUNT,
         };
     }

@@ -32,10 +32,10 @@ MODES = (NONE, TURNS, GUN_AND_PAD, TWO_GUNS)
 NAMES = {NONE: 'none', TURNS: 'turns', GUN_AND_PAD: 'gun_and_pad', TWO_GUNS: 'two_guns'}
 BY_NAME = {name: mode for mode, name in NAMES.items()}
 
-# The devices a report names for a light gun (core.py, nes.py, console16.py, guns16.py), and the PlayStation's gun names of a
-# port (psx_guns.NAMES).
+# The devices a report names for a light gun (core.py, nes.py, console16.py, guns16.py), and the gun names of a port (the
+# PlayStation's psx_guns.NAMES, the Saturn's saturn_guns.NAME).
 GUN_DEVICES = frozenset(('light_phaser', 'zapper', 'menacer', 'justifier', 'super_scope', 'cabinet_gun'))
-PORT_GUNS = frozenset(('GunCon', 'Justifier'))
+PORT_GUNS = frozenset(('GunCon', 'Justifier', 'Virtua Gun'))
 
 # Reviewed (the machines' specialists, from conversions they already ran; Arthur's rule of 14 Nov 2026: rare cases as data keyed
 # by the dump): SHA-256 of the dump -> GUN_AND_PAD, the one-gun games whose second player plays a pad. Every other one-gun game is
@@ -55,7 +55,7 @@ def valid(mode) -> bool:
 
 def guns_of_report(raw) -> int:
     """The light guns a conversion report says its game reads: 0 (anything it does not say, or says otherwise), 1, or 2 when the
-    machine's own device table says two (the PlayStation's `light_guns` ports, from psx_guns.py by serial; the Mega Drive's and
+    machine's own device table says two (the PlayStation's and the Saturn's `light_guns` ports, from psx_guns.py by serial and saturn_guns.py by the disc's header; the Mega Drive's and
     the Super Nintendo's `peripheral.guns`, from guns16.py; an arcade board's, from its set). A match carries two, so the third gun of
     a set that has three is not counted. A report from before `peripheral.guns` says one."""
     if not isinstance(raw, dict):
@@ -76,6 +76,14 @@ def guns_of_report(raw) -> int:
     return min(guns, 2) if isinstance(guns, int) and not isinstance(guns, bool) and guns >= 1 else 1
 
 
+def pads_first(raw) -> bool:
+    """Whether a two-gun game starts with a pad in both ports, the guns being the player's choice (a Sega Saturn disc that only names the gun:
+    saturn_guns.describe). It is offered as a pad game, turns included; its own options say what the ports hold in the match."""
+    ports = raw.get('light_guns') if isinstance(raw, dict) else None
+    choice = ports.get('gun_choice') if isinstance(ports, dict) else None
+    return isinstance(choice, dict) and choice.get('default') == 'Pad' and guns_of_report(raw) == 2
+
+
 def gun_on_port2(raw) -> bool:
     """Whether a conversion report says its one gun is port 2's, port 1 holding a pad (the PlayStation's `light_guns`: Die Hard
     Trilogy 2, Gunfighter). The holder then plays the pad and the gun as one player does on the console, and port 2 has no pad
@@ -92,10 +100,10 @@ def has_gun(raw) -> bool:
 
 
 def of_report(raw, machine: str | None = None) -> int:
-    """The mode a game is offered in, from its conversion report: NONE without a gun, TWO_GUNS for two, else the reviewed table's
+    """The mode a game is offered in, from its conversion report: NONE without a gun or when its two guns are only a choice, TWO_GUNS for two, else the reviewed table's
     for its dump when its machine can play it (`choices`), else TURNS."""
     guns = guns_of_report(raw)
-    if not guns:
+    if not guns or pads_first(raw):
         return NONE
     if guns >= 2:
         return TWO_GUNS

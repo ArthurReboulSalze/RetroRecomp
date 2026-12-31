@@ -451,7 +451,7 @@ F2 gathers every setting in one place, on every machine. It opens a **menu of ti
 (or A) opens it, **Esc** (or B) comes back to the tiles and then to the game, and F2 closes everything at once. The tiles, in this order (1.15.0):
 
 - **Controls**, a second set of tiles: each player's **keyboard** then **gamepad** page; the **Wheel and pedals** page where a wheel makes sense
-  ([below](#wheels-and-pedals)); in a gun game, the **gun page** (Light Phaser, Zapper, Menacer, Justifier, GunCon, Super Scope or an arcade gun): cross, dot or hidden, size,
+  ([below](#wheels-and-pedals)); in a gun game, the **gun page** (Light Phaser, Zapper, Menacer, Justifier, GunCon, Super Scope, Virtua Gun or an arcade gun): cross, dot or hidden, size,
   colour, the shot's flash, Super Scope turbo, the pad's aim and buttons, the border of a real gun with a camera ([Real light guns](#real-light-guns)), a pad's gyro and
   touchpad ([below](#a-pads-gyro-and-touchpad)). A game with a mouse has a page **Pointer** instead, with the gyro and touchpad rows, when player 1's pad has one of them. Player 1's
   pages end with the combinations: Quit, Restart and the others.

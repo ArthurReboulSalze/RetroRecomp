@@ -1,7 +1,9 @@
 # The Sega Saturn engine
 
 A Sega Saturn game runs on [saturnllr](https://github.com/mstan/saturnllr), mstan's whole-machine engine, at the revision pinned in
-`retrorecomp/saturn_engine.py` (`ENGINE_COMMIT`), with our patch series applied. The engine is used with its author's permission.
+`retrorecomp/saturn_engine.py` (`ENGINE_COMMIT`), with our patch series applied. The engine is used with its author's
+written permission of 30 December 2026:
+https://github.com/ArthurReboulSalze/RetroRecomp/blob/main/licenses/psxrecomp-saturnllr-permission.md
 
 **Licence.** saturnllr is under the [PolyForm Noncommercial License 1.0.0](https://polyformproject.org/licenses/noncommercial/1.0.0)
 (its `LICENSE`, scope in its `LICENSING.md`). That licence allows use, changes and distribution for noncommercial purposes; a copy
