@@ -5,6 +5,7 @@ import os
 from pathlib import Path
 import re
 import shutil
+import subprocess
 import tarfile
 import tempfile
 import unittest
@@ -294,6 +295,44 @@ class GitFrontTests(unittest.TestCase):
             self.git('clone', '--branch', 'v2', 'https://github.com/scummvm/scummvm.git', 'other')
 
     # -- git apply ----------------------------------------------------------------------------------------------------
+    def test_the_saturn_s_engine_is_exported_and_patched_as_its_module_asks(self):
+        """`archive`, `ls-tree -r <commit>` in the checkout and in each submodule, then `apply` in a folder that is no checkout: the commands of
+        saturn_engine themselves (until 1.20.0 every Saturn conversion stopped at the second one on Linux)."""
+        from retrorecomp import saturn_engine
+        self.publish('owner/core', REV_SUB, {'core.h': b'#define C 1\n'})
+        self.publish('owner/engine', REV_A, {'src/main.c': b'one\ntwo\n'},
+                     submodules=[{'path': 'z/core', 'url': 'https://github.com/owner/core.git', 'revision': REV_SUB}])
+        self.git('clone', 'https://github.com/owner/engine.git', 'engine')
+        self.git('-C', str(self.base / 'engine'), 'checkout', '--detach', REV_A)
+        self.git('submodule', 'update', '--init', '--recursive', cwd=self.base / 'engine')
+        change = self.base / 'one.patch'
+        change.write_bytes(b'diff --git a/main.c b/main.c\n--- a/main.c\n+++ b/main.c\n@@ -1,2 +1,2 @@\n one\n-two\n+TWO\n')
+
+        def front(command, cwd=None, text=False, check=False, **_):
+            self.assertEqual(command[0], 'git')
+            raw = io.BytesIO()
+            out = io.TextIOWrapper(raw, encoding='utf-8', newline='')
+            try:
+                code, error = run([str(word) for word in command[1:]], cwd=cwd or self.base, out=out, sources=self.sources), ''
+            except GitFrontError as refused:
+                code, error = refused.code, str(refused)
+            out.flush()
+            if check and code:
+                raise subprocess.CalledProcessError(code, command, stderr=error)
+            return subprocess.CompletedProcess(command, code, raw.getvalue().decode() if text else raw.getvalue(), error if text else error.encode())
+
+        staged = self.base / 'staged'
+        staged.mkdir()
+        with patch.object(saturn_engine.subprocess, 'run', side_effect=front):
+            saturn_engine.export(self.base / 'engine', REV_A, staged)
+            self.assertEqual((staged / 'z/core/core.h').read_bytes(), b'#define C 1\n')
+            saturn_engine._apply(staged, change, 'src')
+            self.assertEqual((staged / 'src/main.c').read_bytes(), b'one\nTWO\n')
+            with self.assertRaises(saturn_engine.EngineError):                  # a patch that does not apply is still said
+                saturn_engine._apply(staged, change, 'src')
+        with self.assertRaises(GitFrontError):
+            self.git('-C', str(self.base / 'engine'), 'ls-tree', '-r', REV_B)       # another commit than the one there
+
     def test_apply_text_patches_all_or_nothing(self):
         (self.base / 'a.c').write_bytes(b'one\ntwo\nthree\nfour\n')
         (self.base / '.git').mkdir()

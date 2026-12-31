@@ -484,13 +484,16 @@ def command_describe(checkout: Checkout, arguments: list[str], sources: dict, ou
 
 
 def command_ls_tree(checkout: Checkout, arguments: list[str], sources: dict, out) -> int:
-    _, positional = _options(arguments, ())
-    if not positional or positional[0] != 'HEAD':
-        raise GitFrontError('ls-tree: Retro-Anvil answers `ls-tree HEAD <path>` only')
-    for path in positional[1:]:
-        for module in checkout.state.get('submodules', []):
-            if module['path'] == path.strip('/'):
-                out.write(f"160000 commit {module['revision']}\t{module['path']}\n")
+    """The commits a tree records for its submodules, all of them (`-r <commit>`) or those of the paths (`HEAD <path>`). The files
+    are not listed: no module reads them there, and a tree of files needs their objects."""
+    options, positional = _options(arguments, ())
+    whole = set(options) == {'-r'} and len(positional) == 1
+    if not (whole or not options and positional) or positional[0] not in ('HEAD', checkout.head):
+        raise GitFrontError('ls-tree: Retro-Anvil answers `ls-tree HEAD <path>` and `ls-tree -r <the commit checked out>` only')
+    paths = {path.strip('/') for path in positional[1:]}
+    for module in sorted(checkout.state.get('submodules', []), key=lambda module: module['path']):
+        if whole or module['path'] in paths:
+            out.write(f"160000 commit {module['revision']}\t{module['path']}\n")
     return 0
 
 
@@ -801,6 +804,8 @@ def run(argv: list[str], cwd: Path | None = None, out=None, sources: dict | None
     root, kind = find_root(cwd)
     if kind == 'git' or (kind == '' and system_git()):
         return hand_over(arguments, cwd, configs)
+    if root is None and name == 'apply':
+        return command_apply(Checkout(cwd), rest, sources, out)         # a patch needs no repository, for git either: below the folder in use
     if root is None:
         raise GitFrontError('not a git repository (or any of the parent directories): .git')
     checkout = Checkout(root)
