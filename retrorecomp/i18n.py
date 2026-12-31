@@ -165,8 +165,11 @@ LOG_SENTENCES = ('ipf_amiga_why', 'ipf_foreign_why', 'scummvm_download_failed', 
                  'route_verdict_still', 'route_verdict_needs_tos', 'route_verdict_tracks_guessed', 'cpc_no_program', 'cpc_start_unknown',
                  'neogeo_other_dump', 'neogeo_rename_for_parent', 'neogeo_needs_parent',
                  'fmt_fds', 'fmt_amiga_disk', 'fmt_hdf', 'fmt_c64', 'fmt_archive', 'fmt_disc_image', 'fmt_cdt', 'fmt_cas', 'fmt_ndd', 'fmt_sgx', 'fmt_cpc_snapshot', 'fmt_atari_dim', 'fmt_sufami', 'fmt_msx_disk', 'zxs_refused_disk')
-# A sentence raised in other words than the ones shown: its module is in the stamps of a machine that its words no longer concern (atarist.AMIGA_IPF_SENTENCE).
-RAISED_AS = {'ipf_amiga_why': 'is an Amiga disk image, not an Atari ST one. Amiga games are converted from WHDLoad installs (.lha), not from disk images.'}
+# A sentence raised in other words than the ones shown: its module is in the stamps of a machine, which its words alone would move (atarist.AMIGA_IPF_SENTENCE;
+# amiga_floppy.kickstart, written before Options had « Machines »).
+RAISED_AS = {'ipf_amiga_why': 'is an Amiga disk image, not an Atari ST one. Amiga games are converted from WHDLoad installs (.lha), not from disk images.',
+             'amiga_floppy_kick_500': 'starts from a floppy disk and needs the Kickstart of an Amiga 500 (1.3 is the usual one): choose yours in Options > Commodore Amiga.',
+             'amiga_floppy_kick_1200': 'starts from a floppy disk and needs the Kickstart 3.1 of an Amiga 1200: choose yours in Options > Commodore Amiga 1200.'}
 # The reason inside « amiga_floppy_unread », by the English its modules raise (amiga_disk, amiga_dms, amiga_floppy): the first one that is
 # found, its group being the value shown. Any other reason is a damaged file, shown with its English details.
 AMIGA_REASONS = tuple((re.compile(pattern), key) for pattern, key in (

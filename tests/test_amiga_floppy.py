@@ -687,12 +687,16 @@ class SentenceTests(Folder):
                    re.findall(r"(?:DiskError|DmsError|_unread)\((?:path, )?f?'([^']+)'", Path(module.__file__).read_text(encoding='utf-8'))]
         self.assertGreater(len(reasons), 20)
         said += [f'G.zip {amiga_floppy.UNREAD.format(log=reason)}' for reason in reasons]
-        for option, a1200 in ((None, False), (None, True)):
+        raised = {}
+        for key, a1200 in (('amiga_floppy_kick_500', False), ('amiga_floppy_kick_1200', True)):
             with self.assertRaises(ConversionError) as caught:
-                amiga_floppy.kickstart(option, 'G', a1200)
-            said.append(str(caught.exception))
+                amiga_floppy.kickstart(None, 'G', a1200)
+            raised[str(caught.exception)] = key
+            self.assertEqual(str(caught.exception), f'G {i18n.RAISED_AS[key]}')
+        said += raised
         for sentence in said:
-            self.assertEqual(i18n.log_text(sentence, 'en'), sentence)
+            # The page of a machine is under « Machines » in Options: the sentence raised is older, the one shown says it.
+            self.assertEqual(i18n.log_text(sentence, 'en'), f'G {i18n.tr(raised[sentence], "en")}' if sentence in raised else sentence)
             for language in ('fr', 'de', 'es', 'it', 'ja', 'ru', 'zh'):
                 shown = i18n.log_text(sentence, language)
                 self.assertNotEqual(shown, sentence)

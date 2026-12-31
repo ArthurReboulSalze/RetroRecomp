@@ -127,7 +127,7 @@
    "roles": [
     "game"
    ],
-   "why": "The vertical display window closes on the last line of every frame, a short one's too (vAmiga closed it on a long frame's only): Alien Breed: Tower Assault's title and menu began 18 lines low. Contributed by Lorenzo Castelletta (pull request 24).",
+   "why": "The vertical display window closes on the last line of every frame, a short one's too (vAmiga closed it on a long frame's only): Alien Breed: Tower Assault's title and menu began 18 lines low. Contributed by sanviler (pull request 24).",
    "change": "docs/UPGRADES.md#commodore-amiga-500-and-1200-the-vertical-display-window-closes-at-the-end-of-a-short-frame-too-1200"
   },
   {

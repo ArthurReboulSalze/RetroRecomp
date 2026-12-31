@@ -2,7 +2,7 @@
 
 The second core of the Amiga 500 and of the Amiga 1200, supported, and the one a new game gets; of the Amiga CD32 and of the CDTV too, experimental and the player's to choose ([AMIGA_CD32.md](../../docs/AMIGA_CD32.md#a-second-core-rr-chips), [AMIGA_CDTV.md](../../docs/AMIGA_CDTV.md#a-second-core-rr-chips)) (`retrorecomp/machine_cores.py`, [AMIGA.md](../../docs/AMIGA.md#a-second-core-rr-chips), which says what stays on vAmiga). One small MIT library of our own in C++20, no
 dependency, with a C interface (`include/rr_amiga_chipset.h`): Agnus (OCS/ECS) or the Amiga 1200's Alice, PAL and NTSC, with their Copper and their Blitter, Denise (OCS/ECS) or Lisa, Paula with the Amiga 500's two filters, the two
-CIAs, the floppy drive with its controller, the keyboard and the control ports, and `machine`, which joins them with the memory map and the CPU's bus. Written with an AI (Claude) for Lorenzo Castelletta.
+CIAs, the floppy drive with its controller, the keyboard and the control ports, and `machine`, which joins them with the memory map and the CPU's bus. Written with an AI (Claude) for sanviler.
 
 One call moves the machine by one colour clock; another is a word or byte the CPU reads or writes, which answers with the data and the clocks the CPU had to wait. The states are plain
 values: a copy is a snapshot. The CPU is the caller's: a random program's in `check`, a game that Retro-Recomp has translated in `session`.
@@ -73,7 +73,7 @@ All with vAmiga, on Linux with clang, 24 December 2026, on scenes never run befo
   side were noticed: 20 programs of 20, 12 to 20 scenes of 20 by kind.
 - **Games** (the player's own installs, nothing of them is here): Rick Dangerous, Lotus Turbo Challenge 2, Shadow of the Beast, Turrican II, Pinball Dreams and Stunt Car Racer, converted by
   Retro-Recomp 1.15.6. Picture, RAM and registers of every frame, and the resload calls, equal to the conversion's vAmiga reference: 187,200 frames with the translated game, 180,000 with the
-  interpreted CPU. Then on Windows 11, 43,200 frames, the same as on Linux. Lorenzo played all six there and found them good (25 December 2026).
+  interpreted CPU. Then on Windows 11, 43,200 frames, the same as on Linux. sanviler played all six there and found them good (25 December 2026).
 - Those comparisons ran « like vAmiga » (`RR_LIKE_VAMIGA=1`, `rr_machine_like_vamiga`, off by default). In five places vAmiga does what the published hardware does not: a Copper that works in odd
   clocks after its DMA came on in one, until it finds one taken; sprite fetches before line 25 after a DMACON change; the mouse button's pin and POTGOR's lines, which a program cannot drive low; a keyboard that starts
   again and loses a code nobody answered; one that remembers nine keys and does not say when there were more.
@@ -114,7 +114,7 @@ Random scenes and programs, « like vAmiga », never run before, Linux, 25 Decem
   the first 21 frames of After Burner and OutRun, RAM or registers in 1 and 11 of them (the 60 Hz machine began four clocks too early; corrected since, and 1,500 frames of `main` of the three 60 Hz games are all equal); After Burner, two pixels in one frame and RAM in two, where the game reads COPJMP1 and gets whatever was left on the bus. Crime Wave stopped at its manual page in those scripts, so little of it was compared there.
 - The authored install of `tools/amiga_chips_selftest.py` (`--ntsc` for 60 Hz, `RR_ECS=1` for the ECS Denise): 3,000 frames on each of the four machines, picture, RAM, registers and resload calls equal, no instruction interpreted.
 - The sound of seven of them (all but Crime Wave), 168,000 frames, follows vAmiga's with a correlation of 0.979 to 0.999 a side, with one gain, one delay and the sides exchanged (as above).
-- The Windows executables gave the same frames as the Linux ones under Wine (24,000 frames), and Lorenzo played all eight on Windows and found them good. For that play test the WHDLoad slaves of two of them were corrected in a private copy, below.
+- The Windows executables gave the same frames as the Linux ones under Wine (24,000 frames), and sanviler played all eight on Windows and found them good. For that play test the WHDLoad slaves of two of them were corrected in a private copy, below.
 - The picture's window equals the reference's on one route of each game but Apidya's, which opens wider on one side only.
 - No game found so far uses super high resolution or a programmed beam: those rest on the scenes and on Amiberry. After Burner writes KILLEHB's bit, FaceOff BEAMCON0.
 
@@ -197,7 +197,7 @@ the accesses answered ahead as a game's session has them (picture, sound, RAM, r
   Those eight are from before pull requests 36 and 37 (the reference ran without the cache). Again with them, 2,400 frames each: Banshee: picture, RAM and registers equal after every frame. Super Stardust, which now runs with the cache on both sides: RAM and registers equal in every frame, the picture in all but 393 frames of one script; in the three of them looked at, 15 to 19 pixels in the last 18 columns differ, sprites in the right border as in Alien Breed 3D.
 - This version's Windows executables of the eight games gave the same picture, sound, RAM and registers as the Linux ones under Wine (900 to 1,500 frames each, one random run). Not played by a person yet.
 - The Rust version's Windows executables gave the same picture, sound, RAM and registers as the Linux ones under Wine (500 to 1,200 frames each).
-- Lorenzo played Super Stardust, The Chaos Engine and Banshee on Windows. What he found, now corrected: the first two points below, and a picture that shrank for a moment when a game opened a larger window.
+- sanviler played Super Stardust, The Chaos Engine and Banshee on Windows. What he found, now corrected: the first two points below, and a picture that shrank for a moment when a game opened a larger window.
 
 What the player gets and vAmiga's machine does not do, switched off in the « like vAmiga » comparisons:
 

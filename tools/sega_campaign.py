@@ -6,7 +6,7 @@ frames) with the per-frame trace of the runtime (picture, sound, RAM) and captur
 The captures are put side by side on one sheet per game, which is looked at by a person; the numbers are only a first filter and say
 nothing of whether the game is played well.
 
-    python tools/sega_campaign.py [--work FOLDER] [--roms FOLDER] [--only SLUG ...] [--reuse]
+    python tools/sega_campaign.py --roms FOLDER [--work FOLDER] [--only SLUG ...] [--reuse]
 
 The ROMs are read in place from the player's folder (never copied); the sheets and the summary stay in the work folder. Nothing here
 validates hardware fidelity or a complete game.
@@ -39,7 +39,6 @@ GAMES = {
     'shining_force_ii': ('gg', 'Shining Force II - The Sword of Hajya (USA, Europe).zip', 'battery cartridge RAM (not modelled); menu-driven tactics game'),
     'sonic_spinball_gg': ('gg', 'Sonic Spinball (USA, Europe).zip', 'the Game Gear game that exposed a general defect of the functions engine (a RET to another address)'),
 }
-ROM_ROOT = Path('//192.168.1.33/Batocera/roms')
 FOLDERS = {'sms': 'mastersystem', 'gg': 'gamegear'}
 SHOTS = 4                    # captures per sheet row; two rows (the play route and the pseudo-random route)
 
@@ -141,7 +140,7 @@ def summarise(report: dict) -> dict:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument('--roms', type=Path, default=ROM_ROOT, help='the ROM root with one folder per console (mastersystem, gamegear)')
+    parser.add_argument('--roms', type=Path, required=True, help='the ROM root with one folder per console (mastersystem, gamegear)')
     parser.add_argument('--work', type=Path, default=ROOT / '.build' / 'sega-campaign')
     parser.add_argument('--only', action='append', choices=sorted(GAMES))
     parser.add_argument('--jobs', type=int, default=2)
