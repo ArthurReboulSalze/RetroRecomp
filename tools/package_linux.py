@@ -18,7 +18,7 @@ import tarfile
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-from tools.prepare_publication import (BUNDLED_FILES, PACKER, PYINSTALLER_VERSION, audit_sources, build_window, make_one_file,
+from tools.prepare_publication import (BUNDLED_FILES, PACKER, PILLOW_VERSION, PYINSTALLER_VERSION, audit_sources, build_window, make_one_file,
                                       packaging_exclude_args, write_module_forms, write_module_hook)
 from retrorecomp import __version__
 
@@ -29,7 +29,7 @@ def main():
     args = parser.parse_args()
     if platform.system() != 'Linux' or platform.machine() != 'x86_64':
         parser.error('This first package is qualified on native Linux x86-64 only.')
-    for name, version in [('PyInstaller', PYINSTALLER_VERSION), ('SecretStorage','3.5.0')]:
+    for name, version in [('PyInstaller', PYINSTALLER_VERSION), ('Pillow', PILLOW_VERSION), ('SecretStorage','3.5.0')]:
         if importlib.metadata.version(name) != version:
             parser.error(f'Install {name}=={version} in the build venv.')
     audit_sources(ROOT)

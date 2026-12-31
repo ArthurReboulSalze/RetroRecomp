@@ -75,5 +75,56 @@ class SaturnBiosTests(unittest.TestCase):
         self.assertIn(saturn_bios.JAPAN, str(caught.exception))
 
 
+class BothZonesTests(unittest.TestCase):
+    """A BIOS of each zone, and both Japanese ones: found together, as a folder, and each disc gets its own (until 1.20.0 the BIOS folder gave none)."""
+
+    def setUp(self):
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.root = Path(temporary.name)
+        images = {name: bytes([number]) * saturn_bios.BIOS_BYTES for number, name in enumerate(('us', 'jp101', 'jp100'), 1)}
+        self.digests = {name: hashlib.sha256(data).hexdigest() for name, data in images.items()}
+        supported = dict(zip(self.digests.values(), saturn_bios.SUPPORTED.values()))        # the table's own order and names
+        zones = dict(zip(self.digests.values(), saturn_bios.ZONES.values()))
+        for name, value in (('SUPPORTED', supported), ('ZONES', zones)):
+            patcher = mock.patch.object(saturn_bios, name, value)
+            patcher.start()
+            self.addCleanup(patcher.stop)
+        for name, data in images.items():
+            (self.root / f'{name}.bin').write_bytes(data)
+
+    def test_the_bios_folder_gives_the_folder_that_holds_them(self):
+        from retrorecomp import bios_tree, firmware_search
+        self.assertEqual(bios_tree.lookup(['saturn_bios'], self.root), {'saturn_bios': str(self.root)})
+        (self.root / 'us.bin').unlink()                                                     # two of one zone, the newer first
+        self.assertEqual(bios_tree.lookup(['saturn_bios'], self.root), {'saturn_bios': str(self.root)})
+        hit = firmware_search.search(self.root).hits['saturn_bios'][0]
+        self.assertEqual(hit.roles, ('Japan, BIOS 1.01', 'Japan, BIOS 1.00'))
+
+    def test_a_folder_is_named_for_each_disc_as_its_conversion_takes_it(self):
+        from types import SimpleNamespace
+        from retrorecomp.systems.sega_saturn import SEGA_SATURN
+        for area, name in (('U', 'us'), ('J', 'jp101'), ('JU', 'us')):
+            settings = {}
+            item = SimpleNamespace(identity=SimpleNamespace(header=SimpleNamespace(area=area)))
+            SEGA_SATURN.request_identity(item, {'saturn_bios': str(self.root)}, settings)
+            self.assertEqual(settings, {'machine_identity': self.digests[name]}, area)
+            self.assertEqual(saturn_bios.find(self.root, area)[2], self.digests[name])
+        settings = {}
+        SEGA_SATURN.request_identity(SimpleNamespace(identity=SimpleNamespace(header=SimpleNamespace(area='J'))),
+                                     {'saturn_bios': str(self.root / 'jp101.bin')}, settings)
+        self.assertEqual(settings['machine_identity'], self.digests['jp101'], 'the file alone and the folder: one identity')
+
+    def test_options_say_each_zone_and_offer_a_folder(self):
+        from retrorecomp import firmware_held, options_service
+
+        def words(key, **values):
+            return i18n.tr(key, 'en', **values)
+        self.assertEqual(firmware_held.held('saturn_bios', str(self.root), words), 'Japan: 1.01\nUSA: 1.01')
+        self.assertEqual(firmware_held.held('saturn_bios', str(self.root / 'jp100.bin'), words), 'Japan: 1.00\nUSA: missing')
+        self.assertEqual(firmware_held.held('saturn_bios', '', words), 'Japan: missing\nUSA: missing')
+        self.assertTrue(options_service.firmware_row('saturn_bios')['folder'])
+
+
 if __name__ == '__main__':
     unittest.main()

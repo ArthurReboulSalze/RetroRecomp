@@ -29,6 +29,10 @@ class PackagingExcludes(unittest.TestCase):
         linux = (ROOT / 'tools/package_linux.py').read_text(encoding='utf-8')
         self.assertIn('PYINSTALLER_VERSION', windows)                        # package.ps1 checks it before building
         self.assertIn("('PyInstaller', PYINSTALLER_VERSION)", linux)
+        # the Pillow packaged is the one whose notice is shipped
+        self.assertIn('PILLOW_VERSION', windows)
+        self.assertIn("('Pillow', PILLOW_VERSION)", linux)
+        self.assertIn(f'| Pillow and bundled image codecs | {publication.PILLOW_VERSION};', (ROOT / 'THIRD_PARTY_NOTICES.md').read_text(encoding='utf-8'))
         for script in (windows, linux):
             self.assertIn('build_window', script)
             self.assertNotIn('--splash', script)

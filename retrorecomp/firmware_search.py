@@ -309,9 +309,15 @@ def _megacd(path: Path) -> list:
 
 
 def _saturn(path: Path) -> list:
+    """The Saturn BIOS of a zone; of two of one zone the one its discs get first (Japan 1.01 before 1.00, saturn_bios.find)."""
     from . import saturn_bios
     found = saturn_bios.identify(path)
-    return [('saturn_bios', found[0], (0,), found[1])] if found else []
+    if not found:
+        return []
+    name, digest = found
+    zone = saturn_bios.ZONES[digest]
+    newer = [other for other in saturn_bios.SUPPORTED if saturn_bios.ZONES[other] == zone]
+    return [('saturn_bios', name, (newer.index(digest),), digest, '', False, zone)]
 
 
 def _amiga_cd(path: Path) -> list:
@@ -367,7 +373,7 @@ RECOGNISERS = {
     'cdi_player_rom': Recogniser(CHECKS['cdi'], 'cdi_rom.scan: the SHA-1 table of the known player ROMs, a file or a ZIP'),
     'cdi_cartridge_rom': Recogniser(CHECKS['cdi_dv'], 'cdi_rom.cartridge_in: CRC-32 and size of the known images, a file or a ZIP'),
     'megacd_bios': Recogniser(CHECKS['megacd'], 'megacd_bios.identify: the SHA-1 table of the known BIOS files', target='folder'),
-    'saturn_bios': Recogniser(CHECKS['saturn'], 'saturn_bios.identify: the SHA-256 of a supported BIOS (MPR-17933, Japan 1.00 and 1.01)'),
+    'saturn_bios': Recogniser(CHECKS['saturn'], 'saturn_bios.identify: the SHA-256 of a supported BIOS (MPR-17933, Japan 1.00 and 1.01)', target='folder'),
     'amiga_kickstart': Recogniser(CHECKS['kickstart'], 'amiga_kickstart.scan: the Kickstart header, version by CRC-32',
                                   target='folder'),
     'a1200_kickstart': Recogniser(CHECKS['kickstart'], 'amiga_kickstart.scan: the Kickstart header, version by CRC-32',

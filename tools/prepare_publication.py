@@ -101,6 +101,8 @@ def excluded_payload(name: str) -> bool:
 
 # The PyInstaller both packaging scripts check before building.
 PYINSTALLER_VERSION = "6.22.3"
+# The Pillow whose notice is licenses/Pillow.md (THIRD_PARTY_NOTICES.md names it too): another one brings other codecs, under other texts.
+PILLOW_VERSION = "13.0.0"
 
 
 def write_module_hook(directory: Path) -> Path:

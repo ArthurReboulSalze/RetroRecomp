@@ -39,6 +39,8 @@ try {
     # Pillow's AVIF codec). Packaging is qualified with one PyInstaller (prepare_publication.PYINSTALLER_VERSION).
     python -c "import sys, PyInstaller; from tools.prepare_publication import PYINSTALLER_VERSION as v; sys.exit(0 if PyInstaller.__version__ == v else 'PyInstaller ' + PyInstaller.__version__ + ' found, ' + v + ' needed (tools/prepare_publication.py).')"
     if ($LASTEXITCODE -ne 0) { throw 'Version de PyInstaller inattendue.' }
+    python -c "import sys, PIL; from tools.prepare_publication import PILLOW_VERSION as v; sys.exit(0 if PIL.__version__ == v else 'Pillow ' + PIL.__version__ + ' found, ' + v + ' needed: its notice is licenses/Pillow.md (tools/prepare_publication.py).')"
+    if ($LASTEXITCODE -ne 0) { throw 'Version de Pillow inattendue.' }
     $excludeArguments = @(python -c "import json; from tools.prepare_publication import packaging_exclude_args; print(json.dumps(packaging_exclude_args()))" | ConvertFrom-Json)
     if ($LASTEXITCODE -ne 0 -or $excludeArguments.Count -lt 2) { throw 'La liste des modules exclus est indisponible.' }
     # A folder build: the window carries it and unpacks it once per version (tools/runtime_payload.py, gui/src/runtime.rs),

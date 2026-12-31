@@ -57,11 +57,12 @@ def find(value, areas: str | None = None) -> tuple[Path, str, str]:
     raise SaturnBiosError(f'{path.name}: {NEEDED}')
 
 
-def bios_identity(value) -> str:
-    """What a game's identity holds of the BIOS: its SHA-256 when it is supported, never the path it was read from."""
+def bios_identity(value, areas: str | None = None) -> str:
+    """What a game's identity holds of the BIOS: its SHA-256 when it is supported, never the path it was read from. `areas`: the disc's, so
+    that a folder with a BIOS of each zone names the one its conversion takes (`find`)."""
     if not value:
         return ''
     try:
-        return find(value)[2]
+        return find(value, areas)[2]
     except (SaturnBiosError, OSError):
         return 'unsupported'

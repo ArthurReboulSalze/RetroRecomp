@@ -169,7 +169,7 @@ Free BIOS replacements are research candidates only, not bundled dependencies.
 | --- | --- | --- |
 | CPython and bundled runtime components | 3.14.5; PSF and component licenses | [Full text](licenses/Python.md) |
 | The window's Rust crates (winit, softbuffer, fontdue and what they use) | Cargo.lock; MIT, Apache 2.0, BSD, ISC, Zlib, Unicode-3.0 as each crate states | [Every crate's own notice](licenses/Rust-window.md) |
-| Pillow and bundled image codecs | 12.3.0; MIT-CMU and component licenses | [Full text](licenses/Pillow.md) |
+| Pillow and bundled image codecs | 13.0.0; MIT-CMU and component licenses | [Full text](licenses/Pillow.md) |
 | PyInstaller | 6.22.3; GPLv2+ with distribution exception | [Full text and exception](licenses/PyInstaller.md) |
 | PyInstaller hooks | 2026.7; component terms in the hook package | [Full text](licenses/PyInstaller-hooks.md) |
 | UPX executable packer | 5.3.1; GPL with special exception for packed executables | [Full text and exception](licenses/UPX.md), [corresponding source](licenses/upx-5.3.1-src.tar.xz) |

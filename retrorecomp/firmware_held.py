@@ -1,6 +1,6 @@
 """What the firmware options hold, in a line or one per zone, for the Options page (interface code, MIT).
 
-A machine that picks a BIOS per game (PlayStation, Mega-CD) says it zone by zone: the image its games would get from the file or folder
+A machine that picks a BIOS per game (PlayStation, Mega-CD, Saturn) says it zone by zone: the image its games would get from the file or folder
 set, or that the zone has none. A machine that uses one image for every game names that image. The words come from the machine's own
 choice (`choose`, `candidates`, `find`), never from a second rule here, so the line and the conversion agree.
 
@@ -78,11 +78,16 @@ def _cdi_cartridge(path, tr) -> str:
 
 
 def _saturn(path, tr) -> str:
-    from .saturn_bios import SaturnBiosError, find
-    try:
-        return _one(tr, find(path)[1])
-    except SaturnBiosError:
-        return _one(tr, '')
+    """The two zones whose discs are converted (saturn_bios.ZONES)."""
+    from .saturn_bios import SUPPORTED, SaturnBiosError, find
+    zones = []
+    for zone, area in (('jp', 'J'), ('us', 'U')):
+        try:
+            text = SUPPORTED[find(path, area)[2]] if path else tr('firmware_zone_missing')
+        except SaturnBiosError:
+            text = tr('firmware_zone_missing')
+        zones.append((zone, text.removesuffix(')').rpartition('BIOS ')[2]))
+    return _zones(tr, zones)
 
 
 def _amiga_cd(system: str):
@@ -97,9 +102,9 @@ def _amiga_cd(system: str):
     return held_there
 
 
-ZONED = {'megacd_bios': _megacd, 'psx_bios': _psx}       # said even when nothing is set
+ZONED = {'megacd_bios': _megacd, 'psx_bios': _psx, 'saturn_bios': _saturn}       # said even when nothing is set
 SINGLE = {'gba_bios': _gba, 'atarist_tos': _tos, 'pcecd_system_card': _pcecd, 'cdi_player_rom': _cdi, 'cdi_cartridge_rom': _cdi_cartridge,
-          'saturn_bios': _saturn, 'cd32_roms': _amiga_cd('cd32'), 'cdtv_roms': _amiga_cd('cdtv')}
+          'cd32_roms': _amiga_cd('cd32'), 'cdtv_roms': _amiga_cd('cdtv')}
 
 
 def _by_content(option: str, path: Path, tr) -> str:

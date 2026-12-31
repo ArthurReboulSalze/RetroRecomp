@@ -104,7 +104,7 @@ class SegaSaturnProfile(SystemProfile):
 
     def request_identity(self, item, options: dict, settings: dict) -> None:
         from ..saturn_bios import bios_identity
-        settings['machine_identity'] = bios_identity(options.get('saturn_bios'))
+        settings['machine_identity'] = bios_identity(options.get('saturn_bios'), item.identity.header.area)
         settings.pop('saturn_bios', None)
 
     def convert(self, path, **options):

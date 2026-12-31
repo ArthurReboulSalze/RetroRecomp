@@ -24,7 +24,7 @@ SKIPPED = frozenset(('zxs', 'cpc'))
 # Options whose recogniser cannot tell the firmware by its digest: taken back only when the report recorded the SHA-256 of those very bytes.
 WEAK = frozenset(('msx2plus_kanji', 'atarist_tos'))
 # Options that name a folder (the machine picks its image there).
-FOLDERS = frozenset(('psx_bios', 'megacd_bios', 'amiga_kickstart', 'a1200_kickstart', 'atarist_tos', 'cd32_roms', 'cdtv_roms'))
+FOLDERS = frozenset(('psx_bios', 'megacd_bios', 'saturn_bios', 'amiga_kickstart', 'a1200_kickstart', 'atarist_tos', 'cd32_roms', 'cdtv_roms'))
 # Options that need several images at once, in one folder: how many. Taken back whole or not at all.
 SEVERAL = {'cd32_roms': 2, 'cdtv_roms': 2}
 MSX = frozenset(('msx', 'msx2', 'msx2plus'))

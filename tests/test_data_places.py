@@ -384,8 +384,9 @@ class StartTests(PlacesCase):
         self.put('Retro-Recomp.json', '{"language": "de"}')
         from retrorecomp import cli_doctor
         self.assertEqual(cli_doctor.loose_files(), ['Retro-Recomp.json'])
-        done = self.run_converter('games', '--json')
-        self.assertEqual(json.loads(done.stdout)['command'], 'games')           # stdout stays the command's own
+        # a command that reads the settings and no game: `games` would look through the real games folder, which the data folder does not move
+        done = self.run_converter('folder-icons', '--json')
+        self.assertEqual(json.loads(done.stdout)['command'], 'folder-icons')           # stdout stays the command's own
         self.assertIn('Data folder tidied', done.stderr)
         self.assertEqual(cli_doctor.loose_files(), [])
 
