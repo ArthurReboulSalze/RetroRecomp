@@ -197,7 +197,8 @@ static void writes_tick(bool now) {
    const bool due = rr_c64_writes_pending(session) != 0;
    if (writes_hold.held) { writes_hold.refused += due; return; }
    if (!writes_path[0] || !(due || now) || !(size = rr_c64_writes_serialize(session, &data))) return;
-   if (!write_file(writes_path, "", 0, data, size)) fprintf(stderr, "The disk writes could not be saved.\n");
+   writes_hold.failed = !write_file(writes_path, "", 0, data, size);
+   if (writes_hold.failed) fprintf(stderr, "The disk writes could not be saved.\n");
    free(data);
 }
 

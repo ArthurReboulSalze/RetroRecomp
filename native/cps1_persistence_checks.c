@@ -12,6 +12,9 @@
 #include "platform_io.h"
 #include "cps1_eeprom.h"
 #include "cps1_persistence.h"
+#ifndef _WIN32
+#include <unistd.h>
+#endif
 
 static cps1_eeprom chip;
 size_t cps1_eeprom_size(void) { return CPS1_EEPROM_BYTES; }
@@ -32,6 +35,15 @@ static void sleep_ms(unsigned ms)
 #else
     struct timespec t = {ms / 1000, (long)(ms % 1000) * 1000000L};
     nanosleep(&t, NULL);
+#endif
+}
+static void remove_folder(const wchar_t *path)
+{
+#ifdef _WIN32
+    RemoveDirectoryW(path);
+#else
+    char name[4096];
+    if (rr_to_utf8(path, name, sizeof name)) rmdir(name);
 #endif
 }
 static int file_appears_within(unsigned ms)
@@ -157,6 +169,25 @@ int main(void)
     rr_cps1_save_frame();
     expect("a change with side effects on is written", file_appears_within(4000));
     expect("closing after it is fine", rr_cps1_save_close());
+
+    /* a write that fails (a folder where the staged file goes) is to be told, once play goes on; a new start forgets it */
+    {
+        wchar_t file_path[32768], staged[32768];
+        rr_cps1_save_path(file_path, 32768);
+        blank();
+        expect("a start has no failed write", rr_cps1_save_begin() && !rr_cps1_save_failed());
+        swprintf(staged, 32768, L"%ls.%lu.tmp", file_path, rr_process_id());
+        rr_mkdir(staged);
+        chip.data[9] = 0x77; chip.changed = 1;
+        rr_cps1_save_frame();
+        for (int i = 0; i < 100 && !rr_cps1_save_failed(); ++i) sleep_ms(50);
+        expect("a write that fails is known", rr_cps1_save_failed() && !rr_cps1_save_held() && !rr_cps1_save_aside());
+        rr_cps1_save_close();
+        remove_folder(staged);
+        blank();
+        expect("and the file is as it was", rr_cps1_save_begin() && !rr_cps1_save_failed() && chip.data[9] == 0xff);
+        rr_cps1_save_close();
+    }
 
     /* a multiplayer guest (hostkit.h side_effects off for the whole session): it starts on its own file, is handed the host's image in memory
      * (what cps1_eeprom_load does), asks for no file whatever the game writes, and closing writes none: its own file is as it was */

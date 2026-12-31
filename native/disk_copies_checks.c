@@ -149,11 +149,12 @@ int main(int argc, char **argv)
     make_folder(blocked);                                                     /* the staged file cannot be opened */
     disk_b[102] = 0xCC;
     rr_disk_copies_written(&c, 1);
-    expect("a failed write leaves the disk marked", !rr_disk_copies_save(&c) && c.disk[1].dirty);
+    expect("a failed write leaves the disk marked", !c.failed && !rr_disk_copies_save(&c) && c.disk[1].dirty);
+    expect("and is to be told", c.failed);
     expect("and the old copy whole", read_file("timed", "disk-2.dsk", read_back, sizeof read_back) == (long)sizeof disk_b
            && read_back[101] == 0xDD && read_back[102] != 0xCC);
     remove_folder(blocked);
-    expect("tried again, it is written", rr_disk_copies_save(&c) && !c.disk[1].dirty
+    expect("tried again, it is written", rr_disk_copies_save(&c) && !c.failed && !c.disk[1].dirty
            && read_file("timed", "disk-2.dsk", read_back, sizeof read_back) == (long)sizeof disk_b && read_back[102] == 0xCC);
 
     /* The clean end of a match: the previous copy kept as .bak, then the match's disk. */

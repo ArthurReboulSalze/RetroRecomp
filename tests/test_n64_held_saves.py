@@ -127,6 +127,21 @@ int main(int argc, char **argv) {
     game_saves('l');
     CHECK(file_is(file, 'o', SAVE_BYTES - 1) && !there(aside) && saves_hold.refused == 2);
 
+    /* a save that cannot be written (a folder where it is staged): known, the file as it was, written at a later look */
+    write_file('h', SAVE_BYTES);
+    start();
+    char staged[1200];
+    wchar_t folder[1200];
+    snprintf(staged, sizeof staged, "%s.tmp", file);
+    rr_from_utf8(staged, folder, 1200);
+    CHECK(!saves_hold.failed);
+    rr_mkdir(folder);
+    game_saves('f');
+    CHECK(file_is(file, 'h', SAVE_BYTES) && saves_hold.failed);
+    drop_folder(staged);
+    saves_store();
+    CHECK(file_is(file, 'f', SAVE_BYTES) && !saves_hold.failed);
+
     /* a match's end, on the host: the save written back, the one before kept; nothing before that */
     write_file('h', SAVE_BYTES);
     start();

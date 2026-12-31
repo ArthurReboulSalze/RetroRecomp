@@ -1947,7 +1947,7 @@ X68000 too, without asking again**.
   player's own key), where the rows are since 1.15 (the old words said F3). Only play without a halt counts: a turn that runs no live frame (a menu, a pause, a match
   that waits for another player), a loaded state, a restart, a speed change or a window that is not seen starts the count again, and the wait for
   another player's frame is taken off. It reads the clock, never the machine.
-  Beetle PSX and PSXRecomp say theirs; the other machines are not watched. Self-tests: `tools/hostkit_heavy_selftest.py` (a made-up clock: a slow PC is told once,
+  Beetle PSX, PSXRecomp, the Saturn and the Nintendo 64 say theirs; no other machine draws above its console's resolution. Self-tests: `tools/hostkit_heavy_selftest.py` (a made-up clock: a slow PC is told once,
   each of these halts never brings the notice) and `tools/psxr_controls_selftest.py`, a game made too slow on purpose.
 * <a id="d71"></a>**D71 — A restarted game comes back in front, where it was** (Arthur, 26 December 2026: after a restart the window did
   not always come back in front, on any machine).

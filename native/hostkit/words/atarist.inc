@@ -3,6 +3,8 @@ static const char *const rr_words_atarist[][5] = {
     {"Acts as","Sert de","Funziona come","Actua como","Dient als"},
     {"Both","Les deux","Entrambi","Ambos","Beides"},
     {"Ctrl+Alt+Page Down  Next disk","Ctrl+Alt+Page bas  Disquette suivante","Ctrl+Alt+Pag giu  Disco successivo","Ctrl+Alt+Av Pag  Disco siguiente","Strg+Alt+Bild ab  Naechste Diskette"},
+    {"Eject is not available on the Atari ST","Pas d'ejection sur l'Atari ST","Espulsione non disponibile sull'Atari ST","Expulsar no disponible en el Atari ST","Auswerfen gibt es beim Atari ST nicht"},
+    {"Only drive A is used","Seul le lecteur A est utilise","Si usa solo il drive A","Solo se usa la unidad A","Nur Laufwerk A wird benutzt"},
     {"Pad or mouse","Pad ou souris","Pad o mouse","Pad o raton","Pad oder Maus"},
     {"Pad: both","Manette : les deux","Pad: entrambi","Mando: ambos","Pad: beides"},
     {"Pad: joystick","Manette : joystick","Pad: joystick","Mando: joystick","Pad: Joystick"},

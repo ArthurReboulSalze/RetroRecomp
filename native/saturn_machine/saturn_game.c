@@ -13,6 +13,7 @@
 #include "runtime_i18n.h"
 #include "saturn_game_config.h"
 #include "saturn_host.h"
+#include "save_read.h"
 
 int saturn_runner_main(int argc, char **argv);
 
@@ -43,6 +44,19 @@ static const char *save_fault(const char *battery) {
     }
     snprintf(said, sizeof(said), "%s\n%s", rr_saturn_save_sentence(), battery);
     return said;
+}
+
+/* A backup, a synchronisation or an antivirus may hold the save for a moment, and the runner reads it once: it is given the two seconds of every machine
+   (save_read.h) before the runner starts. Still held then, it stops the start as before (save_fault), and is not touched. */
+static void wait_for_save(const char *battery) {
+    wchar_t path[4096];
+    unsigned tries = RR_SAVE_TRIES;
+    uint8_t *data;
+    size_t size;
+    if (!rr_from_utf8(battery, path, 4096))
+        return;
+    rr_save_read(path, 1u << 20, &tries, &data, &size);
+    free(data);
 }
 
 /* The options of the engine's runner this game always has, a check's run included: the second SH-2's own copy of some words (saturn_words.py). */
@@ -102,6 +116,7 @@ int main(int argc, char **argv) {
     if (!getenv("RETRORECOMP_HOST_TEST_FRAMES"))
         runner[given++] = "--host-clock";
     given += own_words(runner + given);
+    wait_for_save(battery);
     rr_saturn_host_mode = true;
     const int result = saturn_runner_main(given, runner);
     if (result && argc == 1) {

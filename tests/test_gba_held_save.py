@@ -94,6 +94,19 @@ static void check_run(bool link) {
    CHECK(holds(path, full('n').c_str()) && !dirty);
    if (link) CHECK(holds((save + ".bak").c_str(), full('m').c_str()));
    g_link.reset();
+   if (!link) {      /* a save that cannot be written (a folder where it is staged): to be told until one is, the file as it was */
+      const std::string staged = save + ".tmp-" + std::to_string((unsigned long)rr_process_id());
+      wchar_t folder[1100];
+      rr_from_utf8(staged.c_str(), folder, 1100);
+      CHECK(!rrgba_save_failed());
+      rr_mkdir(folder);
+      game_writes('f'); flush_battery();
+      CHECK(rrgba_save_failed() && dirty && holds(path, full('n').c_str()));
+      drop_folder(staged.c_str());
+      flush_battery();
+      CHECK(!rrgba_save_failed() && holds(path, full('f').c_str()));
+      game_writes('n'); flush_battery();
+   }
    /* held at the start: a blank chip, told once, and nothing over the file, even once it is free */
    hold(path); start(); let_go(path);
    if (link) g_link = std::make_unique<Link>();
@@ -206,7 +219,7 @@ class GbaHeldSaveTests(unittest.TestCase):
         from retrorecomp.platforms import build_executable, cmake_target_args
         common = in_utf8(COMMON).replace('#include "save_read.h"', 'extern "C" {\n#include "save_set_aside.h"\n}\n#include "save_read.h"')
         source = common + ENGINE + functions('make_parent_folders', 'write_atomically', 'save_size_fits', 'keep_link_image', 'take_save', 'tell_unkept_save', 'flush_battery', 'find_section',
-                                             'chip_image', 'discard_unwritten_save', 'match_save_image', 'rrgba_session_save', 'rrgba_session_save_commit', 'rrgba_save_refused', 'rrgba_save_aside') + MAIN
+                                             'chip_image', 'discard_unwritten_save', 'match_save_image', 'rrgba_session_save', 'rrgba_session_save_commit', 'rrgba_save_refused', 'rrgba_save_aside', 'rrgba_save_failed') + MAIN
         with tempfile.TemporaryDirectory(prefix='rr-gba-held-') as folder:
             root = Path(folder)
             (root / 'harness.cpp').write_text(source, encoding='utf-8')

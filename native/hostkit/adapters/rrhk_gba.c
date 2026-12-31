@@ -50,7 +50,7 @@ static bool run_frame(uint16_t p1, uint16_t p2) {
     if (rrgba_state_other_bios()) rrhk_notice(rr_tr("This quick state was made with another BIOS"), 4000);
     return rrgba_frame_pads(p1, p2);
 }
-static unsigned save_notice(void) { return rrc_save_aside_notice(rrgba_save_aside()); }
+static unsigned save_notice(void) { return rrc_save_state_notice(rrgba_save_failed(), rrgba_save_aside()); }
 static void pause_machine(bool paused) { (void)paused; }
 static size_t audio(int16_t *pcm, size_t capacity) { return rrgba_audio(pcm, capacity); }
 static bool audio_enable(unsigned rate) { (void)rate; return true; }

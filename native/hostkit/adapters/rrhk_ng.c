@@ -111,7 +111,7 @@ static bool coin_slot(void) { return !rr_ng_aes(); }     /* the F1 page's « Coi
 static bool key_event(RrhkUi *ui, SDL_Scancode key, bool *running) {
     if (key == SDL_SCANCODE_F11) {
         if (rr_ng_arcade_only() && !rr_ng_home_available()) {
-            rrhk_notice("Arcade Only", 2500);
+            rrhk_notice(rr_tr("F11 Arcade Only"), 2500);
         } else if (rr_ng_home_available() || rr_ng_aes_available()) {
             const int next = other_system(chosen_system());
             /* base-only (docs/HOST_KIT.md D36): neogeo_main.c reads it from the base file before the kit starts. One key for the

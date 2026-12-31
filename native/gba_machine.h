@@ -25,6 +25,7 @@ uint64_t rrgba_frames(void);
 void rrgba_side_effects(bool allowed);                  /* off for a guest in a session: the cartridge save is never written */
 size_t rrgba_session_save(void *out, size_t capacity);  /* the cartridge save image of this PC (the host's travels to every seat), outside a match the chip's bytes, none for a blank chip; out NULL: its size */
 bool rrgba_session_save_commit(void);                   /* the host, at a clean end of a match: its save in memory goes to its own file, the previous one kept as .bak */
+bool rrgba_save_failed(void);                           /* the last save could not be written: its file is as it was */
 unsigned rrgba_save_refused(void);                      /* the times the player is to be told that another program holds the save: nothing is saved in this run (save_read.h) */
 bool rrgba_save_aside(void);                            /* the save file was not one of this game's chip: set aside at the start */
 bool rrgba_session_save_put(const void *in, size_t size); /* play on the host's save image, in memory only (a guest never writes its own) */

@@ -46,7 +46,7 @@ enum { HEADER = 96, PAYLOAD_MAX = 128 };
 static const uint8_t magic[8] = {'R', 'R', 'C', 'P', 'S', 'E', '0', '1'};
 enum { TICK_MS = 50, STABLE_TICKS = 20 };       /* the contents are written after 1 s without a change */
 static bool active, held, aside;
-static rr_flag blocked, stopping;
+static rr_flag blocked, failed, stopping;
 static wchar_t save_path[32768];
 static rr_lock lock = RR_LOCK_INIT;
 static uint8_t snapshot[PAYLOAD_MAX];
@@ -153,7 +153,7 @@ static bool flush_snapshot(void)
     const bool needed = wanted != written;
     release();
     if (!needed) return true;
-    if (!write_atomic(data, size, false)) { flag_store(&blocked, true); return false; }   /* a failed write stops further tries, play goes on */
+    if (!write_atomic(data, size, false)) { flag_store(&failed, true); flag_store(&blocked, true); return false; }   /* a failed write stops further tries, play goes on */
     acquire();
     written = wanted;
     release();
@@ -188,6 +188,7 @@ bool rr_cps1_save_begin(void)
 {
     active = held = aside = false;
     flag_store(&blocked, false);
+    flag_store(&failed, false);
     flag_store(&stopping, false);
     worker_started = false;
     generation = written = 0;
@@ -210,6 +211,7 @@ bool rr_cps1_save_begin(void)
 
 bool rr_cps1_save_held(void) { return held; }
 bool rr_cps1_save_aside(void) { return aside; }
+bool rr_cps1_save_failed(void) { return flag_load(&failed); }
 void rr_cps1_save_side_effects(bool allowed) { effects_allowed = allowed; }
 
 void rr_cps1_save_frame(void)

@@ -190,7 +190,7 @@ static int auto_disc = 1;    /* the automatic disc change (psx_session.c): the p
 static int card_option;     /* --card: a headless run reads and writes this card file as the window does its own (evidence) */
 static RrSaveHold card_hold;     /* the card's file at the start (save_read.h) */
 static int card_aside;           /* it was set aside: a session opened again (the renderer, a restart) finds no file any more */
-unsigned rr_psx_card_notice(void) { return card_hold.held ? 3 : card_aside; }      /* RrhkMachine.save_notice: RRHK_SAVE_IN_USE, RRHK_SAVE_ASIDE or 0 */
+unsigned rr_psx_card_notice(void) { return card_hold.held ? 3 : card_hold.failed ? 5 : card_aside; }      /* RrhkMachine.save_notice: RRHK_SAVE_IN_USE, RRHK_SAVE_FAILED, RRHK_SAVE_ASIDE or 0 */
 
 RrPsxSession *rr_psx_host_session(void) { return session; }
 
@@ -266,7 +266,8 @@ static void card_sync(int load) {
     if (matched && !effects_allowed) return;   /* a match: no seat writes until the host's commit at its clean end */
     uint64_t h = fnv(card, size, FNV_BASIS);
     if (h == card_hash || card_hold.held) return;
-    if (card_write(card, size)) card_hash = h;
+    card_hold.failed = !card_write(card, size);
+    if (!card_hold.failed) card_hash = h;
 }
 
 /* Bytes into a file whole: a temporary file beside it, then a rename over it (an interrupted write leaves the old file). */

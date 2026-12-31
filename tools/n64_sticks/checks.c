@@ -123,6 +123,9 @@ static void held_save_checks(void) {
     CHECK(told && !rrhk_adapter()->save_notice());
     saves_hold.aside = true;                         /* one of another size, set aside: the kit's to say (RrhkMachine.save_notice; it waits here, where no state file is named) */
     CHECK(rrhk_adapter()->save_notice() == RRHK_SAVE_ASIDE);
+    saves_hold.failed = true;                        /* a save that could not be written says more */
+    CHECK(rrhk_adapter()->save_notice() == RRHK_SAVE_FAILED);
+    saves_hold.failed = false;
 }
 
 static bool player_frame(void) {
@@ -150,6 +153,16 @@ static bool player_frame(void) {
     ++step;
     step_frame = 0;
     return true;
+}
+
+/* « Resolution too heavy » (HOST_KIT D72): how many times the console's resolution the renderer draws at, supersampling included; the picture shown keeps its row's size. */
+static void drawn_scale_checks(const RrhkMachine *machine) {
+    static const int drawn[4][2] = {{1, 2}, {2, 4}, {4, 8}, {8, 8}};
+    for (int r = 0; r < 4; ++r) for (int s = 0; s < 2; ++s) {
+        machine->gfx_apply(G_RESOLUTION, r); machine->gfx_apply(G_SUPERSAMPLING, s);
+        CHECK(machine->drawn_scale && machine->drawn_scale() == drawn[r][s] && n64_scale == 1 << r);
+    }
+    machine->gfx_apply(G_RESOLUTION, 0); machine->gfx_apply(G_SUPERSAMPLING, 0);
 }
 
 /* The CPU's speed (HOST_KIT D14): the row, its file, --cpu-factor and a session's value. */
@@ -204,6 +217,7 @@ int main(int argc, char **argv) {
     static const SDL_GameControllerButton c_rows[4] = {RRHK_PAD_RSTICK_UP, RRHK_PAD_RSTICK_DOWN, RRHK_PAD_RSTICK_LEFT, RRHK_PAD_RSTICK_RIGHT};
     for (int a = 0; a < 4; ++a) CHECK(n64_actions[N_CUP + a].pad[0] == c_rows[a]);
     cpu_speed_checks(machine);
+    drawn_scale_checks(machine);
     const int status = player_run_windowed("N64 sticks");
     CHECK(status == 0);
     CHECK(step == sizeof steps / sizeof steps[0]);

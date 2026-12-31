@@ -51,6 +51,8 @@ static bool saves_allowed = true;    /* false in a game started for a match, eve
 static const char *battery_path_kept; /* the same, also for the write of a match's end */
 static SaturnBattery battery_kept, battery_seen;
 static unsigned battery_frames;
+static bool battery_failed;
+bool rr_saturn_save_failed(void) { return battery_failed; }
 static bool own_save_refused;        /* in a match: this seat's file is damaged or closed to us; only the host's record may start the game */
 
 static bool battery_same(const SaturnBattery *a, const SaturnBattery *b) {
@@ -64,7 +66,7 @@ static void battery_frame(void) {
     static SaturnBattery now;
     saturn_machine_get_battery(machine, &now);
     if (!battery_same(&now, &battery_kept) && battery_same(&now, &battery_seen)) {
-        saturn_battery_write(battery_file, machine);      /* it says so itself when it cannot; the next change, and the end, try again */
+        battery_failed = !saturn_battery_write(battery_file, machine);      /* told by the kit; the next change, and the end, try again */
         battery_kept = now;
     }
     battery_seen = now;

@@ -16,3 +16,5 @@ static bool rrc_save_held_notice(unsigned refused, bool whole) {
 }
 /* RrhkMachine.save_notice of these machines: the file was not one the game can use and was set aside; the game saves again. */
 static inline unsigned rrc_save_aside_notice(bool aside) { return aside ? RRHK_SAVE_ASIDE : 0; }
+/* The same, and a save that could not be written (RrSaveHold.failed), which says more. */
+static inline unsigned rrc_save_state_notice(bool failed, bool aside) { return failed ? RRHK_SAVE_FAILED : rrc_save_aside_notice(aside); }

@@ -426,7 +426,9 @@ LEGACY_GAME_STAMPS: dict[str, tuple[str, ...]] = {
 # both, only its profile named its cover sources.
 DEVELOPMENT_GAME_STAMPS: dict[str, tuple[str, ...]] = {
     'saturn': ('46ed27468ce7c78c38ad361c6ae8ceead3d2fe582a710db3d88a2ec7f5d9bdda',
-               '083d935d8991b5e1e3d11917b5ba928ec0787f4b3d8e86f0f668d05e5a5d3545'),
+               '083d935d8991b5e1e3d11917b5ba928ec0787f4b3d8e86f0f668d05e5a5d3545',
+               # main 114e34808: then only how a save is read again and told (native/saturn_machine/saturn_game.c, saturn_host.c) and a disc's own BIOS
+               '3dab35935974e8c907d71f2a1728947a87983cfdb28912ac6451b218d8fb5cd7'),
     # The Amiga of 31 December 2026: a sentence of the log names the release by its number, nothing else.
     'amiga': ('7ea2d48a66539ecc32d1468969670ac04b9eee0bf31881955587ad4ebcf29f32',),
     'amiga/chips': ('ed472c23bb16bd9557ca9debca658663a8c440e87e4ff67312436bb5a589e2b9',),

@@ -43,6 +43,7 @@ static struct {
     bool saved;                /* this run wrote .last when it closed */
     bool skip;                 /* this stop must not save (a Neo Geo restarting itself in its other mode) */
     bool save_told;            /* the player was told what became of the save file (RrhkMachine.save_notice) */
+    bool save_failed_told;     /* ... and that a save could not be written: once a run, whatever is tried since */
     bool save_moved;           /* a session was set aside for a newer save: to be told */
     bool stuck;                /* that session could not be moved (another program has it open): never loaded in this run, tried again at its close */
     bool save_held, whole;     /* rrhk_save_held: this run plays without the game's save; the states hold all of it */
@@ -214,6 +215,13 @@ void rrhk_save_held(bool whole) {
 static void resume_save_notice(const RrhkMachine *m) {
     /* A file that could not be used may be half of a newer one, still being copied: a run that left it there keeps no session that would go over it. */
     const unsigned what = m->save_notice && !rrhk_session_waiting() && !rrhk_session_guest() ? m->save_notice() : 0;
+    if (what == RRHK_SAVE_FAILED) {           /* the last session keeps what the file could not take: it is written as ever */
+        if (resume.save_failed_told || resume.load_due || resume.retry) return;
+        resume.save_failed_told = true;
+        fprintf(stderr, "[host] the game's save could not be written: its file is as it was\n");
+        rrhk_notice(rr_tr("Save not updated"), 12000);
+        return;
+    }
     if (what >= RRHK_SAVE_OFF) rrhk_save_held(true);
     if (!what || what == RRHK_SAVE_LEFT || resume.save_told || resume.load_due || resume.retry) return;
     resume.save_told = true;

@@ -16,12 +16,13 @@ enum {
     RR_CART_SAVE_SET_ASIDE = 1
 };
 
-/* RrCartSave.notice, what the player is to be told of the file found at the start; the numbers of hostkit.h's RrhkMachine.save_notice. */
+/* RrCartSave.notice, what the player is to be told of the file found at the start, then of a write that failed; the numbers of hostkit.h's RrhkMachine.save_notice. */
 enum {
     RR_CART_SAVE_NOTICE_ASIDE = 1,   /* an unusable file was set aside, the game starts blank */
     RR_CART_SAVE_NOTICE_OFF = 2,     /* it could not be: the file stays untouched, saving is off */
     RR_CART_SAVE_NOTICE_HELD = 3,    /* another program holds the file (save_read.h): left alone for the whole run, saving is off */
-    RR_CART_SAVE_NOTICE_LEFT = 4     /* an unusable file, without RR_CART_SAVE_SET_ASIDE: left alone, saving is off; the machine has its own words */
+    RR_CART_SAVE_NOTICE_LEFT = 4,    /* an unusable file, without RR_CART_SAVE_SET_ASIDE: left alone, saving is off; the machine has its own words */
+    RR_CART_SAVE_NOTICE_FAILED = 5   /* the last write failed (a full disk, a folder closed to it): the file is as it was, tried again; gone once one succeeds */
 };
 
 typedef struct {
@@ -55,7 +56,7 @@ bool rr_cart_save_open(RrCartSave *save, const wchar_t *path, size_t size, const
                        RrCartSaveInstall install, void *context);
 /* True once a file is open. */
 bool rr_cart_save_active(const RrCartSave *save);
-/* Writes the memory when it has been quiet for two seconds, or at once with force. False: this write failed (retried later).
+/* Writes the memory when it has been quiet for two seconds, or at once with force. False: this write failed (retried later, RR_CART_SAVE_NOTICE_FAILED).
  * Call only when active. `memory` NULL: only the pacing is applied. */
 bool rr_cart_save_flush(RrCartSave *save, const uint8_t *memory, size_t size, const uint32_t *words, uint64_t now_ms, bool force);
 /* A multiplayer match ended cleanly: the host writes the memory as it is now to its own file once, atomically, and keeps the file it

@@ -72,6 +72,8 @@ static void gfx_apply(int option, int value) {
                                                    .halve = chosen[GFX_SUPERSAMPLING] != 0, .filter = (SaturnTextureFilter)chosen[GFX_TEXTURE_FILTER]});
 }
 
+static int drawn_scale(void) { return 1 << (chosen[GFX_RESOLUTION] + chosen[GFX_SUPERSAMPLING]); }      /* D72: the points of the finer picture, all drawn by the processor */
+
 static int players(void) { return 2; }
 static void reset(void) { rr_saturn_restart(); rrhk_autofire_reset(); }
 /* A start that the save stopped (saturn_game.c): its words are this adapter's, also when the kit never started. */
@@ -181,6 +183,7 @@ static bool run_frame(uint16_t p1, uint16_t p2) {
     }
     return ran;
 }
+static unsigned save_notice(void) { return rr_saturn_save_failed() ? RRHK_SAVE_FAILED : 0; }      /* a file that cannot be read stops the start (saturn_game.c) */
 static const uint32_t *pixels(void) { int w, h; return rr_saturn_pixels(&w, &h); }
 /* Before the first frame is drawn the machine has no picture yet (0 x 0): the window opens at the Saturn's usual 320 x 224, blank,
    and the host kit follows the game's own size from its first frame on. */
@@ -212,11 +215,11 @@ const RrhkMachine *rrhk_adapter(void) {
             .reset = reset, .run_frame = run_frame, .pause = pause_machine,
             .pixels = pixels, .visible_width = visible_width, .visible_height = visible_height,
             .raster_height = raster_height, .display_width = display_width, .pixel_pitch = pixel_pitch,
-            .gfx_options = gfx_options, .gfx_option_count = GFX_COUNT, .gfx_apply = gfx_apply,
+            .gfx_options = gfx_options, .gfx_option_count = GFX_COUNT, .gfx_apply = gfx_apply, .drawn_scale = drawn_scale,
             .audio = audio, .interpreted = rr_saturn_interpreted, .audio_interpreted = rr_saturn_audio_interpreted,
             .state_path = rr_saturn_state_path, .state_ready = state_ready, .state_file = rr_saturn_state_file,
             .digest = rr_saturn_digest, .side_effects = rr_saturn_saves_allowed,       /* the delay tier: no snapshot in memory */
-            .session_save = rr_saturn_battery_image, .session_save_put = rr_saturn_battery_put, .session_save_commit = rr_saturn_battery_commit,
+            .session_save = rr_saturn_battery_image, .session_save_put = rr_saturn_battery_put, .session_save_commit = rr_saturn_battery_commit, .save_notice = save_notice,
             .native_caption = RRHK_CORE_CAPTION,
             .pointer = RR_SATURN_GUN ? RRHK_POINTER_JUSTIFIER : RRHK_POINTER_NONE, .pointer_name = "Virtua Gun",
             .page = RR_SATURN_GUN ? &rrhk_pointer_page : NULL, .pointer_trigger_only = true, .pointer_active = RR_SATURN_GUN ? guns_plugged : NULL,

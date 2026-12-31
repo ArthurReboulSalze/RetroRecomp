@@ -66,7 +66,7 @@ static GBContext *g_registered_ctx;
 static std::vector<uint8_t> g_rr_session_image;
 static bool g_rr_effects = true;
 /* the kit */
-enum { RRHK_SAVE_ASIDE = 1, RRHK_SAVE_OFF = 2 };
+enum { RRHK_SAVE_ASIDE = 1, RRHK_SAVE_OFF = 2, RRHK_SAVE_FAILED = 5 };
 static bool in_match, guest;
 static int notices, held_whole = -1;
 static bool rrhk_session_active(void) { return in_match; }

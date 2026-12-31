@@ -43,6 +43,7 @@ typedef struct {
     unsigned quiet;                              /* frames since the last write */
     unsigned refused;                            /* the times the player is to be told of a held copy (RrSaveHold) */
     int aside;                                   /* a copy was set aside at the start: the player is told, and the game saves again */
+    int failed;                                  /* a copy could not be written at the last save: the player is told (hostkit.h RRHK_SAVE_FAILED), and it is tried again */
 } RrDiskCopies;
 
 /* `folder` NULL or empty: a run that keeps no copy. Returns 0 when the folder's name is too long (no copies then). */
@@ -143,7 +144,8 @@ static int rr_disk_copies_save(RrDiskCopies *c)
         if (c->disk[n].held) { c->disk[n].dirty = 0; ++c->refused; continue; }
         if (rr_disk_copy_write(c, n, NULL)) c->disk[n].dirty = 0;
     }
-    return !rr_disk_copies_dirty_any(c);
+    c->failed = rr_disk_copies_dirty_any(c);
+    return !c->failed;
 }
 
 /* Once a frame, after the machine marked this frame's writes: `written_now`, a disk was written this frame; `allowed`, this frame

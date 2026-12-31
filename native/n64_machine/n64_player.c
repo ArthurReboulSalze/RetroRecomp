@@ -220,7 +220,8 @@ static void saves_store(void) {
     uint64_t h;
     if (!saves_allowed || !memory || !size || !save_path[0] || (h = fnv(memory, size)) == save_hash) return;
     if (saves_hold.held) { saves_hold.refused++; save_hash = h; return; }      /* the player is told once for each save not kept */
-    if (write_whole(save_path, memory, size)) save_hash = h;
+    saves_hold.failed = !write_whole(save_path, memory, size);      /* tried again at the next look */
+    if (!saves_hold.failed) save_hash = h;
 }
 
 #ifdef RR_N64_WINDOWED

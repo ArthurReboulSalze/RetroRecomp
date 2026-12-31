@@ -147,7 +147,7 @@ static void again_checks(void) {
       rr_mkdir(folder);
       game_writes("late");
       writes_tick(false);
-      CHECK(!holds(writes_path, "late"));
+      CHECK(!holds(writes_path, "late") && writes_hold.failed);
       drop_folder(writes_path);
       if (closing) writes_tick(true);
       else for (int n = 0; n < 300; n++) writes_tick(false);
@@ -156,6 +156,25 @@ static void again_checks(void) {
       writes_tick(true);                          /* written once: nothing is due any more */
       CHECK(!there(writes_path));
    }
+}
+'''
+
+# The Commodore 64's: known as not written until one is.
+NOT_WRITTEN = r'''
+#define AFTER not_written_checks();
+static void writes_tick(bool now);
+static void not_written_checks(void) {
+   wchar_t folder[1100];
+   writes_hold = (RrSaveHold){0};
+   rr_from_utf8(writes_path, folder, 1100);
+   remove(writes_path);
+   rr_mkdir(folder);
+   game_writes("late");
+   writes_tick(false);
+   CHECK(writes_hold.failed);
+   drop_folder(writes_path);
+   writes_tick(true);
+   CHECK(holds(writes_path, "late") && !writes_hold.failed);
 }
 '''
 
@@ -326,6 +345,21 @@ int main(int argc, char **argv) {
       CHECK(rr_cart_save_flush(&save, memory, 8, NULL, 9000, true));
       const size_t size = bytes_of(path, before);
       CHECK(size == 120);
+      /* a save that cannot be written (a folder where it is staged): to be told until a later try succeeds, the file as it was; a match's end has its own word */
+      snprintf(folder, sizeof folder, "%s.%lu.tmp", path, (unsigned long)rr_process_id());
+      wchar_t staged[1100];
+      rr_from_utf8(folder, staged, 1100);
+      rr_mkdir(staged);
+      memcpy(memory, "no place", 8);
+      CHECK(!rr_cart_save_commit(&save, memory, 8, NULL) && !save.notice);
+      CHECK(rr_cart_save_flush(&save, memory, 8, NULL, 20000, false) && !save.notice);          /* still changing: not tried */
+      CHECK(!rr_cart_save_flush(&save, memory, 8, NULL, 22500, false) && save.notice == RR_CART_SAVE_NOTICE_FAILED);
+      CHECK(rr_cart_save_flush(&save, memory, 8, NULL, 23500, false) && save.notice == RR_CART_SAVE_NOTICE_FAILED);
+      CHECK(bytes_of(path, after) == size && !memcmp(before, after, size));
+      drop_folder(folder);
+      CHECK(rr_cart_save_flush(&save, memory, 8, NULL, 40000, false) && !save.notice && bytes_of(path, after) == size && memcmp(before, after, size));
+      memcpy(memory, "progress", 8);
+      CHECK(rr_cart_save_flush(&save, memory, 8, NULL, 50000, true) && bytes_of(path, after) == size && !memcmp(before, after, size));
       /* held for the whole start: the game plays, nothing is written over the file, whatever becomes of it since */
       memset(memory, 0, 8);
       hold(path);
@@ -695,10 +729,10 @@ FIRST_FRAMES = r'''
 typedef uint64_t Uint64;
 typedef struct { char status[128]; Uint64 status_until; } RrhkUi;
 typedef struct { unsigned (*save_notice)(void); } RrhkMachine;
-enum { RRHK_SAVE_ASIDE = 1, RRHK_SAVE_OFF, RRHK_SAVE_IN_USE, RRHK_SAVE_LEFT, SDL_SCANCODE_F5 = 1, KMOD_NONE = 0 };
+enum { RRHK_SAVE_ASIDE = 1, RRHK_SAVE_OFF, RRHK_SAVE_IN_USE, RRHK_SAVE_LEFT, RRHK_SAVE_FAILED, SDL_SCANCODE_F5 = 1, KMOD_NONE = 0 };
 static RrhkUi ui;
 static Uint64 now;
-static struct { bool save_told, load_due, retry; } resume;
+static struct { bool save_told, save_failed_told, load_due, retry; } resume;
 static struct { bool windowed; } ca = {true};
 static struct { bool port1, save_kept; char commit_path[8]; } sa;
 static const char *rrhk_swap_key_text(const char *text, char *out, size_t size) { (void)out; (void)size; return text; }
@@ -716,6 +750,7 @@ static bool rrhk_session_waiting(void) { return false; }
 static bool rrhk_session_guest(void) { return false; }
 static bool rrc_session(void) { return false; }
 static void rrhk_save_held(bool whole) { (void)whole; }
+static void c_keys_hint(char *text, size_t size) { snprintf(text, size, "keys"); }
 '''
 FIRST_FRAMES_MAIN = r'''
 static bool reads(const char *text) { return !strcmp(ui.status, text) && now < ui.status_until; }
@@ -736,6 +771,20 @@ int main(void) {
    CHECK(seen(true, false, "Save unreadable: set aside") == 300);
    sa.port1 = false; starting = true;                                              /* and its start sequence */
    CHECK(seen(true, false, "Save unreadable: set aside") == 300);
+   /* later in the game, a save that cannot be written: said once, however often it is tried and whatever becomes of it, over a file set aside before too */
+   starting = false;
+   for (int aside = 0; aside < 2; aside++) {
+      const RrhkMachine machine = {NOTICE};
+      int told = 0;
+      seen(aside, false, "");
+      for (int n = 0; n < 2000; n++, now += 20) {
+         ui.status[0] = 0;
+         writes_hold.failed = n >= 100 && n / 100 % 3 != 2;
+         resume_save_notice(&machine); FRAME();
+         told += reads("Save not updated");
+         CHECK(n < 100 ? !told : told == 1);
+      }
+   }
    printf("%s\n", failures ? "FAILED" : "PASSED");
    return failures != 0;
 }
@@ -802,6 +851,18 @@ int main(int argc, char **argv) {
    CHECK(blank() && holds(aside, "half a c") && !there(file) && rr_psx_card_notice() == 1);
    game_saves(GOOD);
    CHECK(holds(file, GOOD));
+   /* a card that cannot be written (a folder where it is staged): to be told, tried again at the next change of the picture, then no more to tell */
+   char staged[1200];
+   wchar_t folder[1200];
+   snprintf(staged, sizeof staged, "%s.tmp", file);
+   rr_from_utf8(staged, folder, 1200);
+   start();
+   rr_mkdir(folder);
+   game_saves("the next letters");
+   CHECK(holds(file, GOOD) && rr_psx_card_notice() == 5);
+   drop_folder(staged);
+   card_sync(0);
+   CHECK(holds(file, "the next letters") && !rr_psx_card_notice());
    printf("%s\n", failures ? "FAILED" : "PASSED");
    return failures != 0;
 }
@@ -915,7 +976,7 @@ class HeldSaveTests(unittest.TestCase):
                                                              'writes_load', 'writes_save', 'writes_tick') + WRITES_MAIN)
 
     def test_the_commodore_64(self):
-        self.check(COMMON + WRITES + '#define AFTER\n' + C64 + TOLD.format('writes_hold.refused') + functions('c64_machine/c64_player.c', 'open_utf8', 'read_file', 'write_file', 'writes_restore',
+        self.check(COMMON + WRITES + NOT_WRITTEN + C64 + TOLD.format('writes_hold.refused') + functions('c64_machine/c64_player.c', 'open_utf8', 'read_file', 'write_file', 'writes_restore',
                                                          'writes_load', 'writes_tick') + WRITES_MAIN)
 
     def test_the_end_of_a_match_keeps_the_bak_until_the_new_save_is_in_place(self):
@@ -935,10 +996,10 @@ class HeldSaveTests(unittest.TestCase):
         state = main[main.index('static RrSaveHold card_hold;'):main.index('RrPsxSession *rr_psx_host_session(')]
         self.check(COMMON + PSX_CARD + state + functions('psx_machine/psx_main.c', 'card_take', 'card_sync', 'make_game_folders', 'file_replace', 'card_write') + PSX_CARD_MAIN)
         adapter = (NATIVE / 'hostkit/adapters/rrhk_psx.c').read_text(encoding='utf-8')
-        self.assertIn('.save_notice = rr_psx_card_notice,', adapter)       # 1 and 3 are the kit's RRHK_SAVE_ASIDE and RRHK_SAVE_IN_USE
+        self.assertIn('.save_notice = rr_psx_card_notice,', adapter)       # 1, 3 and 5 are the kit's RRHK_SAVE_ASIDE, RRHK_SAVE_IN_USE and RRHK_SAVE_FAILED
 
     def test_a_save_set_aside_is_said_and_no_hint_takes_its_place(self):
-        kit = (functions('hostkit/adapters/rrhk_save_held.inc', 'rrc_save_held_notice', 'rrc_save_aside_notice') + functions('hostkit/adapters/rrhk_start_hint.inc', 'rrc_start_hint')
+        kit = (functions('hostkit/adapters/rrhk_save_held.inc', 'rrc_save_held_notice', 'rrc_save_aside_notice', 'rrc_save_state_notice') + functions('hostkit/adapters/rrhk_start_hint.inc', 'rrc_start_hint')
                + functions('hostkit/shell/rrhk_resume.inc', 'resume_save_notice'))
         machines = {
             'the Atari ST': """

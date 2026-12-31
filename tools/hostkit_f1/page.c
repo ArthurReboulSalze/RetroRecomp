@@ -71,6 +71,7 @@ static bool open_page(int w, int h) {
     const RrhkMachine *m = rrhk_adapter();
     if (trace) fprintf(stderr, "adapter\n");
     rrhk_bind(m);
+    rrhk_pad_keys_load();      /* as the window does: a page may name the button that holds a key (the Commodore 64's RUN/STOP) */
     rrhk_options_init(m->ini_section);
     if (trace) fprintf(stderr, "bound\n");
     if (m->machine_fkeys) rrhk_options_keyboard(m->console_name, m->machine_fkeys);

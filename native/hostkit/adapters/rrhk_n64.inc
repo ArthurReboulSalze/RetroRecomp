@@ -91,6 +91,9 @@ static void n64_gfx_apply(int option, int value) {
     if (option == G_EDGES) rr_n64_option(session, "parallel-rdp-divot-filter", n64_gfx_values[option][value]);
 }
 
+/* D72: what is drawn, the supersampled picture included (n64_scale is the size of the one that is shown). */
+static int n64_drawn_scale(void) { return 1 << (n64_resolution + (n64_supersampling && n64_resolution < 3)); }
+
 /* Headless runs never open the kit: the defaults (or `--gfx key=index`, for a capture) are applied here. */
 static void n64_gfx_defaults(void) { for (int i = 0; i < G_COUNT; ++i) n64_gfx_apply(i, n64_gfx_options[i].def); }
 static bool n64_gfx_assign(const char *assignment, bool windowed) {
@@ -279,7 +282,7 @@ static size_t n64_session_options(char *out, size_t capacity) {
  * headless run never comes through the kit. */
 static const struct { bool windowed; } ca = {true};
 #include "hostkit/adapters/rrhk_save_held.inc"
-static unsigned n64_save_notice(void) { return rrc_save_aside_notice(saves_hold.aside); }
+static unsigned n64_save_notice(void) { return rrc_save_state_notice(saves_hold.failed, saves_hold.aside); }
 
 static bool n64_run_frame(uint16_t p1, uint16_t p2) {
     const uint64_t frame = frame_number;
@@ -398,7 +401,7 @@ const RrhkMachine *rrhk_adapter(void) {
             .cost_enabled = n64_cost_enabled, .cost = n64_cost,
             .analog_sticks = 1, .wheel = RRHK_WHEEL_PLUGGED, .rumble = true, .native_caption = RRHK_CORE_CAPTION,
             .widescreen = true,   /* GoldenEye 007, Perfect Dark, Banjo-Tooie... squeeze a 16:9 picture with their own option */
-            .gfx_options = n64_gfx_options, .gfx_option_count = G_COUNT, .gfx_apply = n64_gfx_apply,
+            .gfx_options = n64_gfx_options, .gfx_option_count = G_COUNT, .gfx_apply = n64_gfx_apply, .drawn_scale = n64_drawn_scale,
             .digest = n64_digest, .side_effects = n64_side_effects, .session_begin = n64_session_begin,
             .stick_actions = n64_stick_actions,
             .session_save = n64_session_save, .session_save_put = n64_session_save_put, .session_save_commit = saves_commit, .save_notice = n64_save_notice,

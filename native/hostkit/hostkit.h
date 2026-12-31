@@ -597,14 +597,16 @@ typedef struct RrhkMachine {
     const char *const *words;
     size_t word_count;
     /* What became of the game's save file at this start (RRHK_SAVE_*, 0: nothing to say), for a machine that keeps one file (native/cart_save.c) and whose
-     * states hold all of it. The kit asks at each frame, tells the player once and, for a file left where it is (2 to 4), does what rrhk_save_held says:
-     * the adapter gives this hook and nothing else. A match's guest is told nothing: it plays on the host's save. NULL: the machine keeps no such file. */
+     * states hold all of it; then, on any machine, whether its last save could not be written (RRHK_SAVE_FAILED). The kit asks at each frame, tells the player once
+     * of each and, for a file left where it is (2 to 4), does what rrhk_save_held says: the adapter gives this hook and nothing else. A match's guest is told
+     * nothing: it plays on the host's save. NULL: the machine keeps no such file. */
     unsigned (*save_notice)(void);
 } RrhkMachine;
 enum { RRHK_SAVE_ASIDE = 1,      /* it could not be used and was set aside: the game started blank */
        RRHK_SAVE_OFF = 2,        /* it could not be used nor set aside: left there, nothing is saved in this run */
        RRHK_SAVE_IN_USE = 3,     /* another program holds it: left alone, nothing is saved in this run */
-       RRHK_SAVE_LEFT = 4 };     /* it could not be used and stays there, nothing is saved in this run: the machine tells the player itself */
+       RRHK_SAVE_LEFT = 4,       /* it could not be used and stays there, nothing is saved in this run: the machine tells the player itself */
+       RRHK_SAVE_FAILED = 5 };   /* the game saved and its file could not be written (a full disk, a folder closed to it): the file is as it was, a later save is tried */
 
 #define RRHK_PRECISION_MATCH 2       /* RrhkMachine.precision(RRHK_PRECISION_MATCH + value): this run only, never saved */
 
@@ -678,6 +680,8 @@ bool rrhk_pad_axes(int player, uint64_t frame, int16_t axes[RRHK_AXES]);
  * Held: on the keyboard while the window has the focus, or on that player's gamepad. */
 unsigned rrhk_action_pressed(const SDL_Event *event, int action);
 bool rrhk_action_held(int player, int action);
+/* The gamepad's part of it, as the pad word reads it: a button, a trigger or a direction of a stick. */
+bool rrhk_action_on_pad(int player, int action);
 /* D48: the host scancode the control presses instead of the joystick, 0 for none; and a frame's pad word without those controls, the
  * keys they hold added to `held` (SDL_NUM_SCANCODES bytes). */
 int rrhk_pad_key(int player, int action);

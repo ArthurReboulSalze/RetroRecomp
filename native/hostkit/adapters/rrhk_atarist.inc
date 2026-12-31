@@ -176,7 +176,7 @@ static void s_disks(void) {
    if (want_eject) { want_eject = false; player_notice("Eject is not available on the Atari ST"); }
    if (!want_swap) return;
    want_swap = false;
-   if (swap_drive) { player_notice("Drive B is not used"); return; }
+   if (swap_drive) { player_notice("Only drive A is used"); return; }
    /* count + 1 places: the game's disks, then the save disk. */
    at = rr_st_disk_index(session) == RR_ST_SAVE_DISK ? count : rr_st_disk_index(session);
    at = (at + (swap_direction < 0 ? count : 1)) % (count + 1);
@@ -323,7 +323,7 @@ static bool s_save_commit(void) {
    return writes_path[0] && !writes_hold.held;
 }
 
-static unsigned s_save_notice(void) { return rrc_save_aside_notice(writes_hold.aside); }
+static unsigned s_save_notice(void) { return rrc_save_state_notice(writes_hold.failed, writes_hold.aside); }
 
 /* The match's disks are the host's: a guest without the host's writes starts from the export's own disks (what it wrote before is not read), and so does the host when its writes are
  * more than the match can carry. Neither writes its file during the match: the writes stay in memory. */

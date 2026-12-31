@@ -363,7 +363,8 @@ void flush_battery() {
     if (g_link || !g_save_writes || !g_api->save_dirty()) return;     // the link writes its save only at a clean end (rrgba_session_save_commit); a guest's cartridge save is never written (side_effects)
     if (g_save_hold.held) return tell_unkept_save();
     make_parent_folders(g_save_path);
-    if (!g_api->flush_save()) fprintf(stderr, "[host] the cartridge save could not be written\n");
+    g_save_hold.failed = !g_api->flush_save();
+    if (g_save_hold.failed) fprintf(stderr, "[host] the cartridge save could not be written\n");
 }
 
 void discard_unwritten_save();   // defined with the state helpers below
@@ -935,6 +936,7 @@ uint64_t rrgba_interpreted(void) { return interpreted_any(); }
 unsigned rrgba_link_seats(void) { return g_link_seats; }
 unsigned rrgba_save_refused(void) { return g_save_hold.refused; }
 bool rrgba_save_aside(void) { return g_save_hold.aside; }
+bool rrgba_save_failed(void) { return g_save_hold.failed; }
 uint64_t rrgba_frames(void) { return g_link ? link_ppu()->frame_count() : g_api ? g_api->frames() : 0; }
 
 bool rrgba_state_path(wchar_t* path, size_t capacity) { return state_location(path, capacity, "states", ".rrstate"); }

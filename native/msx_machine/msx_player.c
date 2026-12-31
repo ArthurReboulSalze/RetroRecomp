@@ -107,6 +107,7 @@ static int disks_commit(void) { return disks_write(rrhk_session_active() ? rr_di
 static void disks_at_exit(void) { if (msx_effects_allowed) disks_save(); }
 
 static bool disks_aside(void) { return copies.aside != 0; }
+static bool disks_failed(void) { return copies.failed != 0; }
 
 /* What the game wrote on the disk in drive A: that disk's copy is due (disks_save) and its bytes travel with every snapshot from
  * now on (msx_snapshot.inc). */
@@ -166,7 +167,10 @@ static MsxFdc *msx_route_fdc(void) { return NULL; }
 static unsigned msx_route_disk_count(void) { return 0; }
 static bool disks_aside(void) { return false; }
 #endif
-static unsigned msx_save_notice(void) { const unsigned sram = msx_sram_notice(); return sram ? sram : rrc_save_aside_notice(disks_aside()); }
+static unsigned msx_save_notice(void) {
+    const unsigned sram = msx_sram_notice();
+    return sram > RRHK_SAVE_ASIDE ? sram : rrc_save_state_notice(disks_failed(), sram || disks_aside());
+}
 
 /* The cartridge's battery SRAM (msx_cart.c, msx_sram.c), when the conversion found one (RR_MSX_SRAM_BIT): beside the game in a
  * window; a headless run touches no file unless --sram names one. Its report gives the memory's hash at the start and at the

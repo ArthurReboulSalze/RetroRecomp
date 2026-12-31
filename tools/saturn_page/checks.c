@@ -182,7 +182,7 @@ static void guns(void) {
 /* ---- a match: the battery memory of the engine that is not there is one byte repeated ---- */
 enum { ALONE, GUEST, HOST, NOT_BEGUN, DAMAGED_GUEST, DAMAGED_HOST };
 static uint8_t memory_byte = 1;
-static unsigned files_written;
+static unsigned files_written, writes_refused;       /* the writes to refuse first (a full disk) */
 static bool has_run;
 static int seat;
 #define DAMAGED (seat == DAMAGED_GUEST || seat == DAMAGED_HOST)
@@ -198,7 +198,7 @@ bool saturn_battery_put(SaturnMachine *machine, const uint8_t *image, size_t siz
 }
 bool saturn_battery_read(const char *path, SaturnMachine *machine) { (void)path; (void)machine; if (DAMAGED) return false; memory_byte = 3; return true; }
 bool saturn_battery_seed_host_clock(SaturnMachine *machine) { (void)machine; ++clocks_seeded; return true; }
-bool saturn_battery_write(const char *path, SaturnMachine *machine) { (void)path; (void)machine; ++files_written; return true; }
+bool saturn_battery_write(const char *path, SaturnMachine *machine) { (void)path; (void)machine; if (writes_refused) { --writes_refused; return false; } ++files_written; return true; }
 
 static int file_byte(const char *path) {
     FILE *file = fopen(path, "rb");
@@ -207,6 +207,7 @@ static int file_byte(const char *path) {
     return byte;
 }
 static const char *save_path;
+static bool disk_full;                               /* a game alone whose first write of the battery fails */
 
 /* The kit, for a game of 200 frames in which the console's memory changes once: alone, as a guest given the host's record, as the host. */
 int rrhk_main(const RrhkMachine *machine, const char *title, int flags) {
@@ -214,6 +215,15 @@ int rrhk_main(const RrhkMachine *machine, const char *title, int flags) {
     uint8_t record[SATURN_BATTERY_IMAGE_BYTES];
     const size_t size = machine->session_save(NULL, 0);
     CHECK(size == sizeof(record) && !machine->session_save(record, size - 1) && machine->session_save(record, size) == size && record[0] == memory_byte);
+    if (disk_full) {                           /* the player is to be told, until a write succeeds */
+        static const unsigned said[3] = {0, RRHK_SAVE_FAILED, 0};
+        for (int part = 0; part < 3; ++part) {
+            memory_byte = (uint8_t)(memory_byte + (part != 0));
+            for (int i = 0; i < 200; ++i) CHECK(machine->run_frame(0, 0));
+            CHECK(machine->save_notice() == said[part]);
+        }
+        return 0;
+    }
     if (seat == NOT_BEGUN) return 0;           /* the other seat's game stopped first: the kit leaves before it sets the match up */
     if (seat != ALONE) machine->side_effects(false);
     if (seat == DAMAGED_HOST) {                /* its own file cannot be read, and nobody gives it another */
@@ -288,6 +298,7 @@ int main(int argc, char **argv) {
                 page->gfx_apply(supersampling, s);
                 page->gfx_apply(filter, f);
                 const bool off = !r && !s && !f;
+                CHECK(page->drawn_scale && page->drawn_scale() == 1 << (r + s));             /* « Resolution too heavy » (HOST_KIT D72) */
                 CHECK(asked.points == 1u << (r + s) && asked.halve == (s != 0) && (int)asked.filter == f);
                 const unsigned finer = finer_made, own = own_made;
                 frame(1 << r, WIDTH << r, off ? OWN : FINER);
@@ -313,6 +324,9 @@ int main(int argc, char **argv) {
     page->gfx_apply(filter, 0);
     frame(1, WIDTH, OWN);
     guns();
+    disk_full = true; writes_refused = 1;
+    CHECK(saturn_external_host(NULL, argv[1]) == 0 && !writes_refused);
+    disk_full = false;
     matches(argv[1]);
     puts("the page reaches the picture, a match leaves the saves alone: right");
     return 0;
