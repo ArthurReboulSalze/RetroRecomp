@@ -45,6 +45,7 @@ size_t rr_saturn_take_audio(int16_t *pcm, size_t capacity);
 uint64_t rr_saturn_interpreted(void);
 uint64_t rr_saturn_audio_interpreted(void);
 void rr_saturn_restart(void);
+bool rr_saturn_save_failed(void);         /* the last write of the battery failed: its file is as it was (RrhkMachine.save_notice) */
 /* A match: the machine's state in one number; this seat's battery record, the host's put on it, written once at a clean end. */
 uint64_t rr_saturn_digest(void);
 void rr_saturn_saves_allowed(bool allowed);

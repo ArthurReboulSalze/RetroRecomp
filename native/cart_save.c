@@ -136,9 +136,14 @@ bool rr_cart_save_flush(RrCartSave *save, const uint8_t *memory, size_t size, co
     if (!memory) return true;
     if (memcmp(save->observed, memory, size)) { memcpy(save->observed, memory, size); save->last_changed = now_ms; }
     if (!memcmp(save->saved, memory, size) || (!force && now_ms - save->last_changed < QUIET_MS)) return true;
-    if (!write_atomic(save, memory, size, words, false)) { save->retry_at = now_ms + RETRY_MS; return false; }
+    if (!write_atomic(save, memory, size, words, false)) {
+        save->retry_at = now_ms + RETRY_MS;
+        save->notice = RR_CART_SAVE_NOTICE_FAILED;
+        return false;
+    }
     memcpy(save->saved, memory, size);
     save->retry_at = 0;
+    if (save->notice == RR_CART_SAVE_NOTICE_FAILED) save->notice = 0;
     return true;
 }
 

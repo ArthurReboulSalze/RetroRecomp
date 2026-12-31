@@ -193,6 +193,25 @@ static void c_disks(void) {
 static bool c_fast_forward(void) {
    return x_fast_forward() || (!rrc_session() && !player_blocked() && (rr_c64_starting(session) || rr_c64_loading(session)));
 }
+/* The button of player 1's pad that presses a key of the machine, named as the pages name it (the letter at its place, D73, a PlayStation pad's sign, « L2 »): the control
+ * that holds `scan` (D48; 0: none is looked for), else `usual`, a control that presses the key while it holds none (-1: none does). NULL: no button does. */
+static const char *c_pad_name(int scan, int usual) {
+   const RrhkUi *ui = rrhk_ui();
+   const char *name = NULL;
+   int a;
+   for (a = 0; scan && a < C_ACTIONS && !name; a++) if (rrhk_pad_key(0, a) == scan) name = rrhk_pad_binding_name((int)ui->buttons[0][a]);
+   if (!name && usual >= 0 && !rrhk_pad_key(0, usual)) name = rrhk_pad_binding_name((int)ui->buttons[0][usual]);
+   return name ? rr_tr(name) : NULL;
+}
+/* What the first page of many games waits for: « Esc / pad X  RUN/STOP | pad B  SPACE », with the buttons of the pad in hand. */
+static void c_keys_hint(char *text, size_t size) {
+   const char *stop = c_pad_name(SDL_SCANCODE_ESCAPE, -1), *space = c_pad_name(SDL_SCANCODE_SPACE, C_SECOND);
+   size_t used;
+   if (stop) snprintf(text, size, rr_tr("Esc / pad %s  RUN/STOP"), stop);
+   else snprintf(text, size, "%s", rr_tr("Esc  RUN/STOP"));
+   used = strlen(text);
+   if (space && used + 3 < size) { strcpy(text + used, " | "); snprintf(text + used + 3, size - used - 3, rr_tr("pad %s  SPACE"), space); }
+}
 /* What the player reads meanwhile, with a moving sign; a notice of the kit's own stays up until its time is over. Once the game runs, its own loads are
  * at the drive's speed: the first time the drive turns for five seconds, the key that speeds them up is said, once. */
 static void c_loading_notice(void) {
@@ -210,7 +229,7 @@ static void c_loading_notice(void) {
       if (sa.port1) { char named[96]; rrc_start_hint(rrhk_swap_key_text(rr_tr("Ctrl+Alt+J  Player 1's joystick is in port 1"), named, sizeof named), false); }
       /* A game on several disks asks for the other one without saying which keys change it (Arthur on Turrican II, 16 December 2026). */
       else if (rr_c64_disk_count(session) > 1 && !rrc_session()) rrc_start_hint(rr_tr("Ctrl+Alt+Page Down  Next disk or side"), true);
-      else rrc_start_hint(rr_tr("Esc / pad X  RUN/STOP | pad B  SPACE"), true);
+      else { char keys_text[96]; c_keys_hint(keys_text, sizeof keys_text); rrc_start_hint(keys_text, true); }
       turning = rr_c64_drive_turning(session) ? turning + 1 : 0;
       if (told || turning < 250 || fast_forward || rrc_session()) return;
       told = true;
@@ -251,7 +270,7 @@ static size_t c_audio(int16_t *pcm, size_t capacity) {
 }
 static void c_pause(bool paused) { (void)paused; }
 static int c_players(void) { return 2; }
-static void c_reset(void) { if (!machine_restart()) player_notice("The machine could not restart"); }
+static void c_reset(void) { if (!machine_restart()) player_notice("The game could not restart"); }
 static uint64_t c_zero(void) { return 0; }
 static uint64_t c_interpreted(void) { return rr_c64_interpreted(session); }
 static uint64_t c_input_frame(void) { return frame_number; }
@@ -283,11 +302,18 @@ static bool c_key_event(RrhkUi *ui, SDL_Scancode key, bool *running) {
    c_port_swap();
    return true;
 }
+/* A row of that page for a key that the PC and the pad both press: « Esc, pad X ». */
+static void c_help_both(RrhkHelp *help, const char *text, const char *both, int key, const char *button) {
+   char cap[80];
+   if (!button) { rrhk_help_key(help, RRHK_HELP_MACHINE, key, 0, text); return; }      /* no button of the pad presses it: the PC's key alone */
+   snprintf(cap, sizeof cap, rr_tr(both), button);
+   rrhk_help_input(help, RRHK_HELP_MACHINE, text, cap);
+}
 /* The C64's part of the F1 page (D66): first the keys a PC does not have, each with the PC key or the pad button that presses it, then the
  * computers' own rows. The words are the group runtime:c64 (words/c64.inc). */
 static void c_help_rows(RrhkHelp *help) {
    static const char *const keys[][2] = {
-      {"RUN/STOP", "Esc, pad X"}, {"SPACE", "D, pad B"}, {"RETURN", "Enter, pad Start"}, {"RESTORE", "Page Up"}, {"C= (Commodore)", "Ctrl or Alt"}, {"CTRL", "Tab"}, {"CLR/HOME", "Home"}, {"INST/DEL", "Backspace"},
+      {"RESTORE", "Page Up"}, {"C= (Commodore)", "Ctrl or Alt"}, {"CTRL", "Tab"}, {"CLR/HOME", "Home"}, {"INST/DEL", "Backspace"},
       {"Left arrow", "Key above Tab"}, {"Up arrow", "Delete"}};
    unsigned n;
    /* The disks first: a game that asks to turn its disk over says nothing of the keys. The same ones reach the blank save disk. */
@@ -295,8 +321,11 @@ static void c_help_rows(RrhkHelp *help) {
       rrhk_help_key(help, RRHK_HELP_MACHINE, SDL_SCANCODE_PAGEDOWN, RRHK_HELP_CTRL | RRHK_HELP_ALT, "Next disk or side");
       rrhk_help_key(help, RRHK_HELP_MACHINE, SDL_SCANCODE_PAGEUP, RRHK_HELP_CTRL | RRHK_HELP_ALT, "Previous disk");
    }
+   c_help_both(help, "RUN/STOP", "Esc, pad %s", SDL_SCANCODE_ESCAPE, c_pad_name(SDL_SCANCODE_ESCAPE, -1));
+   c_help_both(help, "SPACE", "D, pad %s", SDL_SCANCODE_D, c_pad_name(SDL_SCANCODE_SPACE, C_SECOND));
+   c_help_both(help, "RETURN", "Enter, pad %s", SDL_SCANCODE_RETURN, c_pad_name(SDL_SCANCODE_RETURN, C_START));
    for (n = 0; n < sizeof keys / sizeof keys[0]; n++) rrhk_help_input(help, RRHK_HELP_MACHINE, keys[n][0], keys[n][1]);
-   rrhk_help_input(help, RRHK_HELP_MACHINE, "Fire", "S, pad A");
+   c_help_both(help, "Fire", "S, pad %s", SDL_SCANCODE_S, c_pad_name(0, C_FIRE));
    x_help_rows(help);
 }
 
@@ -378,7 +407,7 @@ static bool c_session_save_commit(void) {
    free(data);
    return ok;
 }
-static unsigned c_save_notice(void) { return rrc_save_aside_notice(writes_hold.aside); }
+static unsigned c_save_notice(void) { return rrc_save_state_notice(writes_hold.failed, writes_hold.aside); }
 /* The match's disks are the host's: a guest without the host's writes starts from the export's own disks (what it wrote before is not read), and so does the host when its
  * writes are more than a match can carry. Neither writes its file during the match. */
 extern bool rrhk_session_guest(void);       /* the kit's: this seat is a guest in the match */

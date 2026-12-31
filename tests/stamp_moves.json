@@ -2141,6 +2141,139 @@
    ],
    "why": "Our glsm/glsmsym.h stands in for the core's, which asks for <GL/gl.h>: a Linux conversion with Retro-Anvil stopped there. The Windows object is the same, code and data. A graphics card that the renderer refuses is named as the cause.",
    "change": "docs/UPGRADES.md#nintendo-64-a-conversion-on-linux-no-longer-stops-on-a-missing-opengl-header-1200"
+  },
+  {
+   "release": "1.20.0",
+   "machines": [
+    "a1200",
+    "amiga",
+    "atarist",
+    "c64",
+    "cdi",
+    "cpc",
+    "cps1",
+    "cps2",
+    "gb",
+    "gba",
+    "gbc",
+    "gg",
+    "gg/functions",
+    "gx400",
+    "konami/base",
+    "konami/rungun",
+    "konami/tmnt2",
+    "konami/xmen",
+    "md",
+    "megacd",
+    "msx",
+    "msx2",
+    "msx2plus",
+    "n64",
+    "nes",
+    "ng",
+    "pce",
+    "pcecd",
+    "psx",
+    "s32x",
+    "saturn",
+    "sms",
+    "sms/functions",
+    "snes",
+    "sys16",
+    "sys18",
+    "sys24",
+    "sys32",
+    "x68",
+    "xboard",
+    "yboard"
+   ],
+   "roles": [
+    "game",
+    "host"
+   ],
+   "why": "A save whose file cannot be written is said once (hostkit.h RRHK_SAVE_FAILED, rrhk_resume.inc); the files that write the saves keep that it failed (cart_save.c, save_read.h, disk_copies.inc, cps1_persistence.c and the players of the machines). What is written, and when, is the same.",
+   "change": "docs/UPGRADES.md#a-save-that-cannot-be-written-is-said-once-1200"
+  },
+  {
+   "release": "1.20.0",
+   "machines": [
+    "coleco",
+    "scummvm",
+    "sg1000",
+    "zxs"
+   ],
+   "roles": [
+    "host"
+   ],
+   "why": "The host kit alone, common to every machine: a save whose file cannot be written is said once (hostkit.h RRHK_SAVE_FAILED, rrhk_resume.inc), on the machines that say so.",
+   "change": "docs/UPGRADES.md#a-save-that-cannot-be-written-is-said-once-1200"
+  },
+  {
+   "release": "1.20.0",
+   "machines": [
+    "c64"
+   ],
+   "roles": [
+    "host"
+   ],
+   "why": "The first hint and the F1 page name the buttons of the pad in hand (rrhk_c64.inc).",
+   "change": "docs/UPGRADES.md#commodore-64-the-first-hint-names-the-buttons-of-the-pad-in-hand-1200"
+  },
+  {
+   "release": "1.20.0",
+   "machines": [
+    "saturn"
+   ],
+   "roles": [
+    "game"
+   ],
+   "why": "A save that another program holds is waited for, two seconds, before the engine reads it (saturn_game.c). The engine is untouched.",
+   "change": "docs/UPGRADES.md#sega-saturn-a-save-that-another-program-holds-for-a-moment-no-longer-stops-the-start-1200"
+  },
+  {
+   "release": "1.20.0",
+   "machines": [
+    "a1200",
+    "amiga",
+    "atarist",
+    "c64",
+    "cpc",
+    "msx",
+    "msx2",
+    "msx2plus",
+    "x68",
+    "zxs"
+   ],
+   "roles": [
+    "host"
+   ],
+   "why": "In a match, a mouse click or movement bound to a trigger or to a direction of a stick is read as it is alone (rrhk_computer.inc, rrc_held; rrhk_action_on_pad).",
+   "change": "docs/UPGRADES.md#multiplayer-a-mouse-click-bound-to-a-trigger-works-in-a-match-too-1200"
+  },
+  {
+   "release": "1.20.0",
+   "machines": [
+    "n64",
+    "saturn"
+   ],
+   "roles": [
+    "host"
+   ],
+   "why": "Each says at how many times the console it draws (RrhkMachine.drawn_scale), so that the kit can say that the resolution is too heavy for the PC.",
+   "change": "docs/UPGRADES.md#sega-saturn-and-nintendo-64-a-resolution-too-heavy-for-this-pc-is-said-1200"
+  },
+  {
+   "release": "1.20.0",
+   "machines": [
+    "atarist",
+    "c64",
+    "ng"
+   ],
+   "roles": [
+    "host"
+   ],
+   "why": "Messages that were in English only are in the five languages of the games.",
+   "change": "docs/UPGRADES.md#neo-geo-atari-st-commodore-64-more-messages-in-your-language-1200"
   }
  ]
 }

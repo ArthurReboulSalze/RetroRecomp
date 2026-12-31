@@ -233,7 +233,7 @@ static void writes_tick(bool now) {
    if (!writes_path[0]) return;
    if (!rr_st_writes_pending(session, now ? 0 : 25) && !(again && (now || !--again))) return;
    if (writes_hold.held) writes_hold.refused++;
-   else again = writes_save() ? 0 : 250;
+   else again = (writes_hold.failed = !writes_save()) ? 250 : 0;
 }
 
 static bool write_capture(const char *path);

@@ -92,7 +92,7 @@ static int disk_take_written(void)
     return 1;
 }
 
-static unsigned cpc_save_notice(void) { return rrc_save_aside_notice(copies.aside != 0); }
+static unsigned cpc_save_notice(void) { return rrc_save_state_notice(copies.failed != 0, copies.aside != 0); }
 static void disk_at_exit(void) { if (cpc_effects_allowed && !rrhk_session_active()) rr_disk_copies_save(&copies); }
 
 /* Drive A's copy, in the folder rr_disk_copies_init named: in place of the embedded disk when its size is right and it is still a

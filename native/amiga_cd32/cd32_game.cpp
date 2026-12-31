@@ -149,7 +149,7 @@ unsigned rr_cd32_save_notice(void) { return save.notice; }
  * could not be used. Where the file refuses to be written, it is what the file holds that the next start will find: the session, which has the newer
  * saves in it, is then still the one that goes with it, and the start that loads it writes them. */
 bool rr_cd32_resume_save(uint64_t *saves) {
-    if (save.notice >= RR_CART_SAVE_NOTICE_OFF) return false;
+    if (save.notice >= RR_CART_SAVE_NOTICE_OFF && save.notice != RR_CART_SAVE_NOTICE_FAILED) return false;
     saves_flush(true);
     *saves = saves_hash(rr_cart_save_active(&save) ? save.saved : saves_now());
     return true;

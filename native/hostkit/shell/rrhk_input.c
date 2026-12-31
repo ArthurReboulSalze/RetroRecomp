@@ -1049,6 +1049,8 @@ static bool pad_held(int p, SDL_GameController *pad, SDL_GameControllerButton bu
                                                                                                    SDL_CONTROLLER_AXIS_TRIGGERRIGHT));
 }
 
+bool rrhk_action_on_pad(int p, int action) { return pad_held(p, rrhk.pads[p], rrhk.buttons[p][action]); }
+
 /* A trigger of player 1's pad (0 right, 1 left) bound to a control of the game: the game has it, no speed combination on it. */
 bool rrhk_trigger_bound(int side) {
     const RrhkMachine *m = rrhk.machine;

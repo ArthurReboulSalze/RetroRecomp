@@ -144,6 +144,7 @@ class PageToPictureTests(unittest.TestCase):
             source = ROOT / 'native/saturn_machine/saturn_game.c'
             (folder / 'around.c').write_text("""#include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 #include "platform_io.h"
 #include "saturn_host.h"
 bool rr_saturn_host_mode;
@@ -154,6 +155,8 @@ int told_box(unsigned flags, const char *title, const char *said, void *window) 
 int saturn_runner_main(int argc, char **argv) {
     const char *end = getenv("END");                /* how the engine's runner ends */
     if (end) { rr_saturn_handed_over = *end != 'r'; rr_saturn_save_stopped = *end == 's'; return 2; }
+    for (int i = 1; getenv("READS") && i + 1 < argc; ++i) if (!strcmp(argv[i], "--battery")) {      /* it opens the save once */
+        FILE *save = fopen(argv[i + 1], "rb"); puts(save ? "save-read" : "save-held"); if (save) fclose(save); }
     for (int i = 1; i < argc; ++i) puts(argv[i]); if (rr_saturn_session_battery) puts("held-back"); return argv[argc] != NULL; }
 const char *rr_saturn_media_fault(void) { return getenv("DISC"); }
 bool rr_saturn_gfx_assign(const char *text) { (void)text; return true; }
@@ -212,6 +215,35 @@ void rr_saturn_fine_threads(void) {}
             self.assertIn('La sauvegarde de ce jeu est abimee', box(END='runner'))
             self.assertNotIn('box:', box(END='runner', RETRORECOMP_HOST_TEST_FRAMES='60'))
             self.assertEqual(save.read_bytes(), b'damaged')
+            if sys.platform == 'win32':
+                self.held_for_a_moment(save, lambda: asked('--bios', 'b', READS='1'))
+
+    def held_for_a_moment(self, save, start):
+        """A save that another program holds for half a second is read by the runner; one held for good is not, and the start ends as before."""
+        import ctypes
+        import threading
+        from ctypes import wintypes
+        kernel = ctypes.WinDLL('kernel32', use_last_error=True)
+        kernel.CreateFileW.restype = wintypes.HANDLE
+        kernel.CreateFileW.argtypes = [wintypes.LPCWSTR, wintypes.DWORD, wintypes.DWORD, wintypes.LPVOID, wintypes.DWORD, wintypes.DWORD, wintypes.HANDLE]
+        kernel.CloseHandle.argtypes = [wintypes.HANDLE]
+
+        def hold():
+            handle = kernel.CreateFileW(str(save), 0x80000000, 0, None, 3, 0, None)      # read, shared with nobody
+            self.assertNotEqual(handle, wintypes.HANDLE(-1).value)
+            return handle
+        self.assertIn('save-read', start())
+        handle = hold()
+        timer = threading.Timer(0.6, kernel.CloseHandle, [handle])
+        timer.start()
+        said = start()
+        timer.join()
+        self.assertIn('save-read', said)
+        handle = hold()
+        try:
+            self.assertIn('save-held', start())
+        finally:
+            kernel.CloseHandle(handle)
 
     def test_a_dead_option_is_seen(self):
         for change in (('saturn_host.c', 'fine_scale = set && !off ?', 'fine_scale = 0 && set && !off ?'),

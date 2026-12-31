@@ -93,6 +93,36 @@ static void mouse_held_checks(Uint8 *held) {
         }
         guest_keyboard = mouse_game = false; SDL_SetModState(KMOD_NONE); ca.pad[0] = 0;
     }
+    /* a click bound to a trigger, or to a direction of a stick, clicks for a match as it does alone (the kit's own names for them, past SDL's buttons) */
+    SDL_JoystickSetVirtualAxis(mh_pad, SDL_CONTROLLER_AXIS_TRIGGERLEFT, -32768); SDL_JoystickSetVirtualAxis(mh_pad, SDL_CONTROLLER_AXIS_TRIGGERRIGHT, -32768);
+    SDL_JoystickUpdate();
+    for (int i = 0; i < 9; ++i) {
+        static const struct { int button; int axis, pushed, rest; } bound[3] = {{(int)RRHK_PAD_LEFT_TRIGGER, SDL_CONTROLLER_AXIS_TRIGGERLEFT, 32767, -32768},
+            {(int)RRHK_PAD_RIGHT_TRIGGER, SDL_CONTROLLER_AXIS_TRIGGERRIGHT, 32767, -32768}, {(int)RRHK_PAD_RSTICK_LEFT, SDL_CONTROLLER_AXIS_RIGHTX, -32768, 0}};
+        const int action = mh_controls[(const int[3]){2, 4, 5}[i / 3]];      /* a direction of the mouse, then its two buttons */
+        const char *name = rrhk_adapter()->actions[action].name;
+        const SDL_GameControllerButton had = ui->buttons[0][action];
+        ui->buttons[0][action] = (SDL_GameControllerButton)bound[i % 3].button;
+        for (int pushed = 0; pushed < 2; ++pushed) {
+            SDL_JoystickSetVirtualAxis(mh_pad, bound[i % 3].axis, (Sint16)(pushed ? bound[i % 3].pushed : bound[i % 3].rest)); SDL_JoystickUpdate();
+            in_session = true;
+            for (int way = 0; way < 3; ++way) {
+                session_typing = way == 1; SDL_SetModState(way == 2 ? KMOD_LCTRL | KMOD_LALT : KMOD_NONE);
+                MH_CHECK(!!rrc_held(action) == pushed, name);
+            }
+            session_typing = false; SDL_SetModState(KMOD_NONE);
+            mouse_game = true;
+            if (action == RRC_BUTTON_A || action == RRC_BUTTON_B) {
+                RrhkPointer local;
+                MH_CHECK(x_session_mouse(&local) && (action == RRC_BUTTON_A ? local.fire : local.aux) == (pushed != 0), name);
+            }
+            in_session = false;
+            MH_CHECK(!!mh_alone(action) == pushed, name);
+            mouse_game = false; ca.pad[0] = 0;
+        }
+        SDL_JoystickSetVirtualAxis(mh_pad, bound[i % 3].axis, (Sint16)bound[i % 3].rest); SDL_JoystickUpdate();
+        ui->buttons[0][action] = had;
+    }
     /* the combination that opens the menu, given two buttons by the player (Back and Button A's): the menu's until both are let go */
     {
         const int a = ui->buttons[0][RRC_BUTTON_A];

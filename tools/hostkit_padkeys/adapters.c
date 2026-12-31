@@ -358,6 +358,18 @@ static bool map_one(int player, int action, int scan) {
     rrhk_pad_keys_load();
     return rrhk_pad_key(player, action) == scan;
 }
+#ifdef PADKEYS_C64
+/* Player 1's keys on two controls. */
+static void map_two(int first, int scan, int second, int other) {
+    FILE *f = fopen("pad-keys.cfg", "wb");
+    if (!f) return;
+    fprintf(f, "Retro-Recomp pad keys 1\n");
+    if (scan) fprintf(f, "p1_%d=%d\n", first, scan);
+    if (other) fprintf(f, "p1_%d=%d\n", second, other);
+    fclose(f);
+    rrhk_pad_keys_load();
+}
+#endif
 /* R26 (Arthur, 6 December 2026), and the review of it: a function key goes to the guest when the machine has it and to the host when it does not,
  * never to both and never to neither; an F key the host took at its press stays the host's after Ctrl is let go first; the Ctrl of a host
  * shortcut is not the guest's while it is held. */
@@ -715,6 +727,37 @@ static int check(Uint8 *held) {
         }
         key_event(SDL_KEYUP, SDL_SCANCODE_J, KMOD_NONE);
         if (swap) { swap->press(); if (sa.port1 == port) { fprintf(stderr, "FAIL C64 the ports did not change\n"); ++failures; } swap->press(); }
+        /* the first hint names the buttons of the pad in hand (HOST_KIT D73): an Xbox pad's, a Nintendo pad's letters at the same places, a PlayStation pad's signs,
+         * what the player bound, a control that holds the key; and nothing that no button does */
+        {
+            RrhkUi *ui = rrhk_ui();
+            SDL_GameControllerButton stop = ui->buttons[0][C_KEY1], space = ui->buttons[0][C_SECOND];
+            char signed_hint[96];
+            rr_menu_pad_signs(true);
+            snprintf(signed_hint, sizeof signed_hint, "Esc / pad %s  RUN/STOP | pad %s  SPACE", rr_menu_pad_name(SDL_CONTROLLER_BUTTON_X), rr_menu_pad_name(SDL_CONTROLLER_BUTTON_B));
+            rr_menu_pad_signs(false);
+            const struct { int stop, space, key1, second, signs; const char *want; } hints[] = {
+                {SDL_CONTROLLER_BUTTON_X, SDL_CONTROLLER_BUTTON_B, SDL_SCANCODE_ESCAPE, 0, 0, "Esc / pad X  RUN/STOP | pad B  SPACE"},
+                {SDL_CONTROLLER_BUTTON_Y, SDL_CONTROLLER_BUTTON_A, SDL_SCANCODE_ESCAPE, 0, 0, "Esc / pad Y  RUN/STOP | pad A  SPACE"},
+                {SDL_CONTROLLER_BUTTON_X, SDL_CONTROLLER_BUTTON_B, SDL_SCANCODE_ESCAPE, 0, 1, signed_hint},
+                {(int)RRHK_PAD_RIGHT_TRIGGER, SDL_CONTROLLER_BUTTON_LEFTSHOULDER, SDL_SCANCODE_ESCAPE, 0, 0, "Esc / pad R2  RUN/STOP | pad L1  SPACE"},
+                {SDL_CONTROLLER_BUTTON_X, SDL_CONTROLLER_BUTTON_B, SDL_SCANCODE_SPACE, SDL_SCANCODE_ESCAPE, 0, "Esc / pad B  RUN/STOP | pad X  SPACE"},
+                {SDL_CONTROLLER_BUTTON_X, SDL_CONTROLLER_BUTTON_B, SDL_SCANCODE_A, 0, 0, "Esc  RUN/STOP | pad B  SPACE"},
+                {SDL_CONTROLLER_BUTTON_INVALID, SDL_CONTROLLER_BUTTON_INVALID, SDL_SCANCODE_ESCAPE, 0, 0, "Esc  RUN/STOP"}};
+            for (size_t n = 0; n < sizeof hints / sizeof hints[0]; ++n) {
+                map_two(C_KEY1, hints[n].key1, C_SECOND, hints[n].second);
+                ui->buttons[0][C_KEY1] = (SDL_GameControllerButton)hints[n].stop; ui->buttons[0][C_SECOND] = (SDL_GameControllerButton)hints[n].space;
+                rr_menu_pad_signs(hints[n].signs != 0);
+                rrhk_notice("", 0);
+                rrc_start_told = false;
+                rrhk_adapter()->run_frame(0, 0);
+                if (strcmp(ui->status, hints[n].want)) { fprintf(stderr, "FAIL C64 hint %d: « %s », not « %s »\n", (int)n, ui->status, hints[n].want); ++failures; }
+            }
+            rr_menu_pad_signs(false);
+            ui->buttons[0][C_KEY1] = stop; ui->buttons[0][C_SECOND] = space;
+            map_one(0, up, 0);
+            rrhk_notice("", 0);
+        }
         if (c_actions[C_KEY1].pad[0] != SDL_CONTROLLER_BUTTON_X) { fprintf(stderr, "FAIL C64 RUN/STOP is not on X\n"); ++failures; }
     }
 #endif

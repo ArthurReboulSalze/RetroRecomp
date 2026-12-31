@@ -45,6 +45,7 @@ typedef struct {
     bool held;                                   /* this run may not write the file */
     unsigned refused;                            /* the times the player is to be told: the file held at the start, then each save not kept */
     bool aside;                                  /* the file was there and not valid: it was set aside, and the game saves again */
+    bool failed;                                 /* the last save could not be written: the file is as it was (hostkit.h RRHK_SAVE_FAILED); the machine sets it at each write */
 } RrSaveHold;
 
 typedef FILE *(*RrSaveOpen)(const void *path);   /* opens the path for reading, through rr_save_opened; NULL with errno set as fopen sets it */

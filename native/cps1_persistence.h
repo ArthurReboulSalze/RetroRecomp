@@ -13,6 +13,8 @@ bool rr_cps1_save_begin(void);
 bool rr_cps1_save_held(void);
 /* The file was there and is damaged, or another set's: set aside whole (native/save_set_aside.h), and the game saves again. */
 bool rr_cps1_save_aside(void);
+/* A write failed (a full disk, a folder closed to it): the file is as it was, and no other is tried in this run. */
+bool rr_cps1_save_failed(void);
 /* After every frame: asks for the EEPROM to be written when the game changed it (a worker writes it once it has been stable for a
  * second). In a multiplayer session the host plays on its own file as alone and writes it (hostkit.h side_effects: not in a silent frame);
  * a guest's frames ask for no file at all, and the host's EEPROM image is put in its memory before the match's boot digest
