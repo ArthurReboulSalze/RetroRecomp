@@ -64,12 +64,6 @@ DECLINED = {
     # Mitchell's board: the scripted routes of the Konami boards (konami_routes), its dials turned by left and right.
     # The Amiga CD32 and the Commodore CDTV: their routes walk the pad in a script of their own (amiga_cd32_conversion.play_rows).
     'random_routes': {'cd32', 'cdtv', 'x68', 'pce', 'pcecd', 'amiga', 'a1200', 'atarist', 'n64', 'psx', 'msx', 'msx2', 'msx2plus', 'zxs', 'sg1000', 'coleco', 'cpc', 'konami', 'gx400', 'cdi', 'megacd', 's32x', 'xboard', 'yboard', 'sys24', 'saturn', 'c64', 'mitchell'},
-    # Libretro-thumbnails folders and the shared box-art provider tables (retrorecomp/artwork.py): every machine has one
-    # since 1.7.0 (the Capcom boards use the MAME thumbnails). The Sega Saturn (experimental): its catalogue pages are
-    # not read yet (a converted game takes the covers the player adds).
-    # The Commodore 64: no catalogue page is read for it yet (a converted game takes the covers the player adds).
-    # The Amiga CD32 and the Commodore CDTV: their catalogue pages are not read yet.
-    'artwork': {'saturn', 'c64', 'cd32', 'cdtv'},
     # Per-console reader of the local library for the memory window (retrorecomp/ui_bridge.py). The PC Engine
     # keeps no per-ROM library record (its report is conversion-report.json beside the game), so there is nothing to summarise.
     # The Game Boy Advance keeps its paths in library/gba/<sha256>/<engine revision>/paths.json and no per-ROM summary.
@@ -420,8 +414,10 @@ def registry_problems(profile: SystemProfile) -> list[str]:
     from retrorecomp import artwork
     if system not in random_routes.CONSOLES and system not in DECLINED['random_routes']:
         add('random_routes.CONSOLES has no pad layout (or list the console in DECLINED["random_routes"] with the reason)')
-    if system not in artwork.REPOSITORIES and system not in DECLINED['artwork']:
-        add('artwork.REPOSITORIES has no box-art repository (or decline it in DECLINED["artwork"])')
+    # The covers cannot be declined, even by an experimental machine: the Saturn, the Commodore 64, the CD32 and the CDTV were « to be read
+    # later » here, and reached the players without a cover (the owner, 31 December 2026: « when we add a machine, the covers are forgotten »).
+    if system not in artwork.REPOSITORIES:
+        add('artwork.REPOSITORIES has no box-art repository: its covers are looked up like every machine\'s (Catalogues of the profile)')
 
     if not (profile.library_layout and profile.library_layout.summary_glob) and system not in DECLINED['memory_view']:
         add('the profile has no library_layout.summary_glob for the memory window (ui_bridge; or decline it in DECLINED["memory_view"])')
@@ -484,7 +480,7 @@ class RegistryTests(unittest.TestCase):
         self.assertEqual({profile.id for profile in ALL_PROFILES if profile.id in WHILE_IN_DEVELOPMENT and in_development(profile)}, set(WHILE_IN_DEVELOPMENT),
                          'the machine has opened: settle what it left out, then take it off WHILE_IN_DEVELOPMENT')
         self.assertTrue(DECLINED['random_routes'].isdisjoint(random_routes.CONSOLES))
-        self.assertTrue(DECLINED['artwork'].isdisjoint(artwork.REPOSITORIES))
+        self.assertNotIn('artwork', DECLINED)            # no machine is left without covers
         # A machine waiting for its feedback kind records nothing and is still experimental.
         waiting = [profile for profile in ALL_PROFILES if profile.id in DECLINED['feedback_kind']]
         self.assertTrue(all(not profile.feedback_kinds and profile.status == 'experimental' for profile in waiting))

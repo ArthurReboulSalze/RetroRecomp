@@ -223,7 +223,7 @@ fn nothing_lies_on_anything_else_and_every_button_answers_where_it_is() {
                         }
                         for (other, over) in &pieces[index + 1..] {
                             // an empty list holds the two buttons that fill it, whole
-                            let offered = other == "table" && ui.queue.rows.is_empty() && matches!(piece.as_str(), "AddRoms" | "AddFolder") && rect.intersect(*over) == *rect;
+                            let offered = other == "table" && ui.queue.rows.is_empty() && matches!(piece.as_str(), "RomFolders" | "AddRoms" | "AddFolder") && rect.intersect(*over) == *rect;
                             if !rect.intersect(*over).is_empty() && !offered {
                                 faults.push(format!("{at}: {piece} {rect:?} and {other} {over:?} overlap"));
                             }

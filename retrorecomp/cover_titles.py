@@ -52,6 +52,15 @@ def normalized(name: str, *, base: bool = False) -> str:
     return ''.join(c for c in name if c.isalnum())
 
 
+_SHORT_REGIONS = {'us': 'usa', 'eu': 'europe', 'jp': 'japan'}
+
+
+def regions(name: str) -> set[str]:
+    """The regions a file's name gives, in No-Intro's words; a short tag of its own, « (US) », says the same."""
+    name = name.casefold()
+    return set(re.findall(r'europe|usa|japan|brazil|world|korea', name)) | {_SHORT_REGIONS[tag] for tag in re.findall(r'\((us|eu|jp)\)', name)}
+
+
 def _tokens(name: str) -> tuple[str, ...]:
     text = unicodedata.normalize('NFKD', name).casefold()
     text = ''.join(c for c in text if not unicodedata.combining(c))

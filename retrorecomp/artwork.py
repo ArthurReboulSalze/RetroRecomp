@@ -33,8 +33,10 @@ tls_roots.ensure()      # Linux: find the distribution's CA bundle before the fi
 from .cover_sources import ORDER as SERVICE_ORDER, PROVIDERS, CoverServiceError, available, fetch
 from . import cover_sources
 from .cover_references import find as cover_reference
-from .cover_titles import matching_indices, normalized, sequence_numbers
+from .cover_titles import matching_indices, normalized, regions, sequence_numbers
 
+# Each repository's own default branch: « master » for the older ones, « main » for the CD-i's, the CD32's and the CDTV's (31 December 2026).
+LIBRETRO_BRANCH = 'HEAD'
 # The libretro-thumbnails repository of each machine that has one: read from the profiles' catalogues.
 REPOSITORIES = {profile.id: profile.catalogues.libretro for profile in ALL_PROFILES
                 if profile.catalogues and profile.catalogues.libretro}
@@ -190,8 +192,8 @@ def _choose_cover(names: list[str], rom_name: str, title: str, *, regional_fallb
         return matches[0]
     if len(matches) > 1:
         # Keep edition/region preference only when it identifies one image.
-        tags = set(re.findall(r"europe|usa|japan|brazil|world|korea", rom_name.casefold()))
-        scores = {n: len(tags & set(re.findall(r"europe|usa|japan|brazil|world|korea", n.casefold()))) for n in matches}
+        tags = regions(rom_name)
+        scores = {n: len(tags & regions(n)) for n in matches}
         best = max(scores.values())
         winners = [n for n, score in scores.items() if score == best]
         if best and len(winners) == 1:
@@ -216,8 +218,7 @@ def _choose_cover(names: list[str], rom_name: str, title: str, *, regional_fallb
             if retail:
                 candidates = retail
             def rank(name):
-                regions = set(re.findall(r'europe|usa|japan|brazil|world|korea', name.casefold()))
-                return (0 if best or 'world' in regions else 1,
+                return (0 if best or 'world' in regions(name) else 1,
                         len(re.findall(r'\([^)]*\)|\[[^]]*\]', Path(name).stem)), name.casefold())
             return min(candidates, key=rank)
         raise ArtworkError("Plusieurs éditions de la cover correspondent ; choisis une image explicitement.")
@@ -480,7 +481,7 @@ def _load_catalog(directory: Path, system_id: str, category: str = 'Named_Boxart
     repository = REPOSITORIES[system_id]
     # Contents listings stop at 1,000 files (the Game Boy exceeds it), and a recursive tree of a large repository is
     # refused (the PlayStation's): the category's own folder is read, from the root's listing.
-    root_url = f"https://api.github.com/repos/{repository}/git/trees/master"
+    root_url = f"https://api.github.com/repos/{repository}/git/trees/{LIBRETRO_BRANCH}"
     cache = directory / 'Downloaded' / ('libretro-catalog.json' if category == 'Named_Boxarts'
                                       else f'libretro-{category}-catalog.json')
     try:
@@ -543,7 +544,7 @@ def _download(rom_name: str, title: str, directory: Path, emit, system_id: str =
         raise ArtworkError('No libretro thumbnails catalogue for this machine.')
     repository = REPOSITORIES[system_id]
     # GitHub's raw files only: libretro's own thumbnail server answers « not found » to every request (checked 20 Nov 2026).
-    raw_base = f'https://raw.githubusercontent.com/{repository}/master/{category}/'
+    raw_base = f'https://raw.githubusercontent.com/{repository}/{LIBRETRO_BRANCH}/{category}/'
     # Libretro replaces filename-restricted characters (including &) with _.
     filename = re.sub(r'[&*/:`<>?\\|"\x00-\x1f]', "_", rom_name) + ".png"
     emit(f'Artwork: searching Libretro ({PUBLIC_MEDIA[category]})…')

@@ -77,7 +77,7 @@ menu. Whether a real CDTV does the same is not known.
 
 ## 4. What is missing
 
-- What the CD32 lacks too: several discs in one game, a disc in a ZIP, covers looked up online, two players on two PCs (not planned for 1.20.0) ([AMIGA_CD32.md](AMIGA_CD32.md#4-what-is-missing)).
+- What the CD32 lacks too: several discs in one game, a disc in a ZIP, two players on two PCs (not planned for 1.20.0) ([AMIGA_CD32.md](AMIGA_CD32.md#4-what-is-missing)).
 - **The drive's real times**: an answer takes four lines and a seek the time of a CD32's. No time of this drive is known.
 - A game that writes a save of its own: none of the three discs at hand does. The memory is read again at a later start: with the console's screen position changed in the file, Defender of the Crown II's picture
   moves by as much.

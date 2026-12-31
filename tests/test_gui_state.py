@@ -106,6 +106,7 @@ class OptionsFromProfiles(unittest.TestCase):
                                                     'konami': 75, 'gx400': 75, 'mitchell': 75, 'sys16': 75, 'sys18': 75, 'sys32': 75,        # 75: ScreenScraper's Mame platform (read 2 Dec 2026)
                                                     'xboard': 75, 'yboard': 75, 'sys24': 75, 'megacd': 20,        # 20: ScreenScraper's Mega-CD (read 2 Dec 2026)
                                                     'cdi': 133,           # 133: ScreenScraper's CD-i platform (read 2 Dec 2026)
+                                                    'saturn': 22, 'c64': 66, 'cd32': 130, 'cdtv': 129,       # read on their own pages, 31 Dec 2026
                                                     's32x': 19})         # 19: ScreenScraper's Megadrive 32X (read 2 Dec 2026)
         self.assertEqual(cover_sources.TGDB_SYSTEMS, {'sms': 35, 'gg': 20, 'gb': 4, 'nes': 7, 'md': 18, 'snes': 6, 'ng': 24, 'x68': 4931,
                                                       'cps1': 23, 'cps2': 23, 'pce': 34, 'gba': 5, 'amiga': 4911, 'a1200': 4911,
@@ -116,6 +117,7 @@ class OptionsFromProfiles(unittest.TestCase):
                                                       'konami': 23, 'gx400': 23, 'mitchell': 23, 'sys16': 23, 'sys18': 23, 'sys32': 23,   # 23: TheGamesDB's Arcade, as the CPS boards'
                                                       'xboard': 23, 'yboard': 23, 'sys24': 23, 'megacd': 21,        # 21: TheGamesDB's Sega CD (read 2 Dec 2026)
                                                       'cdi': 4917,          # 4917: TheGamesDB's Philips CD-i (read 2 Dec 2026)
+                                                      'saturn': 17, 'c64': 40, 'cd32': 4947,       # read on its platform list, 31 Dec 2026: no CDTV there
                                                       's32x': 33})         # 33: TheGamesDB's Sega 32X (read 2 Dec 2026)
         self.assertEqual(cover_sources.IGDB_SLUGS, {
             'sms': 'sms', 'gg': 'gamegear', 'gb': 'gb', 'nes': 'nes', 'md': 'genesis-slash-megadrive', 'snes': 'snes',

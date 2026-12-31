@@ -73,7 +73,9 @@ class Commodore64Profile(SystemProfile):
                          shapes=(('mos6502', 'c64', dict(roles=('disk', 'kernal', 'basic'), caps={'insn': 65536}, windows=((0, 0x10000),),
                                                          contained=True, length=(1, 3))),))
     report_shape = ReportShape('c64_conversion', 'floppy')
-    catalogues = Catalogues()
+    # ScreenScraper 66, TheGamesDB 40 and libretro's folder were read on their own pages on 31 December 2026. IGDB's page refused the read that day: no
+    # slug is declared (the empty string) until its platform is read.
+    catalogues = Catalogues(libretro='libretro-thumbnails/Commodore_-_64', screenscraper=66, thegamesdb=40, igdb='')
     library_layout = LibraryLayout(folder='c64', summary_glob='*/compilation.json')
     # A ZIP is the C64's only when it holds nothing but its disk images, an M3U when it lists them: asked before the X68000, which reads every
     # other playlist of disks, and before the arcade sets.

@@ -121,7 +121,10 @@ The registration steps below have the detail; this is the list a reviewer ticks 
   (registration 12, [LANGUAGES.md](LANGUAGES.md)).
 - [ ] Documents: README's « In development » row, COMPATIBILITY, a QUALIFICATION column of `?` and its page row,
   SYSTEM_PROFILES, CONTROLS, ROADMAP, the machine counts of README, STANDARDS and AGENTS_GUIDE (registration 13).
-- [ ] A registry the machine declines (random routes, artwork, memory view) in `DECLINED` of `tests/test_machine_registry.py`
+- [ ] **Covers, from the first day, experimental or not**: the profile's `Catalogues` names libretro's folder, ScreenScraper's and TheGamesDB's numbers
+  and IGDB's slug, each read on its own page (0 or an empty string where the service has none). `tests/test_machine_registry.py` refuses a
+  machine without them. Then look at the real thing: every game delivered shows its cover, of its own region.
+- [ ] A registry the machine declines (random routes, memory view) in `DECLINED` of `tests/test_machine_registry.py`
   with its reason, in the same change.
 - [ ] **A value that differs per machine goes on its profile**, never into a shared table (a ZIP size limit added to a shared
   table once moved every game stamp; it is now `archived_rom_limits` on the profile). The
@@ -538,7 +541,7 @@ from the profiles (a share that names its folders differently is told in `SHARE_
 (`RetroRecomp.py`) and the preferences are generated from `option_keys` and `firmware`; the pad of the random routes from
 `input_layout` (a new script format needs a writer in `random_routes.SCRIPT_WRITERS`); the box-art repository and the
 catalogue tables from `catalogues`; the memory window from `library_layout` (a machine may decline the pad layout, the
-artwork or the memory window with a reason in `DECLINED` of `tests/test_machine_registry.py`).
+or the memory window with a reason in `DECLINED` of `tests/test_machine_registry.py`).
 
 **12. Translations.** Keys `options_<id>` (the first three consoles kept `options_master_system`, `options_game_gear`, `options_game_boy`),
 `options_<id>_note`, `scan_note_<id>`, one label per firmware: in `retrorecomp/interface_strings/` (EN, FR; `strings_machines.py`, `strings_options.py`) and the six files of `assets/locales/`
@@ -593,7 +596,7 @@ status and CPU declarations; `ROM_CANDIDATE_EXTENSIONS`; the derived lists (`sca
 module listed, stamps computable, kit adapter for `rr16`); the firmware options in the command line, preferences and window, and their
 recognisers in `firmware_search.RECOGNISERS`; the title of its Options page and its scan
 note in `i18n` and in the six locale files; the machine in the window's options (`gui_common.PROFILES`); `status_lint`, README, COMPATIBILITY, the QUALIFICATION column,
-`tools/public-files.txt`; `release_check`, `campaign`, risk cases, `std_baseline`; `tests/test_upstreams.py` checks that the machine declares its upstreams and that each pin is on the [UPSTREAMS.md](UPSTREAMS.md) page. Registries a machine may decline (random routes, artwork,
+`tools/public-files.txt`; `release_check`, `campaign`, risk cases, `std_baseline`; `tests/test_upstreams.py` checks that the machine declares its upstreams and that each pin is on the [UPSTREAMS.md](UPSTREAMS.md) page. Registries a machine may decline (random routes,
 memory view) are listed in `DECLINED` with the reason, in the same change. Only for `supported`: Linux witness, shared knowledge, four risk
 cases, no failed gate. Synthetic profiles prove each gap is found.
 

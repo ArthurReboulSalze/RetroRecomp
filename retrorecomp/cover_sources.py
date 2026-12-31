@@ -30,7 +30,7 @@ from PIL import Image
 from . import __version__
 from .cover_settings import configured
 from .systems import ALL_PROFILES
-from .cover_titles import clean_title, matching_indices, search_queries
+from .cover_titles import clean_title, matching_indices, regions, search_queries
 
 PROVIDERS = {
     'screenscraper': ('ScreenScraper', 'https://www.screenscraper.fr/webapi2.php'),
@@ -357,7 +357,7 @@ def _screenscraper(account, rom, title, system, prefer3d, normalize):
                         yield {'type': 'box-' + match[1].upper(), 'region': match[2], 'url': value}
         media = list(walk(media))
     desired = ['box-3d', 'box-2d'] if prefer3d else ['box-2d']
-    region_order = [key for key, name in REGIONS.items() if name.casefold() in rom.stem.casefold()]
+    region_order = [key for key, name in REGIONS.items() if name.casefold() in regions(rom.stem)]
     region_order += [key for key in ('wor', 'eu', 'us', 'jp') if key not in region_order]
     images = [m for m in media if isinstance(m, dict) and str(m.get('type', '')).casefold() in desired and m.get('url')]
     if not images:
