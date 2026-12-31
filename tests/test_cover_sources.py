@@ -398,7 +398,7 @@ class CoverSourceTests(unittest.TestCase):
 
         def answer(truncated):
             def get(url, maximum):
-                if url.endswith('/git/trees/master'):
+                if url.endswith('/git/trees/HEAD'):
                     return json.dumps(root).encode()
                 if '/git/trees/' in url:
                     return json.dumps({'truncated': truncated, 'tree': rows}).encode()
