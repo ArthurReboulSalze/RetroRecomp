@@ -3,7 +3,7 @@
 In a multiplayer match, a host whose gamepad stands for the mouse and who typed on the computer's keyboard (Ctrl+Alt+K) also moved and
 clicked that mouse: with the default keys, S was a left click, D a right click and the arrows moved the pointer, on top of the letters. While
 the host types, or holds Ctrl+Alt, only the gamepad moves and clicks now. Every PC of the match already played the same thing, and still does.
-No released version had this: it came with **Acts as**, new in 1.20.0, and the X68000 is still in development.
+On the Amiga and the Atari ST it came with **Acts as**, new in 1.20.0: no released version had it there.
 
 - **Where it could happen:** the Amiga 500 and 1200 and the Atari ST with **Acts as: Mouse**, and the X68000's mouse games.
 - **Playing alone, nothing changes, on any of the computers.** On the Amiga, the Atari ST and the X68000, the keys bound to the controls

@@ -2,11 +2,9 @@
 
 A bundle is one executable that holds several games of one small machine, already converted and checked, with a small launcher
 in front of them. It opens on a screen of the games' covers, the last game played selected; the same screen, from the « Switch
-game » tile of the F2 menu, ends the running game and starts another one of the bundle. Players asked for it as « one exe with a group of games, like a multi-cart » (feedback register R24, December 2026).
-The plan and the decisions are Arthur's (6 December 2026, way C of the plan U16; resumed 24 December 2026 for the very small
-machines).
+game » tile of the F2 menu, ends the running game and starts another one of the bundle.
 
-Status: in development, in no release yet. SG-1000, ColecoVision, Commodore 64 and ZX Spectrum. A machine
+Status: offered from 1.20.0 for the SG-1000, the ColecoVision, the Commodore 64 and the ZX Spectrum. A machine
 joins once every file its games keep per game was checked (`bundle_home`, below). A bundle is made from the window or the command
 line; the front-end does not show bundles yet.
 

@@ -2,7 +2,7 @@
 
 A backup, a synchronisation or an antivirus can hold a save file at the moment a game starts. The Atari ST, the Commodore 64, the Amstrad CPC and
 the MSX2+ then took the file for « no save »: the game started from its own disks, and the next time it saved, the player's file was replaced. So did
-the WHDLoad installs of the Amiga 500 and 1200, for the files they save, and the X68000 (in development), for its SRAM. The Amiga's games on floppy
+the WHDLoad installs of the Amiga 500 and 1200, for the files they save, and the X68000, for its SRAM. The Amiga's games on floppy
 disks, new in this release, already left the file alone.
 
 - **What happens now.** The file is tried again for two seconds, shared by all the disks of a game. Still held, it is left alone until the game is closed: the game plays, saves

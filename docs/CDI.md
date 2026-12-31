@@ -8,8 +8,9 @@ player ROM, with its window, saves, quick states, multiplayer and report. What i
 - **What converts**: a base-player CD-i disc (CHD, or CUE with BIN, raw sectors) with a CD-i 220 F2 or CD-i 200 player ROM. Eight discs were converted, none dropped.
 - **Played by a person**: Hotel Mario (France) and Lemmings (Europe), by the owner, on pad, stick and mouse.
 - **Reach play on scripted routes, not played by a person**: CD-i Pinball, Link: The Faces of Evil, Rise of the Robots, Tetris, Zelda's Adventure, Burn:Cycle. They may still have faults only a player sees.
-- **Does not work**: a disc that needs the Digital Video cartridge (Playboy's Complete Massage) shows its own message and stops; the conversion says so when it reads the disc (section 3). CD-i Ready discs, CD-i Bridge discs (Video CD, Photo CD) and plain ISO dumps are not accepted.
-- **Games on several discs**: one row, one game holding **every disc**; « Change disc » (N, or the in-game menu) puts the next one in, and a reset starts the disc then in (section 2). The 7th Guest, on two discs, also needs the Digital Video cartridge and does not run.
+- **Discs with films**: a disc that needs the Digital Video cartridge asks for the player's own cartridge ROM (section 3); two such discs were tried with it, and their films play. Without it, the disc shows its own message and stops; the conversion says so when it reads the disc.
+- **Not accepted**: CD-i Ready discs, CD-i Bridge discs (Video CD, Photo CD) and plain ISO dumps.
+- **Games on several discs**: one row, one game holding **every disc**; « Change disc » (N, or the in-game menu) puts the next one in, and a reset starts the disc then in (section 2). The 7th Guest, on two discs, also needs the Digital Video cartridge; it was not tried with one.
 - **Known limits**: one player's pointer (a two-player game that needs the second controller cannot be played by two); no keyboard; NTSC runs about 0.7 % slow; code not seen on the conversion's routes
   runs on the counted interpreter (0.00 to 1.39 % on another route of 9,000 fields); no path sharing; speed and latency are not measured. On Linux, three discs were converted on
   Debian 13 (WSL) with the traces of Windows; no game was played there.
@@ -96,7 +97,7 @@ Refused, with the reason, on a row that says « Philips CD-i » (never « Unknow
 
 ## 3. What is left out, and why
 
-- **The Digital Video cartridge** (MPEG films): built, tried on one real game so far (below). A game whose disc holds MPEG video is built with the
+- **The Digital Video cartridge** (MPEG films): built, tried on two real discs so far (below). A game whose disc holds MPEG video is built with the
   engine's model of the cartridge and its MPEG-1 decoders (`retrorecomp/cdi_dvc.py`) when the player's own cartridge ROM (`vmpega.rom` or MAME's
   `cdi490a.zip`, 128 KiB of drivers, never shipped) is set in Options (« Find firmware in a folder… » and the BIOS tree find it by its
   checksum) or lies beside the player ROM; without it, as before. Adding it converts again only the games whose discs hold MPEG video
@@ -257,7 +258,7 @@ Lemmings, Pinball, Rise of the Robots) for 4,500 or 6,000 fields each: 224 milli
 runs, and every field equalled the interpreted run. The count can count: Hotel Mario's steps alone, on 1,500 fields of Zelda's Adventure, left 477,024 of 5,693,990
 instructions to the interpreter, the run still equal. A step made wrong on purpose changes the trace.
 
-- **None of the seven asked for the Digital Video cartridge**. MAME's list says Rise of the Robots needs it; its menus, introduction and fights ran without it. Playboy's Complete Massage needs it: it shows its own message and stops there.
+- **None of the seven asked for the Digital Video cartridge**. MAME's list says Rise of the Robots needs it; its menus, introduction and fights ran without it. Playboy's Complete Massage needs it: without the cartridge's ROM it shows its own message and stops there.
 - The clock chip's calendar equals Python's on 67,101 dates from 1970 to 2099.
 - The readers: of ten CHD discs, nine are recognised and the tenth, a Video CD, is refused with its reason; Burn:Cycle's CUE sheet is read too. All eleven have one track.
 
