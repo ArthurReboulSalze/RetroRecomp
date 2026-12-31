@@ -580,8 +580,10 @@ class RoomWorker:
             session.hold()
             hello = session.wait_hello(HELLO_WAIT)
             save = None
-            if hello is None and session.alive():      # launched without its save, every guest would be told their game differs
-                raise RoomError(SLOW_START)
+            if hello is None:
+                if not session.answered():      # nothing in all that time: launched without its save, every guest would be told their game differs
+                    raise RoomError(SLOW_START)
+                hello = session.wait_hello(0)   # it came as the wait ended; still None: a game that stopped, said by the launch as before
             if hello is not None and hello.save_size:      # the host's save, what every seat plays on (session ABI 8)
                 save = session.wait_save(hello.save_size, HELLO_WAIT)
                 if save is None:
@@ -711,9 +713,15 @@ class RoomWorker:
             self._drop_game(session)
             self.emit({'event': 'launch_error', 'detail': error.reason, **({'code': 'launch_slow'} if error.reason == SLOW_START else {})})
             return
-        except BaseException:
+        except BaseException as error:
             self._drop_game(session)
-            raise
+            # every way out ends « host_starting »: a fault said otherwise would leave the button waiting until the room is closed
+            self.emit({'event': 'launch_error', 'detail': f'the launch stopped on a fault ({type(error).__name__})'})
+            if not isinstance(error, Exception):
+                raise
+            from ..game_logs import swallowed
+            swallowed('room launch', error)
+            return
         self.emit({'event': 'launching', 'match_id': info.match_id, 'seats': info.seats, 'names': list(info.names),
                    'tier': _tier_name(rollback), 'prediction': rollback})
 

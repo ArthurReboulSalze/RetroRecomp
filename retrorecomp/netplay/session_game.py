@@ -138,6 +138,11 @@ class SessionGame:
                         return None
         return None
 
+    def answered(self) -> bool:
+        """Something came from the game (started with `hold`): a message, or the end of its pipe. Not `alive`: a game that stops closes its pipe
+        a few milliseconds before its process counts as ended (every time on Windows)."""
+        return self._first.is_set()
+
     def wait_save(self, size: int, timeout: float) -> bytes | None:
         """The game's save image (its SAVE_OUT messages after its HELLO, `size` bytes in all), or None: too late, broken, or
         another size. The messages stay held for the driver, which ignores them."""

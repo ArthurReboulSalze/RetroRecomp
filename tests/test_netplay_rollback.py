@@ -875,7 +875,6 @@ class LaunchTierTests(unittest.TestCase):
         class Game:
             def hold(self): pass
             def wait_hello(self, timeout): return SNAP
-            def alive(self): return True
         room = RoomWorker.__new__(RoomWorker)
         started = []
         room._open_game = lambda game: started.append(game) or Game()
@@ -884,36 +883,70 @@ class LaunchTierTests(unittest.TestCase):
         self.assertEqual(started[0]['env'], {'RETRORECOMP_NETPLAY_HOST': '1'})              # the host's game is told so, a guest's never
         self.assertEqual(room._decide_tier({}, {'tier': 'rollback', 'rollback': 2}, 'psx')[1], 2)
 
+    # a game's end of its two pipes closed, its process still there for a while: the order of every game that stops
+    CLOSES = ("import os, sys, time\n"
+              "for end in map(int, os.environ[%r].split(',')):\n"
+              "    if os.name == 'nt':\n"
+              "        import ctypes; ctypes.windll.kernel32.CloseHandle(ctypes.c_void_p(end))\n"
+              "    else: os.close(end)\n"
+              "time.sleep(20)\n" % pipe.ENV)
+
+    def host_launch(self, code=None, fault=None, wait=30.0):
+        """The host's launch with a real program as its game (`code`), or one whose start raises `fault`: what the worker says, and its game."""
+        import sys
+        import types
+        from retrorecomp.netplay import room_worker
+        from retrorecomp.netplay.session_game import SessionGame
+        said, games = [], []
+
+        def opened(config):
+            if fault is not None:
+                raise fault
+            games.append(SessionGame(Path(sys.executable), arguments=('-c', code)))
+            self.addCleanup(games[-1].process.wait, 30)
+            self.addCleanup(games[-1].process.kill)
+            return games[-1]
+        room = RoomWorker.__new__(RoomWorker)
+        room.lock, room.match, room.pending, room.emit = threading.Lock(), None, None, said.append
+        room._open_game, room._kept_open, room._with_link = opened, lambda *args: 0, lambda config, *args: config
+        lobby = types.SimpleNamespace(game=None, sharing='per_player', seat_limit=lambda: 2)
+        room.room = types.SimpleNamespace(lobby=lobby, lobby_can_launch=lambda *args: None,
+                                          lobby_launch=lambda **kwargs: said.append(games[0].alive()) or Refusal('the launch was asked for'))
+        with patch.object(room_worker, 'HELLO_WAIT', wait):
+            room._lobby_launch({'game': {'exe': 'C:/games/Alien3.exe'}, 'settings': {}})
+        return said
+
     def test_a_host_s_game_that_does_not_answer_in_time_is_refused_with_the_reason_and_the_window_says_it_was_starting(self):
         """Launched without its HELLO it gave no save, and every guest was told that their game differs from the host's."""
-        import threading
-        import types
         from retrorecomp.netplay.lobby_client import LobbyModel
         from retrorecomp.netplay.room_worker import SLOW_START
-
-        def launch(alive):
-            dropped, said = [], []
-            game = types.SimpleNamespace(hold=lambda: None, wait_hello=lambda timeout: None, alive=lambda: alive)
-            room = RoomWorker.__new__(RoomWorker)
-            room.lock, room.match, room.pending, room.emit = threading.Lock(), None, None, said.append
-            room._open_game, room._drop_game, room._kept_open = lambda config: game, dropped.append, lambda *args: 0
-            room._with_link = lambda config, *args: config
-            lobby = types.SimpleNamespace(game=None, sharing='per_player', seat_limit=lambda: 2)
-            room.room = types.SimpleNamespace(lobby=lobby, lobby_can_launch=lambda *args: None,
-                                              lobby_launch=lambda **kwargs: Refusal('the launch was asked for'))
-            room._lobby_launch({'game': {'exe': 'C:/games/Alien3.exe'}, 'settings': {}})
-            return dropped, said
-        dropped, said = launch(alive=True)
+        said = self.host_launch('import time; time.sleep(20)', wait=0.5)
         self.assertEqual(said, [{'event': 'host_starting'}, {'event': 'launch_error', 'detail': SLOW_START, 'code': 'launch_slow'}])
-        self.assertTrue(dropped)
-        # a game that ended at once is no slow game: the launch goes on and says so itself, as before
-        self.assertEqual(launch(alive=False)[1][-1]['detail'], 'the launch was asked for')
         model = LobbyModel()
         model.apply(said[0])
         self.assertTrue(model.starting)
         model.apply(said[1])
         self.assertFalse(model.starting)
         self.assertEqual(model.errors[-1]['code'], 'launch_slow')
+
+    def test_a_host_s_game_that_stops_at_once_is_not_a_slow_one_though_its_process_is_still_there(self):
+        """Windows closes a program's pipes before its process counts as ended: `alive` said yes for each of 320 games that stopped."""
+        said = self.host_launch(self.CLOSES)
+        self.assertEqual(said, [{'event': 'host_starting'}, True, {'event': 'launch_error', 'detail': 'the launch was asked for'}])
+        self.assertEqual(self.host_launch('pass')[-1]['detail'], 'the launch was asked for')
+
+    def test_no_way_out_of_a_launch_leaves_the_button_waiting(self):
+        from retrorecomp.netplay.lobby_client import LobbyModel
+        for fault in (ValueError('a value Popen refuses'), RuntimeError('no thread'), KeyError('stamp'), OSError(5, 'refused')):
+            with patch('retrorecomp.game_logs.record_failure') as kept:
+                said = self.host_launch(fault=fault)
+            self.assertEqual([event['event'] for event in said], ['host_starting', 'launch_error'], fault)
+            self.assertEqual(kept.called, not isinstance(fault, OSError), 'a fault leaves its trace')
+            model = LobbyModel()
+            for event in said:
+                model.apply(event)
+            self.assertFalse(model.starting, fault)
+            self.assertEqual(model.errors[-1]['code'], 'launch_error')
 
     def test_the_host_can_override_the_decision_and_a_forced_rollback_is_refused_with_a_reason_when_a_game_cannot(self):
         self.assertEqual(rollback.choose_tier('delay', [SNAP, SNAP]), 0)

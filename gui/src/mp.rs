@@ -994,6 +994,24 @@ mod tests {
     }
 
     #[test]
+    fn the_host_s_button_waits_while_its_game_starts() {
+        let mut strings = strings();
+        strings.set(HashMap::from([("mp_launch_starting".to_string(), "Your game is starting…".to_string()),
+                                   ("mp_go_note".to_string(), "Everyone is ready: your turn!".to_string())]));
+        let systems = HashMap::new();
+        let words = Words { strings: &strings, systems: &systems };
+        let snapshot = |starting: bool| read_room(&Json::parse(&format!(r#"{{"room":"open","phase":"lobby","seats_max":2,"sharing":"per_player","starting":{starting},
+            "players":[{{"seat":0,"guest":0,"name":"Arthur","check":"none"}},{{"seat":1,"guest":3,"name":"Lucas","ready":true,"check":"same"}}],
+            "game":{{"title":"Alien3","machine":"sys32"}}}}"#)).unwrap());
+        let mut mp = Mp { role: Some("host".into()), room: Some(snapshot(false)), ..Mp::default() };
+        assert!(crate::mp_lobby::round_state(&mp, &words).look.pressable());
+        mp.room = Some(snapshot(true));
+        let state = crate::mp_lobby::round_state(&mp, &words);
+        assert_eq!(state.caption, "Your game is starting…");
+        assert!(!state.look.pressable(), "a second launch while the first one waits");
+    }
+
+    #[test]
     fn the_room_reads_from_its_snapshot() {
         let event = Json::parse(r#"{"room":"open","phase":"lobby","me":null,"seats_max":2,"sharing":"per_player",
             "players":[{"seat":0,"guest":0,"name":"Arthur","ready":false,"check":"none","role":"none","reasons":[],"differs":[]},
