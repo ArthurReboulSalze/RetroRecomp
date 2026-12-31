@@ -18,7 +18,7 @@ and of the 68000's RESET, and hear its level 2 interrupt on CIA A's line. Its st
 
 ## Try it
 
-- `python -B tools/amiga_chips_selftest.py --chips-only` (from Retro-Recomp's root): the chips' own tests, a hundred and sixteen short ones, with nothing but CMake and a compiler.
+- `python -B tools/amiga_chips_selftest.py --chips-only` (from Retro-Recomp's root): the chips' own tests, a hundred and nineteen short ones, with nothing but CMake and a compiler.
 - The same without `--chips-only`: an authored WHDLoad install, no game and no ROM, converted and played on both machines; `--a1200` for the Amiga 1200, `--ntsc` for 60 Hz.
 - `python -B tools/amiga_rollback_selftest.py --chips`: what a multiplayer match asks of the session, on an authored install, then with the compiler's guards what an image may hold: crafted ones, and machines bent field by field (`check/images.cpp`, `check/bent.h`); `--all-images` damages each byte in turn too, most of an hour.
 - `python -B check/run.py --rr <Retro-Recomp source folder>`: each chip and the whole machine against vAmiga (Retro-Recomp's pinned one) on random scenes and programs. It writes
