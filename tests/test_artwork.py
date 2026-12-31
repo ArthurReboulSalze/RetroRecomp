@@ -136,6 +136,72 @@ class ArtworkTests(unittest.TestCase):
             self.assertIn(title, cover['path'].name)
         self.assertEqual(len(asked), 2, 'the third answer is the saved one')
 
+    def picture(self, shade=10):
+        out = BytesIO(); Image.new('RGB', (96, 120), (shade, 60, 90)).save(out, format='PNG')
+        return out.getvalue()
+
+    def search(self, rom, title, cache, answers, online=True, system_id='saturn'):
+        """A cover search whose public files are `answers`: {the end of an address: its bytes}; what was asked, and the cover or None."""
+        asked = []
+
+        def answer(url, maximum, unavailable):
+            import urllib.parse
+            asked.append(urllib.parse.unquote(url).rsplit('/', 1)[-1])
+            if asked[-1] in answers:
+                return answers[asked[-1]]
+            raise ArtworkError('not found')
+        with patch('retrorecomp.artwork._public_get', side_effect=answer):
+            try:
+                cover = resolve_cover(rom, title, cache, online=online, system_id=system_id, settings=defaults(), emit=lambda text: None)
+            except ArtworkError:
+                cover = None
+        return asked, cover
+
+    def catalogue(self, *names):
+        return {'HEAD': json.dumps({'tree': [{'path': 'Named_Boxarts', 'type': 'tree', 'sha': 'a' * 40}]}).encode(),
+                'a' * 40: json.dumps({'tree': [{'path': name, 'type': 'blob'} for name in names]}).encode()}
+
+    def test_two_lists_of_one_name_in_two_folders_are_two_games(self):
+        cache, answers = self.root / 'cache', {'Maniac Mansion.png': self.picture(), 'Turrican II.png': self.picture(90),
+                                               **self.catalogue('Maniac Mansion.png', 'Turrican II.png')}
+        for title in ('Maniac Mansion', 'Turrican II'):
+            sheet = self.root / title / 'disks.m3u'; sheet.parent.mkdir(); sheet.write_text('disk1.d64\ndisk2.d64\n')
+            self.assertEqual(self.search(sheet, title, cache, answers, system_id='c64')[1]['path'].name, title + '.png')
+
+    def test_a_cover_filed_under_a_sheet_s_words_stays_its_game_s_and_no_other_s(self):
+        """The record of an earlier version, offline: the right one is kept (and filed again), another game's is not taken."""
+        from retrorecomp.artwork import _remember_cover, _rom_key
+        cache = self.root / 'cache'
+        for edition in ('Europe', 'USA'):
+            folder = cache / 'Downloaded/front' / edition; folder.mkdir(parents=True)
+            (folder / f'Gex ({edition}).png').write_bytes(self.picture(len(edition) * 20))
+        sheet = self.root / 'Gex.cue'; sheet.write_text('FILE "track01.bin" BINARY\n')
+        plain = hashlib.sha256(sheet.read_bytes()).hexdigest()
+        self.assertIsNone(self.search(sheet, 'Gex', cache, {}, online=False)[1], 'two editions and no record')
+        mine = cache / 'Downloaded/front/USA/Gex (USA).png'
+        _remember_cover({'path': mine, 'data': mine.read_bytes(), 'source': 'libretro', 'style': 'front'}, cache, plain, 'saturn', False)
+        self.assertEqual(self.search(sheet, 'Gex', cache, {}, online=False)[1]['path'].name, 'Gex (USA).png')
+        self.assertTrue((cache / 'Saved' / f'{_rom_key(sheet)}-front.json').is_file())
+        other = self.root / 'Quake.cue'; other.write_bytes(sheet.read_bytes())
+        self.assertIsNone(self.search(other, 'Quake', cache, {}, online=False)[1])
+
+    def test_a_link_of_the_collection_is_followed_once(self):
+        """GitHub answers a symbolic link with the name it stands for: 217 of the Saturn's boxes, 681 of the Super Nintendo's."""
+        answers = {'BlackFire (USA).png': b'Black Fire (USA).png', 'Black Fire (USA).png': self.picture(), **self.catalogue('BlackFire (USA).png')}
+        asked, cover = self.search(self.root / 'BlackFire (USA).cue', 'BlackFire', self.root / 'cache', answers)
+        self.assertEqual((cover['data'][:4], asked), (b'\x89PNG', ['BlackFire (USA).png', 'Black Fire (USA).png']))
+        for text in (b'../escape.png', b'C:\\x.png', b'<html>404</html>', b'loop.png'):
+            answers = {'BlackFire (USA).png': text, 'loop.png': b'loop.png'}
+            self.assertIsNone(self.search(self.root / 'BlackFire (USA).cue', 'BlackFire', self.root / 'other', answers)[1], text)
+
+    def test_the_box_of_the_file_s_own_region_is_asked_for_though_another_one_is_there(self):
+        cache = self.root / 'cache'
+        answers = {'Gex (Europe).png': self.picture(), 'Gex (USA).png': self.picture(90), **self.catalogue('Gex (Europe).png', 'Gex (USA).png')}
+        self.assertEqual(self.search(self.root / 'Gex (Europe).cue', 'Gex', cache, answers)[1]['path'].name, 'Gex (Europe).png')
+        # no box of its own region anywhere, or no network: the one that is there
+        self.assertEqual(self.search(self.root / 'Gex (Japan).cue', 'Gex', cache, {})[1]['source'], 'libretro_cache')
+        self.assertEqual(self.search(self.root / 'Gex (US).cue', 'Gex', cache, answers)[1]['path'].name, 'Gex (USA).png')
+
     def test_a_short_region_tag_chooses_the_box_of_that_region(self):
         names = ['Gex (Europe).png', 'Gex (Japan).png', 'Gex (USA).png']
         for tag, expected in (('US', 2), ('USA', 2), ('EU', 0), ('JP', 1)):

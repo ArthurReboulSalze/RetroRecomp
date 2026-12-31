@@ -319,7 +319,7 @@ fn blank(text: &Text, s: Scale, area: Rect) -> Blank {
     let (title_h, hint_h, tile) = (text.line_height(strong(s, 18.0)), text.line_height(plain(s, 14.0)), s.px(54.0));
     let (buttons, around) = (s.px(36.0), 2 * s.px(8.0));
     let words = title_h + s.px(8.0) + hint_h + s.px(20.0) + buttons;
-    // a list lower than its words (the least window of a small screen): the sentence goes first, then the title; the two buttons always stay inside it
+    // a list lower than its words (the least window of a small screen): the sentence goes first, then the title; the buttons always stay inside it
     if area.h < words + around {
         let titled = area.h >= title_h + s.px(12.0) + buttons + around;
         let high = buttons + if titled { title_h + s.px(12.0) } else { 0 };

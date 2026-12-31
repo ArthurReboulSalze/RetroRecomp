@@ -214,6 +214,14 @@ NINE = ('cps1', 'gb', 'gg', 'md', 'nes', 'ng', 'sms', 'snes', 'x68')
 
 
 class LegacyStampTests(unittest.TestCase):
+    def test_a_development_stamp_is_no_release_s_and_never_today_s(self):
+        """It leaves the table once a release has made games under its own stamp (the checklist of 1.20.0)."""
+        from retrorecomp import compatibility
+        released = {stamps['game'] for release in compatibility.load().values() for stamps in release.values() if isinstance(stamps, dict) and 'game' in stamps}
+        for key, listed in inputs.DEVELOPMENT_GAME_STAMPS.items():
+            self.assertTrue(listed and set(listed).isdisjoint(released), key)
+            self.assertNotIn(inputs.role_stamps(*key.split('/', 1))['game'], listed, key)
+
     def test_only_stamps_of_1_15_1_are_listed_and_nothing_whose_games_changed(self):
         # 1.15.2: the previous release only, for the machines proved to rebuild the same game (docs/COMPILATION_LIBRARY.md).
         from retrorecomp import compatibility

@@ -254,17 +254,36 @@ def _read_image(path: Path) -> bytes:
 SHEETS = frozenset(('.m3u', '.cue', '.ccd', '.gdi', '.toc'))
 
 
-def _rom_key(path: Path) -> str | None:
-    """What a saved cover is filed under: the file's SHA-256, whatever its name; a sheet's own name counts too (Turrican II had taken the
-    box of Maniac Mansion, 31 December 2026)."""
+def _file_digest(path: Path) -> str | None:
     try:
         with path.open('rb') as rom:
-            digest = hashlib.file_digest(rom, 'sha256')
-        if path.suffix.casefold() in SHEETS:
-            digest.update(b'\0' + path.stem.casefold().encode('utf-8', 'surrogatepass'))
-        return digest.hexdigest()
+            return hashlib.file_digest(rom, 'sha256').hexdigest()
     except OSError:
         return None
+
+
+def _rom_key(path: Path, digest: str | None = None) -> str | None:
+    """What a saved cover is filed under: the file's SHA-256, whatever its name; for a sheet its own name and its folder's count too
+    (Turrican II had taken the box of Maniac Mansion, 31 December 2026)."""
+    digest = digest or _file_digest(path)
+    if digest is None or path.suffix.casefold() not in SHEETS:
+        return digest
+    names = '\0'.join((digest, path.absolute().parent.name.casefold(), path.stem.casefold()))
+    return hashlib.sha256(names.encode('utf-8', 'surrogatepass')).hexdigest()
+
+
+def _names_the_game(cover: dict, rom_path: Path, title: str, system_id: str) -> bool:
+    """A cover a sheet's words alone were filed under (before 31 December 2026) is this game's when its picture's name says so."""
+    try:
+        return bool(choose_cover([cover['path'].name], rom_path.stem, title, system_id=system_id))
+    except ArtworkError:
+        return False
+
+
+def _another_region(name: str, rom_name: str) -> bool:
+    """The picture says its regions, the file its own, and they share none (a World box is every region's)."""
+    shown, wanted = regions(Path(name).stem), regions(rom_name)
+    return bool(shown and wanted) and 'world' not in shown | wanted and not shown & wanted
 
 
 def _saved_cover(directory: Path, key: str | None, system_id: str, prefer3d: bool,
@@ -543,6 +562,18 @@ def _one_per_name(names: list[str]) -> list[str]:
     return unique
 
 
+def _link_target(data: bytes) -> str | None:
+    """The name of the picture a link of the collection stands for: GitHub's raw address answers a symbolic link with its text, a name beside
+    it (one Super Nintendo box in six, one Saturn box in ten)."""
+    if not 5 <= len(data) <= 260 or data.startswith(b'\x89PNG'):
+        return None
+    try:
+        name = data.decode('utf-8').strip().removeprefix('./')
+    except UnicodeDecodeError:
+        return None
+    return name if name.lower().endswith('.png') and not any(c in name for c in '/\\\0\r\n') else None
+
+
 def _download(rom_name: str, title: str, directory: Path, emit, system_id: str = 'sms',
               category: str = 'Named_Boxarts', unavailable: set[str] | None = None,
               extra_titles: tuple[str, ...] = ()) -> tuple[Path, str]:
@@ -561,7 +592,12 @@ def _download(rom_name: str, title: str, directory: Path, emit, system_id: str =
     def retrieve(name):
         url = raw_base + urllib.parse.quote(name, safe='')
         try:
-            return _image(_public_get(url, MAX_IMAGE_BYTES, unavailable)), url
+            data = _public_get(url, MAX_IMAGE_BYTES, unavailable)
+            target = _link_target(data)
+            if target:
+                url = raw_base + urllib.parse.quote(target, safe='')
+                data = _public_get(url, MAX_IMAGE_BYTES, unavailable)
+            return _image(data), url
         except (ArtworkError, OSError, subprocess.TimeoutExpired) as exc:
             if isinstance(exc, urllib.error.HTTPError):
                 exc.close()
@@ -652,15 +688,20 @@ def resolve_cover(rom_path: Path, title: str, directory: Path, *, explicit: Path
     cached = None
     local = None
     storage = cache_directory or directory
-    key = _rom_key(rom_path)
+    digest = _file_digest(rom_path)
+    key = _rom_key(rom_path, digest)
 
     def remember(cover):
         return _remember_cover(cover, storage, key, system_id, prefer3d)
 
     saved = _saved_cover(storage, key, system_id, prefer3d, online)
+    if saved is None and key != digest:
+        former = _saved_cover(storage, digest, system_id, prefer3d, online)
+        if former is not None and _names_the_game(former, rom_path, title, system_id):
+            saved = remember(former)
     if saved is not None and _borrowed(saved, rom_path, title, system_id, extra_titles):
         saved = None
-    reference = cover_reference(system_id, key, rom_path.stem, prefer3d=prefer3d)
+    reference = cover_reference(system_id, digest, rom_path.stem, prefer3d=prefer3d)
     if reference is not None:
         if (saved is not None and saved.get('reference_revision') == reference['revision']
                 and saved.get('url') in reference['image_urls']
@@ -694,7 +735,8 @@ def resolve_cover(rom_path: Path, title: str, directory: Path, *, explicit: Path
         try:
             cover = resolve_cover(rom_path, title, cache_directory, online=False,
                                   system_id=system_id, settings=settings, emit=emit, boxes_only=boxes_only)
-            if cover['source'].endswith('_cache') and fresh(cover):
+            other = online and _another_region(cover['path'].name, rom_path.stem)      # its own region's box is asked for first
+            if cover['source'].endswith('_cache') and fresh(cover) and not other:
                 return remember(cover)
             if cover['source'].endswith('_cache'):
                 cached = cover
@@ -741,7 +783,7 @@ def resolve_cover(rom_path: Path, title: str, directory: Path, *, explicit: Path
             if not downloaded and online:
                 local = cover
                 continue
-            if not downloaded or fresh(cover):
+            if not downloaded or (fresh(cover) and not (online and _another_region(path.name, rom_path.stem))):
                 return remember(cover)
             cached = cover
 
@@ -784,7 +826,7 @@ def resolve_cover(rom_path: Path, title: str, directory: Path, *, explicit: Path
             if found is not None:
                 return found
         if (cached is not None and cached.get('style') not in ('title', 'snapshot')
-                and style_matches(cached)):
+                and style_matches(cached) and not _another_region(cached['path'].name, rom_path.stem)):
             _checked_cache(cached['path'], active, settings)
             return remember(cached)
         unavailable, quota_said = set(), False
