@@ -1,4 +1,4 @@
-/* A cartridge's save that a game made before 1.15.7 left in a misspelled folder (Windows). MIT, Retro-Recomp.
+/* A cartridge's save that a game made before 1.20.0 left in a misspelled folder (Windows). MIT, Retro-Recomp.
  *
  * Those games gave their save's UTF-8 path to calls that read it in the PC's own code page: in a folder « Été » the save went to « Ã‰tÃ© », beside it,
  * and was found there again. The manifest of a game now makes its narrow calls UTF-8 (retrorecomp/metadata.py), so the save is looked for in the right

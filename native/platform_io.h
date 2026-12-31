@@ -17,7 +17,18 @@ extern "C" {
 static inline int rr_from_utf8(const char *s,wchar_t *out,size_t cap) { return MultiByteToWideChar(CP_UTF8,MB_ERR_INVALID_CHARS,s,-1,out,(int)cap)!=0; }
 static inline int rr_to_utf8(const wchar_t *s,char *out,size_t cap) { return WideCharToMultiByte(CP_UTF8,0,s,-1,out,(int)cap,NULL,NULL)!=0; }
 static inline int rr_exists(const wchar_t *p) { return GetFileAttributesW(p)!=INVALID_FILE_ATTRIBUTES; }
-static inline int rr_mkdir(const wchar_t *p) { return CreateDirectoryW(p,NULL)||GetLastError()==ERROR_ALREADY_EXISTS; }
+/* Is there a folder `p` now? A caller makes the folders of a path one after the other, from its start: on a network share (\\server\share\games\...)
+ * the first two are no folders to make. Windows refuses to create « \\server » and a share's root, without saying « already there »: a server's name
+ * alone, or a drive's behind such a prefix, is taken as there (what follows tells), and a folder that answers is there, whatever refused to make it. */
+static inline int rr_mkdir(const wchar_t *p) {
+    if(CreateDirectoryW(p,NULL)||GetLastError()==ERROR_ALREADY_EXISTS)return 1;
+    if(p[0]==L'\\' && p[1]==L'\\') {
+        const wchar_t *server=p+(wcsncmp(p,L"\\\\?\\UNC",7)?2:p[7]?8:7);
+        if(!wcschr(server,L'\\') || p[wcslen(p)-1]==L':')return 1;        /* « \\server », « \\? », « \\?\UNC », « \\?\UNC\server », « \\?\C: » */
+    }
+    const DWORD kind=GetFileAttributesW(p);
+    return kind!=INVALID_FILE_ATTRIBUTES && (kind&FILE_ATTRIBUTE_DIRECTORY);
+}
 static inline FILE *rr_fopen(const wchar_t *p,const wchar_t *m) { return _wfopen(p,m); }
 static inline int rr_replace(const wchar_t *a,const wchar_t *b) { return MoveFileExW(a,b,MOVEFILE_REPLACE_EXISTING|MOVEFILE_WRITE_THROUGH)!=0; }
 static inline void rr_remove(const wchar_t *p) { _wremove(p); }
@@ -29,7 +40,7 @@ static inline unsigned rr_system_code_page(void) {
     return RegGetValueW(HKEY_LOCAL_MACHINE,L"SYSTEM\\CurrentControlSet\\Control\\Nls\\CodePage",L"ACP",RRF_RT_REG_SZ,NULL,text,&size)?0:(unsigned)wcstoul(text,NULL,10);
 }
 static inline int rr_beyond_ascii(const wchar_t *s) { while(s && *s && *s<128)++s; return s && *s; }
-/* The settings file holds this PC's narrow texts (« Écouteurs », a sound output's name), shared with games made before 1.15.7 and with the converter.
+/* The settings file holds this PC's narrow texts (« Écouteurs », a sound output's name), shared with games made before 1.20.0 and with the converter.
  * Windows' wide calls convert them with the process's code page: under UTF-8 they misread what is there, and cut what they write. The narrow calls move
  * bytes as they are; these two take them for a text beyond ASCII only, so that the file stays what it was. A UTF-16 file needs neither.
  * The limit: a value in the PC's page whose bytes are UTF-8 too (« CafÃ© ») is read as UTF-8 (« Café »), as the files really written in UTF-8 are.

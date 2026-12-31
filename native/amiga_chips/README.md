@@ -49,7 +49,7 @@ The authored install was equal to vAmiga's again, 3,000 frames on each of the fo
 
 A second comparison with the Rust version, by another session of the AI: 30,300 more programs, no difference, and 3,400 under the compiler's address and undefined behaviour checks, no report.
 
-**The six Amiga 500 games below, converted again with the version that is here** by Retro-Recomp 1.15.7 (`--amiga-core chips`), 26 December 2026, Linux: 14,400 frames against the conversion's vAmiga reference and 108,000 of random play against today's game (vAmiga).
+**The six Amiga 500 games below, converted again with the version that is here** by Retro-Recomp 1.20.0 (`--amiga-core chips`), 26 December 2026, Linux: 14,400 frames against the conversion's vAmiga reference and 108,000 of random play against today's game (vAmiga).
 Picture, registers and resload calls equal in all of them, and the RAM in all but 264 frames of Turrican II: there the game blits from a pointer two bytes below address 0, on a machine with 512 KB of chip RAM. Our RAM repeats there, vAmiga gives another word. Six bytes, nothing on the screen;
 the first C++ version and the Rust one do the same. In random play 0 to 32 % of the instructions were interpreted, past what the short conversion had seen. Shadow of the Beast gets CD32 pads and is refused as shipped: it was let through for this comparison only.
 The Windows executables were last checked with the first C++ version: the same frames as the Linux ones under Wine, sound included (21,600 frames).

@@ -316,7 +316,7 @@ static bool run_gte(const char *path) {
     return true;
 }
 
-/* ---- the GTE vectors through the CPU (since 1.15.7): each command as the COP2 instruction a game runs, and each register of the
+/* ---- the GTE vectors through the CPU (since 1.20.0): each command as the COP2 instruction a game runs, and each register of the
  * registers-alone vectors written by MTC2/CTC2 and read back by MFC2/CFC2, on the interpreter and on the native step of each word.
  * The registers are set up and compared as above; only the instruction under test goes through the CPU. */
 enum { COP2_PC = 0x80010000u, COP2_RT_WRITE = 1, COP2_RT_READ = 2 };

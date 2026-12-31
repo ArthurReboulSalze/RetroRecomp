@@ -1286,12 +1286,12 @@ mod picker_tests {
 
     #[test]
     fn a_network_folder_is_chosen_like_any_and_offered_again() {
-        // the NAS of Arthur's ROMs: the typed path is listed (here by a fake lister: the entries arrive as the window's list_dir gives them),
+        // a network share: the typed path is listed (here by a fake lister: the entries arrive as the window's list_dir gives them),
         // « Choose » takes it, and the next picker offers it among its places
         let (mut picker, _) = picker(3);
-        let unc = r"\\192.168.1.33\Batocera\roms";
+        let unc = r"\\nas\share\roms";
         let entries = vec![Entry { name: "nes".into(), dir: true, size: 0 }, Entry { name: "snes".into(), dir: true, size: 0 }];
-        picker.show(unc.into(), r"\\192.168.1.33\Batocera".into(), entries, vec!["C:\\".into()]);
+        picker.show(unc.into(), r"\\nas\share".into(), entries, vec!["C:\\".into()]);
         assert_eq!(picker.path, unc);
         assert!(matches!(picker.finish(), Outcome::Picked(paths) if paths == vec![unc.to_string()]), "the folder shown is the one chosen");
         // a subfolder of it is chosen by its UNC path too
@@ -1322,7 +1322,7 @@ mod picker_tests {
         let (x, y) = picker.bar.centre();
         assert!(matches!(picker.click(x, y, false, false), Outcome::Redraw));
         assert!(picker.editing.is_some(), "a click on the folder shown lets it be typed");
-        let typed = "\\\\192.168.1.33\\Batocera\\roms";
+        let typed = "\\\\nas\\share\\roms";
         picker.paste(typed);
         assert!(matches!(picker.key(&Key::Named(NamedKey::Enter), None, false, false), Outcome::Navigate(path) if path == typed));
         assert!(picker.editing.is_none());

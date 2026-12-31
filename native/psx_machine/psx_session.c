@@ -73,7 +73,7 @@ struct RrPsxSession {
     int disc_count, disc;
     int swap_frames, swap_target;   /* a disc change in progress */
     uint64_t disc_read[16];         /* bytes of each disc the core read since the session opened (the conversion's disc check) */
-    /* The automatic disc change (1.15.7, rr_psx_auto_disc): the CD controller's commands of the frame running, the last one that was
+    /* The automatic disc change (1.20.0, rr_psx_auto_disc): the CD controller's commands of the frame running, the last one that was
      * not GetStat, the Stop that arms the rule and the GetStat-only polling since (its first and last frame), the changes made. Kept
      * by the session, never in a quick state: a state loaded or a Restart starts it again. */
     int auto_disc;

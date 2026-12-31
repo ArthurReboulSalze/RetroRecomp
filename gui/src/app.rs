@@ -492,7 +492,7 @@ impl App {
                         app.bridge = Some(bridge);
                         app.request("hello", obj([("protocol", Json::Num(PROTOCOL))]), Pending::Hello);
                     }
-                    Err(error) => app.ui.failure = Some(error),
+                    Err(error) => app.bridge_closed(error),       // said in a window that opened from its last start too
                 }
             }
         }

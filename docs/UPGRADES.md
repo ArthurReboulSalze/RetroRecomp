@@ -15,8 +15,6 @@ The changes of the release being prepared are not on this page yet: they are wri
 that two branches never write in the same place. When the release is made, `python -B tools/upgrade_notes.py --write` joins them after the
 rules ([Roles](#roles)), above the sections of the last release, the newest first.
 
-1.20.0 was prepared under the name 1.15.7, which was never published: a comment in the native sources that says 1.15.7 means 1.20.0.
-
 This page keeps the rules, the current release and the one before it, and still the sections of 1.7.x and 1.6.8. The detail of releases 1.8.0, 1.6.9, 1.6.7 and 1.6.6 is in
 [UPGRADES_HISTORY.md](UPGRADES_HISTORY.md), and that of 1.6.5 and before in [UPGRADES_HISTORY_OLDER.md](UPGRADES_HISTORY_OLDER.md) (the same text,
 the same anchors).

@@ -209,7 +209,7 @@ static size_t s_audio(int16_t *pcm, size_t capacity) {
 /* The kit paces the game, and decides Sync to display, by frame_seconds, which it reads at every frame. The machine's rate is
  * not known when the game opens: Hatari comes out of its reset at 60 Hz and the TOS of a PAL machine sets 50 Hz three frames
  * later (and a game may switch at any time). The rate is taken once it has held S_RATE_HELD frames, so that neither the reset
- * nor a frame or two at another rate moves the pace. Read once before the first frame, as before 1.15.7, it stayed at 60 Hz
+ * nor a frame or two at another rate moves the pace. Read once before the first frame, as before 1.20.0, it stayed at 60 Hz
  * for the whole game: on a 60 Hz screen a 50 Hz game was locked to it, 20 % too fast, and its sound piled up in the queue
  * (tools/atarist_display_rate_check.py). */
 #define S_RATE_HELD 10u

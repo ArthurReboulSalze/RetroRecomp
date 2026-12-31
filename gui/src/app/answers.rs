@@ -8,7 +8,7 @@ impl App {
         match pending {
             Pending::Hello => {
                 if let Some(error) = error {
-                    self.ui.failure = Some(error);
+                    self.bridge_closed(error);
                     return;
                 }
                 if answer.get("another").bool() {

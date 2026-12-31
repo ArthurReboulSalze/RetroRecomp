@@ -49,7 +49,7 @@ static constexpr uint32_t SLOW_BASE = 0xC00000;
 static constexpr uint32_t SLOW_SIZE = 0x180000;     // 1.5 MiB of slow RAM: ExpMem, then the slave area
 // ExpMem in fast RAM: a Zorro II board configured at $200000 (up to 8 MiB, as an A500 with a RAM expansion has it); the slave area then
 // takes the start of the slow RAM. On the Amiga 500, only an ExpMem too large for the slow RAM goes there; one that fits keeps the slow
-// layout. On the Amiga 1200, every ExpMem goes there since 1.15.7 (Arthur, 20 December 2026: « Pour tous »): the slow RAM sits on the chip
+// layout. On the Amiga 1200, every ExpMem goes there since 1.20.0 (Arthur, 20 December 2026: « Pour tous »): the slow RAM sits on the chip
 // bus, and games whose code runs from ExpMem were slower than on an A1200 with a fast RAM card, as WHDLoad is usually run (Alien Breed
 // Tower Assault reached its first level about 1,200 frames later, Banshee about 1,800). That layout moved the addresses of code in ExpMem
 // and in the slave area of those installs: the conversion drops what it remembers or receives there (amiga_conversion.moved_window).

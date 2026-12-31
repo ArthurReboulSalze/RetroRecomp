@@ -507,6 +507,37 @@ int cps1_eeprom_changed(void) { return cps1_eeprom_take_changed(&chip); }
 #define FILE_BYTES (96 + CPS1_EEPROM_BYTES)
 '''
 
+# A game started from a network share: the folders of its path are made one after the other, and the share's first two (\\server, \\server\share) are
+# refused without « already there ». \\.\C:\... and \\?\C:\... have that shape, and need no share.
+SHARE = CART[:CART.index('#ifdef')] + CART[CART.index('static uint8_t memory[8]'):CART.index('static uint8_t before')] + r'''
+int main(int argc, char **argv) {
+   wchar_t folder[1100], path[1200];
+   if (argc < 2 || !rr_from_utf8(argv[1], folder, 1100)) return 2;
+   for (wchar_t *c = folder; *c; c++) if (*c == L'/') *c = L'\\';
+   static const wchar_t *const there[] = {L"\\\\no-such-server.invalid", L"\\\\?", L"\\\\?\\UNC", L"\\\\?\\UNC\\no-such-server.invalid"};
+   for (int n = 0; n < 4; n++) CHECK(rr_mkdir(there[n]));
+   CHECK(rr_mkdir(folder));
+   swprintf(path, 1200, L"%ls\\no\\such", folder);
+   CHECK(!rr_mkdir(path));
+   static const RrCartSaveFormat format = {{'R','R','T','E','S','T','1',0}, 0, 8, 0, 16};
+   static const wchar_t *const roots[] = {L"", L"\\\\.\\", L"\\\\?\\"};
+   for (int n = 0; n < 3; n++) {
+      static RrCartSave save;
+      memset(&save, 0, sizeof save);
+      save.format = &format; save.saved = saved; save.observed = observed;
+      swprintf(path, 1200, L"%ls%ls\\%d\\datas\\saves\\game.sav", roots[n], folder, n);
+      memset(memory, 0, 8); given = 0;
+      CHECK(rr_cart_save_open(&save, path, 8, NULL, install, NULL) && !given);
+      memcpy(memory, "progress", 8);
+      CHECK(rr_cart_save_flush(&save, memory, 8, NULL, 9000, true) && rr_exists(path));
+      memset(memory, 0, 8);
+      CHECK(rr_cart_save_open(&save, path, 8, NULL, install, NULL) && given == 1 && !memcmp(memory, "progress", 8));
+   }
+   printf("%s\n", failures ? "FAILED" : "PASSED");
+   return failures != 0;
+}
+'''
+
 # The MSX's end of a match, its own functions as they stand: the cartridge's SRAM (msx_sram.c over cart_save.c) and the copies of its disks (disk_copies.inc).
 MSX_HEAD = CART[CART.index('#include "cart_save.h"'):CART.index('static uint8_t memory[8]')] + r'''
 #include "msx_sram.h"
@@ -1001,6 +1032,11 @@ int main(int argc, char **argv) {
 
     def test_the_cartridges_the_consoles_memories_and_the_arcade_boards(self):
         self.check(COMMON + CART, files=('cart_save.c',), headers={
+            'retro16_state_config.h': f'#pragma once\n#define RR16_STATE_NAME "Authored"\n#define RR16_STATE_ROM "{"ab" * 32}"\n'})
+
+    @unittest.skipUnless(os.name == 'nt', "Windows' network paths")
+    def test_a_game_on_a_network_share_keeps_its_save(self):
+        self.check(COMMON + SHARE, files=('cart_save.c',), headers={
             'retro16_state_config.h': f'#pragma once\n#define RR16_STATE_NAME "Authored"\n#define RR16_STATE_ROM "{"ab" * 32}"\n'})
 
     def test_the_neo_geo(self):

@@ -107,7 +107,7 @@ int rr_ng_code_matches(const RrM68000CodeLocation *loc,const uint16_t *words,uns
  * overlay after an unrelated last protection write. Store device latches,
  * never P-ROM bytes or host pointers, in the frame-state extension. */
 /* The enhanced mode's last sound command (retrorecomp/neogeo_enhanced_sound.py, which alone moves them): clocks since it, and the lead
- * of the Z80 when it got it, the wait for its reply. Bytes 9 to 15; zero without the rule, at the original clock and in a state of before 1.15.7. */
+ * of the Z80 when it got it, the wait for its reply. Bytes 9 to 15; zero without the rule, at the original clock and in a state of before 1.20.0. */
 uint32_t rr_ng_sound_since,rr_ng_sound_lead;
 uint8_t rr_ng_sound_reply_wait;
 enum { SOUND_SINCE_END=288000+4*405504,SOUND_LEAD_END=2*405504 };

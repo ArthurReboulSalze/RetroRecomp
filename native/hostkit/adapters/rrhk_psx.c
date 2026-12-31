@@ -422,7 +422,7 @@ static void auto_disc_notice(void) {
     snprintf(plate, sizeof plate, rr_tr("Disc %d/%d (automatic)"), rr_psx_disc_next(s) + 1, rr_psx_disc_count(s));
     rrhk_notice(plate, 2500);
 }
-/* « Change disc » on the pad (1.15.7, the lead's choice of 21 December 2026): Select + R1 held half a second on a player's pad, in a game of
+/* « Change disc » on the pad (1.20.0, the lead's choice of 21 December 2026): Select + R1 held half a second on a player's pad, in a game of
  * several discs, out of the menus and never in a match (the host's Change disc is everyone's). The keyboard keeps N, a press (no hold on a
  * key). Watched by the PlayStation's adapter itself: the kit's host actions fire at the press, and a hold there would move every machine's
  * host stamp. Once it acted, the two buttons are kept from the game until let go. */

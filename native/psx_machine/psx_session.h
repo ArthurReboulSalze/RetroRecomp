@@ -108,7 +108,7 @@ int rr_psx_disc_next(const RrPsxSession *s);   /* the disc in place, or the one 
 int rr_psx_disc_in_drive(const RrPsxSession *s);               /* what the core has: 0-based, -1 none or the lid open */
 uint64_t rr_psx_disc_read(const RrPsxSession *s, int disc);    /* bytes read from it since the session opened */
 int rr_psx_disc_select(RrPsxSession *s, int index);
-/* The automatic disc change (1.15.7): on (1) or off (0, a new session's value); the changes it made since the session opened. */
+/* The automatic disc change (1.20.0): on (1) or off (0, a new session's value); the changes it made since the session opened. */
 void rr_psx_auto_disc(RrPsxSession *s, int on);
 unsigned rr_psx_auto_disc_changes(const RrPsxSession *s);
 
