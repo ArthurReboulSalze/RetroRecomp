@@ -4,7 +4,7 @@
 
 The program changes the background colour, reads the pad's port and the mouse's, and plays a sample, in chip RAM. What is checked is the conversion's own: the native build and the
 interpreted one agree on every frame, a CD32 program reads each of the seven buttons of both pads in the delivered game (one by one, as lowlevel.library does, and
-red and blue as a joystick's two buttons), the window follows a display window open from line 0, the delivered file holds its disc, quick states and saves survive a fresh process, damaged ones are refused, a last session never goes over a newer save. It needs a
+red and blue as a joystick's two buttons), the window follows a display window open from line 0, the delivered file holds its disc, quick states and saves survive a fresh process, damaged ones are refused, a last session never goes over a newer save and brings back one that could not be written. It needs a
 compiler and builds vAmiga's Core the first time (about ten minutes). Nothing is written outside `--work` and .build/cd32 (and .build/cdtv).
 """
 import argparse
@@ -118,9 +118,32 @@ def held(path: Path):
         kernel.CloseHandle(ctypes.c_void_p(handle))
 
 
+@contextmanager
+def kept_from_writing(path: Path):
+    """The file as another program reads it: the game reads it too, and cannot put another in its place."""
+    if sys.platform == 'win32':
+        with path.open('rb'):               # shared for reading and writing, not for a replacement
+            yield
+        return
+    mode = path.parent.stat().st_mode
+    path.parent.chmod(0o500)
+    try:
+        yield
+    finally:
+        path.parent.chmod(mode)
+
+
+def fnv(data: bytes) -> int:
+    value = 14695981039346656037
+    for byte in data:
+        value = (value ^ byte) * 1099511628211 % 2 ** 64
+    return value
+
+
 def check_last_session(game: Path, folder: Path, system: str, sha256: str, core: str) -> list[str]:
     """« Resume last session » never goes over a newer save: one written by the same disc's game on the other core, which leaves no trace beside the session,
-    one written by a run that does not resume, and one that another program holds at a start. The two cores keep their states in files of their own.
+    one written by a run that does not resume, and one that another program holds at a start. A save that could not be written at the close comes back with
+    the session that holds it. The two cores keep their states in files of their own.
     The game runs as a player's, its window never shown and its sound never heard."""
     from retrorecomp.amiga_cd32_build import CONSOLES
     from retrorecomp.conversion_gates import cart_save_file
@@ -186,6 +209,22 @@ def check_last_session(game: Path, folder: Path, system: str, sha256: str, core:
     played(300)
     if save.read_bytes() != newer:
         faults.append('last session: it went over a save that another program held')
+    # The session has `newer` in it. The file is given an older save, the one its mark names: as after a close at which the file refused the newer one.
+    last, mark = next(iter(folder.rglob('*.last')), None), next(iter(folder.rglob('*.last.save')), None)
+    if last is None or mark is None:
+        return [*faults, 'last session: none was kept once the save was free']
+    save.write_bytes(others)
+    older = 'RRSAVE2 %016x' % fnv(bytes(range(255, -1, -1)) * (CONSOLES[system].saves_bytes // 256))
+    mark.write_text(older, 'ascii')
+    with kept_from_writing(save):
+        said = played(300)
+    if save.read_bytes() != others or 'could not be written' not in said:
+        faults.append('last session: the save that refuses to be written was not told')
+    if not last.exists() or mark.read_text('ascii') != older:
+        faults.append('last session: it does not go with the save its file holds')
+    played(300)
+    if save.read_bytes() != newer:
+        faults.append('last session: the save that could not be written was lost')
     return faults
 
 
@@ -241,7 +280,7 @@ def main() -> int:
     if faults := check_last_session(Path(game), work / 'last', args.machine, amiga_cd32.read_input(disc, args.machine).sha256, args.core):
         print('\n'.join(faults), file=sys.stderr)
         return 1
-    print('A last session never goes over a newer save.')
+    print('A last session never goes over a newer save, and brings back one that could not be written.')
     if args.machine == 'cd32':
         faults = check_pads(Path(game), work / 'pads')
         print('\n'.join(faults) or 'The seven buttons of both pads are read, one by one and as a joystick.')

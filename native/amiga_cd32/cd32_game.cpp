@@ -82,11 +82,12 @@ static void saves_open(const char *path) {
     else if (!headless && rr_cart_save_path(beside, sizeof beside / sizeof *beside)) rr_cart_save_open(&save, beside, SAVES, nullptr, install, nullptr);
 }
 static void saves_flush(bool force) {
-    if (rr_cart_save_active(&save)) rr_cart_save_flush(&save, saves_now(), SAVES, nullptr, SDL_GetTicks64(), force);
+    if (!rr_cart_save_active(&save) || rr_cart_save_flush(&save, saves_now(), SAVES, nullptr, SDL_GetTicks64(), force) || !force) return;
+    std::fprintf(stderr, "[game] the save file could not be written: it keeps the save it had\n");
 }
-static uint64_t saves_hash() {
+static uint64_t saves_hash(const uint8_t *bytes) {
     uint64_t hash = 14695981039346656037ull;
-    for (const uint8_t *p = saves_now(); p != memory + SAVES; p++) hash = (hash ^ *p) * 1099511628211ull;
+    for (size_t at = 0; at < SAVES; at++) hash = (hash ^ bytes[at]) * 1099511628211ull;
     return hash;
 }
 
@@ -145,11 +146,12 @@ size_t rr_cd32_session_save(void *out, size_t capacity) {
 }
 unsigned rr_cd32_save_notice(void) { return save.notice; }
 /* The other core's game of the same disc writes the same file: a last session goes with the saves this run knows, written first. Not known when the file
- * could not be used. */
+ * could not be used. Where the file refuses to be written, it is what the file holds that the next start will find: the session, which has the newer
+ * saves in it, is then still the one that goes with it, and the start that loads it writes them. */
 bool rr_cd32_resume_save(uint64_t *saves) {
     if (save.notice >= RR_CART_SAVE_NOTICE_OFF) return false;
     saves_flush(true);
-    *saves = saves_hash();
+    *saves = saves_hash(rr_cart_save_active(&save) ? save.saved : saves_now());
     return true;
 }
 uint64_t rr_cd32_interpreted(void) { return interpreted(); }
@@ -253,7 +255,7 @@ static int run(int argc, char **argv) {
     if (!reference && !machine->code().native(true)) throw std::runtime_error("this build holds no native code");
     machine->code().observe(!observe.empty());
     saves_open(nvram);
-    const uint64_t saves_start = saves_hash();
+    const uint64_t saves_start = saves_hash(saves_now());
     const std::vector<Press> presses = script.empty() ? std::vector<Press>{} : read_script(script);
     File rows;
     if (!trace.empty()) {
@@ -308,7 +310,7 @@ static int run(int argc, char **argv) {
                      "\"translated\":%llu,\"swept\":%llu,\"lit_frames\":%u,\"audible_frames\":%u,\"save_failed\":%s,\"nvram_start_hash\":\"%016llx\",\"nvram_hash\":\"%016llx\","
                      "\"nvram_notice\":%u,\"shown\":[%d,%d,%d,%d]}\n", rr_cd32_frame_index(), reference ? "true" : "false", (unsigned long long)c.game_native, (unsigned long long)c.game_interpreted,
                      (unsigned long long)c.rom_native, (unsigned long long)c.rom_interpreted, (unsigned long long)c.translated, (unsigned long long)c.swept, lit, audible,
-                     save_failed ? "true" : "false", (unsigned long long)saves_start, (unsigned long long)saves_hash(), save.notice,
+                     save_failed ? "true" : "false", (unsigned long long)saves_start, (unsigned long long)saves_hash(saves_now()), save.notice,
                      machine->shown().x, machine->shown().y, machine->shown().w, machine->shown().h);
         if (std::fclose(file.release())) throw std::runtime_error("cannot write the report");
     }
