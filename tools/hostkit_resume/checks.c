@@ -104,7 +104,8 @@ static bool close_at_once;            /* 19: the window's close box before the f
 static char notice_seen[128];         /* the kit's notice three frames after that key */
 static unsigned notice_now;           /* 20: what became of the save file at the start (hostkit.h, RRHK_SAVE_*) */
 static char start_notice[128];        /* the kit's notice at the tenth frame */
-static unsigned fails_from, fails_to, fails_told;       /* 20: the frames in which the last save could not be written, and the frames that say so (cleared after each) */
+static unsigned fails_from, fails_to, fails_again, fails_told;       /* 20: the frames in which the last save could not be written, then from which on again (0: no more); the frames that say so (cleared after each) */
+static int fails_paused;              /* 20: the player pauses for longer than the kit waits, in the middle of the first failure */
 static int stop_after;               /* a run the kit does not stop (nothing offered): the machine ends it */
 static int crash_at, restart_at, fresh_child_at;   /* the machine stops by itself (a crash), resets (rrhk_stop), restarts its process */
 
@@ -219,7 +220,15 @@ static bool resume_save(uint64_t *saves) { *saves = saves_mark; return !saves_un
 static size_t no_image(void *data, size_t size) { (void)data; (void)size; return 0; }       /* the Amiga's outside a match */
 static bool resume_allowed(const wchar_t *last) { (void)last; return allow_resume; }
 static bool unattended(void) { return unattended_now; }
-static unsigned save_notice(void) { return fails_to && frames >= fails_from && frames < fails_to ? RRHK_SAVE_FAILED : notice_now; }
+static bool failing(void) { return fails_to && ((unsigned)frames >= fails_from && ((unsigned)frames < fails_to || (fails_again && (unsigned)frames >= fails_again))); }
+static unsigned save_notice(void) {
+    if (fails_paused && frames == 7) {       /* turns of the loop without a frame */
+        static Uint64 until;
+        if (!until) { until = SDL_GetTicks64() + 2 * RRHK_SAVE_FAILED_MS; rrhk_ui()->paused = 1; }
+        if (SDL_GetTicks64() >= until) { until = 0; fails_paused = 0; rrhk_ui()->paused = 0; }
+    }
+    return failing() ? RRHK_SAVE_FAILED : notice_now;
+}
 
 static bool run_frame(uint16_t p1, uint16_t p2) {
     (void)p1; (void)p2;
@@ -243,6 +252,7 @@ static bool run_frame(uint16_t p1, uint16_t p2) {
         key.type = SDL_KEYUP; key.key.state = SDL_RELEASED; SDL_PushEvent(&key);
     }
     if (press_at && frames == press_at + 3) snprintf(notice_seen, sizeof notice_seen, "%s", rrhk_ui()->status);
+    if (fails_to) SDL_Delay(10);             /* the kit counts the time of play */
     if (fails_to && !strcmp(rrhk_ui()->status, "Save not updated")) { ++fails_told; rrhk_ui()->status[0] = 0; }
     if (frames == 10) snprintf(start_notice, sizeof start_notice, "%s", rrhk_ui()->status);
     if (rrhk_resume_offered()) row_seen_offered = true;
@@ -710,14 +720,18 @@ int main(int argc, char **argv) {
         notice_now = 0; save_file = 6;                                   /* ... and set aside once it has changed */
         run_with_save(false, "20");
         CHECK(save_file == 6 && loads == 0 && past_count(NULL, true) == 1);
-        /* a save that could not be written: said once however long it lasts, and the last session, which has that save in it, is kept as ever */
+        /* a save that could not be written for a moment, the next try writes it: not a word, a pause of the player's in the middle included; one that lasts is then
+         * still said, once, and the last session, which has that save in it, is kept as ever */
         rr_remove(LAST); rr_remove(ASIDE); rr_remove(MARK);
-        notice_now = 0; fails_from = 5; fails_to = 1000000; fails_told = 0;
+        notice_now = 0; fails_from = 5; fails_to = 10; fails_told = 0; fails_paused = 1;
         run_with_save(false, "20");
+        CHECK(!fails_told && !fails_paused && rr_exists(LAST));
+        fails_again = 20;
+        run_with_save(false, "150");
         CHECK(fails_told == 1 && rr_exists(LAST));
         fails_told = 0;                                                  /* in a run that resumes one too, after « Last session resumed » */
-        fails_from = 1;
-        run_with_save(false, "20");
+        fails_from = 1; fails_to = 1000000; fails_again = 0;
+        run_with_save(false, "150");
         CHECK(fails_told == 1 && loads == 1 && rr_exists(LAST));
         fails_from = fails_to = 0;
         notice_now = 0; machine.session_save = NULL; machine.save_notice = NULL; rr_remove(MARK); }

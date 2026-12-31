@@ -732,7 +732,9 @@ typedef struct { unsigned (*save_notice)(void); } RrhkMachine;
 enum { RRHK_SAVE_ASIDE = 1, RRHK_SAVE_OFF, RRHK_SAVE_IN_USE, RRHK_SAVE_LEFT, RRHK_SAVE_FAILED, SDL_SCANCODE_F5 = 1, KMOD_NONE = 0 };
 static RrhkUi ui;
 static Uint64 now;
-static struct { bool save_told, save_failed_told, load_due, retry; } resume;
+static struct { bool save_told, save_failed_told, load_due, retry; Uint64 failed_for, failed_at, failed_frame; } resume;
+static struct { Uint64 frame; } run;
+#define RRHK_SAVE_FAILED_MS 12000
 static struct { bool windowed; } ca = {true};
 static struct { bool port1, save_kept; char commit_path[8]; } sa;
 static const char *rrhk_swap_key_text(const char *text, char *out, size_t size) { (void)out; (void)size; return text; }
@@ -771,18 +773,20 @@ int main(void) {
    CHECK(seen(true, false, "Save unreadable: set aside") == 300);
    sa.port1 = false; starting = true;                                              /* and its start sequence */
    CHECK(seen(true, false, "Save unreadable: set aside") == 300);
-   /* later in the game, a save that cannot be written: said once, however often it is tried and whatever becomes of it, over a file set aside before too */
+   /* later in the game, a save that cannot be written now and then, for ten seconds each time (cart_save.c tries again after ten): not a word. One that
+    * lasts: said once, after twelve seconds, however often it is tried and whatever becomes of it since, over a file set aside before too */
    starting = false;
    for (int aside = 0; aside < 2; aside++) {
       const RrhkMachine machine = {NOTICE};
       int told = 0;
       seen(aside, false, "");
-      for (int n = 0; n < 2000; n++, now += 20) {
+      for (int n = 0; n < 9000; n++, now += 20) {
          ui.status[0] = 0;
-         writes_hold.failed = n >= 100 && n / 100 % 3 != 2;
+         writes_hold.failed = n < 3000 ? n % 1000 >= 480 && n % 1000 < 980 : n < 5000 || n >= 6000;
+         run.frame++;
          resume_save_notice(&machine); FRAME();
          told += reads("Save not updated");
-         CHECK(n < 100 ? !told : told == 1);
+         CHECK(told == (n >= 3000 + 600));
       }
    }
    printf("%s\n", failures ? "FAILED" : "PASSED");

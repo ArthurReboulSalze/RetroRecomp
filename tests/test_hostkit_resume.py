@@ -37,6 +37,14 @@ class ResumeLoop(unittest.TestCase):
         self.assertTrue(resumed and set(resumed) <= set(saved), output)
 
 
+class SaveNotWritten(unittest.TestCase):
+    def test_a_game_waits_longer_than_the_machines_take_to_try_again(self):
+        kit = (ROOT / 'native/hostkit/shell/rrhk_resume.inc').read_text(encoding='utf-8')
+        told = int(re.search(r'#ifndef RRHK_SAVE_FAILED_MS[^\n]*\n#define RRHK_SAVE_FAILED_MS (\d+)\n#endif', kit).group(1))
+        again = int(re.search(r'RETRY_MS = (\d+)', (ROOT / 'native/cart_save.c').read_text(encoding='utf-8')).group(1))
+        self.assertGreaterEqual(told, again + 1000)       # the longest of them
+
+
 class WhoOffersIt(unittest.TestCase):
     def test_the_machines_that_offer_the_row(self):
         declaring = {path.name for path in ADAPTERS.iterdir()

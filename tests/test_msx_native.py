@@ -1,5 +1,5 @@
 """The MSX on the banked Z80 chain (systems/msx.py, retrorecomp/msx_build.py, tools/msx_native.py): the machine it declares and the step loop rendered for it.
-No ROM, no compiler: the native runs themselves are checked by the tool against the reference."""
+No ROM; only the check of the whole player file needs a compiler. The native runs themselves are checked by the tool against the reference."""
 import importlib.util
 from pathlib import Path
 import sys
@@ -85,6 +85,94 @@ class MachineTests(unittest.TestCase):
                      'smsrecomp_learning_enabled', 'smsrecomp_observe_code', 'smsrecomp_state_service',
                      '#include "msx_banked_loop.inc"'):
             self.assertIn(name, glue)
+
+
+# What the generator and the pinned reference CPU give the player's file, reduced to the names it uses: enough to compile it, nothing that runs.
+STAND_INS = {
+    'game_banked.h': """#pragma once
+#include <stddef.h>
+#include <stdint.h>
+typedef struct { uint8_t source, bank, ram; uint16_t guard_from, guard_to; } BankedRegion;
+typedef struct { uint8_t a, f, b, c, d, e, h, l, a_, f_, b_, c_, d_, e_, h_, l_, i, r, im, iff1, iff2, ei_block, halted, p, q; uint16_t ix, iy, sp, pc, wz; uint64_t cyc; } Z80State;
+#define SMS_ENTER_RING_SIZE 1024u
+enum { Z80_FLAG_P = 4 };
+#define SMS_PC(address) (g_dbg_pc = (uint16_t)(address))
+extern Z80State g_z80;
+extern uint16_t g_dbg_pc;
+uint8_t sms_read8(uint16_t);
+void sms_write8(uint16_t, uint8_t);
+uint8_t sms_io_in(uint8_t);
+void sms_io_out(uint8_t, uint8_t);
+void sms_dispatch_miss(uint16_t);
+uint16_t sms_read16(uint16_t);
+void sms_write16(uint16_t, uint16_t);
+void sms_enter(uint16_t);
+static inline uint16_t z80_af(const Z80State *s) { return (uint16_t)(s->a << 8 | s->f); }
+static inline uint16_t z80_bc(const Z80State *s) { return (uint16_t)(s->b << 8 | s->c); }
+static inline uint16_t z80_de(const Z80State *s) { return (uint16_t)(s->d << 8 | s->e); }
+static inline uint16_t z80_hl(const Z80State *s) { return (uint16_t)(s->h << 8 | s->l); }
+int game_banked_step(const BankedRegion *);
+int game_banked_guarded_step(void);
+""",
+    'runtime_reference.h': """#pragma once
+#include <stdbool.h>
+#include <stdint.h>
+typedef struct z80 z80;
+struct z80 {
+  uint8_t (*read_byte)(void *, uint16_t); void (*write_byte)(void *, uint16_t, uint8_t); uint8_t (*port_in)(z80 *, uint8_t); void (*port_out)(z80 *, uint8_t, uint8_t); void *userdata;
+  unsigned long cyc; uint16_t pc, sp, ix, iy, mem_ptr; uint8_t a, b, c, d, e, h, l, a_, b_, c_, d_, e_, h_, l_, f_, i, r;
+  bool sf : 1, zf : 1, yf : 1, hf : 1, xf : 1, pf : 1, nf : 1, cf : 1;
+  uint8_t q, p, iff_delay, interrupt_mode, int_data; bool iff1 : 1, iff2 : 1, halted : 1, int_pending : 1, nmi_pending : 1;
+};
+void z80_init(z80 *); void z80_step(z80 *); void z80_gen_nmi(z80 *); void z80_gen_int(z80 *, uint8_t);
+""",
+    'retro16_state_config.h': '#pragma once\n#define RR16_STATE_ROM "x"\n#define RR16_STATE_NAME "x"\n',
+}
+
+
+class PlayerFileTests(unittest.TestCase):
+    """The game's own file compiled whole, as a cartridge's (no disk) and as a disk game's: its parts taken one by one, as other tests do, never show that a name
+    of one kind of game is missing in the other (31 December 2026: no MSX cartridge compiled)."""
+
+    def test_it_compiles_for_a_cartridge_and_for_a_disk_game(self):
+        import subprocess
+        import tempfile
+        from retrorecomp.core import toolchain
+        from retrorecomp.paths import ASSETS
+        from retrorecomp.platforms import cmake_target_args, sdl_install, sdl_install_current
+        from retrorecomp.z80_chain import banked_runtime
+        try:
+            cmake, generator = toolchain()
+        except Exception as error:      # no compiler in this installation
+            self.skipTest(f'no C toolchain: {error}')
+        if not sdl_install_current():
+            self.skipTest('the pinned static SDL2 is not built (.deps/SDL)')
+        native = (ROOT / 'native').as_posix()
+        kinds = {'cartridge': (1, 0), 'cartridge2': (2, 0), 'disk': (3, 1), 'disks': (3, 3)}
+        lists = ['cmake_minimum_required(VERSION 3.20)', 'project(MsxPlayer LANGUAGES C)', 'set(CMAKE_C_STANDARD 11)', 'find_package(SDL2 CONFIG REQUIRED)']
+        with tempfile.TemporaryDirectory(prefix='rr-msx-player-') as folder:
+            root = Path(folder)
+            for name, text in STAND_INS.items():
+                (root / name).write_text(text, encoding='utf-8', newline='\n')
+            (root / 'msx_banked_loop.inc').write_text(banked_runtime(tool().MSX_MACHINE, ASSETS), encoding='utf-8', newline='\n')
+            for kind, (model, disks) in kinds.items():
+                (root / kind).mkdir()
+                (root / kind / 'msx_game.h').write_text(
+                    f'#pragma once\n#define RR_MSX_TITLE "x"\n#define RR_MSX_IDENTITY "x"\n#define RR_MSX_MAPPER MSX_MAPPER_PLAIN\n#define RR_MSX_CART_BASE 0x4000\n#define RR_MSX_MIRRORED 0\n'
+                    f'#define RR_MSX_PAL 0\n#define RR_MSX_MODEL {model}\n#define RR_MSX_MAPPER_SEGMENTS 4\n#define RR_MSX_SRAM_BIT 0\n#define RR_MSX_DISKS {disks}\n#define RR_MSX_KANJI 0\n'
+                    f'#undef RR_MSX_SOUNDCART\n#define RR_MSX_SOUNDCART 0\n#define RR_MSX_DISK_SIZES {{{", ".join(["737280"] * disks)}}}\n#define RR_MSX_STATE_ABI {{0}}\n',
+                    encoding='utf-8', newline='\n')
+                lists += [f'add_library({kind} OBJECT "{native}/msx_machine/msx_player.c")',
+                          f'target_include_directories({kind} PRIVATE "{root.as_posix()}/{kind}" "{root.as_posix()}" "{native}/msx_machine" "{native}" "{native}/ay38910" "{native}/tms9918" '
+                          f'"{native}/ym_opl" "{native}/k051649")',
+                          f'target_compile_definitions({kind} PRIVATE SDL_MAIN_HANDLED SMSRECOMP_BANKED_AOT RR_MSX_MUSIC=0 RR_RECOMP_VERSION="x" _CRT_SECURE_NO_WARNINGS)',
+                          f'target_link_libraries({kind} PRIVATE SDL2::SDL2-static)',
+                          f'if(NOT MSVC)\n  target_compile_options({kind} PRIVATE -O0 -Werror=implicit-function-declaration)\nendif()']
+            (root / 'CMakeLists.txt').write_text('\n'.join(lists) + '\n', encoding='utf-8')
+            for command in ([cmake, '-S', str(root), '-B', str(root / 'build'), '-G', generator, *cmake_target_args(), f'-DCMAKE_PREFIX_PATH={sdl_install().as_posix()}'],
+                            [cmake, '--build', str(root / 'build'), '--config', 'Release', '--parallel', '4']):
+                built = subprocess.run(command, capture_output=True, text=True, errors='replace', creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
+                self.assertEqual(built.returncode, 0, (built.stdout + built.stderr)[-3000:])
 
 
 class RouteTests(unittest.TestCase):
