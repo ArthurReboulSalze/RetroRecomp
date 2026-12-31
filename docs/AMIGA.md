@@ -7,9 +7,10 @@ executable, with guarded native code for the 68000 code the game runs from RAM a
 Nothing here says that a game plays completely, that the hardware is reproduced faithfully or how long input takes to reach the
 screen: those are separate measures, listed below with what is known of each.
 
-**What "native" means here.** The game runs on a complete emulator core inside the executable, vAmiga, with its machine, its chips and their timing and its 68000, Moira. Only the
+**What "native" means here.** The game runs on a complete machine emulated inside the executable, with its chips, their timing and its 68000, Moira: RR-Chips, our own chips, for a new game, or
+vAmiga for an Amiga 500 install that needs a Kickstart, a game made before 1.20.0 or by your choice ([the two cores](#a-second-core-rr-chips)). Only the
 68000 instructions that the conversion saw running (the player's Kickstart included) become native code, per opcode behind a guard: translated C for the forms the translator
-knows (about 99 % of what four games execute), Moira's code specialised for the others, the two counted apart. The translation stops at the CPU: its bus functions, and the machine behind them, stay vAmiga's. The custom chips, the CIAs and the floppy drive stay vAmiga's own code; the Blitter's copy blits of the shapes a conversion saw run vAmiga's own microprogram compiled for that shape (specialised routines, not a translated program, with their own counters). So the native share below measures how much CPU code avoids the
+knows (about 99 % of what four games execute), Moira's code specialised for the others, the two counted apart. The translation stops at the CPU: its bus functions, the custom chips, the CIAs and the floppy drive are the core's own code, emulated. With vAmiga, the Blitter's copy blits of the shapes a conversion saw run its own microprogram compiled for that shape (specialised routines, not a translated program, with their own counters). So the native share below measures how much CPU code avoids the
 core's interpreter; it cannot be compared with the figures of a machine whose game code is translated, and it says nothing about hardware fidelity. See [ARCHITECTURE.md](ARCHITECTURE.md#machines-that-run-on-an-emulator-core).
 
 ## 1. What is converted, and what is not
@@ -174,7 +175,7 @@ Counted on 3 December 2026 in the amiga500 folder of the maintainer's library (h
 ### 2d. Games on floppy disks
 
 A game given as the images of its disks starts as on the machine: the player's Kickstart (1.3 is tried first, then 1.2, then the 3.1 of
-the A500/A600; Options, Commodore Amiga) is the ROM, its disk is in df0, and the Amiga 500 has 512 KiB of chip RAM and 512 KiB of slow
+the A500/A600; Options > Machines > Commodore Amiga) is the ROM, its disk is in df0, and the Amiga 500 has 512 KiB of chip RAM and 512 KiB of slow
 RAM. A game whose file name says « (AGA) », whose disks sit in an Amiga 1200 or CD32 folder, or that the player gives to the Amiga 1200 by hand, runs on the Amiga 1200 (68EC020, AGA, 2 MiB of chip RAM) with
 the player's Kickstart 3.1: the A1200's own (40.068) first, else the A500/A600's (40.063), which knows AGA too. No WHDLoad slave and no resload call are involved. The machine reads the disk at the drive's own speed, so the
 validation routes are longer (9,000 frames at least; 12,000 for a game of several disks); the player waits less, see « Loading is sped up ».

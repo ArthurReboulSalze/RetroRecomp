@@ -254,9 +254,10 @@ The Amiga CD32 ([AMIGA_CD32.md](AMIGA_CD32.md)) and the Commodore CDTV ([AMIGA_C
 machines: their discs convert with the player's own ROMs.
 
 The Sega Saturn, on a native route since December 2026, can be tried from 1.20.0 as an experimental machine: North American and Japanese discs, on Windows and Linux ([SEGA_SATURN.md](SEGA_SATURN.md)).
-Still to do, without a date: more discs, European ones, a game played in a window on Linux, multiplayer, the cartridges and the other controllers.
-Every engine taken in keeps a licence that our rules allow in a game's executable: GPL engines may be combined with MIT code, never with a non-commercial licence
-([THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md)).
+Still to do, without a date: more discs, European ones, a game played in a window on Linux, the cartridges and the other controllers.
+Every engine taken in keeps a licence that our rules allow in a game's executable: a game never combines the GPL parts of one engine with the
+noncommercial parts of another ([THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md)). The terms of PSXRecomp, the
+PlayStation's noncommercial second core, are on [its page](PLAYSTATION.md#a-second-core-psxrecomp-experimental-on-windows-from-1200) and in [its notice](../licenses/psxrecomp.md).
 
 ## Improvement loop
 

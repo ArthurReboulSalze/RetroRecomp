@@ -325,7 +325,7 @@ STRINGS = {
     'mp_check_same': ('Same game', 'Même jeu'),
     'mp_check_other': ('Other version: reconvert ({parts})', 'Autre version : reconvertir ({parts})'),
     'mp_check_bios': ('Not the same BIOS on both sides: choose the same one in Options, then reconvert',
-                      'Pas le même BIOS des deux côtés : choisissez le même dans Options, puis reconvertissez'),
+                      'Pas le même BIOS des deux côtés : choisis le même dans Options, puis reconvertis'),
     'mp_option_standard': ('Video standard', 'Standard vidéo'),
     'mp_value_auto': ('Auto', 'Auto'),
     'mp_option_differs_host': ('{option}: {here} here, {there} on the host', "{option} : {here} ici, {there} chez l'hôte"),

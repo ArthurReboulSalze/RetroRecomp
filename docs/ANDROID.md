@@ -1,5 +1,7 @@
 # Retro-Recomp on an Android phone (beta)
 
+**The Android beta is not out yet.**
+
 **A beta, and a separate download.** Your PC makes the games, your phone plays them. This page says what it does today, what it does not, how to
 install it, and how to tell me what goes wrong.
 

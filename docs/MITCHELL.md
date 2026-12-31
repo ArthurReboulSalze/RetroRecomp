@@ -1,7 +1,7 @@
 # Mitchell's Kabuki board: Pang and its family
 
 **Supported from 1.20.0** (`mitchell`), on the owner's acceptance of 23 December 2026. The board converts through the shared arcade player ([ARCADE_PLAYER.md](ARCADE_PLAYER.md)). This page says what converts, what was
-measured and what is not known. The owner played two of its games, Pang and Quiz Tonosama no Yabou; the others were run by scripts only. Sources and licences: [mitchell.md](../licenses/mitchell.md).
+measured and what is not known. The owner played three of its games, Pang, Quiz Tonosama no Yabou and, in a match between two PCs, Super Pang; the others were run by scripts only. Sources and licences: [mitchell.md](../licenses/mitchell.md).
 
 ## At a glance
 
@@ -157,7 +157,7 @@ with a fully interpreted run. It does not promise more than that. Known limits:
 
 - **20 of the 39 sets** are in scope, 18 were converted. The mahjong and poker games, the bootlegs on another board and the sets MAME marks as not working are refused.
 - **Code the routes never reached** is interpreted and counted when you play it (F12 records it, and converting again translates it).
-- **Two of its games were played by a person**, Pang and Quiz Tonosama no Yabou; the others by scripts only.
+- **Three of its games were played by a person**, Pang, Quiz Tonosama no Yabou and Super Pang (in a match, below); the others by scripts only.
 - **Multiplayer** was played by the owner between two PCs on a home network (Super Pang, 30 December 2026), never over the Internet.
 - **The battery RAM** of Super Pang and Block Block is kept, but nothing a player would see in it, a table of scores for example, was shown to survive.
 - The pictures and the sound are compared with MAME 0.289, an emulator, not with a board. The samples of the two sounds differ (section 3), and the cause is not established.

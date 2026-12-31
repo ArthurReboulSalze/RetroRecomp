@@ -85,7 +85,7 @@ button again: Retro-Recomp's own list opens.
 <!-- The README and the index link to this heading: keep its words, or change the links with it (check_doc_links.py). -->
 ### Files some machines need from you
 
-Except for the Neo Geo, nothing in this table comes with Retro-Recomp. You choose the file in **Options**, on the
+The Neo Geo and the Game Boy Advance come with a free BIOS; nothing else in this table comes with Retro-Recomp. You choose the file in **Options**, on the
 page of the machine (the list at the top right), or let **Find firmware in a folder…** fill the paths. Each
 machine's page gives the accepted images.
 
@@ -101,9 +101,10 @@ machine's page gives the accepted images.
 | [Sharp X68000](X68000.md) | your IPL ROM and your font ROM |
 | [Capcom CPS-1](CPS1.md) | nothing, except for its 18 QSound boards (CPS-1.5): your QSound DSP ROM |
 | [Capcom CPS-2](CPS2.md) | your QSound DSP ROM, and a romset that holds its key file |
-| [Commodore Amiga and Amiga 1200](AMIGA.md) | your Kickstart image, only for the installs that ask for one |
+| [Commodore Amiga and Amiga 1200](AMIGA.md) | your Kickstart image, for the games on floppy disks and the installs that ask for one |
 | [Amiga CD32](AMIGA_CD32.md) | your Kickstart 3.1 (40.60) and your extended ROM (40.60), in one folder or one file |
 | [Commodore CDTV](AMIGA_CDTV.md) | your Kickstart 1.3 and your extended ROM 1.0, in one folder or one file |
+| [Commodore 64](COMMODORE_64.md) | your four ROMs: KERNAL, BASIC, characters and the 1541 drive's |
 | [MSX2+](MSX.md) disks | your MSX2+ BIOS and disk ROM |
 
 These machines work without a file of yours, and take your own as an option:
@@ -126,7 +127,7 @@ and option by option, the files that fill the firmware paths: the Neo Geo BIOS
 archive, the QSound DSP ROM (CPS-1.5 and CPS-2), the Game Boy Advance BIOS, the
 PlayStation BIOS, the Mega-CD BIOS of each zone, the Saturn BIOS, the CD-i player ROM, the PC Engine CD
 System Card, the ColecoVision BIOS, the Amiga 500 and Amiga 1200 Kickstarts, the ROMs of the Amiga CD32
-and of the Commodore CDTV, the Atari ST TOS, the X68000 IPL and font ROM, the ZX Spectrum and Amstrad CPC system ROMs, and the MSX,
+and of the Commodore CDTV, the four ROMs of the Commodore 64, the Atari ST TOS, the X68000 IPL and font ROM, the ZX Spectrum and Amstrad CPC system ROMs, and the MSX,
 MSX2 and MSX2+ BIOS files (with the MSX2+ sub-ROM, disk ROM, MSX-MUSIC BIOS and kanji ROM).
 
 - The PlayStation and the Mega-CD take a BIOS per zone and the Amiga a Kickstart per install: give them a folder, and each game

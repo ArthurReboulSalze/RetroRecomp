@@ -120,7 +120,8 @@ shipped; you supply your own IPL and font ROM.
 | mstan/sh2-recomp-core at `2b2c7f9e3fe5` (SH-2 of the Sega 32X; fetched at its pinned revision and adapted by `retrorecomp/sh2_core.py`) | MIT; copyright Matthew Stanley | [Full text](licenses/sh2-recomp-core.md) |
 | Sega 32X adapter (our own board and boot, written after ares at `1875ec6`, MAME's `mega32x.cpp` at `c73201e` and ChaotixRecompiled at `cddc873`; no file of them is compiled) | ISC, copyright ares team, Near et al; BSD-3-Clause, copyright David Haywood; MIT, copyright YuutaTsubasa | [Full text](licenses/s32x-machine.md) |
 | mstan/gbarecomp at `c1a5fda36fb4` (Game Boy Advance recompiler and machine runtime) and its submodule mstan/arm-recomp-core at `63dd32dd210a` (ARM and Thumb decoder, IR, interpreter and emitter); fetched at their pinned revisions on first conversion and compiled into each Game Boy Advance game, with the player's own BIOS | gbarecomp: PolyForm Noncommercial 1.0.0; copyright Matthew Stanley; the project owner reports the author's permission for this use, as for the other mstan engines. Its two files derived from mGBA (MPL-2.0, `bios_hle.*`) are compiled with the runtime and linked into each game, unchanged, their high-level BIOS mode never turned on; their source is in the engine repository at that revision. arm-recomp-core: MIT; copyright Matthew Stanley | [Full text and MIT notice](licenses/gbarecomp.md) |
-| dirkwhoffmann/vAmiga `Core/` at `6b213ea` (v5.1) (Commodore Amiga machine; fetched at its pinned revision on first conversion, adapted at build time by `retrorecomp/amiga_vamiga.py` and compiled into each Amiga game) and Moira, its 68000 core | `Core/`: Mozilla Public License 2.0 per file, our changes to those files MPL-2.0 too; Moira: MIT; copyright Dirk W. Hoffmann. The Core's own third-party files (cpp-httplib, JSON for Modern C++, miniz, LZ4, xDMS, two boot drivers of AmiEmu): MIT, BSD-2-Clause or public domain, named on the page. The vAmiga application (GPL-3.0 or later) is not used | [Notices](licenses/vamiga.md) |
+| dirkwhoffmann/vAmiga `Core/` at `6b213ea` (v5.1) (Commodore Amiga machine; fetched at its pinned revision on first conversion, adapted at build time by `retrorecomp/amiga_vamiga.py`) and Moira, its 68000 core. The games made with vAmiga hold both; those made with RR-Chips, what a new Amiga 500 or 1200 game gets, hold Moira alone (next row) | `Core/`: Mozilla Public License 2.0 per file, our changes to those files MPL-2.0 too; Moira: MIT; copyright Dirk W. Hoffmann. The Core's own third-party files (cpp-httplib, JSON for Modern C++, miniz, LZ4, xDMS, two boot drivers of AmiEmu): MIT, BSD-2-Clause or public domain, named on the page. The vAmiga application (GPL-3.0 or later) is not used | [Notices](licenses/vamiga.md) |
+| RR-Chips (`native/amiga_chips/`), the chips of the Amiga, contributed by sanviler: original code, no file of vAmiga; compiled with Moira into each game made with that core | MIT, Retro-Recomp's own; Moira: MIT, copyright Dirk W. Hoffmann | [Notices](licenses/rr-chips.md) |
 | xdms 0.2.0 (Rust crate), read to describe the DMS archives of Amiga floppy disks for `retrorecomp/amiga_dms.py`; nothing fetched, copied or compiled, and nothing of it in an Amiga game | MIT (or Apache-2.0, at our choice); Copyright (c) 2026 Mikael Lund. A port of xDMS by André Rodrigues de la Rocha, public domain | [Full text](licenses/xdms.md) |
 | ilehtoranta/CopperScreen at `6387b16` (the Amiga CD32's Akiko chip: registers, converter, memory of the saves, drive controller), rewritten in C++ in `native/amiga_cd32/akiko.h`, `akiko.cpp` and the head's travel times of `cd_board.h`, compiled into each Amiga CD32 game (the CDTV's drive takes its head's times); its author names WinUAE (GPL-2.0) as his reference for the chip | MIT, Copyright (c) 2026 ilehtoranta | [Notices](licenses/copperscreen.md) |
 | MAME's `cr511b.cpp` and `6525tpi.cpp` (the Commodore CDTV's CD drive and its port chip), rewritten in C++ in `native/amiga_cdtv/`, compiled into each game of that machine | BSD-3-Clause; copyright Dirk Best; Peter Trauner | [Notices](licenses/mame-cdtv.md) |
@@ -156,14 +157,14 @@ and [lithogen](https://github.com/carmiker/lithogen/tree/ef0f9bd94e31689def44b49
 Their BSD-3-Clause notices, Musashi/Z80/miniz MIT notices, YMFM/Speex notices,
 dr_flac alternatives, SDL2 and UPX terms are retained in its embedded component
 notice. The loader's MAME-derived layout/decryption notices remain in its source.
-No cartridge or BIOS files are distributed with the converter; the private
-game embeds only locally supplied data. See [its scope](docs/NEOGEO.md).
+No cartridge and no console maker's BIOS is distributed with the converter; the
+free NeoFree BIOS and emibios are bundled (table above). The private game embeds
+the player's own files and, when it is made with one, that free BIOS. See [its scope](docs/NEOGEO.md).
 
 A Neo Geo game also reuses the existing qualified 68000 decoder
 and instruction semantics from the pinned GenesisRecomp/m68k-recomp-core
 integration. Their applicable notices remain embedded alongside Geolith's
 component notices. No proprietary BIOS is redistributed with Retro-Recomp.
-Free BIOS replacements are research candidates only, not bundled dependencies.
 
 | Component | Release build | Included notice |
 | --- | --- | --- |

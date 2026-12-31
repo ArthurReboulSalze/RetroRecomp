@@ -1,6 +1,6 @@
 # Questions players ask
 
-Short answers, with a link to the page that says more. « I » is Arthur, who makes RetroRecomp. « Today » means 1.15.0. What I say is planned has no date, and a plan can change.
+Short answers, with a link to the page that says more. « I » is Arthur, who makes RetroRecomp. « Today » means 1.20.0. What I say is planned has no date, and a plan can change.
 
 <!-- People paste links to these questions (Discord, Reddit): keep a heading's words, or change every link to it. -->
 ## Questions
@@ -104,10 +104,10 @@ contains the game, so keep it for yourself.
 ### Which machines work, and which come next?
 
 34 machines are statically recompiled, five more are supported on an emulator core, and the ScummVM adventures come on top: the
-[table](../README.md#machines) has them all. New in 1.15.0: the Philips CD-i, the Mega-CD, the 32X, Sega's System 16, 18, 24, 32, X Board and Y Board, and Konami's 68000 and GX400 boards.
+[table](../README.md#machines) has them all. New in 1.20.0: Mitchell's arcade board (Pang and its family).
 
-The Commodore 64 (disks and programs, with your own ROMs) comes with 1.15.2. The [Saturn](SEGA_SATURN.md) can be tried from 1.20.0, as an experimental machine: North American and
-Japanese discs, few of them tried so far. Mitchell's arcade board (Pang and its family) comes with 1.20.0 ([roadmap](ROADMAP.md#next-machines-order-of-1-december-2026)).
+Three more can be tried since 1.20.0, as experimental machines: the [Saturn](SEGA_SATURN.md) (North American and Japanese discs, few of them tried so far),
+the [Amiga CD32](AMIGA_CD32.md) and the [Commodore CDTV](AMIGA_CDTV.md). What may come next is in the [roadmap](ROADMAP.md#next-machines-order-of-1-december-2026).
 
 ### A game is taken for another machine. What can I do?
 
@@ -118,7 +118,7 @@ machine's games in a folder named after it, or choose the machine yourself in th
 
 No, each arcade board has to be done one by one. Today it's the [Neo Geo](NEOGEO.md#at-a-glance), the [CPS-1](CPS1.md#at-a-glance),
 the [CPS-2](CPS2.md#at-a-glance), and Sega's [System 16 and 18](SEGA_SYSTEM16.md), [System 24](SEGA_SYSTEM24.md), [System 32](SYSTEM32.md),
-[X Board](SEGA_XBOARD.md) and [Y Board](SEGA_YBOARD.md), Konami's [68000](KONAMI.md) and [GX400](KONAMI_GX400.md) boards, and [Mitchell's board](MITCHELL.md) of Pang (from 1.20.0). Progear (Cave), Dimahoo and 1944 (Raizing) run on the CPS-2, so they are in it. Cave's and
+[X Board](SEGA_XBOARD.md) and [Y Board](SEGA_YBOARD.md), Konami's [68000](KONAMI.md) and [GX400](KONAMI_GX400.md) boards, and [Mitchell's board](MITCHELL.md) of Pang. Progear (Cave), Dimahoo and 1944 (Raizing) run on the CPS-2, so they are in it. Cave's and
 Raizing's own boards are on my list, without a date.
 
 ### Which arcade romsets do I need?
@@ -129,8 +129,8 @@ A CPS-2 set must contain [its own key file](CPS2.md#at-a-glance), and so must Se
 
 ### Do I need a BIOS?
 
-Only on some machines: the ColecoVision, the PC Engine CD, the Mega-CD, the CD-i, the X68000, the MSX2+'s disks, a
-Kickstart for some Amiga games, and a sound ROM for the CPS-2 and a few CPS-1 games. [This table](INSTALLING.md#files-some-machines-need-from-you) says what each one needs, and where you
+Only on some machines: the ColecoVision, the PC Engine CD, the Mega-CD, the Saturn, the CD-i, the Amiga CD32, the Commodore CDTV, the Commodore 64
+(its four ROMs), the X68000, the MSX2+'s disks, a Kickstart for some Amiga games, and a sound ROM for the CPS-2 and a few CPS-1 games. [This table](INSTALLING.md#files-some-machines-need-from-you) says what each one needs, and where you
 can do without. The Neo Geo and the Game Boy Advance come with a free one, and take yours if you prefer it. **Options > BIOS and firmware > Find firmware in a folder…** [finds yours for
 you](INSTALLING.md#finding-firmware-in-a-folder).
 
@@ -157,7 +157,8 @@ who found the most. It's all optional, and you can ignore it. A dash in its Game
 ### What does sharing send?
 
 Numbers about the game: addresses, positions and the dump's fingerprint, with a short title and the converter's version. No ROM, no file of yours, no folder
-name ([the details](COMPILATION_LIBRARY.md#sharing-discoveries-between-converters)). Sending needs an account, made with your
+name ([the details](COMPILATION_LIBRARY.md#sharing-discoveries-between-converters)). The same option also sends how many games you recompiled: one
+number per machine, never which ones ([what is sent](COMPILATION_LIBRARY.md#the-conversion-counts)). Sending needs an account, made with your
 e-mail address, which other players don't see, and Options can turn off the sending after each batch. Receiving the base works
 without an account.
 
@@ -305,7 +306,7 @@ handheld PC under Windows takes the Windows version.
 
 ### Is there a Mac or Android version?
 
-Not today. I'd like to do both, together, after the main retro machines. There is no date and the work hasn't started.
+Not today. An Android beta is being tried; it is not out yet. For the Mac, the work hasn't started and there is no date: I'd like to do it after the main retro machines.
 
 ## AI, and helping
 

@@ -149,7 +149,6 @@ pub const REPOSITORIES: &[(&str, &[Project])] = &[
         ("RR-Chips · sanviler", "https://github.com/sanviler", "credits_rr_chips"),
         ("dirkwhoffmann/vAmiga", "https://github.com/dirkwhoffmann/vAmiga", "credits_amiga_hardware"),
         ("temisu/ancient", "https://github.com/temisu/ancient", "credits_amiga_crunchmania"),
-        ("mstan/m68k-recomp-core", "https://github.com/mstan/m68k-recomp-core", "credits_68000"),
     ]),
     ("Amiga CD32 · Commodore CDTV", &[
         ("dirkwhoffmann/vAmiga", "https://github.com/dirkwhoffmann/vAmiga", "credits_amiga_hardware"),

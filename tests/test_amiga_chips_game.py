@@ -217,7 +217,7 @@ class ReportTests(unittest.TestCase):
         self.assertIn('Copyright (C) Dirk W. Hoffmann', text)               # Moira, MIT
         self.assertNotIn('Mozilla', text)                                   # no other file of vAmiga
         self.assertIn('## SDL2', text)
-        self.assertIn('Lorenzo Castelletta', text)
+        self.assertIn('contributed by sanviler', text)
         self.assertIn('Mozilla', amiga_conversion.VAMIGA.notices('amiga'))
 
     def notices(self):

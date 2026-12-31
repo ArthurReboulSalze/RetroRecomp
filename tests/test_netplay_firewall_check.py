@@ -189,10 +189,10 @@ class ControllerTests(unittest.TestCase):
         """Never a blocking warning that a successful join contradicts (the lead, 7 December 2026)."""
         model = LobbyModel()
         model.set_firewall(fw.BLOCKED, 'no rule lets this program receive tcp on port 24611', 'no_rule', 'private')
-        model.apply({'event': 'joined', 'guest': 1, 'name': 'ThinkPad', 'address': '92.184.109.199', 'version': [1, 15, 0]})
+        model.apply({'event': 'joined', 'guest': 1, 'name': 'ThinkPad', 'address': '8.8.8.8', 'version': [1, 15, 0]})
         self.assertEqual(model.firewall, fw.OPEN)
         self.assertEqual([notice['code'] for notice in model.notices], ['firewall_blocked', 'firewall_ok'])
-        model.apply({'event': 'joined', 'guest': 2, 'name': 'B', 'address': '92.184.109.200', 'version': [1, 15, 0]})
+        model.apply({'event': 'joined', 'guest': 2, 'name': 'B', 'address': '8.8.4.4', 'version': [1, 15, 0]})
         self.assertEqual(len(model.notices), 2, 'said once')
 
     def test_a_guest_from_this_network_does_not_lift_a_local_only_rule(self):
@@ -200,7 +200,7 @@ class ControllerTests(unittest.TestCase):
         model.set_firewall(fw.BLOCKED, 'tcp from the Internet is limited to the local network', 'remote', 'private')
         model.apply({'event': 'joined', 'guest': 1, 'name': 'A', 'address': '192.168.1.18', 'version': [1, 15, 0]})
         self.assertEqual(model.firewall, fw.BLOCKED)
-        model.apply({'event': 'joined', 'guest': 2, 'name': 'B', 'address': '92.184.109.199', 'version': [1, 15, 0]})
+        model.apply({'event': 'joined', 'guest': 2, 'name': 'B', 'address': '8.8.8.8', 'version': [1, 15, 0]})
         self.assertEqual(model.firewall, fw.OPEN)
         other = LobbyModel()
         other.set_firewall(fw.BLOCKED, 'no rule', 'no_rule', 'private')

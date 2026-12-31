@@ -239,8 +239,8 @@ not claimed ([NINTENDO_64.md](NINTENDO_64.md#3-the-five-measures)). The 64DD and
 
 **Adventure (ScummVM)** is a category of its own, supported since 1.7.1 ([what that means here](SCUMMVM.md#what-supported-means-here)): a game folder that ScummVM's own detection
 recognises becomes one executable holding the whole game, with ScummVM as its runtime. It is emulated and 0 % native by design;
-nothing is recompiled and no native share is measured. A folder that matches several editions asks the player to choose; games
-that need Ogg Vorbis, FLAC or MP3 decoders are not supported yet ([details](SCUMMVM.md)).
+nothing is recompiled and no native share is measured. A folder that matches several editions asks the player to choose; Ogg Vorbis,
+FLAC and MP3 are decoded, but no game of ours tried the last two, and a film in MPEG-2 or Theora does not play ([details](SCUMMVM.md#the-audio-decoders)).
 
 The **PC Engine CD / TurboGrafx-CD** profile (`pcecd`) is supported since 1.10.0, on the owner's decision of 27 November 2026 after his play
 test ([status](PC_ENGINE_CD.md)): a CD-ROM² or Super CD-ROM² disc (a CHD of version 4 or 5, a CUE sheet with its BIN files, an ISO; the disc is
@@ -343,8 +343,8 @@ established.
 The **Philips CD-i** (`cdi`) is supported from 13 December 2026 ([page](CDI.md)): a CHD, or a CUE sheet with its BIN files, in raw sectors, recognised by
 its volume label, with the player's own player ROM (CD-i 220 F2 or 200, checked by its hash). Eight discs were converted and compared field by field with the same machine fully
 interpreted: on the routes they were made from, code translated to C and native steps ran everything, and on another route 0.00 % to 1.39 % was interpreted. The owner played two
-of them, Hotel Mario and Lemmings, and accepted the machine; the other six reach play on scripted routes only. A disc that needs the Digital Video cartridge (Playboy's Complete
-Massage) shows its own message and stops. CPU fidelity is checked against independent 68000 vectors and, on boot, against MAME; hardware fidelity, whole games and physical
+of them, Hotel Mario and Lemmings, and accepted the machine; the other six reach play on scripted routes only. A disc that needs the Digital Video cartridge shows its own
+message and stops without your own cartridge ROM; with it, the films of the two such discs tried play ([what was seen](CDI.md#3-what-is-left-out-and-why)). CPU fidelity is checked against independent 68000 vectors and, on boot, against MAME; hardware fidelity, whole games and physical
 latency are not established.
 
 The **Sega Saturn** (`saturn`) is experimental from 1.20.0 ([page](SEGA_SATURN.md)): North American and Japanese discs, as a CUE sheet with its BIN files, a CHD or a CloneCD set, with the player's own BIOS of the disc's region.
