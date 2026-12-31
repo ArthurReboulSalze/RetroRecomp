@@ -326,12 +326,14 @@ def _pointer(data: bytes, at: int) -> int | None:
     return None
 
 
-def entries(images: list[tuple[int, bytes]], left_out: dict[int, int] | None = None) -> dict[int, list[int]]:
+def entries(images: list[tuple[int, bytes]], left_out: dict[int, int] | None = None, played: tuple[int, ...] = ()) -> dict[int, list[int]]:
     """The function entries the program's own code and tables name, for each image (its index): an absolute call from any of the images, or an
     aligned pointer from any of them, that lands on a function start (a table of pointers is no function: Sonic Jam reaches most of its
     objects by such tables). `images`: (base, bytes), some of them alternatives at one address. Two that lie over one another are never in memory
     together, so one names a place in the other at a usual prologue only: a hundred pieces at one address, full of pictures, would name thousands
-    of places in each other (Clockwork Knight 2). A place taken for code by mistake is never entered; it costs a little of the build.
+    of places in each other (Clockwork Knight 2). A variable taken for code is never entered, but the game's first write there drops the native code
+    of the whole image: `played`, by index, are the images the preparation run plays, where a pointer names a usual prologue only (Sonic R fell to
+    half native, Virtua Fighter Remix for some seconds); the passes find what is missing there.
     `left_out` receives, by index, how many were past MOST_ENTRIES: the called ones and the prologues are kept first."""
     named = [(set(_call_targets(data)), {address for at in range(0, len(data) - 3, 4) if (address := _pointer(data, at)) is not None}) for _, data in images]
     out = {}
@@ -344,7 +346,7 @@ def entries(images: list[tuple[int, bytes]], left_out: dict[int, int] | None = N
             over = other != index and images[other][0] < end and base < images[other][0] + len(images[other][1])
             sure |= called & (prologues if over else starts)
             sure |= pointed & prologues - tables
-            if not over:
+            if not over and index not in played:
                 more |= pointed & starts
         more -= tables
         found = sorted(sure) + sorted(more - sure)
