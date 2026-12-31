@@ -606,7 +606,7 @@ enum { RRHK_SAVE_ASIDE = 1,      /* it could not be used and was set aside: the 
        RRHK_SAVE_OFF = 2,        /* it could not be used nor set aside: left there, nothing is saved in this run */
        RRHK_SAVE_IN_USE = 3,     /* another program holds it: left alone, nothing is saved in this run */
        RRHK_SAVE_LEFT = 4,       /* it could not be used and stays there, nothing is saved in this run: the machine tells the player itself */
-       RRHK_SAVE_FAILED = 5 };   /* the game saved and its file could not be written (a full disk, a folder closed to it): the file is as it was, a later save is tried */
+       RRHK_SAVE_FAILED = 5 };   /* the game saved and its file could not be written (a full disk, a folder closed to it), as long as it is so: told once it has lasted (rrhk_resume.inc) */
 
 #define RRHK_PRECISION_MATCH 2       /* RrhkMachine.precision(RRHK_PRECISION_MATCH + value): this run only, never saved */
 

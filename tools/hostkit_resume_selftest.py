@@ -39,7 +39,7 @@ def cmake_text() -> str:
         f'add_executable(resume "{(ROOT / "tools/hostkit_resume/checks.c").as_posix()}" {shell} '
         f'"{native}/platform_io.c" "{native}/retro_menu.c")',
         f'target_include_directories(resume PRIVATE "{native}")',
-        'target_compile_definitions(resume PRIVATE _CRT_SECURE_NO_WARNINGS)',
+        'target_compile_definitions(resume PRIVATE _CRT_SECURE_NO_WARNINGS RRHK_SAVE_FAILED_MS=300)',
         'target_link_libraries(resume PRIVATE SDL2::SDL2-static)',
         'if(NOT MSVC)\n  target_link_libraries(resume PRIVATE m)\nendif()']) + '\n'
 

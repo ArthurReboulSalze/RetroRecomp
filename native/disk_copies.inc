@@ -150,14 +150,13 @@ static int rr_disk_copies_save(RrDiskCopies *c)
 
 /* Once a frame, after the machine marked this frame's writes: `written_now`, a disk was written this frame; `allowed`, this frame
  * may write files. The marked disks are written once the disks have been quiet for RR_DISK_COPY_QUIET frames; a frame that may not
- * write keeps them due for the next one that may. */
+ * write keeps them due for the next one that may, and a write that fails is tried again after as many frames. */
 static void rr_disk_copies_frame(RrDiskCopies *c, int written_now, int allowed)
 {
     if (written_now) { c->quiet = 0; return; }
     if (++c->quiet < RR_DISK_COPY_QUIET) return;
     if (!rr_disk_copies_dirty_any(c)) { c->quiet = RR_DISK_COPY_QUIET; return; }
-    if (allowed) rr_disk_copies_save(c);
-    c->quiet = RR_DISK_COPY_QUIET - 1;           /* due again at the next frame while a disk is still marked */
+    c->quiet = allowed && !rr_disk_copies_save(c) ? 0 : RR_DISK_COPY_QUIET - 1;      /* a write that failed waits as long again; one not allowed yet is due at the next frame */
 }
 
 /* The host, at the clean end of a match: every marked disk to its copy, the previous one kept as ".bak". One that could not be written, or

@@ -157,6 +157,19 @@ int main(int argc, char **argv)
     expect("tried again, it is written", rr_disk_copies_save(&c) && !c.failed && !c.disk[1].dirty
            && read_file("timed", "disk-2.dsk", read_back, sizeof read_back) == (long)sizeof disk_b && read_back[102] == 0xCC);
 
+    /* In play, a write that fails is not tried again at the next frame, which would hold the game back: as many frames later. */
+    make_folder(blocked);
+    disk_b[103] = 0xBB;
+    rr_disk_copies_written(&c, 1);
+    rr_disk_copies_frame(&c, 1, 1);
+    for (int f = 0; f < RR_DISK_COPY_QUIET; ++f) rr_disk_copies_frame(&c, 0, 1);
+    expect("the write failed in play", c.failed && c.disk[1].dirty);
+    remove_folder(blocked);
+    for (int f = 1; f < RR_DISK_COPY_QUIET; ++f) rr_disk_copies_frame(&c, 0, 1);
+    expect("no other try for as many frames", c.failed && c.disk[1].dirty);
+    rr_disk_copies_frame(&c, 0, 1);
+    expect("then it is written", !c.failed && !c.disk[1].dirty && read_file("timed", "disk-2.dsk", read_back, sizeof read_back) == (long)sizeof disk_b && read_back[103] == 0xBB);
+
     /* The clean end of a match: the previous copy kept as .bak, then the match's disk. */
     fresh(&c, "commit");
     write_file("commit", "disk-1.dsk", other, sizeof other);

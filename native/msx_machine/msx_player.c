@@ -166,6 +166,7 @@ static void msx_route_disk(unsigned index) { (void)index; }
 static MsxFdc *msx_route_fdc(void) { return NULL; }
 static unsigned msx_route_disk_count(void) { return 0; }
 static bool disks_aside(void) { return false; }
+static bool disks_failed(void) { return false; }
 #endif
 static unsigned msx_save_notice(void) {
     const unsigned sram = msx_sram_notice();

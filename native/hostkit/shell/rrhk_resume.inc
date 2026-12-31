@@ -31,6 +31,9 @@
 
 #define RESUME_CLOSING_MS 2000
 #define RESUME_FIRST_FRAMES 2
+#ifndef RRHK_SAVE_FAILED_MS      /* the self-test builds with a short one */
+#define RRHK_SAVE_FAILED_MS 12000
+#endif
 
 static struct {
     bool offered;              /* this run may resume: the machine opts in, a state path, not a test, not a match */
@@ -44,6 +47,7 @@ static struct {
     bool skip;                 /* this stop must not save (a Neo Geo restarting itself in its other mode) */
     bool save_told;            /* the player was told what became of the save file (RrhkMachine.save_notice) */
     bool save_failed_told;     /* ... and that a save could not be written: once a run, whatever is tried since */
+    Uint64 failed_for, failed_at, failed_frame;      /* how long the save has not been written, in play; the last look: its time, its frame (failed_at 0: nothing failed) */
     bool save_moved;           /* a session was set aside for a newer save: to be told */
     bool stuck;                /* that session could not be moved (another program has it open): never loaded in this run, tried again at its close */
     bool save_held, whole;     /* rrhk_save_held: this run plays without the game's save; the states hold all of it */
@@ -215,8 +219,15 @@ void rrhk_save_held(bool whole) {
 static void resume_save_notice(const RrhkMachine *m) {
     /* A file that could not be used may be half of a newer one, still being copied: a run that left it there keeps no session that would go over it. */
     const unsigned what = m->save_notice && !rrhk_session_waiting() && !rrhk_session_guest() ? m->save_notice() : 0;
-    if (what == RRHK_SAVE_FAILED) {           /* the last session keeps what the file could not take: it is written as ever */
-        if (resume.save_failed_told || resume.load_due || resume.retry) return;
+    /* A program that reads the file for a moment refuses one write, and most machines try again within ten seconds (cart_save.c): told once a failure has lasted
+     * longer than that, in play (a paused machine tries nothing), and one that is over is forgotten. A machine that does not try again is told as late. */
+    if (what != RRHK_SAVE_FAILED) resume.failed_at = 0;
+    else {                                    /* the last session keeps what the file could not take: it is written as ever */
+        const Uint64 now = SDL_GetTicks64();
+        if (!resume.failed_at) resume.failed_for = 0;
+        else if (run.frame != resume.failed_frame) resume.failed_for += now - resume.failed_at;
+        resume.failed_at = now ? now : 1; resume.failed_frame = run.frame;
+        if (resume.failed_for < RRHK_SAVE_FAILED_MS || resume.save_failed_told || resume.load_due || resume.retry) return;
         resume.save_failed_told = true;
         fprintf(stderr, "[host] the game's save could not be written: its file is as it was\n");
         rrhk_notice(rr_tr("Save not updated"), 12000);
