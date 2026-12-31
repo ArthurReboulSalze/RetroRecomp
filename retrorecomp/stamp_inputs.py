@@ -421,9 +421,12 @@ LEGACY_GAME_STAMPS: dict[str, tuple[str, ...]] = {
     'yboard': ('e762f8d2b64190a687538edc228fb48f9557410efaa915157f2c267fc6947dab',),
 }
 # Game stamps of a development build whose games are the same, for the machines no release has converted yet: the maintainer's own games keep
-# their place. Never a release's (LEGACY_GAME_STAMPS). The Saturn's of 31 December 2026: after it, only its profile named its cover sources.
+# their place. Never a release's (LEGACY_GAME_STAMPS). The Saturn's of 31 December 2026: Virtua Cop 2
+# and Quake, whose native code the variables of the first file did not touch; then the games made with that search corrected. After
+# both, only its profile named its cover sources.
 DEVELOPMENT_GAME_STAMPS: dict[str, tuple[str, ...]] = {
-    'saturn': ('46ed27468ce7c78c38ad361c6ae8ceead3d2fe582a710db3d88a2ec7f5d9bdda',),
+    'saturn': ('46ed27468ce7c78c38ad361c6ae8ceead3d2fe582a710db3d88a2ec7f5d9bdda',
+               '083d935d8991b5e1e3d11917b5ba928ec0787f4b3d8e86f0f668d05e5a5d3545'),
 }
 # The same for the Windows converter only: on Linux these games really change (the Mega Drive, the Super Nintendo and the NES
 # take the clang profile or link-time optimisation there since 1.15.2).
