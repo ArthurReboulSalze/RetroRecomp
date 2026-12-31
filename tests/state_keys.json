@@ -1,23 +1,29 @@
 {
  "schema": 1,
  "_doc": "The quick-state keys of the last release, and the moves since it (tests/test_state_keys.py, which says how a key is computed). An entry of `moves`: the release that ships it, the machines whose players' quick states are refused, why, and where the change is told. The NES, the Mega-CD and the 32X are compared where the pinned engine is in .deps.",
- "since": "1.15.6",
+ "since": "1.20.0",
  "keys": {
-  "md": "50b0f886e3c5aa91073b0842dbf1602fa0403887e79fd10da5a1ce61c9d76a1a",
-  "snes": "b6f3cc055c9912b683960cbbab5f2bcd6f065565f3fdf39ad4be2a86e4b1523b",
-  "ng": "40644a4ef7e16d18adbdbbd7be9d75ca41dd037a3166b3160ff0e3c9975b4f12",
-  "cps1": "0bbb9aabcc0058644bd6249b26c992373e3726455ea4dc6b38ef5bf1f0cbbeb4",
-  "cps2": "0bbb9aabcc0058644bd6249b26c992373e3726455ea4dc6b38ef5bf1f0cbbeb4",
-  "pce": "38289ecf98276da7690b860923317a2f1405f6be218d9f9d70fa35ae8e3a0172",
-  "pcecd": "b80103ca8a55d4927dbfe1cae8d1c638bd44d573b3432e464fd2f1494fcc3b09",
-  "cdi": "f000d84ccf853b8dff959093a6cbbb80f47c15cea5f08f768161bbc2be080e9e",
-  "psx": "2cc2d026586f406abb08444f4d0e759ae4fb2e7969ad27ce9910c89c73972027",
+  "md": "1345b858f95ca23cf6c5c04eb83c728c7f23bce3c4856e02c9c8e5dbcb2fa4ae",
+  "snes": "bb54ccceb8ef8fe35b4a5e9fc840f28153263f1a6f776bc951ee3a2524f424c1",
+  "ng": "fb5e7425e8c3d1946bd78b32a1d4983ee5238c2997a9e9820b5843282fbc101d",
+  "cps1": "5b07aeab783c8ad91a4836452536ea26ee3a2abbe398be49068baca322b384d7",
+  "cps2": "5b07aeab783c8ad91a4836452536ea26ee3a2abbe398be49068baca322b384d7",
+  "pce": "3a9e7d1955976d9ccbfc38d86f1f86ea9fc5260e04ea029122a89be1d3dc8a7d",
+  "pcecd": "d373cecf9a5d6de3d085fbe2b3c08ae505caa4d7d192881c0cf36ee9e9c8baf9",
+  "cdi": "9d4880dfaea1772c31c0269fadaf78db9a36c866b4d3bffc079f87b4c5437b10",
+  "cdi/video-cartridge": "a025d15d0a82e05ec90733b9d3d3e77d1455c267ab50cf73d629c395ba323261",
+  "psx": "64f23339e0dcf9769a84ea5d7a1a320500562bc780a87408fd6aace918ca31cb",
+  "cd32": "8482e492671a83891ce0fec1a767778b6e9dbb36f2a6db5d40bb91a4dd2c1028",
+  "cd32/chips": "c78be8eac356f832a1c38a603a23074fcd42c2ea4c2f2fa3d4e47353c7f76a62",
+  "cdtv": "1d493c14820c47e3c464a401721468281e0b4db8d7bed29b1e82c3d8849c5d17",
+  "cdtv/chips": "b36a3bcfdb0e2eb8591fe106395e4d0f04fe52401427a5aea4a88392afac3a52",
   "gx400": "1313871f1088f69ca8eb5073ba79d6767cdf59679364c92fb73dcc219a822e6b",
+  "mitchell": "ba305d62e4fee5ec217c9293f9c86115467185bcf3ee44d4e084c3261986748b",
   "sys24": "c9c889f01b8dc7c5e8cb5b7ba3a9b79e5d31bdb23753b70218d544c0945bb3c4",
-  "sys32": "8f694dff1a48db749024b9207d1fc52ebfbf801c224b47df63d75df54c58e8be",
+  "sys32": "9f346223f82fbcc72a3dd4bc247a8c91b6be67478cb095cac05ebfb259ef1779",
   "xboard": "70a9a643b3b8a090450059b1a6617e98c9bd19e1c20b200c5dc5cc783c2e3cbe",
   "yboard": "66513b6f4cc67b625c53a8dfd2a4c2c70549e3266d84eb8797ea10a12d3aa8ea",
-  "konami/base": "1499ba0e6c399fee4048e7a7595b470082ec7bceebc424d3cc0858e2df1e8b96",
+  "konami/base": "a799444aff490ac84b86538a81ee41f39e625f8d0a74eb9378274ca5a8f7faf0",
   "konami/rungun": "a87a373465184e88890d4339427b2c7743418e5c741e12d2cfe5503886615896",
   "konami/tmnt2": "e34b16bfd72752f4b44811641662201cb2deb7dc194e153ad399dfb67d94abfe",
   "konami/xmen": "10912e0c1468ef307b20d69f6f16b874b0ab9a037b6b53693706b7970bd9b59f",
@@ -26,82 +32,21 @@
   "sys18": "085cc5edabc9da13211b1d14bf3d609342a4dbb6647a9f8330f1a3d533a791c8",
   "nes": "3080e798ecc56ad882f07b5247faa4253219df2f2764539553e80ccd3fba7d6a",
   "megacd": "1268ba1f4ef49d6e5fdfa9aaffc0564a51d170e5e1d3eade33572c62144d4249",
-  "s32x": "5eb86609bc53706d0580fa1eaa1c455f9a38bbce9c948b2867abead81e1a340a"
+  "s32x": "1b0cc2a331699f9a48cfaba0d034f606b706c9c17f87857ba3ee71b6321bd7f4"
  },
- "new": [
-  "cdi/video-cartridge"
+ "new": [],
+ "kept": [
+  "nes",
+  "megacd"
  ],
- "kept": [],
  "moves": [
   {
    "release": "1.20.0",
    "machines": [
-    "cps1",
-    "cps2"
-   ],
-   "why": "The CPS-B registers of Street Fighter II World 910228 are described in the board's own file (cps1_machine.c); then the native 68000 knows the words that are no instruction and the branch to itself (cps1_native.c).",
-   "change": "docs/UPGRADES.md#the-shared-68000-what-the-review-of-22-december-settled-1200"
-  },
-  {
-   "release": "1.20.0",
-   "machines": [
-    "cdi"
-   ],
-   "why": "The machine's own sources changed: a disc changed while the game runs, the drawer pushed back, the Digital Video cartridge.",
-   "change": "docs/UPGRADES.md, « Exports of 1.15.6 in 1.20.0: the CD-i »"
-  },
-  {
-   "release": "1.20.0",
-   "machines": [
-    "psx"
-   ],
-   "why": "The adapted core changed: a state holds a disc swap that is going on, and its lid follows it.",
-   "change": "docs/UPGRADES.md#playstation-the-disc-change-works-and-an-iso-starts-1200"
-  },
-  {
-   "release": "1.20.0",
-   "machines": [
-    "sys32"
-   ],
-   "why": "The sprite buffers a state holds changed, with the V60's corrections.",
-   "change": "docs/UPGRADES.md#sega-system-32-opaque-tile-pens-sprites-that-blend-with-a-layer-below-pen-priority-1200"
-  },
-  {
-   "release": "1.20.0",
-   "machines": [
-    "konami/base"
-   ],
-   "why": "The board's picture leaves out the first 8 columns, in the file that also holds the board's state.",
-   "change": "docs/UPGRADES.md#konami-68000-teenage-mutant-ninja-turtles-without-the-overscan-columns-1200"
-  },
-  {
-   "release": "1.20.0",
-   "machines": [
-    "md",
-    "s32x",
-    "megacd",
-    "ng"
+    "megacd"
    ],
    "why": "The 68000 itself changed in the files a state's key hashes: the words that are no instruction and the write TAS loses (md_exception_decode.h, md_prefetch.h; the Mega-CD's patched engine), the Neo Geo's branch to itself (neogeo_native.c).",
    "change": "docs/UPGRADES.md#the-shared-68000-what-the-review-of-22-december-settled-1200"
-  },
-  {
-   "release": "1.20.0",
-   "machines": [
-    "md"
-   ],
-   "why": "The 22 self-test programs the key also hashed are in it no more; in the same release as the 68000 change above, which refuses the same states.",
-   "change": "docs/UPGRADES.md#mega-drive-neo-geo-game-boy-and-game-gear-the-self-test-programs-leave-the-stamps-1200"
-  },
-  {
-   "release": "1.20.0",
-   "machines": [
-    "snes",
-    "pce",
-    "pcecd"
-   ],
-   "why": "The writer of the save file, which the key hashes, tries a held file again and says that it is held (cart_save.c, pce_backup.c); the state's layout is the same.",
-   "change": "docs/UPGRADES.md#cartridges-consoles-memories-and-arcade-boards-a-save-that-another-program-holds-is-read-again-and-never-lost-to-the-last-session-1200"
   },
   {
    "release": "1.20.0",

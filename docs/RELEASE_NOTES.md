@@ -1,3 +1,129 @@
+# RetroRecomp v1.20.0 — the Sega Saturn (experimental), an Android beta, Amiga games on floppy disks, free BIOSes built in
+
+**Convert your games again, once.** Every game you made before is offered for a new, full conversion, on every machine. What it had already learned is
+kept, and so are your saves, settings and covers. A game you leave as it is keeps working, without the fixes below. Quick states (F8) made before are
+refused on many machines once the game is converted again, so save inside the game first. For multiplayer, every PC needs 1.20.0 and a game converted with it.
+
+You need your ROM or disc less often: arcade, Neo Geo and ZX Spectrum games can give theirs back too, and a game gives back the BIOS it was made with. A
+few older games still ask for their file once.
+
+### New machines
+
+- **Sega Saturn, experimental,** on Windows and Linux, with your own BIOS. North American and Japanese discs, as CUE/BIN, CHD or CloneCD. Sixteen discs
+  were converted and played by a script through their first scenes, among them Guardian Heroes and Panzer Dragoon II Zwei. We played a few by hand, such as
+  Sega Rally, Virtua Cop 2 and Virtua Fighter Remix. Nobody has finished a game. Expect other discs to stop or to lose pictures. F3 offers a finer picture. Two players can meet over the network, and Virtua Cop 2 has its light gun.
+- **What the Saturn does not do:** European discs, plain ISO files and games that need a cartridge. Of a game on several discs, only the first is used. The
+  converter refuses a game that stays black. A slow PC may not hold full speed, and in a match it breaks the sound of both players. Sonic World, in
+  Sonic Jam, is far too slow to play. A conversion took 25 to 67 minutes on our PC (development figure).
+- **Amiga CD32 and Commodore CDTV, supported,** both brought by sanviler. Your own discs (CHD, CUE/BIN, ISO) and your own two ROMs for each. We played
+  seven discs by hand, and nobody has finished a game. An ISO has no CD music. No match over the network, no video module.
+- **Mitchell's arcade board, supported:** Pang, Super Pang, Block Block, Dokaben and four quiz games. The mahjong and poker games are refused.
+
+### Your games on an Android phone (beta)
+
+- **A separate app, free:** your PC makes the games, your phone plays them, on Android 10 or newer with a 64-bit ARM processor. Click the phone at the top of the window: it gives the app, then
+  the phone gets its games over your home network. Nothing goes through the Internet.
+- **Twelve machines for now:** NES, Game Boy, Game Boy Color, Master System, Game Gear, SG-1000, ColecoVision, MSX, MSX2, ZX Spectrum, Amstrad CPC and PC Engine cards. More will come.
+- A pad is drawn on the screen, and a controller works: we played with a PS4 pad and a Mocute. Light-gun games are aimed with a finger.
+- **Your saves in one file:** the app copies them out and brings them back. Do it before you remove the app or change phones.
+- **A beta because** it was tried on three phones only (Android 10, 15 and the newest), and no game was played there from start to end. No match with a friend yet. The app is not on
+  Google Play, so Android asks you once to allow its installation. [How it works](ANDROID.md).
+
+### No BIOS file to find
+
+- **Neo Geo:** NeoFree BIOS, our own free one, is built in. F11 changes between Arcade and Home.
+- **Game Boy Advance:** emibios, a free BIOS by coolbho3k, is built in. About ten games play their music through the BIOS, and we could try none of
+  them: if one sounds wrong, choose your own BIOS.
+- New games use the free BIOS, even if you had set yours. « My own BIOS » in Options › Machines brings yours back. For a game made with your BIOS, a card
+  asks once whether to keep it.
+
+### Amiga
+
+- **Games on floppy disks** (ADF, ADZ, DMS) convert with your own Kickstart. A game of several disks is one game, and it changes disks by itself. ADZ and DMS
+  were tried only on files we made ourselves. IPF images are refused, and these games have no multiplayer yet. WHDLoad installs kept as `.hdf` images are read too.
+- **RR-Chips, a second core for the Amiga 500 and 1200,** written by sanviler. It is supported, and new games use it. Your older games keep vAmiga, and
+  you can change the core of one game at a time. Amiga 500 WHDLoad installs that need a Kickstart stay on vAmiga. On the CD32 and the CDTV it is an experimental choice.
+- **Games repaired:** Street Rod 2, Leisure Suit Larry 5, Pinball Fantasies (Amiga 1200), Alpha-1, Super Stardust, Cannon Fodder's load
+  menu, and Berlin 1948, which may still stop later on a fault of its own.
+- The left and the right of the sound were swapped. A key pressed by mistake no longer quits a game.
+- **The pad can be the mouse,** here and on the Atari ST: Ctrl+Alt+J. On the Amiga, the host's mouse works in a match too.
+
+### PlayStation
+
+- **PSXRecomp, a second core, experimental, on Windows only:** mstan's engine, which translates the game ahead of time. Beetle PSX stays the usual one.
+  Few games were tried. It has no light guns, it needs a version 3.0 BIOS or none, and some games on several discs stay with Beetle PSX.
+- **Changing discs works.** Before, the drive closed empty. A game that asks for its next disc gets it by itself, and the discs
+  you keep as separate files make one game. The games you made one disc at a time stay, with their saves.
+- Plain ISO files start, without their films and part of their sound. Some EBOOT games that stopped on a black screen after the logo play.
+
+### The converter's window
+
+- **A second style, Modern:** a bar at the left, thin icons, round corners. The window you know, Retro, stays until you choose.
+- **A first start in a few panels:** language, colours, style, ROM folder, BIOS. They open once after this update too; « Keep my settings » closes them.
+- **Options** is a list on the left with one part at a time. The queue shows each game's file and folder, and you choose the columns. Compiled Games has a new **Core** column: the engine each game runs on, with the names of the people whose work is in it. You can sort and search by it.
+- **Your own copies of a game are kept.** Before, a new conversion deleted them without asking.
+- A game you deleted leaves the lists by itself. The games folders show each machine's icon.
+- An update of the shared base that stayed stuck repairs itself.
+- **« Other », in the front-end,** starts any program of your PC with the pad.
+- **Bundles:** several SG-1000, ColecoVision, Commodore 64 or ZX Spectrum games in one file, with a screen of covers.
+- **Covers** are found for the Commodore 64 and the CD-i. Many boxes that existed were never found, on several machines: they are now.
+- The question before the first conversion gives the size of the download. A lost connection is said, and the conversion can go on later.
+- Going back to 1.15.6 is not supported: it would open with empty settings and lists.
+
+### In the game
+
+- **Pad buttons by place:** on the Super Nintendo, the NES, the Mega Drive family and the six-button CPS games, a button sits where the original pad had it.
+  Pages you had changed stay as they were. PlayStation pads show their own signs.
+- **Picture shape:** square pixels, or as wide as on a television, on six consoles. **Curved screen** is a row of its own.
+- **Menus** answer to the mouse, and sooner to the pad. Rewind says when it is off, instead of doing nothing.
+- **Fewer cuts in the sound** when a few pictures come late. A game too heavy for the PC still cuts.
+- **CRT mask:** its stripes follow the screen's pixels, as before, or the game's.
+- A restarted game comes back in front, on its own screen.
+- Games are a little smaller, and open faster on Linux.
+- With two light guns, player 2 has a Start key without a pad.
+- **Master System and Game Gear** have the save menu with pictures.
+
+### Your saves are safer
+
+- **A save that a backup or an antivirus holds** when the game starts is never written over. The game tries again, then says that nothing is saved.
+- A save cut short is set aside, and the game starts. A last session never replaces a newer save.
+- **A game started from a network folder** (`\\NAS\...`) keeps its saves. Most kept none, without a word; a drive letter was never concerned.
+- **A save that cannot be written** (disk full, folder read-only) is said once, on most machines.
+- **On Windows, folders with an accent** or another alphabet work. On the NES the save was not kept there. On the three Game Boys
+  it went to a second folder, and the game finds it again.
+
+### Multiplayer
+
+- **More ways in:** a room also listens on IPv6 and on the VPN address you type. IPv6 has not been tried on a real box yet.
+- **The installer's firewall rule** did nothing since 1.15.0. To repair it, run the installer once and tick multiplayer.
+- One pause of the network no longer slows the controls for a whole match. The host can remove a player.
+- Line of Fire and Alien3 no longer close at the first match.
+- A room in the online list no longer offers a place to watch.
+
+### The other machines
+
+- **Mega Drive:** seven refused cartridges convert, Home Alone among them. Gargoyles no longer skips its first level, and
+  Ex-Mutants has its missing objects back. Four more games use six buttons. On a Chinese, Japanese or Korean Windows, games convert again.
+- **Game Boy Advance:** many refused games convert, such as Donkey Kong Country and Golden Sun: The Lost Age.
+- **Neo Geo:** Blazing Star no longer closes by itself, and its music no longer goes missing.
+- **Commodore 64:** the disk drive's processor runs native code too, and some disks that were refused convert. The machine list now marks it as running on
+  an emulator core, like the Amiga: its picture and sound come from VirtualC64.
+- **Commodore 64 and Atari ST:** loading is sped up by itself, never in a match.
+- **Atari ST:** a 50 Hz game no longer runs too fast on a 60 Hz screen. The Pawn saves, Trinity starts, and the disks of one game go together.
+- **Arcade:** Street Fighter II World 910228 converts. Some System 32 pictures are corrected, and Turtles loses the bar at its left edge.
+- **Mega-CD:** The Terminator starts.
+- **CD-i:** discs with films can be tried with your own Digital Video ROM. Creature Shock's disc change works.
+- **NES:** old dumps with a text in their header are read.
+- **MSX2 and MSX2+:** Vampire Killer has its picture back, and a quick state puts its own disk back.
+- **Linux:** the Amiga, the Atari ST and the Nintendo 64 convert with the build tools we install. The folder buttons always open something.
+
+Thank you to sanviler and popcar2 for their code, to mstan and coolbho3k for their projects, and to everyone who sent a report.
+
+None of this is a measure of hardware fidelity, complete gameplay or physical latency; the interpreter fallback is still counted and shown per CPU and
+per device.
+
+---
+
 # RetroRecomp v1.15.6 — a library that agrees with itself, and scans twice as fast
 
 **Every export of 1.15.5 is kept:** no game, host or build stamp moves, so nothing is converted again or refreshed. Saves, settings and covers stay.
