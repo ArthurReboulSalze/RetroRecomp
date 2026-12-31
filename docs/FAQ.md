@@ -188,8 +188,8 @@ waits on your PC (20 at most, for 30 days) and goes at a later start.
 ### Do I have to convert again after an update?
 
 Usually not everything: [it depends on what changed](UPGRADES.md#when-an-export-is-upgraded) for each machine, and many games only
-need a quick rebuild. 1.15.0 is the exception: yes, every game has to be converted again, once
-([what to do](UPGRADES.md#exports-of-1121-in-1150)). You almost never [need the ROM any more](#do-i-need-my-rom-to-update-a-game). The game's own
+need a quick rebuild. 1.20.0 is an exception, as 1.15.0 was: yes, every game has to be converted again, once, to get what is new
+([what to do](UPGRADES.md#exports-of-1156-in-1200)). A game you leave as it is keeps working. You almost never [need the ROM any more](#do-i-need-my-rom-to-update-a-game). The game's own
 saves are kept. F8 quick saves often don't survive an update, so save inside the game first.
 
 ### Do I need my ROM to update a game?

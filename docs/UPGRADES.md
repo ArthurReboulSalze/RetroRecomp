@@ -7,7 +7,8 @@ rebuilt from the paths already learned, without replaying the exploration
 routes. Anything that can change which code a game runs, how it is translated
 or how it is validated still triggers a full conversion.
 
-Coming from 1.15.2? [Exports of 1.15.2 in 1.15.3](#exports-of-1152-in-1153): every export is kept. Coming from 1.15.1? [Exports of 1.15.1 in 1.15.2](#exports-of-1151-in-1152) says what to do: most exports are only refreshed, some systems'
+Coming from 1.15.6, 1.15.5, 1.15.4 or 1.15.3? [Exports of 1.15.6 in 1.20.0](#exports-of-1156-in-1200): every game is converted once more. What follows is for the
+releases before. Coming from 1.15.2? [Exports of 1.15.2 in 1.15.3](#exports-of-1152-in-1153): every export is kept. Coming from 1.15.1? [Exports of 1.15.1 in 1.15.2](#exports-of-1151-in-1152) says what to do: most exports are only refreshed, some systems'
 are converted once more. Coming from 1.15.0? Read it with [Exports of 1.15.0 in 1.15.1](#exports-of-1150-in-1151): what either converts
 again is converted again. Coming from 1.12.1? [Exports of 1.12.1 in 1.15.0](#exports-of-1121-in-1150): every game is converted once more.
 
@@ -56,7 +57,7 @@ N it covers the exports, receipts, quick states and local files that release N-1
   1.6.0; the tree of 1.6.1 listed the stamps of 1.6.0 ([history](UPGRADES_HISTORY_OLDER.md#exports-of-160-in-161)); the tree of 1.6.2 listed those of
   1.6.1 ([history](UPGRADES_HISTORY_OLDER.md#exports-of-161-in-162)); the tree of 1.6.3 listed those of 1.6.2 ([history](UPGRADES_HISTORY_OLDER.md#exports-of-162-in-163)); the
   tree of 1.6.4 lists none, a full reconversion of every machine ([below](UPGRADES_HISTORY_OLDER.md#exports-of-163-in-164)), and so does
-  the tree of 1.15.0 ([below](#exports-of-1121-in-1150)).
+  the tree of 1.15.0 ([below](#exports-of-1121-in-1150)) and that of 1.20.0 ([below](#exports-of-1156-in-1200)).
 - Quick states are the exception: from 1.6.5 no compatibility key is written for any release or machine, and a quick state
   of another build is refused cleanly ([GAME_STATES.md](GAME_STATES.md#the-rule-the-previous-release-only), which also
   keeps the history of the keys listed before).
