@@ -64,8 +64,9 @@ class SegaSaturnProfile(SystemProfile):
                                                         contained=True, length=(2, 2), length_align=2, offset_align=2,
                                                         address_align=2, span_max=1 << 20)),))
     report_shape = ReportShape('saturn_conversion', 'saturn_checks')
-    # No catalogue is reviewed yet (no cover is fetched for it).
-    catalogues = Catalogues()
+    # ScreenScraper 22, TheGamesDB 17 and libretro's folder were read on their own pages on 31 December 2026. IGDB's page refused the read that day: no
+    # slug is declared (the empty string) until its platform is read.
+    catalogues = Catalogues(libretro='libretro-thumbnails/Sega_-_Saturn', screenscraper=22, thegamesdb=17, igdb='')
     library_layout = LibraryLayout(folder='saturn')
     # A CHD, a CUE sheet or an ISO is also the container of other machines' discs: it is claimed by what the disc holds.
     identify = Identify(path_order=71)

@@ -141,7 +141,6 @@ it was not compared with another emulator. Ultimate Super Skidmarks takes about 
 
 - **Several discs in one game**: each disc is a game of its own. The five other points below are the CDTV's too.
 - **A disc kept in a ZIP** is not read: unpack it first. The converter's common reader (`disc_zip.py`, a CUE sheet and its BIN files) does it for four other machines and is not called here.
-- **Covers looked up online**: none; a game takes the player's own picture, or the Retro-Recomp cartridge. Public folders of covers exist for both consoles and none is declared yet.
 - **Two players on two PCs**: not planned for 1.20.0. Two pads on one PC work.
 - **A comparison with a real console**: the times of the drive, of a seek and of Akiko's transfers are modelled.
 - **Sprites whose palette is changed at the start of each line** (`BPLCON4`, by the Copper) would have the next line's: vAmiga reads the register when it draws the line. The playfields were corrected

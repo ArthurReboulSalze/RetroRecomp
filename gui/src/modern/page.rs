@@ -41,6 +41,14 @@ fn tools(ui: &Ui) -> Vec<Option<Btn>> {
     tools
 }
 
+/// The buttons in the middle of the empty list, the first one filled.
+const MIDDLE: [Btn; 3] = [Btn::RomFolders, Btn::AddRoms, Btn::AddFolder];
+
+/// Their words there: the ROM folders say what they are to the player.
+fn said_there(btn: Btn) -> &'static str {
+    if btn == Btn::RomFolders { "my_roms_word" } else { face(btn).1 }
+}
+
 fn face(btn: Btn) -> (Thin, &'static str) {
     match btn {
         Btn::AddRoms => (Thin::AddRom, "add_roms_word"),
@@ -230,12 +238,14 @@ pub fn layout(ui: &Ui, text: &mut Text, s: Scale, l: &mut Layout, m: &mut Placed
     l.columns = columns(ui, text, l.heading.w, s).fitting(l.heading.w, s);
     if ui.queue.rows.is_empty() {
         l.empty = Some(inner);
-        // what a first visit needs, in the middle of the list: the head's own two buttons again
+        // what a first visit needs, in the middle of the list: the player's own collection first (Arthur, 31 December 2026: the most used, the
+        // handiest), then the head's two buttons again; a list too narrow keeps the first ones
         let block = blank(text, s, inner);
-        let words = [Btn::AddRoms, Btn::AddFolder].map(|btn| (btn, button_width(text, s, &ui.strings.t(face(btn).1), None, false)));
-        let mut x = inner.x + (inner.w - words[0].1 - words[1].1 - s.px(8.0)) / 2;
-        if x > inner.x + s.px(20.0) {
-            for (btn, w) in words {
+        let words = MIDDLE.map(|btn| (btn, button_width(text, s, &ui.strings.t(said_there(btn)), None, false)));
+        let wide = |many: usize| words[..many].iter().map(|(_, w)| w + s.px(8.0)).sum::<i32>() - s.px(8.0);
+        if let Some(many) = (1..=words.len()).rev().find(|many| wide(*many) < inner.w - 2 * s.px(20.0)) {
+            let mut x = inner.x + (inner.w - wide(many)) / 2;
+            for &(btn, w) in &words[..many] {
                 l.buttons.push((btn, Rect::new(x, block.buttons, w, s.px(36.0))));
                 x += w + s.px(8.0);
             }
@@ -297,7 +307,7 @@ fn columns(ui: &Ui, text: &mut Text, room: i32, s: Scale) -> crate::columns::Own
     own
 }
 
-/// The empty list's block, from its top: the picture when there is room for it, the title, the sentence, the two buttons.
+/// The empty list's block, from its top: the picture when there is room for it, the title, the sentence, the buttons.
 struct Blank {
     art: Option<i32>,
     title: Option<i32>,
@@ -482,12 +492,14 @@ fn button(ui: &Ui, m: &Placed, p: &mut Paint, btn: Btn, rect: Rect, ground: u32)
         }
         _ => {
             let (icon, key) = face(btn);
+            let blank = !m.head.contains(rect.x, rect.y);       // in the empty list
+            let key = if blank { said_there(btn) } else { key };
             let worded = rect.w > rect.h + p.px(6.0);
             // (in the empty list the words are always whole)
-            let key = short(btn).filter(|_| m.shortened.contains(&btn) && m.head.contains(rect.x, rect.y)).unwrap_or(key);
+            let key = short(btn).filter(|_| m.shortened.contains(&btn) && !blank).unwrap_or(key);
             let word = if worded { ui.strings.t(key).trim_end_matches('…').to_string() } else { String::new() };
             let count = if btn == Btn::NewPaths { waiting_paths(ui) } else { None };
-            let kind = if matches!(btn, Btn::AddRoms | Btn::ScanGames) { Kind::Filled } else { Kind::Outlined(ground) };
+            let kind = if if blank { btn == MIDDLE[0] } else { matches!(btn, Btn::AddRoms | Btn::ScanGames) } { Kind::Filled } else { Kind::Outlined(ground) };
             let waits = count.is_some() && !worded && !state.disabled;
             p.thin_button(rect, kind, state, focused, &Said { icon, word: &word, count: count.filter(|_| worded), px: BODY });
             if waits {
@@ -554,7 +566,7 @@ fn table(ui: &Ui, l: &Layout, m: &Placed, p: &mut Paint) {
         // the dashes are its only frame
         p.filled(l.table, 14.0, t.inset);
         empty(ui, area, p);
-        for (btn, rect) in l.buttons.iter().filter(|(btn, rect)| matches!(btn, Btn::AddRoms | Btn::AddFolder) && area.contains(rect.x, rect.y)) {
+        for (btn, rect) in l.buttons.iter().filter(|(btn, rect)| MIDDLE.contains(btn) && area.contains(rect.x, rect.y)) {
             button(ui, m, p, *btn, *rect, t.inset);
         }
         return;

@@ -474,6 +474,7 @@ STRINGS = {
     'bar_close': ('Fold the side bar', 'Replier la barre'),
     'bar_open': ('Open the side bar', 'Ouvrir la barre'),
     'add_roms_word': ('Add ROMs', 'Ajouter des ROMs'),
+    'my_roms_word': ('My ROM collection', 'Ma collection de ROMs'),
     'add_folder_word': ('Add a folder', 'Ajouter un dossier'),
     'scan_folder_word': ('Add a games folder', 'Ajouter un dossier de jeux'),
     'new_paths_word': ('New paths', 'Nouveaux chemins'),

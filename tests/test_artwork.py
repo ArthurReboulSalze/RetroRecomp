@@ -97,6 +97,34 @@ class ArtworkTests(unittest.TestCase):
                                   settings=defaults(), emit=lambda text: None)
             self.assertEqual((report['source'], asked), ('libretro', ['Named_Boxarts']))
 
+    def test_a_collection_is_read_on_its_own_default_branch(self):
+        """The CD-i's, the CD32's and the CDTV's repositories have « main » and no « master »: their covers were never found (31 December 2026)."""
+        out = BytesIO(); Image.new('RGB', (96, 120), (10, 60, 90)).save(out, format='PNG')
+        asked = []
+
+        def answer(url, maximum):
+            asked.append(url)
+            if '/master' in url:
+                raise ArtworkError('not found')
+            if url.endswith('/git/trees/HEAD'):
+                return json.dumps({'tree': [{'path': 'Named_Boxarts', 'type': 'tree', 'sha': 'a' * 40}]}).encode()
+            if url.endswith('a' * 40):
+                return json.dumps({'tree': [{'path': 'Pinball Illusions (Europe).png', 'type': 'blob'}]}).encode()
+            if url.endswith('/Pinball%20Illusions%20%28Europe%29.png'):
+                return out.getvalue()
+            raise ArtworkError('not found')
+        with patch('retrorecomp.artwork._public_get', side_effect=lambda url, maximum, unavailable: answer(url, maximum)):
+            report = prepare_icon(self.game, self.root / 'Pinball Illusions.cue', 'Pinball Illusions', self.root / 'cd32-art', system_id='cd32',
+                                  settings=defaults(), emit=lambda text: None)
+        self.assertEqual((report['source'], report['media_style']), ('libretro', 'boxart'))
+        self.assertTrue(any('api.github.com' in url for url in asked) and any('raw.githubusercontent.com' in url for url in asked))
+
+    def test_a_short_region_tag_chooses_the_box_of_that_region(self):
+        names = ['Gex (Europe).png', 'Gex (Japan).png', 'Gex (USA).png']
+        for tag, expected in (('US', 2), ('USA', 2), ('EU', 0), ('JP', 1)):
+            self.assertEqual(choose_cover(names, f'Gex ({tag}).img', 'Gex', regional_fallback=True, system_id='saturn'), names[expected])
+        self.assertEqual(choose_cover(names, 'Virus.img', 'Gex', regional_fallback=True, system_id='saturn'), names[0])      # « us » inside a word says nothing
+
     def test_the_capcom_boards_find_their_covers_in_the_mame_thumbnails(self):
         # The libretro-thumbnails MAME repository names its images like MAME's descriptions (":" becomes "_", some regions are
         # spelled "Euro" or "US"); the catalogue title of a romset, as the converter passes it, names its image without a list.

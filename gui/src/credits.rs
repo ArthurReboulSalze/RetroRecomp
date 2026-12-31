@@ -146,12 +146,14 @@ pub const REPOSITORIES: &[(&str, &[Project])] = &[
         ("dirkwhoffmann/virtualc64", "https://github.com/dirkwhoffmann/virtualc64", "credits_c64_hardware"),
     ]),
     ("Commodore Amiga", &[
+        ("RR-Chips · sanviler", "https://github.com/sanviler", "credits_rr_chips"),
         ("dirkwhoffmann/vAmiga", "https://github.com/dirkwhoffmann/vAmiga", "credits_amiga_hardware"),
         ("temisu/ancient", "https://github.com/temisu/ancient", "credits_amiga_crunchmania"),
         ("mstan/m68k-recomp-core", "https://github.com/mstan/m68k-recomp-core", "credits_68000"),
     ]),
     ("Amiga CD32 · Commodore CDTV", &[
         ("dirkwhoffmann/vAmiga", "https://github.com/dirkwhoffmann/vAmiga", "credits_amiga_hardware"),
+        ("RR-Chips · sanviler", "https://github.com/sanviler", "credits_rr_chips"),
         ("ilehtoranta/CopperScreen", "https://github.com/ilehtoranta/CopperScreen", "credits_cd32_drive"),
         ("mamedev/mame", "https://github.com/mamedev/mame", "credits_cdtv_drive"),
         ("rtissera/libchdr", "https://github.com/rtissera/libchdr", "credits_disc_decoders"),
@@ -492,19 +494,13 @@ impl Credits {
         // the header band
         let header_h = p.px(HEADER);
         let band = Rect::new(inner.x, inner.y, inner.w, header_h);
-        self.header(p, band, &scene, now, logo);
-        // the hint bar
-        let hint_style = p.ui(9.0);
-        let hint_h = p.text.line_height(hint_style) + p.px(14.0);
-        let hint = Rect::new(inner.x, band.bottom(), inner.w, hint_h);
-        p.c.fill(hint, scene.card);
-        p.text_left(Rect::new(hint.x + p.px(14.0), hint.y, hint.w - p.px(28.0), hint.h), &strings.t("credits_open_link"), hint_style, scene.muted);
+        self.header(p, band, &scene, logo);
         // the footer
         let foot_h = p.px(36.0);
         let foot = Rect::new(inner.x, inner.bottom() - foot_h, inner.w, foot_h);
         // the stage between them
         let bar_w = p.px(10.0);
-        self.stage_rect = Rect::new(inner.x, hint.bottom(), inner.w - bar_w, foot.y - hint.bottom());
+        self.stage_rect = Rect::new(inner.x, band.bottom(), inner.w - bar_w, foot.y - band.bottom());
         self.bar = Rect::new(self.stage_rect.right(), self.stage_rect.y, bar_w, self.stage_rect.h);
         if self.laid_for != (self.stage_rect.w, p.s.0.to_bits()) {
             self.lay_out(p, strings, self.stage_rect.w, self.stage_rect.h);
@@ -530,7 +526,7 @@ impl Credits {
         (after != before).then(|| STAGES[after])
     }
 
-    fn header(&mut self, p: &mut Paint, band: Rect, scene: &Scene, now: f32, logo: Option<&crate::gfx::Image>) {
+    fn header(&mut self, p: &mut Paint, band: Rect, scene: &Scene, logo: Option<&crate::gfx::Image>) {
         let header_h = band.h;
         let step = p.px(4.0).max(1);
         let mut y = 0;
@@ -562,11 +558,8 @@ impl Credits {
         }
         speaker(p, mute, scene.gold, self.muted);
         self.hits.push(mute, XAct::Mute);
-        // the lower edge and its gold beam
+        // the lower edge, still (no moving gleam and no bar under it: Arthur, 31 December 2026)
         p.c.fill(Rect::new(band.x, band.bottom() - p.px(2.0), band.w, p.px(1.0).max(1)), scene.gold_share(0x574925, 0.4, p.pal.default_look));
-        let beam_w = p.px(130.0);
-        let x = ((now * 0.35).sin() * 0.5 + 0.5) * (band.w - beam_w).max(1) as f32;
-        p.c.fill(Rect::new(band.x + x as i32, band.bottom() - p.px(2.0), beam_w, p.px(2.0).max(1)), scene.gold);
     }
 
     /// The demo scene behind the list: the floor always, the stars and waves unless minimal, the cubes only in full.
