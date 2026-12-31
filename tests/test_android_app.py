@@ -36,10 +36,10 @@ class FileTests(AppFolder):
         self.assertTrue(android_app.available())
         with patch.object(android_kit, 'available', return_value=False):
             self.assertFalse(android_app.available())
-        with patch.dict(os.environ, {android_app.FILE_VARIABLE: str(self.root / 'none.apk')}):
+        with patch.object(android_app, 'SHA256', ''), patch.dict(os.environ, {android_app.FILE_VARIABLE: str(self.root / 'none.apk')}):
             self.assertFalse(android_app.available(), 'a name without a file')
         os.environ.pop(android_app.FILE_VARIABLE)
-        self.assertEqual(android_app.available(), bool(android_app.SHA256))
+        self.assertTrue(android_app.available(), 'published with 1.20.0')
         with patch.object(android_app, 'SHA256', 'a' * 64):
             self.assertTrue(android_app.available())
         with patch.object(android_app, 'SHA256', ''), self.assertRaises(updater.ToolInstallError):

@@ -218,11 +218,10 @@ class MachinesTests(unittest.TestCase):
 
 
 class WithoutTheKitTests(Folder):
-    """The kit is not published: on an installation without it the window is told so (`phone` of op_hello, op_phone), and no phone is looked for."""
+    """A kit without its digest is not published: on an installation without it the window is told so (`phone` of op_hello, op_phone), and no phone is looked for."""
 
     def test_my_phone_is_not_offered(self):
-        self.assertEqual(android_kit.SHA256, '', 'published: this test then follows the kit, and the change note says that players see « My phone »')
-        with patch.object(android_kit, 'directory', return_value=self.root / 'none'), patch.dict(os.environ):
+        with patch.object(android_kit, 'directory', return_value=self.root / 'none'), patch.dict(os.environ), patch.object(android_kit, 'SHA256', ''):
             os.environ.pop(android_kit.ARCHIVE_VARIABLE, None)
             self.assertFalse(android_kit.available())
             owner = bridge(phone_stop=threading.Event(), phone_lock=threading.Lock())
@@ -231,6 +230,12 @@ class WithoutTheKitTests(Folder):
                 owner.phone_watch()
             self.assertIsNone(owner.phone_thread)
             search.assert_not_called()
+
+    def test_the_published_kit_offers_it_everywhere(self):
+        self.assertTrue(android_kit.SHA256 and android_kit.BYTES)
+        with patch.object(android_kit, 'directory', return_value=self.root / 'none'), patch.dict(os.environ):
+            os.environ.pop(android_kit.ARCHIVE_VARIABLE, None)
+            self.assertTrue(android_kit.available())
 
     def test_the_window_is_told_when_it_opens(self):
         source = (Path(__file__).resolve().parents[1] / 'retrorecomp/ui_bridge.py').read_text(encoding='utf-8')

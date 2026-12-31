@@ -14,8 +14,8 @@ from . import __version__, android_kit
 from .paths import data_directory
 
 NAME = 'Retro-Recomp-Android-beta.apk'
-SHA256 = ''                               # empty: not published yet, and the window says nothing of the app
-BYTES = 0
+SHA256 = '3d65f52dd35382e8d99a913abf17727af7c75c8850b52cc3ac04ee3732a751d8'
+BYTES = 1819939
 FILE_VARIABLE = 'RETRO_RECOMP_ANDROID_APP'              # a local file, copied instead of the download (a trial, a test)
 
 
