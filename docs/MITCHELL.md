@@ -140,10 +140,10 @@ and a small program run on native steps, through a state and interpreted.
   state creates nothing (`tools/arcade_states_check.py`).
 * **What the cabinet keeps**: the EEPROM of every game (a level set in Pang's test menu is there at the next start), and the 8 KiB of battery RAM of Super Pang and Block Block. That RAM is written to the save and read back:
   after a played run and a restart, 647 of its bytes on Super Pang are still the played run's and not a first start's, 9 on Block Block. Nothing a player would see in them, a table of scores for example, was shown to survive.
-* **Multiplayer** was tried on one PC only, two hidden copies of the same export: Pang, Super Pang, Block Block (`blockr2`) and Quiz Tonosama no Yabou, 3,000 frames each, on the delay tier and on the rollback tier with 60 ms of
+* **Multiplayer** was tried on one PC first, two hidden copies of the same export: Pang, Super Pang, Block Block (`blockr2`) and Quiz Tonosama no Yabou, 3,000 frames each, on the delay tier and on the rollback tier with 60 ms of
   latency, 10 ms of jitter and 2 % of loss: 50 digests of 50 equal every time. The same again on those four with a save, a load and a restart during the match, and on Pang and Super Pang with a save of the host's that the guest does not have
   (a level set in the test menu, a battery RAM that has played): both start from it. One of these first failed on `blockr2`: the board refused a right snapshot, taken when an instruction at the very end of a frame had
-  written to the sound chip. The check was corrected on 23 December 2026, before the first release; a quick state taken at such a moment would have been refused too. No match between two PCs was run.
+  written to the sound chip. The check was corrected on 23 December 2026, before the first release; a quick state taken at such a moment would have been refused too. The owner played Super Pang between two PCs on 30 December 2026.
 * **One coin slot** on every set but `block` and `blockr1`, as MAME gives the board: player 2's coin does nothing, player 1 inserts the coins for both, and each player presses their own Start.
 * **Linux**: the same eight sets, converted from the same commit on Debian 13 (WSL), give the hashes of Windows on the 24 routes (attract mode, play, 18,000 random frames: picture, sound, RAM, registers and the count of
   native steps), 0 interpreted, and refuse the same damaged states. Two were opened in a window without a screen, which draws their picture. Nobody has played them on Linux by hand.
@@ -158,7 +158,7 @@ with a fully interpreted run. It does not promise more than that. Known limits:
 - **20 of the 39 sets** are in scope, 18 were converted. The mahjong and poker games, the bootlegs on another board and the sets MAME marks as not working are refused.
 - **Code the routes never reached** is interpreted and counted when you play it (F12 records it, and converting again translates it).
 - **Two of its games were played by a person**, Pang and Quiz Tonosama no Yabou; the others by scripts only.
-- **Multiplayer** was tried on one PC only (hidden copies), not between two PCs or over the Internet.
+- **Multiplayer** was played by the owner between two PCs on a home network (Super Pang, 30 December 2026), never over the Internet.
 - **The battery RAM** of Super Pang and Block Block is kept, but nothing a player would see in it, a table of scores for example, was shown to survive.
 - The pictures and the sound are compared with MAME 0.289, an emulator, not with a board. The samples of the two sounds differ (section 3), and the cause is not established.
 - The player's own YM2413 instrument table cannot be used. Full-game coverage and physical latency are not claimed.

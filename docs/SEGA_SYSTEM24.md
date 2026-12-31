@@ -15,7 +15,7 @@ Sources and licences: [sega-system24.md](../licenses/sega-system24.md).
 | Controls | a joystick and buttons; a wheel and pedals on Hot Rod and Rough Racer ([section 4](#4-controls)) |
 | Switches, test menu, quick states | F2's DIP switches page, the cabinet's Test (key 0) and Service (key 9), F8, F9 and F2 › Saves: [what the arcade boards of 1.15.0 share](CONTROLS.md#the-arcade-boards-of-1150) |
 | What the cabinet keeps | the disk's first two tracks |
-| Players | the set's own number, up to four, in the advanced mode; tried on one PC only ([MULTIPLAYER.md](MULTIPLAYER.md#machines)) |
+| Players | the set's own number, up to four, in the advanced mode; played by the owner between two PCs (Bonanza Bros, 30 December 2026; [MULTIPLAYER.md](MULTIPLAYER.md#machines)) |
 | Native code | 0 interpreted instructions of the two 68000 on the routes of the sets converted ([section 3](#3-where-the-work-stands)); an encrypted word that changed is counted |
 | CPU fidelity | the native run equals a fresh interpreted one at every frame; the shared 68000 passes its vectors |
 | Hardware fidelity | none claimed: 16 sets compared with MAME 0.289, the sound on three |
@@ -132,7 +132,7 @@ both settings and the coins of players 1 and 2: each credits its own chute now. 
 
 **Matches on one PC** (`tools/netplay_game_smoke.py`, hidden copies, random buttons, 2,000 to 2,400 frames, the digests of every seat equal every 60 frames): Bonanza Bros. with rollback; Crack Down with rollback
 and a state saved and loaded; Hot Rod and Gain Ground (FD1094) with three seats, rollback and a restart. Its World sets are cabinets for three: MAME
-gives them the four places of the Japanese ones, so a match offers a fourth seat that those sets may not use. No two PCs, no person, no Internet.
+gives them the four places of the Japanese ones, so a match offers a fourth seat that those sets may not use. No two PCs, no person, no Internet in those runs; the owner played Bonanza Bros between two PCs on 30 December 2026.
 
 **The save** (3 December 2026). Until that day the board told the player that it keeps nothing, since its table was filled before the disk was known: a game in the window saved nothing. Corrected. Hot Rod
 started five times with the window's loop on SDL's offscreen driver (1,500 frames each): its own counter on the two kept tracks reads 225 after the third start, 300 after the fourth, 375 after the fifth, 75 more at
@@ -165,6 +165,6 @@ than that. Known limits:
 - **The key** of an encrypted set is a file of your own archive; without it the set is refused. It never enters the program.
 - **Code the routes never reached** is interpreted and counted when you play it (F12 records it, and converting again translates it).
 - **Controls**: keyboard and pad. Hot Rod's and Rough Racer's endless wheels follow the left stick or the directions; no real wheel is driven.
-- **Netplay**: tried on one PC only (hidden copies), not between two PCs or over the Internet.
+- **Netplay**: played by the owner between two PCs on a home network (Bonanza Bros, 30 December 2026), never over the Internet.
 - A high score was not followed from one start to the next (the disk's counters were). Nobody listened through the sound; the picture was compared with MAME on a part of the games only.
 

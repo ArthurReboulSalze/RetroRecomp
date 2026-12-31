@@ -16,7 +16,7 @@ Sources and licences: [sega-yboard.md](../licenses/sega-yboard.md). The machine 
 | Controls | flight stick, wheel, pedals, a gear lever, or guns, on a pad ([section 4](#4-controls)) |
 | Switches, test menu, quick states | F2's DIP switches page, the cabinet's Test (key 0) and Service (key 9), F8, F9 and F2 › Saves: [what the arcade boards of 1.15.0 share](CONTROLS.md#the-arcade-boards-of-1150) |
 | What the cabinet keeps | 16 KiB of RAM with a battery |
-| Players | one or two, one-player games in turns, in the advanced mode; tried on one PC only ([MULTIPLAYER.md](MULTIPLAYER.md#machines)) |
+| Players | one or two, one-player games in turns, in the advanced mode; played by the owner between two PCs (Rail Chase, 30 December 2026; [MULTIPLAYER.md](MULTIPLAYER.md#machines)) |
 | Native code | 0 interpreted instructions of the three 68000 and of the Z80 in the five games ([section 3](#3-where-the-work-stands)) |
 | CPU fidelity | the native run equals a fresh interpreted one at every frame; the shared 68000 passes its vectors |
 | Hardware fidelity | none claimed: compared with MAME 0.289, which runs this board on an older 68000 core with other timings |
@@ -92,7 +92,7 @@ the shot falls on the nearest row the game has. The game ignores the values belo
 shoots at the last place it took, so the aim stops there: the columns 0 to 14 shoot at the 15th, those after 302 at the 302nd. Its own gun setting in the test menu was not tried.
 
 **Matches on one PC** (`tools/netplay_game_smoke.py`, two hidden copies, random buttons and sticks, 2,000 to 2,400 frames, the digests of both seats equal every 60 frames): Galaxy Force 2
-on the delay tier with a state saved and loaded; Power Drift with rollback (40 ms, jitter, 2 % loss), also with a state saved and loaded and the gear lever pressed at random, and in turns with a restart. Rail Chase (3 December 2026) with rollback and two guns that aim at random. No two PCs, no person, no Internet.
+on the delay tier with a state saved and loaded; Power Drift with rollback (40 ms, jitter, 2 % loss), also with a state saved and loaded and the gear lever pressed at random, and in turns with a restart. Rail Chase (3 December 2026) with rollback and two guns that aim at random. No two PCs, no person, no Internet in those runs; the owner played Rail Chase between two PCs on 30 December 2026.
 
 The battery RAM goes to the save file of the shared player, and the games use it: in three
 starts of 700 frames with the window's loop on SDL's offscreen driver, each of the five games went on from the operating counters of the start before (3 December 2026). A high score was not followed from one start to the next.
@@ -117,5 +117,5 @@ with a fully interpreted run. It does not promise more than that. Known limits:
 - **Code the routes never reached** is interpreted and counted when you play it.
 - **Controls**: flight sticks, wheels, pedals and the gear lever play on a pad (a held direction goes by steps, [SEGA_XBOARD.md](SEGA_XBOARD.md#4-controls)), Rail
   Chase's guns with the mouse or the pad's pointer. No real wheel is driven; the moving cabinets' motors and force feedback are left out.
-- **Netplay**: tried on one PC only, not between two PCs or over the Internet.
+- **Netplay**: played by the owner between two PCs on a home network (Rail Chase, 30 December 2026), never over the Internet.
 - Not every set was played: Arthur played two games; the others were checked by conversions and captures. Nobody listened through the sound.

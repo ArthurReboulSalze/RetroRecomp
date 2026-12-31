@@ -11,7 +11,7 @@
 | Controls | a joystick and buttons, or a wheel and pedals on the driving games ([CONTROLS.md](CONTROLS.md#konami-gx400)) |
 | Switches, test menu, quick states | F2's DIP switches page, the cabinet's Test (key 0) and Service (key 9), F8, F9 and F2 › Saves: [what the arcade boards of 1.15.0 share](CONTROLS.md#the-arcade-boards-of-1150) |
 | What the cabinet keeps | nothing: these boards have no battery and no EEPROM. A quick state is the only way to go on later |
-| Players | two, one on the driving games, in the advanced mode; tried on one PC only ([MULTIPLAYER.md](MULTIPLAYER.md#machines)) |
+| Players | two, one on the driving games, in the advanced mode; played by the owner between two PCs (Salamander, 30 December 2026; [MULTIPLAYER.md](MULTIPLAYER.md#machines)) |
 | Qualification | the `gx400` column of [QUALIFICATION.md](QUALIFICATION.md#progress-through-the-qualification-list); partial: the hardware proof (G11) |
 | Sources | the pins of MAME's driver, of the 68000 and Z80 translation and of the sound chips are in [UPSTREAMS.md](UPSTREAMS.md#the-pins) |
 
@@ -186,7 +186,7 @@ The chips' 57 checks and the 23 of the save files pass there too. No real Linux 
 
 `gradius`, 13 December 2026, 3,000 frames, the same link, a save and a load: pass.
 
-Not tried: two PCs, two people, the other sets.
+Not tried then: two PCs, two people, the other sets. The owner played Salamander between two PCs on 30 December 2026.
 
 ### 4.3 What a play teaches (F12)
 
@@ -231,7 +231,7 @@ route played is compared with a fully interpreted run. It does not promise more 
 - **Hyper Crash and City Bomber** are for one cabinet each, the default of their switch: WEC Le Mans 24 for the first (the two Konami GT cabinets of the switch have a dial and a button that this machine does not give), the joystick for the second.
 - **Code the routes never reached** is interpreted and counted when you play it (F12 records it, and converting again translates it).
 - **Controls**: keyboard and pad, a steering wheel for the driving games; nobody has tried a real wheel.
-- **Multiplayer** was tried on one PC only (hidden copies), not between two PCs or over the Internet. Through a room on 127.0.0.1, 13 December 2026: `gradius`, two exports converted apart, 3,000 frames, a save, a load and a restart, 50 digests equal.
+- **Multiplayer** was played by the owner between two PCs on a home network (Salamander, 30 December 2026), never over the Internet. Through a room on 127.0.0.1, 13 December 2026: `gradius`, two exports converted apart, 3,000 frames, a save, a load and a restart, 50 digests equal.
 - **Two players convert the four games that load their code in RAM (`twinbee`, `gwarrior`, `gradius`, `rf2`) at the same scan level.** `gradius` has one identity when converted twice at the extended level, another at the standard one, which translates less of that code: the window's room then says « learned paths » and refuses.
   The two exports do play the same match, the digests equal, when the room is opened by hand. The fifteen others translate their program ROM alone, so one identity is expected of them; that was not tried.
 - The pictures and the sound are compared with MAME 0.289, an emulator, not with a board. Full-game coverage and physical latency are not claimed.

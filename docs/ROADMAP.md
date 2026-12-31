@@ -46,7 +46,7 @@ ScummVM adventures stay a category of their own). Release 1.15.0 adds eleven: th
 | Sega System 16 and System 18 | supported (13 December 2026) | known limits in [SEGA_SYSTEM16.md](SEGA_SYSTEM16.md) |
 | Konami 68000 and Konami GX400 | supported (13 December 2026) | known limits in [KONAMI.md](KONAMI.md#9-what-supported-means-here) and [KONAMI_GX400.md](KONAMI_GX400.md#8-what-supported-means-here) |
 | Sega System 24, X Board and Y Board | supported (13 December 2026) | known limits in [SEGA_SYSTEM24.md](SEGA_SYSTEM24.md#5-what-supported-means-here), [SEGA_XBOARD.md](SEGA_XBOARD.md#6-what-supported-means-here) and [SEGA_YBOARD.md](SEGA_YBOARD.md#what-supported-means-here) |
-| Mitchell | supported (23 December 2026) | a match between two PCs, the two sets never converted; known limits in [MITCHELL.md](MITCHELL.md#6-what-supported-means-here) |
+| Mitchell | supported (23 December 2026) | the two sets never converted; known limits in [MITCHELL.md](MITCHELL.md#6-what-supported-means-here) |
 | Sega System 32 | supported (13 December 2026) | known limits in [SYSTEM32.md](SYSTEM32.md#what-supported-means-here) |
 | Sega 32X | supported (1.15.0) | known limits in [SEGA_32X.md](SEGA_32X.md#what-supported-means-here) |
 | Mega-CD | supported (13 December 2026) | known limits in [MEGACD.md](MEGACD.md#8-what-supported-means-here) |
