@@ -243,6 +243,185 @@ public class Screens {
         assertNotNull(sheet()); inSight(row("ZX Spectrum"));
         tap(row("CPC")); assertNull(sheet()); assertEquals("CPC", name(shown()));
     }
+    // ---- the player's saves in one file
+
+    static final String SONIC = "57ce6da52ee100000000", MARIO = "68a22b12bbdc00000000", TETRIS = "dd605c17c8d200000000";
+    File files() { return RuntimeEnvironment.getApplication().getFilesDir(); }
+    String read(String path) throws IOException { File f = new File(files(), path); if (!f.isFile()) return null; try (InputStream in = new FileInputStream(f)) { return Shared.text(in); } }
+    void game(String id, String file, String identity, boolean here) throws IOException {
+        if (here) write(new File(files(), "Games/" + folder(id) + "/" + file), "\u007fELF");
+        write(new File(files(), "Cards/" + folder(id) + "/" + file + (here ? "/card.json" : "/former.json")), "{\"title\":\"" + file + "\",\"identity\":\"" + identity + "\",\"contract\":1,\"saves\":[\"" + file.replace(' ', '_') + "\",\"" + file + "\"]}");
+    }
+    void save(String id, String path, String text, long when) throws IOException { File f = new File(files(), "Games/" + folder(id) + "/datas/" + path); write(f, text); f.setLastModified(when); }
+    void clear(File of) { File[] all = of.listFiles(); if (all != null) for (File one : all) clear(one); of.delete(); }
+    void menu(String word) throws Exception { openMenu(); menuRow(word); }
+    void openMenu() throws Exception { for (ImageView v : all(screen(), ImageView.class)) if (Shared.say("menu").contentEquals(String.valueOf(v.getContentDescription()))) { tap(v); return; } }
+    String said() { StringBuilder out = new StringBuilder(); if (sheet() != null) for (TextView t : all(sheet(), TextView.class)) out.append(t.getText()).append('\n'); return out.toString(); }
+    void button(String word) throws Exception { for (TextView t : all(sheet(), TextView.class)) if (t.isClickable() && t.getText().toString().equals(word)) { tap(t); return; } throw new AssertionError(word + " in " + said()); }
+    /** Android's own window answers `place`; then what the app says, once its work is done. */
+    String chosen(File place) throws Exception {
+        settle();
+        org.robolectric.shadows.ShadowActivity.IntentForResult asked = shadowOf(app).getNextStartedActivityForResult();
+        assertNotNull("Android is asked for a place", asked);
+        shadowOf(app).receiveResult(asked.intent, android.app.Activity.RESULT_OK, new android.content.Intent().setData(android.net.Uri.fromFile(place)));
+        for (int i = 0; i < 300 && (sheet() == null || said().startsWith(Shared.say("copy_wait"))); ++i) { Thread.sleep(20); shadowOf(Looper.getMainLooper()).idle(); }
+        settle();
+        return said();
+    }
+    static final long NOON = 1798714800000L, DAY = 86400000L;
+    File copied(String how, String language) throws Exception {
+        start(how, language, "gb");
+        game("sms", "Sonic the Hedgehog", SONIC, true); game("nes", "Super Mario Bros. 3", MARIO, true); game("gb", "Tetris", TETRIS, false);
+        save("sms", "games/Sonic_the_Hedgehog-" + SONIC.substring(0, 12) + "/Sonic_the_Hedgehog-quicksave.state", "sonic", NOON - 5 * DAY); save("sms", "games/Sonic_the_Hedgehog-" + SONIC.substring(0, 12) + "/Sonic_the_Hedgehog-quicksave.state.slot1", "sonic ".repeat(30000), NOON - 6 * DAY);
+        save("nes", "games/Super_Mario_Bros._3-" + MARIO.substring(0, 12) + ".sav", "mario", NOON - 2 * DAY); save("nes", "Retro-Recomp.ini", "[NES.Video]\nsync=2\n", NOON);
+        save("gb", "games/Tetris-" + TETRIS.substring(0, 12) + "/Tetris-" + TETRIS.substring(0, 12) + ".sav", "tetris", NOON);
+        end(); made = Robolectric.buildActivity(Games.class).setup(); app = made.get(); settle();
+        if (how == UPRIGHT) { openMenu(); draw("saves-1-menu"); app.onBackPressed(); settle(); }
+        menu(Shared.say("copy_make")); settle();
+        android.content.Intent asked = shadowOf(app).peekNextStartedActivityForResult().intent;
+        assertEquals(android.content.Intent.ACTION_CREATE_DOCUMENT, asked.getAction()); assertTrue(asked.getStringExtra(android.content.Intent.EXTRA_TITLE).matches("Retro-Recomp saves \\d{4}-\\d\\d-\\d\\d\\.zip"));
+        File place = new File(RuntimeEnvironment.getApplication().getCacheDir(), "copy.zip");
+        assertTrue(said(), chosen(place).startsWith(Shared.say("copy_done")));
+        assertTrue(place.length() > 0); assertFalse(new File(files(), "saves-coming").exists());
+        return place;
+    }
+    void whole(String of) {
+        for (TextView t : all(sheet(), TextView.class)) {
+            assertFalse(of + ": " + t.getText(), t.getText().toString().contains("{"));
+            for (int i = 0; t.getLayout() != null && i < t.getLineCount(); ++i) assertEquals(of + ": " + t.getText(), 0, t.getLayout().getEllipsisCount(i));
+            if (t.isClickable()) { assertEquals(of + ": " + t.getText(), 1, t.getLineCount()); inSight(t); }
+        }
+    }
+    @Test public void theSavesLeaveTheAppAndComeBackToANewOne() throws Exception {
+        File copy = copied(UPRIGHT, "en");
+        draw("saves-2-written"); assertTrue(said(), said().contains("3 games")); button("OK"); assertNull(sheet());
+        end(); clear(new File(files(), "Games")); clear(new File(files(), "Cards")); new File(files(), "player.json").delete();                   // the app was removed, and is here again
+        start(UPRIGHT, "en", "gb");
+        menu("Bring my saves back");
+        String asks = chosen(copy);
+        assertTrue(asks, asks.startsWith("Bring these saves back?") && asks.contains("Will come back: 3 games") && asks.contains("Waiting for your PC to send the game: 3 games"));
+        draw("saves-3-come-back");
+        assertNull(read("Games/" + folder("nes") + "/datas/Retro-Recomp.ini"));
+        button("Cancel"); settle(); assertNull(sheet()); assertFalse(new File(files(), "saves-coming").exists());
+        menu("Bring my saves back"); chosen(copy); tapYes("Bring back");
+        assertTrue(said(), said().startsWith("Your saves are back")); draw("saves-4-back");
+        assertEquals("sonic", read("Games/" + folder("sms") + "/datas/games/Sonic_the_Hedgehog-" + SONIC.substring(0, 12) + "/Sonic_the_Hedgehog-quicksave.state"));
+        assertEquals("tetris", read("Games/" + folder("gb") + "/datas/games/Tetris-" + TETRIS.substring(0, 12) + "/Tetris-" + TETRIS.substring(0, 12) + ".sav"));
+        button("OK"); menu("Bring my saves back"); assertEquals("Bring my saves back\nThese saves are all on this phone already.\nOK\n", chosen(copy));
+    }
+    void tapYes(String word) throws Exception { button(word); for (int i = 0; i < 300 && (sheet() == null || said().startsWith(Shared.say("copy_wait"))); ++i) { Thread.sleep(20); shadowOf(Looper.getMainLooper()).idle(); } settle(); }
+    @Test public void aSaveThatIsHereIsReplacedOnlyWhenItIsTicked() throws Exception {
+        for (String how : new String[] {UPRIGHT, LYING}) {
+            File copy = copied(how, "en"); button("OK");
+            String mario = "games/Super_Mario_Bros._3-" + MARIO.substring(0, 12) + ".sav", sonic = "games/Sonic_the_Hedgehog-" + SONIC.substring(0, 12) + "/Sonic_the_Hedgehog-quicksave.state";
+            save("nes", mario, "mine", NOON - DAY); save("sms", sonic, "mine", NOON); save("nes", "Retro-Recomp.ini", "[NES.Video]\nsync=1\n", NOON);
+            menu("Bring my saves back"); chosen(copy);
+            assertTrue(said(), said().contains("Another save is on this phone") && said().contains("Super Mario Bros. 3\nNES\nHere: ") && !said().contains("Tetris"));
+            tick("Super Mario Bros. 3");
+            draw(how == UPRIGHT ? "saves-5-already-here" : "saves-6-already-here-sideways");
+            RuntimeEnvironment.setQualifiers(how == UPRIGHT ? LYING : UPRIGHT); made.configurationChange(new Configuration(RuntimeEnvironment.getApplication().getResources().getConfiguration())); settle();
+            assertEquals("a phone that is turned keeps the tick", 1, rows().stream().filter(View::isSelected).count());
+            tapYes("Bring back");
+            assertTrue(said(), said().startsWith("Your saves are back\n1 game\nKept as they were on this phone: 1 game"));
+            assertEquals("mario", read("Games/" + folder("nes") + "/datas/" + mario)); assertEquals("mine", read("Games/" + folder("sms") + "/datas/" + sonic)); assertEquals("[NES.Video]\nsync=1\n", read("Games/" + folder("nes") + "/datas/Retro-Recomp.ini"));
+            end(); made = null; clear(files());
+        }
+    }
+    void tick(String title) throws Exception { for (View v : rows()) if (all(v, TextView.class).get(0).getText().toString().startsWith(title + "\n")) { tap(v); assertTrue(v.isSelected()); return; } throw new AssertionError(title); }
+    @Test public void whatIsNoCopyChangesNothing() throws Exception {
+        copied(UPRIGHT, "en"); button("OK");
+        File other = new File(RuntimeEnvironment.getApplication().getCacheDir(), "other.zip"); write(other, "not a copy");
+        String tetris = "Games/" + folder("gb") + "/datas/games/Tetris-" + TETRIS.substring(0, 12) + "/Tetris-" + TETRIS.substring(0, 12) + ".sav";
+        menu("Bring my saves back"); assertTrue(said(), chosen(other).contains("This file is damaged, or is not a copy of saves. Nothing was changed.")); draw("saves-7-another-file"); button("OK");
+        menu("Bring my saves back"); assertTrue(said(), chosen(new File(other.getPath() + "x")).contains("This file could not be read.")); button("OK");
+        menu("Save a copy of my saves"); assertTrue(said(), chosen(new File(other, "no-such-place/copy.zip")).contains("The copy was not written.")); button("OK");
+        assertEquals("tetris", read(tetris));
+        save("gb", "games/Tetris-" + TETRIS.substring(0, 12) + "/huge.x", "", NOON);
+        try (RandomAccessFile huge = new RandomAccessFile(new File(files(), tetris.replaceAll("[^/]*$", "huge.x")), "rw")) { huge.setLength((64L << 20) + 1); }
+        menu("Save a copy of my saves"); assertTrue(said(), chosen(other).contains("The copy was not written.")); button("OK");
+        try (InputStream in = new FileInputStream(other)) { assertEquals("the file he had is as it was", "not a copy", Shared.text(in)); }
+        clear(new File(files(), "Games")); game("sms", "Sonic the Hedgehog", SONIC, true);
+        menu("Save a copy of my saves"); settle();
+        assertNull("no place is asked for nothing", shadowOf(app).getNextStartedActivityForResult()); assertTrue(said(), said().contains("No save on this phone yet.")); button("OK");
+        save("cpc", "games/cpc-" + SONIC.substring(0, 12) + "/disk-1.dsk", "the disk ".repeat(20000), NOON);
+        menu("Save a copy of my saves"); settle(); assertTrue(said(), chosen(other).contains("Holds the disks your Amstrad CPC games saved on: keep this file for yourself.")); draw("saves-8-amstrad"); button("OK");
+        for (File one : RuntimeEnvironment.getApplication().getCacheDir().listFiles()) assertFalse(one.getName(), one.getName().startsWith("saves-"));
+    }
+    @Test public void aPlaceThatDoesNotAnswerIsLeft() throws Exception {
+        File copy = copied(UPRIGHT, "en"); button("OK");
+        java.util.concurrent.CountDownLatch closed = new java.util.concurrent.CountDownLatch(1);
+        android.net.Uri cloud = android.net.Uri.parse("content://a.cloud/copy");
+        shadowOf(app.getContentResolver()).registerInputStream(cloud, new InputStream() {
+            @Override public int read() throws IOException { try { closed.await(); } catch (InterruptedException e) { } throw new IOException("closed"); }
+            @Override public int read(byte[] to, int at, int n) throws IOException { return read(); }
+            @Override public void close() { closed.countDown(); }
+        });
+        menu("Bring my saves back");
+        shadowOf(app).receiveResult(shadowOf(app).getNextStartedActivityForResult().intent, android.app.Activity.RESULT_OK, new android.content.Intent().setData(cloud));
+        settle(); assertTrue(said(), said().startsWith("One moment")); draw("saves-9-wait");
+        RuntimeEnvironment.setQualifiers(LYING); made.configurationChange(new Configuration(RuntimeEnvironment.getApplication().getResources().getConfiguration())); settle();
+        assertTrue("a phone that is turned still says it", said().startsWith("One moment"));
+        button("Cancel"); assertNull(sheet());
+        assertTrue("the place is let go", closed.await(5, java.util.concurrent.TimeUnit.SECONDS)); settle(); assertNull("and says nothing more", sheet());
+        menu("Bring my saves back"); assertTrue(said(), chosen(copy).startsWith("Bring my saves back\nThese saves are all")); button("OK");
+        press(KeyEvent.KEYCODE_BUTTON_X); assertNotNull("the app goes on", sheet());
+    }
+    /** A place that is slow to open, or that does not give back what it was given. */
+    public static class Place extends android.content.ContentProvider {
+        static File file, other; static java.util.concurrent.CountDownLatch go; static int asked;
+        @Override public ParcelFileDescriptor openFile(android.net.Uri uri, String mode) throws FileNotFoundException {
+            boolean reads = mode.equals("r");
+            if (reads && go != null) try { go.await(); } catch (InterruptedException e) { }
+            return ParcelFileDescriptor.open(reads && ++asked > 1 && other != null ? other : file, ParcelFileDescriptor.parseMode(mode));
+        }
+        @Override public boolean onCreate() { return true; }
+        @Override public android.database.Cursor query(android.net.Uri u, String[] a, String b, String[] c, String d) { return null; }
+        @Override public String getType(android.net.Uri u) { return null; }
+        @Override public android.net.Uri insert(android.net.Uri u, android.content.ContentValues v) { return null; }
+        @Override public int delete(android.net.Uri u, String a, String[] b) { return 0; }
+        @Override public int update(android.net.Uri u, android.content.ContentValues v, String a, String[] b) { return 0; }
+    }
+    @Test public void aCopyHeHadIsNotTouchedByOneHeLeavesAndHeIsToldWhenItIsLost() throws Exception {
+        copied(UPRIGHT, "en"); button("OK");
+        Robolectric.setupContentProvider(Place.class, "a.place");
+        android.net.Uri uri = android.net.Uri.parse("content://a.place/copy.zip");
+        Place.file = new File(RuntimeEnvironment.getApplication().getCacheDir(), "had.zip"); write(Place.file, "the copy he had"); Place.asked = 0; Place.other = null; Place.go = new java.util.concurrent.CountDownLatch(1);
+        menu("Save a copy of my saves"); settle();
+        shadowOf(app).receiveResult(shadowOf(app).getNextStartedActivityForResult().intent, android.app.Activity.RESULT_OK, new android.content.Intent().setData(uri));
+        for (int i = 0; i < 20 && !said().contains("Cancel"); ++i) settle();
+        button("Cancel"); assertNull(sheet()); Place.go.countDown(); for (int i = 0; i < 5; ++i) settle();
+        try (InputStream in = new FileInputStream(Place.file)) { assertEquals("the copy he had", Shared.text(in)); }
+        assertNull(sheet());
+        Place.go = null; Place.asked = 0; Place.other = new File(Place.file.getPath() + ".other"); write(Place.other, "something else");
+        menu("Save a copy of my saves"); settle();
+        shadowOf(app).receiveResult(shadowOf(app).getNextStartedActivityForResult().intent, android.app.Activity.RESULT_OK, new android.content.Intent().setData(uri));
+        for (int i = 0; i < 40 && (sheet() == null || said().startsWith("One moment")); ++i) settle();
+        assertTrue(said(), said().contains("If a copy was there before, it is no longer good"));
+    }
+    @Test public void nothingTickedIsSaidAsItIs() throws Exception {
+        File copy = copied(UPRIGHT, "en"); button("OK");
+        save("nes", "games/Super_Mario_Bros._3-" + MARIO.substring(0, 12) + ".sav", "mine", NOON - DAY); save("nes", "Retro-Recomp.ini", "[NES.Video]\nsync=1\n", NOON);
+        menu("Bring my saves back"); chosen(copy); tapYes("Bring back");
+        assertEquals("Nothing was replaced\nKept as they were on this phone: 1 game\nOK\n", said()); button("OK");
+        save("nes", "games/Super_Mario_Bros._3-" + MARIO.substring(0, 12) + ".sav", "mario", NOON - 2 * DAY);
+        menu("Bring my saves back"); assertTrue(said(), chosen(copy).contains("Other settings are on this phone.")); assertFalse(said().contains("Another save")); app.onBackPressed(); settle();
+        save("nes", "games/Super_Mario_Bros._3-" + MARIO.substring(0, 12) + ".sav", "mine", NOON - DAY);
+        menu("Bring my saves back"); chosen(copy); tick("NES"); tapYes("Bring back");
+        assertEquals("The settings are back\nSettings: NES\nKept as they were on this phone: 1 game\nOK\n", said());
+        assertEquals("[NES.Video]\nsync=2\n", read("Games/" + folder("nes") + "/datas/Retro-Recomp.ini"));
+    }
+    @Test public void theSavesInEveryLanguage() throws Exception {
+        for (String language : new String[] {"en", "fr", "it", "es", "de", "zh", "ja", "ru"}) {
+            File copy = copied(SMALL, language); whole(language); button(Shared.say("ok"));
+            save("nes", "games/Super_Mario_Bros._3-" + MARIO.substring(0, 12) + ".sav", "mine", NOON - DAY); save("nes", "Retro-Recomp.ini", "[NES.Video]\nsync=1\n", NOON);
+            clear(new File(files(), "Games/" + folder("gb") + "/datas"));
+            menu(Shared.say("copy_back")); chosen(copy); whole(language); if (language.equals("fr") || language.equals("de")) draw("saves-small-" + language);
+            java.lang.reflect.Method tell = Games.class.getDeclaredMethod("tell", String.class, String.class); tell.setAccessible(true);
+            for (String word : new String[] {"copy_none", "copy_failed", "copy_wrong", "copy_newer", "copy_room", "copy_unread", "copy_lost", "back_same", "back_failed"}) for (String title : new String[] {"copy_make", "copy_back"}) { tell.invoke(app, title, Shared.say(word)); settle(); whole(language); }
+            for (String title : new String[] {"back_done", "back_done_settings", "back_none", "copy_done"}) { tell.invoke(app, title, Shared.say("back_kept", "games", "3") + "\n" + Shared.say("back_settings_of", "machines", "NES, Game Boy") + "\n" + Shared.say("copy_done_text") + "\n\n" + Shared.say("copy_done_disk")); settle(); whole(language); }
+            end(); made = null; clear(files());
+        }
+    }
     @Test public void aSmallLibraryAndNone() throws Exception {
         start(UPRIGHT, "en", "gg", "gg 2");
         tap(shown()); assertEquals(Arrays.asList("Favorites", "All machines", "Game Gear"), names(rows()));

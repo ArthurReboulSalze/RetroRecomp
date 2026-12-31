@@ -22,6 +22,7 @@ final class Sheet extends FrameLayout {
     private final ScrollView all;
     private final int side, low;
     private final Runnable closed;
+    boolean firm;                                                    // it stays until the app takes it away
     private View first, shown;                                       // where a pad begins; the row to have in sight at the opening
 
     /** `middle`: a question. `cover`: the game it is about, or null. */
@@ -74,7 +75,7 @@ final class Sheet extends FrameLayout {
         right.addView(rows);
         all.addView(inside);
         all.setPadding(side, dp(c, middle ? 14 : upright ? 0 : 10), side, low);
-        LinearLayout.LayoutParams list = new LinearLayout.LayoutParams(-1, -2);
+        LinearLayout.LayoutParams list = new LinearLayout.LayoutParams(-1, -2, middle ? 1 : 0);          // a long question gives way to its buttons
         if (!middle && upright) list.topMargin = dp(c, 10);          // a long list slides under the edge of the panel, not over it
         box.addView(all, list);
         LayoutParams at = middle ? new LayoutParams(Math.min(dp(c, 480), getResources().getDisplayMetrics().widthPixels - dp(c, 32)), -2, Gravity.CENTER)
@@ -142,6 +143,17 @@ final class Sheet extends FrameLayout {
         if (first == null || on) first = row;
         if (on) shown = row;
     }
+    /** A row with a box to tick, a second line under its words; `tick` is asked at each tap and says whether it is ticked now. */
+    void tick(String text, String under, boolean on, java.util.function.BooleanSupplier tick) {
+        View row = (View)row(on ? R.drawable.i_boxed : R.drawable.i_box, text, null, false, () -> { }).getParent();
+        ImageView box = (ImageView)((LinearLayout)row).getChildAt(0);
+        TextView words = (TextView)((LinearLayout)row).getChildAt(1);
+        android.text.SpannableStringBuilder two = new android.text.SpannableStringBuilder(text).append("\n").append(under);
+        two.setSpan(new android.text.style.ForegroundColorSpan(Shared.muted), text.length(), two.length(), 0); two.setSpan(new android.text.style.RelativeSizeSpan(0.82f), text.length(), two.length(), 0);
+        words.setText(two); words.setLineSpacing(0, 1.15f);
+        row.setSelected(on);
+        row.setOnClickListener(v -> { boolean now = tick.getAsBoolean(); box.setImageResource(now ? R.drawable.i_boxed : R.drawable.i_box); row.setSelected(now); });
+    }
     /** The name of a part of the list. */
     void part(String text) { TextView t = words(getContext(), text, 13, Shared.muted); t.setPadding(dp(getContext(), 12), dp(getContext(), 14), dp(getContext(), 12), dp(getContext(), 6)); rows.addView(t); }
     void rule() { View line = new View(getContext()); line.setBackgroundColor(Shared.line); LinearLayout.LayoutParams at = new LinearLayout.LayoutParams(-1, Math.max(1, dp(getContext(), 1))); at.setMargins(dp(getContext(), 12), dp(getContext(), 6), dp(getContext(), 12), dp(getContext(), 6)); rows.addView(line, at); }
@@ -157,14 +169,16 @@ final class Sheet extends FrameLayout {
         return field;
     }
     static void dress(EditText field) { field.setTypeface(Shared.font); field.setTextSize(16); field.setTextColor(Shared.text); field.setHintTextColor(Shared.muted); field.setHighlightColor(Shared.selected); }
-    /** The buttons under a question, the one that does it at the right, in gold; the other one is where a pad begins. */
+    /** The buttons under a question (`middle`), the one that does it at the right, in gold; the other one is where a pad begins. */
     void buttons(String no, String yes, Runnable act) {
         Context c = getContext();
         LinearLayout line = new LinearLayout(c);
-        line.setGravity(Gravity.END); line.setPadding(0, dp(c, 18), 0, 0);
+        line.setGravity(Gravity.END); line.setPadding(side, dp(c, 12), side, low);
         if (no != null) { View leave = button(c, no, false, this::close); line.addView(leave); if (first == null) first = leave; }
-        View does = button(c, yes, true, act); line.addView(does); if (first == null) first = does;
-        rows.addView(line, new LinearLayout.LayoutParams(-1, -2));
+        if (yes != null) { View does = button(c, yes, true, act); line.addView(does); if (first == null) first = does; }
+        if (first instanceof EditText) { line.setPadding(0, dp(c, 18), 0, 0); rows.addView(line, new LinearLayout.LayoutParams(-1, -2)); return; }          // the keyboard leaves little room: the field has it
+        all.setPadding(side, all.getPaddingTop(), side, dp(c, 6));
+        box.addView(line, new LinearLayout.LayoutParams(-1, -2));     // under the rows, always in sight
     }
     private static View button(Context c, String text, boolean main, Runnable act) {
         TextView b = words(c, text, 15, main ? Shared.onGold : Shared.text);
@@ -187,7 +201,7 @@ final class Sheet extends FrameLayout {
             }
         });
     }
-    void close() { ViewGroup over = (ViewGroup)getParent(); if (over == null) return; over.removeView(this); closed.run(); }
+    void close() { ViewGroup over = (ViewGroup)getParent(); if (over == null || firm) return; over.removeView(this); closed.run(); }
     /** The room the phone keeps for its bars: the panel goes under them, its rows do not. */
     void clear(int top, int right, int bottom) {
         if (isMiddle()) setPadding(0, top, 0, bottom);                // a question stands in the middle of what the keyboard leaves

@@ -142,6 +142,20 @@ final class Library {
     void played(Game old) { Game g = now(old); g.played = System.currentTimeMillis(); mark("played", g.key, g.played); }
     void rename(Game old, String to) { Game g = now(old); String t = to.trim(); boolean own = t.isEmpty() || t.equals(g.name); name(g, own ? "" : t); mark("names", g.key, own ? null : t); }
     private synchronized void mark(String where, String key, Object value) { try { part(where).put(key, value); } catch (JSONException e) { throw new IllegalStateException(e); } save(); }
+    private static final String[] MINE = {"favorites", "names", "played"};
+    /** What a copy of the saves takes of the player. */
+    synchronized JSONObject mine() { try { JSONObject out = new JSONObject(); for (String one : MINE) out.put(one, new JSONObject(part(one).toString())); return out; } catch (JSONException e) { throw new IllegalStateException(e); } }
+    /** What a copy brings back: a favourite more, a name where the player gave none here, the later of two days. */
+    synchronized void back(JSONObject told) {
+        for (String one : MINE) {
+            JSONObject from = told.optJSONObject(one), to = part(one);
+            if (from != null) for (java.util.Iterator<String> all = from.keys(); all.hasNext(); ) {
+                String key = all.next();
+                try { if (one.equals("played")) to.put(key, Math.max(to.optLong(key), from.optLong(key))); else if (!to.has(key)) to.put(key, from.get(key)); } catch (JSONException e) { throw new IllegalStateException(e); }
+            }
+        }
+        save();
+    }
     private synchronized void save() {
         FileOutputStream out = null;
         try { out = saved.startWrite(); out.write(player.toString().getBytes(StandardCharsets.UTF_8)); saved.finishWrite(out); }
@@ -178,7 +192,8 @@ final class Library {
     boolean delete(Game g) {
         if (!g.file.delete() && g.file.exists()) return false;
         File[] card = g.card.listFiles();
-        if (card != null) for (File one : card) if (one.getName().equals("card.json")) one.renameTo(new File(g.card, Calls.FORMER)); else one.delete();
+        if (card != null) for (File one : card) if (!one.getName().equals("card.json")) one.delete();
+        new File(g.card, "card.json").renameTo(new File(g.card, Calls.FORMER));
         g.card.delete();                                             // it stays when it holds that
         games.removeIf(one -> one.file.equals(g.file));
         return true;
