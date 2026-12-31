@@ -169,7 +169,7 @@ def program_files(item, project: Path, held: dict, roots=()) -> tuple[list, list
     evidence = saturn_build.execution_evidence(project)
     placed = [found for found in saturn_files.find(evidence, held['files'], held.setdefault('answers', {})) if found.base != saturn_title.IP_BASE]     # the IP has its module
     cut: dict[int, int] = {}
-    named = list(saturn_files.entries([(header.first_read_address, held['first']), *((found.base, found.data) for found in placed)], cut).values())
+    named = list(saturn_files.entries([(header.first_read_address, held['first']), *((found.base, found.data) for found in placed)], cut, played=(0,)).values())
     held['cut'] = {(placed[index - 1].name if index else 'the first file'): count for index, count in cut.items()}
     words = saturn_files.executed_words(evidence) if evidence and roots else {}
     for index, found in enumerate(placed):

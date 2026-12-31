@@ -6,9 +6,10 @@ import shutil
 import tempfile
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
 from unittest import mock
 
-from retrorecomp import saturn, saturn_disc, saturn_files, saturn_title
+from retrorecomp import saturn, saturn_conversion, saturn_disc, saturn_files, saturn_title
 from tests.test_saturn_disc import header, write_disc
 
 FUNCTIONS = 16
@@ -161,6 +162,18 @@ class PlacementTests(unittest.TestCase):
         self.assertIn(0x06060000 + starts[9], found)
         self.assertNotIn(0x06060000 + starts[3] + 2, found)
         self.assertNotIn(0x06060000 + len(code), found)                     # the table's own place, right after the last function
+
+    def test_a_variable_of_the_first_file_is_not_taken_for_a_function(self):
+        """A variable right after a function, whose address the code loads: the game's first write there dropped the file's native code (Sonic R,
+        Virtua Fighter Remix). The same file met elsewhere on a disc keeps the wide search (Sonic Jam)."""
+        base = 0x06004000
+        first = bytes.fromhex('d1016011' '000b0009' '0600400c' '00010000')     # mov.l =variable,r1 ; mov.w @r1,r0 ; rts ; nop ; its address ; the variable
+        header = SimpleNamespace(first_read_address=base)
+        item = SimpleNamespace(identity=SimpleNamespace(header=header, first_file=None))
+        with tempfile.TemporaryDirectory() as folder:
+            _, named = saturn_conversion.program_files(item, Path(folder), {'files': {}, 'first': first})
+        self.assertEqual(named, [[]])
+        self.assertEqual(saturn_files.entries([(base, first)])[0], [base + 12])
 
     def test_a_function_that_saves_r8_first_is_one_the_program_points_to(self):
         # Power Slave's compiler saves r8 first where another saves r14: a pot's explosion was called through a pointer to such a function.
