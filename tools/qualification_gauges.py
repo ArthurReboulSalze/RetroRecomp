@@ -49,10 +49,10 @@ SYMBOLS = {'Y': '✅', 'P': '🟡', 'N': '❌', '?': '❔', '-': '➖'}
 MEANING = {'Y': 'met', 'P': 'partial', 'N': 'no', '?': 'unknown', '-': 'not applicable'}
 CELLS = 10
 # The machines of the matrix whose game runs on a complete emulator core, marked with an asterisk in the README (docs/ARCHITECTURE.md).
-EMULATOR_CORE = ('amiga', 'a1200', 'atarist', 'n64', 'psx')
+EMULATOR_CORE = ('amiga', 'a1200', 'atarist', 'c64', 'n64', 'psx')
 EXPERIMENTAL_ON_CORE = ('cd32', 'cdtv')      # the same, for machines not supported yet: marked, and in no count
 EMULATOR_CORE_NOTE = (
-    "\\* The PlayStation, the Nintendo 64, the Atari ST, the two Amigas, the Amiga CD32 and the Commodore CDTV are not fully recompiled systems: each game runs on a complete emulator core "
+    "\\* The PlayStation, the Nintendo 64, the Atari ST, the Commodore 64, the two Amigas, the Amiga CD32 and the Commodore CDTV are not fully recompiled systems: each game runs on a complete emulator core "
     "inside its executable, with native code for the main CPU only, so their native share is not comparable with the other machines' "
     "([how to read it](docs/ARCHITECTURE.md#machines-that-run-on-an-emulator-core); detail on each machine's page). On the Amiga 500 and the Amiga 1200 a new game gets "
     "RR-Chips: the chips are then our own, and the CPU is still that core's.")

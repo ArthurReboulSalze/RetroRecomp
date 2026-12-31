@@ -214,7 +214,7 @@ class MachineCountTests(unittest.TestCase):
         self.assertLessEqual(set(qg.EMULATOR_CORE), supported)
         self.assertEqual(qg.recompiled_count(), len(supported) - len(qg.EMULATOR_CORE))
         # The pages say « five more » beside the number.
-        self.assertEqual(len(qg.EMULATOR_CORE), 5)
+        self.assertEqual(len(qg.EMULATOR_CORE), 6)
 
     def test_every_sentence_is_rewritten_and_a_lost_one_is_refused(self):
         number = str(qg.recompiled_count())

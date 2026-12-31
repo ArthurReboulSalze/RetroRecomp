@@ -103,7 +103,7 @@ contains the game, so keep it for yourself.
 
 ### Which machines work, and which come next?
 
-34 machines are statically recompiled, five more are supported on an emulator core, and the ScummVM adventures come on top: the
+33 machines are statically recompiled, six more are supported on an emulator core, and the ScummVM adventures come on top: the
 [table](../README.md#machines) has them all. New in 1.20.0: Mitchell's arcade board (Pang and its family).
 
 Three more can be tried since 1.20.0, as experimental machines: the [Saturn](SEGA_SATURN.md) (North American and Japanese discs, few of them tried so far),

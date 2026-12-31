@@ -4,12 +4,12 @@
     <img src="MEDIAS/RetroRecomp_header_light.png?v=68deebe9ce81" alt="RetroRecomp: rediscover your games" width="720">
   </picture>
 </h1>
-<p align="center"><strong>Static recompiler for 34 retro machines. Native Windows &amp; Linux games, a gamepad front-end, and rollback multiplayer for up to 4 players.</strong></p>
+<p align="center"><strong>Static recompiler for 33 retro machines. Native Windows &amp; Linux games, a gamepad front-end, and rollback multiplayer for up to 4 players.</strong></p>
 <p align="center"><em>Less emulation. No FPGA. As native as possible.</em></p>
 
 <p align="center">
   <img src="https://img.shields.io/badge/release-1.20.0-d4a737" alt="Release version 1.20.0">
-  <img src="https://img.shields.io/badge/recompiled_machines-34-626262" alt="34 statically recompiled machines">
+  <img src="https://img.shields.io/badge/recompiled_machines-33-626262" alt="33 statically recompiled machines">
   <a href="#multiplayer"><img src="https://img.shields.io/badge/multiplayer-rollback_%C2%B7_up_to_4_players_%C2%B7_LAN_%26_Internet-2ea44f" alt="Multiplayer: rollback, up to 4 players, on the local network or over the Internet"></a>
   <img src="https://img.shields.io/badge/platforms-Windows_x64_%7C_Linux_x86--64-343434" alt="Windows x64 and Linux x86-64">
   <img src="https://img.shields.io/badge/original_code-MIT-d4a737" alt="Original contributions: MIT">
@@ -95,7 +95,7 @@ More help: [your first game](docs/INSTALLING.md#your-first-game), [Linux](docs/I
 
 ## Machines
 
-34 machines are statically recompiled, five more are supported on an emulator core (the asterisk: native code for their main CPU),
+33 machines are statically recompiled, six more are supported on an emulator core (the asterisk: native code for their main CPU),
 and Adventure (ScummVM) comes beside them: point-and-click games, emulated, [a category of its own](docs/SCUMMVM.md).
 Each name opens the machine's page: what it takes, and its limits. The table also has [a page of its own](docs/MACHINES.md).
 See too [what each version brought](docs/RELEASE_NOTES.md) and [what is planned](docs/ROADMAP.md#next-machines-order-of-1-december-2026).
@@ -158,7 +158,7 @@ See too [what each version brought](docs/RELEASE_NOTES.md) and [what is planned]
 <tr><th width="196" align="left">Machine</th><th width="112" align="left">Status</th><th width="148" align="left">Qualification</th><th width="200" align="left">Multiplayer</th><th width="98" align="right">Windows</th><th width="84" align="right">Linux</th></tr>
 <tr><td><a href="docs/AMSTRAD_CPC.md">Amstrad CPC</a></td><td><img src="MEDIAS/table/supported.svg" alt="supported"></td><td><img src="MEDIAS/table/bar-97.svg" alt="">&nbsp;&nbsp;<b>97&nbsp;%</b></td><td><img src="MEDIAS/table/advanced.svg" alt="">&nbsp;Advanced</td><td align="right">0.86&nbsp;ms</td><td align="right">0.83&nbsp;ms</td></tr>
 <tr><td><a href="docs/ATARI_ST.md">Atari ST</a>&nbsp;*</td><td><img src="MEDIAS/table/supported.svg" alt="supported"></td><td><img src="MEDIAS/table/bar-97.svg" alt="">&nbsp;&nbsp;<b>97&nbsp;%</b></td><td><img src="MEDIAS/table/advanced.svg" alt="">&nbsp;Advanced</td><td align="right">1.05&nbsp;ms</td><td align="right">–</td></tr>
-<tr><td><a href="docs/COMMODORE_64.md">Commodore 64</a></td><td><img src="MEDIAS/table/supported.svg" alt="supported"></td><td><img src="MEDIAS/table/bar-90.svg" alt="">&nbsp;&nbsp;<b>90&nbsp;%</b></td><td><img src="MEDIAS/table/advanced.svg" alt="">&nbsp;Advanced</td><td align="right">–</td><td align="right">–</td></tr>
+<tr><td><a href="docs/COMMODORE_64.md">Commodore 64</a>&nbsp;*</td><td><img src="MEDIAS/table/supported.svg" alt="supported"></td><td><img src="MEDIAS/table/bar-90.svg" alt="">&nbsp;&nbsp;<b>90&nbsp;%</b></td><td><img src="MEDIAS/table/advanced.svg" alt="">&nbsp;Advanced</td><td align="right">–</td><td align="right">–</td></tr>
 <tr><td><a href="docs/AMIGA.md">Commodore Amiga</a>&nbsp;*</td><td><img src="MEDIAS/table/supported.svg" alt="supported"></td><td><img src="MEDIAS/table/bar-91.svg" alt="">&nbsp;&nbsp;<b>91&nbsp;%</b></td><td><img src="MEDIAS/table/advanced.svg" alt="">&nbsp;Advanced</td><td align="right">0.99&nbsp;ms</td><td align="right">1.07&nbsp;ms</td></tr>
 <tr><td><a href="docs/AMIGA.md">Commodore Amiga 1200</a>&nbsp;*</td><td><img src="MEDIAS/table/supported.svg" alt="supported"></td><td><img src="MEDIAS/table/bar-84.svg" alt="">&nbsp;&nbsp;<b>84&nbsp;%</b></td><td><img src="MEDIAS/table/advanced.svg" alt="">&nbsp;Advanced</td><td align="right">1.99&nbsp;ms</td><td align="right">–</td></tr>
 <tr><td><a href="docs/MSX.md">MSX</a></td><td><img src="MEDIAS/table/supported.svg" alt="supported"></td><td><img src="MEDIAS/table/bar-93.svg" alt="">&nbsp;&nbsp;<b>93&nbsp;%</b></td><td><img src="MEDIAS/table/advanced.svg" alt="">&nbsp;Advanced</td><td align="right">0.29&nbsp;ms</td><td align="right">–</td></tr>
