@@ -1888,6 +1888,7 @@ retrorecomp/disc_encoder.py
 retrorecomp/disc_pack.py
 retrorecomp/disc_unpack.py
 retrorecomp/disc_zip.py
+retrorecomp/disk_names.py
 retrorecomp/disk_playlist.py
 retrorecomp/earlier_exports.py
 retrorecomp/editions.py

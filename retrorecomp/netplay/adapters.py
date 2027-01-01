@@ -8,8 +8,8 @@ nothing to tell them apart. Here each address comes with its adapter's name, and
 other players are most likely on.
 
 * Windows: `GetAdaptersAddresses` (iphlpapi). Linux: `getifaddrs` (libc), `/proc/net/route` for the default routes and
-  `/sys/class/net` for what an interface is. Elsewhere, or when the system call fails: an empty list, and `lan_transport`
-  falls back to the probes.
+  `/sys/class/net` for what an interface is. Android: what the app says (`given`). Elsewhere, or when the system call fails: an
+  empty list, and `lan_transport` falls back to the probes.
 * `kind` is a guess for the player, never a security decision: `lan`, `hotspot` (this PC shares its network: it is the .1 of a
   network without a gateway, or the adapter Windows makes for its hotspot), `vpn`, `virtual` (a virtual machine's or a
   container's network) or `loopback`. The ranges a room may use are `invitation.is_lan_address`'s business, as before.
@@ -21,6 +21,7 @@ from dataclasses import dataclass
 import ipaddress
 from pathlib import Path
 import sys
+from typing import Callable, Iterable
 
 LAN, HOTSPOT, VPN, VIRTUAL, LOOPBACK = 'lan', 'hotspot', 'vpn', 'virtual', 'loopback'
 # Windows' descriptions and names (in lower case). The VPNs first: some call themselves « virtual adapter » too.
@@ -250,8 +251,27 @@ def _linux() -> list[LocalAddress]:
     return found
 
 
+# ---- Android ----
+
+# An app may not read /proc/net there: the app's own side asks the system and puts its answer here, a callable that gives
+# `LocalAddress`es. None (every other program): nothing is known, as where the system could not be asked.
+given: Callable[[], Iterable[LocalAddress]] | None = None
+
+
+def told(ask: Callable[[], Iterable] | None) -> list:
+    """What the app answers (`given`, here and in ipv6_address), [] when it set nothing or failed. Never raises."""
+    try:
+        return list(ask()) if ask is not None else []
+    except Exception as error:      # the app's own code: a fault there closes no room
+        from ..game_logs import swallowed
+        swallowed('addresses of the app', error)
+        return []
+
+
 def system_addresses() -> list[LocalAddress]:
     """Every IPv4 address of this PC's adapters, or [] when the system could not be asked. Never raises."""
+    if sys.platform == 'android':
+        return told(given)
     try:
         if sys.platform == 'win32':
             return _windows()

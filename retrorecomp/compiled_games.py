@@ -16,6 +16,7 @@ from threading import Event, Lock
 
 from .bundle_format import is_bundle
 from . import data_places, machine_cores
+from .machine_cores import no_session
 from .paths import data_directory, games_root, preferred_games_root, feedback_search_paths
 from .systems import available_profiles, get_profile
 PROFILES = available_profiles()
@@ -449,20 +450,6 @@ def game_from_report(path, folder=None, *, source=''):
                 level='' if data.get('rebuilt') else report_level(data), rebuilt=bool(data.get('rebuilt')),
                 missing_hardware=report_missing_hardware(data), no_session=bool(no_session(data)),
                 core=machine_cores.row_core(system, data))
-
-
-def no_session(raw) -> str:
-    """Why this very game plays no match though its machine does, as its own report says (`multiplayer`: {'session': False, 'reason'}), or the
-    core it was made with (`Core.no_match`), which a report rebuilt from the executable alone knows too; '' for every other game. A floppy
-    game copied without its report is offered like the others, and refuses the match itself."""
-    said = raw.get('multiplayer') if isinstance(raw, dict) else None
-    if not isinstance(said, dict) or said.get('session') is not False:
-        system = raw.get('system') if isinstance(raw, dict) else None
-        machine = system.get('id') if isinstance(system, dict) else None
-        core = machine_cores.core_of_report(machine, raw) if isinstance(machine, str) else None
-        return core.no_match if core is not None else ''
-    reason = said.get('reason')
-    return reason if isinstance(reason, str) and reason else 'this game has no multiplayer session'
 
 
 def report_missing_hardware(data) -> list | None:

@@ -617,8 +617,8 @@ class LockstepDriver(LateJoin):
         rollback tier keeps it for its safety floor. Never a speed or latency figure for the player."""
 
     def _hello(self, hello: pipe.Hello):
-        if self.hello is not None:
-            return
+        if self.hello is not None or self.outcome is not None:
+            return                              # the match ended while the game was starting: its closing goes on, it never begins
         self.hello = hello
         self.sticks = bool(hello.caps & pipe.CAP_AXES)     # every record of this match carries the sticks
         self.keyboard = bool(hello.caps & pipe.CAP_KEYBOARD)    # ... and the keys typed (only the host's count)

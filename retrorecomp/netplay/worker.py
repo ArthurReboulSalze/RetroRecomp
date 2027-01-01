@@ -106,17 +106,20 @@ def _read_config(fd: int, reader: channel.Reader) -> dict:
             return json.loads(messages[0][1].decode('utf-8'))
 
 
-def run_worker(fd_in: int, fd_out: int) -> int:
+def run_worker(fd_in: int, fd_out: int, game: type[SessionGame] | None = None) -> int:
+    """The worker on the channel `fd_in`, `fd_out`, until its room or its match is over; the exit code. `game`: the class that starts a
+    game, `SessionGame` unless the caller runs where a process cannot start one itself (the Android app)."""
+    opens = game or SessionGame
     reader, writer = channel.Reader(), channel.Writer(fd_out)
     try:
         config = _read_config(fd_in, reader)
         if 'room' in config:            # stage 2: the worker's life is a room's, the game comes later in a `launch` call
             from .room_worker import run_room
-            return run_room(config, reader, writer, fd_in)
-        game = config['game']
-        session = SessionGame(Path(game['exe']), cwd=Path(game['cwd']) if game.get('cwd') else None, env=game.get('env'),
-                              stdout=Path(game['stdout']) if game.get('stdout') else None,
-                              stderr=Path(game['stderr']) if game.get('stderr') else None)
+            return run_room(config, reader, writer, fd_in, opens)
+        started = config['game']
+        session = opens(Path(started['exe']), cwd=Path(started['cwd']) if started.get('cwd') else None, env=started.get('env'),
+                        stdout=Path(started['stdout']) if started.get('stdout') else None,
+                        stderr=Path(started['stderr']) if started.get('stderr') else None)
         link = ChannelLink(config['settings']['seat'], writer)
         tests = config.get('tests') is True
         driver = driver_for(session, link, settings_from(config['settings'], tests))
@@ -161,7 +164,7 @@ def run_worker(fd_in: int, fd_out: int) -> int:
         if not finished.is_set():       # the converter is gone: this seat leaves, the game stops by itself
             driver.stop()
             if not finished.wait(END_WAIT):
-                session.process.kill()
+                session.kill()
 
     def report():
         last = None

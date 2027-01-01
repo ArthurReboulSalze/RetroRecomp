@@ -395,6 +395,7 @@ class LobbyModel:
 class LobbyController:
     """One per room. `library` is this PC's `LocalLibrary`; `game_for(entry)` gives the worker's `game` record of an inventory
     entry (`lobby_check.game_config` unless the window adds its environment and log files)."""
+    worker_class: type[WorkerProcess] | None = None     # what runs the room's worker, with its interface; None: WorkerProcess
 
     def __init__(self, library: LocalLibrary, *, game_for: Callable = game_config, model: LobbyModel | None = None,
                  on_answer: Callable[[dict], None] | None = None):
@@ -456,7 +457,7 @@ class LobbyController:
             self.model.internet = room.get('internet') is True or (isinstance(text, str) and text.strip()[:3].upper() == 'RR2')
             if self.model.internet and room.get('role') == 'host' and self.model.reach is None:
                 self.model.reach = 'probing'
-        worker = WorkerProcess(config, log=Path(log) if log else None, on_event=self.on_event, resolve=self.resolve)
+        worker = (self.worker_class or WorkerProcess)(config, log=Path(log) if log else None, on_event=self.on_event, resolve=self.resolve)
         self.attach(worker)
         self._closed, self._left = False, threading.Event()
         return worker.start()

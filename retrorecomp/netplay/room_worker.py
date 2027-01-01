@@ -129,8 +129,13 @@ def udp_closed(driver, link) -> dict | None:
 
 
 class RoomWorker:
-    def __init__(self, config: dict, reader: channel.Reader, writer: channel.Writer, fd_in: int):
+    game: type[SessionGame] | None = None       # the class that starts a game here (`run_worker`); None: SessionGame
+    opening: SessionGame | None = None          # the host's game between its start and its first words (`_decide_tier`)
+    closing = False                             # the room is to close: no launch goes on (`_closes`)
+
+    def __init__(self, config: dict, reader: channel.Reader, writer: channel.Writer, fd_in: int, game: type[SessionGame] | None = None):
         room = config['room']
+        self.game = game
         self.config, self.reader, self.writer, self.fd_in = config, reader, writer, fd_in
         self.tests = config.get('tests') is True
         self.role = room['role']
@@ -147,6 +152,7 @@ class RoomWorker:
         self.late_lock = threading.Lock()       # `late` is changed by the converter's calls and by the driver's events
         self._last_launch: tuple | None = None  # the host's last launch call ('lobby' or 'launch', message): a relaunch repeats it
         self.inbox: queue.Queue = queue.Queue()
+        self.calls: queue.Queue = queue.Queue()     # the converter's calls, in order; None: no more will come
         self.finished = threading.Event()       # the room is over: the converter said so, or went away
         self.exit_code = 0
         # The room log (host and guest) and, beside it, the games' own lines (game_logs: `datas/logs/games` in the product):
@@ -324,8 +330,8 @@ class RoomWorker:
         if stdout is None and stderr is None and self.game_logs is not None:
             from ..game_logs import new_game_log
             stdout = stderr = new_game_log(game['exe'], self.game_logs)      # one file for both (None: nowhere, as before)
-        return SessionGame(Path(game['exe']), cwd=Path(game['cwd']) if game.get('cwd') else None, env=game.get('env'),
-                           stdout=stdout, stderr=stderr, arguments=arguments)
+        return (self.game or SessionGame)(Path(game['exe']), cwd=Path(game['cwd']) if game.get('cwd') else None, env=game.get('env'),
+                                          stdout=stdout, stderr=stderr, arguments=arguments)
 
     def _log_end(self, match: _Match, result: dict) -> None:
         """« match 5 over: <outcome> (<detail>), exit <code> — <the game's own reason line> » in the room log, and the game's
@@ -501,6 +507,7 @@ class RoomWorker:
         elif name == 'kick' and self.role == 'host':
             self.room.kick(int(message.get('guest', 0)))
         elif name == 'close_room':
+            self._closes()
             self.finished.set()
 
     def _host_launch(self, message: dict, override: str | None = None) -> None:
@@ -532,6 +539,7 @@ class RoomWorker:
                 raise RoomError(f'the host game\'s options: {options.reason}')
             net['options'] = options
             with self.lock:         # held until `pending` is set: a guest that answers at once finds it there
+                self._still_open()  # `run` takes `pending` after `closing` is set: no game is left behind
                 if self.match is not None or self.pending is not None:
                     raise RoomError('a match is already running')
                 sharing = net.get('sharing', seat_map.PER_PLAYER)
@@ -576,9 +584,13 @@ class RoomWorker:
             session = self._open_game({**game, 'env': {**(game.get('env') or {}), HOST_ENV: '1'}})
         except OSError as error:            # a missing or unreadable executable: said, never a silent end of the room
             raise RoomError(f'the game could not be started ({error.strerror or type(error).__name__})') from None
+        # Said before `closing` is read, as `_closes` sets `closing` before it reads `opening`: one of the two sees the other.
+        self.opening = session
         try:
             session.hold()
+            self._still_open()
             hello = session.wait_hello(HELLO_WAIT)
+            self._still_open()
             save = None
             if hello is None:
                 if not session.answered():      # nothing in all that time: launched without its save, every guest would be told their game differs
@@ -586,6 +598,7 @@ class RoomWorker:
                 hello = session.wait_hello(0)   # it came as the wait ended; still None: a game that stopped, said by the launch as before
             if hello is not None and hello.save_size:      # the host's save, what every seat plays on (session ABI 8)
                 save = session.wait_save(hello.save_size, HELLO_WAIT)
+                self._still_open()
                 if save is None:
                     raise RoomError('the host game did not give its save')
             if mode == TIER_DELAY:
@@ -597,17 +610,29 @@ class RoomWorker:
         except BaseException:
             self._drop_game(session)
             raise
+        finally:
+            if self.opening is session:
+                self.opening = None
         return session, verdict, hello.options if hello is not None else '', save
 
     def _drop_game(self, session: SessionGame | None) -> None:
-        """A game started for a launch that did not happen: its pipe is closed and it is ended."""
+        """A game started for a launch that did not happen: it is ended, and what it held here is given back on a thread of its own,
+        which waits for it (this process may live long after the room: the Android app's)."""
         if session is None:
             return
-        session.close_pipe()
-        try:
-            session.process.kill()
-        except OSError:
-            pass
+        session.give_up()
+        threading.Thread(target=session.finish, args=(5.0,), name='netplay-game-dropped', daemon=True).start()
+
+    def _closes(self) -> None:
+        """The room is to close: a game of the host's that is still starting is not waited for (it may take 45 s to answer)."""
+        self.closing = True
+        opening = self.opening
+        if opening is not None:
+            opening.give_up()
+
+    def _still_open(self) -> None:
+        if self.closing:
+            raise RoomError('the room is closing')
 
     # ---- the lobby's calls ----
 
@@ -683,6 +708,7 @@ class RoomWorker:
         try:
             session, rollback, host_options, save = self._decide_tier(game, tier, picked.machine if picked is not None else None)
             with self.lock:             # held until `pending` is set: a guest that answers at once finds it there
+                self._still_open()      # `run` takes `pending` after `closing` is set: no game is left behind
                 if self.match is not None or self.pending is not None:
                     self._drop_game(session)
                     self.emit({'event': 'launch_error', 'detail': 'a match is already running'})
@@ -880,19 +906,36 @@ class RoomWorker:
     # ---- running ----
 
     def from_converter(self) -> None:
+        """Reads the converter's messages. Its calls are answered in order on another thread (`answer_calls`), so that the word to close
+        is heard while a launch waits for the host's game."""
         try:
             for kind, payload in self.reader.leftover:
-                self._channel_message(kind, payload)
+                self._heard(kind, payload)
             while True:
                 chunk = os.read(self.fd_in, 65536)
                 if not chunk:
                     break
                 for kind, payload in self.reader.feed(chunk):
-                    self._channel_message(kind, payload)
+                    self._heard(kind, payload)
         except Exception as error:      # a closed channel, a broken one, a message that is not JSON: the converter is gone
             from ..game_logs import swallowed
             swallowed('room worker', error)
-        self.finished.set()
+        self._closes()
+        self.calls.put(None)
+
+    def _heard(self, kind: int, payload: bytes) -> None:
+        if kind == channel.CALL:
+            message = json.loads(payload.decode('utf-8'))
+            if isinstance(message, dict) and message.get('call') == 'close_room':
+                self._closes()
+        self.calls.put((kind, payload))
+
+    def answer_calls(self) -> None:
+        try:
+            while (heard := self.calls.get()) is not None:
+                self._channel_message(*heard)
+        finally:
+            self.finished.set()
 
     def _channel_message(self, kind: int, payload: bytes) -> None:
         if kind == channel.CALL:
@@ -907,13 +950,14 @@ class RoomWorker:
         if not self.open_room():
             return 2
         threading.Thread(target=self.handle_inbox, name='netplay-room-inbox', daemon=True).start()
+        threading.Thread(target=self.answer_calls, name='netplay-room-calls', daemon=True).start()
         threading.Thread(target=self.from_converter, name='netplay-room-channel', daemon=True).start()
         self.finished.wait()
         match = self.match
         if match is not None:           # the converter is gone or the room was closed: this seat leaves, its game stops by itself
             match.driver.stop()
             if not match.finished.wait(END_WAIT):
-                match.session.process.kill()
+                match.session.kill()
         with self.lock:
             pending, self.pending = self.pending, None
         self._drop_game(pending.get('session') if pending else None)         # a game started for a launch that never happened
@@ -923,9 +967,9 @@ class RoomWorker:
         return self.exit_code
 
 
-def run_room(config: dict, reader: channel.Reader, writer: channel.Writer, fd_in: int) -> int:
+def run_room(config: dict, reader: channel.Reader, writer: channel.Writer, fd_in: int, game: type[SessionGame] | None = None) -> int:
     try:
-        worker = RoomWorker(config, reader, writer, fd_in)
+        worker = RoomWorker(config, reader, writer, fd_in, game)
     except (KeyError, ValueError, TypeError):
         writer.send(channel.EVENT, json.dumps({'event': 'room_error', 'detail': 'the room settings are not what they should be'}).encode('utf-8'))
         return 2
