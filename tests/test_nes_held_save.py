@@ -140,7 +140,9 @@ int main(int argc, char **argv) {
    memcpy(memory[0], "new game", 8);
    CHECK(save_write(cartridge, 0) && holds(cartridge, "progress"));
    CHECK(!rr_nes_session_save_commit() && holds(cartridge, "progress") && !there(backup));      /* a match's end, on the host's PC */
-   CHECK(!allowed);
+   CHECK(allowed);                       /* alone (a phone's player who leaves the screen): the game goes on saving after */
+   allowed = false;                      /* in a match the kit has blocked the saves: still blocked after its end, until the kit says */
+   CHECK(!rr_nes_session_save_commit() && holds(cartridge, "progress") && !allowed);
 
    /* let go in time: read as if nothing had happened, and saved as ever */
    power_on();
@@ -174,7 +176,9 @@ int main(int argc, char **argv) {
    CHECK(!rr_nes_session_save_commit());
    let_go(cartridge);
    CHECK(holds(cartridge, "progress") && !there(backup));
+   allowed = false;
    CHECK(rr_nes_session_save_commit() && holds(cartridge, "matchend") && holds(backup, "progress"));
+   CHECK(!allowed);
    CHECK(rr_nes_session_save_commit() && holds(backup, "progress"));                         /* already equal: left alone */
    /* the save can be read and not replaced: it stays, and the .bak keeps the one before until the new save has its place */
    memcpy(memory[0], "matchtwo", 8);
