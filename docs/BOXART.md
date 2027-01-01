@@ -377,10 +377,14 @@ Retro-Recomp's own folder, beside the default `Games` (also when your games fold
 - Only the pictures Retro-Recomp wrote are ever replaced or removed (recorded, with the games that use them, in its
   `datas/artwork-users/<machine folder>.json`). A picture you put there, or changed, is left alone.
 - Deleting a game, or « Remove the box art », takes our picture and our link with it, once no other game uses the picture.
-  A box art changed or brought back afterwards, a renamed exe, and a removal made while another program held
-  `gamelist.xml` follow at the next write.
+  A box art changed or brought back afterwards, and a removal made while another program held `gamelist.xml`, follow at the
+  next write of that game (its conversion, or « Write gamelist.xml now »); a renamed exe, at the next write of its folder.
 - The same game in two games folders shares one picture. Another game with the same machine folder and file name (a hack
   kept apart, say) gets none: the first keeps the name.
+- A games folder deleted or renamed by hand (or Retro-Recomp moved with its games) cannot be told from a disk that is
+  away: it still counts. Its pictures stay in `Artwork`, and another game under one of their names gets no cover. Erasing
+  that picture and `datas/artwork-users/<machine folder>.json`, then « Write gamelist.xml now », puts it right.
+- A `datas/artwork-users` record written by a later version of Retro-Recomp is left as it is, and no picture is touched.
 - A picture that cannot be written (folder protected, disk full, file open) never stops `gamelist.xml`.
 - The uninstallers keep `Artwork`, as they keep your games. A front-end that gets a copy of `Games` alone shows no cover:
   copy `Artwork` beside `Games`, in the same places, to keep the pictures.

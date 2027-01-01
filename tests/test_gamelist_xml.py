@@ -4,6 +4,7 @@ import hashlib
 from io import BytesIO
 import json
 import os
+import shutil
 from pathlib import Path
 import tempfile
 import time
@@ -719,6 +720,179 @@ class SharedPictures(unittest.TestCase):
         self.assertNotIn('<image>', (self.one / 'gamelist.xml').read_text(encoding='utf-8'))
 
 
+class RecordsAndMoves(unittest.TestCase):
+    """The review's second pass: the users record (P1), a link that cannot be recorded (P2), moved pictures (P3)."""
+
+    setUp, game, write, link, covers, delete = (SharedPictures.setUp, SharedPictures.game, SharedPictures.write,
+                                                SharedPictures.link, SharedPictures.covers, SharedPictures.delete)
+
+    def users(self):
+        return self.root / 'install' / 'Export' / 'datas' / 'artwork-users' / 'nes.json'
+
+    # P1
+    def test_the_users_record_is_versioned(self):
+        self.write(self.game(self.one, 'Alpha.exe', 'a', (1, 2, 3)))
+        self.assertEqual(json.loads(self.users().read_text(encoding='utf-8'))['schema'], 1)
+
+    def test_a_damaged_record_never_stops_a_write_nor_deletes(self):
+        a = self.game(self.one, 'Alpha.exe', 'a', (1, 2, 3))
+        self.write(a)
+        damaged = ['not json', '[1, 2]', '[' * 100000, '{"schema": 1}', '{"schema": "1", "folders": [], "pictures": {}}',
+                   '{"schema": 1, "folders": {}, "pictures": {}}', '{"schema": 1, "folders": [], "pictures": []}',
+                   '{"schema": 1, "folders": [], "pictures": {"alpha.png": ["x", {"0": "g"}]}}',
+                   '{"schema": 1, "folders": ["f"], "pictures": {"alpha.png": {"sha": "x"}}}',
+                   '{"schema": 1, "folders": [7], "pictures": {}}', '{"schema": 1, "folders": ["f"], "pictures": {"../x.png": ["y", {}]}}',
+                   '{"schema": 1, "folders": ["f"], "pictures": {"alpha.png": ["x", {"one": "g"}]}}']
+        for text in damaged:
+            self.users().write_text(text, encoding='utf-8')
+            b = self.game(self.one, 'Beta.exe', 'b', (4, 5, 6))
+            self.write(a, b)
+            self.assertTrue(self.link(b)[1], text[:60])
+            self.assertEqual(json.loads(self.users().read_text(encoding='utf-8'))['schema'], 1, text[:60])
+            self.delete(b)
+            self.assertTrue((self.artwork / 'nes' / 'covers' / 'Alpha.png').is_file(), text[:60])
+
+    def test_a_later_version_is_left_as_it_is_and_no_picture_is_touched(self):
+        a = self.game(self.one, 'Alpha.exe', 'a', (1, 2, 3))
+        self.write(a)
+        later = '{"schema": 2, "anything": 1}'
+        self.users().write_text(later, encoding='utf-8')
+        picture = self.artwork / 'nes' / 'covers' / 'Alpha.png'
+        before = picture.read_bytes()
+        (self.one / 'datas' / 'gamelist-images.json').write_text(        # even one 1.20.0 recorded as ours
+            json.dumps({'Alpha.png': hashlib.sha256(before).hexdigest()}), encoding='utf-8')
+        self.cards.set_cover(a, png((9, 9, 9)))
+        b = self.game(self.one, 'Beta.exe', 'b', (4, 5, 6))
+        self.assertEqual(self.write(a, b), [str(self.one)])         # the gamelist is written all the same
+        self.assertEqual((picture.read_bytes(), self.covers()), (before, ['Alpha.png']))
+        self.delete(a)
+        self.assertTrue(picture.is_file())
+        self.assertEqual(self.users().read_text(encoding='utf-8'), later)
+
+    def test_a_record_held_for_a_moment_is_not_written_over(self):
+        a = self.game(self.one, 'Alpha.exe', 'a', (1, 2, 3))
+        self.write(a)
+        good = self.users().read_bytes()
+        real = Path.read_text
+
+        def held(path, *args, **kwargs):
+            if path == self.users():
+                raise PermissionError('held')
+            return real(path, *args, **kwargs)
+        with mock.patch.object(Path, 'read_text', held):
+            self.delete(a)
+        self.assertEqual((self.covers(), self.users().read_bytes()), (['Alpha.png'], good))
+
+    # P2
+    def test_a_link_that_cannot_be_recorded_is_not_written(self):
+        a = self.game(self.one, 'Alpha.exe', 'a', (1, 2, 3))
+        real = gamelist_xml._atomic
+
+        def held(path, data):
+            if path.name == 'gamelist-links.json':
+                raise PermissionError('held')
+            real(path, data)
+        with mock.patch.object(gamelist_xml, '_atomic', held):
+            self.assertEqual(self.write(a), [str(self.one)])        # the rest of the entry is written
+        self.assertEqual(self.link(a), (None, False))
+        self.write(a)
+        self.assertTrue(self.link(a)[1])
+        self.delete(a)
+        self.assertEqual(self.link(a), (None, False))
+
+    def test_links_that_cannot_be_read_are_neither_lost_nor_left_broken(self):
+        a = self.game(self.one, 'Alpha.exe', 'a', (1, 2, 3))
+        self.write(a)
+        record = self.one / 'datas' / 'gamelist-links.json'
+        good, real = record.read_bytes(), Path.read_text
+
+        def held(path, *args, **kwargs):
+            if path == record:
+                raise PermissionError('held')
+            return real(path, *args, **kwargs)
+        with mock.patch.object(Path, 'read_text', held):
+            b = self.game(self.one, 'Beta.exe', 'b', (4, 5, 6))
+            self.write(a, b)
+            self.assertEqual(self.link(b), (None, False))       # no new link
+            self.delete(a)
+            self.write(b)                                       # it sees the game gone, and waits too
+        self.assertEqual(record.read_bytes(), good)
+        self.assertTrue(self.link(a)[1])                        # picture and link both stay, for the next write
+        self.write(b)
+        self.assertEqual((self.link(a)[0], self.covers()), (None, ['Beta.png']))
+
+    # P3
+    def moved(self, games, colour=(1, 2, 3), name='Sonic'):
+        """A machine folder as 1.20.0 left it, with its game and cover, moved by the start of 1.21."""
+        game = self.game(games / 'nes', f'{name}.exe', 'e', colour)
+        old = games / 'media' / 'nes' / 'covers'
+        old.mkdir(parents=True)
+        data = (self.cards.folder(game) / 'cover.png').read_bytes()
+        (old / f'{name}.png').write_bytes(data)
+        (games / 'nes' / 'datas').mkdir()
+        (games / 'nes' / 'datas' / 'gamelist-images.json').write_text(
+            json.dumps({f'{name}.png': hashlib.sha256(data).hexdigest()}), encoding='utf-8')
+        gamelist_xml.move_old_media([games])
+        return game
+
+    def test_a_hack_written_first_does_not_take_a_moved_cover(self):
+        games = self.root / 'One'
+        main = self.moved(games)
+        hack = self.game(games / 'Hacks' / 'nes', 'Sonic.exe', 'f')
+        self.write(hack)
+        self.assertEqual(self.link(hack), (None, False))
+        self.cards.set_cover(hack, png((8, 8, 8)))
+        self.write(hack)
+        self.assertEqual(self.link(hack), (None, False))
+        self.write(main)
+        self.assertTrue(self.link(main)[1])
+        self.cards.set_cover(main, png((200, 2, 2)))                # known now: it can change its cover
+        self.write(main)
+        self.assertEqual((self.artwork / 'nes' / 'covers' / 'Sonic.png').read_bytes(),
+                         (self.cards.folder(main) / 'cover.png').read_bytes())
+
+    def test_one_of_two_folders_deleted_before_either_is_written(self):
+        first = self.moved(self.root / 'One')
+        second = self.moved(self.root / 'Two')
+        self.delete(first)
+        self.assertEqual(self.covers(), ['Sonic.png'])
+        self.write(second)
+        self.assertTrue(self.link(second)[1])
+
+    # one listing a folder in place of a check a game
+    def test_a_covers_folder_that_cannot_be_listed_keeps_the_links(self):
+        a = self.game(self.one, 'Alpha.exe', 'a', (1, 2, 3))
+        self.write(a)
+        real = os.scandir
+
+        def held(path):
+            if Path(path) == self.artwork / 'nes' / 'covers':
+                raise PermissionError('held')
+            return real(path)
+        with mock.patch.object(gamelist_xml.os, 'scandir', held):
+            b = self.game(self.one, 'Beta.exe', 'b', (4, 5, 6))
+            self.write(a, b)
+        self.assertTrue(self.link(a)[1] and self.link(b)[1])
+
+    def test_artwork_that_is_a_file_after_a_link_still_writes_the_gamelist(self):
+        a = self.game(self.one, 'Alpha.exe', 'a', (1, 2, 3))
+        self.write(a)
+        shutil.rmtree(self.artwork)
+        self.artwork.write_bytes(b'not a folder')
+        self.assertEqual(self.write(a), [str(self.one)])
+        self.assertEqual(self.link(a), (None, False))
+
+    # the first pass's unseen guard
+    def test_a_folder_that_is_away_still_uses_the_picture(self):
+        a = self.game(self.one, 'Alpha.exe', 'a', (1, 2, 3))
+        b = self.game(self.two, 'Alpha.exe', 'a')
+        self.write(a)
+        self.write(b)
+        self.two.parent.rename(self.root / 'unplugged')
+        self.delete(a)
+        self.assertEqual(self.covers(), ['Alpha.png'])
+
+
 class OldMediaMove(unittest.TestCase):
     """The covers 1.20.0 put in <games folder>/media move to the program's Artwork folder (1.21), ours only."""
 
@@ -772,7 +946,12 @@ class OldMediaMove(unittest.TestCase):
         self.assertEqual(self.held(self.new), {'Alpha.png': b'alpha', 'Beta.png': b'beta'})
 
     def test_same_disk_renames_and_writes_nothing(self):
-        with mock.patch.object(gamelist_xml, '_atomic', side_effect=AssertionError('written again')):
+        real = gamelist_xml._atomic
+
+        def no_picture(path, data):
+            self.assertNotEqual(path.suffix, '.png', 'written again')
+            real(path, data)
+        with mock.patch.object(gamelist_xml, '_atomic', no_picture):
             self.move()
         self.assertEqual(self.held(self.new), {'Alpha.png': b'alpha', 'Beta.png': b'beta'})
         self.assertFalse((self.games / 'media').exists())
@@ -820,6 +999,7 @@ class OldMediaMove(unittest.TestCase):
 
     def test_two_games_folders_keep_the_first_picture(self):
         other_games = self.root / 'Elsewhere'
+        (self.folder / 'Alpha.exe').write_bytes(b'MZ')
         other, other_old = self.machine(other_games, {'Alpha.png': b'another alpha'})
         self.move()
         gamelist_xml.move_old_media([other_games])
