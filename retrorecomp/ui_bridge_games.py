@@ -605,16 +605,26 @@ class GamesServices(BundleServices, CoverApplier):
     def op_delete(self, with_saves=False):
         from .game_removal import delete
         plans, self.delete_plans = self.delete_plans, []
-        errors = []
+        errors, gone = [], []
         for done, item in enumerate(plans):
             self.channel.event('deleting', done=done, total=len(plans))     # one at a time, and the other requests wait meanwhile
             try:
                 delete(item, bool(with_saves))
                 self.compiled_inventory.forget(item.game)
+                gone.append(item.game.executable)
             except (OSError, subprocess.SubprocessError) as error:
                 errors.append(f'{item.game.title}: {error}')
         self.compiled_inventory.save()
+        self.take_back_pictures(gone)
         return {'done': len(plans) - len(errors), 'errors': errors}
+
+    def take_back_pictures(self, executables):
+        """The cover and the gamelist link we wrote for front-ends leave with a deleted game or a removed box art."""
+        try:
+            from . import gamelist_xml
+            gamelist_xml.take_back(executables)
+        except Exception as error:        # never a reason to fail what the player asked
+            swallowed('front-end cover', error)
 
     # --- the card: its cover and its details ------------------------------------------------------------------------------
     def card_worker(self, name, key, work):
@@ -1182,6 +1192,7 @@ class GamesServices(BundleServices, CoverApplier):
         cards, games = Cards(), self.chosen_games(keys)
         for game in games:
             cards.remove_cover(game)
+        self.take_back_pictures([game.executable for game in games])
         with self.cover_lock:
             for game in games:          # an image given to it and still waiting for a line to end is not applied after all
                 request = self.cover_list.entries.get((game.system, game.identity))

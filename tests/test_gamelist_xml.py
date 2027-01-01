@@ -72,7 +72,8 @@ class GamelistTests(unittest.TestCase):
         self.assertEqual(alpha.findtext('desc'), 'A game.')
         self.assertEqual(alpha.findtext('releasedate'), '19930412T000000')
         self.assertEqual(alpha.findtext('developer'), 'Dev & Co')
-        self.assertIsNone(alpha.find('image'))          # metadata only: media live in ES-DE's parallel tree
+        self.assertEqual(alpha.findtext('image'), './../../install/Export/Artwork/nes/covers/Alpha.png')
+        self.assertIsNone(found['./Beta.exe'].find('image'))        # no cover, no link
         self.assertIsNone(alpha.find('rr_cover_url'))
         self.assertTrue((self.media / 'Alpha.png').is_file())
         self.assertFalse((self.media / 'Beta.png').exists())
@@ -106,7 +107,7 @@ class GamelistTests(unittest.TestCase):
         self.assertEqual(alpha.findtext('rating'), '0.5')
         self.assertEqual(alpha.findtext('kidgame'), 'true')
         self.assertEqual((mine / 'Alpha.png').read_bytes(), png((1, 2, 3)))   # player's picture not replaced
-        self.assertIsNone(alpha.find('image'))
+        self.assertEqual(alpha.findtext('image'), './../../install/Export/Artwork/nes/covers/Alpha.png')  # it had none
         self.write()
         self.assertEqual(len(ET.parse(self.path).getroot().findall('game')), 3)
 
@@ -232,7 +233,7 @@ class GamelistTests(unittest.TestCase):
     def test_nothing_to_add_never_rewrites_and_a_write_keeps_the_file_shape(self):
         full = ("<?xml version='1.0'?>\r\n<!-- mine -->\r\n<gameList>\r\n\t<game>\r\n\t\t<path>./Alpha.exe</path>\r\n\t\t<name>A</name>\r\n"
                 "\t\t<desc>d</desc>\r\n\t\t<releasedate>1</releasedate>\r\n\t\t<developer>d</developer>\r\n\t\t<publisher>p</publisher>\r\n"
-                "\t\t<genre>g</genre>\r\n\t\t<players>1</players>\r\n\t</game>\r\n\t<game>\r\n\t\t<path>./Beta.exe</path>\r\n"
+                "\t\t<genre>g</genre>\r\n\t\t<players>1</players>\r\n\t\t<image>./a.png</image>\r\n\t</game>\r\n\t<game>\r\n\t\t<path>./Beta.exe</path>\r\n"
                 "\t\t<name>B</name>\r\n\t</game>\r\n</gameList>\r\n")
         self.path.write_bytes(full.encode('utf-8'))
         self.assertEqual(self.write(), [])
@@ -290,6 +291,142 @@ class GamelistTests(unittest.TestCase):
 
 
 NAME_FILE = 'gamelist.xml'
+
+class CoverLink(unittest.TestCase):
+    """`<image>`: the relative path of our cover, for Batocera's and RetroBat's EmulationStation."""
+
+    setUp, write, games_by_path = GamelistTests.setUp, GamelistTests.write, GamelistTests.games_by_path
+    LINK = './../../install/Export/Artwork/nes/covers/Alpha.png'
+
+    def image(self, name='Alpha'):
+        return self.games_by_path()[f'./{name}.exe'].findtext('image')
+
+    def gamelist(self, inside):
+        self.path.write_text(f'<?xml version="1.0"?>\n<gameList>\n\t<game>\n\t\t<path>./Alpha.exe</path>\n\t\t{inside}\n\t</game>\n'
+                             '</gameList>\n', encoding='utf-8')
+
+    def test_the_link_is_what_emulationstation_resolves(self):
+        self.write()
+        link = self.image()
+        self.assertEqual(link, self.LINK)
+        self.assertTrue(link.startswith('./..'))        # FileSystemUtil.cpp, resolveRelativePath: only that form leaves a folder
+        self.assertEqual(Path(os.path.normpath(self.folder / link)), self.media / 'Alpha.png')
+
+    def test_an_existing_gamelist_gets_it_at_the_next_write(self):
+        self.gamelist('<name>Mine</name>')
+        self.assertTrue(self.write())
+        self.assertEqual(self.image(), self.LINK)
+        self.assertFalse(self.write())          # and nothing changes after
+
+    def test_the_players_picture_link_is_never_changed(self):
+        for theirs in ('<image>./images/alpha.png</image>', '<image>~/scraped/alpha.png</image>'):
+            self.gamelist(theirs)
+            self.write()
+            self.assertEqual(self.image(), theirs[7:-8])
+        gamelist_xml.take_back([self.games[0].executable])
+        self.assertEqual(self.image(), '~/scraped/alpha.png')
+
+    def test_a_link_of_ours_that_the_player_changed_is_theirs(self):
+        self.write()
+        self.path.write_text(self.path.read_text(encoding='utf-8').replace(self.LINK, './mine.png'), encoding='utf-8')
+        self.write()
+        self.assertEqual(self.image(), './mine.png')
+        self.cards.remove_cover(self.games[0])
+        self.write()
+        self.assertEqual(self.image(), './mine.png')
+
+    def test_a_link_changed_since_the_last_write_survives_a_removal(self):
+        self.write()
+        self.path.write_text(self.path.read_text(encoding='utf-8').replace(self.LINK, './mine.png'), encoding='utf-8')
+        gamelist_xml.take_back([self.games[0].executable])
+        self.assertEqual(self.image(), './mine.png')
+
+    def test_games_folder_on_another_disk_has_no_link(self):
+        self.write()
+        with mock.patch('retrorecomp.gamelist_xml.os.path.relpath', side_effect=ValueError('another drive')):
+            self.assertTrue(self.write())
+        self.assertIsNone(self.image())                 # ours goes: it no longer leads there
+        self.assertTrue((self.media / 'Alpha.png').is_file())
+
+    def test_box_art_removed_takes_link_and_picture_and_restore_brings_them_back(self):
+        self.write()
+        self.cards.remove_cover(self.games[0])
+        gamelist_xml.take_back([self.games[0].executable])
+        self.assertIsNone(self.image())
+        self.assertFalse((self.media / 'Alpha.png').exists())
+        self.assertFalse((self.media.parents[1]).exists())          # no empty folder stays
+        self.cards.restore_cover(self.games[0])
+        self.write()
+        self.assertEqual(self.image(), self.LINK)
+        self.assertTrue((self.media / 'Alpha.png').is_file())
+
+    def test_box_art_removed_is_also_seen_by_the_next_write(self):
+        self.write()
+        self.cards.remove_cover(self.games[0])
+        self.assertTrue(self.write())
+        self.assertIsNone(self.image())
+        self.assertFalse((self.media / 'Alpha.png').exists())
+
+    def test_a_deleted_game(self):
+        self.write()
+        Path(self.games[0].executable).unlink()
+        gamelist_xml.take_back([self.games[0].executable])
+        self.assertIsNone(self.image())
+        self.assertFalse((self.media / 'Alpha.png').exists())
+        self.assertEqual(self.games_by_path()['./Alpha.exe'].findtext('name'), 'Alpha Quest')     # the rest of the entry stays
+
+    def test_a_renamed_executable(self):
+        self.write()
+        alpha = self.games[0]
+        Path(alpha.executable).rename(self.folder / 'Omega.exe')
+        self.games[0] = Game(str(self.folder / 'Omega.exe'), 'nes', alpha.identity, alpha.title)
+        self.write()
+        self.assertIsNone(self.image('Alpha'))
+        self.assertEqual(self.image('Omega'), './../../install/Export/Artwork/nes/covers/Omega.png')
+        self.assertEqual([path.name for path in self.media.iterdir()], ['Omega.png'])
+
+    def test_a_picture_the_player_put_in_artwork_stays(self):
+        self.write()
+        (self.media / 'Alpha.png').write_bytes(png((1, 2, 3)))
+        gamelist_xml.take_back([self.games[0].executable])
+        self.assertTrue((self.media / 'Alpha.png').is_file())
+        self.assertIsNone(self.image())
+
+    def test_a_gamelist_that_cannot_be_written_keeps_our_link_known(self):
+        self.write()
+        with mock.patch.object(gamelist_xml, '_save', side_effect=PermissionError('held')):
+            gamelist_xml.take_back([self.games[0].executable])
+        self.assertEqual(self.image(), self.LINK)
+        self.cards.remove_cover(self.games[0])
+        self.write()
+        self.assertIsNone(self.image())
+
+    def test_an_unreadable_gamelist_keeps_our_link_known(self):
+        self.write()
+        good = self.path.read_bytes()
+        self.path.write_bytes(b'<gameList><game>')
+        gamelist_xml.take_back([self.games[0].executable])
+        self.path.write_bytes(good)
+        self.cards.remove_cover(self.games[0])
+        self.write()
+        self.assertIsNone(self.image())
+
+    def test_our_reader_takes_our_link_and_no_other_path_out(self):
+        self.write()
+        exe = self.games[0].executable
+        self.assertEqual(Path(gamelist_xml.entry_for(exe)['image']), (self.media / 'Alpha.png').resolve())
+        outside = self.folder.parent / 'outside.png'
+        outside.write_bytes(png())
+        for value in ('./../outside.png', '../outside.png', self.LINK.replace('covers/Alpha.png', '../../../datas/x.png')):
+            self.gamelist(f'<image>{value}</image>')
+            self.assertEqual(gamelist_xml.entry_for(exe)['image'], '', value)
+
+    def test_deleting_and_removing_box_art_in_the_window_take_back(self):
+        import ast
+        source = ast.parse((Path(__file__).resolve().parents[1] / 'retrorecomp' / 'ui_bridge_games.py').read_text(encoding='utf-8'))
+        functions = {node.name: node for node in ast.walk(source) if isinstance(node, ast.FunctionDef)}
+        for name in ('op_delete', 'op_cover_remove'):
+            self.assertEqual(sum(getattr(node, 'attr', '') == 'take_back_pictures' for node in ast.walk(functions[name])), 1, name)
 
 
 class OldMediaMove(unittest.TestCase):

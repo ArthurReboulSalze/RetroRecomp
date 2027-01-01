@@ -365,25 +365,31 @@ share, ignored by KDE while folder previews are on. The commands and files are t
 
 ## Covers for front-ends
 
-With « Write gamelist.xml » on, each game's cover is also copied for a front-end such as ES-DE, to
-`Artwork/<machine folder>/covers/<exe name>.png` in Retro-Recomp's own folder, beside the default `Games` (also when your games
-folder is elsewhere). `gamelist.xml` stays in the machine folder and names no picture.
+With « Write gamelist.xml » on, each game's cover is also copied to `Artwork/<machine folder>/covers/<exe name>.png` in
+Retro-Recomp's own folder, beside the default `Games` (also when your games folder is elsewhere), and the game's entry in
+`gamelist.xml` names it in `<image>` by a relative path (`./../../Artwork/Mega Drive/covers/Sonic.png`).
 
-- Only the pictures Retro-Recomp wrote are ever replaced (their hashes are in the machine folder's
-  `datas/gamelist-images.json`). A picture you put there, or changed, is left alone.
+- An `<image>` of yours or of a scraper is never changed. Retro-Recomp knows its own by what it recorded in the machine
+  folder's `datas/gamelist-links.json`, not by where the path leads.
+- A games folder on another disk or network share than Retro-Recomp gets no `<image>`: no relative path leads there.
+- Only the pictures Retro-Recomp wrote are ever replaced or removed (their hashes are in `datas/gamelist-images.json`). A
+  picture you put there, or changed, is left alone.
+- Deleting a game, or « Remove the box art », takes our picture and our link with it. A box art changed or brought back
+  afterwards, and a renamed exe, follow at the next write.
 - Two games folders with the same machine folder and game file name share one picture: the one written first stays.
-- The uninstallers keep `Artwork`, as they keep your games.
+- The uninstallers keep `Artwork`, as they keep your games. A front-end that gets a copy of `Games` alone shows no cover.
 - Before 1.21 the covers were in `Games/media`. The first start of 1.21 moves those Retro-Recomp wrote; yours stay where
   they are, and a folder that is left empty goes. A cover that cannot be moved yet (disk away, file open) stays and is tried
   again at the next start.
 
-**No front-end shows these covers by itself.** From their documentation and source code (none of the three has been tried):
+**None of the front-ends has been tried**; this comes from their documentation and source code:
 
-- **ES-DE** looks for `<media folder>/<its system name>/covers/<game>.png`. Its one media folder for all systems is set in
-  *Main menu > Other settings > Game media directory* ([its user guide](https://gitlab.com/es-de/emulationstation-de/-/blob/master/USERGUIDE.md)).
-  Its system names are short (`megadrive`), ours are not (`Mega Drive`): only a custom system that carries our folder's name
-  would match.
-- **Batocera** and **RetroBat** show the pictures their `gamelist.xml` names, and Retro-Recomp names none there.
+- **Batocera** and **RetroBat** (their EmulationStation, commit `af8667cd`) follow an `<image>` path that starts with `./../`
+  out of the system's folder, and show nothing when the picture is not there.
+- **ES-DE** does not read `<image>`. It looks for `<media folder>/<its system name>/covers/<game>.png`; its one media folder
+  for all systems is set in *Main menu > Other settings > Game media directory*
+  ([its user guide](https://gitlab.com/es-de/emulationstation-de/-/blob/master/USERGUIDE.md)). Its system names are short
+  (`megadrive`), ours are not (`Mega Drive`): only a custom system that carries our folder's name would match.
 
 ## Removing a cover
 
