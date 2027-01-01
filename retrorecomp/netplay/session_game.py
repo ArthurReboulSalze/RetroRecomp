@@ -7,6 +7,9 @@ the driver's sink; None is handed once, when the game closed its end or broke th
 
 A game may be started before its driver exists (`hold`): its messages are kept, in order, until `attach` hands them all over, so
 a host can read its game's HELLO (`wait_hello`) before it says which tier the match is on. The game itself waits for its SETUP.
+
+Where a process cannot start the game itself (the Android app opens it), a subclass replaces `_start`, and `_connect` when its pipes open
+late, and is given to the worker (`worker.run_worker`'s `game`).
 """
 from __future__ import annotations
 
@@ -45,6 +48,8 @@ def _allow_foreground() -> None:
 
 
 class SessionGame:
+    _closed = _finished = False         # `close_pipe` and `finish` were called: pipes that open after that are closed at once
+
     def __init__(self, executable: Path, cwd: Path | None = None, env: dict | None = None,
                  stdout: Path | None = None, stderr: Path | None = None, arguments: tuple = ()):
         """Starts the game. `env` is added to this process's environment; `stdout` and `stderr` are files the
@@ -65,6 +70,19 @@ class SessionGame:
         self._first = threading.Event()             # the HELLO (or the end) is among the held messages
         self._reading = False
         self._deliver_lock = threading.Lock()
+        self._start(arguments, Path(cwd) if cwd else self.executable.parent, environment, stdout, stderr)
+
+    def _start(self, arguments: tuple, cwd: Path, environment: dict, stdout: Path | None, stderr: Path | None) -> None:
+        """Opens the two pipes and starts the game: the one part a subclass may replace. It sets
+
+        * `self._write` and `self._read`: this side's two file descriptors, both blocking; this class closes them. Where they open later
+          than the game is asked for, it leaves them None and `_connect` gives them;
+        * `self.process`: `poll()` (None while the game runs), `wait(timeout=seconds)` (the exit code, or subprocess.TimeoutExpired) and
+          `kill()`, which may be called from several threads and on a game that has ended.
+
+        `environment` is the game's whole environment, without the pipes' own variable (`pipe.ENV`), which is this method's to add; the
+        other rules (`NEVER_IN_A_SESSION`) are already applied. `stdout` and `stderr` are paths, None for nowhere, the same path for one
+        file. It returns without waiting for the game, and when it raises it leaves nothing open."""
         game_in, self._write = os.pipe()
         self._read, game_out = os.pipe()
         files = []
@@ -78,7 +96,7 @@ class SessionGame:
                 else:
                     files.append(open(path, 'wb'))
                     outputs[key] = files[-1]
-            kwargs = dict(cwd=cwd or self.executable.parent, env=environment, stdin=subprocess.DEVNULL, **outputs)
+            kwargs = dict(cwd=cwd, env=environment, stdin=subprocess.DEVNULL, **outputs)
             if os.name == 'nt':
                 import msvcrt
                 handles = [msvcrt.get_osfhandle(game_in), msvcrt.get_osfhandle(game_out)]
@@ -104,6 +122,21 @@ class SessionGame:
             os.close(game_out)
             for handle in files:
                 handle.close()
+
+    def _connect(self) -> None:
+        """Called once on the reader's thread before its first read, for a subclass whose pipes open late: it may wait there, and ends with
+        `_connected`. Until then `send` answers False. When it raises OSError, or `kill()` makes it give up, the game has ended."""
+
+    def _connected(self, write: int, read: int) -> None:
+        """The two descriptors of a game that opened late. One that was told to stop meanwhile finds its input closed, as any game does."""
+        with self._lock:
+            if not self._finished:
+                self._read = read
+            if not self._closed:
+                self._write = write
+            unused = [fd for fd, late in ((write, self._closed), (read, self._finished)) if late]
+        for descriptor in unused:
+            os.close(descriptor)
 
     def attach(self, sink: Callable[[tuple[int, bytes] | None], None]) -> None:
         """Messages go to `sink` from now on, in order, from a thread of this game; None once, at the end."""
@@ -181,9 +214,14 @@ class SessionGame:
 
     def _reader(self):
         reader = pipe.MessageReader()
+        try:
+            self._connect()
+        except OSError as error:
+            self.broken = f'the game could not be reached: {error}'
         while True:
             try:
-                chunk = os.read(self._read, 4096)       # blocks: no polling
+                descriptor = self._read                 # None: never connected, or `finish` closed it
+                chunk = os.read(descriptor, 4096) if descriptor is not None else b''       # blocks: no polling
             except OSError:
                 chunk = b''
             if not chunk:
@@ -213,6 +251,7 @@ class SessionGame:
 
     def close_pipe(self) -> None:
         with self._lock:
+            self._closed = True
             if self._write is not None:
                 try:
                     os.close(self._write)
@@ -233,10 +272,12 @@ class SessionGame:
                 code = self.process.wait(timeout=5)
             except subprocess.TimeoutExpired:
                 code = None             # killed; the system takes it when it can
-        if self._read is not None:
+        with self._lock:
+            self._finished = True
+            descriptor, self._read = self._read, None
+        if descriptor is not None:
             try:
-                os.close(self._read)
+                os.close(descriptor)
             except OSError:
                 pass
-            self._read = None
         return code

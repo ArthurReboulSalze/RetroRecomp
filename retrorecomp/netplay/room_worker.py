@@ -129,8 +129,11 @@ def udp_closed(driver, link) -> dict | None:
 
 
 class RoomWorker:
-    def __init__(self, config: dict, reader: channel.Reader, writer: channel.Writer, fd_in: int):
+    game: type[SessionGame] | None = None       # the class that starts a game here (`run_worker`); None: SessionGame
+
+    def __init__(self, config: dict, reader: channel.Reader, writer: channel.Writer, fd_in: int, game: type[SessionGame] | None = None):
         room = config['room']
+        self.game = game
         self.config, self.reader, self.writer, self.fd_in = config, reader, writer, fd_in
         self.tests = config.get('tests') is True
         self.role = room['role']
@@ -324,8 +327,8 @@ class RoomWorker:
         if stdout is None and stderr is None and self.game_logs is not None:
             from ..game_logs import new_game_log
             stdout = stderr = new_game_log(game['exe'], self.game_logs)      # one file for both (None: nowhere, as before)
-        return SessionGame(Path(game['exe']), cwd=Path(game['cwd']) if game.get('cwd') else None, env=game.get('env'),
-                           stdout=stdout, stderr=stderr, arguments=arguments)
+        return (self.game or SessionGame)(Path(game['exe']), cwd=Path(game['cwd']) if game.get('cwd') else None, env=game.get('env'),
+                                          stdout=stdout, stderr=stderr, arguments=arguments)
 
     def _log_end(self, match: _Match, result: dict) -> None:
         """« match 5 over: <outcome> (<detail>), exit <code> — <the game's own reason line> » in the room log, and the game's
@@ -923,9 +926,9 @@ class RoomWorker:
         return self.exit_code
 
 
-def run_room(config: dict, reader: channel.Reader, writer: channel.Writer, fd_in: int) -> int:
+def run_room(config: dict, reader: channel.Reader, writer: channel.Writer, fd_in: int, game: type[SessionGame] | None = None) -> int:
     try:
-        worker = RoomWorker(config, reader, writer, fd_in)
+        worker = RoomWorker(config, reader, writer, fd_in, game)
     except (KeyError, ValueError, TypeError):
         writer.send(channel.EVENT, json.dumps({'event': 'room_error', 'detail': 'the room settings are not what they should be'}).encode('utf-8'))
         return 2

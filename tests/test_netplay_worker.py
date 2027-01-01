@@ -23,6 +23,7 @@ from unittest import mock
 
 from retrorecomp.netplay import (LinkSimulator, LockstepDriver, PaceController, Settings, WorkerProcess, control,
                                  input_records as wire, scripted_inputs, session_pipe as pipe, worker_channel as channel)
+from retrorecomp.netplay.session_game import SessionGame
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -399,6 +400,162 @@ class RoomWorkerTests(unittest.TestCase):
         heard.clear()
         self.client([{'event': 'joined'}], config={'settings': {'seat': 0}}, on_event=heard.append)._reader()
         self.assertEqual([event['event'] for event in heard], ['joined'], 'a seat without a room')
+
+
+class OpenedElsewhere(SessionGame):
+    """A game this process does not start (the Android app opens it): a thread at the other end of two pipes says HELLO, waits for
+    STOP or the end of its input, and closes. Only `_start` is replaced."""
+    started: list = []
+
+    def _start(self, arguments, cwd, environment, stdout, stderr):
+        game_in, self._write = os.pipe()
+        self._read, game_out = os.pipe()
+        ended = threading.Event()
+
+        def play():
+            name = b'elsewhere'
+            os.write(game_out, pipe.frame(pipe.MSG_HELLO, struct.pack('<HBBIIB', pipe.ABI, 2, pipe.CAP_DIGEST, 0, 60000, len(name)) + name))
+            reader, stopped = pipe.MessageReader(), False
+            while not stopped and (chunk := os.read(game_in, 4096)):
+                stopped = any(kind == pipe.MSG_STOP for kind, _payload in reader.feed(chunk))
+            os.close(game_in)
+            os.close(game_out)
+            ended.set()
+
+        def wait(timeout=None):
+            if not ended.wait(timeout):
+                raise subprocess.TimeoutExpired('elsewhere', timeout)
+            return 0
+        self.process = SimpleNamespace(poll=lambda: 0 if ended.is_set() else None, wait=wait, kill=lambda: None)
+        self.started.append((arguments, cwd, environment, stdout, stderr))
+        threading.Thread(target=play, daemon=True).start()
+
+
+class OpenedElsewhereTests(unittest.TestCase):
+    """A subclass that opens the game its own way is used wherever the worker starts one, with everything else unchanged."""
+
+    def setUp(self):
+        OpenedElsewhere.started = []
+
+    def test_the_rest_of_the_class_works_over_its_pipes(self):
+        with mock.patch.dict(os.environ, {'RETRO_RECOMP_SETTINGS': 'Mine.ini', pipe.HOST_ENV: '1'}):
+            game = OpenedElsewhere(Path('games/Elsewhere.so'), env={'OTHER': '1', 'SMSRECOMP_REFERENCE': '1'}, arguments=('--pal',))
+        arguments, cwd, environment, stdout, stderr = OpenedElsewhere.started[0]
+        self.assertEqual((arguments, cwd, stdout, stderr), (('--pal',), Path('games'), None, None))
+        self.assertEqual(environment['OTHER'], '1')
+        for name in ('RETRO_RECOMP_SETTINGS', 'SMSRECOMP_REFERENCE', pipe.HOST_ENV, pipe.ENV):     # the common rules, already applied
+            self.assertNotIn(name, environment)
+        game.hold()
+        self.assertEqual(game.wait_hello(10).name, 'elsewhere')
+        self.assertTrue(game.alive())
+        self.assertEqual(game.finish(10), 0)
+        self.assertFalse(game.alive())
+
+    def test_the_room_opens_its_games_with_the_class_it_was_given(self):
+        from retrorecomp.netplay import room_worker
+        config = {'room': {'role': 'guest'}}
+        with mock.patch.object(room_worker, 'SessionGame', side_effect=AssertionError('the class of every PC')):
+            room = room_worker.RoomWorker(config, channel.Reader(), mock.Mock(), 0, OpenedElsewhere)
+            game = room._open_game({'exe': 'games/Elsewhere.so'}, ('--pal',))
+        self.assertIsInstance(game, OpenedElsewhere)
+        self.assertEqual(game.finish(10), 0)
+
+    def late(self):
+        """A game whose pipes open when `opened` is set (the app takes its time): `_start` left them None."""
+        opened, seen = threading.Event(), []
+
+        class Late(OpenedElsewhere):
+            def _start(self, *args):
+                super()._start(*args)
+                seen.append((self._write, self._read))
+                self._write = self._read = None
+
+            def _connect(self):
+                if not opened.wait(20):
+                    raise OSError('nobody came')
+                self._connected(*seen[0])
+        return Late(Path('games/Elsewhere.so')), opened
+
+    def test_pipes_that_open_late_carry_the_match_from_then_on(self):
+        game, opened = self.late()
+        game.hold()
+        self.assertFalse(game.send(pipe.stop(pipe.STOP_ENDED)))
+        self.assertIsNone(game.wait_hello(0.05))
+        self.assertFalse(game.answered())
+        opened.set()
+        self.assertEqual(game.wait_hello(10).name, 'elsewhere')
+        self.assertTrue(game.send(pipe.stop(pipe.STOP_ENDED)))
+        self.assertEqual(game.finish(10), 0)
+
+    def test_a_game_told_to_stop_before_its_pipes_open_ends_when_they_do(self):
+        game, opened = self.late()
+        game.hold()
+        game.close_pipe()
+        opened.set()
+        self.assertEqual(game.finish(10), 0)                # its input was closed on arrival: it ended by itself
+        self.assertIsNone(game._write)
+
+    def test_pipes_that_never_open_end_the_game_with_a_word(self):
+        game, opened = self.late()
+        said = []
+        with mock.patch.object(game, '_connect', side_effect=OSError('nobody came')):
+            game.attach(said.append)
+            deadline = time.monotonic() + 10
+            while not said and time.monotonic() < deadline:
+                time.sleep(0.005)
+        self.assertEqual((said, game.broken), ([None], 'the game could not be reached: nobody came'))
+
+    def test_a_game_finished_before_its_pipes_open_leaves_none_open(self):
+        game, opened = self.late()
+        game.process = SimpleNamespace(wait=lambda timeout=None: 1, kill=lambda: None, poll=lambda: 1)
+        game.hold()
+        self.assertEqual(game.finish(1), 1)
+        with mock.patch('retrorecomp.netplay.session_game.os.close', side_effect=os.close) as closed:
+            opened.set()
+            self.assertTrue(game._first.wait(10))           # the end is told all the same
+        self.assertEqual((game._write, game._read, closed.call_count >= 2), (None, None, True))
+
+    def test_the_lobby_starts_the_worker_it_is_told_to(self):
+        from retrorecomp.netplay import lobby_client
+        mine = mock.Mock()
+        with mock.patch.object(lobby_client, 'WorkerProcess', side_effect=AssertionError('the worker of every PC')):
+            controller = type('Phone', (lobby_client.LobbyController,), {'worker_class': mine})(mock.Mock())
+            config = {'room': {'role': 'guest', 'invitation': 'RR2-X'}}
+            self.assertIs(controller.start(config), mine.return_value.start.return_value)
+        self.assertEqual(mine.call_args, mock.call(config, log=None, on_event=controller.on_event, resolve=controller.resolve))
+        self.assertIs(controller.worker, mine.return_value)
+        self.assertTrue(controller.model.internet)
+
+    def run_worker(self, config):
+        """run_worker on two pipes of this process; (exit code, the messages it sent)."""
+        from retrorecomp.netplay import worker
+        fd_in, to_worker = os.pipe()
+        from_worker, fd_out = os.pipe()
+        os.write(to_worker, channel.frame(channel.CONFIG, json.dumps(config).encode()) + channel.frame(channel.CALL, b'{"call": "stop"}'))
+        said = []                       # read while it runs: a RESULT is longer than what a pipe holds
+
+        def read():
+            with os.fdopen(from_worker, 'rb') as stream:
+                said.append(stream.read())
+        reading = threading.Thread(target=read, daemon=True)
+        reading.start()
+        try:
+            code = worker.run_worker(fd_in, fd_out, OpenedElsewhere)
+        finally:
+            os.close(to_worker)
+            os.close(fd_out)
+            reading.join(10)
+        return code, channel.Reader().feed(said[0])
+
+    def test_the_worker_passes_it_on_to_a_match_and_to_a_room(self):
+        code, sent = self.run_worker({'game': {'exe': 'games/Elsewhere.so'}, 'settings': {'seat': 0, 'seats': 2}})
+        self.assertEqual((code, len(OpenedElsewhere.started)), (0, 1))
+        self.assertEqual(sent[-1][0], channel.RESULT)
+        self.assertEqual(json.loads(sent[-1][1])['exit_code'], 0)
+        with mock.patch('retrorecomp.netplay.room_worker.RoomWorker') as room:
+            room.return_value.run.return_value = 7
+            self.assertEqual(self.run_worker({'room': {'role': 'guest'}})[0], 7)
+        self.assertIs(room.call_args.args[-1], OpenedElsewhere)
 
 
 class WorkerProcessTests(unittest.TestCase):

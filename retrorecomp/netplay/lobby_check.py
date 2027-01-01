@@ -3,7 +3,7 @@
 The host's side turns the report of its own compiled game into a `control.Game` (`game_from_report`); each guest turns the
 reports of ITS OWN compiled games of the same machine and dump into the same shape and compares (`compare`). Both read the
 converter's own inventory (`compiled_games.Inventory`, the `compiled-games.json` of the data folder, or a scratch one in tests)
-and the conversion reports it names (`compiled_games.read_json`); nothing is converted, nothing is written, nothing is
+and the conversion reports it names (`report_folders.read_report`); nothing is converted, nothing is written, nothing is
 executed, and no path, file name or command line ever goes on the wire: the answer carries a status, reason bits and a
 converter version, and the guest's converter keeps the executable it found for the launch.
 
@@ -43,7 +43,7 @@ from pathlib import Path
 import re
 
 from . import control, gun_modes, seat_map
-from ..compiled_games import no_session
+from ..machine_cores import no_session
 from .control import CHECK_FAILED, CHECK_MISSING, CHECK_NO_REPORT, CHECK_OTHER, CHECK_REBUILT, CHECK_SAME, MODE_FULL, MODE_PORTABLE
 
 # The per-machine facts live in the machine profiles (`SystemProfile.netplay_*`, moved there on 17 Nov 2026; the multiplayer
@@ -313,11 +313,11 @@ class LocalLibrary:
         self.inventory = inventory
 
     def _read(self, entry) -> dict | None:
-        from ..compiled_games import read_json
+        from ..report_folders import read_report
         try:
             if not entry.report or not Path(entry.executable).is_file():
                 return None
-            return read_json(entry.report)
+            return read_report(entry.report)
         except (OSError, ValueError, TypeError):
             return None
 

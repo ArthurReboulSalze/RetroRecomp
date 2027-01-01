@@ -10,6 +10,8 @@ from pathlib import Path
 import random
 import shutil
 import struct
+import subprocess
+import sys
 import tempfile
 import unicodedata
 import unittest
@@ -649,6 +651,17 @@ def host_pick(machine='nes', **changes) -> control.Game:
     candidate = lobby_check.game_from_report(report(machine=machine, **changes), 'Battletoads')
     assert candidate.game is not None, candidate.reason
     return candidate.game
+
+
+class ImportTests(unittest.TestCase):
+    def test_the_check_needs_neither_pillow_nor_the_game_list(self):
+        """The phone runs the lobby without them: a game read and compared loads neither, in a process of its own."""
+        code = ("import sys; from retrorecomp.netplay import lobby_check, lobby_client; "
+                "[lobby_check.game_from_report({'system': {'id': name}, 'version': '1.20.0'}) for name in ('sms', 'amiga')]; "
+                "print(sorted({'PIL', 'retrorecomp.compiled_games'} & set(sys.modules)))")
+        done = subprocess.run([sys.executable, '-B', '-c', code], capture_output=True, text=True, timeout=60,
+                              cwd=Path(__file__).resolve().parents[1], creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
+        self.assertEqual((done.stdout.strip(), done.stderr), ('[]', ''))
 
 
 class CheckTests(unittest.TestCase):
