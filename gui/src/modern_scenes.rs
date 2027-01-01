@@ -206,7 +206,7 @@ fn modern_pictures() {
 
 /// The front-end on a collection of several machines, covers of every colour, some games without: `name` is one of preview.rs's wall scenes, or
 /// « wall-phone » (a game made for the phone), « wall-line » (a line of conversions too), « wall-turning » (the machine shown read again).
-fn front(ui: &mut Ui, root: &std::path::Path, name: &str) {
+pub(crate) fn front(ui: &mut Ui, root: &std::path::Path, name: &str) {
     games(ui, root);
     let model = ui.games.list[0].clone();
     for (system, count) in [("gb", 60), ("gba", 15), ("gg", 50), ("md", 61), ("nes", 8), ("snes", 9)] {
@@ -259,7 +259,7 @@ fn front(ui: &mut Ui, root: &std::path::Path, name: &str) {
 }
 
 /// Its layout at this size, its covers scaled for it as the decoder does.
-fn front_laid(ui: &mut Ui, text: &mut Text, size: (i32, i32), scale: f32) -> view::Layout {
+pub(crate) fn front_laid(ui: &mut Ui, text: &mut Text, size: (i32, i32), scale: f32) -> view::Layout {
     let layout = view::layout(ui, text, Scale(scale), size);
     let wall = layout.wall.as_ref().unwrap();
     fit_covers(ui, &wall.grid);

@@ -30,11 +30,15 @@ pub struct Piece {
     /// Something goes along the bar: its share is not known, or can stand still a while.
     moving: bool,
     failed: bool,
+    /// A sentence alone: no bar.
+    silent: bool,
     /// How many others go on behind it.
     more: usize,
     /// Its ×, and whether its words open « My phone ».
     pub stop: Option<Rect>,
     pub phone: bool,
+    /// It is the scan's: its × is Tool::ScanStop.
+    pub scan: bool,
 }
 
 #[cfg(test)]
@@ -71,6 +75,18 @@ fn silent(ui: &Ui) -> Option<Piece> {
     Some(Piece { words: doing.words, share: doing.share.map(|share| (share, share)), moving: doing.turns, ..Piece::default() })
 }
 
+/// The scan the player asked, then what it found (scan.rs), until its × or another scan.
+fn scan(ui: &Ui) -> Option<Piece> {
+    let scan = ui.games.scan.as_ref().filter(|scan| scan.shown())?;
+    let said = ui.scan_words(scan);
+    if let Some(end) = &scan.end {
+        let words = if said.place.is_empty() { said.title } else { format!("{} · {}", said.title, said.place) };
+        return Some(Piece { words, silent: true, failed: end.failed, stop: Some(Rect::default()), scan: true, ..Piece::default() });
+    }
+    let words = [said.title, said.found].join(" · ");
+    Some(Piece { words, figures: said.figures, share: scan.share().map(|share| (share, share)), moving: scan.share().is_none(), stop: Some(Rect::default()), scan: true, ..Piece::default() })
+}
+
 /// The line says what `Ui::doing` does: while it turns, the front-end draws again for it (App::wall_period).
 pub fn says_doing(ui: &Ui) -> bool {
     conversion(ui, true).is_none() && ui.doing().is_some()
@@ -88,7 +104,7 @@ fn need(text: &mut Text, piece: &Piece, z: &Sizes) -> i32 {
     let (style, gap) = (z.details().0, z.cx(GAP));
     let after = |width: i32| if width > 0 { gap + width } else { 0 };
     let (cross, pill) = tail(text, piece, z);
-    text.width(&piece.words, style) + after(if piece.failed { 0 } else { z.cx(LEAST_BAR) }) + after(text.width(&piece.figures, style)) + after(pill) + cross
+    text.width(&piece.words, style) + after(if piece.failed || piece.silent { 0 } else { z.cx(LEAST_BAR) }) + after(text.width(&piece.figures, style)) + after(pill) + cross
 }
 
 /// How many lines the pieces take.
@@ -100,7 +116,7 @@ pub(super) fn lines(pieces: &[Piece]) -> usize {
 /// other (upright, « Kirby's Dream Land for the phone » was « K… », and a line that does not say what runs says nothing).
 pub(super) fn layout(ui: &Ui, text: &mut Text, z: &Sizes, details: Rect) -> Option<(Rect, Vec<Piece>)> {
     let short = details.w < z.cx(900.0) && ui.strip.shown().is_some();
-    let mut pieces: Vec<Piece> = conversion(ui, short).or_else(|| silent(ui)).into_iter().chain(transfer(ui)).collect();
+    let mut pieces: Vec<Piece> = conversion(ui, short).or_else(|| silent(ui)).into_iter().chain(scan(ui)).chain(transfer(ui)).collect();
     if pieces.is_empty() {
         return None;
     }
@@ -120,6 +136,10 @@ pub(super) fn layout(ui: &Ui, text: &mut Text, z: &Sizes, details: Rect) -> Opti
     for (piece, at) in pieces.iter_mut().zip(0..) {
         piece.rect = if stacked { Rect::new(row.x + margin, row.y + at * high, width, high) } else { Rect::new(row.x + margin + at * (width + apart), row.y, width, high) };
         let side = z.cx(CROSS);
+        if piece.silent {
+            // a sentence and its ×, together
+            piece.rect.w = need(text, piece, z).min(width);
+        }
         piece.stop = piece.stop.map(|_| Rect::new(piece.rect.right() - side, piece.rect.y + (high - side) / 2, side, side));
     }
     Some((row, pieces))
@@ -150,7 +170,7 @@ pub(super) fn shares(text: &mut Text, piece: &Piece, z: &Sizes) -> Shares {
     let figures = text.width(&piece.figures, style);
     let room = (right - rect.x - if figures == 0 { 0 } else { figures + gap }).max(0);
     let most = z.cx(BAR).min(room / 2);
-    let bar = if piece.failed { 0 } else { (room - text.width(&piece.words, style) - gap).clamp((room / 6).max(z.cx(LEAST_BAR)).min(most), most) };
+    let bar = if piece.failed || piece.silent { 0 } else { (room - text.width(&piece.words, style) - gap).clamp((room / 6).max(z.cx(LEAST_BAR)).min(most), most) };
     let bar = if bar < z.cx(TRACK) { 0 } else { bar };
     let words = text.elide(&piece.words, (room - bar - if bar > 0 { gap } else { 0 }).max(0), style);
     let said = text.width(&words, style);
@@ -184,7 +204,7 @@ fn paint_piece(ui: &Ui, piece: &Piece, z: &Sizes, p: &mut Paint) {
     let t = p.tones();
     let (rect, middle) = (piece.rect, piece.rect.y + piece.rect.h / 2);
     if let Some(cross) = piece.stop {
-        let lit = hovered(ui, Tool::WorkStop);
+        let lit = hovered(ui, if piece.scan { Tool::ScanStop } else { Tool::WorkStop });
         if lit {
             p.c.round_rect(cross, z.cx(6.0), t.control);
         }
@@ -197,7 +217,7 @@ fn paint_piece(ui: &Ui, piece: &Piece, z: &Sizes, p: &mut Paint) {
     }
     let style = z.details().0;
     let y = middle - p.text.line_height(style) / 2 - hair(p.s);
-    let ink = if piece.failed { t.error } else if piece.phone && hovered(ui, Tool::WorkPhone) { t.text } else { t.muted };
+    let ink = if piece.failed { t.error } else if piece.phone && hovered(ui, Tool::WorkPhone) || piece.silent { t.text } else { t.muted };
     p.text.draw(p.c, &shares.words, rect.x, y, style, ink);
     p.text.draw(p.c, &piece.figures, shares.figures, y, style, t.text);
     if shares.bar == 0 {

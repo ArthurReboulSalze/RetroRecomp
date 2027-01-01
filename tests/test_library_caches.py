@@ -121,10 +121,10 @@ class Library(unittest.TestCase):
         stayed out of the list until something else changed in that folder."""
         real = batch._embedded_export_identity
 
-        def busy(path):
+        def busy(path, seen=None):
             if Path(path).name == 'Beta.exe':
                 raise PermissionError('in use')
-            return real(path)
+            return real(path, seen)
         with patch.object(batch, '_embedded_export_identity', side_effect=busy):
             self.assertEqual(self.scan(), {'Alpha.exe': A})
         self.assertEqual(self.scan(), {'Alpha.exe': A, 'Beta.exe': B})

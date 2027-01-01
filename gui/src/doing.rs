@@ -148,6 +148,10 @@ impl Ui {
         if jobs.covers_asked || jobs.covers.is_some() {
             return turning(self.tr("cover_ask_applying"), jobs.covers.and_then(|(done, total)| part(done, total)));
         }
+        // a scan of the games made, from another page than the ones that show it whole (scan.rs)
+        if let Some(scan) = self.games.scan.as_ref().filter(|scan| scan.on && !self.games.open && !self.wall.open) {
+            return turning(self.scan_words(scan).title, scan.share());
+        }
         if let Some((words, share)) = self.prepared() {
             return Some(Doing { words, share, turns: !self.held });
         }

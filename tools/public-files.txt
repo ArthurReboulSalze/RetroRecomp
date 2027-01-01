@@ -453,6 +453,8 @@ gui/src/qr_tests.rs
 gui/src/raster.rs
 gui/src/roms.rs
 gui/src/runtime.rs
+gui/src/scan.rs
+gui/src/scan_scenes.rs
 gui/src/sheet.rs
 gui/src/strip.rs
 gui/src/text.rs
@@ -2977,6 +2979,7 @@ tests/test_saturn_routes.py
 tests/test_saturn_script.py
 tests/test_saturn_tracks.py
 tests/test_saturn_words.py
+tests/test_scan_games.py
 tests/test_scan_levels.py
 tests/test_scan_levels_read.py
 tests/test_schema3_modules.py

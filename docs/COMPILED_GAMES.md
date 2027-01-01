@@ -113,7 +113,18 @@ report and its gameplay hints. When a game launched with **Play** closes, its
 row is read again at once, so discoveries saved on exit appear without a
 scan. When the collection is shown or the window regains focus, only rows
 whose files changed are read again (about 0.2 s for 1,068 unchanged games).
-**Scan games** still walks every folder, for new folders and moved games.
+
+**Scan** looks in the folders themselves, for executables added, moved or deleted outside Retro-Recomp:
+
+- **With a machine picked** beside the list, the button says « Scan PlayStation » and looks at that machine's folders alone. « All », beside it, scans every
+  machine; with « All systems » picked, **Scan games** does. In « Modern », a right click on a machine offers its scan too. The front-end's button scans the machine shown.
+- **A games folder just added** is looked at alone, every machine in it. It joins the folders the next scans look at.
+- **While it runs**, a panel under the list (the bottom line in the front-end) says which file it reads, how many folders are done of how many, the games found and
+  the new ones. The folders are counted first, so the bar is a real share. **Stop** keeps what was found and removes nothing.
+- **At the end** it says what changed: « PlayStation: 1 game added, 19 unchanged, 0 removed », and the files it did not recognise, with why. The sentence stays
+  until its × or the next scan; in the front-end, also until another machine is shown. The log has it too.
+
+A folder that did not change is not read again. In one that did, only the executables added or replaced are opened, and one that comes without its report is read whole, once.
 
 **New paths (N)**, one toolbar picture shared by both views (a red dot on it while some games have new paths, the
 count in its hover hint), opens the list of the games whose play found new paths since their last conversion, all
@@ -138,7 +149,7 @@ or with Tab, a tile's picture plays once and the tile takes the theme's gold, it
 The toolbar under it has two groups of pictures. A picture's hover hint names it first.
 
 - **At the left, the buttons of the visible view.** In the conversion queue: Add ROMs, Add games ROM folder and Clear list. In
-  Compiled Games: Play game, Scan games, Add games exe folder, and Stop while a line runs. **Open folder** and **New paths (N)** come next in both.
+  Compiled Games: Play game, Scan games (« All » beside it while a machine is picked), Add games exe folder, and Stop while a line runs. **Open folder** and **New paths (N)** come next in both.
 - **At the right:** Discord, **Knowledge** (a click shows four choices: sync with the shared base, import shared discoveries, export yours, Game memory), Options,
   updates, Help, the credits and **Report a problem**.
 

@@ -80,6 +80,9 @@ mod prompt;
 mod qr;
 mod raster;
 mod roms;
+mod scan;
+#[cfg(test)]
+mod scan_scenes;
 mod runtime;
 mod sheet;
 mod strip;

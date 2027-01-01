@@ -20,7 +20,7 @@ import threading
 import time
 
 from . import box_art_cache, core_budget, game_names, game_presence, run_priority
-from .compiled_games import Game, base_key, default_roots, folder_system, folders_changed, gone, refresh, refresh_changed, scan
+from .compiled_games import Game, base_key, default_roots, folder_system, folders_changed, gone, refresh, refresh_changed, scan, ScanProgress
 from .cover_requests import CoverApplier, CoverRefused, CoverRequests, box_art_missing, image_bytes, read_cover, \
     saved_card_cover
 from .game_logs import append_bridge_log, swallowed
@@ -177,6 +177,7 @@ class GamesServices(BundleServices, CoverApplier):
         self.games_refreshed_at = {}           # by the machines refreshed (None: every one), when
         self.games_pending = None              # (kind, work) asked while a scan ran: run after it, the last one wins
         self.games_lock = threading.Lock()
+        self.games_cancel = threading.Event()  # the player stops the scan (op_games_scan_stop), or the window closes
         self.bundles_setup()
         self.presence = game_presence.Presence(self.games_told)
         self.status_before = {}                # {key: its status before its drive went away}
@@ -243,16 +244,17 @@ class GamesServices(BundleServices, CoverApplier):
             self.games_running = True
 
         def worker():
-            error = None
+            error, summary = None, None
             try:
-                callback()
+                summary = callback()
             except Exception as exc:
                 error = str(exc) or type(exc).__name__
             self.games_running = False
             # `waiting`: a scan the player asked meanwhile runs next (the window keeps saying a search is under way)
             waiting = self.games_pending is not None and self.games_pending[0] == 'scan'
             self.channel.event('games_done', games=self.games_records(), error=error, waiting=waiting,
-                               unidentified=[Path(path).name for path in self.unidentified], rebuilt=len(self.rebuilt_games))
+                               unidentified=[Path(path).name for path in self.unidentified], rebuilt=len(self.rebuilt_games),
+                               summary=summary if isinstance(summary, dict) else None)
             self.games_next()
         threading.Thread(target=worker, daemon=True, name='retro-recomp-games').start()
         return True
@@ -271,8 +273,8 @@ class GamesServices(BundleServices, CoverApplier):
             pending[1]()
 
     def op_games_scan(self, folder=None, systems=None):
-        """Scan games (with `folder`: a folder the player added, kept among the collection's roots; with `systems`, only those
-        machines': the front-end's refresh of the machine shown). A folder unchanged since the last scan is not read again
+        """Scan games (with `folder`: a folder the player added, kept among the collection's roots, which is then all that is looked at; with
+        `systems`, only those machines': the one picked beside the list, or shown in the front-end). A folder unchanged since the last scan is not read again
         (compiled_games.FolderCache); the rows of the machines scanned whose files changed are read again."""
         from .ui_bridge import conversion_preferences
         if folder:
@@ -280,21 +282,58 @@ class GamesServices(BundleServices, CoverApplier):
             if path not in self.compiled_inventory.roots:
                 self.compiled_inventory.roots.append(path)
         preferences = conversion_preferences(self.saved)
-        roots = [*default_roots(preferences), *map(Path, self.compiled_inventory.roots)]
+        roots = [Path(path)] if folder else [*default_roots(preferences), *map(Path, self.compiled_inventory.roots)]
         chosen = None if folder else machines(systems)       # a folder the player added: every machine's games in it
+        self.games_cancel.clear()
         # pressed while a scan runs: it waits for it (the window shows that a search is under way meanwhile)
-        return {'started': self.games_work(lambda: self.scan_machines(chosen, preferences, roots), queue=True)}
+        return {'started': self.games_work(lambda: self.scan_asked(chosen, preferences, roots, bool(folder)), queue=True)}
 
-    def scan_machines(self, chosen, preferences, roots=None, progress=True):
+    def op_games_scan_stop(self):
+        """Stop: what was found stays, nothing leaves the list for a scan that did not end. One that waits for a quiet refresh never starts."""
+        self.games_cancel.set()
+        with self.games_lock:
+            waiting = self.games_pending is not None and self.games_pending[0] == 'scan'
+            if waiting:
+                self.games_pending = None
+        if waiting:
+            self.channel.event('games_done', games=self.games_records(), error=None, waiting=False, rebuilt=len(self.rebuilt_games),
+                               unidentified=[Path(path).name for path in self.unidentified],
+                               summary={'added': 0, 'same': 0, 'updated': 0, 'removed': 0, 'stopped': True, 'unknown': []})
+        return {}
+
+    def scan_asked(self, chosen, preferences, roots, within=False) -> dict:
+        """A scan the player asked, told as it goes (games_progress); what it changed in the list, for the sentence it leaves."""
+        places = [os.path.normcase(str(root)) for root in roots]
+
+        def listed():
+            return {game.key: (game.identity, game.size, game.modified) for game in self.compiled_inventory.snapshot()
+                    if (chosen is None or game.system in chosen)
+                    and (not within or any(game.key.startswith(os.path.join(place, '')) for place in places))}
+        before, unknown = listed(), {}
+        told = ScanProgress(lambda fields: self.channel.event('games_progress', **fields), before, len(before))
+        self.scan_machines(chosen, preferences, roots, told=told, unknown=unknown, within=within)
+        after = listed()
+        both = before.keys() & after.keys()
+        # (a row of a version before sizes were kept has none: read now, not changed)
+        updated = sum(1 for key in both if before[key] != after[key] and before[key][1:] != (0, 0))
+        # a scan of everything names what may be a game: a program that is not ours, beside them, is said where the player looks for one
+        said = [(path, why) for path, why in sorted(unknown.items()) if not (chosen is None and not within and why == 'not_ours')]
+        return {'added': len(after.keys() - before.keys()), 'same': len(both) - updated, 'updated': updated, 'removed': len(before.keys() - after.keys()),
+                'stopped': self.games_cancel.is_set(), 'unknown': [{'name': Path(path).name, 'why': why} for path, why in said]}
+
+    def scan_machines(self, chosen, preferences, roots=None, *, told=None, unknown=None, within=False):
         """Scan these machines' exports (None: every machine's); a folder unchanged since the last scan is not read again."""
         roots = roots or [*default_roots(preferences), *map(Path, self.compiled_inventory.roots)]
         found, rebuilt = [], []
         # while a line runs, no report is rebuilt: an export it is publishing has none yet, and the line writes it
         scan(self.compiled_inventory, roots, preferences, unidentified=found, rebuilt=rebuilt, rebuild=self.line is None,
-             progress=(lambda count: self.channel.event('games_progress', count=count)) if progress else (lambda count: None),
-             systems=chosen)
-        refresh_changed(self.compiled_inventory, preferences, systems=chosen)
-        if chosen is None:
+             cancel=self.games_cancel if told is not None else None, systems=chosen, within=within, told=told, unknown=unknown)
+        inside = [game for game in self.compiled_inventory.snapshot() if any(Path(game.executable).is_relative_to(root) for root in roots)] if within else None
+        refresh_changed(self.compiled_inventory, preferences, inside, systems=chosen, told=told, cancel=self.games_cancel if told is not None else None)
+        if within or told is not None and self.games_cancel.is_set():
+            # the folders not looked at keep what the last scan found there
+            self.unidentified = list(dict.fromkeys([*self.unidentified, *found]))
+        elif chosen is None:
             self.unidentified = found
         else:
             # the status line's count: the other machines' as the last scan found them, these machines' as now
@@ -386,7 +425,7 @@ class GamesServices(BundleServices, CoverApplier):
                 # or no scan recorded it yet (the first switch to it), at low priority; the list shown stays meanwhile
                 if chosen is not None and games is None and folders_changed(self.compiled_inventory, chosen):
                     run_priority.background_thread()
-                    self.scan_machines(chosen, preferences, progress=False)
+                    self.scan_machines(chosen, preferences)
                     changed = 1
                 else:
                     changed = refresh_changed(self.compiled_inventory, preferences, games, systems=chosen)

@@ -228,8 +228,9 @@ def _variant_titles(items: list[BatchItem]) -> dict[int, str]:
     return {index: f'{items[index].title} ({label})' for index, label in editions.labels(items).items()}
 
 
-def _embedded_export_identity(path: Path) -> str | None:
-    """Recover our exact cartridge marker, including from compacted EXEs."""
+def _embedded_export_identity(path: Path, seen=None) -> str | None:
+    """Recover our exact cartridge marker, including from compacted EXEs. `seen`: called with each piece of the file as the first pass reads it, for
+    a caller that wants more of the same read (compiled_games.ExeRead)."""
     explicit = re.compile(re.escape(b'[Retro-Recomp]\x00') + rb'([0-9a-f]{64})\x00')
     legacy = re.compile(rb'(?<![0-9a-f])([0-9a-f]{64})\x00')
     branded = False
@@ -244,6 +245,8 @@ def _embedded_export_identity(path: Path) -> str | None:
                 stream.seek(0)
                 while chunk := stream.read(1024 * 1024):
                     data = carry + chunk
+                    if track_brand and seen is not None:
+                        seen(chunk)
                     if track_brand:
                         branded |= b'[Retro-Recomp]' in data
                     # Enough overlap for a full marker plus its lookbehind.

@@ -1565,6 +1565,7 @@ class Bridge(RunHost, SharedBaseRun, OptionsServices, GamesServices, OnlineServi
                 self.line.wake()
             self.resume()                       # after the Stop, as op_stop does: a game held between two steps starts no other
         self.scan_cancel.set()
+        self.games_cancel.set()
         self.lookup_cancel.set()
         if self.cover_retry is not None:
             self.cover_retry.cancel()

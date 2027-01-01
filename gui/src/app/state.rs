@@ -368,7 +368,7 @@ impl Ui {
             // the queue's own buttons stay in the bar while Options are open, greyed (they only act on the queue)
             Btn::AddRoms | Btn::AddFolder => !self.options_open,
             Btn::Play => self.games.chosen().len() == 1 && self.games.playing.is_none(),
-            Btn::ScanGames | Btn::ScanFolder => !self.games.working,
+            Btn::ScanGames | Btn::ScanAll | Btn::ScanFolder => !self.games.working,
             Btn::GamesStop => self.converting && !self.stopping,
             Btn::NewPaths => !self.converting && !self.options_open && !self.games.new_paths(&self.target).is_empty(),
             // at any time but during a conversion (or a clean-up): a scan or the start's restore is cancelled by it (bridge op_clear)
@@ -467,6 +467,7 @@ impl Ui {
                 format!("{}{count}\n{}", self.tr("new_paths_word"), self.tr("tip_recompile_new_paths"))
             }
             Target::Button(Btn::Account) => std::iter::once(self.player.shown_name(self)).chain([self.player.details(self)]).chain(self.player.notes(self)).filter(|line| !line.is_empty()).collect::<Vec<_>>().join("\n"),
+            Target::Button(Btn::ScanGames) if self.scan_machine().is_some() => format!("{}\n{}", self.scan_name(), self.tr("tip_scan_system")),
             Target::Button(btn) => {
                 let (name, tip) = btn.words(self.paused);
                 let mut tip = self.tr(tip);
