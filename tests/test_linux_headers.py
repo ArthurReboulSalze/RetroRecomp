@@ -17,6 +17,9 @@ NATIVE = ROOT / 'native'
 UPSTREAM = {
     'encodings/deflate.h': 'libretro-common, in Beetle PSX', 'libchdr/chd.h': 'libchdr', 'zlib.h': "libchdr's",
     'FLAC/stream_encoder.h': 'FLAC', 'libretro.h': 'libretro-common', 'm68k.h': 'Musashi',
+    'bsreader.h': 'gw-libretro', 'bstree.h': 'gw-libretro', 'gwlua.h': 'gw-libretro', 'gwrom.h': 'gw-libretro', 'bzlib.h': 'bzip2, in gw-libretro',
+    'rl_backgrnd.h': 'retroluxury, in gw-libretro', 'rl_image.h': 'retroluxury, in gw-libretro', 'rl_rand.h': 'retroluxury, in gw-libretro',
+    'rl_sound.h': 'retroluxury, in gw-libretro', 'rl_sprite.h': 'retroluxury, in gw-libretro', 'lauxlib.h': 'Lua',
 }
 # Compiled on Windows only: what it asks for is Windows'.
 WINDOWS_ONLY = {
