@@ -18,7 +18,7 @@ from retrorecomp.systems import ALL_PROFILES, registry
 # The machines Arthur's set has no icon for: they take Retro-Recomp's. Remove a name when its icon is pinned.
 WITHOUT_ICON: set[str] = set()
 # And the ones that may wait for theirs only while no installation offers them: pinning it is part of opening the machine.
-WITHOUT_ICON_IN_DEVELOPMENT: set[str] = {'gnw'}      # the set has none yet (looked at on 1 January 2027): Arthur's to draw
+WITHOUT_ICON_IN_DEVELOPMENT: set[str] = set()
 NO_ACCOUNTS = {'box_3d': False, 'accounts': {}}
 
 

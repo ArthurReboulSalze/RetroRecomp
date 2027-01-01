@@ -13,5 +13,7 @@ A `.mgw` is a stranger's program, and its limits were reviewed before the machin
 pictures are in the memory budget, a script that never ends closes the game with the reason, and a script error no longer stops a game for good (that fault was
 the engine's: one failed step, and the game's own step was never called again). Lua is 5.3.6, in the place of the 5.3.0 the engine carries.
 
+A game with no cover takes the Game & Watch icon of the owner's set, as on every machine.
+
 - **What moves:** no stamp of another machine. The new one has a player of its own (`native/gamewatch_player`); the host kit's shell is not touched.
   `native/platform_io.c` and `native/embedded_resources.h` have one more owner, with the same bytes.
