@@ -53,7 +53,7 @@ def final_checks(rows: list[dict], digests: dict[str, tuple], scripts: dict[str,
     """The routes as every report has them. `digests`: the last line of each route's trace, the same in both builds (psxr_conversion.same_console refuses otherwise)."""
     return [{'name': row['name'], 'frames': row['frames'], 'reference_match': True, 'native_entries': row['native_entries'], 'interpreted_opcodes': row['interpreted_opcodes'],
              'interpreter_percent': row['interpreter_percent'], 'interpreted_dispatches_by_place': row['interpreted_dispatches_by_place'],
-             'breaks_its_own_handler_answered': row['breaks_its_own_handler_answered'],
+             'breaks_given_to_its_own_handler': row['breaks_given_to_its_own_handler'],
              'against_the_interpreter': row['against_the_interpreter'], 'ram_hash': digests[row['name']][2], 'pcm_hash': digests[row['name']][3], 'image_hash': digests[row['name']][4],
              'liveness': liveness(row['finished_game']), 'finished_game': row['finished_game'],
              'script_sha256': hashlib.sha256(scripts[row['name']].encode('ascii')).hexdigest()} for row in rows]

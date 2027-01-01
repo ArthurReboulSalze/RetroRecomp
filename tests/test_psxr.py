@@ -895,7 +895,7 @@ class WholeTrial(unittest.TestCase):
             self.assertEqual(executable.read_bytes(), b'checked')
             self.sheets.append((folder.parent.name, folder.name, options['sheet']) if 'sheet' in options else ())
             trace(folder, frames, psxr_conversion.route_segments(script, frames, skipped)[1])
-            return {'bios_run': 'OpenBIOS', 'frames': frames, 'interpreted_dispatches_by_place': {}, 'breaks_its_own_handler_answered': 0, 'interpreted_entries': [], 'native_entries': 1, 'interpreted_opcodes': 0, 'interpreter_percent': 0.0}
+            return {'bios_run': 'OpenBIOS', 'frames': frames, 'interpreted_dispatches_by_place': {}, 'breaks_given_to_its_own_handler': 0, 'interpreted_entries': [], 'native_entries': 1, 'interpreted_opcodes': 0, 'interpreter_percent': 0.0}
 
         def in_the_window(executable, folder, frames, script, skipped, files=None):
             self.played.append((folder.name, executable.read_bytes()))
@@ -1163,7 +1163,7 @@ class PublishedReport(unittest.TestCase):
     def report(self):
         from retrorecomp import psxr_report
         played = {'frames': 2760, 'picture_changes': 900, 'last_picture_change': 2700, 'pictures_not_black': 2500, 'frames_with_sound': 2000, 'last_sound': 2750}
-        row = {'frames': 2760, 'native_entries': 900, 'interpreted_opcodes': 100, 'interpreter_percent': 10.0, 'interpreted_dispatches_by_place': {}, 'breaks_its_own_handler_answered': 3, 'against_the_interpreter': {}, 'finished_game': played}
+        row = {'frames': 2760, 'native_entries': 900, 'interpreted_opcodes': 100, 'interpreter_percent': 10.0, 'interpreted_dispatches_by_place': {}, 'breaks_given_to_its_own_handler': 3, 'against_the_interpreter': {}, 'finished_game': played}
         rows = psxr_report.final_checks([{**row, 'name': name} for name in ('attract', 'play')], dict.fromkeys(('attract', 'play'), ('900', '100', 'ram', 'sound', 'picture')), {'attract': '', 'play': 'x'})
         disc = SimpleNamespace(metadata=lambda: {'container': 'cue'}, container='cue')
         item = SimpleNamespace(metadata=lambda: {'sha256': 'ab' * 32}, discs=[disc], path=Path('disc.cue'))

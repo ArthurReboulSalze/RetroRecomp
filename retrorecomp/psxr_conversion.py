@@ -684,7 +684,7 @@ def run_route(executable: Path, project: Path, bios: Path, folder: Path, frames:
     places = detail.get('by_place', {})
     return {'frames': int(report['frame']), 'bios_run': used, 'native_entries': share['native_instructions'], 'interpreted_opcodes': share['interpreted_instructions'],
             'interpreter_percent': round(share['interpreted_percent'], 4), 'interpreted_dispatches_by_place': {k: v.get('hits') for k, v in places.items()},
-            'breaks_its_own_handler_answered': int((report.get('break_guest_vector') or {}).get('count') or 0),        # translated or interpreted: the engine counts both (psxr_break.h)
+            'breaks_given_to_its_own_handler': int((report.get('break_guest_vector') or {}).get('count') or 0),        # translated or interpreted: the engine counts each that enters it, answered or not (psxr_break.h)
             'interpreted_entries': [int(row['pc'], 16) for row in detail.get('hottest', ()) if row.get('place') == 'overlay'],
             'pictures': pictures, 'sound_samples': int(sound.get('frames') or 0), 'seconds': round(clock() - started, 2)}
 

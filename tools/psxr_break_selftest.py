@@ -32,7 +32,8 @@ def jump(op, address): return op << 26 | address >> 2 & 0x3FFFFFF
 
 
 def asked() -> dict[str, tuple[tuple[int, ...], tuple[int, ...], str]]:
-    """Each program: (its words, its handler's, how its BREAK must be answered: 'answered', 'none', or 'left at', which byte of the program or which address)."""
+    """Each program: (its words, its handler's, how its BREAK must be answered: 'answered', 'none', or 'left at', which byte of the program or which address). Two ways: the
+    first with the interrupts open, the other with them closed."""
     epc, back = (0x40000000 | K0 << 16 | EPC << 11, 0), (i(9, K0, K0, 4), K0 << 21 | 8, RFE)
     number = (i(35, K0, K1, 0), 0, r(0, K1, 0, K1, 6), r(2, K1, 0, K1, 12), i(14, K1, T0, 0x2531), r(2, T0, 0, T0, 1))       # t0 from the code of the BREAK, as F1 2000 has it
     ask = (i(13, 0, T1, 0x6F39), brk(0xFB42), i(5, T0, T1, 3), 0, i(9, 0, V0, 1), *RETURN, *RETURN)             # v0 1 when the answer is right
@@ -50,21 +51,29 @@ def asked() -> dict[str, tuple[tuple[int, ...], tuple[int, ...], str]]:
         'another stack': ((brk(5), i(9, 0, V0, 1), *RETURN), (*epc, i(9, SP, SP, -64), *back), 'left at 0x04'),
         'no RFE': ((brk(5), i(9, 0, V0, 1), *RETURN), (*epc, i(9, K0, K0, 4), K0 << 21 | 8, 0), 'left at 0x04'),
         'the interrupts opened': ((brk(5), i(9, 0, V0, 1), *RETURN), (status, 0, i(13, K1, K1, 1), 0x40800000 | K1 << 16 | STATUS << 11, 0, 0, *epc, *back), 'left at 0x90'),
+        'an address that is not aligned in the handler': ((brk(5), i(9, 0, V0, 1), *RETURN), (i(9, 0, V0, 7), i(35, SP, T0, 2), 0, *epc, *back), 'left at 0x80000080'),
+        'an instruction that does not exist in the handler': ((brk(5), i(9, 0, V0, 1), *RETURN), (i(9, 0, V0, 7), 0x7C000000, *epc, *back), 'left at 0x84'),
+        'a call of the system in the slot of the handler': ((brk(5), i(9, 0, V0, 1), *RETURN), (i(4, 0, 0, 1), 12, *epc, *back), 'left at 0x80'),
+        'a BREAK in the slot of the handler': ((brk(5), i(9, 0, V0, 1), *RETURN), (i(4, 0, 0, 1), brk(6), *epc, *back), 'left at 0x80'),
+        'RFE before the return': ((brk(5), i(9, 0, V0, 1), *RETURN), (*epc, i(9, K0, K0, 4), RFE, K0 << 21 | 8, 0), 'left at 0x90', 'answered'),
+        'a load that lands after the BREAK': ((brk(5), 0, i(9, 0, V0, 1), *RETURN), (*epc, i(9, K0, K0, 4), RFE, K0 << 21 | 8, i(35, SP, T0, 0)), 'left at 0x90', 'left at 0x04'),
+        'a load in the slot of the branch just before': ((i(43, SP, SP, 0), i(4, 0, 0, 1), i(35, SP, T2, 0), brk(5), r(0x21, V0, T2, T0), *RETURN), (*epc, r(0x21, T0, T2, 0), *back), 'answered'),
         'into the kernel': ((brk(5), i(9, 0, V0, 1), *RETURN), (i(13, 0, K0, 0x5000), K0 << 21 | 8, 0), 'left at 0x5000'),
+        'in the slot of a branch on the coprocessor': ((0x49000002, brk(5), 0, i(9, 0, V0, 1), *RETURN), (*epc, *back), 'none'),
         'in the slot of a branch': ((i(4, 0, 0, 2), brk(5), 0, i(9, 0, V0, 1), *RETURN), (*epc, *back), 'none'),
         'no handler: the vector of the BIOS': ((brk(5), i(9, 0, V0, 1), *RETURN), (), 'none'),
         'a vector of another shape': ((brk(5), i(9, 0, V0, 1), *RETURN), (*epc, *back), 'none')}
 
 
-def programs(base: int) -> list[tuple[str, list[int], tuple[int, ...], str]]:
+def programs(base: int) -> list[tuple[str, list[int], tuple[int, ...], tuple[str, str]]]:
     """(its name, its words, the four words of the exception vector, how its BREAK must be answered)."""
     out = []
-    for number, (name, (words, handler, how)) in enumerate(asked().items()):
+    for number, (name, (words, handler, how, *closed)) in enumerate(asked().items()):
         there = base + 4 * (WORDS * number + HANDLER)
         handler = [jump(3, there + 4 * 14) if word == jump(3, 0) else word for word in handler]             # the call is to what follows the handler's own end
         vector = (0x3C1A0000, 0x275A0C80, 0x03400008, 0) if name.startswith('no handler') else (jump(2, there), 0, 0, 0) if name.startswith('a vector') else (
             i(15, 0, K0, there >> 16), i(13, K0, K0, there), K0 << 21 | 8, 0)
-        out.append((name, [*words, *[0] * (HANDLER - len(words)), *handler, *[0] * (HANDLER - len(handler))], vector, how))
+        out.append((name, [*words, *[0] * (HANDLER - len(words)), *handler, *[0] * (HANDLER - len(handler))], vector, (how, *(closed or (how,)))))
     return out
 
 
@@ -88,10 +97,11 @@ def check(folder: Path) -> dict[str, str]:
         + 'static void (*const code[COUNT])(CPUState *) = {' + ', '.join(f'func_{start:08X}' for start in starts) + '};\n', encoding='ascii')
     done = translator.built_and_run(folder, 'breaks', engine, sources, f'-include;{(ROOT / "native/psxr_machine/psxr_translated.h").as_posix()}')
     said = [line.split() for line in done.stdout.splitlines()]
-    if done.returncode or len(said) != len(rows) + 1:
+    if done.returncode or len(said) != 3 * len(rows) + 1:
         raise RuntimeError(f'the programs did not end (exit {done.returncode}): {done.stdout[-400:]}{done.stderr[-400:]}')
     wrong = {}
-    for (name, _, _, how), (_, none, answered, left, place, ended, interpreted, same, value) in zip(rows, said):
+    for (name, _, _, ways), (_, status, none, answered, left, place, ended, interpreted, same, value, counted, handled, behind) in zip((row for row in rows for _ in range(3)), said):
+        how = ways[not int(status, 16) & 1]
         seen = f'left at 0x{int(place, 16):02X}' if int(left) else 'answered' if int(answered) and not int(none) else 'none'
         faults = [f'its BREAK was {seen}, not {how}'] if seen != how else []
         if how == 'answered' and (same != 'same' or interpreted != '1'):
@@ -102,7 +112,13 @@ def check(folder: Path) -> dict[str, str]:
             faults.append('it ends on one way only')
         if name.startswith('the answer') and int(value, 16) != 1:
             faults.append('the number of the handler is not the one the program waits for')
-        wrong[name] = '; '.join(faults)
+        if how == 'answered' and counted != handled:
+            faults.append(f'{counted} instructions of the handler counted, {handled} run')
+        if int(behind) & 1:
+            faults.append('an answer leaves something behind for the engine')
+        if int(behind) & 2:
+            faults.append('a call of the handler was handed to translated code')
+        wrong[name] = '; '.join(filter(None, (wrong.get(name, ''), *(f'{fault} (Status {status})' for fault in faults))))
     return wrong
 
 
