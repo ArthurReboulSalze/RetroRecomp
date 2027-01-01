@@ -1,8 +1,9 @@
 # Screenshots
 
 A few windows of the converter, in several of its eight interface languages, all in its base Anthracite and gold theme
-(the window offers ten colour themes and a custom one, from your own background and accent; December 2026,
-1.15.0). The accounts and players shown are samples. Covers appear here only as they appear in the app, inside its
+(the window offers ten colour themes and a custom one, from your own background and accent; January 2027,
+1.20.0). They show its **Modern** style; [the other one, Retro](#the-other-style-retro), has the same functions. The pictures taken inside a game are of
+1.15.0. The accounts and players shown are samples. Covers appear here only as they appear in the app, inside its
 windows, taken from Arthur's own library: no cover image file is in the repository (Arthur, 20 November 2026). For what
 each window does, see [INSTALLING.md](INSTALLING.md) (first start), [COMPILED_GAMES.md](COMPILED_GAMES.md) (the
 collection and the front-end), [BOXART.md](BOXART.md) (covers and icons), [CREDITS.md](CREDITS.md) (the credits window),
@@ -31,29 +32,36 @@ Each video opens on the website, in the language you choose.
 
 ## The converter
 
-![The converter in English: the four tiles at the top, the toolbar, a queue of eleven games from eleven machines, three of them converting, and the log](../MEDIAS/RetroRecomp_Converter_en.png)
+![The converter in English, Modern style: the bar at the left with the pages, Convert all and the progress, a queue of twelve games from twelve machines, four of them converting, and the log](../MEDIAS/RetroRecomp_Converter_en.png)
 
-The converter, in English: drop games from several machines (here cartridges, arcade boards and a CD-i disc) and press **Convert all**. The four tiles at the top lead to the
-pages: the queue, your converted games, the front-end and multiplayer; a gold bar stands under the one shown. The toolbar under
-them keeps the queue's buttons on the left, and Discord, Knowledge, Options, updates, help and credits on the right. The log says what each
-conversion checked, the interpreter's share included.
+The converter, in English: drop games from several machines (here cartridges, arcade boards and a CD-i disc) and press **Convert all**. The bar at the left
+leads to the pages: Convert, Compiled Games and Multiplayer, a gold line beside the one shown. Under them stand the page's main buttons and the
+progress of the batch; **More** holds the rest (Discord, Knowledge, Options, updates, help, credits), and your account is at the foot. The small button beside the page's
+title folds the bar. The log says what each conversion checked, the interpreter's share included.
+
+### The other style, Retro
+
+![The same queue in English in the Retro style: the four tiles at the top, the toolbar of pictures, the queue and the log](../MEDIAS/RetroRecomp_Converter_Retro_en.png)
+
+The window has two styles, Modern and Retro, with the same functions: choose at the first start, or at any time in **Options › Appearance › Window style**.
 
 ## Compiled Games
 
-![Compiled Games in English, filtered to the Master System, Alex Kidd in Miracle World chosen with its cover and card](../MEDIAS/RetroRecomp_Collection_en.png)
+![Compiled Games in English: the machines in the bar at the left, games from many machines, Blazing Star chosen with its cover and card](../MEDIAS/RetroRecomp_Collection_en.png)
 
-Compiled Games, in English, filtered to one machine: each game's scan level, the version that built it,
-its saved hints and its fallback status, and the chosen game's cover and card. The gold handle beside them makes them narrower; the one
-under the list opens the multiplayer pane ([COMPILED_GAMES.md](COMPILED_GAMES.md#the-cover-and-the-multiplayer-pane)).
+Compiled Games, in English: each game's machine, core, scan level,
+saved hints and fallback status (in red, a game whose conversion checks used the interpreter), and the chosen game's cover and card. The bar at the left lists
+your machines with their number of games: a click shows one alone. The switch at the top right goes from the list to the front-end. The handle beside the cover makes
+it narrower; the one under the list opens the multiplayer pane ([COMPILED_GAMES.md](COMPILED_GAMES.md#the-cover-and-the-multiplayer-pane)).
 
 ## The front-end
 
 ![The front-end in French: the Master System shelf, seven covers per row, The Addams Family chosen](../MEDIAS/RetroRecomp_FrontEnd_fr.jpg)
 
 The front-end in the window, in French: the Master System shelf, a wall of covers played with a gamepad, the keyboard or the
-mouse. The machines are in the strip at the top, the pad's buttons at the foot.
+mouse. The machines are in the strip at the top, with the switch back to the list at its left; the pad's buttons are at the foot.
 
-![The front-end in full screen, in Russian: the Neo Geo shelf, six covers per row](../MEDIAS/RetroRecomp_FrontEnd_TV_ru.jpg)
+![The front-end in full screen, in Russian: the Neo Geo shelf, six covers per row, Blazing Star chosen](../MEDIAS/RetroRecomp_FrontEnd_TV_ru.jpg)
 
 Full screen, in Russian: the Neo Geo shelf, read from the sofa.
 
@@ -91,22 +99,22 @@ it was saved ([CONTROLS.md](CONTROLS.md#f2-settings-pages)).
 
 ## Multiplayer
 
-![Compiled Games in English with the multiplayer pane under the list: an Internet room with its four players on NBA Jam, the invitation key, the public address, the chat and the Launch button, sample data](../MEDIAS/RetroRecomp_Multiplayer_en.png)
+![The Multiplayer page in English, its pane under the list of games: an Internet room with its four players on NBA Jam, the invitation key, the public address, the chat and the Launch button, sample data](../MEDIAS/RetroRecomp_Multiplayer_en.png)
 
 An Internet room for four players, in English, in the pane under the list ([MULTIPLAYER.md](MULTIPLAYER.md)): the seats and their checks,
 the controls mode, the chat, the invitation key, the public address with the port the router opened (UPnP), and the choice to publish the room
 in the online list. **Launch** waits until everyone is ready. The players are samples and the address is a documentation address.
 
-![The list of online games in Japanese, in the pane under the list: five published rooms with their machine, game, players, mode and ping, sample data](../MEDIAS/RetroRecomp_Multiplayer_ja.png)
+![The list of online games in Japanese, in the pane under the list, with Host and Join in the bar at the left: five published rooms with their machine, game, players, mode and ping, sample data](../MEDIAS/RetroRecomp_Multiplayer_ja.png)
 
 The list of online games, in Japanese: the rooms their hosts published, with the machine, the game, the seats taken, the mode and the ping (these five are « Public »). You ask to play, or
 you watch. The rooms are samples.
 
 ## Options
 
-![Options in Japanese, on its Appearance part, with the list of the ten colour themes open](../MEDIAS/RetroRecomp_Options_ja.png)
+![Options in Japanese, on its Appearance part, with the window style set to Modern and the list of colour themes open](../MEDIAS/RetroRecomp_Options_ja.png)
 
-Options, in Japanese, on **Appearance**, with the list of colour themes open. The list on the left holds the eight parts: General, BIOS and
+Options, in Japanese, on **Appearance**: the window's style, and the list of colour themes open. The list on the left holds the eight parts: General, BIOS and
 firmware, Conversion, Appearance, Box art, Machines, Disk space and Account. The arrow keys move in it too.
 
 ![Options in Russian, on its Machines part, the Mega Drive chosen: its scan level and its folders](../MEDIAS/RetroRecomp_Options_ru.png)
@@ -116,7 +124,7 @@ its firmware on a machine that needs one.
 
 ## ROM folders
 
-![The ROM folders sheet in English: a main folder, the Batocera / Recalbox model chosen, and the folder of each machine, found or missing](../MEDIAS/RetroRecomp_RomFolders_en.png)
+![The ROM folders sheet in English: a main folder, the Batocera / Recalbox model chosen, and the folder of each machine, by family and maker, found or missing](../MEDIAS/RetroRecomp_RomFolders_en.png)
 
 The ROM folders, in English: one main folder, the folder names of a front-end (here Batocera / Recalbox), and one click on a machine's line to add its games
 ([INSTALLING.md](INSTALLING.md#rom-folders)).
