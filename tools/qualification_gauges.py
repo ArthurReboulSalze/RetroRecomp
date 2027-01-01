@@ -242,7 +242,7 @@ def performance_note() -> str:
 
 
 # The README's heading row of each family (console_menu.FAMILIES).
-FAMILY_HEADINGS = {'home': 'Home consoles', 'handheld': 'Handhelds', 'arcade': 'Arcade', 'computer': 'Computers', 'adventure': 'Adventure'}
+FAMILY_HEADINGS = {'home': 'Home consoles', 'handheld': 'Handhelds', 'arcade': 'Arcade', 'computer': 'Computers', 'adventure': 'Emulated'}
 
 
 def emulated_categories() -> list[tuple[str, str, str]]:
@@ -308,7 +308,7 @@ def render(text: str) -> str:
 
 def table_rows(text: str) -> list[dict]:
     """The machines of the coloured table (machine_table.tables), by family then by name, the experimental ones after the supported
-    ones (Arthur, 14 November and 15 December 2026); an emulated category is a family of its own (Adventure), last. A machine no
+    ones (Arthur, 14 November and 15 December 2026); the emulated categories are a family of their own (Emulated), last. A machine no
     installation lists yet (SystemProfile.developer_only) is not in it."""
     from retrorecomp.console_menu import FAMILIES, FAMILY
     from retrorecomp.systems import ALL_PROFILES

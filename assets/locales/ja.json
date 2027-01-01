@@ -1533,7 +1533,7 @@
     "fallback_cycles": "フォールバック：シナリオごとに最大{cycles}サイクル · ハードウェア未検証",
     "fallback_device": "カートリッジチップ {chip}：インタプリタ実行のチップ命令 {instructions}（1フレームあたり {per_frame:g}）",
     "fallback_other_cpu": "プロセッサー {number}（{name}）{opcodes} 命令",
-    "family_adventure": "アドベンチャー",
+    "family_adventure": "エミュレーション",
     "family_arcade": "アーケード",
     "family_computer": "パソコン",
     "family_handheld": "ポータブル",

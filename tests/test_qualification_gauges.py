@@ -129,7 +129,7 @@ class TableTests(unittest.TestCase):
 
     def test_the_families_stand_in_their_order(self):
         found = re.findall(r'^### (.*)$', self.readme, re.M)
-        self.assertEqual(found, ['Home consoles', 'Handhelds', 'Arcade', 'Computers', 'Adventure'])
+        self.assertEqual(found, ['Home consoles', 'Handhelds', 'Arcade', 'Computers', 'Emulated'])
         self.assertLess(self.readme.index('### Arcade'), self.readme.index('>Capcom CPS-1<'))
         self.assertLess(self.readme.index('>Capcom CPS-1<'), self.readme.index('### Computers'))
 

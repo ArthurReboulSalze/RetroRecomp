@@ -1533,7 +1533,7 @@
     "fallback_cycles": "Respaldo: hasta {cycles} ciclos interpretados por escenario · hardware sin verificar",
     "fallback_device": "Chip del cartucho {chip}: {instructions} instrucciones de chip interpretadas ({per_frame:g} por fotograma)",
     "fallback_other_cpu": "procesador {number} ({name}) {opcodes} instrucciones",
-    "family_adventure": "Aventura",
+    "family_adventure": "Emulados",
     "family_arcade": "Arcade",
     "family_computer": "Ordenadores",
     "family_handheld": "Portátiles",

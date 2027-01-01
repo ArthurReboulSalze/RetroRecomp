@@ -5,7 +5,7 @@ small header field, so the menu shows a short label instead. The labels are data
 belong to the interface: this module moves no stamp. A machine without an entry shows its `name`.
 
 Each machine also belongs to a family (Arthur, 15 December 2026, after a player's remark that arcade boards and computers are no
-consoles): home consoles, handhelds, arcade boards, computers, and the adventure games apart. Every list of machines shows them by
+consoles): home consoles, handhelds, arcade boards, computers, and what is emulated apart. Every list of machines shows them by
 family, then by name, and the README's table is cut the same way. A family is presentation: it moves no stamp, and every
 registered machine has one (tests/test_machine_registry.py).
 """

@@ -1533,7 +1533,7 @@
     "fallback_cycles": "До {cycles} тактов интерпретатора на сценарий · аппаратура не проверена",
     "fallback_device": "Чип картриджа {chip}: {instructions} интерпретированных инструкций чипа ({per_frame:g} за кадр)",
     "fallback_other_cpu": "процессор {number} ({name}) {opcodes} инструкций",
-    "family_adventure": "Приключения",
+    "family_adventure": "Эмуляция",
     "family_arcade": "Аркадные автоматы",
     "family_computer": "Компьютеры",
     "family_handheld": "Портативные",

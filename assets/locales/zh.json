@@ -1533,7 +1533,7 @@
     "fallback_cycles": "备用解释器：每个测试场景最多 {cycles} 个周期 · 硬件尚未验证",
     "fallback_device": "卡带芯片 {chip}：{instructions} 条解释执行的芯片指令（每帧 {per_frame:g} 条）",
     "fallback_other_cpu": "处理器 {number}（{name}）{opcodes} 条指令",
-    "family_adventure": "点击游戏",
+    "family_adventure": "非原生",
     "family_arcade": "街机",
     "family_computer": "电脑",
     "family_handheld": "便携机",

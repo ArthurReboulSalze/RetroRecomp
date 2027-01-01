@@ -68,7 +68,7 @@
 <tr><td><a href="ZX_SPECTRUM.md">ZX Spectrum</a></td><td><img src="../MEDIAS/table/supported.svg" alt="supported"></td><td><img src="../MEDIAS/table/bar-96.svg" alt="">&nbsp;&nbsp;<b>96&nbsp;%</b></td><td><img src="../MEDIAS/table/advanced.svg" alt="">&nbsp;Advanced</td><td align="right">0.44&nbsp;ms</td><td align="right">0.40&nbsp;ms</td></tr>
 </table>
 
-## Adventure
+## Emulated
 
 <table>
 <tr><th width="196" align="left">Machine</th><th width="112" align="left">Status</th><th width="148" align="left">Qualification</th><th width="200" align="left">Multiplayer</th><th width="98" align="right">Windows</th><th width="84" align="right">Linux</th></tr>

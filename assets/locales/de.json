@@ -1533,7 +1533,7 @@
     "fallback_cycles": "Fallback: bis zu {cycles} interpretierte Takte je Testlauf · Hardware ungeprüft",
     "fallback_device": "Cartridge-Chip {chip}: {instructions} interpretierte Chip-Befehle ({per_frame:g} pro Bild)",
     "fallback_other_cpu": "Prozessor {number} ({name}) {opcodes} Befehle",
-    "family_adventure": "Adventure",
+    "family_adventure": "Emuliert",
     "family_arcade": "Arcade",
     "family_computer": "Computer",
     "family_handheld": "Handhelds",
