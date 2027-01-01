@@ -27,6 +27,22 @@ def named():
             yield profile.id, core
 
 
+def not_in_the_credits(projects: set[str]) -> dict[str, set[str]]:
+    """machine -> the projects of its cores that `projects` lacks. A machine in development is not asked for: the profile's own fields say it, never this
+    PC's files or switches. Both fields: the X68000 is developer only too, and published (systems.registry.in_development)."""
+    missing = {}
+    for system, core in named():
+        profile = get_profile(system)
+        if profile.developer_only and profile.status == 'experimental':
+            continue
+        for name in [machine_cores.short_name(core)] if core.origin else [part.split(' (')[0] for part in core.parts]:
+            name = {'Musashi': 'geolith-libretro', 'Geolith': 'geolith-libretro', 'Moira': 'vamiga', 'Mupen64Plus-Next': 'mupen64plus-libretro-nx',
+                    'Beetle PSX': 'beetle-psx-libretro', 'Functions': 'smsggrecomp'}.get(name, name).casefold()
+            if name not in projects:
+                missing.setdefault(system, set()).add(name)
+    return missing
+
+
 def notices(system: str) -> str:
     """The notices a machine's games carry, their files' names included, in lower case."""
     return '\n'.join(path + '\n' + (ROOT / path).read_text(encoding='utf-8') for path in get_profile(system).notice_files).casefold()
@@ -87,11 +103,15 @@ class Records(unittest.TestCase):
     def test_the_credits_window_has_every_project(self):
         source = (ROOT / 'gui/src/credits.rs').read_text(encoding='utf-8')
         projects = {name.casefold() for name in re.findall(r'\("[^"/]+/([^"]+)", "https://', source)}
-        for system, core in named():
-            for name in [machine_cores.short_name(core)] if core.origin else [part.split(' (')[0] for part in core.parts]:
-                name = {'Musashi': 'geolith-libretro', 'Geolith': 'geolith-libretro', 'Moira': 'vamiga', 'Mupen64Plus-Next': 'mupen64plus-libretro-nx',
-                        'Beetle PSX': 'beetle-psx-libretro', 'Functions': 'smsggrecomp'}.get(name, name)
-                self.assertIn(name.casefold(), projects, system)
+        self.assertEqual(not_in_the_credits(projects), {})
+
+    def test_a_machine_is_asked_for_in_the_credits_from_the_day_it_opens(self):
+        for profile in ALL_PROFILES:                # each one in development, then opened by either field: no machine is named here
+            for developer_only, status, asked in ((True, 'experimental', False), (False, 'experimental', True), (True, 'supported', True),
+                                                  (False, 'supported', True)):
+                with self.subTest(profile.id, developer_only=developer_only, status=status), \
+                        patch.object(type(profile), 'developer_only', developer_only), patch.object(type(profile), 'status', status):
+                    self.assertEqual(profile.id in not_in_the_credits(set()), asked)
 
     def test_a_record_gives_a_machine_no_choice(self):
         for system in machine_cores.ONE_CORE:
