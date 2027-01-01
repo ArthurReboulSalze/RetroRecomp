@@ -233,7 +233,7 @@ def vectors_check(names=vectors.FIXTURES + (vectors.GROUPS,)) -> list[str]:
 # ---------------------------------------------------------------- symbols
 
 # Outside an instance: the C library and what the compiler itself calls.
-LIBRARY = re.compile(r'(__imp_)?_{0,2}(setjmp|longjmp|sigsetjmp|exit|abort|fprintf|fflush|fwrite|printf|memcpy|memset|memmove|sqrt|acrt_iob_func|stderr|'
+LIBRARY = re.compile(r'(__imp_)?_{0,2}(setjmp|longjmp|sigsetjmp|exit|abort|fprintf|fflush|fwrite|printf|memcpy|memset|memcmp|memmove|sqrt|acrt_iob_func|stderr|'
                      r'chkstk|chkstk_ms|stack_chk_fail|stack_chk_guard)(_chk)?(@.*)?$|^__mingw|^_GLOBAL_OFFSET_TABLE_$')
 
 
