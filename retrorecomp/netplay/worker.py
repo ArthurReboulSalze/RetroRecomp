@@ -164,7 +164,7 @@ def run_worker(fd_in: int, fd_out: int, game: type[SessionGame] | None = None) -
         if not finished.is_set():       # the converter is gone: this seat leaves, the game stops by itself
             driver.stop()
             if not finished.wait(END_WAIT):
-                session.process.kill()
+                session.kill()
 
     def report():
         last = None

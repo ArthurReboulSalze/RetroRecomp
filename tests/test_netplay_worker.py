@@ -505,6 +505,131 @@ class OpenedElsewhereTests(unittest.TestCase):
                 time.sleep(0.005)
         self.assertEqual((said, game.broken), ([None], 'the game could not be reached: nobody came'))
 
+    def test_a_fault_of_the_app_s_own_code_ends_the_game_and_leaves_its_trace(self):
+        """What is not an OSError (a Java exception) killed the reader: the host waited 45 s and read « did not start in time »."""
+        game, opened = self.late()
+        game.process = SimpleNamespace(wait=mock.Mock(side_effect=RuntimeError('wait')), kill=mock.Mock(side_effect=RuntimeError('kill')))
+        with mock.patch('retrorecomp.game_logs.record_failure') as kept:
+            with mock.patch.object(game, '_connect', side_effect=RuntimeError('a Java one')):
+                game.hold()
+                self.assertTrue(game._first.wait(5))
+            self.assertIsNone(game.wait_hello(0))
+            self.assertEqual(game.broken, 'the game could not be reached: a Java one')
+            self.assertIsNone(game.finish(0))                       # neither its wait nor its end stops the worker
+            self.assertIsNone(game.kill())
+        self.assertGreaterEqual(kept.call_count, 4)
+
+    def room_that_launches(self, *games, **plan):
+        """A host's worker on a real channel whose room takes every launch: (worker, what it said, send a call). Its game says nothing,
+        or as `plan` has it."""
+        from retrorecomp.netplay import room_worker
+        said = []
+
+        class Silent(OpenedElsewhere):
+            def _start(self, *args):
+                super()._start(*args)
+                games_opened.append(self)
+                ended = self.process.kill
+
+                def kill():
+                    ended()
+                    self._killed.set()
+                    if plan.get('kill_raises'):
+                        raise RuntimeError('a Java one')
+                self._killed = threading.Event()
+                self.process.kill = kill
+                self.process.wait = lambda timeout=None: 1 if self._killed.wait(timeout) else (_ for _ in ()).throw(
+                    subprocess.TimeoutExpired('silent', timeout))
+
+            def _connect(self):
+                with self._lock:
+                    self._mine, self._read = self._read, None           # its first words never come: what it says is not read
+                if not self._killed.wait(20):
+                    raise OSError('never ended')
+                self._connected(os.open(os.devnull, os.O_WRONLY), self._mine)
+        games_opened = []
+        writer = SimpleNamespace(send=lambda kind, payload=b'': said.append(json.loads(payload)) or True)
+        fd_in, to_worker = os.pipe()
+        worker = room_worker.RoomWorker({'room': {'role': 'host'}}, channel.Reader(), writer, fd_in, Silent)
+        worker.room = mock.MagicMock()
+        worker.room.lobby_can_launch.return_value = worker.room.lobby.game = None
+        worker.room.lobby.sharing, worker.room.lobby.seat_limit.return_value = 0, 2
+        worker.open_room = lambda: True
+        running = threading.Thread(target=worker.run, daemon=True)
+        running.start()
+        gone = []
+
+        def leave():
+            """The converter goes: first, since a descriptor that is being read is not closed on Windows."""
+            if not gone:
+                gone.append(True)
+                os.close(to_worker)
+                running.join(10)
+                os.close(fd_in)
+        self.addCleanup(leave)
+        return worker, said, running, games_opened, lambda **call: os.write(to_worker, channel.frame(channel.CALL, json.dumps(call).encode())), leave
+
+    def test_a_room_closed_while_the_host_s_game_starts_closes_at_once(self):
+        """The launch held the thread that reads the converter's calls: in the app, the room and its port stayed up to 45 s."""
+        for way in ('close_room', 'the converter goes'):
+            with self.subTest(way=way):
+                worker, said, running, games, call, leave = self.room_that_launches()
+                call(call='lobby_launch', game={'exe': 'games/Slow.so'})
+                deadline = time.monotonic() + 10
+                while worker.opening is None and time.monotonic() < deadline:
+                    time.sleep(0.005)
+                self.assertTrue(running.is_alive())
+                began = time.monotonic()
+                if way == 'close_room':
+                    call(call='close_room')
+                else:
+                    leave()
+                running.join(10)
+                self.assertFalse(running.is_alive())
+                self.assertLess(time.monotonic() - began, 5)
+                self.assertEqual([event['event'] for event in said], ['host_starting', 'launch_error', 'room_closed'])
+                self.assertEqual((said[1]['detail'], worker.opening, worker.pending), ('the room is closing', None, None))
+                self.assertTrue(games[0]._killed.is_set())
+                worker.room.lobby_launch.assert_not_called()
+                worker.room.close.assert_called_once_with()
+
+    def test_the_calls_stay_in_order_behind_a_launch(self):
+        worker, said, running, games, call, leave = self.room_that_launches()
+        call(call='lobby_launch', game={'exe': 'games/Slow.so'})
+        call(call='lobby_chat', text='hello')
+        deadline = time.monotonic() + 10
+        while worker.opening is None and time.monotonic() < deadline:
+            time.sleep(0.005)
+        time.sleep(0.05)
+        worker.room.lobby_say.assert_not_called()
+        games[0].give_up()                                          # its game stops: the launch goes on as for any game that stopped
+        while not worker.room.lobby_say.called and time.monotonic() < deadline:
+            time.sleep(0.005)
+        worker.room.lobby_say.assert_called_once_with('hello')
+        leave()
+        self.assertFalse(running.is_alive())
+
+    def test_a_launch_that_does_not_happen_says_so_and_gives_everything_back(self):
+        """The app's kill may raise anything: no launch_error came, and the host's button waited. And the reading end stayed open."""
+        from retrorecomp.netplay.launch import Refusal
+        worker, said, running, games, call, leave = self.room_that_launches(kill_raises=True)
+        worker.room.lobby_launch.return_value = Refusal('nobody has the game')
+        with mock.patch('retrorecomp.game_logs.record_failure'):
+            call(call='lobby_launch', game={'exe': 'games/Slow.so'})
+            deadline = time.monotonic() + 10
+            while worker.opening is None and time.monotonic() < deadline:
+                time.sleep(0.005)
+            games[0].give_up()
+            while (len(said) < 2 or not games[0]._finished) and time.monotonic() < deadline:
+                time.sleep(0.005)
+            self.assertEqual([event['event'] for event in said], ['host_starting', 'launch_error'])
+            self.assertEqual(said[1]['detail'], 'nobody has the game')
+            while games[0]._read is not None and time.monotonic() < deadline:
+                time.sleep(0.005)
+            with self.assertRaises(OSError):
+                os.fstat(games[0]._mine)                            # closed
+            leave()
+
     def test_a_game_finished_before_its_pipes_open_leaves_none_open(self):
         game, opened = self.late()
         game.process = SimpleNamespace(wait=lambda timeout=None: 1, kill=lambda: None, poll=lambda: 1)

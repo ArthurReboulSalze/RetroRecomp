@@ -125,7 +125,7 @@ class SessionGame:
 
     def _connect(self) -> None:
         """Called once on the reader's thread before its first read, for a subclass whose pipes open late: it may wait there, and ends with
-        `_connected`. Until then `send` answers False. When it raises OSError, or `kill()` makes it give up, the game has ended."""
+        `_connected`. Until then `send` answers False. When it raises, whatever it raises, the game has ended."""
 
     def _connected(self, write: int, read: int) -> None:
         """The two descriptors of a game that opened late. One that was told to stop meanwhile finds its input closed, as any game does."""
@@ -198,7 +198,7 @@ class SessionGame:
                         data += chunk
             if len(data) == size:
                 return bytes(data)
-            if ended or time.monotonic() >= deadline:
+            if ended or self._closed or time.monotonic() >= deadline:
                 return None
             time.sleep(0.01)
 
@@ -216,8 +216,9 @@ class SessionGame:
         reader = pipe.MessageReader()
         try:
             self._connect()
-        except OSError as error:
+        except Exception as error:          # a subclass's own code: its end is told as any other, or a room would wait for it
             self.broken = f'the game could not be reached: {error}'
+            self._fault('reaching a game', error)
         while True:
             try:
                 descriptor = self._read                 # None: never connected, or `finish` closed it
@@ -259,19 +260,38 @@ class SessionGame:
                     pass
                 self._write = None
 
+    @staticmethod
+    def _fault(where: str, error: BaseException, *expected) -> None:
+        from ..game_logs import swallowed
+        swallowed(where, error, *expected)
+
+    def kill(self) -> None:
+        """Ends the game, whatever state it is in. Never raises: `process` may be a subclass's own."""
+        try:
+            self.process.kill()
+        except Exception as error:
+            self._fault('ending a game', error)
+
+    def give_up(self) -> None:
+        """The launch this game was opened for is off: it is ended, and whoever waits for its first words waits no more. Any thread;
+        `finish` is still to be called."""
+        self.close_pipe()
+        self.kill()
+        self._first.set()
+
     def finish(self, timeout: float = 10.0) -> int | None:
         """Closes the worker's end and waits for the game; a game still there after `timeout` is ended. Its exit code, or
         None when even the ended game is not gone 5 s later (a loaded PC: suite 45, 7 Dec 2026). Never raises: a game slow to
         close must not turn a match that ended into a fault of its driver."""
         self.close_pipe()
-        try:
-            code = self.process.wait(timeout=timeout)
-        except subprocess.TimeoutExpired:
-            self.process.kill()
+        code = None                     # still None after both waits: killed, and the system takes it when it can
+        for seconds in (timeout, 5):
             try:
-                code = self.process.wait(timeout=5)
-            except subprocess.TimeoutExpired:
-                code = None             # killed; the system takes it when it can
+                code = self.process.wait(timeout=seconds)
+                break
+            except Exception as error:
+                self._fault('waiting for a game', error, subprocess.TimeoutExpired)
+                self.kill()
         with self._lock:
             self._finished = True
             descriptor, self._read = self._read, None

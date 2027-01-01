@@ -43,6 +43,7 @@ from pathlib import Path
 import re
 
 from . import control, gun_modes, seat_map
+from ..disk_names import disk_tag
 from ..machine_cores import no_session
 from .control import CHECK_FAILED, CHECK_MISSING, CHECK_NO_REPORT, CHECK_OTHER, CHECK_REBUILT, CHECK_SAME, MODE_FULL, MODE_PORTABLE
 
@@ -361,7 +362,6 @@ class LocalLibrary:
         cannot be found from one disc's: the title then decides). Nothing to reconvert is offered: the host's grouping differs.
         Only for a machine whose discs were exported one per disc before (its profile's `earlier_games`: the PlayStation); the other
         machines' numbered disks (« Disk 1 of 2 ») keep their « not found », and no report of theirs is read here."""
-        from ..rom_sources import disk_tag
         profile = _profile(game.machine)
         if profile is None or getattr(profile, 'earlier_games', None) is None:
             return False

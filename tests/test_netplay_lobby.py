@@ -655,13 +655,20 @@ def host_pick(machine='nes', **changes) -> control.Game:
 
 class ImportTests(unittest.TestCase):
     def test_the_check_needs_neither_pillow_nor_the_game_list(self):
-        """The phone runs the lobby without them: a game read and compared loads neither, in a process of its own."""
-        code = ("import sys; from retrorecomp.netplay import lobby_check, lobby_client; "
+        """The phone runs the lobby without them: a game read and compared, and one this PC does not hold (with the PlayStation's
+        discs grouped otherwise), load neither, in a process of its own."""
+        code = ("import sys; from types import SimpleNamespace as N; from unittest import mock; "
+                "from retrorecomp.netplay import lobby_check, lobby_client; "
                 "[lobby_check.game_from_report({'system': {'id': name}, 'version': '1.20.0'}) for name in ('sms', 'amiga')]; "
+                "disc = N(system='psx', title='Game', identity='', executable='', report=''); "
+                "library = lobby_check.LocalLibrary(N(snapshot=lambda: [disc])); "
+                "library._read = lambda entry: {'rom': {'name': 'Game (Disc 1).cue'}}; "
+                "host = lambda machine: mock.Mock(machine=machine, rom=bytes(32), title='Game', run_options=''); "
+                "print([library.check(host(name)).status for name in ('nes', 'psx')]); "
                 "print(sorted({'PIL', 'retrorecomp.compiled_games'} & set(sys.modules)))")
         done = subprocess.run([sys.executable, '-B', '-c', code], capture_output=True, text=True, timeout=60,
                               cwd=Path(__file__).resolve().parents[1], creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
-        self.assertEqual((done.stdout.strip(), done.stderr), ('[]', ''))
+        self.assertEqual((done.stdout.split('\n')[:2], done.stderr), ([str([control.CHECK_MISSING, control.CHECK_OTHER]), '[]'], ''))
 
 
 class CheckTests(unittest.TestCase):

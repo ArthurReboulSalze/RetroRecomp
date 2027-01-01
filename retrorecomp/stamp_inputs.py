@@ -216,7 +216,7 @@ INTERFACE_MODULES = frozenset(('__init__', 'i18n', 'interface_strings',
                                'upstreams',
                                # Measures the time of each phase of a conversion; changes nothing a game is or does.
                                'timings',
-                               'game_details','game_metadata','rom_sources',
+                               'game_details','game_metadata','rom_sources','disk_names',
                                # EmulationStation's gamelist.xml beside the games, written after a conversion and read for the card.
                                'gamelist_xml',
                                # The icons of the games folder and of each machine's folder in the file manager (desktop.ini, .directory):
