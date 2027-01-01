@@ -5,9 +5,9 @@ adding or changing one moves no machine's stamp and makes no export out of date;
 new picture. machine_icons fetches, checks and serves them.
 """
 
-COMMIT = 'b37992bca5953c4b2ac3cb51a2dd5b19bbcdb7a7'
+COMMIT = '54dbceae8b325ef4afb320fd7cc7aef6b98ddd11'
 
-# Machine id -> (file of the set, SHA-256). The set's Commodore 64 icon waits for that machine.
+# Machine id -> (file of the set, SHA-256). The set's Game & Watch icon waits for that machine.
 # tests/test_machine_icons.py fails when a profile has none and is not named there.
 ICONS = {
     'sms': ('Master-System.png', '4a7236bf1b8dd231f9756335bf61065296d1526b1b647416b02258a8e145df4b'),
@@ -42,6 +42,9 @@ ICONS = {
     'mitchell': ('Mitchell.png', '70b5d7e1d222212d422a42d388d98c77521c47a17e5cc8c6d9cd84cf99a156f5'),
     'amiga': ('Commodore-Amiga.png', 'a60e3cf3acc306c84a76cdd77680342c21d6adfdd8930b775ccf117e9752b43e'),
     'a1200': ('Commodore-Amiga-1200.png', '580eb317d7fe2caa44a2bb7475902f40c7fec43090fc6a9be18677b2a27e50a3'),
+    'cd32': ('Commodore-Amiga-CD32.png', 'dc8d22806d9458f56e0b5858a9305ba76b8ffd8b6c7afdc2b42ac56f4622eb5f'),
+    'cdtv': ('Commodore-CDTV.png', 'be77d8b2d3e5822f00d9b64b147b33f9945a13b7f1a603f663ed71fa60a4fe68'),
+    'c64': ('Commodore-64.png', 'fc8af96b916f85d37be3883e2b95261f47ed849341828f7882d695232e86ff40'),
     'atarist': ('Atari-ST.png', '177fbadf5cfb96e097b05980e65798c264d75394d79b57ce07df9f177f1ee90d'),
     'x68': ('X68000.png', '8d0991499f7066e854d6a98a5a2db9efca616407bba1f4dd8de0a41b5c93333d'),
     'msx': ('MSX.png', 'a64a00e6079f07e956526626d8372d3094c53ba3e563f2db1be81b92193a2eb1'),
