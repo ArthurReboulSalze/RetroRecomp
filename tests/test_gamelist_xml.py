@@ -1,4 +1,5 @@
 """EmulationStation gamelist.xml: written and merged beside the games, read for the card (retrorecomp/gamelist_xml.py)."""
+import errno
 import hashlib
 from io import BytesIO
 import json
@@ -343,8 +344,33 @@ class OldMediaMove(unittest.TestCase):
         self.assertFalse((self.games / 'media').exists())
         self.assertEqual(self.held(self.new), {'Alpha.png': b'alpha', 'Beta.png': b'beta'})
 
+    def test_same_disk_renames_and_writes_nothing(self):
+        with mock.patch.object(gamelist_xml, '_atomic', side_effect=AssertionError('written again')):
+            self.move()
+        self.assertEqual(self.held(self.new), {'Alpha.png': b'alpha', 'Beta.png': b'beta'})
+        self.assertFalse((self.games / 'media').exists())
+
+    def test_another_disk_copies_then_removes(self):
+        replace = os.replace
+
+        def across(source, target):
+            if Path(source).parent == self.old:
+                raise OSError(errno.EXDEV, 'another disk')
+            replace(source, target)
+        with mock.patch('retrorecomp.gamelist_xml.os.replace', across):
+            self.move()
+        self.assertEqual(self.held(self.new), {'Alpha.png': b'alpha', 'Beta.png': b'beta'})
+        self.assertFalse((self.games / 'media').exists())
+
     def test_file_in_use_is_tried_again(self):
-        with mock.patch.object(Path, 'unlink', side_effect=PermissionError('held')):
+        replace = os.replace
+
+        def held(source, target):
+            if Path(source).parent == self.old:
+                raise PermissionError('held')
+            replace(source, target)
+        with mock.patch('retrorecomp.gamelist_xml.os.replace', held), \
+                mock.patch.object(Path, 'unlink', side_effect=PermissionError('held')):
             self.move()
         self.assertEqual(self.held(self.old), {'Alpha.png': b'alpha', 'Beta.png': b'beta'})
         self.move()

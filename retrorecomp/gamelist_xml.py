@@ -406,8 +406,8 @@ def _drop_empty(*places: Path) -> None:
 
 def _move_covers(folder: Path) -> None:
     """The covers 1.20.0 and before put at <games folder>/media/<machine folder>/covers go to the new place. Ours only: the
-    names of the folder's record whose picture still has the hash written there. A copy is whole before the old file goes, a
-    name another picture holds is left where it is, and whatever could not move is tried again the next time. Nothing moves
+    names of the folder's record whose picture still has the hash written there. On the same disk the file is renamed (nothing
+    is written); else its copy is whole before the old file goes. A name another picture holds is left where it is, and whatever could not move is tried again the next time. Nothing moves
     when the data folder is redirected: the games folder may then be the player's and the new place a scratch one."""
     tree = folder.parent / MEDIA
     old = tree / folder.name / COVERS
@@ -432,7 +432,11 @@ def _move_covers(folder: Path) -> None:
                 continue        # the player changed it: theirs now
             if not target.exists():
                 target.parent.mkdir(parents=True, exist_ok=True)
-                _atomic(target, data)
+                try:
+                    os.replace(source, target)
+                    continue
+                except OSError:         # another disk, or a file held: a copy, then the old file goes
+                    _atomic(target, data)
             elif _sha(target.read_bytes()) != written:
                 continue        # the same machine and file name in another games folder got there first
             source.unlink()
