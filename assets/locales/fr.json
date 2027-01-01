@@ -925,6 +925,10 @@
     "mono (built-in speaker)": "mono (haut-parleur)",
     "stereo (headphone jack)": "stéréo (prise casque)"
   },
+  "runtime:gamewatch": {
+    "Always on top": "Toujours visible",
+    "Drag the console to move it": "Fais glisser la console pour la déplacer"
+  },
   "runtime:gba": {
     "This quick state was made with another BIOS": "Cet état rapide a été fait avec un autre BIOS"
   },

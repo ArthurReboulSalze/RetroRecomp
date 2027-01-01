@@ -66,7 +66,7 @@ README_LEGEND = (
     '[All the details, on the page of the table](docs/MACHINES.md#how-to-read-it).',
 )
 # The page of each emulated category (profile.emulated): these have no column in the matrix, so no entry in its table of pages.
-EMULATED_PAGES = {'scummvm': 'SCUMMVM.md'}
+EMULATED_PAGES = {'scummvm': 'SCUMMVM.md', 'gnw': 'GAME_AND_WATCH.md'}
 # The two multiplayer modes, short (Arthur, 2 Dec 2026: « Advanced rollback », « Standard synchronised », no parentheses).
 ADVANCED = 'Advanced rollback'
 STANDARD = 'Standard synchronised'
@@ -242,7 +242,7 @@ def performance_note() -> str:
 
 
 # The README's heading row of each family (console_menu.FAMILIES).
-FAMILY_HEADINGS = {'home': 'Home consoles', 'handheld': 'Handhelds', 'arcade': 'Arcade', 'computer': 'Computers', 'adventure': 'Adventure'}
+FAMILY_HEADINGS = {'home': 'Home consoles', 'handheld': 'Handhelds', 'arcade': 'Arcade', 'computer': 'Computers', 'adventure': 'Emulated'}
 
 
 def emulated_categories() -> list[tuple[str, str, str]]:
@@ -308,7 +308,7 @@ def render(text: str) -> str:
 
 def table_rows(text: str) -> list[dict]:
     """The machines of the coloured table (machine_table.tables), by family then by name, the experimental ones after the supported
-    ones (Arthur, 14 November and 15 December 2026); an emulated category is a family of its own (Adventure), last. A machine no
+    ones (Arthur, 14 November and 15 December 2026); the emulated categories are a family of their own (Emulated), last. A machine no
     installation lists yet (SystemProfile.developer_only) is not in it."""
     from retrorecomp.console_menu import FAMILIES, FAMILY
     from retrorecomp.systems import ALL_PROFILES
@@ -318,7 +318,7 @@ def table_rows(text: str) -> list[dict]:
     found = [{'id': row['id'], 'name': row['name'], 'status': row['status'], 'percent': row['percent'], 'page': pages[row['id']], 'emulated': False}
              for row in gauges(text) if row['id'] not in unlisted]
     found += [{'id': console, 'name': name, 'status': status, 'percent': 0, 'page': EMULATED_PAGES[console], 'emulated': True}
-              for console, name, status in emulated_categories()]
+              for console, name, status in emulated_categories() if console not in unlisted]
     for row in found:
         row.update(family=rank(row['id']), starred=row['id'] in EMULATOR_CORE + EXPERIMENTAL_ON_CORE,
                    multiplayer=multiplayer.get(row['id'], 'not offered'), cpu=cpu.get(row['id'], ''))

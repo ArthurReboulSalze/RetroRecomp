@@ -202,6 +202,14 @@ qualified by another player, MSX-MUSIC's level compared on games, independent ha
 Supported since 1.7.1 as a category of its own, emulated and 0 % native by design ([SCUMMVM.md](SCUMMVM.md)). Next: Ogg Vorbis, FLAC and MP3 decoders
 (games that need CD audio rips or compressed speech), and the witness on Linux of more engine families.
 
+### LCD handhelds (Game & Watch)
+
+In development since 1 January 2027, for 1.21: emulated and 0 % native by nature, beside the ScummVM adventures ([GAME_AND_WATCH.md](GAME_AND_WATCH.md)). The 54
+games of one collection run on Windows, each in its own window, and on Linux x86-64, on hidden screens only. Next: the owner's play, and a real Linux desktop.
+At the opening: its row and its own note in the credits (the strings `credits_gamewatch_engine` and `credits_gamewatch_status` are ready), its folder names in
+`assets/rom-folders.json`, its weight in `core_budget.LIGHT`, its limit in ZIPs (`archived_rom_limits`), and the player's warning « The game's script fails now
+and then » in the eight languages.
+
 ## Planned after that
 
 Six machines close to the hardware already converted came next (November 2026), in this order. Each follows the

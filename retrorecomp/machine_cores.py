@@ -201,6 +201,7 @@ ONE_CORE: dict[str, OneCore] = {
     'n64': OneCore('Mupen64Plus-Next (libretro)', 'libretro'),
     'c64': OneCore('VirtualC64 (Dirk W. Hoffmann)', 'Dirk W. Hoffmann'),
     'scummvm': OneCore('ScummVM', 'ScummVM'),
+    'gnw': OneCore('gw-libretro (leiradel)', 'leiradel'),
     'konami': ARCADE, 'gx400': ARCADE, 'sys16': ARCADE, 'sys18': ARCADE, 'xboard': ARCADE, 'yboard': ARCADE,
     'sys24': replace(ARCADE, parts=(SEGAGENESISRECOMP, MUSASHI, YMFM, MAME)),          # two 68000, no Z80
     'sys32': replace(ARCADE, parts=(Z80, YMFM, MAME)),                                 # a V60, MAME's

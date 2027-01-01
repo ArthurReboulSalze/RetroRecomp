@@ -925,6 +925,10 @@
     "mono (built-in speaker)": "mono (altoparlante)",
     "stereo (headphone jack)": "stereo (cuffie)"
   },
+  "runtime:gamewatch": {
+    "Always on top": "Sempre in primo piano",
+    "Drag the console to move it": "Trascina la console per spostarla"
+  },
   "runtime:gba": {
     "This quick state was made with another BIOS": "Questo stato rapido è stato fatto con un altro BIOS"
   },
@@ -1362,6 +1366,8 @@
     "credits_emulated": "Emulato (0 % nativo) · componente GPL-3.0",
     "credits_fm_sound": "Audio FM (YM2151, YM3438) · Aaron Giles",
     "credits_game_names": "Nomi dei giochi: libretro-database, da No-Intro e Redump · CC BY-SA 4.0 · scaricati dal tuo convertitore, mai ridistribuiti",
+    "credits_gamewatch_engine": "Motore di script · Andre Leiradella",
+    "credits_gamewatch_status": "Emulato (0 % nativo)",
     "credits_gba_bios": "BIOS libero (LGPL) · coolbho3k, dal BIOS di Cult-of-GBA (DenSinH, fleroviux)",
     "credits_hardware": "Runtime hardware del sistema",
     "credits_intro": "Retro-Recomp riunisce programmi indipendenti: ricompilatori e runtime per ogni sistema con un’unica interfaccia di conversione.",
@@ -1528,7 +1534,7 @@
     "fallback_cycles": "Fallback: fino a {cycles} cicli interpretati per scenario · hardware non verificato",
     "fallback_device": "Chip della cartuccia {chip}: {instructions} istruzioni del chip interpretate ({per_frame:g} per fotogramma)",
     "fallback_other_cpu": "processore {number} ({name}) {opcodes} istruzioni",
-    "family_adventure": "Avventura",
+    "family_adventure": "Emulati",
     "family_arcade": "Arcade",
     "family_computer": "Computer",
     "family_handheld": "Portatili",
@@ -2400,6 +2406,8 @@
     "options_gba_note": "Profilo Game Boy Advance: cartucce .gba (o uno ZIP che ne contiene una) per un giocatore. Con emibios, un BIOS libero, o con il tuo (gba_bios.bin). Il codice nativo viene da ciò che il gioco è stato visto eseguire; il resto resta interpretato e contato. Salvataggi a batteria e orologio della cartuccia inclusi; cavo link in una partita multigiocatore per ogni gioco (il codice che esegue solo il cavo è interpretato e contato finché il gioco non è stato verificato); niente e-Reader né sensori della cartuccia. Menu, filtri e F8/F9 comuni.",
     "options_gbc": "Game Boy Color",
     "options_general": "Generale",
+    "options_gnw": "Giochi LCD (Game & Watch)",
+    "options_gnw_note": "Game & Watch e altri giochi LCD dai tuoi file .mgw, emulati (0 % di codice nativo): un .mgw è una simulazione della console, non il suo programma. Ogni gioco è la sua console, disegnata per intero, in una finestra con la sua forma. Trascinala per spostarla, fai clic sui suoi pulsanti, gira la rotella per le dimensioni, clic destro per il menu.",
     "options_gx400": "Konami GX400",
     "options_gx400_note": "Schede arcade Konami della famiglia GX400 (Salamander, Gradius, TwinBee, Nemesis…): romset ZIP di MAME o FBNeo, riconosciuti dai CRC delle loro ROM. I giochi del Bubble System non sono convertiti. Nessuna ROM scaricata o fornita.",
     "options_konami": "Konami 68000",
@@ -2791,6 +2799,7 @@
     "scan_note_gba": "Consigliato: Standard: il gioco gira senza finestra su percorsi scritti, ciascuno confrontato con l’interprete del motore. Il codice che i percorsi non raggiungono resta interpretato e contato.",
     "scan_note_gbc": "Consigliato: Standard con validazione approfondita. La scoperta sul Game Boy è veloce e il confronto istruzione per istruzione costa poco. Esteso aggiunge un percorso di 18.000 frame, utile per RPG e giochi che caricano codice tardi; Approfondito ne aggiunge un secondo. Rapido salta il replay vario e il confronto approfondito: riservalo alle prove.",
     "scan_note_gg": "Consigliato: Standard, come per il Master System. I percorsi Game Gear premono anche Start, quindi Esteso raggiunge schermate di opzioni e seconde modalità che il percorso di gioco fisso salta. Approfondito aggiunge raramente più di percorsi sonori; Rapido serve a verificare un’impostazione.",
+    "scan_note_gnw": "Nessuna analisi: il gioco è uno script, interpretato; nulla viene ricompilato o appreso.",
     "scan_note_gx400": "Consigliato: Standard: la modalità demo più un percorso di gioco con credito. Rapido mantiene solo il percorso di gioco; Esteso aggiunge un percorso pseudo-casuale di 18.000 fotogrammi, Approfondito due.",
     "scan_note_konami": "Consigliato: Standard: la modalità demo più un percorso di gioco con credito. Rapido mantiene solo il percorso di gioco; Esteso aggiunge un percorso pseudo-casuale di 18.000 fotogrammi, Approfondito due.",
     "scan_note_md": "Consigliato: Standard, il valore qualificato predefinito (circa 2 minuti per Sonic). Esteso aggiunge una demo di 12.000 frame, i replay predefiniti e un percorso pseudocasuale (circa 8 minuti). Approfondito raddoppia tutto; sui giochi di prova ha trovato solo percorsi aggiuntivi del driver audio, quindi tienilo per cartucce nuove piuttosto che per la libreria qualificata.",

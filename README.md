@@ -97,6 +97,7 @@ More help: [your first game](docs/INSTALLING.md#your-first-game), [Linux](docs/I
 
 33 machines are statically recompiled, eight more are supported on an emulator core (the asterisk: native code for their main CPU),
 and Adventure (ScummVM) comes beside them: point-and-click games, emulated, [a category of its own](docs/SCUMMVM.md).
+In development beside it: LCD handhelds (Game & Watch), emulated too, each in a window of its console's shape ([what it is](docs/GAME_AND_WATCH.md)).
 Each name opens the machine's page: what it takes, and its limits. The table also has [a page of its own](docs/MACHINES.md).
 See too [what each version brought](docs/RELEASE_NOTES.md) and [what is planned](docs/ROADMAP.md#next-machines-order-of-1-december-2026).
 
@@ -168,7 +169,7 @@ See too [what each version brought](docs/RELEASE_NOTES.md) and [what is planned]
 <tr><td><a href="docs/ZX_SPECTRUM.md">ZX Spectrum</a></td><td><img src="MEDIAS/table/supported.svg" alt="supported"></td><td><img src="MEDIAS/table/bar-96.svg" alt="">&nbsp;&nbsp;<b>96&nbsp;%</b></td><td><img src="MEDIAS/table/advanced.svg" alt="">&nbsp;Advanced</td><td align="right">0.44&nbsp;ms</td><td align="right">0.40&nbsp;ms</td></tr>
 </table>
 
-### Adventure
+### Emulated
 
 <table>
 <tr><th width="196" align="left">Machine</th><th width="112" align="left">Status</th><th width="148" align="left">Qualification</th><th width="200" align="left">Multiplayer</th><th width="98" align="right">Windows</th><th width="84" align="right">Linux</th></tr>

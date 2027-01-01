@@ -7,7 +7,7 @@ new picture. machine_icons fetches, checks and serves them.
 
 COMMIT = '54dbceae8b325ef4afb320fd7cc7aef6b98ddd11'
 
-# Machine id -> (file of the set, SHA-256). The set's Game & Watch icon waits for that machine.
+# Machine id -> (file of the set, SHA-256).
 # tests/test_machine_icons.py fails when a profile has none and is not named there.
 ICONS = {
     'sms': ('Master-System.png', '4a7236bf1b8dd231f9756335bf61065296d1526b1b647416b02258a8e145df4b'),
@@ -53,4 +53,5 @@ ICONS = {
     'zxs': ('ZX-Spectrum.png', '1e2c2ef77a25f36a81e6bf7bcd6e6c9b5cdeb1ab5e37a26a0c56077321d68790'),
     'cpc': ('Amstrad-CPC.png', 'a4138129107a9644e528ad961ad73aa4003193f49c02e6f7f203c081ecbee5d0'),
     'scummvm': ('ScummVM.png', '6895f7e67ef9ba4a1cf9d3f9a5827b39b68a32156f4e84581c02f1d2d13746f0'),
+    'gnw': ('Game-and-Watch.png', '5bc04c34250bae3e5d9e6072b07a36b0a8e46952881c6afddf6cba86dd30c323'),
 }

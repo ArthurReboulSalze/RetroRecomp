@@ -5,7 +5,7 @@ small header field, so the menu shows a short label instead. The labels are data
 belong to the interface: this module moves no stamp. A machine without an entry shows its `name`.
 
 Each machine also belongs to a family (Arthur, 15 December 2026, after a player's remark that arcade boards and computers are no
-consoles): home consoles, handhelds, arcade boards, computers, and the adventure games apart. Every list of machines shows them by
+consoles): home consoles, handhelds, arcade boards, computers, and what is emulated apart. Every list of machines shows them by
 family, then by name, and the README's table is cut the same way. A family is presentation: it moves no stamp, and every
 registered machine has one (tests/test_machine_registry.py).
 """
@@ -25,7 +25,7 @@ MENU_LABELS = {
     'sys18': 'System 18', 'sys24': 'System 24', 'sys32': 'System 32', 'xboard': 'X Board', 'yboard': 'Y Board',
     'amiga': 'Amiga 500', 'a1200': 'Amiga 1200', 'cd32': 'Amiga CD32', 'cdtv': 'CDTV', 'c64': 'C64', 'cpc': 'CPC', 'atarist': 'ST', 'msx': 'MSX', 'msx2': 'MSX2',
     'msx2plus': 'MSX2+', 'x68': 'X68000', 'zxs': 'ZX Spectrum',
-    'scummvm': 'ScummVM',
+    'scummvm': 'ScummVM', 'gnw': 'Game & Watch',
 }
 
 # The labels that are words, not names: translated in the interface's language (Arthur, 16 December 2026: « Cartes 68000 »). The
@@ -47,7 +47,7 @@ MAKER = {
     'sys24': 'Sega', 'sys32': 'Sega', 'xboard': 'Sega', 'yboard': 'Sega',
     'amiga': 'Commodore', 'a1200': 'Commodore', 'cd32': 'Commodore', 'cdtv': 'Commodore', 'c64': 'Commodore', 'cpc': 'Amstrad', 'atarist': 'Atari', 'msx': 'MSX',
     'msx2': 'MSX', 'msx2plus': 'MSX', 'x68': 'Sharp', 'zxs': 'Sinclair',
-    'scummvm': '',
+    'scummvm': '', 'gnw': '',
 }
 
 # The families in the order the lists show them, and each machine's.
@@ -60,7 +60,7 @@ FAMILY = {
     'sys24': 'arcade', 'sys32': 'arcade', 'xboard': 'arcade', 'yboard': 'arcade',
     'amiga': 'computer', 'a1200': 'computer', 'atarist': 'computer', 'x68': 'computer', 'msx': 'computer', 'msx2': 'computer',
     'msx2plus': 'computer', 'zxs': 'computer', 'cpc': 'computer', 'c64': 'computer',
-    'scummvm': 'adventure',
+    'scummvm': 'adventure', 'gnw': 'adventure',
 }
 
 # Width of the closed field, in characters of its font; a label that needs more makes the field wider.

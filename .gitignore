@@ -102,6 +102,7 @@ docs/upgrades/*
 !docs/MULTIPLAYER.md
 !docs/LIGHT_PHASER.md
 !docs/VIDEO.md
+!docs/GAME_AND_WATCH.md
 !docs/GAME_STATES.md
 !docs/SYSTEM_PROFILES.md
 !docs/GAME_GEAR.md
