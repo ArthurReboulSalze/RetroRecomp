@@ -9,6 +9,7 @@ CLAUDE.md
 CONTRIBUTING.md
 LICENSE
 MEDIAS/RetroRecomp_Collection_en.png
+MEDIAS/RetroRecomp_Converter_Retro_en.png
 MEDIAS/RetroRecomp_Converter_en.png
 MEDIAS/RetroRecomp_Credits_zh.png
 MEDIAS/RetroRecomp_F2_Menu_en.png
