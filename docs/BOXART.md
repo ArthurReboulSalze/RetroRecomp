@@ -363,6 +363,26 @@ so also absolute. GNOME Files uses it; Nemo and Caja probably do. Known limits o
 share, ignored by KDE while folder previews are on. The commands and files are tested with `gio` replaced; in WSL `gio set` answers
 « not supported » (no gvfs metadata), so the look was never seen.
 
+## Covers for front-ends
+
+With « Write gamelist.xml » on, each game's cover is also copied for a front-end such as ES-DE, to
+`Artwork/<machine folder>/covers/<exe name>.png` in Retro-Recomp's own folder, beside the default `Games` (also when your games
+folder is elsewhere). `gamelist.xml` stays in the machine folder and names no picture.
+
+- Only the pictures Retro-Recomp wrote are ever replaced (their hashes are in the machine folder's
+  `datas/gamelist-images.json`). A picture you put there, or changed, is left alone.
+- Two games folders with the same machine folder and game file name share one picture: the one written first stays.
+- The uninstallers keep `Artwork`, as they keep your games.
+- Before 1.21 the covers were in `Games/media`. The first start of 1.21 moves those Retro-Recomp wrote; yours stay where
+  they are, and a folder that is left empty goes. A cover that cannot be moved yet (disk away, file open) stays and is tried
+  again at the next start.
+
+**ES-DE** reads one media folder for all its systems: *Main menu > Other settings > Game media directory* (see
+[its user guide](https://gitlab.com/es-de/emulationstation-de/-/blob/master/USERGUIDE.md)). Set it to Retro-Recomp's `Artwork`
+folder, and move there whatever else you keep in your current one. The covers show for a system that ES-DE names exactly as
+the machine folder is named (`Mega Drive`, not `megadrive`). Batocera and RetroBat show the pictures their gamelist names:
+Retro-Recomp names none, so they do not show these.
+
 ## Removing a cover
 
 **Remove the box art** (the front-end's Actions menu, the right-click menu of Compiled Games; one game or a selection) puts the machine's icon in the

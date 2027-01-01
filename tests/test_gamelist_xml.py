@@ -1,14 +1,19 @@
 """EmulationStation gamelist.xml: written and merged beside the games, read for the card (retrorecomp/gamelist_xml.py)."""
+import hashlib
 from io import BytesIO
+import json
+import os
 from pathlib import Path
 import tempfile
+import threading
+import types
 import unittest
 from unittest import mock
 import xml.etree.ElementTree as ET
 
 from PIL import Image
 
-from retrorecomp import gamelist_xml
+from retrorecomp import gamelist_xml, paths
 from retrorecomp.compiled_games import Game
 from retrorecomp.game_details import Cards
 
@@ -19,11 +24,21 @@ def png(colour=(200, 30, 30)):
     return buffer.getvalue()
 
 
+def installation(case, root) -> Path:
+    """Play an installation under `root` (its program folder, datas included), never this checkout's Export."""
+    for patch in (mock.patch.dict(os.environ), mock.patch.object(paths, 'ROOT', root / 'install')):
+        patch.start()
+        case.addCleanup(patch.stop)
+    os.environ.pop(paths.DATA_DIRECTORY_VARIABLE, None)
+    return root / 'install' / 'Export'
+
+
 class GamelistTests(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
         root = Path(self.temp.name)
+        program = installation(self, root)
         self.folder = root / 'Games' / 'nes'
         self.folder.mkdir(parents=True)
         self.cards = Cards(root / 'data')
@@ -37,7 +52,7 @@ class GamelistTests(unittest.TestCase):
         self.cards.save_metadata(alpha, 'fr', dict(title='Quete Alpha', description='Un jeu.'))
         self.cards.set_cover(alpha, png())
         self.path = self.folder / 'gamelist.xml'
-        self.media = root / 'Games' / 'media' / 'nes' / 'covers'
+        self.media = program / 'Artwork' / 'nes' / 'covers'
 
     def write(self):
         return gamelist_xml.write_games(self.games, self.cards, names={})
@@ -274,6 +289,177 @@ class GamelistTests(unittest.TestCase):
 
 
 NAME_FILE = 'gamelist.xml'
+
+
+class OldMediaMove(unittest.TestCase):
+    """The covers 1.20.0 put in <games folder>/media move to the program's Artwork folder (1.21), ours only."""
+
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.root = Path(self.temp.name)
+        self.program = installation(self, self.root)
+        self.games = self.root / 'Games'
+        self.new = self.program / 'Artwork' / 'nes' / 'covers'
+        self.folder, self.old = self.machine(self.games, {'Alpha.png': b'alpha', 'Beta.png': b'beta'})
+
+    def machine(self, games, ours):
+        """A machine folder as 1.20.0 left it: the covers beside the machine folders, their hashes in its datas."""
+        folder, old = games / 'nes', games / 'media' / 'nes' / 'covers'
+        (folder / 'datas').mkdir(parents=True)
+        old.mkdir(parents=True)
+        for name, data in ours.items():
+            (old / name).write_bytes(data)
+        record = {name: hashlib.sha256(data).hexdigest() for name, data in ours.items()}
+        (folder / 'datas' / 'gamelist-images.json').write_text(json.dumps(record), encoding='utf-8')
+        return folder, old
+
+    def move(self):
+        gamelist_xml.move_old_media([self.games])
+
+    def held(self, folder):
+        return {path.name: path.read_bytes() for path in folder.iterdir()}
+
+    def test_ours_move_and_empty_folders_go(self):
+        self.move()
+        self.assertEqual(self.held(self.new), {'Alpha.png': b'alpha', 'Beta.png': b'beta'})
+        self.assertFalse((self.games / 'media').exists())
+        self.move()                                                     # once moved, nothing more happens
+        self.assertEqual(self.held(self.new), {'Alpha.png': b'alpha', 'Beta.png': b'beta'})
+
+    def test_players_pictures_stay_where_they_are(self):
+        (self.old / 'Beta.png').write_bytes(b'changed by the player')
+        (self.old / 'Mine.png').write_bytes(b'mine')
+        (self.games / 'media' / 'snes').mkdir()
+        self.move()
+        self.assertEqual(self.held(self.old), {'Beta.png': b'changed by the player', 'Mine.png': b'mine'})
+        self.assertEqual(self.held(self.new), {'Alpha.png': b'alpha'})
+        self.assertTrue((self.games / 'media' / 'snes').is_dir())
+
+    def test_interrupted_after_the_copy(self):
+        self.new.mkdir(parents=True)
+        (self.new / 'Alpha.png').write_bytes(b'alpha')
+        self.move()
+        self.assertFalse((self.games / 'media').exists())
+        self.assertEqual(self.held(self.new), {'Alpha.png': b'alpha', 'Beta.png': b'beta'})
+
+    def test_file_in_use_is_tried_again(self):
+        with mock.patch.object(Path, 'unlink', side_effect=PermissionError('held')):
+            self.move()
+        self.assertEqual(self.held(self.old), {'Alpha.png': b'alpha', 'Beta.png': b'beta'})
+        self.move()
+        self.assertFalse((self.games / 'media').exists())
+        self.assertEqual(self.held(self.new), {'Alpha.png': b'alpha', 'Beta.png': b'beta'})
+
+    def test_failed_copy_loses_nothing(self):
+        with mock.patch('retrorecomp.gamelist_xml.os.replace', side_effect=OSError('full')):
+            self.move()
+        self.assertEqual(self.held(self.old), {'Alpha.png': b'alpha', 'Beta.png': b'beta'})
+        self.assertFalse((self.program / 'Artwork').exists())        # no empty kind folder left behind
+
+    def test_games_folder_away_then_back(self):
+        away = self.root / 'away'
+        self.games.rename(away)
+        gamelist_xml.move_old_media([self.games], [self.folder])
+        away.rename(self.games)
+        self.move()
+        self.assertEqual(self.held(self.new), {'Alpha.png': b'alpha', 'Beta.png': b'beta'})
+
+    def test_two_games_folders_keep_the_first_picture(self):
+        other_games = self.root / 'Elsewhere'
+        other, other_old = self.machine(other_games, {'Alpha.png': b'another alpha'})
+        self.move()
+        gamelist_xml.move_old_media([other_games])
+        self.assertEqual((self.new / 'Alpha.png').read_bytes(), b'alpha')
+        self.assertEqual((other_old / 'Alpha.png').read_bytes(), b'another alpha')      # not lost, not overwriting
+        card = self.root / 'card.png'
+        card.write_bytes(b'a newer alpha of the other folder')
+        gamelist_xml._copy_cover(other, 'Alpha', card, gamelist_xml._our_covers(other))
+        self.assertEqual((self.new / 'Alpha.png').read_bytes(), b'alpha')
+
+    def test_other_folders_of_the_library_move_too(self):
+        hacks, old = self.machine(self.games / 'Hacks', {'Gamma.png': b'gamma'})
+        gamelist_xml.move_old_media([self.games], [hacks])
+        self.assertEqual((self.new / 'Gamma.png').read_bytes(), b'gamma')
+        self.assertFalse(old.exists())
+
+    def test_games_folder_that_is_the_program_folder(self):
+        folder, old = self.machine(self.program, {'Gamma.png': b'gamma'})
+        gamelist_xml.move_old_media([self.program])
+        self.assertEqual((self.new / 'Gamma.png').read_bytes(), b'gamma')
+        self.assertFalse((self.program / 'media').exists())
+
+    def link(self, target, link):
+        try:
+            if os.name == 'nt':
+                import _winapi
+                _winapi.CreateJunction(str(target), str(link))
+            else:
+                os.symlink(target, link, target_is_directory=True)
+        except OSError as error:
+            self.skipTest(f'no link here: {error}')
+
+    def test_artwork_linked_to_the_old_media_deletes_nothing(self):
+        self.program.mkdir(parents=True)
+        self.link(self.games / 'media', self.program / 'Artwork')
+        self.move()
+        self.assertEqual(self.held(self.old), {'Alpha.png': b'alpha', 'Beta.png': b'beta'})
+
+    def test_redirected_data_folder_moves_nothing(self):
+        os.environ[paths.DATA_DIRECTORY_VARIABLE] = str(self.root / 'scratch')
+        self.assertEqual(paths.artwork_directory(), self.root / 'scratch' / 'Artwork')
+        self.move()
+        self.assertEqual(self.held(self.old), {'Alpha.png': b'alpha', 'Beta.png': b'beta'})
+        self.assertFalse((self.root / 'scratch').exists())
+
+    def test_linked_media_folder_is_left_alone(self):
+        target = self.root / 'theirs'
+        (self.games / 'media').rename(target)
+        self.link(target, self.games / 'media')
+        self.move()
+        self.assertEqual(self.held(target / 'nes' / 'covers'), {'Alpha.png': b'alpha', 'Beta.png': b'beta'})
+
+    def test_record_never_reaches_outside(self):
+        outside = self.games / 'media' / 'outside.png'
+        outside.write_bytes(b'x')
+        record = {'../../outside.png': hashlib.sha256(b'x').hexdigest()}
+        (self.folder / 'datas' / 'gamelist-images.json').write_text(json.dumps(record), encoding='utf-8')
+        self.move()
+        self.assertTrue(outside.is_file())
+
+    def test_a_write_moves_first_then_updates_our_picture(self):
+        (self.folder / 'Alpha.exe').write_bytes(b'MZ')
+        game = Game(str(self.folder / 'Alpha.exe'), 'nes', 'a' * 64, 'Alpha')
+        cards = Cards(self.root / 'data')
+        cards.set_cover(game, png())
+        gamelist_xml.write_games([game], cards, names={})
+        self.assertEqual((self.new / 'Alpha.png').read_bytes(), (cards.folder(game) / 'cover.png').read_bytes())
+        self.assertEqual((self.new / 'Beta.png').read_bytes(), b'beta')
+        self.assertFalse((self.games / 'media').exists())
+
+    def test_the_window_asks_once_in_a_worker(self):
+        import ast
+        from retrorecomp.ui_bridge import Bridge
+        source = ast.parse((Path(__file__).resolve().parents[1] / 'retrorecomp' / 'ui_bridge.py').read_text(encoding='utf-8'))
+        start = next(node for node in ast.walk(source) if isinstance(node, ast.FunctionDef) and node.name == 'op_start_roms')
+        self.assertEqual(sum(getattr(node, 'attr', '') == 'move_media_at_start' for node in ast.walk(start)), 1)
+        seen, done = [], threading.Event()
+
+        def move(roots, folders=()):
+            seen.append((roots, folders, threading.current_thread().daemon))
+            done.set()
+        games = {name: Game(str(self.folder / name), 'nes', name[0] * 64, name) for name in ('a.exe', 'b.exe')}
+        inventory = types.SimpleNamespace(games=games, lock=threading.Lock())
+        window = types.SimpleNamespace(saved={'output': str(self.games), 'custom_output': True}, compiled_inventory=inventory)
+        with mock.patch.object(gamelist_xml, 'move_old_media', move):
+            Bridge.move_media_at_start(window)
+            Bridge.move_media_at_start(window)
+            self.assertTrue(done.wait(10))
+        self.assertEqual(len(seen), 1)
+        roots, folders, daemon = seen[0]
+        self.assertEqual(roots, [self.games, self.program / 'Games'])
+        self.assertEqual(folders, [self.folder])
+        self.assertTrue(daemon)
 
 if __name__ == '__main__':
     unittest.main()

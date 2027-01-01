@@ -1,8 +1,12 @@
 """EmulationStation's `gamelist.xml` (Batocera, ES-DE, RetroBat), read and written beside the converted games.
 
 * Write (`write_games`): one `<game>` per executable of a machine folder, with the card's name, description, date,
-  developer, publisher, genre and players (metadata only, as ES-DE; no media path). The cover is copied to ES-DE's parallel
-  tree, <Games root>/media/<machine folder>/covers/<exe name>.png. A file the player or a scraper already holds is merged, never replaced: entries that
+  developer, publisher, genre and players (metadata only, as ES-DE; no media path). The cover is copied to
+  Artwork/<machine folder>/covers/<exe name>.png in the program's folder (paths.artwork_directory: beside the default Games,
+  also when the player's games folder is elsewhere; `move_old_media` brings what older versions put in <games folder>/media). The machine folder's
+  datas/gamelist-images.json keeps the hash of each picture written: only those are ever replaced or moved, and of two games
+  folders with the same machine and file name the first picture stays.
+  A file the player or a scraper already holds is merged, never replaced: entries that
   are not ours stay as they are, a field of ours that has text is never overwritten, unknown tags, attributes and comments are
   kept, and the file is written atomically. The content is English only (the card's English record only; a field with no English text is left empty).
 * Read (`entry_for`): the fields of the entry that names a game, for the card's empty fields and the cover. A folder's file is
@@ -22,6 +26,7 @@ import threading
 import xml.etree.ElementTree as ET
 
 from .game_logs import swallowed
+from .paths import data_directory, artwork_directory, real_data_directory
 
 NAME = 'gamelist.xml'
 MEDIA = 'media'
@@ -356,15 +361,15 @@ def _keep_covers(folder: Path, table: dict) -> None:
 
 
 def _copy_cover(folder: Path, stem: str, source: Path, ours: dict) -> str:
-    """Put the card's cover at <Games root>/media/<machine folder>/covers/<stem>.png (ES-DE's parallel media tree, found from
-    the game's file name; the gamelist names no image) when it is missing, or when it is the picture we wrote earlier and the
+    """Put the card's cover at Artwork/<machine folder>/covers/<stem>.png (paths.artwork_directory; found from the game's file
+    name, the gamelist names no image) when it is missing, or when it is the picture we wrote earlier and the
     card's changed. A picture of the player's there is left as it is."""
     try:
         data = source.read_bytes()
     except OSError:
         return ''
     name = f'{stem}.png'
-    target = folder.parent / MEDIA / folder.name / COVERS / name
+    target = artwork_directory() / folder.name / COVERS / name
     fresh = _sha(data)
     if target.is_file():
         try:
@@ -382,6 +387,75 @@ def _copy_cover(folder: Path, stem: str, source: Path, ours: dict) -> str:
         _atomic(target, data)
         ours[name] = fresh
     return str(target)
+
+
+def _linked(path: Path) -> bool:
+    return path.is_symlink() or path.is_junction()
+
+
+def _drop_empty(*places: Path) -> None:
+    """Remove these folders, deepest first, while they are empty (rmdir refuses the others)."""
+    for place in places:
+        try:
+            place.rmdir()
+        except FileNotFoundError:
+            continue
+        except OSError:
+            break
+
+
+def _move_covers(folder: Path) -> None:
+    """The covers 1.20.0 and before put at <games folder>/media/<machine folder>/covers go to the new place. Ours only: the
+    names of the folder's record whose picture still has the hash written there. A copy is whole before the old file goes, a
+    name another picture holds is left where it is, and whatever could not move is tried again the next time. Nothing moves
+    when the data folder is redirected: the games folder may then be the player's and the new place a scratch one."""
+    tree = folder.parent / MEDIA
+    old = tree / folder.name / COVERS
+    new = artwork_directory() / folder.name / COVERS
+    try:
+        # a linked folder is the player's arrangement; a new place that is linked to the old one has the pictures already
+        if not tree.is_dir() or any(map(_linked, (tree, old.parent, old))) or (new.is_dir() and old.is_dir() and old.samefile(new)):
+            return
+    except OSError:
+        return
+    ours = _our_covers(folder)
+    if not ours or data_directory() != real_data_directory():
+        return
+    failed = False
+    for name, written in ours.items():
+        source, target = old / name, new / name
+        try:
+            if Path(name).name != name or not source.is_file():
+                continue
+            data = source.read_bytes()
+            if _sha(data) != written:
+                continue        # the player changed it: theirs now
+            if not target.exists():
+                target.parent.mkdir(parents=True, exist_ok=True)
+                _atomic(target, data)
+            elif _sha(target.read_bytes()) != written:
+                continue        # the same machine and file name in another games folder got there first
+            source.unlink()
+        except OSError as error:
+            failed = True
+            _log.info('cover not moved, tried again later (%s): %s', error, source)
+    _drop_empty(old, old.parent, tree)
+    if failed:
+        _drop_empty(new, new.parent, new.parent.parent)      # a kind's folder is there only when it holds something
+
+
+def move_old_media(roots, folders=()) -> None:
+    """Once per start (the window): move the covers of the machine folders of these games folders, and of these other folders."""
+    places = dict.fromkeys(map(Path, folders))
+    for root in map(Path, roots):
+        try:
+            if (root / MEDIA).is_dir():
+                places.update(dict.fromkeys(path for path in root.iterdir() if path.is_dir()))
+        except OSError:
+            pass
+    for folder in places:
+        with _write_lock:
+            _move_covers(folder)
 
 
 def write_folder(folder, games, cards, *, names=None) -> bool:
@@ -411,6 +485,7 @@ def _write_folder(folder, games, cards, names) -> bool:
             pass
         return False
     changed = False
+    _move_covers(folder)              # before the record changes: it says which old pictures are ours
     ours = _our_covers(folder)
     covers_before = dict(ours)
     from .game_names import disc_tags
