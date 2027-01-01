@@ -348,6 +348,39 @@ class CoverLink(unittest.TestCase):
         self.assertIsNone(self.image())                 # ours goes: it no longer leads there
         self.assertTrue((self.media / 'Alpha.png').is_file())
 
+    def profile(self, folder):
+        return mock.patch.object(Path, 'home', return_value=folder)
+
+    def test_the_players_name_never_lands_in_the_gamelist(self):
+        self.write()
+        program = self.media.parents[3]          # <profile>/Export/Artwork/nes/covers: the program under the profile
+        with self.profile(program):
+            self.assertTrue(self.write())       # the games are outside it: our old link goes
+        self.assertIsNone(self.image())
+        self.assertTrue((self.media / 'Alpha.png').is_file())
+        self.assertNotIn(program.name, self.path.read_text(encoding='utf-8'))
+        with self.profile(program.parent):      # both under the profile: its name is not on the way
+            self.write()
+        self.assertEqual(self.image(), self.LINK)
+        with self.profile(self.folder.parent):  # only the games under it: the way up names nothing
+            self.write()
+        self.assertEqual(self.image(), self.LINK)
+
+    def test_the_players_name_on_each_systems_own_paths(self):
+        if os.name == 'nt':
+            profile, outside = Path('C:/', 'Users', 'Jo'), Path('C:/Games')
+        else:
+            profile, outside = Path('/home/jo'), Path('/srv/games')
+        program = profile / 'Programs' / 'Retro-Recomp'
+        picture = program / 'Artwork' / 'nes' / 'covers' / 'Alpha.png'
+        with self.profile(profile):
+            self.assertIsNone(gamelist_xml._link_to(outside / 'nes', picture))
+            self.assertEqual(gamelist_xml._link_to(program / 'Games' / 'nes', picture), './../../Artwork/nes/covers/Alpha.png')
+            self.assertEqual(gamelist_xml._link_to(profile / 'Games' / 'nes', picture),
+                             './../../Programs/Retro-Recomp/Artwork/nes/covers/Alpha.png')
+            beside = outside / 'Retro-Recomp' / 'Artwork' / 'nes' / 'covers' / 'Alpha.png'
+            self.assertNotIn(profile.name, gamelist_xml._link_to(profile / 'Games' / 'nes', beside))      # the way up names nothing
+
     def test_box_art_removed_takes_link_and_picture_and_restore_brings_them_back(self):
         self.write()
         self.cards.remove_cover(self.games[0])

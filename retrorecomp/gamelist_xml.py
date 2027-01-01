@@ -8,7 +8,8 @@
   datas/gamelist-images.json keeps the hash of each picture written: only those are ever replaced or moved, and of two games
   folders with the same machine and file name the first picture stays. An `<image>` is written only into an entry that has
   none; datas/gamelist-links.json keeps what was written, so that a player's or a scraper's is never taken for ours. With the
-  games folder on another disk there is no relative path, and no `<image>`. A deleted or renamed game and a removed box art
+  games folder on another disk there is no relative path, and no `<image>`; nor is one written whose path would go through a
+  folder named after the player's profile, so that their name never lands in a gamelist. A deleted or renamed game and a removed box art
   take our link and our picture with them.
   A file the player or a scraper already holds is merged, never replaced: entries that
   are not ours stay as they are, a field of ours that has text is never overwritten, unknown tags, attributes and comments are
@@ -409,12 +410,23 @@ def _cover_path(folder: Path, stem: str) -> Path:
     return artwork_directory() / folder.name / COVERS / f'{stem}.png'
 
 
+def _profile_name() -> str:
+    """The name of the player's profile folder (their own under Users, or under /home), '' when there is none."""
+    try:
+        return Path.home().name.casefold()
+    except RuntimeError:
+        return ''
+
+
 def _link_to(folder: Path, picture: Path) -> str | None:
     """The picture as the relative path an `<image>` holds, « ./ » first (Batocera's and RetroBat's EmulationStation resolve
-    only that form against the system's folder); None on another disk, where there is none."""
+    only that form against the system's folder); None on another disk, where there is none, and when the path would go
+    through a folder named after the player (a program in their profile, games outside it): a gamelist travels."""
     try:
         relative = os.path.relpath(picture, folder)
     except ValueError:
+        return None
+    if _profile_name() in [part.casefold() for part in Path(relative).parts[:-1]]:
         return None
     return './' + relative.replace(os.sep, '/')
 

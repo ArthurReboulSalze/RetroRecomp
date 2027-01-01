@@ -7,7 +7,9 @@ With « Write gamelist.xml » on:
   Retro-Recomp wrote; yours, and the ones you changed, stay where they are.
 - `gamelist.xml` now names each cover in `<image>`, for Batocera and RetroBat, unless the entry already has one: yours and a
   scraper's are never changed. An existing file gets it the next time it is written (a conversion, or « Write gamelist.xml
-  now »). A games folder on another disk than Retro-Recomp gets none: no relative path leads there.
+  now »). A games folder on another disk than Retro-Recomp gets none, and so does one whose path would go through a folder
+  named after your user account. Games carried elsewhere show no picture: copy `Artwork` beside `Games`, in the same places,
+  to keep them.
 - Deleting a game, or « Remove the box art », takes our picture and our link with it.
 
 The 1.15.3 note called these covers « ES-DE style », but no front-end showed them by itself. **We have not tried them in
