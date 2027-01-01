@@ -370,6 +370,44 @@ so also absolute. GNOME Files uses it; Nemo and Caja probably do. Known limits o
 share, ignored by KDE while folder previews are on. The commands and files are tested with `gio` replaced; in WSL `gio set` answers
 « not supported » (no gvfs metadata), so the look was never seen.
 
+## Covers for front-ends
+
+With « Write gamelist.xml » on, each game's cover is also copied to `Artwork/<machine folder>/covers/<exe name>.png` in
+Retro-Recomp's own folder, beside the default `Games` (also when your games folder is elsewhere), and the game's entry in
+`gamelist.xml` names it in `<image>` by a relative path (`./../../Artwork/Mega Drive/covers/Sonic.png`).
+
+- An `<image>` of yours or of a scraper is never changed. Retro-Recomp knows its own by what it recorded in the machine
+  folder's `datas/gamelist-links.json`, not by where the path leads.
+- A games folder on another disk or network share than Retro-Recomp gets no `<image>`: no relative path leads there. Nor does
+  one whose path would go through a folder named after your user account (the program in your profile, the games outside
+  it): your name does not go into `gamelist.xml`. The pictures are in `Artwork` all the same.
+- Only the pictures Retro-Recomp wrote are ever replaced or removed (recorded, with the games that use them, in its
+  `datas/artwork-users/<machine folder>.json`). A picture you put there, or changed, is left alone.
+- Deleting a game, or « Remove the box art », takes our picture and our link with it, once no other game uses the picture.
+  A box art changed or brought back afterwards, and a removal made while another program held `gamelist.xml`, follow at the
+  next write of that game (its conversion, or « Write gamelist.xml now »); a renamed exe, at the next write of its folder.
+- The same game in two games folders shares one picture. Another game with the same machine folder and file name (a hack
+  kept apart, say) gets none: the first keeps the name.
+- A games folder deleted or renamed by hand (or Retro-Recomp moved with its games) cannot be told from a disk that is
+  away: it still counts. Its pictures stay in `Artwork`, and another game under one of their names gets no cover. Erasing
+  that picture and `datas/artwork-users/<machine folder>.json`, then « Write gamelist.xml now », puts it right.
+- A `datas/artwork-users` record written by a later version of Retro-Recomp is left as it is, and no picture is touched.
+- A picture that cannot be written (folder protected, disk full, file open) never stops `gamelist.xml`.
+- The uninstallers keep `Artwork`, as they keep your games. A front-end that gets a copy of `Games` alone shows no cover:
+  copy `Artwork` beside `Games`, in the same places, to keep the pictures.
+- Before 1.21 the covers were in `Games/media`. The first start of 1.21 moves those Retro-Recomp wrote; yours stay where
+  they are, and a folder that is left empty goes. A cover that cannot be moved yet (disk away, file open) stays and is tried
+  again at the next start.
+
+**None of the front-ends has been tried**; this comes from their documentation and source code:
+
+- **Batocera** and **RetroBat** (their EmulationStation, commit `af8667cd`) follow an `<image>` path that starts with `./../`
+  out of the system's folder, and show nothing when the picture is not there.
+- **ES-DE** does not read `<image>`. It looks for `<media folder>/<its system name>/covers/<game>.png`; its one media folder
+  for all systems is set in *Main menu > Other settings > Game media directory*
+  ([its user guide](https://gitlab.com/es-de/emulationstation-de/-/blob/master/USERGUIDE.md)). Its system names are short
+  (`megadrive`), ours are not (`Mega Drive`): only a custom system that carries our folder's name would match.
+
 ## Removing a cover
 
 **Remove the box art** (the front-end's Actions menu, the right-click menu of Compiled Games; one game or a selection) puts the machine's icon in the

@@ -86,6 +86,7 @@ class EarlierServices:
                 self.compiled_inventory.forget(Game(str(part.executable), '', part.identity, part.executable.stem))
         if gone:
             self.compiled_inventory.save()
+            self.take_back_pictures(outcome.removed)
         final = set(outcome.final)
         for path in outcome.removed:
             where = 'was deleted for good (no Recycle Bin on its drive)' if path in final else 'went to the Recycle Bin'

@@ -30,7 +30,8 @@ from .i18n import STRINGS, catalog, english_of, game_boy_validation_default, log
 from .languages import LANGUAGE_NAMES, LANGUAGES, language_code
 from .packing import compression_from_preferences, set_compression
 from .paths import (
-    ROOT, ASSETS, _PREFERENCES_LOCK, PreferencesUnreadable, console_options, data_directory, feedback_search_paths, load_preferences, pad_light_choice,
+    ROOT, ASSETS, _PREFERENCES_LOCK, PreferencesUnreadable, console_options, data_directory, export_directory, feedback_search_paths, load_preferences,
+    pad_light_choice,
     preferences_file, preferred_games_root, preferences_set, read_preferences, selected_bios_path, update_preferences,
 )
 from .platforms import open_local
@@ -820,6 +821,7 @@ class Bridge(RunHost, SharedBaseRun, OptionsServices, GamesServices, OnlineServi
         installation's ROMS folder, which the scan walks as a folder dropped on the window (QueueScan.not_converted). From a worker:
         a share that does not answer takes its time. `epoch`: the queue it is of, for a « Clear list » meanwhile."""
         self.folder_icons_at_start()
+        self.move_media_at_start()
         with QUEUE_LOCK:
             epoch = getattr(self, 'queue_epoch', 0)
             if self.saved.get('restore_queue_at_start', True) is False:
@@ -847,6 +849,22 @@ class Bridge(RunHost, SharedBaseRun, OptionsServices, GamesServices, OnlineServi
             self.start_folder_icons(preferred_games_root(self.saved)[0])
         elif self.saved.get(folder_icons.CLEANUP):
             self.start_folder_icons(None, 'clean')
+
+    def move_media_at_start(self) -> None:
+        """Once per start: the covers an older version kept in <games folder>/media move to the program's Artwork
+        folder (gamelist_xml.py), in a worker, so that a games folder on a slow or absent disk holds nothing up."""
+        if getattr(self, 'media_move_started', False):
+            return
+        self.media_move_started = True
+        from . import gamelist_xml
+        roots = dict.fromkeys((preferred_games_root(self.saved)[0], export_directory() / 'Games'))
+        inventory = getattr(self, 'compiled_inventory', None)
+        folders = []
+        if inventory is not None:
+            with inventory.lock:
+                folders = list(dict.fromkeys(Path(game.executable).parent for game in inventory.games.values()))
+        threading.Thread(target=gamelist_xml.move_old_media, args=(list(roots), folders), daemon=True,
+                         name='retro-recomp-media').start()
 
     # --- the queue kept between starts (F-V12) -------------------------------------------------------------------------------
     def queue_file(self) -> Path:
