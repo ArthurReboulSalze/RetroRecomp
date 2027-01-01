@@ -31,30 +31,10 @@
   "sys16/system_16b": "db09635a3f9755760f7345a1a0e356ccee561f8192dd56892f39145ab989cca2",
   "sys18": "085cc5edabc9da13211b1d14bf3d609342a4dbb6647a9f8330f1a3d533a791c8",
   "nes": "3080e798ecc56ad882f07b5247faa4253219df2f2764539553e80ccd3fba7d6a",
-  "megacd": "1268ba1f4ef49d6e5fdfa9aaffc0564a51d170e5e1d3eade33572c62144d4249",
+  "megacd": "df2fba8b75b96fdc855cd1de43416e05c06150847ceaed8fd0c1df12a45d1e82",
   "s32x": "1b0cc2a331699f9a48cfaba0d034f606b706c9c17f87857ba3ee71b6321bd7f4"
  },
  "new": [],
- "kept": [
-  "nes",
-  "megacd"
- ],
- "moves": [
-  {
-   "release": "1.20.0",
-   "machines": [
-    "megacd"
-   ],
-   "why": "The 68000 itself changed in the files a state's key hashes: the words that are no instruction and the write TAS loses (md_exception_decode.h, md_prefetch.h; the Mega-CD's patched engine), the Neo Geo's branch to itself (neogeo_native.c).",
-   "change": "docs/UPGRADES.md#the-shared-68000-what-the-review-of-22-december-settled-1200"
-  },
-  {
-   "release": "1.20.0",
-   "machines": [
-    "megacd"
-   ],
-   "why": "Two answers of the machine that The Terminator needs: the 68000's program counter keeps its upper byte where a program sees it, and the Z80's bus is not granted while the Z80 is held in reset. An instruction past the last address stays with the interpreter.",
-   "change": "docs/UPGRADES.md#mega-cd-the-terminator-starts-1200"
-  }
- ]
+ "kept": [],
+ "moves": []
 }
