@@ -19,7 +19,7 @@ import threading
 import time
 import types
 
-from . import android_app, android_build, core_budget, data_places, run_priority, version_text
+from . import android_app, android_build, core_budget, data_places, folder_icons, run_priority, version_text
 from .batch import BatchItem
 from .conversion_run import BatchSide, RunHost, check_firmware
 from .cover_requests import COVER_EXTENSIONS
@@ -542,7 +542,8 @@ class Bridge(RunHost, SharedBaseRun, OptionsServices, GamesServices, OnlineServi
         from .compiled_games import Inventory
         from .queue_state import QueueSaver
         self.channel = channel
-        self.saved = reset_look_once()
+        reset_look_once()
+        self.saved = folder_icons.settle()  # 1.21: « Folder icons » off once, before anything reads the option
         self.preferences_told = False
         # what the window's own writes left only in memory, the file refusing them: merged into the next save that works
         self.preferences_pending: dict = {}
@@ -838,13 +839,14 @@ class Bridge(RunHost, SharedBaseRun, OptionsServices, GamesServices, OnlineServi
 
     def folder_icons_at_start(self) -> None:
         """Once per start, after the window is up (this runs for its first reading): with the option on, the games folder and the
-        machine folders that exist get their icons, in a worker (folder_icons.py)."""
-        from . import folder_icons
+        machine folders that exist get their icons; off, the cleaning 1.21 has still to do is tried. In a worker (folder_icons.py)."""
         if getattr(self, 'folder_icons_started', False):
             return
         self.folder_icons_started = True
         if folder_icons.enabled(self.saved):
             self.start_folder_icons(preferred_games_root(self.saved)[0])
+        elif self.saved.get(folder_icons.CLEANUP):
+            self.start_folder_icons(None, 'clean')
 
     # --- the queue kept between starts (F-V12) -------------------------------------------------------------------------------
     def queue_file(self) -> Path:

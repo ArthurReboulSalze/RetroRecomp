@@ -620,6 +620,8 @@ def place_folder_icons(args, games) -> None:
         return
     from . import folder_icons
     try:
+        folder_icons.settle()
+        _clean_folder_icons()
         pairs = [(game['executable'], game['system']) for game in games
                  if game.get('status') in ('success', 'current') and game.get('executable') and game.get('system')]
         # once for every distinct folder, not once a game; the player's « online covers » choice and `--no-online-cover` rule the network
@@ -628,21 +630,36 @@ def place_folder_icons(args, games) -> None:
         pass
 
 
+def _clean_folder_icons() -> None:
+    """The cleaning 1.21 has still to do, as the window tries it at its start; its one line goes to the error stream."""
+    from . import folder_icons
+    said = folder_icons.to_say(folder_icons.clean_pending())
+    if said:
+        print(f'Folder icons: {said[0]} could not be cleaned ({said[1]}).', file=sys.stderr)
+
+
 def cmd_folder_icons(args) -> int:
     """`folder-icons [on|off]`: without a word, says the option; `on` saves it and marks the games folder and the machine folders
     now; `off` saves it and takes ours away (folder_icons.py)."""
     from . import folder_icons
-    from .paths import load_preferences, preferences_set, preferred_games_root, update_preferences
-    preferences = load_preferences()
+    from .paths import load_preferences, preferred_games_root, update_preferences
+    preferences = folder_icons.settle()
     root = Path(os.path.abspath(args.output)) if args.output else preferred_games_root(preferences)[0]
     report = None
     try:
         if args.state in ('on', 'off'):
-            update_preferences(preferences_set({folder_icons.PREFERENCE: args.state == 'on'}))
+            def change(latest):
+                latest.update({folder_icons.PREFERENCE: args.state == 'on', folder_icons.REVISION: 1})
+                if args.state == 'on':                          # nothing is left to clean from before 1.21
+                    latest.pop(folder_icons.CLEANUP, None)
+                return latest
+            update_preferences(change)
             report = (folder_icons.apply(root, online=folder_icons.online(preferences) and not args.no_online_cover) if args.state == 'on'
                       else folder_icons.remove(root))
     except OSError as error:
         return cli.fail(args, 'folder-icons', cli.FAILED, f'the option cannot be saved: {error}')
+    if args.state != 'on':
+        _clean_folder_icons()
     state = 'on' if (args.state == 'on' or (args.state is None and folder_icons.enabled(preferences))) else 'off'
     result = {'folder_icons': state, 'games_folder': str(root), **(report.summary() if report else {})}
 
