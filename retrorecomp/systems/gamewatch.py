@@ -28,11 +28,12 @@ class GamewatchProfile(SystemProfile):
     emulated = 'A .mgw file is a simulation of the console, interpreted; it holds no program of the console, so nothing can be recompiled.'
     fallback_display = 'opcodes'
     records_play = False                # nothing is learned from a play
-    # Its own player, not the common shell (native/gamewatch_player); it takes the shell's letters and icons, hence their notices.
+    # Its own player, not the common shell (native/gamewatch_player); it takes the shell's menu letters and icons.
     standalone_player = True
     shell_notices = False
     bundle_home = False
-    notice_files = ('licenses/gw-libretro.md', 'licenses/SDL2.md', 'licenses/llvm-mingw.md')
+    # misc-fixed: the menu's letters; UPX: the delivered file is compressed.
+    notice_files = ('licenses/gw-libretro.md', 'licenses/misc-fixed.md', 'licenses/SDL2.md', 'licenses/llvm-mingw.md', 'licenses/UPX.md')
     stamp_groups = ('conversion_gates',)          # the packed file's replay (delivery_evidence)
     identify = Identify(path_order=63)
     report_shape = ReportShape('gamewatch_conversion', 'gamewatch')
