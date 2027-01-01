@@ -204,8 +204,8 @@ Supported since 1.7.1 as a category of its own, emulated and 0 % native by desig
 
 ### LCD handhelds (Game & Watch)
 
-In development since 1 January 2027, for 1.21: emulated and 0 % native by nature, beside the ScummVM adventures ([GAME_AND_WATCH.md](GAME_AND_WATCH.md)). Donkey Kong
-plays in its own window on Windows. Next: the owner's play, then the other games, Linux and ARM.
+In development since 1 January 2027, for 1.21: emulated and 0 % native by nature, beside the ScummVM adventures ([GAME_AND_WATCH.md](GAME_AND_WATCH.md)). The 54
+games of one collection run on Windows, each in its own window. Next: the owner's play, then Linux and ARM.
 
 ## Planned after that
 

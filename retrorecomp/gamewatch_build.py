@@ -125,11 +125,16 @@ def stage_player(work: Path) -> None:
     write_if_changed(work / words, (native / words).read_bytes())
 
 
-def start_text(engine: Path, name: str) -> bytes:
-    """The engine's own start script of a game (gamewatch_start), one zero byte when the game keeps its own."""
-    if not name:
+def start_text(engine: Path, start) -> bytes:
+    """The engine's own start script of a game with what its row changes (gamewatch_start.Start), one zero byte when the game keeps its own."""
+    if not start.script:
         return b'\0'
-    return (engine / 'games' / name / 'main.lua').read_bytes().replace(b'\r\n', b'\n')
+    text = (engine / 'games' / start.script / 'main.lua').read_bytes().replace(b'\r\n', b'\n').decode('utf-8')
+    for old, new in start.edits:
+        if old not in text:
+            raise GamewatchBuildError(f'The start script {start.script} is not the one this converter knows ({old}).')
+        text = text.replace(old, new)
+    return (start.before + text).encode('utf-8')
 
 
 def _c_string(text: str) -> str:

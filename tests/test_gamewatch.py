@@ -76,10 +76,23 @@ class Profile(unittest.TestCase):
             self.assertIsNone(profile.identify_path(Path('Game.bin'), '.bin', None))
 
     def test_every_row_names_a_script_by_a_digest(self):
-        for digest, name in gamewatch_start.START_SCRIPTS.items():
+        rows = gamewatch_start.START_SCRIPTS
+        for digest, start in rows.items():
             self.assertRegex(digest, r'^[0-9a-f]{64}$')
-            self.assertRegex(name, r'^[a-z0-9-]+$')
-        self.assertEqual(gamewatch_start.start_script('0' * 64), '')
+            self.assertRegex(start.script, r'^[a-z0-9-]+$')
+        self.assertEqual(len({start.script for start in rows.values()}), len(rows), 'two games with one start script')
+        self.assertEqual(gamewatch_start.start_of('0' * 64).identity(), '')
+
+    def test_a_border_around_a_table_names_it_and_its_value(self):
+        self.assertIn('.aitems )', gamewatch_start.NOTHING_THERE)
+        self.assertIn('return 0 end', gamewatch_start.NOTHING_THERE)
+        self.assertIn('.agrid )', gamewatch_start.WALL_AROUND)
+        self.assertNotIn('{{', gamewatch_start.WALL_AROUND)
+
+    def test_what_a_row_changes_is_in_its_identity(self):
+        plain, edited = gamewatch_start.Start('game'), gamewatch_start.Start('game', edits=(('a', 'b'),))
+        self.assertEqual(plain.identity(), 'game')
+        self.assertEqual(len({plain.identity(), edited.identity(), gamewatch_start.Start('game', before='x = 1').identity()}), 3)
 
 
 class Build(unittest.TestCase):
@@ -98,8 +111,10 @@ class Build(unittest.TestCase):
             gamewatch_build.edited(name, (engine / name).read_bytes().replace(b'\r\n', b'\n').decode('utf-8'))
         for name in {*gamewatch_build.ENGINE_SOURCES, *gamewatch_build.ENGINE_INCLUDED}:
             self.assertTrue((engine / name).is_file(), name)
-        for name in gamewatch_start.START_SCRIPTS.values():
-            self.assertIn(b'system.init', gamewatch_build.start_text(engine, name))
+        for start in gamewatch_start.START_SCRIPTS.values():
+            self.assertIn(b'system.init', gamewatch_build.start_text(engine, start))
+        with self.assertRaises(gamewatch_build.GamewatchBuildError):
+            gamewatch_build.start_text(engine, gamewatch_start.Start('dkong', edits=(('another text', ''),)))
 
     def test_every_button_is_pressed_then_released(self):
         script = gamewatch_conversion.button_script([{'label': 'Drawn', 'place': [10, 20, 4, 6], 'keys': [-1, -1]},

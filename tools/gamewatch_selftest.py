@@ -25,17 +25,19 @@ from retrorecomp.resources import embed_resources                           # no
 WIDTH, HEIGHT = 40, 30
 
 
-def picture(width: int, height: int, colour: int, clear=()) -> bytes:
-    """A .rle picture of one colour (RGB565), its `clear` pixels (x, y) left out."""
+def picture(width: int, height: int, colour: int, clear=(), paper: int | None = None) -> bytes:
+    """A .rle picture of one colour (RGB565), its `clear` pixels (x, y) left out, or painted in the colour `paper`."""
     rows, body = [], b''
     for y in range(height):
         rows.append(len(body))
         runs, x = [], 0
         while x < width:
-            gone, start = (x, y) in clear, x
-            while x < width and ((x, y) in clear) == gone:
+            other, start = (x, y) in clear, x
+            while x < width and ((x, y) in clear) == other:
                 x += 1
-            runs.append(struct.pack('>H', (0 if gone else 4) << 13 | (x - start)) + (b'' if gone else struct.pack('>H', colour) * (x - start)))
+            gone = other and paper is None
+            shade = struct.pack('>H', paper if other and not gone else colour)
+            runs.append(struct.pack('>H', (0 if gone else 4) << 13 | (x - start)) + (b'' if gone else shade * (x - start)))
         body += struct.pack('>HH', 1, len(runs)) + b''.join(runs)
     return struct.pack('>HHI', width, height, 0) + b''.join(struct.pack('>I', row) for row in rows) + body
 
@@ -84,9 +86,13 @@ return system.init{
 '''
 
 
-def make(work: Path, emit=print) -> Path:
-    corners = {(0, 0), (1, 0), (0, 1), (WIDTH - 1, HEIGHT - 1)}
-    game = archive({'main.bs': b'\0', 'unit1.bs': b'\0', 'body.rle': picture(WIDTH, HEIGHT, 0xF800, corners), 'lamp.rle': picture(4, 4, 0x07E0),
+CORNERS = {(0, 0), (1, 0), (0, 1), (WIDTH - 1, HEIGHT - 1)}
+PAPER = CORNERS | {(WIDTH - 1, 0), (0, HEIGHT - 1), (20, 15)}       # four corners, and one pixel of their colour inside, which is no corner
+
+
+def make(work: Path, emit=print, *, body: bytes | None = None) -> Path:
+    body = body or picture(WIDTH, HEIGHT, 0xF800, CORNERS)
+    game = archive({'main.bs': b'\0', 'unit1.bs': b'\0', 'body.rle': body, 'lamp.rle': picture(4, 4, 0x07E0),
                     'broken.rle': picture(WIDTH, HEIGHT, 0xFFFF)[:60], 'beep.pcm': struct.pack('>h', 9000) * 3000})
     engine = build.prepare_tools(emit)
     work.mkdir(parents=True, exist_ok=True)
@@ -130,6 +136,10 @@ def problems(work: Path, emit=print) -> list[str]:
         expect(f'{what}: the sound', 4 <= played['audible_frames'] <= 6, True)
     beside = run(game, work, '20 mouse 20 20 1\n30 mouse 20 20 0\n', 60)
     expect('a press on the body', (beside['picture_changes'], beside['picture_fnv'] == run(game, work, '', 60)['picture_fnv']), (0, True))
+    paper = make(work, emit, body=picture(WIDTH, HEIGHT, 0xF800, PAPER, paper=0xFFFF))
+    expect('white corners', run(paper, work, '', 30)['clear_pixels'], len(PAPER) - 1)
+    framed = {(x, y) for x in range(WIDTH) for y in range(HEIGHT) if x < 3 or y < 3}  | PAPER
+    expect('a white frame is no corner', run(make(work, emit, body=picture(WIDTH, HEIGHT, 0xF800, framed, paper=0xFFFF)), work, '', 30)['clear_pixels'], 0)
     return found
 
 

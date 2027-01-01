@@ -113,11 +113,43 @@ uint16_t *rl_backgrnd_fb(int *width, int *height) {
     return engine_screen;
 }
 
+/* A body drawn with no clear pixel at all, its four corners of one colour (Sleep Walker: white paper around a round case): what that colour
+ * covers from the corners inwards is clear. More than a tenth of the picture is no corner: then nothing changes. */
+static void clear_corners(int x0, int w, int h) {
+    uint32_t *at = background + x0;
+    const size_t row = (size_t)screen_w;
+    const uint32_t paper = at[0];
+    for (int y = 0; y < h; ++y) for (int x = 0; x < w; ++x) if (at[y * row + x] >> 24 != 255) return;
+    if (at[w - 1] != paper || at[(h - 1) * row] != paper || at[(h - 1) * row + w - 1] != paper) return;
+    const int most = w * h / 10;
+    int *found = malloc(((size_t)most + 4) * sizeof *found), count = 0, done = 0;
+    if (!found) return;
+    const int corners[4][2] = {{0, 0}, {w - 1, 0}, {0, h - 1}, {w - 1, h - 1}};
+    for (int i = 0; i < 4; ++i) {
+        const int place = corners[i][1] * w + corners[i][0];
+        if (at[corners[i][1] * row + corners[i][0]]) { found[count++] = place; at[corners[i][1] * row + corners[i][0]] = 0; }
+    }
+    while (done < count && count < most) {
+        const int x = found[done] % w, y = found[done] / w;
+        const int next[4][2] = {{x - 1, y}, {x + 1, y}, {x, y - 1}, {x, y + 1}};
+        ++done;
+        for (int i = 0; i < 4 && count < most; ++i) {
+            const int nx = next[i][0], ny = next[i][1];
+            if (nx < 0 || ny < 0 || nx >= w || ny >= h || at[ny * row + nx] != paper) continue;
+            at[ny * row + nx] = 0;
+            found[count++] = ny * w + nx;
+        }
+    }
+    if (count >= most) for (int i = 0; i < count; ++i) at[(found[i] / w) * row + found[i] % w] = paper;
+    free(found);
+}
+
 /* The engine draws only the body this way, once, on the screen it has just cleared. */
 void rl_image_blit_nobg(const rl_image_t *image, int x, int y) {
     if (!image || !background) return;
     blit(background, image, x, y);
     body_x = x < 0 ? 0 : x; body_w = image->width; body_h = image->height; stale = 1;
+    if (x >= 0 && y == 0 && body_w > 1 && body_h > 1 && body_w <= screen_w - x && body_h <= screen_h) clear_corners(x, body_w, body_h);
 }
 
 void rl_sprite_init(void) { sprite_count = drawn_count = 0; shift_x = shift_y = 0; stale = 1; }

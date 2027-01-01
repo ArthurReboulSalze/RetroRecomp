@@ -58,9 +58,9 @@ class GamewatchProfile(SystemProfile):
     def request_identity(self, item, options: dict, settings: dict) -> None:
         """The start script this game gets is part of its request: a row added to the table converts that game alone again."""
         from ..gamewatch_rom import read_simulation
-        from ..gamewatch_start import start_script
+        from ..gamewatch_start import start_of
         try:
-            settings['gamewatch_start'] = start_script(read_simulation(Path(item.path)).script_sha256) or 'own'
+            settings['gamewatch_start'] = start_of(read_simulation(Path(item.path)).script_sha256).identity() or 'own'
         except (OSError, ValueError):
             settings['gamewatch_start'] = 'unreadable'
 

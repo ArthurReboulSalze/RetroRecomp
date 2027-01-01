@@ -54,7 +54,7 @@ def run_check(game: Path, folder: Path, name: str, script: str, frames: int) -> 
         raise ConversionError(f'The built game gave no report (exit code {result.returncode}).') from None
 
 
-def prepare_game(work: Path, simulation, title: str, start: str, engine: Path, emit=print, *, presentation: dict | None = None) -> dict:
+def prepare_game(work: Path, simulation, title: str, start, engine: Path, emit=print, *, presentation: dict | None = None) -> dict:
     """The game's project: the engine, the player, the .mgw file (resource 103), the start script (104), the notices (203), the identity (205), the
     icon from its cover and the Windows details."""
     from .conversion_common import export_identity_marker, write_if_changed as write
@@ -93,7 +93,7 @@ def convert(path: Path, *, title=None, output=None, cover=None, use_cover=True, 
     from .delivery_evidence import deliver_packed, replay_packed
     from .gamewatch_build import ENGINE_REV, ENGINE_URL, GamewatchBuildError, build, prepare_tools
     from .gamewatch_rom import read_simulation
-    from .gamewatch_start import start_script
+    from .gamewatch_start import start_of
     from .library import entry_lock
     from .notices import notice_files
     from .report_schema import write_report
@@ -113,7 +113,7 @@ def convert(path: Path, *, title=None, output=None, cover=None, use_cover=True, 
     output.mkdir(parents=True, exist_ok=True)
     work = ROOT / '.build' / 'gnw' / simulation.sha256[:12]
     work.mkdir(parents=True, exist_ok=True)
-    start = start_script(simulation.script_sha256)
+    start = start_of(simulation.script_sha256)
     try:
         with entry_lock(work, timeout=1800):
             engine = prepare_tools(emit)
@@ -145,7 +145,7 @@ def convert(path: Path, *, title=None, output=None, cover=None, use_cover=True, 
              'same_in_delivered_file': True}
     report = {'tool': 'Retro-Recomp', 'version': __version__, 'system': {'id': 'gnw', 'name': 'LCD handhelds (Game & Watch)'},
               'rom': simulation.metadata(), 'converted': True, 'final_checks': [check],
-              'gamewatch': {'start_script': start or 'its own', 'console': [played['width'], played['height']],
+              'gamewatch': {'start_script': start.identity() or 'its own', 'console': [played['width'], played['height']],
                             'clear_pixels': played['clear_pixels'], 'buttons': [control['label'] for control in played['controls']]},
               'engine': {'name': 'gw-libretro', 'url': ENGINE_URL, 'revision': ENGINE_REV, 'engine': 'Lua 5.3, interpreted',
                          'description': 'a simulation of the console, not its program'},

@@ -573,12 +573,12 @@ static int save_picture(const char *path) {
 }
 
 static int check(long frames, const char *script, const char *report) {
-    uint64_t pictures = 0xCBF29CE484222325ull, sounds = pictures;
+    uint64_t pictures = 0xCBF29CE484222325ull, sounds = pictures, shown = 0;
     long changes = 0, heard = 0, done = 0;
     char line[1100] = "", word[16], name[16], path[1024];
     FILE *in = script ? fopen(script, "r") : NULL;
     long at = -1;
-    int ok = gw_engine_start(&game), a, b, c;
+    int ok = gw_engine_start(&game), fresh = 1, a, b, c;
     if (script && !in) { fprintf(stderr, "no script %s\n", script); return 2; }
     if (ok) gw_picture_draw(&console);
     for (; ok && done < frames; ++done) {
@@ -594,7 +594,7 @@ static int check(long frames, const char *script, const char *report) {
             } else if (!strcmp(word, "menu") && sscanf(line, "%*s %*s %d", &a) == 1) page = a;
             else if (!strcmp(word, "size") && sscanf(line, "%*s %*s %d", &a) == 1) size = SDL_clamp(a, SIZE_LEAST, SIZE_MOST);
             else if (!strcmp(word, "language") && sscanf(line, "%*s %*s %d", &a) == 1) rr_language_set(a);
-            else if (!strcmp(word, "restart")) ok = start_again();
+            else if (!strcmp(word, "restart")) { ok = start_again(); fresh = 1; }
             else if (!strcmp(word, "shot") && sscanf(line, "%*s %*s %1023[^\r\n]", path) == 1) ok = save_picture(path);
             else { fprintf(stderr, "script: %s", line); ok = 0; }
             if (!ok) break;
@@ -606,8 +606,15 @@ static int check(long frames, const char *script, const char *report) {
         for (int i = 0; i < count * 2; ++i) loud |= samples[i];
         heard += loud != 0;
         sounds = digest(sounds, samples, (size_t)count * 4);
-        changes += gw_picture_draw(&console);
-        for (int y = 0; y < console.height; ++y) pictures = digest(pictures, console.pixels + (size_t)y * console.stride, (size_t)console.width * 4);
+        /* Every frame counts in the digest of the run, by the digest of its picture, which is taken again only when the picture changed. */
+        const int moved = gw_picture_draw(&console);
+        changes += moved;
+        if (moved || fresh) {
+            fresh = 0;
+            shown = 0xCBF29CE484222325ull;
+            for (int y = 0; y < console.height; ++y) shown = digest(shown, console.pixels + (size_t)y * console.stride, (size_t)console.width * 4);
+        }
+        pictures = digest(pictures, &shown, sizeof shown);
     }
     if (in) fclose(in);
     size_t clear = 0;

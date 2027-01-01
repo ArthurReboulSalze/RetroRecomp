@@ -20,8 +20,9 @@ processor or hardware fidelity is claimed. The files are the player's own: none 
    are checked; a damaged file is refused with the reason.
 2. **It builds the game**: the engine at its pin, our own player around it (`native/gamewatch_player`), and the file, unchanged, inside one executable.
 3. **It chooses the start script.** The files in circulation are older than the engine: some stop its clock, and the drawn cross and action buttons of most
-   do not answer the mouse. The engine's author rewrote these scripts; a game listed in `retrorecomp/gamewatch_start.py` starts with his, any other
-   with its own.
+   do not answer the mouse. The engine's author rewrote these scripts; the 54 games listed in `retrorecomp/gamewatch_start.py` start with his, any other
+   with its own. Six of the 54 have a repair in that table: five game scripts stopped at a slip of theirs (a misspelt name in one, a look past the end of a
+   table in four), and one has older names than the rewritten start.
 4. **It plays the game without a window**, every button in turn for 30 seconds, then again in the delivered file: same pictures, same sound.
 
 ## The game
@@ -34,7 +35,8 @@ processor or hardware fidelity is claimed. The files are the player's own: none 
 | Menu | right click, Esc, F2, or Start on a controller: size, always on top, sound, keys, language, restart, quit. The game waits meanwhile |
 | Keys page | F1 |
 
-* The clear parts of the window are clear, and a click there reaches what is behind.
+* The clear parts of the window are clear, and a click there reaches what is behind. A body drawn on white paper (one of the 54) has its corners cleared too.
+* After a start many consoles show all their segments at once, as the real ones do: press Time, or Game A once or twice. The table tops have a power switch, and some a Start.
 * The game goes on when another window has the focus: these consoles are clocks too, and read the PC's time.
 * Place, size, sound and the game's scores are kept in `datas/games/<name>-<id>/console.ini`; the menu's language is the common one of
   `datas/Retro-Recomp.ini`.
@@ -50,15 +52,21 @@ program from a stranger, and is treated as one.
 | Native code | 0 %, by nature |
 | CPU fidelity | not applicable: no processor of the console is in the file |
 | Hardware fidelity | not applicable: an imitation, by its author's eye |
-| Gameplay | not validated: no person has played a converted game yet |
+| Gameplay | the owner has played Donkey Kong; the other games were played by scripts only |
 | Physical latency | not measured |
 
 ## What is tested
 
-Donkey Kong (Nintendo, Multi Screen), on Windows 11, 1 January 2027: 5,000 frames of a scripted game in which the score goes up, and the window itself on a
-desktop nobody sees (clear corners, the menu, always on top, place and size kept). `tests/test_gamewatch.py` needs no game: it packs a small one of its own.
+On Windows 11, 1 January 2027, with one collection of 54 files (16 Nintendo, 24 VTech, 14 of other makers):
 
-Not done: the other games, Linux, ARM and Android. On Linux the window would be an ordinary black one for now.
+* each game starts, moves and is heard; each button changes the game, and where a button has a key and a place, both give the same game;
+* each was played at random, started again and again, for more than an hour of its own time, with no script error left;
+* the window itself was driven on a desktop nobody sees, with Donkey Kong: clear corners, the menu, always on top, place and size kept.
+
+These are runs by scripts: they say that the games do not stop, not that they play as the real consoles did. `tools/gamewatch_selftest.py` and
+`tests/test_gamewatch.py` need no game: they use a small one of their own.
+
+Not done: Linux, ARM and Android. On Linux the window would be an ordinary black one for now.
 
 ## Licences
 
