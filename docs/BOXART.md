@@ -377,11 +377,13 @@ folder is elsewhere). `gamelist.xml` stays in the machine folder and names no pi
   they are, and a folder that is left empty goes. A cover that cannot be moved yet (disk away, file open) stays and is tried
   again at the next start.
 
-**ES-DE** reads one media folder for all its systems: *Main menu > Other settings > Game media directory* (see
-[its user guide](https://gitlab.com/es-de/emulationstation-de/-/blob/master/USERGUIDE.md)). Set it to Retro-Recomp's `Artwork`
-folder, and move there whatever else you keep in your current one. The covers show for a system that ES-DE names exactly as
-the machine folder is named (`Mega Drive`, not `megadrive`). Batocera and RetroBat show the pictures their gamelist names:
-Retro-Recomp names none, so they do not show these.
+**No front-end shows these covers by itself.** From their documentation and source code (none of the three has been tried):
+
+- **ES-DE** looks for `<media folder>/<its system name>/covers/<game>.png`. Its one media folder for all systems is set in
+  *Main menu > Other settings > Game media directory* ([its user guide](https://gitlab.com/es-de/emulationstation-de/-/blob/master/USERGUIDE.md)).
+  Its system names are short (`megadrive`), ours are not (`Mega Drive`): only a custom system that carries our folder's name
+  would match.
+- **Batocera** and **RetroBat** show the pictures their `gamelist.xml` names, and Retro-Recomp names none there.
 
 ## Removing a cover
 
