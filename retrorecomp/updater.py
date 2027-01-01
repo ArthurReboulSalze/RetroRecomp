@@ -38,7 +38,8 @@ MAX_ARCHIVE_BYTES = 200 * 1024 * 1024
 # the release tooling attaches it under exactly this name, and the update
 # places it beside the converter under the same name.
 BASE_ASSET = 'Retro-Recomp-base.zip'
-MAX_BASE_BYTES = 512 * 1024 * 1024
+# The same limit as the online update of the base (online_base.BASE_FULL_LIMIT): 433 MB on 1 January 2027, and growing.
+MAX_BASE_BYTES = 1024 * 1024 * 1024
 UPDATE_PREFIX = ".RetroRecomp-update-"
 
 

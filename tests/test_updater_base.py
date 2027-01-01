@@ -99,8 +99,12 @@ class BaseAssetTests(unittest.TestCase):
         update = select_update(releases, current='1.5.4', target='windows-x86_64')
         self.assertEqual((update.version, update.base_url), ('1.5.6', ''))
 
+    def test_a_release_may_carry_every_base_the_online_update_takes(self):
+        from retrorecomp import online_base, updater
+        self.assertEqual(updater.MAX_BASE_BYTES, online_base.BASE_FULL_LIMIT)
+
     def test_a_base_asset_with_a_bad_digest_or_size_is_not_offered(self):
-        for broken in ({'digest': 'sha256:xyz'}, {'digest': None}, {'size': 0}, {'size': 600 * 1024 * 1024},
+        for broken in ({'digest': 'sha256:xyz'}, {'digest': None}, {'size': 0}, {'size': 1100 * 1024 * 1024},
                        {'state': 'starter'}):
             release = self.release('v1.5.5')
             release['assets'][1].update(broken)
