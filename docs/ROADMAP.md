@@ -202,6 +202,11 @@ qualified by another player, MSX-MUSIC's level compared on games, independent ha
 Supported since 1.7.1 as a category of its own, emulated and 0 % native by design ([SCUMMVM.md](SCUMMVM.md)). Next: Ogg Vorbis, FLAC and MP3 decoders
 (games that need CD audio rips or compressed speech), and the witness on Linux of more engine families.
 
+### LCD handhelds (Game & Watch)
+
+In development since 1 January 2027, for 1.21: emulated and 0 % native by nature, beside the ScummVM adventures ([GAME_AND_WATCH.md](GAME_AND_WATCH.md)). Donkey Kong
+plays in its own window on Windows. Next: the owner's play, then the other games, Linux and ARM.
+
 ## Planned after that
 
 Six machines close to the hardware already converted came next (November 2026), in this order. Each follows the

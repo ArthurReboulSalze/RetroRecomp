@@ -426,6 +426,12 @@ SCUMMVM = Upstream(
     'the release tree at the pin with the patch series of native/scummvm, built per engine family by scummvm_build; '
     'fetched into .deps at build time, never copied into the repository; corresponding source by tools/build_scummvm_source_archive.py',
     _py('retrorecomp/scummvm_build.py', 'SCUMMVM_REV'), checkout='scummvm')
+GW_LIBRETRO = Upstream(
+    'gw-libretro', 'libretro/gw-libretro', 'master', 'script engine of the LCD handhelds (Game & Watch): gwlua, retroluxury, Lua 5.3 and bzip2 1.0.6 inside it',
+    'zlib (Lua and gwlua/lua/class.lua MIT, bzip2 its own BSD-like licence, the font CC0)',
+    'its script library, timers, sounds, Lua and bzip2, copied from the pinned checkout into each project with the marked edits of gamewatch_build.EDITS; '
+    'one start script of its games/ folder per game listed in gamewatch_start; not its file reader, drawing or libretro layer',
+    _py('retrorecomp/gamewatch_build.py', 'ENGINE_REV'), checkout='gw-libretro')
 FREETYPE = Upstream(
     'FreeType', 'freetype/freetype', 'master', 'font renderer of the ScummVM runtime (its GUI themes need it)',
     'FreeType License (FTL)', 'the library, static, without zlib, png, bzip2, HarfBuzz or Brotli, linked into the ScummVM runtime',
@@ -496,6 +502,7 @@ MACHINE_UPSTREAMS: dict[str, tuple[Upstream, ...]] = {
     'atarist': (HATARI, EMUTOS, SEGAGENESISRECOMP, M68K_RECOMP_CORE),
     # The Nintendo 64 runs on Mupen64Plus-Next; its native blocks call the core's own instruction functions.
     'n64': (MUPEN64PLUS_NEXT,),
+    'gamewatch': (GW_LIBRETRO,),
     'scummvm': (SCUMMVM, FREETYPE, LIBOGG, LIBVORBIS, LIBFLAC, LIBMAD),
     'psx': (BEETLE_PSX, VULKAN_HEADERS, PSXRECOMP),
     # The MSX runs on the banked Z80 chain of the Master System (smsggrecomp's generator on the MSX's own region map) and boots C-BIOS.

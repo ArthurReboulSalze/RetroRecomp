@@ -255,7 +255,7 @@ INTERFACE_MODULES = frozenset(('__init__', 'i18n', 'interface_strings',
                                'catalogue_pins',
                                # The per-game tables (stamps after 1.15.0; 7 December 2026): data only, read by game inputs; a
                                # game's request holds what they say of it (request_rows.py).
-                               'gun_rows', 'md_rows', 'megadrive_cartridges', 'snes_rows', 'amiga_rows', 'nes_rows',
+                               'gun_rows', 'md_rows', 'megadrive_cartridges', 'snes_rows', 'amiga_rows', 'nes_rows', 'gamewatch_start',
                                # Cover name aliases: data only; covers never make a game stale.
                                'cover_aliases',
                                # The stamp units of the machines that have them and each set's unit (stamps after 1.15.0, P1):
@@ -760,16 +760,19 @@ SHARED_INPUTS = {
         'native/hostkit/shell/rrhk_pointer.c',
         'native/hostkit/shell/rrhk_video.c',
         'native/console16_video.h',
-        'native/embedded_resources.h',
-        'native/platform_io.c',
         'native/runtime_feedback.c',
         'native/runtime_feedback.h',
         'native/runtime_feedback_sdl.h',
     ),
     # The platform's file and folder helpers: every machine on the shell, and ScummVM, which takes an excerpt of rrhk_input.c (the
     # controller settings' lines, scummvm_build.KIT_EXCERPT_SOURCE) that includes it. Game role.
-    ('family:shell', 'scummvm'): (
+    ('family:shell', 'scummvm', 'gamewatch'): (
         'native/platform_io.h',
+    ),
+    # Its code and the resources' reader: every machine on the shell, and the LCD handhelds' own player (gamewatch_build.SHARED_FILES). Game role.
+    ('family:shell', 'gamewatch'): (
+        'native/embedded_resources.h',
+        'native/platform_io.c',
     ),
     # The quick-state envelope and its byte helpers (gamestate.inc and lightphaser.c on the Master System and Game Gear, the
     # chain's state files, the Game Boy Advance's player). Game role.

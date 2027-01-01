@@ -1,0 +1,117 @@
+"""LCD handhelds (Game & Watch): the reader of .mgw files, the profile and the edits of the engine, with no player's file.
+
+What needs a compiler, the pinned engine and SDL2 is tools/gamewatch_selftest.py."""
+import bz2
+import hashlib
+import os
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path[:0] = [str(ROOT), str(ROOT / 'tools')]
+from retrorecomp import gamewatch_build, gamewatch_conversion, gamewatch_rom, gamewatch_start  # noqa: E402
+from retrorecomp.systems import UnsupportedConsoleError, get_profile  # noqa: E402
+import gamewatch_selftest as authored  # noqa: E402
+
+GAME = {'main.bs': b'start', 'unit1.bs': b'script', 'body.rle': b'picture', 'beep.pcm': b'sound'}
+
+
+class Reader(unittest.TestCase):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.folder = Path(folder.name)
+
+    def read(self, data: bytes, name: str = 'Game (Maker).mgw'):
+        path = self.folder / name
+        path.write_bytes(data)
+        return gamewatch_rom.read_simulation(path)
+
+    def test_a_file_with_wrong_checksums_is_read(self):
+        game = self.read(authored.archive(GAME))
+        self.assertEqual((game.pictures, game.sounds, game.entries), (1, 1, ('beep.pcm', 'body.rle', 'main.bs', 'unit1.bs')))
+        self.assertEqual(game.script_sha256, hashlib.sha256(b'script').hexdigest())
+
+    def test_the_same_game_packed_again_keeps_its_script_identity(self):
+        one, two = self.read(authored.archive(GAME)), self.read(authored.archive(GAME, checksum=b'0012345\0'), 'again.mgw')
+        self.assertNotEqual(one.sha256, two.sha256)
+        self.assertEqual(one.script_sha256, two.script_sha256)
+
+    def test_a_zip_that_holds_one(self):
+        import zipfile
+        path = self.folder / 'game.zip'
+        with zipfile.ZipFile(path, 'w') as package:
+            package.writestr('Game.mgw', authored.archive(GAME))
+        self.assertEqual(gamewatch_rom.read_simulation(path).pictures, 1)
+
+    def test_what_is_refused(self):
+        whole = authored.archive(GAME)
+        tar = bytearray(bz2.decompress(whole))
+        tar[124:136] = b'77777777777\0'
+        cases = {'another file': b'PK\3\4' + bytes(600), 'cut': whole[:-20], 'damaged': whole[:60] + bytes(20) + whole[80:],
+                 'a size past the end': bz2.compress(bytes(tar)), 'no script': authored.archive({'main.bs': b'x', 'a.rle': b'x'}),
+                 'no picture': authored.archive({'main.bs': b'x', 'unit1.bs': b'x'}), 'a folder': authored.archive({**GAME, '../x.rle': b'x'}),
+                 'a drive': authored.archive({**GAME, 'c:x.rle': b'x'}), 'a bomb': bz2.compress(bytes(gamewatch_rom.MAX_UNPACKED + 1))}
+        for what, data in cases.items():
+            with self.subTest(what), self.assertRaises(ValueError) as refused:
+                self.read(data)
+            self.assertIn('Game (Maker).mgw', str(refused.exception))
+
+
+class Profile(unittest.TestCase):
+    def test_it_is_emulated_and_offered_in_no_installation(self):
+        profile = get_profile('gamewatch')
+        with mock.patch.dict(os.environ):
+            os.environ.pop('RETRO_RECOMP_GAMEWATCH', None)
+            self.assertFalse(profile.available())
+            with self.assertRaises(UnsupportedConsoleError):
+                profile.identify_path(Path('Game.mgw'), '.mgw', None)
+        self.assertTrue(profile.emulated)
+        self.assertEqual(profile.cpus, ())
+        with mock.patch.dict(os.environ, RETRO_RECOMP_GAMEWATCH='1'):
+            self.assertIs(profile.identify_path(Path('Game.mgw'), '.mgw', None), profile)
+            self.assertIsNone(profile.identify_path(Path('Game.bin'), '.bin', None))
+
+    def test_every_row_names_a_script_by_a_digest(self):
+        for digest, name in gamewatch_start.START_SCRIPTS.items():
+            self.assertRegex(digest, r'^[0-9a-f]{64}$')
+            self.assertRegex(name, r'^[a-z0-9-]+$')
+        self.assertEqual(gamewatch_start.start_script('0' * 64), '')
+
+
+class Build(unittest.TestCase):
+    def test_an_engine_that_moved_is_refused(self):
+        for name, edits in gamewatch_build.EDITS.items():
+            text = '\n'.join(old for old, _ in edits)
+            self.assertIn('Retro-Recomp', gamewatch_build.edited(name, text))
+            with self.assertRaises(gamewatch_build.GamewatchBuildError):
+                gamewatch_build.edited(name, 'another text')
+
+    def test_the_pinned_engine_takes_the_edits(self):
+        engine = gamewatch_build.checkout()
+        if not (engine / 'gwlua').is_dir():
+            self.skipTest('the engine is not fetched')
+        for name in gamewatch_build.EDITS:
+            gamewatch_build.edited(name, (engine / name).read_bytes().replace(b'\r\n', b'\n').decode('utf-8'))
+        for name in {*gamewatch_build.ENGINE_SOURCES, *gamewatch_build.ENGINE_INCLUDED}:
+            self.assertTrue((engine / name).is_file(), name)
+        for name in gamewatch_start.START_SCRIPTS.values():
+            self.assertIn(b'system.init', gamewatch_build.start_text(engine, name))
+
+    def test_every_button_is_pressed_then_released(self):
+        script = gamewatch_conversion.button_script([{'label': 'Drawn', 'place': [10, 20, 4, 6], 'keys': [-1, -1]},
+                                                     {'label': 'Key', 'place': [0, 0, 0, 0], 'keys': [-1, 5]},
+                                                     {'label': 'Neither', 'place': [0, 0, 0, 0], 'keys': [-1, -1]}], 120)
+        self.assertEqual(script.splitlines(), ['30 mouse 12 23 1', '36 mouse 12 23 0', '60 key 1 b 1', '66 key 1 b 0', '90 mouse 12 23 1', '96 mouse 12 23 0'])
+        self.assertEqual(gamewatch_conversion.button_script([]), '')
+
+    def test_a_title_cannot_leave_its_string(self):
+        header = gamewatch_build.game_header('A "B" \\ É ?', 'f' * 64)
+        self.assertIn(r'#define GW_TITLE "A \"B\" \\ \303\211 \077"', header)
+
+
+if __name__ == '__main__':
+    unittest.main()

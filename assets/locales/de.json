@@ -925,6 +925,10 @@
     "mono (built-in speaker)": "Mono (Lautsprecher)",
     "stereo (headphone jack)": "Stereo (Kopfhörer)"
   },
+  "runtime:gamewatch": {
+    "Always on top": "Immer im Vordergrund",
+    "Drag the console to move it": "Konsole ziehen, um sie zu verschieben"
+  },
   "runtime:gba": {
     "This quick state was made with another BIOS": "Dieser Schnellstand wurde mit einem anderen BIOS erstellt"
   },
@@ -2395,6 +2399,8 @@
     "options_folders": "Ordner",
     "options_game_boy": "Game Boy",
     "options_game_gear": "Game Gear",
+    "options_gamewatch": "LCD-Spiele (Game & Watch)",
+    "options_gamewatch_note": "Game & Watch und andere LCD-Spiele aus deinen eigenen .mgw-Dateien, emuliert (0 % nativer Code): Eine .mgw ist eine Simulation der Konsole, nicht ihr Programm. Jedes Spiel ist seine Konsole, ganz gezeichnet, in einem Fenster mit ihrer Form. Ziehen verschiebt sie, ein Klick drückt ihre Tasten, das Mausrad ändert die Größe, ein Rechtsklick öffnet das Menü.",
     "options_gb_note": "Prüft mehr CPU-Befehle im Spiel; die native Erkennung bleibt gleich.",
     "options_gba": "Game Boy Advance",
     "options_gba_note": "Profil Game Boy Advance: .gba-Module (oder ein ZIP mit einem) für einen Spieler. Mit emibios, einem freien BIOS, oder mit deinem eigenen (gba_bios.bin). Der native Code stammt aus dem, was das Spiel nachweislich ausgeführt hat; der Rest bleibt interpretiert und wird gezählt. Batteriespeicher und Modulzeit sind dabei; Link-Kabel in einer Mehrspielerrunde für jedes Spiel (Code, den nur das Kabel ausführt, wird interpretiert und gezählt, solange das Spiel nicht geprüft ist); kein e-Reader, keine Modulsensoren. Gemeinsame Menüs, Filter und F8/F9.",
@@ -2787,6 +2793,7 @@
     "scan_note_cpc": "Empfohlen: Standard. Die Scan-Stufen sind für den Amstrad CPC noch nicht abgestimmt; Code, den die Routen nicht erreichen, bleibt interpretiert und wird gezählt.",
     "scan_note_cps1": "Empfohlen: Standard: der Demomodus plus eine Spielroute mit Kredit (Final Fight: etwa anderthalb Minuten). Schnell behält nur die Spielroute; Erweitert fügt eine pseudozufällige Route mit 18.000 Bildern hinzu, Gründlich zwei.",
     "scan_note_cps2": "Empfohlen: Standard: der Demomodus plus eine Spielroute mit Kredit. Schnell behält nur die Spielroute; Erweitert fügt eine pseudozufällige Route mit 18.000 Bildern hinzu, Gründlich zwei.",
+    "scan_note_gamewatch": "Keine Analyse: Das Spiel ist ein Skript und wird interpretiert; nichts wird neu kompiliert oder gelernt.",
     "scan_note_gb": "Empfohlen: Standard mit tiefer Validierung. Die Game-Boy-Erkundung ist schnell und der Befehl-für-Befehl-Vergleich kostet wenig. Erweitert ergänzt eine Route von 18.000 Frames, nützlich für RPGs und Spiele, die Code spät laden; Gründlich eine zweite. Schnell lässt die variierte Wiedergabe und den tiefen Vergleich aus: nur für Tests.",
     "scan_note_gba": "Empfohlen: Standard: das Spiel läuft unsichtbar auf Skriptrouten, jede mit dem Interpreter der Engine verglichen. Code, den die Routen nicht erreichen, bleibt interpretiert und wird gezählt.",
     "scan_note_gbc": "Empfohlen: Standard mit tiefer Validierung. Die Game-Boy-Erkundung ist schnell und der Befehl-für-Befehl-Vergleich kostet wenig. Erweitert ergänzt eine Route von 18.000 Frames, nützlich für RPGs und Spiele, die Code spät laden; Gründlich eine zweite. Schnell lässt die variierte Wiedergabe und den tiefen Vergleich aus: nur für Tests.",

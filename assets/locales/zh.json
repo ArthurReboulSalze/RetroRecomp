@@ -925,6 +925,10 @@
     "mono (built-in speaker)": "单声道 (内置扬声器)",
     "stereo (headphone jack)": "立体声 (耳机插孔)"
   },
+  "runtime:gamewatch": {
+    "Always on top": "窗口置顶",
+    "Drag the console to move it": "拖动主机可移动"
+  },
   "runtime:gba": {
     "This quick state was made with another BIOS": "此快速存档由另一个 BIOS 创建"
   },
@@ -2395,6 +2399,8 @@
     "options_folders": "文件夹",
     "options_game_boy": "Game Boy",
     "options_game_gear": "Game Gear",
+    "options_gamewatch": "LCD 游戏 (Game & Watch)",
+    "options_gamewatch_note": "使用你自己的 .mgw 文件运行 Game & Watch 和其他 LCD 游戏（不是原生代码，0 %）。.mgw 不是主机的程序。每个游戏显示为完整的主机，窗口就是它的形状。拖动可移动，点击按键，滚轮调整大小，右键打开菜单。",
     "options_gb_note": "检查更多游戏中的 CPU 指令；原生代码发现方式不变。",
     "options_gba": "Game Boy Advance",
     "options_gba_note": "Game Boy Advance 配置：.gba 卡带（或包含它的 ZIP），单人。使用自由的 emibios，或你自己的 BIOS（gba_bios.bin）。原生代码来自游戏实际运行过的部分，其他部分仍由解释器执行并计数。支持卡带存档和卡带时钟；多人游戏中所有游戏都可使用 link 连接线（只有连接线才会运行的代码，在游戏通过审核之前由解释器执行并计数）；不支持 e-Reader 和卡带传感器。共用菜单、滤镜及 F8/F9。",
@@ -2787,6 +2793,7 @@
     "scan_note_cpc": "建议：标准。扫描级别尚未针对 Amstrad CPC 调整；路线没有走到的代码仍由解释器执行并计数。",
     "scan_note_cps1": "建议：标准。演示模式加一条投币游玩路线（Final Fight 约一分半钟）。快速只保留游玩路线；扩展增加一条 18,000 帧的伪随机路线，深入增加两条。",
     "scan_note_cps2": "建议：标准。演示模式加一条投币游玩路线。快速只保留游玩路线；扩展增加一条 18,000 帧的伪随机路线，深入增加两条。",
+    "scan_note_gamewatch": "不进行分析：游戏是脚本，解释运行；不重新编译，也不学习。",
     "scan_note_gb": "建议：标准并开启深度验证。Game Boy 的探索非常快，逐条指令比较成本非常小。扩展增加一条 18,000 帧路线，适合 RPG 和后来加载代码的游戏；深入再增加一条。快速跳过多样回放和深度比较，只用于试验。",
     "scan_note_gba": "建议：标准：游戏在无窗口下按预设路线运行，每条路线都与引擎自带的解释器比较。路线没有走到的代码仍由解释器执行并计数。",
     "scan_note_gbc": "建议：标准并开启深度验证。Game Boy 的探索非常快，逐条指令比较成本非常小。扩展增加一条 18,000 帧路线，适合 RPG 和后来加载代码的游戏；深入再增加一条。快速跳过多样回放和深度比较，只用于试验。",

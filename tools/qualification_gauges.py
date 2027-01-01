@@ -66,7 +66,7 @@ README_LEGEND = (
     '[All the details, on the page of the table](docs/MACHINES.md#how-to-read-it).',
 )
 # The page of each emulated category (profile.emulated): these have no column in the matrix, so no entry in its table of pages.
-EMULATED_PAGES = {'scummvm': 'SCUMMVM.md'}
+EMULATED_PAGES = {'scummvm': 'SCUMMVM.md', 'gamewatch': 'GAME_AND_WATCH.md'}
 # The two multiplayer modes, short (Arthur, 2 Dec 2026: « Advanced rollback », « Standard synchronised », no parentheses).
 ADVANCED = 'Advanced rollback'
 STANDARD = 'Standard synchronised'
@@ -318,7 +318,7 @@ def table_rows(text: str) -> list[dict]:
     found = [{'id': row['id'], 'name': row['name'], 'status': row['status'], 'percent': row['percent'], 'page': pages[row['id']], 'emulated': False}
              for row in gauges(text) if row['id'] not in unlisted]
     found += [{'id': console, 'name': name, 'status': status, 'percent': 0, 'page': EMULATED_PAGES[console], 'emulated': True}
-              for console, name, status in emulated_categories()]
+              for console, name, status in emulated_categories() if console not in unlisted]
     for row in found:
         row.update(family=rank(row['id']), starred=row['id'] in EMULATOR_CORE + EXPERIMENTAL_ON_CORE,
                    multiplayer=multiplayer.get(row['id'], 'not offered'), cpu=cpu.get(row['id'], ''))

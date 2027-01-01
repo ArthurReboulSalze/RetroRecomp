@@ -51,13 +51,13 @@ from .paths import ASSETS
 # Resource ids (RCDATA on Windows, rr_resource_<id> symbols on Linux) holding the cartridge as the player gave it, per machine.
 RESOURCES = {'nes': (103,), 'md': (103,), 'snes': (103,), 'sg1000': (103,), 'coleco': (103,), 'pce': (103,),
              'msx': (103,), 'msx2': (103,), 'msx2plus': (103,), 'gba': (201,), 'n64': (298,), 'cpc': (103,),
-             's32x': (103,)}
+             's32x': (103,), 'gamewatch': (103,)}
 # Machines whose cartridge is a C array in the program (sms_rom[] of sega8_conversion, gb-recompiled's rom.c): found by marks.
 ARRAYS = {'sms': 'sega', 'gg': 'sega', 'gb': 'gameboy', 'gbc': 'gameboy'}
 # The extension the conversion's reader expects (the file keeps the dump's own name: the gun tables look at it).
 SUFFIXES = {'sms': '.sms', 'gg': '.gg', 'gb': '.gb', 'gbc': '.gbc', 'nes': '.nes', 'md': '.md', 'snes': '.sfc', 'gba': '.gba',
             'n64': '.z64', 'pce': '.pce', 'sg1000': '.sg', 'coleco': '.col', 'msx': '.mx1', 'msx2': '.mx2', 'msx2plus': '.mx2',
-            'cpc': '.dsk', 's32x': '.32x'}
+            'cpc': '.dsk', 's32x': '.32x', 'gamewatch': '.mgw'}
 # Machines whose original is one or several files, each with its own reader below.
 ROMSETS = tuple(romset_from_export.UNDO)
 FILE_SETS = ('psx', 'atarist', 'amiga', 'a1200', 'pcecd', 'cdi', 'megacd', 'saturn', 'cd32', 'cdtv', 'x68', 'c64', 'scummvm', 'ng', 'zxs', *ROMSETS)

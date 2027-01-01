@@ -72,7 +72,7 @@ def command(system: str, exe: Path, folder: Path, frames: int) -> tuple[list[str
         count = max(frames, 2)
         return ([str(exe), '--headless', '--frames', str(count), '--report', str(report)], {},
                 lambda result, out, place: _frames_in(report, count))
-    if system in ('msx', 'msx2', 'msx2plus', 'sg1000', 'coleco', 'zxs', 'cpc'):
+    if system in ('msx', 'msx2', 'msx2plus', 'sg1000', 'coleco', 'zxs', 'cpc', 'gamewatch'):
         # z80_chain_build.py:148: --headless first, --report last
         return [str(exe), '--headless', '--frames', str(frames), '--report', str(report)], {}, reported
     if system in ('gb', 'gbc'):            # gameboy.py:153: its limit line
