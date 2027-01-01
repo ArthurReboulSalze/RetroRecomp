@@ -202,6 +202,8 @@ retro-recomp folder-icons [on|off] [--output DIR]
 The icons of the games folders in your file manager ([Folder icons](BOXART.md#folder-icons)), off by default. Without a word: says the option. `on`
 saves it and marks the games folder and each machine folder now; `off` saves it and removes ours, and nothing else. `--output` names the
 games folder (default: the one of Options). `convert` and `batch` follow the saved option; `--no-folder-icons` skips it once.
+After 1.20.0, the first of these three commands (or the window's start) switches the option off once and takes the icons away
+([Folder icons](BOXART.md#folder-icons)).
 
 ### doctor
 

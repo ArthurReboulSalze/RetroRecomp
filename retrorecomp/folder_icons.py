@@ -19,6 +19,9 @@ an interface module (stamp_inputs.INTERFACE_MODULES) that no host, build or game
   one of them refuses.
 * Linux writes only where the desktop is one we know: `.directory` on KDE, gio's metadata on the GNOME family.
 * One pass at a time (a lock) and every pass checks a generation number before each folder: « off » stops a pass in flight.
+* Off until the player asks (1.21). 1.20.0 marked folders unasked, and its Options save wrote « on » untouched, so no saved « on »
+  is a choice: the option is switched off once (`REVISION`), and the cleaning of the games folder of that day is kept apart
+  (`CLEANUP`) until it is done, so that a retry never undoes a later choice. Switching the option on drops it.
 * Never an error for the caller: a folder that cannot be written is left, quietly (`Report.stopped` keeps the first), the others
   go on; the machine pictures follow the player's « online covers » choice (a picture not cached is then simply not drawn)."""
 from __future__ import annotations
@@ -36,6 +39,9 @@ from io import BytesIO
 
 PREFERENCE = 'folder_icons'
 DEFAULT_ON = False              # Arthur, 1 January 2027: off until the player asks (folders must not look different without consent)
+REVISION = 'folder_icons_revision'      # 1: the option was switched off once (1.21), and what is saved since is the player's choice
+CLEANUP = 'folder_icons_cleanup'        # {'root': the games folder chosen then ('': the default one), 'tries': n}: still to clean
+CLEANUP_TRIES = 3                       # a folder that refuses for good is given up after this many starts
 VERSION = b'1'                  # raise it when the drawing changes: every folder gets a new picture name
 FRAMES = (16, 24, 32, 48, 64, 256)
 DATA = 'datas'                  # where the picture is kept: the folder's own `datas`, which is never listed as a game
@@ -69,8 +75,7 @@ def enabled(preferences: dict | None = None) -> bool:
     if preferences is None:
         from .paths import load_preferences
         preferences = load_preferences()
-    value = preferences.get(PREFERENCE, DEFAULT_ON)
-    return value is not False if DEFAULT_ON else value is True
+    return bool(preferences.get(REVISION)) and preferences.get(PREFERENCE, DEFAULT_ON) is True
 
 
 def _protected(folder: Path) -> bool:
@@ -140,6 +145,83 @@ def _writable_here(folder: Path, own: bool) -> bool:
     if not own and _linked(folder):
         return False
     return not (os.path.lexists(folder / DATA) and _linked(folder / DATA))
+
+
+# ---- the option switched off once (1.21) ---------------------------------------------------------------------------------
+
+def settled(preferences: dict) -> dict:
+    """The preferences with the one-time change of 1.21 made (the same object when it was made already): the option off, its
+    marker, and, where there may be icons of ours, the cleaning still to do."""
+    if preferences.get(REVISION):
+        return preferences
+    from .paths import export_directory, preferred_games_root
+    root, custom = preferred_games_root(preferences)
+    changed = {**preferences, PREFERENCE: False, REVISION: 1}
+    if custom or root.is_dir():     # a new installation has no games folder yet; a chosen one may be on a disk that is away
+        chosen = ''
+        if custom:
+            chosen = str(root.relative_to(export_directory()) if root.is_relative_to(export_directory()) else root)
+        changed[CLEANUP] = {'root': chosen, 'tries': 0}
+    return changed
+
+
+def settle() -> dict:
+    """`settled`, written to the settings file once. Gives the preferences to read from; a file that cannot be read or written is
+    left as it is, and the option then reads as off (`enabled` asks for the marker)."""
+    from .paths import load_preferences, update_preferences
+    preferences = load_preferences()
+    if preferences.get(REVISION):
+        return preferences
+    try:
+        return update_preferences(lambda latest: None if latest.get(REVISION) else settled(latest))
+    except (OSError, ValueError):
+        return preferences
+
+
+def _keep_cleanup(left: dict | None) -> None:
+    """The cleaning still to do, written back: never brought back once « on » has dropped it."""
+    from .paths import update_preferences
+
+    def change(latest):
+        if CLEANUP not in latest:
+            return None
+        if left is None:
+            del latest[CLEANUP]
+        else:
+            latest[CLEANUP] = left
+        return latest
+    try:
+        update_preferences(change)
+    except (OSError, ValueError):
+        pass
+
+
+def clean_pending(*, platform: str | None = None, generation: int | None = None) -> Report | None:
+    """The cleaning still to do, tried at a start (the window's, or a command's). A chosen games folder that is not there is asked
+    again next time, without a word; a folder that refuses is tried `CLEANUP_TRIES` times. Gives a report only when there is a line
+    to say: the first refusal."""
+    from .paths import games_root, load_preferences
+    mine = _GENERATION[0] if generation is None else generation         # before the read: an « on » after it stops the pass
+    preferences = load_preferences()
+    pending = preferences.get(CLEANUP)
+    if not isinstance(pending, dict) or enabled(preferences):
+        return None
+    chosen = pending.get('root')
+    root = games_root(chosen or None)
+    try:
+        there = root.is_dir()
+    except OSError:
+        there = False
+    if not there:
+        if not chosen:              # the default one is beside the program: gone, there is nothing to clean
+            _keep_cleanup(None)
+        return None
+    report = remove(root, platform=platform, generation=mine)
+    if _GENERATION[0] != mine:
+        return None
+    tries = int(pending.get('tries') or 0) + 1
+    _keep_cleanup({**pending, 'tries': tries} if report.stopped and tries < CLEANUP_TRIES else None)
+    return report if report.stopped and tries == 1 else None
 
 
 # ---- which folders ---------------------------------------------------------------------------------------------------------

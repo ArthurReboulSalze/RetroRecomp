@@ -329,6 +329,12 @@ cartridge (the icons of the set above). The layout is the one of today: `Games`,
 a worker, after the window is up), and a conversion marks the folder it made. Presentation only, like a cover: no stamp moves and no
 game is converted again.
 
+**After 1.20.0.** 1.20.0 marked the folders unasked, and its Options saved « on » even untouched, so no saved « on » counts as a
+choice: at the first start of 1.21 (the window's, or `convert`, `batch` and `folder-icons`) the option is switched off, once
+(`folder_icons_revision`), and ours are taken away from the games folder of that day, by the rules of « off » (`folder_icons_cleanup`
+keeps what is still to do). A chosen games folder on a disk that is away is cleaned at a later start, however late; a folder that
+refuses is tried at three starts and named once; switching the option on drops what was left to clean.
+
 **Which folders.** The games folder of Options (never a drive's or a share's root itself: its machine folders are marked and « off »
 finds them) and its direct children named like a machine's export folder that hold an export of ours (`datas/Retro-Recomp.ini`,
 `datas/reports`: an emulator's folder called « Neo Geo » is none; bare executables with no `datas` get theirs at their next conversion). A

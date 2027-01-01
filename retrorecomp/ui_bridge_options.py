@@ -50,6 +50,7 @@ class OptionsServices:
         values = {'output': str(output), 'custom_output': bool(custom)}
         for name, default in COMMON_FLAGS:
             values[name] = saved.get(name, True) is not False if default else saved.get(name) is True
+        values[folder_icons.PREFERENCE] = folder_icons.enabled(saved)
         values['compress_games'] = compression_from_preferences(saved)
         values['object_store'] = saved.get(object_store.PREFERENCE_ENABLED, True) is not False
         values['force'] = False
@@ -211,7 +212,7 @@ class OptionsServices:
         if not output:
             raise invalid
         # what the window's writes could not save before; a saved core that is gone, or that no one named, is rewritten by this save
-        prefs = machine_cores.usable({**saved, **self.preferences_pending})
+        prefs = machine_cores.usable({**folder_icons.settled(saved), **self.preferences_pending})
         prefs[machine_cores.REVISION] = 1
         prefs.update(output=output, custom_output=custom, coverage_default_revision=2, gb_validation_default_revision=1,
                      # The former « extended » switch (gone in 1.15.2): its saved value is kept as it is, so that no machine's
@@ -221,6 +222,8 @@ class OptionsServices:
                      jobs=number(values.get('jobs'), 0, core_budget.max_conversions()))
         for name, default in COMMON_FLAGS:
             prefs[name] = flag(name, default)
+        if prefs[folder_icons.PREFERENCE]:         # switched on: nothing is left to clean from before 1.21
+            prefs.pop(folder_icons.CLEANUP, None)
         prefs[object_store.PREFERENCE_ENABLED] = flag('object_store', True)
         prefs['low_priority_conversions'] = flag('low_priority_conversions')
         prefs['online_cover'] = flag('online_cover', True)
@@ -334,14 +337,19 @@ class OptionsServices:
             self.start_folder_icons(root_after, 'apply', after)
 
     def start_folder_icons(self, root, what='apply', preferences=None) -> None:
-        """A pass over the games folder in a daemon thread: one English log line, once a folder, when it stops on a folder."""
+        """A pass over the games folder in a daemon thread (`what`: 'apply', 'remove', or 'clean', the cleaning still to do): one
+        English log line, once a folder, when it stops on a folder."""
         preferences = self.saved if preferences is None else preferences
         online, generation = folder_icons.online(preferences), folder_icons.generation()
 
         def worker():
             try:
-                report = (folder_icons.apply(root, online=online, generation=generation) if what == 'apply'
-                          else folder_icons.remove(root, generation=generation))
+                if what == 'clean':
+                    report = folder_icons.clean_pending(generation=generation)
+                elif what == 'apply':
+                    report = folder_icons.apply(root, online=online, generation=generation)
+                else:
+                    report = folder_icons.remove(root, generation=generation)
             except Exception as error:  # noqa: BLE001 - a folder icon is never worth a failure
                 report = folder_icons.Report(stopped=(root, str(error)))
             said = folder_icons.to_say(report)

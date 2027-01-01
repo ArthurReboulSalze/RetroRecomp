@@ -19,6 +19,10 @@ from unittest.mock import Mock, patch
 from PIL import Image
 
 from retrorecomp import cli_commands, folder_icons
+from retrorecomp.paths import load_preferences, save_preferences
+
+# the option switched on by the player, as a settings file of 1.21 says it
+ON = {'folder_icons': True, folder_icons.REVISION: 1}
 
 CARTRIDGE = io.BytesIO()
 Image.new('RGBA', (300, 200), (30, 60, 200, 255)).save(CARTRIDGE, format='PNG')
@@ -90,7 +94,7 @@ class Fixture(unittest.TestCase):
             (self.root / name / 'datas' / 'Retro-Recomp.ini').write_text('[Interface]\n', encoding='utf-8')
         (self.root / 'Game Boy').mkdir()                                 # a machine's name, nothing of ours in it
         (self.root / 'Hacks').mkdir()                                    # the player's own
-        self.preferences = {'output': str(self.root), 'custom_output': True, 'folder_icons': True}
+        self.preferences = {'output': str(self.root), 'custom_output': True, **ON}
         self.pictures_asked = []
         self.picture = patch.object(folder_icons, '_machine_picture', self.ask_picture)
         self.assets = patch.object(folder_icons, '_asset', lambda name: APP_ICO if name.endswith('.ico') else CARTRIDGE)
@@ -417,8 +421,9 @@ class Choice(Fixture):
     def test_the_option_is_off_until_the_player_asks(self):
         self.assertIs(folder_icons.DEFAULT_ON, False)
         self.assertFalse(folder_icons.enabled({}))
-        self.assertTrue(folder_icons.enabled({'folder_icons': True}))
-        self.assertFalse(folder_icons.enabled({'folder_icons': False}))
+        self.assertFalse(folder_icons.enabled({'folder_icons': True}))        # 1.20.0 saved it untouched: no choice
+        self.assertTrue(folder_icons.enabled(ON))
+        self.assertFalse(folder_icons.enabled({**ON, 'folder_icons': False}))
 
     def test_a_player_who_never_chose_gets_no_icon_from_a_conversion(self):
         preferences = {key: value for key, value in self.preferences.items() if key != 'folder_icons'}
@@ -445,7 +450,7 @@ class Choice(Fixture):
                 patch.object(folder_icons, 'machine_folders', lambda root: [(root / 'Master System', 'sms')]):
             self.assertEqual(apply(games).marked, [])
             self.assertEqual(folder_icons.remove(games).removed, [])
-            self.assertEqual(after([(games / 'Master System' / 'a.exe', 'sms')], preferences={'output': str(games), 'custom_output': True, 'folder_icons': True}).marked, [])
+            self.assertEqual(after([(games / 'Master System' / 'a.exe', 'sms')], preferences={'output': str(games), 'custom_output': True, **ON}).marked, [])
 
 
 class LinuxFiles(Fixture):
@@ -622,6 +627,155 @@ class Entry(Fixture):
         self.assertEqual(result['folder_icons'], 'off')
 
 
+class Upgrade(Fixture):
+    """1.20.0 marked folders unasked and saved « on » untouched: the option is off once, the cleaning is kept until done."""
+
+    def setUp(self):
+        super().setUp()
+        self.data = self.base / 'data'
+        self.data.mkdir()
+        environment = patch.dict(os.environ, {'RETRO_RECOMP_DATA_DIR': str(self.data)})
+        # the default games folder is this test's own `Games`: the guard of the owner's Export would see it as one
+        for item in (environment, patch('retrorecomp.paths.export_directory', lambda: self.base),
+                     patch.object(folder_icons, '_protected', lambda folder: False),
+                     patch.object(folder_icons, '_platform', lambda platform: 'windows')):
+            item.start()
+            self.addCleanup(item.stop)
+        folder_icons._SAID.clear()
+        self.addCleanup(folder_icons._SAID.clear)
+        folder_icons.apply(self.root, online=True)                          # what 1.20.0 left
+
+    def saved(self, **values) -> dict:
+        save_preferences(values) if values else None
+        return load_preferences()
+
+    def marked(self, root=None) -> list:
+        root = root or self.root
+        return sorted(path.parent.name for path in root.rglob('desktop.ini'))
+
+    def test_a_saved_on_of_1_20_0_is_switched_off_once_and_ours_are_taken_away(self):
+        self.saved(folder_icons=True, language='fr')
+        settled = folder_icons.settle()
+        self.assertEqual((settled['folder_icons'], settled[folder_icons.REVISION], settled['language']), (False, 1, 'fr'))
+        self.assertEqual(settled[folder_icons.CLEANUP], {'root': '', 'tries': 0})
+        self.assertFalse(folder_icons.enabled(settled))
+        self.assertIsNone(folder_icons.clean_pending())
+        self.assertEqual(self.marked(), [])
+        self.assertNotIn(folder_icons.CLEANUP, self.saved())
+
+    def test_a_new_installation_gets_the_marker_with_nothing_to_clean(self):
+        with patch('retrorecomp.paths.export_directory', lambda: self.base / 'fresh'):
+            settled = folder_icons.settle()
+        self.assertEqual((settled['folder_icons'], settled[folder_icons.REVISION]), (False, 1))
+        self.assertNotIn(folder_icons.CLEANUP, settled)
+
+    def test_a_chosen_games_folder_on_a_disk_that_is_away_waits_without_a_word_and_is_cleaned_when_it_is_back(self):
+        disk, away = self.base / 'disk' / 'Roms', self.base / 'unplugged'
+        disk.parent.mkdir()
+        os.rename(self.root, disk)
+        self.saved(output=str(disk), custom_output=True, folder_icons=True)
+        os.rename(disk.parent, away)
+        self.assertFalse(folder_icons.enabled(folder_icons.settle()))
+        for _ in range(folder_icons.CLEANUP_TRIES + 2):                     # as many starts as it takes
+            self.assertIsNone(folder_icons.clean_pending())
+        self.assertEqual(self.saved()[folder_icons.CLEANUP]['tries'], 0)
+        os.rename(away, disk.parent)
+        folder_icons.clean_pending()
+        self.assertEqual(self.marked(disk), [])
+        self.assertNotIn(folder_icons.CLEANUP, self.saved())
+
+    def test_switching_on_while_the_disk_is_away_drops_the_cleaning_for_good(self):
+        from retrorecomp.ui_bridge_options import OptionsServices
+        disk, away = self.base / 'disk' / 'Roms', self.base / 'unplugged'
+        disk.parent.mkdir()
+        os.rename(self.root, disk)
+        self.saved(output=str(disk), custom_output=True, folder_icons=True)
+        os.rename(disk.parent, away)
+        folder_icons.settle()
+
+        def command(*argv):
+            with patch('sys.argv', ['RetroRecomp.py', 'folder-icons', *argv, '--json']), contextlib.redirect_stdout(io.StringIO()):
+                import RetroRecomp
+                return RetroRecomp.main()
+        command('on')
+        saved = self.saved()
+        self.assertTrue(folder_icons.enabled(saved))
+        self.assertNotIn(folder_icons.CLEANUP, saved)
+        os.rename(away, disk.parent)
+        self.assertEqual(folder_icons.settle()['folder_icons'], True)       # the next start does not switch it off again
+        self.assertIsNone(folder_icons.clean_pending())
+        self.assertEqual(self.marked(disk), ['Master System', 'Neo Geo', 'Roms'])
+
+    def test_a_folder_that_refuses_is_said_once_and_given_up_after_a_few_starts(self):
+        folder_icons.settle()
+        real = folder_icons._unmark_windows
+        asked = []
+
+        def locked(folder):
+            if folder.name == 'Neo Geo':
+                asked.append(folder)
+                raise PermissionError('read-only')
+            return real(folder)
+        with patch.object(folder_icons, '_unmark_windows', locked):
+            reports = [folder_icons.clean_pending() for _ in range(folder_icons.CLEANUP_TRIES + 3)]
+        self.assertEqual(len(asked), folder_icons.CLEANUP_TRIES)
+        self.assertEqual([report is not None for report in reports], [True] + [False] * (len(reports) - 1))
+        self.assertEqual(reports[0].stopped[0].name, 'Neo Geo')
+        self.assertNotIn(folder_icons.CLEANUP, self.saved())
+        self.assertEqual(self.marked(), ['Neo Geo'])
+
+    def test_a_pass_that_ends_after_on_never_brings_the_cleaning_back(self):
+        folder_icons.settle()
+        real = folder_icons.remove
+
+        def on_meanwhile(root, **options):
+            report = real(root, **options)
+            saved = load_preferences()
+            saved.pop(folder_icons.CLEANUP)
+            save_preferences({**saved, 'folder_icons': True})
+            report.stopped = (root, 'PermissionError: x')
+            return report
+        with patch.object(folder_icons, 'remove', on_meanwhile):
+            folder_icons.clean_pending()
+        self.assertNotIn(folder_icons.CLEANUP, self.saved())
+
+    def test_the_command_line_cleans_as_the_window_does(self):
+        self.saved(folder_icons=True)
+        cli_commands.place_folder_icons(Mock(no_folder_icons=False, no_online_cover=False), [])
+        self.assertEqual(self.marked(), [])
+        saved = self.saved()
+        self.assertEqual((saved['folder_icons'], saved[folder_icons.REVISION]), (False, 1))
+        self.assertNotIn(folder_icons.CLEANUP, saved)
+
+    def save_options(self, **values):
+        from retrorecomp.ui_bridge_options import OptionsServices
+        from retrorecomp import core_budget
+        from tests.bridge_host import bridge
+        with patch.object(core_budget, 'max_conversions', return_value=8), patch('retrorecomp.cover_settings.save_settings'), \
+                patch.object(OptionsServices, 'folder_icons_changed', lambda *a: None):
+            bridge().op_save_options({'passes': '3', 'frames': '3600', 'jobs': '0', **values})
+        return self.saved()
+
+    def test_an_untouched_save_of_the_options_keeps_the_cleaning_and_on_drops_it(self):
+        self.saved(folder_icons=True)
+        saved = self.save_options(folder_icons=False)                       # as the page showed it: the file was not settled yet
+        self.assertEqual((saved['folder_icons'], saved[folder_icons.REVISION]), (False, 1))
+        self.assertIn(folder_icons.CLEANUP, saved)
+        saved = self.save_options(folder_icons=True)
+        self.assertTrue(folder_icons.enabled(saved))
+        self.assertNotIn(folder_icons.CLEANUP, saved)
+
+    def test_the_window_settles_before_it_reads_the_option_and_tries_the_cleaning_at_its_start(self):
+        from retrorecomp import ui_bridge
+        source = Path(ui_bridge.__file__)
+        self.assertEqual(calls_in(source, '__init__', 'settle'), 1)
+        stub, calls = Wiring.stub(self)
+        stub.saved = {folder_icons.CLEANUP: {'root': '', 'tries': 0}}
+        stub.start_folder_icons = lambda root, what='apply', preferences=None: calls.append((root, what))
+        ui_bridge.Bridge.folder_icons_at_start(stub)
+        self.assertEqual(calls, [(None, 'clean')])
+
+
 def calls_in(path: Path, function: str, name: str) -> int:
     """How many times a function's body calls something named `name` (the wiring is looked at in the source)."""
     tree = ast.parse(path.read_text(encoding='utf-8'))
@@ -644,7 +798,7 @@ class Wiring(unittest.TestCase):
         with patch.object(folder_icons, 'after_conversion', lambda *a, **k: asked.append((a, k)) or done.set()):
             for flag in (False, True):
                 done.clear()
-                conversion_run.RunHost.place_folder_icons(window, game, {'online_cover': flag, 'folder_icons': True})
+                conversion_run.RunHost.place_folder_icons(window, game, {'online_cover': flag, **ON})
                 self.assertTrue(done.wait(10))
         self.assertEqual([k['online'] for _, k in asked], [False, True])
         self.assertEqual(asked[0][0], ('X/Master System/a.exe', 'sms'))
@@ -655,7 +809,7 @@ class Wiring(unittest.TestCase):
         from retrorecomp import conversion_run
         seen, done = [], threading.Event()
         with patch.object(folder_icons, 'after_conversion', lambda *a, **k: seen.append(threading.current_thread()) or done.set()):
-            conversion_run.RunHost.place_folder_icons(Mock(messages=queue.Queue()), Mock(executable='a', system='sms'), {'folder_icons': True})
+            conversion_run.RunHost.place_folder_icons(Mock(messages=queue.Queue()), Mock(executable='a', system='sms'), dict(ON))
             self.assertTrue(done.wait(10))
         self.assertIsNot(seen[0], threading.current_thread())
 
@@ -713,17 +867,18 @@ class Wiring(unittest.TestCase):
         stub, calls = self.stub()
         generation = folder_icons.generation()
         with patch('retrorecomp.paths.preferred_games_root', lambda saved: (Path('/g') / saved.get('output', 'one'), True)):
-            stub.folder_icons_changed({'folder_icons': False}, {'folder_icons': True})
-            stub.folder_icons_changed({'folder_icons': True}, {'folder_icons': False})
-            stub.folder_icons_changed({'folder_icons': True}, {'folder_icons': True})                        # nothing changed
-            stub.folder_icons_changed({'folder_icons': True, 'output': 'a'}, {'folder_icons': True, 'output': 'b'})  # another folder
-            stub.folder_icons_changed({'folder_icons': False, 'output': 'a'}, {'folder_icons': False, 'output': 'b'})
+            off = {**ON, 'folder_icons': False}
+            stub.folder_icons_changed(off, ON)
+            stub.folder_icons_changed(ON, off)
+            stub.folder_icons_changed(ON, ON)                                                      # nothing changed
+            stub.folder_icons_changed({**ON, 'output': 'a'}, {**ON, 'output': 'b'})                # another folder
+            stub.folder_icons_changed({**off, 'output': 'a'}, {**off, 'output': 'b'})
         self.assertEqual(calls, [('one', 'apply'), ('one', 'remove'), ('a', 'remove'), ('b', 'apply')])
         self.assertEqual(folder_icons.generation(), generation + 3)          # every change stops the passes in flight
 
     def test_the_first_reading_of_the_start_marks_the_folders_once_and_only_when_on(self):
         from retrorecomp import ui_bridge
-        for saved, expected in (({'folder_icons': True}, 1), ({}, 0), ({'folder_icons': False}, 0)):
+        for saved, expected in ((ON, 1), ({}, 0), ({'folder_icons': True}, 0), ({**ON, 'folder_icons': False}, 0)):
             stub, calls = self.stub()
             stub.saved = saved
             with patch.object(ui_bridge, 'preferred_games_root', lambda prefs: (Path('/games'), False)):
