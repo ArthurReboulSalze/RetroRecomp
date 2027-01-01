@@ -91,12 +91,33 @@ def explained(words: list[int], base: int, ran: list[int], named: set[int]) -> b
     return False
 
 
+def built_and_run(folder: Path, name: str, engine: Path, sources: list[Path], options: str = '') -> subprocess.CompletedProcess:
+    """`name`.c of tools/psxr_vectors, which reads the engine's interpreter, built with the translated `sources` (`options`: what the compiler is told of these alone), and run once."""
+    from retrorecomp import psxr_engine
+    from retrorecomp.core import run, toolchain
+    from retrorecomp.platforms import build_executable, cmake_target_args
+    here, runtime = ROOT / 'tools/psxr_vectors', engine / 'runtime'
+    held = folder / 'test'
+    held.mkdir()
+    (held / f'{name}.c').write_text((here / f'{name}.c').read_text(encoding='utf-8').replace('../src/dirty_ram_interp.c', (runtime / 'src/dirty_ram_interp.c').as_posix()), encoding='utf-8')
+    folders = ' '.join(f'"{path.as_posix()}"' for path in (folder, ROOT / 'native/psxr_machine', runtime / 'include', runtime / 'src', engine / psxr_engine.SUBMODULES / 'mips-recomp-core/include', folder / 'out'))
+    names = ' '.join(f'"{path.as_posix()}"' for path in (held / f'{name}.c', here / 'around.c', runtime / 'src/ws_aspect_cone_math.c', *sources))
+    (folder / 'CMakeLists.txt').write_text('\n'.join((
+        'cmake_minimum_required(VERSION 3.24)', 'project(PsxrPrograms C)', 'set(CMAKE_C_STANDARD 11)', f'include_directories({folders})', 'add_compile_options(-w -O1 -ffunction-sections)',
+        'add_compile_definitions(PSX_NO_DEBUG_TOOLS=1)', 'add_link_options(-Wl,--gc-sections)', f'add_executable({name} {names})',
+        *(f'set_source_files_properties("{source.as_posix()}" PROPERTIES COMPILE_OPTIONS "{options}")' for source in sources if options), '')), encoding='utf-8')
+    cmake, generator = toolchain()
+    run([cmake, '-S', folder, '-B', folder / 'build', '-G', generator, *cmake_target_args(), '-DCMAKE_BUILD_TYPE=Release'], log=folder / 'build.log')
+    run([cmake, '--build', folder / 'build', '--config', 'Release'], log=folder / 'build.log', timeout=3600)
+    done = subprocess.run([str(build_executable(folder / 'build', name))], capture_output=True, text=True, timeout=600)
+    (folder / 'run.log').write_text(done.stdout + done.stderr, encoding='utf-8')
+    return done
+
+
 def check(folder: Path, seed: int, count: int) -> dict:
     """{'runs', 'apart', 'unexplained': [...], 'named': how many loads the translator named}; a file that does not compile raises."""
     import psxr_vector_selftest as vectors
     from retrorecomp import psxr_engine
-    from retrorecomp.core import run, toolchain
-    from retrorecomp.platforms import build_executable, cmake_target_args
     engine, tools = psxr_engine.tools(print)
     pick = random.Random(seed)
     programs = [program(pick, vectors.LOAD + 4 * WORDS * n, FIXED[n] if n < len(FIXED) else ()) for n in range(count)]
@@ -106,20 +127,7 @@ def check(folder: Path, seed: int, count: int) -> dict:
         f'enum {{ COUNT = {count}, WORDS = {WORDS} }};\nstatic const uint32_t programs[COUNT][WORDS] = {{\n' + ',\n'.join('{' + ', '.join(f'0x{word:08X}u' for word in words) + '}' for words in programs)
         + '};\n' + ''.join(f'void func_{start:08X}(CPUState *);\n' for start in starts) + 'static void (*const code[COUNT])(CPUState *) = {' + ', '.join(f'func_{start:08X}' for start in starts) + '};\n',
         encoding='ascii')
-    here, runtime = ROOT / 'tools/psxr_vectors', engine / 'runtime'
-    held = folder / 'test'
-    held.mkdir()
-    (held / 'programs.c').write_text((here / 'programs.c').read_text(encoding='utf-8').replace('../src/dirty_ram_interp.c', (runtime / 'src/dirty_ram_interp.c').as_posix()), encoding='utf-8')
-    folders = ' '.join(f'"{path.as_posix()}"' for path in (folder, ROOT / 'native/psxr_machine', runtime / 'include', runtime / 'src', engine / psxr_engine.SUBMODULES / 'mips-recomp-core/include', folder / 'out'))
-    names = ' '.join(f'"{path.as_posix()}"' for path in (held / 'programs.c', here / 'around.c', runtime / 'src/ws_aspect_cone_math.c', *sources))
-    (folder / 'CMakeLists.txt').write_text('\n'.join((
-        'cmake_minimum_required(VERSION 3.24)', 'project(PsxrPrograms C)', 'set(CMAKE_C_STANDARD 11)', f'include_directories({folders})', 'add_compile_options(-w -O1 -ffunction-sections)',
-        'add_compile_definitions(PSX_NO_DEBUG_TOOLS=1)', 'add_link_options(-Wl,--gc-sections)', f'add_executable(programs {names})', '')), encoding='utf-8')
-    cmake, generator = toolchain()
-    run([cmake, '-S', folder, '-B', folder / 'build', '-G', generator, *cmake_target_args(), '-DCMAKE_BUILD_TYPE=Release'], log=folder / 'build.log')
-    run([cmake, '--build', folder / 'build', '--config', 'Release'], log=folder / 'build.log', timeout=3600)
-    done = subprocess.run([str(build_executable(folder / 'build', 'programs'))], capture_output=True, text=True, timeout=600)
-    (folder / 'run.log').write_text(done.stdout + done.stderr, encoding='utf-8')
+    done = built_and_run(folder, 'programs', engine, sources)
     said = done.stdout.splitlines()
     if done.returncode or not said or not said[-1].startswith('done '):
         raise RuntimeError(f'the programs did not end (exit {done.returncode})')

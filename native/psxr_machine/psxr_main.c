@@ -47,6 +47,7 @@
 /* The engine's own headers, never a copy of what they declare. */
 #include "boot_state.h"
 #include "cdrom.h"
+#include "cpu_state.h"
 #include "execution_counts.h"
 #include "fntrace.h"
 #include "gpu.h"
@@ -227,13 +228,19 @@ static bool event(const SDL_Event *e, bool *running) {
     return false;
 }
 
-/* A BREAK of the game's own, in the code that was translated (psxr_translated.h): a console gives it to the game's handler or stops there, this game goes on. The
- * conversion refuses a game whose routes come to one; one that comes later is told here, once, and counted in controls.txt and in the report. */
+/* A BREAK of the game's own, in the code that was translated (psxr_translated.h): a console gives it to the game's handler or stops there. The handler answers it here too
+ * (psxr_break.h). One that it cannot is told here, once, and counted in controls.txt and in the report; the conversion refuses a game whose routes come to one. Not 0: the
+ * translated function ends, the game goes on where its handler went. */
+extern unsigned rr_breaks_answered;
+int rr_answer_break(CPUState *cpu, uint32_t pc);
 static unsigned own_breaks, own_break_code, own_break_pc;
-void rr_own_break(uint32_t code, uint32_t pc) {
-    if (own_breaks++) return;
+int rr_own_break(CPUState *cpu, uint32_t code, uint32_t pc) {
+    const int how = rr_answer_break(cpu, pc);           /* 0 no handler, 1 answered, 2 gone elsewhere */
+    if (how == 1) return 0;
+    if (own_breaks++) return how;
     own_break_code = code; own_break_pc = pc;
     fprintf(stderr, "The game came to a BREAK instruction of its own (at 0x%08X, code 0x%05X), which this core does not run: it may stop or go wrong from here. Beetle PSX runs it.\n", pc, code);
+    return how;
 }
 
 /* ---- controls.txt, in the engine's folder: what this run's controls did. Written when the game starts, when its window comes to the front or
@@ -261,6 +268,7 @@ static void controls_log(bool ended) {
     else if (!front_at) fprintf(f, "window: opened at %.1f s, NEVER in front, and Windows gives the keyboard to the window in front only\n", since(opened_at));
     else fprintf(f, "window: opened at %.1f s, in front for the first time at %.1f s, for %llu frames of %llu, left the front %u times, %s now\n", since(opened_at),
                  since(front_at), (unsigned long long)front_frames, (unsigned long long)frame, focus_lost, in_front ? "in front" : "behind");
+    if (rr_breaks_answered) fprintf(f, "BREAK instructions of the game's own, answered by its own handler: %u\n", rr_breaks_answered);
     if (own_breaks) fprintf(f, "BREAK instructions of the game's own, not run: %u, the first at 0x%08X, code 0x%05X\n", own_breaks, own_break_pc, own_break_code);
     fprintf(f, "keys pressed in the window, the menus' and F1 to F12 included: %u\n", keys_seen);
     for (int p = 0; opened && p < 2; ++p) {
@@ -665,9 +673,9 @@ static void report(void) {
     if (!f) return;
     fprintf(f, "{\"stage\":\"psxr\",");
     video_report(f);
-    fprintf(f, "\"states_loaded\":%u,\"states_refused\":%u,\"disc\":%d,\"discs\":%d,\"frames\":%llu,\"native_entries\":%llu,\"interpreted_opcodes\":%llu,\"picture_changes\":%u,\"last_picture_change\":%llu,\"pictures_not_black\":%u,\"frames_with_sound\":%u,\"last_sound\":%llu,\"own_breaks\":%u,\"width\":%d,\"height\":%d,\"shown_width\":%d,\"card_notice\":%u}\n",
+    fprintf(f, "\"states_loaded\":%u,\"states_refused\":%u,\"disc\":%d,\"discs\":%d,\"frames\":%llu,\"native_entries\":%llu,\"interpreted_opcodes\":%llu,\"picture_changes\":%u,\"last_picture_change\":%llu,\"pictures_not_black\":%u,\"frames_with_sound\":%u,\"last_sound\":%llu,\"own_breaks\":%u,\"own_breaks_answered\":%u,\"width\":%d,\"height\":%d,\"shown_width\":%d,\"card_notice\":%u}\n",
             states_loaded, states_refused, cdrom_disc_selected(), cdrom_disc_roster_count(), (unsigned long long)frame, (unsigned long long)native, (unsigned long long)fallback,
-            live.changes, (unsigned long long)live.last_change, live.not_black, live.with_sound, (unsigned long long)live.last_sound, own_breaks, video_width(), video_height(), video_display_width(), card_notice);
+            live.changes, (unsigned long long)live.last_change, live.not_black, live.with_sound, (unsigned long long)live.last_sound, own_breaks, rr_breaks_answered, video_width(), video_height(), video_display_width(), card_notice);
     fclose(f);
 }
 

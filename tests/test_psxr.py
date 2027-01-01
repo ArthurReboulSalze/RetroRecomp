@@ -370,15 +370,16 @@ class HiddenRun(unittest.TestCase):
         self.assertIn('at 0x80012340, code 0x0FB42', refused.exception.detail)
 
     def test_a_game_that_uses_break_for_itself_is_refused_by_name(self):
-        """In code translated, the checks' build stops at it (the engine's own words in the log); interpreted, the game's handler was entered (the engine's own report)."""
+        """One that its own handler cannot answer (psxr_break.h): the checks' build stops at it, in the engine's own words in the log. One that is answered refuses nothing."""
         for code, words in ((0xFB42, 'needs Beetle PSX.*BREAK'), (7 << 10, 'stopped during its route')):       # a division by zero: a console stops too
-            with patch.object(psxr_conversion, 'refuse_own_break', side_effect=lambda folder, report, real=psxr_conversion.refuse_own_break: (
-                    (Path(folder) / 'run.log').write_bytes(f'FATAL: BREAK @ PC=0x80010040, code=0x{code:05X} \u2014 emulation halted; TCP debug server stays live\n'.encode()), real(folder, report))):
+            with patch.object(psxr_conversion, 'refuse_own_break', side_effect=lambda folder, real=psxr_conversion.refuse_own_break: (
+                    (Path(folder) / 'run.log').write_bytes(f'FATAL: BREAK @ PC=0x80010040, code=0x{code:05X} \u2014 emulation halted; TCP debug server stays live\n'.encode()), real(folder))):
                 self.assertRaisesRegex(ConversionError, words, self.run_it, lambda command, game, **fields: {'frame': 5} if command == 'pause' else self.gone())
         with tempfile.TemporaryDirectory() as folder:
-            psxr_conversion.refuse_own_break(Path(folder), {'break_guest_vector': {'count': 0, 'first_pc': '0x00000000', 'first_code': '0x00000'}})
+            psxr_conversion.refuse_own_break(Path(folder))
+            (Path(folder) / 'run.log').write_bytes(b'FATAL: BREAK @ PC=0x80020000, code=0x0FB42\n')
             with self.assertRaises(psxr_conversion.NeedsOtherCore) as refused:
-                psxr_conversion.refuse_own_break(Path(folder), {'break_guest_vector': {'count': 1, 'first_pc': '0x80020000', 'first_code': '0x0FB42'}})
+                psxr_conversion.refuse_own_break(Path(folder))
             self.assertIn('at 0x80020000, code 0x0FB42', refused.exception.detail)
             self.assertNotIn('0x', str(refused.exception))
 
@@ -894,7 +895,7 @@ class WholeTrial(unittest.TestCase):
             self.assertEqual(executable.read_bytes(), b'checked')
             self.sheets.append((folder.parent.name, folder.name, options['sheet']) if 'sheet' in options else ())
             trace(folder, frames, psxr_conversion.route_segments(script, frames, skipped)[1])
-            return {'bios_run': 'OpenBIOS', 'frames': frames, 'interpreted_dispatches_by_place': {}, 'interpreted_entries': [], 'native_entries': 1, 'interpreted_opcodes': 0, 'interpreter_percent': 0.0}
+            return {'bios_run': 'OpenBIOS', 'frames': frames, 'interpreted_dispatches_by_place': {}, 'breaks_its_own_handler_answered': 0, 'interpreted_entries': [], 'native_entries': 1, 'interpreted_opcodes': 0, 'interpreter_percent': 0.0}
 
         def in_the_window(executable, folder, frames, script, skipped, files=None):
             self.played.append((folder.name, executable.read_bytes()))
@@ -1162,7 +1163,7 @@ class PublishedReport(unittest.TestCase):
     def report(self):
         from retrorecomp import psxr_report
         played = {'frames': 2760, 'picture_changes': 900, 'last_picture_change': 2700, 'pictures_not_black': 2500, 'frames_with_sound': 2000, 'last_sound': 2750}
-        row = {'frames': 2760, 'native_entries': 900, 'interpreted_opcodes': 100, 'interpreter_percent': 10.0, 'interpreted_dispatches_by_place': {}, 'against_the_interpreter': {}, 'finished_game': played}
+        row = {'frames': 2760, 'native_entries': 900, 'interpreted_opcodes': 100, 'interpreter_percent': 10.0, 'interpreted_dispatches_by_place': {}, 'breaks_its_own_handler_answered': 3, 'against_the_interpreter': {}, 'finished_game': played}
         rows = psxr_report.final_checks([{**row, 'name': name} for name in ('attract', 'play')], dict.fromkeys(('attract', 'play'), ('900', '100', 'ram', 'sound', 'picture')), {'attract': '', 'play': 'x'})
         disc = SimpleNamespace(metadata=lambda: {'container': 'cue'}, container='cue')
         item = SimpleNamespace(metadata=lambda: {'sha256': 'ab' * 32}, discs=[disc], path=Path('disc.cue'))
@@ -1273,7 +1274,7 @@ class Corrections(unittest.TestCase):
                  'runtime/include/psx_cyc.h': 'ee2e1e15acb2983a76559a27ee10062e250336d8ba4d850e6f451526f752a678',
                  'runtime/src/cdrom.c': 'fb65284f7ab480a276324ca91e65cce89f171122e1c2f7a9d996750f7ec8d516',
                  'runtime/src/debug_server.c': '068367637117d085fd155d7cd1cd0b0350d699ce29a928a15477d2837c4eca6d',
-                 'runtime/src/dirty_ram_interp.c': 'e91aba0cca9c470057e0845a69e37f9254acbf967ef83e5262e9a53ceb5af655',
+                 'runtime/src/dirty_ram_interp.c': '7e2dc3b9f39fa7a14fd2402d7c39ab238b5875341a5bb1d119b40db994912557',
                  'runtime/src/execution_counts.c': '6573983c82710b2fd158b5c866e52cef23c054d3c058741d4c84fe0511861e4c',
                  'runtime/src/gpu.c': 'e187eb67c84004c6a3bf59e7e4bc624d7bbc036bdbdb33acb647b8cafa74e4fc',
                  'runtime/src/gpu_gl_renderer.c': 'b51a34bf53ceb1f6ec3c118ff1907708d305071647b69376004d59a72b99f370',
@@ -1314,6 +1315,19 @@ class Corrections(unittest.TestCase):
             found = selftest.check(Path(folder).resolve(), 7, 60)
         self.assertEqual((found['runs'], found['unexplained']), (720, []))
         self.assertTrue(found['named'], 'the programs are not hard enough')
+
+    def test_a_break_is_given_to_the_games_own_handler_and_nothing_else_is_taken_for_an_answer(self):
+        """tools/psxr_break_selftest.py: a handler that comes back just after the BREAK is the one case translated code goes on from."""
+        spec = importlib.util.spec_from_file_location('psxr_break_selftest', psxr_window.ASSETS / 'tools' / 'psxr_break_selftest.py')
+        selftest = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(selftest)
+        import psxr_translator_selftest
+        if reason := psxr_translator_selftest.ready():
+            self.skipTest(reason)
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
+            found = selftest.check(Path(folder).resolve())
+        self.assertEqual({name: fault for name, fault in found.items() if fault}, {})
+        self.assertGreater(len(found), 12)
 
     @unittest.skipUnless(os.name == 'nt', 'Windows reads a .bat in the code page of its console')
     def test_the_engine_is_built_in_a_folder_with_accents(self):

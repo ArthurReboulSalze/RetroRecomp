@@ -1309,6 +1309,7 @@ native/psxr_machine/clean/psxr_notice.h
 native/psxr_machine/clean/psxr_polyline.h
 native/psxr_machine/clean/psxr_scanout.h
 native/psxr_machine/clean/psxr_voice.h
+native/psxr_machine/psxr_break.h
 native/psxr_machine/psxr_card.h
 native/psxr_machine/psxr_display.h
 native/psxr_machine/psxr_main.c
@@ -3485,6 +3486,7 @@ tools/psx_routes/wipeout2097_save.inputs
 tools/psx_saves_check.py
 tools/psx_spirv_reflect_selftest.py
 tools/psx_vector_selftest.py
+tools/psxr_break_selftest.py
 tools/psxr_card/check.c
 tools/psxr_card_selftest.py
 tools/psxr_clean/psxr_drive.c
@@ -3508,6 +3510,7 @@ tools/psxr_speed_selftest.py
 tools/psxr_translator_selftest.py
 tools/psxr_vector_selftest.py
 tools/psxr_vectors/around.c
+tools/psxr_vectors/breaks.c
 tools/psxr_vectors/cpu.c
 tools/psxr_vectors/programs.c
 tools/public-files.txt

@@ -68,6 +68,8 @@ static int card_lost;       /* CARD_LOST: the card's file cannot be opened; a ma
 int memcard_is_present(int slot) { return !slot && !card_lost; }
 /* For a match: a card in memory that starts as its file is, and a console whose memory follows both pads. */
 int rr_card_held;
+unsigned rr_breaks_answered;
+int rr_answer_break(void *cpu, uint32_t pc) { (void)cpu; (void)pc; return 0; }
 static uint8_t card[MEMCARD_SIZE], scratchpad[1024];
 uint8_t *g_psx_scratchpad = scratchpad;
 const uint8_t *spu_get_ram(void) { static uint8_t ram[512 << 10]; return ram; }
