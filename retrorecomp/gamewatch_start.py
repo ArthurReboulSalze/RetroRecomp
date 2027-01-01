@@ -20,15 +20,18 @@ FLOOR_OF_SELF = """system.loadunit( 'math' ).floorself = setmetatable( {}, {
 } )
 """
 
-# Three scripts look one cell past the end of a table. The original program read its neighbouring memory there and went on; the script engine has nothing
+# Some scripts look one cell past the end of a table. The original program read its neighbouring memory there and went on; the script engine has nothing
 # there and ends that step of the game (Tron then stayed still, its sound going on). The cells outside read as `value`, and what is written there is lost.
 OUTSIDE = """local outside = setmetatable( {{}}, {{ __index = function() return {value} end, __newindex = function() end }} )
 local inside = {{ __index = function() return {value} end }}
 for _, row in pairs( system.loadunit( 'unit1' ).{table} ) do setmetatable( row, inside ) end
 setmetatable( system.loadunit( 'unit1' ).{table}, {{ __index = function() return outside end }} )
 """
-NOTHING_THERE = OUTSIDE.format(table='aitems', value=0)          # Hot Line, Engine Room: no object where the player's character stands outside the rooms
-WALL_AROUND = OUTSIDE.format(table='agrid', value=3)             # Tron: both kinds of wall around the light cycles' grid, so that the other one turns back
+NOTHING_THERE = OUTSIDE.format(table='aitems', value=0)      # Hot Line, Engine Room: no object where the player's character stands outside the rooms
+WALL_AROUND = OUTSIDE.format(table='agrid', value=3)         # Tron: both kinds of wall around the light cycles' grid, so that the other one turns back
+# Donkey Kong Jr., three consoles with one script: the coconut asked for, once it has fallen, at a place where it has no picture.
+NO_COCONUT = """setmetatable( system.loadunit( 'unit1' ).aim_coconut, { __index = function() return {} end } )
+"""
 
 
 @dataclass(frozen=True)
@@ -64,9 +67,9 @@ START_SCRIPTS = {
     'aa0668d3c42e96806c15de501ca662224cc9edd263c9d018f21a9e47225d1ad3': Start('dkong'),          # Donkey Kong (Nintendo, Multi Screen)
     '2f1daac8621cd281ff5558c26ab9d37fd8a2cf85e57b619f545e48713608e83c': Start('dkongcrp'),       # Donkey Kong Circus (Nintendo, Panorama Screen)
     '82a9e7eb68aa8a298118e1542cf66a01b836f42949ed4f0035e8e2669bd7f0bd': Start('dkong2'),         # Donkey Kong II (Nintendo, Multi Screen)
-    '9829a427fd29ede5cc471ea5e3bfc1ea881b432761722b37964e5a4949de39fa': Start('dkongjrc'),       # Donkey Kong Jr. (Coleco)
-    'fe54e68ced22b3410a6489d5ee8ddf9e41992f12d615b8048d971995a9b19afc': Start('dkongjrp', before=FLOOR_OF_SELF),  # Donkey Kong Jr. (Nintendo, Panorama Screen)
-    '5d835d5e9cb04b18dd7cd12fa8c85504ba21c5a4fa244af29e99a06df02a7270': Start('dkongjrt'),       # Donkey Kong Jr. (Nintendo, Table Top)
+    '9829a427fd29ede5cc471ea5e3bfc1ea881b432761722b37964e5a4949de39fa': Start('dkongjrc', before=NO_COCONUT),  # Donkey Kong Jr. (Coleco)
+    'fe54e68ced22b3410a6489d5ee8ddf9e41992f12d615b8048d971995a9b19afc': Start('dkongjrp', before=FLOOR_OF_SELF + NO_COCONUT),  # Donkey Kong Jr. (Nintendo, Panorama Screen)
+    '5d835d5e9cb04b18dd7cd12fa8c85504ba21c5a4fa244af29e99a06df02a7270': Start('dkongjrt', before=NO_COCONUT),  # Donkey Kong Jr. (Nintendo, Table Top)
     '16c83f28d93c4d315e965926649251365321b918b1639b985653e21ae236c16b': Start('dnd'),            # Dungeons and Dragons (Mattel Electronics, Arcade Action Series)
     '4c537312b79a49028b8c396d97ace4ca2138c26d47065fe081ed9a8e8516ddd1': Start('egg'),            # Egg (Nintendo, Wide Screen)
     '42c44e3b59c738832d7be7174ed652904a00e6b24c7875eea3c920dac2653ee2': Start('enginer', before=NOTHING_THERE),  # Engine Room (VTech, Explorer Time and Fun)

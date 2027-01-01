@@ -130,7 +130,7 @@ def problems(work: Path, emit=print) -> list[str]:
     for name, allowed in (('io', False), ('os', False), ('package', False), ('debug', False), ('dofile', False), ('loadfile', False), ('dump', False),
                           ('module', False), ('binary', False), ('text', True), ('picture', False), ('loop', False)):
         expect(name, f'{name}={str(allowed).lower()}' in quiet['stored'], True)
-    for what, press in (('mouse', 'mouse 3 11'), ('key', 'key 0 a')):
+    for what, press in (('mouse', 'mouse 3 11'), ('key', 'key 0 a'), ('keyboard', 'board 27'), ('controller', 'pad 1')):       # SDL's X key, its B button
         played = run(game, work, f'20 {press} 1\n30 {press} 0\n', 120)
         expect(f'{what}: the lamp on, then off', played['picture_changes'], 2)
         expect(f'{what}: the sound', 4 <= played['audible_frames'] <= 6, True)

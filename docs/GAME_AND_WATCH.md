@@ -21,8 +21,8 @@ processor or hardware fidelity is claimed. The files are the player's own: none 
 2. **It builds the game**: the engine at its pin, our own player around it (`native/gamewatch_player`), and the file, unchanged, inside one executable.
 3. **It chooses the start script.** The files in circulation are older than the engine: some stop its clock, and the drawn cross and action buttons of most
    do not answer the mouse. The engine's author rewrote these scripts; the 54 games listed in `retrorecomp/gamewatch_start.py` start with his, any other
-   with its own. Six of the 54 have a repair in that table: five game scripts stopped at a slip of theirs (a misspelt name in one, a look past the end of a
-   table in four), and one has older names than the rewritten start.
+   with its own. Eight of the 54 have a repair in that table: seven game scripts stopped at a slip of theirs (a look past the end of a table, and a
+   misspelt name in one of them), and one has older names than the rewritten start.
 4. **It plays the game without a window**, every button in turn for 30 seconds, then again in the delivered file: same pictures, same sound.
 
 ## The game
@@ -30,7 +30,9 @@ processor or hardware fidelity is claimed. The files are the player's own: none 
 | | |
 |---|---|
 | Move | hold the console's body and drag |
-| Buttons | click them; the keyboard and a controller work too (the menu's Keys page lists them) |
+| Buttons | click them, or use the keyboard or a controller (the Keys page lists them, with the names of your own keyboard) |
+| Keyboard | the arrows and Space; 1 Game A, 2 Game B, then the other buttons of the console. Two buttons for each hand (Egg's four corners, Mario Bros.): Q and A (A and Q on an AZERTY keyboard), then the up and down arrows |
+| Controller | the cross or the left stick, A; L1 Game A, R1 Game B. Two buttons for each hand: the cross up and down, then Y and A, or the two sticks |
 | Size | the mouse wheel, or the menu: 30 to 400 %, by 10 |
 | Menu | right click, Esc, F2, or Start on a controller: size, always on top, sound, keys, language, restart, quit. The game waits meanwhile |
 | Keys page | F1 |
@@ -59,7 +61,7 @@ program from a stranger, and is treated as one.
 
 On Windows 11, 1 January 2027, with one collection of 54 files (16 Nintendo, 24 VTech, 14 of other makers):
 
-* each game starts, moves and is heard; each button changes the game, and where a button has a key and a place, both give the same game;
+* each game starts, moves and is heard; each button changes the game, and the mouse, the keyboard and a controller give the same game;
 * each was played at random, started again and again, for more than an hour of its own time, with no script error left;
 * the window itself was driven on a desktop nobody sees, with Donkey Kong: clear corners, the menu, always on top, place and size kept.
 

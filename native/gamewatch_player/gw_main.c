@@ -7,7 +7,8 @@
  * A checked run has no window, no sound and a fixed clock, and writes no setting:
  *     Game.exe --headless --frames N [--script FILE] --report FILE
  * Each script line is "<frame> key <player> <key> <0|1>", "<frame> mouse <x> <y> <0|1>" (a place on the body), "<frame> menu <page>",
- * "<frame> size <percent>", "<frame> language <n>" or "<frame> shot <file.bmp>". */
+ * "<frame> size <percent>", "<frame> language <n>", "<frame> shot <file.bmp>"; "<frame> board <scancode> <0|1>", "<frame> pad <button> <0|1>" and
+ * "<frame> axis <axis> <value>" go the way of a real keyboard and controller (SDL's numbers). */
 #include <SDL.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -141,21 +142,66 @@ void gw_store_write(const char *key, const char *value, int type) {
 static int shown_w(void) { return SDL_max(1, console.width * size / 100); }
 static int shown_h(void) { return SDL_max(1, console.height * size / 100); }
 
+/* The keys follow the hands, by the buttons the game has:
+ *   HANDS_ONE    a stick or a cross, and buttons: the arrows, and Space for the first button;
+ *   HANDS_SIDES  a button at each end, the right one on the engine's A: the two arrows all the same;
+ *   HANDS_PAIRS  two buttons one above the other for each hand (Egg's four corners, the two brothers): Q and A, then the arrows or P and L.
+ * A key is a place on the keyboard (SDL's scancode); its name is the one this keyboard gives it. */
+enum { HANDS_ONE, HANDS_SIDES, HANDS_PAIRS };
+static int hands(void) {
+    const GwControl *list;
+    const int count = gw_engine_controls(&list);
+    unsigned used = 0;
+    for (int i = 0; i < count; ++i) if (list[i].key[0] >= 0) used |= 1u << list[i].key[0];
+    const unsigned up = 1u << GW_UP, down = 1u << GW_DOWN, left = 1u << GW_LEFT, right = 1u << GW_RIGHT, x = 1u << GW_X, b = 1u << GW_B, a = 1u << GW_A;
+    if ((used & (up | down | x | b)) == (up | down | x | b) && !(used & (left | right))) return HANDS_PAIRS;
+    return (used & left) && (used & a) && !(used & right) ? HANDS_SIDES : HANDS_ONE;
+}
+typedef struct { int code, player, key; } KeyPlace;
+static const KeyPlace places_one[] = {      /* the first place of a key is the one the Keys page names */
+    {SDL_SCANCODE_UP, 0, GW_UP}, {SDL_SCANCODE_DOWN, 0, GW_DOWN}, {SDL_SCANCODE_LEFT, 0, GW_LEFT}, {SDL_SCANCODE_RIGHT, 0, GW_RIGHT},
+    {SDL_SCANCODE_X, 0, GW_A}, {SDL_SCANCODE_SPACE, 0, GW_B}, {SDL_SCANCODE_S, 0, GW_X}, {SDL_SCANCODE_A, 0, GW_Y},
+    {SDL_SCANCODE_Q, 0, GW_L1}, {SDL_SCANCODE_E, 0, GW_R1}, {SDL_SCANCODE_W, 0, GW_L2}, {SDL_SCANCODE_R, 0, GW_R2},
+    {SDL_SCANCODE_I, 1, GW_UP}, {SDL_SCANCODE_K, 1, GW_DOWN}, {SDL_SCANCODE_J, 1, GW_LEFT}, {SDL_SCANCODE_L, 1, GW_RIGHT},
+    {SDL_SCANCODE_O, 1, GW_A}, {SDL_SCANCODE_U, 1, GW_B}, {SDL_SCANCODE_P, 1, GW_X}, {SDL_SCANCODE_Y, 1, GW_Y}};
+static const KeyPlace places_sides[] = {
+    {SDL_SCANCODE_LEFT, 0, GW_LEFT}, {SDL_SCANCODE_RIGHT, 0, GW_A}, {SDL_SCANCODE_X, 0, GW_A}, {SDL_SCANCODE_SPACE, 0, GW_B},
+    {SDL_SCANCODE_S, 0, GW_X}, {SDL_SCANCODE_A, 0, GW_Y}};
+static const KeyPlace places_pairs[] = {
+    {SDL_SCANCODE_Q, 0, GW_UP}, {SDL_SCANCODE_A, 0, GW_DOWN}, {SDL_SCANCODE_UP, 0, GW_X}, {SDL_SCANCODE_DOWN, 0, GW_B},
+    {SDL_SCANCODE_P, 0, GW_X}, {SDL_SCANCODE_L, 0, GW_B}};
+static const KeyPlace *key_places(size_t *count) {
+    switch (hands()) {
+    case HANDS_SIDES: *count = SDL_arraysize(places_sides); return places_sides;
+    case HANDS_PAIRS: *count = SDL_arraysize(places_pairs); return places_pairs;
+    default: *count = SDL_arraysize(places_one); return places_one;
+    }
+}
 static const char *key_name(int player, int key) {
-    static const char *const names[2][GW_KEYS] = {
-        {"Up", "Down", "Left", "Right", "X", "Space", "S", "A", "Q", "E", "W", "R"},
-        {"I", "K", "J", "L", "O", "U", "P", "Y", "", "", "", ""}};
-    return names[player & 1][key];
+    size_t count;
+    const KeyPlace *places = key_places(&count);
+    for (size_t i = 0; i < count; ++i) if (places[i].player == (player & 1) && places[i].key == key) {
+        const char *name = headless ? "" : SDL_GetKeyName(SDL_GetKeyFromScancode((SDL_Scancode)places[i].code));
+        return name[0] ? name : SDL_GetScancodeName((SDL_Scancode)places[i].code);
+    }
+    return "";
 }
 static const char *pad_name(int key) {
     static const char *const names[GW_KEYS] = {"Up", "Down", "Left", "Right", "B", "A", "Y", "X", "L1", "R1", "L2", "R2"};
-    return names[key];
+    return key == GW_A && hands() == HANDS_SIDES ? "Right" : names[key];
 }
-/* The buttons no key of the engine works (Game A, Time...): the digits, and the shoulder buttons of a controller. */
+/* The buttons no key of the engine works: the digits, and the shoulder buttons of a controller. On every console Game A is the first and Game B the
+ * second; the others follow as the game lists them, those of the clock and of the light last. */
 static int keyless(int index) {             /* the index-th one's place in the list, -1 when there are fewer */
+    static const char *const order[] = {"Game A", "Game B", NULL, "ACL", "Light", "Sound"};      /* NULL: every other one */
     const GwControl *list;
     const int count = gw_engine_controls(&list);
-    for (int i = 0; i < count; ++i) if (list[i].key[0] < 0 && list[i].key[1] < 0 && list[i].w > 0 && !index--) return i;
+    for (size_t turn = 0; turn < SDL_arraysize(order); ++turn)
+        for (int i = 0; i < count; ++i) {
+            size_t mine = 2;
+            for (size_t k = 0; k < SDL_arraysize(order); ++k) if (order[k] && !strcmp(list[i].label, order[k])) mine = k;
+            if (mine == turn && list[i].key[0] < 0 && list[i].key[1] < 0 && list[i].w > 0 && !index--) return i;
+        }
     return -1;
 }
 
@@ -199,14 +245,15 @@ static void draw_menu(void) {
         } else {
             const GwControl *list;
             const int count = gw_engine_controls(&list);
-            int line = 0, digit = 0;
+            int line = 0;
             rr_menu_header_compact(r, ox, oy, unit, "Keys", RR_ICON_KEYBOARD_SMALL);
             rr_menu_text_fit(r, ox, oy, unit, 112, 30, 62, "Keyboard", RR_MENU_HINT);
             rr_menu_text_fit(r, ox, oy, unit, 180, 30, 62, "Gamepad", RR_MENU_HINT);
-            for (int i = 0; i < count && line < 12; ++i) {
+            for (int row_ = 0, digit = 0; row_ < 2 * count && line < 12; ++row_) {       /* first the digits' buttons in their order, then the others */
+                const int i = row_ < count ? keyless(digit) : row_ - count;
+                if (i < 0 || (row_ >= count && list[i].key[0] < 0 && list[i].key[1] < 0)) continue;
                 const int player = list[i].key[0] < 0 && list[i].key[1] >= 0, key = list[i].key[player], y = 42 + line * 11;
                 char own[8];
-                if (key < 0 && !list[i].w) continue;
                 rr_menu_text_fit(r, ox, oy, unit, 18, y, 90, list[i].label, RR_MENU_GOLD);
                 if (key >= 0) {
                     rr_menu_text_fit(r, ox, oy, unit, 112, y, 62, key_name(player, key), RR_MENU_ACCENT);
@@ -329,15 +376,13 @@ static void work_drawn(int index, int down) {       /* a button with no key: pre
 }
 
 static void game_key(int code, int down) {
-    static const struct { int code, player, key; } keys[] = {
-        {SDL_SCANCODE_UP, 0, GW_UP}, {SDL_SCANCODE_DOWN, 0, GW_DOWN}, {SDL_SCANCODE_LEFT, 0, GW_LEFT}, {SDL_SCANCODE_RIGHT, 0, GW_RIGHT},
-        {SDL_SCANCODE_X, 0, GW_A}, {SDL_SCANCODE_SPACE, 0, GW_B}, {SDL_SCANCODE_S, 0, GW_X}, {SDL_SCANCODE_A, 0, GW_Y},
-        {SDL_SCANCODE_Q, 0, GW_L1}, {SDL_SCANCODE_E, 0, GW_R1}, {SDL_SCANCODE_W, 0, GW_L2}, {SDL_SCANCODE_R, 0, GW_R2},
-        {SDL_SCANCODE_I, 1, GW_UP}, {SDL_SCANCODE_K, 1, GW_DOWN}, {SDL_SCANCODE_J, 1, GW_LEFT}, {SDL_SCANCODE_L, 1, GW_RIGHT},
-        {SDL_SCANCODE_O, 1, GW_A}, {SDL_SCANCODE_U, 1, GW_B}, {SDL_SCANCODE_P, 1, GW_X}, {SDL_SCANCODE_Y, 1, GW_Y}};
     if (code >= SDL_SCANCODE_1 && code <= SDL_SCANCODE_9) { work_drawn(keyless(code - SDL_SCANCODE_1), down); return; }
-    for (size_t i = 0; i < SDL_arraysize(keys); ++i) if (keys[i].code == code) gw_engine_key(keys[i].player, keys[i].key, down);
+    size_t count;
+    const KeyPlace *places = key_places(&count);
+    for (size_t i = 0; i < count; ++i) if (places[i].code == code) gw_engine_key(places[i].player, places[i].key, down);
 }
+/* A direction of the cross or of the left stick. */
+static void pad_direction(int key, int down) { gw_engine_key(0, key == GW_RIGHT && hands() == HANDS_SIDES ? GW_A : key, down); }
 
 static void pad_button(int button, int down) {
     static const int menu[][2] = {{SDL_CONTROLLER_BUTTON_DPAD_UP, SDL_SCANCODE_UP}, {SDL_CONTROLLER_BUTTON_DPAD_DOWN, SDL_SCANCODE_DOWN},
@@ -346,10 +391,10 @@ static void pad_button(int button, int down) {
     if (button == SDL_CONTROLLER_BUTTON_START || button == SDL_CONTROLLER_BUTTON_GUIDE) { if (down) open_page(page ? PAGE_NONE : PAGE_MENU); return; }
     if (page) { if (down) for (size_t i = 0; i < SDL_arraysize(menu); ++i) if (menu[i][0] == button) { menu_key(menu[i][1]); return; } return; }
     switch (button) {
-    case SDL_CONTROLLER_BUTTON_DPAD_UP: gw_engine_key(0, GW_UP, down); break;
-    case SDL_CONTROLLER_BUTTON_DPAD_DOWN: gw_engine_key(0, GW_DOWN, down); break;
-    case SDL_CONTROLLER_BUTTON_DPAD_LEFT: gw_engine_key(0, GW_LEFT, down); break;
-    case SDL_CONTROLLER_BUTTON_DPAD_RIGHT: gw_engine_key(0, GW_RIGHT, down); break;
+    case SDL_CONTROLLER_BUTTON_DPAD_UP: pad_direction(GW_UP, down); break;
+    case SDL_CONTROLLER_BUTTON_DPAD_DOWN: pad_direction(GW_DOWN, down); break;
+    case SDL_CONTROLLER_BUTTON_DPAD_LEFT: pad_direction(GW_LEFT, down); break;
+    case SDL_CONTROLLER_BUTTON_DPAD_RIGHT: pad_direction(GW_RIGHT, down); break;
     case SDL_CONTROLLER_BUTTON_A: gw_engine_key(0, GW_B, down); break;
     case SDL_CONTROLLER_BUTTON_B: gw_engine_key(0, GW_A, down); break;
     case SDL_CONTROLLER_BUTTON_X: gw_engine_key(0, GW_Y, down); break;
@@ -371,12 +416,17 @@ static void pad_axis(int axis, int value) {
         if (down != pulled[which]) pad_shoulder(2 + which, pulled[which] = down);
         return;
     }
+    if (axis == SDL_CONTROLLER_AXIS_RIGHTY && !page && hands() == HANDS_PAIRS) {      /* the right hand's two buttons */
+        gw_engine_key(0, GW_X, value < -16000);
+        gw_engine_key(0, GW_B, value > 16000);
+        return;
+    }
     if (axis != SDL_CONTROLLER_AXIS_LEFTX && axis != SDL_CONTROLLER_AXIS_LEFTY) return;
     const int low = axis == SDL_CONTROLLER_AXIS_LEFTY ? GW_UP : GW_LEFT, high = low + 1;
     const unsigned now = (stick & ~(1u << low | 1u << high)) | (value < -16000 ? 1u << low : 0) | (value > 16000 ? 1u << high : 0);
     static const int codes[] = {SDL_SCANCODE_UP, SDL_SCANCODE_DOWN, SDL_SCANCODE_LEFT, SDL_SCANCODE_RIGHT};
     for (int key = low; key <= high; ++key)
-        if ((now ^ stick) >> key & 1) { if (!page) gw_engine_key(0, key, now >> key & 1); else if (now >> key & 1) menu_key(codes[key]); }
+        if ((now ^ stick) >> key & 1) { if (!page) pad_direction(key, now >> key & 1); else if (now >> key & 1) menu_key(codes[key]); }
     stick = now;
 }
 
@@ -594,6 +644,9 @@ static int check(long frames, const char *script, const char *report) {
             } else if (!strcmp(word, "menu") && sscanf(line, "%*s %*s %d", &a) == 1) page = a;
             else if (!strcmp(word, "size") && sscanf(line, "%*s %*s %d", &a) == 1) size = SDL_clamp(a, SIZE_LEAST, SIZE_MOST);
             else if (!strcmp(word, "language") && sscanf(line, "%*s %*s %d", &a) == 1) rr_language_set(a);
+            else if (!strcmp(word, "board") && sscanf(line, "%*s %*s %d %d", &a, &b) == 2) game_key(a, b);
+            else if (!strcmp(word, "pad") && sscanf(line, "%*s %*s %d %d", &a, &b) == 2) pad_button(a, b);
+            else if (!strcmp(word, "axis") && sscanf(line, "%*s %*s %d %d", &a, &b) == 2) pad_axis(a, b);
             else if (!strcmp(word, "restart")) { ok = start_again(); fresh = 1; }
             else if (!strcmp(word, "shot") && sscanf(line, "%*s %*s %1023[^\r\n]", path) == 1) ok = save_picture(path);
             else { fprintf(stderr, "script: %s", line); ok = 0; }
