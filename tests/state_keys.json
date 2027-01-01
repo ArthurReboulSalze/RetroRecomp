@@ -2,6 +2,7 @@
  "schema": 1,
  "_doc": "The quick-state keys of the last release, and the moves since it (tests/test_state_keys.py, which says how a key is computed). An entry of `moves`: the release that ships it, the machines whose players' quick states are refused, why, and where the change is told. The NES, the Mega-CD and the 32X are compared where the pinned engine is in .deps.",
  "since": "1.20.0",
+ "python": "3.14.5",
  "keys": {
   "md": "1345b858f95ca23cf6c5c04eb83c728c7f23bce3c4856e02c9c8e5dbcb2fa4ae",
   "snes": "bb54ccceb8ef8fe35b4a5e9fc840f28153263f1a6f776bc951ee3a2524f424c1",

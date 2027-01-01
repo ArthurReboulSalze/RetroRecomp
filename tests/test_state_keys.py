@@ -21,6 +21,7 @@ import importlib
 import io
 import json
 import os
+import platform
 import re
 import subprocess
 import sys
@@ -35,6 +36,9 @@ from retrorecomp.paths import ASSETS, ROOT
 
 KEYS = ROOT / 'tests' / 'state_keys.json'
 DEPS = ROOT / '.deps'
+# The keys that also hold the compiled code of converter modules (core.module_fingerprint): one source gives another code under another Python
+# (neogeo_build, alone of 558 modules, between 3.14.5 and 3.14.11). The released converter carries one Python, `python` in the file.
+COMPILED = frozenset(('ng', 'snes', 'cps1', 'cps2'))
 NATIVE = ASSETS / 'native'
 
 
@@ -261,6 +265,8 @@ class StateKeyTests(unittest.TestCase):
         cls.moved = {name for name, was in cls.data['keys'].items() if cls.now.get(name, 'gone') not in (was, None)}
         cls.absent = {name for name, value in cls.now.items() if value is None}
         cls.declared = {name for entry in cls.data['moves'] for name in entry['machines']}
+        cls.apart = set() if platform.python_version() == cls.data['python'] else (cls.moved & COMPILED) - cls.declared
+        cls.moved -= cls.apart
 
     def test_every_moved_key_is_declared(self):
         self.assertEqual(sorted(self.moved - self.declared), [], f'the quick states of {self.data["since"]} would be refused without a line in '
@@ -289,6 +295,8 @@ class StateKeyTests(unittest.TestCase):
     def test_every_key_is_compared(self):
         if missing := sorted(self.absent - set(self.edited)):
             missing = [f'{MISSING}: ' + ', '.join(missing)]
+        if self.apart:
+            missing.append(f'compiled by Python {platform.python_version()}, the release by {self.data["python"]}: ' + ', '.join(sorted(self.apart)))
         if reasons := [*missing, *(f'{name}, whose engine is not the pinned one ({why})' for name, why in sorted(self.edited.items()))]:
             self.not_compared('; '.join(reasons))
 
@@ -426,9 +434,11 @@ if __name__ == '__main__':
         if os.name != 'nt':
             raise SystemExit('The keys are recorded on Windows: elsewhere a key names its system.')
         try:
-            document = recorded(json.loads(KEYS.read_text(encoding='utf-8')), keys(), last_release(), edited())
+            document = recorded(before := json.loads(KEYS.read_text(encoding='utf-8')), keys(), last_release(), edited())
         except ValueError as refusal:
             raise SystemExit(str(refusal)) from None
+        if document['since'] != before['since']:
+            document['python'] = platform.python_version()
         KEYS.write_text(json.dumps(document, indent=1, ensure_ascii=False) + '\n', encoding='utf-8', newline='\n')
         print(f'{KEYS.name}: {len(document["keys"])} keys of {document["since"]}')
         if document['kept']:
