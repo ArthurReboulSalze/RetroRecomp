@@ -1312,6 +1312,7 @@ native/psxr_machine/clean/psxr_voice.h
 native/psxr_machine/psxr_break.h
 native/psxr_machine/psxr_card.h
 native/psxr_machine/psxr_display.h
+native/psxr_machine/psxr_gun.inc
 native/psxr_machine/psxr_main.c
 native/psxr_machine/psxr_match.inc
 native/psxr_machine/psxr_pack.cpp

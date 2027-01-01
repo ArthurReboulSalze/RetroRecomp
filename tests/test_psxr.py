@@ -120,9 +120,9 @@ class CoreDeclaration(unittest.TestCase):
         with patch.object(psxr_gate, 'PROVENANCE_CLEARED', psxr_engine.PSXRECOMP_REV):
             self.assertEqual(psxr_conversion.bars(), [])
 
-    def test_a_light_gun_game_is_the_other_core_s(self):
+    def test_only_a_game_of_the_justifier_alone_is_the_other_core_s(self):
         from retrorecomp import psx_guns
-        guns = {serial: bool(psx_guns.gun_port(serial)) and not psx_guns.choice(serial) for serial in psx_guns.GUNS}
+        guns = {serial: psx_guns.JUSTIFIER in psx_guns.devices(serial) and not psx_guns.choice(serial) for serial in psx_guns.GUNS}
         self.assertIn(True, guns.values())
         with patch('retrorecomp.disc_zip.disc_path', side_effect=lambda path: path), patch('retrorecomp.psx.playable', side_effect=lambda path: path):
             for serial, refused in {**guns, 'SLUS-00001': False}.items():
@@ -130,6 +130,31 @@ class CoreDeclaration(unittest.TestCase):
                     self.assertEqual(bool(psxr_conversion.refusal('psx', 'game.cue')), refused, serial)
             with patch('retrorecomp.psx_disc.describe', side_effect=OSError('another program holds it')):
                 self.assertEqual(psxr_conversion.refusal('psx', 'game.cue'), '')
+
+    def test_a_gun_game_s_ports_and_its_report(self):
+        """A GunCon where psx_guns.py has one; a game of the Justifier keeps the pad; a match is offered with pads (gun_modes.py)."""
+        from retrorecomp import psx_guns, psxr_report
+        from retrorecomp.netplay import gun_modes
+        for serial in psx_guns.GUNS:
+            (one, two), choice = psxr_conversion.guns_of(serial)
+            self.assertEqual((one, two), tuple(int(device == psx_guns.GUNCON) for device in psx_guns.devices(serial)))
+            self.assertEqual(choice, psx_guns.choice(serial) if one or two else 0)
+            said = psxr_report.light_guns(serial)
+            self.assertEqual(said is not None, bool(one or two), serial)
+            self.assertEqual(gun_modes.guns_of_report({'light_guns': said}), one + two)
+            self.assertEqual(gun_modes.of_report({'light_guns': said}, 'psx'), gun_modes.NONE)
+        self.assertEqual(psxr_conversion.guns_of('SLUS-01015'), ((0, 1), 1))        # Die Hard Trilogy 2: the pad in port 1, the gun in port 2
+        self.assertEqual(psxr_conversion.guns_of('SLUS-00119'), ((0, 0), 0))        # Die Hard Trilogy: the Justifier, or the pad
+        self.assertEqual((psxr_conversion.guns_of(None), psxr_report.light_guns(None)), (((0, 0), 0), None))
+
+    def test_the_gun_s_row_says_what_the_other_core_s_says(self):
+        """Two copies of ten words, for Beetle's host stamp not to move: the day it moves, they go in one file."""
+        native = psxr_window.ASSETS / 'native'
+        def words(name):
+            text = (native / name).read_text(encoding='utf-8')
+            return re.findall(r'(?s)label\[2\]\[5\] = (\{.*?\}\});', text), re.findall(r'const pad\[5\] = (\{.*?\});', text), re.findall(r'codes\[5\] = (\{.*?\});', text)
+        ours, theirs = ([re.sub(r'\s+', ' ', part) for part in sum(words(name), [])] for name in ('psxr_machine/psxr_gun.inc', 'hostkit/adapters/rrhk_psx.c'))
+        self.assertEqual((len(ours), ours), (3, theirs))
 
     def test_a_set_whose_disc_has_another_program_is_the_other_core_s(self):
         """Resident Evil 2, Driver 2, Grand Theft Auto: the second disc's program would be interpreted. Final Fantasy VII's three discs hold the same one, Abe's Exoddus one word of another."""
@@ -660,7 +685,9 @@ class OurWindow(unittest.TestCase):
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:        # its own: another suite may run in this checkout
             answer = selftest.check(Path(folder).resolve())
             matches = selftest.match(Path(folder).resolve())
+            guns = selftest.light_guns(Path(folder).resolve())
         self.assertEqual(matches, selftest.MATCHES)         # two of it in a match, on the host's card
+        self.assertEqual(guns, dict.fromkeys(guns, True))       # the GunCon: its buttons, its aim in each shape of the picture, its shot off the screen
         for name in ('whole', 'russian'):           # a keyboard with no Latin letter stops nothing
             self.assertIsInstance(answer[name], dict, answer[name])
             self.assertEqual([answer[name][part] for part in ('checked', 'with_a_key', 'skipped', 'focus_checked')], [34, 31, 0, False])
@@ -918,7 +945,7 @@ class WholeTrial(unittest.TestCase):
                                cache=lambda: Path('cache'), cmake_values=lambda cache: [], check_link_inputs=lambda *a: None, revision=lambda: 'pin'), \
                 patch.multiple(psxr_conversion, write_discs=lambda *a: [f'disc{n}.cue' for n in range(1, discs + 1)], hidden_game=change, boot_program=lambda path: ('SLUS_000.01', program([0])), \
                                translated=lambda *a: {}, overlay_code=lambda *a: (None, {}), introduction=lambda *a: {}, run_route=route, run_window=in_the_window,
-                               state_check=lambda game, folder, keys, at: {'player_start': {**psxr_conversion.ran(3360, 7, 3), 'and_further': psxr_conversion.ran(4460, 1, 1)}, 'same': True, 'saved_at_frame': at, 'route': keys.parent.name}, input_check=lambda game, folder: {'with_a_key': 31, 'skipped': 0, 'pressed_in': game.read_bytes().decode()}):
+                               state_check=lambda game, folder, keys, at: {'player_start': {**psxr_conversion.ran(3360, 7, 3), 'and_further': psxr_conversion.ran(4460, 1, 1)}, 'same': True, 'saved_at_frame': at, 'route': keys.parent.name}, input_check=lambda game, folder, guns: {'with_a_key': 31, 'skipped': 0, 'pressed_in': game.read_bytes().decode()}):
             self.said = []
             with patch.object(psxr_engine, 'unavailable', return_value=''):
                 return psxr_conversion.trial(Path('disc.cue'), scan_level=level, emit=self.said.append)
@@ -1283,6 +1310,7 @@ class Corrections(unittest.TestCase):
                  'runtime/src/gte.cpp': '85c3ba08bf4bf4c030555eab570d9674b973e9ef8813d386c63abf9bbb7387f6',
                  'runtime/src/memcard.c': '6e2274051e91c71fb77a6d9902ab83c654206b230448a3f566be203b00409d63',
                  'runtime/src/pgxp.cpp': '91ac8015e4766c376d2604c38c757420bf1ef7b7b0fa7ae3aeccceb11e8045f5',
+                 'runtime/src/sio.c': '646b660acf896fb884a3f59f132dbf74e78c58e36dfe53a31ff8538930dc19cb',
                  'runtime/src/spu.c': 'c521e1433336b3356bd6d5e9e4fcd1c62669db23fbe72f4428a51d5bd7140548',
                  'runtime/src/traps.c': 'b30b5ad63642fb84f2ff459e2d3134609ac5889a0890f1fbbd3762b2af72f3e8'}
         self.assertEqual({name for name, _, _ in psxr_engine.FIXES}, set(tried))

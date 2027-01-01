@@ -704,7 +704,7 @@ def hidden_game(executable: Path, folder: Path, option: str, answer: str, frames
         with open(folder / 'run.log', 'wb') as log:
             done = run_process([str(own), option, str(folder / answer), *more], cwd=folder, timeout=timeout, stdout=log, stderr=log, creationflags=HIDDEN,
                         env={**quiet, CONVERTER: str(os.getpid()), 'RETRORECOMP_HOST_TEST_FRAMES': str(frames - 1), 'RETRORECOMP_HOST_TEST_UNPACED': '1',
-                             'RETRORECOMP_NO_RESUME': '1', **environment})
+                             'RETRORECOMP_NO_RESUME': '1', 'RR_PSXR_GUN_ROUTE': '1', **environment})
         refuse_own_break(folder)
         return done, (folder / answer).read_text(encoding='utf-8')
     except (OSError, ValueError, subprocess.TimeoutExpired) as error:
@@ -756,13 +756,16 @@ def disc_check(executable: Path, folder: Path, disc: int, files: dict | None = N
 
 STATE_FRAMES = 300              # psxr_main.c's
 STATE_LATER = 200
+GUN_SHOTS = 7                    # of a light gun: psxr_gun.inc, gun_check
 CONTROLS = 17                   # of each of the two pads: its sixteen buttons and Analog (native/psx_controls.h)
 
 
-def input_check(executable: Path, folder: Path, files: dict | None = None) -> dict:
+def input_check(executable: Path, folder: Path, files: dict | None = None, guns: int = 0) -> dict:
     """The played game given each default key of both pads as Windows gives it to a window: each must reach its own button of the pad the engine
     reads, and Analog's change that pad's mode (psxr_main.c, --input-check). The routes cannot see that: a script gives them the pad's word. A key
-    whose place on this keyboard is not known is skipped and counted. The report's `input_check`."""
+    whose place on this keyboard is not known is skipped and counted. `guns`: the ports that hold a light gun, whose three buttons, aim and shot off the screen are
+    asked of the port itself instead. The report's `input_check`."""
+    wanted = (2 - guns) * CONTROLS + guns * GUN_SHOTS
     folder.mkdir(parents=True, exist_ok=True)
     done, said = hidden_game(executable, folder, '--input-check', 'keys.txt', 2 * CONTROLS + 7300, 300, **(files or {}))          # it ends itself; at most two waits of 3,600 frames for Analog
     try:
@@ -770,11 +773,11 @@ def input_check(executable: Path, folder: Path, files: dict | None = None) -> di
         wrong = [f'player {row["player"]} {row["action"]}' for row in rows if not row['ok']]
     except (KeyError, TypeError, ValueError):
         rows, wrong = [], []
-    if done.returncode or wrong or len(rows) != 2 * CONTROLS:
+    if done.returncode or wrong or len(rows) != wanted:
         raise ConversionError(f'PSXRecomp: a key does not reach its button of the pad ({", ".join(wrong) or f"{len(rows)} controls answered"}, '
                               f'exit {done.returncode}).')
-    return {'checked': len(rows), 'with_a_key': sum(bool(row['key']) and not row['skipped'] for row in rows), 'skipped': sum(row['skipped'] for row in rows), 'failed': 0,
-            'mode_locked_by_the_game': any(row['mode_locked_by_the_game'] for row in rows), 'focus_checked': False, 'how': 'a key message to the hidden window, read in the engine'}
+    return {'checked': len(rows), 'with_a_key': sum(bool(row.get('key')) and not row['skipped'] for row in rows), 'skipped': sum(row.get('skipped', False) for row in rows), 'failed': 0,
+            'mode_locked_by_the_game': any(row.get('mode_locked_by_the_game') for row in rows), **({'of_a_light_gun': guns * GUN_SHOTS} if guns else {}), 'focus_checked': False, 'how': 'a key message to the hidden window, read in the engine'}
 
 
 # The console's parts a check of the quick states must have seen, all of them (psxr_main.c, state_parts): the two memories, and by the engine's own numbers
@@ -930,7 +933,7 @@ def trial(path: Path, *, title=None, psx_bios=None, frames: int = 3600, scan_lev
         sdl, image = sdl_install(), bios.path if bios else engine / 'bios' / 'openbios.bin'
         described = game_config(None, item, title, boot, exe, sheets, None)
         write_if_changed(project / COMPUTES, what_it_runs(described).encode('utf-8'))
-        window = psxr_window.stage(project, title=title, identity=item.sha256, description=described, sheets=sheets)
+        window = psxr_window.stage(project, title=title, identity=item.sha256, description=described, sheets=sheets, guns=guns_of(item.serial)[0], gun_choice=guns_of(item.serial)[1])
         dressed = psxr_report.dress(project, title=title, filename=game.name, identity=item.sha256, video_mode=video_mode, presentation=presentation)
         (project / BIOS_RC).write_bytes((f'#pragma code_page(65001)\n{BIOS_RESOURCE} RCDATA "{image.as_posix()}"\n' + psxr_report.resource_lines(project)).encode('utf-8'))     # always written: the build does not see what it includes
 
@@ -1039,8 +1042,9 @@ def trial(path: Path, *, title=None, psx_bios=None, frames: int = 3600, scan_lev
                             'native_entries': row['native_entries'], 'interpreted_opcodes': row['interpreted_opcodes'], 'route': label})
         folder = project / 'keys'
         shutil.rmtree(folder, ignore_errors=True)
-        keys = input_check(game, folder)
+        keys = input_check(game, folder, guns=sum(guns_of(item.serial)[0]))
         emit(f'PlayStation (PSXRecomp): {keys["with_a_key"]} keys pressed in our window, each reached its button of the pad'
+             + (f'; {keys["of_a_light_gun"]} answers of the light gun read in its port' if 'of_a_light_gun' in keys else '')
              + (f'; {keys["skipped"]} not checked, their place on this keyboard is not known.' if keys['skipped'] else '.'))
         lap('window')
         emit('PlayStation (PSXRecomp): quick states in our window, hidden: saved, loaded twice, then loaded by another start of the game.')
@@ -1092,11 +1096,12 @@ HARDWARE_DIFFERENCES = (
     'Loads from the disc end sooner than in Beetle PSX (the title of WipEout 2097 after its film: 5 seconds here, 8 there); how long a console takes was not measured.',
     'The sound is louder than in Beetle PSX, which plays everything at three quarters (measured on the CD music of Tomb Raider II: 1.33 times); by scene, 1.2 to 1.5 times.',
     'The console mixes neighbouring points where it shades (dithering); the CPU renderer of the engine, which draws the console\'s own video memory, never does. '
-    'The picture of the graphics card has it, but the game does not read that one back.')
+    'The picture of the graphics card has it, but the game does not read that one back.',
+    'A light gun sees wherever it is aimed in the picture, on a dark place too, where a console\'s needs light.')
 
 
 LARGEST = 1 << 32               # Windows starts no program of 4 GiB
-LIGHT_GUN = 'is played with a light gun, which this core does not read yet'
+JUSTIFIER = "is played with Konami's light gun, the Justifier, which this core does not have"
 # The build translates the first disc's program. Of another disc's, the engine interprets the pages of 4 KB that are not the same (text_source_guard.h). Resident Evil 2's second disc: 91 % of
 # the instructions interpreted, 51.5 frames a second where a console gives 60 (29 December 2026, one hidden run at low priority on the reference PC). To translate it too is for later.
 OTHER_PROGRAM = 'has another program on its disc {disc} ({share} % of its pages differ from disc 1), which this core would interpret, likely below full speed'
@@ -1123,9 +1128,17 @@ def pages_that_differ(first: bytes, other: bytes) -> float:
     return sum(there.get(at) != page for at, page in wanted.items()) / len(wanted)
 
 
+def guns_of(serial: str | None) -> tuple[tuple[int, int], int]:
+    """What the ports of a game hold here, 1 for a GunCon, and whether the player may put the pad instead (psx_guns.py's own numbers). The engine has no Justifier: a game of it is played
+    with the pad, or not at all (`refusal`)."""
+    from . import psx_guns
+    guns = tuple(int(device == psx_guns.GUNCON) for device in psx_guns.devices(serial))
+    return guns, psx_guns.choice(serial) if any(guns) else 0
+
+
 def refusal(system: str, path, variant: str = '') -> str:
     """Why this core cannot run a game, in words after « it », '' when it can (`machine_cores.Core.refusal`). An unreadable file is no refusal: its conversion says
-    what is wrong with it. A gun game that a pad plays too is taken, with the pad."""
+    what is wrong with it. A game of the Justifier that a pad plays too is taken, with the pad."""
     from . import psx_disc, psx_guns
     from .disc_zip import disc_path
     from .psx import playable
@@ -1135,8 +1148,8 @@ def refusal(system: str, path, variant: str = '') -> str:
         shares = {n: pages_that_differ(boot_program(opened)[1], boot_program(opened, n - 1)[1]) for n, disc in enumerate(discs[1:], 2) if disc.exe_sha256 != discs[0].exe_sha256}
     except Exception:           # the readers raise what they meet, and the conversion that follows meets the same
         return ''
-    if any(psx_guns.gun_port(disc.serial) and not psx_guns.choice(disc.serial) for disc in discs):
-        return LIGHT_GUN
+    if any(psx_guns.JUSTIFIER in psx_guns.devices(disc.serial) and not psx_guns.choice(disc.serial) for disc in discs):
+        return JUSTIFIER
     return next((OTHER_PROGRAM.format(disc=n, share=round(100 * share)) for n, share in shares.items() if share > OTHER_PROGRAM_SHARE), '')
 
 

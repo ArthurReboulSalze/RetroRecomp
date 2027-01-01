@@ -26,7 +26,7 @@ BUILDS = {'whole': '', 'broken': 'RR_BREAK_CROSS', 'russian': 'RR_RUSSIAN_KEYBOA
 # Corrected: the 2,560 clocks of the picture out of the 2,800 a television shows in 4:3. With its edges the whole of them.
 SHAPES = {'aspect=0': (320, 240, 293), 'aspect=1': (320, 240, 320), 'aspect=2': (320, 240, 320), 'aspect=0,crop=2': (350, 240, 320), 'aspect=0,crop=1,resolution=1': (640, 480, 293)}
 HEADERS = ('boot_state.h', 'cdrom.h', 'execution_counts.h', 'fntrace.h', 'gpu.h', 'memcard.h', 'psx_video_timing.h', 'savestate.h', 'sio.h', 'spu.h',
-           'cpu_state.h', 'psx_cycles.h', 'timers.h', 'gpu_gl_renderer.h', 'gpu_render.h', 'gpu_sw_renderer.h')
+           'cpu_state.h', 'psx_cycles.h', 'timers.h', 'guncon_map.h', 'gpu_gl_renderer.h', 'gpu_render.h', 'gpu_sw_renderer.h')
 
 
 def ready() -> str | None:
@@ -42,8 +42,8 @@ def ready() -> str | None:
     return None if sdl_install_current() else 'the pinned static SDL2 is not built (.deps/SDL)'
 
 
-def build(out: Path) -> dict[str, Path]:
-    """The game of each of BUILDS."""
+def build(out: Path, builds: dict = BUILDS, **guns) -> dict[str, Path]:
+    """The game of each of `builds`. `guns`: psxr_window.stage's, for a game of a light gun."""
     from retrorecomp import psxr_window
     from retrorecomp.core import run, toolchain
     from retrorecomp.platforms import build_executable, cmake_target_args, sdl_install
@@ -56,23 +56,23 @@ def build(out: Path) -> dict[str, Path]:
     (out / 'disc').mkdir(exist_ok=True)
     for name in ('disc1.cue', 'bios.bin'):
         (out / 'disc' / name).write_bytes(b'not read')
-    window = psxr_window.stage(out, title='Controls', identity='c0' * 32, description='bios_hle = true\n', sheets=['disc1.cue'])
+    window = psxr_window.stage(out, title='Controls', identity='c0' * 32, description='bios_hle = true\n', sheets=['disc1.cue'], **guns)
     lines = ['cmake_minimum_required(VERSION 3.20)', 'project(PsxrControls C)', 'set(CMAKE_C_STANDARD 11)', 'find_package(SDL2 CONFIG REQUIRED)',
              f'set(PSXRECOMP_ROOT "{(out / "engine").as_posix()}")']
-    for target in BUILDS:
+    for target in builds:
         lines += [f'add_executable({target} "{(fake / "engine.c").as_posix()}")',
                   f'target_include_directories({target} PRIVATE "${{PSXRECOMP_ROOT}}/runtime/include")',
                   f'target_link_libraries({target} PRIVATE SDL2::SDL2-static)']
     objects = [line for line in psxr_window.cmake(window, sdl, 'whole', checked=False, alone=True) if not line.startswith('set_property(')]     # the engine's main.cpp is not here
     lines += objects
-    for target, define in list(BUILDS.items())[1:]:
+    for target, define in list(builds.items())[1:]:
         lines += [*(line.replace('(whole ', f'({target} ') for line in objects if '(whole ' in line), f'target_compile_definitions({target} PRIVATE {define})']
     (out / 'CMakeLists.txt').write_text('\n'.join(lines) + '\n', encoding='utf-8')
     cmake, generator = toolchain()
     log = out / 'build.log'
     run([cmake, '-S', out, '-B', out / 'build', '-G', generator, *cmake_target_args(), f'-DCMAKE_PREFIX_PATH={sdl.as_posix()}'], log=log)
     run([cmake, '--build', out / 'build', '--config', 'Release', '--parallel', '4'], log=log)
-    return {name: build_executable(out / 'build', name) for name in BUILDS}
+    return {name: build_executable(out / 'build', name) for name in builds}
 
 
 def check(out: Path) -> dict:
@@ -149,6 +149,39 @@ def check(out: Path) -> dict:
     return {**answer, 'log': next((out / 'run-whole').rglob('controls.txt')).read_text(encoding='utf-8')}
 
 
+# A light gun's three games (guns of the ports, the choice), and what their check answers: a pad's 17 controls, 7 of each gun.
+GUNS = {'one': ((1, 0), 0, 24), 'two': ((1, 1), 0, 14), 'beside a pad': ((0, 1), 1, 24)}
+# The mouse's place in the picture shown and what the port is given, in thousandths of the console's picture: the corners and the middle, and out of it the trigger without light.
+# With the television's edges (Overscan crop Off) the picture starts 15 dots of 350 further in: the same place on the screen is another of the console's, and an edge is out of it.
+AIMS = {'aspect=2': ((0, 0, 'trigger', 'dfff 3 2'), (160, 120, '-', 'ffff 503 502'), (319, 239, 'aux+start', 'bff7 1000 997'), (-1, -1, 'trigger', 'dfff 1 10')),
+        'aspect=0': ((146, 120, 'trigger', 'dfff 502 502'), (292, 0, '-', 'ffff 1000 2')),
+        'aspect=0,crop=2': ((3, 5, 'trigger', 'dfff 1 10'), (160, 120, '-', 'ffff 503 502'), (20, 5, '-', 'ffff 25 22'), (316, 5, '-', 'ffff 1 10'))}
+
+
+def light_guns(out: Path) -> dict:
+    """The gun from the kit's pointer to its port (native/psxr_machine/psxr_gun.inc), and its own check."""
+    from retrorecomp import psxr_conversion
+    files, answer = {'RR_PSXR_FILES': str(out / 'disc'), 'RR_PSXR_BIOS': str(out / 'disc' / 'bios.bin')}, {}
+    for name, (guns, choice, wanted) in GUNS.items():
+        here = out / f'guns-{name.replace(" ", "-")}'
+        here.mkdir(parents=True, exist_ok=True)
+        game = build(here, {'whole': ''}, guns=guns, gun_choice=choice)['whole']
+        shutil.rmtree(here / 'run', ignore_errors=True)
+        answer[name] = psxr_conversion.input_check(game, here / 'run', files, guns=sum(guns))['checked'] == wanted
+        port = 1 if guns[0] else 2
+        for rows, aims in AIMS.items():
+            folder = here / 'aim'
+            shutil.rmtree(folder, ignore_errors=True)
+            folder.mkdir()
+            script = ''.join(f'{10 + 10 * n} gun1 {x} {y} {buttons}\n' for n, (x, y, buttons, _) in enumerate(aims))
+            (folder / 'aims.txt').write_text(script, encoding='ascii')
+            psxr_conversion.hidden_game(game, folder, '--report', 'report.json', 60, 120, RR_PSXR_GFX=rows, RETRORECOMP_HOST_TEST_INPUT=str(folder / 'aims.txt'),
+                                        RR_GUN_LOG=str(folder / 'gun.txt'), RR_PSXR_GUN_ROUTE='', **files)
+            given = [line[2:] for line in (folder / 'gun.txt').read_text().splitlines() if line.startswith(str(port))]
+            answer[f'{name}, {rows}'] = given[1:] == [wants for *_, wants in aims] or given
+    return answer
+
+
 def match(out: Path) -> dict:
     """Two copies of the game in a match: no card anywhere, a card on each seat, then the same with files the engine cannot open. What each seat's folder holds after it."""
     game, cards = out / 'build' / 'whole.exe', {name: bytes((i * step + i // 511) & 255 for i in range(131072)) for name, step in (('host', 7), ('guest', 11))}
@@ -190,9 +223,10 @@ def main() -> int:
         return 0
     answer = check(out)
     answer['match'] = match(out)
+    answer['light guns'] = light_guns(out)
     print('\n'.join(f'{name}: {said}' for name, said in answer.items()))
     cpu = {'exit': 0, 'renderer': 'cpu', 'card_refused': True, 'scale': 4, 'drawn': 4, 'frames': 90}
-    return 0 if answer['restart'] == {'exit': 0, 'stopped early': True, 'then': [90]} and answer['free bios'] == [(0, 30), (0, 30)] and 'too long' in answer['long path'] and answer['shapes'] == SHAPES and answer['match'] == MATCHES and answer['heavy'] == {'resolution=0': 0, 'resolution=1': 1} and answer['no card'] == answer['lost card'] == cpu and isinstance(answer['whole'], dict) and isinstance(answer['russian'], dict) and 'Cross' in answer['broken'] else 1
+    return 0 if answer['restart'] == {'exit': 0, 'stopped early': True, 'then': [90]} and answer['free bios'] == [(0, 30), (0, 30)] and 'too long' in answer['long path'] and answer['shapes'] == SHAPES and all(said is True for said in answer['light guns'].values()) and answer['match'] == MATCHES and answer['heavy'] == {'resolution=0': 0, 'resolution=1': 1} and answer['no card'] == answer['lost card'] == cpu and isinstance(answer['whole'], dict) and isinstance(answer['russian'], dict) and 'Cross' in answer['broken'] else 1
 
 
 if __name__ == '__main__':

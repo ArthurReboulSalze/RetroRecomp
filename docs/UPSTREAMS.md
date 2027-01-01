@@ -680,6 +680,7 @@ engine's text; at a pin where that file changed, the build stops.
   triangles. Tekken 3: 2 digests of 42 differed, none now; `tools/psxr_card_selftest.py`. To offer upstream; nothing is sent.
 - **A hidden run held at its first frame** (`runtime/src/debug_server.c`, 29 December 2026): one line, for the value `1h` of the engine's own `PSX_X_DEBUG_PAUSE`; in the build of
   the checks alone. Asked over the network, the pause came some frames later, more on a busy PC. Not for upstream unless it wants it.
+- **What a port answers** (`runtime/src/sio.c`, 1 January 2027): one function at its end, for the conversion's check of a light gun, which no function of the engine gives back. Not for upstream.
 - **A memory card that is not written** (`runtime/src/memcard.c`, 29 December 2026): three lines, for a match, where the card is the host's. Not for upstream, which has its own way.
 - **MSAA** (`native/psxr_machine/psxr_card.h`, 28 December 2026): a few lines let our window give the engine's surface several samples a point, and have the part
   that is read resolved first; a point whose corner a triangle does not cover takes its texture from a covered place (since 29 December 2026: before,
