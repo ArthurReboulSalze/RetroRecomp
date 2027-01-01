@@ -4,13 +4,15 @@
   developer, publisher, genre and players, and in `<image>` the relative path of the game's cover (what Batocera's and
   RetroBat's EmulationStation show). The cover is copied to
   Artwork/<machine folder>/covers/<exe name>.png in the program's folder (paths.artwork_directory: beside the default Games,
-  also when the player's games folder is elsewhere; `move_old_media` brings what older versions put in <games folder>/media). The machine folder's
-  datas/gamelist-images.json keeps the hash of each picture written: only those are ever replaced or moved, and of two games
-  folders with the same machine and file name the first picture stays. An `<image>` is written only into an entry that has
+  also when the player's games folder is elsewhere; `move_old_media` brings what older versions put in <games folder>/media).
+  The program's datas/artwork-users/<machine folder>.json keeps the hash of each picture written and the games folders that
+  use it (`_Users`): only those pictures are ever replaced or removed, one leaves with its last user, and another game of
+  the same name is neither given it nor written over it. The older datas/gamelist-images.json of a machine folder is read
+  (the move, and 1.20.0's pictures), never added to. An `<image>` is written only into an entry that has
   none; datas/gamelist-links.json keeps what was written, so that a player's or a scraper's is never taken for ours. With the
   games folder on another disk there is no relative path, and no `<image>`; nor is one written whose path would go through a
   folder named after the player's profile, so that their name never lands in a gamelist. A deleted or renamed game and a removed box art
-  take our link and our picture with them.
+  take our link and our picture with them: the gamelist is saved first, the picture deleted after.
   A file the player or a scraper already holds is merged, never replaced: entries that
   are not ours stay as they are, a field of ours that has text is never overwritten, unknown tags, attributes and comments are
   kept, and the file is written atomically. The content is English only (the card's English record only; a field with no English text is left empty).
@@ -350,63 +352,183 @@ def _atomic(path: Path, data: bytes) -> None:
 atomic_write = _atomic        # the one atomic writer of the interface files (folder_icons.py writes through it too)
 
 
-_COVERS_RECORD = 'gamelist-images.json'      # {picture file name: sha256 of the picture we wrote}
-_LINKS_RECORD = 'gamelist-links.json'        # {executable file name: the <image> we wrote in its entry}
+# a machine folder's, as 1.20.0 wrote it, read and only ever shortened since: {picture file name: sha256 of what we wrote}
+_COVERS_RECORD = 'gamelist-images.json'
+_LINKS_RECORD = 'gamelist-links.json'        # a machine folder's: {executable file name: the <image> we wrote in its entry}
+_USERS = 'artwork-users'                     # the program's, in datas: who uses each picture of Artwork (_Users)
+_fold = str.casefold if os.name == 'nt' else str        # two spellings of one file there
+_refused: set = set()                        # the Artwork folders a failed write was already logged for
 
 
-def _kept(folder: Path, record: str) -> dict:
+def _kept(path: Path) -> dict:
     import json
     try:
-        data = json.loads((folder / 'datas' / record).read_text(encoding='utf-8'))
+        data = json.loads(path.read_text(encoding='utf-8'))
         return data if isinstance(data, dict) else {}
     except (OSError, ValueError):
         return {}
 
 
-def _keep(folder: Path, record: str, table: dict) -> None:
+def _keep(path: Path, table: dict) -> None:
+    """Write a record, only when it differs from what the file holds."""
     import json
+    data = json.dumps(table, sort_keys=True).encode('utf-8')
     try:
-        (folder / 'datas').mkdir(parents=True, exist_ok=True)
-        _atomic(folder / 'datas' / record, json.dumps(table, sort_keys=True).encode('utf-8'))
+        try:
+            if path.read_bytes() == data:
+                return
+        except FileNotFoundError:
+            if not table:
+                return
+        path.parent.mkdir(parents=True, exist_ok=True)
+        _atomic(path, data)
     except OSError:
         pass
 
 
+def _datas(folder: Path, record: str) -> Path:
+    return folder / 'datas' / record
+
+
 def _our_covers(folder: Path) -> dict:
-    """So that a picture of the player's with the same name is never replaced."""
-    return _kept(folder, _COVERS_RECORD)
+    """The pictures 1.20.0 wrote for this folder (the move out of Games/media, and knowing them as ours since)."""
+    return _kept(_datas(folder, _COVERS_RECORD))
 
 
-def _copy_cover(folder: Path, stem: str, source: Path, ours: dict) -> str:
-    """Put the card's cover at Artwork/<machine folder>/covers/<stem>.png (paths.artwork_directory; found from the game's file
-    name, the gamelist names no image) when it is missing, or when it is the picture we wrote earlier and the
-    card's changed. A picture of the player's there is left as it is."""
+def _found(table: dict, name: str) -> str:
+    """The key of `table` naming the same file as `name` (a Windows file renamed in its case only), else `name`."""
+    if name in table:
+        return name
+    folded = _fold(name)
+    return next((key for key in table if _fold(key) == folded), name)
+
+
+def _game_there(folder: Path, stem: str) -> bool:
+    """A game of this picture's name is in the folder (a Windows .exe, or a Linux game with no suffix)."""
+    return any((folder / name).is_file() for name in (stem, stem + '.exe'))
+
+
+class _Users:
+    """Who uses each picture of one machine folder in Artwork (datas/artwork-users/<folder>.json): {folders: [games folder],
+    pictures: {picture: [sha, {index of a folder: game}]}}. Several games folders can hold games of one file name: a
+    picture leaves with its last user, and is written over only for the same game."""
+
+    def __init__(self, folder: Path):
+        self.path = data_directory() / _USERS / f'{folder.name}.json'
+        table = _kept(self.path)
+        self.folders = table.get('folders') or []
+        self.pictures = table.get('pictures') or {}
+
+    def _index(self, folder: Path) -> str:
+        place = _fold(str(folder))
+        return str(self.folders.index(place)) if place in self.folders else ''
+
+    def _by(self, picture: Path) -> dict:
+        return self.pictures.get(_fold(picture.name), ('', {}))[1]
+
+    def sha(self, picture: Path) -> str:
+        return self.pictures.get(_fold(picture.name), ('', {}))[0]
+
+    def has(self, picture: Path, folder: Path) -> bool:
+        return self._index(folder) in self._by(picture)
+
+    def of(self, folder: Path) -> list:
+        """The pictures this folder's games use."""
+        index = self._index(folder)
+        return [name for name, (_, by) in self.pictures.items() if index in by]
+
+    def others(self, picture: Path, folder: Path) -> list:
+        """The games of other folders that use this picture. One whose folder is there and whose game is gone no longer
+        counts; a folder that is away (disk unplugged) still does."""
+        mine = self._index(folder)
+        return [game for index, game in self._by(picture).items()
+                if index != mine
+                and not ((place := Path(self.folders[int(index)])).is_dir() and not _game_there(place, picture.stem))]
+
+    def claim(self, picture: Path, folder: Path, game: str, sha: str) -> None:
+        if not self._index(folder):
+            self.folders.append(_fold(str(folder)))
+        entry = self.pictures.setdefault(_fold(picture.name), ['', {}])
+        entry[0] = sha
+        entry[1][self._index(folder)] = game
+
+    def drop(self, picture: Path, folder: Path) -> None:
+        self._by(picture).pop(self._index(folder), None)
+        if not self._by(picture):
+            self.forget(picture)
+
+    def forget(self, picture: Path) -> None:
+        self.pictures.pop(_fold(picture.name), None)
+
+    def save(self) -> None:
+        _keep(self.path, {'folders': self.folders, 'pictures': self.pictures} if self.pictures else {})
+
+
+def _refusal(picture: Path, error: OSError) -> None:
+    """A picture that cannot be read or written never stops the gamelist; logged once a folder."""
+    if picture.parent not in _refused:
+        _refused.add(picture.parent)
+        _log.warning('cover for front-ends left as it is (%s): %s', error, picture)
+
+
+def _copy_cover(folder: Path, executable: str, game: str, source: Path, ours: dict, users: _Users) -> bool | None:
+    """Put the card's cover (`source`) at Artwork/<machine folder>/covers/<game>.png (paths.artwork_directory). A picture of
+    the player's there is left as it is. True: the picture there is this game's to name in `<image>` (ours, or the
+    player's). False: there is none, or it is another game's. None: it cannot be read, the entry stays as it is."""
+    picture = _cover_path(folder, executable)
     try:
-        data = source.read_bytes()
-    except OSError:
-        return ''
-    target = _cover_path(folder, stem)
-    name = target.name
-    fresh = _sha(data)
-    if target.is_file():
+        data = source.read_bytes() if source.is_file() else None
+        held = _sha(picture.read_bytes()) if picture.is_file() else None
+    except OSError as error:
+        _refusal(picture, error)
+        return None
+    key = _found(ours, picture.name)
+    fresh = None if data is None else _sha(data)
+    if held is not None and held != fresh and held not in (ours.get(key), users.sha(picture)):
+        return True                     # the player's own
+    others = users.others(picture, folder)
+    if data is None:
+        if held is None or not (held == ours.get(key) or users.has(picture, folder) or game in others):
+            return False
+        fresh = held
+    elif fresh != held:
+        if any(other != game for other in others):      # another game of this name has the picture
+            users.drop(picture, folder)
+            ours.pop(key, None)
+            return False
         try:
-            held = _sha(target.read_bytes())
-        except OSError:
-            return ''
-        if held == fresh:
-            ours[name] = fresh
-        elif ours.get(name) == held:
-            _atomic(target, data)
-            ours[name] = fresh
-        # else: the player's own picture, left as it is
-    else:
-        target.parent.mkdir(parents=True, exist_ok=True)
-        _atomic(target, data)
-        ours[name] = fresh
-    return str(target)
+            picture.parent.mkdir(parents=True, exist_ok=True)
+            _atomic(picture, data)
+        except OSError as error:
+            _refusal(picture, error)
+            return held is not None     # the picture written earlier still stands
+    users.claim(picture, folder, game, fresh)
+    return True
 
 
-def _cover_path(folder: Path, stem: str) -> Path:
+def _release(folder: Path, executable: str, ours: dict, users: _Users) -> None:
+    """The game left, or its box art did: its picture leaves Artwork, unless another game uses it or it is not the one we
+    wrote. Called once the gamelist no longer names it."""
+    picture = _cover_path(folder, executable)
+    key = _found(ours, picture.name)
+    if key not in ours and not users.has(picture, folder):
+        return
+    try:
+        if (not users.others(picture, folder) and picture.is_file()
+                and _sha(picture.read_bytes()) in (ours.get(key), users.sha(picture))):
+            picture.unlink()
+            users.forget(picture)
+            _drop_empty(picture.parent, picture.parent.parent, picture.parent.parent.parent)
+        else:
+            users.drop(picture, folder)
+        ours.pop(key, None)
+    except OSError as error:
+        _log.info('cover not removed (%s): %s', error, picture)
+
+
+def _cover_path(folder: Path, executable: str) -> Path:
+    # only « .exe » comes off: a Linux game has no suffix, and « Super Mario Bros. 3 » keeps its number
+    stem = executable[:-4] if executable.lower().endswith('.exe') else executable
     return artwork_directory() / folder.name / COVERS / f'{stem}.png'
 
 
@@ -443,12 +565,13 @@ def _link(folder: Path, game, name: str, picture: Path, links: dict, indent: str
     """Name our cover in the game's `<image>` when it has none, or has the one we wrote. True when the entry changed."""
     node = game.find('image')
     current = '' if node is None else (node.text or '').strip()
-    if current and current != links.get(name):
-        links.pop(name, None)       # the player's or a scraper's
+    key = _found(links, name) if current else name
+    if current and current != links.get(key):
+        links.pop(key, None)       # the player's or a scraper's
         return False
     wanted = _link_to(folder, picture)
+    links.pop(key, None)
     if wanted is None:
-        links.pop(name, None)
         if current:
             _drop_node(game, node)
         return bool(current)
@@ -459,72 +582,66 @@ def _link(folder: Path, game, name: str, picture: Path, links: dict, indent: str
     return current != wanted
 
 
-def _take_back(folder: Path, game, name: str, links: dict, ours: dict) -> bool:
-    """The game left, or its box art did: our `<image>` leaves its entry and our picture leaves Artwork. What the player put
-    or changed stays. True when the entry changed."""
-    written, changed = links.pop(name, None), False
-    if game is not None and written is not None:
-        node = game.find('image')
-        if node is not None and (node.text or '').strip() == written:
-            _drop_node(game, node)
-            changed = True
-    picture = _cover_path(folder, Path(name).stem)
-    try:
-        if picture.is_file() and ours.get(picture.name) == _sha(picture.read_bytes()):
-            picture.unlink()
-            del ours[picture.name]
-            _drop_empty(picture.parent, picture.parent.parent, picture.parent.parent.parent)
-    except OSError as error:
-        _log.info('cover not removed (%s): %s', error, picture)
-    return changed
+def _unlink(game, name: str, links: dict) -> bool:
+    """Our `<image>` leaves the entry; one the player put or changed stays. True when the entry changed."""
+    written = links.pop(_found(links, name), None)
+    if game is None or written is None:
+        return False
+    node = game.find('image')
+    if node is None or (node.text or '').strip() != written:
+        return False
+    _drop_node(game, node)
+    return True
 
 
 def _save_linked(folder: Path, root, old: bytes, changed: bool, before: dict, links: dict) -> bool:
     """Save the gamelist with the record of our links right at every step: a link written is known as ours even if we stop
-    here, and one that could not be removed (file held, a form we do not keep) stays known, to be tried again."""
+    here, and one that could not be removed (file held, a form we do not keep) stays known, to be tried again. False only
+    when the file should have changed and could not: nothing it may still name is then deleted."""
+    record = _datas(folder, _LINKS_RECORD)
     if not changed:
-        if links != before:
-            _keep(folder, _LINKS_RECORD, links)
-        return False
-    _keep(folder, _LINKS_RECORD, before | links)
+        _keep(record, links)
+        return True
+    _keep(record, before | links)
     saved = False
     try:
         saved = _save(folder, root, old)
     finally:
-        _keep(folder, _LINKS_RECORD, links if saved else before)
+        _keep(record, links if saved else before)
     return saved
 
 
 def take_back(executables) -> None:
-    """For games just deleted, or whose box art was just removed: see `_take_back`. Never adds or fills anything."""
+    """For games just deleted, or whose box art was just removed: our `<image>` leaves the entry, then our picture leaves
+    Artwork. Never adds or fills anything."""
     folders = {}
     for executable in map(Path, executables):
         folders.setdefault(executable.parent, []).append(executable.name)
     for folder, names in folders.items():
         with _write_lock:
-            links, ours = _kept(folder, _LINKS_RECORD), _our_covers(folder)
-            links_before, ours_before = dict(links), dict(ours)
-            root, found, old, changed, readable = None, {}, b'', False, True
+            links, ours = _kept(_datas(folder, _LINKS_RECORD)), _our_covers(folder)
+            links_before = dict(links)
+            root, found, old, changed = None, {}, b'', False
             try:
                 if (folder / NAME).is_file():
                     old = (folder / NAME).read_bytes()
                     root, found = _entries(folder)
             except (OSError, ValueError, ET.ParseError) as error:
-                readable = False
                 swallowed('gamelist take back', error, ValueError)
+                continue        # our links may still be in that file: pictures and records stay for the next write
             for name in names:
-                changed |= _take_back(folder, found.get(name.casefold()), name, links, ours)
-            if ours != ours_before:
-                _keep(folder, _COVERS_RECORD, ours)
-            if readable:        # else our links are still in that file: the record stays for the next write
-                try:
-                    _save_linked(folder, root, old, changed, links_before, links)
-                except OSError as error:
-                    _log.warning('gamelist.xml not written in %s: %s', folder, error)
-
-
-def _linked(path: Path) -> bool:
-    return path.is_symlink() or path.is_junction()
+                changed |= _unlink(found.get(name.casefold()), name, links)
+            try:
+                if not _save_linked(folder, root, old, changed, links_before, links):
+                    continue
+            except OSError as error:
+                _log.warning('gamelist.xml not written in %s: %s', folder, error)
+                continue
+            users = _Users(folder)
+            for name in names:
+                _release(folder, name, ours, users)
+            _keep(_datas(folder, _COVERS_RECORD), ours)
+            users.save()
 
 
 def _drop_empty(*places: Path) -> None:
@@ -543,12 +660,13 @@ def _move_covers(folder: Path) -> None:
     names of the folder's record whose picture still has the hash written there. On the same disk the file is renamed (nothing
     is written); else its copy is whole before the old file goes. A name another picture holds is left where it is, and whatever could not move is tried again the next time. Nothing moves
     when the data folder is redirected: the games folder may then be the player's and the new place a scratch one."""
+    from .compiled_games import linked
     tree = folder.parent / MEDIA
     old = tree / folder.name / COVERS
     new = artwork_directory() / folder.name / COVERS
     try:
         # a linked folder is the player's arrangement; a new place that is linked to the old one has the pictures already
-        if not tree.is_dir() or any(map(_linked, (tree, old.parent, old))) or (new.is_dir() and old.is_dir() and old.samefile(new)):
+        if not tree.is_dir() or any(linked(part) for part in (tree, old.parent, old) if os.path.lexists(part)) or (new.is_dir() and old.is_dir() and old.samefile(new)):
             return
     except OSError:
         return
@@ -624,11 +742,13 @@ def _write_folder(folder, games, cards, names) -> bool:
         return False
     changed = False
     _move_covers(folder)              # before the record changes: it says which old pictures are ours
-    ours, links = _our_covers(folder), _kept(folder, _LINKS_RECORD)
-    covers_before, links_before = dict(ours), dict(links)
-    for name in list(links):            # deleted or renamed since
-        if not (folder / name).is_file():
-            changed |= _take_back(folder, found.get(name.casefold()), name, links, ours)
+    ours, links = _our_covers(folder), _kept(_datas(folder, _LINKS_RECORD))
+    links_before, users = dict(links), _Users(folder)
+    # deleted or renamed since: the games we linked, then those we gave a picture (another disk: no link; 1.20.0's)
+    gone = [name for name in links if not (folder / name).is_file()]
+    gone += [picture[:-4] for picture in {*ours, *users.of(folder)} if not _game_there(folder, picture[:-4])]
+    for name in gone:
+        changed |= _unlink(found.get(name.casefold()), name, links)
     from .game_names import disc_tags
     discs = disc_tags(games)            # an exe of one disc alone beside the game of all its discs: « (Disc 2 of 3) »
     for game in sorted(games, key=lambda g: Path(g.executable).name.lower()):
@@ -654,19 +774,28 @@ def _write_folder(folder, games, cards, names) -> bool:
         indent = _indent_of(element)
         changed |= _set(element, 'name', want['name'], indent)
         if cards.removed(game):
-            changed |= _take_back(folder, element, exe.name, links, ours)
+            changed |= _unlink(element, exe.name, links)
+            gone.append(exe.name)
         else:
-            source = cards.folder(game) / 'cover.png'
-            if source.is_file():
-                _copy_cover(folder, exe.stem, source, ours)
-            picture = _cover_path(folder, exe.stem)
-            if picture.is_file():
-                changed |= _link(folder, element, exe.name, picture, links, indent)
+            named = _copy_cover(folder, exe.name, f'{game.system}/{game.identity[:16]}', cards.folder(game) / 'cover.png', ours, users)
+            if named:
+                changed |= _link(folder, element, exe.name, _cover_path(folder, exe.name), links, indent)
+            elif named is False:
+                changed |= _unlink(element, exe.name, links)
         for tag in FIELDS:
             changed |= _set(element, tag, want[tag], indent)
-    if ours != covers_before:
-        _keep(folder, _COVERS_RECORD, ours)
-    return _save_linked(folder, root, old, changed, links_before, links)
+    for name in list(links):            # a link of ours whose picture is gone leads nowhere
+        if not _cover_path(folder, name).is_file():
+            changed |= _unlink(found.get(name.casefold()), name, links)
+    _keep(_datas(folder, _COVERS_RECORD), ours)        # before the gamelist: what it names is recorded
+    users.save()
+    if not _save_linked(folder, root, old, changed, links_before, links):
+        return False
+    for name in gone:
+        _release(folder, name, ours, users)
+    _keep(_datas(folder, _COVERS_RECORD), ours)
+    users.save()
+    return changed
 
 
 def _save(folder: Path, root, old: bytes) -> bool:

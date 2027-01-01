@@ -232,7 +232,7 @@ it is then published uncompressed, the same program, 3 to 4 times larger.
 later starts run it from there. If an antivirus or a cleaner takes a file away from that folder, the next start puts it back; if it cannot (a full disk,
 a file still blocked), the program starts with what is there, or says why it does not. Deleting the folder is safe.
 
-Uninstall through Windows Settings or the Start menu entry. Games, `datas`
+Uninstall through Windows Settings or the Start menu entry. Games, `Artwork`, `datas`
 (settings, library, discoveries, covers) are always kept. The uninstaller then
 removes the unpacked copy too, unless a converter runs from it, and
 asks, with the size, whether to also remove the **build tools and compiler

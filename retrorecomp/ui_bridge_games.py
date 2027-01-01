@@ -619,12 +619,19 @@ class GamesServices(BundleServices, CoverApplier):
         return {'done': len(plans) - len(errors), 'errors': errors}
 
     def take_back_pictures(self, executables):
-        """The cover and the gamelist link we wrote for front-ends leave with a deleted game or a removed box art."""
-        try:
-            from . import gamelist_xml
-            gamelist_xml.take_back(executables)
-        except Exception as error:        # never a reason to fail what the player asked
-            swallowed('front-end cover', error)
+        """The cover and the gamelist link we wrote for front-ends leave with a deleted game or a removed box art. In a
+        worker: a move or a whole folder's write may hold the gamelist for a while, and the window's requests do not wait."""
+        executables = list(executables)
+        if not executables:
+            return
+
+        def work():
+            try:
+                from . import gamelist_xml
+                gamelist_xml.take_back(executables)
+            except Exception as error:        # never a reason to fail what the player asked
+                swallowed('front-end cover', error)
+        threading.Thread(target=work, name='retro-recomp-take-back', daemon=False).start()
 
     # --- the card: its cover and its details ------------------------------------------------------------------------------
     def card_worker(self, name, key, work):

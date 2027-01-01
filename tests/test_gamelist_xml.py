@@ -6,6 +6,7 @@ import json
 import os
 from pathlib import Path
 import tempfile
+import time
 import threading
 import types
 import unittest
@@ -462,6 +463,262 @@ class CoverLink(unittest.TestCase):
             self.assertEqual(sum(getattr(node, 'attr', '') == 'take_back_pictures' for node in ast.walk(functions[name])), 1, name)
 
 
+class SharedPictures(unittest.TestCase):
+    """One picture, several games: the review's findings M1 to M3 and S1 to S6."""
+
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.root = Path(self.temp.name)
+        program = installation(self, self.root)
+        self.artwork = program / 'Artwork'
+        self.cards = Cards(self.root / 'data')
+        self.one, self.two = self.root / 'One' / 'nes', self.root / 'Two' / 'nes'
+
+    def game(self, folder, name, ident, colour=None):
+        folder.mkdir(parents=True, exist_ok=True)
+        (folder / name).write_bytes(b'MZ')
+        game = Game(str(folder / name), 'nes', ident * 64, name.removesuffix('.exe'))
+        if colour:
+            self.cards.set_cover(game, png(colour))
+        return game
+
+    def write(self, *games):
+        return gamelist_xml.write_games(games, self.cards, names={})
+
+    def link(self, game):
+        """(what the entry names, whether that leads to a file)."""
+        folder, name = Path(game.executable).parent, Path(game.executable).name
+        for entry in ET.parse(folder / 'gamelist.xml').getroot().findall('game'):
+            if entry.findtext('path') == f'./{name}':
+                image = entry.findtext('image')
+                return image, bool(image) and Path(os.path.normpath(folder / image)).is_file()
+        return None, False
+
+    def covers(self, machine='nes'):
+        folder = self.artwork / machine / 'covers'
+        return sorted(path.name for path in folder.iterdir()) if folder.is_dir() else []
+
+    def delete(self, game):
+        Path(game.executable).unlink()
+        gamelist_xml.take_back([game.executable])
+
+    def both(self):
+        a = self.game(self.one, 'Alpha.exe', 'a', (1, 2, 3))
+        b = self.game(self.two, 'Alpha.exe', 'a')
+        self.write(a)
+        self.write(b)
+        return a, b
+
+    # M1
+    def test_a_game_deleted_in_one_folder_leaves_the_other_its_cover(self):
+        a, b = self.both()
+        self.delete(a)
+        self.assertTrue(self.link(b)[1])
+        self.delete(b)
+        self.assertEqual(self.covers(), [])             # the last one takes it
+
+    def test_a_rename_or_a_removal_in_one_folder_leaves_the_other_its_cover(self):
+        a, b = self.both()
+        Path(a.executable).rename(self.one / 'Renamed.exe')
+        renamed = Game(str(self.one / 'Renamed.exe'), 'nes', a.identity, 'Renamed')
+        self.write(renamed)
+        self.assertTrue(self.link(b)[1])
+        self.assertTrue(self.link(renamed)[1])
+        self.cards.remove_cover(b)
+        gamelist_xml.take_back([renamed.executable])    # only this folder was asked
+        self.assertTrue(self.link(b)[1])
+        self.write(b)
+        self.assertEqual((self.link(b)[0], self.covers()), (None, []))
+
+    def test_a_game_deleted_by_hand_no_longer_holds_the_picture(self):
+        a, b = self.both()
+        Path(a.executable).unlink()                     # in the file manager: nothing was told
+        self.delete(b)
+        self.assertEqual(self.covers(), [])
+
+    def test_a_changed_cover_reaches_the_shared_picture_and_both_stay_ours(self):
+        a, b = self.both()
+        self.cards.set_cover(a, png((99, 0, 0)))
+        self.write(a)
+        self.assertEqual((self.artwork / 'nes' / 'covers' / 'Alpha.png').read_bytes(), (self.cards.folder(a) / 'cover.png').read_bytes())
+        self.cards.set_cover(b, png((0, 99, 0)))
+        self.write(b)                                   # the other folder still knows it as ours
+        self.assertEqual((self.artwork / 'nes' / 'covers' / 'Alpha.png').read_bytes(), (self.cards.folder(b) / 'cover.png').read_bytes())
+
+    # M2
+    def test_a_name_with_a_dot_keeps_it(self):
+        two = self.game(self.one, 'Super Mario Bros. 2', '2', (0, 255, 0))       # a Linux game has no suffix
+        three = self.game(self.one, 'Super Mario Bros. 3', '3', (0, 0, 255))
+        self.write(two, three)
+        self.assertEqual(self.covers(), ['Super Mario Bros. 2.png', 'Super Mario Bros. 3.png'])
+        self.delete(two)
+        self.assertEqual(self.covers(), ['Super Mario Bros. 3.png'])
+        self.assertTrue(self.link(three)[1])
+        self.assertEqual(gamelist_xml._cover_path(self.one, 'Dr. Mario.EXE').name, 'Dr. Mario.png')
+
+    def test_the_wrong_name_1_20_0_gave_on_linux_goes_at_the_next_write(self):
+        three = self.game(self.one, 'Super Mario Bros. 3', '3', (0, 0, 255))
+        (self.one / 'datas').mkdir()
+        old = self.one.parent / 'media' / 'nes' / 'covers'
+        old.mkdir(parents=True)
+        (old / 'Super Mario Bros.png').write_bytes(b'wrongly named')
+        (self.one / 'datas' / 'gamelist-images.json').write_text(
+            json.dumps({'Super Mario Bros.png': hashlib.sha256(b'wrongly named').hexdigest()}), encoding='utf-8')
+        self.write(three)
+        self.assertEqual(self.covers(), ['Super Mario Bros. 3.png'])
+
+    # M3
+    def test_artwork_that_cannot_be_written_never_stops_the_gamelist(self):
+        a = self.game(self.one, 'Alpha.exe', 'a', (1, 2, 3))
+        self.artwork.parent.mkdir(parents=True, exist_ok=True)
+        self.artwork.write_bytes(b'a file where the folder goes')
+        self.assertEqual(self.write(a), [str(self.one)])
+        self.assertEqual(self.link(a), (None, False))
+
+    def test_a_picture_held_by_another_program_never_stops_the_gamelist(self):
+        a = self.game(self.one, 'Alpha.exe', 'a', (1, 2, 3))
+        self.write(a)
+        self.cards.set_cover(a, png((9, 9, 9)))
+        b = self.game(self.one, 'Beta.exe', 'b', (4, 5, 6))
+        real = gamelist_xml._atomic
+
+        def held(path, data):
+            if path.name == 'Alpha.png':
+                raise PermissionError('held')
+            real(path, data)
+        with mock.patch.object(gamelist_xml, '_atomic', held):
+            self.write(a, b)
+        self.assertTrue(self.link(a)[1])                # the picture written earlier still stands
+        self.assertTrue(self.link(b)[1])
+
+    # S1
+    def test_a_held_gamelist_keeps_picture_and_link(self):
+        a = self.game(self.one, 'Alpha.exe', 'a', (1, 2, 3))
+        self.write(a)
+        self.cards.remove_cover(a)
+        with mock.patch.object(gamelist_xml, '_save', side_effect=PermissionError('held')):
+            gamelist_xml.take_back([a.executable])
+        self.assertTrue(self.link(a)[1])                # nothing leads nowhere
+        with mock.patch.object(gamelist_xml, '_save', side_effect=PermissionError('held')):
+            self.write(a)
+        self.assertTrue(self.link(a)[1])                # nor after a write that could not save
+        self.write(a)
+        self.assertEqual((self.link(a)[0], self.covers()), (None, []))
+
+    def test_a_link_of_ours_whose_picture_is_gone_goes(self):
+        a = self.game(self.one, 'Alpha.exe', 'a', (1, 2, 3))
+        b = self.game(self.one, 'Beta.exe', 'b', (4, 5, 6))
+        self.write(a, b)
+        (self.artwork / 'nes' / 'covers' / 'Alpha.png').unlink()
+        (self.cards.folder(a) / 'cover.png').unlink()
+        self.write(b)
+        self.assertEqual(self.link(a), (None, False))
+
+    # S2
+    def test_pictures_without_a_link_are_cleaned_too(self):
+        with mock.patch('retrorecomp.gamelist_xml.os.path.relpath', side_effect=ValueError('another drive')):
+            old = self.game(self.one, 'Old.exe', 'c', (9, 9, 9))
+            self.write(old)
+            Path(old.executable).rename(self.one / 'New.exe')
+            new = Game(str(self.one / 'New.exe'), 'nes', old.identity, 'New')
+            self.write(new)
+        self.assertEqual(self.covers(), ['New.png'])
+
+    # S3
+    def test_records_are_written_only_when_they_change(self):
+        a = self.game(self.one, 'Alpha.exe', 'a', (1, 2, 3))
+        written = []
+        real = gamelist_xml._atomic
+        with mock.patch.object(gamelist_xml, '_atomic', lambda path, data: (written.append(path.name), real(path, data))):
+            self.write(a)
+            first = sorted(written)
+            written.clear()
+            self.write(a)
+        self.assertEqual(first, ['Alpha.png', 'gamelist-links.json', 'gamelist.xml', 'nes.json'])    # one write a record
+        self.assertEqual(written, [])
+
+    # S5
+    def test_a_game_without_a_cover_is_not_given_anothers(self):
+        main = self.game(self.one, 'Sonic.exe', 'e', (7, 7, 7))
+        hack = self.game(self.one.parent / 'Hacks' / 'nes', 'Sonic.exe', 'f')
+        self.write(main)
+        self.write(hack)
+        self.assertEqual(self.link(hack), (None, False))
+        self.assertIsNone(gamelist_xml.cover_bytes(hack.executable))
+        self.cards.set_cover(hack, png((8, 8, 8)))      # its own cover: the name is taken, the first one keeps it
+        self.write(hack)
+        self.assertEqual(self.link(hack), (None, False))
+        self.assertTrue(self.link(main)[1])
+
+    def test_the_players_own_picture_is_still_named(self):
+        hack = self.game(self.one, 'Sonic.exe', 'f')
+        (self.artwork / 'nes' / 'covers').mkdir(parents=True)
+        (self.artwork / 'nes' / 'covers' / 'Sonic.png').write_bytes(png((3, 2, 1)))
+        self.write(hack)
+        self.assertTrue(self.link(hack)[1])
+
+    # S4, S6
+    def test_the_window_takes_back_in_a_worker_and_tells_which_games_went(self):
+        import threading
+        from retrorecomp import game_removal, ui_bridge_games
+        a = self.game(self.one, 'Alpha.exe', 'a', (1, 2, 3))
+        self.write(a)
+
+        class Window(ui_bridge_games.GamesServices):
+            compiled_inventory = mock.Mock()
+            channel = mock.Mock()
+        window = Window.__new__(Window)
+        window.delete_plans = [mock.Mock(game=a)]
+        Path(a.executable).unlink()
+        held, release = threading.Event(), threading.Event()
+
+        def long_write():
+            with gamelist_xml._write_lock:
+                held.set()
+                release.wait(10)
+        writer = threading.Thread(target=long_write)
+        writer.start()
+        held.wait(5)
+        with mock.patch.object(game_removal, 'delete'):
+            started = time.monotonic()
+            self.assertEqual(window.op_delete(), {'done': 1, 'errors': []})
+            waited = time.monotonic() - started
+        release.set()
+        writer.join()
+        self.assertLess(waited, 5)          # it answered without waiting for the write
+        for thread in threading.enumerate():
+            if thread.name == 'retro-recomp-take-back':
+                thread.join(10)
+        self.assertEqual((self.link(a), self.covers()), ((None, False), []))
+
+    # S6
+    def test_the_link_is_recorded_before_the_gamelist_is_written(self):
+        a = self.game(self.one, 'Alpha.exe', 'a', (1, 2, 3))
+        seen = []
+
+        def stop(*_):
+            seen.append(json.loads((self.one / 'datas' / 'gamelist-links.json').read_text(encoding='utf-8')))
+            seen.append(json.loads((gamelist_xml.data_directory() / 'artwork-users' / 'nes.json').read_text(encoding='utf-8')))
+            raise OSError('stopped')
+        with mock.patch.object(gamelist_xml, '_save', stop):
+            self.write(a)
+        self.assertIn('Alpha.exe', seen[0])
+        self.assertIn(gamelist_xml._fold('Alpha.png'), seen[1]['pictures'])
+
+    # small 1
+    @unittest.skipUnless(os.name == 'nt', 'one file under two spellings')
+    def test_a_rename_in_case_only_then_delete(self):
+        k = self.game(self.one, 'Zelda.exe', 'd', (5, 5, 5))
+        self.write(k)
+        Path(k.executable).rename(self.one / 'ZELDA.exe')
+        upper = Game(str(self.one / 'ZELDA.exe'), 'nes', k.identity, 'ZELDA')
+        self.write(upper)
+        self.delete(upper)
+        self.assertEqual(self.covers(), [])
+        self.assertNotIn('<image>', (self.one / 'gamelist.xml').read_text(encoding='utf-8'))
+
+
 class OldMediaMove(unittest.TestCase):
     """The covers 1.20.0 put in <games folder>/media move to the program's Artwork folder (1.21), ours only."""
 
@@ -570,7 +827,7 @@ class OldMediaMove(unittest.TestCase):
         self.assertEqual((other_old / 'Alpha.png').read_bytes(), b'another alpha')      # not lost, not overwriting
         card = self.root / 'card.png'
         card.write_bytes(b'a newer alpha of the other folder')
-        gamelist_xml._copy_cover(other, 'Alpha', card, gamelist_xml._our_covers(other))
+        gamelist_xml._copy_cover(other, 'Alpha.exe', 'nes/b', card, gamelist_xml._our_covers(other), gamelist_xml._Users(other))
         self.assertEqual((self.new / 'Alpha.png').read_bytes(), b'alpha')
 
     def test_other_folders_of_the_library_move_too(self):
@@ -625,6 +882,7 @@ class OldMediaMove(unittest.TestCase):
 
     def test_a_write_moves_first_then_updates_our_picture(self):
         (self.folder / 'Alpha.exe').write_bytes(b'MZ')
+        (self.folder / 'Beta.exe').write_bytes(b'MZ')
         game = Game(str(self.folder / 'Alpha.exe'), 'nes', 'a' * 64, 'Alpha')
         cards = Cards(self.root / 'data')
         cards.set_cover(game, png())
@@ -632,6 +890,15 @@ class OldMediaMove(unittest.TestCase):
         self.assertEqual((self.new / 'Alpha.png').read_bytes(), (cards.folder(game) / 'cover.png').read_bytes())
         self.assertEqual((self.new / 'Beta.png').read_bytes(), b'beta')
         self.assertFalse((self.games / 'media').exists())
+
+    def test_moved_pictures_of_games_gone_since_leave_at_the_next_write(self):
+        (self.folder / 'Alpha.exe').write_bytes(b'MZ')                   # Beta was deleted under 1.20.0
+        game = Game(str(self.folder / 'Alpha.exe'), 'nes', 'a' * 64, 'Alpha')
+        cards = Cards(self.root / 'data')
+        cards.set_cover(game, png())
+        self.move()
+        gamelist_xml.write_games([game], cards, names={})
+        self.assertEqual([path.name for path in self.new.iterdir()], ['Alpha.png'])
 
     def test_the_window_asks_once_in_a_worker(self):
         import ast

@@ -266,7 +266,7 @@ class BridgeTests(unittest.TestCase):
         two = [Earlier(2, '3' * 64, Path('c' + EXE))]
         said = []
         bridge = SimpleNamespace(saved={}, log=said.append, games_running=False, line=None, tr=lambda key: key,
-                                 earlier_in_use=lambda path: False, compiled_inventory=mock.Mock(),
+                                 earlier_in_use=lambda path: False, compiled_inventory=mock.Mock(), take_back_pictures=mock.Mock(),
                                  items={'r1': BatchItem(Path('x.m3u'), 'X', 'psx', GAME), 'r2': BatchItem(Path('y.m3u'), 'Y', 'psx', 'b' * 64),
                                         'r3': BatchItem(Path('z.m3u'), 'Z', 'psx', 'c' * 64)},
                                  results={'r1': {'status': 'success', 'earlier': [part.record() for part in one]},
@@ -278,6 +278,7 @@ class BridgeTests(unittest.TestCase):
                 mock.patch.object(earlier_exports, 'remove', return_value=outcome) as remove:
             answer = EarlierServices.op_remove_earlier(bridge, ['r1', 'r2', 'r3'])
         remove.assert_called_once()
+        bridge.take_back_pictures.assert_called_once_with(outcome.removed)     # their front-end pictures leave too
         self.assertEqual(remove.call_args.args[0], one + two)                  # never a failed row's
         self.assertEqual(answer, {'removed': ['a' + EXE, 'c' + EXE], 'kept': ['b' + EXE]})
         self.assertEqual([part['disc'] for part in bridge.results['r1']['earlier']], [2])
