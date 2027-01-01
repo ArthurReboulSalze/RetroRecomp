@@ -103,6 +103,9 @@ CORNER = ''.join(f'    "{line}\\n"\n' for line in (
 # SCPH-5501 and 5502 does that at 0x80047268 (`beq; lw ra; jal`), so its introduction lost 40 bytes of stack and stopped (22 December 2026).
 # GetlocP said track 1, index 1 wherever the drive was when it was not playing: Tomb Raider II seeks into the gap before a track of music and
 # waits for that track and index 0 before it plays it, so it stayed on a black screen (26 December 2026).
+# BREAK in translated code was nothing but a comment: F1 2000, whose handler answers it, went into nowhere (1 January 2027). The last line of the interpreter takes in ours
+# (native/psxr_machine/psxr_break.h), which runs that handler. The engine counts and logs such a BREAK since its #1268, after our pin, and still passes over it: the day it runs the
+# handler itself, this line, that file and RR_OWN_BREAK (psxr_translated.h) go.
 # The CPU picture's rows (native/psxr_machine/psxr_rows.h, one of `OURS`): only quicker, the same points (tools/psxr_speed_selftest.py).
 # The count of translated instructions: only quicker, translated code keeps its own sum (psxr_translated.h).
 # With the CPU and the card both drawing, a veil over a picture just sent was drawn twice by the card: it was given that picture after the CPU had
@@ -227,7 +230,8 @@ FIXES = (
         (472, '        /* A call that links into rt: its write comes after the load and wins. The load lands when the call\'s own delay slot\n'
               '         * starts, so it lands the link. */\n'
               '        const int links = op == 3u || (op == 0u && fn == 9u) || (op == 1u && ((insn >> 16) & 0x1eu) == 0x10u);\n'
-              '        if (links && ld_instruction_writes(insn, s_ld_pend_rt)) s_ld_pend_val = pc + 8u;\n'))),
+              '        if (links && ld_instruction_writes(insn, s_ld_pend_rt)) s_ld_pend_val = pc + 8u;\n'),
+        (4855, '#include "psxr_break.h"\n'))),
     ('runtime/src/cdrom.c', 'b49be7dca28819f4f1c5b8e0f899a2dde81479a0c0e03419d101619015cbd1fa', (
         (2577, '        /* Past the data track, sub-channel Q names the track under the pickup, playing or not, and its gap: index 0, with a time\n'
                '         * that runs down to the start of the track. */\n'
@@ -315,7 +319,7 @@ FIXES = psxr_parts.joined(FIXES)                  # and what is taken out or wri
 # Files of ours put beside the engine's in the copy our builds read: three its sources include, one given before each file of translated code.
 TRANSLATED = 'runtime/include/psxr_translated.h'
 OURS = {'runtime/src/psxr_rows.h': 'native/psxr_machine/psxr_rows.h', 'runtime/src/psxr_card.h': 'native/psxr_machine/psxr_card.h',
-        'runtime/src/psxr_display.h': 'native/psxr_machine/psxr_display.h',
+        'runtime/src/psxr_display.h': 'native/psxr_machine/psxr_display.h', 'runtime/src/psxr_break.h': 'native/psxr_machine/psxr_break.h',
         'runtime/include/psxr_precision.h': 'native/psxr_machine/psxr_precision.h', TRANSLATED: 'native/psxr_machine/psxr_translated.h', **psxr_parts.CLEAN}
 # A developer's switch: the game is made with the engine's own way of everything we made quicker (each such change is left out under RR_REFERENCE).
 REFERENCE = 'RETRO_RECOMP_PSXR_REFERENCE'

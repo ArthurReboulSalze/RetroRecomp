@@ -50,6 +50,7 @@ INPUTS = {
         'native/psxr_machine/psxr_match.inc',       # a match: the digest and the host's card (psxr_main.c includes it)
         'native/psxr_machine/psxr_display.h',       # where the picture stands on a television's screen (the same)
         'native/psxr_machine/psxr_translated.h',        # the clock inside translated code (the same)
+        'native/psxr_machine/psxr_break.h',     # a BREAK that the game handles itself (the same)
         'native/psxr_machine/psxr_precision.h',         # PGXP inside translated code (the same)
         'native/psxr_machine/psxr_pack.cpp', 'native/psxr_machine/psxr_pack.hpp',      # its discs, read out of the game's own file
         'licenses/psxrecomp-game.md',           # the page its games open their notices with

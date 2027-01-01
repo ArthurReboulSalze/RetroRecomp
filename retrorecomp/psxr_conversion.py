@@ -201,7 +201,7 @@ def translated(said: str, sources) -> dict:
 DIVISION_CHECKS = (6, 7, 6 << 10, 7 << 10)
 BREAK_COMMENT = re.compile(r'/\* break\((\d+)\) [^*]* \*/(?=  /\* 0x([0-9A-F]{8}): )')
 OWN_BREAK = 'This game needs Beetle PSX: PSXRecomp does not run its BREAK instruction.'
-OWN_BREAK_DETAIL = 'This game uses the processor\'s BREAK instruction for itself (at 0x{pc}, code 0x{code}), and PSXRecomp does not do that in the code it translates. Convert it with Beetle PSX.'
+OWN_BREAK_DETAIL = 'This game uses the processor\'s BREAK instruction for itself (at 0x{pc}, code 0x{code}), and PSXRecomp cannot give it to the game\'s own handler. Convert it with Beetle PSX.'
 
 
 NOTHING_SHOWN = 'This game needs Beetle PSX: on PSXRecomp it shows no picture and plays no sound.'
@@ -216,8 +216,8 @@ class NeedsOtherCore(ConversionError):
 
 
 def keep_own_breaks(sources) -> int:
-    """The engine's translator writes nothing but a comment for BREAK. Where it is not a check of a division, the C of the game gets RR_OWN_BREAK there (psxr_translated.h), and
-    the checks see whether the game ever comes to it. Many programs hold one after their end, or have data that looks like one: only one that runs refuses a game. How many."""
+    """The engine's translator writes nothing but a comment for BREAK. Where it is not a check of a division, the C of the game gets RR_OWN_BREAK there (psxr_translated.h): the game's
+    own handler answers it (psxr_break.h), and the checks see whether the game ever comes to one that it cannot. Many programs hold one after their end, or have data that looks like one: only one that runs refuses a game. How many."""
     kept = 0
 
     def own(match):
@@ -233,20 +233,14 @@ def keep_own_breaks(sources) -> int:
     return kept
 
 
-def refuse_own_break(folder: Path, report: dict) -> None:
-    """After a route: it stopped at a BREAK, or the engine's interpreter gave one to the game's own handler, which translated code would not. After any check of the finished game,
-    which goes on (psxr_main.c, rr_own_break): it said it. Those that go through the BIOS's introduction play further than some routes."""
-    entered = report.get('break_guest_vector') or {}
-    if entered.get('count'):
-        pc, code = entered['first_pc'], entered['first_code']
-    else:
-        said = (folder / 'run.log').read_text(encoding='utf-8', errors='replace') if (folder / 'run.log').is_file() else ''
-        if not (stop := re.search(r'^(?:(?:FATAL: )?BREAK @ PC=|The game came to a BREAK instruction of its own \(at )(0x[0-9A-F]{8}), code[= ](0x[0-9A-F]{5})', said, re.M)):
-            return
-        pc, code = stop.groups()
-        if int(code, 16) in DIVISION_CHECKS:            # a division by zero, where a console stops too: nothing the other core would do better
-            return
-    raise NeedsOtherCore(OWN_BREAK, OWN_BREAK_DETAIL.format(pc=pc[2:], code=code[2:]))
+def refuse_own_break(folder: Path) -> None:
+    """After a route: it stopped at a BREAK that no handler of the game's could answer (psxr_break.h). After any check of the finished game, which goes on (psxr_main.c,
+    rr_own_break): it said it. Those that go through the BIOS's introduction play further than some routes."""
+    said = (folder / 'run.log').read_text(encoding='utf-8', errors='replace') if (folder / 'run.log').is_file() else ''
+    stop = re.search(r'^(?:(?:FATAL: )?BREAK @ PC=|The game came to a BREAK instruction of its own \(at )(0x[0-9A-F]{8}), code[= ](0x[0-9A-F]{5})', said, re.M)
+    if not stop or int(stop[2], 16) in DIVISION_CHECKS:         # a division by zero, where a console stops too: nothing the other core would do better
+        return
+    raise NeedsOtherCore(OWN_BREAK, OWN_BREAK_DETAIL.format(pc=stop[1][2:], code=stop[2][2:]))
 
 
 def refuse_nothing_shown(disc: int, played: dict[str, dict]) -> None:
@@ -669,7 +663,7 @@ def run_route(executable: Path, project: Path, bios: Path, folder: Path, frames:
             wait_for_end(process, 60, clock)
         except ConversionError as error:
             if not isinstance(error, StopRequested):
-                refuse_own_break(folder, {})        # why the game stopped, when that is why
+                refuse_own_break(folder)        # why the game stopped, when that is why
             raise
         finally:
             try:
@@ -683,13 +677,14 @@ def run_route(executable: Path, project: Path, bios: Path, folder: Path, frames:
         share = report['native_share']
     except (OSError, ValueError, KeyError) as error:
         raise ConversionError(f'PSXRecomp: the game left no report of its route (exit {process.poll()}; {error}).') from None
-    refuse_own_break(folder, report)
+    refuse_own_break(folder)
     said = (folder / 'run.log').read_text(encoding='utf-8', errors='replace')
     used = next((line.rsplit('image=', 1)[1].strip() for line in said.splitlines() if 'bios_backend=' in line and 'image=' in line), None)
     detail = report.get('interp_detail', {}).get('per_address', {})
     places = detail.get('by_place', {})
     return {'frames': int(report['frame']), 'bios_run': used, 'native_entries': share['native_instructions'], 'interpreted_opcodes': share['interpreted_instructions'],
             'interpreter_percent': round(share['interpreted_percent'], 4), 'interpreted_dispatches_by_place': {k: v.get('hits') for k, v in places.items()},
+            'breaks_given_to_its_own_handler': int((report.get('break_guest_vector') or {}).get('count') or 0),        # translated or interpreted: the engine counts each that enters it, answered or not (psxr_break.h)
             'interpreted_entries': [int(row['pc'], 16) for row in detail.get('hottest', ()) if row.get('place') == 'overlay'],
             'pictures': pictures, 'sound_samples': int(sound.get('frames') or 0), 'seconds': round(clock() - started, 2)}
 
@@ -710,7 +705,7 @@ def hidden_game(executable: Path, folder: Path, option: str, answer: str, frames
             done = run_process([str(own), option, str(folder / answer), *more], cwd=folder, timeout=timeout, stdout=log, stderr=log, creationflags=HIDDEN,
                         env={**quiet, CONVERTER: str(os.getpid()), 'RETRORECOMP_HOST_TEST_FRAMES': str(frames - 1), 'RETRORECOMP_HOST_TEST_UNPACED': '1',
                              'RETRORECOMP_NO_RESUME': '1', **environment})
-        refuse_own_break(folder, {})
+        refuse_own_break(folder)
         return done, (folder / answer).read_text(encoding='utf-8')
     except (OSError, ValueError, subprocess.TimeoutExpired) as error:
         raise ConversionError(f'PSXRecomp: the game did not play in our window ({error}).') from None

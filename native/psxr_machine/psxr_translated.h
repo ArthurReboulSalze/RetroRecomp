@@ -18,14 +18,16 @@
 #include "execution_counts.h"
 #include <stdatomic.h>
 
-/* A BREAK that is not the compiler's check of a division (psxr_conversion.keep_own_breaks puts this where the engine's translator writes a comment). The builds
- * of the checks stop there and say it, as the engine's interpreter does: the conversion then refuses the game. A finished game counts it and goes on (psxr_main.c). */
+/* A BREAK that is not the compiler's check of a division (psxr_conversion.keep_own_breaks puts this where the engine's translator writes a comment). The game's own
+ * handler answers it (psxr_break.h) and the function goes on. Where it cannot: the builds of the checks stop there and say it, as the engine's interpreter does without a
+ * handler, and the conversion refuses the game; a finished game counts it (psxr_main.c) and goes where the handler went, or on when there was none. */
+int rr_answer_break(CPUState *cpu, uint32_t pc);        /* 1: answered */
 #ifdef RR_CLOCK_CHECKED
 void psx_break(CPUState *cpu, uint32_t code, uint32_t pc);
-#define RR_OWN_BREAK(code, pc) psx_break(cpu, code, pc)
+#define RR_OWN_BREAK(code, pc) do { if (rr_answer_break(cpu, pc) != 1) psx_break(cpu, code, pc); } while (0)
 #else
-void rr_own_break(uint32_t code, uint32_t pc) __attribute__((cold, noinline));
-#define RR_OWN_BREAK(code, pc) rr_own_break(code, pc)
+int rr_own_break(CPUState *cpu, uint32_t code, uint32_t pc) __attribute__((noinline));
+#define RR_OWN_BREAK(code, pc) do { if (rr_own_break(cpu, code, pc)) return; } while (0)
 #endif
 
 #if !defined(RR_REFERENCE) && defined(PSX_ENABLE_BLOCK_CYCLES) && !defined(PSX_OVERLAY_DLL_BUILD) && !defined(PSX_COSIM) && !(defined(PSX_NATIVE_CPU_SPANS) && PSX_NATIVE_CPU_SPANS)
