@@ -20,7 +20,7 @@ MODULE_ADAPTERS = {'amiga': 'rrhk_amiga.inc', 'a1200': 'rrhk_amiga.inc', 'ataris
 KEYBOARD_AT_WILL = {'cd32', 'cdtv'}
 
 # the machines with no adapter of the kit
-NO_ADAPTER = {'scummvm': "the Adventure runtime: not the kit's shell"}
+NO_ADAPTER = {'scummvm': "the Adventure runtime: not the kit's shell", 'gnw': "the LCD handhelds' own player: not the kit's shell"}
 
 
 def adapter_text(profile):

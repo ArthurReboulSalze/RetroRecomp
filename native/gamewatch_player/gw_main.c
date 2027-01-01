@@ -16,7 +16,7 @@
 #include "embedded_resources.h"
 #include "gw_game.h"                        /* written by the converter: GW_TITLE, GW_NAME, GW_IDENTITY */
 #include "gw_player.h"
-#include "gw_words.h"
+#include "hostkit/words/gamewatch.inc"     /* its own menu words (rr_words_add) */
 #include "hostkit_home.h"
 #include "platform_io.h"
 #include "retro_menu.h"
@@ -643,7 +643,7 @@ int main(int count, char **words) {
         else if (!strcmp(words[i], "--script") && i + 1 < count) script = words[++i];
         else if (!strcmp(words[i], "--report") && i + 1 < count) report = words[++i];
     }
-    rr_words_add(&rr_words_gamewatch[0][0], sizeof rr_words_gamewatch / sizeof rr_words_gamewatch[0]);
+    rr_words_add(RR_WORDS_GAMEWATCH_ROWS, RR_WORDS_GAMEWATCH_COUNT);
     game.game = rr_resource(103, &game.game_size);
     game.start = rr_resource(104, &game.start_size);
     if (game.start_size < 2) { game.start = NULL; game.start_size = 0; }        /* a file that keeps its own start script */

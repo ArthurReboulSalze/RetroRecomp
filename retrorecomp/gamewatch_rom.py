@@ -40,7 +40,7 @@ class Simulation:
 
     def metadata(self) -> dict:
         return {'name': self.path.name, 'bytes': self.size, 'sha256': self.sha256, 'script_sha256': self.script_sha256,
-                'pictures': self.pictures, 'sounds': self.sounds, 'unpacked_bytes': self.unpacked, 'system_id': 'gamewatch'}
+                'pictures': self.pictures, 'sounds': self.sounds, 'unpacked_bytes': self.unpacked, 'system_id': 'gnw'}
 
 
 def unpack(data: bytes) -> bytes:

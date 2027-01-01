@@ -75,7 +75,7 @@ REMOVING = '.retro-recomp-removing-'
 #   mitchell arcade_conversion mitchell/<set>-<sha12>      (the same)
 #   cd32    amiga_cd32_conversion  cd32/<sha12>, and cd32/<sha12>-chips for its second core (amiga_cd32_chips); cdtv/ the same
 #   scummvm scummvm_export.py  scummvm/<sha12>
-#   gamewatch gamewatch_conversion gamewatch/<sha12>
+#   gnw     gamewatch_conversion  gnw/<sha12>
 #   x68     x68000_conversion  x68/<win|win-llvm|linux>/<SDK12>/<machine16>
 #   amiga   amiga_conversion   amiga/<win|win-llvm|linux|linux-anvil>/<SDK12>/<sha16>
 #   n64     n64_conversion     n64/<win|win-llvm|linux>/<SDK12>/<sha16>
@@ -101,7 +101,7 @@ _MSX = re.compile(r'([0-9a-f]{12})-[0-9a-f]{8}')
 # The whole name is the key: a disc's project on each of the machine's two cores is another game's (amiga_cd32_chips.Chips.folder).
 _AMIGA_CD = re.compile(r'([0-9a-f]{12}(?:-chips)?)')
 # Machines whose project is <machine>/<12 hex>[-...]: (folder, pattern).
-_FLAT = (('cps1', _CPS1), ('cps2', _CPS1), ('sys16', _CPS1), ('sys18', _CPS1), ('sys32', _CPS1), ('sys24', _CPS1), ('xboard', _CPS1), ('yboard', _CPS1), ('s32x', _PCE), ('pce', _PCE), ('pcecd', _PCE), ('psx', _PCE), ('psxr', _PCE), ('msx', _MSX), ('cpc', _PCE), ('scummvm', _PCE), ('gamewatch', _PCE),
+_FLAT = (('cps1', _CPS1), ('cps2', _CPS1), ('sys16', _CPS1), ('sys18', _CPS1), ('sys32', _CPS1), ('sys24', _CPS1), ('xboard', _CPS1), ('yboard', _CPS1), ('s32x', _PCE), ('pce', _PCE), ('pcecd', _PCE), ('psx', _PCE), ('psxr', _PCE), ('msx', _MSX), ('cpc', _PCE), ('scummvm', _PCE), ('gnw', _PCE),
          ('zxs', _MSX),   # the ZX Spectrum: laid out as the MSX's, on the same Z80 chain
          ('konami', _CPS1), ('gx400', _CPS1),   # the Konami boards: konami/<set>-<sha12>, as the CPS-1's
          ('mitchell', _CPS1),   # Mitchell's Kabuki board: mitchell/<set>-<sha12>

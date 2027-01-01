@@ -2,7 +2,7 @@
 
 INPUTS = {
     # Its own player (native/gamewatch_player) is the machine, as ScummVM's runtime is: game role. The engine is known by its pin, in gamewatch_build.
-    ('gamewatch',): (
+    ('gnw',): (
         'native/gamewatch_player/gw_archive.c',
         'native/gamewatch_player/gw_engine.c',
         'native/gamewatch_player/gw_main.c',

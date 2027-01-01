@@ -1,6 +1,6 @@
 ## LCD handhelds (Game & Watch), in development (1.21)
 
-A new machine, `gamewatch`, offered in no installation yet: a player's own `.mgw` file becomes one executable that shows the whole console in a window of
+A new machine, `gnw`, offered in no installation yet: a player's own `.mgw` file becomes one executable that shows the whole console in a window of
 its shape, clear around it. Emulated, 0 % native by nature, beside Adventure (ScummVM) ([GAME_AND_WATCH.md](GAME_AND_WATCH.md)). Players see nothing of
 it for now but a line of the README.
 

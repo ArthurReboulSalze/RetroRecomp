@@ -22,6 +22,8 @@ NO_GUN = {
     'gg', 'gb', 'gbc', 'gba', 'ng', 'cps1', 'cps2', 'pce', 'pcecd', 'n64', 'sg1000', 'coleco', 'msx', 'msx2', 'msx2plus', 'zxs', 'cpc', 'amiga',
     'a1200', 'atarist', 'x68', 'scummvm', 'sys16', 'sys24', 'konami', 'gx400', 'mitchell', 'cdi',
     's32x',
+    # The LCD handhelds (Game & Watch): a screen of fixed segments, played with the console's own buttons.
+    'gnw',
     # The Amiga CD32 and the Commodore CDTV: no game with a gun was tried, so none is offered.
     'cd32',
     'cdtv',

@@ -63,7 +63,7 @@ class Reader(unittest.TestCase):
 
 class Profile(unittest.TestCase):
     def test_it_is_emulated_and_offered_in_no_installation(self):
-        profile = get_profile('gamewatch')
+        profile = get_profile('gnw')
         with mock.patch.dict(os.environ):
             os.environ.pop('RETRO_RECOMP_GAMEWATCH', None)
             self.assertFalse(profile.available())

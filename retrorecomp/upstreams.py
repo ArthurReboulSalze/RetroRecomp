@@ -502,7 +502,7 @@ MACHINE_UPSTREAMS: dict[str, tuple[Upstream, ...]] = {
     'atarist': (HATARI, EMUTOS, SEGAGENESISRECOMP, M68K_RECOMP_CORE),
     # The Nintendo 64 runs on Mupen64Plus-Next; its native blocks call the core's own instruction functions.
     'n64': (MUPEN64PLUS_NEXT,),
-    'gamewatch': (GW_LIBRETRO,),
+    'gnw': (GW_LIBRETRO,),
     'scummvm': (SCUMMVM, FREETYPE, LIBOGG, LIBVORBIS, LIBFLAC, LIBMAD),
     'psx': (BEETLE_PSX, VULKAN_HEADERS, PSXRECOMP),
     # The MSX runs on the banked Z80 chain of the Master System (smsggrecomp's generator on the MSX's own region map) and boots C-BIOS.

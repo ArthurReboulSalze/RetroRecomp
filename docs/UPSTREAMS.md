@@ -22,7 +22,7 @@ when a pin or a repository is missing from this page.
 Machine ids: `sms` Master System, `gg` Game Gear, `gb` Game Boy, `gbc` Game Boy Color, `nes` NES, `md` Mega Drive, `snes` Super Nintendo,
 `ng` Neo Geo, `cps1` Capcom CPS-1, `cps2` Capcom CPS-2, `x68` Sharp X68000, `pce` PC Engine, `gba` Game Boy Advance, `amiga` Commodore Amiga, `a1200` Amiga 1200, `atarist` Atari ST, `psx` PlayStation, `n64` Nintendo 64, `msx`, `msx2` and `msx2plus` the MSX family, `zxs` ZX Spectrum, `cpc` Amstrad CPC,
 `sg1000` SG-1000, `coleco` ColecoVision, `pcecd` PC Engine CD, `megacd` Mega-CD, `s32x` Sega 32X, `cdi` Philips CD-i, `sys16` Sega System 16, `sys18` Sega System 18, `sys24` Sega System 24, `sys32` Sega System 32,
-`xboard` and `yboard` Sega X Board and Y Board, `konami` Konami 68000, `gx400` Konami GX400, `mitchell` Mitchell, `scummvm` adventures, `gamewatch` LCD handhelds (in development), `saturn` Sega Saturn (experimental).
+`xboard` and `yboard` Sega X Board and Y Board, `konami` Konami 68000, `gx400` Konami GX400, `mitchell` Mitchell, `scummvm` adventures, `gnw` LCD handhelds (in development), `saturn` Sega Saturn (experimental).
 
 <!-- The README and the index link to this heading: keep its words, or change the links with it (check_doc_links.py). -->
 ## The pins
@@ -80,7 +80,7 @@ Machine ids: `sms` Master System, `gg` Game Gear, `gb` Game Boy, `gbc` Game Boy 
 | [SingleStepTests/sm83](https://github.com/SingleStepTests/sm83) | gb, gbc | `f9c3021` | `f9c30210245dd691661db39f5ace022c465ecc2f` | `tools/fetch_sm83_vectors.REVISION` |
 | [SingleStepTests/huc6280](https://github.com/SingleStepTests/huc6280) | pce | `4ce378e` | `4ce378e04e243437e6f74dfe76c3cb7c70e45bf1` | `tools/fetch_huc6280_vectors.REVISION` |
 | [SingleStepTests/m68000](https://github.com/SingleStepTests/m68000) | md | `64b2531` | `64b253116a3de04aaac4346c43680960dc9b67e5` | `tests/fixtures/md-prefetch/cases.json` (also `tests/fixtures/md-exceptions/cases.json`) |
-| [libretro/gw-libretro](https://github.com/libretro/gw-libretro) | gamewatch | `864cffd` | `864cffd1a73acfecc79c9e9daec9f45d71b44efd` | `gamewatch_build.ENGINE_REV` |
+| [libretro/gw-libretro](https://github.com/libretro/gw-libretro) | gnw | `864cffd` | `864cffd1a73acfecc79c9e9daec9f45d71b44efd` | `gamewatch_build.ENGINE_REV` |
 | [scummvm/scummvm](https://github.com/scummvm/scummvm) | scummvm | `7d2709d` (tag v2026.4.0) | `7d2709da5136866589f7602f5f5a7b17de03420e` | `scummvm_build.SCUMMVM_REV` |
 | [freetype/freetype](https://github.com/freetype/freetype) | scummvm | `42608f7` (tag VER-2-13-3) | `42608f77f20749dd6ddc9e0536788eaad70ea4b5` | `scummvm_build.FREETYPE_REV` |
 | [xiph/ogg](https://github.com/xiph/ogg) | scummvm | `e1774cd` (tag v1.3.5) | `e1774cd77f471443541596e09078e78fdc342e4f` | `scummvm_build.OGG_REV` |

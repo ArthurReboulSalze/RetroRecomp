@@ -55,7 +55,7 @@ from .control import CHECK_FAILED, CHECK_MISSING, CHECK_NO_REPORT, CHECK_OTHER, 
 # * `netplay_seats`: the players a room seats in one controller per player; a machine with 1 is refused there, and the handhelds
 #   (`netplay_shared_only`) play in input sharing, whose seats all drive the same controls (up to four). The CPS boards say 4,
 #   the most a board has (`netplay_seats_ceiling`): the number of THIS game is what its HELLO reports and, when the conversion
-#   report says it (`players_in_report`), what the report says. `scummvm` has 1 and is not a handheld.
+#   report says it (`players_in_report`), what the report says. `scummvm` and `gnw` have 1 and no match.
 # * `netplay_session`: the export answers a session (its kit adapter gives a digest): only those games are offered.
 
 

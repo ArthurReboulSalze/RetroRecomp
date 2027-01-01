@@ -66,7 +66,7 @@ README_LEGEND = (
     '[All the details, on the page of the table](docs/MACHINES.md#how-to-read-it).',
 )
 # The page of each emulated category (profile.emulated): these have no column in the matrix, so no entry in its table of pages.
-EMULATED_PAGES = {'scummvm': 'SCUMMVM.md', 'gamewatch': 'GAME_AND_WATCH.md'}
+EMULATED_PAGES = {'scummvm': 'SCUMMVM.md', 'gnw': 'GAME_AND_WATCH.md'}
 # The two multiplayer modes, short (Arthur, 2 Dec 2026: « Advanced rollback », « Standard synchronised », no parentheses).
 ADVANCED = 'Advanced rollback'
 STANDARD = 'Standard synchronised'

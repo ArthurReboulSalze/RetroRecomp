@@ -122,7 +122,7 @@ class TableTests(unittest.TestCase):
             else:
                 self.assertNotIn('bar-', line)
         for profile in ALL_PROFILES:
-            if getattr(profile, 'emulated', ''):
+            if getattr(profile, 'emulated', '') and not (profile.developer_only and profile.status == 'experimental'):
                 line = self.line(self.readme, profile, 'docs/')
                 self.assertIn('0&nbsp;% native&nbsp;code', line)
                 self.assertNotIn('bar-', line)

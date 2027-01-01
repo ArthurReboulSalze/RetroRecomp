@@ -36,9 +36,10 @@ from tests.test_pc_engine import card as pce_card
 from tests.test_s32x_profile import image as s32x_image
 from tests.test_x68000_identification import d88_header
 from tests.test_zx_spectrum import BANKS, z80_v1
+from tools.gamewatch_selftest import archive as mgw_archive
 
 # The ten machines in development at the time of writing (registry.in_development): each gets `available` true here only.
-NEW = ('s32x', 'megacd', 'cdi', 'sys16', 'sys18', 'sys24', 'xboard', 'yboard', 'sys32', 'konami', 'gx400', 'mitchell', 'c64', 'cd32', 'cdtv', 'saturn')
+NEW = ('s32x', 'megacd', 'cdi', 'sys16', 'sys18', 'sys24', 'xboard', 'yboard', 'sys32', 'konami', 'gx400', 'mitchell', 'c64', 'cd32', 'cdtv', 'saturn', 'gnw')
 # The catalogue each romset machine reads (the catalogue of the machine, never a file of a library).
 CATALOGUES = {'sys16': sys16_catalogue, 'sys18': sys18_catalogue, 'sys24': sys24_catalogue, 'xboard': xboard_catalogue,
               'yboard': yboard_catalogue, 'sys32': sys32_catalogue, 'konami': konami_catalogue, 'gx400': gx400_catalogue, 'mitchell': mitchell_catalogue,
@@ -128,6 +129,7 @@ class MixedFolder(Discs):
         self.put('game.st', b'\x01' * 32, 'atarist')
         self.put('game.d88', d88_header(0x20), 'x68')
         self.put('game.z80', z80_v1(BANKS), 'zxs')
+        self.put('game.mgw', mgw_archive({'main.bs': b'a', 'unit1.bs': b'b', 'a.rle': b'c'}), 'gnw')
         self.put('c64/game.d64', bytes(174848), 'c64')       # a 35-track D64, the 1541's disk (developer-only machine)
         with zipfile.ZipFile(root / 'c64/set.zip', 'w') as archive:
             archive.writestr('Disk 1.d64', bytes(174848))

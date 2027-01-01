@@ -13,7 +13,7 @@ from .specs import Catalogues, Identify, ReportShape
 
 
 class GamewatchProfile(SystemProfile):
-    id = 'gamewatch'
+    id = 'gnw'
     netplay_seats = 1
     name = 'LCD handhelds (Game & Watch)'
     extensions = ('.mgw',)
@@ -33,11 +33,12 @@ class GamewatchProfile(SystemProfile):
     shell_notices = False
     bundle_home = False
     notice_files = ('licenses/gw-libretro.md', 'licenses/SDL2.md', 'licenses/llvm-mingw.md')
+    stamp_groups = ('conversion_gates',)          # the packed file's replay (delivery_evidence)
     identify = Identify(path_order=63)
     report_shape = ReportShape('gamewatch_conversion', 'gamewatch')
     # Each read at its source on 1 January 2027: libretro's folder (59 box pictures, named as the files in circulation are), ScreenScraper 52 (« Game & Watch »),
-    # TheGamesDB 4950 (« Game & Watch »; its 4951, « Handheld Electronic Games (LCD) », is the other makers'). IGDB's page refuses programs: its
-    # address (/platforms/g-and-w) and its title were read in a search engine's answer only.
+    # TheGamesDB 4950 (« Game & Watch »; its 4951, « Handheld Electronic Games (LCD) », is the other makers'). IGDB's page refuses programs:
+    # its address (/platforms/g-and-w) is in the Web Archive (6 December 2026), its title was read in a search engine's answer.
     catalogues = Catalogues(libretro='libretro-thumbnails/Handheld_Electronic_Game', screenscraper=52, thegamesdb=4950, igdb='g-and-w')
 
     def available(self) -> bool:

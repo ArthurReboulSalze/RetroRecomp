@@ -2003,11 +2003,11 @@ retrorecomp/machine_inputs/inputs_coleco.py
 retrorecomp/machine_inputs/inputs_cpc.py
 retrorecomp/machine_inputs/inputs_cps1.py
 retrorecomp/machine_inputs/inputs_cps2.py
-retrorecomp/machine_inputs/inputs_gamewatch.py
 retrorecomp/machine_inputs/inputs_gb.py
 retrorecomp/machine_inputs/inputs_gba.py
 retrorecomp/machine_inputs/inputs_gbc.py
 retrorecomp/machine_inputs/inputs_gg.py
+retrorecomp/machine_inputs/inputs_gnw.py
 retrorecomp/machine_inputs/inputs_gx400.py
 retrorecomp/machine_inputs/inputs_konami.py
 retrorecomp/machine_inputs/inputs_md.py

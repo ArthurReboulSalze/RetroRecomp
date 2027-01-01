@@ -25,7 +25,7 @@ MENU_LABELS = {
     'sys18': 'System 18', 'sys24': 'System 24', 'sys32': 'System 32', 'xboard': 'X Board', 'yboard': 'Y Board',
     'amiga': 'Amiga 500', 'a1200': 'Amiga 1200', 'cd32': 'Amiga CD32', 'cdtv': 'CDTV', 'c64': 'C64', 'cpc': 'CPC', 'atarist': 'ST', 'msx': 'MSX', 'msx2': 'MSX2',
     'msx2plus': 'MSX2+', 'x68': 'X68000', 'zxs': 'ZX Spectrum',
-    'scummvm': 'ScummVM', 'gamewatch': 'Game & Watch',
+    'scummvm': 'ScummVM', 'gnw': 'Game & Watch',
 }
 
 # The labels that are words, not names: translated in the interface's language (Arthur, 16 December 2026: « Cartes 68000 »). The
@@ -47,7 +47,7 @@ MAKER = {
     'sys24': 'Sega', 'sys32': 'Sega', 'xboard': 'Sega', 'yboard': 'Sega',
     'amiga': 'Commodore', 'a1200': 'Commodore', 'cd32': 'Commodore', 'cdtv': 'Commodore', 'c64': 'Commodore', 'cpc': 'Amstrad', 'atarist': 'Atari', 'msx': 'MSX',
     'msx2': 'MSX', 'msx2plus': 'MSX', 'x68': 'Sharp', 'zxs': 'Sinclair',
-    'scummvm': '', 'gamewatch': '',
+    'scummvm': '', 'gnw': '',
 }
 
 # The families in the order the lists show them, and each machine's.
@@ -60,7 +60,7 @@ FAMILY = {
     'sys24': 'arcade', 'sys32': 'arcade', 'xboard': 'arcade', 'yboard': 'arcade',
     'amiga': 'computer', 'a1200': 'computer', 'atarist': 'computer', 'x68': 'computer', 'msx': 'computer', 'msx2': 'computer',
     'msx2plus': 'computer', 'zxs': 'computer', 'cpc': 'computer', 'c64': 'computer',
-    'scummvm': 'adventure', 'gamewatch': 'adventure',
+    'scummvm': 'adventure', 'gnw': 'adventure',
 }
 
 # Width of the closed field, in characters of its font; a label that needs more makes the field wider.

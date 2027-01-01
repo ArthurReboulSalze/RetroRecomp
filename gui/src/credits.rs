@@ -177,9 +177,12 @@ pub const REPOSITORIES: &[(&str, &[Project])] = &[
         ("scummvm/scummvm", "https://github.com/scummvm/scummvm", "credits_scummvm_engine"),
         ("freetype/freetype", "https://github.com/freetype/freetype", "credits_scummvm_font"),
     ]),
+    ("LCD handhelds (Game & Watch)", &[
+        ("libretro/gw-libretro", "https://github.com/libretro/gw-libretro", "credits_gamewatch_engine"),
+    ]),
 ];
 /// A line under a machine's name: its terms, or where it stands (machine, key).
-pub const NOTES: &[(&str, &str)] = &[("Sharp X68000", "credits_x68_status"), ("Adventure (ScummVM)", "credits_emulated")];
+pub const NOTES: &[(&str, &str)] = &[("Sharp X68000", "credits_x68_status"), ("Adventure (ScummVM)", "credits_emulated"), ("LCD handhelds (Game & Watch)", "credits_emulated")];
 /// People outside the project whose work is in it, oldest first: the name, the address of the contribution, the key of the
 /// line that says what it brought. Shown after « Made by Retro-Recomp » (Arthur, 4 December 2026); a new contributor is one
 /// row here and one line in the eight languages (retrorecomp/interface_strings/strings_help.py).

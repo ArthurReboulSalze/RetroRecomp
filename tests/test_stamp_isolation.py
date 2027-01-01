@@ -57,7 +57,7 @@ BRANCHING_MODULES = {
 }
 # (module, native file) -> the machines that run the module without its branch for that file.
 BRANCH_FILES = {
-    ('retrorecomp.feedback', name): {'scummvm'} for name in (
+    ('retrorecomp.feedback', name): {'scummvm', 'gnw'} for name in (
         'native/platform_io.c', 'native/platform_io.h', 'native/runtime_feedback.c', 'native/runtime_feedback.h',
         'native/runtime_feedback_sdl.h')     # stage() runs for the machines built on the player shell only
 }

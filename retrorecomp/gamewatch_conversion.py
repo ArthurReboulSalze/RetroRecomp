@@ -67,7 +67,7 @@ def prepare_game(work: Path, simulation, title: str, start: str, engine: Path, e
     stage_player(work)
     write(work / 'game.mgw', simulation.data)
     write(work / 'start.lua', start_text(engine, start))
-    write(work / 'notices.txt', notice_text('gamewatch').encode('utf-8'))
+    write(work / 'notices.txt', notice_text('gnw').encode('utf-8'))
     write(work / 'export-identity.bin', export_identity_marker(simulation.sha256))
     write(work / 'gw_game.h', game_header(title, simulation.sha256).encode('ascii'))
     artwork = {'embedded': False, 'source': 'disabled'}
@@ -76,9 +76,9 @@ def prepare_game(work: Path, simulation, title: str, start: str, engine: Path, e
         from .paths import boxart_cache_directory
         artwork = prepare_icon(work, presentation['rom_path'], title, presentation.get('boxart_dir') or ROOT / 'BoxArt',
                                explicit=presentation.get('cover'), online=presentation.get('online_cover', True),
-                               enabled=presentation.get('use_cover', True), cache_directory=boxart_cache_directory('gamewatch'),
-                               system_id='gamewatch', emit=emit)
-    metadata = write_game_metadata(work, title, executable_name(title), light_phaser=False, icon=bool(artwork['embedded']), system_id='gamewatch')
+                               enabled=presentation.get('use_cover', True), cache_directory=boxart_cache_directory('gnw'),
+                               system_id='gnw', emit=emit)
+    metadata = write_game_metadata(work, title, executable_name(title), light_phaser=False, icon=bool(artwork['embedded']), system_id='gnw')
     write(work / 'content.rc', ('#pragma code_page(65001)\n103 RCDATA "game.mgw"\n104 RCDATA "start.lua"\n203 RCDATA "notices.txt"\n'
                                 '205 RCDATA "export-identity.bin"\n#include "game_resources.rc"\n').encode('utf-8'))
     embed_resources(work, {103: work / 'game.mgw', 104: work / 'start.lua', 203: work / 'notices.txt', 205: work / 'export-identity.bin'})
@@ -108,10 +108,10 @@ def convert(path: Path, *, title=None, output=None, cover=None, use_cover=True, 
         raise ConversionError('Invalid game title.')
     if output is None:
         from .paths import games_directory
-        output = games_directory(system_id='gamewatch') / 'datas/reports' / simulation.sha256
+        output = games_directory(system_id='gnw') / 'datas/reports' / simulation.sha256
     output = Path(output).resolve()
     output.mkdir(parents=True, exist_ok=True)
-    work = ROOT / '.build' / 'gamewatch' / simulation.sha256[:12]
+    work = ROOT / '.build' / 'gnw' / simulation.sha256[:12]
     work.mkdir(parents=True, exist_ok=True)
     start = start_script(simulation.script_sha256)
     try:
@@ -143,7 +143,7 @@ def convert(path: Path, *, title=None, output=None, cover=None, use_cover=True, 
     check = {'name': 'every button in turn', 'scenario': 'buttons', 'frames': played['frames'], 'picture_changes': played['picture_changes'],
              'audible_frames': played['audible_frames'], 'image_hash': played['picture_fnv'], 'pcm_hash': played['sound_fnv'],
              'same_in_delivered_file': True}
-    report = {'tool': 'Retro-Recomp', 'version': __version__, 'system': {'id': 'gamewatch', 'name': 'LCD handhelds (Game & Watch)'},
+    report = {'tool': 'Retro-Recomp', 'version': __version__, 'system': {'id': 'gnw', 'name': 'LCD handhelds (Game & Watch)'},
               'rom': simulation.metadata(), 'converted': True, 'final_checks': [check],
               'gamewatch': {'start_script': start or 'its own', 'console': [played['width'], played['height']],
                             'clear_pixels': played['clear_pixels'], 'buttons': [control['label'] for control in played['controls']]},
@@ -154,7 +154,7 @@ def convert(path: Path, *, title=None, output=None, cover=None, use_cover=True, 
               **delivered.report_fields(), 'delivered_file': delivered.kind,
               'physical_latency_measured': False, 'latency_ms': None, 'hardware_accuracy_validated': False, 'full_game_validated': False,
               'game_states': {'supported': False, 'note': "the game's own scores, in datas/games"},
-              'notices': {'files': list(notice_files('gamewatch')), 'embedded_resource': 203},
+              'notices': {'files': list(notice_files('gnw')), 'embedded_resource': 203},
               'artwork': prepared['artwork'], 'windows_metadata': prepared['windows_metadata'],
               'executable': executable_name(title), 'build_executable': str(executable), 'toolchain': toolchain_description(),
               'build_directory': str(work), 'conversion_wall_seconds': round(time.perf_counter() - started, 3)}

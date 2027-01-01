@@ -224,6 +224,12 @@
    "describe": "2dc88e3",
    "submodules": []
   },
+  "libretro/gw-libretro@864cffd1a73acfecc79c9e9daec9f45d71b44efd": {
+   "digest": "10a6e3f2fa2a6336cc52364d47cda67f1c7d59b6c709ca7d203d70e079f117f2",
+   "files": 484,
+   "describe": "864cffd",
+   "submodules": []
+  },
   "libretro/mupen64plus-libretro-nx@15bada85906593376e8fd697f1b0b3af3a20f512": {
    "digest": "00dd698e252511e90d98490857962bd85cf6e54582a886b3ef7e1f4864a09910",
    "files": 2275,

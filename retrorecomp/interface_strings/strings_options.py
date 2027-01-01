@@ -239,7 +239,7 @@ STRINGS = {
     'options_sys16': ('Sega System 16', 'Sega System 16'),
     'options_sys18': ('Sega System 18', 'Sega System 18'),
     'options_pce': ('PC Engine / TurboGrafx-16', 'PC Engine / TurboGrafx-16'),
-    'options_gamewatch': ("LCD handhelds (Game & Watch)",
+    'options_gnw': ("LCD handhelds (Game & Watch)",
                           "Jeux LCD (Game & Watch)"),
     'options_scummvm': ("Adventure (ScummVM)", "Aventure (ScummVM)"),
     'tip_scummvm_pack': ("Downloads and compiles what adventure games need, in the background. The window stays usable.",

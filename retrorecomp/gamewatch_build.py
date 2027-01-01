@@ -121,7 +121,8 @@ def stage_player(work: Path) -> None:
     for folder, names in ((native / 'gamewatch_player', PLAYER_FILES), (native, SHARED_FILES), (native / 'hostkit', ('hostkit_home.h',))):
         for name in names:
             write_if_changed(work / name, (folder / name).read_bytes())
-    write_if_changed(work / 'gw_words.h', (native / 'hostkit' / 'words' / 'gamewatch.inc').read_bytes())
+    words = 'hostkit/words/gamewatch.inc'
+    write_if_changed(work / words, (native / words).read_bytes())
 
 
 def start_text(engine: Path, name: str) -> bytes:

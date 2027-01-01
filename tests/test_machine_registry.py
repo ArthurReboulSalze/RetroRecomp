@@ -142,8 +142,8 @@ DECLINED = {
 # apart from the matrix of recompiled consoles) and no recompilation campaign, baseline or release reader. Adventure (ScummVM):
 # also no random pad routes (the games are played with the pointer) and no library record to summarise (nothing is learned).
 # The LCD handhelds (Game & Watch): each console has buttons of its own, which its conversion reads from the game and presses in turn; nothing is learned.
-DECLINED['random_routes'] |= {'scummvm', 'gamewatch'}
-DECLINED['memory_view'] |= {'scummvm', 'gamewatch'}
+DECLINED['random_routes'] |= {'scummvm', 'gnw'}
+DECLINED['memory_view'] |= {'scummvm', 'gnw'}
 # What a machine may leave out only while no installation offers it (registry.in_development). The day it opens, these lines no longer count and the registry asks
 # again: join the registry then, or decline it above with the reason. {machine: (names of DECLINED)}; nothing waits now.
 WHILE_IN_DEVELOPMENT: dict[str, tuple[str, ...]] = {}

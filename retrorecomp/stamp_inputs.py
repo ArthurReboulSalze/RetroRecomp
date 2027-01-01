@@ -766,11 +766,11 @@ SHARED_INPUTS = {
     ),
     # The platform's file and folder helpers: every machine on the shell, and ScummVM, which takes an excerpt of rrhk_input.c (the
     # controller settings' lines, scummvm_build.KIT_EXCERPT_SOURCE) that includes it. Game role.
-    ('family:shell', 'scummvm', 'gamewatch'): (
+    ('family:shell', 'scummvm', 'gnw'): (
         'native/platform_io.h',
     ),
     # Its code and the resources' reader: every machine on the shell, and the LCD handhelds' own player (gamewatch_build.SHARED_FILES). Game role.
-    ('family:shell', 'gamewatch'): (
+    ('family:shell', 'gnw'): (
         'native/embedded_resources.h',
         'native/platform_io.c',
     ),
@@ -1543,7 +1543,9 @@ SHARED_INPUTS = {
         'native/banked_reference_state.inc',
         'native/z80_chain_glue.inc',    # includes native/z80_learned_set.h (shares:z80_main, with learning.c)
         'retrorecomp.z80_chain_build',
-        # The CMake that names the files a game's resources embed (its own group once machines off the chain use it too).
+    ),
+    # The CMake that names the files a game's resources embed: the machines of the chain, and the LCD handhelds. Game role.
+    ('shares:z80_chain_glue', 'gnw'): (
         'retrorecomp.resource_rebuild',
     ),
     'shares:z80_main': (
