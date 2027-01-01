@@ -1367,6 +1367,7 @@
     "credits_fm_sound": "FM 声音 (YM2151, YM3438) · Aaron Giles",
     "credits_game_names": "游戏名称：libretro-database（来自 No-Intro 与 Redump）· CC BY-SA 4.0 · 由你的转换器获取，不会再分发",
     "credits_gamewatch_engine": "Lua 引擎 · Andre Leiradella",
+    "credits_gamewatch_status": "解释运行（原生 0 %）",
     "credits_gba_bios": "自由 BIOS（LGPL）· coolbho3k，基于 Cult-of-GBA（DenSinH、fleroviux）的 BIOS",
     "credits_hardware": "平台硬件运行库",
     "credits_intro": "Retro-Recomp 将各平台的独立重编译器和运行库整合到同一个转换界面中。",

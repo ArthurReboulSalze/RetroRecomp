@@ -36,6 +36,47 @@ static uint32_t *canvas;
 static size_t canvas_room;
 static wchar_t settings_file[32768], common_file[32768];
 
+/* --- a script that does not end ------------------------------------------------------------------------------------------------- */
+
+/* The engine counts Lua's instructions; a single one can still be endless work in C (a pattern in string.find), which nothing there stops. So each
+ * piece of the script's work is numbered, and a second thread ends the program when the same one lasts. It counts its own turns, not the clock: a PC
+ * that slept meanwhile has not run anything. What the game saved is in its file already. */
+enum { WATCH_PAUSE = 250, WATCH_TURNS = 40 };
+static SDL_atomic_t at_work;                /* the number of the work under way, 0 for none */
+static const char *report_file;
+
+static void work(int begins) {
+    static int number;
+    if (begins) number = number % 1000000 + 1;
+    SDL_AtomicSet(&at_work, begins ? number : 0);
+}
+
+static int SDLCALL watch(void *nothing) {
+    static const char *const text = "the game's script does not end";
+    int last = 0, turns = 0;
+    (void)nothing;
+    while (turns < WATCH_TURNS) {
+        SDL_Delay(WATCH_PAUSE);
+        const int now = SDL_AtomicGet(&at_work);
+        turns = now && now == last ? turns + 1 : 0;
+        last = now;
+    }
+    fprintf(stderr, "%s\n", text);
+    FILE *out = report_file ? fopen(report_file, "w") : NULL;
+    if (out) { fprintf(out, "{\"ok\": false, \"error\": \"%s\"}\n", text); fclose(out); }
+    if (!headless && !rr_home_test_run()) SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, GW_TITLE, "The game's script does not end. The game is closed.", NULL);
+    _Exit(3);
+    return 0;
+}
+static void start_watch(void) { SDL_Thread *thread = SDL_CreateThread(watch, "watch", NULL); if (thread) SDL_DetachThread(thread); }
+
+static int control_at(int x, int y) {       /* an older game answers this one with its script */
+    work(1);
+    const int found = gw_engine_control_at(x, y);
+    work(0);
+    return found;
+}
+
 /* --- files --------------------------------------------------------------------------------------------------------------------- */
 
 static size_t home_length;
@@ -304,6 +345,7 @@ static SDL_AudioDeviceID sound;
 static int changed = 1, restart;
 static int held = -1, pressing, dragging, drag_x, drag_y;       /* held: a button worked through its drawing by a key */
 static SDL_GameController *pad;
+static Uint32 pad_used;                     /* when it was last touched, 0 once the PC's screen may sleep again */
 static unsigned stick;                      /* the directions the stick gives now */
 
 static void save_place(void) { save_number(L"Window", L"x", place_x); save_number(L"Window", L"y", place_y); }
@@ -447,7 +489,7 @@ static void mouse_button(int button, int down, int x, int y) {      /* x, y: on 
         return;
     }
     const int at_x = (x - body_x) * 100 / size, at_y = (y - body_y) * 100 / size;
-    if (held < 0 && gw_engine_control_at(at_x, at_y) >= 0) { pressing = 1; gw_engine_pointer(at_x, at_y, 1); return; }
+    if (held < 0 && control_at(at_x, at_y) >= 0) { pressing = 1; gw_engine_pointer(at_x, at_y, 1); return; }
     int desk_x, desk_y;
     if (gw_window_moved(window, &desk_x, &desk_y)) { place_x = desk_x + body_x; place_y = desk_y + body_y; }        /* the desktop chose another place */
     SDL_GetGlobalMouseState(&desk_x, &desk_y);
@@ -459,9 +501,27 @@ static void mouse_button(int button, int down, int x, int y) {      /* x, y: on 
 /* Wayland lets no window place itself: there the desktop moves the one whose body is held. */
 static SDL_HitTestResult hold(SDL_Window *held_window, const SDL_Point *at, void *nothing) {
     (void)held_window; (void)nothing;
-    return page || gw_engine_control_at((at->x - body_x) * 100 / size, (at->y - body_y) * 100 / size) >= 0 ? SDL_HITTEST_NORMAL : SDL_HITTEST_DRAGGABLE;
+    return page || control_at((at->x - body_x) * 100 / size, (at->y - body_y) * 100 / size) >= 0 ? SDL_HITTEST_NORMAL : SDL_HITTEST_DRAGGABLE;
 }
 #endif
+
+static void take_pad(void) {                /* the first one there, when none is in use */
+    for (int i = 0; i < SDL_NumJoysticks() && !pad; ++i) if (SDL_IsGameController(i)) pad = SDL_GameControllerOpen(i);
+}
+static void pad_touched(void) { if (!pad_used) SDL_DisableScreenSaver(); pad_used = SDL_GetTicks() | 1; }
+
+/* At least a corner of the body on one of the screens; else the middle of the first one. */
+static int keep_in_sight(void) {
+    const SDL_Rect mine = {place_x, place_y, shown_w(), shown_h()};
+    SDL_Rect screen = {0, 0, 1280, 720};
+    for (int i = 0; i < SDL_GetNumVideoDisplays(); ++i) {
+        SDL_Rect desk, both;
+        if (!SDL_GetDisplayUsableBounds(i, &desk) && SDL_IntersectRect(&mine, &desk, &both) && both.w >= 48 && both.h >= 48) return 0;
+    }
+    SDL_GetDisplayUsableBounds(0, &screen);
+    place_x = screen.x + (screen.w - shown_w()) / 2; place_y = screen.y + (screen.h - shown_h()) / 2;
+    return 1;
+}
 
 static void handle(const SDL_Event *event) {
     int x, y;
@@ -469,9 +529,10 @@ static void handle(const SDL_Event *event) {
     case SDL_QUIT: quit = 1; break;
     case SDL_WINDOWEVENT:
         if (event->window.event == SDL_WINDOWEVENT_FOCUS_LOST) { let_go(); if (dragging) { dragging = 0; SDL_CaptureMouse(SDL_FALSE); save_place(); } }
-        if (event->window.event == SDL_WINDOWEVENT_MOVED && !dragging && gw_window_moved(window, &x, &y)) { place_x = x + body_x; place_y = y + body_y; save_place(); }
+        if (event->window.event == SDL_WINDOWEVENT_MOVED && !dragging && gw_window_moved(window, &x, &y)) { place_x = x + body_x; place_y = y + body_y; save_place(); changed = 1; }
         if (event->window.event == SDL_WINDOWEVENT_RESTORED || event->window.event == SDL_WINDOWEVENT_EXPOSED) changed = 1;
         break;
+    case SDL_DISPLAYEVENT: if (!dragging && keep_in_sight()) { save_place(); changed = 1; } break;          /* a screen came, left or turned */
     case SDL_KEYDOWN: case SDL_KEYUP: {
         const int code = event->key.keysym.scancode, down = event->type == SDL_KEYDOWN;
         if (event->key.keysym.mod & (KMOD_ALT | KMOD_GUI) && down) break;
@@ -498,18 +559,19 @@ static void handle(const SDL_Event *event) {
         if (page) centre_of(&x, &y);
         set_size(size + (event->wheel.y > 0 ? SIZE_STEP : event->wheel.y < 0 ? -SIZE_STEP : 0), x, y);
         break;
-    case SDL_CONTROLLERDEVICEADDED: if (!pad) pad = SDL_GameControllerOpen(event->cdevice.which); break;
+    case SDL_CONTROLLERDEVICEADDED: take_pad(); break;
     case SDL_CONTROLLERDEVICEREMOVED:
-        if (pad && event->cdevice.which == SDL_JoystickInstanceID(SDL_GameControllerGetJoystick(pad))) { SDL_GameControllerClose(pad); pad = NULL; let_go(); }
+        if (pad && event->cdevice.which == SDL_JoystickInstanceID(SDL_GameControllerGetJoystick(pad))) { SDL_GameControllerClose(pad); pad = NULL; let_go(); take_pad(); }
         break;
     case SDL_CONTROLLERBUTTONDOWN: case SDL_CONTROLLERBUTTONUP: {
         const int down = event->type == SDL_CONTROLLERBUTTONDOWN, button = event->cbutton.button;
+        pad_touched();
         if (button == SDL_CONTROLLER_BUTTON_LEFTSHOULDER) pad_shoulder(0, down);
         else if (button == SDL_CONTROLLER_BUTTON_RIGHTSHOULDER) pad_shoulder(1, down);
         else pad_button(button, down);
         break;
     }
-    case SDL_CONTROLLERAXISMOTION: pad_axis(event->caxis.axis, event->caxis.value); break;
+    case SDL_CONTROLLERAXISMOTION: if (abs(event->caxis.value) > 12000) pad_touched(); pad_axis(event->caxis.axis, event->caxis.value); break;
     }
 }
 
@@ -517,10 +579,12 @@ static void handle(const SDL_Event *event) {
 
 static int start_again(void) {
     let_go();
+    work(1);
     gw_engine_stop();
-    if (!gw_engine_start(&game)) return 0;
-    gw_picture_draw(&console);
-    return console.pixels != NULL;
+    const int ok = gw_engine_start(&game);
+    if (ok) gw_picture_draw(&console);
+    work(0);
+    return ok && console.pixels != NULL;
 }
 
 /* In range, else in the middle of the first display; at a size that fits it the first time. */
@@ -535,13 +599,7 @@ static void first_place(void) {
     const int none = -1000000;
     place_x = settings_file[0] ? rr_ini_int(L"Window", L"x", none, settings_file) : none;
     place_y = settings_file[0] ? rr_ini_int(L"Window", L"y", none, settings_file) : none;
-    const SDL_Rect mine = {place_x, place_y, shown_w(), shown_h()};
-    int seen = 0;
-    for (int i = 0; i < SDL_GetNumVideoDisplays() && !seen; ++i) {
-        SDL_Rect desk, both;
-        if (!SDL_GetDisplayUsableBounds(i, &desk) && SDL_IntersectRect(&mine, &desk, &both)) seen = both.w >= 48 && both.h >= 48;
-    }
-    if (!seen) { place_x = screen.x + (screen.w - shown_w()) / 2; place_y = screen.y + (screen.h - shown_h()) / 2; }
+    keep_in_sight();
 }
 
 static void send_sound(void) {
@@ -559,10 +617,22 @@ static void complain(const char *text) {
     if (!headless && !rr_home_test_run()) SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, GW_TITLE, text, window);
 }
 
+/* The script's first failure, in the game's own file: what to send with a report of a game that misbehaves. */
+static void note_failure(void) {
+    char text[200];
+    wchar_t wide[200];
+    size_t n = 0;
+    for (const char *at = gw_engine_error(); *at && n + 1 < sizeof text; ++at) if (*at != '=' || n) text[n++] = *at >= ' ' && *at < 127 ? *at : ' ';
+    while (n && text[n - 1] == ' ') --n;
+    text[n] = 0;
+    if (rr_from_utf8(text, wide, 200)) save_text(L"Errors", L"first", wide);
+}
+
 static int play(void) {
     const char *limit = getenv("RETRORECOMP_HOST_TEST_FRAMES");
     long left = limit && limit[0] ? strtol(limit, NULL, 10) : -1;
     SDL_SetHint(SDL_HINT_MOUSE_FOCUS_CLICKTHROUGH, "1");            /* the click that brings the window forward plays too */
+    SDL_SetHint(SDL_HINT_VIDEO_ALLOW_SCREENSAVER, "1");             /* a clock left open does not keep the PC's screen on; a controller does (pad_touched) */
     gw_window_prepare();
     if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMECONTROLLER)) { complain(SDL_GetError()); return 2; }
 #ifndef _WIN32
@@ -570,8 +640,8 @@ static int play(void) {
     const char *asked_for = SDL_getenv("SDL_VIDEODRIVER"), *desktop = SDL_GetCurrentVideoDriver();
     if (!(asked_for && asked_for[0]) && desktop && !strcmp(desktop, "offscreen")) { complain("No desktop was found: neither X11 nor Wayland answers."); SDL_Quit(); return 2; }
 #endif
-    if (!gw_engine_start(&game)) { complain(gw_engine_error()); return 3; }
-    gw_picture_draw(&console);
+    start_watch();
+    if (!start_again()) { complain(gw_engine_error()); return 3; }
     first_place();
     if (settings_file[0]) { on_top = rr_ini_int(L"Window", L"on_top", 0, settings_file) != 0; volume = SDL_clamp(rr_ini_int(L"Sound", L"volume", 100, settings_file), 0, 100); }
     if (common_file[0]) { wchar_t language[12]; rr_ini_get(L"Interface", L"language", L"en", language, 12, common_file); rr_language_set(rr_language_from_wide(language)); }
@@ -594,7 +664,8 @@ static int play(void) {
     }
     const double unit = 1.0 / (double)SDL_GetPerformanceFrequency();
     double due = (double)SDL_GetPerformanceCounter() * unit;
-    int shown = 0, code = 0;
+    int shown = 0, code = 0, noted = 0;
+    Uint32 unseen = 0;                      /* since when the window takes no picture */
     while (!quit && left) {
         SDL_Event event;
         const double wait = due - (double)SDL_GetPerformanceCounter() * unit;
@@ -606,13 +677,27 @@ static int play(void) {
             if (left > 0) --left;
             if (restart) { restart = 0; changed = 1; if (!start_again()) { complain(gw_engine_error()); quit = 1; code = 3; break; } }
             if (page) continue;             /* the menu stops the game, as everywhere in Retro-Recomp */
-            if (!gw_engine_frame()) { complain(gw_engine_error()); quit = 1; code = 3; break; }
+            work(1);
+            const int going = gw_engine_frame();
             send_sound();
             changed |= gw_picture_draw(&console);
+            work(0);
+            if (!noted && gw_engine_error()[0]) { noted = 1; note_failure(); }
+            if (!going) { complain(gw_engine_error()); quit = 1; code = 3; break; }
+            if (going == 2 && !rr_home_test_run())
+                SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_WARNING, GW_TITLE, "The game's script fails now and then. The game goes on, but something in it may not work.", window);
         }
+        if (pad_used && SDL_TICKS_PASSED(SDL_GetTicks(), pad_used + 5 * 60 * 1000)) { pad_used = 0; SDL_EnableScreenSaver(); }
         if (!changed || quit) continue;
         changed = 0;
-        if (!compose() || !gw_window_show(window, canvas, canvas_w, canvas_h, place_x - body_x, place_y - body_y)) { complain("The console could not be shown."); code = 4; break; }
+        if (!compose() || !gw_window_show(window, canvas, canvas_w, canvas_h, place_x - body_x, place_y - body_y)) {
+            /* A graphics driver that starts again takes a moment: a new try at each frame for five seconds. */
+            if (!unseen) unseen = SDL_GetTicks() | 1;
+            if (SDL_TICKS_PASSED(SDL_GetTicks(), unseen + 5000)) { complain("The console could not be shown."); code = 4; break; }
+            changed = 1;
+            continue;
+        }
+        unseen = 0;
         if (!shown++ && !rr_home_test_run()) { SDL_ShowWindow(window); SDL_RaiseWindow(window); }
     }
     gw_window_close();
@@ -646,9 +731,11 @@ static int check(long frames, const char *script, const char *report) {
     char line[1100] = "", word[16], name[16], path[1024];
     FILE *in = script ? fopen(script, "r") : NULL;
     long at = -1;
-    int ok = gw_engine_start(&game), fresh = 1, a, b, c;
+    int fresh = 1, a, b, c;
     if (script && !in) { fprintf(stderr, "no script %s\n", script); return 2; }
-    if (ok) gw_picture_draw(&console);
+    report_file = report;
+    start_watch();
+    int ok = start_again();
     for (; ok && done < frames; ++done) {
         for (;;) {
             if (at < 0) { if (!in || !fgets(line, sizeof line, in)) { at = frames; break; } if (sscanf(line, "%ld %15s", &at, word) != 2) { at = -1; continue; } }
@@ -658,7 +745,7 @@ static int check(long frames, const char *script, const char *report) {
                 static const char *const names[GW_KEYS] = {"up", "down", "left", "right", "a", "b", "x", "y", "l1", "r1", "l2", "r2"};
                 for (int i = 0; i < GW_KEYS; ++i) if (!strcmp(name, names[i])) gw_engine_key(a, i, b);
             } else if (!strcmp(word, "mouse") && sscanf(line, "%*s %*s %d %d %d", &a, &b, &c) == 3) {
-                if (!c || gw_engine_control_at(a, b) >= 0) gw_engine_pointer(a, b, c);
+                if (!c || control_at(a, b) >= 0) gw_engine_pointer(a, b, c);
             } else if (!strcmp(word, "menu") && sscanf(line, "%*s %*s %d", &a) == 1) page = a;
             else if (!strcmp(word, "size") && sscanf(line, "%*s %*s %d", &a) == 1) size = SDL_clamp(a, SIZE_LEAST, SIZE_MOST);
             else if (!strcmp(word, "language") && sscanf(line, "%*s %*s %d", &a) == 1) rr_language_set(a);
@@ -670,7 +757,8 @@ static int check(long frames, const char *script, const char *report) {
             else { fprintf(stderr, "script: %s", line); ok = 0; }
             if (!ok) break;
         }
-        if (!ok || !gw_engine_frame()) { ok = 0; break; }
+        work(1);
+        if (!ok || !gw_engine_frame()) { work(0); ok = 0; break; }
         int count;
         const int16_t *samples = gw_engine_sound(&count);
         int loud = 0;
@@ -679,6 +767,7 @@ static int check(long frames, const char *script, const char *report) {
         sounds = digest(sounds, samples, (size_t)count * 4);
         /* Every frame counts in the digest of the run, by the digest of its picture, which is taken again only when the picture changed. */
         const int moved = gw_picture_draw(&console);
+        work(0);
         changes += moved;
         if (moved || fresh) {
             fresh = 0;
@@ -694,6 +783,7 @@ static int check(long frames, const char *script, const char *report) {
     if (!out) return 2;
     fprintf(out, "{\"ok\": %s, \"frames\": %ld, \"width\": %d, \"height\": %d, \"clear_pixels\": %lu, \"picture_changes\": %ld, \"audible_frames\": %ld,\n",
             ok ? "true" : "false", done, console.width, console.height, (unsigned long)clear, changes, heard);
+    fprintf(out, " \"memory_kb\": %ld,\n", gw_engine_memory());
     fprintf(out, " \"picture_fnv\": \"%016llx\", \"sound_fnv\": \"%016llx\", \"error\": \"", (unsigned long long)pictures, (unsigned long long)sounds);
     for (const char *p = gw_engine_error(); *p; ++p) if (*p == '"' || *p == '\\') fprintf(out, "\\%c", *p); else if ((unsigned char)*p < ' ') fputs("\\n", out); else fputc(*p, out);
     fputs("\",\n \"controls\": [", out);

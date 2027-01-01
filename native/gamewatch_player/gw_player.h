@@ -36,9 +36,11 @@ typedef struct {
 typedef struct { const void *game; size_t game_size; const void *start; size_t start_size; int fixed_clock; } GwGame;
 int gw_engine_start(const GwGame *game);    /* 0 when the game cannot run: gw_engine_error says why */
 void gw_engine_stop(void);
-int gw_engine_frame(void);                  /* one sixtieth of a second; 0 when the script failed */
+/* One sixtieth of a second. 0: the script failed for good, the game is over; 2, once: it fails again and again, and goes on. */
+int gw_engine_frame(void);
 const int16_t *gw_engine_sound(int *frames);/* the sound of that frame: 44,100 Hz, two channels */
-const char *gw_engine_error(void);
+const char *gw_engine_error(void);          /* the script's first failure, "" for none */
+long gw_engine_memory(void);                /* the most it has held since its start, in KB */
 void gw_engine_key(int player, int key, int down);
 void gw_engine_pointer(int x, int y, int down);     /* on the body */
 int gw_engine_controls(const GwControl **list);
@@ -54,7 +56,7 @@ void gw_window_prepare(void);
 int gw_window_adopt(struct SDL_Window *window);
 /* Shows `pixels` (premultiplied ARGB, w x h) as the whole window, at x, y on the desktop. */
 int gw_window_show(struct SDL_Window *window, const uint32_t *pixels, int w, int h, int x, int y);
-/* The desktop itself moved the window (a drag with Alt): 1, and where it is now. */
+/* The desktop itself moved the window (a drag with Alt, Windows+Shift+arrow, a screen unplugged): 1, and where it is now. */
 int gw_window_moved(struct SDL_Window *window, int *x, int *y);
 void gw_window_close(void);
 /* The four channels of a premultiplied pixel times `part` / 255, rounded. */

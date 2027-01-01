@@ -14,14 +14,17 @@ A simulation of the console written in Lua, with its pictures and sounds. Luca �
 consoles; Andre Leiradella converted them for his engine, gw-libretro. No program of the console is inside, so **nothing can be recompiled** and no
 processor or hardware fidelity is claimed. The files are the player's own: none is kept, published or downloaded by Retro-Recomp.
 
+The author publishes his simulators' sources under the Creative Commons Attribution-NonCommercial-ShareAlike licence, calls the version for libretro an
+official one, and keeps the distribution of the games to his own site (madrigaldesign.it, read on 1 January 2027).
+
 ## What the converter does
 
-1. **It reads the file** (`retrorecomp/gamewatch_rom.py`), alone or in a ZIP: a bzip2 archive around a tar whose checksums are often wrong. Sizes and names
+1. **It reads the file** (`retrorecomp/gamewatch_rom.py`), alone or in a ZIP of its own: a bzip2 archive around a tar whose checksums are often wrong. Sizes and names
    are checked; a damaged file is refused with the reason.
 2. **It builds the game**: the engine at its pin, our own player around it (`native/gamewatch_player`), and the file, unchanged, inside one executable.
 3. **It chooses the start script.** The files in circulation are older than the engine: some stop its clock, and the drawn cross and action buttons of most
    do not answer the mouse. The engine's author rewrote these scripts; the 54 games listed in `retrorecomp/gamewatch_start.py` start with his, any other
-   with its own. Eight of the 54 have a repair in that table: seven game scripts stopped at a slip of theirs (a look past the end of a table, and a
+   with its own. Eight of the 54 have a repair in that table: seven game scripts lose a step at a slip of theirs (a look past the end of a table, and a
    misspelt name in one of them), and one has older names than the rewritten start.
 4. **It plays the game without a window**, every button in turn for 30 seconds, then again in the delivered file: same pictures, same sound.
 
@@ -40,6 +43,8 @@ processor or hardware fidelity is claimed. The files are the player's own: none 
 * The clear parts of the window are clear, and a click there reaches what is behind. A body drawn on white paper (one of the 54) has its corners cleared too.
 * After a start many consoles show all their segments at once, as the real ones do: press Time, or Game A once or twice. The table tops have a power switch, and some a Start.
 * The game goes on when another window has the focus: these consoles are clocks too, and read the PC's time.
+* When a screen is unplugged, or Windows moves the window itself, the console stays where it can be seen. An open console lets the PC's screen sleep; a
+  controller in use keeps it on.
 * Place, size, sound and the game's scores are kept in `datas/games/<name>-<id>/console.ini`; the menu's language is the common one of
   `datas/Retro-Recomp.ini`.
 * No quick states, no picture effects, no multiplayer.
@@ -58,8 +63,20 @@ The same game and the same menu. The window depends on the desktop:
 « Always on top » and the kept place are requests to the desktop: a tiling one, or a Wayland one, may place the window where it likes. Under plain Wayland there is
 neither. The game asks X11 desktops not to switch their compositor off, as SDL otherwise does for games.
 
-**The script is limited**: it opens no file, loads no module or compiled code, and has a bound on its memory and on its work in one frame. A `.mgw` is a
-program from a stranger, and is treated as one.
+### What the script may do
+
+A `.mgw` is a program from a stranger, and is treated as one.
+
+* It opens no file, loads no module and no compiled code, and writes nothing but its scores (64 short values, in the game's own folder).
+* **Its memory** is bounded to 256 MB, its pictures, its sounds and the screen included; the 54 games take 4 to 12. The file itself, unpacked, is apart (64 MB at most).
+* **Its work** is bounded twice. 200 million instructions in one frame end the game, whatever the script catches. An instruction that is endless work by
+  itself (a search for a hard pattern) is not stopped: after ten seconds of it the game closes, and says why. Below these bounds a script may be slow as it likes.
+* **The objects the engine lends it** are checked at each use, and the interpreter is Lua 5.3.6, not the 5.3.0 the engine carries, in which a plain `for` line
+  could write outside its memory. `tools/gamewatch_selftest.py` tries these attacks with an address sanitizer.
+* **An error in the script** ends that step of the game, and the game goes on. Ten in ten seconds are told once; thirty frames in a row that fail end the
+  game, with the reason. The first error is kept in `console.ini` (`[Errors]`), to be sent with a report.
+
+These are the faults that were looked for and found; nobody has proved that no other is left.
 
 ## The five measures
 
@@ -77,7 +94,8 @@ program from a stranger, and is treated as one.
 
 * each game starts, moves and is heard; each button changes the game, and the mouse, the keyboard and a controller give the same game;
 * each was played at random, started again and again, for more than an hour of its own time, with no script error left;
-* the window itself was driven on a desktop nobody sees, with Donkey Kong: clear corners, the menu, always on top, place and size kept.
+* after the repairs of the review (the same day), ten more minutes of each, and the shorter plays, gave the same pictures and the same sound as before;
+* the window itself was driven on a desktop nobody sees, with Donkey Kong: clear corners, the menu, always on top, place and size kept; and moved by another program, as Windows does, it stays there. No screen was unplugged for real.
 
 These are runs by scripts: they say that the games do not stop, not that they play as the real consoles did. `tools/gamewatch_selftest.py` and
 `tests/test_gamewatch.py` need no game: they use a small one of their own.
@@ -97,5 +115,5 @@ Not done: ARM and Android.
 
 ## Licences
 
-gw-libretro and its retroluxury parts are under the zlib licence, Lua 5.3 under MIT, bzip2 under its own ([licenses/gw-libretro.md](../licenses/gw-libretro.md),
-[UPSTREAMS.md](UPSTREAMS.md)). The player is ours, under MIT. An executable holds the player's own file and is not to be shared.
+gw-libretro and its retroluxury parts are under the zlib licence, Lua 5.3.6 under MIT, bzip2 under its own ([licenses/gw-libretro.md](../licenses/gw-libretro.md),
+[UPSTREAMS.md](UPSTREAMS.md)). The player is ours, under MIT. An executable holds the player's own file: it is for that player, free, and is neither sold nor shared.

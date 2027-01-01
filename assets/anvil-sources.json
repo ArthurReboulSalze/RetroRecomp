@@ -248,6 +248,12 @@
    "describe": "release-2.32.10-0-g5d2495703",
    "submodules": []
   },
+  "lua/lua@75ea9ccbea7c4886f30da147fb67b693b2624c26": {
+   "digest": "c7169fcacc03318f2b55e3f1134c9538a3f7d1ad218257620b90782e862f1457",
+   "files": 102,
+   "describe": "v5.3.6-0-g75ea9ccb",
+   "submodules": []
+  },
   "mstan/SDL@8e28503b164d4353262ed5abf102c25fa838e4f8": {
    "digest": "3eec1ed43be56ed547ca304e495a5b2ec4b27edc91797e69bf80680df81d9923",
    "files": 1759,

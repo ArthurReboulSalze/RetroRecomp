@@ -1,12 +1,18 @@
 # gw-libretro, Lua and bzip2
 
 What the executables of the LCD handhelds (Game & Watch) are built from: [gw-libretro](https://github.com/libretro/gw-libretro) at
-`864cffd1a73acfecc79c9e9daec9f45d71b44efd`, by Andre Leiradella, with the retroluxury parts, Lua 5.3 and bzip2 it carries. Four of its sources
-are changed by Retro-Recomp at build time, each place marked « Retro-Recomp » (`retrorecomp/gamewatch_build.py`, `EDITS`). Its file reader, its
-drawing and its libretro layer are not in the executable: Retro-Recomp's own code (MIT, `native/gamewatch_player`) takes their places.
+`864cffd1a73acfecc79c9e9daec9f45d71b44efd`, by Andre Leiradella, with the retroluxury parts and bzip2 it carries, and
+[Lua](https://github.com/lua/lua) 5.3.6, unchanged. The engine's sources and its bzip2 are changed by Retro-Recomp at build time, each place marked
+« Retro-Recomp » (`retrorecomp/gamewatch_build.py`, `EDITS`). Its file reader, its drawing and its libretro layer are not in the executable:
+Retro-Recomp's own code (MIT, `native/gamewatch_player`) takes their places.
+
+A game may start with one of the engine's own start scripts (`games/<name>/main.lua`). For eight games that script is changed by Retro-Recomp
+(`retrorecomp/gamewatch_start.py`), and its first line in the executable says so.
 
 The games run by this engine are the simulations of Luca « MADrigal » Antignano, converted to Lua by Andre Leiradella. They are not part of
-Retro-Recomp: each player brings their own file.
+Retro-Recomp: each player brings their own file. Their author publishes the sources of his simulators under the Creative Commons
+Attribution-NonCommercial-ShareAlike licence and keeps the distribution of the games to his own site (madrigaldesign.it, read on 1 January 2027): an
+executable made from such a file is for its player, never to be sold or shared.
 
 ## gw-libretro and retroluxury: the zlib licence
 
@@ -49,7 +55,7 @@ SOFTWARE.
 
 ## Lua 5.3: the MIT licence
 
-Copyright (C) 1994-2015 Lua.org, PUC-Rio.
+Copyright (C) 1994-2020 Lua.org, PUC-Rio.
 
 Permission is hereby granted, free of charge, to any person obtaining
 a copy of this software and associated documentation files (the

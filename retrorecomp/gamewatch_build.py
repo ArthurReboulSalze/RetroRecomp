@@ -1,9 +1,9 @@
 """The project of one LCD handheld game: the engine at its pin, our player around it, and the program. MIT, Retro-Recomp.
 
-The engine is gw-libretro (zlib licence, docs/UPSTREAMS.md): its script library, timers, pictures and sounds, Lua 5.3 and bzip2. Its sources are
-copied from the pinned checkout into the project and four of them are edited at exact places (`EDITS`): the player's limits are set before the
-game's script runs, a sound's channel stays in its table, a sound is stopped before it is freed, and bzip2's known fault is closed. Its libretro layer, its file reader, its
-word reader and its drawing are not compiled: native/gamewatch_player takes their places.
+The engine is gw-libretro (zlib licence, docs/UPSTREAMS.md): its script library, timers, pictures and sounds, and bzip2. Its sources are copied from the
+pinned checkout into the project and edited at exact places (`EDITS`), so that a stranger's script stays in its limits. Its libretro layer, its file reader,
+its word reader and its drawing are not compiled: native/gamewatch_player takes their places. Nor is its Lua, 5.3.0, in which a plain `for` line can write
+outside the interpreter's memory: Lua 5.3.6, the last of the same version, is taken from Lua's own repository, unchanged.
 
 Nothing is recompiled: the script is interpreted, and the report says 0 % native.
 """
@@ -16,6 +16,8 @@ from . import resource_rebuild
 
 ENGINE_URL = 'https://github.com/libretro/gw-libretro.git'
 ENGINE_REV = '864cffd1a73acfecc79c9e9daec9f45d71b44efd'        # 15 December 2026
+LUA_URL = 'https://github.com/lua/lua.git'
+LUA_REV = '75ea9ccbea7c4886f30da147fb67b693b2624c26'           # tag v5.3.6, the last 5.3
 
 PLAYER_SOURCES = ('gw_main.c', 'gw_engine.c', 'gw_archive.c', 'gw_picture.c', 'gw_window.c')
 PLAYER_FILES = (*PLAYER_SOURCES, 'gw_player.h')
@@ -30,34 +32,84 @@ ENGINE_SOURCES = ('src/libretro_version.c', 'gwlua/functions.c', 'gwlua/gwlua.c'
                   'retroluxury/src/rl_rand.c', 'retroluxury/src/rl_sound.c',
                   'bzip2/huffman.c', 'bzip2/crctable.c', 'bzip2/randtable.c', 'bzip2/decompress.c', 'bzip2/bzlib.c', 'bzip2/compress.c', 'bzip2/blocksort.c',
                   *(f'lua/src/{name}.c' for name in LUA_SOURCES))
+LUA_FOLDER = 'lua/src/'             # where the engine has its own Lua: in the project, Lua's checkout is there
 # Folders whose headers and included files are copied with the sources.
-ENGINE_HEADERS = ('gwlua', 'gwlua/lua', 'gwlua/png', 'gwrom', 'bzip2', 'lua/src', 'retroluxury/src')
+ENGINE_HEADERS = ('gwlua', 'gwlua/lua', 'gwlua/png', 'gwrom', 'bzip2', 'retroluxury/src')
 ENGINE_INCLUDED = ('gwlua/entries.c', 'retroluxury/src/rl_endian.c')
+
+# The engine's sources as they are compiled: (the text, what takes its place, how many times it is there). A .mgw is a stranger's program, and the engine
+# trusts it: most of these lines are what a script could do to the player's memory, each tried by tools/gamewatch_selftest.py.
+CHECKED = '  {type}* self = ({type}*)lua_touserdata( L, 1 );\n'
+NO_METATABLE = ('    luaL_setfuncs( L, methods, 0 );\n',
+                '    luaL_setfuncs( L, methods, 0 );\n    lua_pushboolean( L, 0 ); lua_setfield( L, -2, "__metatable" ); /* Retro-Recomp: kept from the script */\n')
+
+
+def _checked(type_: str, name: str, count: int) -> tuple[str, str, int]:
+    """An object's functions look at what they are given: a script may hand them another object."""
+    old = CHECKED.format(type=type_)
+    return old, old.replace('lua_touserdata( L, 1 );', f'luaL_checkudata( L, 1, "{name}" ); /* Retro-Recomp */'), count
+
 
 EDITS = {
     'gwlua/gwlua.c': (
         ('void register_functions( lua_State* L, gwlua_t* state );\n',
-         'void register_functions( lua_State* L, gwlua_t* state );\nvoid gw_engine_script_ready( lua_State* L ); /* Retro-Recomp: gw_engine.c */\n'),
+         'void register_functions( lua_State* L, gwlua_t* state );\n/* Retro-Recomp: gw_engine.c */\n'
+         'void gw_engine_limits( lua_State* L );\nvoid gw_engine_script_ready( lua_State* L );\n'
+         'static int l_collect( lua_State* L ) { lua_gc( L, LUA_GCSTEP, 0 ); return 0; }\n', 1),
         ('  register_functions( L, state );\n',
-         '  register_functions( L, state );\n  gw_engine_script_ready( L ); /* Retro-Recomp: the limits, before the game\'s script */\n'),
+         '  gw_engine_limits( L ); /* Retro-Recomp: before any script, the engine\'s own included */\n'
+         '  register_functions( L, state );\n  gw_engine_script_ready( L ); /* Retro-Recomp: before the game\'s script */\n', 1),
+        # A step that fails leaves nothing on the stack, and the line that takes its answer off took the game's own step with it: nothing ran any more.
+        ('  l_pcall( state->L, 0, 1 );\n',
+         '  if ( l_pcall( state->L, 0, 1 ) ) lua_pushnil( state->L ); /* Retro-Recomp: a failed step has an answer too */\n', 1),
+        ('  lua_gc( state->L, LUA_GCSTEP, 0 );\n',
+         '  lua_pushcfunction( state->L, l_collect ); /* Retro-Recomp: what fails in the collector is caught */\n  l_pcall( state->L, 0, 0 );\n', 1),
+    ),
+    'gwlua/image.c': (
+        ('(rl_image_t***)lua_touserdata( L, 1 );\n', '(rl_image_t***)luaL_checkudata( L, 1, "picture" ); /* Retro-Recomp */\n', 2),
+        _checked('gwlua_image_t', 'image', 4), (*NO_METATABLE, 2),
+    ),
+    'gwlua/timer.c': (_checked('gwlua_timer_t', 'timer', 4), (*NO_METATABLE, 1)),
+    'gwlua/sound.c': (
+        ('static int l_gc( lua_State* L )\n', 'void gw_sound_free( rl_sound_t* sound ); /* Retro-Recomp: rl_sound.c */\n\nstatic int l_gc( lua_State* L )\n', 1),
+        _checked('gwlua_sound_t', 'sound', 3), (*NO_METATABLE, 1),
+        ('    rl_sound_destroy( self->data );\n', '    gw_sound_free( self->data ); self->data = NULL; /* Retro-Recomp */\n', 1),
+        ('    self->data = rl_sound_create( data, len, 0 );\n',
+         '    gw_sound_free( self->data ); self->data = NULL; /* Retro-Recomp: the one it had */\n    self->data = rl_sound_create( data, len, 0 );\n', 1),
     ),
     'gwlua/functions.c': (
+        ('#include <bsreader.h>\n', '#include <bsreader.h>\nvoid* gw_words_new( lua_State* L, void* data ); /* Retro-Recomp: gw_archive.c */\n', 1),
         ('  int channel = luaL_checkinteger( L, 2 );\n',
-         '  int channel = luaL_checkinteger( L, 2 );\n  if ( channel < -1 || channel >= RL_MAX_VOICES ) channel = -1; /* Retro-Recomp: in the table */\n'),
+         '  int channel = luaL_checkinteger( L, 2 );\n  if ( channel < -1 || channel >= RL_MAX_VOICES ) channel = -1; /* Retro-Recomp: in the table */\n', 1),
         ('  int channel = luaL_checkinteger( L, 1 );\n',
-         '  int channel = luaL_checkinteger( L, 1 );\n  if ( channel < -1 || channel >= RL_MAX_VOICES ) return 0; /* Retro-Recomp: in the table */\n'),
+         '  int channel = luaL_checkinteger( L, 1 );\n  if ( channel < -1 || channel >= RL_MAX_VOICES ) return 0; /* Retro-Recomp: in the table */\n', 1),
+        ('  struct tm* tm = localtime( &tt );\n', '  struct tm* tm = localtime( &tt );\n  if ( !tm ) return luaL_error( L, "no such date" ); /* Retro-Recomp */\n', 1),
+        ('  rl_image_t* bg = **picture;\n',
+         '  rl_image_t* bg = **picture;\n  if ( !bg ) return luaL_error( L, "the background has no picture" ); /* Retro-Recomp */\n', 1),
+        # The reader of a script's words was freed at its end and still held by the function that reads: the script's memory holds it now.
+        ('  free( bs );\n  return 0;\n', '  return 0; /* Retro-Recomp: the collector frees it */\n', 1),
+        ('    void* bs = bsnew( entry.data );\n', '    void* bs = gw_words_new( L, entry.data ); /* Retro-Recomp: pushed as well */\n', 1),
+        ('      lua_pushlightuserdata( L, bs );\n', '', 1),
+    ),
+    'retroluxury/src/rl_sound.c': (
+        ('void rl_sound_stop_all( void )\n',
+         '/* Retro-Recomp: no voice plays a sound that is gone */\nvoid gw_sound_free( rl_sound_t* sound )\n{\n  int i;\n\n'
+         '  for ( i = 0; sound && i < RL_MAX_VOICES; i++ )\n  {\n    if ( voices[ i ].sound == sound ) rl_sound_stop( i );\n  }\n\n  rl_free( sound );\n}\n\n'
+         'void rl_sound_stop_all( void )\n', 1),
+    ),
+    'retroluxury/src/rl_config.h': (
+        ('#define rl_malloc  malloc\n#define rl_realloc realloc\n#define rl_free    free\n',
+         '/* Retro-Recomp: the sounds are in the script\'s memory budget (gw_engine.c) */\n#include <stddef.h>\n'
+         'void* gwlua_malloc( size_t size );\nvoid* gwlua_realloc( void* pointer, size_t size );\nvoid  gwlua_free( void* pointer );\n'
+         '#define rl_malloc  gwlua_malloc\n#define rl_realloc gwlua_realloc\n#define rl_free    gwlua_free\n', 1),
     ),
     # CVE-2019-12900, in the version of bzip2 the engine carries (1.0.6): as the 1.0.8 release does, selectors past the table are read and left out.
     'bzip2/decompress.c': (
         ('         s->selectorMtf[i] = j;\n',
-         '         if (i < BZ_MAX_SELECTORS) s->selectorMtf[i] = j; /* Retro-Recomp: CVE-2019-12900 */\n'),
+         '         if (i < BZ_MAX_SELECTORS) s->selectorMtf[i] = j; /* Retro-Recomp: CVE-2019-12900 */\n', 1),
         ('      /*--- Undo the MTF values for the selectors. ---*/\n',
          '      if (nSelectors > BZ_MAX_SELECTORS) nSelectors = BZ_MAX_SELECTORS; /* Retro-Recomp */\n'
-         '      /*--- Undo the MTF values for the selectors. ---*/\n'),
-    ),
-    'gwlua/sound.c': (
-        ('    rl_sound_destroy( self->data );\n',
-         '    rl_sound_stop_all(); /* Retro-Recomp: no voice plays a sound that is gone */\n    rl_sound_destroy( self->data );\n'),
+         '      /*--- Undo the MTF values for the selectors. ---*/\n', 1),
     ),
 }
 
@@ -71,8 +123,13 @@ def checkout() -> Path:
     return ROOT / '.deps' / 'gw-libretro'
 
 
+def lua_checkout() -> Path:
+    from .core import ROOT
+    return ROOT / '.deps' / 'lua'
+
+
 def prepare_tools(emit: Callable[[str], None] = print) -> Path:
-    """The pinned engine's sources and the static SDL2, fetched and built once. Returns the engine's checkout."""
+    """The pinned engine's and Lua's sources and the static SDL2, fetched and built once. Returns the engine's checkout."""
     from . import core
     return core.serialized_setup(_prepare_tools)(emit)
 
@@ -85,6 +142,7 @@ def _prepare_tools(emit: Callable[[str], None]) -> Path:
     log = deps / 'setup.log'
     engine = checkout()
     core.follow_pin(engine, ENGINE_URL, ENGINE_REV, log, emit)
+    core.follow_pin(lua_checkout(), LUA_URL, LUA_REV, log, emit)
     if not sdl_install_current():
         cmake, generator = core.toolchain()
         core.follow_pin(deps / 'SDL', 'https://github.com/libsdl-org/SDL.git', core.SDL_REV, log, emit)
@@ -95,8 +153,8 @@ def _prepare_tools(emit: Callable[[str], None]) -> Path:
 def edited(name: str, text: str) -> str:
     """One engine source with its edits; an engine whose text moved is refused, never edited blindly."""
     from .conversion_common import replace_counted
-    for old, new in EDITS.get(name, ()):
-        text = replace_counted(text, old, new, error=lambda place: GamewatchBuildError(
+    for old, new, count in EDITS.get(name, ()):
+        text = replace_counted(text, old, new, count=count, error=lambda place: GamewatchBuildError(
             f'The engine source {name} is not the one this converter knows ({place.strip()[:60]}).'))
     return text
 
@@ -107,8 +165,11 @@ def stage_engine(work: Path, engine: Path) -> None:
     names = {*ENGINE_SOURCES, *ENGINE_INCLUDED}
     for folder in ENGINE_HEADERS:
         names.update(path.relative_to(engine).as_posix() for path in sorted((engine / folder).glob('*.h')))
+    lua = lua_checkout()
+    names.update(LUA_FOLDER + path.name for path in sorted(lua.glob('*.h')) if path.name != 'ltests.h')       # ltests.h: Lua's own tests
     for name in sorted(names):
-        data = (engine / name).read_bytes().replace(b'\r\n', b'\n')
+        source = lua / name.removeprefix(LUA_FOLDER) if name.startswith(LUA_FOLDER) else engine / name
+        data = source.read_bytes().replace(b'\r\n', b'\n')
         if name in EDITS:
             data = edited(name, data.decode('utf-8')).encode('utf-8')
         write_if_changed(work / 'engine' / name, data)
@@ -134,7 +195,9 @@ def start_text(engine: Path, start) -> bytes:
         if old not in text:
             raise GamewatchBuildError(f'The start script {start.script} is not the one this converter knows ({old}).')
         text = text.replace(old, new)
-    return (start.before + text).encode('utf-8')
+    changed = (f'-- gw-libretro\'s games/{start.script}/main.lua, changed by Retro-Recomp (retrorecomp/gamewatch_start.py): not the original\n'
+               if start.before or start.edits else '')          # the zlib licence asks for it
+    return (changed + start.before + text).encode('utf-8')
 
 
 def _c_string(text: str) -> str:

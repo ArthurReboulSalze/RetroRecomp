@@ -1367,6 +1367,7 @@
     "credits_fm_sound": "FM 音源 (YM2151, YM3438) · Aaron Giles",
     "credits_game_names": "ゲーム名：libretro-database（No-Intro・Redump由来）· CC BY-SA 4.0 · お使いのコンバーターが取得し、再配布はしません",
     "credits_gamewatch_engine": "スクリプトエンジン · Andre Leiradella",
+    "credits_gamewatch_status": "エミュレーション（ネイティブ 0 %）",
     "credits_gba_bios": "無料のBIOS（LGPL）· coolbho3k、Cult-of-GBA（DenSinH、fleroviux）のBIOSがもと",
     "credits_hardware": "機種ハードウェアのランタイム",
     "credits_intro": "Retro-Recompは各機種の独立した再コンパイラーとランタイムを共通の変換画面にまとめています。",

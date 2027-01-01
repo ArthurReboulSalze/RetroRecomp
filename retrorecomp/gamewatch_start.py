@@ -14,14 +14,16 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 # Donkey Kong Jr. (Nintendo, Panorama Screen): where the game speeds up, its script says `math.floorself.timer_game` for `self.timer_game` (a slip of the
-# tool that converted it) and stops there. The name is given its meaning before the game starts.
+# tool that converted it): that step failed, and the game never got faster. The name is given its meaning before the game starts.
 FLOOR_OF_SELF = """system.loadunit( 'math' ).floorself = setmetatable( {}, {
   __index = function( _, name ) return system.loadunit( 'unit1' ).form1[ name ] end
 } )
 """
 
 # Some scripts look one cell past the end of a table. The original program read its neighbouring memory there and went on; the script engine has nothing
-# there and ends that step of the game (Tron then stayed still, its sound going on). The cells outside read as `value`, and what is written there is lost.
+# there and ends that step of the game, with what was left to do in it. The cells outside read as `value`, and what is written there is lost. (These games
+# seemed to stop for good there, Tron with its sound going on: that was the engine's own fault, repaired in gamewatch_build.EDITS. Without these rows they
+# now lose the one step, 1 January 2027.)
 OUTSIDE = """local outside = setmetatable( {{}}, {{ __index = function() return {value} end, __newindex = function() end }} )
 local inside = {{ __index = function() return {value} end }}
 for _, row in pairs( system.loadunit( 'unit1' ).{table} ) do setmetatable( row, inside ) end

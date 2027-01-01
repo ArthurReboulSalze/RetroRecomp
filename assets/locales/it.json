@@ -1367,6 +1367,7 @@
     "credits_fm_sound": "Audio FM (YM2151, YM3438) · Aaron Giles",
     "credits_game_names": "Nomi dei giochi: libretro-database, da No-Intro e Redump · CC BY-SA 4.0 · scaricati dal tuo convertitore, mai ridistribuiti",
     "credits_gamewatch_engine": "Motore di script · Andre Leiradella",
+    "credits_gamewatch_status": "Emulato (0 % nativo)",
     "credits_gba_bios": "BIOS libero (LGPL) · coolbho3k, dal BIOS di Cult-of-GBA (DenSinH, fleroviux)",
     "credits_hardware": "Runtime hardware del sistema",
     "credits_intro": "Retro-Recomp riunisce programmi indipendenti: ricompilatori e runtime per ogni sistema con un’unica interfaccia di conversione.",

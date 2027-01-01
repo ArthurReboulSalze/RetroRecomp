@@ -48,6 +48,7 @@ UPSTREAM_NOTICES = {
     'mupen64plus-next': ('licenses/mupen64plus-next.md',),
     'ScummVM': ('licenses/scummvm.md',),
     'gw-libretro': ('licenses/gw-libretro.md',),
+    'Lua': ('licenses/gw-libretro.md',),
     'FreeType': ('licenses/freetype.md',),
     'libogg': ('licenses/audio-decoders.md',), 'libvorbis': ('licenses/audio-decoders.md',), 'flac': ('licenses/audio-decoders.md',),
     'libmad': ('licenses/audio-decoders.md',),

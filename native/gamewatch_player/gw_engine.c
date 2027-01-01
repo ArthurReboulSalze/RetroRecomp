@@ -1,7 +1,8 @@
 /* The script engine, started, limited and fed. MIT, Retro-Recomp.
  *
  * What this file adds to gwlua: the values it asks its host for (memory, scores, log); limits, because a .mgw runs a stranger's script (no
- * files, no modules, no debug library, no compiled Lua, MAX_MEMORY bytes, MAX_STEPS instructions a frame); and the list of the
+ * files, no modules, no debug library, no compiled Lua, no finalizer of its own, MAX_MEMORY bytes with its pictures and sounds, MAX_STEPS
+ * instructions a frame; gw_main.c watches the time); and the list of the
  * game's buttons, read from what the game's start script hands to system.init, so that a press on a button plays and a press anywhere else on
  * the body moves the window. The engine's own zoom is left out: the whole console is always shown. */
 #include <gwlua.h>
@@ -16,16 +17,21 @@
 #include <string.h>
 #include "gw_player.h"
 
-#define MAX_MEMORY (256u * 1024 * 1024)
+#define MAX_MEMORY (256u * 1024 * 1024)     /* the script, its pictures, its sounds and the screen; the 54 games tried take 4 to 12 MB */
 #define STEPS 100000                        /* instructions between two looks at the count */
 #define MAX_STEPS 2000                      /* looks: 200 million instructions, far above any game's start */
+#define ROW 30                              /* frames in a row whose step fails: the game is stopped */
+#define WINDOW 600                          /* frames; OFTEN failures in them are told to the player, once, and the game goes on */
+#define OFTEN 10
 #define FIXED_CLOCK 1609504440              /* a checked run's clock starts on 1 January 2021 at 12:34:00 */
 
 static gwlua_t state;
 static gwrom_t rom;
-static int running, fixed_clock, failures, steps;
+static int running, fixed_clock, failures, steps, endless;
+static int in_a_row, often, told;
+static long long window_end;
 static long long frames_run;
-static size_t memory_used;
+static size_t memory_used, memory_most;
 static char error_text[1024];
 static GwControl controls[GW_CONTROLS];
 static int control_count, old_form, body_ref = LUA_NOREF;
@@ -41,6 +47,7 @@ void *gwlua_realloc(void *pointer, size_t size) {
     Header *block = realloc(old, sizeof *block + size);
     if (!block) return NULL;
     memory_used += size - before;
+    if (memory_used > memory_most) memory_most = memory_used;
     block->size = size;
     return block + 1;
 }
@@ -58,11 +65,32 @@ void gwlua_vlog(const char *format, va_list args) {
     if (!error_text[0]) vsnprintf(error_text, sizeof error_text, format, args);
 }
 
+static const char *const ENDLESS = "the game's script does not end";
+
 /* --- the limits ---------------------------------------------------------------------------------------------------------------- */
 
+/* Past the limit every instruction fails, so that a script which catches its errors ends too: the coroutine that runs, and the one that began. */
 static void count_steps(lua_State *L, lua_Debug *where) {
     (void)where;
-    if (++steps > MAX_STEPS) luaL_error(L, "the game's script does not end");
+    if (!endless && ++steps <= MAX_STEPS) return;
+    endless = 1;
+    lua_sethook(L, count_steps, LUA_MASKCOUNT, 1);
+    if (L != state.L) lua_sethook(state.L, count_steps, LUA_MASKCOUNT, 1);
+    luaL_error(L, "%s", ENDLESS);
+}
+
+/* setmetatable: a finalizer written in Lua would run inside the collector, where no instruction is counted. */
+static int set_metatable(lua_State *L) {
+    if (lua_istable(L, 2)) {
+        lua_pushliteral(L, "__gc");
+        if (lua_rawget(L, 2) != LUA_TNIL) return luaL_error(L, "no finalizer in a game's script");
+        lua_pop(L, 1);
+    }
+    lua_settop(L, 2);
+    lua_pushvalue(L, lua_upvalueindex(1));
+    lua_insert(L, 1);
+    lua_call(L, 2, 1);
+    return 1;
 }
 
 /* load: source text only. A compiled chunk could be made to break the interpreter. */
@@ -96,8 +124,8 @@ static int fixed_split(lua_State *L) {
 
 /* --- the buttons --------------------------------------------------------------------------------------------------------------- */
 
+static const char *const names[GW_KEYS] = {"up", "down", "left", "right", "a", "b", "x", "y", "l1", "r1", "l2", "r2"};
 static int key_of(const char *name, int *player) {
-    static const char *const names[GW_KEYS] = {"up", "down", "left", "right", "a", "b", "x", "y", "l1", "r1", "l2", "r2"};
     const char *slash = strchr(name, '/');
     const size_t length = slash ? (size_t)(slash - name) : strlen(name);
     *player = slash != NULL;
@@ -118,6 +146,11 @@ static GwControl *new_control(const char *label) {
     memset(control, 0, sizeof *control);
     control->key[0] = control->key[1] = -1;
     snprintf(control->label, sizeof control->label, "%s", label ? label : "");
+    if (label && strlen(label) >= sizeof control->label) {          /* cut between two letters, not inside one */
+        size_t end = sizeof control->label - 1;
+        while (end && (label[end] & 0xC0) == 0x80) --end;
+        control->label[end] = 0;
+    }
     return control;
 }
 
@@ -140,7 +173,8 @@ static void read_controls(lua_State *L, int options) {
                 if (lua_type(L, -2) == LUA_TSTRING) {
                     int player;
                     const int key = key_of(lua_tostring(L, -2), &player);
-                    if (key >= 0 && control->key[player] < 0) control->key[player] = key;
+                    /* of several, the first of the list above: Lua goes through a table in an order of its own, another one at each start */
+                    if (key >= 0 && (control->key[player] < 0 || key < control->key[player])) control->key[player] = key;
                 }
         lua_settop(L, entry - 1);
     }
@@ -150,16 +184,18 @@ static void read_controls(lua_State *L, int options) {
 /* The older system.init( body, { up = { codes..., label }, ... }, ... ): labels and keys; the places are found at each press (old_press). */
 static void read_keymap(lua_State *L, int keymap) {
     if (!lua_istable(L, keymap)) return;
-    for (lua_pushnil(L); lua_next(L, keymap); lua_pop(L, 1))
-        if (lua_type(L, -2) == LUA_TSTRING && lua_istable(L, -1)) {
-            int player;
-            const int key = key_of(lua_tostring(L, -2), &player);
-            if (key < 0) continue;
+    for (int i = 0; i < 2 * GW_KEYS; ++i) {
+        const int player = i / GW_KEYS, key = i % GW_KEYS;
+        char name[8];
+        snprintf(name, sizeof name, player ? "%s/2" : "%s", names[key]);
+        if (lua_getfield(L, keymap, name) == LUA_TTABLE) {
             lua_geti(L, -1, luaL_len(L, -1));
             GwControl *control = new_control(lua_type(L, -1) == LUA_TSTRING ? lua_tostring(L, -1) : "");
             if (control) control->key[player] = key;
             lua_pop(L, 1);
         }
+        lua_pop(L, 1);
+    }
 }
 
 static int start_game(lua_State *L) {
@@ -181,13 +217,18 @@ static int start_game(lua_State *L) {
     return lua_gettop(L);
 }
 
-/* Called by the staged gwlua.c (retrorecomp/gamewatch_build.py), when the engine's library is ready and before the game's script. */
-void gw_engine_script_ready(lua_State *L) {
+/* Called by the staged gwlua.c (retrorecomp/gamewatch_build.py) before any script: the engine's units keep what they find in their turn. */
+void gw_engine_limits(lua_State *L) {
     static const char *const gone[] = {"package", "debug", "dofile", "loadfile"};
     for (size_t i = 0; i < sizeof gone / sizeof *gone; ++i) { lua_pushnil(L); lua_setglobal(L, gone[i]); }
     lua_pushcfunction(L, open_library); lua_setglobal(L, "require");
     lua_getglobal(L, "load"); lua_pushcclosure(L, load_text, 1); lua_setglobal(L, "load");
     lua_getglobal(L, "string"); lua_pushnil(L); lua_setfield(L, -2, "dump"); lua_pop(L, 1);
+    lua_getglobal(L, "setmetatable"); lua_pushcclosure(L, set_metatable, 1); lua_setglobal(L, "setmetatable");
+}
+
+/* And when the engine's library is ready, before the game's script. */
+void gw_engine_script_ready(lua_State *L) {
     lua_getglobal(L, "system");
     lua_getfield(L, -1, "init"); lua_pushcclosure(L, start_game, 1); lua_setfield(L, -2, "init");
     if (fixed_clock) {
@@ -202,7 +243,8 @@ void gw_engine_script_ready(lua_State *L) {
 /* --- the program's side -------------------------------------------------------------------------------------------------------- */
 
 int gw_engine_start(const GwGame *game) {
-    error_text[0] = 0; failures = steps = control_count = old_form = 0; frames_run = 0; body_ref = LUA_NOREF;
+    error_text[0] = 0; failures = steps = endless = in_a_row = often = told = control_count = old_form = 0; frames_run = window_end = 0; body_ref = LUA_NOREF;
+    memory_most = memory_used;
     fixed_clock = game->fixed_clock;
     memset(&state, 0, sizeof state);
     gw_archive_start_script(game->start, game->start_size);
@@ -239,12 +281,21 @@ int gw_engine_frame(void) {
     /* The start scripts of older files return nothing, and the engine then takes the game for paused: here it never is. */
     if (state.now == before) state.now += 16666;
     ++frames_run;
-    if (failures == failed) failures = 0;
-    return failures < 30;
+    if (endless) { snprintf(error_text, sizeof error_text, "%s", ENDLESS); return 0; }
+    if (failures != failed) {
+        if (frames_run > window_end) { window_end = frames_run + WINDOW; often = 0; }
+        ++often;
+        return ++in_a_row < ROW;
+    }
+    in_a_row = 0;
+    if (often < OFTEN || told) return 1;
+    told = 1;
+    return 2;
 }
 
 const int16_t *gw_engine_sound(int *frames) { *frames = RL_SAMPLES_PER_FRAME; return rl_sound_mix(); }
 const char *gw_engine_error(void) { return error_text; }
+long gw_engine_memory(void) { return (long)(memory_most / 1024); }
 void gw_engine_key(int player, int key, int down) { if (key >= 0 && key < GW_KEYS) gwlua_set_button(&state, player & 1, GWLUA_UP + key, down); }
 int gw_engine_controls(const GwControl **list) { *list = controls; return control_count; }
 

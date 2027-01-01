@@ -39,6 +39,11 @@ def button_script(controls: list[dict], frames: int = CHECK_FRAMES) -> str:
     return ''.join(line + '\n' for line in lines)
 
 
+def read_report(path: Path) -> dict:
+    """The player's report. A label of an old file may be in another code than UTF-8: its letter is lost, not the report."""
+    return json.loads(path.read_text(encoding='utf-8', errors='replace'))
+
+
 def run_check(game: Path, folder: Path, name: str, script: str, frames: int) -> dict:
     """One checked run of a built game; its report."""
     from .conversion_common import probe_environment, spawn
@@ -49,7 +54,7 @@ def run_check(game: Path, folder: Path, name: str, script: str, frames: int) -> 
     result = spawn([game, '--headless', '--frames', frames, '--script', steps.name, '--report', report.name], cwd=folder, timeout=300,
                    env=probe_environment(SDL_VIDEODRIVER='dummy', SDL_AUDIODRIVER='dummy'), phase='checks')
     try:
-        return json.loads(report.read_text(encoding='utf-8'))
+        return read_report(report)
     except (OSError, ValueError):
         raise ConversionError(f'The built game gave no report (exit code {result.returncode}).') from None
 

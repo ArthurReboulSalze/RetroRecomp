@@ -9,6 +9,7 @@
 #include <bstree.h>
 #include <bzlib.h>
 #include <limits.h>
+#include <stdlib.h>
 #include <string.h>
 #include "gw_player.h"
 
@@ -116,14 +117,18 @@ const char *gwrom_error_message(int error) {
 
 typedef struct { const unsigned char *data; size_t size, at; unsigned char bit; int plain; char literal[MAX_LITERAL]; } Words;
 
-void *bsnew(void *data) {
-    Words *words = calloc(1, sizeof *words);
+static void *begin(Words *words, const void *data) {
     if (!words) return NULL;
+    memset(words, 0, sizeof *words);
     words->data = data; words->bit = 128;
     if (data == start_text && start_text) { words->size = start_size; words->plain = 1; return words; }
     for (int i = 0; i < entry_count; ++i) if (entries[i].data == data) { words->size = entries[i].size; break; }
     return words;
 }
+/* For the engine itself, which frees it. */
+void *bsnew(void *data) { return begin(malloc(sizeof(Words)), data); }
+/* For a script (the staged functions.c): a block of the script's own memory, pushed on its stack, which lives as long as what reads it. */
+void *gw_words_new(lua_State *L, void *data) { return begin(lua_newuserdata(L, sizeof(Words)), data); }
 
 static int next_bit(Words *words) {
     if (words->at >= words->size) return -1;

@@ -46,7 +46,8 @@ class Reader(unittest.TestCase):
         path = self.folder / 'game.zip'
         with zipfile.ZipFile(path, 'w') as package:
             package.writestr('Game.mgw', authored.archive(GAME))
-        self.assertEqual(gamewatch_rom.read_simulation(path).pictures, 1)
+        with mock.patch.dict(os.environ, RETRO_RECOMP_GAMEWATCH='1'):
+            self.assertEqual(gamewatch_rom.read_simulation(path).pictures, 1)
 
     def test_what_is_refused(self):
         whole = authored.archive(GAME)
@@ -77,6 +78,36 @@ class Profile(unittest.TestCase):
             self.assertIs(profile.identify_path(Path('Game.mgw'), '.mgw', None), profile)
             self.assertIsNone(profile.identify_path(Path('Game.bin'), '.bin', None))
 
+    def test_a_cartridge_beside_a_simulation_is_read_while_the_machine_is_closed(self):
+        """The shared reader of ZIPs asks every registered machine what it may hold: a closed one adds nothing to it (the review of 1 January 2027)."""
+        import zipfile
+        from retrorecomp.systems import archived_rom_limits, profile_for_path
+        from tests.test_nes import cartridge
+        with tempfile.TemporaryDirectory() as folder:
+            mixed, alone = Path(folder) / 'mixed.zip', Path(folder) / 'alone.zip'
+            with zipfile.ZipFile(mixed, 'w') as package:
+                package.writestr('Game.nes', cartridge())
+                package.writestr('Other.mgw', authored.archive(GAME))
+            with zipfile.ZipFile(alone, 'w') as package:
+                package.writestr('Other.mgw', authored.archive(GAME))
+            with mock.patch.dict(os.environ):
+                os.environ.pop('RETRO_RECOMP_GAMEWATCH', None)
+                self.assertNotIn('.mgw', archived_rom_limits())
+                self.assertEqual(profile_for_path(mixed).id, 'nes')
+                with self.assertRaises(UnsupportedConsoleError):
+                    profile_for_path(alone)
+            with mock.patch.dict(os.environ, RETRO_RECOMP_GAMEWATCH='1'):
+                self.assertIn('.mgw', archived_rom_limits())
+                self.assertEqual(profile_for_path(alone).id, 'gnw')
+                with self.assertRaisesRegex(ValueError, 'exactly one'):         # two games in one ZIP: as with any two machines
+                    profile_for_path(mixed)
+
+    def test_the_box_of_mattels_game_is_its_profiles_own(self):
+        titles = get_profile('gnw').cover_titles
+        self.assertEqual(titles(Path('Dungeons and Dragons (Mattel Electronics).mgw')), ('Dungeons & Dragons Computer Fantasy Game',))
+        self.assertEqual(titles(Path('Banana (VTech, Time and Fun).mgw')), ('Banana (VTech, Time & Fun)',))
+        self.assertEqual(titles(Path('Egg.mgw')), ())
+
     def test_every_row_names_a_script_by_a_digest(self):
         rows = gamewatch_start.START_SCRIPTS
         for digest, start in rows.items():
@@ -100,7 +131,7 @@ class Profile(unittest.TestCase):
 class Build(unittest.TestCase):
     def test_an_engine_that_moved_is_refused(self):
         for name, edits in gamewatch_build.EDITS.items():
-            text = '\n'.join(old for old, _ in edits)
+            text = '\n'.join(old for old, _, count in edits for _ in range(count))
             self.assertIn('Retro-Recomp', gamewatch_build.edited(name, text))
             with self.assertRaises(gamewatch_build.GamewatchBuildError):
                 gamewatch_build.edited(name, 'another text')
@@ -114,9 +145,38 @@ class Build(unittest.TestCase):
         for name in {*gamewatch_build.ENGINE_SOURCES, *gamewatch_build.ENGINE_INCLUDED}:
             self.assertTrue((engine / name).is_file(), name)
         for start in gamewatch_start.START_SCRIPTS.values():
-            self.assertIn(b'system.init', gamewatch_build.start_text(engine, start))
+            text = gamewatch_build.start_text(engine, start)
+            self.assertIn(b'system.init', text)
+            self.assertEqual(text.startswith(b'-- gw-libretro'), bool(start.before or start.edits), start.script)      # a changed script says so
         with self.assertRaises(gamewatch_build.GamewatchBuildError):
             gamewatch_build.start_text(engine, gamewatch_start.Start('dkong', edits=(('another text', ''),)))
+
+    def test_every_object_of_the_engine_is_checked_before_it_is_used(self):
+        """No function of an object takes what the script hands it on trust: every one of them is in the edits, and a new one fails here."""
+        engine = gamewatch_build.checkout()
+        if not (engine / 'gwlua').is_dir():
+            self.skipTest('the engine is not fetched')
+        for name in gamewatch_build.ENGINE_SOURCES:
+            if not name.startswith('gwlua/'):
+                continue
+            text = gamewatch_build.edited(name, (engine / name).read_bytes().replace(b'\r\n', b'\n').decode('utf-8'))
+            self.assertEqual(re.findall(r'lua_touserdata\( L, [^l]', text), ['lua_touserdata( L, 1'] if name == 'gwlua/gwlua.c' else [], name)     # l_create: ours
+            self.assertEqual(text.count('luaL_newmetatable('), text.count('"__metatable"'), name)
+            self.assertNotIn('lua_pushlightuserdata( L, bs )', text)
+
+    def test_lua_is_the_last_of_its_version(self):
+        lua = gamewatch_build.lua_checkout()
+        if not (lua / 'lua.h').is_file():
+            self.skipTest('Lua is not fetched')
+        self.assertIn('#define LUA_VERSION_RELEASE\t"6"', (lua / 'lua.h').read_text(encoding='utf-8'))
+        for name in gamewatch_build.LUA_SOURCES:
+            self.assertTrue((lua / f'{name}.c').is_file(), name)
+
+    def test_a_report_with_a_label_in_another_code_is_read(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / 'report.json'
+            path.write_bytes(b'{"label": "caf\xe9"}')
+            self.assertEqual(gamewatch_conversion.read_report(path), {'label': 'caf\ufffd'})
 
     def test_the_linux_window_links_no_x11_library(self):
         """A game must start on a PC with no X11: the two libraries are opened by name when it starts, as SDL does."""

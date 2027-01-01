@@ -4,6 +4,7 @@
  * gives the engine the functions of its rl_image.h, rl_backgrnd.h and rl_sprite.h (the same pictures, places, order and blending steps of
  * a quarter) on a premultiplied ARGB picture. A .rle picture is read within its bounds: 16-bit width and height, a 32-bit count, the
  * place of each row, then runs (the top three bits say clear, 25, 50, 75 or 100 %; the others how many pixels), all big-endian. */
+#include <gwlua.h>
 #include <rl_backgrnd.h>
 #include <rl_image.h>
 #include <rl_sprite.h>
@@ -19,15 +20,19 @@ static Owned *owned;                        /* pictures and sprites live until t
 static uint32_t *background, *screen;
 static int screen_w, screen_h, shift_x, shift_y;
 static int body_x, body_w, body_h;
-static uint16_t *engine_screen;             /* what the engine believes it draws on; never read */
 static rl_sprite_t *sprites[MAX_SPRITES];
 static int sprite_count;
 typedef struct { const rl_image_t *image; int x, y; } Drawn;
 static Drawn drawn[MAX_SPRITES], wanted[MAX_SPRITES];
 static int drawn_count, stale = 1;
 
+static void *cleared(size_t size) {         /* in the script's memory budget, as all it makes is */
+    void *block = gwlua_malloc(size);
+    return block ? memset(block, 0, size) : NULL;
+}
+
 static void *keep(size_t size) {
-    Owned *block = calloc(1, 16 + size);    /* 16: the pixels after an image stay aligned */
+    Owned *block = cleared(16 + size);      /* 16: the pixels after an image stay aligned */
     if (!block) return NULL;
     block->next = owned; owned = block;
     return (char *)block + 16;
@@ -91,17 +96,18 @@ static void blit(uint32_t *to, const rl_image_t *image, int x, int y) {
 
 int rl_backgrnd_create(int width, int height) {
     if (width < 1 || height < 1 || width > MAX_EDGE || height > MAX_EDGE) return -1;
+    const size_t size = (size_t)width * height * 4;
+    uint32_t *under = cleared(size), *over = cleared(size);
+    if (!under || !over) { gwlua_free(under); gwlua_free(over); return -1; }        /* the one shown stays */
     rl_backgrnd_destroy();
-    const size_t count = (size_t)width * height;
-    background = calloc(count, 4); screen = calloc(count, 4); engine_screen = calloc(count, 2);
-    if (!background || !screen || !engine_screen) { rl_backgrnd_destroy(); return -1; }
+    background = under; screen = over;
     screen_w = width; screen_h = height; stale = 1;
     return 0;
 }
 
 void rl_backgrnd_destroy(void) {
-    free(background); free(screen); free(engine_screen);
-    background = screen = NULL; engine_screen = NULL;
+    gwlua_free(background); gwlua_free(screen);
+    background = screen = NULL;
     screen_w = screen_h = body_x = body_w = body_h = 0;
 }
 
@@ -110,7 +116,7 @@ void rl_backgrnd_scroll(int dx, int dy) { (void)dx; (void)dy; }
 uint16_t *rl_backgrnd_fb(int *width, int *height) {
     if (width) *width = screen_w;
     if (height) *height = screen_h;
-    return engine_screen;
+    return NULL;                            /* the engine keeps it and never draws there itself */
 }
 
 /* A body drawn with no clear pixel at all, its four corners of one colour (Sleep Walker: white paper around a round case): what that colour
@@ -200,7 +206,7 @@ int gw_picture_draw(GwPicture *out) {
 }
 
 void gw_picture_reset(void) {
-    while (owned) { Owned *next = owned->next; free(owned); owned = next; }
+    while (owned) { Owned *next = owned->next; gwlua_free(owned); owned = next; }
     rl_backgrnd_destroy();
     rl_sprite_init();
 }

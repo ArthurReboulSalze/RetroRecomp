@@ -9,7 +9,6 @@ TITLE_ALIASES = {
     'castleofillusion': 'Castle of Illusion Starring Mickey Mouse',
     'aresshadegyoukoumd': 'A Ressha de Ikou MD',
     'sonicthehedgehogspinball': 'Sonic Spinball',
-    'dungeonsanddragons': 'Dungeons & Dragons Computer Fantasy Game',      # Mattel's LCD handheld (libretro, Handheld Electronic Game)
 }
 
 # Arcade boards only: MAME's title and the box's name differ, and a subtitle does not stand for its absence there.

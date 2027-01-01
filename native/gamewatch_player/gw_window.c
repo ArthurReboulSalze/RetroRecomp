@@ -17,7 +17,7 @@ static HDC memory;
 static HBITMAP bitmap;
 static HGDIOBJ before;
 static uint32_t *bits;
-static int bits_w, bits_h;
+static int bits_w, bits_h, placed, placed_x, placed_y;          /* placed: where the last picture put the window */
 
 void gw_window_prepare(void) { SDL_SetHint(SDL_HINT_WINDOWS_DPI_AWARENESS, "permonitorv2"); }
 
@@ -56,11 +56,20 @@ int gw_window_show(SDL_Window *window, const uint32_t *pixels, int w, int h, int
     POINT at = {x, y}, from = {0, 0};
     SIZE size = {w, h};
     BLENDFUNCTION blend = {AC_SRC_OVER, 0, 255, AC_SRC_ALPHA};
-    return UpdateLayeredWindow(handle, NULL, &at, &size, memory, &from, 0, &blend, ULW_ALPHA) != 0;
+    if (!UpdateLayeredWindow(handle, NULL, &at, &size, memory, &from, 0, &blend, ULW_ALPHA)) { drop(); return 0; }      /* made again at the next try */
+    placed = 1; placed_x = x; placed_y = y;
+    return 1;
 }
 
-void gw_window_close(void) { drop(); handle = NULL; }
-int gw_window_moved(SDL_Window *window, int *x, int *y) { (void)window; (void)x; (void)y; return 0; }
+void gw_window_close(void) { drop(); handle = NULL; placed = 0; }
+
+int gw_window_moved(SDL_Window *window, int *x, int *y) {
+    RECT now;
+    (void)window;
+    if (!placed || IsIconic(handle) || !GetWindowRect(handle, &now) || (now.left == placed_x && now.top == placed_y)) return 0;
+    placed_x = *x = now.left; placed_y = *y = now.top;
+    return 1;
+}
 #else
 #include <SDL_syswm.h>
 static int asked, asked_w, asked_h, asked_x, asked_y;          /* what was last asked of the desktop, which may answer otherwise or later */
@@ -82,6 +91,7 @@ static int alpha_visual;
 static XRectangle *spans;
 static int spans_room;
 static uint64_t shape_now;
+enum { MOST_SPANS = 30000 };                /* one request holds 32,764; the bodies in circulation take some hundreds */
 
 static int x11_open(void) {
     if (!xlib) xlib = SDL_LoadObject("libX11.so.6");
@@ -118,7 +128,8 @@ static int x11_adopt(const SDL_SysWMinfo *info) {
     return 1;
 }
 
-/* The pixels whose alpha is `least` or more, as rectangles from top to bottom; rows alike are one. -1: no memory. */
+/* The pixels whose alpha is `least` or more, as rectangles from top to bottom; rows alike are one. -1: no memory, or a speckled
+ * picture that would take more than MOST_SPANS. */
 static int find_spans(const uint32_t *pixels, int w, int h, uint32_t least) {
     int count = 0, above = 0, above_count = 0;          /* the rectangles of the row above */
     for (int y = 0; y < h; ++y) {
@@ -129,6 +140,7 @@ static int find_spans(const uint32_t *pixels, int w, int h, uint32_t least) {
             const int start = x;
             while (x < w && row[x] >> 24 >= least) ++x;
             if (x == start) continue;
+            if (count == MOST_SPANS) return -1;
             if (count == spans_room) {
                 XRectangle *more = SDL_realloc(spans, (size_t)(spans_room + 1024) * sizeof *spans);
                 if (!more) return -1;
@@ -149,17 +161,18 @@ static int find_spans(const uint32_t *pixels, int w, int h, uint32_t least) {
  * behind; without one the edge is hard. It is asked at each picture, for a desktop may start or stop its compositor. Returns 1 for a hard edge. */
 static int x11_shape(const uint32_t *pixels, int w, int h) {
     const int cut = !alpha_visual || p_XGetSelectionOwner(display, compositor) == None;
-    const int count = find_spans(pixels, w, h, cut ? 128 : 1);
+    XRectangle all = {0, 0, (unsigned short)w, (unsigned short)h}, *list = &all;
+    int count = find_spans(pixels, w, h, cut ? 128 : 1);
     uint64_t shape = 0xCBF29CE484222325ull ^ (uint64_t)(cut + 1);
-    if (count < 0) return cut;
+    if (count < 0) count = 1; else list = spans;            /* the whole window: clear parts stop the mouse, nothing worse */
     for (int i = 0; i < count; ++i) {
-        const uint64_t one = (uint64_t)(uint16_t)spans[i].x << 48 | (uint64_t)(uint16_t)spans[i].y << 32 | (uint64_t)spans[i].width << 16 | spans[i].height;
+        const uint64_t one = (uint64_t)(uint16_t)list[i].x << 48 | (uint64_t)(uint16_t)list[i].y << 32 | (uint64_t)list[i].width << 16 | list[i].height;
         shape = (shape ^ one) * 0x100000001B3ull;
         shape ^= shape >> 29;
     }
     if (shape == shape_now) return cut;
     shape_now = shape;
-    p_XShapeCombineRectangles(display, shaped, ShapeBounding, 0, 0, spans, count, ShapeSet, YXBanded);
+    p_XShapeCombineRectangles(display, shaped, ShapeBounding, 0, 0, list, count, ShapeSet, YXBanded);
     return cut;
 }
 
