@@ -414,10 +414,18 @@ class Choice(Fixture):
         self.assertIsNone(folder_icons.to_say(folder_icons.Report()))
         self.addCleanup(folder_icons._SAID.clear)
 
-    def test_the_default_is_one_constant(self):
-        self.assertIs(folder_icons.enabled({}), folder_icons.DEFAULT_ON)
+    def test_the_option_is_off_until_the_player_asks(self):
+        self.assertIs(folder_icons.DEFAULT_ON, False)
+        self.assertFalse(folder_icons.enabled({}))
         self.assertTrue(folder_icons.enabled({'folder_icons': True}))
         self.assertFalse(folder_icons.enabled({'folder_icons': False}))
+
+    def test_a_player_who_never_chose_gets_no_icon_from_a_conversion(self):
+        preferences = {key: value for key, value in self.preferences.items() if key != 'folder_icons'}
+        before = files(self.root)
+        self.assertIsNone(after([(self.root / 'Master System' / 'a.exe', 'sms')], preferences=preferences, platform='win32'))
+        self.assertIsNone(after([(self.root / 'Neo Geo' / 'a.exe', 'ng')], preferences=preferences, platform='linux'))
+        self.assertEqual(files(self.root), before)
 
     def test_the_option_off_or_a_file_outside_a_machine_folder_does_nothing(self):
         exe = self.root / 'Master System' / 'Alex Kidd.exe'
@@ -437,7 +445,7 @@ class Choice(Fixture):
                 patch.object(folder_icons, 'machine_folders', lambda root: [(root / 'Master System', 'sms')]):
             self.assertEqual(apply(games).marked, [])
             self.assertEqual(folder_icons.remove(games).removed, [])
-            self.assertEqual(after([(games / 'Master System' / 'a.exe', 'sms')], preferences={'output': str(games), 'custom_output': True}).marked, [])
+            self.assertEqual(after([(games / 'Master System' / 'a.exe', 'sms')], preferences={'output': str(games), 'custom_output': True, 'folder_icons': True}).marked, [])
 
 
 class LinuxFiles(Fixture):
@@ -647,7 +655,7 @@ class Wiring(unittest.TestCase):
         from retrorecomp import conversion_run
         seen, done = [], threading.Event()
         with patch.object(folder_icons, 'after_conversion', lambda *a, **k: seen.append(threading.current_thread()) or done.set()):
-            conversion_run.RunHost.place_folder_icons(Mock(messages=queue.Queue()), Mock(executable='a', system='sms'), {})
+            conversion_run.RunHost.place_folder_icons(Mock(messages=queue.Queue()), Mock(executable='a', system='sms'), {'folder_icons': True})
             self.assertTrue(done.wait(10))
         self.assertIsNot(seen[0], threading.current_thread())
 
@@ -715,7 +723,7 @@ class Wiring(unittest.TestCase):
 
     def test_the_first_reading_of_the_start_marks_the_folders_once_and_only_when_on(self):
         from retrorecomp import ui_bridge
-        for saved, expected in (({}, 1), ({'folder_icons': False}, 0)):
+        for saved, expected in (({'folder_icons': True}, 1), ({}, 0), ({'folder_icons': False}, 0)):
             stub, calls = self.stub()
             stub.saved = saved
             with patch.object(ui_bridge, 'preferred_games_root', lambda prefs: (Path('/games'), False)):

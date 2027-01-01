@@ -35,7 +35,7 @@ from dataclasses import dataclass, field
 from io import BytesIO
 
 PREFERENCE = 'folder_icons'
-DEFAULT_ON = True               # Arthur confirms the default: on, the existing folders marked at the first start after the update
+DEFAULT_ON = False              # Arthur, 1 January 2027: off until the player asks (folders must not look different without consent)
 VERSION = b'1'                  # raise it when the drawing changes: every folder gets a new picture name
 FRAMES = (16, 24, 32, 48, 64, 256)
 DATA = 'datas'                  # where the picture is kept: the folder's own `datas`, which is never listed as a game

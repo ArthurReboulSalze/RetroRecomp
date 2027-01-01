@@ -322,11 +322,12 @@ cover has no icon resource to rewrite: it gets one at its next conversion. In th
 
 ## Folder icons
 
-The games folder shows Retro-Recomp's icon in the file manager, and each machine's folder under it shows that machine's cartridge (the
-icons of the set above). The layout is the one of today: `Games`, then one folder a machine; nothing moves. Options, « Folder icons »
-(`folder_icons`, on by default, one constant: `folder_icons.DEFAULT_ON`); `retro-recomp folder-icons [on|off]` from a terminal. The
-folders that already exist are marked when the option is switched on and at each start (in a worker, after the window is up); a
-conversion marks the folder it made. Presentation only, like a cover: no stamp moves and no game is converted again.
+If you ask for it, the games folder shows Retro-Recomp's icon in the file manager, and each machine's folder under it shows that machine's
+cartridge (the icons of the set above). The layout is the one of today: `Games`, then one folder a machine; nothing moves. Options, « Folder icons »
+(`folder_icons`, **off by default**: a folder does not change its look unless the player asks; one constant, `folder_icons.DEFAULT_ON`);
+`retro-recomp folder-icons [on|off]` from a terminal. Switched on, the folders that already exist are marked at once and at each start (in
+a worker, after the window is up), and a conversion marks the folder it made. Presentation only, like a cover: no stamp moves and no
+game is converted again.
 
 **Which folders.** The games folder of Options (never a drive's or a share's root itself: its machine folders are marked and « off »
 finds them) and its direct children named like a machine's export folder that hold an export of ours (`datas/Retro-Recomp.ini`,

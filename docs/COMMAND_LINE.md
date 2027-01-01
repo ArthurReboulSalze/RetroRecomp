@@ -199,7 +199,7 @@ or before cannot use profiles: the command refuses (exit 5).
 retro-recomp folder-icons [on|off] [--output DIR]
 ```
 
-The icons of the games folders in your file manager ([Folder icons](BOXART.md#folder-icons)). Without a word: says the option. `on`
+The icons of the games folders in your file manager ([Folder icons](BOXART.md#folder-icons)), off by default. Without a word: says the option. `on`
 saves it and marks the games folder and each machine folder now; `off` saves it and removes ours, and nothing else. `--output` names the
 games folder (default: the one of Options). `convert` and `batch` follow the saved option; `--no-folder-icons` skips it once.
 
