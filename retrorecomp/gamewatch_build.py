@@ -74,6 +74,7 @@ EDITS = {
         ('static int l_gc( lua_State* L )\n', 'void gw_sound_free( rl_sound_t* sound ); /* Retro-Recomp: rl_sound.c */\n\nstatic int l_gc( lua_State* L )\n', 1),
         _checked('gwlua_sound_t', 'sound', 3), (*NO_METATABLE, 1),
         ('    rl_sound_destroy( self->data );\n', '    gw_sound_free( self->data ); self->data = NULL; /* Retro-Recomp */\n', 1),
+        # The engine never freed the sound that new data replaces. Freed, it stops if it plays; none of the 54 games replaces one (37 hours of their time).
         ('    self->data = rl_sound_create( data, len, 0 );\n',
          '    gw_sound_free( self->data ); self->data = NULL; /* Retro-Recomp: the one it had */\n    self->data = rl_sound_create( data, len, 0 );\n', 1),
     ),
@@ -213,7 +214,8 @@ def game_header(title: str, identity: str) -> str:
 
 
 def project_cmake(version: str) -> str:
-    """The project: the engine as a library (its warnings are its own), and the game."""
+    """The project: the engine as a library (its warnings are its own), and the game. Its stack is Linux's 8 MB on Windows too: Lua lets a script nest two hundred
+    calls of its C functions, each with a buffer of 8 KB, and Windows' 1 MB ended the game without a word."""
     sources = '\n  '.join(f'engine/{name}' for name in ENGINE_SOURCES)
     includes = ' '.join(f'engine/{name}' for name in ('gwlua', 'gwrom', 'bzip2', 'lua/src', 'retroluxury/src'))
     return '\n'.join((
@@ -232,7 +234,7 @@ def project_cmake(version: str) -> str:
         'target_link_libraries(game PRIVATE gw_engine SDL2::SDL2-static)',
         'if(WIN32)', '  target_link_libraries(game PRIVATE shell32 user32 gdi32)', 'else()', '  target_link_libraries(game PRIVATE m)', 'endif()',
         f'target_compile_definitions(game PRIVATE SDL_MAIN_HANDLED _CRT_SECURE_NO_WARNINGS [[RR_RECOMP_VERSION="{version}"]])',
-        'if(WIN32)', '  target_link_options(game PRIVATE -Wl,--subsystem,windows -Wl,--entry,mainCRTStartup)', 'endif()', ''))
+        'if(WIN32)', '  target_link_options(game PRIVATE -Wl,--subsystem,windows -Wl,--entry,mainCRTStartup -Wl,--stack,8388608)', 'endif()', ''))
 
 
 def build(work: Path, emit: Callable[[str], None] = print) -> Path:

@@ -17,6 +17,8 @@ class GamewatchProfile(SystemProfile):
     netplay_seats = 1
     name = 'LCD handhelds (Game & Watch)'
     extensions = ('.mgw',)
+    # No `archived_rom_limits` yet: the shared reader of ZIPs asks every registered machine, open or not, and a .mgw beside a cartridge made it refuse the
+    # cartridge. The line comes when the machine opens: (('.mgw', gamewatch_rom.MAX_FILE),). Not before, nor by the switch: the value is in the stamp.
     export_folder = 'LCD handhelds'
     video_modes = ('lcd',)
     status = 'experimental'
@@ -41,24 +43,11 @@ class GamewatchProfile(SystemProfile):
     # its address (/platforms/g-and-w) is in the Web Archive (6 December 2026), its title was read in a search engine's answer.
     catalogues = Catalogues(libretro='libretro-thumbnails/Handheld_Electronic_Game', screenscraper=52, thegamesdb=4950, igdb='g-and-w')
 
-    @property
-    def archived_rom_limits(self):
-        """Nothing while the machine is closed: the shared reader of ZIPs asks every registered machine, and a .mgw beside a cartridge would make it refuse
-        the cartridge."""
-        return (('.mgw', 16 * 1024 * 1024),) if self.available() else ()        # gamewatch_rom.MAX_FILE
-
     def available(self) -> bool:
         return os.environ.get('RETRO_RECOMP_GAMEWATCH') == '1'          # for development only (docs/GAME_AND_WATCH.md)
 
     def identify_path(self, path: Path, suffix: str, selected_system: str | None):
         from . import ConsoleMismatchError, UnsupportedConsoleError
-        if suffix == '.zip' and self.available():
-            # The shared reader knows the listed machines only, and this one is not listed while it is in development.
-            from . import archive_rom
-            try:
-                suffix = archive_rom(path)[0]
-            except ValueError:
-                return None
         if suffix != '.mgw':
             return None
         if not self.available():

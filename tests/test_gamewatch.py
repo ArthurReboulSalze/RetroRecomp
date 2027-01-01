@@ -46,7 +46,7 @@ class Reader(unittest.TestCase):
         path = self.folder / 'game.zip'
         with zipfile.ZipFile(path, 'w') as package:
             package.writestr('Game.mgw', authored.archive(GAME))
-        with mock.patch.dict(os.environ, RETRO_RECOMP_GAMEWATCH='1'):
+        with mock.patch.object(type(get_profile('gnw')), 'archived_rom_limits', (('.mgw', gamewatch_rom.MAX_FILE),)):       # as the day it opens
             self.assertEqual(gamewatch_rom.read_simulation(path).pictures, 1)
 
     def test_what_is_refused(self):
@@ -78,29 +78,28 @@ class Profile(unittest.TestCase):
             self.assertIs(profile.identify_path(Path('Game.mgw'), '.mgw', None), profile)
             self.assertIsNone(profile.identify_path(Path('Game.bin'), '.bin', None))
 
-    def test_a_cartridge_beside_a_simulation_is_read_while_the_machine_is_closed(self):
-        """The shared reader of ZIPs asks every registered machine what it may hold: a closed one adds nothing to it (the review of 1 January 2027)."""
+    def test_a_cartridge_beside_a_simulation_is_read(self):
+        """The shared reader of ZIPs asks every registered machine what it may hold: this one adds nothing to it before it opens (the review of 1 January
+        2027), and its switch changes neither the answer nor the machine's stamp."""
         import zipfile
+        from retrorecomp.compilation_inputs import profile_values
         from retrorecomp.systems import archived_rom_limits, profile_for_path
         from tests.test_nes import cartridge
         with tempfile.TemporaryDirectory() as folder:
             mixed, alone = Path(folder) / 'mixed.zip', Path(folder) / 'alone.zip'
-            with zipfile.ZipFile(mixed, 'w') as package:
-                package.writestr('Game.nes', cartridge())
-                package.writestr('Other.mgw', authored.archive(GAME))
-            with zipfile.ZipFile(alone, 'w') as package:
-                package.writestr('Other.mgw', authored.archive(GAME))
-            with mock.patch.dict(os.environ):
-                os.environ.pop('RETRO_RECOMP_GAMEWATCH', None)
-                self.assertNotIn('.mgw', archived_rom_limits())
-                self.assertEqual(profile_for_path(mixed).id, 'nes')
-                with self.assertRaises(UnsupportedConsoleError):
-                    profile_for_path(alone)
-            with mock.patch.dict(os.environ, RETRO_RECOMP_GAMEWATCH='1'):
-                self.assertIn('.mgw', archived_rom_limits())
-                self.assertEqual(profile_for_path(alone).id, 'gnw')
-                with self.assertRaisesRegex(ValueError, 'exactly one'):         # two games in one ZIP: as with any two machines
-                    profile_for_path(mixed)
+            for path, games in ((mixed, {'Game.nes': cartridge(), 'Other.mgw': authored.archive(GAME)}), (alone, {'Other.mgw': authored.archive(GAME)})):
+                with zipfile.ZipFile(path, 'w') as package:
+                    for name, data in games.items():
+                        package.writestr(name, data)
+            values = []          # what the stamp takes of the profile
+            for switch in ('0', '1'):
+                with mock.patch.dict(os.environ, RETRO_RECOMP_GAMEWATCH=switch):
+                    self.assertNotIn('.mgw', archived_rom_limits())
+                    self.assertEqual(profile_for_path(mixed).id, 'nes')
+                    with self.assertRaises(UnsupportedConsoleError):
+                        profile_for_path(alone)
+                    values.append(profile_values(get_profile('gnw')))
+            self.assertEqual(*values)
 
     def test_the_box_of_mattels_game_is_its_profiles_own(self):
         titles = get_profile('gnw').cover_titles

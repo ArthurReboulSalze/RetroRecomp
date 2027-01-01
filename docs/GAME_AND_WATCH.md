@@ -19,14 +19,15 @@ official one, and keeps the distribution of the games to his own site (madrigald
 
 ## What the converter does
 
-1. **It reads the file** (`retrorecomp/gamewatch_rom.py`), alone or in a ZIP of its own: a bzip2 archive around a tar whose checksums are often wrong. Sizes and names
+1. **It reads the file** (`retrorecomp/gamewatch_rom.py`), not in a ZIP yet (that comes with the opening): a bzip2 archive around a tar whose checksums are often wrong. Sizes and names
    are checked; a damaged file is refused with the reason.
 2. **It builds the game**: the engine at its pin, our own player around it (`native/gamewatch_player`), and the file, unchanged, inside one executable.
 3. **It chooses the start script.** The files in circulation are older than the engine: some stop its clock, and the drawn cross and action buttons of most
    do not answer the mouse. The engine's author rewrote these scripts; the 54 games listed in `retrorecomp/gamewatch_start.py` start with his, any other
    with its own. Eight of the 54 have a repair in that table: seven game scripts lose a step at a slip of theirs (a look past the end of a table, and a
    misspelt name in one of them), and one has older names than the rewritten start.
-4. **It plays the game without a window**, every button in turn for 30 seconds, then again in the delivered file: same pictures, same sound.
+4. **It plays the game without a window**, every button in turn for 30 seconds, then again in the delivered file: same pictures, same sound. A game that
+   stops is refused. One whose script fails at a step and goes on is delivered: the log says so, and the report keeps the failure (`script_failure`).
 
 ## The game
 
@@ -69,8 +70,9 @@ A `.mgw` is a program from a stranger, and is treated as one.
 
 * It opens no file, loads no module and no compiled code, and writes nothing but its scores (64 short values, in the game's own folder).
 * **Its memory** is bounded to 256 MB, its pictures, its sounds and the screen included; the 54 games take 4 to 12. The file itself, unpacked, is apart (64 MB at most).
-* **Its work** is bounded twice. 200 million instructions in one frame end the game, whatever the script catches. An instruction that is endless work by
-  itself (a search for a hard pattern) is not stopped: after ten seconds of it the game closes, and says why. Below these bounds a script may be slow as it likes.
+* **Its work** is bounded twice. 200 million instructions in one frame end the game, even when the script catches the error. Two things pass this count:
+  coroutines made one after another, and an instruction that is endless work by itself (a search for a hard pattern). Those end after ten seconds: the game
+  closes, and says why. Below these bounds a script may be as slow as it likes.
 * **The objects the engine lends it** are checked at each use, and the interpreter is Lua 5.3.6, not the 5.3.0 the engine carries, in which a plain `for` line
   could write outside its memory. `tools/gamewatch_selftest.py` tries these attacks with an address sanitizer.
 * **An error in the script** ends that step of the game, and the game goes on. Ten in ten seconds are told once; thirty frames in a row that fail end the

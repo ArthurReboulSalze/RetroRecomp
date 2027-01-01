@@ -207,7 +207,8 @@ Supported since 1.7.1 as a category of its own, emulated and 0 % native by desig
 In development since 1 January 2027, for 1.21: emulated and 0 % native by nature, beside the ScummVM adventures ([GAME_AND_WATCH.md](GAME_AND_WATCH.md)). The 54
 games of one collection run on Windows, each in its own window, and on Linux x86-64, on hidden screens only. Next: the owner's play, and a real Linux desktop.
 At the opening: its row and its own note in the credits (the strings `credits_gamewatch_engine` and `credits_gamewatch_status` are ready), its folder names in
-`assets/rom-folders.json`, its weight in `core_budget.LIGHT`.
+`assets/rom-folders.json`, its weight in `core_budget.LIGHT`, its limit in ZIPs (`archived_rom_limits`), and the player's warning « The game's script fails now
+and then » in the eight languages.
 
 ## Planned after that
 

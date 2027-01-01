@@ -134,8 +134,11 @@ def convert(path: Path, *, title=None, output=None, cover=None, use_cover=True, 
                 raise ConversionError(f'{title}: the game does not start ({first["error"].strip() or "no reason given"}).')
             script = button_script(first['controls'])
             played = run_check(executable, checks, 'buttons', script, CHECK_FRAMES)
-            if not played['ok'] or played['error']:
+            if not played['ok']:
                 raise ConversionError(f'{title}: the game stops while it is played ({played["error"].strip() or "no reason given"}).')
+            failure = ' '.join(played['error'].strip(' =-\n').split())
+            if failure:                 # the step is lost and the game goes on, as in the program delivered: said, not refused
+                emit(f'LCD handhelds: {title}: a step of the game\'s own script failed while it was played, and the game went on ({failure[:300]}).')
             if not played['picture_changes']:
                 raise ConversionError(f'{title}: the picture never changes; nothing was written.')
             delivered = deliver_packed(executable, work / ('packed-' + executable.name), 'LCD handhelds', emit)
@@ -151,7 +154,8 @@ def convert(path: Path, *, title=None, output=None, cover=None, use_cover=True, 
     report = {'tool': 'Retro-Recomp', 'version': __version__, 'system': {'id': 'gnw', 'name': 'LCD handhelds (Game & Watch)'},
               'rom': simulation.metadata(), 'converted': True, 'final_checks': [check],
               'gamewatch': {'start_script': start.identity() or 'its own', 'console': [played['width'], played['height']],
-                            'clear_pixels': played['clear_pixels'], 'buttons': [control['label'] for control in played['controls']]},
+                            'clear_pixels': played['clear_pixels'], 'buttons': [control['label'] for control in played['controls']],
+                            'script_failure': failure or None},
               'engine': {'name': 'gw-libretro', 'url': ENGINE_URL, 'revision': ENGINE_REV, 'engine': 'Lua 5.3, interpreted',
                          'description': 'a simulation of the console, not its program'},
               'native_coverage': 'emulated: a simulation in Lua, interpreted (0 % native code)',

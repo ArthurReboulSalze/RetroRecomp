@@ -165,7 +165,7 @@ AFTER = "\nreturn system.init{ background = body, controls = {}, timers = timers
 ENDLESS = "the game's script does not end"
 
 # The endless ones but the last are ended by the count of instructions, whose report has its frames; the last by the watch, whose report has none.
-# name: (the script, frames, what the report must say: a field, or `error` for a part of the failure's text, or `least_changes`)
+# name: (the script, frames, what the report must say: a field, or `error` for a part of the failure's text, or `least_changes`; then what the player does)
 HOSTILE = {
     # Every function of every object, given every other object and everything else, each name it knows and each kind of value.
     'an object in the place of another': (r'''
@@ -243,6 +243,17 @@ every( 100, function() assert( not pcall( system.setbackground, large[ 1 ].pictu
     'an endless step in coroutines': (
         "every( 16, function() while true do coroutine.wrap( function() pcall( function() while true do end end ) end )() end end )", 60, {'ok': False, 'error': ENDLESS, 'frames': 1}),
     'an endless start': ("while true do pcall( function() while true do end end ) end", 60, {'ok': False, 'error': ENDLESS, 'frames': 0}),
+    # An older start (system.init with the body first) answers a press with the game's own script; the picture is then drawn in the same turn.
+    'a press that takes the picture away': (r'''
+local other = system.newimage()
+other.picture.data = system.loadbin( 'body.rle' )
+local kept = other.picture
+system.loadunit( 'extctrls' ).images = setmetatable( {}, { __len = function() return 1 end, __index = function() system.setbackground( kept ); return body end } )
+return system.init( body, { up = { 1, 'Up' } }, function() end, function() end, {} )
+''', 60, {'ok': True}, '20 mouse 10 10 1\n20 shot press.bmp\n30 mouse 10 10 0\n40 restart\n'),
+    'calls nested two hundred deep': (
+        "local function deep( n ) return n == 0 and 'x' or ( ( 'a' ):gsub( 'a', function() return deep( n - 1 ) end ) ) end\n"
+        "for n = 10, 250, 10 do pcall( deep, n ) end", 60, {'ok': True, 'error': ''}),
     'an endless pattern': ("every( 16, function() ( 'a' ):rep( 4000 ):find( ( '.-' ):rep( 9 ) .. 'b' ) end )", 60, {'ok': False, 'error': ENDLESS}),
 }
 LABELS = "controls = { { button = lamp, label = 'caf\\xE9' }, { button = lamp, label = ( '\u00e9' ):rep( 20 ) } }"
@@ -309,16 +320,17 @@ def hostile(work: Path, emit=print) -> tuple[list[str], bool]:
         environment['PATH'] = str(tools_directory() / 'llvm-mingw' / 'bin') + os.pathsep + environment['PATH']
 
     def one(item) -> list[str]:
-        number, (name, (script, frames, wanted)) = item
+        number, (name, (script, frames, wanted, *presses)) = item
         folder = work / 'scripts' / f'{number:02d}'
         folder.mkdir(parents=True, exist_ok=True)
         (folder / 'game.mgw').write_bytes(files)
-        (folder / 'start.lua').write_text(BEFORE + script + AFTER, encoding='utf-8', newline='\n')
+        (folder / 'start.lua').write_text(BEFORE + script + ('' if 'system.init(' in script else AFTER), encoding='utf-8', newline='\n')
+        (folder / 'script.txt').write_text(''.join(presses), encoding='ascii', newline='\n')
         report = folder / 'report.json'
         report.unlink(missing_ok=True)
         try:
-            done = subprocess.run([str(game), '--headless', '--frames', str(frames), '--report', report.name], cwd=folder, timeout=240, capture_output=True,
-                                  env=environment, creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
+            done = subprocess.run([str(game), '--headless', '--frames', str(frames), '--script', 'script.txt', '--report', report.name], cwd=folder,
+                                  timeout=240, capture_output=True, env=environment, creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
         except subprocess.TimeoutExpired:
             return [f'{name}: still there after 240 seconds']
         said = done.stderr.decode('utf-8', 'replace')

@@ -70,9 +70,12 @@ static int SDLCALL watch(void *nothing) {
 }
 static void start_watch(void) { SDL_Thread *thread = SDL_CreateThread(watch, "watch", NULL); if (thread) SDL_DetachThread(thread); }
 
-static int control_at(int x, int y) {       /* an older game answers this one with its script */
+static int changed = 1, redrawn;            /* the window wants a picture; the console was drawn again outside its frame */
+
+static int control_at(int x, int y) {       /* an older game answers this one with its script, which may take the picture away: it is drawn again */
     work(1);
     const int found = gw_engine_control_at(x, y);
+    if (gw_picture_draw(&console)) redrawn = changed = 1;
     work(0);
     return found;
 }
@@ -342,7 +345,7 @@ static int compose(void) {
 
 static SDL_Window *window;
 static SDL_AudioDeviceID sound;
-static int changed = 1, restart;
+static int restart;
 static int held = -1, pressing, dragging, drag_x, drag_y;       /* held: a button worked through its drawing by a key */
 static SDL_GameController *pad;
 static Uint32 pad_used;                     /* when it was last touched, 0 once the PC's screen may sleep again */
@@ -580,6 +583,7 @@ static void handle(const SDL_Event *event) {
 static int start_again(void) {
     let_go();
     work(1);
+    memset(&console, 0, sizeof console);    /* its pixels go with the engine */
     gw_engine_stop();
     const int ok = gw_engine_start(&game);
     if (ok) gw_picture_draw(&console);
@@ -766,7 +770,8 @@ static int check(long frames, const char *script, const char *report) {
         heard += loud != 0;
         sounds = digest(sounds, samples, (size_t)count * 4);
         /* Every frame counts in the digest of the run, by the digest of its picture, which is taken again only when the picture changed. */
-        const int moved = gw_picture_draw(&console);
+        const int moved = gw_picture_draw(&console) | redrawn;
+        redrawn = 0;
         work(0);
         changes += moved;
         if (moved || fresh) {
