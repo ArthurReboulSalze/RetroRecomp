@@ -257,6 +257,22 @@ class StarTests(unittest.TestCase):
             self.assertEqual(drivers[0].history[5], tuple(scripted_inputs.pad(seat, 3) for seat in range(seats)))
             self.assertTrue(simulator.counts['lost'] > 0)
 
+    def test_a_match_stopped_while_its_game_starts_ends_when_the_hello_comes_after(self):
+        """The HELLO began the match again over its end: the driver never finished, and its room said « playing » for ever."""
+        from retrorecomp.netplay import lockstep
+        for seat, outcome in ((0, 'ended'), (1, 'left')):
+            with self.subTest(seat=seat), mock.patch.object(lockstep, 'CLOSE_WITHIN', 0.5):
+                game, said = FakeGame(), []
+                game.attach = lambda sink: said.append(sink)            # started, and silent for now
+                driver = LockstepDriver(game, mock.Mock(), Settings(seat=seat, seats=2))
+                driver.start()
+                driver.stop()
+                while driver.outcome is None:
+                    time.sleep(0.005)
+                FakeGame.attach(game, said[0])
+                self.assertTrue(driver.join(10), driver.snapshot())
+                self.assertEqual((driver.outcome, game.frames), (outcome, 0))
+
     def test_a_boot_state_that_differs_refuses_the_launch_before_frame_0(self):
         simulator, games, drivers = self.match(3, link=dict(latency_ms=2.0, loss=0.2), salts={1: 5}, last_frame=100)
         for driver in drivers:
