@@ -4,6 +4,7 @@ What needs a compiler, the pinned engine and SDL2 is tools/gamewatch_selftest.py
 import bz2
 import hashlib
 import os
+import re
 import sys
 import tempfile
 import unittest
@@ -70,6 +71,7 @@ class Profile(unittest.TestCase):
             with self.assertRaises(UnsupportedConsoleError):
                 profile.identify_path(Path('Game.mgw'), '.mgw', None)
         self.assertTrue(profile.emulated)
+        self.assertEqual((profile.status, profile.developer_only, profile.linux), ('experimental', True, 'witnessed'))
         self.assertEqual(profile.cpus, ())
         with mock.patch.dict(os.environ, RETRO_RECOMP_GAMEWATCH='1'):
             self.assertIs(profile.identify_path(Path('Game.mgw'), '.mgw', None), profile)
@@ -115,6 +117,17 @@ class Build(unittest.TestCase):
             self.assertIn(b'system.init', gamewatch_build.start_text(engine, start))
         with self.assertRaises(gamewatch_build.GamewatchBuildError):
             gamewatch_build.start_text(engine, gamewatch_start.Start('dkong', edits=(('another text', ''),)))
+
+    def test_the_linux_window_links_no_x11_library(self):
+        """A game must start on a PC with no X11: the two libraries are opened by name when it starts, as SDL does."""
+        self.assertNotIn('X11', gamewatch_build.project_cmake('1'))
+        window = (ROOT / 'native' / 'gamewatch_player' / 'gw_window.c').read_text(encoding='utf-8')
+        calls = window.partition('#define X11_CALLS(CALL)')[2].partition('#define X11_POINTER')[0]
+        names = set(re.findall(r'CALL\(\w+, (X\w+)\)', calls))
+        self.assertGreater(len(names), 5)
+        body = window.partition('X11_CALLS(X11_POINTER)')[2]
+        self.assertEqual(set(re.findall(r'(?<![\w"])(X[A-Z][A-Za-z]+)\(', body)), set(), 'an X11 function called without its pointer')
+        self.assertLessEqual(set(re.findall(r'p_(X\w+)', body)), names)
 
     def test_every_button_is_pressed_then_released(self):
         script = gamewatch_conversion.button_script([{'label': 'Drawn', 'place': [10, 20, 4, 6], 'keys': [-1, -1]},

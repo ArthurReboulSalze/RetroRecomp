@@ -449,10 +449,19 @@ static void mouse_button(int button, int down, int x, int y) {      /* x, y: on 
     const int at_x = (x - body_x) * 100 / size, at_y = (y - body_y) * 100 / size;
     if (held < 0 && gw_engine_control_at(at_x, at_y) >= 0) { pressing = 1; gw_engine_pointer(at_x, at_y, 1); return; }
     int desk_x, desk_y;
+    if (gw_window_moved(window, &desk_x, &desk_y)) { place_x = desk_x + body_x; place_y = desk_y + body_y; }        /* the desktop chose another place */
     SDL_GetGlobalMouseState(&desk_x, &desk_y);
     dragging = 1; drag_x = desk_x - place_x; drag_y = desk_y - place_y;
     SDL_CaptureMouse(SDL_TRUE);
 }
+
+#ifndef _WIN32
+/* Wayland lets no window place itself: there the desktop moves the one whose body is held. */
+static SDL_HitTestResult hold(SDL_Window *held_window, const SDL_Point *at, void *nothing) {
+    (void)held_window; (void)nothing;
+    return page || gw_engine_control_at((at->x - body_x) * 100 / size, (at->y - body_y) * 100 / size) >= 0 ? SDL_HITTEST_NORMAL : SDL_HITTEST_DRAGGABLE;
+}
+#endif
 
 static void handle(const SDL_Event *event) {
     int x, y;
@@ -460,6 +469,7 @@ static void handle(const SDL_Event *event) {
     case SDL_QUIT: quit = 1; break;
     case SDL_WINDOWEVENT:
         if (event->window.event == SDL_WINDOWEVENT_FOCUS_LOST) { let_go(); if (dragging) { dragging = 0; SDL_CaptureMouse(SDL_FALSE); save_place(); } }
+        if (event->window.event == SDL_WINDOWEVENT_MOVED && !dragging && gw_window_moved(window, &x, &y)) { place_x = x + body_x; place_y = y + body_y; save_place(); }
         if (event->window.event == SDL_WINDOWEVENT_RESTORED || event->window.event == SDL_WINDOWEVENT_EXPOSED) changed = 1;
         break;
     case SDL_KEYDOWN: case SDL_KEYUP: {
@@ -555,6 +565,11 @@ static int play(void) {
     SDL_SetHint(SDL_HINT_MOUSE_FOCUS_CLICKTHROUGH, "1");            /* the click that brings the window forward plays too */
     gw_window_prepare();
     if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMECONTROLLER)) { complain(SDL_GetError()); return 2; }
+#ifndef _WIN32
+    /* With no desktop to talk to, SDL takes a screen that is not there unless it was asked for: the game would run unseen. */
+    const char *asked_for = SDL_getenv("SDL_VIDEODRIVER"), *desktop = SDL_GetCurrentVideoDriver();
+    if (!(asked_for && asked_for[0]) && desktop && !strcmp(desktop, "offscreen")) { complain("No desktop was found: neither X11 nor Wayland answers."); SDL_Quit(); return 2; }
+#endif
     if (!gw_engine_start(&game)) { complain(gw_engine_error()); return 3; }
     gw_picture_draw(&console);
     first_place();
@@ -564,6 +579,9 @@ static int play(void) {
     if (!window) { complain(SDL_GetError()); return 2; }
     rr_set_window_icon(window);
     gw_window_adopt(window);
+#ifndef _WIN32
+    if (desktop && !strcmp(desktop, "wayland")) SDL_SetWindowHitTest(window, hold, NULL);
+#endif
     if (on_top) SDL_SetWindowAlwaysOnTop(window, SDL_TRUE);
     if (!getenv("RETRORECOMP_HOST_TEST_NO_AUDIO") && !SDL_InitSubSystem(SDL_INIT_AUDIO)) {
         SDL_AudioSpec want = {0};

@@ -44,6 +44,20 @@ processor or hardware fidelity is claimed. The files are the player's own: none 
   `datas/Retro-Recomp.ini`.
 * No quick states, no picture effects, no multiplayer.
 
+### On Linux
+
+The same game and the same menu. The window depends on the desktop:
+
+| Desktop | The window |
+|---|---|
+| X11 with a compositor, and Wayland through XWayland (SDL takes it first when it is there) | the console's shape, soft edges, clicks pass through the clear parts |
+| X11 without a compositor, or without a visual that carries transparency | the same shape with a hard edge |
+| Wayland with no XWayland | an ordinary window with no frame, black around the console; the desktop moves it when its body is held |
+| No desktop answers | the game says so and stops |
+
+« Always on top » and the kept place are requests to the desktop: a tiling one, or a Wayland one, may place the window where it likes. Under plain Wayland there is
+neither. The game asks X11 desktops not to switch their compositor off, as SDL otherwise does for games.
+
 **The script is limited**: it opens no file, loads no module or compiled code, and has a bound on its memory and on its work in one frame. A `.mgw` is a
 program from a stranger, and is treated as one.
 
@@ -59,7 +73,7 @@ program from a stranger, and is treated as one.
 
 ## What is tested
 
-On Windows 11, 1 January 2027, with one collection of 54 files (16 Nintendo, 24 VTech, 14 of other makers):
+**On Windows 11**, 1 January 2027, with one collection of 54 files (16 Nintendo, 24 VTech, 14 of other makers):
 
 * each game starts, moves and is heard; each button changes the game, and the mouse, the keyboard and a controller give the same game;
 * each was played at random, started again and again, for more than an hour of its own time, with no script error left;
@@ -68,7 +82,18 @@ On Windows 11, 1 January 2027, with one collection of 54 files (16 Nintendo, 24 
 These are runs by scripts: they say that the games do not stop, not that they play as the real consoles did. `tools/gamewatch_selftest.py` and
 `tests/test_gamewatch.py` need no game: they use a small one of their own.
 
-Not done: Linux, ARM and Android. On Linux the window would be an ordinary black one for now.
+**On Linux** x86-64 (Debian 13 in WSL, 1 January 2027), on screens nobody sees:
+
+* the 54 files convert, and each gives the same pictures and sound as on Windows in its check; Donkey Kong, Egg and Pac Man also over 20,000 frames of
+  the same play, menu and sizes included;
+* Donkey Kong's window was driven by mouse under Xvfb: Openbox with a compositor (xcompmgr), without one, with no window manager, without the Composite
+  extension, and in 16 bits: clear corners, Game A, drag, menu, always on top, size, place kept, a move by the desktop itself; Egg by keyboard, French layout;
+* under a Wayland compositor with no screen (Weston 14): the console's shape through XWayland, the black window without it. Neither was driven by mouse.
+
+**No real Linux desktop was looked at**: not GNOME, KDE, Cinnamon nor Steam Deck, and no real graphics card. Dragging, several screens, screen scaling and the
+icon in the task bar are to be seen there.
+
+Not done: ARM and Android.
 
 ## Licences
 

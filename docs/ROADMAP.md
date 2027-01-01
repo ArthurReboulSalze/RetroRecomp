@@ -205,7 +205,7 @@ Supported since 1.7.1 as a category of its own, emulated and 0 % native by desig
 ### LCD handhelds (Game & Watch)
 
 In development since 1 January 2027, for 1.21: emulated and 0 % native by nature, beside the ScummVM adventures ([GAME_AND_WATCH.md](GAME_AND_WATCH.md)). The 54
-games of one collection run on Windows, each in its own window. Next: the owner's play, then Linux and ARM.
+games of one collection run on Windows, each in its own window, and on Linux x86-64, on hidden screens only. Next: the owner's play, and a real Linux desktop.
 
 ## Planned after that
 

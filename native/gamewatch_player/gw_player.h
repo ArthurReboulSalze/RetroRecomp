@@ -54,6 +54,8 @@ void gw_window_prepare(void);
 int gw_window_adopt(struct SDL_Window *window);
 /* Shows `pixels` (premultiplied ARGB, w x h) as the whole window, at x, y on the desktop. */
 int gw_window_show(struct SDL_Window *window, const uint32_t *pixels, int w, int h, int x, int y);
+/* The desktop itself moved the window (a drag with Alt): 1, and where it is now. */
+int gw_window_moved(struct SDL_Window *window, int *x, int *y);
 void gw_window_close(void);
 /* The four channels of a premultiplied pixel times `part` / 255, rounded. */
 static inline uint32_t gw_scaled(uint32_t pixel, uint32_t part) {

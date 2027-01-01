@@ -22,9 +22,9 @@ class GamewatchProfile(SystemProfile):
     video_modes = ('lcd',)
     status = 'experimental'
     developer_only = True
-    linux = 'pending'
+    linux = 'witnessed'     # converted and played by scripts in WSL Debian 13, its window on a screen nobody sees, 1 January 2027; no real desktop yet (docs/GAME_AND_WATCH.md)
     scope_note = ('Emulated, 0 % native code, by nature: a .mgw file is a simulation of the console written in Lua, not its program. '
-                  'One console per window, drawn whole; no quick states; Windows only so far.')
+                  'One console per window, drawn whole; no quick states. On Linux the window was tried on hidden screens only.')
     emulated = 'A .mgw file is a simulation of the console, interpreted; it holds no program of the console, so nothing can be recompiled.'
     fallback_display = 'opcodes'
     records_play = False                # nothing is learned from a play
