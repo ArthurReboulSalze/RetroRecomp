@@ -899,7 +899,7 @@ class OldMediaMove(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
-        self.root = Path(self.temp.name)
+        self.root = Path(self.temp.name).resolve()       # a CI runner's temp folder may come under its short name (RUNNER~1)
         self.program = installation(self, self.root)
         self.games = self.root / 'Games'
         self.new = self.program / 'Artwork' / 'nes' / 'covers'
