@@ -1984,6 +1984,7 @@ retrorecomp/konami_tmnt2.py
 retrorecomp/konami_unit.py
 retrorecomp/konami_xmen.py
 retrorecomp/languages.py
+retrorecomp/leftovers.py
 retrorecomp/library.py
 retrorecomp/linux_desktop.py
 retrorecomp/live_queue.py
@@ -2776,6 +2777,7 @@ tests/test_konami_board.py
 tests/test_konami_mame_compare.py
 tests/test_languages.py
 tests/test_leaderboard.py
+tests/test_leftovers.py
 tests/test_legacy_compat.py
 tests/test_legacy_request_shape.py
 tests/test_library.py

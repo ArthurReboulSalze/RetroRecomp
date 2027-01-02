@@ -585,6 +585,7 @@ class Bridge(RunHost, SharedBaseRun, OptionsServices, GamesServices, OnlineServi
         self.scan_cancel = threading.Event()
         self.base_notice_given = False
         self.cleaning = False              # Options removes folders: no run starts meanwhile
+        self.leftovers_lock = threading.Lock()      # held while the clean-up removes one folder (ui_bridge_options.py)
         self.games_setup()
         self.online_setup()
         self.front_end_setup()
@@ -830,6 +831,7 @@ class Bridge(RunHost, SharedBaseRun, OptionsServices, GamesServices, OnlineServi
         a share that does not answer takes its time. `epoch`: the queue it is of, for a « Clear list » meanwhile."""
         self.folder_icons_at_start()
         self.move_media_at_start()
+        self.leftovers_at_start()
         with QUEUE_LOCK:
             epoch = getattr(self, 'queue_epoch', 0)
             if self.saved.get('restore_queue_at_start', True) is False:

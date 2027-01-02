@@ -236,6 +236,8 @@ INTERFACE_MODULES = frozenset(('__init__', 'i18n', 'interface_strings',
                                # Removes build folders once a game is published;
                                # it never changes what a game is or does.
                                'build_cleanup',
+                               # Removes by itself what earlier versions left on the disk, by the same rules.
+                               'leftovers',
                                # Places the player's own MSU-1 pack beside a published Super Nintendo game (a link or a copy):
                                # files the game looks for when it starts, never read by a conversion or put into a game.
                                'msu1_pack',

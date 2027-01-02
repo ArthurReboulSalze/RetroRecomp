@@ -593,6 +593,10 @@ fn disk_space(ui: &Ui, f: &mut Flow) {
         f.line(vec![Piece::Button(Act::FreeDisk, label, ready && free, tip(&ui.strings, "tip_disk_space")), Piece::Note(t("disk_space_note"))]);
         f.y -= f.px(2.0);
         f.paragraph(&status, true);
+        // what the last automatic clean-up freed (leftovers.py), in the page's language already
+        if let Some(text) = o.space.get("disk").and_then(|state| state.get("cleaned").opt_str()).filter(|text| !text.is_empty()) {
+            f.paragraph(&ui.strings.f("leftovers_last", &[("text", Arg::S(text.to_string()))]), true);
+        }
         if o.tools_space && o.space.get("tools").is_none_or(|state| state.get("phase").str() != "unavailable") {
             f.space(6.0);
             let (status, label, ready) = space_words(ui, "tools");

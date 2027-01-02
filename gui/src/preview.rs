@@ -637,7 +637,7 @@ fn preview() {
             let held = [zone("firmware_zone_jp", &ui.strings.f("firmware_zone_too_old", &[("version", Arg::S("1.00p".into()))])),
                         zone("firmware_zone_us", "2.00w"), zone("firmware_zone_eu", &ui.strings.t("firmware_zone_missing"))].join("\n");
             ui.options.statuses.insert("megacd_bios".into(), held);
-            ui.options.space.insert("disk".into(), Json::parse(r#"{"phase":"measured","removable":12,"removable_size":3221225472,"kept":1,"kept_size":1048576}"#).unwrap());
+            ui.options.space.insert("disk".into(), Json::parse(r#"{"phase":"measured","removable":12,"removable_size":3221225472,"kept":1,"kept_size":1048576,"cleaned":"53.3 GB freed: work folders of finished conversions (179), engines of former versions (4), check traces (620)."}"#).unwrap());
             ui.options.space.insert("store".into(), Json::parse(r#"{"phase":"measured","used":524288000,"free":1073741824,"available":true}"#).unwrap());
             ui.options.space.insert("boxart".into(), Json::parse(r#"{"phase":"measured","used":356515840,"thumbnail_each":262144,"cover_each":174080,"share":0.6}"#).unwrap());
             ui.options.set_text("output", r"C:\Retro-Recomp\Export\Games".into());
