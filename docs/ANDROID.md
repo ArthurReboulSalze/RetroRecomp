@@ -78,6 +78,8 @@ address. If the phone finds no network, look at its settings: some phones (Linea
 - **Light-gun games:** touch where you want to shoot. No crosshair is drawn under a finger; it comes with a controller, or with the cross of the drawn pad (menu, Options, Misc, « Touch pad »).
 - **With a controller:** Bluetooth or USB. The drawn pad goes away by itself.
 - **The game's menu:** the small round button, or your controller's Home button. It is the menu of the PC's game: looks, controls, quick saves. It opens in the app's language; you can change it there.
+- **Game & Watch:** press the buttons of the drawn console itself. A long press on the game gives two more ways: play it over the home screen (a finger moves the console, two change its size, Back opens the
+  menu), or put the console on the home screen as a widget; a touch there opens it.
 - **The name in gold** at the top is the machine shown: tap it for the list of all of them, and tap one to go straight there. With a controller, X.
 - **Its colours** are those of Retro-Recomp on your PC, your own two colours included: they come with the list of games, stay when the PC is off, and change when you change them there. Menu › Theme keeps another one.
 - **Swipe** left or right on the list to change machine; hold a game to rename or delete it.
