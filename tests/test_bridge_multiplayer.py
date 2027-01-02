@@ -589,6 +589,51 @@ class RoomGame(unittest.TestCase):
         self.looks(2)
         self.assertEqual((self.owner.mp_game_state, self.owner.mp_reconverting), ('', None))
 
+    def test_the_chat_tells_a_conversion_once_and_how_it_ended(self):
+        from retrorecomp.netplay import control
+        from retrorecomp.ui_bridge_room_games import CONVERTING, FAILED, READY
+        said = lambda: [call.args[0] for call in self.controller.say.call_args_list]
+        self.rows.append(self.copy('game'))
+        state = ['']
+        self.owner.line = Mock(state_of=lambda key: state[0])
+        self.controller.answers = [{'selection': 1, 'status': control.CHECK_OTHER}]
+        self.looks(3)
+        state[0] = 'waiting'
+        self.looks(2)
+        self.assertEqual(said(), [], 'nothing runs yet')
+        state[0] = 'running'
+        self.looks(3)
+        self.assertEqual(said(), [CONVERTING])
+        self.copy('game', 2)
+        self.owner.mp_conversion_ended('sms', 'd' * 64, 'error')        # another game of the line
+        self.owner.mp_conversion_ended('sms', self.ROM, 'success')
+        state[0], self.controller.answers = '', [{'selection': 1, 'status': control.CHECK_SAME}]
+        self.looks(5)
+        self.assertEqual(said(), [CONVERTING, READY])
+        state[0] = 'running'
+        self.looks()
+        self.owner.mp_conversion_ended('sms', self.ROM, 'error')
+        state[0] = ''
+        self.looks(2)
+        self.assertEqual(said()[2:], [CONVERTING, FAILED])
+        state[0] = 'running'
+        self.looks()
+        state[0] = ''                                           # stopped: nothing says how it ended
+        self.looks(5)
+        self.assertEqual(said()[4:], [CONVERTING, FAILED])
+        self.model.phase, self.model.players[0]['in_match'], state[0] = 'playing', True, 'running'
+        self.looks(2)
+        self.assertEqual(len(said()), 6, 'not from a match')
+
+    def test_a_host_alone_tells_nobody(self):
+        self.owner.mp_role, self.controller.picked = 'host', None
+        self.owner.line = Mock(state_of=lambda key: 'running')
+        self.looks(3)
+        self.controller.say.assert_not_called()
+        self.model.players.append({'guest': 2, 'in_match': False})
+        self.looks(3)
+        self.assertEqual(self.controller.say.call_count, 1)
+
     def test_who_makes_the_two_copies_the_same_version(self):
         from retrorecomp.netplay import control, lobby_check
         from retrorecomp.ui_bridge_room_games import core_wanted, mend

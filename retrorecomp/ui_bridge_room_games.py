@@ -5,6 +5,9 @@ copies in the collection change: a guest's answer to the pick is then read again
 again when the game is no longer the one it sent. A change is taken once it has held for two looks (the executable and its report are
 published one after the other), so within about a second, and kept for later while this PC plays the match.
 
+While it converts, the others read so in the chat (CONVERTING, then READY or FAILED, once each, in English): the lobby has no state for it, and a
+chat line is understood by a room of any version.
+
 Also here: whether the picked game is in the conversion line, and who has to do what when a guest's copy is not the host's (`mend`)."""
 from __future__ import annotations
 
@@ -14,6 +17,7 @@ from pathlib import Path
 from . import __version__
 
 LOOK_EVERY = 0.5
+CONVERTING, READY, FAILED = 'Converting this game again…', 'Ready with the new version.', 'The conversion failed.'
 
 
 def _file(path) -> tuple | None:
@@ -76,6 +80,9 @@ class RoomGames:
     mp_copies = None                # [what was picked, the copies read for it (None: not yet), the copies at the last look]
     mp_game_state = ''              # the picked game in the line: 'waiting', 'running' or ''
     mp_idle_looks = 0               # looks in a row without the reconversion the room asked for
+    mp_told = None                  # the pick whose conversion the chat was told of, until its end is told too
+    mp_outcome = None               # how that conversion ended (True: a game was made), None while it runs
+    mp_gone_looks = 0               # looks in a row without it in the line, its end unheard of (stopped)
 
     def mp_in_line(self, machine, identity) -> str:
         """That game in the conversion line: 'running', 'waiting' (its ROM being looked for included) or ''."""
@@ -87,6 +94,35 @@ class RoomGames:
         for chosen, *_ in getattr(self, 'deferred_reconversions', None) or ():
             pairs.extend(chosen)
         return 'waiting' if any((game.system, game.identity) == (machine, identity) for game, _ in pairs) else ''
+
+    def mp_conversion_ended(self, machine, identity, status):
+        """A conversion of the line ended (ui_bridge.Messages, from its threads): the one the chat was told of, or another."""
+        if self.mp_told == (machine, identity):
+            self.mp_outcome = status in ('success', 'current', 'existing')
+
+    def mp_tell_conversion(self, picked, state, settled):
+        """The chat's lines about the picked game's conversion. `settled`: the room has the copies as they are now."""
+        if self.mp_told is not None and self.mp_told != picked[:2]:
+            self.mp_told = None                             # another game is picked: nobody waits for that one
+        if state == 'running':
+            self.mp_gone_looks = 0
+            if self.mp_told is None:
+                self.mp_told, self.mp_outcome = picked[:2], None
+                self.mp_call('say', CONVERTING)
+            return
+        if self.mp_told is None or state:
+            return
+        self.mp_gone_looks += 1
+        if self.mp_outcome is None and self.mp_gone_looks < 4:
+            return                                          # its end is on its way here
+        if not self.mp_outcome:
+            self.mp_told = None
+            self.mp_call('say', FAILED)
+        elif settled:
+            from .netplay import control
+            self.mp_told = None
+            if self.mp_role == 'host' or (self.mp_own_answer() or {}).get('status') == control.CHECK_SAME:
+                self.mp_call('say', READY)                  # still another version: the check says it, under the name
 
     def mp_watch_reconvert(self):
         """The reconversions asked from the room. Over once the game's report was written again and it left the line, or once nothing holds
@@ -132,7 +168,10 @@ class RoomGames:
             self.mp_game_state, self.mp_version = state, -1         # the room is drawn again
         rows = copies(self.compiled_inventory.snapshot(), game['machine'], game['rom'])
         seen, picked = signature(rows), (game['machine'], game['rom'], None if host else selection)
-        if self.mp_copies is None or self.mp_copies[0] != picked:
+        fresh = self.mp_copies is None or self.mp_copies[0] != picked
+        if not playing and (not host or len(model.players) > 1):
+            self.mp_tell_conversion(picked, state, not fresh and seen == self.mp_copies[1])
+        if fresh:
             self.mp_copies = [picked, None, seen]           # read once more: it may have changed since the pick was answered
             return
         known, self.mp_copies[2] = self.mp_copies[2], seen

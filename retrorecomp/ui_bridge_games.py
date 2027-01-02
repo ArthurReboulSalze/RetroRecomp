@@ -1281,6 +1281,7 @@ class GamesServices(BundleServices, CoverApplier):
         if kind == 'reconverted':
             system, identity, status, message = rest
             self.channel.event('reconverted', system=system, identity=identity, status=status, message=message)
+            self.mp_conversion_ended(system, identity, status)
             with self.cover_lock:
                 request = self.cover_list.finished((system, identity), status in ('success', 'current'), message)
                 if request is not None:

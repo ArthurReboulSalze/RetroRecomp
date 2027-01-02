@@ -787,7 +787,7 @@ class LobbyController:
             entry = self._entry
         if entry is None:
             return 'no game is picked'
-        self.worker.call('lobby_launch', game=self.game_for(entry), settings=settings or {}, need_ready=need_ready,
+        self.worker.call('lobby_launch', game={**self.game_for(entry), 'report': str(entry.report or '')}, settings=settings or {}, need_ready=need_ready,
                          keep_open=bool(keep_open))
         return ''
 

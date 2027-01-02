@@ -274,6 +274,8 @@ class Messages:
                 bridge.finished += 1
                 bridge.results[key] = value
                 bridge.channel.event('job_result', key=key, result=told(value, bridge.language))
+                if (item := bridge.items.get(key)) is not None:
+                    bridge.mp_conversion_ended(item.system, item.sha256, value.get('status'))
             bridge.counts()
         elif kind == 'prep_progress':
             self.preparation(*rest)
