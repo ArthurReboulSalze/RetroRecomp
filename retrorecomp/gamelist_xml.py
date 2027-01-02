@@ -29,8 +29,10 @@ import logging
 import os
 from pathlib import Path
 import re
+import stat
 import tempfile
 import threading
+import time
 import xml.etree.ElementTree as ET
 
 from .game_logs import swallowed
@@ -508,9 +510,13 @@ class _Users:
     def forget(self, picture: Path) -> None:
         self.pictures.pop(_fold(picture.name), None)
 
-    def save(self) -> None:
-        if self.writable and (self.pictures or self.path.exists()):
-            _keep(self.path, {'schema': self.SCHEMA, 'folders': self.folders, 'pictures': self.pictures})
+    def save(self) -> bool:
+        """False when the record does not hold what is here."""
+        if not self.writable:
+            return False
+        if not self.pictures and not self.path.exists():
+            return True
+        return _keep(self.path, {'schema': self.SCHEMA, 'folders': self.folders, 'pictures': self.pictures})
 
 
 def _refusal(picture: Path, error: OSError) -> None:
@@ -722,75 +728,173 @@ def _drop_empty(*places: Path) -> None:
             break
 
 
-def _move_covers(folder: Path) -> None:
+_PICTURES = ('.png', '.jpg', '.jpeg', '.webp', '.bmp', '.gif')
+
+
+def _old_covers(folder: Path) -> Path:
+    return folder.parent / MEDIA / folder.name / COVERS
+
+
+def _counted(number: int, one: str, many: str) -> str:
+    return f'{number:,} {one if number == 1 else many}'
+
+
+class _Told:
+    """What the move of the covers says in the log (English), for the first start of 1.21: a line when there is something to
+    move (`total`: the pictures 1.20.0 recorded that are still at their old place), one at the end with what was done, and what
+    a disk refused. Nothing when there is nothing to move."""
+
+    def __init__(self, say=None, total=0):
+        self.say, self.total = say or (lambda line: None), total
+        self.begun, self.started = time.monotonic(), False
+        self.moved = self.taken = self.failed = self.yours = 0
+        self.error, self.places = '', set()
+
+    def moving(self) -> None:
+        if not self.started:
+            self.started = True
+            self.say('Moving the covers for front-ends to the Artwork folder: '
+                     f'{_counted(self.total, "picture", "pictures")}…')
+
+    def refused(self, number: int, error) -> None:
+        self.failed += number
+        self.error = self.error or f'{type(error).__name__}: {error}'
+
+    def away(self, place: Path, error: OSError) -> None:
+        self.say(f'Covers not moved from {place}: it does not answer ({type(error).__name__}: {error}). '
+                 'Tried again at the next start.')
+
+    def stay(self, old: Path, ours: int) -> None:
+        """The pictures still in `old` that are the player's (`ours`: those of them we know are not)."""
+        try:
+            with os.scandir(old) as entries:
+                left = sum(entry.is_file() and entry.name.lower().endswith(_PICTURES) for entry in entries) - ours
+        except OSError:
+            return
+        if left > 0:
+            self.yours += left
+            self.places.add(old.parent.parent)
+
+    def done(self) -> None:
+        if self.started:
+            spent = time.monotonic() - self.begun
+            parts = [f'{self.moved:,} moved']
+            if self.yours:
+                where = next(iter(self.places)) if len(self.places) == 1 else 'their media folders'
+                parts.append(f'{self.yours:,} of yours {"stays" if self.yours == 1 else "stay"} in {where}')
+            if self.taken:
+                parts.append(f'{self.taken:,} {"stays" if self.taken == 1 else "stay"} there: another games folder has a '
+                             'picture of that name')
+            self.say(f'Covers: done in {"under 1" if spent < 1 else f"{spent:,.0f}"} s, {", ".join(parts)}.')
+        if self.failed:
+            self.say(f'Covers: {_counted(self.failed, "picture", "pictures")} could not be moved, tried again at the next start '
+                     f'({self.error}).')
+
+
+def _move_covers(folder: Path, told: _Told | None = None) -> None:
     """The covers 1.20.0 and before put at <games folder>/media/<machine folder>/covers go to the new place. Ours only: the
     names of the folder's record whose picture still has the hash written there. On the same disk the file is renamed (nothing
-    is written); else its copy is whole before the old file goes. A name another picture holds is left where it is, and whatever could not move is tried again the next time. Nothing moves
-    when the data folder is redirected: the games folder may then be the player's and the new place a scratch one."""
+    is written); else its copy is whole before the old file goes. A name another picture holds is left where it is, and
+    whatever could not move is tried again the next time. Nothing moves when the data folder is redirected: the games folder may
+    then be the player's and the new place a scratch one. `told` counts what the window's start says."""
     from .compiled_games import linked
+    told = told or _Told()
     tree = folder.parent / MEDIA
-    old = tree / folder.name / COVERS
+    old = _old_covers(folder)
     new = artwork_directory() / folder.name / COVERS
     try:
+        os.stat(tree)                   # raises on a disk that does not answer; is_dir() would only say « no »
         # a linked folder is the player's arrangement; a new place that is linked to the old one has the pictures already
         if not tree.is_dir() or any(linked(part) for part in (tree, old.parent, old) if os.path.lexists(part)) or (new.is_dir() and old.is_dir() and old.samefile(new)):
             return
-    except OSError:
+    except (FileNotFoundError, NotADirectoryError):
         return
-    ours = _our_covers(folder)
-    if not ours or data_directory() != real_data_directory():
+    except OSError as error:
+        told.away(tree, error)
         return
-    users, failed, moving = _Users(folder), False, []
-    if not users.writable:
+    if data_directory() != real_data_directory():
         return
-    for name, written in ours.items():
-        source, target = old / name, new / name
-        try:
-            if not source.is_file():
-                continue
-            data = source.read_bytes()
-            if _sha(data) != written:
-                continue        # the player changed it: theirs now
-            if target.exists() and _sha(target.read_bytes()) != written:
-                continue        # the same machine and file name in another games folder got there first
-        except OSError as error:
-            failed = True
-            _log.info('cover not moved, tried again later (%s): %s', error, source)
-            continue
-        moving.append((source, target, data))
-        if not users.has(target, folder):       # its game is not known until this folder is written
-            users.claim(target, folder, '', written)
-    users.save()                                # first: a picture moved is never taken for the player's
-    for source, target, data in moving:
-        try:
-            if not target.exists():
-                target.parent.mkdir(parents=True, exist_ok=True)
-                try:
-                    os.replace(source, target)
+    ours, taken, failed = _our_covers(folder), 0, 0
+    if ours:
+        users, moving = _Users(folder), []
+        for name, written in ours.items() if users.writable else ():
+            source, target = old / name, new / name
+            try:
+                if not source.is_file() or _sha(source.read_bytes()) != written:
+                    continue        # gone, or the player changed it: theirs now
+                if target.exists() and _sha(target.read_bytes()) != written:
+                    taken += 1      # the same machine and file name in another games folder got there first
                     continue
-                except OSError:         # another disk, or a file held: a copy, then the old file goes
-                    _atomic(target, data)
-            source.unlink()
-        except OSError as error:
-            failed = True
-            _log.info('cover not moved, tried again later (%s): %s', error, source)
-    _drop_empty(old, old.parent, tree)
-    if failed:
-        _drop_empty(new, new.parent, new.parent.parent)      # a kind's folder is there only when it holds something
+            except OSError as error:
+                failed += 1
+                told.refused(1, error)
+                _log.info('cover not moved, tried again later (%s): %s', error, source)
+                continue
+            moving.append((source, target, written))
+            told.moving()
+            if not users.has(target, folder):       # its game is not known until this folder is written
+                users.claim(target, folder, '', written)
+        if moving and not users.save():             # first: a picture moved is never taken for the player's
+            failed += len(moving)
+            told.refused(len(moving), OSError('their record cannot be written'))
+            moving = []
+        for source, target, written in moving:
+            try:
+                if not target.exists():
+                    target.parent.mkdir(parents=True, exist_ok=True)
+                    try:
+                        os.replace(source, target)
+                        told.moved += 1
+                        continue
+                    except OSError:         # another disk, or a file held: a copy, then the old file goes
+                        data = source.read_bytes()
+                        if _sha(data) != written:
+                            continue
+                        _atomic(target, data)
+                source.unlink()
+                told.moved += 1
+            except OSError as error:
+                failed += 1
+                told.refused(1, error)
+                _log.info('cover not moved, tried again later (%s): %s', error, source)
+    told.taken += taken
+    told.stay(old, taken + failed)
+    if ours:
+        _drop_empty(old, old.parent, tree)
+        if failed:
+            _drop_empty(new, new.parent, new.parent.parent)      # a kind's folder is there only when it holds something
 
 
-def move_old_media(roots, folders=()) -> None:
-    """Once per start (the window): move the covers of the machine folders of these games folders, and of these other folders."""
-    places = dict.fromkeys(map(Path, folders))
+def _to_move(folder: Path) -> int:
+    """How many of the pictures 1.20.0 recorded for this folder are still at their old place (one listing, nothing read)."""
+    ours = _our_covers(folder)
+    if not ours:
+        return 0
+    present = _files(_old_covers(folder)) or set()
+    return sum(_fold(name) in present for name in ours)
+
+
+def move_old_media(roots, folders=(), say=None) -> None:
+    """Once per start (the window): move the covers of the machine folders of these games folders, and of these other folders.
+    `say` gets the lines of the log (_Told)."""
+    places, silent = dict.fromkeys(map(Path, folders)), []
     for root in map(Path, roots):
         try:
-            if (root / MEDIA).is_dir():
+            if stat.S_ISDIR(os.stat(root / MEDIA).st_mode):
                 places.update(dict.fromkeys(path for path in root.iterdir() if path.is_dir()))
-        except OSError:
+        except (FileNotFoundError, NotADirectoryError):
             pass
+        except OSError as error:
+            silent.append((root / MEDIA, error))
+    told = _Told(say, sum(_to_move(folder) for folder in places))
+    for place, error in silent:
+        told.away(place, error)
     for folder in places:
+        if any(folder.parent / MEDIA == place for place, _ in silent):
+            continue                                    # said already
         with _write_lock:
-            _move_covers(folder)
+            _move_covers(folder, told)
+    told.done()
 
 
 def write_folder(folder, games, cards, *, names=None) -> bool:

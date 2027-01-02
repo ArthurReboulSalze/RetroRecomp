@@ -58,7 +58,9 @@ int SDL_main(int argc, char *argv[]) {
     return 9;
 }
 void gpu_set_vblank_callback(gpu_vblank_cb callback) { vblank = callback; }
-void gpu_get_display_info(GpuDisplayInfo *info) { *info = (GpuDisplayInfo){0, 0, 320, 240, 240, 0, 0}; }
+/* RR_SHORT: a picture of 224 rows, 8 rows down a television's 240, as many games have: the rows a light gun is aimed in are then not those shown (Overscan crop). */
+static int rows_cut(void) { static int asked = -1; if (asked < 0) asked = SDL_getenv("RR_SHORT") ? 8 : 0; return asked; }
+void gpu_get_display_info(GpuDisplayInfo *info) { *info = (GpuDisplayInfo){0, 0, 320, 240u - 2u * (unsigned)rows_cut(), 240, 0, 0}; }
 uint32_t gpu_display_pixel_argb(const GpuDisplayInfo *info, uint32_t x, uint32_t y) { (void)info; return x ^ y; }
 void gpu_depth24_stage_scanout(const GpuDisplayInfo *info, uint32_t *out, uint32_t pitch, int field) { (void)info; (void)out; (void)pitch; (void)field; }
 void psx_execution_counts(uint64_t *native, uint64_t *interpreted, uint64_t *missed) { if (native) *native = 0; if (interpreted) *interpreted = 0; if (missed) *missed = 0; }
@@ -100,6 +102,35 @@ int sio_toggle_pad_mode(int slot) {
 #endif
     return 1;
 }
+/* The light gun (PSX-SPX: 63h 5Ah, the buttons low when pressed, the place). RR_GUN_LOG: a file of what each port was given, a line a change. */
+static int device[2];
+static uint8_t gun[2][8];
+void sio_set_port_device(int slot, int kind) { device[slot] = kind; }
+int sio_get_port_device(int slot) { return device[slot]; }
+void sio_set_guncon_state(int slot, uint16_t buttons, uint16_t x, uint16_t y) {
+    const uint8_t now[8] = {0x63, 0x5A, buttons & 255, buttons >> 8, x & 255, x >> 8, y & 255, y >> 8};
+    const char *path = SDL_getenv("RR_GUN_LOG");
+    if (memcmp(gun[slot], now, 8) && path) {
+        FILE *log = fopen(path, "a");
+        if (log) { fprintf(log, "%d %04x %d %d\n", slot + 1, buttons, x, y); fclose(log); }
+    }
+    memcpy(gun[slot], now, 8);
+}
+void rr_port_answer(int slot, uint8_t out[8]);
+void rr_port_answer(int slot, uint8_t out[8]) { memcpy(out, gun[slot], 8); }
+int psx_video_timing_is_pal(void) { return 0; }
+void gpu_get_crtc_debug(uint32_t *x1, uint32_t *x2, uint32_t *y1, uint32_t *y2, uint32_t *hres1, uint32_t *hres2) { *x1 = *x2 = *y1 = *y2 = *hres1 = *hres2 = 0; }
+int guncon_map_pointer(double fx, double fy, uint32_t x1, uint32_t x2, uint32_t y1, uint32_t y2, int pal, uint16_t *gx, uint16_t *gy) {
+    (void)x1; (void)x2; (void)y1; (void)y2; (void)pal;
+    const int lit = fx >= 0 && fx <= 1 && fy >= 0 && fy <= 1;
+    *gx = lit ? (uint16_t)(2 + fx * 1000) : GUNCON_NO_LIGHT_X;
+    *gy = lit ? (uint16_t)(fy * 1000) : GUNCON_NO_LIGHT_Y;
+    return lit;
+}
+uint16_t guncon_host_buttons(int trigger, int a, int b, int no_light, int offscreen_shot, int *out_no_light) {
+    *out_no_light = no_light || offscreen_shot;
+    return (uint16_t)(0xFFFF & ~((trigger ? 1 << 13 : 0) | (a ? 1 << 3 : 0) | (b ? 1 << 14 : 0)));
+}
 void sio_get_pad_rumble(int slot, uint8_t *small, uint8_t *large) { (void)slot; *small = *large = 0; }
 void freeze_heartbeat_start(const char *name) { (void)name; }
 void debug_server_set_shutdown_callback(void (*callback)(void)) { (void)callback; }
@@ -121,7 +152,7 @@ void gl_renderer_set_swap_interval(int interval) { (void)interval; }
 void gl_renderer_set_cpu_auth_dual(int on) { (void)on; }
 void gl_renderer_set_dithering(int mode) { (void)mode; }
 int gl_renderer_capture_display_hires(uint32_t *out, int pitch, int x, int y, int w, int h) { (void)out; (void)pitch; (void)x; (void)y; ++card_pictures; return w * h * card_scale * card_scale; }
-void rr_display_place(int place[7]) { static const int ntsc[7] = {8, 15, 350, 0, 240, 0, 1}; memcpy(place, ntsc, sizeof ntsc); }
+void rr_display_place(int place[7]) { static const int ntsc[7] = {8, 15, 350, 0, 240, 0, 1}; memcpy(place, ntsc, sizeof ntsc); place[3] = rows_cut(); }
 void rr_card_opened(void) {}
 int rr_card_multisample(int samples) { return samples; }
 void rr_card_texture_filter(int mode) { (void)mode; }

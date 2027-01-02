@@ -46,6 +46,8 @@ pub enum Tool {
     /// The line of what goes on (work.rs): the × of a download, and the words that open « My phone ».
     WorkStop,
     WorkPhone,
+    /// The × of a scan: it stops it, then it closes what it found.
+    ScanStop,
 }
 
 /// What is under the pointer in the front-end.
@@ -294,7 +296,7 @@ pub fn layout(ui: &Ui, text: &mut Text, s: Scale, area: Rect) -> WallLayout {
     }
     if let Some((_, pieces)) = &l.work {
         // what a press on it does, as the strip of the other pages does (view.rs)
-        l.tools.extend(pieces.iter().filter_map(|piece| piece.stop).map(|rect| (Tool::WorkStop, rect)));
+        l.tools.extend(pieces.iter().filter_map(|piece| piece.stop.map(|rect| (if piece.scan { Tool::ScanStop } else { Tool::WorkStop }, rect))));
         l.tools.extend(pieces.iter().filter(|piece| piece.phone).map(|piece| (Tool::WorkPhone, piece.rect)));
     }
     l
@@ -353,7 +355,8 @@ fn strip_layout(ui: &Ui, text: &mut Text, z: &Sizes, l: &mut WallLayout) {
         push(l, tool, x1 - icon_w, x1);
         x1 -= icon_w + gap;
     }
-    if ui.games.working {
+    // (a scan the player asked says itself on the line of what goes on)
+    if ui.games.working && ui.games.scan.as_ref().is_none_or(|scan| !scan.on) {
         let words = ui.tr("front_end_scanning");
         let width = text.width(&words, z.status()) + z.cx(6.0);
         push(l, Tool::Status, x1 + gap - width, x1 + gap);
@@ -481,7 +484,7 @@ pub fn hit(ui: &Ui, l: &WallLayout, x: i32, y: i32) -> Option<WHit> {
     }
     if let Some((row, _)) = l.work.as_ref().filter(|(row, _)| row.contains(x, y)) {
         debug_assert!(row.bottom() <= l.details.y);
-        return l.tools.iter().find(|(tool, rect)| matches!(tool, Tool::WorkStop | Tool::WorkPhone) && rect.contains(x, y)).map(|(tool, _)| WHit::Tool(*tool));
+        return l.tools.iter().find(|(tool, rect)| matches!(tool, Tool::WorkStop | Tool::WorkPhone | Tool::ScanStop) && rect.contains(x, y)).map(|(tool, _)| WHit::Tool(*tool));
     }
     if l.strip.contains(x, y) {
         if let Some((tool, _)) = l.tools.iter().find(|(_, rect)| rect.contains(x, y)) {
@@ -1444,7 +1447,14 @@ pub fn tool_tip(ui: &Ui, tool: Tool, columns: usize) -> String {
         Tool::Close => ui.tr("front_end_close"),
         Tool::WorkStop => ui.tr("knowledge_cancel"),
         Tool::WorkPhone => format!("{}\n{}", ui.strip.shown().map(|item| item.text.clone()).unwrap_or_default(), ui.tr("phone_work_tip")),
-        Tool::Scan => format!("{}\n{}", ui.tr("scan_games"), ui.tr("tip_scan_games")),
+        Tool::ScanStop => ui.tr(if ui.games.scan.as_ref().is_some_and(|scan| scan.on) { "stop" } else { "close" }),
+        Tool::Scan => match ui.wall.shown_machines().as_deref() {
+            Some([id]) => {
+                let name = ui.systems.get(id).map_or(id.clone(), |system| system.label.clone());
+                format!("{}\n{}", ui.strings.f("scan_system", &[("system", name.into())]), ui.tr("tip_scan_system"))
+            }
+            _ => format!("{}\n{}", ui.tr("scan_games"), ui.tr("tip_scan_games")),
+        },
     }
 }
 

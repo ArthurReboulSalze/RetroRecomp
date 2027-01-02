@@ -137,6 +137,14 @@ class LiveLine:
             return (sum(entry.state == 'running' for entry in self.tasks),
                     sum(entry.state in ('done', 'stopped') for entry in self.tasks), len(self.tasks))
 
+    def state_of(self, key) -> str:
+        """A game in this line, by one of its keys (`Entry.keys`, as ('id', system, identity)): 'running', 'waiting' or ''."""
+        with self.condition:
+            states = {entry.state for entry in (*self.rows, *self.tasks) if key in entry.keys}
+            if 'running' in states:
+                return 'running'
+            return 'waiting' if 'reserved' in states or ('waiting' in states and not self.cancel.is_set()) else ''
+
     def pending_rows(self):
         """The global numbers of the rows not finished yet: reserved or running, and waiting unless Stop was chosen."""
         with self.condition:

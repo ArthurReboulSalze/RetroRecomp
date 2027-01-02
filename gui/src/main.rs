@@ -74,12 +74,16 @@ mod phone_card;
 #[cfg(test)]
 mod phone_tests;
 mod png;
+mod pressed;
 mod process;
 mod progress;
 mod prompt;
 mod qr;
 mod raster;
 mod roms;
+mod scan;
+#[cfg(test)]
+mod scan_scenes;
 mod runtime;
 mod sheet;
 mod strip;

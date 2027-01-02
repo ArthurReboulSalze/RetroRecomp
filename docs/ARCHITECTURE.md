@@ -367,7 +367,9 @@ the ROM names (a title that changed); unrelated files and other ROM revisions
 are preserved. Any other EXE of the same ROM (`Title - Copy.exe`, or the
 `Title (2).exe` Explorer pastes) is the player's copy: it stays,
 unless the answer is « Remove » to the window's question before the conversion
-(`retrorecomp/player_copies.py`).
+(`retrorecomp/player_copies.py`), or unless it was made with another core than the
+one the player named for this conversion: the new game then replaces the versions
+proved to be this game made with that other core (`retrorecomp/one_version.py`).
 
 ## Responsibilities
 
@@ -462,7 +464,7 @@ credits' list). The bridge opens only the addresses it must work out: the FAQ, t
 | `ui_bridge_games.py`, `reconvert_run.py`, `cover_requests.py` | Compiled Games, reconversions, box art |
 | `ui_bridge_online.py`, `board_data.py` | the account, sharing, the leaderboard (Game memory is read by the window itself: `gui/src/memory.rs`) |
 | `ui_bridge_front_end.py` | the front-end |
-| `ui_bridge_multiplayer.py`, `ui_bridge_nearby.py`, `multiplayer_services.py` | multiplayer |
+| `ui_bridge_multiplayer.py`, `ui_bridge_room_games.py`, `ui_bridge_nearby.py`, `multiplayer_services.py` | multiplayer |
 | `ui_bridge_extras.py` | the FAQ's address, the credits' music, updates, build tools, reports, estimates, patches, firmware search |
 | `queue_import.py`, `conversion_run.py`, `shared_run.py` | what a queued path becomes, a conversion line, the sends after a batch |
 

@@ -719,7 +719,7 @@ class JudgeModuleTests(unittest.TestCase):
         # data_places (29 December 2026): the place of each loose file of the converter's own data folder; it moves whole files and reads none
         # (tests/test_data_places.py).
         self.assertEqual(stamp_inputs.JUDGE_MODULES, {'one_reading', 'freshness', 'batch', 'scan_levels', 'random_routes', 'paths', 'data_places',
-                                                     'imported_store', 'route_verdict', 'format_routing', 'recovered', 'editions', 'amiga_edition', 'same_game', 'amiga_same_game',
+                                                     'imported_store', 'route_verdict', 'format_routing', 'recovered', 'editions', 'amiga_edition', 'one_version', 'title_saves', 'same_game', 'amiga_same_game',
                                                      'machine_icon_pins', 'request_rows', 'disc_digests', 'neogeo_homebrew', 'neogeo_neofree', 'gba_emibios', 'bundled_file',
                                                      'report_folders'})
         # The identity trailer is bytes of the published file: a host input of every machine, beside publishing.

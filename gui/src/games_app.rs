@@ -11,6 +11,7 @@ use crate::json::{obj, Json};
 use crate::overlay::{Choice, Dialog, Dropdown, Item, Menu, Overlay, Picker, PickerWords};
 use crate::paint::{thumb, Scale};
 use crate::prompt::{Button, Field, Prompt};
+use crate::scan::{Hit, Scan, What};
 use crate::sheet::{Answer, Need, Sheet, SheetRow, Tone};
 use crate::view::Target;
 use std::collections::HashSet;
@@ -24,6 +25,8 @@ pub enum GAct {
     Host,
     Console(usize),
     State(usize),
+    /// A machine's right click in « Moderne »'s side bar.
+    Scan(What),
     Play,
     Favorite,
     /// « Rename »: the prompt for one game's shown name; its OK, and « Original name » (game_names.py: presentation only).
@@ -263,6 +266,7 @@ impl App {
             GPending::Started => {
                 if error.is_some() || !answer.get("started").bool() {
                     self.ui.games.working = false;
+                    self.ui.games.scan.take_if(|scan| scan.on);
                     self.ui.games.note = None;
                 }
                 if let Some(error) = error {
@@ -367,16 +371,26 @@ impl App {
     pub(crate) fn games_event(&mut self, name: &str, event: &Json) -> bool {
         match name {
             "games_progress" => {
-                self.ui.games.note = Some(self.ui.strings.f("scanned_games", &[("count", Arg::N(event.get("count").num()))]));
+                if let Some(scan) = self.ui.games.scan.as_mut().filter(|scan| scan.on) {
+                    scan.told(event);
+                }
             }
             "games_done" => {
                 let games = &mut self.ui.games;
                 // a Refresh the player pressed meanwhile runs next: still searching
                 games.working = event.get("waiting").bool();
-                games.note = event.get("error").opt_str().map(|_| self.ui.strings.t("scan_failed"));
+                games.note = None;
+                match games.scan.as_mut().filter(|scan| scan.on) {
+                    // the one pressed meanwhile starts now
+                    Some(scan) if games.working => *scan = crate::scan::Scan::begun(std::mem::take(&mut scan.what)),
+                    Some(scan) => scan.ended(event),
+                    None => games.note = event.get("error").opt_str().map(|_| self.ui.strings.t("scan_failed")),
+                }
                 games.unidentified = event.get("unidentified").arr().iter().map(|name| name.str().to_string()).collect();
                 games.rebuilt = event.get("rebuilt").num() as usize;
-                self.take_games(event.get("games").arr());
+                if !event.get("games").is_null() {           // (a list that could not be made leaves the one shown)
+                    self.take_games(event.get("games").arr());
+                }
                 self.wall_list_changed(true);
             }
             "games_changed" => self.reload_games(),
@@ -792,13 +806,40 @@ impl App {
         self.games_request("play", obj([("key", key.clone().into())]), GPending::Play(key));
     }
 
-    fn scan_games(&mut self, folder: Option<String>) {
+    /// A scan the player asked, from the list, a machine's right click or the front-end.
+    pub(crate) fn scan_games(&mut self, what: What) {
         if self.ui.games.working {
             return;
         }
-        self.ui.games.working = true;
-        self.ui.games.note = Some(self.ui.tr("scanning_games"));
-        self.games_request("games_scan", obj([("folder", folder.into())]), GPending::Started);
+        // (at once: the folders are counted next, and the converter says the rest as it goes: scan_progress.py)
+        let line = format!("{}…", self.ui.scan_log_title(&what));
+        self.ui.log.push(&line);
+        let (folder, systems) = match &what {
+            What::All => (Json::Null, Json::Null),
+            What::Machines(ids) => (Json::Null, ids.clone().into()),
+            What::Folder(folder) => (folder.clone().into(), Json::Null),
+        };
+        (self.ui.games.working, self.ui.games.note, self.ui.games.scan) = (true, None, Some(Scan::begun(what)));
+        self.games_request("games_scan", obj([("folder", folder), ("systems", systems)]), GPending::Started);
+    }
+
+    /// « Scan »: the machine picked beside the list, else every one.
+    fn scan_picked(&self) -> What {
+        self.ui.scan_machine().map_or(What::All, |system| What::Machines(vec![system.id.clone()]))
+    }
+
+    /// Stop, « Scan all systems » or the × of its panel, and the front-end's own × for the first and the last.
+    pub(crate) fn scan_press(&mut self, hit: Hit) {
+        match hit {
+            Hit::Stop => {
+                if let Some(scan) = self.ui.games.scan.as_mut().filter(|scan| scan.on && !scan.stopping) {
+                    scan.stopping = true;
+                    self.games_request("games_scan_stop", Json::Obj(Vec::new()), GPending::Plain);
+                }
+            }
+            Hit::All => self.scan_games(What::All),
+            Hit::Close => self.ui.games.scan = None,
+        }
     }
 
     fn ask_explored(&mut self) {
@@ -905,6 +946,7 @@ impl App {
                 self.ui.games.note = None;
                 self.refilter_games();
             }
+            GAct::Scan(what) => self.scan_games(what),
             GAct::State(index) => {
                 self.ui.games.state = index;
                 self.ui.games.note = None;
@@ -1165,7 +1207,7 @@ impl App {
             self.games_request("lookup_answer", obj([("folder", folder.into())]), GPending::Plain);
         } else if purpose == "games_folder" {
             if let Some(folder) = paths.and_then(|paths| paths.into_iter().next()) {
-                self.scan_games(Some(folder));
+                self.scan_games(What::Folder(folder));
             }
         } else if let Some(key) = purpose.strip_prefix("cover:") {
             if let Some(path) = paths.and_then(|paths| paths.into_iter().next()) {
@@ -1196,7 +1238,9 @@ impl App {
             Btn::Queue => self.show_games(false),
             Btn::Library => self.show_games(true),
             Btn::Play => self.play(),
-            Btn::ScanGames => self.scan_games(None),
+            Btn::ScanGames => self.scan_games(self.scan_picked()),
+            Btn::ScanAll => self.scan_games(What::All),
+            Btn::ScanStop => self.scan_press(Hit::Stop),
             Btn::ScanFolder => {
                 let title = self.ui.tr("scan_folder");
                 let start = self.home_dir.clone();
@@ -1217,6 +1261,15 @@ impl App {
         }
         match target {
             Target::GMachine(index) if !right => self.games_act(GAct::Console(index)),
+            Target::GMachine(index) => {
+                let system = index.checked_sub(1).and_then(|at| self.ui.system_order.get(at)).and_then(|id| self.ui.systems.get(id));
+                let (label, what) = system.map_or_else(|| (self.ui.tr("scan_all"), What::All), |system| {
+                    (self.ui.strings.f("scan_system", &[("system", system.label.clone().into())]), What::Machines(vec![system.id.clone()]))
+                });
+                let item = Item::Command { label, enabled: !self.ui.games.working, action: Action::Games(GAct::Scan(what)) };
+                self.ui.overlay = Some(Overlay::Menu(Menu::new((x, y), vec![item])));
+            }
+            Target::Scan(hit) if !right => self.scan_press(hit),
             Target::GConsole if !right => {
                 let entries = crate::games::console_entries(&self.ui);
                 let mut list = Dropdown::new(l.console, entries, self.ui.games.console, |index| Action::Games(GAct::Console(index)));

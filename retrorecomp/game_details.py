@@ -56,6 +56,11 @@ def public_url(value):
     return ''
 
 
+def _write_bytes(path, payload):
+    from .artwork import _atomic
+    _atomic(path, payload)
+
+
 class Cards:
     def __init__(self, directory=None):
         self.directory = (directory or data_directory())/'game-cards'
@@ -140,6 +145,23 @@ class Cards:
         cover = self.load(game).get('cover', {})
         path = self.folder(game)/'cover.png'
         return path if isinstance(cover, dict) and cover.get('override') is True and path.is_file() else None
+
+    def carry(self, former, game):
+        """The card of a version made from another file (one_version.py), for the game that replaced it: its texts where the new card has none
+        and its box art, unless the player chose or removed the new one's. The former card stays."""
+        with _lock:
+            source, folder, old, data = self.folder(former), self.folder(game), self.load(former), self.load(game)
+            if not (source/'card.json').is_file():
+                return
+            texts = [card.get('languages') if isinstance(card.get('languages'), dict) else {} for card in (old, data)]
+            data['languages'] = {**texts[0], **texts[1]}
+            folder.mkdir(parents=True, exist_ok=True)
+            if not (self.override(game) or self.removed(game)) and isinstance(old.get('cover'), dict):
+                for name in ('cover.png', REMOVED):
+                    if (source/name).is_file():
+                        _write_bytes(folder/name, (source/name).read_bytes())
+                data['cover'] = old['cover']
+            self._save(game, data)
 
     def removed(self, game):
         """The player removed this game's box art: the machine's icon stands for it, and nothing found by itself (the

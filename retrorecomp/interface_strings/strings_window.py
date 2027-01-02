@@ -14,7 +14,6 @@ STRINGS = {
     'recompile_new_paths': ('New paths ({count})', 'Nouveaux chemins ({count})'),
     'new_paths_question': ('Playing found new paths in these games. Untick the ones to leave for later.', 'Tes parties ont trouvé de nouveaux chemins dans ces jeux. Décoche ceux à laisser pour plus tard.'),
     'scanning_games': ('Checking your collection…', 'Vérification de ta collection…'),
-    'scanned_games': ('{count} games checked…', '{count} jeux vérifiés…'),
     'reconvert': ('Reconvert', 'Reconvertir'),
     'rescan': ('Rescan', 'Rescanner'),
     'reconverting_games': ('Recompiling selected games…', 'Recompilation des jeux sélectionnés…'),

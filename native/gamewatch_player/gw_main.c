@@ -44,6 +44,13 @@ static uint32_t *canvas;
 static size_t canvas_room;
 static wchar_t settings_file[32768], common_file[32768];
 
+/* A run nobody looks at: a checked one, a test's, or one whose SDL was given a screen that is not there (`play --headless`). It never opens a box: no
+ * one would answer it, and Windows shows it whatever SDL's screen is. What it has to say goes to its output. */
+static int nobody_looks(void) {
+    const char *screen = SDL_getenv("SDL_VIDEODRIVER");
+    return headless || rr_home_test_run() || (screen && (!strcmp(screen, "offscreen") || !strcmp(screen, "dummy")));
+}
+
 /* --- a script that does not end ------------------------------------------------------------------------------------------------- */
 
 /* The engine counts Lua's instructions; a single one can still be endless work in C (a pattern in string.find), which nothing there stops. So each
@@ -72,7 +79,7 @@ static int SDLCALL watch(void *nothing) {
     fprintf(stderr, "%s\n", text);
     FILE *out = report_file ? fopen(report_file, "w") : NULL;
     if (out) { fprintf(out, "{\"ok\": false, \"error\": \"%s\"}\n", text); fclose(out); }
-    if (!headless && !rr_home_test_run()) SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, GW_TITLE, rr_tr("The game's script does not end. The game is closed."), NULL);
+    if (!nobody_looks()) SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, GW_TITLE, rr_tr("The game's script does not end. The game is closed."), NULL);
     _Exit(3);
     return 0;
 }
@@ -690,7 +697,7 @@ static void send_sound(void) {
 
 static void complain(const char *text) {
     fprintf(stderr, "%s\n", text);
-    if (!headless && !rr_home_test_run()) SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, GW_TITLE, text, window);
+    if (!nobody_looks()) SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, GW_TITLE, text, window);
 }
 
 /* The script's first failure, in the game's own file: what to send with a report of a game that misbehaves. */
@@ -773,7 +780,7 @@ static int play(void) {
             work(0);
             if (!noted && gw_engine_error()[0]) { noted = 1; note_failure(); }
             if (!going) { complain(gw_engine_error()); quit = 1; code = 3; break; }
-            if (going == 2 && !rr_home_test_run())
+            if (going == 2 && !nobody_looks())
                 SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_WARNING, GW_TITLE, rr_tr("The game's script fails now and then. The game goes on, but something in it may not work."), window);
         }
         if (pad_used && SDL_TICKS_PASSED(SDL_GetTicks(), pad_used + 5 * 60 * 1000)) { pad_used = 0; SDL_EnableScreenSaver(); }

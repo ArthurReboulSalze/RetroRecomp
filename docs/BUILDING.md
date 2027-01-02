@@ -579,8 +579,28 @@ or by failed and stopped conversions, and removes them after a confirmation.
 Only folders named like one game's project are counted (per machine, by the
 ROM identity in the name); links are not followed, and a folder used within the
 last hour, or locked by a running CPS-1 or X68000 conversion, is kept.
+
+What earlier versions left also goes by itself (`retrorecomp/leftovers.py`, 1.21): once after an update, then every week, an
+installation's window removes, in the background and never during a conversion (the command line's too), an update, a game, a
+match, a scan of a list or the first start's move of the covers:
+
+| What | When |
+|---|---|
+| The work folder of a conversion whose game is there | every file in it is older than the game and than the date of its report |
+| The work folder of a failed or stopped conversion | untouched for 30 days |
+| A removal an earlier session did not end | at once |
+| The shared engine of a former version (Amiga, Atari ST, Commodore 64, Nintendo 64, X68000) | untouched for 30 days, no game's folder in it |
+| `validation/<route>/vdp.csv` in the reports of the Master System and the Game Gear (a check's trace, read by nothing afterwards) | at the next clean-up |
+| Four old copies of the converter's own lists, in `datas` | once what replaced them is there |
+
+Nothing else is looked at: saves, memory cards, quick states, settings, play records, reports, covers, firmware and the library
+have no rule. Links are not followed, and a work folder that holds a games folder stays, whole. The log says when it begins to
+look (once a version), when it begins to remove and what it freed; Disk space shows the last of these.
+A source tree is never cleaned. A process that converts holds `.build/conversions.lock`, which the clean-up asks for before a folder goes.
+
 `--keep-build` on `convert` and `batch` (or `RETRO_RECOMP_KEEP_BUILD=1`) keeps
-the folder for the developer checks below.
+the folder for the developer checks below. In an installation the automatic clean-up takes it later as any other, unless the window
+is started with that variable.
 
 ## Compiled-code cache
 

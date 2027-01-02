@@ -23,9 +23,14 @@ There is a [short video](https://retro-recomp.com/#video-multiplayer) on the web
   **Play … instead**. In the front-end, a game's menu has both: **Host this game…**, and **Multiplayer** for the rest (join, online games).
 - **Join:** **Multiplayer**, then **Join**, then paste the invitation. The room checks that you have the same game in the same
   version, and says « Same game » under your name. If yours differs, it names the reason (another converter version, another option, a
-  missing firmware). An option is named with both values, « Video standard: PAL here, NTSC on the host », and a video
-  standard has a one-click **Reconvert in NTSC** on your row: that game alone is converted again as the host's, and the
-  room checks it again by itself. When the host picks a game converted by an earlier version, the room offers to convert it again
+  missing firmware). An option is named with both values, « Video standard: PAL here, NTSC on the host ». **Reconvert** (or
+  **Reconvert in NTSC**) converts that game alone again as the host's. When only the host, or an update of your Retro-Recomp, can
+  make the two games the same, the room says so instead.
+- **A game converted again while the room is open is seen by itself**, within a second or two, since 1.21: from the room, from
+  Compiled Games, from Convert or by an update of all the games; the same when it is renamed, moved, added or deleted. Nobody leaves the
+  room. When it is the host's game, the room picks it again and every player's game is checked again; a host's game that was deleted leaves the room, and comes back with its files. During a match the change waits for its
+  end. The chat tells the others when the conversion starts, and whether it ended well. A player on 1.20.0 still has to leave the room and come back after converting.
+- When the host picks a game converted by an earlier version, the room offers to convert it again
   while it stays open. A host whose pick was converted with a forced standard is told so in the room.
 - To play on another PC, copy the game's executable **and** its `datas/reports/<game>` folder. The room tells your game from
   its conversion report. Since 1.20.0, two exports made by two versions of the converter are the same game when everything

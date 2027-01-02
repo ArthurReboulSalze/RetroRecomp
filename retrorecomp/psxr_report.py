@@ -38,6 +38,14 @@ def dress(project: Path, *, title: str, filename: str, identity: str, video_mode
     return {'artwork': artwork, 'windows_metadata': metadata}
 
 
+def light_guns(serial: str | None) -> dict | None:
+    """psx_guns.py's line for a game of this core: None where the pad is played, the Justifier's games included. `match`: what every seat holds in a match, which carries no gun of this
+    core yet (psxr_gun.inc)."""
+    from . import psx_guns
+    from .psxr_conversion import guns_of
+    return {**psx_guns.describe(serial), 'match': psx_guns.NAMES[psx_guns.PAD]} if any(guns_of(serial)[0]) else None
+
+
 def resource_lines(project: Path) -> str:
     """What bios.rc has after the BIOS."""
     return (f'205 RCDATA "{(project / "export-identity.bin").as_posix()}"\n' + f'#include "{(project / RESOURCES).as_posix()}"\n')
@@ -95,7 +103,7 @@ def common(found: dict, *, item, bios, level: str, dressed: dict, final: Path) -
         'artwork': dressed['artwork'], 'windows_metadata': dressed['windows_metadata'], 'executable': final.name, 'build_executable': str(final),
         'build_directory': found['build_directory'], 'toolchain': toolchain_description(), 'published_compressed': False, 'executable_sha256': file_sha256(final),
         'executable_bytes': final.stat().st_size, 'scan_level': level, 'conversion_phases_seconds': found['phases_seconds'], 'conversion_wall_seconds': found['wall_seconds'],
-        'light_guns': None,
+        'light_guns': light_guns(found['serial']),
         'qualification_scope': {'controls': 'DualShock pad (digital mode at power-on; sticks, the Analog button), players 1 and 2; the routes drive player 1 with the digital buttons',
                                 'universal_zero_fallback_claim': False},
         'core_details': {key: value for key, value in found.items() if key not in {*kept, 'final_checks', 'quick_states', 'phases_seconds', 'wall_seconds', 'disc_changes', 'bios', 'rom', 'system'}}}

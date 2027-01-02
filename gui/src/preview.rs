@@ -302,7 +302,7 @@ fn preview() {
              ("wall-hidpi", 2240, 1880, 2.0, false), ("wall-question", 1060, 530, 1.0, false), ("wall-quit", 1280, 800, 1.0, false), ("wall-deck", 1280, 800, 1.0, false), ("wall-delete", 1120, 940, 1.0, false), ("mp-entry", 1120, 940, 1.0, false),
              ("mp-warn", 1120, 940, 1.0, false), ("mp-host", 1120, 940, 1.0, false), ("mp-host-least", 1060, 530, 1.0, false),
              ("mp-join", 1120, 940, 1.0, false), ("mp-nearby", 1120, 940, 1.0, false), ("mp-online", 1120, 940, 1.0, false),
-             ("mp-lobby", 1120, 940, 1.0, false), ("mp-lobby-guest", 1120, 940, 1.0, false), ("mp-lobby-least", 1060, 530, 1.0, false),
+             ("mp-lobby", 1120, 940, 1.0, false), ("mp-lobby-guest", 1120, 940, 1.0, false), ("mp-lobby-mend", 1120, 940, 1.0, false), ("mp-lobby-converting", 1120, 940, 1.0, false), ("pane-lobby-mend", 1120, 940, 1.0, false), ("pane-lobby-converting", 1120, 940, 1.0, false), ("mp-lobby-least", 1060, 530, 1.0, false),
              ("mp-lobby-hidpi", 2240, 1880, 2.0, false), ("mp-lobby-pad", 1120, 940, 1.0, false), ("mp-lobby-kick", 1120, 940, 1.0, false), ("mp-lobby-ipv6", 1120, 940, 1.0, false), ("pane-lobby-four-ipv6", 1120, 940, 1.0, false), ("pane-lobby-kick", 1120, 940, 1.0, false), ("mp-details", 1120, 940, 1.0, false), ("help", 1120, 940, 1.0, false),
              ("help-least", 1060, 530, 1.0, false), ("help-hidpi", 2240, 1880, 2.0, false), ("help-end", 1120, 940, 1.0, false), ("credits", 1120, 940, 1.0, false),
              ("credits-least", 1060, 530, 1.0, false), ("credits-end", 1120, 940, 1.0, false), ("notices", 1120, 940, 1.0, false), ("notes", 1120, 940, 1.0, false),
@@ -637,7 +637,7 @@ fn preview() {
             let held = [zone("firmware_zone_jp", &ui.strings.f("firmware_zone_too_old", &[("version", Arg::S("1.00p".into()))])),
                         zone("firmware_zone_us", "2.00w"), zone("firmware_zone_eu", &ui.strings.t("firmware_zone_missing"))].join("\n");
             ui.options.statuses.insert("megacd_bios".into(), held);
-            ui.options.space.insert("disk".into(), Json::parse(r#"{"phase":"measured","removable":12,"removable_size":3221225472,"kept":1,"kept_size":1048576}"#).unwrap());
+            ui.options.space.insert("disk".into(), Json::parse(r#"{"phase":"measured","removable":12,"removable_size":3221225472,"kept":1,"kept_size":1048576,"cleaned":"53.3 GB freed: work folders of finished conversions (179), engines of former versions (4), check traces (620)."}"#).unwrap());
             ui.options.space.insert("store".into(), Json::parse(r#"{"phase":"measured","used":524288000,"free":1073741824,"available":true}"#).unwrap());
             ui.options.space.insert("boxart".into(), Json::parse(r#"{"phase":"measured","used":356515840,"thumbnail_each":262144,"cover_each":174080,"share":0.6}"#).unwrap());
             ui.options.set_text("output", r"C:\Retro-Recomp\Export\Games".into());
@@ -1218,7 +1218,7 @@ fn pane(ui: &mut Ui, scene: &str) {
     let page = scene.trim_end_matches("-least").trim_end_matches("-hidpi").trim_end_matches("-ipv6");
     multiplayer(ui, match page {
         "entry" | "other" => "mp-entry", "warn" => "mp-warn", "host" => "mp-host", "join" => "mp-join", "nearby" => "mp-nearby", "online" => "mp-online",
-        "lobby-guest" => "mp-lobby-guest", _ => "mp-lobby",
+        "lobby-guest" => "mp-lobby-guest", "lobby-mend" => "mp-lobby-mend", "lobby-converting" => "mp-lobby-converting", _ => "mp-lobby",
     });
     ui.multi.open = scene != "folded";
     if page == "lobby-four" {
@@ -1323,7 +1323,7 @@ fn multiplayer(ui: &mut Ui, name: &str) {
                                             loaded: true, ..Default::default() };
     }
     if mp.page == Page::Lobby {
-        let guest = name == "mp-lobby-guest";
+        let guest = matches!(name, "mp-lobby-guest" | "mp-lobby-mend" | "mp-lobby-converting");
         mp.role = Some(if guest { "guest" } else { "host" }.into());
         mp.lobby_console = "nes".into();
         mp.lobby_key = Some("nes/2".into());
@@ -1346,6 +1346,16 @@ fn multiplayer(ui: &mut Ui, name: &str) {
             back: Some(("1".into(), "ended".into())), late: crate::mp::Late { offered: true, most_watchers: 2, ..Default::default() },
             ..Default::default()
         });
+        if let (Some(room), true) = (&mut mp.room, matches!(name, "mp-lobby-mend" | "mp-lobby-converting")) {
+            // this guest's game is of an earlier version: said with its button, then converted again
+            let mine = room.players.iter_mut().find(|p| p.guest == 3).unwrap();
+            (mine.check, mine.ready, mine.reasons) = ("other".into(), false, vec!["converter version".into(), "engine".into()]);
+            (room.own_entry, room.mend) = (true, "me".into());
+            if name == "mp-lobby-converting" {
+                (room.reconverting, room.converting) = (true, "running".into());
+            }
+            mp.line_time = "0:24".into();
+        }
         mp.link = crate::mp::Link { tier: Some("rollback".into()), prediction: Some(2.0), path: Some("lan".into()), ..Default::default() };
         mp.publish.reason = "mp_publish_need_account".into();
         mp.publish.watch = true;

@@ -37,6 +37,15 @@ int sio_get_pad_mode_locked(int slot);
 int sio_toggle_pad_mode(int slot);
 void sio_get_pad_rumble(int slot, uint8_t *small, uint8_t *large);
 const uint16_t *gpu_get_vram(void);
+/* A light gun: the place as thousandths of the console's picture, where the engine's own guncon_map.h counts the beam. */
+enum { SIO_DEVICE_PAD = 0, SIO_DEVICE_GUNCON = 3, GUNCON_NO_LIGHT_X = 1, GUNCON_NO_LIGHT_Y = 10 };
+void sio_set_port_device(int slot, int kind);
+int sio_get_port_device(int slot);
+void sio_set_guncon_state(int slot, uint16_t buttons, uint16_t x, uint16_t y);
+int psx_video_timing_is_pal(void);
+void gpu_get_crtc_debug(uint32_t *x1, uint32_t *x2, uint32_t *y1, uint32_t *y2, uint32_t *hres1, uint32_t *hres2);
+int guncon_map_pointer(double fx, double fy, uint32_t x1, uint32_t x2, uint32_t y1, uint32_t y2, int pal, uint16_t *gx, uint16_t *gy);
+uint16_t guncon_host_buttons(int trigger, int a, int b, int no_light, int offscreen_shot, int *out_no_light);
 int fntrace_is_game_started(void);
 /* No disc to change and no state to keep: the check is of the keys. */
 typedef struct { uint32_t gpr[32], pc, hi, lo, cop0[32], gte_data[32], gte_ctrl[32]; } CPUState;

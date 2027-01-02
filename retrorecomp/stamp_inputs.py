@@ -83,7 +83,7 @@ INTERFACE_MODULES = frozenset(('__init__', 'i18n', 'interface_strings',
                                # The games whose reconversion from their export failed (asked for their original), and the firmware taken back
                                # from a game for its reconversion (1.20.0).
                                'take_back_marks', 'firmware_back', 'cover_requests', 'ui_bridge_online',
-                               'ui_bridge_front_end', 'board_data', 'ui_bridge_multiplayer', 'ui_bridge_nearby', 'ui_bridge_phone', 'ui_bridge_extras',
+                               'ui_bridge_front_end', 'board_data', 'ui_bridge_multiplayer', 'ui_bridge_room_games', 'ui_bridge_nearby', 'ui_bridge_phone', 'ui_bridge_extras',
                                # the box-art cache's size, its measure and « Clear » (Options › Disk space): the window's pictures
                                'box_art_cache',
                                'console_menu',
@@ -143,7 +143,7 @@ INTERFACE_MODULES = frozenset(('__init__', 'i18n', 'interface_strings',
                                # The names the game list shows (« Rename », the automatic « (2P) » / « (4P) »): kept in the data
                                # folder, never in an export, a report or a request (1.15.2).
                                'game_names',
-                               'credits_music', 'compiled_games',
+                               'credits_music', 'compiled_games', 'scan_progress',
                                # « Delete game… » of Compiled Games (the exe, its report, the saves when asked).
                                'game_removal',
                                # Bundles (« Coffret », docs/BUNDLES.md): the file format and its assembly from games already published and
@@ -236,6 +236,8 @@ INTERFACE_MODULES = frozenset(('__init__', 'i18n', 'interface_strings',
                                # Removes build folders once a game is published;
                                # it never changes what a game is or does.
                                'build_cleanup',
+                               # Removes by itself what earlier versions left on the disk, by the same rules.
+                               'leftovers',
                                # Places the player's own MSU-1 pack beside a published Super Nintendo game (a link or a copy):
                                # files the game looks for when it starts, never read by a conversion or put into a game.
                                'msu1_pack',
@@ -288,6 +290,11 @@ JUDGE_MODULES = frozenset((
     # asked by the batch just before a build, and the Amiga's reader of it (its reports' recovery records): they decide what is
     # built; they put nothing into a game.
     'same_game', 'amiga_same_game',
+    # One version of a game whichever core made it (2 January 2027): what the new one replaces and what of it goes on. It names and removes
+    # finished games; it puts nothing into one.
+    'one_version',
+    # The saves of a game whose title changed: the player's own files, copied under the name its new build reads.
+    'title_saves',
     # Where the converter keeps other players' paths, one file per game (Arthur's go of 1 December 2026), and the readers
     # it binds in knowledge.py's place: the same record and rows for the same paths, checked the same way (a test
     # compares them before and after the migration). It locates and records; it puts nothing into a game.

@@ -113,7 +113,22 @@ report and its gameplay hints. When a game launched with **Play** closes, its
 row is read again at once, so discoveries saved on exit appear without a
 scan. When the collection is shown or the window regains focus, only rows
 whose files changed are read again (about 0.2 s for 1,068 unchanged games).
-**Scan games** still walks every folder, for new folders and moved games.
+
+**Scan** looks in the folders themselves, for executables added, moved or deleted outside Retro-Recomp:
+
+- **With a machine picked** beside the list, the button says « Scan PlayStation » and looks at that machine's folders alone. « All », beside it, scans every
+  machine; with « All systems » picked, **Scan games** does. In « Modern », a right click on a machine offers its scan too. The front-end's button scans the machine shown.
+- **A games folder just added** is looked at alone, every machine in it. It joins the folders the next scans look at.
+- **While it runs**, a panel under the list (the bottom line in the front-end) says which file it reads, how many folders are done of how many, the games found and
+  the new ones. The folders are counted first, so the bar is a real share. **Stop** keeps what was found and removes nothing.
+- **At the end** it says what changed: « PlayStation: 1 game added, 19 unchanged, 0 removed », and the files it did not recognise, with why. The sentence stays
+  until its × or the next scan; in the front-end, also until another machine is shown.
+- **The log says everything**, in English: what is scanned, each folder with its games and its time, and why it is read again, each new, moved, replaced, removed or unrecognised
+  file, and the total. A step longer than two seconds says which file it is at, and its size.
+- **The button shows how far it is** and Stop stands beside it. A grey button says why in its tooltip, here and in the conversion queue.
+
+A folder that did not change is not read again. In one that did, no executable is opened that the list, a report or the folder's
+index already names with the same size and date: on a hard disk the first opening of each costs about a second. One that comes without its report is read whole, once.
 
 **New paths (N)**, one toolbar picture shared by both views (a red dot on it while some games have new paths, the
 count in its hover hint), opens the list of the games whose play found new paths since their last conversion, all
@@ -138,7 +153,7 @@ or with Tab, a tile's picture plays once and the tile takes the theme's gold, it
 The toolbar under it has two groups of pictures. A picture's hover hint names it first.
 
 - **At the left, the buttons of the visible view.** In the conversion queue: Add ROMs, Add games ROM folder and Clear list. In
-  Compiled Games: Play game, Scan games, Add games exe folder, and Stop while a line runs. **Open folder** and **New paths (N)** come next in both.
+  Compiled Games: Play game, Scan games (« All » beside it while a machine is picked), Add games exe folder, and Stop while a line runs. **Open folder** and **New paths (N)** come next in both.
 - **At the right:** Discord, **Knowledge** (a click shows four choices: sync with the shared base, import shared discoveries, export yours, Game memory), Options,
   updates, Help, the credits and **Report a problem**.
 
@@ -186,6 +201,37 @@ installation offers that can make it (an Amiga 500 install that needs a Kickstar
 true of these two cores (`machine_cores.change_words`). The game then keeps that core as long as Options say « Automatic »; a core named there for the whole
 machine takes it back at the next conversion. When the game's original cannot be read as the menu opens (a drive that sleeps), the row is there and the
 reconversion checks again: a core that cannot make the game leaves it as it is and says so.
+
+**One game, one version** (1.21). When you name a core, here, in Options or with `--core`, the new game replaces the version made with the former core
+(`retrorecomp/one_version.py`). When it is not certain that a file is that version, both stay and the log says why.
+
+- The new game keeps that version's file name, the one you gave it included, and its custom settings, favourite, cover and saves.
+- **The newest save goes on.** Saves are looked at when the core or the title of a game changed since its last conversion, with the game closed. On the
+  PlayStation, where each core has its own memory card, and where saves are named after the title (Master System, Game Gear, PlayStation, CD32, CDTV), the newest
+  one that is whole and not empty is copied where the new game looks for it. The one that was there gets a dated name beside it
+  (`….2027-01-02_15-30-00.old`): none is deleted. If nothing says which is the newest (the same date, or a date to come), the game keeps the save under its name.
+  One that cannot be read at that moment is looked at again at the next conversion. The log names both saves.
+- The games of one Amiga archive share one folder of saves: it is only added to, never replaced.
+- On the Master System and the Game Gear, a « last session » older than the save that goes on is set aside at the next start, so that it cannot bring the
+  older save back.
+- Copies of the same original made with the former core are removed without a question, renamed or not. Copies made with the same core are still asked about.
+- An Amiga game made from another archive of the same install counts as the same game. Its saves are then copied; its quick states, its last session and its
+  play record (F12) belong to the former file and stay behind. Copies of that former game under other names stay too, and so does one whose report is
+  missing. Two archives of one game converted together are never made at the same time: the second finds the first and is left out. Added to a
+  running line one after the other, both can be made.
+- Nothing is removed before the new game is in place and the saves are copied. A conversion that fails, is stopped or is refused leaves the former version as it
+  was. If something stops the work halfway (a power cut, a full disk), the next conversion of that game ends it; until then the former version may be
+  beside, as « Game (replaced) ».
+- A version that is running stays, and the log says so: convert the game again once it is closed.
+- The same file converted again in another video standard is one game: the new version replaces the former, and the log says so.
+- Two files that differ by more than the core stay two games, even with the same bytes: `Game NTSC.lha` beside `Game.lha`, or an install in a CD32
+  folder. So does a file that holds another game, or does not prove which one it holds.
+- **PlayStation, Amiga CD32 and CDTV:** an exe of these machines does not say its core; only its conversion report does. A game whose report names it is
+  replaced like any other. A renamed game or a pasted copy that no report names stays.
+- **Amiga 1200:** the exe does not say its pads either. A renamed game whose report is missing stays, unless its slave names the CD32 pad.
+- Removed exes go to the Recycle Bin or the trash where their drive has one. A copy in another folder is not looked for, and a bundle keeps the games it holds.
+
+« Automatic » changes nothing: a game already made keeps its core, and its copies stay.
 
 ## Finding a source again
 

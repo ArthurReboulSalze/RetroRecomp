@@ -192,6 +192,224 @@ the imports from each profile's convert hook; the per-machine branches of shared
 
 <!-- The change notes of docs/upgrades/ are joined below this line, the newest first (tools/upgrade_notes.py). -->
 
+## One game, one version, whichever core (1.21)
+
+When you name another core for a machine (in Options, with « Reconvert with… », or by `--core`) and convert a game again, the new game now
+replaces the version made with the former core. When it is not certain that a file is that version, both stay and the log says why.
+
+- The new game keeps the former one's file name, even one you gave it, at its next conversions too. Before, a renamed game was left as it was
+  (« same ROM ») or went back to its title.
+- **Amiga:** the same install packed again (another collection, an `.hdf` of an `.lha`) counts as the same game. Before, it was built
+  beside the first as « Game (2).exe ». Your saves, the pad, mouse port and CPU speed settings, the cover, the name given in the list, the
+  favourite and the last date played go to the new version. Quick states, the last session and the play record (F12) do not.
+- **Amiga:** two archives of one game in the same line are no longer converted at the same time, and the second is not built when the first
+  gave the game already.
+- **The newest save goes on** when a game's core or title changes, on the PlayStation (each core has its own memory card), the Master System, the
+  Game Gear, the CD32 and the CDTV. It is copied; the older one that was in its place gets a dated name beside it, and none is deleted. An empty
+  card, a damaged file, two equal dates or a date to come move nothing. An older « last session » of a Master System or Game Gear game is then set
+  aside, so that it cannot bring the older save back. The card of « Reconvert with… » says so in all languages.
+- Renamed copies made with the former core are removed without a question, to the Recycle Bin where the drive has one. Copies made with the
+  same core are still asked about. A PAL copy beside an NTSC game stays.
+- The same file converted in another video standard is still one game: the new version replaces the former, and the log now says « Sonic: the PAL
+  version was replaced by the NTSC one. »
+- **PlayStation, CD32 and CDTV:** the exes do not say their core, only the conversion report does: a renamed game or a copy that no report
+  names stays.
+- Nothing is removed before the new game is in place and the saves are copied. If the conversion fails or is stopped, the former version stays
+  as it was, its report included. If something cuts the work halfway, the next conversion of that game ends it. A version that is running stays
+  too: convert the game again once it is closed.
+- Whatever the core, a conversion no longer writes over an exe that holds another game, nor removes one made from another file in another video standard.
+- The log says it in one line: « Lotus 2: the vAmiga version was replaced by the RR-Chips one. »
+- « Automatic » replaces nothing: a game already made keeps its core, and its copies stay.
+
+The rules in full: [COMPILED_GAMES.md](COMPILED_GAMES.md#another-core-for-one-game).
+
+- **What moves:** no stamp.
+
+## Multiplayer: a room sees a game converted again (1.21)
+
+When your game was not the host's version, converting it again was not enough: unless you used the room's own button, the room went on
+saying « Other version » until you left it and came back. The room now looks again by itself, within a second or two, whatever way the game was
+converted, and also when it is renamed, moved, added or deleted. If the host converts the room's game again, it is picked again and
+everyone is checked again. Nobody leaves the room.
+
+A guest with another version now reads what to do in one sentence, with a **Reconvert** button and the progress of the conversion. When the
+host's game is the older one, or comes from a newer Retro-Recomp, the room says that instead. The others read in the chat that the game
+is being converted again, then that it is ready, or that the conversion failed.
+
+After a match, the room's log (`datas/logs/room.log`) no longer says « the host's save could not be written back » for a game that keeps no save:
+nothing was lost there. The game itself may still show « Save not updated » for a moment.
+
+- **With 1.20.0:** the protocol is the same. A guest on 1.21 is seen by a host on 1.20.0; a guest on 1.20.0 still has to leave and come back.
+- **What moves:** no stamp, no game converted again.
+
+## LCD handhelds (Game & Watch), a new machine (1.21)
+
+Drop a `.mgw` file of yours, alone or in a ZIP, and it becomes one executable: the whole little console on your desktop, in a window of its shape, clear around it. Click its
+buttons, or use the keyboard (F1 shows the keys) or a controller. Drag it to move it, turn the wheel to resize it, right-click for the menu. Nintendo's Game & Watch of the 1980s
+and other makers' LCD games; the 54 files we tried all convert ([GAME_AND_WATCH.md](GAME_AND_WATCH.md)).
+
+- **Emulated, 0 % native by nature**, beside Adventure (ScummVM): a `.mgw` is a simulation of the console, not its program. The lists of machines call that family « Emulated » in
+  the place of « Adventure ».
+- **On Windows and Linux x86-64.** On Linux the console has its shape on X11 and through XWayland, and a plain black window under Wayland alone.
+- **Linux, what is proved and what is not.** Proved on hidden screens (Debian 13 in WSL): the games convert, give the same pictures and sound as on Windows, and the
+  window answered the mouse (Donkey Kong) and the keyboard (Egg). Not proved: a real desktop (GNOME, KDE, Steam Deck...), where nobody has looked or played yet. Tell us what you see.
+- **No quick states, no picture effects, no multiplayer.** Scores, place and size are kept.
+- A `.mgw` is a stranger's program: it has its limits of memory, work and files. When a game's script fails now and then, the game goes on and says so once, in its own language.
+- **What moves:** no stamp of another machine. In the saved queue, only the `.mgw` files refused until now are read again. A ZIP that holds a cartridge and a `.mgw` together is
+  now refused, as any ZIP of two games.
+
+## Disk space: what earlier versions left is removed by itself (1.21)
+
+Up to 1.15.6, Retro-Recomp kept the work folder of every Amiga 1200 game it converted, 300 MB each: on a library of 2,092 games, 53 GB.
+An installation now cleans up after its earlier versions, without a question: once after the update, then every week, in the
+background and never during a conversion (the command line's too), an update, a game or a match. It also waits while a list
+is scanned and while the first start moves the covers, so that they do not share the disk.
+
+- **What goes:** the work folders of finished conversions; those of failed or stopped conversions nobody touched for 30 days; the
+  engines of former versions (Amiga, Atari ST, Commodore 64, Nintendo 64, X68000), after 30 days too; the check traces (`vdp.csv`) in
+  the reports of the Master System and the Game Gear; four old copies of the converter's own lists.
+- **What stays:** everything else. Games, saves, memory cards, quick states, last sessions, settings, play records, reports, covers,
+  BIOS files and what your conversions learned are not in the list, and the clean-up looks at nothing that is not in it. It follows no link.
+- **Only work folders it can prove finished go at once:** the game is there, and every file of the folder is older than the game and than
+  its report. A work folder in which you put your games stays, whole.
+- The log says so: when it begins to look (once a version; measuring the folders can take minutes), when it begins to remove,
+  and at the end: « 53.3 GB freed: work folders of finished conversions (179). » Options › Disk space shows that last line
+  under its button, which still works as before.
+- A source tree is left alone. `--keep-build` keeps a folder after its conversion, not for ever: the next clean-up of an installation
+  takes it as any other, unless its window is started with `RETRO_RECOMP_KEEP_BUILD=1`.
+- **What moves:** no stamp, no game to convert again.
+
+The rules in full: [BUILDING.md](BUILDING.md#build-folders).
+
+## Compiled Games: scan one machine, and see what the scan does (1.21)
+
+- **One machine only.** With a machine picked beside the list, the scan button says « Scan PlayStation » and looks at that machine's folders alone. « All », beside it, scans
+  everything in one press. In « Modern », a right click on a machine in the side bar offers its scan too. The front-end's button names the machine it scans.
+- **A games folder you add** is looked at alone, with every machine in it. Before, adding one scanned the whole library again.
+- **While it runs**, a panel under the list says the file being read, the folders done of how many, the games found and the new ones, with a real bar and **Stop**. The folders are
+  counted first: no total is shown before it is known. The front-end says the same on its bottom line. Stop keeps what was found and removes nothing.
+- **At the end, a sentence stays**: « PlayStation: 1 game added, 19 unchanged, 0 removed », with the files not recognised and why (not made by Retro-Recomp, no game identity
+  inside, made by a later version…). The log has it too, in English.
+- **Fast again.** Since bundles came, a scan opened every executable of a folder it read again, to see that it was no bundle: about a second each at its first opening on a hard
+  disk. None is opened now when the list, its report or the folder's index already names it with the same size and date. On a library of 2,091 games on such a disk, a folder of 33 games
+  went from 60 seconds to 1.5. A game copied back without its report was read whole two or three times; now once. A conversion no longer reads other games' executables whole
+  when their reports are missing.
+- **The log speaks**: what is scanned, each folder with its games, its time and why it is read again, every new, moved, replaced, removed or unrecognised file, the total, and the file
+  it is at when a step is long. Past 50 files of a kind in one folder, it says how many more. The conversion list says how many files it looked at and how many games it added, at the
+  start too. Convert, Reconvert, a rescan, a deletion, box art and the other long jobs say so in the log as soon as they are pressed.
+- **A grey button says why**, in its tooltip. While a scan runs, its button shows how far it is and Stop stands beside it.
+- **A folder out of reach is said**: a drive unplugged or a share asleep gives « Cannot be read: K:\Games. Is its drive connected? », its games are counted « out of reach » and none
+  leaves the list, also when the drive goes in the middle of a scan. A folder just added that is not there is not kept.
+- **A game copied in while a scan runs** is found by it or by the next one.
+- **Fixed:** an executable whose reading failed half-way was remembered as « no game inside » and never looked at again; such an answer kept by an earlier version is checked once
+  more. An error while the list was being made left the scan buttons grey until the next start.
+- **Fixed:** a game without its report, found while a conversion ran, never got one afterwards. The next scan, or the next quiet refresh of its machine, now writes it.
+
+**What moves:** nothing: the window and its list only.
+
+## Arcade cabinets without a Start button: Start joins, it no longer plays (1.21)
+
+The four-player cabinets of Teenage Mutant Ninja Turtles, Turtles in Time, Sunset Riders and Punk Shot have no Start button: an attack button joins, and the pad's
+Start stood for it all the time, so that Start made a turtle jump in the middle of a game. Now a coin makes Start ready, to join or to continue. Once the player has joined,
+with Start or with button 1, and plays, it does nothing until his next coin. With no coin put in, as on free play, it works as before.
+
+- **What to know:** a coin put in during a game (more lives) makes Start ready until the player's next attack.
+  Sunset Riders and Laser Ghost keep credits: the ones Start did not use are used with an attack button or the trigger.
+  After a quick state is loaded, or the last session resumed, Start is ready until the player's first move. On free play it then waits for a coin or a restart,
+  as it does once a coin was put in there: button 1 or the trigger starts the next game.
+- **Also:** Laser Ghost (System 18), whose trigger starts the game, follows the same rule. The games with a Start button do not change.
+- **What moves:** the host stamps of the machines on the arcade player (Konami 68000, Konami GX400, Mitchell, System 16, 18, 24 and 32, X Board, Y Board), whose window file
+  this is. No game stamp moves and no quick state is refused. In multiplayer, a game without a Start button made before this change and one made after it do not play together.
+- **Proof:** `tools/arcade_start_selftest.py` (the window file itself, no ROM).
+
+## The covers for front-ends go to an Artwork folder, and gamelist.xml names them (1.21)
+
+With « Write gamelist.xml » on:
+
+- The covers copied for front-ends are now in Retro-Recomp's own `Artwork` folder, beside the default `Games`:
+  `Artwork/<machine folder>/covers/<exe name>.png`, no longer `Games/media/…`. The first start of 1.21 moves the pictures
+  Retro-Recomp wrote; yours, and the ones you changed, stay where they are.
+- `gamelist.xml` now names each cover in `<image>`, for Batocera and RetroBat, unless the entry already has one: yours and a
+  scraper's are never changed. An existing file gets it the next time it is written (a conversion, or « Write gamelist.xml
+  now »). A games folder on another disk than Retro-Recomp gets none, and so does one whose path would go through a folder
+  named after your user account. Games carried elsewhere show no picture: copy `Artwork` beside `Games`, in the same places,
+  to keep them.
+- Deleting a game, or « Remove the box art », takes our picture and our link with it, once no other game uses the picture.
+- A picture that cannot be written no longer stops `gamelist.xml`.
+- **Linux:** 1.20.0 cut a game's name at its last dot for the picture (`Super Mario Bros. 3` gave `Super Mario Bros.png`, and
+  two such games shared it). The next write of that folder removes the wrongly named picture. Each game's own comes when
+  that game is written again: « Write gamelist.xml now » does them all, a conversion only the converted game.
+- Pictures 1.20.0 left for games since deleted or renamed are removed at the next write of their folder.
+
+The 1.15.3 note called these covers « ES-DE style », but no front-end showed them by itself. **We have not tried them in
+Batocera, RetroBat or ES-DE**: what follows comes from their documentation and source code.
+[BOXART.md](BOXART.md#covers-for-front-ends).
+
+**ES-DE** does not read `<image>`. Set *Main menu > Other settings > Game media directory* to the `Artwork` folder (installed
+on Windows: `%LOCALAPPDATA%\Programs\Retro-Recomp\Artwork`; on Linux: `~/.local/opt/Retro-Recomp/Artwork`; else beside the
+program). It has one media folder for all its systems, and finds ours only for a system named like our folder (`Mega Drive`).
+
+- **What moves:** no stamp.
+
+## PlayStation, PSXRecomp core: the GunCon (1.21)
+
+A game that reads Namco's light gun can now be made with the PSXRecomp core: Point Blank, Time Crisis, Die Hard Trilogy 2 and the others of the table that Beetle PSX already
+uses. The mouse or the pad aims, as on that core, with the same page (shape, size and colour of the crosshair) and the same buttons: the trigger, A and B, and a shot off the picture to reload.
+A game that the pad plays too has the same « Port 1 » or « Port 2 » row. Die Hard Trilogy 2 asks for its own calibration first: Options, Controls, Calibrate Gun; do it again after a
+change of core, where the gun may not read the same.
+
+Konami's gun, the Justifier, is not in this core: its games stay with Beetle PSX, or are played with the pad where the pad plays them. In a multiplayer match every player has a pad; every game of the table can be played with one.
+The « Port 1 » or « Port 2 » choice is the one made on the other core, and the other way round.
+
+Hardware fidelity: this gun sees light wherever it is aimed in the picture, on a black scene too, where a console's GunCon may see none and the shot not count.
+The choice « Automatic » is unchanged.
+
+- **What moves:** the game stamp of the PlayStation's PSXRecomp core alone: its games are offered an update, and nothing changes in a game without a gun. The games of Beetle PSX do not move.
+- **Proof:** `tools/psxr_controls_selftest.py` (the aim in three shapes of the picture, each button, a shot off it, one gun, two guns, a gun beside a pad), and Die Hard Trilogy 2 in its shooting range.
+
+## PlayStation, PSXRecomp core: a game that answers BREAK itself (1.21)
+
+Some games use the processor's BREAK instruction for themselves: they put their own handler on the exception and read what it leaves. F1 2000 does, and stops
+when the answer is wrong. The PSXRecomp core refused such a game; now its handler runs, in translated code as in interpreted code, and the game goes on. The
+report of a conversion counts, on each route, the BREAKs given to that handler, translated or interpreted (`breaks_given_to_its_own_handler`); a game's own
+report counts those answered in translated code (`own_breaks_answered`).
+
+One case is answered: the handler comes back just after the BREAK, with the stack as it was and the status register as the end of an exception gives it back.
+Anything else (a handler that goes elsewhere, calls the system or never comes back, a BREAK in the slot of a branch, no handler at all) is refused as before, and
+the message still names Beetle PSX. The choice « Automatic » is unchanged.
+
+- **What moves:** the game stamp of the PlayStation's PSXRecomp core alone: its games are offered an update, and nothing changes in them unless they use BREAK
+  themselves. The games of Beetle PSX do not move.
+- **Proof:** `tools/psxr_break_selftest.py` (small programs of ours, no ROM, under three values of the status register), and F1 2000 to a race.
+
+## Multiplayer: a match stopped while a game is still starting (1.21)
+
+When a player left or the host stopped while your game was still opening, your room could go on believing that the match was running: no
+other match could start until you closed the room. The match now ends there as it does anywhere else. And a room you close
+while your game is starting closes at once; it waited for the game before.
+
+- **What moves:** no stamp, no game converted again. The fix is in the converter, and the protocol is the same as in 1.20.0.
+
+## Icons for the Commodore 64, the Amiga CD32 and the CDTV (1.21)
+
+These three machines now have their own icon, from the same set as the others: a game without a cover takes it, and so does the machine's
+folder when « Folder icons » is on. A game already converted keeps the icon it has until « Apply the front-end covers » or its next
+conversion.
+
+- **What moves:** no stamp, no game converted again.
+
+## Folder icons are off by default (1.21)
+
+A folder does not change its look unless you ask: « Folder icons » (Options, General) is now off until you switch it on, there or with
+`retro-recomp folder-icons on`.
+
+**If you come from 1.20.0:** it put icons on your games folders without asking, and could not tell whether you had chosen them. At the
+first start of this version the option is switched off and the icons Retro-Recomp put are taken away, once, even if you had typed
+`folder-icons on`: one click brings them back. Only ours is removed; your own `desktop.ini` or `.directory` files are never touched. A
+games folder on a disk that is not plugged in is cleaned at a later start. Details: [Folder icons](BOXART.md#folder-icons).
+
+- **What moves:** no stamp, no game converted again.
+
 ## Windows: a game on a network share keeps its saves (1.20.0)
 
 A game started from a network path (`\\server\share\...`, not a drive letter) made the folders of its save one after the other and gave up on the
