@@ -2,7 +2,7 @@
 
 Once after an update, then every `EVERY` seconds, a packaged installation's window removes, in the background:
 
-    finished    the work folder of a conversion whose game is there (1.15.6 and before kept the Amiga 1200's)
+    finished    the work folder of a conversion whose game and report are there, and later than it (1.15.6 and before kept the Amiga 1200's)
     failed      the work folder of a failed or stopped conversion, untouched for 30 days
     begun       a removal an earlier session could not end
     engine      the shared engine of a former version, untouched for 30 days
@@ -12,7 +12,7 @@ Once after an update, then every `EVERY` seconds, a packaged installation's wind
 This list is the whole rule: what no line of it names exactly is never looked at, so nothing is ever removed for not being known.
 Saves, memory cards, quick states, settings, play records, reports, covers, firmware and the library have no line. The work
 folders and the engines are recognised, checked and removed by `build_cleanup`, the rules of Options > Disk space. A link is never
-followed and a file with a second name (a hard link) is left.
+followed, a file with a second name (a hard link) is left, and so is a folder in which the player put his games.
 
 The second copy of the base of paths needs no line: `knowledge_base_archive.settle_local_base` drops it at the next conversion.
 
@@ -22,6 +22,7 @@ from __future__ import annotations
 
 from contextlib import nullcontext
 from dataclasses import dataclass
+from datetime import datetime
 import os
 from pathlib import Path
 import re
@@ -33,8 +34,8 @@ from . import build_cleanup, data_places
 DAY = 86400
 EVERY = 7 * DAY                 # between two clean-ups of one version
 OLD = 30 * DAY                  # a failed conversion, a former engine
-# Every file of a work folder is older than the game made from it (1.5 s at least, 180 conversions of a real library). A minute for a
-# games folder whose disk counts by two seconds or has another clock; a folder written later waits the 30 days.
+# The last file of a finished work folder is older than the game and than its report's own date (0.9 s at least, 175 conversions of a real
+# library). A minute for a disk that counts by two seconds or has another clock; a folder written later waits the 30 days.
 AFTER_PUBLICATION = 60
 STATE = 'clean-up.json'
 KINDS = ('finished', 'failed', 'begun', 'engine', 'trace', 'copy')
@@ -118,35 +119,55 @@ def _copies(data: Path) -> list[Piece]:
     return [piece for name, replaced_by in COPIES if (data / replaced_by).is_file() and (piece := _file('copy', data / name, data))]
 
 
-def _published(games) -> dict[str, list]:
-    """{build folder's machine: [(ROM digest, when its game was written)]} of the listed games whose executable is there."""
-    found = {}
-    for game in games:
-        if not _SHA.fullmatch(game.identity or ''):
-            continue
-        try:
-            written = os.stat(game.executable).st_mtime
-        except OSError:
-            continue
-        found.setdefault(build_cleanup._system_folder(game.system), []).append((game.identity, written))
-    return found
+def _converted(game) -> float:
+    """When this game was converted: the earlier of its executable's date and its report's own. The first alone is not that of the
+    conversion (a cover changed in place, a game restored from a backup are dated again). 0: one is missing, or says nothing."""
+    from .report_folders import read_report
+    try:
+        written = os.stat(game.executable).st_mtime
+        said = datetime.fromisoformat((read_report(game.report) or {})['created_utc']) if game.report else None
+        return min(written, said.timestamp()) if said is not None and said.tzinfo is not None else 0.0
+    except (OSError, ValueError, KeyError, TypeError, OverflowError):
+        return 0.0
 
 
-def _finished(project, root: Path, published) -> bool:
-    """This folder made a game that is there: the folder carries its ROM's identity, and none of its files was written since. An
-    X68000's carries the machine's, which only its report says: it waits the 30 days of the others."""
+def _finished(project, root: Path, games) -> bool:
+    """This folder made a game that is there: the folder carries its ROM's identity, and none of its files was written since its
+    conversion. An install made for the two Amigas has a folder for each: its own machine's game says it. An X68000's folder carries
+    the machine's identity, which only its report says: it waits the 30 days of the others."""
     key = build_cleanup.classify(build_cleanup._relative(project.path, build_cleanup.build_root(root)))[1]
-    return any(project.written <= written + AFTER_PUBLICATION and build_cleanup._same_rom(project.system, key, identity, project.path)
-               for identity, written in published.get(project.system, ()))
+    made = lambda game: (key in build_cleanup._amiga_folders(game.identity, game.system) if project.system == 'amiga'
+                         else build_cleanup._same_rom(project.system, key, game.identity, project.path))
+    return any(build_cleanup._system_folder(game.system) == project.system and _SHA.fullmatch(game.identity or '') and made(game)
+               and project.written <= _converted(game) + AFTER_PUBLICATION for game in games)
 
 
-def plan(games, data: Path, root: Path, *, cancel=None) -> list[Piece]:
-    """Everything that goes now. Reads only; InterruptedError when `cancel` is set meanwhile."""
-    now, published, pieces = time.time(), _published(games), []
+def _holds_games(games, folders, root: Path):
+    """Whether a folder of .build holds an executable or a report of a listed game, or a games folder (by its path, and by the one it
+    stands for): the folder then stays, whole."""
+    build, inside = str(build_cleanup.build_root(root)), set()
+    # the folder of each executable, and the `reports` folder of each report: a few for a whole library
+    parents = {os.path.dirname(game.executable) for game in games} | {os.path.dirname(os.path.dirname(game.report)) for game in games if game.report}
+    for place in {*parents, *map(str, folders)}:
+        for path in (os.path.abspath(place), os.path.realpath(place)):
+            for base in (build, os.path.realpath(build)):
+                parts = build_cleanup._relative(path, Path(base))
+                if parts:
+                    inside.add(tuple(map(os.path.normcase, parts)))
+
+    def holds(folder: Path) -> bool:
+        parts = tuple(map(os.path.normcase, build_cleanup._relative(folder, Path(build))))
+        return any(path[:len(parts)] == parts for path in inside)
+    return holds
+
+
+def plan(games, data: Path, root: Path, *, folders=(), cancel=None) -> list[Piece]:
+    """Everything that goes now (`folders`: the player's games folders). Reads only; InterruptedError when `cancel` is set meanwhile."""
+    now, holds, pieces = time.time(), _holds_games(games, folders, root), []
     for project in build_cleanup.leftover_projects(root, cancel=cancel):
-        if project.in_use:
+        if project.in_use or holds(project.path):
             continue
-        kind = ('begun' if project.system == 'removing' else 'finished' if _finished(project, root, published)
+        kind = ('begun' if project.system == 'removing' else 'finished' if _finished(project, root, games)
                 else 'failed' if project.written < now - OLD else None)
         if kind:
             pieces.append(Piece(kind, project.path, project.size, project.written, system=project.system))
@@ -154,7 +175,7 @@ def plan(games, data: Path, root: Path, *, cancel=None) -> list[Piece]:
     pieces += [Piece('engine', base.path, base.size - sum(piece.size for piece in pieces if piece.path.is_relative_to(base.path)),
                      base.written, system=base.system)
                for base in build_cleanup.former_bases(OLD, root, cancel=cancel)
-               if not _keeps_a_game(base.path, pieces)]
+               if not holds(base.path) and not _keeps_a_game(base.path, pieces)]
     return pieces + _traces(games) + _copies(Path(data))
 
 

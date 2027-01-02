@@ -13,7 +13,7 @@ from .gui_common import CUSTOM_THEME, CUSTOM_THEME_START, DEFAULT_THEME, PROFILE
 from .i18n import STRINGS, english_of, log_text
 from .options_service import firmware_row, firmware_status, level_estimate_text, page_note, PAGE_LAYOUT
 from .ui_bridge_games import LINE_LOCK
-from .paths import (PreferencesUnreadable, console_options, games_root, load_preferences, preferences_change, read_preferences,
+from .paths import (PreferencesUnreadable, console_options, games_root, load_preferences, preferences_change, preferred_games_root, read_preferences,
                     update_preferences)
 
 # The common options the page shows, by preference name, and their value when nothing was saved (gui.py's variables).
@@ -463,10 +463,11 @@ class OptionsServices:
         threading.Thread(target=self.clean_leftovers, args=(root,), daemon=True, name='retro-recomp-leftovers').start()
 
     def player_busy(self) -> bool:
-        """A conversion, a ROM lookup, a removal the player asked for, a game, a program of « Other » or a room of the multiplayer."""
+        """A conversion, a ROM lookup, a removal the player asked for, an update, a game, a program of « Other » or a room of the multiplayer."""
         game = getattr(self, 'game_process', None)
         return bool(self.line is not None or self.converting or self.cleaning or getattr(self, 'looking_up', False)
                     or game is not None and game.poll() is None or getattr(self, 'program_running', None) is not None
+                    or getattr(self, 'updating', False) or getattr(self, 'update_ready', None) is not None
                     or getattr(self, 'mp_role', None) is not None)
 
     def wait_for_quiet(self) -> bool:
@@ -477,12 +478,18 @@ class OptionsServices:
         return not self.stop_update.is_set()
 
     @contextmanager
-    def no_line_opens(self):
-        """Held while a work folder leaves its name: a conversion opens before, and the folder stays, or after, and makes a new one."""
+    def no_line_opens(self, root):
+        """Held while a work folder leaves its name: a conversion opens before, and the folder stays, or after, and makes a new one.
+        Of this window (its line) and of any other process (the command line: build_cleanup.hold_work_folders)."""
+        from . import build_cleanup
         with LINE_LOCK:
             if self.player_busy():
                 raise PlayerBusy
-            yield
+            try:
+                with build_cleanup.no_run_begins(root):
+                    yield
+            except build_cleanup.ConversionRuns:
+                raise PlayerBusy from None
 
     def clean_leftovers(self, root, data=None) -> None:
         """One line in the log when it begins, one when it ends, and none when nothing was left. It waits for a conversion or a game
@@ -501,9 +508,9 @@ class OptionsServices:
                 if not self.wait_for_quiet():
                     return
                 with self.compiled_inventory.lock:
-                    games = list(self.compiled_inventory.games.values())
+                    games, folders = list(self.compiled_inventory.games.values()), list(self.compiled_inventory.roots)
                 try:
-                    pieces = leftovers.plan(games, data, root, cancel=cancel)
+                    pieces = leftovers.plan(games, data, root, folders=[*folders, preferred_games_root(self.saved)[0]], cancel=cancel)
                     break
                 except InterruptedError:
                     continue
@@ -514,8 +521,9 @@ class OptionsServices:
                 while self.wait_for_quiet():
                     try:
                         with self.leftovers_lock:
-                            freed = leftovers.remove(piece, root, gate=self.no_line_opens)
+                            freed = leftovers.remove(piece, root, gate=lambda: self.no_line_opens(root))
                     except PlayerBusy:
+                        self.stop_update.wait(LEFTOVERS_LOOK)       # another process cannot say when it ends: asked now and then
                         continue
                     if freed is not None:
                         done['freed'] += freed
