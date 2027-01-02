@@ -15,6 +15,7 @@ import argparse
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import sys
@@ -155,7 +156,41 @@ GUNS = {'one': ((1, 0), 0, 24), 'two': ((1, 1), 0, 14), 'beside a pad': ((0, 1),
 # With the television's edges (Overscan crop Off) the picture starts 15 dots of 350 further in: the same place on the screen is another of the console's, and an edge is out of it.
 AIMS = {'aspect=2': ((0, 0, 'trigger', 'dfff 3 2'), (160, 120, '-', 'ffff 503 502'), (319, 239, 'aux+start', 'bff7 1000 997'), (-1, -1, 'trigger', 'dfff 1 10')),
         'aspect=0': ((146, 120, 'trigger', 'dfff 502 502'), (292, 0, '-', 'ffff 1000 2')),
+        'aspect=0,crop=1': ((146, 120, 'trigger', 'dfff 502 502'), (292, 239, '-', 'ffff 1000 997')),
         'aspect=0,crop=2': ((3, 5, 'trigger', 'dfff 1 10'), (160, 120, '-', 'ffff 503 502'), (20, 5, '-', 'ffff 25 22'), (316, 5, '-', 'ffff 1 10'))}
+
+# The same for a picture of 224 rows that starts 8 rows down the screen (RR_SHORT): cut to it (Horizontal and vertical), or with the black rows above and below, which are out of it.
+SHORT = {'aspect=2': ((149, 112, 'trigger', 'dfff 502 502'), (149, 0, '-', 'ffff 502 2')),
+         'aspect=2,crop=1': ((160, 3, 'trigger', 'dfff 1 10'), (160, 120, '-', 'ffff 503 502'), (160, 236, '-', 'ffff 1 10')),
+         'aspect=2,crop=2': ((160, 3, 'trigger', 'dfff 1 10'), (160, 120, '-', 'ffff 503 502'), (3, 120, '-', 'ffff 1 10'))}
+
+
+def aimed(game: Path, folder: Path, rows: str, aims, port: int, chosen: str = '', **environment) -> list[str]:
+    """What the gun's port was given, a line a change, for the mouse's places `aims`. `chosen`: what the file of the player's choice holds (datas/ports)."""
+    from retrorecomp import psxr_conversion
+    shutil.rmtree(folder, ignore_errors=True)
+    folder.mkdir()
+    if chosen:
+        (folder / 'datas' / 'ports').mkdir(parents=True)
+        (folder / 'datas' / 'ports' / 'Controls-c0c0c0c0c0c0.cfg').write_text(chosen, encoding='ascii')
+    (folder / 'aims.txt').write_text(''.join(f'{10 + 10 * n} gun1 {x} {y} {buttons}\n' for n, (x, y, buttons, _) in enumerate(aims)), encoding='ascii')
+    psxr_conversion.hidden_game(game, folder, '--report', 'report.json', 60, 120, RR_PSXR_GFX=rows, RETRORECOMP_HOST_TEST_INPUT=str(folder / 'aims.txt'),
+                                RR_GUN_LOG=str(folder / 'gun.txt'), RR_PSXR_GUN_ROUTE='', **environment)
+    log = folder / 'gun.txt'
+    return [line[2:] for line in log.read_text().splitlines() if line.startswith(str(port))] if log.is_file() else []
+
+
+def gun_match(out: Path, game: Path, folder: Path) -> bool | str:
+    """Two copies of a gun game in a match: the same digests, and a HELLO without a pointer nor « a gun and a pad » (the guns it counts come from the same
+    declaration, RrhkMachine.pointer: rrhk_session.inc)."""
+    from retrorecomp.netplay import session_pipe
+    shutil.rmtree(folder, ignore_errors=True)
+    said = smoke(out, game, folder)
+    seats = re.findall(r'^seat \d: .*? players, caps (\d+), ', said.stdout, re.M)
+    ports = [(folder / f'seat{seat}' / 'stderr.txt').read_text(errors='replace').count('2 ports') for seat in (1, 2)]
+    fine = said.returncode == 0 and ports == [1, 1] and len(seats) == 2 and all(
+        not int(caps) & (session_pipe.CAP_POINTER | session_pipe.CAP_GUN_PAD) for caps in seats)
+    return fine or said.stdout[-1500:] + said.stderr[-500:]
 
 
 def light_guns(out: Path) -> dict:
@@ -169,17 +204,23 @@ def light_guns(out: Path) -> dict:
         shutil.rmtree(here / 'run', ignore_errors=True)
         answer[name] = psxr_conversion.input_check(game, here / 'run', files, guns=sum(guns))['checked'] == wanted
         port = 1 if guns[0] else 2
-        for rows, aims in AIMS.items():
+        for rows, aims, short in [(*both, {}) for both in AIMS.items()] + [(*both, {'RR_SHORT': '1'}) for both in SHORT.items()]:
             folder = here / 'aim'
-            shutil.rmtree(folder, ignore_errors=True)
-            folder.mkdir()
-            script = ''.join(f'{10 + 10 * n} gun1 {x} {y} {buttons}\n' for n, (x, y, buttons, _) in enumerate(aims))
-            (folder / 'aims.txt').write_text(script, encoding='ascii')
-            psxr_conversion.hidden_game(game, folder, '--report', 'report.json', 60, 120, RR_PSXR_GFX=rows, RETRORECOMP_HOST_TEST_INPUT=str(folder / 'aims.txt'),
-                                        RR_GUN_LOG=str(folder / 'gun.txt'), RR_PSXR_GUN_ROUTE='', **files)
-            given = [line[2:] for line in (folder / 'gun.txt').read_text().splitlines() if line.startswith(str(port))]
-            answer[f'{name}, {rows}'] = given[1:] == [wants for *_, wants in aims] or given
+            given = aimed(game, folder, rows, aims, port, **short, **files)
+            answer[f'{name}, {rows}{", 224 rows" if short else ""}'] = given[1:] == [wants for *_, wants in aims] or given
+        if choice:          # the pad chosen in Beetle PSX's game of the same disc, in its own file: this one reads it, and no gun is in the port
+            answer[f"{name}, the other core's choice"] = aimed(game, here / 'aim', 'aspect=2', AIMS['aspect=2'], port, chosen=f'port{port}=pad\n', **files) == []
+        if name != 'one':           # a match holds pads: no gun is announced, and both seats stay one console
+            answer[f'{name}, a match'] = gun_match(out, game, here / 'match')
     return answer
+
+
+def smoke(out: Path, game: Path, folder: Path, *more, **environment) -> subprocess.CompletedProcess:
+    """tools/netplay_game_smoke.py: two copies of `game` in a match of 600 frames."""
+    return subprocess.run([sys.executable, '-B', str(ROOT / 'tools' / 'netplay_game_smoke.py'), str(game), '--machine', 'psx', '--frames', '600', '--delay', '2',
+                           '--output', str(folder), *map(str, more)], capture_output=True, text=True, encoding='utf-8', errors='replace', timeout=300,
+                          creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0),
+                          env={**os.environ, 'RR_PSXR_FILES': str(out / 'disc'), 'RR_PSXR_BIOS': str(out / 'disc' / 'bios.bin'), **environment})
 
 
 def match(out: Path) -> dict:
@@ -194,10 +235,7 @@ def match(out: Path) -> dict:
     for label, more, lost in (('no card', (), {}), ('two cards', two, {}), ('cards that cannot be opened', (*two, '--save-image', out / 'blank.mcr'), {'CARD_LOST': '1'})):
         folder = out / f'match-{label.replace(" ", "-")}'
         shutil.rmtree(folder, ignore_errors=True)
-        said = subprocess.run([sys.executable, '-B', str(ROOT / 'tools' / 'netplay_game_smoke.py'), str(game), '--machine', 'psx', '--frames', '600', '--delay', '2',
-                               '--output', str(folder), *map(str, more)], capture_output=True, text=True, encoding='utf-8', errors='replace', timeout=300,
-                              creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0),
-                              env={**os.environ, 'RR_PSXR_FILES': str(out / 'disc'), 'RR_PSXR_BIOS': str(out / 'disc' / 'bios.bin'), **lost})
+        said = smoke(out, game, folder, *more, **lost)
         held = {seat: {path.name.rpartition('.')[2]: next((who for who, data in cards.items() if path.read_bytes() == data), 'other')
                        for path in (folder / f'seat{seat}').rglob('*.mcr*')} for seat in (1, 2)}
         answer[label] = {'passed': said.returncode == 0, 'cards': held,

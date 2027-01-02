@@ -511,7 +511,9 @@ alone is not made by this core. Die Hard Trilogy 2 (USA) is **tested** with its 
 23 points of 320 to the right and 12 rows high; after it (Options, Controls, Calibrate Gun) seven shots out of seven landed where they were aimed, within 2 points for those whose flash
 could be measured, and the four aimed at a board knocked it down. A gun in port 1 and two guns were checked without a game (`tools/psxr_controls_selftest.py`): no disc of one was at hand. On a
 route of a conversion the word given to player 1's pad fires the gun too, at nine places in turn. Two things are not as on a console: this gun never looks at how bright the picture is, so a shot
-counts on a dark place too, and a match carries no gun of this core yet: every seat holds pads there, and the room offers the game as a pad game.
+counts on a dark place too, and a match carries no gun of this core yet: every seat holds pads there, and the room offers the game as a pad game. The table's GunCon games can all be
+played with a pad, by what is published of them (psxdatacenter.com's « Compatible Controllers », Wikipedia; read on 2 January 2027, none tried here). The port's choice is kept in the
+other core's file (`datas/ports`), so it holds for both cores.
 
 Its graphics rows (F2, Options, Graphics) are the other core's, with the same words and starting values (`native/psxr_machine/psxr_video.c`):
 Renderer (the graphics card, by the engine's OpenGL renderer, or the CPU), Internal resolution (1x to 8x; 4x at most on the CPU), Anti-aliasing (Supersampling: the
@@ -579,7 +581,8 @@ Known differences of its console, declared in every report (`known_hardware_diff
   Tomb Raider II, compared with the samples on the disc, comes out at 0.781 here and 0.586 there, 1.33 times. What remains by scene is not explained.
 - **Dithering:** the console mixes neighbouring points where it shades; the engine's CPU renderer, which draws the console's own video memory, never
   does. The graphics card's picture has it (the Dithering row), but the game does not read that one back.
-- **Light gun:** a console's gun needs light where it is aimed; this one sees everywhere in the picture, so a shot counts on a dark place too.
+- **Light gun:** a console's gun needs light where it is aimed; this one sees everywhere in the picture, on a black scene too, where a GunCon may see none (Beetle PSX reads how bright the
+  line is).
 
 ## 8. The exit from the experimental status (15 November 2026, supported from 1.7.6)
 

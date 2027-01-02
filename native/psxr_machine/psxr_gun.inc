@@ -52,13 +52,18 @@ static void feed_guns(void) {
     }
 }
 
-/* What the ports hold: the guns from the first frame, or the pad where the player chose it (kept in the engine's folder of this game), and in a match. */
-#define GUN_FILE "ports.cfg"
+/* What the ports hold: the guns from the first frame, or the pad where the player chose it, and in a match. The choice is in the other core's own file and words (datas/ports, « port2=gun »:
+ * psx_machine/psx_main.c, rr_psx_host_keep_gun), so it follows the player from one core to the other. */
+static const wchar_t *gun_file(void) {
+    static wchar_t path[4096];
+    return rr_game_data_file(path, 4096, "ports", RR_PSXR_STATE_NAME, RR_PSXR_DISC_SHA, ".cfg") ? path : NULL;
+}
 static bool gun_wanted(void) {
     char word[8] = "";
     int port = 0;
     bool gun = RR_PSX_GUN_CHOICE != 2;
-    FILE *f = windowed && RR_PSX_GUN_CHOICE && !getenv("RETRORECOMP_HOST_TEST_FRAMES") ? fopen(GUN_FILE, "rb") : NULL;
+    const wchar_t *const file = windowed && RR_PSX_GUN_CHOICE ? gun_file() : NULL;
+    FILE *f = file ? _wfopen(file, L"rb") : NULL;
     if (!f) return gun;
     if (fscanf(f, "port%d=%7s", &port, word) == 2 && port == GUN_PORT + 1 && (!strcmp(word, "gun") || !strcmp(word, "pad"))) gun = word[0] == 'g';
     fclose(f);
@@ -103,7 +108,9 @@ static bool gun_key(RrhkUi *ui, SDL_Scancode key, bool *running) {
     if ((int)key != GUN_ROW || !RR_PSX_GUN_CHOICE) return false;
     if (refused_in_match()) return true;
     gun_plug(!gun_plugged());
-    FILE *f = fopen(GUN_FILE, "wb");
+    const wchar_t *const file = gun_file();
+    if (file) make_folders(file);
+    FILE *f = file ? _wfopen(file, L"wb") : NULL;
     if (f) { fprintf(f, "port%d=%s\n", GUN_PORT + 1, gun_plugged() ? "gun" : "pad"); fclose(f); }
     snprintf(plate, sizeof plate, gun_row_label(), gun_row_value());
     rrhk_notice(plate, 2500);

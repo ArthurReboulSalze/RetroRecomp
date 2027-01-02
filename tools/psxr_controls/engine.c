@@ -58,7 +58,9 @@ int SDL_main(int argc, char *argv[]) {
     return 9;
 }
 void gpu_set_vblank_callback(gpu_vblank_cb callback) { vblank = callback; }
-void gpu_get_display_info(GpuDisplayInfo *info) { *info = (GpuDisplayInfo){0, 0, 320, 240, 240, 0, 0}; }
+/* RR_SHORT: a picture of 224 rows, 8 rows down a television's 240, as many games have: the rows a light gun is aimed in are then not those shown (Overscan crop). */
+static int rows_cut(void) { static int asked = -1; if (asked < 0) asked = SDL_getenv("RR_SHORT") ? 8 : 0; return asked; }
+void gpu_get_display_info(GpuDisplayInfo *info) { *info = (GpuDisplayInfo){0, 0, 320, 240u - 2u * (unsigned)rows_cut(), 240, 0, 0}; }
 uint32_t gpu_display_pixel_argb(const GpuDisplayInfo *info, uint32_t x, uint32_t y) { (void)info; return x ^ y; }
 void gpu_depth24_stage_scanout(const GpuDisplayInfo *info, uint32_t *out, uint32_t pitch, int field) { (void)info; (void)out; (void)pitch; (void)field; }
 void psx_execution_counts(uint64_t *native, uint64_t *interpreted, uint64_t *missed) { if (native) *native = 0; if (interpreted) *interpreted = 0; if (missed) *missed = 0; }
@@ -150,7 +152,7 @@ void gl_renderer_set_swap_interval(int interval) { (void)interval; }
 void gl_renderer_set_cpu_auth_dual(int on) { (void)on; }
 void gl_renderer_set_dithering(int mode) { (void)mode; }
 int gl_renderer_capture_display_hires(uint32_t *out, int pitch, int x, int y, int w, int h) { (void)out; (void)pitch; (void)x; (void)y; ++card_pictures; return w * h * card_scale * card_scale; }
-void rr_display_place(int place[7]) { static const int ntsc[7] = {8, 15, 350, 0, 240, 0, 1}; memcpy(place, ntsc, sizeof ntsc); }
+void rr_display_place(int place[7]) { static const int ntsc[7] = {8, 15, 350, 0, 240, 0, 1}; memcpy(place, ntsc, sizeof ntsc); place[3] = rows_cut(); }
 void rr_card_opened(void) {}
 int rr_card_multisample(int samples) { return samples; }
 void rr_card_texture_filter(int mode) { (void)mode; }
