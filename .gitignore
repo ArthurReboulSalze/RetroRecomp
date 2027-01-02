@@ -102,6 +102,7 @@ docs/upgrades/*
 !docs/MULTIPLAYER.md
 !docs/LIGHT_PHASER.md
 !docs/VIDEO.md
+!docs/GAME_AND_WATCH.md
 !docs/GAME_STATES.md
 !docs/SYSTEM_PROFILES.md
 !docs/GAME_GEAR.md
@@ -193,6 +194,7 @@ profiles/*
 !MEDIAS/RetroRecomp_ban.png
 !MEDIAS/RetroRecomp_Master_System_Collection.png
 !MEDIAS/RetroRecomp_Converter_en.png
+!MEDIAS/RetroRecomp_Converter_Retro_en.png
 !MEDIAS/RetroRecomp_Collection_en.png
 !MEDIAS/RetroRecomp_FrontEnd_fr.jpg
 !MEDIAS/RetroRecomp_Multiplayer_en.png

@@ -224,6 +224,12 @@
    "describe": "2dc88e3",
    "submodules": []
   },
+  "libretro/gw-libretro@864cffd1a73acfecc79c9e9daec9f45d71b44efd": {
+   "digest": "10a6e3f2fa2a6336cc52364d47cda67f1c7d59b6c709ca7d203d70e079f117f2",
+   "files": 484,
+   "describe": "864cffd",
+   "submodules": []
+  },
   "libretro/mupen64plus-libretro-nx@15bada85906593376e8fd697f1b0b3af3a20f512": {
    "digest": "00dd698e252511e90d98490857962bd85cf6e54582a886b3ef7e1f4864a09910",
    "files": 2275,
@@ -240,6 +246,12 @@
    "digest": "b433c9a78ecd8cccb7171141383a759032615cbbbfb40aabaa56b8e28a4bee20",
    "files": 1759,
    "describe": "release-2.32.10-0-g5d2495703",
+   "submodules": []
+  },
+  "lua/lua@75ea9ccbea7c4886f30da147fb67b693b2624c26": {
+   "digest": "c7169fcacc03318f2b55e3f1134c9538a3f7d1ad218257620b90782e862f1457",
+   "files": 102,
+   "describe": "v5.3.6-0-g75ea9ccb",
    "submodules": []
   },
   "mstan/SDL@8e28503b164d4353262ed5abf102c25fa838e4f8": {

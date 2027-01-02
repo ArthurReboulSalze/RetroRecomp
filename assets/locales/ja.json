@@ -925,6 +925,10 @@
     "mono (built-in speaker)": "モノラル (内蔵スピーカー)",
     "stereo (headphone jack)": "ステレオ (ヘッドホン)"
   },
+  "runtime:gamewatch": {
+    "Always on top": "常に手前に表示",
+    "Drag the console to move it": "本体をドラッグして移動"
+  },
   "runtime:gba": {
     "This quick state was made with another BIOS": "このクイックセーブは別の BIOS で作成されました"
   },
@@ -1362,6 +1366,8 @@
     "credits_emulated": "エミュレーション（ネイティブ 0 %）· GPL-3.0 コンポーネント",
     "credits_fm_sound": "FM 音源 (YM2151, YM3438) · Aaron Giles",
     "credits_game_names": "ゲーム名：libretro-database（No-Intro・Redump由来）· CC BY-SA 4.0 · お使いのコンバーターが取得し、再配布はしません",
+    "credits_gamewatch_engine": "スクリプトエンジン · Andre Leiradella",
+    "credits_gamewatch_status": "エミュレーション（ネイティブ 0 %）",
     "credits_gba_bios": "無料のBIOS（LGPL）· coolbho3k、Cult-of-GBA（DenSinH、fleroviux）のBIOSがもと",
     "credits_hardware": "機種ハードウェアのランタイム",
     "credits_intro": "Retro-Recompは各機種の独立した再コンパイラーとランタイムを共通の変換画面にまとめています。",
@@ -1528,7 +1534,7 @@
     "fallback_cycles": "フォールバック：シナリオごとに最大{cycles}サイクル · ハードウェア未検証",
     "fallback_device": "カートリッジチップ {chip}：インタプリタ実行のチップ命令 {instructions}（1フレームあたり {per_frame:g}）",
     "fallback_other_cpu": "プロセッサー {number}（{name}）{opcodes} 命令",
-    "family_adventure": "アドベンチャー",
+    "family_adventure": "エミュレーション",
     "family_arcade": "アーケード",
     "family_computer": "パソコン",
     "family_handheld": "ポータブル",
@@ -2400,6 +2406,8 @@
     "options_gba_note": "Game Boy Advance プロファイル：.gba カートリッジ（またはそれを含む ZIP）、1 人用。無料の BIOS の emibios、または自分の BIOS (gba_bios.bin) で変換します。ネイティブコードはゲームの実行が確認された部分から作られ、残りはインタプリタで実行され数えられます。バッテリーセーブとカートリッジの時計に対応し、通信ケーブルはマルチプレイ中、すべてのゲームで使えます（ケーブルだけが実行するコードは、ゲームが確認済みでない限りインタプリタで実行され数えられます）。e-Reader とカートリッジのセンサーには対応しません。共通メニュー、フィルタ、F8/F9。",
     "options_gbc": "Game Boy Color",
     "options_general": "基本",
+    "options_gnw": "LCD ゲーム (Game & Watch)",
+    "options_gnw_note": "Game & Watch などの LCD ゲームを、あなたの .mgw ファイルからエミュレーションで実行します（ネイティブコード 0 %）。.mgw は本体のプログラムではありません。ゲームごとに本体全体を、その形のウィンドウに表示します。ドラッグで移動、クリックでボタン、スクロールで大きさ、右クリックでメニューです。",
     "options_gx400": "Konami GX400",
     "options_gx400_note": "Konami の GX400 系アーケード基板（Salamander、Gradius、TwinBee、Nemesis など）：MAME または FBNeo の ZIP romset を ROM の CRC で認識します。Bubble System のゲームは変換しません。ROM は配布・取得しません。",
     "options_konami": "Konami 68000",
@@ -2791,6 +2799,7 @@
     "scan_note_gba": "推奨：標準：ゲームをウィンドウなしで決められたルートで実行し、各ルートをエンジン自身のインタプリタと比較します。ルートが通らないコードはインタプリタのままで、数えられます。",
     "scan_note_gbc": "推奨：標準＋詳細検証。Game Boy の探索は速く、命令ごとの比較も軽いです。拡張は 18,000 フレームのルートを 1 本追加し、RPG や後からコードを読み込むゲームに有効。詳細は 2 本目を追加。高速は多様リプレイと詳細比較を行わないので、試験用に限ってください。",
     "scan_note_gg": "推奨：標準（Master System と同じ）。Game Gear のルートは Start も押すため、拡張では固定プレイルートが通らないオプション画面や 2 つ目のモードに進めます。詳細で増えるのはほとんど音声経路だけです。高速は設定確認用です。",
+    "scan_note_gnw": "解析なし：ゲームはスクリプトとして解釈します。再コンパイルも学習も行いません。",
     "scan_note_gx400": "推奨：標準。デモ画面とクレジット投入付きのプレイルート。高速はプレイルートのみ、拡張は 18,000 フレームの疑似ランダムルートを 1 本、詳細は 2 本追加します。",
     "scan_note_konami": "推奨：標準。デモ画面とクレジット投入付きのプレイルート。高速はプレイルートのみ、拡張は 18,000 フレームの疑似ランダムルートを 1 本、詳細は 2 本追加します。",
     "scan_note_md": "推奨：標準（検証済みの既定、Sonic で 2 分ほど）。拡張は 12,000 フレームのデモ検査、定型リプレイ、ランダムルート 1 本を追加（8 分ほど）。詳細はその 2 倍で、テストゲームでは音源ドライバの経路しか増えませんでした。検証済みライブラリより新しいカートリッジ向けです。",

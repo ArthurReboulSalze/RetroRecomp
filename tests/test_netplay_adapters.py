@@ -108,5 +108,20 @@ class RoomListTests(unittest.TestCase):
         self.assertTrue(loopback[0].adapter)
 
 
+    def test_android_says_what_the_app_gives_and_never_reads_the_system(self):
+        wifi = LocalAddress('192.168.1.27', 'wlan0', LAN, True, 1)
+        with mock.patch.object(sys, 'platform', 'android'), mock.patch.object(adapters, '_linux', side_effect=AssertionError('closed to an app')), \
+                mock.patch.object(adapters, '_windows', side_effect=AssertionError('closed to an app')):
+            self.assertEqual(adapters.system_addresses(), [])                       # the app set nothing
+            with mock.patch.object(adapters, 'given', lambda: iter((wifi,))):
+                self.assertEqual(adapters.system_addresses(), [wifi])
+            with mock.patch.object(adapters, 'given', mock.Mock(side_effect=RuntimeError('the app'))), \
+                    mock.patch('retrorecomp.game_logs.record_failure') as said:
+                self.assertEqual(adapters.system_addresses(), [])                   # its fault closes no room, and leaves its line
+            said.assert_called_once()
+        with mock.patch.object(adapters, 'given', mock.Mock(side_effect=AssertionError('Android alone'))):
+            adapters.system_addresses()
+
+
 if __name__ == '__main__':
     unittest.main()

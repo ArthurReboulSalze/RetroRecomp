@@ -61,6 +61,7 @@ class EngineSetupTests(unittest.TestCase):
         'core.follow_pin': 'the helper of core.dependencies and pce_build.ensure_engine, both serialized',
         'amiga_vamiga.source': "called under entry_lock('vamiga-lock') in amiga_conversion.machine_core",
         'atarist_hatari.source': "called under entry_lock('hatari-lock') in atarist_conversion.machine_core",
+        'gamewatch_build._prepare_tools': 'called by prepare_tools, which runs it through serialized_setup',
         'n64_core.source': "called under entry_lock('core-lock') in n64_conversion.machine_core",
         'psxr_engine.fetch': 'its checkout runs in an inner function that serialized_setup wraps',
         'saturn_engine.fetch': 'its clone runs in an inner function that serialized_setup wraps',

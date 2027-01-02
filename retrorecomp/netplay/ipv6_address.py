@@ -8,8 +8,8 @@
   card's number (EUI-64: it names the card for ever) when there is another.
 * `gateway`: the router's link-local address on that adapter, whom PCP is asked (reach6).
 
-Windows: GetAdaptersAddresses (adapters.py). Linux: /proc/net/if_inet6 and /proc/net/ipv6_route. Elsewhere, or when the system
-cannot be read: None, as for a PC without IPv6.
+Windows: GetAdaptersAddresses (adapters.py). Linux: /proc/net/if_inet6 and /proc/net/ipv6_route. Android: what the
+app says (`given`, as in adapters.py). Elsewhere, or when the system cannot be read: None, as for a PC without IPv6.
 """
 from __future__ import annotations
 
@@ -18,6 +18,7 @@ from dataclasses import dataclass
 import ipaddress
 from pathlib import Path
 import sys
+from typing import Callable, Iterable
 
 from . import adapters, dual_stack
 
@@ -83,8 +84,14 @@ def linux_addresses(inet6: str, routes: str) -> list[Address6]:
     return found
 
 
+# Android: a callable of the app's that gives `Address6`es, with the adapter names `adapters.given` uses. None: no IPv6 is known.
+given: Callable[[], Iterable[Address6]] | None = None
+
+
 def system_addresses6() -> list[Address6]:
     """Every IPv6 address of this PC's adapters, or [] when the system could not be asked. Never raises."""
+    if sys.platform == 'android':
+        return adapters.told(given)
     try:
         if sys.platform == 'win32':
             return _windows()

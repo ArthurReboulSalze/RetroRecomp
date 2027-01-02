@@ -107,6 +107,7 @@ class OptionsFromProfiles(unittest.TestCase):
                                                     'xboard': 75, 'yboard': 75, 'sys24': 75, 'megacd': 20,        # 20: ScreenScraper's Mega-CD (read 2 Dec 2026)
                                                     'cdi': 133,           # 133: ScreenScraper's CD-i platform (read 2 Dec 2026)
                                                     'saturn': 22, 'c64': 66, 'cd32': 130, 'cdtv': 129,       # read on their own pages, 31 Dec 2026
+                                                    'gnw': 52,      # 52: ScreenScraper's Game & Watch (read 1 Jan 2027)
                                                     's32x': 19})         # 19: ScreenScraper's Megadrive 32X (read 2 Dec 2026)
         self.assertEqual(cover_sources.TGDB_SYSTEMS, {'sms': 35, 'gg': 20, 'gb': 4, 'nes': 7, 'md': 18, 'snes': 6, 'ng': 24, 'x68': 4931,
                                                       'cps1': 23, 'cps2': 23, 'pce': 34, 'gba': 5, 'amiga': 4911, 'a1200': 4911,
@@ -118,6 +119,7 @@ class OptionsFromProfiles(unittest.TestCase):
                                                       'xboard': 23, 'yboard': 23, 'sys24': 23, 'megacd': 21,        # 21: TheGamesDB's Sega CD (read 2 Dec 2026)
                                                       'cdi': 4917,          # 4917: TheGamesDB's Philips CD-i (read 2 Dec 2026)
                                                       'saturn': 17, 'c64': 40, 'cd32': 4947,       # read on its platform list, 31 Dec 2026: no CDTV there
+                                                      'gnw': 4950,    # 4950: TheGamesDB's Game & Watch (read 1 Jan 2027)
                                                       's32x': 33})         # 33: TheGamesDB's Sega 32X (read 2 Dec 2026)
         self.assertEqual(cover_sources.IGDB_SLUGS, {
             'sms': 'sms', 'gg': 'gamegear', 'gb': 'gb', 'nes': 'nes', 'md': 'genesis-slash-megadrive', 'snes': 'snes',
@@ -125,6 +127,7 @@ class OptionsFromProfiles(unittest.TestCase):
             'amiga': 'amiga', 'a1200': 'amiga', 'atarist': 'atari-st', 'n64': 'n64', 'psx': 'ps',
             'msx': 'msx', 'msx2': 'msx2', 'msx2plus': 'msx2', 'zxs': 'zxs', 'sg1000': 'sg1000', 'gbc': 'gbc', 'coleco': 'colecovision', 'cpc': 'acpc',
             'konami': 'arcade', 'gx400': 'arcade', 'mitchell': 'arcade', 'sys16': 'arcade', 'sys18': 'arcade', 'sys32': 'arcade', 'xboard': 'arcade', 'yboard': 'arcade', 'sys24': 'arcade',
+            'gnw': 'g-and-w',       # its page's address, in the Web Archive on 6 December 2026, and its title in a search answer (1 Jan 2027)
             'pcecd': 'turbografx-16-slash-pc-engine-cd'})   # IGDB's own page, archived 6 Nov 2026 (read 28 Nov 2026)
         self.assertEqual(cover_sources.ARCADEITALIA, frozenset(('cps1', 'cps2', 'ng', 'konami', 'gx400', 'mitchell', 'sys16', 'sys18', 'sys32', 'xboard', 'yboard', 'sys24')))
         self.assertEqual(game_metadata.PLATFORMS, {

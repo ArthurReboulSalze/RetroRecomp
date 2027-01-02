@@ -156,7 +156,7 @@ class LanguageTests(unittest.TestCase):
         import build_languages
         data={code:catalog(code) for code in LANGUAGES[1:]}
         groups=build_languages.word_groups(data)
-        self.assertEqual(set(groups),{'amiga','atarist','c64','cd32','cdi','cdtv','coleco','cpc','gba','msx','ng','psx','saturn'})
+        self.assertEqual(set(groups),{'amiga','atarist','c64','cd32','cdi','cdtv','coleco','cpc','gamewatch','gba','msx','ng','psx','saturn'})
         sources=[path for path in (*(ASSETS/'native').rglob('*'),*(ASSETS/'retrorecomp').rglob('*.py'),*(ASSETS/'tools').rglob('*.py'))
                  if path.is_file() and path.suffix in ('.c','.h','.inc','.cpp','.py') and 'words' not in path.parts
                  and path.name!='runtime_catalog.inc']
@@ -169,16 +169,19 @@ class LanguageTests(unittest.TestCase):
         # A part several adapters include, each after its own table: a word may stand there instead (the Amiga's two disc consoles; the pad as the mouse).
         folder=ASSETS/'native/hostkit/adapters'
         parts={folder/'rrhk_amiga_cd.inc':('cd32','cdtv'),folder/'rrhk_pad_mouse.inc':('amiga','atarist','cd32','cdtv')}
+        # The LCD handhelds (Game & Watch) have a player of their own in the place of an adapter.
+        players={'gamewatch':[ASSETS/'native/gamewatch_player/gw_main.c']}
+        adapters_of=lambda group: players.get(group) or sorted(folder.glob(f'rrhk_{group}.*'))
         for group in groups:
             for word in data['fr']['runtime:'+group]:
                 shared=[part for part,users in parts.items() if group in users and json.dumps(word) in texts[part]]
                 owners.setdefault(word,set()).update(str(path.relative_to(ASSETS)) for path in
-                                                     (shared or folder.glob(f'rrhk_{group}.*')))
+                                                     (shared or adapters_of(group)))
         for code in data:       # one word, one translation
             rows=[(word,text) for group in groups for word,text in data[code]['runtime:'+group].items()]
             self.assertEqual(len(dict(rows)),len(set(rows)),code)
         for group in groups:
-            adapters=sorted((ASSETS/'native/hostkit/adapters').glob(f'rrhk_{group}.*'))
+            adapters=adapters_of(group)
             self.assertEqual(len(adapters),1,group)
             adapter=texts[adapters[0]]
             self.assertIn(f'#include "hostkit/words/{group}.inc"',adapter)

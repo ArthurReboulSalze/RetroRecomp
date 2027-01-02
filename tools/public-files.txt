@@ -9,6 +9,7 @@ CLAUDE.md
 CONTRIBUTING.md
 LICENSE
 MEDIAS/RetroRecomp_Collection_en.png
+MEDIAS/RetroRecomp_Converter_Retro_en.png
 MEDIAS/RetroRecomp_Converter_en.png
 MEDIAS/RetroRecomp_Credits_zh.png
 MEDIAS/RetroRecomp_F2_Menu_en.png
@@ -284,6 +285,7 @@ docs/CREDITS.md
 docs/FAQ.md
 docs/FORMATS.md
 docs/FRONT_END_OTHER.md
+docs/GAME_AND_WATCH.md
 docs/GAME_BOY.md
 docs/GAME_BOY_ADVANCE.md
 docs/GAME_BOY_COLOR.md
@@ -504,6 +506,7 @@ licenses/freetype.md
 licenses/gb-recompiled.md
 licenses/gbarecomp.md
 licenses/geolith.md
+licenses/gw-libretro.md
 licenses/hatari.md
 licenses/konami-gx400.md
 licenses/konami-machine.md
@@ -841,6 +844,12 @@ native/game_options_checks.c
 native/gamestate.h
 native/gamestate.inc
 native/gamestate_checks.c
+native/gamewatch_player/gw_archive.c
+native/gamewatch_player/gw_engine.c
+native/gamewatch_player/gw_main.c
+native/gamewatch_player/gw_picture.c
+native/gamewatch_player/gw_player.h
+native/gamewatch_player/gw_window.c
 native/gb_audio_checks.c
 native/gb_boundary_checks.c
 native/gb_digest.h
@@ -981,6 +990,7 @@ native/hostkit/words/cdi.inc
 native/hostkit/words/cdtv.inc
 native/hostkit/words/coleco.inc
 native/hostkit/words/cpc.inc
+native/hostkit/words/gamewatch.inc
 native/hostkit/words/gba.inc
 native/hostkit/words/msx.inc
 native/hostkit/words/ng.inc
@@ -1881,6 +1891,7 @@ retrorecomp/disc_encoder.py
 retrorecomp/disc_pack.py
 retrorecomp/disc_unpack.py
 retrorecomp/disc_zip.py
+retrorecomp/disk_names.py
 retrorecomp/disk_playlist.py
 retrorecomp/earlier_exports.py
 retrorecomp/editions.py
@@ -1917,6 +1928,10 @@ retrorecomp/gameboy_host.py
 retrorecomp/gameboy_pgo.py
 retrorecomp/gameboy_runtime.py
 retrorecomp/gamelist_xml.py
+retrorecomp/gamewatch_build.py
+retrorecomp/gamewatch_conversion.py
+retrorecomp/gamewatch_rom.py
+retrorecomp/gamewatch_start.py
 retrorecomp/gba.py
 retrorecomp/gba_analysis.py
 retrorecomp/gba_bios.py
@@ -1996,6 +2011,7 @@ retrorecomp/machine_inputs/inputs_gb.py
 retrorecomp/machine_inputs/inputs_gba.py
 retrorecomp/machine_inputs/inputs_gbc.py
 retrorecomp/machine_inputs/inputs_gg.py
+retrorecomp/machine_inputs/inputs_gnw.py
 retrorecomp/machine_inputs/inputs_gx400.py
 retrorecomp/machine_inputs/inputs_konami.py
 retrorecomp/machine_inputs/inputs_md.py
@@ -2332,6 +2348,7 @@ retrorecomp/systems/cps2.py
 retrorecomp/systems/game_boy.py
 retrorecomp/systems/game_boy_color.py
 retrorecomp/systems/game_gear.py
+retrorecomp/systems/gamewatch.py
 retrorecomp/systems/gba.py
 retrorecomp/systems/hooks.py
 retrorecomp/systems/konami.py
@@ -2688,6 +2705,7 @@ tests/test_gameboy_states_tool.py
 tests/test_gameboy_testroms.py
 tests/test_gameboy_unused_io.py
 tests/test_gamelist_xml.py
+tests/test_gamewatch.py
 tests/test_gba_bios.py
 tests/test_gba_bogus_rows_audit.py
 tests/test_gba_bridge_selftest.py
@@ -3253,6 +3271,7 @@ tools/gameboy_tick_selftest.py
 tools/gameboy_wisdom_selftest.py
 tools/gameplay_feedback_selftest.py
 tools/gamestate_selftest.py
+tools/gamewatch_selftest.py
 tools/gba_bogus_rows_audit.py
 tools/gba_bridge_selftest.py
 tools/gba_dispatch_selftest.py

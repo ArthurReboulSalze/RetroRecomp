@@ -136,6 +136,10 @@ STRINGS = {
     'credits_n64_machine': ('Machine runtime (Mupen64Plus core, ParaLLEl-RSP, ParaLLEl-RDP) · the Mupen64Plus team, Hans-Kristian Arntzen, the libretro contributors', 'Moteur de la machine (cœur Mupen64Plus, ParaLLEl-RSP, ParaLLEl-RDP) · l’équipe Mupen64Plus, Hans-Kristian Arntzen, les contributeurs libretro'),
     'credits_arm_core': ('ARM and Thumb decoder, reference interpreter and code emitter', 'Décodeur ARM et Thumb, interpréteur de référence et émetteur de code'),
     'credits_gba_bios': ('Free BIOS (LGPL) · coolbho3k, from the BIOS of Cult-of-GBA (DenSinH, fleroviux)', 'BIOS libre (LGPL) · coolbho3k, à partir du BIOS de Cult-of-GBA (DenSinH, fleroviux)'),
+    # Both wait for the day the LCD handhelds are opened: their row of gui/src/credits.rs comes back then, with this note of its own.
+    'credits_gamewatch_engine': ("Script engine · Andre Leiradella",
+                                "Moteur de scripts · Andre Leiradella"),
+    'credits_gamewatch_status': ("Emulated (0 % native)", "Émulé (0 % natif)"),
     'credits_scummvm_engine': ("Adventure engines · The ScummVM Team", "Moteurs d’aventure · L’équipe ScummVM"),
     'credits_scummvm_font': ("Font rendering of the ScummVM menus", "Rendu des polices des menus de ScummVM"),
     'credits_emulated': ("Emulated (0 % native) · GPL-3.0 component", "Émulé (0 % natif) · composant GPL-3.0"),

@@ -188,6 +188,7 @@ qualification, known limits), often a `_LOG` companion with the dated evidence, 
 - **Amiga CD32** — [AMIGA_CD32.md](AMIGA_CD32.md) (which discs are recognised and how, what is missing)
 - **Commodore CDTV** — [AMIGA_CDTV.md](AMIGA_CDTV.md) (the discs, the machine, what is missing)
 - **Commodore 64** — [COMMODORE_64.md](COMMODORE_64.md) (D64 and G64 disks and single programs on VirtualC64's core with your own four ROMs, the 6510 on generated code counted from a table of shapes; scope, the ROMs, the start command, controls, the five measures, known limits).
+- **LCD handhelds (Game & Watch)** — [GAME_AND_WATCH.md](GAME_AND_WATCH.md) (in development: what a `.mgw` is, the window of the console's shape, controls, limits, licences).
 - **Adventure games (ScummVM)** — [SCUMMVM.md](SCUMMVM.md) (a category of its own, supported since 1.7.1: emulated and 0 % native, one executable per game, licences, limits, evidence).
 
 ## Running the project

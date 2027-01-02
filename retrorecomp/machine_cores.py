@@ -78,7 +78,7 @@ class Core:
     conversion is made a second time without them; `refusal`: 'module:function', for a core that cannot run every game of its machine: it receives the
     machine's id, the game's file and its variant and answers why not, in words a player reads after « it » (« needs a Kickstart »), '' when it can.
     Such a game is converted with the primary core and its request is the primary's (`for_game`), so an export it already has stays
-    as it is; `no_match`: why a game of this core plays no multiplayer match, '' when it does (compiled_games.no_session);
+    as it is; `no_match`: why a game of this core plays no multiplayer match, '' when it does (no_session);
     `identity_labels`: ((name, words), ...), what its games' simulation identity holds that is no choice of the player's, and the words
     the room names it with when two games of this core differ by it (`identity_label`);
     `parts`: for a core of our own, whose work is in it besides ours (`OneCore.parts`);
@@ -201,6 +201,7 @@ ONE_CORE: dict[str, OneCore] = {
     'n64': OneCore('Mupen64Plus-Next (libretro)', 'libretro'),
     'c64': OneCore('VirtualC64 (Dirk W. Hoffmann)', 'Dirk W. Hoffmann'),
     'scummvm': OneCore('ScummVM', 'ScummVM'),
+    'gnw': OneCore('gw-libretro (leiradel)', 'leiradel'),
     'konami': ARCADE, 'gx400': ARCADE, 'sys16': ARCADE, 'sys18': ARCADE, 'xboard': ARCADE, 'yboard': ARCADE,
     'sys24': replace(ARCADE, parts=(SEGAGENESISRECOMP, MUSASHI, YMFM, MAME)),          # two 68000, no Z80
     'sys32': replace(ARCADE, parts=(Z80, YMFM, MAME)),                                 # a V60, MAME's
@@ -661,6 +662,20 @@ def core_of_report(system: str, report: dict) -> Core | None:
     if isinstance(mode, str) and mode and any(core.backend for core in declared):
         return by_backend(system, mode)
     return declared[0]
+
+
+def no_session(raw) -> str:
+    """Why this very game plays no match though its machine does, as its own report says (`multiplayer`: {'session': False, 'reason'}), or the
+    core it was made with (`Core.no_match`), which a report rebuilt from the executable alone knows too; '' for every other game. A floppy
+    game copied without its report is offered like the others, and refuses the match itself."""
+    said = raw.get('multiplayer') if isinstance(raw, dict) else None
+    if not isinstance(said, dict) or said.get('session') is not False:
+        system = raw.get('system') if isinstance(raw, dict) else None
+        machine = system.get('id') if isinstance(system, dict) else None
+        core = core_of_report(machine, raw) if isinstance(machine, str) else None
+        return core.no_match if core is not None else ''
+    reason = said.get('reason')
+    return reason if isinstance(reason, str) and reason else 'this game has no multiplayer session'
 
 
 def unknown_core(system: str, report: dict) -> bool:

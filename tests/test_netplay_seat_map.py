@@ -222,7 +222,7 @@ class HandheldsAndSeats(unittest.TestCase):
         handhelds = {profile.id for profile in ALL_PROFILES if seat_map.forced(profile.id)}
         # The Philips CD-i (in development) has one pointing device for one player, so its match shares the controls like a handheld's.
         self.assertEqual(handhelds, {'gb', 'gbc', 'gba', 'gg', 'cdi'})
-        self.assertEqual(handhelds, {profile.id for profile in ALL_PROFILES if lobby_check.machine_seats(profile.id) == 1} - {'scummvm'})
+        self.assertEqual(handhelds, {profile.id for profile in ALL_PROFILES if lobby_check.machine_seats(profile.id) == 1} - {'scummvm', 'gnw'})
 
     def test_input_sharing_seats_up_to_four_whatever_the_machine_has_and_one_controller_per_player_only_the_players(self):
         for players in (1, 2, 3, 4):

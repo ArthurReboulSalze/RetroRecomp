@@ -331,7 +331,7 @@ STRINGS = {
     'family_handheld': ('Handhelds', 'Portables'),
     'family_arcade': ('Arcade', 'Arcade'),
     'family_computer': ('Computers', 'Ordinateurs'),
-    'family_adventure': ('Adventure', 'Aventure'),
+    'family_adventure': ('Emulated', 'Émulation'),
     'front_end_search_open': ('Search a game…', 'Rechercher un jeu…'),
     'front_end_favorites_empty': ('No favorite yet. Add one from a game’s actions.', 'Aucun favori pour l’instant. Ajoute-en un depuis les actions d’un jeu.'),
     'front_end_search_hint': ('Type a title: every system is searched.', 'Tape un titre : la recherche couvre tous les systèmes.'),

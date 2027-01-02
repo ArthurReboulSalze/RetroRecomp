@@ -171,6 +171,14 @@ def data_directory(root: Path | None = None) -> Path:
     return real
 
 
+def artwork_directory() -> Path:
+    """The pictures written for front-ends, Artwork/<machine folder>/<kind> (kinds named as ES-DE names them; gamelist_xml.py):
+    beside the default Games, whatever games folder the player chose (1.21). A data folder moved elsewhere (a test, a tool, RETRO_RECOMP_DATA_DIR) takes them inside it, so that a trial run
+    never writes in the installation."""
+    data = data_directory()
+    return export_directory() / 'Artwork' if data == real_data_directory() else data / 'Artwork'
+
+
 def selected_bios_path(value: str | Path | None) -> Path | None:
     """Portable BIOS preference; merely resolving it never writes a file."""
     if not isinstance(value,(str,Path)) or not str(value).strip():

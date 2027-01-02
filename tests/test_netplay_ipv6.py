@@ -336,6 +336,14 @@ class AddressTests(unittest.TestCase):
         for item in ipv6_address.system_addresses6():
             self.assertIn(':', item.address)
 
+    def test_android_says_what_the_app_gives(self):
+        phone = [Address6('2a01:e0a:1:2:dead:beef:dead:beef', 'wlan0', True), Address6('2a01:e0a:1:2::aa', 'wlan0', gateway='fe80::1', scope=3)]
+        wifi = adapters.LocalAddress('192.168.1.27', 'wlan0', gateway=True)
+        with mock.patch.object(ipv6_address.sys, 'platform', 'android'):
+            self.assertEqual(ipv6_address.system_addresses6(), [])
+            with mock.patch.object(adapters, 'given', lambda: [wifi]), mock.patch.object(ipv6_address, 'given', lambda: phone):
+                self.assertEqual(ipv6_address.for_room('192.168.1.27'), phone[1])
+
 
 DESCRIPTION = f"""<root><device><serviceList><service><serviceType>{reach6.SERVICE}</serviceType><controlURL>/ctl/IP6FCtl</controlURL></service>
 </serviceList></device></root>""".encode()

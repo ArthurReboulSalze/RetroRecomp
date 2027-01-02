@@ -122,14 +122,14 @@ class TableTests(unittest.TestCase):
             else:
                 self.assertNotIn('bar-', line)
         for profile in ALL_PROFILES:
-            if getattr(profile, 'emulated', ''):
+            if getattr(profile, 'emulated', '') and not (profile.developer_only and profile.status == 'experimental'):
                 line = self.line(self.readme, profile, 'docs/')
                 self.assertIn('0&nbsp;% native&nbsp;code', line)
                 self.assertNotIn('bar-', line)
 
     def test_the_families_stand_in_their_order(self):
         found = re.findall(r'^### (.*)$', self.readme, re.M)
-        self.assertEqual(found, ['Home consoles', 'Handhelds', 'Arcade', 'Computers', 'Adventure'])
+        self.assertEqual(found, ['Home consoles', 'Handhelds', 'Arcade', 'Computers', 'Emulated'])
         self.assertLess(self.readme.index('### Arcade'), self.readme.index('>Capcom CPS-1<'))
         self.assertLess(self.readme.index('>Capcom CPS-1<'), self.readme.index('### Computers'))
 

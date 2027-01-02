@@ -925,6 +925,10 @@
     "mono (built-in speaker)": "mono (altavoz)",
     "stereo (headphone jack)": "estéreo (auriculares)"
   },
+  "runtime:gamewatch": {
+    "Always on top": "Siempre visible",
+    "Drag the console to move it": "Arrastra la consola para moverla"
+  },
   "runtime:gba": {
     "This quick state was made with another BIOS": "Este estado rápido se hizo con otro BIOS"
   },
@@ -1362,6 +1366,8 @@
     "credits_emulated": "Emulado (0 % nativo) · componente GPL-3.0",
     "credits_fm_sound": "Sonido FM (YM2151, YM3438) · Aaron Giles",
     "credits_game_names": "Nombres de juegos: libretro-database, de No-Intro y Redump · CC BY-SA 4.0 · los descarga tu convertidor, nunca se redistribuyen",
+    "credits_gamewatch_engine": "Motor de scripts · Andre Leiradella",
+    "credits_gamewatch_status": "Emulado (0 % nativo)",
     "credits_gba_bios": "BIOS libre (LGPL) · coolbho3k, a partir de la BIOS de Cult-of-GBA (DenSinH, fleroviux)",
     "credits_hardware": "Motor del hardware del sistema",
     "credits_intro": "Retro-Recomp reúne programas independientes: recompiladores y motores por sistema con una interfaz de conversión común.",
@@ -1528,7 +1534,7 @@
     "fallback_cycles": "Respaldo: hasta {cycles} ciclos interpretados por escenario · hardware sin verificar",
     "fallback_device": "Chip del cartucho {chip}: {instructions} instrucciones de chip interpretadas ({per_frame:g} por fotograma)",
     "fallback_other_cpu": "procesador {number} ({name}) {opcodes} instrucciones",
-    "family_adventure": "Aventura",
+    "family_adventure": "Emulados",
     "family_arcade": "Arcade",
     "family_computer": "Ordenadores",
     "family_handheld": "Portátiles",
@@ -2400,6 +2406,8 @@
     "options_gba_note": "Perfil Game Boy Advance: cartuchos .gba (o un ZIP que contenga uno) para un jugador. Con emibios, una BIOS libre, o con la tuya (gba_bios.bin). El código nativo sale de lo que se vio ejecutar al juego; el resto sigue interpretado y contado. Se conservan las partidas con batería y el reloj del cartucho; cable link en una partida multijugador para todos los juegos (el código que solo ejecuta el cable se interpreta y se cuenta mientras el juego no se haya revisado); sin e-Reader ni sensores del cartucho. Menús, filtros y F8/F9 comunes.",
     "options_gbc": "Game Boy Color",
     "options_general": "General",
+    "options_gnw": "Juegos LCD (Game & Watch)",
+    "options_gnw_note": "Game & Watch y otros juegos LCD desde tus archivos .mgw, emulados (0 % de código nativo): un .mgw es una simulación de la consola, no su programa. Cada juego es su consola, dibujada entera, en una ventana con su forma. Arrástrala para moverla, haz clic en sus botones, gira la rueda para el tamaño, clic derecho para el menú.",
     "options_gx400": "Konami GX400",
     "options_gx400_note": "Placas arcade de Konami de la familia GX400 (Salamander, Gradius, TwinBee, Nemesis…): romsets ZIP de MAME o FBNeo, reconocidos por los CRC de sus ROM. Los juegos del Bubble System no se convierten. No se descarga ni se incluye ninguna ROM.",
     "options_konami": "Konami 68000",
@@ -2791,6 +2799,7 @@
     "scan_note_gba": "Recomendado: Estándar: el juego se ejecuta sin ventana en recorridos guionizados, cada uno comparado con el intérprete del motor. El código que los recorridos no alcanzan sigue interpretado y contado.",
     "scan_note_gbc": "Recomendado: Estándar con validación profunda. El descubrimiento en Game Boy es rápido y la comparación instrucción a instrucción cuesta poco. Extendido añade una ruta de 18 000 fotogramas, útil para RPG y juegos que cargan código tarde; Exhaustivo añade una segunda. Rápido omite la repetición variada y la comparación profunda: resérvalo para pruebas.",
     "scan_note_gg": "Recomendado: Estándar, como en Master System. Las rutas de Game Gear también pulsan Start, así que Extendido alcanza pantallas de opciones y segundos modos que la ruta de juego fija omite. Exhaustivo rara vez añade más que rutas de sonido; Rápido sirve para comprobar un ajuste.",
+    "scan_note_gnw": "Sin análisis: el juego es un script, interpretado; no se recompila ni se aprende nada.",
     "scan_note_gx400": "Recomendado: Estándar: el modo demo más una ruta de juego con crédito. Rápido conserva solo la ruta de juego; Extendido añade una ruta pseudoaleatoria de 18.000 fotogramas, Exhaustivo dos.",
     "scan_note_konami": "Recomendado: Estándar: el modo demo más una ruta de juego con crédito. Rápido conserva solo la ruta de juego; Extendido añade una ruta pseudoaleatoria de 18.000 fotogramas, Exhaustivo dos.",
     "scan_note_md": "Recomendado: Estándar, el valor cualificado por defecto (unos 2 minutos para Sonic). Extendido añade una demostración de 12 000 fotogramas, las repeticiones predefinidas y una ruta pseudoaleatoria (unos 8 minutos). Exhaustivo lo duplica; en los juegos de prueba solo encontró rutas adicionales del controlador de sonido, así que resérvalo para cartuchos nuevos y no para la biblioteca cualificada.",

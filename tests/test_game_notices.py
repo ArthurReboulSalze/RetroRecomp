@@ -47,6 +47,8 @@ UPSTREAM_NOTICES = {
     'EmuTOS': ('licenses/emutos.md',),
     'mupen64plus-next': ('licenses/mupen64plus-next.md',),
     'ScummVM': ('licenses/scummvm.md',),
+    'gw-libretro': ('licenses/gw-libretro.md',),
+    'Lua': ('licenses/gw-libretro.md',),
     'FreeType': ('licenses/freetype.md',),
     'libogg': ('licenses/audio-decoders.md',), 'libvorbis': ('licenses/audio-decoders.md',), 'flac': ('licenses/audio-decoders.md',),
     'libmad': ('licenses/audio-decoders.md',),
@@ -135,12 +137,12 @@ class CoverageTests(unittest.TestCase):
                 # SDL2 and the compiler's runtime are linked into every executable, the adventure runtime included.
                 self.assertLessEqual({'licenses/SDL2.md', 'licenses/llvm-mingw.md'}, declared)
                 # The menu fonts, the xBR filter and the packer come with the player shell: a machine on the host kit
-                # carries them all. Only a program that is not built on the shell (the adventure runtime) lists its own.
+                # carries them all. Only a program that is not built on the shell (the adventure runtime, the LCD handhelds' player) lists its own.
                 self.assertEqual(profile.shell_notices, set(SHELL_NOTICE_FILES) <= declared)
                 if profile.host_adapter:
                     self.assertTrue(profile.shell_notices)
                 if not profile.shell_notices:
-                    self.assertEqual(profile.id, 'scummvm')
+                    self.assertIn(profile.id, ('scummvm', 'gnw'))        # the two programs with a player of their own
         # Games hold no Noto glyph (docs/LANGUAGES.md): the interface's font notice is in no game.
         self.assertFalse(any('licenses/Noto.md' in profile.declared_notice_files for profile in ALL_PROFILES))
 

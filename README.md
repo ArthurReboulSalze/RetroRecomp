@@ -63,12 +63,12 @@ Games share the same [menus](docs/CONTROLS.md#f2-settings-pages), with quick sav
 
 <table>
 <tr>
-<td width="50%" valign="top"><a href="MEDIAS/RetroRecomp_Converter_en.png"><img src="MEDIAS/RetroRecomp_Converter_en.png" alt="The converter's window: four tiles at the top for the queue, the compiled games, the front-end and multiplayer, a queue of eleven games from eleven machines, and the Convert all button"></a><br><b>The converter</b><br><sub>Drop your games, press Convert: one queue for every machine.</sub></td>
-<td width="50%" valign="top"><a href="MEDIAS/RetroRecomp_Collection_en.png"><img src="MEDIAS/RetroRecomp_Collection_en.png" alt="Compiled Games filtered to the Master System, Alex Kidd in Miracle World chosen with its cover and card"></a><br><b>Compiled Games</b><br><sub>Your games, their covers, and how each one was made.</sub></td>
+<td width="50%" valign="top"><a href="MEDIAS/RetroRecomp_Converter_en.png"><img src="MEDIAS/RetroRecomp_Converter_en.png" alt="The converter's window in its Modern style: a bar at the left with the pages, the Convert all button and the progress, a queue of twelve games from twelve machines, four of them converting, and the log"></a><br><b>The converter</b><br><sub>Drop your games, press Convert: one queue for every machine.</sub></td>
+<td width="50%" valign="top"><a href="MEDIAS/RetroRecomp_Collection_en.png"><img src="MEDIAS/RetroRecomp_Collection_en.png" alt="Compiled Games in the Modern style: the machines in the bar at the left, games from many machines with their core, scan level and conversion, Blazing Star chosen with its cover and card"></a><br><b>Compiled Games</b><br><sub>Your games, their covers, and how each one was made.</sub></td>
 </tr>
 <tr>
-<td width="50%" valign="top"><a href="MEDIAS/RetroRecomp_FrontEnd_fr.jpg"><img src="MEDIAS/RetroRecomp_FrontEnd_fr.jpg" alt="The front-end in French: the Master System shelf, seven covers per row, The Addams Family chosen, with the pad's hints at the bottom"></a><br><b>The front-end</b><br><sub>A wall of covers per machine, made for a gamepad.</sub></td>
-<td width="50%" valign="top"><a href="MEDIAS/RetroRecomp_Multiplayer_en.png"><img src="MEDIAS/RetroRecomp_Multiplayer_en.png" alt="Compiled Games with the multiplayer pane under the list: an Internet room for four players on NBA Jam, the seats with their checks, the invitation key and the Launch button, sample players and a documentation address"></a><br><b>Multiplayer</b><br><sub>A room, an invitation, up to four players.</sub></td>
+<td width="50%" valign="top"><a href="MEDIAS/RetroRecomp_FrontEnd_fr.jpg"><img src="MEDIAS/RetroRecomp_FrontEnd_fr.jpg" alt="The front-end in French: the Master System shelf, seven covers per row, The Addams Family chosen, the switch between the list and the front-end at the top, the pad's hints at the bottom"></a><br><b>The front-end</b><br><sub>A wall of covers per machine, made for a gamepad.</sub></td>
+<td width="50%" valign="top"><a href="MEDIAS/RetroRecomp_Multiplayer_en.png"><img src="MEDIAS/RetroRecomp_Multiplayer_en.png" alt="The Multiplayer page in the Modern style, its pane under the list of games: an Internet room for four players on NBA Jam, the seats with their checks, the invitation key and the Launch button, sample players and a documentation address"></a><br><b>Multiplayer</b><br><sub>A room, an invitation, up to four players.</sub></td>
 </tr>
 </table>
 
@@ -97,6 +97,7 @@ More help: [your first game](docs/INSTALLING.md#your-first-game), [Linux](docs/I
 
 33 machines are statically recompiled, eight more are supported on an emulator core (the asterisk: native code for their main CPU),
 and Adventure (ScummVM) comes beside them: point-and-click games, emulated, [a category of its own](docs/SCUMMVM.md).
+In development beside it: LCD handhelds (Game & Watch), emulated too, each in a window of its console's shape ([what it is](docs/GAME_AND_WATCH.md)).
 Each name opens the machine's page: what it takes, and its limits. The table also has [a page of its own](docs/MACHINES.md).
 See too [what each version brought](docs/RELEASE_NOTES.md) and [what is planned](docs/ROADMAP.md#next-machines-order-of-1-december-2026).
 
@@ -168,7 +169,7 @@ See too [what each version brought](docs/RELEASE_NOTES.md) and [what is planned]
 <tr><td><a href="docs/ZX_SPECTRUM.md">ZX Spectrum</a></td><td><img src="MEDIAS/table/supported.svg" alt="supported"></td><td><img src="MEDIAS/table/bar-96.svg" alt="">&nbsp;&nbsp;<b>96&nbsp;%</b></td><td><img src="MEDIAS/table/advanced.svg" alt="">&nbsp;Advanced</td><td align="right">0.44&nbsp;ms</td><td align="right">0.40&nbsp;ms</td></tr>
 </table>
 
-### Adventure
+### Emulated
 
 <table>
 <tr><th width="196" align="left">Machine</th><th width="112" align="left">Status</th><th width="148" align="left">Qualification</th><th width="200" align="left">Multiplayer</th><th width="98" align="right">Windows</th><th width="84" align="right">Linux</th></tr>
