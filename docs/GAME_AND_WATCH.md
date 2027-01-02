@@ -58,7 +58,7 @@ official one, and keeps the distribution of the games to his own site (madrigald
   controller in use keeps it on.
 * Place, size, sound and the game's scores are kept in `datas/games/<name>-<id>/console.ini`; the menu's language is the common one of
   `datas/Retro-Recomp.ini`.
-* No quick states, no picture effects, no multiplayer.
+* No quick states, no picture effects, no multiplayer, and no « Custom settings »: each game keeps its own already.
 
 ### On Linux
 
@@ -123,6 +123,9 @@ These are runs by scripts: they say that the games do not stop, not that they pl
 * under a Wayland compositor with no screen (Weston 14): the console's shape through XWayland, the black window without it. Neither was driven by mouse;
 * on 2 January, with the keys of today: Donkey Kong, Egg and Pac Man converted again and the same 20,000 frames as on Windows; Donkey Kong's window by mouse under Openbox, with
   and without a compositor, and shown by Weston both ways; Egg's E, D and arrows on a French layout.
+
+**A first conversion on a new installation**, 2 January 2027, with Egg: on Windows with an empty folder of tools, and on Linux with Retro-Anvil alone, every compiler of the
+system hidden. Both fetch the engine and Lua (« Downloading gw-libretro… », « Downloading lua… »), and the two games give the same pictures and sound.
 
 **Not proved: no real Linux desktop was looked at.** Not GNOME, KDE, Cinnamon nor Steam Deck, no real graphics card, no sound heard, and nobody has played there.
 Dragging by hand, several screens, screen scaling and the icon in the task bar are to be seen there. If you try one, tell us which desktop, and whether it is X11 or Wayland.
