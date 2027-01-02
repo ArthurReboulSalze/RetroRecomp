@@ -2,5 +2,17 @@
  "schema": 1,
  "_doc": "Moves of published stamps and catalogue records since the last release recorded in assets/release-stamps.json and tests/published_sets.json (tests/test_published_stamps.py). An entry: the release that ships the move, the machines (or machine/unit) and their roles, or `sets` ({machine: [set names]}) for catalogue records, why, and where the change is told (docs/UPGRADES.md); a declared game move of a machine covers its sets. tools/release_stamps.py --write empties the list and sets 'since' to the release it records.",
  "since": "1.21.0",
- "moves": []
+ "moves": [
+  {
+   "release": "1.22.0",
+   "machines": [
+    "gnw"
+   ],
+   "roles": [
+    "game"
+   ],
+   "why": "The player has the phone's screen in its files (gw_phone.inc, compiled for Android alone); on a computer it plays as before.",
+   "change": "docs/UPGRADES.md#lcd-handhelds-game--watch-on-the-android-app-122"
+  }
+ ]
 }

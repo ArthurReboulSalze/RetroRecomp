@@ -1934,6 +1934,7 @@ retrorecomp/gameboy_runtime.py
 retrorecomp/gamelist_xml.py
 retrorecomp/gamewatch_build.py
 retrorecomp/gamewatch_conversion.py
+retrorecomp/gamewatch_phone.py
 retrorecomp/gamewatch_rom.py
 retrorecomp/gamewatch_start.py
 retrorecomp/gba.py
@@ -2715,6 +2716,7 @@ tests/test_gameboy_testroms.py
 tests/test_gameboy_unused_io.py
 tests/test_gamelist_xml.py
 tests/test_gamewatch.py
+tests/test_gamewatch_phone.py
 tests/test_gba_bios.py
 tests/test_gba_bogus_rows_audit.py
 tests/test_gba_bridge_selftest.py

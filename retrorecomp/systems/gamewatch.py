@@ -65,6 +65,10 @@ class GamewatchProfile(SystemProfile):
     def default_video_mode(self, path: Path) -> str:
         return 'lcd'
 
+    def phone_files(self, game, folder: Path) -> None:
+        from ..gamewatch_phone import console_picture
+        console_picture(Path(game.executable), folder)
+
     def convert(self, path: Path, **options) -> Path:
         from ..gamewatch_conversion import convert
         return convert(path, **options)
