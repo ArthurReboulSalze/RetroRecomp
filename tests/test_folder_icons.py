@@ -814,9 +814,10 @@ class Wiring(unittest.TestCase):
         self.assertIsNot(seen[0], threading.current_thread())
 
     def test_a_remembered_export_asks_for_its_icons_and_so_does_a_reconversion(self):
-        from retrorecomp import compiled_games, conversion_run
+        from retrorecomp import compiled_games, conversion_run, one_version
         window = Mock(messages=queue.Queue())
-        with patch.object(compiled_games, 'game_from_report', lambda *a, **k: 'GAME'), patch.object(compiled_games, 'refresh', lambda g, p: g):
+        with patch.object(compiled_games, 'game_from_report', lambda *a, **k: 'GAME'), patch.object(compiled_games, 'refresh', lambda g, p: g), \
+                patch.object(one_version, 'enlist'):              # (a stand-in game: what it replaces is test_one_version's)
             conversion_run.RunHost.remember_export(window, {'status': 'success', 'report': 'r.json', 'executable': 'x/a.exe'}, {'a': 1})
         window.place_folder_icons.assert_called_once_with('GAME', {'a': 1})
         self.assertEqual(calls_in(ROOT / 'retrorecomp' / 'reconvert_run.py', 'convert_from', 'place_folder_icons'), 1)
