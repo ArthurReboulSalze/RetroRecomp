@@ -256,6 +256,20 @@ return system.init( body, { up = { 1, 'Up' } }, function() end, function() end, 
         "for n = 10, 250, 10 do pcall( deep, n ) end", 60, {'ok': True, 'error': ''}),
     'an endless pattern': ("every( 16, function() ( 'a' ):rep( 4000 ):find( ( '.-' ):rep( 9 ) .. 'b' ) end )", 60, {'ok': False, 'error': ENDLESS}),
 }
+# Not hostile: the press of a second thumb while the first is still down. Each button is two keys of the original program, and the game sees one button at a time.
+HOSTILE['two thumbs'] = (r'''
+local down, count = {}, 0
+local function onkey( key, pressed )
+  if down[ key ] == pressed then return end
+  down[ key ] = pressed; count = count + ( pressed and 1 or -1 )
+  if count > 2 then system.savevalue( 'more', true ) end
+  if count == 2 then system.savevalue( ( down.up and 'up' or 'down' ) .. ( down.left and 'left' or 'right' ), true ) end
+  if count == 0 then system.savevalue( 'none', ( system.loadvalue( 'none' ) or 0 ) + 1 ) end
+end
+return system.init( { background = body, timers = timers, onbutton = function() end, onkey = onkey, controls = {
+  { button = lamp, label = 'a', keys = { up = true }, xkeys = { 'up', 'left' } }, { button = lamp, label = 'b', keys = { b = true }, xkeys = { 'down', 'right' } } } } )
+''', 60, {'ok': True, 'error': '', 'stored': {'upleft': 1, 'none': 2, 'downright': 1}},
+    '10 key 0 up 1\n', '20 key 0 b 1\n', '30 key 0 up 0\n', '40 key 0 b 0\n')
 LABELS = "controls = { { button = lamp, label = 'caf\\xE9' }, { button = lamp, label = ( '\u00e9' ):rep( 20 ) } }"
 
 
