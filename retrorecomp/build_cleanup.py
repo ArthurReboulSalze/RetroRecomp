@@ -757,9 +757,24 @@ def _base_unused(path: Path, system: str, kind: str, *, games: bool = False) -> 
 def former_bases(age: float, root: Path | None = None, *, cancel=None) -> list[Project]:
     """The bases and engines of other revisions than this converter's, where nothing was written for ``age`` seconds (the files'
     dates). Those that still hold a game's project are among them, and `remove_base` keeps them. Read only."""
-    build, found = build_root(root), []
+    found = []
+    for system, path in former_base_names(build_root(root)):
+        try:
+            size, _, written = _dates(path, cancel)
+        except InterruptedError:
+            raise
+        except OSError:
+            continue
+        if written < time.time() - age:
+            found.append(Project(path, system, size, False, written))
+    return found
+
+
+def former_base_names(build: Path):
+    """(machine, folder) of the unused bases and engines of other revisions than this converter's, by their names: nothing is
+    measured."""
     if not _subfolders(build):          # none, or a link in its place
-        return found
+        return
     for system in _BASED:
         names = [(system, host, name) for host in _subfolders(build / system) for name in _subfolders(build / system / host)
                  if base_rule((system, host, name))]
@@ -769,17 +784,8 @@ def former_bases(age: float, root: Path | None = None, *, cancel=None) -> list[P
             continue
         for parts in names:
             path = build.joinpath(*parts)
-            if parts[2] in current or not _base_unused(path, *base_rule(parts), games=True):
-                continue
-            try:
-                size, _, written = _dates(path, cancel)
-            except InterruptedError:
-                raise
-            except OSError:
-                continue
-            if written < time.time() - age:
-                found.append(Project(path, system, size, False, written))
-    return found
+            if parts[2] not in current and _base_unused(path, *base_rule(parts), games=True):
+                yield system, path
 
 
 def remove_base(base: Project, root: Path | None = None, *, cancel=None, gate=nullcontext) -> tuple[str, int]:

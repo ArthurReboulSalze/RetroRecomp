@@ -631,9 +631,12 @@ def place_folder_icons(args, games) -> None:
 
 
 def _clean_folder_icons() -> None:
-    """The cleaning 1.21 has still to do, as the window tries it at its start; its one line goes to the error stream."""
+    """The cleaning 1.21 has still to do, as the window tries it at its start; its lines go to the error stream."""
     from . import folder_icons
-    said = folder_icons.to_say(folder_icons.clean_pending())
+    report = folder_icons.clean_pending()
+    if report and report.removed:
+        print(folder_icons.taken_away(report), file=sys.stderr)
+    said = folder_icons.to_say(report)
     if said:
         print(f'Folder icons: {said[0]} could not be cleaned ({said[1]}).', file=sys.stderr)
 
