@@ -22,6 +22,9 @@
 #include "platform_io.h"
 #include "retro_menu.h"
 
+#if defined(__ANDROID__) && !defined(GW_PHONE)
+#define GW_PHONE 1                          /* the whole screen of a phone in the place of the small window: gw_phone.inc */
+#endif
 #define FRAME (1.0 / 60)
 enum { SIZE_LEAST = 30, SIZE_MOST = 400, SIZE_STEP = 10 };
 enum { PAGE_NONE, PAGE_MENU, PAGE_KEYS };
@@ -30,8 +33,13 @@ enum { ROW_SIZE, ROW_TOP, ROW_SOUND, ROW_KEYS, ROW_LANGUAGE, ROW_RESTART, ROW_QU
 static GwGame game;
 static GwPicture console;
 static int headless, quit, size = 100, on_top, volume = 100;
-static int page, row, hover = -1;
-static int place_x, place_y, body_x, body_y, canvas_w, canvas_h;    /* the body on the desktop, and inside the canvas */
+static int page, row;
+static int body_x, body_y, canvas_w, canvas_h;              /* the body inside the canvas */
+#ifdef GW_PHONE
+static int see_through;
+#else
+static int hover = -1, dragging, drag_x, drag_y, place_x, place_y;      /* place: the body on the desktop */
+#endif
 static uint32_t *canvas;
 static size_t canvas_room;
 static wchar_t settings_file[32768], common_file[32768];
@@ -251,8 +259,20 @@ static int keyless(int index) {             /* the index-th one's place in the l
     return -1;
 }
 
+/* A phone's screen has no window to keep on top, and a size only where the console floats. */
+static int row_absent(int which) {
+#ifdef GW_PHONE
+    return which == ROW_TOP || (which == ROW_SIZE && !see_through);
+#else
+    (void)which;
+    return 0;
+#endif
+}
+static int row_line(int which) { int line = 0; while (which-- > 0) line += !row_absent(which); return line; }
+
 static void menu_row(SDL_Renderer *r, int ox, int oy, int unit, int index, int icon, const char *label, const char *value, int steps) {
-    const int y = 32 + index * 18, chosen = index == row;
+    if (row_absent(index)) return;
+    const int y = 32 + row_line(index) * 18, chosen = index == row;
     if (chosen) rr_menu_box(r, ox, oy, unit, 12, y - 4, 232, 17, RR_MENU_SELECT, 255);
     rr_menu_icon(r, ox, oy, unit, 18, y, icon, !chosen);
     rr_menu_text_fit(r, ox, oy, unit, 34, y, 104, label, RR_MENU_GOLD);
@@ -287,7 +307,7 @@ static void draw_menu(void) {
             menu_row(r, ox, oy, unit, ROW_LANGUAGE, RR_ICON_ROW_LANGUAGE, "Language", rr_language_name(rr_language_get()), 1);
             menu_row(r, ox, oy, unit, ROW_RESTART, RR_ICON_ROW_RESTART, "Restart", NULL, 0);
             menu_row(r, ox, oy, unit, ROW_QUIT, RR_ICON_ROW_QUIT, "Quit", NULL, 0);
-            rr_menu_text_fit(r, ox, oy, unit, 18, 168, 222, "Drag the console to move it", RR_MENU_HINT);
+            if (!row_absent(ROW_SIZE)) rr_menu_text_fit(r, ox, oy, unit, 18, 168, 222, "Drag the console to move it", RR_MENU_HINT);
         } else {
             const GwControl *list;
             const int count = gw_engine_controls(&list);
@@ -321,6 +341,25 @@ static void draw_menu(void) {
     SDL_FreeSurface(surface);
 }
 
+static int canvas_of(size_t need) {
+    if (need > canvas_room) {
+        uint32_t *larger = realloc(canvas, need * 4);
+        if (!larger) return 0;
+        canvas = larger; canvas_room = need;
+    }
+    return 1;
+}
+#ifdef GW_PHONE
+static int compose_panel(int unit) {        /* the menu alone */
+    panel_unit = unit; panel_x = panel_y = 0;
+    canvas_w = 256 * unit; canvas_h = 192 * unit;
+    if (!canvas_of((size_t)canvas_w * canvas_h)) return 0;
+    memset(canvas, 0, (size_t)canvas_w * canvas_h * 4);
+    draw_menu();
+    return 1;
+}
+#endif
+
 /* The body at its size, and the menu over its middle; the canvas is as large as both, clear around them. */
 static int compose(void) {
     const int w = shown_w(), h = shown_h();
@@ -332,11 +371,7 @@ static int compose(void) {
         panel_x = (canvas_w - 256 * panel_unit) / 2; panel_y = (canvas_h - 192 * panel_unit) / 2;
     }
     const size_t need = (size_t)canvas_w * canvas_h;
-    if (need > canvas_room) {
-        uint32_t *larger = realloc(canvas, need * 4);
-        if (!larger) return 0;
-        canvas = larger; canvas_room = need;
-    }
+    if (!canvas_of(need)) return 0;
     if (page) memset(canvas, 0, need * 4);
     gw_resize(console.pixels, console.stride, console.width, console.height, canvas + (size_t)body_y * canvas_w + body_x, canvas_w, w, h);
     if (page) draw_menu();
@@ -348,11 +383,12 @@ static int compose(void) {
 static SDL_Window *window;
 static SDL_AudioDeviceID sound;
 static int restart;
-static int held = -1, pressing, dragging, drag_x, drag_y;       /* held: a button worked through its drawing by a key */
+static int held = -1, pressing;             /* held: a button worked through its drawing by a key */
 static SDL_GameController *pad;
 static Uint32 pad_used;                     /* when it was last touched, 0 once the PC's screen may sleep again */
 static unsigned stick;                      /* the directions the stick gives now */
 
+#ifndef GW_PHONE
 static void save_place(void) { save_number(L"Window", L"x", place_x); save_number(L"Window", L"y", place_y); }
 
 static void set_size(int percent, int at_x, int at_y) {          /* the point of the desktop under the mouse stays on the same place of the body */
@@ -366,20 +402,36 @@ static void set_size(int percent, int at_x, int at_y) {          /* the point of
     changed = 1;
 }
 static void centre_of(int *x, int *y) { *x = place_x + shown_w() / 2; *y = place_y + shown_h() / 2; }
+#endif
 
+#ifdef GW_PHONE
+static void fingers_up(void);
+static void phone_resize(int percent);
+static void phone_save(void);
+#endif
 static void let_go(void) {
     for (int player = 0; player < 2; ++player) for (int key = 0; key < GW_KEYS; ++key) gw_engine_key(player, key, 0);
     gw_engine_pointer(0, 0, 0);
     held = -1; pressing = 0; stick = 0;
+#ifdef GW_PHONE
+    fingers_up();
+#endif
 }
-static void open_page(int next) { if (!page && next) let_go(); page = next; changed = 1; }
+static void open_page(int next) {
+    if (!page && next) let_go();
+    while (row_absent(row)) row = (row + 1) % ROWS;
+    page = next; changed = 1;
+}
 
 static void set_top(int yes) { on_top = yes; if (window) SDL_SetWindowAlwaysOnTop(window, yes ? SDL_TRUE : SDL_FALSE); save_number(L"Window", L"on_top", yes); changed = 1; }
 
 static void act(int which, int step) {      /* step: -1 or 1 on a row with values, 0 to choose the row */
-    int x, y;
     switch (which) {
-    case ROW_SIZE: if (step) { centre_of(&x, &y); set_size(size + step * SIZE_STEP, x, y); } break;
+#ifdef GW_PHONE
+    case ROW_SIZE: if (step) { phone_resize(size + step * 5); phone_save(); } break;
+#else
+    case ROW_SIZE: if (step) { int x, y; centre_of(&x, &y); set_size(size + step * SIZE_STEP, x, y); } break;
+#endif
     case ROW_TOP: set_top(!on_top); break;
     case ROW_SOUND: volume = SDL_clamp(volume + (step ? step * 10 : 0), 0, 100); if (!step) volume = volume ? 0 : 100; save_number(L"Sound", L"volume", volume); break;
     case ROW_KEYS: if (step >= 0) open_page(PAGE_KEYS); break;
@@ -396,7 +448,9 @@ static void act(int which, int step) {      /* step: -1 or 1 on a row with value
 static int row_at(int x, int y, int *step) {        /* the menu's row under a point of the canvas, -1 for none; the side of its value */
     const int ux = (x - panel_x) / panel_unit, uy = (y - panel_y) / panel_unit;
     if (x < panel_x || y < panel_y || ux < 12 || ux >= 244 || uy < 28 || uy >= 28 + ROWS * 18) return -1;
-    const int found = (uy - 28) / 18;
+    int found = 0;
+    while (found < ROWS && (row_absent(found) || row_line(found) != (uy - 28) / 18)) ++found;
+    if (found == ROWS) return -1;
     *step = (found == ROW_SIZE || found == ROW_SOUND || found == ROW_LANGUAGE) ? (ux >= 130 ? ux < 190 ? -1 : 1 : 0) : 0;
     return found;
 }
@@ -404,8 +458,8 @@ static int row_at(int x, int y, int *step) {        /* the menu's row under a po
 static void menu_key(int key) {             /* an SDL scancode */
     if (page == PAGE_KEYS) { if (key == SDL_SCANCODE_ESCAPE || key == SDL_SCANCODE_RETURN || key == SDL_SCANCODE_BACKSPACE) open_page(PAGE_MENU); return; }
     switch (key) {
-    case SDL_SCANCODE_UP: row = (row + ROWS - 1) % ROWS; changed = 1; break;
-    case SDL_SCANCODE_DOWN: row = (row + 1) % ROWS; changed = 1; break;
+    case SDL_SCANCODE_UP: do row = (row + ROWS - 1) % ROWS; while (row_absent(row)); changed = 1; break;
+    case SDL_SCANCODE_DOWN: do row = (row + 1) % ROWS; while (row_absent(row)); changed = 1; break;
     case SDL_SCANCODE_LEFT: if (row == ROW_SIZE || row == ROW_SOUND || row == ROW_LANGUAGE) act(row, -1); break;
     case SDL_SCANCODE_RIGHT: if (row == ROW_SIZE || row == ROW_SOUND || row == ROW_LANGUAGE) act(row, 1); break;
     case SDL_SCANCODE_RETURN: case SDL_SCANCODE_SPACE: act(row, 0); break;
@@ -477,6 +531,9 @@ static void pad_axis(int axis, int value) {
     stick = now;
 }
 
+#ifdef GW_PHONE
+#include "gw_phone.inc"
+#else
 static void mouse_button(int button, int down, int x, int y) {      /* x, y: on the canvas */
     if (button == SDL_BUTTON_RIGHT) { if (down) open_page(page ? PAGE_NONE : PAGE_MENU); return; }
     if (button != SDL_BUTTON_LEFT) return;
@@ -502,7 +559,8 @@ static void mouse_button(int button, int down, int x, int y) {      /* x, y: on 
     SDL_CaptureMouse(SDL_TRUE);
 }
 
-#ifndef _WIN32
+#endif
+#if !defined(_WIN32) && !defined(GW_PHONE)
 /* Wayland lets no window place itself: there the desktop moves the one whose body is held. */
 static SDL_HitTestResult hold(SDL_Window *held_window, const SDL_Point *at, void *nothing) {
     (void)held_window; (void)nothing;
@@ -515,6 +573,7 @@ static void take_pad(void) {                /* the first one there, when none is
 }
 static void pad_touched(void) { if (!pad_used) SDL_DisableScreenSaver(); pad_used = SDL_GetTicks() | 1; }
 
+#ifndef GW_PHONE
 /* At least a corner of the body on one of the screens; else the middle of the first one. */
 static int keep_in_sight(void) {
     const SDL_Rect mine = {place_x, place_y, shown_w(), shown_h()};
@@ -527,17 +586,24 @@ static int keep_in_sight(void) {
     place_x = screen.x + (screen.w - shown_w()) / 2; place_y = screen.y + (screen.h - shown_h()) / 2;
     return 1;
 }
+#endif
 
 static void handle(const SDL_Event *event) {
+#ifdef GW_PHONE
+    if (phone_event(event)) return;
+#else
     int x, y;
+#endif
     switch (event->type) {
     case SDL_QUIT: quit = 1; break;
+#ifndef GW_PHONE
     case SDL_WINDOWEVENT:
         if (event->window.event == SDL_WINDOWEVENT_FOCUS_LOST) { let_go(); if (dragging) { dragging = 0; SDL_CaptureMouse(SDL_FALSE); save_place(); } }
         if (event->window.event == SDL_WINDOWEVENT_MOVED && !dragging && gw_window_moved(window, &x, &y)) { place_x = x + body_x; place_y = y + body_y; save_place(); changed = 1; }
         if (event->window.event == SDL_WINDOWEVENT_RESTORED || event->window.event == SDL_WINDOWEVENT_EXPOSED) changed = 1;
         break;
     case SDL_DISPLAYEVENT: if (!dragging && keep_in_sight()) { save_place(); changed = 1; } break;          /* a screen came, left or turned */
+#endif
     case SDL_KEYDOWN: case SDL_KEYUP: {
         const int code = event->key.keysym.scancode, down = event->type == SDL_KEYDOWN;
         if (event->key.keysym.mod & (KMOD_ALT | KMOD_GUI) && down) break;
@@ -547,6 +613,7 @@ static void handle(const SDL_Event *event) {
         if (!event->key.repeat) game_key(code, down);
         break;
     }
+#ifndef GW_PHONE
     case SDL_MOUSEBUTTONDOWN: case SDL_MOUSEBUTTONUP: mouse_button(event->button.button, event->type == SDL_MOUSEBUTTONDOWN, event->button.x, event->button.y); break;
     case SDL_MOUSEMOTION:
         if (dragging) {
@@ -564,6 +631,7 @@ static void handle(const SDL_Event *event) {
         if (page) centre_of(&x, &y);
         set_size(size + (event->wheel.y > 0 ? SIZE_STEP : event->wheel.y < 0 ? -SIZE_STEP : 0), x, y);
         break;
+#endif
     case SDL_CONTROLLERDEVICEADDED: take_pad(); break;
     case SDL_CONTROLLERDEVICEREMOVED:
         if (pad && event->cdevice.which == SDL_JoystickInstanceID(SDL_GameControllerGetJoystick(pad))) { SDL_GameControllerClose(pad); pad = NULL; let_go(); take_pad(); }
@@ -593,6 +661,7 @@ static int start_again(void) {
     return ok && console.pixels != NULL;
 }
 
+#ifndef GW_PHONE
 /* In range, else in the middle of the first display; at a size that fits it the first time. */
 static void first_place(void) {
     SDL_Rect screen = {0, 0, 1280, 720};
@@ -607,6 +676,7 @@ static void first_place(void) {
     place_y = settings_file[0] ? rr_ini_int(L"Window", L"y", none, settings_file) : none;
     keep_in_sight();
 }
+#endif
 
 static void send_sound(void) {
     int16_t loud[2048];
@@ -639,18 +709,27 @@ static int play(void) {
     long left = limit && limit[0] ? strtol(limit, NULL, 10) : -1;
     SDL_SetHint(SDL_HINT_MOUSE_FOCUS_CLICKTHROUGH, "1");            /* the click that brings the window forward plays too */
     SDL_SetHint(SDL_HINT_VIDEO_ALLOW_SCREENSAVER, "1");             /* a clock left open does not keep the PC's screen on; a controller does (pad_touched) */
+#ifdef GW_PHONE
+    phone_prepare();
+#else
     gw_window_prepare();
+#endif
     if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMECONTROLLER)) { complain(SDL_GetError()); return 2; }
-#ifndef _WIN32
+#if !defined(_WIN32) && !defined(GW_PHONE)
     /* With no desktop to talk to, SDL takes a screen that is not there unless it was asked for: the game would run unseen. */
     const char *asked_for = SDL_getenv("SDL_VIDEODRIVER"), *desktop = SDL_GetCurrentVideoDriver();
     if (!(asked_for && asked_for[0]) && desktop && !strcmp(desktop, "offscreen")) { complain("No desktop was found: neither X11 nor Wayland answers."); SDL_Quit(); return 2; }
 #endif
     start_watch();
     if (!start_again()) { complain(gw_engine_error()); return 3; }
+#ifndef GW_PHONE
     first_place();
+#endif
     if (settings_file[0]) { on_top = rr_ini_int(L"Window", L"on_top", 0, settings_file) != 0; volume = SDL_clamp(rr_ini_int(L"Sound", L"volume", 100, settings_file), 0, 100); }
     if (common_file[0]) { wchar_t language[12]; rr_ini_get(L"Interface", L"language", L"en", language, 12, common_file); rr_language_set(rr_language_from_wide(language)); }
+#ifdef GW_PHONE
+    if (!(window = phone_window())) { complain(SDL_GetError()); return 2; }
+#else
     window = SDL_CreateWindow(GW_TITLE, place_x, place_y, shown_w(), shown_h(), SDL_WINDOW_BORDERLESS | SDL_WINDOW_HIDDEN);
     if (!window) { complain(SDL_GetError()); return 2; }
     rr_set_window_icon(window);
@@ -659,6 +738,7 @@ static int play(void) {
     if (desktop && !strcmp(desktop, "wayland")) SDL_SetWindowHitTest(window, hold, NULL);
 #endif
     if (on_top) SDL_SetWindowAlwaysOnTop(window, SDL_TRUE);
+#endif
     if (!getenv("RETRORECOMP_HOST_TEST_NO_AUDIO") && !SDL_InitSubSystem(SDL_INIT_AUDIO)) {
         SDL_AudioSpec want = {0};
         want.freq = 44100; want.format = AUDIO_S16SYS; want.channels = 2; want.samples = 512;
@@ -686,6 +766,9 @@ static int play(void) {
             work(1);
             const int going = gw_engine_frame();
             send_sound();
+#ifdef GW_PHONE
+            phone_frame();
+#endif
             changed |= gw_picture_draw(&console);
             work(0);
             if (!noted && gw_engine_error()[0]) { noted = 1; note_failure(); }
@@ -694,9 +777,16 @@ static int play(void) {
                 SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_WARNING, GW_TITLE, rr_tr("The game's script fails now and then. The game goes on, but something in it may not work."), window);
         }
         if (pad_used && SDL_TICKS_PASSED(SDL_GetTicks(), pad_used + 5 * 60 * 1000)) { pad_used = 0; SDL_EnableScreenSaver(); }
+#ifdef GW_PHONE
+        phone_turn();
+#endif
         if (!changed || quit) continue;
         changed = 0;
+#ifdef GW_PHONE
+        if (!phone_show()) {
+#else
         if (!compose() || !gw_window_show(window, canvas, canvas_w, canvas_h, place_x - body_x, place_y - body_y)) {
+#endif
             /* A graphics driver that starts again takes a moment: a new try at each frame for five seconds. */
             if (!unseen) unseen = SDL_GetTicks() | 1;
             if (SDL_TICKS_PASSED(SDL_GetTicks(), unseen + 5000)) { complain("The console could not be shown."); code = 4; break; }
@@ -706,7 +796,11 @@ static int play(void) {
         unseen = 0;
         if (!shown++ && !rr_home_test_run()) { SDL_ShowWindow(window); SDL_RaiseWindow(window); }
     }
+#ifdef GW_PHONE
+    phone_close();
+#else
     gw_window_close();
+#endif
     if (sound) SDL_CloseAudioDevice(sound);
     if (pad) SDL_GameControllerClose(pad);
     gw_engine_stop();
@@ -809,9 +903,11 @@ static int check(long frames, const char *script, const char *report) {
     return ok ? 0 : 3;
 }
 
+static const char *script, *report;
+static long frames = 600;
+static int SDLCALL run(void *nothing) { (void)nothing; return headless ? check(frames, script, report) : play(); }
+
 int main(int count, char **words) {
-    const char *script = NULL, *report = NULL;
-    long frames = 600;
     for (int i = 1; i < count; ++i) {
         if (!strcmp(words[i], "--headless")) headless = 1;
         else if (!strcmp(words[i], "--frames") && i + 1 < count) frames = strtol(words[++i], NULL, 10);
@@ -825,5 +921,13 @@ int main(int count, char **words) {
     game.fixed_clock = headless || rr_home_test_run();
     SDL_SetMainReady();
     find_files();
-    return headless ? check(frames, script, report) : play();
+#ifdef __ANDROID__
+    /* Lua lets a script nest two hundred calls of its C functions, each with a buffer of 8 KB: the app's own thread has about one megabyte. */
+    int code = 2;
+    SDL_Thread *thread = SDL_CreateThreadWithStackSize(run, "game", 8 << 20, NULL);
+    SDL_WaitThread(thread, &code);
+    return code;
+#else
+    return run(NULL);
+#endif
 }
