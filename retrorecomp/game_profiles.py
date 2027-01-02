@@ -40,8 +40,9 @@ HEADER_SECTION = 'Retro-Recomp.Profile'
 MAX_NAME = 200
 # A converter built at this version or before made the export with a host that ignores the variable.
 LAST_WITHOUT_PROFILES = (1, 10, 0)
-# Consoles whose runtime does not read the variable (none: ScummVM reads it since patch 0005).
-NOT_OFFERED: frozenset = frozenset()
+# Consoles whose runtime does not read the variable: the LCD handhelds' player keeps each game's few settings in the game's own folder already
+# (native/gamewatch_player). ScummVM reads it since patch 0005.
+NOT_OFFERED: frozenset = frozenset({'gnw'})
 # A machine's former preferences file, beside the executable, read while datas holds no Retro-Recomp.ini
 # (RrhkMachine.legacy_ini; `tests/test_game_profiles.py` compares this table with the adapters).
 LEGACY_INI = {'sms': 'SMSRecomp.ini', 'gg': 'SMSRecomp.ini'}

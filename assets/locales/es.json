@@ -1796,7 +1796,7 @@
     "help_pad_visible": "Visible en la red",
     "help_private": "Tus ROMs nunca salen de tu ordenador.",
     "help_saves": "Guarda en cada juego",
-    "help_saves_text": "Abre los menús con F2 o con el botón Home del mando, y luego Partidas: un guardado rápido y diez ranuras, cada una con su imagen. F8 y F9 guardan y cargan el rápido sin pasar por los menús. Estas partidas pertenecen a una conversión del juego; lo que guarda el propio juego (pila, tarjeta de memoria) se conserva de una conversión a otra. En Master System y Game Gear: solo F8 y F9. Adventure (ScummVM) tiene sus propias partidas.",
+    "help_saves_text": "Abre los menús con F2 o con el botón Home del mando, y luego Partidas: un guardado rápido y diez ranuras, cada una con su imagen. F8 y F9 guardan y cargan el rápido sin pasar por los menús. Estas partidas pertenecen a una conversión del juego; lo que guarda el propio juego (pila, tarjeta de memoria) se conserva de una conversión a otra. En Master System y Game Gear: solo F8 y F9. Adventure (ScummVM) tiene sus propias partidas. Game & Watch guarda por sí mismo tus puntuaciones y no tiene ranuras.",
     "help_step1": "Añade tus juegos",
     "help_step1_text": "Arrastra ROMs, ZIP o carpetas enteras. El sistema se reconoce solo y se te indican los juegos ya convertidos. Tus carpetas de ROM se eligen en Opciones.",
     "help_step2": "Convierte",

@@ -64,6 +64,7 @@ too. To see them again: Options › General › **First-start panels…**. The c
    **A `.bin`, a `.rom`, a `.dsk` or a ZIP can belong to several machines.** For the
    best detection, keep each machine's games in a folder named after it
    (`ColecoVision`, `MSX`…), or choose the machine yourself before you add them.
+   A `.mgw` file is an LCD handheld ([Game & Watch](GAME_AND_WATCH.md)): it is recognised by itself, alone or in a ZIP.
 3. The first conversion offers to install the missing build tools itself (a
    portable Git and a portable compiler on Windows, without administrator
    rights; a few packages on Debian and Ubuntu), because every game is compiled

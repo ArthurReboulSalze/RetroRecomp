@@ -331,6 +331,11 @@ closes it; the game keeps running). Player 2 plays on I J K L, U (fire 1) and O 
 be changed in F2; F6 autofire never pulses a keypad key, F8 and F9 are quick states, and the F2 pages, the speed and the sound controls are the common ones.
 **F5** is sprite flicker reduction, as on the Master System (below). See [COLECOVISION.md](COLECOVISION.md#3-how-it-works).
 
+### LCD handhelds (Game & Watch)
+
+These games have keys of their own, not the table above: the mouse presses the drawn buttons, F1 shows the keys, right click opens the menu. There is no F3 look, no quick save
+and no full screen. All of it is in [GAME_AND_WATCH.md](GAME_AND_WATCH.md#the-game).
+
 ## In a multiplayer match
 
 The keys change meaning in a match ([MULTIPLAYER.md](MULTIPLAYER.md)): **F8** and **F9** save and load the match for

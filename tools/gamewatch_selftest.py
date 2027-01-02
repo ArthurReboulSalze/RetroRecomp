@@ -329,9 +329,7 @@ def hostile(work: Path, emit=print) -> tuple[list[str], bool]:
                      'beep.pcm': struct.pack('>h', 9000) * 30000, 'large.rle': clear})
     environment = {**os.environ, **REAL_PADS_OFF, 'SDL_VIDEODRIVER': 'dummy', 'SDL_AUDIODRIVER': 'dummy',
                    'ASAN_OPTIONS': 'detect_leaks=0:allocator_may_return_null=1'}
-    if sanitized and sys.platform == 'win32':
-        from retrorecomp.toolchain import tools_directory                # the sanitizer's runtime is a DLL beside the compiler
-        environment['PATH'] = str(tools_directory() / 'llvm-mingw' / 'bin') + os.pathsep + environment['PATH']
+    environment.update(runtime_path(sanitized))
 
     def one(item) -> list[str]:
         number, (name, (script, frames, wanted, *presses)) = item
@@ -375,11 +373,46 @@ def hostile(work: Path, emit=print) -> tuple[list[str], bool]:
     return found, sanitized
 
 
+def runtime_path(sanitized: bool) -> dict[str, str]:
+    """The sanitizer's runtime is a DLL beside the compiler on Windows."""
+    if not sanitized or sys.platform != 'win32':
+        return {}
+    from retrorecomp.toolchain import tools_directory
+    return {'PATH': str(tools_directory() / 'llvm-mingw' / 'bin') + os.pathsep + os.environ['PATH']}
+
+
+def unseen(game: Path, work: Path, sanitized: bool) -> list[str]:
+    """`play --headless` (HEADLESS_ENVIRONMENT of cli_commands): no window, no box, and the game goes on until it is closed. One of these games never starts:
+    it must end at once with its reason in its output, for a box would wait for a click that never comes."""
+    from retrorecomp.cli_commands import HEADLESS_ENVIRONMENT
+    found = []
+    for name, script, wanted in (('a game', BEFORE + AFTER, None), ('a game that does not start', "error( 'no start' )", 3)):
+        folder = work / name
+        folder.mkdir(parents=True, exist_ok=True)
+        (folder / 'game.mgw').write_bytes(archive({'main.bs': b'\0', 'unit1.bs': b'\0', 'body.rle': picture(WIDTH, HEIGHT, 0xF800, CORNERS), 'lamp.rle': picture(4, 4, 0x07E0)}))
+        (folder / 'start.lua').write_text(script, encoding='utf-8', newline='\n')
+        environment = {name_: value for name_, value in os.environ.items() if name_ != 'RETRORECOMP_HOST_TEST_FRAMES'}
+        process = subprocess.Popen([str(game)], cwd=folder, env={**environment, **runtime_path(sanitized), **HEADLESS_ENVIRONMENT, 'RETRO_RECOMP_HOME': str(folder.resolve())}, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                                   creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
+        try:
+            said, _ = process.communicate(timeout=8)            # longer than the five seconds given to a window that takes no picture
+            code = process.returncode
+        except subprocess.TimeoutExpired:
+            process.kill()
+            said, code = process.communicate()[0], None
+        if code != wanted or (wanted is None and said.strip()) or (wanted and b'no start' not in said):
+            found.append(f'unseen, {name}: exit {code} ({wanted} expected), {said[:300]!r}')
+    return found
+
+
 def main() -> int:
     work = Path(sys.argv[1]) if len(sys.argv) > 1 else ROOT / '.build' / 'gamewatch-selftest'
     found = problems(work)
     more, sanitized = hostile(work / 'hostile')
     found += more
+    plain = work / 'hostile' / ('build-asan' if sanitized else 'build-plain')
+    from retrorecomp.platforms import build_executable
+    found += unseen(build_executable(plain, 'game'), work / 'unseen', sanitized)
     print(f'{len(HOSTILE)} hostile scripts, ' + ('with AddressSanitizer' if sanitized else 'AddressSanitizer not checked: this toolchain has none'))
     for line in found:
         print('FAIL', line)

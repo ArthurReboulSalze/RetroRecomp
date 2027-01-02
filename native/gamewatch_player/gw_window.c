@@ -18,12 +18,15 @@ static HBITMAP bitmap;
 static HGDIOBJ before;
 static uint32_t *bits;
 static int bits_w, bits_h, placed, placed_x, placed_y;          /* placed: where the last picture put the window */
+static int no_screen;                       /* SDL was given a screen that is not there (`play --headless`): the pictures go nowhere, and that is right */
 
 void gw_window_prepare(void) { SDL_SetHint(SDL_HINT_WINDOWS_DPI_AWARENESS, "permonitorv2"); }
 
 int gw_window_adopt(SDL_Window *window) {
     SDL_SysWMinfo info;
+    const char *driver = SDL_GetCurrentVideoDriver();
     SDL_VERSION(&info.version);
+    no_screen = driver && strcmp(driver, "windows") != 0;
     if (!SDL_GetWindowWMInfo(window, &info) || info.subsystem != SDL_SYSWM_WINDOWS) return 0;
     handle = info.info.win.window;
     SetWindowLongPtrW(handle, GWL_EXSTYLE, GetWindowLongPtrW(handle, GWL_EXSTYLE) | WS_EX_LAYERED);
@@ -37,7 +40,7 @@ static void drop(void) {
 
 int gw_window_show(SDL_Window *window, const uint32_t *pixels, int w, int h, int x, int y) {
     (void)window;
-    if (!handle) return 0;
+    if (!handle) return no_screen;
     if (w != bits_w || h != bits_h) {
         BITMAPINFO info;
         void *room = NULL;

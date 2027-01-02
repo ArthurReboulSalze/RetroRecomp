@@ -1796,7 +1796,7 @@
     "help_pad_visible": "Visibile in rete",
     "help_private": "Le tue ROM non lasciano mai il tuo computer.",
     "help_saves": "Salva in ogni gioco",
-    "help_saves_text": "Apri i menu con F2 o con il tasto Home del controller, poi Salvataggi: un salvataggio rapido e dieci slot, ognuno con la sua immagine. F8 e F9 salvano e caricano quello rapido senza passare dai menu. Questi salvataggi appartengono a una conversione del gioco; quelli del gioco stesso (batteria, memory card) restano da una conversione all’altra. Su Master System e Game Gear: solo F8 e F9. Adventure (ScummVM) ha i propri salvataggi.",
+    "help_saves_text": "Apri i menu con F2 o con il tasto Home del controller, poi Salvataggi: un salvataggio rapido e dieci slot, ognuno con la sua immagine. F8 e F9 salvano e caricano quello rapido senza passare dai menu. Questi salvataggi appartengono a una conversione del gioco; quelli del gioco stesso (batteria, memory card) restano da una conversione all’altra. Su Master System e Game Gear: solo F8 e F9. Adventure (ScummVM) ha i propri salvataggi. Game & Watch conserva da solo i tuoi punteggi e non ha slot.",
     "help_step1": "Aggiungi i tuoi giochi",
     "help_step1_text": "Trascina ROM, ZIP o intere cartelle. Il sistema viene riconosciuto da solo e i giochi già convertiti vengono segnalati. Le cartelle delle ROM si scelgono nelle Opzioni.",
     "help_step2": "Converti",
