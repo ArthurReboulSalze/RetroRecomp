@@ -31,7 +31,7 @@ class Machine:
     def __init__(self, test):
         folder = TemporaryDirectory()
         test.addCleanup(folder.cleanup)
-        self.root = Path(folder.name)
+        self.root = Path(folder.name).resolve()          # a CI runner's temp folder may come under its short name (RUNNER~1)
         self.output = self.root / 'Games'
         self.folder = self.output / 'Amiga'
 

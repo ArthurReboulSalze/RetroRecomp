@@ -22,6 +22,13 @@ from tests.test_reportless_games import NOTICE, Scratch, marked, report_for, unm
 A, B, C, D = (letter * 64 for letter in 'abcd')
 
 
+
+def exports_of(folder, **wanted):
+    """batch._export_records, these authored Windows programs taken as this system's own (on Linux, another target's are left alone)."""
+    with patch.object(batch, '_foreign_binary', return_value=False):
+        return list(batch._export_records(folder, **wanted))
+
+
 class Opens:
     """The files opened while it is on, by name, with how much of each was read."""
 
@@ -94,10 +101,10 @@ class Reads(Scratch):
         scan(self.inventory, [self.games], {})
         shutil.rmtree(self.folder / 'datas/reports')
         with Opens() as seen:
-            self.assertEqual(list(batch._export_records(self.folder, identities={D})), [])
+            self.assertEqual(exports_of(self.folder, identities={D}), [])
         self.assertEqual(set(seen.opened), {'One.exe', 'Two.exe'}, 'never read by a scan: their reports named them')
         with Opens() as seen:
-            self.assertEqual(list(batch._export_records(self.folder, identities={C})), [('Three.exe', C)])
+            self.assertEqual(exports_of(self.folder, identities={C}), [('Three.exe', C)])
         self.assertIn('Three.exe', seen.opened, 'its own game is proved by the file')
 
     def test_a_large_report_is_parsed_once(self):
@@ -176,7 +183,7 @@ class Where(Scratch):
         real, seen = compiled_games.folder_signature, []
         with patch.object(compiled_games, 'folder_signature', side_effect=lambda folder: seen.append(Path(folder).relative_to(self.root).as_posix()) or real(folder)):
             scan(self.inventory, *args, **kwargs)
-        return seen
+        return sorted(seen)             # (the folders' order on the disk is the system's)
 
     def test_one_machine_reads_no_other_machines_folder(self):
         (self.games / 'Mega Drive/Two.exe').unlink()
@@ -272,7 +279,7 @@ class While(Scratch):
         with patch.object(ExeRead, '__call__', failing):
             scan(self.inventory, [self.games], {}, unknown=unknown)
         self.assertEqual(unknown, {str(exe): 'unreadable'})
-        self.assertEqual(list(batch._export_records(exe.parent, identities={D})), [(exe.name, D)], 'the conversion still finds it')
+        self.assertEqual(exports_of(exe.parent, identities={D}), [(exe.name, D)], 'the conversion still finds it')
         scan(self.inventory, [self.games], {})
         self.assertIn('Games/PlayStation/Large.exe', self.listed())
 
@@ -282,7 +289,7 @@ class While(Scratch):
         stat = exe.stat()
         index.entries[exe.name], index.dirty = {'stat': [stat.st_size, stat.st_mtime_ns, stat.st_ino], 'platform': 'windows-x86_64', 'identity': ''}, True
         index.save({exe.name})
-        self.assertEqual(list(batch._export_records(exe.parent, identities={D})), [(exe.name, D)])
+        self.assertEqual(exports_of(exe.parent, identities={D}), [(exe.name, D)])
         scan(self.inventory, [self.games], {})
         self.assertIn('Games/PlayStation/Kept.exe', self.listed())
         other = unmarked(self.games / 'PlayStation/Other.exe', notice=False)
