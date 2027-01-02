@@ -1106,6 +1106,45 @@ class ControllerTests(unittest.TestCase):
         self.assertEqual(controller.repick(moved), 'refused')
         self.assertEqual((worker.calls[-1], controller.picked), (('lobby_select', {'game': None}), None))
 
+    def test_a_guest_answers_a_pick_only_once_its_game_is_converted(self):
+        mine = Scratch(self)
+        mine.add(report())                                      # its finished report; the new executable is not there yet
+        controller = lobby_client.LobbyController(mine.library())
+        worker, converting = FakeWorker(), [True]
+        controller.attach(worker)
+        controller.converting = lambda machine, rom: (machine, rom) == ('nes', SHA) and converting[0]
+        pick = host_pick()
+        controller.model.apply({'event': 'lobby_selection', 'selection': 2, 'game': lobby.game_dict(pick)})
+        controller._check({'selection': 2, 'game': lobby.game_dict(pick)})
+        launch = {'machine': 'nes', 'rom': SHA, 'stamp': pick.digest().hex(), 'match_id': 7}
+        self.assertEqual((worker.calls, controller.resolve(launch)['call']), ([], 'launch_refused'))
+        converting[0] = False
+        controller.recheck(quiet=True)
+        self.assertEqual((worker.calls[-1][1]['status'], controller.resolve(launch)['call']), (control.CHECK_SAME, 'launch'))
+
+    def test_a_changed_copy_never_takes_the_place_of_another_pick(self):
+        mine = Scratch(self)
+        first, second = mine.add(report()), mine.add(report(rom='cd' * 32), rom='cd' * 32, title='Contra')
+        controller = lobby_client.LobbyController(mine.library())
+        worker = FakeWorker()
+        controller.attach(worker)
+        controller.pick(first)
+        controller.model.apply({'event': 'lobby_selection', 'selection': 1, 'game': worker.calls[-1][1]['game']})
+        Path(first.report).write_text(json.dumps(report(engine='22' * 32)), encoding='utf-8')
+        controller.pick(second)                                 # the room still says the first
+        self.assertEqual((controller.repick(first), controller.picked, len(worker.calls)), ('unreadable', second, 2))
+        self.assertEqual((controller.repick(second), len(worker.calls)), ('unreadable', 2))
+        controller.pick(first)
+        read = controller.library.game_of
+        def while_reading(entry, options=''):
+            found = read(entry, options)
+            controller.library.game_of = read
+            controller.pick(second)                             # the player picks during the look
+            return found
+        controller.library.game_of = while_reading
+        self.assertEqual((controller.repick(first), controller.picked), ('unreadable', second))
+        self.assertEqual(worker.calls[-1][1]['game']['rom'], 'cd' * 32)
+
     def test_game_dictionaries_round_trip_and_refuse_what_the_wire_would(self):
         pick = host_pick('snes')
         self.assertEqual(lobby.game_from_dict(lobby.game_dict(pick)), pick)

@@ -12,6 +12,7 @@ def bridge(**attributes):
     """A bare bridge in English: `log` lines in `.lines`, events in `.channel` (a Mock), preferences in `.saved`."""
     host = ui_bridge.Bridge.__new__(ui_bridge.Bridge)
     host.language, host.saved, host.lines, host.channel = 'en', {}, [], Mock()
+    host.items = {}                 # the queue: empty before its first scan, as a real one
     host.log = host.lines.append
     host.games_cancel = threading.Event()               # Compiled Games' Stop, which a close sets too
     host.set_preferences = lambda values: host.saved.update(values)

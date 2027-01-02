@@ -589,9 +589,125 @@ class RoomGame(unittest.TestCase):
         self.looks(2)
         self.assertEqual((self.owner.mp_game_state, self.owner.mp_reconverting), ('', None))
 
+    def test_nothing_is_read_while_the_game_converts(self):
+        """A converter writes a first report, without its identity, and a finished one before the executable is there (the review's B1)."""
+        for role in ('guest', 'host'):
+            with self.subTest(role=role):
+                self.rows[:] = [self.copy('game')]
+                self.controller.reset_mock()
+                self.controller.picked, self.controller.repick.return_value = self.rows[0], 'same'
+                self.owner.mp_role, self.owner.mp_copies, self.owner.line = role, None, None
+                self.looks(3)
+                self.controller.reset_mock()
+                self.owner.line = Mock(state_of=lambda key: 'running')
+                for size in (2, 3, 4):
+                    self.copy('game', size)
+                    self.looks(4)
+                self.controller.repick.assert_not_called()
+                self.controller.recheck.assert_not_called()
+                self.assertEqual(self.owner.op_mp_launch(), {'refused': True})
+                self.controller.launch.assert_not_called()
+                self.owner.line = None
+                self.looks(2)
+                self.assertEqual((self.controller.repick if role == 'host' else self.controller.recheck).call_count, 1)
+
+    def test_a_host_s_deleted_game_leaves_the_room_and_comes_back_with_its_files(self):
+        self.owner.mp_role = 'host'
+        entry = self.copy('game')
+        self.rows.append(entry)
+        self.controller.picked, self.controller.repick.return_value = entry, 'same'
+        self.looks(3)
+        os.unlink(entry.executable)
+        self.looks(2)
+        self.controller.clear_pick.assert_not_called()          # a drive that blinks
+        self.looks(4)
+        self.controller.clear_pick.assert_called_once_with()
+        self.assertEqual(events(self.owner, 'mp_picked'), [{'key': 'game', 'again': True, 'refused': True, 'gone': True}])
+        self.model.game, self.controller.picked = None, None
+        self.rows.clear()                                       # its row leaves the collection too
+        self.looks(4)
+        self.controller.pick.assert_not_called()
+        self.rows.append(self.copy('game', 2))
+        self.controller.pick.return_value = ''
+        with patch.object(services, 'forced_standard', return_value=None):
+            self.looks(4)
+        self.controller.pick.assert_called_once_with(self.rows[0])
+        self.assertEqual(events(self.owner, 'mp_picked')[1:], [{'key': 'game', 'again': True, 'refused': False, 'forced': None}])
+
+    def test_a_pick_taken_back_is_made_again_once_it_can_be(self):
+        """A conversion this window does not run (the command line) publishes its first report: no game for a moment."""
+        self.owner.mp_role = 'host'
+        self.rows.append(self.copy('game'))
+        self.controller.picked, self.controller.repick.return_value = self.rows[0], 'same'
+        self.looks(3)
+        self.controller.repick.return_value = 'refused'
+        self.copy('game', 2)
+        self.looks(2)
+        self.model.game, self.controller.picked = None, None
+        self.controller.pick.return_value = 'the export carries no simulation identity'
+        self.looks(5)
+        self.assertEqual(self.controller.pick.call_count, 1, 'not asked again before its files change')
+        self.controller.pick.return_value = ''
+        self.copy('game', 3)
+        with patch.object(services, 'forced_standard', return_value=None):
+            self.looks(3)
+        self.assertEqual(self.controller.pick.call_count, 2)
+        self.looks(3)
+        self.assertEqual(self.controller.pick.call_count, 2)
+
+    def test_the_host_s_own_choice_ends_the_wait_for_the_game_that_left(self):
+        self.owner.mp_role, self.owner.mp_lost = 'host', ('sms', self.ROM)
+        other = self.copy('other')
+        self.owner.mp_games, self.owner.mp_stale = [(other, None)], set()
+        self.controller.pick.return_value = ''
+        with patch.object(services, 'forced_standard', return_value=None):
+            self.owner.op_mp_pick('other')
+        self.assertIsNone(self.owner.mp_lost)
+
+    def test_a_pick_the_room_has_not_echoed_yet_is_left_alone(self):
+        self.owner.mp_role = 'host'
+        self.rows.append(self.copy('game'))
+        self.controller.picked = SimpleNamespace(key='b', system='sms', identity='d' * 64, executable='b.exe')     # B picked; the room still says A
+        self.copy('game', 2)
+        self.looks(6)
+        self.controller.repick.assert_not_called()
+        self.controller.clear_pick.assert_not_called()
+
+    def test_the_other_copy_is_taken_only_once_the_picked_one_is_really_away(self):
+        self.owner.mp_role = 'host'
+        self.rows[:] = [self.copy('picked'), self.copy('other', 2)]
+        self.controller.picked, self.controller.repick.return_value = self.rows[0], 'same'
+        self.looks(3)
+        self.controller.repick.reset_mock()
+        os.unlink(self.rows[0].executable)
+        self.looks(3)
+        self.copy('picked')
+        self.looks(3)
+        self.assertNotIn('other', [call.args[0].key for call in self.controller.repick.call_args_list])
+        os.unlink(self.rows[0].executable)
+        self.looks(8)
+        self.assertEqual(self.controller.repick.call_args.args[0].key, 'other')
+
+    def test_another_room_hears_nothing_of_the_last_one_s_conversion(self):
+        self.rows.append(self.copy('game'))
+        self.owner.line = Mock(state_of=lambda key: 'running')
+        self.looks(2)
+        self.assertEqual(self.controller.say.call_count, 1)
+        self.owner.publish_left = Mock()
+        with patch.object(services, 'room_configs', return_value=(None, None, Mock(), Mock())):
+            self.owner.mp_leave_room()
+            self.owner.mp_conversion_ended('sms', self.ROM, 'success')
+            self.owner.line = None
+            self.owner.mp_role, self.owner.mp_log_dir = 'guest', lambda: self.folder
+            self.owner.mp_start({})
+        self.controller.say.reset_mock()
+        self.owner.mp_controller = self.controller
+        self.looks(8)
+        self.controller.say.assert_not_called()
+
     def test_the_chat_tells_a_conversion_once_and_how_it_ended(self):
         from retrorecomp.netplay import control
-        from retrorecomp.ui_bridge_room_games import CONVERTING, FAILED, READY
+        from retrorecomp.ui_bridge_room_games import CONVERTING, FAILED, READY, STILL_OTHER
         said = lambda: [call.args[0] for call in self.controller.say.call_args_list]
         self.rows.append(self.copy('game'))
         state = ['']
@@ -621,9 +737,15 @@ class RoomGame(unittest.TestCase):
         state[0] = ''                                           # stopped: nothing says how it ended
         self.looks(5)
         self.assertEqual(said()[4:], [CONVERTING, FAILED])
+        state[0], self.controller.answers = 'running', [{'selection': 1, 'status': control.CHECK_OTHER}]
+        self.looks()
+        self.owner.mp_conversion_ended('sms', self.ROM, 'success')
+        state[0] = ''
+        self.looks(4)
+        self.assertEqual(said()[6:], [CONVERTING, STILL_OTHER])
         self.model.phase, self.model.players[0]['in_match'], state[0] = 'playing', True, 'running'
         self.looks(2)
-        self.assertEqual(len(said()), 6, 'not from a match')
+        self.assertEqual(len(said()), 8, 'not from a match')
 
     def test_a_host_alone_tells_nobody(self):
         self.owner.mp_role, self.controller.picked = 'host', None

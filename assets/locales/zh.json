@@ -2206,6 +2206,7 @@
     "mp_path_ipv6": "Internet IPv6",
     "mp_path_lan": "本地网络",
     "mp_pick_game": "选择游戏",
+    "mp_pick_gone": "所选游戏已不在这台电脑上。",
     "mp_pick_refused": "无法在会话中选择此游戏。",
     "mp_pick_stale_ask": "{title} 是用旧版本转换的。现在为多人游戏重新转换吗？会话保持开启。",
     "mp_players": "玩家",

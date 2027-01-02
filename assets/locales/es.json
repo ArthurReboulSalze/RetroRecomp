@@ -2206,6 +2206,7 @@
     "mp_path_ipv6": "Internet IPv6",
     "mp_path_lan": "red local",
     "mp_pick_game": "Elige un juego",
+    "mp_pick_gone": "El juego elegido ya no está en este PC.",
     "mp_pick_refused": "Este juego no se puede elegir para una partida.",
     "mp_pick_stale_ask": "{title} se convirtió con una versión anterior. ¿Reconvertirlo ahora para el multijugador? La sala sigue abierta.",
     "mp_players": "Jugadores",

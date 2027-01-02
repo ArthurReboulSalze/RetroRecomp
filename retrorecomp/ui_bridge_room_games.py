@@ -3,7 +3,10 @@
 However the game was converted again (the room's own button, Compiled Games, Convert, another core), added, moved, renamed or deleted, its
 copies in the collection change: a guest's answer to the pick is then read again and sent when it is another one, and a host's pick is made
 again when the game is no longer the one it sent. A change is taken once it has held for two looks (the executable and its report are
-published one after the other), so within about a second, and kept for later while this PC plays the match.
+published one after the other), so within about a second, and kept for later while this PC plays the match or converts that game: a
+converter writes a first report without the game's identity, and a finished one before the new executable is in place.
+
+A host's pick whose files are gone, or that cannot be picked as it is now, is taken back, and made again when it can be (`mp_lost`).
 
 While it converts, the others read so in the chat (CONVERTING, then READY or FAILED, once each, in English): the lobby has no state for it, and a
 chat line is understood by a room of any version.
@@ -17,7 +20,9 @@ from pathlib import Path
 from . import __version__
 
 LOOK_EVERY = 0.5
+AWAY_LOOKS = 4                  # looks in a row without the picked copy's executable before it is gone: a drive may blink
 CONVERTING, READY, FAILED = 'Converting this game again…', 'Ready with the new version.', 'The conversion failed.'
+STILL_OTHER = "Still another version than the host's."
 
 
 def _file(path) -> tuple | None:
@@ -83,6 +88,17 @@ class RoomGames:
     mp_told = None                  # the pick whose conversion the chat was told of, until its end is told too
     mp_outcome = None               # how that conversion ended (True: a game was made), None while it runs
     mp_gone_looks = 0               # looks in a row without it in the line, its end unheard of (stopped)
+    mp_away_looks = 0               # looks in a row without the executable the host picked
+    mp_lost = None                  # (machine, ROM) of the host's pick that was taken back here: picked again when it can be
+
+    def mp_forget_games(self):
+        """A room is left, or another begins: what was followed in it is over."""
+        self.mp_copies, self.mp_game_state, self.mp_told, self.mp_outcome, self.mp_lost = None, '', None, None, None
+        self.mp_gone_looks = self.mp_away_looks = self.mp_idle_looks = 0
+
+    def mp_converting_now(self, machine, rom) -> bool:
+        """That game is being converted here: its report and its executable are not yet, or no longer, each other's."""
+        return self.mp_in_line(machine, rom) == 'running'
 
     def mp_in_line(self, machine, identity) -> str:
         """That game in the conversion line: 'running', 'waiting' (its ROM being looked for included) or ''."""
@@ -121,8 +137,8 @@ class RoomGames:
         elif settled:
             from .netplay import control
             self.mp_told = None
-            if self.mp_role == 'host' or (self.mp_own_answer() or {}).get('status') == control.CHECK_SAME:
-                self.mp_call('say', READY)                  # still another version: the check says it, under the name
+            same = self.mp_role == 'host' or (self.mp_own_answer() or {}).get('status') == control.CHECK_SAME
+            self.mp_call('say', READY if same else STILL_OTHER)
 
     def mp_watch_reconvert(self):
         """The reconversions asked from the room. Over once the game's report was written again and it left the line, or once nothing holds
@@ -161,7 +177,11 @@ class RoomGames:
             game, selection, phase, me = model.game, model.selection, model.phase, model.me
             playing = phase != 'lobby' and (host or any(row.get('guest') == me and row.get('in_match') for row in model.players))
         if not isinstance(game, dict):
-            self.mp_copies, self.mp_game_state = None, ''
+            self.mp_game_state = ''
+            if host and self.mp_lost is not None:
+                self.mp_look_for_lost(controller)
+            else:
+                self.mp_copies = None
             return
         state = self.mp_in_line(game['machine'], game['rom'])
         if state != self.mp_game_state:
@@ -175,25 +195,60 @@ class RoomGames:
             self.mp_copies = [picked, None, seen]           # read once more: it may have changed since the pick was answered
             return
         known, self.mp_copies[2] = self.mp_copies[2], seen
-        if seen != known or seen == self.mp_copies[1] or playing:
+        if seen == self.mp_copies[1]:
+            self.mp_away_looks = 0
+        if seen != known or seen == self.mp_copies[1] or playing or state == 'running':
             return
-        if host and not self.mp_pick_follows(controller, rows):
+        if host and not self.mp_pick_follows(controller, rows, picked[:2]):
             return                                          # its files are not both there: looked at again
         self.mp_copies[1] = seen
         if not host:
             controller.recheck(quiet=True)
             self.mp_version = -1
 
-    def mp_pick_follows(self, controller, rows) -> bool:
-        """The host's pick as its copy is now: the same executable, else the newest copy of the same game. False when it cannot be read yet."""
+    def mp_pick_follows(self, controller, rows, game) -> bool:
+        """The host's pick as its copy is now: the same executable, else the newest copy of the same `game` (machine, ROM) once the picked one
+        is really away. False: looked at again (its files are not both there, or the room has not echoed a newer pick yet)."""
         from . import multiplayer_services as services
         entry = controller.picked
         if entry is None:
             return True
-        found = next((row for row in rows if row.key == entry.key and _file(row.executable)), None) or max(
-            (row for row in rows if _file(row.executable)), key=lambda row: row.modified, default=None)
-        outcome = controller.repick(found) if found is not None else 'unreadable'
+        if not copies([entry], *game):
+            return False
+        own = next((row for row in rows if row.key == entry.key), None)
+        found = own if own is not None and _file(own.executable) else None
+        if found is None:
+            found = max((row for row in rows if _file(row.executable)), key=lambda row: row.modified, default=None)
+            self.mp_away_looks += 1
+            if (own is not None or found is None) and self.mp_away_looks < AWAY_LOOKS:
+                return False
+        self.mp_away_looks = 0
+        if found is None:
+            controller.clear_pick()
+            self.mp_lost = game
+            self.channel.event('mp_picked', key=entry.key, again=True, refused=True, gone=True)
+            return True
+        outcome = controller.repick(found)
+        if outcome == 'refused':
+            self.mp_lost = game
         if outcome in ('sent', 'refused'):
             self.channel.event('mp_picked', key=found.key, again=True, refused=outcome == 'refused',
                                **({'forced': services.forced_standard(found)} if outcome == 'sent' else {}))
         return outcome != 'unreadable'
+
+    def mp_look_for_lost(self, controller):
+        """The room has no game since the host's was taken back: picked again once a copy of it is there and can be, each change tried once."""
+        from . import multiplayer_services as services
+        rows = copies(self.compiled_inventory.snapshot(), *self.mp_lost)
+        seen, key = signature(rows), ('lost', *self.mp_lost)
+        if self.mp_copies is None or self.mp_copies[0] != key:
+            self.mp_copies = [key, None, seen]
+            return
+        known, self.mp_copies[2] = self.mp_copies[2], seen
+        if seen != known or seen == self.mp_copies[1] or self.mp_converting_now(*self.mp_lost):
+            return
+        self.mp_copies[1] = seen
+        found = max((row for row in rows if _file(row.executable)), key=lambda row: row.modified, default=None)
+        if found is not None and not controller.pick(found):
+            self.mp_lost = None
+            self.channel.event('mp_picked', key=found.key, again=True, refused=False, forced=services.forced_standard(found))
