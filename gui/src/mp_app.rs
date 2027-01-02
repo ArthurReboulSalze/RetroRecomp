@@ -484,7 +484,7 @@ impl App {
                 let text = self.ui.strings.f("mp_pick_stale_ask", &[("title", title.into())]);
                 self.mp_question(text, MAct::Stale(key.to_string()));
             } else {
-                let text = self.ui.tr("mp_pick_refused");
+                let text = self.ui.tr(if answer.get("gone").bool() { "mp_pick_gone" } else { "mp_pick_refused" });
                 self.ui.mp.note(text);
             }
             return;

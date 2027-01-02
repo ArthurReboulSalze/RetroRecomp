@@ -2196,6 +2196,7 @@
     "mp_path_ipv6": "インターネット IPv6",
     "mp_path_lan": "ローカルネットワーク",
     "mp_pick_game": "ゲームを選んでね",
+    "mp_pick_gone": "選んだゲームはこの PC にもうありません。",
     "mp_pick_refused": "このゲームは試合に選べません。",
     "mp_pick_stale_ask": "{title} は以前のバージョンで変換されています。マルチプレイ用にいま再変換しますか？ルームは開いたままです。",
     "mp_players": "プレイヤー",

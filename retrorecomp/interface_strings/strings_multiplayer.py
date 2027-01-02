@@ -316,6 +316,7 @@ STRINGS = {
     'mp_launch': ('Launch', 'Lancer'),
     'mp_leave': ('Leave the room', 'Quitter le salon'),
     'mp_pick_refused': ('This game cannot be picked for a match.', 'Ce jeu ne peut pas être choisi pour un match.'),
+    'mp_pick_gone': ('The game you picked is no longer on this PC.', "Le jeu choisi n'est plus sur ce PC."),
     'mp_game_stale_tag': ('(to reconvert)', '(à reconvertir)'),
     'mp_pick_stale_ask': ('{title} was converted with an earlier version. Reconvert it now for multiplayer? The room stays open.', '{title} a été converti avec une version précédente. Le reconvertir maintenant pour le multijoueur ? Le salon reste ouvert.'),
     'mp_stale_reconverting': ('Reconverting {title}; it is picked when done.', 'Reconversion de {title} ; il sera choisi ensuite.'),

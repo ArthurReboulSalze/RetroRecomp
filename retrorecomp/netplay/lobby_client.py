@@ -405,6 +405,8 @@ class LobbyController:
         self.worker = None
         self._lock = threading.Lock()
         self._checking = threading.Lock()           # one look in the library at a time, in the order asked
+        self._picking = threading.Lock()            # the host's picks reach the worker in the order they were made
+        self.converting: Callable[[str, str], bool] | None = None      # whether this PC converts that game (machine, ROM) now
         self._game: control.Game | None = None      # the host's current pick, as this PC checked it
         self._selection = 0
         self._found = None                          # the inventory entry this PC would launch for it
@@ -657,7 +659,11 @@ class LobbyController:
             self._look(event, quiet)
 
     def _look(self, event: dict, quiet: bool) -> None:
-        selection = event.get('selection')
+        selection, asked = event.get('selection'), event.get('game')
+        if self.converting is not None and isinstance(asked, dict) and self.converting(asked.get('machine'), asked.get('rom')):
+            with self._lock:                # neither its old version nor its new one: answered by a `recheck` once it is converted
+                self._game, self._selection, self._found = None, selection, None
+            return
         try:
             game = game_from_dict(event['game'])
             answer = self.library.check(game)
@@ -712,9 +718,10 @@ class LobbyController:
         candidate = self.library.game_of(entry, game_options)
         if candidate.game is None:
             return candidate.reason or 'this game cannot be picked'
-        with self._lock:
-            self._entry = entry
-        self.worker.call('lobby_select', game=game_dict(candidate.game))
+        with self._picking:
+            with self._lock:
+                self._entry = entry
+            self.worker.call('lobby_select', game=game_dict(candidate.game))
         return ''
 
     @property
@@ -726,33 +733,38 @@ class LobbyController:
     def repick(self, entry) -> str:
         """The host's picked game changed on this PC (converted again, moved): 'same' when it is still the game the room has (the copy
         it will start is taken), 'sent' when it was picked again, the gun mode the host chose kept where the game still plays it,
-        'unreadable' when its executable and report are not both there (yet), 'refused' when it can no longer be picked: the pick
+        'unreadable' when its executable and report are not both there (yet), or when the room still shows another game than the one
+        picked (nothing is changed then, nor when the player picks during this look), 'refused' when it can no longer be picked: the pick
         is then taken back."""
         if self.library._read(entry) is None:
             return 'unreadable'
         with self.model.lock:
             shown = self.model.game
+        picked = self.picked
         try:
             before = game_from_dict(shown)
         except (TypeError, ValueError):
             return 'unreadable'             # the room has no pick at this moment
+        if picked is None or any(copy.identity != before.rom.hex() for copy in (picked, entry)):
+            return 'unreadable'
         game = self.library.game_of(entry, before.game_options).game
-        if game is None:
-            self.clear_pick()
-            return 'refused'
-        if before.gun_mode in gun_modes.choices(game.gun_mode, game.machine, game.gun_port2):
+        if game is not None and before.gun_mode in gun_modes.choices(game.gun_mode, game.machine, game.gun_port2):
             game = replace(game, gun_mode=before.gun_mode)
-        with self._lock:
-            self._entry = entry
-        if game == before:
-            return 'same'
-        self.worker.call('lobby_select', game=game_dict(game))
-        return 'sent'
+        with self._picking:
+            with self._lock:
+                if self._entry is not picked:
+                    return 'unreadable'
+                self._entry = entry if game is not None else None
+            if game == before:
+                return 'same'
+            self.worker.call('lobby_select', game=game_dict(game))
+        return 'sent' if game is not None else 'refused'
 
     def clear_pick(self) -> None:
-        with self._lock:
-            self._entry = None
-        self.worker.call('lobby_select', game=None)
+        with self._picking:
+            with self._lock:
+                self._entry = None
+            self.worker.call('lobby_select', game=None)
 
     def say(self, text: str) -> None:
         self.worker.call('lobby_chat', text=text)

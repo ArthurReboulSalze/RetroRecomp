@@ -241,7 +241,9 @@ class MultiplayerServices(RoomGames):
         from .netplay.lobby_client import LobbyController
         from .netplay.lobby_check import LocalLibrary
         controller = LobbyController(LocalLibrary(self.compiled_inventory))
+        controller.converting = self.mp_converting_now
         with self.mp_lock:
+            self.mp_forget_games()
             self.mp_controller = controller
             self.mp_version, self.mp_seen, self.mp_refusals, self.mp_link_sent = -1, (0, 0, 0), set(), None
         start = services.room_configs()[2]
@@ -256,6 +258,7 @@ class MultiplayerServices(RoomGames):
             controller, self.mp_controller, self.mp_role = self.mp_controller, None, None
             self.mp_invitation, self.mp_pending_pick, self.mp_joined_at = '', None, None
             self.mp_reconverting = self.mp_stale_wait = None
+            self.mp_forget_games()
         self.publish_left()
         if controller is not None:
             close_room = services.room_configs()[3]
@@ -318,6 +321,7 @@ class MultiplayerServices(RoomGames):
         entry = self.mp_entry(key)
         if entry is None or self.mp_controller is None:
             return {'refused': True}
+        self.mp_lost = None                     # the player's own choice
         refusal = self.mp_controller.pick(entry)
         if refusal:
             return {'refused': True, 'stale': entry.executable in self.mp_stale}
@@ -352,6 +356,9 @@ class MultiplayerServices(RoomGames):
     def op_mp_launch(self, keep_open=False):
         if self.mp_controller is None:
             return {'refused': True}
+        game = getattr(self.mp_model(), 'game', None)
+        if isinstance(game, dict) and self.mp_converting_now(game.get('machine'), game.get('rom')):
+            return {'refused': True}                # its executable is about to be another one (the window's button waits too)
         if self.mp_controller.picked is not None and self.mp_controller.repick(self.mp_controller.picked) in ('sent', 'refused'):
             return {'refused': True}                # converted again a moment ago: the guests answer for the new one first
         return {'refused': bool(self.mp_controller.launch({}, need_ready=True, keep_open=bool(keep_open)))}
