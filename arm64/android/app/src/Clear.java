@@ -17,7 +17,10 @@ public final class Clear extends Play {
         if (from != null) nativeSetenv("RR_ANDROID_AT", from.left + "," + from.top + "," + from.right + "," + from.bottom);
     }
     /** Its page leaves the list of the last ones used with it: the sign on the home screen opens another. */
-    @Override public void finish() { finishAndRemoveTask(); }
+    @Override public void finish() {
+        Open.plays(this, "");                                       // a touch that comes while it closes opens a new one, and does not wait for this one to come forward
+        finishAndRemoveTask();
+    }
     @Override void surface(SDLSurface s) {
         s.setZOrderOnTop(true);
         s.getHolder().setFormat(PixelFormat.TRANSLUCENT);

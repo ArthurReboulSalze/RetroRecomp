@@ -123,13 +123,15 @@ final class Saves {
     /** A game's menus speak the app's language until the player chooses there, as those of a game a PC converts do (save_game_language, retrorecomp/paths.py): five languages, and
      *  English, their own, for the others. What is already chosen stays. */
     void speak(String console, String language) throws IOException {
-        File at = new File(datas(console), INI), part = new File(datas(console), INI + ".part");
-        String now = at.isFile() ? ini(at) : "";
-        if (!SPOKEN.contains(language) || now.startsWith("\u00ff\u00fe")) return;               // two bytes a letter: no game of a phone writes that
-        for (String[] l : lines(now)) if (tongue(l)) return;
-        datas(console).mkdirs();
-        write(part, ini(with(now, "Interface", "language", language)));
-        if (!part.renameTo(at)) throw new IOException(at + " was not written");
+        synchronized (LOCK) {
+            File at = new File(datas(console), INI), part = new File(datas(console), INI + ".part");
+            String now = at.isFile() ? ini(at) : "";
+            if (!SPOKEN.contains(language) || now.startsWith("\u00ff\u00fe")) return;               // two bytes a letter: no game of a phone writes that
+            for (String[] l : lines(now)) if (tongue(l)) return;
+            datas(console).mkdirs();
+            write(part, ini(with(now, "Interface", "language", language)));
+            if (!part.renameTo(at)) throw new IOException(at + " was not written");
+        }
     }
     private static final List<String> SPOKEN = Arrays.asList("fr", "it", "es", "de");
     private static boolean tongue(String[] line) { return line[0].equalsIgnoreCase("Interface") && line[1].equalsIgnoreCase("language"); }
@@ -239,6 +241,13 @@ final class Saves {
         return out.toString();
     }
     private static Set<String> meaning(String ini) { Set<String> out = new HashSet<>(); for (String[] l : lines(common(ini))) out.add((l[0] + "\n" + l[1]).toLowerCase(Locale.ROOT) + "\n" + l[2]); return out; }
+    /** A language on one side alone is no difference: it is the app's, or a copy made before the app gave one. */
+    private static boolean sameSettings(String mine, String theirs) {
+        Set<String> here = meaning(mine), there = meaning(theirs);
+        if (here.stream().anyMatch(Saves::ofTongue) != there.stream().anyMatch(Saves::ofTongue)) { here.removeIf(Saves::ofTongue); there.removeIf(Saves::ofTongue); }
+        return here.equals(there);
+    }
+    private static boolean ofTongue(String meant) { return meant.startsWith("interface\nlanguage\n"); }
     private static String with(String ini, String section, String key, String value) {
         StringBuilder out = new StringBuilder();
         String in = "", said = key + "=" + value + "\n";
@@ -538,7 +547,7 @@ final class Saves {
         }
         for (Map.Entry<String, String> s : p.settings.entrySet()) {
             String mine = ini(new File(datas(s.getKey()), INI));
-            if (mine == null || bare(mine)) p.newSettings.add(s.getKey()); else if (!meaning(mine).equals(meaning(s.getValue()))) p.otherSettings.add(s.getKey());
+            if (mine == null || bare(mine)) p.newSettings.add(s.getKey()); else if (!sameSettings(mine, s.getValue())) p.otherSettings.add(s.getKey());
         }
     }
     private int weigh(Kept k, Way w, String there) throws IOException {

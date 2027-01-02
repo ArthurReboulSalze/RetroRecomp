@@ -54,7 +54,7 @@ public class Games extends Activity {
     private static final ExecutorService behind = Executors.newSingleThreadExecutor();
     private Library library;
     private Saves saves;
-    private boolean moving;                                          // the saves go out or come back: no game starts meanwhile
+    static boolean moving;                                           // the saves go out or come back: no game starts meanwhile
     private FrameLayout root;
     private LinearLayout strip, info, empty;
     private HorizontalScrollView slide;
@@ -453,8 +453,8 @@ public class Games extends Activity {
         Sheet s = new Sheet(this, false, g, g.title, about(g, "\n", true), this::shut);
         s.row(R.drawable.i_play, Shared.say("play"), null, true, () -> { s.close(); play(g); });
         if (g.console.equals(Play.HANDHELDS)) {
-            s.row(R.drawable.i_over, Shared.say("over_home"), null, false, () -> { s.close(); if (may(g)) Open.home(this, g); });
-            if (Consoles.can(this)) s.row(R.drawable.i_put, Shared.say("to_home"), null, false, () -> { s.close(); Consoles.pin(this, g); });
+            s.row(R.drawable.i_over, Shared.say("over_home"), null, false, () -> { s.close(); if (may(g)) { speak(g.console); Open.home(this, g); } });
+            if (Consoles.can(this)) s.row(R.drawable.i_put, Shared.say("to_home"), null, false, () -> { s.close(); speak(g.console); Consoles.pin(this, g); });
         }
         s.row(R.drawable.i_star, Shared.say(g.favorite ? "favorite_remove" : "favorite_add"), null, false, () -> { s.close(); library.favorite(g); fill(false); });
         TextView[] order = new TextView[1];
@@ -684,7 +684,7 @@ public class Games extends Activity {
         q.buttons(Shared.say("cancel"), Shared.say("back_yes"), () -> {
             yes[0] = true; q.close();
             if (closing()) { behind.execute(saves::drop); say("busy"); return; }
-            away("copy_back", "back_failed", () -> { Saves.Back back = saves.bring(p, games, settings, library::back); return () -> { came(p, back, settings); look(); }; });
+            away("copy_back", "back_failed", () -> { Open.leave(this); Saves.Back back = saves.bring(p, games, settings, library::back); return () -> { came(p, back, settings); look(); }; });
         });
         open(q, () -> bringBack(p, games, settings));
     }
@@ -795,7 +795,7 @@ public class Games extends Activity {
         if (!worn.equals(library.kept("pc_theme"))) { dress(); if (Shared.theme.equals(Shared.PC)) redraw(); }          // another theme on the computer: here too, at once
         if (page != null) page.changed();
         if (flow != null && !flow.changed()) { link.close(); root.setKeepScreenOn(false); }        // all came: its bar stays until it is closed
-        if (link.arrived() != heard) { heard = link.arrived(); look(); }
+        if (link.arrived() != heard) { heard = link.arrived(); Open.leave(this); look(); }          // a handheld left over the home screen may be the one that came
         turn();
     }
     private final Runnable tick = new Runnable() { @Override public void run() { if (link == null) return; heard(); root.postDelayed(this, 1000); } };
@@ -828,10 +828,10 @@ public class Games extends Activity {
         starting = false;
         if (closing()) { say("busy"); return; }                      // still there after three seconds: it is no game that closes, and two cannot share it
         launched = true;
-        Open.alone(this, game, ":clear");
-        try { saves.speak(new File(game).getParentFile().getName(), Shared.language); } catch (IOException e) { android.util.Log.w("Retro-Recomp", "the games' language", e); }      // it plays in English then
+        speak(new File(game).getParentFile().getName());
         startActivityForResult(new Intent(this, Play.class).putExtra("game", game).putExtra("args", args), GAME);
     }
+    private void speak(String console) { try { saves.speak(console, Shared.language); } catch (IOException e) { android.util.Log.w("Retro-Recomp", "the games' language", e); } }      // it plays in English then
     private boolean closing() {
         List<ActivityManager.RunningAppProcessInfo> all = getSystemService(ActivityManager.class).getRunningAppProcesses();
         if (all != null) for (ActivityManager.RunningAppProcessInfo one : all) if (one.processName.endsWith(":game")) return true;

@@ -44,7 +44,7 @@ public class Consoles extends AppWidgetProvider {
     /** The game of this widget, or null: it is not on the phone any more, or the home screen has not said yet which one it is. Reads files. */
     static Library.Game game(Context c, int widget) { return game(games(c), kept(c).getString(String.valueOf(widget), "")); }
     /** The phone may have started the app for its widgets alone: the machines are not known then, and a game's key begins with its machine. */
-    private static List<Library.Game> games(Context c) { Shared.load(c.getApplicationContext()); return new Library(c.getFilesDir()).scan(Play.HANDHELDS); }
+    private static List<Library.Game> games(Context c) { Shared.load(c.getApplicationContext()); return Library.scan(c.getFilesDir(), Play.HANDHELDS); }
     private static Library.Game game(List<Library.Game> all, String key) { for (Library.Game g : all) if (g.key.equals(key)) return g; return null; }
 
     private static Bitmap picture(Library.Game g) {

@@ -41,11 +41,12 @@ public final class Open extends Activity {
     }
     private void open(Intent i, File game) {
         if (game == null || !game.isFile()) { startActivity(new Intent(this, Games.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); finish(); return; }      // it was deleted, or asks for a newer app, which says so
+        if (Games.moving) { later.postDelayed(() -> open(i, game), 100); return; }          // the saves come back: a game would read what is being replaced
         int here = process(this, ":clear");
         boolean same = here != 0 && game.getPath().equals(playing(this, ":clear"));
         // Neither is on the screen: this page is, and before it the home screen or the app. Out of sight, a handheld has written its scores (gw_main.c).
         if (here != 0 && !same) Process.killProcess(here);
-        alone(this, game.getPath(), ":game");
+        alone(this, game.getPath(), false);
         go(i, game, same, 60);
     }
     private void go(Intent i, File game, boolean same, int tries) {
@@ -58,10 +59,23 @@ public final class Open extends Activity {
     }
     @Override protected void onDestroy() { later.removeCallbacksAndMessages(null); super.onDestroy(); }
 
-    /** `game` is to be opened elsewhere: the one of this process, out of sight, leaves. */
-    static void alone(Context c, String game, String name) {
+    /** `game` is about to be read by one of the two processes: the other one, out of sight, leaves when it holds the same. It read the scores at its start and would write its own over newer ones.
+     *  `clear`: the other is the one over the home screen. Its page goes with it: Android opens again a page whose process alone was ended, when its player comes back to it. */
+    static void alone(Context c, String game, boolean clear) {
+        String name = clear ? ":clear" : ":game";
         int there = process(c, name);
-        if (there != 0 && game.equals(playing(c, name))) Process.killProcess(there);
+        boolean same = there != 0 && game.equals(playing(c, name));
+        if (clear) away(c, same ? null : game);
+        if (same) Process.killProcess(there);
+    }
+    /** What stands over the home screen leaves, whatever it is: its file or its scores are replaced. */
+    static void leave(Context c) { away(c, null); int there = process(c, ":clear"); if (there != 0) Process.killProcess(there); }
+    /** The page of `game` over the home screen, or of any (null), is taken off the phone's list of the last ones used. */
+    private static void away(Context c, String game) {
+        for (ActivityManager.AppTask one : c.getSystemService(ActivityManager.class).getAppTasks()) try {
+            Intent of = one.getTaskInfo().baseIntent;
+            if (of.getComponent() != null && of.getComponent().getClassName().equals(Clear.class.getName()) && (game == null || game.equals(of.getStringExtra(GAME)))) one.finishAndRemoveTask();
+        } catch (RuntimeException gone) { /* it has just left */ }
     }
     private static int process(Context c, String name) {
         List<ActivityManager.RunningAppProcessInfo> all = c.getSystemService(ActivityManager.class).getRunningAppProcesses();

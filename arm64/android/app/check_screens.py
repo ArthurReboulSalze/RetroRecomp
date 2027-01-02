@@ -473,6 +473,15 @@ public class Screens {
             assertEquals(here ? Clear.class.getName() : Games.class.getName(), next.getComponent().getClassName());
             if (here) assertEquals(new File(files(), "Games/" + Play.HANDHELDS + "/Game 1"), new File(next.getStringExtra("game")));
         }
+        // while the saves come back nothing is opened; then it is
+        Games.moving = true;
+        write(new File(files(), "Games/" + Play.HANDHELDS + "/Game 1"), "\u007fELF");
+        Open waits = Robolectric.buildActivity(Open.class, new android.content.Intent(open)).create().get();
+        for (int i = 0; i < 20; ++i) { Thread.sleep(20); shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(100)); }
+        assertFalse(waits.isFinishing()); assertNull(shadowOf(waits).getNextStartedActivity());
+        Games.moving = false;
+        for (int i = 0; i < 50 && !waits.isFinishing(); ++i) { Thread.sleep(20); shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(100)); }
+        assertEquals(Clear.class.getName(), shadowOf(waits).getNextStartedActivity().getComponent().getClassName());
         new Consoles().onDeleted(app, new int[] {id}); assertNull(Consoles.game(app, id));
     }
     @Test public void everyLanguageHasItsWordsWhole() throws Exception {

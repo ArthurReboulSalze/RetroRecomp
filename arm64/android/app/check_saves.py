@@ -310,6 +310,11 @@ class SavesTests(unittest.TestCase):
         self.assertEqual({k: v for k, v in said.items()}, plain)
         self.bring(other, (f'{NES}/{ONE[:12]}',))
         self.assertIn('shader=2', ini(other).read_text())
+        twin = self.phone('twin', full, **card)
+        for language, asked in (('fr', []), ('de', [NES])):                 # a copy of before the app gave a language, then one that holds another
+            self.do('speak', twin, NES, 'fr')
+            self.assertEqual(self.do('open', twin, self.zip)['other'], asked)
+            self.copy(self.phone('german ' + language, {**full, f'{NES}/datas/Retro-Recomp.ini': '[NES]\nshader=2\n[Interface]\nlanguage=de\n'}, **card))
         bare = self.phone('bare', save, **card)
         self.do('speak', bare, NES, 'fr')
         self.copy(bare)
