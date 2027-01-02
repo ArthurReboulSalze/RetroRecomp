@@ -96,12 +96,12 @@ def read_report(game) -> tuple[Path, dict]:
 
 
 def window_bitmap(png: bytes) -> bytes:
-    """The window icon as the conversions before 1.20.0 linked it: the 256-pixel square in RGBA, saved as a BMP by the same
-    library."""
+    """The window icon as the conversions before 1.20.0 linked it: the 256-pixel square in RGBA, as the BMP Pillow wrote then (a
+    40-byte info header, 96 dots an inch). Written here: from Pillow 13.1 on, its own file has another header, of another size."""
     with Image.open(BytesIO(png)) as image:
-        buffer = BytesIO()
-        image.convert('RGBA').save(buffer, format='BMP')
-    return buffer.getvalue()
+        pixels = image.convert('RGBA').tobytes('raw', 'BGRA', 0, -1)
+        width, height = image.size
+    return struct.pack('<2sI4xI', b'BM', 54 + len(pixels), 54) + struct.pack('<IiiHHIIiiII', 40, width, height, 1, 32, 0, len(pixels), 3780, 3780, 0, 0) + pixels
 
 
 def bitmap_offsets(data: bytes) -> list[int]:
