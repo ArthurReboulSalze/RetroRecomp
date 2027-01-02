@@ -805,6 +805,17 @@ class Bridge(Scratch):
         self.assertIn('was removed, as you asked', self.line_about(self.copy))
         self.assertFalse(self.copy.exists())
 
+    def test_a_core_named_with_reconvert_leaves_out_the_copies_it_replaces(self):
+        game = next(row for row in self.host.compiled_inventory.snapshot() if Path(row.executable) != self.copy)
+        report = {'version': '1.0', 'system': {'id': 'sms'}, 'rom': {'sha256': self.one.sha256},
+                  'simulation_identity': {'schema': 3, 'options': {'standard': 'pal'}}}
+        self.copy.write_bytes(program(self.one.sha256) + export_identity.trailer(export_identity.record_of(report)))         # RR-Banked, the primary
+        for saved, core, asked in (({}, None, 1), ({}, 'functions', 0), ({}, 'banked', 1), ({'sms_core': 'functions'}, None, 0), ({'sms_core': 'functions'}, 'banked', 1)):
+            with self.subTest(saved=saved, core=core):
+                self.host.saved.pop('sms_core', None)
+                self.host.saved.update(saved)
+                self.assertEqual(len(self.host.op_copies([game.key], 'games', core)['copies']), asked)
+
     def test_a_lookup_that_finds_no_rom_or_a_reconversion_refused_says_what_stays(self):
         self.reconvert(skip_missing=True, remove_copies=True)
         self.assertIn('its game was not converted', self.line_about(self.copy))

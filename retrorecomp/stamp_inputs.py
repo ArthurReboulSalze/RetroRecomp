@@ -288,6 +288,11 @@ JUDGE_MODULES = frozenset((
     # asked by the batch just before a build, and the Amiga's reader of it (its reports' recovery records): they decide what is
     # built; they put nothing into a game.
     'same_game', 'amiga_same_game',
+    # One version of a game whichever core made it (2 January 2027): what the new one replaces and what of it goes on. It names and removes
+    # finished games; it puts nothing into one.
+    'one_version',
+    # The saves of a game whose title changed: the player's own files, copied under the name its new build reads.
+    'title_saves',
     # Where the converter keeps other players' paths, one file per game (Arthur's go of 1 December 2026), and the readers
     # it binds in knowledge.py's place: the same record and rows for the same paths, checked the same way (a test
     # compares them before and after the migration). It locates and records; it puts nothing into a game.

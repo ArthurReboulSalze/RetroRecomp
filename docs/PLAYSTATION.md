@@ -476,7 +476,8 @@ between the two is where an interrupt is taken: at the end of a run of instructi
 Its game opens in Retro-Recomp's own window (`native/psxr_machine/psxr_main.c` over the host kit; the engine's front end never opens): the picture and its
 graphics rows (below), two pads with their sticks and rumble, sound, the kit's menus, and the memory card of port 1 as a raw `.mcr` file. That file is in
 `datas/psxrecomp/saves` beside the game, never in the other core's `datas/saves`: neither core writes in the other's card. Both are raw images of a card: when
-a game changes core, the new one gets a copy if it has none yet, and a card that exists is never written over (`psxr_cards.py`).
+a game changes core, the newest card that holds a save goes on: it is copied for the new core, whose own older card first gets a dated name beside it
+(`psxr_cards.py`, [the rules](COMPILED_GAMES.md#another-core-for-one-game)). No card is deleted.
 The engine's own files (its notes, settings and mods) are in a folder of the disc under `datas/psxrecomp`, and beside the game it looks for
 nothing outside `datas`. The game is one file, which can be anywhere: its program, the player's BIOS in it, and its discs after it in the pack of the other
 core's games (`psx_pack.py`), an EBOOT's blocks still compressed. The engine opens a disc by its path with the C++ library's file stream; a header of ours forced into

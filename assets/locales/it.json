@@ -1240,7 +1240,7 @@
     "core_change_own_saves": "Ogni core mantiene i propri salvataggi.",
     "core_change_own_states": "Ogni core mantiene i propri salvataggi rapidi.",
     "core_change_refused": "{title}: {core} non può creare questo gioco, che resta com’è.",
-    "core_change_saves_copied": "Se {core} non ha ancora salvataggi per questo gioco, vengono copiati i tuoi.",
+    "core_change_saves_copied": "I tuoi salvataggi più recenti continuano con {core}; quelli più vecchi vengono messi da parte.",
     "core_change_saves_stay": "I tuoi salvataggi restano.",
     "core_change_session": "L’ultima sessione riparte da zero.",
     "core_change_title": "{title} con {core}",

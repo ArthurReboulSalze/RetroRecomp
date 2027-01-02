@@ -1117,12 +1117,17 @@ class Origin(unittest.TestCase):
 
 
 class CardsBetweenCores(unittest.TestCase):
-    """psxr_cards.carry: a player changes core and finds the saves again; no card is ever written over."""
-    def test_a_card_is_copied_where_there_is_none_and_never_over_another(self):
+    """psxr_cards.carry: a player changes core and the newest card that holds a save goes on; no card is ever lost (title_saves: the other cases are
+    in tests/test_one_version_safety.py)."""
+    def cards(self):
+        from tests.test_psx_cards import card_with, save
+        return [card_with(save('GAME', 1, number)) for number in (1, 2)]
+
+    def test_the_newest_card_goes_on_and_the_other_gets_a_dated_name(self):
         from retrorecomp import psx_cards, psxr_cards
         title, identity = 'A: "game" (USA)', 'ab' * 32
         name = psx_cards.card_file(Path(), title, identity).name
-        mine, other = psx_cards.blank(), bytes([*psx_cards.blank()[:-1], 7])
+        mine, other = self.cards()
         for core, back in (('psxrecomp', 'beetle'), ('beetle', 'psxrecomp')):
             with tempfile.TemporaryDirectory() as folder:
                 games = Path(folder)
@@ -1131,19 +1136,25 @@ class CardsBetweenCores(unittest.TestCase):
                 self.assertFalse(here.parent.exists())
                 there.parent.mkdir(parents=True)
                 there.write_bytes(other)
-                self.assertIn('was copied', psxr_cards.carry(games, title, identity, core))
+                os.utime(there, (1000, 1000))
+                self.assertIn('a copy of', psxr_cards.carry(games, title, identity, core))
                 self.assertEqual((here.read_bytes(), there.read_bytes(), [file.name for file in here.parent.iterdir()]), (other, other, [name]))
                 here.write_bytes(mine)
-                self.assertIn('each core keeps its own', psxr_cards.carry(games, title, identity, core))
+                os.utime(here, (2000, 2000))
+                self.assertIn('its newest save; the other stays in', psxr_cards.carry(games, title, identity, core))
                 self.assertEqual((here.read_bytes(), there.read_bytes()), (mine, other))
+                os.utime(there, (3000, 3000))
+                self.assertIn('the one that was there is now', psxr_cards.carry(games, title, identity, core))
+                aside, = [file for file in here.parent.iterdir() if file != here]
+                self.assertEqual((here.read_bytes(), there.read_bytes(), aside.read_bytes()), (other, other, mine))
                 here.unlink()
                 there.write_bytes(other[:-1])
-                self.assertIn('not a whole card', psxr_cards.carry(games, title, identity, core))
+                self.assertEqual(psxr_cards.carry(games, title, identity, core), '', 'not a whole card')
                 self.assertFalse(here.exists())
 
     def test_a_copy_that_does_not_end_is_no_card_and_one_that_appeared_is_kept(self):
         """As Windows does it (a rename refuses a file that is there), as Linux does (a link does), and on a disk without links."""
-        from retrorecomp import psx_cards, psxr_cards
+        from retrorecomp import psx_cards, psxr_cards, title_saves
 
         def windows(source, target):
             if Path(target).exists():
@@ -1153,7 +1164,7 @@ class CardsBetweenCores(unittest.TestCase):
         def without_links(source, target):
             raise PermissionError(source)
         name = psx_cards.card_file(Path(), 'Game', 'ab' * 32).name
-        other, newer = bytes([*psx_cards.blank()[:-1], 7]), psx_cards.blank()
+        other, newer = self.cards()
         for ways in ({'name': 'nt', 'rename': windows}, {'name': 'posix', 'link': os.link, 'rename': os.replace}, {'name': 'posix', 'link': without_links, 'rename': os.replace}):
             system = SimpleNamespace(path=os.path, **ways)
             for happens in ('nothing', 'a card appears', 'the disk is full'):
@@ -1168,11 +1179,11 @@ class CardsBetweenCores(unittest.TestCase):
                             here.write_bytes(newer)
                         elif happens == 'the disk is full':
                             raise OSError(28, 'No space left on device')
-                    with patch.object(psxr_cards.shutil, 'copystat', side_effect=meanwhile):
-                        if happens == 'the disk is full':
+                    with patch.object(title_saves.shutil, 'copystat', side_effect=meanwhile):
+                        if happens == 'nothing':
+                            self.assertIn('a copy of', psxr_cards.carry(games, 'Game', 'ab' * 32, 'psxrecomp'))
+                        else:                           # said by the batch, which looks again at the next conversion
                             self.assertRaises(OSError, psxr_cards.carry, games, 'Game', 'ab' * 32, 'psxrecomp')
-                        else:
-                            self.assertEqual('was copied' in psxr_cards.carry(games, 'Game', 'ab' * 32, 'psxrecomp'), happens == 'nothing')
                     self.assertEqual({file.name: file.read_bytes() for file in here.parent.iterdir()},
                                      {'nothing': {name: other}, 'a card appears': {name: newer}, 'the disk is full': {}}[happens])
                     self.assertEqual(there.read_bytes(), other)

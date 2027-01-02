@@ -202,6 +202,37 @@ true of these two cores (`machine_cores.change_words`). The game then keeps that
 machine takes it back at the next conversion. When the game's original cannot be read as the menu opens (a drive that sleeps), the row is there and the
 reconversion checks again: a core that cannot make the game leaves it as it is and says so.
 
+**One game, one version** (1.21). When you name a core, here, in Options or with `--core`, the new game replaces the version made with the former core
+(`retrorecomp/one_version.py`). When it is not certain that a file is that version, both stay and the log says why.
+
+- The new game keeps that version's file name, the one you gave it included, and its custom settings, favourite, cover and saves.
+- **The newest save goes on.** Saves are looked at when the core or the title of a game changed since its last conversion, with the game closed. On the
+  PlayStation, where each core has its own memory card, and where saves are named after the title (Master System, Game Gear, PlayStation, CD32, CDTV), the newest
+  one that is whole and not empty is copied where the new game looks for it. The one that was there gets a dated name beside it
+  (`….2027-01-02_15-30-00.old`): none is deleted. If nothing says which is the newest (the same date, or a date to come), the game keeps the save under its name.
+  One that cannot be read at that moment is looked at again at the next conversion. The log names both saves.
+- The games of one Amiga archive share one folder of saves: it is only added to, never replaced.
+- On the Master System and the Game Gear, a « last session » older than the save that goes on is set aside at the next start, so that it cannot bring the
+  older save back.
+- Copies of the same original made with the former core are removed without a question, renamed or not. Copies made with the same core are still asked about.
+- An Amiga game made from another archive of the same install counts as the same game. Its saves are then copied; its quick states, its last session and its
+  play record (F12) belong to the former file and stay behind. Copies of that former game under other names stay too, and so does one whose report is
+  missing. Two archives of one game converted together are never made at the same time: the second finds the first and is left out. Added to a
+  running line one after the other, both can be made.
+- Nothing is removed before the new game is in place and the saves are copied. A conversion that fails, is stopped or is refused leaves the former version as it
+  was. If something stops the work halfway (a power cut, a full disk), the next conversion of that game ends it; until then the former version may be
+  beside, as « Game (replaced) ».
+- A version that is running stays, and the log says so: convert the game again once it is closed.
+- The same file converted again in another video standard is one game: the new version replaces the former, and the log says so.
+- Two files that differ by more than the core stay two games, even with the same bytes: `Game NTSC.lha` beside `Game.lha`, or an install in a CD32
+  folder. So does a file that holds another game, or does not prove which one it holds.
+- **PlayStation, Amiga CD32 and CDTV:** an exe of these machines does not say its core; only its conversion report does. A game whose report names it is
+  replaced like any other. A renamed game or a pasted copy that no report names stays.
+- **Amiga 1200:** the exe does not say its pads either. A renamed game whose report is missing stays, unless its slave names the CD32 pad.
+- Removed exes go to the Recycle Bin or the trash where their drive has one. A copy in another folder is not looked for, and a bundle keeps the games it holds.
+
+« Automatic » changes nothing: a game already made keeps its core, and its copies stay.
+
 ## Finding a source again
 
 Options includes a ROM folder for each machine, on both Windows and Linux.
