@@ -368,8 +368,8 @@ are preserved. Any other EXE of the same ROM (`Title - Copy.exe`, or the
 `Title (2).exe` Explorer pastes) is the player's copy: it stays,
 unless the answer is « Remove » to the window's question before the conversion
 (`retrorecomp/player_copies.py`), or unless it was made with another core than the
-one the player named for this conversion: the new game then replaces every version
-made with that other core (`retrorecomp/one_version.py`).
+one the player named for this conversion: the new game then replaces the versions
+proved to be this game made with that other core (`retrorecomp/one_version.py`).
 
 ## Responsibilities
 

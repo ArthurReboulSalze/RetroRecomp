@@ -29,6 +29,30 @@ def has_reader(profile) -> bool:
     return any(kind in SAME_GAME_READERS for kind in getattr(profile, 'media_kinds', None) or ())
 
 
+def facts(profile, reading) -> dict | None:
+    """What tells two games of one file apart besides their core, which its name or its folder says (one_version.facts); None for a machine
+    without a reader, {} when it cannot be read."""
+    if not has_reader(profile):
+        return None
+    try:
+        return _reader(profile).facts(reading)
+    except Exception as error:      # noqa: BLE001 - not known: both games are kept
+        from .game_logs import swallowed
+        swallowed('same_game.facts', error)
+        return {}
+
+
+def family(profile, reading) -> str | None:
+    """What two files of one game share, cheaper to read than the whole key: the batch converts one game of a family at a time, so that the
+    second file finds the game made from the first. None for a machine without a reader, or a file that says nothing."""
+    try:
+        return _reader(profile).family(reading) if has_reader(profile) else None
+    except Exception as error:      # noqa: BLE001
+        from .game_logs import swallowed
+        swallowed('same_game.family', error)
+        return None
+
+
 def same_game_export(profile, reading, machine_folder, reports, options: dict):
     """The executable of the same game converted from another file, None for a machine without a reader or when there is none.
     A reader that fails leaves its line (game_logs.swallowed) and the game is converted as before: a lookup never stops a batch."""

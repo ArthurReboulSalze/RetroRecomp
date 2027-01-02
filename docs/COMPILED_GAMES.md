@@ -187,18 +187,25 @@ true of these two cores (`machine_cores.change_words`). The game then keeps that
 machine takes it back at the next conversion. When the game's original cannot be read as the menu opens (a drive that sleeps), the row is there and the
 reconversion checks again: a core that cannot make the game leaves it as it is and says so.
 
-**One game, one version** (1.21). When you name a core, here, in Options or with `--core`, the new game replaces the version made with the former core, on every
-machine with several cores (`retrorecomp/one_version.py`):
+**One game, one version** (1.21). When you name a core, here, in Options or with `--core`, the new game replaces the version made with the former core
+(`retrorecomp/one_version.py`). When it is not certain that a file is that version, both stay and the log says why.
 
-- it keeps that version's file name, the one you gave it included, and its custom settings, favourite, cover and saves;
-- copies of the same original made with the former core are removed without a question, renamed or not. Copies made with the same core are still asked about;
-- an Amiga game made from another archive of the same install counts as the same game. Its saves are then copied; its quick states, its last session and its
-  play record (F12) belong to the former file and stay behind;
-- nothing is removed before the new game is in place. A conversion that fails, is stopped or is refused leaves the former version as it was;
-- a version that is running stays, and the log says so: convert the game again once it is closed;
-- a game that differs by more than its core (PAL beside NTSC, CD32 pads) stays a game of its own, and so does a file that does not prove what it is: an exe
-  without its identity record, or an Amiga game from another archive whose report is missing;
-- removed exes go to the Recycle Bin or the trash where their drive has one. A copy in another folder is not looked for, and a bundle keeps the games it holds.
+- The new game keeps that version's file name, the one you gave it included, and its custom settings, favourite, cover and saves. Saves named after the game's
+  title (Master System, Game Gear, PlayStation, CD32, CDTV) are copied under the new title when your file's name changed, never over a save.
+- Copies of the same original made with the former core are removed without a question, renamed or not. Copies made with the same core are still asked about.
+- An Amiga game made from another archive of the same install counts as the same game. Its saves are then copied; its quick states, its last session and its
+  play record (F12) belong to the former file and stay behind. Copies of that former game under other names stay too. Two archives of one game in the same
+  line are never converted at the same time: the second finds the first and is left out.
+- Nothing is removed before the new game is in place and the saves are copied. A conversion that fails, is stopped or is refused leaves the former version as it
+  was. If something stops the work halfway (a power cut, a full disk), the next conversion of that game ends it; until then the former version may be
+  beside, as « Game (replaced) ».
+- A version that is running stays, and the log says so: convert the game again once it is closed.
+- A game that differs by more than its core stays a game of its own: PAL beside NTSC, CD32 pads beside joysticks. So does a file that holds another game,
+  or does not prove which one it holds.
+- **PlayStation, Amiga CD32 and CDTV:** an exe of these machines does not say its core; only its conversion report does. A game whose report names it is
+  replaced like any other. A renamed game or a pasted copy that no report names stays.
+- **Amiga:** the exe does not say its pads either. A renamed game whose report is missing stays.
+- Removed exes go to the Recycle Bin or the trash where their drive has one. A copy in another folder is not looked for, and a bundle keeps the games it holds.
 
 « Automatic » changes nothing: a game already made keeps its core, and its copies stay.
 

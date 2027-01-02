@@ -2383,6 +2383,7 @@ retrorecomp/taken_keys.py
 retrorecomp/throttle.py
 retrorecomp/time_estimates.py
 retrorecomp/timings.py
+retrorecomp/title_saves.py
 retrorecomp/tls_roots.py
 retrorecomp/toolchain.py
 retrorecomp/transfers.py
@@ -2886,6 +2887,7 @@ tests/test_observed_index_contract.py
 tests/test_offered_hints.py
 tests/test_one_reading.py
 tests/test_one_version.py
+tests/test_one_version_safety.py
 tests/test_online.py
 tests/test_options_restart.py
 tests/test_other_programs.py

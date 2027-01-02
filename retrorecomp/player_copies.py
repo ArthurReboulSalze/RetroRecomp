@@ -296,7 +296,7 @@ def offered(items, output: Path, rows, *, options: dict | None = None, seconds: 
                          and (report_folders.read_report(entry.report) or {}).get(NAME_KEPT) is True), kept)
         others = [name for name in names if name != kept and not former_export(name, reports, kept if kept in names else None)]
         if options is not None and others:
-            others = asked_about(system, item, options, folder, others, kept)
+            others = asked_about(system, lambda item=item: (item.path, item.variant), options, folder, others, kept)
         if not others:
             continue
         if kept is None and not _converts(folder.folder, item, names, reports):
@@ -388,7 +388,7 @@ def beside(games, rows, *, options: dict | None = None, seconds: float = READ_SE
             reports = report_folders.entries_of(parent, game.identity, listing=folders[where].listing) if read else reported[known]
             others = [name for name in others if not former_export(name, reports, os.path.basename(game.executable))]
         if read and others and options is not None:
-            others = asked_about(game.system, None, options, folders[where], others, os.path.basename(game.executable))
+            others = asked_about(game.system, lambda game=game: _source(game), options, folders[where], others, os.path.basename(game.executable))
         if read:
             found[game.key] = []
             copies += [(folders[where], name, os.path.basename(game.executable), game.identity, game.title, game.key)
@@ -400,6 +400,18 @@ def beside(games, rows, *, options: dict | None = None, seconds: float = READ_SE
     for copy, row in shown.items():
         found[copy[-1]].append(row)
     return {key: _sorted(rows) for key, rows in found.items()}, unread + sum(folder.unread for folder in folders.values())
+
+
+def _source(game) -> tuple:
+    """(the original a game of the library was made from, which game of it), () when it is not there now: a core may refuse it."""
+    from . import report_folders
+    try:
+        if not game.source or not Path(game.source).is_file():
+            return ()
+    except OSError:
+        return ()
+    rom = (report_folders.read_report(game.report) or {}).get('rom') if game.report else None
+    return Path(game.source), str(rom.get('variant') or '') if isinstance(rom, dict) else ''
 
 
 def _sorted(copies) -> list[dict]:

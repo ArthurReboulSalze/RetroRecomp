@@ -4,6 +4,7 @@ import json
 import os
 from pathlib import Path
 import subprocess
+import sys
 import threading
 import time
 import unittest
@@ -128,19 +129,9 @@ class SameDump(Case):
         item, = batch.identify_all(self.rom)
         self.assertEqual(player_copies.offered([item], self.machine.output, self.scanned().snapshot(), options={})[0], [])
 
-    def test_a_renamed_game_whose_report_is_missing(self):
-        self.rename('Lotus for Tom')
-        for report in self.reports():
-            report.unlink()
-        self.convert(self.rom)
-        self.assertEqual(self.games(), {'Lotus for Tom': 'chips'})
-        self.said(LINE)
-
     def test_copies_made_with_the_former_core_go_without_a_question(self):
         self.copy('Game - Copy')
         self.copy('Lotus for Tom')
-        for report in self.reports():
-            report.unlink()
         game, = self.convert(self.rom)
         self.assertEqual(self.games(), {'Game': 'chips'})
         self.said('the vAmiga version was replaced by the RR-Chips one.')
@@ -164,11 +155,14 @@ class SameDump(Case):
         self.assertEqual((game['status'], self.games()), ('current', {'Game': 'chips'}))
 
     def test_another_video_standard_keeps_two_games(self):
-        self.copy('Game PAL')
         self.standard = 'NTSC'
+        self.convert(self.rom, core='vamiga', force=True)
+        self.copy('Game NTSC')
+        self.standard = 'PAL'
+        self.convert(self.rom, core='vamiga', force=True)
         self.convert(self.rom)
-        self.assertEqual(self.games(), {'Game': 'chips', 'Game PAL': 'vamiga'})
-        self.assertFalse([row for row in self.log if 'Game PAL' in row and 'removed' in row.lower()], self.log)
+        self.assertEqual(self.games(), {'Game': 'chips', 'Game NTSC': 'vamiga'})
+        self.said('stays (it differs by more than its core)')
 
     def test_automatic_changes_nothing(self):
         self.copy('Lotus for Tom')
@@ -326,21 +320,22 @@ class PackedAgain(Case):
         running = self.exe().read_bytes()
         with patch.object(player_copies, 'game_running', side_effect=lambda paths: any(Path(path) == self.exe() for path in paths)):
             self.convert(self.again)
-        self.assertEqual((self.games(), self.exe().read_bytes()), ({'Game': 'vamiga', 'Game AV (2)': 'chips'}, running))
+        self.assertEqual((self.games(), self.exe().read_bytes()), ({'Game': 'vamiga', 'Game AV': 'chips'}, running))
         self.said('the game is running')
         self.assertFalse([line for line in self.log if 'was replaced' in line])
         game, = self.convert(self.again)
-        self.assertEqual((game['status'], self.games()), ('current', {'Game AV (2)': 'chips'}))
+        self.assertEqual((game['status'], self.games()), ('current', {'Game AV': 'chips'}))
         self.said('the vAmiga version was replaced by the RR-Chips one.')
 
     def test_a_game_that_really_runs(self):
         sleeper = self.exe('Sleeper')
         import shutil
-        shutil.copyfile(os.path.join(os.environ['SystemRoot'], 'System32', 'ping.exe') if os.name == 'nt' else '/bin/sleep', sleeper)
+        shutil.copyfile(os.path.join(os.environ['SystemRoot'], 'System32', 'ping.exe') if os.name == 'nt' else os.path.realpath(sys.executable), sleeper)
         sleeper.chmod(0o755)
         sleeper.write_bytes(sleeper.read_bytes() + self.exe().read_bytes())        # the game's marker and record at its end
         os.replace(sleeper, self.exe())
-        process = subprocess.Popen([str(self.exe()), *(['-n', '60', '127.0.0.1'] if os.name == 'nt' else ['60'])], stdout=subprocess.DEVNULL,
+        waits = ['-n', '60', '127.0.0.1'] if os.name == 'nt' else ['-S', '-c', 'import time; time.sleep(60)']
+        process = subprocess.Popen([str(self.exe()), *waits], stdout=subprocess.DEVNULL, env={**os.environ, 'PYTHONHOME': sys.base_prefix},
                                    creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
         try:
             time.sleep(0.5)

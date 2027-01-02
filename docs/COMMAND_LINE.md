@@ -65,7 +65,7 @@ as RR-Banked, the default, and `functions`, shown as « Functions (smsggrecomp, 
 `beetle`, the default, and `psxrecomp`, experimental, [PLAYSTATION.md](PLAYSTATION.md)). `convert` and `batch`
 use what Options say, as the window does: « Automatic », unless you named a core there. **Automatic**: a game that is already there keeps its core, and a game never
 made takes the machine's default. `--core NAME` asks for a core, by its id or its name, and the games are made again with it: each new game replaces the version
-made with the former core, its renamed copies included ([the rules](COMPILED_GAMES.md#another-core-for-one-game)), unless `--no-overwrite` is given, and the log and the row (`versions_replaced`) say so; `--core automatic` asks for Automatic,
+made with the former core, its renamed copies included where the files prove what they are ([the rules](COMPILED_GAMES.md#another-core-for-one-game)), unless `--no-overwrite` is given, and the log and the row (`versions_replaced`) say so; `--core automatic` asks for Automatic,
 whatever Options say. In a mixed batch it
 applies to the machines that have it, and a command none of whose games has it is refused (exit code 2). `--sms-core`,
 `--gg-core`, `--amiga-core`, `--a1200-core`, `--cd32-core`, `--cdtv-core` and `--psx-core` take the same words for one machine and win over `--core`; `--backend banked|functions` is the former

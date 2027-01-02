@@ -7,7 +7,7 @@ from pathlib import Path
 import threading
 
 from .batch import MEASURED, identify
-from . import one_version, player_copies, recovered, rom_from_export, take_back_marks
+from . import machine_cores, one_version, player_copies, recovered, rom_from_export, take_back_marks
 from .i18n import SaidError, english_of, log_text
 from .systems import get_profile
 
@@ -135,23 +135,24 @@ class ReconvertSide:
                     copies.update(beside([game for game, _ in chosen], window.compiled_inventory.snapshot(), read=False)[0])
             return [copy['path'] for copy in copies.get(game.key, ())]
 
-        folders = {}        # a games folder -> its reports, read once: only for a machine that knows a game in another file
-
         def version_of(game, item):
             """What this reconversion replaces when the player named a core (one_version), and the other exes of the same dump."""
             profile, folder = get_profile(item.system), Path(game.executable).parent
             from . import report_folders, same_game
+            # what a stopped conversion of this very game left to do, whatever core is asked
+            unfinished = report_folders.read_report(game.report) if game.report and machine_cores.cores(profile.id) else None
+            ended = (one_version.resume_before(profile, item, Path(game.report), unfinished, lambda text: window.messages.put(('log', text)),
+                                               getattr(window, 'earlier_in_use', None))
+                     if unfinished and unfinished.get(one_version.REPLACES) else [])
             if one_version.named_core(profile.id, options) is None:
-                return {'version': None, 'others': ()}
+                return {'version': None, 'others': (), 'ended': ended}
             version = one_version.of(profile, item, options, report_folders.entries_of(folder, item.sha256))
             if same_game.has_reader(profile):
-                from .batch import _read_reports, read_source
-                with copies_once:
-                    if folder not in folders:
-                        folders[folder] = _read_reports(folder)
-                version.look(read_source(profile, item.path, item.variant), folder, folders[folder])
+                from .batch import read_source
+                version.look(read_source(profile, item.path, item.variant), folder,
+                             one_version.reports_of_others(window.compiled_inventory, game, version.core))
             others = one_version.same_dump(window.compiled_inventory.snapshot(), game, {each.key for each, _ in chosen})
-            return {'version': version, 'others': [path for path in others if version.other(path) is not None]}
+            return {'version': version, 'ended': ended, 'others': [path for path in others if version.other(path) is not None]}
         prepared, once = {}, threading.Lock()
 
         def shared_paths():
@@ -324,6 +325,7 @@ class ReconvertSide:
             finally:
                 if scratch:             # published or not, no report keeps the scratch copy as the player's source
                     keep_original_source(folder/'conversion-report.json', kept_source, report.get('rom'), scratch=scratch)
+            one_version.add_rows(result, replaceable['ended'])
             with self.lock:
                 self.replaced.update(player_copies.place(row['path']) for row in result.get('versions_replaced') or ())
                 self.results.append({**result,'system':item.system,'sha256':item.sha256})

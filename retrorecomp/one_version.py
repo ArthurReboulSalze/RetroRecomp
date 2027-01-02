@@ -10,14 +10,21 @@ What the version made with the former core may be, and where it goes:
   (`Version.replacing`), or keeps its own when it has one already; the former one is removed, and what is the player's goes on (`_carry`).
 
 The rules:
+- **when in doubt, both files stay, and the log says so**;
 - only when the player named a core (`named_core`) and that core made the game: « Automatic » changes nothing, nor does a game the named core
   cannot run, nor a multiplayer recipe;
-- only once the new one is in place (converted now, or found up to date). Until then the former one is only moved aside for the time of the
-  publication, and comes back if that fails (earlier_exports.set_aside, restore); its report comes back too (`Before`);
-- only a file proved as « Delete game » or the removal of a copy proves one, whose core is known (`core_of`) and is another, and which
-  differs from the new one by nothing else its record says (`differs`: PAL beside NTSC stays two games);
-- one that runs, is locked or protected stays, and the log says so. The next conversion, up to date or not, looks at it again.
+- only a plain file (no link, no bundle) that proves it holds this very game (`proves`), asked again just before it goes; whose core is known
+  (`core_of`) and is another; and which differs from the new one by nothing else (`compare`: PAL beside NTSC, CD32 pads beside joysticks).
+  The PlayStation, the CD32 and the CDTV write no record at the end of their exes: there, only a conversion's own report that names the exe
+  says its core, and a renamed or pasted one that no such report names stays;
+- only once the new one is in place (converted now, or found up to date) and the player's saves are copied. Until then the former one is only
+  moved aside for the time of the publication, and comes back if that fails (earlier_exports); its report comes back too (`Before`);
+- nothing a batch made is removed by that batch (`batch._OutputNames.made`);
+- one that runs, is locked or protected stays. The next conversion, up to date or not, looks at it again.
 Its saves are never removed, only copied. An exe goes to the Recycle Bin or the trash where its drive has one.
+
+What an error or a power cut leaves half done is written in the new game's report until it is done (`REPLACES`): the next conversion of that
+file ends it, whatever core is asked (`resume`).
 
 A judge module: it decides which finished games stay; it puts nothing into a game (stamp_inputs.JUDGE_MODULES).
 """
@@ -26,13 +33,23 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 import os
 from pathlib import Path
+import re
 import shutil
 from types import SimpleNamespace
 
 from . import machine_cores, report_folders
 
+# In the new game's report while the version it takes the place of is not gone: {'identity', 'executable', 'core', 'rom'} of that one.
+REPLACES = 'replaces'
+# In the new game's report too: what the reports it wrote over said of the pads, by the simulation and the receipt of those conversions. A copy of
+# a former version that could not go yet (it was running) is still known by it at the next conversion.
+FORMER_FACTS, FORMER_MOST = 'former_versions', 4
+DIFFERENT, UNSURE = 'it differs by more than its core', 'nothing says whether it differs by its core alone'
+OTHER_GAME, NO_PROOF = 'it holds another game', 'the file does not prove that it is this game'
+BUSY, RUNNING = 'it is being converted', 'the game is running'
 
-# --- what is there ------------------------------------------------------------------------------------------------------------------
+
+# --- what a file is -----------------------------------------------------------------------------------------------------------------
 @dataclass
 class Former:
     """The same game made from another file with another core. It answers to the names of earlier_exports.Earlier, whose moves it uses."""
@@ -67,6 +84,37 @@ def _record(executable: Path) -> dict | None:
     return trailer_record(executable)
 
 
+def holds(executable: Path, system: str) -> str | None:
+    """The dump an exe of this machine holds, by its own bytes: '' for another machine's game, None when it does not say."""
+    from .compiled_games import trailer_identity
+    from .game_removal import identity_of
+    record = _record(executable)
+    if record is not None and isinstance(record.get('system'), dict):
+        named = trailer_identity(record)
+        return named[1] if named is not None and named[0] == system else ''
+    return identity_of(executable)
+
+
+def proves(executable: Path, system: str, identity: str, reports=()) -> str | None:
+    """None when this file proves that it holds this dump: by its own bytes, else by the receipt of the conversion that made it (`reports`:
+    contents), as « Delete game » has it. Else why not."""
+    found = holds(executable, system)
+    if found is None:
+        receipts = {(report.get('export_receipt') or {}).get('sha256') for report in reports if not report.get('rebuilt')
+                    and isinstance(report.get('export_receipt'), dict) and (report.get('rom') or {}).get('sha256') == identity}
+        receipts.discard(None)
+        return None if receipts and _digest(executable) in receipts else NO_PROOF
+    return None if found == identity else OTHER_GAME
+
+
+def _digest(path: Path) -> str | None:
+    from .library import file_sha256
+    try:
+        return file_sha256(path)
+    except OSError:
+        return None
+
+
 def core_of(executable, system: str, reports=()):
     """The core an exe was made with: what its own end says, else a conversion's own report that names it (`reports`: contents). None when
     neither says, or for another machine's game."""
@@ -77,23 +125,65 @@ def core_of(executable, system: str, reports=()):
     record = _record(executable)
     if record is not None:
         return machine_cores.core_of_report(system, record) if (trailer_identity(record) or ('',))[0] == system else None
-    return next((machine_cores.core_of_report(system, report) for report in reports
-                 if isinstance(report, dict) and not report.get('rebuilt') and report.get('executable') == executable.name), None)
+    named = _named(reports, executable)
+    return machine_cores.core_of_report(system, named) if named else None
 
 
-def _run(record) -> dict:
-    """The run's options a report or a record says (simulation_identity), {} when it says none."""
+def _named(reports, path: Path) -> dict:
+    """The conversion's own report that names this exe, {} without one."""
+    return next((report for report in reports if isinstance(report, dict) and report.get('executable') == path.name
+                 and not report.get('rebuilt')), {})
+
+
+def _simulation(source) -> dict:
     from .simulation_identity import REPORT_KEY
-    run = record.get(REPORT_KEY) if isinstance(record, dict) else None
-    options = run.get('options') if isinstance(run, dict) else None
-    return options if isinstance(options, dict) else {}
+    found = source.get(REPORT_KEY) if isinstance(source, dict) else None
+    return found if isinstance(found, dict) else {}
 
 
-def differs(system: str, first: dict, second: dict) -> bool:
-    """Whether two games differ by more than their core, as far as the options of their runs say: by one that both name."""
-    option = machine_cores.option_name(system)
-    return any(str(first[name]).casefold() != str(second[name]).casefold() for name in first.keys() & second.keys()
-               if name != option and first[name] is not None and second[name] is not None)
+def facts(source: dict) -> dict:
+    """What tells two games of one dump apart besides their core, as a report or an exe's record says it: the video standard it runs at (None:
+    not said), the options that change the run, the pads of an Amiga install."""
+    from .simulation_identity import effective_standard
+    options = _simulation(source).get('options')
+    found = {name: str(value).casefold() for name, value in (options if isinstance(options, dict) else {}).items()
+             if value is not None and name not in machine_cores.option_names()}
+    found['standard'] = found.get('standard') or effective_standard(source)
+    install = source.get('whdload') if isinstance(source, dict) else None
+    if isinstance(install, dict) and install.get('pad'):
+        found['pad'] = install['pad']
+    return found
+
+
+def facts_of(executable: Path, reports=()) -> dict:
+    """`facts` of an exe: of its own record, with the pads from the report of the conversion that made it, whatever name that report has for
+    it (the same simulation, or the receipt of these very bytes); of the report that names it when it has no record."""
+    record = _record(executable)
+    if record is None:
+        return facts(_named(reports, executable))
+    found, same = facts(record), _simulation(record).get('identity')
+    if 'pad' not in found:
+        known = [report for report in reports if 'pad' in facts(report)]
+        made = next((report for report in known if same and _simulation(report).get('identity') == same), None)
+        if made is None and known:
+            digest = _digest(executable)
+            made = next((report for report in known if (report.get('export_receipt') or {}).get('sha256') == digest), None)
+        if made is not None:
+            found['pad'] = facts(made)['pad']
+    return found
+
+
+def compare(old: dict, new: dict) -> str:
+    """'' when two games of one dump differ by their core alone; else DIFFERENT or UNSURE. `new` is known whole."""
+    if any(old[name] != new[name] for name in old.keys() & new.keys() if old[name] is not None and new[name] is not None):
+        return DIFFERENT
+    return UNSURE if old.get('standard') is None or new.get('standard') is None or 'pad' in new and 'pad' not in old else ''
+
+
+def plain(path: Path) -> str | None:
+    """None for a plain file; else why it is never touched."""
+    from .bundle_format import is_bundle
+    return 'it is a link' if path.is_symlink() else 'it is a bundle' if is_bundle(path) else None
 
 
 # --- before a conversion ------------------------------------------------------------------------------------------------------------
@@ -108,6 +198,9 @@ class Version:
     formers: list = field(default_factory=list)
     replacing: Former | None = None
     kept: Path | None = None    # the exe of this dump whose place and name the new game takes
+    old: dict | None = None     # its `facts`
+    gone: dict = field(default_factory=dict)        # a former core's name -> what the line about it names
+    rows: list = field(default_factory=list)        # the result's `versions_replaced`
     _able: bool | None = None
 
     def able(self) -> bool:
@@ -126,18 +219,38 @@ class Version:
         from .core import executable_name
         return target.name != executable_name(self.item.title) and target in (self.kept, self.replacing.executable if self.replacing is not None else None)
 
-    def keep(self, previous) -> bool:
-        """Whether the new game takes the place of `previous`, the one exe of this dump, whatever the player called it. Not when one of the two
-        was asked for in a video standard of its own: then they are two games."""
-        from .simulation_identity import forced_in, forced_standard
-        if previous is None or self.other(previous) is None or not self.able():
+    def coming(self, reading) -> dict:
+        """`facts` of the game about to be made: as its machine's reader has them (same_game.facts), else the standard the conversion takes, asked
+        for or from the file (request_rows.hold_standard)."""
+        from .same_game import facts as of_reading
+        from .simulation_identity import forced_standard
+        found = of_reading(self.system, reading)
+        if found is None:
+            asked = self.item.standard_override or self.options.get('standard_override')
+            found = {'standard': forced_standard({'standard_override': asked}) or str(self.item.video_hint or '').casefold() or None}
+        return found
+
+    def keep(self, previous, reading, emit) -> bool:
+        """Whether the new game takes the place of `previous`, an exe of this dump (`proves` was asked), whatever the player called it. When
+        it does not and the exe has another core, the log says why."""
+        from .core import executable_name
+        if previous is None or not self.able():
             return False
-        record = _record(previous) or next((report for report in self.reports if report.get('executable') == Path(previous).name), {})
-        asked = self.item.standard_override or self.options.get('standard_override')
-        if forced_in(record) != forced_standard({'standard_override': asked}):
+        if core_of(previous, self.system.id, self.reports) is None and Path(previous).name != executable_name(self.item.title):
+            emit(f'{self.item.title}: {Path(previous).name} stays (neither its end nor a report says which core it was made with).')
+        core = self.other(previous)
+        if core is None:
+            return False
+        self.old = facts_of(Path(previous), self.reports)
+        why = plain(Path(previous)) or compare(self.old, self.coming(reading))
+        if why:
+            self.stays(Path(previous), core, why, emit)
             return False
         self.kept = Path(previous)
         return True
+
+    def stays(self, path: Path, core, why: str, emit) -> None:
+        emit(f'{self.item.title}: {path.name}, its {_name(core)} version, stays ({why}).')
 
     def look(self, reading, folder: Path, reports) -> None:
         """Find the same game made from other files with other cores (`formers`). `reports`: the folder's, [(path, content)]."""
@@ -146,17 +259,26 @@ class Version:
             self.formers = [former for former in other_core_exports(self.system, reading, folder, reports, self.core)
                             if core_of(former.executable, self.system.id, [former.data]) == former.core]
 
-    def take_place(self, folder: Path, emit) -> Former | None:
+    def take_place(self, folder: Path, emit, made=()) -> Former | None:
         """The former version whose place and name a game with no exe of its own takes: the first that is the converter's own."""
-        from .earlier_exports import why_kept
         for former in self.formers:
-            reason = why_kept(former, [folder])
-            if reason is None:
+            if (reason := _why_kept(former, folder, made)) is None:
                 self.replacing = former
                 return former
             former.state = 'kept'
-            emit(f'{self.item.title}: {former.executable.name}, its {_name(former.core)} version, stays ({reason}).')
+            self.stays(former.executable, former.core, reason, emit)
         return None
+
+
+def _why_kept(former: Former, folder: Path, made=(), in_use=None) -> str | None:
+    """Why a former version made from another file may not be touched now, None when it may."""
+    from .earlier_exports import why_kept
+    from .player_copies import place
+    if place(former.executable) in made:
+        return 'this batch has just made it'
+    if report_folders.busy(former.identity):
+        return BUSY                         # another row makes that one again, in the same report folder
+    return plain(former.executable) or why_kept(former, [folder], in_use)
 
 
 def of(system, item, options: dict, entries=()) -> Version | None:
@@ -165,7 +287,24 @@ def of(system, item, options: dict, entries=()) -> Version | None:
     core = named_core(system.id, options)
     if core is None:
         return None
-    return Version(system, item, options, core, list(filter(None, (report_folders.read_report(entry.report) for entry in entries))))
+    reports = [report for entry in entries if (report := report_folders.read_report(entry.report)) is not None]
+    return Version(system, item, options, core, reports + [each for report in reports for each in former_facts(report)])
+
+
+def former_facts(report: dict) -> list[dict]:
+    found = report.get(FORMER_FACTS)
+    return [each for each in found if isinstance(each, dict)] if isinstance(found, list) else []
+
+
+def with_former_facts(said: dict, report: dict) -> None:
+    """`report`, about to be written over `said`, this dump's: what only `said` knows of the exes it made (`FORMER_FACTS`)."""
+    found = former_facts(said)
+    if 'pad' in facts(said):
+        made = {'simulation_identity': {'identity': _simulation(said).get('identity')}, 'whdload': {'pad': said['whdload']['pad']},
+                'export_receipt': {'sha256': (said.get('export_receipt') or {}).get('sha256')}}
+        found = [*(each for each in found if each != made), made]
+    if found:
+        report[FORMER_FACTS] = found[-FORMER_MOST:]
 
 
 def _name(core) -> str:
@@ -178,7 +317,8 @@ class Before:
 
     def __init__(self, version: Version, target: Path, report: Path):
         self.target, self.report = Path(target), Path(report)
-        self.core = version.other(target)
+        former = version.replacing          # its exe is there: said once it is gone (batch.retire_earlier)
+        self.core = version.other(target) if former is None or former.executable != Path(target) else None
         self.mark, self.text = self._mark(), None
         if self.core is not None:
             try:
@@ -205,99 +345,206 @@ class Before:
             swallowed('the report of a game that stays', error)
 
 
-# --- the publication under the former one's name ------------------------------------------------------------------------------------
+# --- the publication ----------------------------------------------------------------------------------------------------------------
 def open_now(in_use=None):
     """Whether a game runs: the window's own check, and the system's (a running exe can be renamed, on both systems)."""
     from . import player_copies
     return lambda path: bool(in_use is not None and in_use(path)) or player_copies.game_running([path])
 
 
-BUSY = 'it is being converted'
+def in_the_way(target: Path, system: str, identity: str, report: dict, version: Version | None, reports=()) -> str | None:
+    """Asked just before the new game is written over `target`: why what is there must stay, None when it may go. Another game always stays,
+    for every conversion. With a named core, so do a file that proves nothing and a version that turns out to differ by more than its core."""
+    if not report_folders.is_there(target):
+        return None
+    why = proves(target, system, identity, reports)
+    if why is not None:
+        return why if why == OTHER_GAME or version is not None and version.other(target) is not None else None
+    if version is not None and version.kept == target and version.old is not None:
+        return compare(version.old, facts(report)) or None
+    return None
 
 
-def set_aside(former: Former, folder: Path, in_use=None):
+def retirable(path: Path, system: str, identity: str, report: dict, version: Version | None, made=(), reports=()) -> str | None:
+    """Asked just before an exe a former report of this dump names is removed once its game is made under another name: why it stays, None
+    when it may go. One that proves nothing (an export of 1.10 or before) goes on that report's word as it always did, but for a named core."""
+    from .player_copies import place
+    if place(path) in made:
+        return 'this batch has just made it'
+    why = proves(path, system, identity, reports)
+    if why is not None and (why == OTHER_GAME or version is not None):
+        return why
+    return 'it runs in another video standard' if compare({'standard': facts_of(path, reports)['standard']},
+                                                          {'standard': facts(report)['standard']}) == DIFFERENT else None
+
+
+def journal(former: Former) -> dict:
+    """What `resume` needs of a former version once its report is gone."""
+    rom = former.data.get('rom') or {}
+    return {'identity': former.identity, 'executable': former.executable.name, 'core': former.core.id,
+            'rom': {key: rom[key] for key in ('sha256', 'archive_sha256') if rom.get(key)}}
+
+
+def set_aside(former: Former, folder: Path, in_use=None, made=()):
     """earlier_exports.set_aside for a former version: moved beside, or why it stays."""
     from . import earlier_exports
-    taken = BUSY if report_folders.busy(former.identity) else earlier_exports.set_aside(former, [folder], open_now(in_use))
+    taken = _why_kept(former, folder, made, open_now(in_use)) or earlier_exports.set_aside(former, [folder], open_now(in_use))
     if isinstance(taken, str):
         former.state = 'kept'
     return taken
 
 
-def retire(taken) -> str | None:
-    """The new game is in place under the former one's name: that one goes (earlier_exports.retire), but for the custom settings, which are
-    the name's. None, else why it stays beside (English)."""
-    from .earlier_exports import retire as retire_export
-    from .game_profiles import profile_path
-    former = taken.earlier
-    former.state = 'taken'
-    settings = profile_path(former.executable)
-    taken.plan.files = [path for path in taken.plan.files if path != settings]
-    return retire_export(taken)
+def resume(profile, folder: Path, identity: str, title: str, report_path: Path, report: dict, emit, in_use=None) -> dict | None:
+    """End what the publication of a game in the place of a former version began (`REPLACES`): just after it, or at the next conversion of the
+    same file when something stopped it. The saves are copied first, then the former exe (beside, « … (replaced) ») and its report go. None
+    while it is not ended, the log says why; else the row for `versions_replaced`, {} when there was nothing left to do or the former
+    version has its place back."""
+    left = report.get(REPLACES)
+    name = left.get('executable') if isinstance(left, dict) else None
+    if not isinstance(name, str) or Path(name).name != name or not report_folders.valid(left.get('identity')):
+        return {}
+    folder = Path(folder)
+    place, former = folder / name, left['identity']
+    beside = [path for path in sorted(folder.glob(_literal(place.stem) + ' (replaced*)' + place.suffix))
+              if path.is_file() and plain(path) is None and holds(path, profile.id) == former]
+    there = holds(place, profile.id) if report_folders.is_there(place) else None
+    core = next((core for core in machine_cores.cores(profile.id) if core.id == left.get('core')), None)
+    row = {}
+    from .library import atomic_json
+    if not report_folders.is_there(place):
+        if beside:                          # stopped before the new one was there
+            os.replace(beside[0], place)
+            for entry in report_folders.entries_of(folder, former):
+                if entry.executable == beside[0].name:          # a scan made in between gave its report that name
+                    atomic_json(entry.report, {**(report_folders.read_report(entry.report) or {}), 'executable': place.name})
+            emit(f'{title}: {place.name}, moved aside by a conversion that was stopped, has its name back.')
+    elif there == identity:
+        if report_folders.busy(former) or open_now(in_use)(place):
+            emit(f'{title}: {place.name} is in use: what is left of its {_name(core)} version is looked at again at the next conversion.')
+            return None
+        lines, whole = _carry(profile, folder, left, identity, report, place)
+        for line in lines:
+            emit(f'{title}: {line}')
+        stays = f'{beside[0].name} stays' if beside else 'its report stays'
+        if not whole:
+            emit(f'{title}: {stays}; the next conversion tries again.')
+            return None
+        reason = _discard(folder, place, former, beside)
+        if reason is not None:
+            emit(f'{title}: the {_name(core)} version could not be removed ({reason}): {stays}; the next conversion tries again.')
+            return None
+        row = {'path': str(place), 'identity': former, 'core': left.get('core')}
+    report.pop(REPLACES, None)
+    try:
+        atomic_json(report_path, report)
+    except OSError as error:                # asked again next time, and nothing is left to do then
+        from .game_logs import swallowed
+        swallowed('the report of a game that replaced another', error)
+    return row
+
+
+def resume_before(profile, item, report_path: Path, report: dict, emit, in_use=None) -> list[dict]:
+    """`resume` at the start of a conversion: the rows of what went, said here. Nothing that goes wrong with it stops the conversion."""
+    try:
+        row = resume(profile, Path(report_path).parents[3], item.sha256, item.title, Path(report_path), report, emit, in_use)
+    except Exception as error:              # noqa: BLE001
+        emit(f'{item.title}: what an earlier conversion left to do could not be ended ({error}); the next one tries again.')
+        return []
+    if not row:
+        return []
+    names = [_name(core) for core in (next((each for each in machine_cores.cores(profile.id) if each.id == row['core']), None),
+                                      machine_cores.core_of_report(profile.id, report))]
+    emit(f'{item.title}: the {names[0]} version was replaced by the {names[1]} one.')
+    return [row]
+
+
+def add_rows(result: dict, rows) -> None:
+    if rows and result.get('status') in ('success', 'current'):
+        result['versions_replaced'] = [*(result.get('versions_replaced') or ()), *rows]
+
+
+def _literal(text: str) -> str:
+    return re.sub(r'([*?[])', r'[\1]', text)
+
+
+def _discard(folder: Path, place: Path, former: str, beside) -> str | None:
+    """The former exe beside the new game, its report folder and its launcher's picture removed; None, else why not. The custom settings are
+    the name's: they stay."""
+    from . import game_removal
+    files = list(beside)
+    for entry in report_folders.entries_of(folder, former):
+        if entry.executable in (place.name, *(path.name for path in beside)) and entry.folder.parent == report_folders.reports_folder(folder):
+            files.append(entry.folder)
+    picture = folder / 'datas/launchers' / f'{former}.png'
+    files += [picture] if picture.is_file() else []
+    if not files:
+        return None
+    try:
+        game_removal.delete(game_removal.Plan(None, files=files, trash=game_removal.trash_available(*files)), with_saves=False)
+    except Exception as error:              # noqa: BLE001 - a file in use, a Recycle Bin that refused
+        return str(error) or type(error).__name__
+    return None
 
 
 # --- once the new game is in place --------------------------------------------------------------------------------------------------
-def settle(version: Version, before: Before, result: dict, others, emit, in_use=None) -> list[Path]:
+def settle(version: Version, before: Before, result: dict, others, emit, in_use=None, made=()) -> list[Path]:
     """After a conversion: what was made with another core goes (see the module's text), one line says what was replaced. `others`: the
     other exes of this dump. Returns those the log has spoken of. Nothing here fails the game: it is delivered."""
+    spoken = []
+    if result.get('status') in ('success', 'current') and result.get('executable') and not result.get('pending_install'):
+        spoken = _settle(version, before, result, others, emit, in_use, made)
+    elif result.get('status') not in ('success', 'current'):
+        before.restore()
+    if version.rows:
+        result['versions_replaced'] = version.rows
+    for name, files in version.gone.items():
+        emit(f'{version.item.title}: the {name} version was replaced by the {_name(version.core)} one.'
+             + (f' Removed: {", ".join(files)}.' if files else ''))
+    return spoken
+
+
+def replaced(version: Version, core, file: str = '') -> None:
+    version.gone.setdefault(_name(core), []).extend([file] if file else [])
+
+
+def _settle(version: Version, before: Before, result: dict, others, emit, in_use, made) -> list[Path]:
     item, system, core = version.item, version.system.id, version.core
-    if result.get('status') not in ('success', 'current') or result.get('pending_install') or not result.get('executable'):
-        if result.get('status') not in ('success', 'current'):
-            before.restore()
-        return []
     target = Path(result['executable'])
     report = report_folders.read_report(result.get('report')) or {}
     if report.get('core_instead') or machine_cores.core_of_report(system, report) != core:
         return []
-    from .compiled_games import trailer_identity
     from .game_removal import trash_available
     from .player_copies import _remove, place
-    new, spoken, gone = _run(report) or _run(_record(target)), [], {}         # gone: the former core -> what the line names
-    rows = result['versions_replaced'] = []
-
-    def replaced(former, files=''):
-        gone.setdefault(_name(former), []).extend([files] if files else [])
-
+    new, spoken = facts(report), []
     if result['status'] == 'success' and before.core is not None and place(before.target) == place(target):
-        replaced(before.core)
-    for path in others:
-        path = Path(path)
-        former = version.other(path) if place(path) != place(target) else None
-        if former is None or _is_bundle(path) or differs(system, _run(_record(path)) or _run(_named(version.reports, path)), new):
+        replaced(version, before.core)
+    for path in map(Path, others):
+        former = version.other(path) if place(path) != place(target) and place(path) not in made else None
+        if former is None:
             continue
         spoken.append(path)
-        in_bin = trash_available(path)
-        try:
-            reason = _remove(path, system, item.sha256, [target.parent], open_now(in_use), trash=in_bin)
-        except Exception as error:          # noqa: BLE001 - the game is delivered
-            reason = str(error) or type(error).__name__
-        if reason is None:
-            replaced(former, f'{path.name} {_where(in_bin)}')
-            rows.append({'path': str(path), 'identity': item.sha256, 'core': former.id})
-        else:
-            emit(f'{item.title}: {path.name}, its {_name(former)} version, stays ({reason}).')
-    for former in version.formers:
-        if former.state == 'kept':
+        reason = plain(path) or compare(facts_of(path, version.reports), new)
+        if not reason:
+            in_bin = trash_available(path)
+            try:
+                reason = _remove(path, system, item.sha256, [target.parent], open_now(in_use), trash=in_bin)
+            except Exception as error:      # noqa: BLE001 - the game is delivered
+                reason = str(error) or type(error).__name__
+        if reason:
+            version.stays(path, former, reason, emit)
             continue
-        if former.state != 'taken':
-            # as it is now: an earlier game of this run may have been made in its place
-            if not report_folders.is_there(former.executable) or core_of(former.executable, system, [former.data]) != former.core:
-                continue
-            _carry_settings(former.executable, target)
-            reason, in_bin = _remove_former(former, target.parent, in_use)
-            if reason is not None:
-                emit(f'{item.title}: {former.executable.name}, its {_name(former.core)} version, stays ({reason}).')
-                continue
-            replaced(former.core, f'{former.executable.name} {_where(in_bin)}')
-        else:
-            replaced(former.core)
-        rows.append({'path': str(former.executable), 'identity': former.identity, 'core': former.core.id})
-        for line in _carry(version, former, report, target):
-            emit(f'{item.title}: {line}')
-    if not rows:
-        del result['versions_replaced']
-    for name, files in gone.items():
-        emit(f'{item.title}: the {name} version was replaced by the {_name(core)} one.' + (f' Removed: {", ".join(files)}.' if files else ''))
+        replaced(version, former, f'{path.name} {_where(in_bin)}')
+        version.rows.append({'path': str(path), 'identity': item.sha256, 'core': former.id})
+    for former in version.formers:
+        # as it is now: an earlier game of this run may have been made in its place
+        if former.state or not report_folders.is_there(former.executable) or core_of(former.executable, system, [former.data]) != former.core:
+            continue
+        reason, in_bin = _remove_former(version, former, report, target, emit, in_use, made)
+        if reason is not None:
+            version.stays(former.executable, former.core, reason, emit)
+            continue
+        replaced(version, former.core, f'{former.executable.name} {_where(in_bin)}')
+        version.rows.append({'path': str(former.executable), 'identity': former.identity, 'core': former.core.id})
     return spoken
 
 
@@ -305,65 +552,56 @@ def _where(in_bin: bool) -> str:
     return '(to the Recycle Bin)' if in_bin else '(for good: no Recycle Bin on its drive)'
 
 
-def _named(reports, path: Path) -> dict:
-    return next((report for report in reports if report.get('executable') == path.name and not report.get('rebuilt')), {})
-
-
-def _is_bundle(path: Path) -> bool:
-    from .bundle_format import is_bundle
-    return is_bundle(path)
-
-
-def _remove_former(former: Former, folder: Path, in_use) -> tuple[str | None, bool]:
-    """(None once the former version, its report folder and its settings are gone, else why it stays; whether they went to the Recycle Bin)."""
+def _remove_former(version, former: Former, report: dict, target: Path, emit, in_use, made) -> tuple[str | None, bool]:
+    """A former version whose name the new game does not have: its saves and settings copied, then its exe, its report folder and its settings
+    removed. (None, whether they went to the Recycle Bin), else why it stays."""
     from . import earlier_exports
-    if report_folders.busy(former.identity):
-        return BUSY, False                  # another row of this line makes that one again, in the same report folder
-    if open_now(in_use)(former.executable):
-        return 'the game is running', False
+    reason = _why_kept(former, target.parent, made, open_now(in_use))
+    if reason is not None:
+        return reason, False
     try:
         with former.executable.open('r+b'):         # refused while something holds the file, or when it is protected
             pass
     except OSError as error:
         return f'it is running, locked or protected: {error.strerror or type(error).__name__}', False
-    done = earlier_exports.remove([former], [folder])
+    lines, whole = _carry(version.system, target.parent, journal(former), version.item.sha256, report, target)
+    for line in lines:
+        emit(f'{version.item.title}: {line}')
+    if not whole:
+        return 'its saves could not be copied', False
+    done = earlier_exports.remove([former], [target.parent])
     return (None if done.removed else done.reason or 'it could not be removed'), not done.final
 
 
-def _carry_settings(former: Path, target: Path) -> None:
-    """The custom settings of a former version whose name the new game does not take: copied when that one has none."""
-    from .game_profiles import profile_path
-    source, wanted = profile_path(former), profile_path(target)
-    try:
-        if source.is_file() and not wanted.exists():
-            shutil.copyfile(source, wanted)
-    except OSError as error:
-        from .game_logs import swallowed
-        swallowed('the custom settings of a replaced game', error)
-
-
-def _carry(version: Version, former: Former, report: dict, target: Path):
+def _carry(profile, folder: Path, former: dict, identity: str, report: dict, target: Path) -> tuple[list[str], bool]:
     """What the converter and the game keep by the former file's identity and that is the player's, copied for the new one's where it has
-    none: the saves (the machine's own reader knows where: same_game.carry_saves), the cover and the card, the name given in the list.
-    The lines for the log."""
+    none: the saves (the machine's own reader knows where: same_game.carry_saves), the cover and the card, the name given in the list, the
+    custom settings when the new exe has another name. (The lines for the log, whether all of it is copied.) `former`: `journal`."""
     from . import game_names
     from .game_details import Cards
+    from .game_profiles import profile_path
     from .same_game import carry_saves
-    system, identity = version.system.id, version.item.sha256
+    system = profile.id
 
     def name():
         given = game_names.names()
-        if (kept := given.get(game_names.key(system, former.identity))) and game_names.key(system, identity) not in given:
+        if (kept := given.get(game_names.key(system, former['identity']))) and game_names.key(system, identity) not in given:
             game_names.rename(system, identity, kept)
-    steps = (('saves', lambda: carry_saves(version.system, target.parent, former.data, report)),
-             ('cover', lambda: Cards().carry(_game(system, former.identity), _game(system, identity))), ('name in the list', name))
-    for what, step in steps:
+
+    def settings():
+        source, wanted = profile_path(folder / former['executable']), profile_path(target)
+        if source.is_file() and not wanted.exists():
+            shutil.copyfile(source, wanted)
+    lines, whole = [], True
+    for what, step in (('saves', lambda: carry_saves(profile, folder, former, report)), ('custom settings', settings),
+                       ('cover', lambda: Cards().carry(_game(system, former['identity']), _game(system, identity))), ('name in the list', name)):
         try:
             said = step()
         except Exception as error:          # noqa: BLE001 - the former one's are only read: they are still there
-            said = f'its {what} could not be copied from the former version ({error}); they stay where they are.'
+            said, whole = f'its {what} could not be copied from the former version ({error}); they stay where they are.', False
         if isinstance(said, str) and said:
-            yield said
+            lines.append(said)
+    return lines, whole
 
 
 def _game(system: str, identity: str):
@@ -396,8 +634,8 @@ def enlist(inventory, result: dict, game, memory=None) -> None:
         known = rows.get(old.key)
         if row['identity'] == game.identity:
             continue                        # the same dump: the list keeps its favourite by itself
+        game.favorite |= any(each.favorite for each in rows.values() if (each.system, each.identity) == (game.system, row['identity']))
         if known is not None and known.identity == row['identity']:
-            game.favorite |= known.favorite
             game.custom_settings |= known.custom_settings
         _played(memory, old, game)
     inventory.remember(game)
@@ -446,22 +684,34 @@ def enlist_later(results) -> None:
 
 
 # --- the window's question and Reconvert --------------------------------------------------------------------------------------------
-def asked_about(system: str, item, options, folder, names, own) -> list[str]:
+def asked_about(system: str, source, options, folder, names, own) -> list[str]:
     """Among the copies `names` of a game about to be converted, those the window asks about: not the ones the conversion removes by
-    itself. `folder`: player_copies.Folder, which has read or reads the end of each; `own`: the game's exe, None without one."""
+    itself. `source`: gives (the game's file, its variant), () when it is not known; `folder`: player_copies.Folder, which has read or reads the
+    end of each; `own`: the game's exe, None without one."""
     core = named_core(system, options)
     if core is None:
         return list(names)
     first, game = machine_cores.primary(system), folder.options(own) or {}
+    said = lambda found: facts({'simulation_identity': {'options': found}})
 
     def goes(name):
         found = folder.options(name)
         return (found is not None and (found.get(machine_cores.option_name(system)) or first.id) != core.id
-                and not differs(system, found, game))
+                and compare(said(found), said(game)) != DIFFERENT)
     going = [name for name in names if goes(name)]
-    if going and item is not None and machine_cores.refusal(core, system, item.path, item.variant):
+    if going and (known := source()) and machine_cores.refusal(core, system, *known):
         return list(names)
     return [name for name in names if name not in going]
+
+
+def reports_of_others(inventory, game, core) -> list[tuple[Path, dict]]:
+    """The reports that can name a version of `game` made with another core than `core`: in its own folder, the ones of the other games the
+    library's list does not know to be made with it. No other report is opened."""
+    folder, name = os.path.dirname(game.key), _name(core)
+    found = [(Path(row.report), report_folders.read_report(row.report)) for row in inventory.snapshot()
+             if row.system == game.system and row.identity != game.identity and row.report and not row.rebuilt
+             and os.path.dirname(row.key) == folder and inventory.core_name(row) != name]
+    return [(path, report) for path, report in found if report is not None]
 
 
 def same_dump(rows, game, chosen=()) -> list[Path]:

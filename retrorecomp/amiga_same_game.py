@@ -107,6 +107,28 @@ def _tooltypes(blob: bytes, install) -> list[str]:
             if amiga_whdload._CUSTOM.match(text.strip()) or amiga_whdload._DATA_TOOLTYPE.match(text.strip())]
 
 
+def _slave(reading) -> bytes:
+    from . import amiga_media, amiga_whdload
+    blob = reading.data()
+    path = amiga_whdload.install(blob, choose=reading.slave_path).slave_path
+    return amiga_media.extract(blob, next(member for member in amiga_media.members(blob) if member.name == path))
+
+
+def family(reading) -> str | None:
+    """The slave's SHA-256 of a queued install; None for a game on floppy disks, which no other file is compared with."""
+    from . import amiga_conversion
+    return None if amiga_conversion.is_floppy(reading) else hashlib.sha256(_slave(reading)).hexdigest()
+
+
+def facts(reading) -> dict:
+    """What the name or the folder of a file says of the game to be made from it: its video standard and its pads, as the report has them."""
+    from . import amiga_conversion
+    found = {'standard': 'ntsc' if amiga_conversion.ntsc_install(reading) else 'pal'}
+    if not amiga_conversion.is_floppy(reading):
+        found['pad'] = 'CD32 pad' if amiga_conversion.cd32_pad(reading, _slave(reading)) else 'joystick'
+    return found
+
+
 def same_game_export(system: str, reading, machine_folder, reports, core: str = '') -> Path | None:
     """The first of `same_game_exports` made with this core, or None."""
     return next((executable for _, executable, _, _ in same_game_exports(system, reading, machine_folder, reports, (core,))), None)
