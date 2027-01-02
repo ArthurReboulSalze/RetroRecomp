@@ -1,3 +1,59 @@
+# RetroRecomp v1.21.0 — Game & Watch on your desktop, a scan that tells you what it does, one version of each game
+
+**Most of your games stay as they are.** Only some arcade games (Konami, Mitchell, Sega System 16, 18, 24 and 32, X Board, Y Board) and the PlayStation
+games made with PSXRecomp are offered for an update. On these arcade boards, only the games without a Start button change. For multiplayer, both players still need the same version of the game.
+
+### New: Game & Watch and other LCD handhelds
+
+- **The whole little console on your desktop,** in a window of its own shape. Drop a `.mgw` file of yours: it becomes one program. Nintendo's Game & Watch
+  and other makers' LCD games; the 54 files we have all convert. The first conversion downloads the engine.
+- Play with the keyboard, a controller, or by clicking its buttons. F1 shows the keys. Drag it, resize it with the wheel, right-click for the menu.
+- **These games are emulated, not recompiled:** a `.mgw` is a simulation of the console, written by Luca « MADrigal » Antignano, and it runs on Andre
+  Leiradella's gw-libretro. Retro-Recomp brings no game.
+- Windows and Linux. On Linux we only saw them on hidden test screens, never on a real desktop: tell us how they look on yours. Not on Android yet.
+
+### Compiled Games
+
+- **Scan one machine.** Pick it at the left and the button scans that machine alone. « All » beside it still scans everything.
+- **You see what happens:** the file being read, a real progress bar, the games found, and Stop. At the end, a sentence says what was added and which files
+  were not recognised, and why. The log says it all too.
+- **Much faster on a hard disk:** reading a folder of 33 games again went from 60 seconds to 1.5 on ours (one folder, development figure).
+- A grey button now says why it is grey.
+- **One game, one version.** Choose another core and convert a game again: the new one replaces the old one and keeps its name. Renamed copies made with the
+  old core go too, to the Recycle Bin where the drive has one. Your newest save goes on, and an older one is kept beside it with its date. Quick states stay
+  with the old core, so save inside the game first. If the conversion fails, your game stays.
+
+### Multiplayer
+
+- **A room sees a game you convert again,** by itself, on a PC with 1.21. You no longer have to leave the room and come back. The chat tells the others.
+- Stopping a match while a game was starting could block the room. It no longer does.
+
+### PlayStation
+
+- **Namco's light gun (GunCon) works with PSXRecomp,** the experimental core on Windows. One game was tried, by a script: Die Hard Trilogy 2. Calibrate the gun in
+  the game first. Konami's gun stays with Beetle PSX. In a match these games use the pad.
+- F1 2000 starts on PSXRecomp and reaches a race, played by a script. In its time trial and race weekend about a tenth of the game is interpreted, and we have
+  not played it from start to end.
+
+### Arcade
+
+- **Cabinets without a Start button,** such as the 4-player Teenage Mutant Ninja Turtles: Start lets you join, and no
+  longer makes you jump while you play, once the game is updated. Checked by our test program, not by hand yet.
+
+### On your disk
+
+- **Old work folders are removed by themselves,** in the background, a minute after the start. Earlier versions left up to 300 MB for each Amiga 1200 game: 53 GB on our own PC. Your games, saves, settings
+  and covers are never touched.
+- **Covers for front-ends** now go to an `Artwork` folder, one folder for each machine, instead of `Games/media`. The ones Retro-Recomp wrote move by themselves at
+  the first start; pictures you added or changed stay where they are. `gamelist.xml` names them for Batocera and RetroBat the next time it is written, when your
+  games are on the same disk as Retro-Recomp. If ES-DE was set to `Games/media`, set it to `Artwork`. We have not tried it in a real front-end yet.
+- **Folder icons are off** unless you ask for them, and the ones 1.20.0 placed are taken away.
+- New icons for the Commodore 64, the Amiga CD32 and the CDTV.
+
+Thanks to sanviler and Daxr1der, who found many of these.
+
+---
+
 # RetroRecomp v1.20.0 — the Sega Saturn (experimental), an Android beta, Amiga games on floppy disks, free BIOSes built in
 
 **Convert your games again, once.** Every game you made before is offered for a new, full conversion, on every machine. What it had already learned is

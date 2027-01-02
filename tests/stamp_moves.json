@@ -1,51 +1,6 @@
 {
  "schema": 1,
  "_doc": "Moves of published stamps and catalogue records since the last release recorded in assets/release-stamps.json and tests/published_sets.json (tests/test_published_stamps.py). An entry: the release that ships the move, the machines (or machine/unit) and their roles, or `sets` ({machine: [set names]}) for catalogue records, why, and where the change is told (docs/UPGRADES.md); a declared game move of a machine covers its sets. tools/release_stamps.py --write empties the list and sets 'since' to the release it records.",
- "since": "1.20.0",
- "moves": [
-  {
-   "release": "1.21.0",
-   "machines": [
-    "psx/psxrecomp"
-   ],
-   "roles": [
-    "game"
-   ],
-   "why": "A BREAK that the game handles itself is given to its own handler in translated code (F1 2000); the core refused such a game.",
-   "change": "docs/UPGRADES.md#playstation-psxrecomp-core-a-game-that-answers-break-itself-121"
-  },
-  {
-   "release": "1.21.0",
-   "machines": [
-    "gx400",
-    "konami/base",
-    "konami/rungun",
-    "konami/tmnt2",
-    "konami/xmen",
-    "mitchell",
-    "sys16",
-    "sys18",
-    "sys24",
-    "sys32",
-    "xboard",
-    "yboard"
-   ],
-   "roles": [
-    "host"
-   ],
-   "why": "On a cabinet without a Start button the pad's Start joins and continues, and no longer plays Button 1 in the middle of a game (Teenage Mutant Ninja Turtles); the rule is in the arcade player's window file.",
-   "change": "docs/UPGRADES.md#arcade-cabinets-without-a-start-button-start-joins-it-no-longer-plays-121"
-  },
-  {
-   "release": "1.21.0",
-   "machines": [
-    "psx/psxrecomp"
-   ],
-   "roles": [
-    "game"
-   ],
-   "why": "The GunCon in the games of this core; a game without a gun is compiled from the same files and plays the same.",
-   "change": "docs/UPGRADES.md#playstation-psxrecomp-core-the-guncon-121"
-  }
- ]
+ "since": "1.21.0",
+ "moves": []
 }
