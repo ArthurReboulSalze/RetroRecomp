@@ -359,6 +359,8 @@ class OptionsServices:
                     report = folder_icons.remove(root, generation=generation)
             except Exception as error:  # noqa: BLE001 - a folder icon is never worth a failure
                 report = folder_icons.Report(stopped=(root, str(error)))
+            if what == 'clean' and report and report.removed:
+                self.log(folder_icons.taken_away(report))
             said = folder_icons.to_say(report)
             if said:
                 self.log_tr('folder_icons_stopped', folder=said[0], error=said[1])

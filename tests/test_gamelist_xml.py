@@ -4,6 +4,7 @@ import hashlib
 from io import BytesIO
 import json
 import os
+import re
 import shutil
 from pathlib import Path
 import tempfile
@@ -1089,21 +1090,109 @@ class OldMediaMove(unittest.TestCase):
         self.assertEqual(sum(getattr(node, 'attr', '') == 'move_media_at_start' for node in ast.walk(start)), 1)
         seen, done = [], threading.Event()
 
-        def move(roots, folders=()):
+        def move(roots, folders=(), say=None):
             seen.append((roots, folders, threading.current_thread().daemon))
+            say('said')
             done.set()
         games = {name: Game(str(self.folder / name), 'nes', name[0] * 64, name) for name in ('a.exe', 'b.exe')}
         inventory = types.SimpleNamespace(games=games, lock=threading.Lock())
-        window = types.SimpleNamespace(saved={'output': str(self.games), 'custom_output': True}, compiled_inventory=inventory)
+        lines = []
+        window = types.SimpleNamespace(saved={'output': str(self.games), 'custom_output': True}, compiled_inventory=inventory,
+                                       log=lines.append)
         with mock.patch.object(gamelist_xml, 'move_old_media', move):
             Bridge.move_media_at_start(window)
             Bridge.move_media_at_start(window)
             self.assertTrue(done.wait(10))
-        self.assertEqual(len(seen), 1)
+        self.assertEqual((len(seen), lines), (1, ['said']))
         roots, folders, daemon = seen[0]
         self.assertEqual(roots, [self.games, self.program / 'Games'])
         self.assertEqual(folders, [self.folder])
         self.assertTrue(daemon)
+
+class MoveSpeaks(unittest.TestCase):
+    """The first start says what it does with the covers, in the log (the owner's rule), and nothing when it does nothing."""
+
+    setUp, machine = OldMediaMove.setUp, OldMediaMove.machine
+    START = 'Moving the covers for front-ends to the Artwork folder: '
+
+    def said(self, roots=None, folders=()):
+        lines = []
+        gamelist_xml.move_old_media(roots or [self.games], folders, say=lines.append)
+        return [re.sub(r'done in (under 1|\d[\d,]*) s', 'done in N s', line) for line in lines]
+
+    def test_a_start_and_an_end_with_the_numbers_then_silence(self):
+        self.assertEqual(self.said(), [self.START + '2 pictures…', 'Covers: done in N s, 2 moved.'])
+        self.assertEqual(self.said(), [])                                   # nothing left: no line at the next start
+
+    def test_what_stays_is_counted(self):
+        (self.old / 'Beta.png').write_bytes(b'changed by the player')
+        (self.old / 'Mine.png').write_bytes(b'mine')
+        (self.old / 'desktop.ini').write_bytes(b'x')                        # not a picture
+        _, other = self.machine(self.games / 'Hacks', {'Alpha.png': b'another alpha'})
+        self.assertEqual(self.said(folders=[self.games / 'Hacks' / 'nes']), [
+            self.START + '3 pictures…',
+            f'Covers: done in N s, 1 moved, 2 of yours stay in {self.games / "media"}, '
+            '1 stays there: another games folder has a picture of that name.'])
+        self.assertEqual(self.said(folders=[self.games / 'Hacks' / 'nes']), [])     # what stays is not a thing to do
+
+    def test_one_of_yours_in_the_one_media_folder(self):
+        (self.old / 'Mine.png').write_bytes(b'mine')
+        self.assertEqual(self.said()[1], f'Covers: done in N s, 2 moved, 1 of yours stays in {self.games / "media"}.')
+
+    def test_yours_in_two_media_folders(self):
+        (self.old / 'Mine.png').write_bytes(b'mine')
+        _, other = self.machine(self.games / 'Hacks', {'Gamma.png': b'gamma'})
+        (other / 'Mine too.jpg').write_bytes(b'mine')
+        self.assertEqual(self.said(folders=[self.games / 'Hacks' / 'nes'])[1],
+                         'Covers: done in N s, 3 moved, 2 of yours stay in their media folders.')
+
+    def test_nothing_to_move_says_nothing(self):
+        (self.folder / 'datas' / 'gamelist-images.json').unlink()           # every picture is then the player's
+        self.assertEqual(self.said(), [])
+        self.assertEqual(self.said([self.root / 'nowhere']), [])
+
+    def test_a_disk_that_refuses_the_move_is_said(self):
+        replace = os.replace                                       # every record is written with it too
+
+        def held(source, target):
+            if Path(target).suffix == '.png':
+                raise OSError('the disk does not answer')
+            replace(source, target)
+        with mock.patch('retrorecomp.gamelist_xml.os.replace', held):
+            lines = self.said()
+        self.assertEqual(lines[1], 'Covers: done in N s, 0 moved.')
+        self.assertEqual(lines[2], 'Covers: 2 pictures could not be moved, tried again at the next start '
+                                   '(OSError: the disk does not answer).')
+
+    def test_pictures_that_cannot_be_read_are_said(self):
+        real = Path.read_bytes
+
+        def held(path):
+            if path.parent == self.old:
+                raise OSError('the disk does not answer')
+            return real(path)
+        with mock.patch.object(Path, 'read_bytes', held):
+            self.assertEqual(self.said(), ['Covers: 2 pictures could not be moved, tried again at the next start '
+                                           '(OSError: the disk does not answer).'])
+
+    def test_a_games_folder_that_does_not_answer_is_said(self):
+        real = os.stat
+
+        def held(path, *args, **kwargs):
+            if Path(path) == self.games / 'media':
+                raise PermissionError('no answer')
+            return real(path, *args, **kwargs)
+        with mock.patch.object(gamelist_xml.os, 'stat', held):
+            self.assertEqual(self.said(), [f'Covers not moved from {self.games / "media"}: it does not answer '
+                                           '(PermissionError: no answer). Tried again at the next start.'])
+
+    def test_nothing_moves_when_who_uses_the_pictures_cannot_be_recorded(self):
+        with mock.patch.object(gamelist_xml, '_atomic', side_effect=OSError('disk full')):
+            lines = self.said()
+        self.assertEqual(len(list(self.old.iterdir())), 2)
+        self.assertEqual(lines[2], 'Covers: 2 pictures could not be moved, tried again at the next start '
+                                   '(OSError: their record cannot be written).')
+
 
 if __name__ == '__main__':
     unittest.main()

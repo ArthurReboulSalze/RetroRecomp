@@ -873,8 +873,8 @@ class Bridge(RunHost, SharedBaseRun, OptionsServices, GamesServices, OnlineServi
         if inventory is not None:
             with inventory.lock:
                 folders = list(dict.fromkeys(Path(game.executable).parent for game in inventory.games.values()))
-        threading.Thread(target=gamelist_xml.move_old_media, args=(list(roots), folders), daemon=True,
-                         name='retro-recomp-media').start()
+        threading.Thread(target=gamelist_xml.move_old_media, args=(list(roots), folders), kwargs={'say': self.log},
+                         daemon=True, name='retro-recomp-media').start()
 
     # --- the queue kept between starts (F-V12) -------------------------------------------------------------------------------
     def queue_file(self) -> Path:

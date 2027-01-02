@@ -6,6 +6,7 @@ import contextlib
 import io
 import json
 import os
+import types
 from pathlib import Path
 import queue
 import subprocess
@@ -659,7 +660,8 @@ class Upgrade(Fixture):
         self.assertEqual((settled['folder_icons'], settled[folder_icons.REVISION], settled['language']), (False, 1, 'fr'))
         self.assertEqual(settled[folder_icons.CLEANUP], {'root': '', 'tries': 0})
         self.assertFalse(folder_icons.enabled(settled))
-        self.assertIsNone(folder_icons.clean_pending())
+        self.assertEqual(len(folder_icons.clean_pending().removed), 3)
+        self.assertIsNone(folder_icons.clean_pending())                     # done: no line at the next start
         self.assertEqual(self.marked(), [])
         self.assertNotIn(folder_icons.CLEANUP, self.saved())
 
@@ -746,6 +748,30 @@ class Upgrade(Fixture):
         saved = self.saved()
         self.assertEqual((saved['folder_icons'], saved[folder_icons.REVISION]), (False, 1))
         self.assertNotIn(folder_icons.CLEANUP, saved)
+
+    def window_cleans(self) -> list:
+        from retrorecomp.ui_bridge_options import OptionsServices
+        lines = []
+        host = types.SimpleNamespace(saved=load_preferences(), log=lines.append, log_tr=lambda key, **values: lines.append(key))
+        OptionsServices.start_folder_icons(host, None, 'clean')
+        for thread in threading.enumerate():
+            if thread.name == 'retro-recomp-folder-icons':
+                thread.join(10)
+        return lines
+
+    def test_the_window_says_in_the_log_what_it_took_away_once(self):
+        self.saved(folder_icons=True)
+        folder_icons.settle()
+        self.assertEqual(self.window_cleans(), ['Folder icons are off since 1.21: taken away from 3 folders. '
+                                                'Options → General turns them on again.'])
+        self.assertEqual(self.window_cleans(), [])
+
+    def test_the_command_line_says_it_too(self):
+        self.saved(folder_icons=True)
+        errors = io.StringIO()
+        with contextlib.redirect_stderr(errors):
+            cli_commands.place_folder_icons(Mock(no_folder_icons=False, no_online_cover=False), [])
+        self.assertIn('taken away from 3 folders', errors.getvalue())
 
     def save_options(self, **values):
         from retrorecomp.ui_bridge_options import OptionsServices
