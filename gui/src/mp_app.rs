@@ -10,7 +10,7 @@ use crate::i18n::Arg;
 use crate::json::{obj, Json};
 use crate::mp::{read_link, read_online, read_room, shared_only, Area, CallDialog, ChatLine, Field, Hit, Mp, MpGame, Page, Player, Tone, Words,
                 ERRORS, NOTICES, SHARINGS};
-use crate::mp_lobby::{fix_choice, keep_open_offered, round_state, Look};
+use crate::mp_lobby::{fix_choice, keep_open_offered, mend_offered, round_state, Look};
 use crate::overlay::{Choice, Dialog, Dropdown, Overlay};
 use crate::text::Style;
 use std::time::{Duration, Instant};
@@ -849,6 +849,9 @@ impl App {
             }
             "mp_picked" => {
                 let key = event.get("key").str().to_string();
+                if event.get("again").bool() && !event.get("refused").bool() {
+                    self.ui.mp.lobby_key = Some(key.clone());       // the host's copy changed on this PC (under another name, maybe)
+                }
                 self.mp_picked(&key, event);
             }
             "mp_reconverted" => {
@@ -1242,8 +1245,8 @@ impl App {
             Hit::Fix => {
                 let words = Words { strings: &self.ui.strings, systems: &self.ui.systems };
                 let standard = self.ui.mp.mine().cloned().and_then(|mine| fix_choice(&self.ui.mp, &words, &mine));
-                if let Some(standard) = standard {
-                    self.mp_reconvert(Some(standard), None, false);
+                if standard.is_some() || mend_offered(&self.ui.mp, &words) {
+                    self.mp_reconvert(standard, None, false);           // without one, the converter takes what the host's has
                 }
             }
             Hit::ForcedFix => {

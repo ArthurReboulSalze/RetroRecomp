@@ -83,7 +83,7 @@ INTERFACE_MODULES = frozenset(('__init__', 'i18n', 'interface_strings',
                                # The games whose reconversion from their export failed (asked for their original), and the firmware taken back
                                # from a game for its reconversion (1.20.0).
                                'take_back_marks', 'firmware_back', 'cover_requests', 'ui_bridge_online',
-                               'ui_bridge_front_end', 'board_data', 'ui_bridge_multiplayer', 'ui_bridge_nearby', 'ui_bridge_phone', 'ui_bridge_extras',
+                               'ui_bridge_front_end', 'board_data', 'ui_bridge_multiplayer', 'ui_bridge_room_games', 'ui_bridge_nearby', 'ui_bridge_phone', 'ui_bridge_extras',
                                # the box-art cache's size, its measure and « Clear » (Options › Disk space): the window's pictures
                                'box_art_cache',
                                'console_menu',
