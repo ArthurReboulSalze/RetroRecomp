@@ -58,7 +58,7 @@ exact game identity**, across all sessions:
 | --- | ---: | ---: | ---: |
 | Mega Drive, Mega-CD, System 24, Nintendo 64 | 65,536 | 2,097,248 bytes (2 MiB) | 2.6 MiB |
 | Every other machine | 4,096 | 131,168 bytes (128.094 KiB) | 152 KiB |
-| Adventure (ScummVM) | none | none | none |
+| Adventure (ScummVM), LCD handhelds (Game & Watch) | none | none | none |
 
 A Mega Drive game can meet far more unknown ROM entries in one walk than 4,096
 (13,871 in one measured walk of a large game). Examples:

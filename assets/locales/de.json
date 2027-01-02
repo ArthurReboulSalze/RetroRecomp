@@ -1796,7 +1796,7 @@
     "help_pad_visible": "Im Netzwerk sichtbar",
     "help_private": "Deine ROMs verlassen nie deinen Computer.",
     "help_saves": "In jedem Spiel speichern",
-    "help_saves_text": "Öffne die Menüs mit F2 oder der Home-Taste des Gamepads, dann Spielstände: ein Schnellspeicher und zehn Plätze, jeder mit seinem Bild. F8 und F9 speichern und laden den schnellen ohne die Menüs. Diese Spielstände gehören zu einer Konvertierung des Spiels; was das Spiel selbst speichert (Batterie, Speicherkarte), bleibt von einer Konvertierung zur nächsten erhalten. Auf Master System und Game Gear: nur F8 und F9. Adventure (ScummVM) hat eigene Spielstände.",
+    "help_saves_text": "Öffne die Menüs mit F2 oder der Home-Taste des Gamepads, dann Spielstände: ein Schnellspeicher und zehn Plätze, jeder mit seinem Bild. F8 und F9 speichern und laden den schnellen ohne die Menüs. Diese Spielstände gehören zu einer Konvertierung des Spiels; was das Spiel selbst speichert (Batterie, Speicherkarte), bleibt von einer Konvertierung zur nächsten erhalten. Auf Master System und Game Gear: nur F8 und F9. Adventure (ScummVM) hat eigene Spielstände. Game & Watch behält deine Punkte von selbst und hat keine Plätze.",
     "help_step1": "Füge deine Spiele hinzu",
     "help_step1_text": "Zieh ROMs, ZIPs oder ganze Ordner hinein. Das System wird automatisch erkannt, bereits konvertierte Spiele werden angezeigt. Deine ROM-Ordner legst du in den Optionen fest.",
     "help_step2": "Konvertiere",
