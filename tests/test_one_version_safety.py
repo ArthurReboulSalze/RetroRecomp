@@ -44,12 +44,12 @@ class Sega(Scratch):
     def compiler(self, path, *, output, title, **options):
         exe = super().compiler(path, output=output, title=title, **options)
         report = json.loads((output / 'conversion-report.json').read_text(encoding='utf-8'))
-        report['video_model'] = {'standard': options.get('standard_override') or 'ntsc'}
+        report['video_model'] = {'standard': options.get('standard_override') or ('pal' if 'Europe' in path.name else 'ntsc')}
         (output / 'conversion-report.json').write_text(json.dumps(report), encoding='utf-8')
         return exe
 
     def make(self, item, core, **options):
-        record = self.convert([item], **machine_cores.apply_default({'sms_core': core, **options}))
+        record = self.convert([item], **machine_cores.apply_default({**({'sms_core': core} if core else {}), **options}))
         return record['games'][0]
 
     def core(self, name):
@@ -140,21 +140,27 @@ class MoreThanTheCore(Case):
         self.convert(rom)
         self.assertEqual(self.games(), {'Game': 'chips'})
 
-    def test_when_nothing_says_the_pads_both_are_kept(self):
-        self.rename('Lotus for Tom')
-        for report in self.reports():
-            report.unlink()
-        game, = self.convert(self.rom)
-        self.assertEqual((game['status'], self.games()), ('duplicate', {'Lotus for Tom': 'vamiga'}))
-        self.said('stays (nothing says whether it differs by its core alone)')
+    def test_an_amiga_500_game_whose_reports_are_lost_has_the_pads_of_its_slave(self):
+        for name in ('Game', 'Lotus for Tom'):
+            with self.subTest(name):
+                if name != 'Game':
+                    self.convert(self.rom, core='vamiga')
+                    self.rename(name)
+                self.copy('Pasted copy', name)
+                for report in self.reports():
+                    report.unlink()
+                game, = self.convert(self.rom)
+                self.assertEqual((game['status'], self.games()), ('success', {name: 'chips'}), self.log)
+                self.assertFalse([line for line in self.log if ' stays (' in line])
 
     def test_a_copy_is_judged_by_the_report_of_its_own_conversion(self):
         self.copy('Lotus for Tom')
         self.pads()
         rom = self.machine.write('pads/Game.lha', self.rom.read_bytes())               # CD32 pads, under the game's own title
         self.convert(rom)
-        self.assertEqual(self.games(), {'Game': 'chips', 'Lotus for Tom': 'vamiga'})
-        self.said('Lotus for Tom' + EXT)
+        self.assertEqual(self.games(), {'Game': 'vamiga', 'Game (2)': 'chips', 'Lotus for Tom': 'vamiga'})       # another file: another game
+        for name in ('Game', 'Lotus for Tom'):
+            self.said(f'{name}{EXT}, its vAmiga version, stays (it differs by more than its core)')
 
 
 class OtherStandard(Sega):
@@ -168,16 +174,44 @@ class OtherStandard(Sega):
         self.assertEqual(len(self.names()), 1, self.log)
         self.assertEqual(self.core(self.names().pop()), 'functions')
 
-    def test_a_version_in_another_standard_is_not_retired(self):
+    def replaced(self, old, new):
+        said = [line for line in self.log if f'the {old} version was replaced by the {new} one.' in line]
+        self.assertEqual((len(said), [line for line in self.log if ' stays (' in line]), (1, []), self.log)
+
+    def test_the_same_file_in_another_standard_the_player_chose_is_one_game(self):
         one = self.item(1, 'Sonic')
-        self.make(one, 'banked', standard_override='pal')
-        self.rename('Sonic', 'Sonic PAL')
+        self.make(one, 'banked')
+        for core, standard, old, new in (('functions', 'pal', 'NTSC', 'PAL'), ('functions', 'ntsc', 'PAL', 'NTSC'), ('banked', 'pal', 'NTSC', 'PAL'),
+                                         (None, None, 'PAL', 'NTSC')):
+            with self.subTest(core=core, standard=standard):
+                self.make(one, core, **({'standard_override': standard} if standard else {}))
+                self.assertEqual(self.names(), {'Sonic'})
+                self.replaced(old, new)
+
+    def test_renamed_it_is_still_one_game(self):
+        one = self.item(1, 'Sonic')
+        for core in ('functions', 'banked', None):
+            with self.subTest(core=core):
+                self.make(one, 'banked', standard_override='pal', force=True)
+                name, = self.names()
+                self.rename(name, 'Sonic mine')
+                report, = self.console.glob('datas/reports/*/conversion-report.json')
+                data = json.loads(report.read_text(encoding='utf-8'))
+                report.write_text(json.dumps({**data, 'executable': 'Sonic mine' + EXT}), encoding='utf-8')
+                self.make(one, core, standard_override='ntsc')
+                self.assertEqual(len(self.names()), 1, self.log)
+                self.replaced('PAL', 'NTSC')
+
+    def test_two_files_of_the_same_bytes_and_title_stay_two_games(self):
+        self.make(self.item(1, 'Sonic (Europe)'), 'banked')
         report, = self.console.glob('datas/reports/*/conversion-report.json')
-        data = json.loads(report.read_text(encoding='utf-8'))
-        report.write_text(json.dumps({**data, 'executable': 'Sonic PAL' + EXT}), encoding='utf-8')
-        for core in ('functions', 'banked'):
-            self.make(one, core, force=True)
-            self.assertTrue((self.console / ('Sonic PAL' + EXT)).is_file(), self.log)
+        kept = (self.console / ('Sonic' + EXT)).read_bytes()
+        folder = self.root / 'usa'
+        folder.mkdir()
+        other = identify(shutil.copyfile(self.root / 'roms1/Sonic (Europe).sms', folder / 'Sonic (USA).sms'))
+        self.make(other, 'functions')
+        self.assertEqual((self.console / ('Sonic' + EXT)).read_bytes(), kept)
+        self.assertEqual(len([line for line in self.log if 'stays (it differs by more than its core)' in line]), 1, self.log)
 
 
 class NoRecord(Sega):
@@ -257,26 +291,69 @@ class OneLine(Case):
 
 
 class SavesNamedAfterTheTitle(Sega):
-    def test_the_saves_follow_the_new_title(self):
-        one = self.item(1, 'Sonic')
-        self.make(one, 'banked')
-        saves = self.console / 'datas/saves'
-        saves.mkdir(parents=True)
-        tail = one.sha256[:12]
-        (saves / f'Sonic-{tail}.rrsram').write_bytes(b'mine')
-        other = self.root / 'named'
-        other.mkdir()
-        renamed = identify(shutil.copyfile(one.path, other / 'Sonic the Hedgehog.sms'))
-        self.assertEqual(renamed.sha256, one.sha256)
-        game = self.make(renamed, 'functions')
-        self.assertEqual((game['status'], self.core('Sonic')), ('success', 'functions'))
-        self.assertEqual((saves / f'Sonic_the_Hedgehog-{tail}.rrsram').read_bytes(), b'mine')
-        self.assertEqual((saves / f'Sonic-{tail}.rrsram').read_bytes(), b'mine', 'the first stays')
-        self.assertTrue([line for line in self.log if 'Sonic_the_Hedgehog-' in line], self.log)
-        # never over a save
-        (saves / f'Sonic_the_Hedgehog-{tail}.rrsram').write_bytes(b'newer')
-        self.make(renamed, 'banked')
-        self.assertEqual((saves / f'Sonic_the_Hedgehog-{tail}.rrsram').read_bytes(), b'newer')
+    def setUp(self):
+        super().setUp()
+        self.one = self.item(1, 'Sonic')
+        folder = self.root / 'named'
+        folder.mkdir()
+        self.other = identify(shutil.copyfile(self.one.path, folder / 'Sonic the Hedgehog.sms'))
+        self.assertEqual(self.other.sha256, self.one.sha256)
+        self.saves = self.console / 'datas/saves'
+        self.first, self.second = (self.saves / f'{name}-{self.one.sha256[:12]}.rrsram' for name in ('Sonic', 'Sonic_the_Hedgehog'))
+
+    def write(self, path, level, when, whole=True):
+        from retrorecomp.conversion_gates import fnv64
+        memory = bytes([level]) * 4 + bytes(32764)
+        header = bytearray(112)
+        header[:8], header[8:12], header[12:16] = b'RRSMSC1\0', (1).to_bytes(4, 'little'), len(memory).to_bytes(4, 'little')
+        header[32:40], header[40:104] = fnv64(memory).to_bytes(8, 'little'), self.one.sha256.encode()
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes((bytes(header) + memory)[:None if whole else -1])
+        os.utime(path, (when, when))
+
+    def level(self, path):
+        return path.read_bytes()[112] if path.is_file() else None
+
+    def old(self):
+        return sorted(path.name for path in self.saves.iterdir() if path.name.endswith('.old'))
+
+    def test_the_newest_save_follows_the_title_there_and_back(self):
+        self.make(self.one, 'banked')
+        self.write(self.first, 1, 1_000_000)
+        self.make(self.other, 'functions')
+        self.assertEqual((self.level(self.first), self.level(self.second), self.old()), (1, 1, []))
+        self.assertEqual(len([line for line in self.log if self.first.name in line and self.second.name in line]), 1, self.log)
+        self.write(self.second, 9, 2_000_000)                       # played on
+        self.make(self.one, 'banked')
+        self.assertEqual((self.level(self.first), self.level(self.second)), (9, 9))
+        aside, = self.old()
+        self.assertTrue(aside.startswith(self.first.name + '.'))
+        self.assertEqual(self.level(self.saves / aside), 1, 'never lost')
+        self.assertEqual(len([line for line in self.log if aside in line and self.second.name in line]), 1, self.log)
+        self.write(self.first, 3, 3_000_000)
+        self.make(self.one, 'banked', force=True)                   # neither the core nor the title changed: nothing is looked at
+        self.assertEqual((self.level(self.first), len(self.old()), [line for line in self.log if 'rrsram' in line]), (3, 1, []))
+
+    def test_when_the_date_says_nothing_or_the_save_is_not_whole_nothing_moves(self):
+        for what in ('same date', 'no date', 'cut short', 'blank'):
+            with self.subTest(what):
+                shutil.rmtree(self.console / 'datas', ignore_errors=True)
+                self.make(self.one, 'banked', force=True)
+                self.write(self.second, 1, 1_000_000)
+                self.write(self.first, 0 if what == 'blank' else 9, {'same date': 1_000_000, 'no date': 0}.get(what, 2_000_000), what != 'cut short')
+                before = {path: path.read_bytes() for path in (self.first, self.second)}
+                self.make(self.other, 'functions')
+                self.assertEqual(({path: path.read_bytes() for path in before}, self.old()), (before, []))
+                self.assertEqual(len([line for line in self.log if 'rrsram' in line]), 1 if 'date' in what else 0, self.log)
+
+    def test_a_game_that_is_open_is_looked_at_the_next_time(self):
+        self.make(self.one, 'banked')
+        self.write(self.first, 1, 1_000_000)
+        with patch.object(player_copies, 'game_running', return_value=True):
+            self.make(self.other, 'functions')
+        self.assertIsNone(self.level(self.second))
+        self.make(self.other, None)
+        self.assertEqual(self.level(self.second), 1)
 
     def test_every_machine_with_several_cores_says_how_its_saves_are_named(self):
         from retrorecomp import title_saves
@@ -301,18 +378,49 @@ class SavesNamedAfterTheTitle(Sega):
                 self.assertEqual(title_saves.stem('psx', title), psx_cards.card_file(Path(), title, 'a' * 64).name.removesuffix('-' + 'a' * 12 + '.mcr'))
                 self.assertEqual(title_saves.stem('sms', title), slug(title))
 
-    def test_the_playstations_card_follows_the_title_then_the_core(self):
-        from retrorecomp import psx_cards, psxr_cards, title_saves
+    def test_the_playstations_newest_card_follows_the_title_and_the_core(self):
+        from retrorecomp import psx_cards, psxr_cards
         from tests.test_psx_cards import card_with, save
         folder, sha = self.root / 'psx', 'c' * 64
-        card = folder / 'datas/saves' / f'Wip-{sha[:12]}.mcr'
-        card.parent.mkdir(parents=True)
-        card.write_bytes(card_with(save('GAME', 1, 1)))
-        lines = title_saves.follow('psx', folder, 'WipEout', sha)
-        self.assertEqual(len(lines), 1)
-        self.assertEqual(psx_cards.card_file(folder, 'WipEout', sha).read_bytes(), card.read_bytes())
-        self.assertIn('copied', psxr_cards.carry(folder, 'WipEout', sha, 'psxrecomp'))
-        self.assertEqual(title_saves.follow('psx', folder, 'WipEout', sha), [], 'once')
+
+        def card(core, title, content, when):
+            path = folder / psxr_cards.PLACES[core] / f'{title}-{sha[:12]}.mcr'
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(content)
+            os.utime(path, (when, when))
+            return path
+        one, two, blank = card_with(save('GAME', 1, 1)), card_with(save('GAME', 1, 2)), psx_cards.blank()
+        first = card('beetle', 'Wip', one, 1000)
+        here = card('psxrecomp', 'WipEout', blank, 2000)                # the empty card of a first start is no save
+        said = psxr_cards.carry(folder, 'WipEout', sha, 'psxrecomp')
+        self.assertEqual((here.read_bytes(), first.read_bytes()), (one, one), said)
+        aside, = [path for path in here.parent.iterdir() if path != here]
+        self.assertEqual(aside.read_bytes(), blank)
+        self.assertEqual(psx_cards.cards_of(folder, sha), [first])
+        for name in (first.name, aside.name):
+            self.assertIn(name, said)
+        self.assertEqual(said.count('\n'), 0)
+        here = card('psxrecomp', 'WipEout', two, 3000)
+        psxr_cards.carry(folder, 'Wip', sha, 'beetle')
+        self.assertEqual(first.read_bytes(), two)
+        self.assertEqual(len([path for path in first.parent.iterdir() if path.read_bytes() == one]), 1)
+        self.assertEqual(psxr_cards.carry(folder, 'Wip', sha, 'beetle'), '', 'the same card in both: nothing to say')
+
+    def test_the_amigas_newest_saves_follow_another_archive(self):
+        from retrorecomp import amiga_same_game
+        folder = self.root / 'amiga'
+        former, now = ({'rom': {'sha256': letter * 64}} for letter in 'ab')
+        places = [folder / 'datas/games' / f'amiga-{letter * 64}' / 'saves' for letter in 'ab']
+        for place, text, when in zip(places, ('level 9', 'level 1'), (2000, 1000)):
+            place.mkdir(parents=True)
+            (place / 'highs').write_text(text, encoding='utf-8')
+            os.utime(place / 'highs', (when, when))
+        said = amiga_same_game.carry_saves(folder, former, now)
+        self.assertEqual([(place / 'highs').read_text(encoding='utf-8') for place in places], ['level 9', 'level 9'])
+        aside, = [path for path in places[1].parent.iterdir() if path != places[1]]
+        self.assertEqual((aside / 'highs').read_text(encoding='utf-8'), 'level 1')
+        self.assertIn(aside.name, said)
+        self.assertEqual(amiga_same_game.carry_saves(folder, now, former), '')
 
 
 class Interrupted(Case):
@@ -436,6 +544,59 @@ class ReconvertEndsTheWork(Window):
         self.assertEqual((side.errors, self.games()), ([], {'Game': 'chips'}), self.log)
         self.said('the vAmiga version was replaced by the RR-Chips one.')
         self.assertEqual([Path(row.executable).name for row in self.inventory.snapshot() if Path(row.executable).is_file()], ['Game' + EXT])
+
+
+class RenamedAndNotScanned(Case):
+    def setUp(self):
+        super().setUp()
+        self.convert(self.rom, core='vamiga')
+        self.rename('Lotus for Tom')
+        self.again = self.machine.write('amigavision/Game AV.lha', archive('Game AV'))
+
+    def test_another_archive_replaces_it(self):
+        self.exe('Unrelated').write_bytes(program('e' * 64))
+        game, = self.convert(self.again)
+        self.assertEqual((game['status'], self.exe('Unrelated').is_file()), ('success', True))
+        self.exe('Unrelated').unlink()
+        self.assertEqual((self.games(), len(self.reports())), ({'Lotus for Tom': 'chips'}, 1), self.log)
+        self.said('the vAmiga version was replaced by the RR-Chips one.')
+
+    def test_on_automatic_it_is_the_same_game(self):
+        game, = self.convert(self.again, core=None)
+        self.assertEqual((game['status'], game['same_game_as'], self.games()), ('duplicate', 'Lotus for Tom' + EXT, {'Lotus for Tom': 'vamiga'}))
+
+    def test_a_conversion_that_fails_leaves_it(self):
+        from retrorecomp.core import ConversionError
+        self.failure = ConversionError('no')
+        self.convert(self.again)
+        self.assertEqual(self.games(), {'Lotus for Tom': 'vamiga'})
+
+
+class LeftInAReport(Case):
+    def setUp(self):
+        super().setUp()
+        self.convert(self.rom, core='chips')
+        self.report, = self.reports()
+        self.sha = json.loads(self.report.read_text(encoding='utf-8'))['rom']['sha256']
+
+    def leave(self, **left):
+        data = json.loads(self.report.read_text(encoding='utf-8'))
+        self.report.write_text(json.dumps({**data, 'replaces': {'identity': 'd' * 64, 'executable': 'Game' + EXT, 'core': 'vamiga',
+                                                                'rom': {'sha256': 'd' * 64}, **left}}), encoding='utf-8')
+
+    def test_a_game_is_never_its_own_former_version(self):
+        self.leave(identity=self.sha, rom={'sha256': self.sha})
+        self.convert(self.rom)
+        self.assertTrue(self.report.is_file() and self.exe().is_file())
+        self.assertNotIn('replaces', json.loads(self.report.read_text(encoding='utf-8')))
+
+    def test_a_third_game_under_the_name_is_said(self):
+        self.leave()
+        self.exe().write_bytes(program('e' * 64))
+        self.exe('Game (replaced)').write_bytes(program('d' * 64))
+        self.convert(self.rom)
+        self.assertEqual((self.exe().read_bytes(), self.exe('Game (replaced)').is_file()), (program('e' * 64), True))
+        self.said('Game (replaced)' + EXT)
 
 
 class NotAPlainFile(Case):

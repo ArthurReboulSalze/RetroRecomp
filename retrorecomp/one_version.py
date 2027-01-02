@@ -155,9 +155,9 @@ def facts(source: dict) -> dict:
     return found
 
 
-def facts_of(executable: Path, reports=()) -> dict:
+def facts_of(executable: Path, reports=(), pad=lambda: None) -> dict:
     """`facts` of an exe: of its own record, with the pads from the report of the conversion that made it, whatever name that report has for
-    it (the same simulation, or the receipt of these very bytes); of the report that names it when it has no record."""
+    it (the same simulation, or the receipt of these very bytes); of the report that names it when it has no record. `pad`: asked last, what the dump itself says of them."""
     record = _record(executable)
     if record is None:
         return facts(_named(reports, executable))
@@ -168,14 +168,15 @@ def facts_of(executable: Path, reports=()) -> dict:
         if made is None and known:
             digest = _digest(executable)
             made = next((report for report in known if (report.get('export_receipt') or {}).get('sha256') == digest), None)
-        if made is not None:
-            found['pad'] = facts(made)['pad']
+        said = facts(made)['pad'] if made is not None else pad()
+        if said:
+            found['pad'] = said
     return found
 
 
-def compare(old: dict, new: dict) -> str:
-    """'' when two games of one dump differ by their core alone; else DIFFERENT or UNSURE. `new` is known whole."""
-    if any(old[name] != new[name] for name in old.keys() & new.keys() if old[name] is not None and new[name] is not None):
+def compare(old: dict, new: dict, but: tuple = ()) -> str:
+    """'' when two games of one dump differ by their core alone, and by what `but` names; else DIFFERENT or UNSURE. `new` is known whole."""
+    if any(old[name] != new[name] for name in old.keys() & new.keys() if old[name] is not None and new[name] is not None and name not in but):
         return DIFFERENT
     return UNSURE if old.get('standard') is None or new.get('standard') is None or 'pad' in new and 'pad' not in old else ''
 
@@ -199,6 +200,10 @@ class Version:
     replacing: Former | None = None
     kept: Path | None = None    # the exe of this dump whose place and name the new game takes
     old: dict | None = None     # its `facts`
+    same_file: bool = False     # it was made from this very file: another standard is then a setting the player changed, not another game
+    titled: bool = False        # it has the game's own title
+    reading: object = None      # the file as its machine reads it
+    spoken: set = field(default_factory=set)        # the exes the log has said stay
     gone: dict = field(default_factory=dict)        # a former core's name -> what the line about it names
     rows: list = field(default_factory=list)        # the result's `versions_replaced`
     _able: bool | None = None
@@ -230,26 +235,40 @@ class Version:
             found = {'standard': forced_standard({'standard_override': asked}) or str(self.item.video_hint or '').casefold() or None}
         return found
 
-    def keep(self, previous, reading, emit) -> bool:
-        """Whether the new game takes the place of `previous`, an exe of this dump (`proves` was asked), whatever the player called it. When
-        it does not and the exe has another core, the log says why."""
-        from .core import executable_name
+    def pad(self) -> str | None:
+        from .same_game import slave_pad
+        return slave_pad(self.system, self.reading)
+
+    def keep(self, previous, same_file: bool, titled: bool, emit) -> bool | None:
+        """Whether the new game takes the place of `previous`, an exe of this dump (`proves` was asked), whatever the player called it: None when
+        that is not asked (no exe, or not one of another core); False when both stay, and the log has said why. `same_file`: it was made from
+        this file; `titled`: it has the game's own title."""
         if previous is None or not self.able():
-            return False
-        if core_of(previous, self.system.id, self.reports) is None and Path(previous).name != executable_name(self.item.title):
+            return None
+        if core_of(previous, self.system.id, self.reports) is None and not titled:
             emit(f'{self.item.title}: {Path(previous).name} stays (neither its end nor a report says which core it was made with).')
         core = self.other(previous)
         if core is None:
-            return False
-        self.old = facts_of(Path(previous), self.reports)
-        why = plain(Path(previous)) or compare(self.old, self.coming(reading))
+            return None
+        self.same_file, self.titled = same_file, titled
+        self.old = facts_of(Path(previous), self.reports, self.pad)
+        why = plain(Path(previous)) or self.parts(self.coming(self.reading))
         if why:
             self.stays(Path(previous), core, why, emit)
             return False
         self.kept = Path(previous)
         return True
 
+    def parts(self, new: dict) -> str:
+        """What makes the exe there (`old`) and the new game two games, '' for one: of the same file, or under the game's own title, what
+        nothing says is no reason."""
+        why = compare(self.old, new, ('standard',) if self.same_file else ())
+        return '' if why == UNSURE and (self.same_file or self.titled) else why
+
     def stays(self, path: Path, core, why: str, emit) -> None:
+        if path in self.spoken:
+            return
+        self.spoken.add(path)
         emit(f'{self.item.title}: {path.name}, its {_name(core)} version, stays ({why}).')
 
     def look(self, reading, folder: Path, reports) -> None:
@@ -281,14 +300,15 @@ def _why_kept(former: Former, folder: Path, made=(), in_use=None) -> str | None:
     return plain(former.executable) or why_kept(former, [folder], in_use)
 
 
-def of(system, item, options: dict, entries=()) -> Version | None:
+def of(system, item, options: dict, entries=(), reading=None) -> Version | None:
     """What this conversion may replace; None when the player named no core, and nothing is then read. `entries`: this dump's reports
     (report_folders.Entry)."""
     core = named_core(system.id, options)
     if core is None:
         return None
     reports = [report for entry in entries if (report := report_folders.read_report(entry.report)) is not None]
-    return Version(system, item, options, core, reports + [each for report in reports for each in former_facts(report)])
+    return Version(system, item, options, core, reports + [each for report in reports for each in former_facts(report)],
+                   reading=reading)
 
 
 def former_facts(report: dict) -> list[dict]:
@@ -305,6 +325,12 @@ def with_former_facts(said: dict, report: dict) -> None:
         found = [*(each for each in found if each != made), made]
     if found:
         report[FORMER_FACTS] = found[-FORMER_MOST:]
+
+
+def standard_changed(old, new, title: str, emit) -> None:
+    """The line of a game made again in another video standard, whatever the cores."""
+    if old and new and old != new:
+        emit(f'{title}: the {str(old).upper()} version was replaced by the {str(new).upper()} one.')
 
 
 def _name(core) -> str:
@@ -361,20 +387,20 @@ def in_the_way(target: Path, system: str, identity: str, report: dict, version: 
     if why is not None:
         return why if why == OTHER_GAME or version is not None and version.other(target) is not None else None
     if version is not None and version.kept == target and version.old is not None:
-        return compare(version.old, facts(report)) or None
+        return version.parts(facts(report)) or None
     return None
 
 
-def retirable(path: Path, system: str, identity: str, report: dict, version: Version | None, made=(), reports=()) -> str | None:
+def retirable(path: Path, system: str, identity: str, report: dict, version: Version | None, made=(), reports=(), same_file=False) -> str | None:
     """Asked just before an exe a former report of this dump names is removed once its game is made under another name: why it stays, None
-    when it may go. One that proves nothing (an export of 1.10 or before) goes on that report's word as it always did, but for a named core."""
+    when it may go. `same_file`: it was made from the file converted now, in another standard perhaps: a setting the player changed. One that proves nothing (an export of 1.10 or before) goes on that report's word as it always did, but for a named core."""
     from .player_copies import place
     if place(path) in made:
         return 'this batch has just made it'
     why = proves(path, system, identity, reports)
     if why is not None and (why == OTHER_GAME or version is not None):
         return why
-    return 'it runs in another video standard' if compare({'standard': facts_of(path, reports)['standard']},
+    return 'it runs in another video standard' if not same_file and compare({'standard': facts_of(path, reports)['standard']},
                                                           {'standard': facts(report)['standard']}) == DIFFERENT else None
 
 
@@ -399,9 +425,13 @@ def resume(profile, folder: Path, identity: str, title: str, report_path: Path, 
     same file when something stopped it. The saves are copied first, then the former exe (beside, « … (replaced) ») and its report go. None
     while it is not ended, the log says why; else the row for `versions_replaced`, {} when there was nothing left to do or the former
     version has its place back."""
+    from .library import atomic_json
     left = report.get(REPLACES)
     name = left.get('executable') if isinstance(left, dict) else None
-    if not isinstance(name, str) or Path(name).name != name or not report_folders.valid(left.get('identity')):
+    if (not isinstance(name, str) or Path(name).name != name or not report_folders.valid(left.get('identity'))
+            or left['identity'] == identity):           # a damaged report: a game is never its own former version
+        if report.pop(REPLACES, None) is not None:
+            atomic_json(report_path, report)
         return {}
     folder = Path(folder)
     place, former = folder / name, left['identity']
@@ -410,7 +440,6 @@ def resume(profile, folder: Path, identity: str, title: str, report_path: Path, 
     there = holds(place, profile.id) if report_folders.is_there(place) else None
     core = next((core for core in machine_cores.cores(profile.id) if core.id == left.get('core')), None)
     row = {}
-    from .library import atomic_json
     if not report_folders.is_there(place):
         if beside:                          # stopped before the new one was there
             os.replace(beside[0], place)
@@ -434,6 +463,8 @@ def resume(profile, folder: Path, identity: str, title: str, report_path: Path, 
             emit(f'{title}: the {_name(core)} version could not be removed ({reason}): {stays}; the next conversion tries again.')
             return None
         row = {'path': str(place), 'identity': former, 'core': left.get('core')}
+    elif there != former and beside:
+        emit(f'{title}: {beside[0].name} is its {_name(core)} version, moved aside by a conversion that was stopped: it stays, another game has its name now.')
     report.pop(REPLACES, None)
     try:
         atomic_json(report_path, report)
@@ -523,7 +554,7 @@ def _settle(version: Version, before: Before, result: dict, others, emit, in_use
         if former is None:
             continue
         spoken.append(path)
-        reason = plain(path) or compare(facts_of(path, version.reports), new)
+        reason = plain(path) or compare(facts_of(path, version.reports, version.pad), new)
         if not reason:
             in_bin = trash_available(path)
             try:

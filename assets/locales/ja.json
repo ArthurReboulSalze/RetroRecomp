@@ -1240,7 +1240,7 @@
     "core_change_own_saves": "セーブデータはコアごとに分かれています。",
     "core_change_own_states": "クイックセーブはコアごとに分かれています。",
     "core_change_refused": "{title}：{core}ではこのゲームを作れないため、今のままにします。",
-    "core_change_saves_copied": "{core}にこのゲームのセーブデータがまだない場合は、今のセーブデータがコピーされます。",
+    "core_change_saves_copied": "最新のセーブデータを{core}で引き続き使います。以前のものは別の名前で残ります。",
     "core_change_saves_stay": "セーブデータは残ります。",
     "core_change_session": "前回のセッションは最初から始まります。",
     "core_change_title": "{title}：{core}で再変換",

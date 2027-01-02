@@ -149,7 +149,8 @@ class ReconvertSide:
             version = one_version.of(profile, item, options, report_folders.entries_of(folder, item.sha256))
             if same_game.has_reader(profile):
                 from .batch import read_source
-                version.look(read_source(profile, item.path, item.variant), folder,
+                version.reading = read_source(profile, item.path, item.variant)
+                version.look(version.reading, folder,
                              one_version.reports_of_others(window.compiled_inventory, game, version.core))
             others = one_version.same_dump(window.compiled_inventory.snapshot(), game, {each.key for each, _ in chosen})
             return {'version': version, 'ended': ended, 'others': [path for path in others if version.other(path) is not None]}

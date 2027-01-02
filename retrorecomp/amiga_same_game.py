@@ -34,6 +34,7 @@ A judge module: it says which converted game a queued file holds; it puts nothin
 from __future__ import annotations
 
 import hashlib
+import os
 import posixpath
 import shutil
 import struct
@@ -176,9 +177,31 @@ def same_game_exports(system: str, reading, machine_folder, reports, cores) -> l
         name = report.get('executable')
         if found in wanted and isinstance(name, str) and name and Path(name).name == name:
             executable = Path(machine_folder) / name
+            if not report_folders.is_there(executable):
+                executable = _renamed(Path(machine_folder), system, report['rom'].get('sha256'), reports) or executable
             if report_folders.is_there(executable) and _holds(executable, report['rom'].get('sha256')):
                 exports.append((wanted[found], executable, Path(path), report))
     return exports
+
+
+def _renamed(folder: Path, system: str, identity, reports) -> Path | None:
+    """The exe of a game whose report names one that is gone: renamed by the player, and no scan has followed it since. Among the exes no report
+    names, the one whose own record says this dump and this machine; only their ends are read."""
+    from .compiled_games import trailer_identity, trailer_record
+    named = {str(report.get('executable')).casefold() for _, report in reports if isinstance(report, dict)}
+    ending = '.exe' if os.name == 'nt' else ''
+    return next((path for path in sorted(folder.glob('*' + ending)) if path.name.casefold() not in named and path.suffix != '.desktop'
+                 and path.is_file() and trailer_identity(trailer_record(path)) == (system, identity)), None)
+
+
+def slave_pad(system: str, reading) -> str | None:
+    """The pads any file of these very bytes gives the game on this machine, None when its folder decides. The slave names the CD32 pad, or only a
+    CD32 folder adds it, and the installs of such a folder are the Amiga 1200's (systems/amiga.CD32_FOLDERS) unless the player chose the machine."""
+    from . import amiga_conversion
+    if amiga_conversion.is_floppy(reading):
+        return None
+    lowered = _slave(reading).lower()
+    return 'CD32 pad' if any(word in lowered for word in amiga_conversion.CD32_WORDS) else 'joystick' if system == 'amiga' else None
 
 
 # What a game keeps in its own folder beside its saves, the same for both cores (amiga_player.c): the pad, the mouse port and the CPU's speed.
@@ -198,28 +221,40 @@ def _own_folder(machine_folder, report: dict, saves: bool) -> Path:
 def carry_saves(machine_folder, former: dict, report: dict) -> str:
     """The files the former version of a game saved, and its settings, copied for the one made from another file (`former`, `report`: their
     reports) where that one has none: both name them by the install's own files, which are the same. Quick states and last sessions are
-    not: they are their build's. Never over a file; a copy that stops half way has another name. The sentence for the log."""
+    not: they are their build's. When both have saves, the newest folder goes on and the other gets a dated name beside it, as for every machine
+    (title_saves.newest). The sentence for the log."""
     source, wanted = (_own_folder(machine_folder, each, True) / 'saves' for each in (former, report))
     before, own = (_own_folder(machine_folder, each, False) for each in (former, report))
     for name in OWN_SETTINGS:
         if (before / name).is_file() and not (own / name).exists():
             own.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(before / name, own / name)
-    if source == wanted or not source.is_dir() or not any(source.iterdir()):
+    if source == wanted:
         return ''
-    if wanted.is_dir() and any(wanted.iterdir()):
-        return f'it has saves of its own already; those of the former version stay in {source.relative_to(machine_folder).as_posix()}.'
+    from .title_saves import newest
+    return newest({path: _saved(path) for path in (source, wanted) if path.is_dir()}, wanted, Path(machine_folder), bool, _copy_folder)
+
+
+def _saved(folder: Path):
+    """(the date of the newest file saved there, {its path: its bytes} of the ones that hold something), None when one cannot be read."""
+    try:
+        files = [path for path in folder.rglob('*') if path.is_file() and path.stat().st_size]
+        when = max((path.stat().st_mtime_ns for path in files), default=1)
+        return (when, {path.relative_to(folder).as_posix(): path.read_bytes() for path in files}) if when > 0 else None
+    except OSError:
+        return None
+
+
+def _copy_folder(source: Path, wanted: Path) -> bool:
     wanted.parent.mkdir(parents=True, exist_ok=True)
-    part = wanted.with_name('saves.part')
+    part = wanted.with_name(wanted.name + '.part')
     shutil.rmtree(part, ignore_errors=True)
     try:
         shutil.copytree(source, part)
-        if wanted.is_dir():
-            wanted.rmdir()
-        part.rename(wanted)
+        os.rename(part, wanted)
     finally:
         shutil.rmtree(part, ignore_errors=True)
-    return f'the saves of the former version were copied for this one; the first stay in {source.relative_to(machine_folder).as_posix()}.'
+    return True
 
 
 def _slave_of(report) -> str | None:

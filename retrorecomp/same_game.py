@@ -42,6 +42,16 @@ def facts(profile, reading) -> dict | None:
         return {}
 
 
+def slave_pad(profile, reading) -> str | None:
+    """The pads of a game of this very file whose report is lost; None when nothing says them."""
+    try:
+        return _reader(profile).slave_pad(profile.id, reading) if reading is not None and has_reader(profile) else None
+    except Exception as error:      # noqa: BLE001
+        from .game_logs import swallowed
+        swallowed('same_game.slave_pad', error)
+        return None
+
+
 def family(profile, reading) -> str | None:
     """What two files of one game share, cheaper to read than the whole key: the batch converts one game of a family at a time, so that the
     second file finds the game made from the first. None for a machine without a reader, or a file that says nothing."""
@@ -81,8 +91,15 @@ def other_core_exports(profile, reading, machine_folder, reports, core) -> list:
         from .machine_cores import cores, primary
         from .one_version import Former
         by_name = {'' if other == primary(profile.id) else other.id: other for other in cores(profile.id) if other != core}
-        return [Former(by_name[name], report['rom']['sha256'], executable, path, report) for name, executable, path, report
-                in _reader(profile).same_game_exports(profile.id, reading, machine_folder, reports, tuple(by_name))]
+        found = []
+        for name, executable, path, report in _reader(profile).same_game_exports(profile.id, reading, machine_folder, reports, tuple(by_name)):
+            if report.get('executable') != executable.name:         # renamed since: its report takes the name, as the next scan would give it
+                from .compiled_games import claim_orphan
+                if claim_orphan(executable, [path], identified=True) is None:
+                    continue
+                report['executable'] = executable.name              # the list the batch holds is told too
+            found.append(Former(by_name[name], report['rom']['sha256'], executable, path, report))
+        return found
     except Exception as error:      # noqa: BLE001
         from .game_logs import swallowed
         swallowed('same_game.other_core_exports', error)
