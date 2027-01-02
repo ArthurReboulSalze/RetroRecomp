@@ -115,6 +115,22 @@ EDITS = {
 }
 
 
+# The same for the engine's own Lua, which is compiled in as a table of bytes: the texts are those of gwlua/lua/<name>.lua.
+# Five of the 54 games (Egg, Mario Bros., the wide Mickey Mouse, Banana, Sleep Walker) know a button by two keys of the original program, up and left for the one at
+# the upper left. With one still held, the next button's two keys made four: the game saw none of the two, and the press was lost for a player with two thumbs.
+SCRIPT_EDITS = {
+    'gwlua/lua/system.h': (
+        ("    local sendcontrol = function( control, pressed )\n      if control.xkeys then\n",
+         "    local pair -- Retro-Recomp: the control known by two keys that is held; the next one takes its place\n"
+         "    local sendcontrol = function( control, pressed )\n      if control.xkeys and #control.xkeys > 1 then\n"
+         "        if pair and pair ~= control then\n          if not pressed then return end\n"
+         "          for i = 1, #pair.xkeys do options.onkey( pair.xkeys[ i ], false ) end\n"
+         "        elseif not pair and not pressed then\n          return\n        end\n        pair = pressed and control or nil\n      end\n"
+         "      if control.xkeys then\n", 1),
+    ),
+}
+
+
 class GamewatchBuildError(RuntimeError):
     """The engine could not be fetched, staged or built."""
 
@@ -151,10 +167,22 @@ def _prepare_tools(emit: Callable[[str], None]) -> Path:
     return engine
 
 
-def edited(name: str, text: str) -> str:
+def edited_script(name: str, text: str) -> str:
+    """One of the engine's tables of bytes with the edits of the Lua it holds."""
+    import re
+    found = re.fullmatch(r'(const unsigned char \w+\[\] = \{)([^}]*)(\};\nconst unsigned int \w+ = )(\d+)(;\n*)', text)
+    data = bytes(int(value, 16) for value in re.findall(r'0x([0-9a-f]{2})', found[2])) if found else b''
+    if not found or len(data) != int(found[4]):
+        raise GamewatchBuildError(f'The engine source {name} is not the one this converter knows.')
+    data = edited(name, data.decode('utf-8'), SCRIPT_EDITS).encode('utf-8')
+    rows = ',\n'.join('  ' + ', '.join(f'0x{value:02x}' for value in data[at:at + 12]) for at in range(0, len(data), 12))
+    return f'{found[1]}\n{rows}\n{found[3]}{len(data)}{found[5]}'
+
+
+def edited(name: str, text: str, edits: dict = EDITS) -> str:
     """One engine source with its edits; an engine whose text moved is refused, never edited blindly."""
     from .conversion_common import replace_counted
-    for old, new, count in EDITS.get(name, ()):
+    for old, new, count in edits.get(name, ()):
         text = replace_counted(text, old, new, count=count, error=lambda place: GamewatchBuildError(
             f'The engine source {name} is not the one this converter knows ({place.strip()[:60]}).'))
     return text
@@ -173,6 +201,8 @@ def stage_engine(work: Path, engine: Path) -> None:
         data = source.read_bytes().replace(b'\r\n', b'\n')
         if name in EDITS:
             data = edited(name, data.decode('utf-8')).encode('utf-8')
+        elif name in SCRIPT_EDITS:
+            data = edited_script(name, data.decode('ascii')).encode('ascii')
         write_if_changed(work / 'engine' / name, data)
 
 

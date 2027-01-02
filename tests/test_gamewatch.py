@@ -196,12 +196,25 @@ class Build(unittest.TestCase):
             with self.assertRaises(gamewatch_build.GamewatchBuildError):
                 gamewatch_build.edited(name, 'another text')
 
+    def test_a_script_of_the_engine_is_edited_in_its_table_of_bytes(self):
+        def table(text, length=None):
+            return 'const unsigned char it[] = {\n  ' + ', '.join(f'0x{value:02x}' for value in text.encode()) + f'\n}};\nconst unsigned int it_len = {length or len(text)};\n'
+        for name, edits in gamewatch_build.SCRIPT_EDITS.items():
+            old, new, _ = edits[0]
+            made = gamewatch_build.edited_script(name, table(f'-- before\n{old}-- after\n'))
+            self.assertEqual(made.replace('\n  ', ' ').split(), table(f'-- before\n{new}-- after\n').split())
+            for wrong in (table('another text'), table(old, 7), 'no table'):
+                with self.assertRaises(gamewatch_build.GamewatchBuildError):
+                    gamewatch_build.edited_script(name, wrong)
+
     def test_the_pinned_engine_takes_the_edits(self):
         engine = gamewatch_build.checkout()
         if not (engine / 'gwlua').is_dir():
             self.skipTest('the engine is not fetched')
         for name in gamewatch_build.EDITS:
             gamewatch_build.edited(name, (engine / name).read_bytes().replace(b'\r\n', b'\n').decode('utf-8'))
+        for name in gamewatch_build.SCRIPT_EDITS:
+            gamewatch_build.edited_script(name, (engine / name).read_bytes().replace(b'\r\n', b'\n').decode('ascii'))
         for name in {*gamewatch_build.ENGINE_SOURCES, *gamewatch_build.ENGINE_INCLUDED}:
             self.assertTrue((engine / name).is_file(), name)
         for start in gamewatch_start.START_SCRIPTS.values():

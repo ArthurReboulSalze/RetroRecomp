@@ -51,6 +51,8 @@ official one, and keeps the distribution of the games to his own site (madrigald
 
 * The clear parts of the window are clear, and a click there reaches what is behind. A body drawn on white paper (one of the 54) has its corners cleared too.
 * After a start many consoles show all their segments at once, as the real ones do: press Time, or Game A once or twice. The table tops have a power switch, and some a Start.
+* In the consoles with two buttons for each hand, the button pressed last is the one that counts: one hand may press before the other has let go. The engine alone
+  lost that press (Egg, Mario Bros., the wide Mickey Mouse, Banana, Sleep Walker); ours is changed there.
 * The game goes on when another window has the focus: these consoles are clocks too, and read the PC's time.
 * When a screen is unplugged, or Windows moves the window itself, the console stays where it can be seen. An open console lets the PC's screen sleep; a
   controller in use keeps it on.
