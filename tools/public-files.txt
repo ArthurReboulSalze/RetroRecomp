@@ -3148,6 +3148,7 @@ tools/amiga_saves_check.py
 tools/amiga_vector_selftest.py
 tools/arcade_player_selftest.py
 tools/arcade_saves_selftest.py
+tools/arcade_start_selftest.py
 tools/arcade_states_check.py
 tools/atarist_display_rate_check.py
 tools/atarist_hardware_asm.py

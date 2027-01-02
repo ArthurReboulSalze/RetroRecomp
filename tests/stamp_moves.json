@@ -17,6 +17,28 @@
   {
    "release": "1.21.0",
    "machines": [
+    "gx400",
+    "konami/base",
+    "konami/rungun",
+    "konami/tmnt2",
+    "konami/xmen",
+    "mitchell",
+    "sys16",
+    "sys18",
+    "sys24",
+    "sys32",
+    "xboard",
+    "yboard"
+   ],
+   "roles": [
+    "host"
+   ],
+   "why": "On a cabinet without a Start button the pad's Start joins and continues, and no longer plays Button 1 in the middle of a game (Teenage Mutant Ninja Turtles); the rule is in the arcade player's window file.",
+   "change": "docs/UPGRADES.md#arcade-cabinets-without-a-start-button-start-joins-it-no-longer-plays-121"
+  },
+  {
+   "release": "1.21.0",
+   "machines": [
     "psx/psxrecomp"
    ],
    "roles": [
