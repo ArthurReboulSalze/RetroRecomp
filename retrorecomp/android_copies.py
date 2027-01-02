@@ -155,7 +155,7 @@ class Copies:
     def rows(self, games: list[dict]) -> list[dict]:
         """The rows of `POST /games`: the collection's (`phone_link.offered`), each with its copy when there is one, and the copies whose game is not in it any more.
         Those that are here come first. `size`: 0 for a game that would be made; `sha256` and `converted`: which version this is."""
-        from .android_build import CONTRACT
+        from .android_build import contract
         copies = self.all()
         known = {row['key'] for row in games}
         alone = [{'key': copy.key, 'system': copy.system, 'identity': copy.identity, 'console': copy.console, 'file': copy.file, 'title': copy.title, 'ready': True, 'made': copy.made}
@@ -167,5 +167,5 @@ class Copies:
                 name, number = f"{row['file']} ({number})", number + 1
             taken.add((row['console'], name))
             rows.append({**row, 'file': name, 'size': copy.size if copy else 0, 'sha256': copy.sha256 if copy else '', 'converted': copy.converted if copy else 0,
-                         'contract': copy.contract if copy else CONTRACT})
+                         'contract': copy.contract if copy else contract(row['system'])})
         return sorted(rows, key=lambda row: (not row['size'], row['title'].casefold(), row['console'], row['key']))

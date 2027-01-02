@@ -65,6 +65,8 @@ class GamewatchProfile(SystemProfile):
     def default_video_mode(self, path: Path) -> str:
         return 'lcd'
 
+    phone_contract = 2                  # the apps before 1.22 draw their pad over the console
+
     def phone_files(self, game, folder: Path) -> None:
         from ..gamewatch_phone import console_picture
         console_picture(Path(game.executable), folder)

@@ -367,7 +367,7 @@ class Transfer:
                     answer = {**self._patiently(self._offer), 'listed': True}
                     if opened:
                         failed = set()
-                        self.told('connected', contract=answer.get('contract'))
+                        self.told('connected', contract=answer.get('contract'), asked=max((row.get('contract', 1) for row in self.listing), default=1))
                 asked = []
                 for one in answer.get('wanted') or ():
                     console, file, row = one.get('console'), one.get('file'), rows.get((one.get('console'), one.get('identity')))

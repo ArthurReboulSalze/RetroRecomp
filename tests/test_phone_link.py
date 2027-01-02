@@ -242,6 +242,19 @@ class PhoneLinkTests(unittest.TestCase):
         self.assertEqual(self.left(), ['nes-0', 'nes-1'])
         self.assertIn(('received', 'Pokémon'), self.seen)
 
+    def test_what_the_games_ask_of_the_app_is_told(self):
+        """« A newer app » is said only to who has a game that needs one."""
+        said = []
+        for asked in (1, 2):
+            phone = self.phone()
+            rows = [{**row, 'contract': asked if at == 0 else 1} for at, row in enumerate(self.rows())]
+            stop = threading.Event()
+            def told(state, row=None, **values):
+                said.append((state, values.get('asked')))
+                stop.set()
+            phone_link.Transfer(self.link(phone), lambda: rows, self.copy, self.make, told, stop=stop, pause=0.01).run()
+        self.assertEqual([one for one in said if one[0] == 'connected'], [('connected', 1), ('connected', 2)])
+
     def test_a_console_cut_out_goes_to_an_app_that_takes_it(self):
         """The apps before 1.22 refuse a file they do not know: none is sent to them."""
         for parts, expected in ((None, {'card', 'cover', 'game'}), (['console'], {'card', 'cover', 'console', 'game'})):

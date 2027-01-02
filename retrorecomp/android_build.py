@@ -27,7 +27,7 @@ from pathlib import Path
 from . import android_kit
 from .paths import ASSETS, ROOT
 
-CONTRACT = 1                # what the app and a game ask of each other (start.c, rr_android.c): the app refuses a game of a later one
+CONTRACT = 1                # what the app and a game ask of each other (start.c, rr_android.c): the app refuses a game of a later one. A machine may ask for more (`contract`)
 HERE = ASSETS / 'assets/android'
 # The machines whose games were built and compared on a phone, one or more games each (arm64/README.md).
 MACHINES = ('sms', 'gg', 'sg1000', 'coleco', 'zxs', 'cpc', 'msx', 'msx2', 'gb', 'gbc', 'nes', 'pce', 'gnw')
@@ -61,10 +61,16 @@ def file_name(executable) -> str:
     return name[:-4] if name.lower().endswith('.exe') else name
 
 
+def contract(system: str) -> int:
+    """What a game of this machine asks of the app: its profile's `phone_contract` when the apps already out would show it wrong, so that they alone refuse it."""
+    from .systems import get_profile
+    return getattr(get_profile(system), 'phone_contract', CONTRACT)
+
+
 def _of_the_machine(system: str, unit: str) -> str:
     """What every game of a machine has in its mark: its stamps, and what turns its C into a game of the app."""
     from .compilation_inputs import role_stamps
-    digest = hashlib.sha256(json.dumps([CONTRACT, android_kit.KIT, role_stamps(system, unit)], sort_keys=True).encode())
+    digest = hashlib.sha256(json.dumps([contract(system), android_kit.KIT, role_stamps(system, unit)], sort_keys=True).encode())
     for path in sorted(HERE.rglob('*')):
         if path.is_file():
             digest.update(path.relative_to(HERE).as_posix().encode() + b'\0' + path.read_bytes().replace(b'\r\n', b'\n') + b'\0')
@@ -220,7 +226,7 @@ def card(game, report: dict, gun: bool, language: str = 'en') -> dict:
         details = {}
     year = str(details.get('release') or '')[:4]
     told = {'system': game.system, 'identity': game.identity, 'title': game.title, 'year': year if year.isdigit() else '', 'developer': str(details.get('developer') or ''),
-            'gun': bool(gun), 'contract': CONTRACT, 'made': made(game.system, report), 'simulation': report.get(REPORT_KEY)}
+            'gun': bool(gun), 'contract': contract(game.system), 'made': made(game.system, report), 'simulation': report.get(REPORT_KEY)}
     return {key: value for key, value in told.items() if value not in ('', None)}
 
 

@@ -25,6 +25,14 @@ class Folder(unittest.TestCase):
         self.root = Path(folder.name)
 
 
+class ContractTests(unittest.TestCase):
+    def test_a_machine_the_old_apps_show_wrong_asks_for_more_and_no_other(self):
+        """The apps of 1.20 and 1.21 take a contract of 1: they drew a pad over an LCD handheld. A higher number for all would close every game to them."""
+        self.assertEqual({system: android_build.contract(system) for system in android_build.MACHINES}, {**dict.fromkeys(android_build.MACHINES, 1), 'gnw': 2})
+        games = (Path(__file__).parents[1] / 'arm64/android/app/src/Games.java').read_text(encoding='utf-8')
+        self.assertIn(f'int CONTRACT = {max(map(android_build.contract, android_build.MACHINES))};', games)
+
+
 class ProjectTests(Folder):
     def test_the_settings_of_the_pc_build_and_never_its_compiler(self):
         cache = self.root / 'CMakeCache.txt'

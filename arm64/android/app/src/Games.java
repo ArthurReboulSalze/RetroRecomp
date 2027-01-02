@@ -50,7 +50,7 @@ import java.util.concurrent.Executors;
 /** The front-end of the PC, made for a finger: the machines in a strip, their covers under it. A tap plays, a long press opens the game's actions; a pad or a keyboard has the PC's buttons. */
 public class Games extends Activity {
     private static final int GAME = 1, PICTURE = 2, COPY = 3, BACK = 4;
-    static final int CONTRACT = 1;                                   // android_build.CONTRACT: the games this app can start
+    static final int CONTRACT = 2;                                   // android_build.contract: the games this app can start. 2: an LCD handheld has the whole screen
     private static final ExecutorService behind = Executors.newSingleThreadExecutor();
     private Library library;
     private Saves saves;
