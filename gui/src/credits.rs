@@ -178,6 +178,7 @@ pub const REPOSITORIES: &[(&str, &[Project])] = &[
         ("freetype/freetype", "https://github.com/freetype/freetype", "credits_scummvm_font"),
     ]),
     ("LCD handhelds (Game & Watch)", &[
+        ("madrigaldesign.it/sim", "https://www.madrigaldesign.it/sim/", "credits_gamewatch_simulations"),
         ("libretro/gw-libretro", "https://github.com/libretro/gw-libretro", "credits_gamewatch_engine"),
     ]),
 ];

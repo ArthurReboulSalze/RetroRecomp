@@ -15,6 +15,10 @@ A simulation of the console written in Lua, with its pictures and sounds. Luca �
 consoles; Andre Leiradella converted them for his engine, gw-libretro. No program of the console is inside, so **nothing can be recompiled** and no
 processor or hardware fidelity is claimed. The files are the player's own: none is kept, published or downloaded by Retro-Recomp.
 
+**Credits.** The simulations are the work of **Luca « MADrigal » Antignano** ([madrigaldesign.it](https://www.madrigaldesign.it/sim/)). The engine,
+[gw-libretro](https://github.com/libretro/gw-libretro), is the work of **Andre Leiradella**, who converted them for it. The credits of the converter's window name both, and
+so does the notice every executable carries. Neither takes part in Retro-Recomp, nor answers for it.
+
 The author publishes his simulators' sources under the Creative Commons Attribution-NonCommercial-ShareAlike licence, calls the version for libretro an
 official one, and keeps the distribution of the games to his own site (madrigaldesign.it, read on 1 January 2027).
 
@@ -38,8 +42,8 @@ official one, and keeps the distribution of the games to his own site (madrigald
 | | |
 |---|---|
 | Move | hold the console's body and drag |
-| Buttons | click them, or use the keyboard or a controller (the Keys page lists them, with the names of your own keyboard) |
-| Keyboard | the arrows and Space; 1 Game A, 2 Game B, then the other buttons of the console. Two buttons for each hand (Egg's four corners, Mario Bros.): Q and A (A and Q on an AZERTY keyboard), then the up and down arrows |
+| Buttons | click them, or use the keyboard or a controller (the Keys page lists them) |
+| Keyboard | the arrows and Space; 1 Game A, 2 Game B, then the other buttons of the console. Two buttons for each hand (Egg's four corners, Mario Bros.): E and D, then the up and down arrows (or P and L). Every letter used is at the same place on AZERTY, QWERTY and QWERTZ keyboards |
 | Controller | the cross or the left stick, A; L1 Game A, R1 Game B. Two buttons for each hand: the cross up and down, then Y and A, or the two sticks |
 | Size | the mouse wheel, or the menu: 30 to 400 %, by 10 |
 | Menu | right click, Esc, F2, or Start on a controller: size, always on top, sound, keys, language, restart, quit. The game waits meanwhile |
@@ -138,5 +142,5 @@ It does **not** mean that a game plays as the real console did, that every `.mgw
 
 ## Licences
 
-gw-libretro and its retroluxury parts are under the zlib licence, Lua 5.3.6 under MIT, bzip2 under its own ([licenses/gw-libretro.md](../licenses/gw-libretro.md),
+gw-libretro and its retroluxury parts are under the zlib licence (its own `LICENSE` file at our pin, the same since its author added it on 7 April 2015; not the GPL), Lua 5.3.6 under MIT, bzip2 under its own ([licenses/gw-libretro.md](../licenses/gw-libretro.md),
 [UPSTREAMS.md](UPSTREAMS.md)). The player is ours, under MIT. An executable holds the player's own file: it is for that player, free, and is neither sold nor shared.

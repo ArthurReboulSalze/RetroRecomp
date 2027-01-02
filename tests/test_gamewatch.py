@@ -160,6 +160,25 @@ class Cover(unittest.TestCase):
         self.assertEqual(self.answer('Donkey Kong (Coleco).png', download='Donkey Kong (Coleco).png'), (None, False))
 
 
+class Keys(unittest.TestCase):
+    SAME_PLACE = frozenset('ERTUIOPSDFGHJKLXCVBN')          # on AZERTY, QWERTY and QWERTZ keyboards
+    NO_LETTER = frozenset(('UP', 'DOWN', 'LEFT', 'RIGHT', 'SPACE', 'RETURN', 'ESCAPE', 'BACKSPACE', '1', '9', 'F1', 'F2'))
+
+    def test_no_key_has_a_letter_that_moves_between_keyboards(self):
+        """Arthur, 2 January 2027: A and Q were the keys of the left hand, and each is the other on half of the keyboards."""
+        source = (ROOT / 'native/gamewatch_player/gw_main.c').read_text(encoding='utf-8')
+        self.assertEqual(set(re.findall(r'SDL_SCANCODE_(\w+)', source)) - self.SAME_PLACE - self.NO_LETTER, set())
+        self.assertNotRegex(source, r'SDLK_')
+        tables = re.findall(r'static const KeyPlace (places_\w+)\[\] = \{(.*?)\};', source, re.S)
+        self.assertEqual([name for name, _ in tables], ['places_one', 'places_sides', 'places_pairs'])
+        for name, table in tables:
+            keys = re.findall(r'\{SDL_SCANCODE_(\w+), ([01]), GW_(\w+)\}', table)
+            self.assertEqual(len(keys), table.count('SDL_SCANCODE_'), name)
+            self.assertEqual(len({key for key, _, _ in keys}), len(keys), f'{name}: a key for two actions')
+        pairs = dict((action, key) for key, _, action in reversed(re.findall(r'\{SDL_SCANCODE_(\w+), ([01]), GW_(\w+)\}', tables[2][1])))
+        self.assertEqual(pairs, {'UP': 'E', 'DOWN': 'D', 'X': 'UP', 'B': 'DOWN'})
+
+
 class Words(unittest.TestCase):
     def test_every_word_the_player_says_is_in_the_languages(self):
         words = json.loads((ROOT / 'assets/locales/de.json').read_text(encoding='utf-8'))

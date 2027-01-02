@@ -189,8 +189,10 @@ static int shown_h(void) { return SDL_max(1, console.height * size / 100); }
 /* The keys follow the hands, by the buttons the game has:
  *   HANDS_ONE    a stick or a cross, and buttons: the arrows, and Space for the first button;
  *   HANDS_SIDES  a button at each end, the right one on the engine's A: the two arrows all the same;
- *   HANDS_PAIRS  two buttons one above the other for each hand (Egg's four corners, the two brothers): Q and A, then the arrows or P and L.
- * A key is a place on the keyboard (SDL's scancode); its name is the one this keyboard gives it. */
+ *   HANDS_PAIRS  two buttons one above the other for each hand (Egg's four corners, the two brothers): E and D, then the arrows or P and L.
+ * A key is a place on the keyboard (SDL's scancode). Only the letters that are at that place on every AZERTY, QWERTY and QWERTZ keyboard are taken, so
+ * that the page, the documents and the player name the same key (Arthur, 2 January 2027): no A, Q, W, Z, Y or M, no punctuation
+ * (tests/test_gamewatch.py). */
 enum { HANDS_ONE, HANDS_SIDES, HANDS_PAIRS };
 static int hands(void) {
     const GwControl *list;
@@ -204,15 +206,15 @@ static int hands(void) {
 typedef struct { int code, player, key; } KeyPlace;
 static const KeyPlace places_one[] = {      /* the first place of a key is the one the Keys page names */
     {SDL_SCANCODE_UP, 0, GW_UP}, {SDL_SCANCODE_DOWN, 0, GW_DOWN}, {SDL_SCANCODE_LEFT, 0, GW_LEFT}, {SDL_SCANCODE_RIGHT, 0, GW_RIGHT},
-    {SDL_SCANCODE_X, 0, GW_A}, {SDL_SCANCODE_SPACE, 0, GW_B}, {SDL_SCANCODE_S, 0, GW_X}, {SDL_SCANCODE_A, 0, GW_Y},
-    {SDL_SCANCODE_Q, 0, GW_L1}, {SDL_SCANCODE_E, 0, GW_R1}, {SDL_SCANCODE_W, 0, GW_L2}, {SDL_SCANCODE_R, 0, GW_R2},
+    {SDL_SCANCODE_X, 0, GW_A}, {SDL_SCANCODE_SPACE, 0, GW_B}, {SDL_SCANCODE_S, 0, GW_X}, {SDL_SCANCODE_D, 0, GW_Y},
+    {SDL_SCANCODE_E, 0, GW_L1}, {SDL_SCANCODE_R, 0, GW_R1}, {SDL_SCANCODE_C, 0, GW_L2}, {SDL_SCANCODE_V, 0, GW_R2},
     {SDL_SCANCODE_I, 1, GW_UP}, {SDL_SCANCODE_K, 1, GW_DOWN}, {SDL_SCANCODE_J, 1, GW_LEFT}, {SDL_SCANCODE_L, 1, GW_RIGHT},
-    {SDL_SCANCODE_O, 1, GW_A}, {SDL_SCANCODE_U, 1, GW_B}, {SDL_SCANCODE_P, 1, GW_X}, {SDL_SCANCODE_Y, 1, GW_Y}};
+    {SDL_SCANCODE_O, 1, GW_A}, {SDL_SCANCODE_U, 1, GW_B}, {SDL_SCANCODE_P, 1, GW_X}, {SDL_SCANCODE_H, 1, GW_Y}};
 static const KeyPlace places_sides[] = {
     {SDL_SCANCODE_LEFT, 0, GW_LEFT}, {SDL_SCANCODE_RIGHT, 0, GW_A}, {SDL_SCANCODE_X, 0, GW_A}, {SDL_SCANCODE_SPACE, 0, GW_B},
-    {SDL_SCANCODE_S, 0, GW_X}, {SDL_SCANCODE_A, 0, GW_Y}};
+    {SDL_SCANCODE_S, 0, GW_X}, {SDL_SCANCODE_D, 0, GW_Y}};
 static const KeyPlace places_pairs[] = {
-    {SDL_SCANCODE_Q, 0, GW_UP}, {SDL_SCANCODE_A, 0, GW_DOWN}, {SDL_SCANCODE_UP, 0, GW_X}, {SDL_SCANCODE_DOWN, 0, GW_B},
+    {SDL_SCANCODE_E, 0, GW_UP}, {SDL_SCANCODE_D, 0, GW_DOWN}, {SDL_SCANCODE_UP, 0, GW_X}, {SDL_SCANCODE_DOWN, 0, GW_B},
     {SDL_SCANCODE_P, 0, GW_X}, {SDL_SCANCODE_L, 0, GW_B}};
 static const KeyPlace *key_places(size_t *count) {
     switch (hands()) {
