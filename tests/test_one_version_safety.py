@@ -355,6 +355,108 @@ class SavesNamedAfterTheTitle(Sega):
         self.make(self.other, None)
         self.assertEqual(self.level(self.second), 1)
 
+    def both(self):
+        """The game made under its first title, then under the second, each with a save of its own: level 1, then level 9."""
+        self.make(self.one, 'banked')
+        self.write(self.first, 1, 1_000_000)
+        self.make(self.other, 'functions')
+        self.write(self.second, 9, 2_000_000)
+
+    def test_a_save_held_for_a_moment_is_looked_at_again(self):
+        from retrorecomp import title_saves
+        self.both()
+        real = Path.read_bytes
+
+        def held(path):
+            if path == self.second:
+                raise PermissionError(13, 'held')
+            return real(path)
+        with patch.object(Path, 'read_bytes', held):
+            self.make(self.one, 'banked')
+        self.assertEqual((self.level(self.first), self.level(self.second), self.old()), (1, 9, []))
+        self.assertEqual(len([line for line in self.log if 'next conversion' in line and self.second.name in line]), 1, self.log)
+        report, = self.console.glob('datas/reports/*/conversion-report.json')
+        self.assertNotIn(title_saves.SAVED_AS, json.loads(report.read_text(encoding='utf-8')))
+        self.make(self.one, None)
+        self.assertEqual((self.level(self.first), len(self.old())), (9, 1))
+
+    def test_a_core_changed_while_the_game_was_open_then_changed_back(self):
+        self.make(self.one, 'banked')
+        self.write(self.first, 1, 1_000_000)
+        with patch.object(player_copies, 'game_running', return_value=True):
+            self.make(self.other, 'functions')
+        self.write(self.second, 9, 2_000_000)
+        self.make(self.one, 'banked')
+        self.assertEqual(self.level(self.first), 9, self.log)
+
+    def test_a_last_session_older_than_the_save_is_set_aside_by_the_kit(self):
+        slug, tail = 'Sonic', self.one.sha256[:12]
+        last = self.console / 'datas/games' / f'{slug}-{tail}' / f'{slug}-quicksave.state.last'
+        mark = last.with_name(last.name + '.save')
+        last.parent.mkdir(parents=True)
+        self.both()
+        last.write_bytes(b'a session at level 1')
+        os.utime(last, (1_500_000, 1_500_000))
+        self.make(self.one, 'banked')
+        self.assertEqual((mark.read_bytes(), last.read_bytes(), self.level(self.first)), (b'', b'a session at level 1', 9))
+        # one title, one save for both cores: the other core played on since that session
+        mark.unlink()
+        self.make(self.one, 'functions')
+        self.write(self.first, 12, 3_000_000)
+        mark.unlink(missing_ok=True)
+        self.make(self.one, 'banked')
+        self.assertEqual(mark.read_bytes(), b'')
+        # a session left after the save goes with it
+        mark.unlink()
+        os.utime(last, (4_000_000, 4_000_000))
+        self.make(self.one, 'functions')
+        self.assertFalse(mark.exists())
+
+    def test_the_kit_reads_that_mark_so(self):
+        """An empty « <last>.save » matches no save: the session is set aside with its date. Only these games need it written for them."""
+        root = Path(__file__).resolve().parents[1] / 'native'
+        text = lambda path: (root / path).read_text(encoding='utf-8')
+        kit = text('hostkit/shell/rrhk_resume.inc')
+        self.assertIn('if (!then[0]) return RESUME_UNSURE;', kit)
+        self.assertIn('if (save == RESUME_MOVED || save == RESUME_UNSURE) resume_past(save == RESUME_MOVED);', kit)
+        self.assertIn('L"%ls" RR_SLASH_W L"%ls-quicksave.state"', text('hostkit/adapters/rrhk_sms.c'))
+        self.assertIn('rr_wide_append(to, 32768, L".save")', text('hostkit/shell/rrhk_last_session.inc'))
+        # no last session on either core of the PlayStation; the others always leave a mark of the saves they knew
+        for path in ('hostkit/adapters/rrhk_psx.c', 'psxr_machine/psxr_main.c'):
+            self.assertNotIn('.resume = true', text(path))
+        self.assertIn('.resume_save = rr_cd32_resume_save', text('hostkit/adapters/rrhk_amiga_cd.inc'))
+        self.assertIn('machine.resume_save =', text('hostkit/adapters/rrhk_amiga.inc'))
+
+    def test_a_full_disk_leaves_the_game_its_save(self):
+        from retrorecomp import title_saves
+        self.both()
+        full = OSError(28, 'No space left on device')
+        real = title_saves._name
+        naming = lambda part, wanted: (_ for _ in ()).throw(full) if wanted == self.first else real(part, wanted)
+        for what in (patch.object(title_saves, '_copy', side_effect=full), patch.object(title_saves, '_name', naming)):
+            with what:
+                self.make(self.one, 'banked', force=True)
+            self.assertEqual((self.level(self.first), self.level(self.second), sorted(path.name for path in self.saves.iterdir())),
+                             (1, 9, sorted([self.first.name, self.second.name])), self.log)
+            self.assertEqual(len([line for line in self.log if 'could not be copied' in line and 'stay where they are' in line]), 1, self.log)
+        self.make(self.one, None)
+        self.assertEqual((self.level(self.first), len(self.old())), (9, 1))
+
+    def test_a_date_to_come_is_no_date(self):
+        for first, second in ((4_000_000_000, 2_000_000), (1_000_000, 4_000_000_000)):
+            with self.subTest(first=first):
+                shutil.rmtree(self.console / 'datas', ignore_errors=True)
+                self.make(self.one, 'functions', force=True)
+                self.write(self.first, 1, first)
+                self.write(self.second, 9, second)
+                self.make(self.one, 'banked', force=True)
+                self.assertEqual((self.level(self.first), self.level(self.second), self.old()), (1, 9, []))
+                self.assertEqual(len([line for line in self.log if self.first.name in line and self.second.name in line]), 1, self.log)
+        # alone, its date is not asked
+        self.first.unlink()
+        self.make(self.one, 'functions', force=True)
+        self.assertEqual(self.level(self.first), 9)
+
     def test_every_machine_with_several_cores_says_how_its_saves_are_named(self):
         from retrorecomp import title_saves
         self.assertEqual(set(title_saves.NAMED), set(machine_cores.CORES))
@@ -422,6 +524,30 @@ class SavesNamedAfterTheTitle(Sega):
         self.assertIn(aside.name, said)
         self.assertEqual(amiga_same_game.carry_saves(folder, now, former), '')
 
+    def test_a_folder_several_amiga_games_share_is_only_added_to(self):
+        from retrorecomp import amiga_same_game
+        one = {'rom': {'sha256': 'a' * 64}}
+        shared = {'rom': {'sha256': 'b' * 64, 'archive_sha256': 'c' * 64}}
+        for former, now in ((one, shared), (shared, one)):
+            with self.subTest(shared='new' if now is shared else 'former'):
+                folder = self.root / ('new' if now is shared else 'former')
+                places = {letter: folder / 'datas/games' / f'amiga-{letter * 64}' / 'saves' for letter in 'ac'}
+                source, wanted = (places['a'], places['c']) if now is shared else (places['c'], places['a'])
+                for place, files in ((source, {'x': ('x of the former', 3000), 'more/deep': ('deep', 3000)}),
+                                     (wanted, {'x': ('x of the new', 1000), 'y': ('y', 2000)})):
+                    for name, (text, when) in files.items():
+                        (place / name).parent.mkdir(parents=True, exist_ok=True)
+                        (place / name).write_text(text, encoding='utf-8')
+                        os.utime(place / name, (when, when))
+                said = amiga_same_game.carry_saves(folder, former, now)
+                found = {path.relative_to(wanted).as_posix(): path.read_text(encoding='utf-8') for path in wanted.rglob('*') if path.is_file()}
+                self.assertEqual(found, {'x': 'x of the new', 'y': 'y', 'more/deep': 'deep'})
+                self.assertEqual((source / 'x').read_text(encoding='utf-8'), 'x of the former')
+                self.assertEqual([path.name for path in wanted.parent.iterdir()], ['saves'])
+                for place in (source, wanted):
+                    self.assertIn(place.relative_to(folder).as_posix(), said)
+                self.assertEqual(said.count('\n'), 0)
+
 
 class Interrupted(Case):
     """Something stops between the publication and the end."""
@@ -467,6 +593,19 @@ class Interrupted(Case):
                 shutil.rmtree(self.folder / 'datas/reports')
                 shutil.rmtree(self.folder / 'datas/games' / f'amiga-{self.new}')
                 self.convert(self.rom, core='vamiga')
+
+    def test_saves_held_for_a_moment_keep_the_former_version(self):
+        real = Path.read_bytes
+
+        def held(path):
+            if path.name == 'highs':
+                raise PermissionError(13, 'held')
+            return real(path)
+        with patch.object(Path, 'read_bytes', held):
+            self.convert(self.again)
+        self.assertEqual((len(self.exes()), self.saved()), (2, None), self.log)
+        self.assertFalse([line for line in self.log if 'was replaced' in line])
+        self.finished()
 
     def test_a_cut_after_the_publication(self):
         with patch.object(batch, 'publish_build', side_effect=cut_at('after', True)), \

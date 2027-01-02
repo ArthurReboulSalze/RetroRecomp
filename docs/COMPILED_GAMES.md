@@ -194,8 +194,11 @@ reconversion checks again: a core that cannot make the game leaves it as it is a
 - **The newest save goes on.** Saves are looked at when the core or the title of a game changed since its last conversion, with the game closed. On the
   PlayStation, where each core has its own memory card, and where saves are named after the title (Master System, Game Gear, PlayStation, CD32, CDTV), the newest
   one that is whole and not empty is copied where the new game looks for it. The one that was there gets a dated name beside it
-  (`….2027-01-02_15-30-00.old`): none is deleted. If two have the same date, or one cannot be read, nothing moves. The log says which save is used and where
-  the other is.
+  (`….2027-01-02_15-30-00.old`): none is deleted. If nothing says which is the newest (the same date, or a date to come), the game keeps the save under its name.
+  One that cannot be read at that moment is looked at again at the next conversion. The log names both saves.
+- The games of one Amiga archive share one folder of saves: it is only added to, never replaced.
+- On the Master System and the Game Gear, a « last session » older than the save that goes on is set aside at the next start, so that it cannot bring the
+  older save back.
 - Copies of the same original made with the former core are removed without a question, renamed or not. Copies made with the same core are still asked about.
 - An Amiga game made from another archive of the same install counts as the same game. Its saves are then copied; its quick states, its last session and its
   play record (F12) belong to the former file and stay behind. Copies of that former game under other names stay too, and so does one whose report is

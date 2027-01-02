@@ -12,7 +12,8 @@ replaces the version made with the former core. When it is not certain that a fi
   gave the game already.
 - **The newest save goes on** when a game's core or title changes, on the PlayStation (each core has its own memory card), the Master System, the
   Game Gear, the CD32 and the CDTV. It is copied; the older one that was in its place gets a dated name beside it, and none is deleted. An empty
-  card, a damaged file or two equal dates move nothing. The card of « Reconvert with… » says so in all languages.
+  card, a damaged file, two equal dates or a date to come move nothing. An older « last session » of a Master System or Game Gear game is then set
+  aside, so that it cannot bring the older save back. The card of « Reconvert with… » says so in all languages.
 - Renamed copies made with the former core are removed without a question, to the Recycle Bin where the drive has one. Copies made with the
   same core are still asked about. A PAL copy beside an NTSC game stays.
 - The same file converted in another video standard is still one game: the new version replaces the former, and the log now says « Sonic: the PAL

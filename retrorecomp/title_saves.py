@@ -5,10 +5,18 @@ when the same dump is made again under another title; and the PlayStation's two 
 closed (batch._Conversion.carry_saves, once for each core and title: `SAVED_AS`), the newest save this dump has is copied where the new game
 looks for it (`follow`):
 - only a save that is whole and holds something is taken: PSXRecomp makes an empty card at its first start, and a blank memory is no save;
-- one that is there already is first renamed beside itself, `<its name>.<its date>.old`: nothing is deleted or written over, and no game reads
-  that name; the one that was copied stays where it is;
-- two saves of the same date, or one that says none or cannot be read: nothing moves;
-- one line of the log says which save the game goes on with and where the other is.
+- it is copied whole under a temporary name first; then the one that is there is renamed beside itself, `<its name>.<its date>.old`, and the copy
+  takes its place; if that fails, the first gets its name back. Nothing is deleted or written over, and the one that was copied stays;
+- when nothing says which of two is the newest (the same date, none, one to come), the one under the game's name stays as it is and the other
+  where it is;
+- when one cannot be read now, nothing is done and the work is not ended (`NotNow`): the next conversion looks again;
+- one line of the log names both.
+
+**« Resume last session ».** A last session holds the save of its time and writes it back when it is loaded. The kit (rrhk_resume.inc,
+resume_save_moved) loads one without a mark, and sets one aside, with its date, when the mark beside it (`<last>.save`) is empty. Only the Master
+System and the Game Gear may leave one without a mark: `Named.session` is theirs, and an empty mark is written beside a session older than the
+save the game goes on with. The PlayStation has no last session on either core; the Amigas, the CD32 and the CDTV always leave a mark of the saves
+they knew (`RrhkMachine.resume_save`), which another save no longer matches.
 
 `NAMED`: for each machine with several cores (machine_cores.CORES), read in its games' native code, the spelling of the title and the files:
 - Master System, Game Gear: cart_save.c, RR16_STATE_NAME = the title's slug (sega8_conversion.py);
@@ -29,11 +37,16 @@ from pathlib import Path
 import shutil
 import time
 
-from .psxr_cards import PLACES
+from .psxr_cards import PLACES, _name
 
 # In the game's report: the core and the title whose saves were looked at last. Another one, or none: they are at the next conversion.
 SAVED_AS = 'saves_named'
 SLUG, FILE_NAME = 'slug', 'file name'
+DAY = 86_400 * 10**9            # a date later than now by more is no date
+
+
+class NotNow(OSError):
+    """A save could not be read: nothing was touched, and it is looked at again at the next conversion. Its text is the line for the log."""
 
 
 def _card(data: bytes, identity: str) -> bool:
@@ -59,10 +72,11 @@ class Named:
     suffix: str
     holds: object               # (bytes, the dump's SHA-256) -> whether it is whole and not empty
     settings: tuple = ()        # (folder, suffix) of what is copied only where there is none
+    session: str = ''           # the last session of a game that may leave it without a mark, by the title and the dump
 
 
 DISC = Named(FILE_NAME, {'': Path('datas/saves')}, '.rrsram', _memory)
-SEGA8 = Named(SLUG, {'': Path('datas/saves')}, '.rrsram', _memory)
+SEGA8 = Named(SLUG, {'': Path('datas/saves')}, '.rrsram', _memory, session='datas/games/{name}-{dump}/{name}-quicksave.state.last')
 NAMED = {'sms': SEGA8, 'gg': SEGA8, 'cd32': DISC, 'cdtv': DISC, 'amiga': None, 'a1200': None,
          'psx': Named(FILE_NAME, PLACES, '.mcr', _card, ((Path('datas/ports'), '.cfg'),))}
 
@@ -78,7 +92,7 @@ def stem(system: str, title: str) -> str:
 
 def follow(system: str, folder: Path, title: str, identity: str, core: str) -> list[str]:
     """Give the game now made under `title` with `core`, in the games folder `folder`, the newest save of its dump (see the module's text). The
-    lines for the log. OSError: what was there is still there, under its name or its dated one, and the next conversion looks again."""
+    lines for the log. OSError: what was there is still there, and the next conversion looks again (`NotNow` has the line for it)."""
     named, folder = NAMED.get(system), Path(folder)
     if not named:
         return []
@@ -90,7 +104,9 @@ def follow(system: str, folder: Path, title: str, identity: str, core: str) -> l
             copy_new(max(found, key=lambda path: path.stat().st_mtime_ns), wanted)
     wanted = folder / named.places.get(core, named.places.get('')) / f'{name}-{identity[:12]}{named.suffix}'
     files = [path for place in dict.fromkeys(named.places.values()) for path in _of_dump(folder / place, identity, named.suffix)]
-    said = newest({path: _read(path) for path in files}, wanted, folder, lambda data: named.holds(data, identity), copy_new)
+    session = folder / named.session.format(name=name, dump=identity[:12]) if named.session else None
+    said = newest({path: _read(path) for path in files}, wanted, folder, lambda data: named.holds(data, identity), _copy,
+                  lambda when: _past(session, when))
     return [said] if said else []
 
 
@@ -102,60 +118,95 @@ def _of_dump(folder: Path, identity: str, suffix: str) -> list[Path]:
         return []
 
 
+def date_of(path: Path) -> int | None:
+    """When a save was written, None when its date says nothing. OSError when it cannot be asked."""
+    when = path.stat().st_mtime_ns
+    return when if 0 < when <= time.time_ns() + DAY else None
+
+
 def _read(path: Path):
-    """(its date, its bytes), None when it says neither."""
+    """(its date, its bytes), None when it cannot be read now."""
     try:
-        when = path.stat().st_mtime_ns
-        return (when, path.read_bytes()) if when > 0 else None
+        return date_of(path), path.read_bytes()
     except OSError:
         return None
 
 
-def newest(saves: dict, wanted: Path, folder: Path, holds, copy) -> str:
-    """The one rule, for a file or a folder of saves: `saves`: {its path: (its date, its content), None when unreadable}, `wanted`: where the game
-    looks. The sentence for the log, '' when there is nothing to do nor to say."""
-    where = lambda path: path.relative_to(folder).as_posix()
+def _past(session: Path | None, when: int | None) -> None:
+    """The kit sets this last session aside at the next start when it is older than the save (`when`; None: another save is being brought)."""
+    if session is not None and session.is_file() and (when is None or session.stat().st_mtime_ns < when):
+        session.with_name(session.name + '.save').write_bytes(b'')
+
+
+def newest(saves: dict, wanted: Path, folder: Path, holds, copy, past=lambda when: None) -> str:
+    """The one rule, for a file or a folder of saves. `saves`: {its path: (its date or None, its content), None when it cannot be read now};
+    `wanted`: where the game looks; `holds`: whether a content is whole and not empty; `copy`: (source, temporary name); `past`: told which save the
+    game goes on with. The sentence for the log, '' when there is nothing to do nor to say."""
+    where = lambda paths: ', '.join(path.relative_to(folder).as_posix() for path in paths)
+    held = [path for path, found in saves.items() if found is None]
+    if held:
+        raise NotNow(f'{where(held)} cannot be read now: no save is moved; the next conversion looks again.')
     here = saves.get(wanted)
-    others = {path: found for path, found in saves.items() if path != wanted and (found is None or holds(found[1]))}
     there = here is not None and holds(here[1])
-    others = {path: found for path, found in others.items() if found is None or not there or found[1] != here[1]}
+    others = {path: found for path, found in saves.items() if path != wanted and holds(found[1]) and not (there and found[1] == here[1])}
     if not others:
+        if there and here[0] is not None:
+            past(here[0])
         return ''
-    stays = 'the game goes on with ' + where(wanted) if os.path.lexists(wanted) else 'the game starts with no save'
-    if None in others.values() or os.path.lexists(wanted) and here is None:
-        return f'its saves do not all say their date: none is moved; {stays}, the others stay in {", ".join(map(where, others))}.'
-    best = max(others, key=lambda path: others[path][0])
-    rivals = [found for path, found in (*others.items(), *([(wanted, here)] if there else ())) if found[0] == others[best][0]]
-    if any(found[1] != others[best][1] for found in rivals):
-        return f'two of its saves have the same date: none is moved; {stays}, the others stay in {", ".join(map(where, others))}.'
+    best = max(others, key=lambda path: others[path][0] or 0)
+    rivals = [found for found in (*others.values(), *([here] if there else ())) if found[1] != others[best][1]]
+    if rivals and (others[best][0] is None or any(found[0] in (None, others[best][0]) for found in rivals)):
+        goes_on = f'the game goes on with {where([wanted])}' if here is not None else 'the game starts with no save'
+        return f'nothing says which of its saves is the newest (the same date, or one that cannot be right): none is moved; {goes_on}, {where(others)} stays.'
     if there and here[0] > others[best][0]:
-        return f'{stays}, its newest save; the other stays in {", ".join(map(where, others))}.'
-    aside = ''
-    if here is not None:
-        old = dated(wanted, here[0])
-        os.rename(wanted, old)
-        aside = f'; the one that was there is now {where(old)}'
-    if not copy(best, wanted):
-        raise FileExistsError(wanted)
-    return f'the game goes on with its newest save, {where(wanted)}, a copy of {where(best)}, which stays{aside}.'
+        past(here[0])
+        return f'the game goes on with {where([wanted])}, its newest save; the other stays in {where(others)}.'
+    part, old = wanted.with_name(wanted.name + '.part'), None           # no game reads that name
+    wanted.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        copy(best, part)
+        past(None)
+        if here is not None:
+            old = dated(wanted, here[0])
+            os.rename(wanted, old)
+        try:
+            _name(part, wanted)
+        except OSError:
+            if old is not None and not os.path.lexists(wanted):
+                os.rename(old, wanted)
+            raise
+    finally:
+        _discard(part)
+    aside = f'; the one that was there is now {where([old])}' if old is not None else ''
+    return f'the game goes on with its newest save, {where([wanted])}, a copy of {where([best])}, which stays{aside}.'
 
 
-def dated(path: Path, when: int) -> Path:
-    """`<name>.<date>.old` beside it, a name nothing has."""
-    date, number = time.strftime('%Y-%m-%d_%H-%M-%S', time.localtime(when / 1e9)), 1
+def _discard(part: Path) -> None:
+    if part.is_dir():
+        shutil.rmtree(part, ignore_errors=True)
+    else:
+        part.unlink(missing_ok=True)
+
+
+def dated(path: Path, when: int | None) -> Path:
+    """`<name>.<date>.old` beside it, a name nothing has; the present date for one that has none."""
+    date, number = time.strftime('%Y-%m-%d_%H-%M-%S', time.localtime(when / 1e9 if when else None)), 1
     while os.path.lexists(aside := path.with_name(f'{path.name}.{date}{f"-{number}" if number > 1 else ""}.old')):
         number += 1
     return aside
 
 
+def _copy(source: Path, part: Path) -> None:
+    part.write_bytes(source.read_bytes())
+    shutil.copystat(source, part)
+
+
 def copy_new(source: Path, wanted: Path) -> bool:
     """`source` copied whole, with its date, under the name `wanted`, never over a file: False when one is there."""
-    from .psxr_cards import _name
     wanted.parent.mkdir(parents=True, exist_ok=True)
-    part = wanted.with_name(wanted.name + '.part')          # no game reads that name: a copy that stops half way is no save
+    part = wanted.with_name(wanted.name + '.part')
     try:
-        part.write_bytes(source.read_bytes())
-        shutil.copystat(source, part)
+        _copy(source, part)
         _name(part, wanted)
         return True
     except FileExistsError:

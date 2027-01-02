@@ -231,30 +231,40 @@ def carry_saves(machine_folder, former: dict, report: dict) -> str:
             shutil.copyfile(before / name, own / name)
     if source == wanted:
         return ''
-    from .title_saves import newest
-    return newest({path: _saved(path) for path in (source, wanted) if path.is_dir()}, wanted, Path(machine_folder), bool, _copy_folder)
+    from .title_saves import NotNow, newest
+    saves = {path: _saved(path) for path in (source, wanted) if path.is_dir()}
+    if not any((each.get('rom') or {}).get('archive_sha256') for each in (former, report)):
+        return newest(saves, wanted, Path(machine_folder), bool, _copy_folder)
+    # An archive of several games: its folder holds the saves of all, and nothing says whose each file is. It is only added to.
+    places = [path.relative_to(machine_folder).as_posix() for path in (source, wanted)]
+    if None in saves.values():
+        raise NotNow(f'the saves in {" or ".join(places)} cannot be read now: none is copied; the next conversion looks again.')
+    here, there = (saves.get(path, (None, {}))[1] for path in (wanted, source))
+    missing = [name for name in there if not (wanted / name).exists()]
+    for name in missing:
+        from .title_saves import copy_new
+        copy_new(source / name, wanted / name)
+    if not missing and all(here.get(name) == there[name] for name in there):
+        return ''
+    return (f'its archive holds several games, which share their saves: {len(missing)} file(s) it did not have were copied from {places[0]} to {places[1]}; '
+            'every save that was there stays as it is, in both.')
 
 
 def _saved(folder: Path):
-    """(the date of the newest file saved there, {its path: its bytes} of the ones that hold something), None when one cannot be read."""
+    """(the date of the newest file saved there, None when one says none; {its path: its bytes} of the ones that hold something), None when one cannot
+    be read now."""
+    from .title_saves import date_of
     try:
         files = [path for path in folder.rglob('*') if path.is_file() and path.stat().st_size]
-        when = max((path.stat().st_mtime_ns for path in files), default=1)
-        return (when, {path.relative_to(folder).as_posix(): path.read_bytes() for path in files}) if when > 0 else None
+        dates = [date_of(path) for path in files]
+        return None if None in dates or not dates else max(dates), {path.relative_to(folder).as_posix(): path.read_bytes() for path in files}
     except OSError:
         return None
 
 
-def _copy_folder(source: Path, wanted: Path) -> bool:
-    wanted.parent.mkdir(parents=True, exist_ok=True)
-    part = wanted.with_name(wanted.name + '.part')
+def _copy_folder(source: Path, part: Path) -> None:
     shutil.rmtree(part, ignore_errors=True)
-    try:
-        shutil.copytree(source, part)
-        os.rename(part, wanted)
-    finally:
-        shutil.rmtree(part, ignore_errors=True)
-    return True
+    shutil.copytree(source, part)
 
 
 def _slave_of(report) -> str | None:

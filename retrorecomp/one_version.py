@@ -612,6 +612,7 @@ def _carry(profile, folder: Path, former: dict, identity: str, report: dict, tar
     from .game_details import Cards
     from .game_profiles import profile_path
     from .same_game import carry_saves
+    from .title_saves import NotNow
     system = profile.id
 
     def name():
@@ -628,6 +629,8 @@ def _carry(profile, folder: Path, former: dict, identity: str, report: dict, tar
                        ('cover', lambda: Cards().carry(_game(system, former['identity']), _game(system, identity))), ('name in the list', name)):
         try:
             said = step()
+        except NotNow as held:
+            said, whole = str(held), False
         except Exception as error:          # noqa: BLE001 - the former one's are only read: they are still there
             said, whole = f'its {what} could not be copied from the former version ({error}); they stay where they are.', False
         if isinstance(said, str) and said:

@@ -1065,7 +1065,7 @@ class _Conversion:
             report['core_instead'] = self.core_instead
         if self.version is not None or self.former_report.get(one_version.FORMER_FACTS):
             one_version.with_former_facts(self.former_report, report)
-        if self.former_report.get(title_saves.SAVED_AS):    # until they are looked at again: carry_saves
+        if (saved := self.former_report.get(title_saves.SAVED_AS)) and saved == self.saved_as():     # another core or title: they are to be looked at (carry_saves)
             report[title_saves.SAVED_AS] = self.former_report[title_saves.SAVED_AS]
         if self.former_report.get(one_version.REPLACES):         # not ended yet (one_version.resume): it waits for the next conversion
             report[one_version.REPLACES] = self.former_report[one_version.REPLACES]
@@ -1327,6 +1327,10 @@ class _Conversion:
                                    **({'core': self.core.id} if self.other_core else {})}
         self.report = _write_report(self.report_path, report)
 
+    def saved_as(self) -> str:
+        """The core and the title this game's saves go by (title_saves.SAVED_AS), '' where they do not."""
+        return f'{self.core.id}/{title_saves.stem(self.system.id, self.item.title)}' if self.core and title_saves.NAMED.get(self.system.id) else ''
+
     def carry_saves(self):
         """The newest save follows the player when the game's core or its title is another than at its last conversion (title_saves; a machine whose
         cores keep saves apart has its own words: `machine_cores.Core.carry_saves`). The game is delivered already: what goes wrong here, Stop
@@ -1336,12 +1340,12 @@ class _Conversion:
         place = next((core.carry_saves for core in machine_cores.cores(system) if getattr(core, 'carry_saves', '')), '')
         if self.core is None or not place and not title_saves.NAMED.get(system):
             return
-        now = f'{self.core.id}/{title_saves.stem(system, self.item.title)}' if title_saves.NAMED.get(system) else ''
+        now = self.saved_as()
         if now and self.report.get(title_saves.SAVED_AS) == now:
             return
         try:
             if self.pending or player_copies.game_running([self.target, *self.previous_executables, *self.copies]):
-                if self.other_core or self.report.get(title_saves.SAVED_AS):
+                if self.other_core or self.former_report.get(title_saves.SAVED_AS):
                     self.emit(f'{self.item.title}: it is open, so the saves of its other core or title were not looked at: once it is closed, convert it again before you play.')
                 return
             if place:
@@ -1353,6 +1357,8 @@ class _Conversion:
             if now:
                 self.report[title_saves.SAVED_AS] = now
                 atomic_json(self.report_path, self.report)
+        except title_saves.NotNow as held:      # not written down as done: the next conversion looks again
+            self.emit(f'{self.item.title}: {held}')
         except StopRequested:
             self.emit(f"{self.item.title}: Stop was pressed: the saves of this game's other core were not copied; they stay where they are, and the next conversion looks at them again.")
         except Exception as exc:                # whatever a core's own function meets: the game is published, and its row says so
