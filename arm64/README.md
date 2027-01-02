@@ -77,7 +77,7 @@ on a PC, unchanged. Nothing here is released, signed for others or offered to pl
 | `Library.java` | the games found, what the PC says of each one, and what belongs to the player: favourites, names, last played, order |
 | `Saves.java` | the player's saves in one file, out of the app and back: a zip with a manifest and a digest for each file, read whole before anything is changed |
 | `shared.py`, `Shared.java` | what the app takes from the converter as it is: the machines, the words in eight languages, the themes, the font; and the app's own words |
-| `AndroidManifest.xml`, `Play.java`, `Clear.java` | the app; an LCD handheld on the whole screen, or alone over what the phone was showing; a game's screen, turned or upright, made brighter while a CRT or LCD look darkens the picture (nothing is written in the phone's settings) |
+| `AndroidManifest.xml`, `Play.java`, `Clear.java`, `Consoles.java`, `Open.java` | the app; an LCD handheld on the whole screen, or alone over the home screen, where a widget is its sign (`Open.java`: the way from the one to the other); a game's screen, turned or upright, made brighter while a CRT or LCD look darkens the picture (nothing is written in the phone's settings) |
 | (in `build_app.sh`) | one line added to SDL's `SDLControllerManager.java`, marked there: only what has a pad's buttons is a pad (`Play.isPad`). A Xiaomi's fingerprint reader says it is a joystick |
 | `Bars.java` | the phone's own bars, asked for in the way of Android 10 or of the later ones |
 | `Pad.java`, `Console.java`, `Keys.java` | the buttons on the screen, given to the game as a pad, hidden when a real pad is there; each console's own shapes and names; the computers' keyboards and the ColecoVision's keypad |

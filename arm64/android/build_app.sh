@@ -11,7 +11,7 @@ PY=${RR_PILLOW_PYTHON:-python3}; J=${RR_ANDROID_TOOLS:?}; X=$J/aapt2; [ -f "$X" 
 # Its version: the converter's, and which beta of it. The number Android compares grows with both (1.20.0-beta.2: 1200002), so an update is never taken for an older app.
 VERSION=$(sed -n 's/^__version__ = "\(.*\)"/\1/p' "$TOP/retrorecomp/__init__.py"); BETA=${RR_ANDROID_BETA:-1}
 CODE=${RR_ANDROID_CODE:-$(echo "$VERSION" | awk -F. -v b="$BETA" '{print $1 * 1000000 + $2 * 10000 + $3 * 100 + b}')}; VERSION=$VERSION-beta.$BETA
-rm -rf "$W"; mkdir -p "$W"/{src,classes,dex,res/mipmap-anydpi-v26,res/mipmap-xxxhdpi,res/values,lib/arm64-v8a,R}
+rm -rf "$W"; mkdir -p "$W"/{src,classes,dex,res/mipmap-anydpi-v26,res/mipmap-xxxhdpi,res/values,res/xml,res/layout,lib/arm64-v8a,R}
 cp "$ARM64"/android/app/src/*.java "$W/src/"; cp -r "$L/java" "$W/sdl"; cp "$L"/lib/arm64-v8a/*.so "$W/lib/arm64-v8a/"; cp "$TOP/assets/Retro-Recomp-icon-256.png" "$W/icon.png"; cp "$PHONE/app/Sign.java" "$W/"
 MORE=(); [ -z "${RR_ANDROID_PACKAGE:-}" ] || MORE=(--rename-manifest-package "$RR_ANDROID_PACKAGE")
 sed -e "s/@CODE@/$CODE/; s/@VERSION@/$VERSION/; s/@LABEL@/${RR_ANDROID_LABEL:-Retro-Recomp Beta}/; s/@API@/$API/; s/@DEBUG@/${RR_ANDROID_DEBUG:-false}/g" "$ARM64/android/app/AndroidManifest.xml" > "$W/AndroidManifest.xml"; cd "$W"
@@ -25,6 +25,11 @@ cat > res/values/values.xml <<'V'
 <style name="App" parent="@android:style/Theme.DeviceDefault.NoActionBar"><item name="android:windowBackground">@color/black</item><item name="android:isLightTheme">false</item><item name="android:forceDarkAllowed">false</item><item name="android:windowLayoutInDisplayCutoutMode">shortEdges</item></style>
 <style name="Clear" parent="@style/App"><item name="android:windowIsTranslucent">true</item><item name="android:windowBackground">@android:color/transparent</item><item name="android:backgroundDimEnabled">false</item></style></resources>
 V
+# A console on the home screen (Consoles.java). It is put there from a game's own panel alone: the phone's list of widgets does not offer one with no game in it.
+for one in console:180:110 console_tall:110:180; do IFS=: read -r name wide high <<< "$one"
+  echo '<?xml version="1.0" encoding="utf-8"?><appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android" android:minWidth="'$wide'dp" android:minHeight="'$high'dp" android:minResizeWidth="60dp" android:minResizeHeight="60dp" android:resizeMode="horizontal|vertical" android:widgetCategory="home_screen" android:widgetFeatures="hide_from_picker" android:updatePeriodMillis="0" android:initialLayout="@layout/console" android:previewImage="@mipmap/icon"/>' > res/xml/$name.xml
+done
+echo '<?xml version="1.0" encoding="utf-8"?><FrameLayout xmlns:android="http://schemas.android.com/apk/res/android" android:id="@android:id/background" android:clipToOutline="true" android:layout_width="match_parent" android:layout_height="match_parent"><ImageView android:id="@+id/console" android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="fitCenter"/></FrameLayout>' > res/layout/console.xml
 # One change in SDL's own classes, marked there: what is a pad is ours to say (Play.isPad). The build stops when the line is not found.
 $PY -I - "$W/sdl/org/libsdl/app/SDLControllerManager.java" <<'P'
 import sys

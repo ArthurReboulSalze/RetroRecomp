@@ -101,7 +101,7 @@ public class Games extends Activity {
     private void look() {
         behind.execute(() -> {
             List<Library.Game> found = library.scan();
-            runOnUiThread(() -> { if (isDestroyed()) return; library.take(found); boolean first = !read; read = true; fill(first); });
+            runOnUiThread(() -> { if (isDestroyed()) return; library.take(found); Consoles.again(this); boolean first = !read; read = true; fill(first); });
         });
     }
 
@@ -452,6 +452,10 @@ public class Games extends Activity {
         keyboard(false);
         Sheet s = new Sheet(this, false, g, g.title, about(g, "\n", true), this::shut);
         s.row(R.drawable.i_play, Shared.say("play"), null, true, () -> { s.close(); play(g); });
+        if (g.console.equals(Play.HANDHELDS)) {
+            s.row(R.drawable.i_over, Shared.say("over_home"), null, false, () -> { s.close(); if (may(g)) Open.home(this, g); });
+            if (Consoles.can(this)) s.row(R.drawable.i_put, Shared.say("to_home"), null, false, () -> { s.close(); Consoles.pin(this, g); });
+        }
         s.row(R.drawable.i_star, Shared.say(g.favorite ? "favorite_remove" : "favorite_add"), null, false, () -> { s.close(); library.favorite(g); fill(false); });
         TextView[] order = new TextView[1];
         order[0] = s.row(R.drawable.i_sort, Shared.say("sort"), Shared.say(library.order()), false, () -> { library.nextOrder(); order[0].setText(Shared.say(library.order())); fill(false); wall.stay(g.key); });
@@ -466,7 +470,7 @@ public class Games extends Activity {
     }
     private void delete(Library.Game g) {
         Sheet q = new Sheet(this, true, null, Shared.say("delete_question", "title", g.title), Shared.say("delete_note"), this::shut);
-        q.buttons(Shared.say("cancel"), Shared.say("delete_yes"), () -> { q.close(); if (moving) return; library.delete(g); fill(false); });
+        q.buttons(Shared.say("cancel"), Shared.say("delete_yes"), () -> { q.close(); if (moving) return; library.delete(g); fill(false); Consoles.again(this); });
         open(q, () -> delete(g));
     }
     private void rename(Library.Game g, String text) {
@@ -809,10 +813,13 @@ public class Games extends Activity {
     // ---- a game
 
     private void play(Library.Game g) {
-        if (g == null || starting || launched || moving) return;
-        if (g.contract > CONTRACT) { say("newer"); return; }            // made by a computer that is ahead of this app
+        if (may(g)) play(g.file.getPath(), null, 60);
+    }
+    private boolean may(Library.Game g) {
+        if (g == null || starting || launched || moving) return false;
+        if (g.contract > CONTRACT) { say("newer"); return false; }      // made by a computer that is ahead of this app
         library.played(g);
-        play(g.file.getPath(), null, 60);
+        return true;
     }
     /** Every game runs in the one process `:game`, which ends with it: the one before may still be closing, and would take this one with it. */
     private void play(String game, String[] args, int tries) {
@@ -821,6 +828,7 @@ public class Games extends Activity {
         starting = false;
         if (closing()) { say("busy"); return; }                      // still there after three seconds: it is no game that closes, and two cannot share it
         launched = true;
+        Open.alone(this, game, ":clear");
         try { saves.speak(new File(game).getParentFile().getName(), Shared.language); } catch (IOException e) { android.util.Log.w("Retro-Recomp", "the games' language", e); }      // it plays in English then
         startActivityForResult(new Intent(this, Play.class).putExtra("game", game).putExtra("args", args), GAME);
     }

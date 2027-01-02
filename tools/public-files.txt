@@ -72,11 +72,13 @@ arm64/android/app/src/Bars.java
 arm64/android/app/src/Calls.java
 arm64/android/app/src/Clear.java
 arm64/android/app/src/Console.java
+arm64/android/app/src/Consoles.java
 arm64/android/app/src/FromPc.java
 arm64/android/app/src/Games.java
 arm64/android/app/src/Keys.java
 arm64/android/app/src/Library.java
 arm64/android/app/src/Link.java
+arm64/android/app/src/Open.java
 arm64/android/app/src/Pad.java
 arm64/android/app/src/Play.java
 arm64/android/app/src/Saves.java

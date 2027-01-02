@@ -24,7 +24,7 @@ WORD = 'c0de' * 8
 class FakePhone:
     """What the phone's Calls.java answers (arm64/android/app/check_link.py runs that file itself). `cut`: closes the connection in the middle of a game, that many times; `spoil`: writes a wrong byte, that many times."""
 
-    def __init__(self, code='482915', wanted=()):
+    def __init__(self, code='482915', wanted=(), parts=None):
         self.code, self.token, self.wanted, self.offered = code, WORD, [list(one) for one in wanted], None
         self.steps, self.files, self.told, self.pieces, self.cut, self.spoil, self.lose, self.full = [], {}, [], {}, 0, 0, 0, False
         self.dumps = {}                 # which game a name was when it was ticked, when the list says another since
@@ -42,7 +42,7 @@ class FakePhone:
                 self.wfile.write(data)
 
             def asked(self):
-                return {'wanted': [{'console': c, 'file': f, 'identity': phone.dumps.get(f, f)} for c, f in phone.wanted], 'listed': phone.offered is not None}
+                return {'wanted': [{'console': c, 'file': f, 'identity': phone.dumps.get(f, f)} for c, f in phone.wanted], 'listed': phone.offered is not None, **({'parts': parts} if parts else {})}
 
             def known(self, digest):
                 number, _, proof = self.headers.get('X-Proof', ' ').partition(' ')
@@ -143,6 +143,8 @@ class PhoneLinkTests(unittest.TestCase):
         (folder / 'game').write_bytes(b'\x7fELF' + row['file'].encode() * 40000)
         (folder / 'card.json').write_text('{"file": "game"}', encoding='utf-8')
         (folder / 'cover.png').write_bytes(b'png')
+        if getattr(self, 'console', False):
+            (folder / 'console.png').write_bytes(b'clear')
         self.made.append(row['file'])
 
     @contextlib.contextmanager
@@ -239,6 +241,16 @@ class PhoneLinkTests(unittest.TestCase):
         self.assertEqual(set(phone.files['Nintendo NES', 'Pokémon']), {'card', 'cover', 'game'})
         self.assertEqual(self.left(), ['nes-0', 'nes-1'])
         self.assertIn(('received', 'Pokémon'), self.seen)
+
+    def test_a_console_cut_out_goes_to_an_app_that_takes_it(self):
+        """The apps before 1.22 refuse a file they do not know: none is sent to them."""
+        for parts, expected in ((None, {'card', 'cover', 'game'}), (['console'], {'card', 'cover', 'console', 'game'})):
+            phone = self.phone(('Nintendo NES', 'Dr. Mario'), **({'parts': parts} if parts else {}))
+            for folder in self.root.glob('nes-*'):
+                shutil.rmtree(folder)
+            self.console = True
+            self.assertEqual(self.transfer(phone), 1)
+            self.assertEqual(set(phone.files['Nintendo NES', 'Dr. Mario']), expected)
 
     def test_what_is_here_goes_before_what_is_to_be_made(self):
         rows = self.rows()

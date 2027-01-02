@@ -46,11 +46,14 @@ final class Library {
     }
 
     /** What the folder holds, read away from the screen's thread; take() then makes it the library. */
-    List<Game> scan() {
+    List<Game> scan() { return scan(null); }
+    /** One machine's games alone, by its folder's name; null: all. */
+    List<Game> scan(String only) {
         List<Game> out = new ArrayList<>();
         File[] consoles = new File(root, "Games").listFiles(File::isDirectory);
         if (consoles == null) return out;
         for (File console : consoles) {
+            if (only != null && !only.equals(console.getName())) continue;
             File[] found = console.listFiles(Library::isGame);
             if (found != null) for (File file : found) out.add(read(console.getName(), file));
         }

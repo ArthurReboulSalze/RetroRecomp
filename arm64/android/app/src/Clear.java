@@ -16,6 +16,8 @@ public final class Clear extends Play {
         Rect from = getIntent().getSourceBounds();                   // where the sign that opened it stands, on the whole screen, which the surface covers
         if (from != null) nativeSetenv("RR_ANDROID_AT", from.left + "," + from.top + "," + from.right + "," + from.bottom);
     }
+    /** Its page leaves the list of the last ones used with it: the sign on the home screen opens another. */
+    @Override public void finish() { finishAndRemoveTask(); }
     @Override void surface(SDLSurface s) {
         s.setZOrderOnTop(true);
         s.getHolder().setFormat(PixelFormat.TRANSLUCENT);

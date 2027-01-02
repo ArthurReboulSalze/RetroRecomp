@@ -39,7 +39,7 @@ final class Shared {
 
     private Shared() { }
 
-    static void load(Context app) {
+    static synchronized void load(Context app) {
         if (own != null) return;
         try {
             AssetManager from = app.getAssets();
