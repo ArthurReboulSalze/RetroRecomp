@@ -98,6 +98,7 @@ More help: [your first game](docs/INSTALLING.md#your-first-game), [Linux](docs/I
 33 machines are statically recompiled, eight more are supported on an emulator core (the asterisk: native code for their main CPU),
 and Adventure (ScummVM) comes beside them: point-and-click games, emulated, [a category of its own](docs/SCUMMVM.md).
 So do the LCD handhelds (Game & Watch), emulated too: each game is its little console, in a window of its shape ([what it is](docs/GAME_AND_WATCH.md)).
+On Linux they were tried on hidden screens only, not yet on a real desktop.
 Each name opens the machine's page: what it takes, and its limits. The table also has [a page of its own](docs/MACHINES.md).
 See too [what each version brought](docs/RELEASE_NOTES.md) and [what is planned](docs/ROADMAP.md#next-machines-order-of-1-december-2026).
 
