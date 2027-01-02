@@ -314,6 +314,8 @@ FIXES = (
                '                extern void rr_quad_for_cpu(const int32_t vx[4], const int32_t vy[4], const int u[4], const int v[4], uint16_t cx, uint16_t cy, uint16_t page, int triangles);\n'
                '                rr_quad_for_cpu(vx, vy, u, v, clut_x, clut_y, tpage, !rej_a + !rej_b);\n            }\n'),
         (9641, '#include "psxr_display.h"\n'))),
+    ('runtime/src/sio.c', '512666cecba09e6c8d330ec4e88740f94aefa971afa84f5d0e31e091407f2c3b', (
+        (3861, '/* What a port answers the console with, for our check of a light gun (psxr_gun.inc). */\nvoid rr_port_answer(int slot, uint8_t out[8]) { pad_fill_status8(slot, out); }\n'),)),
 )
 FIXES = psxr_parts.joined(FIXES)                  # and what is taken out or written again
 # Files of ours put beside the engine's in the copy our builds read: three its sources include, one given before each file of translated code.

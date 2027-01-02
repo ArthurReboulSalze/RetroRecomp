@@ -48,6 +48,7 @@ INPUTS = {
         'native/psxr_machine/psxr_rows.h',      # the engine's CPU picture, a row at a time (psxr_engine.OURS)
         'native/psxr_machine/psxr_card.h',      # the card's picture, filled and reduced by the card (the same)
         'native/psxr_machine/psxr_match.inc',       # a match: the digest and the host's card (psxr_main.c includes it)
+        'native/psxr_machine/psxr_gun.inc',     # the light gun (the same)
         'native/psxr_machine/psxr_display.h',       # where the picture stands on a television's screen (the same)
         'native/psxr_machine/psxr_translated.h',        # the clock inside translated code (the same)
         'native/psxr_machine/psxr_break.h',     # a BREAK that the game handles itself (the same)
