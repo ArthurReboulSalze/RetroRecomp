@@ -388,8 +388,8 @@ def default_roots(preferences):
     return list(dict.fromkeys([games_root(), selected, *feedback_search_paths(preferences).values()]))
 
 
-def _folders(roots, cancel, visited, errors, enter=lambda folder: True):
-    """(folder, its files) under `roots`, each once. `enter`: False for a folder that is not walked, nor what it holds."""
+def _folders(roots, cancel, visited, errors):
+    """(folder, its files) under `roots`, each once."""
     seen = set()
     for root in roots:
         root = Path(root).resolve()
@@ -411,8 +411,14 @@ def _folders(roots, cancel, visited, errors, enter=lambda folder: True):
             visited.add(folder)
             errors.update(folder / name for name in dirs if linked(folder / name))
             dirs[:] = [name for name in dirs if name.casefold() not in SKIP
-                       and enter(folder / name) and not linked(folder / name)] if len(folder.relative_to(root).parts) < 12 else []
+                       and not linked(folder / name)] if len(folder.relative_to(root).parts) < 12 else []
             yield folder, files
+
+
+def folder_files(folder) -> list:
+    """The names of a folder's files, as `_folders` gives them."""
+    with os.scandir(folder) as entries:
+        return [entry.name for entry in entries if not entry.is_dir()]
 
 
 def _platform(path):
@@ -468,6 +474,19 @@ def game_from_report(path, folder=None, *, source='', keep=None):
                 level='' if data.get('rebuilt') else report_level(data), rebuilt=bool(data.get('rebuilt')),
                 missing_hardware=report_missing_hardware(data), no_session=bool(no_session(data)),
                 core=machine_cores.row_core(system, data))
+
+
+DAY = 86_400 * 10**9
+
+
+def report_sizes(data) -> set:
+    """The sizes a report gives its executable: packed, as it was before, or as an older converter wrote it."""
+    found = set()
+    for place, key in ((data or {}, 'executable_bytes'), *((((data or {}).get(name) or {}).get(part) or {}, 'bytes')
+                                                          for name in ('packing', 'packed') for part in ('published', 'unpacked'))):
+        if isinstance(place, dict) and isinstance(place.get(key), int):
+            found.add(place[key])
+    return found
 
 
 def report_missing_hardware(data) -> list | None:
@@ -669,7 +688,10 @@ def _refresh(game, preferences=None, *, verify_binary=False, read=None):
         changed = bool(expected and expected != game.digest)
     elif different:
         game.digest = ''
-    game.size, game.modified = stat.st_size, stat.st_mtime_ns
+    # A bundle put by hand in this game's place is another thing under its name: the row keeps the figures of the file it knew, so that the scan and the
+    # search for bundles, which open no file the list knows as it is, look at this one.
+    if not (game.modified and different and is_bundle(path)):
+        game.size, game.modified = stat.st_size, stat.st_mtime_ns
     game.receipt_hash = expected
     game.target = platform
     old = feedback(report)
@@ -753,11 +775,11 @@ class ExeRead:
 
     def __init__(self, cancel=None):
         self.cancel, self.sha, self.versions, self.carry, self.size, self.brand = cancel, hashlib.sha256(), set(), b'', 0, False
+        self.markers = 0
         self.hashing, self.hasher = None, ThreadPoolExecutor(1)        # the hash of a piece beside the search in it: hashlib frees the interpreter
 
     def __call__(self, data):
-        if self.cancel is not None and self.cancel.is_set():
-            raise Stopped
+        self.go_on()
         if self.hashing is not None:
             self.hashing.result()
         self.hashing = self.hasher.submit(self.sha.update, data)
@@ -767,6 +789,15 @@ class ExeRead:
             self.brand = self.brand or b'[Retro-Recomp]' in edge or b'[Retro-Recomp]' in data
         self.brand = self.brand or BRAND in edge or BRAND in data
         self.carry, self.size = (self.carry + data)[-64:] if len(data) < 64 else data[-64:], self.size + len(data)
+
+    def go_on(self):
+        if self.cancel is not None and self.cancel.is_set():
+            raise Stopped
+
+    @property
+    def several(self) -> bool:
+        """Two games' markers were met, and the read ended there: that is an answer."""
+        return self.markers > 1
 
     def facts(self):
         """As `_exe_facts`."""
@@ -940,7 +971,9 @@ class ExeIndex:
         return platform == '' or (platform in PLATFORMS and isinstance(identity, str)
                                   and (not identity or bool(SHA.fullmatch(identity)))
                                   and ('record' not in entry or trailer_identity(entry['record']) is not None)
-                                  and entry.get('branded') in (None, True, False))
+                                  and entry.get('branded') in (None, True, False)
+                                  # « no game inside » counts once the file was read to its end: a read that failed was kept as that answer up to 1.20.0
+                                  and bool(identity or 'record' in entry or entry.get('bundle') or entry.get('whole')))
 
     def disproved(self, path, entry) -> bool:
         """The file itself says otherwise than `entry` did (it is read again unless this object already read it; `read` then
@@ -973,7 +1006,9 @@ class ExeIndex:
             if seen.size == mark[0]:
                 self.seen[key] = (mark, seen.facts())
                 if not entry['identity']:
-                    entry['branded'] = seen.brand
+                    entry['branded'], entry['whole'] = seen.brand, True
+            elif not entry['identity'] and not seen.several:
+                raise OSError(f'{path} was not read to its end')
             record = None if entry['identity'] else trailer_record(path)
             if record is not None and trailer_identity(record) is not None:
                 entry['record'] = record
@@ -1241,7 +1276,7 @@ NOT_GAMES = ('.json', '.png', '.jpg', '.desktop', '.ini', '.rrfb', '.cover-backu
 
 
 def scan(inventory, roots, preferences=None, *, cancel=None, progress=lambda n: None, unidentified=None, rebuilt=None,
-         rebuild=True, systems=None, folders=None, within=False, told=None, unknown=None):
+         rebuild=True, systems=None, folders=None, within=False, told=None, unknown=None, away=None):
     """Find the exports under `roots` and refresh the inventory; returns how many were listed. `unidentified`, a list, receives
     the executables that look like ours but could not be listed (no ROM identity, or no console folder for it); `rebuilt`
     those whose missing report this scan rebuilt (`rebuild`: False lists them « Report missing » and writes nothing).
@@ -1249,9 +1284,9 @@ def scan(inventory, roots, preferences=None, *, cancel=None, progress=lambda n: 
     (`folders`, a FolderCache; by default the data folder's) is not read again; in one read again, ExeIndex answers for its
     executables and a report the last scan read, unchanged, gives its row as it is. `within`: the roots are all there is to look at (a folder the
     player adds): no row outside them is checked. `told`, a ScanProgress, hears how far it is; `unknown`, a dictionary, receives {file: why} for what
-    is there and is no game of the list (gui/src/scan.rs, REASONS)."""
+    is there and is no game of the list (gui/src/scan.rs, REASONS); `away`, a set, the folders that could not be read."""
     return Scan(inventory, roots, preferences, cancel or Event(), progress, unidentified, rebuilt, rebuild, systems,
-                folders if folders is not None else FolderCache(data_places.file(FOLDERS_FILE, inventory.directory)), within, told, unknown).run()
+                folders if folders is not None else FolderCache(data_places.file(FOLDERS_FILE, inventory.directory)), within, told, unknown, away).run()
 
 
 class Scan:
@@ -1260,13 +1295,14 @@ class Scan:
     leave (`drop_gone`)."""
 
     def __init__(self, inventory, roots, preferences, cancel, progress, unidentified, rebuilt, rebuild, systems, folders, within=False, told=None,
-                 unknown=None):
+                 unknown=None, away=None):
         self.inventory, self.preferences, self.cancel, self.progress = inventory, preferences, cancel, progress
         self.unidentified = unidentified if unidentified is not None else []
         self.rebuilt = rebuilt if rebuilt is not None else []
         self.rebuild, self.systems, self.folders = rebuild, systems, folders
         self.within, self.told = within, told if told is not None else ScanProgress()
         self.unknown = unknown if unknown is not None else {}
+        self.away = away if away is not None else set()
         self.roots = list(dict.fromkeys(Path(p).resolve() for p in roots))
         self.sources = {}                       # (machine, identity) -> the source ROM the last batch of a root names
         # Indexes made once: the scan asked the whole list, copied, for every file (5,000 games: 25 million steps).
@@ -1291,17 +1327,26 @@ class Scan:
             self.track(row)
         self.read_sources()
         # The folders first, listings only, so that the player is told how far it is out of a real total. Another machine's folder is left as the last
-        # scan found it, with what it holds.
+        # scan found it; one inside it may be this machine's (MSX/MSX2, Mega Drive/Mega-CD).
         places = []
-        for folder, names in _folders(self.roots, self.cancel, self.visited, self.errors, self.looked_at):
-            places.append((folder, names))
-            self.told.counting(len(places), folder)
+        for folder, names in _folders(self.roots, self.cancel, self.visited, self.errors):
+            if self.looked_at(folder):
+                places.append((folder, names))
+                self.told.counting(len(places), folder)
         self.told.counted(len(places), sum(len(names) for _, names in places))
         for folder, names in places:
             if self.cancel.is_set():
                 break
             self.told.reading(folder, folder_system(folder) or '')
-            signature = folder_signature(folder)
+            try:
+                signature, listed = self.look(folder)
+            except OSError:
+                if not gone(folder):            # (deleted since it was counted: its games leave like any other)
+                    self.errors.add(folder)
+                self.told.folder_done(len(names))
+                continue
+            self.told.more(len(listed) - len(names))
+            names = listed
             if self.keep_unchanged(folder, signature):
                 self.told.folder_done(len(names))
             else:
@@ -1315,6 +1360,7 @@ class Scan:
             self.finish_folder(*entry)
         self.told.after('the files of the games listed')
         self.drop_gone()
+        self.away.update(str(folder) for folder in self.errors if folder is not None and not (os.path.lexists(folder) and linked(folder)))
         from .compatibility import update
         self.told.after('what this version of Retro-Recomp changed for each machine')
         update(self.inventory)
@@ -1329,6 +1375,12 @@ class Scan:
     def looked_at(self, folder) -> bool:
         console = folder_system(folder)
         return console is None or self.wanted(console)
+
+    @staticmethod
+    def look(folder) -> tuple:
+        """(a folder's signature, its files), in that order: a file that comes between the two is in the names and not in the signature, so the next scan
+        reads the folder once more. The names taken first, at the count, missed for good a game copied in while the other folders were read."""
+        return folder_signature(folder), folder_files(folder)
 
     def root_of(self, folder):
         """The scanned root that holds `folder`, None outside them."""
@@ -1390,7 +1442,7 @@ class Scan:
             if moved:
                 reused -= {entry[3].key for entry in read if os.path.normcase(str(entry[0])) in moved}
                 read = [entry for entry in read if os.path.normcase(str(entry[0])) not in moved]
-                signature = folder_signature(folder)
+                signature, names = self.look(folder)
         claims, reports = {}, {}
         bundles = (folder / 'datas' / 'bundles').is_dir()
         for report, info, name, game in read:
@@ -1407,6 +1459,7 @@ class Scan:
             if self.cancel.is_set():
                 break
             self.list_claimed(folder, games, reused)
+        self.parsed.clear()                     # nothing reads them after their folder: 66 KB each
         self.deferred.append((folder, names, signature, reports))
 
     def bundle(self, path) -> bool:
@@ -1417,7 +1470,8 @@ class Scan:
         """Whether the executable a report names has to be opened to know that it is no bundle. The first opening of each file costs about a second on a
         hard disk (an antivirus reads it whole): from 24 December 2026 every executable of a folder read again was opened for this, 47 s for 50 games.
         So: not one listed already as it is, and else only where a bundle can be: beside `bundles` (datas/bundles: a bundle makes it, and makes it again
-        when it is played, bundle_files.Finder), or a file put there after the report that names it."""
+        when it is played, bundle_files.Finder), a file put there after the report that names it, or one far older than it whose size the report does
+        not say (a bundle restored from a backup)."""
         try:
             stat = os.stat(game.executable)
         except OSError:
@@ -1425,7 +1479,9 @@ class Scan:
         row = self.by_path.get(game.key)
         if row is not None and row.modified and (row.size, row.modified) == (stat.st_size, stat.st_mtime_ns):
             return False
-        return bundles or stat.st_mtime_ns > report.st_mtime_ns
+        if bundles or stat.st_mtime_ns > report.st_mtime_ns:
+            return True
+        return report.st_mtime_ns - stat.st_mtime_ns > DAY and stat.st_size not in report_sizes(self.parsed.get(os.path.normcase(game.report)))
 
     def read_reports(self, folder):
         """(the folder's reports: (report, its stat, its name, its Game); the keys of the rows taken as they are; the games a
@@ -1639,7 +1695,6 @@ class Scan:
             except OSError:
                 game.status = 'missing'
                 continue
-            if not self.visited or any(path.is_relative_to(root) for root in self.errors):
-                continue
-            if any(parent in self.visited for parent in path.parents) or gone(path):
+            # (asked of the disk now: that its folder was walked at the count says nothing of a drive unplugged since)
+            if not any(path.is_relative_to(root) for root in self.errors if root is not None) and gone(path):
                 self.inventory.leave(game)

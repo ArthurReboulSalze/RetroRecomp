@@ -69,10 +69,15 @@ pub struct End {
     pub same: usize,
     pub updated: usize,
     pub moved: usize,
+    /// Listed, on a drive that is away.
+    pub missing: usize,
+    /// The folders that could not be read.
+    pub away: Vec<String>,
     pub removed: usize,
     pub stopped: bool,
     pub failed: bool,
-    /// (the file's name, why)
+    /// How many files were not recognised, and the first of them: (the file's name, why).
+    pub unrecognised: usize,
     pub unknown: Vec<(String, String)>,
 }
 
@@ -95,7 +100,8 @@ impl Scan {
         let count = |key: &str| said.get(key).num().max(0.0) as usize;
         (self.on, self.stopping) = (false, false);
         self.end = Some(End {
-            added: count("added"), same: count("same"), updated: count("updated"), moved: count("moved"), removed: count("removed"), stopped: said.get("stopped").bool(),
+            added: count("added"), same: count("same"), updated: count("updated"), moved: count("moved"), missing: count("missing"), unrecognised: count("unrecognised").max(said.get("unknown").arr().len()),
+            away: said.get("away").arr().iter().map(|place| place.str().into()).collect(), removed: count("removed"), stopped: said.get("stopped").bool(),
             failed: event.get("error").opt_str().is_some(),
             unknown: said.get("unknown").arr().iter().map(|file| (file.get("name").str().into(), file.get("why").str().into())).collect(),
         });
@@ -192,7 +198,7 @@ impl Ui {
             return Words { title: words.t("scan_failed"), ..Words::default() };
         }
         let mut title = words.f("scan_done", &[("system", of.into()), ("count", end.added.into()), ("same", end.same.into()), ("removed", end.removed.into())]);
-        for (many, key) in [(end.moved, "scan_moved"), (end.updated, "scan_updated")] {
+        for (many, key) in [(end.moved, "scan_moved"), (end.updated, "scan_updated"), (end.missing, "scan_missing")] {
             if many > 0 {
                 title = format!("{title}, {}", words.f(key, &[("count", many.into())]));
             }
@@ -201,8 +207,20 @@ impl Ui {
             title = format!("{title} · {}", words.t("scan_stopped"));
         }
         let named = end.unknown.iter().take(NAMED).map(|(name, why)| why_said(words, name, why)).collect::<Vec<_>>().join(", ");
-        let more = if end.unknown.len() > NAMED { format!(", +{}", end.unknown.len() - NAMED) } else { String::new() };
+        let more = if end.unrecognised > NAMED { format!(", +{}", end.unrecognised - NAMED) } else { String::new() };
         let place = if named.is_empty() { String::new() } else { format!("{}{more}", words.f("scan_unknown", &[("names", named.into())])) };
+        // a folder out of reach comes first: the figures beside it say little
+        let place = match end.away.first() {
+            Some(first) => {
+                let more = if end.away.len() > 1 { format!(", +{}", end.away.len() - 1) } else { String::new() };
+                let away = words.f("scan_away", &[("folder", format!("{first}{more}").into())]);
+                if matches!(scan.what, What::Folder(_)) && end.added + end.same + end.missing == 0 {
+                    return Words { title: away, ..Words::default() };
+                }
+                if place.is_empty() { away } else { format!("{away}  ·  {place}") }
+            }
+            None => place,
+        };
         Words { title, place, ..Words::default() }
     }
 }
@@ -465,6 +483,32 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn a_folder_out_of_reach_is_said_before_the_figures() {
+        let Some(mut app) = app() else { return };
+        app.games_button(Btn::ScanGames);
+        event(&mut app, "games_done", r#"{"error":null,"games":[],"summary":{"added":0,"same":0,"missing":2,"away":["/nas/Games","/old/Games"],"unknown":[{"name":"a.exe","why":"later"}],"unrecognised":240}}"#);
+        let words = app.ui.scan_words(app.ui.games.scan.as_ref().unwrap());
+        assert_eq!(words.title, "All systems: 0 games added, 0 unchanged, 0 removed, 2 out of reach");
+        assert_eq!(words.place, "Cannot be read: /nas/Games, +1. Is its drive connected?  ·  Not recognised: a.exe (made by a later version), +237");
+        app.scan_games(What::Folder(r"/old".into()));
+        event(&mut app, "games_done", r#"{"error":null,"games":[],"summary":{"added":0,"same":0,"away":["/old"],"unknown":[]}}"#);
+        assert_eq!(app.ui.scan_words(app.ui.games.scan.as_ref().unwrap()).title, "Cannot be read: /old. Is its drive connected?");
+    }
+
+    #[test]
+    fn a_list_that_could_not_be_sent_and_a_converter_that_is_gone_leave_no_scan_running() {
+        let Some(mut app) = app() else { return };
+        app.ui.games.list = vec![crate::games::Game { key: "/a".into(), ..Default::default() }];
+        app.games_button(Btn::ScanGames);
+        event(&mut app, "games_done", r#"{"error":"a damaged row","games":null,"summary":null}"#);
+        assert!(app.ui.enabled(Btn::ScanGames) && app.ui.games.list.len() == 1, "the list stays as it was");
+        assert!(app.ui.games.scan.as_ref().unwrap().end.as_ref().unwrap().failed);
+        app.games_button(Btn::ScanGames);
+        app.bridge_closed("gone".into());
+        assert!(app.ui.games.scan.is_none());
     }
 
     #[test]

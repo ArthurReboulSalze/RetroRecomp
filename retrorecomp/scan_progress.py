@@ -43,6 +43,7 @@ class ScanProgress:
         self.folders, self.folder, self.total, self.done = 0, 0, rows, 0
         self.place, self.machine, self.games, self.new, self.last = '', '', set(), 0, 0.0
         self.why, self.reasons, self.held, self.times = '', {}, False, {}
+        self.sizes, self.empty = {}, [0, 0.0]    # {folder read again: its files}; the folders without a game, and their time
         self.here, self.since, self.found = '', time.monotonic(), {}        # the folder read now, since when; {folder: [games, new ones]}
         self.began, self.step = time.monotonic(), time.monotonic()
         self.said, self.over, self.beat = ('', 0.0), threading.Event(), None
@@ -101,6 +102,10 @@ class ScanProgress:
             self.log(f'  {counted(folders, "folder")}, {counted(files, "file")} to look at (counted in {time.monotonic() - self.began:.1f} s)')
 
     # --- a folder ---------------------------------------------------------------------------------------------------------------
+    def more(self, files):
+        """A folder holds so many files more, or fewer, than when it was counted."""
+        self.total = max(self.total + files, 0)
+
     def reading(self, folder, machine):
         self._leave()
         self.here, self.machine = str(folder), machine
@@ -115,12 +120,9 @@ class ScanProgress:
         self.since = now
 
     def read_again(self, why, files=1):
-        """The folder being read is not as the last scan left it; one without a file says nothing."""
-        self.why = why
-        if files:
-            self.reasons[self.here] = why
-            if self.log is not None:
-                self.log(f'  {self.here}: {WHY.get(why, why)}')
+        """The folder being read is not as the last scan left it: its line says why once it is done."""
+        self.why = self.reasons[self.here] = why
+        self.sizes[self.here] = files
 
     def folder_done(self, files):
         self._leave()
@@ -128,9 +130,12 @@ class ScanProgress:
         self.done += files
         games, new = self.found.get(os.path.normcase(self.here), (0, 0))
         again = self.reasons.get(self.here)
-        if self.log is not None and (games or again):
+        if not games:
+            if files or self.sizes.get(self.here):          # said together at the end: a folder of programs the player adds can hold hundreds
+                self.empty = [self.empty[0] + 1, self.empty[1] + self.times[self.here]]
+        elif self.log is not None:
             said = counted(games, 'game') + (f', {new:,} new' if new else '') + ('' if again else ', nothing changed')
-            self.log(f'  {self.here}: {said} ({self.times[self.here]:.1f} s)')
+            self.log(f'  {self.here}: {said} ({self.times[self.here]:.1f} s)' + (f'; {WHY.get(again, again)}' if again else ''))
         self.say()
 
     # --- what is in it --------------------------------------------------------------------------------------------------------
@@ -167,6 +172,9 @@ class ScanProgress:
     def after(self, words):
         """The folders are done: what is left to do, in a few words of the log."""
         self._leave()
+        if self.empty[0] and self.log is not None:
+            self.log(f'  {counted(self.empty[0], "folder")} without a game ({self.empty[1]:.1f} s)')
+        self.empty = [0, 0.0]
         self.here, self.why, self.machine = '', '', ''
         self.at(words)
         self.say(place='')
@@ -179,9 +187,9 @@ class ScanProgress:
         self.say()
 
     # --- the end ------------------------------------------------------------------------------------------------------------------
-    def changes(self, now: dict, unknown=(), stopped=False) -> dict:
+    def changes(self, now: dict, unknown=(), stopped=False, away=(), missing=0) -> dict:
         """What changed between `known` and `now` (the same shape), each told to the log: the sentence the window leaves. A game that is not where it was,
-        and is somewhere new, was moved."""
+        and is somewhere new, was moved. `away`: the folders that cannot be read; `missing`: how many games of `now` are on a drive that is away."""
         before, log = self.known, self.log or (lambda line: None)
         added, gone = sorted(now.keys() - before.keys()), sorted(before.keys() - now.keys())
         places = {}
@@ -208,7 +216,10 @@ class ScanProgress:
             say(now[key][3], 'replaced by another file')
         for key in removed:
             say(before[key][3], 'removed from the list, its file is gone')
-        for path, why in unknown:
+        for place in away:
+            log(f'  cannot be read: {place}')
+        named = list(unknown)[:MOST]
+        for path, why in named:
             say(path, 'not recognised', f'{name(path)} ({UNKNOWN.get(why, why)})')
         for place, changes in sorted(said.items()):
             log(f'  In {place}:')
@@ -217,10 +228,13 @@ class ScanProgress:
                     log(f'    {what}: {words}')
                 if len(files) > MOST:
                     log(f'    {what}: and {len(files) - MOST:,} more')
-        summary = {'added': len(added) - len(moved), 'moved': len(moved), 'same': len(now) - len(added) - len(replaced), 'updated': len(replaced),
-                   'removed': len(removed), 'stopped': stopped, 'unknown': [{'name': os.path.basename(path), 'why': why} for path, why in unknown]}
+        if len(unknown) > len(named):
+            log(f'  not recognised: and {len(unknown) - len(named):,} more')
+        summary = {'added': len(added) - len(moved), 'moved': len(moved), 'same': len(now) - len(added) - len(replaced) - missing, 'updated': len(replaced),
+                   'removed': len(removed), 'missing': missing, 'stopped': stopped, 'away': list(away), 'unrecognised': len(unknown),
+                   'unknown': [{'name': name(path), 'why': why} for path, why in named]}
         words = [f'{counted(summary["added"], "game")} added', f'{summary["same"]:,} unchanged', f'{summary["removed"]:,} removed',
-                 *(f'{summary[name]:,} {word}' for name, word in (('moved', 'moved'), ('updated', 'replaced')) if summary[name]),
+                 *(f'{summary[key]:,} {word}' for key, word in (('moved', 'moved'), ('updated', 'replaced'), ('missing', 'out of reach')) if summary[key]),
                  *([f'{len(unknown):,} not recognised'] if unknown else [])]
         log(f'Scan {"stopped before its end" if stopped else "done"} in {time.monotonic() - self.began:.1f} s: {", ".join(words)}.')
         return summary

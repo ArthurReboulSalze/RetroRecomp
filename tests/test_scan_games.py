@@ -178,9 +178,10 @@ class Where(Scratch):
             scan(self.inventory, *args, **kwargs)
         return seen
 
-    def test_one_machine_walks_no_other_machines_folder_nor_what_it_holds(self):
+    def test_one_machine_reads_no_other_machines_folder(self):
         (self.games / 'Mega Drive/Two.exe').unlink()
-        self.assertEqual(self.walked([self.games], {}, systems={'psx'}), ['Games', 'Games/PlayStation'])
+        self.assertEqual(self.walked([self.games], {}, systems={'psx'}), ['Games', 'Games/Mega Drive/mine', 'Games/PlayStation'],
+                         'another machine\'s own files are not read; what stands inside may be this one\'s')
         self.assertEqual(len(self.listed()), 3, 'the other machines stay as they were')
         self.assertEqual(self.walked([self.games], {}), ['Games', 'Games/Mega Drive', 'Games/Mega Drive/mine', 'Games/PlayStation'])
         self.assertEqual(len(self.listed()), 2)
@@ -197,6 +198,160 @@ class Where(Scratch):
         (added / 'Nintendo NES/Five.exe').unlink()
         scan(self.inventory, [added], {}, within=True)
         self.assertNotIn('Old disk/Nintendo NES/Five.exe', self.listed())
+
+
+class While(Scratch):
+    """What happens to the disk while a scan runs (independent review, 2 January 2027)."""
+
+    def setUp(self):
+        super().setUp()
+        report_for(marked(self.games / 'Mega Drive/Two.exe', B), B)
+        report_for(marked(self.games / 'PlayStation/One.exe', A), A, system='psx')
+        scan(self.inventory, [self.games], {})
+
+    def when(self, happens, **kwargs):
+        """A scan during which `happens` is called, once every folder is counted and none is read."""
+        real, done = ScanProgress.counted, []
+
+        def counted(told, *figures):
+            real(told, *figures)
+            if not done:
+                done.append(True)
+                happens()
+        with patch.object(ScanProgress, 'counted', counted):
+            return scan(self.inventory, [self.games], {}, **kwargs)
+
+    def test_a_game_copied_in_after_the_count_is_listed(self):
+        def copied():
+            report_for(marked(self.games / 'PlayStation/Three.exe', C), C, system='psx')
+            marked(self.games / 'PlayStation/Four.exe', D)
+        self.assertEqual(self.when(copied), 4)
+        for name in ('Three', 'Four'):
+            self.assertIn(f'Games/PlayStation/{name}.exe', self.listed())
+        scan(self.inventory, [self.games], {})
+        self.assertFalse(folders_changed(self.inventory, {'psx', 'md'}))
+
+    def test_a_folder_that_leaves_after_the_count_takes_its_games_alone(self):
+        self.when(lambda: shutil.rmtree(self.games / 'PlayStation'))
+        self.assertEqual(list(self.listed()), ['Games/Mega Drive/Two.exe'])
+
+    def test_a_drive_unplugged_during_the_scan_takes_nothing_from_the_list(self):
+        away = []
+        real = {name: getattr(os, name) for name in ('stat', 'lstat', 'scandir')}
+
+        def answering(name):
+            def answer(path='.', *args, **kwargs):
+                if away and isinstance(path, (str, os.PathLike)) and os.path.normcase(os.fspath(path)).startswith(os.path.normcase(str(self.root))) \
+                        and 'converter' not in os.fspath(path):
+                    raise FileNotFoundError(2, 'no such drive', os.fspath(path))
+                return real[name](path, *args, **kwargs)
+            return answer
+        # the drive of a path is its anchor: here the games folder's own
+        anchor = patch.object(compiled_games, 'gone', side_effect=lambda path, known=compiled_games.gone: known(path) and not away)
+        with patch.multiple(os, **{name: answering(name) for name in real}), anchor:
+            self.when(lambda: away.append(True))
+        self.assertEqual(len(self.inventory.snapshot()), 2, 'greyed, never taken out')
+        scan(self.inventory, [self.games], {})
+        self.assertEqual(len(self.listed()), 2)
+
+    def test_a_machine_kept_inside_another_s_folder_is_found(self):
+        marked(self.games / 'Mega Drive/PlayStation/Inside.exe', C)
+        scan(self.inventory, [self.games], {}, systems={'psx'})
+        self.assertIn('Games/Mega Drive/PlayStation/Inside.exe', self.listed())
+
+    def test_a_read_that_fails_half_way_is_no_answer(self):
+        exe = marked(self.games / 'PlayStation/Large.exe', D, extra=bytes(1 << 20))
+        exe.write_bytes(b'MZ' + bytes(3 << 20) + exe.read_bytes()[2:])
+        real = ExeRead.__call__
+
+        def failing(seen, data):
+            real(seen, data)
+            if seen.size > 1 << 20:
+                raise OSError(5, 'the disk does not answer')
+        unknown = {}
+        with patch.object(ExeRead, '__call__', failing):
+            scan(self.inventory, [self.games], {}, unknown=unknown)
+        self.assertEqual(unknown, {str(exe): 'unreadable'})
+        self.assertEqual(list(batch._export_records(exe.parent, identities={D})), [(exe.name, D)], 'the conversion still finds it')
+        scan(self.inventory, [self.games], {})
+        self.assertIn('Games/PlayStation/Large.exe', self.listed())
+
+    def test_an_answer_kept_by_a_version_that_did_not_check_it_is_read_again_once(self):
+        exe = marked(self.games / 'PlayStation/Kept.exe', D)
+        index = compiled_games.ExeIndex(exe.parent)
+        stat = exe.stat()
+        index.entries[exe.name], index.dirty = {'stat': [stat.st_size, stat.st_mtime_ns, stat.st_ino], 'platform': 'windows-x86_64', 'identity': ''}, True
+        index.save({exe.name})
+        self.assertEqual(list(batch._export_records(exe.parent, identities={D})), [(exe.name, D)])
+        scan(self.inventory, [self.games], {})
+        self.assertIn('Games/PlayStation/Kept.exe', self.listed())
+        other = unmarked(self.games / 'PlayStation/Other.exe', notice=False)
+        scan(self.inventory, [self.games], {})
+        marked(self.games / 'PlayStation/Last.exe', C)
+        with Opens() as seen:
+            scan(self.inventory, [self.games], {})
+        self.assertNotIn(other.name, seen.opened, 'one read to its end is known')
+
+    def test_stop_is_heard_in_the_second_pass_of_an_old_export(self):
+        exe = self.games / 'PlayStation/Old.exe'
+        exe.write_bytes(b'MZ' + bytes(200) + b'[Retro-Recomp]' + bytes(6 << 20))
+        cancel, passes = threading.Event(), []
+        seen = ExeRead(cancel)
+        self.addCleanup(seen.hasher.shutdown)
+        first = ExeRead.__call__
+
+        def told(reader, data):
+            first(reader, data)
+            passes.append(len(data))
+            if sum(passes) >= exe.stat().st_size:
+                cancel.set()                    # pressed as the first pass ends
+        with patch.object(ExeRead, '__call__', told), self.assertRaises(Stopped):
+            batch._embedded_export_identity(exe, seen)
+
+    def test_the_reports_read_are_not_kept_for_the_whole_scan(self):
+        folders = FolderCache(self.root / 'none.json')
+        one = compiled_games.Scan(self.inventory, [self.games], {}, threading.Event(), lambda count: None, [], [], True, None, folders)
+        self.inventory.games.clear()
+        one.run()
+        self.assertEqual(one.parsed, {})
+
+
+class Bundles(Scratch):
+    def setUp(self):
+        super().setUp()
+        self.folder = self.games / 'Mega Drive'
+        self.exe = marked(self.folder / 'Two.exe', B)
+        self.report = report_for(self.exe, B)
+        scan(self.inventory, [self.games], {})
+
+    def bundle(self):
+        from retrorecomp.bundle_format import FOOTER, MAGIC
+        return b'MZ' + bytes(5000) + bytes(FOOTER.size - 8) + MAGIC
+
+    def test_one_put_in_the_place_of_a_listed_game_is_never_taken_for_it(self):
+        from retrorecomp.bundle_files import Finder
+        (self.folder / 'datas/bundles/Pack').mkdir(parents=True)
+        self.exe.write_bytes(self.bundle())
+        refresh_changed(self.inventory, {})             # the window comes back to the front before any scan
+        with Opens() as seen:
+            Finder().look([self.folder], games=self.inventory.snapshot())
+        self.assertEqual(seen.opened[:1], ['Two.exe'], 'looked at as what it is now')
+
+    def test_one_older_than_the_report_that_names_it_is_no_game(self):
+        self.exe.write_bytes(self.bundle())
+        old = self.report.stat().st_mtime - 5 * 86400
+        os.utime(self.exe, (old, old))
+        self.inventory.games.clear()
+        scan(self.inventory, [self.games], {}, folders=FolderCache(self.root / 'none.json'))
+        self.assertEqual(self.listed(), {})
+        # a game as old, whose report says its size, is not opened
+        marked(self.exe, B)
+        os.utime(self.exe, (old, old))
+        data = json.loads(self.report.read_text(encoding='utf-8'))
+        self.report.write_text(json.dumps({**data, 'packing': {'published': {'bytes': self.exe.stat().st_size}}}), encoding='utf-8')
+        with Opens() as seen:
+            scan(self.inventory, [self.games], {}, folders=FolderCache(self.root / 'none.json'))
+        self.assertEqual((seen.opened, list(self.listed())), ([], ['Games/Mega Drive/Two.exe']))
 
 
 class Told(Scratch):
@@ -250,7 +405,7 @@ class Told(Scratch):
         (self.games / 'Empty').mkdir()
         scan(self.inventory, [self.games], {}, told=ScanProgress(log=lines.append))
         self.assertFalse([line for line in lines if line.startswith((f'  {self.games}:', f'  {self.games / "Empty"}:'))], lines)
-        self.assertIn(f'  {self.games / "PlayStation"}: read in full', lines)
+        self.assertTrue([line for line in lines if line.startswith(f'  {self.games / "PlayStation"}: 4 games') and line.endswith('; read in full')], lines)
 
     def test_ten_lines_a_second_at_most(self):
         told = ScanProgress(self.said.append)
@@ -332,13 +487,13 @@ class Bridge(Scratch):
         return done['summary']
 
     def test_the_sentence_a_scan_leaves(self):
-        nothing = {'moved': 0, 'updated': 0, 'removed': 0, 'stopped': False, 'unknown': []}
+        nothing = {'moved': 0, 'updated': 0, 'removed': 0, 'missing': 0, 'stopped': False, 'away': [], 'unrecognised': 0, 'unknown': []}
         self.assertEqual(self.asked(), {'added': 2, 'same': 0, **nothing})
         self.assertEqual(self.asked(), {'added': 0, 'same': 2, **nothing})
         marked(self.games / 'PlayStation/Three.exe', C)
         unmarked(self.games / 'PlayStation/Emulator.exe', notice=False)
         (self.games / 'Mega Drive/Two.exe').unlink()
-        self.assertEqual(self.asked(systems=['psx']), {**nothing, 'added': 1, 'same': 1, 'unknown': [{'name': 'Emulator.exe', 'why': 'not_ours'}]})
+        self.assertEqual(self.asked(systems=['psx']), {**nothing, 'added': 1, 'same': 1, 'unrecognised': 1, 'unknown': [{'name': 'Emulator.exe', 'why': 'not_ours'}]})
         marked(self.games / 'PlayStation/One.exe', A, extra=b'another build')
         self.assertEqual(self.asked(), {**nothing, 'added': 0, 'same': 1, 'updated': 1, 'removed': 1})
 
@@ -354,7 +509,7 @@ class Bridge(Scratch):
         summary = self.asked()
         self.assertEqual((summary['added'], summary['moved'], summary['updated'], summary['same'], summary['removed']), (1, 1, 1, 0, 0))
         log = '\n'.join(self.lines)
-        for said in ('3 folders, 4 files to look at', f'{folder}: changed since the last scan, read again', f'{folder}: 2 games, 1 new (', 'Mega Drive: 1 game, 1 new (',
+        for said in ('3 folders, 4 files to look at', f'{folder}: 2 games, 1 new (', 's); changed since the last scan, read again', 'Mega Drive: 1 game, 1 new (',
                      '    renamed: Two.exe is now Two again.exe', f'  In {folder}:\n    new: Three.exe\n    replaced by another file: One.exe', 'not recognised: Emulator.exe (not made by Retro-Recomp)'):
             if said.startswith('not recognised'):
                 self.assertNotIn(said, log, 'a scan of everything names what may be a game')
@@ -378,7 +533,7 @@ class Bridge(Scratch):
         self.lines.clear()
         with patch.object(ScanProgress, 'EVERY', 0):
             self.asked()
-        self.assertTrue(any('last read by an earlier version, read again' in line for line in self.lines), self.lines)
+        self.assertTrue(any('; last read by an earlier version, read again' in line for line in self.lines), self.lines)
         self.assertTrue(any(fields['again'] for fields in self.events('games_progress')))
 
     def test_a_game_moved_says_from_where_and_many_new_ones_are_summed_up(self):
@@ -425,6 +580,41 @@ class Bridge(Scratch):
         self.assertEqual((summary['added'], summary['same'], summary['removed']), (1, 0, 0))
         self.assertEqual(self.inventory.roots, [str(added)])
         self.assertEqual(self.asked()['removed'], 1)
+
+    def test_a_folder_that_does_not_answer_is_said_and_one_added_is_not_kept(self):
+        self.asked()
+        self.games.rename(self.root / 'unplugged')
+        with patch('retrorecomp.compiled_games.gone', return_value=False):
+            summary = self.asked()
+        self.assertEqual((summary['away'], summary['missing'], summary['same'], summary['removed']), ([str(self.games)], 2, 0, 0))
+        self.assertIn(f'  cannot be read: {self.games}', self.lines)
+        self.assertIn('2 out of reach', self.lines[-1])
+        summary = self.asked(folder=str(self.root / 'Not there'))
+        self.assertEqual((summary['away'], self.inventory.roots), ([str(self.root / 'Not there')], []))
+
+    def test_a_folder_of_foreign_programs_does_not_fill_the_log(self):
+        for number in range(60):
+            for name in range(4):
+                unmarked(self.root / f'Programs/{number}/tool {name}.exe', notice=False)
+        for turn in ('first', 'again'):
+            self.lines.clear()
+            summary = self.asked(folder=str(self.root / 'Programs'))
+            self.assertLess(len(self.lines), 120, turn)
+            self.assertIn('  not recognised: and 190 more', self.lines)
+            self.assertTrue(any('60 folders without a game' in line for line in self.lines), self.lines)
+            self.assertEqual((len(summary['unknown']), summary['unrecognised']), (50, 240))
+
+    def test_a_list_that_cannot_be_sent_still_ends_the_scan(self):
+        self.services.games_records = Mock(side_effect=ValueError('a damaged row'))
+        self.services.op_games_scan()
+        for _ in range(500):
+            if self.events('games_done'):
+                break
+            time.sleep(0.01)
+        done = self.events('games_done')[-1]
+        self.assertEqual((done['error'], done['games'], done['waiting'], self.services.games_running), ('a damaged row', None, False, False))
+        self.services.games_records = lambda: []
+        self.assertEqual(self.asked()['same'], 2, 'the next one runs')
 
     def test_a_quiet_refresh_says_nothing(self):
         self.services.scan_machines({'psx'}, {})

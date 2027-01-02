@@ -388,7 +388,9 @@ impl App {
                 }
                 games.unidentified = event.get("unidentified").arr().iter().map(|name| name.str().to_string()).collect();
                 games.rebuilt = event.get("rebuilt").num() as usize;
-                self.take_games(event.get("games").arr());
+                if !event.get("games").is_null() {           // (a list that could not be made leaves the one shown)
+                    self.take_games(event.get("games").arr());
+                }
                 self.wall_list_changed(true);
             }
             "games_changed" => self.reload_games(),

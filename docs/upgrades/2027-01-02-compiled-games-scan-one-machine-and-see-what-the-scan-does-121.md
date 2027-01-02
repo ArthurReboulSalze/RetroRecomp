@@ -15,6 +15,11 @@
   it is at when a step is long. Past 50 files of a kind in one folder, it says how many more. The conversion list says how many files it looked at and how many games it added, at the
   start too. Convert, Reconvert, a rescan, a deletion, box art and the other long jobs say so in the log as soon as they are pressed.
 - **A grey button says why**, in its tooltip. While a scan runs, its button shows how far it is and Stop stands beside it.
+- **A folder out of reach is said**: a drive unplugged or a share asleep gives « Cannot be read: K:\Games. Is its drive connected? », its games are counted « out of reach » and none
+  leaves the list, also when the drive goes in the middle of a scan. A folder just added that is not there is not kept.
+- **A game copied in while a scan runs** is found by it or by the next one.
+- **Fixed:** an executable whose reading failed half-way was remembered as « no game inside » and never looked at again; such an answer kept by an earlier version is checked once
+  more. An error while the list was being made left the scan buttons grey until the next start.
 - **Fixed:** a game without its report, found while a conversion ran, never got one afterwards. The next scan, or the next quiet refresh of its machine, now writes it.
 
 **What moves:** nothing: the window and its list only.

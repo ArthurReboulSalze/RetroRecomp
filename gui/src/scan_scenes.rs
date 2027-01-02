@@ -53,12 +53,16 @@ fn scan_pictures() {
     let language = std::env::var("RETRO_RECOMP_PREVIEW_LANGUAGE").unwrap_or_else(|_| "en".into());
     let mut text = crate::text::Text::load(&root.join("assets"), language == "zh").unwrap();
     let mut icons = crate::icons::Icons::default();
+    let only = std::env::var("RETRO_RECOMP_PREVIEW_ONLY").unwrap_or_default();
     let psx = || What::Machines(vec!["psx".into()]);
     for (style, retro) in [("modern", false), ("retro", true)] {
         let large = if retro { (1120, 940) } else { (1500, 950) };
         for (name, size) in [("1-button", large), ("2-running", large), ("3-end", large), ("3-end-unknown", large), ("2-running-all", large), ("2-counting", large), ("1-button-all-systems", large), ("2-running-1120", (1120, 940)),
-                             ("3-end-unknown-1120", (1120, 940)), ("2-running-560", (560, 940)), ("5-stop-and-state", large), ("3-end-unknown-560", (560, 940)), ("2-running-least", (1060, 530)),
+                             ("3-end-unknown-1120", (1120, 940)), ("2-running-560", (560, 940)), ("5-stop-and-state", large), ("3-end-unknown-560", (560, 940)), ("6-away", large), ("6-away-1120", (1120, 940)), ("6-away-560", (560, 940)), ("5-stop-1120", (1120, 940)), ("5-stop-560", (560, 940)), ("2-running-least", (1060, 530)),
                              ("4-front-end-running", large), ("4-front-end-end", large), ("4-front-end-button", large)] {
+            if !only.is_empty() && !only.split(',').any(|start| name.starts_with(start)) {
+                continue;
+            }
             let mut ui = modern(&root, &language);
             let wall = name.starts_with('4');
             if wall {
@@ -81,6 +85,7 @@ fn scan_pictures() {
                 "4-front-end-running" => told(sms(), &[&RUNS.replace("psx", "sms")]),
                 "4-front-end-end" => told(sms(), &[ENDS]),
                 _ if name.starts_with(['2', '5']) => told(psx(), &[RUNS]),
+                _ if name.starts_with('6') => told(psx(), &[r#"{"summary":{"added":0,"same":0,"missing":20,"away":["K:\\Retro-Recomp\\Games"],"unknown":[]}}"#]),
                 _ if name.contains("unknown") => told(psx(), &[ENDS_UNKNOWN]),
                 _ => told(psx(), &[ENDS]),
             };

@@ -230,7 +230,7 @@ def _variant_titles(items: list[BatchItem]) -> dict[int, str]:
 
 def _embedded_export_identity(path: Path, seen=None) -> str | None:
     """Recover our exact cartridge marker, including from compacted EXEs. `seen`: called with each piece of the file as the first pass reads it, for
-    a caller that wants more of the same read (compiled_games.ExeRead)."""
+    a caller that wants more of the same read (compiled_games.ExeRead); it is then told of a read that fails (OSError) instead of « no marker »."""
     explicit = re.compile(re.escape(b'[Retro-Recomp]\x00') + rb'([0-9a-f]{64})\x00')
     legacy = re.compile(rb'(?<![0-9a-f])([0-9a-f]{64})\x00')
     branded = False
@@ -247,6 +247,8 @@ def _embedded_export_identity(path: Path, seen=None) -> str | None:
                     data = carry + chunk
                     if track_brand and seen is not None:
                         seen(chunk)
+                    elif seen is not None:
+                        seen.go_on()                    # the second pass is as long as the first: Stop is heard in it too
                     if track_brand:
                         branded |= b'[Retro-Recomp]' in data
                     # Enough overlap for a full marker plus its lookbehind.
@@ -255,6 +257,8 @@ def _embedded_export_identity(path: Path, seen=None) -> str | None:
                     for match in pattern.finditer(data):
                         if match.end() > len(carry):
                             found.add(match[1])
+                            if seen is not None:
+                                seen.markers = len(found)
                             if len(found) == 2:
                                 return found
                     carry = data[-96:]
@@ -266,6 +270,8 @@ def _embedded_export_identity(path: Path, seen=None) -> str | None:
             # need it, even when the marker is at the very end of a large game.
             identities = scan(legacy) if branded else set()
     except OSError:
+        if seen is not None:
+            raise
         return None
     if not branded:
         return None
@@ -411,7 +417,8 @@ def _export_records(output: Path, *, identities: set[str] | None = None, cancel=
             facts = index.known(path, path.stat())
         except OSError:
             continue
-        if facts is not None and 'record' not in facts and (not facts.get('identity') or identities is not None and facts['identity'] not in identities):
+        # (« no game inside » is not taken from it: the file says so itself, before anything is written over)
+        if facts is not None and (facts.get('bundle') or facts.get('identity') and identities is not None and facts['identity'] not in identities):
             continue
         if _foreign_binary(path):
             continue

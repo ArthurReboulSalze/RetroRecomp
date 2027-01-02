@@ -628,6 +628,7 @@ impl App {
         (ui.wall.quiet_refresh, ui.wall.searching, ui.wall.search_now) = (None, None, None);
         ui.wall.search_queue.clear();
         (ui.games.working, ui.games.looking_up, ui.games.reconverting, ui.games.card.pending, ui.games.explored_asking) = (false, false, false, false, false);
+        ui.games.scan.take_if(|scan| scan.on);      // (what the last one found stays said)
         ui.options.cleaning = false;
         ui.options.actions.retain(|_, (phase, _)| phase != "working");
         if !ui.ready {

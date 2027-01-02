@@ -254,12 +254,20 @@ class GamesServices(BundleServices, CoverApplier):
             self.games_running = False
             # `waiting`: a scan the player asked meanwhile runs next (the window keeps saying a search is under way)
             waiting = self.games_pending is not None and self.games_pending[0] == 'scan'
-            self.channel.event('games_done', games=self.games_records(), error=error, waiting=waiting,
-                               unidentified=[Path(path).name for path in self.unidentified], rebuilt=len(self.rebuilt_games),
-                               summary=summary if isinstance(summary, dict) else None)
+            self.games_over(summary if isinstance(summary, dict) else None, error, waiting)
             self.games_next()
         threading.Thread(target=worker, daemon=True, name='retro-recomp-games').start()
         return True
+
+    def games_over(self, summary, error=None, waiting=False):
+        """`games_done`, whatever happened: the window's buttons wait for it. A list that cannot be made (`games` None) leaves the one it shows."""
+        try:
+            games = self.games_records()
+        except Exception as exc:
+            games, error = None, error or str(exc) or type(exc).__name__
+            swallowed('games list', exc)
+        self.channel.event('games_done', games=games, error=error, waiting=waiting, unidentified=[Path(path).name for path in self.unidentified],
+                           rebuilt=len(self.rebuilt_games), summary=summary)
 
     def games_queue(self, kind, work):
         """Keep the latest request asked while a scan runs (the front-end's switch or its Refresh): a Refresh is never replaced
@@ -300,9 +308,8 @@ class GamesServices(BundleServices, CoverApplier):
             if waiting:
                 self.games_pending = None
         if waiting:
-            self.channel.event('games_done', games=self.games_records(), error=None, waiting=False, rebuilt=len(self.rebuilt_games),
-                               unidentified=[Path(path).name for path in self.unidentified],
-                               summary={'added': 0, 'moved': 0, 'same': 0, 'updated': 0, 'removed': 0, 'stopped': True, 'unknown': []})
+            self.games_over({'added': 0, 'moved': 0, 'same': 0, 'updated': 0, 'removed': 0, 'missing': 0, 'stopped': True, 'away': [], 'unrecognised': 0,
+                             'unknown': []})
         return {}
 
     def scan_asked(self, chosen, preferences, roots, within=False) -> dict:
@@ -313,21 +320,30 @@ class GamesServices(BundleServices, CoverApplier):
             return {game.key: (game.identity, game.size, game.modified, game.executable) for game in self.compiled_inventory.snapshot()
                     if (chosen is None or game.system in chosen)
                     and (not within or any(game.key.startswith(os.path.join(place, '')) for place in places))}
-        before, unknown = listed(), {}
+        before, unknown, away = listed(), {}, set()
         told = ScanProgress(lambda fields: self.channel.event('games_progress', **fields), before, len(before), self.log)
         with told:
-            self.scan_machines(chosen, preferences, roots, told=told, unknown=unknown, within=within)
+            self.scan_machines(chosen, preferences, roots, told=told, unknown=unknown, within=within, away=away)
+        # the folders out of reach that matter: the one just added, those the player added, those of games listed (a default folder may not exist)
+        rows = [game for game in self.compiled_inventory.snapshot() if chosen is None or game.system in chosen]
+        added = {os.path.normcase(path) for path in self.compiled_inventory.roots}
+        away = [place for place in sorted(away) if within or os.path.normcase(place) in added or any(Path(game.executable).is_relative_to(place) for game in rows)]
+        if within and os.path.normcase(str(roots[0])) in map(os.path.normcase, away):
+            self.compiled_inventory.roots = [path for path in self.compiled_inventory.roots if os.path.normcase(path) != os.path.normcase(str(roots[0]))]
+            self.compiled_inventory.save()
         # a scan of everything names what may be a game: a program that is not ours, beside them, is said where the player looks for one
         said = [(path, why) for path, why in sorted(unknown.items()) if not (chosen is None and not within and why == 'not_ours')]
-        return told.changes(listed(), said, self.games_cancel.is_set())
+        after = listed()
+        missing = sum(1 for game in rows if game.status == 'missing' and game.key in after)
+        return told.changes(after, said, self.games_cancel.is_set(), away, missing)
 
-    def scan_machines(self, chosen, preferences, roots=None, *, told=None, unknown=None, within=False):
+    def scan_machines(self, chosen, preferences, roots=None, *, told=None, unknown=None, within=False, away=None):
         """Scan these machines' exports (None: every machine's); a folder unchanged since the last scan is not read again."""
         roots = roots or [*default_roots(preferences), *map(Path, self.compiled_inventory.roots)]
         found, rebuilt = [], []
         # while a line runs, no report is rebuilt: an export it is publishing has none yet, and the line writes it
         scan(self.compiled_inventory, roots, preferences, unidentified=found, rebuilt=rebuilt, rebuild=self.line is None,
-             cancel=self.games_cancel if told is not None else None, systems=chosen, within=within, told=told, unknown=unknown)
+             cancel=self.games_cancel if told is not None else None, systems=chosen, within=within, told=told, unknown=unknown, away=away)
         inside = [game for game in self.compiled_inventory.snapshot() if any(Path(game.executable).is_relative_to(root) for root in roots)] if within else None
         refresh_changed(self.compiled_inventory, preferences, inside, systems=chosen, told=told, cancel=self.games_cancel if told is not None else None)
         if within or told is not None and self.games_cancel.is_set():

@@ -161,6 +161,8 @@ STRINGS = {
     'scan_done_one': ('{system}: {count} game added, {same} unchanged, {removed} removed', '{system} : {count} jeu ajouté, {same} inchangés, {removed} retirés'),
     'scan_moved': ('{count} moved', '{count} déplacés'),
     'scan_moved_one': ('{count} moved', '{count} déplacé'),
+    'scan_missing': ('{count} out of reach', '{count} hors d’atteinte'),
+    'scan_away': ('Cannot be read: {folder}. Is its drive connected?', 'Lecture impossible : {folder}. Son disque est-il branché ?'),
     'scan_word': ('Scanning…', 'Scan en cours…'),
     'scan_again': ('Read again after the update', 'Relu après la mise à jour'),
     'tip_scan_stop': ('Stops the scan. What it found stays, and nothing leaves the list.', 'Arrête le scan. Ce qu’il a trouvé reste, et rien ne quitte la liste.'),

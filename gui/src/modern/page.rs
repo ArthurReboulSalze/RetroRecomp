@@ -510,6 +510,11 @@ fn button(ui: &Ui, m: &Placed, p: &mut Paint, btn: Btn, rect: Rect, ground: u32)
                 p.focus_ring(rect, 9.0);
             }
         }
+        // too narrow for its words while a scan runs: how far it is, in the place of its picture
+        Btn::ScanGames if rect.w <= rect.h + p.px(6.0) && ui.scan_share_words().is_some() => {
+            p.boxed(rect, 9.0, t.line, t.page);
+            p.text_centred(rect, &ui.scan_share_words().unwrap_or_default(), plain(p.s, 11.0), t.accent);
+        }
         _ => {
             let (icon, key) = face(btn);
             let blank = !m.head.contains(rect.x, rect.y);       // in the empty list
