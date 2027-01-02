@@ -14,10 +14,10 @@
         android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|uiMode|density|fontScale">
       <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
     </activity>
-    <activity android:name=".Play" android:exported="false" android:process=":game" android:launchMode="singleTop" android:alwaysRetainTaskState="true" android:screenOrientation="fullUser"
+    <activity android:name=".Play" android:exported="@DEBUG@" android:process=":game" android:launchMode="singleTop" android:alwaysRetainTaskState="true" android:screenOrientation="fullUser"
         android:preferMinimalPostProcessing="true"
         android:configChanges="layoutDirection|locale|fontScale|orientation|uiMode|screenLayout|screenSize|smallestScreenSize|keyboard|keyboardHidden|navigation|density"/>
-    <activity android:name=".Clear" android:exported="false" android:process=":clear" android:launchMode="singleTop" android:taskAffinity="" android:screenOrientation="fullUser" android:theme="@style/Clear"
+    <activity android:name=".Clear" android:exported="@DEBUG@" android:process=":clear" android:launchMode="singleTop" android:taskAffinity="" android:screenOrientation="fullUser" android:theme="@style/Clear"
         android:configChanges="layoutDirection|locale|fontScale|orientation|uiMode|screenLayout|screenSize|smallestScreenSize|keyboard|keyboardHidden|navigation|density"/>
   </application>
 </manifest>
