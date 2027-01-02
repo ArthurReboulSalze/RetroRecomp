@@ -153,7 +153,7 @@ public class Play extends SDLActivity implements InputManager.InputDeviceListene
 
     /** The game is told the size of the whole screen: SDL gives it the size of the game's room, so it could not know a screen held upright (its own size of the picture there). */
     @Override protected SDLSurface createSDLSurface(Context context) {
-        return new SDLSurface(context) {
+        SDLSurface made = new SDLSurface(context) {
             @Override public void surfaceChanged(SurfaceHolder holder, int format, int w, int h) {
                 super.surfaceChanged(holder, format, w, h);
                 if (isFinishing()) return;
@@ -162,12 +162,16 @@ public class Play extends SDLActivity implements InputManager.InputDeviceListene
                 onNativeResize();
             }
         };
+        surface(made);
+        return made;
     }
 
     /** SDL asks for an orientation that fits its window: the phone's owner decides here. */
     @Override public void setOrientationBis(int w, int h, boolean resizable, String hint) { }
     @Override public void onWindowFocusChanged(boolean focus) { super.onWindowFocusChanged(focus); if (focus) whole(); }
-    private void whole() { Bars.set(getWindow(), false, false, false); }
+    void whole() { Bars.set(getWindow(), false, false, false); }
+    /** The surface SDL will draw into, before the phone makes it. */
+    void surface(SDLSurface s) { }
 
     /** A game that must start again another way (the Neo Geo's « Arcade -> Home ») says how: the list does it once this process is gone. */
     @Override public void finish() {

@@ -17,5 +17,7 @@
     <activity android:name=".Play" android:exported="false" android:process=":game" android:launchMode="singleTop" android:alwaysRetainTaskState="true" android:screenOrientation="fullUser"
         android:preferMinimalPostProcessing="true"
         android:configChanges="layoutDirection|locale|fontScale|orientation|uiMode|screenLayout|screenSize|smallestScreenSize|keyboard|keyboardHidden|navigation|density"/>
+    <activity android:name=".Clear" android:exported="false" android:process=":clear" android:launchMode="singleTop" android:taskAffinity="" android:screenOrientation="fullUser" android:theme="@style/Clear"
+        android:configChanges="layoutDirection|locale|fontScale|orientation|uiMode|screenLayout|screenSize|smallestScreenSize|keyboard|keyboardHidden|navigation|density"/>
   </application>
 </manifest>
