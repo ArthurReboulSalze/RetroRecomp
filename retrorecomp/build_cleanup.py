@@ -31,7 +31,7 @@ else, so that Retro-Recomp can be removed cleanly. Games, settings and
 discoveries are never in those folders. The next conversion offers to install
 the tools again and prepares ``.deps`` on demand.
 """
-from contextlib import nullcontext
+from contextlib import contextmanager, nullcontext
 from dataclasses import dataclass
 from functools import lru_cache
 import hashlib
@@ -155,6 +155,81 @@ class Project:
 
 def build_root(root: Path | None = None) -> Path:
     return Path(os.path.abspath(root or ROOT)) / '.build'
+
+
+# --- a conversion of another process ------------------------------------------------------------------------------------
+
+RUNS = 'conversions.lock'       # in .build: a byte of it for each process that converts, the whole of it to take a folder away
+RUN_SLOTS, RUN_WAIT = 64, 10.0
+
+
+class ConversionRuns(Exception):
+    """Another process converts in this workspace, or it cannot be told (never an OSError: no folder is in cause)."""
+
+
+def _take(file, shared: bool):
+    """One lock on RUNS, asked once: what gives it back, or None. The system gives it back too, however the process ends."""
+    try:
+        if os.name != 'nt':
+            import fcntl
+            fcntl.flock(file, (fcntl.LOCK_SH if shared else fcntl.LOCK_EX) | fcntl.LOCK_NB)
+            return lambda: fcntl.flock(file, fcntl.LOCK_UN)
+        import msvcrt               # which has no shared lock: a byte each
+        count = 1 if shared else RUN_SLOTS
+
+        def ask(slot, mode):
+            file.seek(slot)
+            msvcrt.locking(file.fileno(), mode, count)
+        for slot in range(RUN_SLOTS) if shared else (0,):
+            try:
+                ask(slot, msvcrt.LK_NBLCK)
+                return lambda: ask(slot, msvcrt.LK_UNLCK)
+            except OSError:
+                continue
+    except OSError:
+        pass
+    return None
+
+
+@contextmanager
+def hold_work_folders(root: Path | None = None):
+    """Held by a process for as long as it converts: the automatic clean-up of a window then takes no folder away. Ten machines hold no
+    lock in theirs. Only in a packaged installation, the one that is cleaned (or `root`). It waits for a folder that is being renamed,
+    a moment, and never stops a conversion: without the lock, it converts all the same."""
+    root, file, give_back = root or managed_root(), None, None
+    try:
+        if root is not None:
+            build_root(root).mkdir(parents=True, exist_ok=True)
+            file = open(build_root(root) / RUNS, 'a+b')
+            until = time.monotonic() + RUN_WAIT
+            while (give_back := _take(file, True)) is None and time.monotonic() < until:
+                time.sleep(.05)
+    except OSError:
+        pass
+    try:
+        yield
+    finally:
+        if file is not None:
+            with file:
+                if give_back is not None:
+                    give_back()
+
+
+@contextmanager
+def no_run_begins(root: Path):
+    """Held while a folder leaves its name: no other process converts, and one that starts waits. Else ConversionRuns."""
+    try:
+        file = open(build_root(root) / RUNS, 'a+b')
+    except OSError as error:
+        raise ConversionRuns from error
+    with file:
+        give_back = _take(file, False)
+        if give_back is None:
+            raise ConversionRuns
+        try:
+            yield
+        finally:
+            give_back()
 
 
 @lru_cache(maxsize=2)
@@ -348,7 +423,7 @@ def _remove(path, build: Path, *, keep_recent: bool, cancel=None, written_known:
     path = build.joinpath(*parts)
     system = classify(parts)[0]
     size, newest, written = _dates(path, cancel)
-    if (keep_recent and newest > time.time() - RECENT_SECONDS) or (written_known is not None and written > written_known) or _locked(path, system):
+    if (keep_recent and system != 'removing' and newest > time.time() - RECENT_SECONDS) or (written_known is not None and written > written_known) or _locked(path, system):
         return 'in_use', size
     outcome = _discard(path, build, size, renamed=system == 'removing', gate=gate)
     if outcome[0] == 'removed' and _BASED.get(system, 1) > 1:
@@ -380,6 +455,9 @@ def _discard(path: Path, parent: Path, size: int, *, renamed: bool = False, gate
                 if attempt == 2:
                     return 'in_use', size
                 time.sleep(.25)
+    else:
+        with gate():                # another process may be removing it: not beside it
+            pass
     _delete_tree(_native(target))
     return 'removed', size
 
@@ -410,14 +488,14 @@ def _owner(path: Path, system: str) -> str | None:
     return None
 
 
-def _amiga_folders(sha256: str) -> tuple[str, ...]:
+def _amiga_folders(sha256: str, system: str = '') -> tuple[str, ...]:
     """The names one install's project has below an Amiga base: one archive may be converted for two machines and on two cores, each in a folder of
-    its own, which the machine of the conversion names (amiga_conversion.VAmiga.work)."""
+    its own, which the machine of the conversion names (amiga_conversion.VAmiga.work). ``system``: those of this machine alone."""
     from types import SimpleNamespace
     from .amiga_chips_game import MACHINES, Chips
     from .amiga_conversion import MODELS, VAMIGA
     source = SimpleNamespace(sha256=sha256)
-    return tuple(machine.work(Path(), source, model).name for model in MODELS.values()
+    return tuple(machine.work(Path(), source, model).name for model in MODELS.values() if system in ('', model.system)
                  for machine in (VAMIGA, *([Chips(model.system)] if model.system in MACHINES else [])))
 
 
@@ -588,7 +666,8 @@ def leftover_projects(root: Path | None = None, *, cancel=None) -> list[Project]
             raise
         except OSError:
             continue
-        in_use = newest > now - RECENT_SECONDS or _locked(path, kind[0])
+        # nothing ever works in a folder that was being removed: it needs no hour of quiet
+        in_use = kind[0] != 'removing' and (newest > now - RECENT_SECONDS or _locked(path, kind[0]))
         found.append(Project(path, kind[0], size, in_use, written))
     return found
 

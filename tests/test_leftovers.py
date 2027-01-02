@@ -3,8 +3,11 @@ player's file beside what goes, compared file by file before and after."""
 import hashlib
 import json
 import os
+from datetime import datetime, timezone
 from pathlib import Path
 import shutil
+import subprocess
+import sys
 import tempfile
 import threading
 import time
@@ -53,10 +56,13 @@ class Installation:
             for name in names:
                 os.utime(Path(folder, name), (self.now - 7200,) * 2)
 
+    def date(self, days):
+        return datetime.fromtimestamp(self.now - days * DAY, timezone.utc).isoformat()
+
     def game(self, system, sha, machine, title, days=20.0):
         exe = self.put(f'Games/{machine}/{title}.exe', b'MZ' + title.encode(), days)
         report = self.put(f'Games/{machine}/datas/reports/{title}-{sha[:12]}/conversion-report.json',
-                          json.dumps({'system': system, 'rom': {'sha256': sha}}).encode(), days)
+                          json.dumps({'system': system, 'rom': {'sha256': sha}, 'created_utc': self.date(days)}).encode(), days)
         self.games.append(SimpleNamespace(system=system, identity=sha, executable=str(exe), report=str(report)))
 
     def work(self, name, days, goes=None):
@@ -146,7 +152,7 @@ class Installation:
     def files(self):
         """Every file there, with its bytes and its date."""
         return {Path(folder, name): (Path(folder, name).read_bytes(), os.stat(Path(folder, name)).st_mtime_ns)
-                for folder, _, names in os.walk(self.root) for name in names}
+                for folder, _, names in os.walk(self.root) for name in names if name != build_cleanup.RUNS}
 
 
 def current(system):
@@ -202,6 +208,69 @@ class PlanTests(Case):
         (self.data / 'settings/compiled-games.json').unlink()
         self.assertFalse([piece for piece in self.plan() if piece.kind == 'copy'])
 
+    # --- « finished » is the conversion's date, not the executable's ---------------------------------------------------------
+    def kinds(self, folder):
+        return [piece.kind for piece in self.plan() if folder in piece.path.name]
+
+    def test_an_executable_written_again_does_not_end_a_later_conversion(self):
+        """A cover changed in place, a game restored from a backup: the exe is dated now, its report is not."""
+        sonic = next(game for game in self.here.games if game.system == 'sms')
+        os.utime(sonic.executable)
+        self.assertEqual(self.kinds('sms_Sonic'), [])
+        report = json.loads(Path(sonic.report).read_text())
+        Path(sonic.report).write_text(json.dumps({**report, 'created_utc': self.here.date(4.9)}))
+        self.assertEqual(self.kinds('sms_Sonic'), ['finished'])             # the proof itself: both dates are later
+        os.utime(sonic.executable, (self.here.now - 20 * DAY,) * 2)
+        self.assertEqual(self.kinds('sms_Sonic'), [])                       # the earlier of the two counts
+
+    def test_a_report_without_a_date_proves_nothing(self):
+        metroid = next(game for game in self.here.games if game.system == 'nes')
+        for report in ({'system': 'nes'}, {'created_utc': 'yesterday'}, {'created_utc': 5}, {'created_utc': '2026-12-01T10:00:00'}):
+            Path(metroid.report).write_text(json.dumps(report))
+            self.assertEqual(self.kinds('nes_Metroid'), [], report)
+        Path(metroid.report).unlink()
+        self.assertEqual(self.kinds('nes_Metroid'), [])
+
+    def test_an_install_made_for_one_amiga_does_not_end_the_others_conversion(self):
+        """One archive, two machines, two folders: the Amiga 500's game says nothing of the Amiga 1200's folder."""
+        self.here.work(f'amiga/win-llvm/{FORMER}/{a1200_folder(A500)}', 35.1)
+        self.here.settle()
+        self.here.games = [game for game in self.here.games if game.identity == A500]
+        self.assertEqual(self.kinds(a1200_folder(A500)), ['failed'])
+        self.assertEqual(self.kinds(A500[:16]), ['finished'])
+
+    def test_a_games_folder_inside_a_work_folder_keeps_it_whole(self):
+        for place in (f'.build/snes-rom-{FAILED[:16]}', f'.build/amiga/win-llvm/{FORMER}/{A500[:16]}', f'.build/n64/win-llvm/core-{FORMER}/core'):
+            with self.subTest(place=place):
+                exe = self.here.put(f'{place}/Games/Mine.exe')
+                card = self.here.put(f'{place}/Games/datas/saves/card1.mcd')
+                self.here.settle()
+                row = SimpleNamespace(system='gb', identity=MINE, executable=str(exe), report='')
+                top = next(piece.path for piece in self.plan() if exe.is_relative_to(piece.path))
+                before = {path: value for path, value in self.here.files().items() if path.is_relative_to(top)}
+                for games, folders in (([*self.here.games, row], ()), (self.here.games, (exe.parent,))):     # a listed game, or the games folder alone
+                    self.assertFalse([piece for piece in leftovers.plan(games, self.data, self.root, folders=folders) if card.is_relative_to(piece.path)])
+                self.here.games.append(row)
+                self.clean()
+                self.assertEqual({path: value for path, value in self.here.files().items() if path.is_relative_to(top)}, before)
+
+    def test_a_trace_written_within_the_hour_stays(self):
+        trace = next(path for path, kind in self.here.goes.items() if kind == 'trace')
+        os.utime(trace, (self.here.now - 1800,) * 2)
+        self.assertNotIn(trace, [piece.path for piece in self.plan()])
+        self.assertEqual(sum(piece.kind == 'trace' for piece in self.plan()), 3)
+
+    def test_the_traces_of_a_report_folder_without_the_games_digest_stay(self):
+        sonic = next(game for game in self.here.games if game.system == 'sms')
+        folder = Path(sonic.report).parent
+        renamed = folder.rename(folder.with_name('Sonic'))
+        for game in self.here.games:
+            if game.report == sonic.report and game is not sonic:
+                game.report = str(renamed / 'conversion-report.json')
+        sonic.report = str(renamed / 'conversion-report.json')
+        self.clean()
+        self.assertEqual(len(list(renamed.glob('validation/*/vdp.csv'))), 3)
+
     def test_an_empty_list_of_games_takes_no_young_folder(self):
         self.here.games = []
         self.assertEqual({piece.kind for piece in self.plan()}, {'failed', 'begun', 'engine', 'copy'})
@@ -248,8 +317,12 @@ class PlanTests(Case):
         with patch.object(build_cleanup, '_delete_tree', side_effect=OSError('held')):
             self.assertIsNone(leftovers.remove(piece, self.root))
         self.assertFalse(piece.path.exists())
-        self.here.settle()
-        self.assertEqual(sum(piece.kind == 'begun' for piece in self.plan()), 2)
+        begun = [piece for piece in self.plan() if piece.kind == 'begun']   # at once: nothing ever works in such a folder
+        self.assertEqual(len(begun), 2)
+        for piece in begun:
+            os.utime(piece.path)                                            # dated a moment ago, as the removal that stopped leaves it
+        self.clean()
+        self.assertFalse([path for path in (self.root / '.build').iterdir() if path.name.startswith(build_cleanup.REMOVING)])
 
 
 class LinkTests(Case):
@@ -274,6 +347,18 @@ class LinkTests(Case):
         shutil.move(self.root / '.build', outside)
         link(self.root / '.build', outside)
         self.assertEqual({piece.kind for piece in self.plan()}, {'trace', 'copy'})
+
+    def test_an_engine_that_holds_a_link_is_left(self):
+        outside = self.root.parent / 'another disk'
+        outside.mkdir()
+        (outside / 'mine.txt').write_text('mine')
+        base = self.root / f'.build/amiga/win-llvm/{FORMER}'
+        shutil.rmtree(base / 'vamiga')
+        link(base / 'vamiga', outside)
+        self.here.settle()
+        self.clean()
+        self.assertTrue((base / 'reference/player.exe').is_file())
+        self.assertEqual((outside / 'mine.txt').read_text(), 'mine')
 
     def test_a_file_with_a_second_name_is_left(self):
         trace = next(path for path, kind in self.here.goes.items() if kind == 'trace')
@@ -300,6 +385,75 @@ class RealNamesTests(unittest.TestCase):
         for parts in (('amiga', 'win-llvm', FORMER, A500[:16]), ('amiga', 'win-llvm', 'core-' + FORMER), ('x68', 'win', 'hatari-' + FORMER), ('psx', 'win', FORMER),
                       ('amiga', 'win-llvm'), ('amiga', 'mac', FORMER), ('cd32', 'machine', FORMER), ('object-store', 'win', FORMER)):
             self.assertIsNone(build_cleanup.base_rule(parts), parts)
+
+
+RUN = '''
+import sys, time
+from pathlib import Path
+from retrorecomp import build_cleanup
+with build_cleanup.hold_work_folders(Path(sys.argv[1])):
+    print('held', flush=True)
+    sys.stdin.readline()
+'''
+
+
+class AnotherProcessTests(Case):
+    """A conversion of the command line, in a process of its own (`RetroRecomp convert`)."""
+
+    def run_apart(self):
+        process = subprocess.Popen([sys.executable, '-B', '-c', RUN, str(self.root)], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True,
+                                   cwd=Path(__file__).resolve().parents[1])
+        self.addCleanup(process.wait, 30)
+        self.addCleanup(process.stdout.close)
+        self.addCleanup(process.stdin.close)
+        self.assertEqual(process.stdout.readline().strip(), 'held')
+        return process
+
+    def test_nothing_leaves_its_name_while_one_runs(self):
+        gate = lambda: build_cleanup.no_run_begins(self.root)
+        one, two = self.run_apart(), self.run_apart()                       # two at once do not wait for each other
+        before = self.here.files()
+        folders = [piece for piece in self.plan() if piece.kind not in ('trace', 'copy')]
+        for piece in folders:
+            if piece.path.name == FORMER:                                   # its games are there still: it is not asked
+                self.assertIsNone(leftovers.remove(piece, self.root, gate=gate))
+                continue
+            with self.assertRaises(build_cleanup.ConversionRuns):
+                leftovers.remove(piece, self.root, gate=gate)
+        self.assertEqual(self.here.files().keys(), before.keys())
+        one.communicate('\n', 30)
+        with self.assertRaises(build_cleanup.ConversionRuns):
+            leftovers.remove(folders[0], self.root, gate=gate)
+        two.kill()                                                          # ended anyhow: the system gives the lock back
+        two.wait(30)
+        for piece in folders:
+            self.assertIsNotNone(leftovers.remove(piece, self.root, gate=gate))
+
+    def test_one_that_starts_waits_for_the_folder_that_is_leaving(self):
+        held = []
+        with build_cleanup.no_run_begins(self.root):
+            worker = threading.Thread(target=lambda: held.append(self.run_apart()), daemon=True)
+            worker.start()
+            worker.join(1.5)
+            self.assertEqual(held, [])
+        worker.join(30)
+        self.assertEqual(len(held), 1)
+
+    def test_a_conversion_is_never_held_back_for_long_nor_by_a_lock_it_cannot_make(self):
+        with patch.object(build_cleanup, 'RUN_WAIT', .05), build_cleanup.no_run_begins(self.root), build_cleanup.hold_work_folders(self.root):
+            pass
+        nowhere = self.root / 'Retro-Recomp.exe'                            # a file: no folder can be made below it
+        with build_cleanup.hold_work_folders(nowhere):
+            pass
+        with self.assertRaises(build_cleanup.ConversionRuns), build_cleanup.no_run_begins(nowhere):
+            pass
+
+    def test_every_way_the_command_line_converts_holds_it(self):
+        root = Path(__file__).resolve().parents[1]
+        for name, count in (('RetroRecomp.py', 2), ('retrorecomp/netplay_recipe.py', 1)):
+            text = (root / name).read_text(encoding='utf-8')
+            self.assertEqual(text.count('= convert_batch('), count, name)
+            self.assertEqual(text.count('with hold_work_folders():'), count, name)
 
 
 class WhenTests(unittest.TestCase):
@@ -337,9 +491,9 @@ class WindowTests(Case):
     def setUp(self):
         super().setUp()
         self.bridge = bridge_host.bridge(
-            line=None, converting=False, cleaning=False, looking_up=False, game_process=None, program_running=None, mp_role=None,
+            line=None, converting=False, cleaning=False, looking_up=False, updating=False, update_ready=None, game_process=None, program_running=None, mp_role=None,
             stop_update=threading.Event(), leftovers_lock=threading.Lock(), start_deferred=lambda: None,
-            compiled_inventory=SimpleNamespace(lock=threading.Lock(), games={game.executable: game for game in self.here.games}))
+            compiled_inventory=SimpleNamespace(lock=threading.Lock(), roots=[], games={game.executable: game for game in self.here.games}))
         for patched in (patch.object(ui_bridge_options, 'LEFTOVERS_AFTER', 0), patch.object(ui_bridge_options, 'LEFTOVERS_LOOK', 0.01),
                         patch('retrorecomp.run_priority.background_thread'),
                         patch('retrorecomp.game_logs.swallowed', side_effect=lambda where, error: self.fail(f'{where}: {error!r}'))):
@@ -371,6 +525,7 @@ class WindowTests(Case):
 
     def test_nothing_goes_while_a_conversion_or_a_game_runs_and_the_rest_follows(self):
         states = [{'line': object()}, {'converting': True}, {'cleaning': True}, {'looking_up': True}, {'mp_role': 'host'}, {'program_running': object()},
+                  {'updating': True}, {'update_ready': ('folder', 'token')},
                   {'game_process': SimpleNamespace(poll=lambda: None)}]
         for state in states:
             with self.subTest(state=state):
@@ -412,6 +567,23 @@ class WindowTests(Case):
         with patch.object(leftovers, 'remove', remove):
             self.run_it()
         self.assertTrue(seen)
+        self.assertEqual(len(self.after()), len(self.before) - len(self.here.goes))
+
+    def test_it_waits_for_a_conversion_of_the_command_line(self):
+        asked = []
+
+        def run(root):
+            asked.append(root)
+            raise build_cleanup.ConversionRuns
+        with patch.object(build_cleanup, 'no_run_begins', run):
+            worker = threading.Thread(target=self.run_it, daemon=True)
+            worker.start()
+            time.sleep(.5)
+            self.assertTrue(worker.is_alive())
+            self.assertLess(len(asked), 60)                                 # it looks again now and then, and never spins
+            self.assertEqual(self.after(), self.before)
+        worker.join(30)
+        self.assertFalse(worker.is_alive())
         self.assertEqual(len(self.after()), len(self.before) - len(self.here.goes))
 
     def test_a_window_closed_in_the_middle_leaves_the_rest_to_the_next_start(self):
