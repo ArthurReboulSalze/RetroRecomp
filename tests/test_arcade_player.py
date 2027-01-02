@@ -15,6 +15,7 @@ from retrorecomp.core import ConversionError
 from retrorecomp.netplay import session_pipe
 
 import arcade_player_selftest as selftest
+import arcade_start_selftest
 
 
 class TableTests(unittest.TestCase):
@@ -226,6 +227,16 @@ class NativeTests(unittest.TestCase):
         with contextlib.redirect_stdout(output):
             code = selftest.main()
         self.assertEqual(code, 0, output.getvalue())
+
+    def test_start_on_a_cabinet_without_one_starts_a_game_and_never_plays_it(self):
+        """Start stands for Button 1 from a coin to the first move, and does nothing to a player already in the game (Discord, 2 January 2027)."""
+        try:
+            from retrorecomp.core import toolchain
+            toolchain()
+        except Exception as error:      # no compiler in this installation
+            self.skipTest(f'no C toolchain: {error}')
+        with tempfile.TemporaryDirectory() as folder:
+            self.assertEqual(arcade_start_selftest.run_checks(Path(folder)).split(), ['PASS'])
 
 
 if __name__ == '__main__':
