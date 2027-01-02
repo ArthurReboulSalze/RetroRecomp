@@ -206,7 +206,8 @@ Supported since 1.7.1 as a category of its own, emulated and 0 % native by desig
 ### LCD handhelds (Game & Watch)
 
 Supported from 1.21 beside the ScummVM adventures: emulated and 0 % native by nature ([GAME_AND_WATCH.md](GAME_AND_WATCH.md)). Next: a look on a real Linux desktop (the
-window was tried on hidden screens only), then ARM Linux and Android, neither in 1.21.
+window was tried on hidden screens only), then ARM Linux and Android, neither in 1.21. Android needs a full screen in the place of the small window, buttons for several fingers,
+the app's menu button, and a game played on a real phone.
 
 ## Planned after that
 
