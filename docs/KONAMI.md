@@ -241,7 +241,7 @@ instructions as in the two tables, 0 interpreted, the same gates passed.
 
 The reference is our own board model with every instruction interpreted: this says that the native code does what the model does, on these routes. No person has played,
 no match was made between two PCs and no speed was measured. The window of `tmnt` was looked at on SDL's offscreen driver only: the picture
-and the DIP page are right, real key events changed the Difficulty, and the value was kept in the preferences. The four-player cabinet has no Start: the pad's Start stands for Button 1, in the window only, from a coin to the player's first move (`rrhk_arcade.c`, checked by `tools/arcade_start_selftest.py`).
+and the DIP page are right, real key events changed the Difficulty, and the value was kept in the preferences. The four-player cabinet has no Start: the pad's Start stands for Button 1, in the window only, from a coin until the player has joined and plays (`rrhk_arcade.c`, checked by `tools/arcade_start_selftest.py`).
 
 ### 5.1 Linux
 

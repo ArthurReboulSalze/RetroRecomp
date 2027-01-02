@@ -205,6 +205,7 @@ The sections below say what is special to each board.
 
 Most sets play with two players, some with three or four (D. D. Crew, Michael Jackson's Moonwalker, Alien Storm, Passing Shot,
 Quartet). **Laser Ghost** takes up to three guns: the mouse or pad 1 for the first, pads 2 and 3 for the others ([SEGA_SYSTEM16.md](SEGA_SYSTEM16.md#4-controls)).
+Its cabinet has no Start button: a coin, then the trigger. Start follows the rule of the [Konami cabinets without one](#konami-68000); the credits it keeps are used with the trigger.
 
 ### Sega System 24
 
@@ -235,8 +236,9 @@ The keys and the pad are the shared arcade player's, those of the CPS-1 above (S
 buttons 1 to 3, Enter is Start, Shift or Back a coin), with a page for each of up to four players.
 
 - **Cabinets without a Start button** (the four-player Teenage Mutant Ninja Turtles, Turtles in Time, Sunset Riders, Punk Shot): put a coin in, then press an attack button. Start
-  works too, to join or to continue: a coin makes it ready, and once the player has moved it does nothing until the next coin, so it never plays. A credit kept from before
-  (Sunset Riders) is used with an attack button. Each player has his own coin.
+  works too, to join or to continue: a coin makes it ready, and once the player has joined, with Start or with button 1, and plays, it does nothing until the next coin. A choice
+  the game offers after that (the field of Punk Shot) and a credit kept from before (Sunset Riders) take an attack button. Each player has his own coin. On free play Start
+  works as before, until a quick state is loaded or a coin is put in: then an attack button starts the next game.
 - **X-Men** has three buttons: attack, jump and the mutant power. Its self-test lasts about 18 seconds and takes no coin.
 - **Run and Gun** takes no coin before its version screen has gone, about 23 seconds. It starts as a game for two; for four players set **Number of players** on the DIP switches page
   and restart with Shift+F1.

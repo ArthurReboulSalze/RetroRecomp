@@ -236,7 +236,11 @@ class NativeTests(unittest.TestCase):
         except Exception as error:      # no compiler in this installation
             self.skipTest(f'no C toolchain: {error}')
         with tempfile.TemporaryDirectory() as folder:
-            self.assertEqual(arcade_start_selftest.run_checks(Path(folder)).split(), ['PASS'])
+            said = arcade_start_selftest.run_checks(Path(folder))
+        self.assertEqual(set(said.values()), {'PASS'}, said)
+        if missing := arcade_start_selftest.no_sdl():
+            self.skipTest(f'the rule passes; the whole adapter was not compiled: {missing}')
+        self.assertEqual(list(said), ['checks', 'wiring', 'with_start'])
 
 
 if __name__ == '__main__':

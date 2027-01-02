@@ -120,24 +120,32 @@ static bool setting_frame(void)
  * do nothing to a player already in the game (Discord, 2 January 2027: a turtle jumped). Made of the seat's own controls alone, so it reads no memory of a game and is the
  * same on every PC of a match:
  * - until the seat has put a coin in, Start is Button 1: a game on free play starts as it always did;
- * - then a coin (the free credit of « Service » too) makes Start ready. The first direction or button that follows Start ends that, not Start itself: a Start the game
- *   was not ready for can be pressed again. Until the next coin Start presses nothing; Button 1 is always the cabinet's own way.
+ * - then a coin (the free credit of « Service » too) makes Start ready. What ends that: the player's own Button 1, which joins as well as Start does, or the first
+ *   direction or button that follows Start. Not Start itself: a Start the game was not ready for can be pressed again. Until the next coin Start presses nothing;
+ *   Button 1 is always the cabinet's own way.
+ * - a coin put in by a player who has joined before is for a continue screen or for more lives: any button but Start says he is playing and ends it. His directions
+ *   alone do not: a stick moved before Start, at the continue screen, would leave him without it.
  * Several coins before one Start make it ready once, not once each: most of these games turn every coin into lives or time at once (MAME 0.289: tmnt, tmnt2, punkshot), and
- * each coin too many would be a jump later. Sunset Riders keeps its credits: there the next ones are used with Button 1.
+ * each coin too many would be a jump later. Sunset Riders and Laser Ghost keep credits: there the next ones are used with Button 1.
  * The seats' places are in the snapshots and in the digest, never in a quick state (its format is the game's): after one is loaded Start is ready until the
- * player's next direction or button. tools/arcade_start_selftest.py compiles the text between the two marks. */
+ * player's next direction or button, on free play too, where no coin makes it ready again. tools/arcade_start_selftest.py compiles the text between the two
+ * marks, then this whole file for what keeps the places. */
 /* arcade start: begin */
-enum { COIN_SEEN = 1, COIN_HELD = 2, START_READY = 4, START_USED = 8, COIN_START_LOADED = COIN_SEEN | START_READY | START_USED };
+enum { COIN_SEEN = 1, COIN_HELD = 2, START_READY = 4, START_USED = 8, SEAT_JOINED = 16, COIN_START_LOADED = COIN_SEEN | START_READY | START_USED };
 static uint16_t coin_start_word(uint8_t *seat, uint16_t pad)
 {
     const uint16_t money = 1 << ARCADE_COIN | 1 << ARCADE_SERVICE, aside = (uint16_t)(money | 1 << ARCADE_START | 1 << ARCADE_TEST);
+    const uint16_t ways = 1 << ARCADE_UP | 1 << ARCADE_DOWN | 1 << ARCADE_LEFT | 1 << ARCADE_RIGHT, own = pad & (uint16_t)~aside;
     unsigned now = *seat;
     if (!(pad & money)) now &= ~(unsigned)COIN_HELD;
-    else if (!(now & COIN_HELD)) now = COIN_SEEN | COIN_HELD | START_READY;
-    if (pad >> ARCADE_START & 1) {
+    else if (!(now & COIN_HELD)) now = (now & SEAT_JOINED) | COIN_SEEN | COIN_HELD | START_READY;
+    const bool start = pad >> ARCADE_START & 1;
+    if (now & START_READY && (own & (now & SEAT_JOINED ? (uint16_t)~ways : 1 << ARCADE_B1) || (!start && now & START_USED && own)))
+        now = (now & ~(unsigned)(START_READY | START_USED)) | SEAT_JOINED;
+    if (start) {
         if (now & START_READY) now |= START_USED;
         if (now & START_READY || !(now & COIN_SEEN)) pad |= 1 << ARCADE_B1;
-    } else if (now & START_USED && pad & (uint16_t)~aside) now &= ~(unsigned)(START_READY | START_USED);
+    }
     *seat = (uint8_t)now;
     return pad;
 }
