@@ -19,11 +19,12 @@
 from __future__ import annotations
 
 import collections
+from dataclasses import replace
 from pathlib import Path
 import threading
 from typing import Callable
 
-from . import control, firewall_check, internet_key, invitation, ipv6_address, limits, lobby_check, reach, room_ipv6
+from . import control, firewall_check, gun_modes, internet_key, invitation, ipv6_address, limits, lobby_check, reach, room_ipv6
 from .lobby import game_dict, game_from_dict
 from .lobby_check import LocalLibrary, game_config
 from .worker_client import WorkerProcess, worker_command
@@ -403,6 +404,7 @@ class LobbyController:
         self.on_answer = on_answer
         self.worker = None
         self._lock = threading.Lock()
+        self._checking = threading.Lock()           # one look in the library at a time, in the order asked
         self._game: control.Game | None = None      # the host's current pick, as this PC checked it
         self._selection = 0
         self._found = None                          # the inventory entry this PC would launch for it
@@ -645,9 +647,16 @@ class LobbyController:
         threading.Thread(target=self._firewall, args=where, name='room-firewall', daemon=True).start()
         return True
 
-    def _check(self, event: dict) -> None:
+    def _check(self, event: dict, quiet: bool = False) -> None:
         """A guest: look for the host's pick in this PC's library and answer it. Never raises: a pick this PC cannot read is
-        answered as one it could not check."""
+        answered as one it could not check. `quiet`: an answer already given is not given again (the copy it would play is
+        still taken), nor one to a pick that is no longer the host's."""
+        with self._checking:
+            if quiet and event.get('selection') != self.model.selection:
+                return
+            self._look(event, quiet)
+
+    def _look(self, event: dict, quiet: bool) -> None:
         selection = event.get('selection')
         try:
             game = game_from_dict(event['game'])
@@ -667,6 +676,10 @@ class LobbyController:
         differs = lobby_check.option_differences(game.run_options, run_options) if game is not None else []
         record = {'selection': selection, 'status': status, 'reasons': reasons, 'version': list(version), 'text': answer_text,
                   'run_options': run_options, 'differs': differs, 'entry': entry}
+        last = self.answers[-1] if self.answers else {}
+        if quiet and all(last.get(key) == record[key] for key in ('selection', 'status', 'reasons', 'version', 'run_options')):
+            self.answers[-1] = record
+            return
         self.answers.append(record)
         del self.answers[:-NOTICES_KEPT]
         if self.worker is not None:
@@ -675,11 +688,13 @@ class LobbyController:
         if self.on_answer is not None:
             self.on_answer(record)
 
-    def recheck(self) -> None:
-        """A guest reconverted (or added) its game: the same pick is looked up again and answered again."""
-        game = self.model.game
+    def recheck(self, quiet: bool = False) -> None:
+        """A guest reconverted (or added) its game: the same pick is looked up again and answered again (`quiet`: only when the
+        answer is another one)."""
+        with self.model.lock:
+            game, selection = self.model.game, self.model.selection
         if game is not None:
-            self._check({'event': 'lobby_check_request', 'selection': self.model.selection, 'game': game})
+            self._check({'event': 'lobby_check_request', 'selection': selection, 'game': game}, quiet)
 
     def resolve(self, event: dict):
         """The host's LAUNCH reached this guest's worker: the executable is the one found for the pick, or the launch is refused."""
@@ -701,6 +716,38 @@ class LobbyController:
             self._entry = entry
         self.worker.call('lobby_select', game=game_dict(candidate.game))
         return ''
+
+    @property
+    def picked(self):
+        """The host: the inventory entry it picked, None without a pick."""
+        with self._lock:
+            return self._entry
+
+    def repick(self, entry) -> str:
+        """The host's picked game changed on this PC (converted again, moved): 'same' when it is still the game the room has (the copy
+        it will start is taken), 'sent' when it was picked again, the gun mode the host chose kept where the game still plays it,
+        'unreadable' when its executable and report are not both there (yet), 'refused' when it can no longer be picked: the pick
+        is then taken back."""
+        if self.library._read(entry) is None:
+            return 'unreadable'
+        with self.model.lock:
+            shown = self.model.game
+        try:
+            before = game_from_dict(shown)
+        except (TypeError, ValueError):
+            return 'unreadable'             # the room has no pick at this moment
+        game = self.library.game_of(entry, before.game_options).game
+        if game is None:
+            self.clear_pick()
+            return 'refused'
+        if before.gun_mode in gun_modes.choices(game.gun_mode, game.machine, game.gun_port2):
+            game = replace(game, gun_mode=before.gun_mode)
+        with self._lock:
+            self._entry = entry
+        if game == before:
+            return 'same'
+        self.worker.call('lobby_select', game=game_dict(game))
+        return 'sent'
 
     def clear_pick(self) -> None:
         with self._lock:
@@ -740,7 +787,7 @@ class LobbyController:
             entry = self._entry
         if entry is None:
             return 'no game is picked'
-        self.worker.call('lobby_launch', game=self.game_for(entry), settings=settings or {}, need_ready=need_ready,
+        self.worker.call('lobby_launch', game={**self.game_for(entry), 'report': str(entry.report or '')}, settings=settings or {}, need_ready=need_ready,
                          keep_open=bool(keep_open))
         return ''
 

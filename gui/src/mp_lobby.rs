@@ -49,6 +49,21 @@ pub fn fix_choice(mp: &Mp, words: &Words, player: &Player) -> Option<String> {
     }
 }
 
+/// « Convert it again »: this guest's copy is another version, and a conversion here makes it the host's.
+pub fn mend_offered(mp: &Mp, words: &Words) -> bool {
+    !mp.host() && mp.room.as_ref().is_some_and(|room| room.mend == "me" && !room.reconverting)
+        && mp.mine().is_some_and(|mine| fix_choice(mp, words, mine).is_none())
+}
+
+/// What the picked game does in this PC's conversion line.
+fn converting(mp: &Mp, room: &Room, words: &Words) -> String {
+    if room.converting == "waiting" {
+        return words.t("mp_converting_wait");
+    }
+    let text = words.t("mp_reconverting");
+    if mp.line_time.is_empty() { text } else { format!("{text} {}", mp.line_time) }
+}
+
 /// What the round button says now.
 pub fn round_state(mp: &Mp, words: &Words) -> Round {
     let round = |look, icon, word: &str, caption: String| Round { look, icon, word: words.t(word), caption };
@@ -67,6 +82,9 @@ pub fn round_state(mp: &Mp, words: &Words) -> Round {
         }
         if room.starting {
             return round(Look::Grey, Glyph::Wait, "mp_launch", words.t("mp_launch_starting"));
+        }
+        if room.converting == "running" {
+            return round(Look::Grey, Glyph::Wait, "mp_launch", converting(mp, room, words));
         }
         if alone {
             return round(Look::Gold, Glyph::Play, "mp_launch", words.t("mp_go_alone_note"));
@@ -88,7 +106,15 @@ pub fn round_state(mp: &Mp, words: &Words) -> Round {
         return round(Look::Grey, Glyph::Play, "mp_state_playing", words.t("mp_match_running"));
     }
     if BLOCKING.contains(&mine.check.as_str()) {
-        let caption = if mine.differs.is_empty() { words.t("mp_ready_blocked") } else { words.differences(&mine.differs, None) };
+        if room.reconverting {
+            return round(Look::Grey, Glyph::Wait, "mp_ready_go", converting(mp, room, words));
+        }
+        let caption = match room.mend.as_str() {
+            "host" | "update" => words.t(&format!("mp_mend_{}", room.mend)),
+            _ if !mine.differs.is_empty() => words.differences(&mine.differs, None),
+            "me" => words.t("mp_mend_me"),
+            _ => words.t("mp_ready_blocked"),
+        };
         return round(Look::Refused, Glyph::Stop, "mp_blocked", caption);
     }
     if !(phase == "lobby" && mine.check == "same") {
@@ -449,12 +475,16 @@ fn action_card(k: &mut Kit, mp: &mut Mp, words: &Words, room: &Room, rect: Rect,
     let mut y = rect.y + pad;
     let state = round_state(mp, words);
     let fix = if mp.host() { None } else { mp.mine().cloned().and_then(|mine| fix_choice(mp, words, &mine)) };
-    y += round_button(k, &state, x, y, w, if fix.is_some() { 2 } else { 3 });
+    let mend = mend_offered(mp, words);
+    y += round_button(k, &state, x, y, w, if fix.is_some() || mend { 2 } else { 3 });
     let host = mp.host();
     let lobby = room.phase == "lobby";
-    if let Some(value) = &fix {
-        let label = words.f("mp_reconvert_as", &[("value", crate::mp::option_value(words.strings, &crate::json::Json::Str(value.clone())).into())]);
-        let label = if value == "auto" { words.f("mp_reconvert_as", &[("value", words.t("mp_value_auto").into())]) } else { label };
+    if fix.is_some() || mend {
+        let label = match fix.as_deref() {
+            None => words.t("mp_mend_button"),
+            Some("auto") => words.f("mp_reconvert_as", &[("value", words.t("mp_value_auto").into())]),
+            Some(value) => words.f("mp_reconvert_as", &[("value", crate::mp::option_value(words.strings, &crate::json::Json::Str(value.to_string())).into())]),
+        };
         let bw = k.button_w(&label, Kind::Soft, false).min(w);
         y += k.px(2.0);
         k.button(Rect::new(x + (w - bw) / 2, y, bw, k.button_h(Kind::Soft)), &label, Kind::Soft, Hit::Fix, true, None);
@@ -698,7 +728,8 @@ fn seat_row(k: &mut Kit, mp: &Mp, words: &Words, room: &Room, player: &Player, g
     } else {
         (words.t("mp_state_waiting"), "waiting")
     };
-    let check = if seat == 0 { String::new() } else { words.check(player, host.then_some(player.name.as_str())) };
+    let mine = !host && Some(guest) == room.me;
+    let check = if seat == 0 { String::new() } else if mine && room.reconverting && player.check != "same" { converting(mp, room, words) } else { words.check(player, host.then_some(player.name.as_str())) };
     let you = Some(guest) == room.me || (host && seat == 0);
     let name = if you { format!("{}  {}", player.name, words.t("mp_you")) } else { player.name.clone() };
     let seat_text = if matches!(role, "waiting" | "joining" | "watching") { String::new() }

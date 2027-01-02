@@ -114,6 +114,18 @@ class _Match:
         self.cleared = threading.Event()      # set once the worker no longer holds this match (after `finished`)
         self.slow_told = False
         self.delay_logged = False
+        self.report = None                    # the host's conversion report of this game, as its converter said
+
+
+SAVE_NOT_WRITTEN = "[session] the host's save could not be written back"
+
+
+def keeps_no_save(report) -> bool:
+    """Whether a game's conversion report says that it keeps no save: the kit has one sentence for a save that could not be written and
+    for a cartridge that has none (rrhk_session.inc), and the room log tells them apart."""
+    from ..report_folders import read_report
+    saves = (read_report(report) or {}).get('saves') if report else None
+    return isinstance(saves, dict) and saves.get('supported') is False
 
 
 UDP_QUIET = 10.0                    # a gate that waited this long without one datagram of a seat: its UDP does not pass
@@ -339,6 +351,8 @@ class RoomWorker:
         from ..game_logs import cut, reason_line
         path = getattr(match.session, 'log_path', None)
         line = reason_line(path)
+        if line.endswith(SAVE_NOT_WRITTEN) and keeps_no_save(getattr(match, 'report', None)):
+            line = '[session] this game keeps no save'
         if path is not None:
             cut(path)
         outcome = match.driver.outcome or 'ended'
@@ -359,6 +373,7 @@ class RoomWorker:
         driver = driver_for(session, link, settings)
         driver.on_chat = self._chat_from_game
         match = _Match(match_id, driver, session, host)
+        match.report = game.get('report')
         with self.lock:
             self.match = match
         driver.start()

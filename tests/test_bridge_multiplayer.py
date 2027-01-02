@@ -469,10 +469,10 @@ class Rooms(unittest.TestCase):
         self.assertEqual(self.controller.pick.call_count, 1, 'not written again yet')
         stat = report.stat()
         os.utime(report, ns=(stat.st_atime_ns, stat.st_mtime_ns + 1_000_000_000))
-        self.owner.converting = True
+        self.owner.line = Mock(state_of=lambda key: 'running' if key == ('id', 'nes', 'b' * 64) else '')
         self.owner.mp_watch_reconvert()
-        self.assertEqual(self.controller.pick.call_count, 1, 'the line still runs')
-        self.owner.converting = False
+        self.assertEqual(self.controller.pick.call_count, 1, 'its conversion is not over')
+        self.owner.line = Mock(state_of=lambda key: '')         # other games of the line still run: this one is done
         with patch.object(services, 'forced_standard', return_value=None):
             self.owner.mp_watch_reconvert()
         self.assertEqual(self.controller.pick.call_count, 2)
@@ -493,3 +493,157 @@ class Rooms(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class RoomGame(unittest.TestCase):
+    """The picked game of an open room, converted again or moved on this PC by any way."""
+    ROM = 'c' * 64
+
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.folder, self.rows = Path(folder.name), []
+        self.model = room(game={'machine': 'sms', 'rom': self.ROM}, selection=1, me=1, players=[{'guest': 1, 'in_match': False}])
+        self.controller = Mock(model=self.model)
+        self.controller.repick.return_value = 'sent'
+        self.owner = bridge(mp_lock=threading.RLock(), mp_role='guest', mp_controller=self.controller, mp_reconverting=None, mp_stale_wait=None,
+                            mp_version=5, compiled_inventory=SimpleNamespace(snapshot=lambda: list(self.rows)), line=None)
+
+    def copy(self, name, size=1):
+        executable, report = self.folder / f'{name}.exe', self.folder / f'{name}.json'
+        executable.write_bytes(b'x' * size)
+        report.write_bytes(b'y' * size)
+        return SimpleNamespace(key=name, executable=str(executable), report=str(report), system='sms', identity=self.ROM, modified=size)
+
+    def looks(self, count=1):
+        for _ in range(count):
+            self.owner.mp_look_at = 0.0
+            self.owner.mp_watch_games()
+
+    def test_a_guest_s_game_is_looked_up_again_once_its_files_hold_still(self):
+        self.rows.append(self.copy('game'))
+        self.looks(2)
+        self.controller.recheck.reset_mock()                    # the look that follows every pick
+        self.looks(3)
+        self.controller.recheck.assert_not_called()
+        self.copy('game', 2)
+        self.looks()
+        self.controller.recheck.assert_not_called()
+        self.looks()
+        self.controller.recheck.assert_called_once_with(quiet=True)
+        self.looks(3)
+        self.assertEqual(self.controller.recheck.call_count, 1)
+        self.rows[:] = [self.copy('another name')]              # renamed, moved, added: another row of the collection
+        self.looks(2)
+        self.assertEqual(self.controller.recheck.call_count, 2)
+        self.rows.append(SimpleNamespace(**{**vars(self.copy('other game')), 'identity': 'd' * 64}))
+        self.looks(3)
+        self.assertEqual(self.controller.recheck.call_count, 2, 'another game is not the room\'s business')
+
+    def test_a_change_during_this_pc_s_match_waits_for_its_end(self):
+        self.rows.append(self.copy('game'))
+        self.looks(2)
+        self.controller.recheck.reset_mock()
+        self.model.phase, self.model.players[0]['in_match'] = 'playing', True
+        self.copy('game', 2)
+        self.looks(4)
+        self.controller.recheck.assert_not_called()
+        self.model.phase = 'lobby'
+        self.looks()
+        self.controller.recheck.assert_called_once_with(quiet=True)
+
+    def test_a_host_s_game_is_picked_again_by_itself_under_its_new_name_too(self):
+        self.owner.mp_role = 'host'
+        self.rows.append(self.copy('game'))
+        self.controller.picked = self.rows[0]
+        self.controller.repick.return_value = 'same'
+        self.looks(2)
+        self.assertEqual(events(self.owner, 'mp_picked'), [])
+        self.controller.repick.return_value = 'unreadable'
+        self.rows[:] = [self.copy('older', 1), self.copy('newer', 2)]
+        self.looks(3)
+        self.assertEqual(events(self.owner, 'mp_picked'), [], 'asked again until both files are there')
+        self.controller.repick.return_value = 'sent'
+        with patch.object(services, 'forced_standard', return_value='pal'):
+            self.looks()
+        self.assertEqual(self.controller.repick.call_args.args[0].key, 'newer')
+        self.assertEqual(events(self.owner, 'mp_picked'), [{'key': 'newer', 'again': True, 'refused': False, 'forced': 'pal'}])
+        calls = self.controller.repick.call_count
+        self.model.selection = 2                                # the room's answer to that pick: nothing more to send
+        self.looks(4)
+        self.assertEqual(self.controller.repick.call_count, calls)
+
+    def test_the_room_says_the_game_is_in_the_line_and_forgets_a_conversion_that_did_not_happen(self):
+        entry = self.copy('game')
+        self.rows.append(entry)
+        report, stamp = services.report_stamp(entry)
+        self.owner.mp_reconverting = (report, stamp, entry)
+        states = ['waiting', 'running']
+        self.owner.line = Mock(state_of=lambda key: states[0] if states else '')
+        self.looks()
+        self.assertEqual((self.owner.mp_game_state, self.owner.mp_version), ('waiting', -1))
+        states.pop(0)
+        self.looks()
+        self.assertEqual(self.owner.mp_game_state, 'running')
+        states.clear()                                          # stopped, or failed: its report is the one it had
+        self.looks(2)
+        self.assertEqual((self.owner.mp_game_state, self.owner.mp_reconverting), ('', None))
+
+    def test_the_chat_tells_a_conversion_once_and_how_it_ended(self):
+        from retrorecomp.netplay import control
+        from retrorecomp.ui_bridge_room_games import CONVERTING, FAILED, READY
+        said = lambda: [call.args[0] for call in self.controller.say.call_args_list]
+        self.rows.append(self.copy('game'))
+        state = ['']
+        self.owner.line = Mock(state_of=lambda key: state[0])
+        self.controller.answers = [{'selection': 1, 'status': control.CHECK_OTHER}]
+        self.looks(3)
+        state[0] = 'waiting'
+        self.looks(2)
+        self.assertEqual(said(), [], 'nothing runs yet')
+        state[0] = 'running'
+        self.looks(3)
+        self.assertEqual(said(), [CONVERTING])
+        self.copy('game', 2)
+        self.owner.mp_conversion_ended('sms', 'd' * 64, 'error')        # another game of the line
+        self.owner.mp_conversion_ended('sms', self.ROM, 'success')
+        state[0], self.controller.answers = '', [{'selection': 1, 'status': control.CHECK_SAME}]
+        self.looks(5)
+        self.assertEqual(said(), [CONVERTING, READY])
+        state[0] = 'running'
+        self.looks()
+        self.owner.mp_conversion_ended('sms', self.ROM, 'error')
+        state[0] = ''
+        self.looks(2)
+        self.assertEqual(said()[2:], [CONVERTING, FAILED])
+        state[0] = 'running'
+        self.looks()
+        state[0] = ''                                           # stopped: nothing says how it ended
+        self.looks(5)
+        self.assertEqual(said()[4:], [CONVERTING, FAILED])
+        self.model.phase, self.model.players[0]['in_match'], state[0] = 'playing', True, 'running'
+        self.looks(2)
+        self.assertEqual(len(said()), 6, 'not from a match')
+
+    def test_a_host_alone_tells_nobody(self):
+        self.owner.mp_role, self.controller.picked = 'host', None
+        self.owner.line = Mock(state_of=lambda key: 'running')
+        self.looks(3)
+        self.controller.say.assert_not_called()
+        self.model.players.append({'guest': 2, 'in_match': False})
+        self.looks(3)
+        self.assertEqual(self.controller.say.call_count, 1)
+
+    def test_who_makes_the_two_copies_the_same_version(self):
+        from retrorecomp.netplay import control, lobby_check
+        from retrorecomp.ui_bridge_room_games import core_wanted, mend
+        here, old, new = (1, 21, 0), (1, 20, 0), (1, 22, 0)
+        def who(mine, theirs, status=control.CHECK_OTHER, reasons=lobby_check.R_ENGINE, differs=(), entry='row', machine='sms'):
+            return mend({'entry': entry, 'status': status, 'reasons': reasons, 'version': mine, 'differs': differs}, {'machine': machine, 'converter': theirs}, here)
+        self.assertEqual([who(old, here), who(here, old), who(old, new), who(here, here), who(old, old), who((0, 0, 0), here)],
+                         ['me', 'host', 'update', 'me', 'me', 'me'])
+        self.assertEqual([who(old, here, control.CHECK_SAME, 0), who(old, here, control.CHECK_MISSING, 0), who(old, here, entry=None), mend(None, None),
+                          who(here, here, reasons=lobby_check.R_FIRMWARE), who(here, here, differs=[('sound', 'a', 'b')])], [''] * 6)
+        self.assertEqual(who(here, here, differs=[('sms_core', None, 'functions')]), 'me')
+        self.assertEqual(core_wanted({'differs': [('sms_core', None, 'functions')]}, {'machine': 'sms'}), 'functions')
+        self.assertIsNone(core_wanted({'differs': [('standard', None, 'pal')]}, {'machine': 'sms'}))

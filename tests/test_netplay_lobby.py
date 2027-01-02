@@ -1065,6 +1065,47 @@ class ControllerTests(unittest.TestCase):
         self.assertEqual(worker.calls[-1], ('lobby_select', {'game': None}))
         self.assertEqual(controller.launch(), 'no game is picked')
 
+    def test_a_quiet_look_answers_only_with_news_and_takes_the_copy_it_found(self):
+        mine = Scratch(self)
+        old = mine.add(report(version='1.7.8', engine='22' * 32))
+        controller = lobby_client.LobbyController(mine.library())
+        worker = FakeWorker()
+        controller.attach(worker)
+        pick = host_pick()
+        controller.model.apply({'event': 'lobby_selection', 'selection': 4, 'game': lobby.game_dict(pick)})
+        controller.recheck()
+        self.assertEqual(worker.calls[-1][1]['status'], control.CHECK_OTHER)
+        controller.recheck(quiet=True)
+        self.assertEqual(len(worker.calls), 1, 'the same answer is not given twice')
+        Path(old.report).write_text(json.dumps(report()), encoding='utf-8')
+        controller.recheck(quiet=True)
+        self.assertEqual([call[1]['status'] for call in worker.calls], [control.CHECK_OTHER, control.CHECK_SAME])
+        newer = mine.add(report(), modified=9)                  # the same version elsewhere: nothing to say, but it is the one to play
+        controller.recheck(quiet=True)
+        self.assertEqual((len(worker.calls), controller.answers[-1]['entry'].key), (2, newer.key))
+        controller._check({'selection': 3, 'game': lobby.game_dict(pick)}, quiet=True)
+        self.assertEqual(len(worker.calls), 2, 'a pick the host has left')
+
+    def test_the_host_s_changed_copy_is_picked_again_only_when_it_is_another_game(self):
+        mine = Scratch(self)
+        entry = mine.add(report(), title='Battletoads')
+        controller = lobby_client.LobbyController(mine.library())
+        worker = FakeWorker()
+        controller.attach(worker)
+        controller.pick(entry, 'speed=1')
+        controller.model.apply({'event': 'lobby_selection', 'selection': 1, 'game': worker.calls[-1][1]['game']})
+        moved = mine.add(report(), title='Battletoads')
+        self.assertEqual((controller.repick(moved), controller.picked, len(worker.calls)), ('same', moved, 1))
+        Path(moved.report).write_text(json.dumps(report(version='1.8.0')), encoding='utf-8')
+        self.assertEqual(controller.repick(moved), 'sent')
+        game = worker.calls[-1][1]['game']
+        self.assertEqual((game['converter'], game['game_options']), ([1, 8, 0], 'speed=1'))
+        Path(moved.report).unlink()
+        self.assertEqual((controller.repick(moved), len(worker.calls)), ('unreadable', 2), 'between the executable and its report: wait')
+        Path(moved.report).write_text(json.dumps({**report(), 'simulation_identity': None}), encoding='utf-8')
+        self.assertEqual(controller.repick(moved), 'refused')
+        self.assertEqual((worker.calls[-1], controller.picked), (('lobby_select', {'game': None}), None))
+
     def test_game_dictionaries_round_trip_and_refuse_what_the_wire_would(self):
         pick = host_pick('snes')
         self.assertEqual(lobby.game_from_dict(lobby.game_dict(pick)), pick)

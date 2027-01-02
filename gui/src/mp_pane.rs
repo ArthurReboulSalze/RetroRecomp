@@ -9,7 +9,7 @@ use crate::gfx::Rect;
 use crate::grip::Grip;
 use crate::mp::{hint, shared_only, Area, Field, Hit, Mp, Page, Player, Room, Words, SHARINGS};
 use crate::mp_draw::{begin, colours, end, label_column, near_rows, online_rows, row_label, sharing_choice, warnings, with_kit, Kind, Kit};
-use crate::mp_lobby::{banner, chat, fix_choice, invite_card, keep_open_offered, late_count, link_line, players_card,
+use crate::mp_lobby::{banner, chat, fix_choice, invite_card, keep_open_offered, late_count, link_line, mend_offered, players_card,
                       publish_card, room_game, round_state, Look};
 use crate::paint::{Paint, Scale};
 
@@ -583,6 +583,8 @@ fn people(k: &mut Kit, mp: &mut Mp, words: &Words, room: &Room, rect: Rect) -> i
         if let Some(value) = fix_choice(mp, words, mine) {
             let shown = if value == "auto" { words.t("mp_value_auto") } else { crate::mp::option_value(words.strings, &crate::json::Json::Str(value)) };
             y += wide_button(k, rect.x, y, rect.w, &words.f("mp_reconvert_as", &[("value", shown.into())]), Hit::Fix) + k.px(6.0);
+        } else if mend_offered(mp, words) {
+            y += wide_button(k, rect.x, y, rect.w, &words.t("mp_mend_button"), Hit::Fix) + k.px(6.0);
         } else {
             y += k.check(rect.x, y, rect.w, &words.t("mp_auto_ready"), mp.auto_ready, true, Hit::AutoReady) + k.px(4.0);
         }

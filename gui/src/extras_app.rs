@@ -636,6 +636,7 @@ impl App {
                 self.ui.extras.clock_line = event.get("line").str().to_string();
                 self.ui.extras.clock_stop = event.get("stop").str().to_string();
                 self.ui.extras.times.elapsed = event.get("elapsed").str().to_string();
+                self.ui.mp.line_time = self.ui.extras.times.elapsed.clone();
                 // the time left follows the games done, once a minute
                 if self.ui.converting && self.ui.extras.estimate_asked.is_none_or(|asked| asked.elapsed().as_secs() >= 60) {
                     self.ask_estimate(false);

@@ -159,6 +159,22 @@ class LineTests(unittest.TestCase):
         self.board.release(1, 2)
         self.finished()
 
+    def test_a_game_of_the_line_is_found_by_its_key_as_waiting_then_running_then_gone(self):
+        line, started, go = LiveLine(1), threading.Event(), threading.Event()
+        key, other = ('id', 'sms', 'a'), ('id', 'sms', 'b')
+        def work():
+            started.set()
+            go.wait(WAIT)
+        line.add_tasks([('sms', (key,), work), ('sms', (other,), lambda: None)])
+        self.assertEqual([line.state_of(key), line.state_of(('id', 'sms', 'c'))], ['waiting', ''])
+        worker = threading.Thread(target=line.run, daemon=True)
+        worker.start()
+        self.assertTrue(started.wait(WAIT))
+        self.assertEqual([line.state_of(key), line.state_of(other)], ['running', 'waiting'])
+        go.set()
+        worker.join(WAIT)
+        self.assertEqual([line.state_of(key), line.state_of(other)], ['', ''])
+
     def test_stop_leaves_the_rows_that_never_started_and_a_stopped_line_takes_nothing(self):
         line = self.line(1)
         line.add_rows([('sms', ())], first=True)

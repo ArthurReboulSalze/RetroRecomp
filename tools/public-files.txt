@@ -2407,6 +2407,7 @@ retrorecomp/ui_bridge_options.py
 retrorecomp/ui_bridge_phone.py
 retrorecomp/ui_bridge_programs.py
 retrorecomp/ui_bridge_roms.py
+retrorecomp/ui_bridge_room_games.py
 retrorecomp/ui_bridge_setup.py
 retrorecomp/updater.py
 retrorecomp/upstreams.py
