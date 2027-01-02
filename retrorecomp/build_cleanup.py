@@ -20,6 +20,10 @@ is kept, since another Retro-Recomp process may still be using it.
 ``RETRO_RECOMP_KEEP_BUILD=1`` (or ``--keep-build``) keeps projects for the
 developer checks that read them after a conversion.
 
+What earlier versions left goes by itself too (``leftovers``, which decides what and when with the rules of this module), the
+shared bases of former engine revisions included (``former_bases``, ``remove_base``): those are no game's project, and no list
+of projects shows them.
+
 The last section, "build tools and caches", is the other action of Options >
 Common > Disk space: it removes everything a packaged installation downloaded
 or built beside itself (``datas/tools``, ``.deps``, ``.build``) and nothing
@@ -27,6 +31,7 @@ else, so that Retro-Recomp can be removed cleanly. Games, settings and
 discoveries are never in those folders. The next conversion offers to install
 the tools again and prepares ``.deps`` on demand.
 """
+from contextlib import nullcontext
 from dataclasses import dataclass
 from functools import lru_cache
 import hashlib
@@ -120,6 +125,19 @@ _BASED_LAST = {'c64': re.compile(r'[0-9a-f]{12}')}
 _FOLDER_OF = {'msx2': 'msx', 'msx2plus': 'msx', 'a1200': 'amiga'}
 # The build folder of a machine's second core, where it is not the machine's own.
 _SECOND = {'psxr': 'psx'}
+# What a shared base and the engine folders beside it hold, whole names: a folder with anything else in it is left alone.
+_BASE_HOLDS = {
+    'amiga': re.compile(r'reference|reference-lock|vamiga|vamiga-lock|core-[0-9a-f]{12}'),
+    'n64': re.compile(r'reference|reference-lock'),
+    'atarist': re.compile(r'reference|reference-lock'),
+    'c64': re.compile(r'reference|reference-lock'),
+    'x68': re.compile(r'sdk|discovery|discovery-lock|machine-[0-9a-f]{7}|machine-lock'),
+}
+_ENGINES = {
+    'n64': ('core-', re.compile(r'build|core|core-lock|files\.json|ready\.json')),
+    'atarist': ('hatari-', re.compile(r'hatari|hatari-lock')),
+    'c64': ('core-', re.compile(r'build|core|core-lock|rr-ready\.json')),
+}
 _REMOVING = re.compile(re.escape(REMOVING) + r'[0-9a-f]{16}')
 _SHA = re.compile(r'[0-9a-f]{64}')
 
@@ -132,6 +150,7 @@ class Project:
     system: str
     size: int
     in_use: bool = False
+    written: float = 0.0    # the date of its newest file (`_dates`)
 
 
 def build_root(root: Path | None = None) -> Path:
@@ -213,14 +232,14 @@ def _relative(path, build: Path) -> tuple[str, ...] | None:
     return tuple(part for part in text[len(prefix):].split(os.sep) if part)
 
 
-def _checked(path, build: Path) -> tuple[str, ...] | None:
+def _checked(path, build: Path, rule=classify) -> tuple[str, ...] | None:
     """The project's parts below .build after every safety check; None when it
     no longer exists. Refuses (ValueError) anything outside .build, anything
-    that is not a per-game project, and links or junctions on the way."""
+    that is not a per-game project (``rule``), and links or junctions on the way."""
     parts = _relative(path, build)
     if not parts:
         raise ValueError(f'Not inside the build folder: {path}')
-    if classify(parts) is None:
+    if rule(parts) is None:
         raise ValueError(f'Not a per-game build project: {path}')
     current = build
     for part in ('', *parts):
@@ -238,8 +257,14 @@ def _checked(path, build: Path) -> tuple[str, ...] | None:
 
 def _measure(path, cancel=None) -> tuple[int, float]:
     """Apparent size and newest modification time; links count for nothing."""
+    return _dates(path, cancel)[:2]
+
+
+def _dates(path, cancel=None) -> tuple[int, float, float]:
+    """`_measure`, then the newest date of its files alone (the folder's where it holds none). A folder is dated again when something
+    leaves it, and when it is copied with its installation; a file keeps the date it was written."""
     top = _native(path)
-    total, newest = 0, os.lstat(top).st_mtime
+    total, newest, written = 0, os.lstat(top).st_mtime, 0.0
     stack = [top]
     while stack:
         if cancel is not None and cancel.is_set():
@@ -258,9 +283,10 @@ def _measure(path, cancel=None) -> tuple[int, float]:
                         stack.append(entry.path)
                     else:
                         total += info.st_size
+                        written = max(written, info.st_mtime)
         except OSError:
             continue
-    return total, newest
+    return total, newest, written or newest
 
 
 def _locked(path: Path, system: str) -> bool:
@@ -312,18 +338,19 @@ def _delete_tree(top: str) -> None:
     _rmdir(top)
 
 
-def _remove(path, build: Path, *, keep_recent: bool, cancel=None) -> tuple[str, int]:
+def _remove(path, build: Path, *, keep_recent: bool, cancel=None, written_known: float | None = None, gate=nullcontext) -> tuple[str, int]:
     """('removed' | 'in_use' | 'missing', bytes). ValueError when refused;
-    OSError when the removal stopped part way (finished by a later removal)."""
+    OSError when the removal stopped part way (finished by a later removal).
+    ``written_known``: the date it was decided on, a folder written since is kept. ``gate``: see `_discard`."""
     parts = _checked(path, build)
     if parts is None:
         return 'missing', 0
     path = build.joinpath(*parts)
     system = classify(parts)[0]
-    size, newest = _measure(path, cancel)
-    if (keep_recent and newest > time.time() - RECENT_SECONDS) or _locked(path, system):
+    size, newest, written = _dates(path, cancel)
+    if (keep_recent and newest > time.time() - RECENT_SECONDS) or (written_known is not None and written > written_known) or _locked(path, system):
         return 'in_use', size
-    outcome = _discard(path, build, size, renamed=system == 'removing')
+    outcome = _discard(path, build, size, renamed=system == 'removing', gate=gate)
     if outcome[0] == 'removed' and _BASED.get(system, 1) > 1:
         try:
             os.rmdir(_native(path.parent))    # the game's folder once its last TOS (Atari ST) is gone
@@ -332,10 +359,11 @@ def _remove(path, build: Path, *, keep_recent: bool, cancel=None) -> tuple[str, 
     return outcome
 
 
-def _discard(path: Path, parent: Path, size: int, *, renamed: bool = False) -> tuple[str, int]:
+def _discard(path: Path, parent: Path, size: int, *, renamed: bool = False, gate=nullcontext) -> tuple[str, int]:
     """Remove a folder in two steps: rename it to a unique name beside the
     others (so nothing ever sees a half-deleted folder under its real name),
-    then delete it. ('removed' | 'in_use' | 'missing', bytes)."""
+    then delete it. ('removed' | 'in_use' | 'missing', bytes).
+    ``gate`` gives what the rename is made in: held, no conversion of this converter begins; it may refuse by raising."""
     target = path
     if not renamed:
         target = parent / (REMOVING + uuid.uuid4().hex[:16])
@@ -343,7 +371,8 @@ def _discard(path: Path, parent: Path, size: int, *, renamed: bool = False) -> t
         # in it: that project is in use. The retries cover antivirus scans.
         for attempt in range(3):
             try:
-                os.rename(_native(path), _native(target))
+                with gate():
+                    os.rename(_native(path), _native(target))
                 break
             except FileNotFoundError:
                 return 'missing', 0
@@ -554,13 +583,13 @@ def leftover_projects(root: Path | None = None, *, cancel=None) -> list[Project]
             continue
         path = build.joinpath(*parts)
         try:
-            size, newest = _measure(path, cancel)
+            size, newest, written = _dates(path, cancel)
         except InterruptedError:
             raise
         except OSError:
             continue
         in_use = newest > now - RECENT_SECONDS or _locked(path, kind[0])
-        found.append(Project(path, kind[0], size, in_use))
+        found.append(Project(path, kind[0], size, in_use, written))
     return found
 
 
@@ -589,6 +618,104 @@ def remove_projects(projects, root: Path | None = None, *, cancel=None, emit=Non
         emit(f"Disk space: {summary['removed']} build folders removed, {_megabytes(summary['freed'])} freed; "
              f"{summary['kept']} kept in use." + ''.join('\n  ' + error for error in summary['errors']))
     return summary
+
+
+# --------------------------------------- shared bases of former revisions
+
+def base_rule(parts) -> tuple[str, str] | None:
+    """(machine, 'base' | 'engine') when a path under .build is, by name, the shared base of an engine revision
+    (<machine>/<host>/<12 hex>) or the engine built beside it (<machine>/<host>/core-<12 hex>, hatari-<12 hex>); else None."""
+    parts = tuple(parts)
+    if len(parts) != 3 or parts[0] not in _BASED or not _X68_HOST.fullmatch(parts[1]):
+        return None
+    if _X68_SDK.fullmatch(parts[2]):
+        return parts[0], 'base'
+    start = _ENGINES.get(parts[0], ('',))[0]
+    return (parts[0], 'engine') if start and parts[2].startswith(start) and _X68_SDK.fullmatch(parts[2][len(start):]) else None
+
+
+def current_bases(system: str) -> frozenset[str]:
+    """The names this converter's own base and engine of a machine have. Raises when they cannot be told: nothing is then former."""
+    if system == 'amiga':
+        from .amiga_conversion import sdk_stamp
+        return frozenset((sdk_stamp()[:12],))
+    if system == 'x68':
+        from .x68000_conversion import sdk_stamp
+        return frozenset((sdk_stamp()[:12],))
+    if system == 'n64':
+        from .n64_conversion import sdk_stamp
+        from .n64_core import adaptation_digest
+    elif system == 'atarist':
+        from .atarist_conversion import sdk_stamp
+        from .atarist_hatari import adaptation_digest
+    elif system == 'c64':
+        from .c64_build import sdk_stamp
+        from .c64_core import adaptation_digest
+    else:
+        raise ValueError(f'No shared base is known for {system}')
+    return frozenset((sdk_stamp()[:12], _ENGINES[system][0] + adaptation_digest()[:12]))
+
+
+def _base_unused(path: Path, system: str, kind: str, *, games: bool = False) -> bool:
+    """A base holds only what its machine puts there, no lock of it is held, and no game's project is left in it (``games``: one may be)."""
+    known = _BASE_HOLDS[system] if kind == 'base' else _ENGINES[system][1]
+    try:
+        with os.scandir(_native(path)) as entries:
+            held = [(entry.name, entry.stat(follow_symlinks=False)) for entry in entries]
+    except OSError:
+        return False
+    for name, info in held:
+        if _link(info):
+            return False
+        if known.fullmatch(name):
+            if name.endswith('-lock') and _locked(path / name, ''):
+                return False
+        elif not (kind == 'base' and _X68_GAME.fullmatch(name) and (games or not _scan(path / name))):     # empty: its last project left it
+            return False
+    return True
+
+
+def former_bases(age: float, root: Path | None = None, *, cancel=None) -> list[Project]:
+    """The bases and engines of other revisions than this converter's, where nothing was written for ``age`` seconds (the files'
+    dates). Those that still hold a game's project are among them, and `remove_base` keeps them. Read only."""
+    build, found = build_root(root), []
+    if not _subfolders(build):          # none, or a link in its place
+        return found
+    for system in _BASED:
+        names = [(system, host, name) for host in _subfolders(build / system) for name in _subfolders(build / system / host)
+                 if base_rule((system, host, name))]
+        try:
+            current = current_bases(system) if names else frozenset()
+        except Exception:           # a file of the converter that cannot be read: this machine keeps everything
+            continue
+        for parts in names:
+            path = build.joinpath(*parts)
+            if parts[2] in current or not _base_unused(path, *base_rule(parts), games=True):
+                continue
+            try:
+                size, _, written = _dates(path, cancel)
+            except InterruptedError:
+                raise
+            except OSError:
+                continue
+            if written < time.time() - age:
+                found.append(Project(path, system, size, False, written))
+    return found
+
+
+def remove_base(base: Project, root: Path | None = None, *, cancel=None, gate=nullcontext) -> tuple[str, int]:
+    """`_remove` for one of `former_bases`, checked again: its name, the links, that it is still former, unused and not written since."""
+    build = build_root(root)
+    parts = _checked(base.path, build, base_rule)
+    if parts is None:
+        return 'missing', 0
+    path, (system, kind) = build.joinpath(*parts), base_rule(parts)
+    if parts[2] in current_bases(system):
+        raise ValueError(f'In use by this version: {path}')
+    size, _, written = _dates(path, cancel)
+    if written > base.written or not _base_unused(path, system, kind):
+        return 'in_use', size
+    return _discard(path, build, size, gate=gate)
 
 
 # ------------------------------------------------- build tools and caches

@@ -5,9 +5,10 @@ one key each (`values`), as the Tk window keeps them in its variables (gui.py), 
 gui_options.close_options."""
 from __future__ import annotations
 
+from contextlib import contextmanager
 import threading
 
-from . import box_art_cache, core_budget, folder_icons
+from . import box_art_cache, core_budget, folder_icons, run_priority
 from .gui_common import CUSTOM_THEME, CUSTOM_THEME_START, DEFAULT_THEME, PROFILES, saved_theme_shown, saved_themes, custom_theme, hex_colour, random_theme, SENDING_AVAILABLE, corner_strength, window_style
 from .i18n import STRINGS, english_of, log_text
 from .options_service import firmware_row, firmware_status, level_estimate_text, page_note, PAGE_LAYOUT
@@ -23,6 +24,12 @@ COMMON_FLAGS = (('use_shared_base', True), ('startup_update_check', True), ('bet
                 ('machine_icon_always', False), ('send_after_batch', True), ('object_store', True), ('write_gamelist', True),
                 (folder_icons.PREFERENCE, folder_icons.DEFAULT_ON))
 FRONT_END_MENUS = ('wheel', 'list')
+LEFTOVERS_AFTER = 60.0          # seconds after the start: the window, its scan and the player's first click come first
+LEFTOVERS_LOOK = 15.0           # between two looks at whether a conversion or a game still runs
+
+
+class PlayerBusy(Exception):
+    """A conversion, a game or a match runs: the clean-up waits (never an OSError, which build_cleanup takes for a folder in use)."""
 
 
 def _text(value) -> str:
@@ -434,7 +441,97 @@ class OptionsServices:
         return {}
 
     def space_event(self, part, **figures):
+        if part == 'disk':
+            figures['cleaned'] = self.leftovers_said()
         self.channel.event('space', part=part, **figures)
+
+    # --- what earlier versions left, removed by itself (leftovers.py) --------------------------------------------------------
+    def leftovers_said(self) -> str:
+        """The last clean-up's line of the log, for the page and in its language; '' when none freed anything."""
+        from . import leftovers
+        done = leftovers.last()
+        return leftovers.words(done, self.tr) if done else ''
+
+    def leftovers_at_start(self) -> None:
+        """Once per start: the clean-up, when one is due, in a low-priority worker. Only a packaged installation: the folders of a
+        source tree are the developer's."""
+        from .build_cleanup import keep_requested, managed_root
+        root = managed_root()
+        if getattr(self, 'leftovers_started', False) or root is None or keep_requested():
+            return
+        self.leftovers_started = True
+        threading.Thread(target=self.clean_leftovers, args=(root,), daemon=True, name='retro-recomp-leftovers').start()
+
+    def player_busy(self) -> bool:
+        """A conversion, a ROM lookup, a removal the player asked for, a game, a program of « Other » or a room of the multiplayer."""
+        game = getattr(self, 'game_process', None)
+        return bool(self.line is not None or self.converting or self.cleaning or getattr(self, 'looking_up', False)
+                    or game is not None and game.poll() is None or getattr(self, 'program_running', None) is not None
+                    or getattr(self, 'mp_role', None) is not None)
+
+    def wait_for_quiet(self) -> bool:
+        """Until the player's conversion or game is over; False when the window closes."""
+        while self.player_busy():
+            if self.stop_update.wait(LEFTOVERS_LOOK):
+                return False
+        return not self.stop_update.is_set()
+
+    @contextmanager
+    def no_line_opens(self):
+        """Held while a work folder leaves its name: a conversion opens before, and the folder stays, or after, and makes a new one."""
+        with LINE_LOCK:
+            if self.player_busy():
+                raise PlayerBusy
+            yield
+
+    def clean_leftovers(self, root, data=None) -> None:
+        """One line in the log when it begins, one when it ends, and none when nothing was left. It waits for a conversion or a game
+        between two folders; a window closed meanwhile leaves the rest to the next start."""
+        from types import SimpleNamespace
+        from . import __version__, leftovers
+        from .game_logs import swallowed
+        from .paths import data_directory
+        try:
+            run_priority.background_thread()
+            data = data or data_directory()
+            if not leftovers.due(__version__, data) or self.stop_update.wait(LEFTOVERS_AFTER):
+                return
+            cancel = SimpleNamespace(is_set=lambda: self.stop_update.is_set() or self.player_busy())
+            while True:
+                if not self.wait_for_quiet():
+                    return
+                with self.compiled_inventory.lock:
+                    games = list(self.compiled_inventory.games.values())
+                try:
+                    pieces = leftovers.plan(games, data, root, cancel=cancel)
+                    break
+                except InterruptedError:
+                    continue
+            done = dict.fromkeys(('freed', *leftovers.KINDS), 0)
+            if pieces:
+                self.log_tr('leftovers_begin', size=leftovers.size_text(sum(piece.size for piece in pieces), self.tr_en))
+            for piece in pieces:
+                while self.wait_for_quiet():
+                    try:
+                        with self.leftovers_lock:
+                            freed = leftovers.remove(piece, root, gate=self.no_line_opens)
+                    except PlayerBusy:
+                        continue
+                    if freed is not None:
+                        done['freed'] += freed
+                        done[piece.kind] += 1
+                    break
+                else:
+                    leftovers.remember('', done if any(done.values()) else None, data)     # no version: the next start goes on
+                    return
+            something = any(done[kind] for kind in leftovers.KINDS)
+            leftovers.remember(__version__, done if something else None, data)
+            if pieces:
+                self.log(leftovers.words(done, self.tr_en) if something else self.tr_en('leftovers_nothing'))
+            if something and getattr(self, 'space_generation', 0) and not self.space_cancel.is_set():
+                self.op_space_measure()             # the page is open: its figures are made again
+        except Exception as error:                  # never in the player's way
+            swallowed('clean-up', error)
 
     def op_space_free(self, part):
         """Remove what the page offers (the player confirmed): the build folders no conversion uses, the build tools of a
@@ -469,6 +566,8 @@ class OptionsServices:
 
         def worker():
             try:
+                with self.leftovers_lock:       # the folder the clean-up is removing goes first; it then waits (`cleaning`)
+                    pass
                 if part == 'disk':
                     outcome = build_cleanup.remove_projects(removable, emit=emit)
                     self.space_event('disk', phase='done', freed=outcome['freed'], removed=outcome['removed'],

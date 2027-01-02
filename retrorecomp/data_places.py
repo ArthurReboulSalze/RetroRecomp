@@ -30,6 +30,7 @@ SAID = 'data-folder.json'           # what the log last said of files that do no
 PLACES = {
     # what the player chose, and what the converter remembers of this PC's games and files
     'Retro-Recomp.json': SETTINGS,
+    'clean-up.json': SETTINGS,
     'compiled-games.json': SETTINGS,
     'credits-player.json': SETTINGS,
     SAID: SETTINGS,

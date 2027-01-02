@@ -236,6 +236,17 @@ STRINGS = {
     'disk_space_working': ('Removing the work folders…', 'Suppression des dossiers de travail…'),
     'disk_space_done': ('Space freed: {size}; work folders removed: {count}.', 'Espace libéré : {size} ; dossiers de travail supprimés : {count}.'),
     'disk_space_not_removed': ('Not removed: {count} (see the log).', 'Non supprimés : {count} (voir le journal).'),
+    # What earlier versions left, removed by itself (leftovers.py): the log's two lines, the second one on the page too.
+    'leftovers_begin': ('Removing what earlier versions left ({size}), in the background. Games and saves are not touched.', 'Suppression de ce que les anciennes versions ont laissé ({size}), en arrière-plan. Les jeux et les sauvegardes ne sont pas touchés.'),
+    'leftovers_done': ('{size} freed: {what}.', '{size} libérés : {what}.'),
+    'leftovers_nothing': ('Nothing could be removed this time: the next clean-up tries again.', 'Rien n’a pu être supprimé cette fois : le prochain nettoyage réessaiera.'),
+    'leftovers_last': ('Last automatic clean-up: {text}', 'Dernier nettoyage automatique : {text}'),
+    'leftovers_finished': ('work folders of finished conversions ({count})', 'dossiers de travail de conversions terminées ({count})'),
+    'leftovers_failed': ('work folders of failed or stopped conversions ({count})', 'dossiers de travail de conversions échouées ou arrêtées ({count})'),
+    'leftovers_begun': ('removals left unfinished ({count})', 'suppressions restées inachevées ({count})'),
+    'leftovers_engine': ('engines of former versions ({count})', 'moteurs d’anciennes versions ({count})'),
+    'leftovers_trace': ('check traces ({count})', 'traces de vérification ({count})'),
+    'leftovers_copy': ('old copies of lists ({count})', 'anciennes copies de listes ({count})'),
     'disk_space_error': ('Could not measure or free the space: {error}', 'Impossible de mesurer ou de libérer l’espace : {error}'),
     'tip_disk_space': ('Removes the work folders that earlier conversions left beside Retro-Recomp. Your games, saves and the converter library are not touched.', 'Supprime les dossiers de travail laissés par les anciennes conversions à côté de Retro-Recomp. Tes jeux, tes sauvegardes et la bibliothèque du convertisseur ne sont pas touchés.'),
     # The compiled-code cache (Options › Disk space, gui_object_store.py).
