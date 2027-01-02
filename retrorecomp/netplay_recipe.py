@@ -463,6 +463,7 @@ def run_job(job_path: Path) -> int:
     is its environment, set before anything of the converter is read."""
     from . import knowledge, packing
     from .batch import convert_batch, identify
+    from .build_cleanup import hold_work_folders
     from .knowledge_exchange import import_document
     from .paths import load_preferences
     job = json.loads(Path(job_path).read_text(encoding='utf-8'))
@@ -479,10 +480,11 @@ def run_job(job_path: Path) -> int:
         item.title = recipe['title']
         packing.set_compression(bool(job['compress']))
         saved = load_preferences()
-        record = convert_batch([item], Path(job['output']), force=True, prepare_shared=True, emit=print,
-                               passes=1, scan_level='quick', profile=None,
-                               language=job['language'], boxart_dir=None, online_cover=False,
-                               use_cover=bool(job['cover']), icon_tags=True, **job_keywords(recipe, saved))
+        with hold_work_folders():
+            record = convert_batch([item], Path(job['output']), force=True, prepare_shared=True, emit=print,
+                                   passes=1, scan_level='quick', profile=None,
+                                   language=job['language'], boxart_dir=None, online_cover=False,
+                                   use_cover=bool(job['cover']), icon_tags=True, **job_keywords(recipe, saved))
         game = record['games'][0]
         result.update(status=game['status'], message=game.get('message', ''), report=game.get('report'),
                       executable=game.get('executable'))

@@ -188,6 +188,10 @@ pub struct Room {
     pub late: Late,
     pub own_entry: bool,
     pub reconverting: bool,
+    /// The picked game in this PC's conversion line: « waiting », « running » or nothing.
+    pub converting: String,
+    /// Who makes this guest's copy the host's version again: « me », « host », « update » or nobody (ui_bridge_room_games.mend).
+    pub mend: String,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -289,6 +293,8 @@ pub struct CallDialog {
 
 #[derive(Default)]
 pub struct Mp {
+    /// How long the conversion line has run, as its clock says it (« 0:24 »).
+    pub line_time: String,
     /// The converter's side is open: the games, the addresses, a room.
     pub open: bool,
     /// Shown over the front-end as a window of its own, rather than in the Play view's pane (mp_pane.rs).
@@ -520,6 +526,7 @@ pub fn read_room(event: &Json) -> Room {
             free: int(late.get("free")), offered: late.get("offered").bool(), most_watchers: int(late.get("most_watchers")),
         },
         own_entry: event.get("own_entry").bool(), reconverting: event.get("reconverting").bool(),
+        converting: event.get("converting").str().to_string(), mend: event.get("mend").str().to_string(),
     }
 }
 
@@ -1009,6 +1016,29 @@ mod tests {
         let state = crate::mp_lobby::round_state(&mp, &words);
         assert_eq!(state.caption, "Your game is starting…");
         assert!(!state.look.pressable(), "a second launch while the first one waits");
+    }
+
+    #[test]
+    fn a_guest_s_other_version_is_said_plainly_with_its_button_then_its_conversion() {
+        let strings = Strings::of_repository("en");
+        let systems = HashMap::new();
+        let words = Words { strings: &strings, systems: &systems };
+        let snapshot = |check: &str, mend: &str, converting: &str| read_room(&Json::parse(&format!(r#"{{"room":"open","phase":"lobby","me":1,"seats_max":2,"own_entry":true,
+            "players":[{{"seat":0,"guest":0,"name":"Arthur","check":"same"}},{{"seat":1,"guest":1,"name":"Lucas","check":"{check}","reasons":["engine"]}}],
+            "mend":"{mend}","converting":"{converting}","reconverting":{},"game":{{"title":"Columns","machine":"sms"}}}}"#, !converting.is_empty())).unwrap());
+        let mut mp = Mp { role: Some("guest".into()), line_time: "0:12".into(), ..Mp::default() };
+        for (check, mend, converting, caption, offered) in [("other", "me", "", "Your copy is not the host's version: reconvert it.", true),
+                                                            ("other", "host", "", "The host's copy is from an earlier version: the host must reconvert it.", false),
+                                                            ("other", "update", "", "The host's copy is from a newer Retro-Recomp: update yours, then reconvert the game.", false),
+                                                            ("other", "me", "waiting", "Your game is waiting in the conversion line.", false),
+                                                            ("other", "me", "running", "Converting your game… 0:12", false)] {
+            mp.room = Some(snapshot(check, mend, converting));
+            let state = crate::mp_lobby::round_state(&mp, &words);
+            assert_eq!((state.caption.as_str(), crate::mp_lobby::mend_offered(&mp, &words)), (caption, offered));
+            assert!(!state.look.pressable());
+        }
+        mp.room = Some(snapshot("same", "", ""));
+        assert!(crate::mp_lobby::round_state(&mp, &words).look.pressable(), "the same game: « I'm ready »");
     }
 
     #[test]

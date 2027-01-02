@@ -9,7 +9,9 @@ declares is pressed in turn; the file delivered (compressed when the option is o
 from __future__ import annotations
 
 import json
+import re
 import shutil
+import subprocess
 import time
 from pathlib import Path
 
@@ -59,6 +61,41 @@ def run_check(game: Path, folder: Path, name: str, script: str, frames: int) -> 
         raise ConversionError(f'The built game gave no report (exit code {result.returncode}).') from None
 
 
+def other_console(picture: str, name: str) -> bool:
+    """The picture's name and the file's both say their console (« (Coleco) », « (Nintendo, Multi Screen) »), and not the same one: Donkey Kong is three
+    consoles in one collection. One that says less than the other (« (Nintendo) ») is no other."""
+    def console(text: str) -> set[str]:
+        found = re.search(r'\(([^)]*)\)', text)
+        return set(re.findall(r'[^\W_]+', found[1].casefold())) - {'and'} if found else set()
+    shown, own = console(picture), console(name)
+    return bool(shown and own) and not (shown <= own or own <= shown)
+
+
+def own_cover(artwork: dict, rom_path: Path, title: str, cache: Path, prepare, emit=print) -> dict:
+    """The shared search takes a namesake's picture from the covers already downloaded before it asks for this game's own (2 January 2027: four of 54).
+    Then this console's own is asked for by its name; when there is none, no cover: the machine's icon, not the picture of another console."""
+    from . import artwork as covers
+    mistaken = lambda found: bool(found.get('image')) and found.get('source') != 'explicit' and other_console(Path(found['image']).name, rom_path.stem)
+    if not mistaken(artwork):
+        return artwork
+    key = covers._rom_key(rom_path)
+    if artwork.get('online_enabled'):
+        try:
+            path, url = covers._download(rom_path.stem, title, cache, emit, 'gnw', extra_titles=covers.profile_cover_titles('gnw', rom_path))
+            if not other_console(path.name, rom_path.stem):
+                covers._remember_cover({'path': path, 'data': path.read_bytes(), 'source': 'libretro', 'url': url, 'style': 'front',
+                                        'source_page': f"https://github.com/{covers.REPOSITORIES['gnw']}"}, cache, key, 'gnw', False)
+                artwork = prepare(True)
+        except (covers.ArtworkError, OSError, ValueError, subprocess.SubprocessError) as error:
+            emit(f'Box art: this console\'s own picture could not be had ({error}).')
+    if mistaken(artwork):
+        emit('Box art: only the picture of another console of that name was found; the game takes the machine\'s icon.')
+        for kept in ('front', 'box3d'):
+            (cache / 'Saved' / f'{key}-{kept}.json').unlink(missing_ok=True)
+        artwork = prepare(False)
+    return artwork
+
+
 def prepare_game(work: Path, simulation, title: str, start, engine: Path, emit=print, *, presentation: dict | None = None) -> dict:
     """The game's project: the engine, the player, the .mgw file (resource 103), the start script (104), the notices (203), the identity (205), the
     icon from its cover and the Windows details."""
@@ -79,10 +116,13 @@ def prepare_game(work: Path, simulation, title: str, start, engine: Path, emit=p
     if presentation is not None:
         from .artwork import prepare_icon
         from .paths import boxart_cache_directory
-        artwork = prepare_icon(work, presentation['rom_path'], title, presentation.get('boxart_dir') or ROOT / 'BoxArt',
-                               explicit=presentation.get('cover'), online=presentation.get('online_cover', True),
-                               enabled=presentation.get('use_cover', True), cache_directory=boxart_cache_directory('gnw'),
-                               system_id='gnw', emit=emit)
+        cache = boxart_cache_directory('gnw')
+
+        def prepare(enabled):
+            return prepare_icon(work, presentation['rom_path'], title, presentation.get('boxart_dir') or ROOT / 'BoxArt',
+                                explicit=presentation.get('cover'), online=presentation.get('online_cover', True), enabled=enabled,
+                                cache_directory=cache, system_id='gnw', emit=emit)
+        artwork = own_cover(prepare(presentation.get('use_cover', True)), Path(presentation['rom_path']), title, cache, prepare, emit)
     metadata = write_game_metadata(work, title, executable_name(title), light_phaser=False, icon=bool(artwork['embedded']), system_id='gnw')
     write(work / 'content.rc', ('#pragma code_page(65001)\n103 RCDATA "game.mgw"\n104 RCDATA "start.lua"\n203 RCDATA "notices.txt"\n'
                                 '205 RCDATA "export-identity.bin"\n#include "game_resources.rc"\n').encode('utf-8'))

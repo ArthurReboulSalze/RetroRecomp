@@ -14,7 +14,7 @@ FILES = ('platform_io.c', 'platform_io.h', 'embedded_resources.h', 'console16_vi
          'runtime_i18n.h', 'runtime_catalog.inc', 'retro_keyboard.h', 'display_settings.h', 'autofire.h', 'game_options.h', 'audio_filter.h',
          'audio_cushion.h', 'scanline_sdl.h', 'scanlines.h', 'xbr_sdl.h', 'xbr_filter.h', 'scale2x.h', 'save_set_aside.c', 'save_set_aside.h', 'save_read.h',
          'psx_controls.h')     # the controls, the other core's too
-MAIN, VIDEO = 'psxr_machine/psxr_main.c', ('psxr_machine/psxr_video.h', 'psxr_machine/psxr_video.c', 'psxr_machine/psxr_match.inc')
+MAIN, VIDEO = 'psxr_machine/psxr_main.c', ('psxr_machine/psxr_video.h', 'psxr_machine/psxr_video.c', 'psxr_machine/psxr_match.inc', 'psxr_machine/psxr_gun.inc')
 PACK = ('psxr_machine/psxr_pack.hpp', 'psxr_machine/psxr_pack.cpp')
 HOOKS = {'gpu_set_vblank_callback': 'rr_psxr_vblank', 'spu_output_pop': 'rr_psxr_sound', 'memcard_init_slots': 'rr_psxr_cards',
          'debug_server_set_shutdown_callback': 'rr_psxr_stop', 'freeze_heartbeat_start': 'rr_psxr_watch',
@@ -24,9 +24,9 @@ SNAPSHOT = ('boot_state.c', 'boot_state_capture_jobs.c')     # the second includ
 SNAPSHOT_HOOKS = {'getenv': 'rr_psxr_setting'}            # of its boot_state.c, which leaves three parts of the console out of a state unless its debug build is asked for them
 
 
-def stage(project: Path, *, title: str, identity: str, description: str, sheets: list[str]) -> Path:
+def stage(project: Path, *, title: str, identity: str, description: str, sheets: list[str], guns: tuple[int, int] = (0, 0), gun_choice: int = 0) -> Path:
     """Our main, the kit and this game's names in `project/window`; the folder. `description`: the engine's of the game, without its discs: the
-    game writes where they are itself, from the names of their `sheets`."""
+    game writes where they are itself, from the names of their `sheets`. `guns`: 1 for a GunCon in that port, and `gun_choice` psx_guns.py's (psxr_conversion.guns_of)."""
     from .conversion_common import write_if_changed
     from .core import executable_name
     from .psxr_conversion import state_build
@@ -40,6 +40,7 @@ def stage(project: Path, *, title: str, identity: str, description: str, sheets:
     write_if_changed(folder / 'psxr_game.h', (
         f'#pragma once\n#define RR_PSXR_TITLE {json.dumps(title)}\n#define RR_PSXR_STATE_NAME {json.dumps(Path(executable_name(title)).stem)}\n'
         f'#define RR_PSXR_DISC_SHA {json.dumps(identity)}\n#define RR_PSXR_STATE_BUILD {json.dumps(state_build())}\n#define RR_PSXR_SHEETS {", ".join(map(json.dumps, sheets))}\n'
+        f'#define RR_PSX_GUN1 {guns[0]}\n#define RR_PSX_GUN2 {guns[1]}\n#define RR_PSX_GUN_CHOICE {gun_choice}\n'
         f'#define RR_PSXR_DESCRIPTION {json.dumps(description)}\n').encode('utf-8'))
     return folder
 

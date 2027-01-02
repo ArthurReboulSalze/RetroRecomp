@@ -15,6 +15,7 @@ import time
 
 from . import multiplayer_services as services
 from .game_logs import record_exception
+from .ui_bridge_room_games import RoomGames, core_wanted, mend
 
 POLL = 0.15
 ADDRESSES_S = 5
@@ -33,7 +34,7 @@ def address_record(found) -> dict:
     return {'address': found.address, 'adapter': found.adapter or '', 'kind': found.kind or ''}
 
 
-class MultiplayerServices:
+class MultiplayerServices(RoomGames):
     """Mixin of ui_bridge.Bridge: the Multiplayer window's room (op_mp_*)."""
 
     mp_removed_from = frozenset()           # the secrets of the rooms whose host removed this player: not joined again
@@ -55,7 +56,7 @@ class MultiplayerServices:
         self.mp_refusals = set()            # matches whose refused option was said
         self.mp_link_sent = None
         self.mp_joined_at = None
-        self.mp_reconverting = None         # (report, stamp, entry to pick again or None) of a reconversion asked from the room
+        self.mp_reconverting = None         # (report, stamp, entry) of a reconversion asked from the room
         self.mp_stale_wait = None
         self.mp_poll_thread = None
         self.mp_closing = threading.Event()
@@ -240,7 +241,9 @@ class MultiplayerServices:
         from .netplay.lobby_client import LobbyController
         from .netplay.lobby_check import LocalLibrary
         controller = LobbyController(LocalLibrary(self.compiled_inventory))
+        controller.converting = self.mp_converting_now
         with self.mp_lock:
+            self.mp_forget_games()
             self.mp_controller = controller
             self.mp_version, self.mp_seen, self.mp_refusals, self.mp_link_sent = -1, (0, 0, 0), set(), None
         start = services.room_configs()[2]
@@ -255,6 +258,7 @@ class MultiplayerServices:
             controller, self.mp_controller, self.mp_role = self.mp_controller, None, None
             self.mp_invitation, self.mp_pending_pick, self.mp_joined_at = '', None, None
             self.mp_reconverting = self.mp_stale_wait = None
+            self.mp_forget_games()
         self.publish_left()
         if controller is not None:
             close_room = services.room_configs()[3]
@@ -317,6 +321,7 @@ class MultiplayerServices:
         entry = self.mp_entry(key)
         if entry is None or self.mp_controller is None:
             return {'refused': True}
+        self.mp_lost = None                     # the player's own choice
         refusal = self.mp_controller.pick(entry)
         if refusal:
             return {'refused': True, 'stale': entry.executable in self.mp_stale}
@@ -351,6 +356,11 @@ class MultiplayerServices:
     def op_mp_launch(self, keep_open=False):
         if self.mp_controller is None:
             return {'refused': True}
+        game = getattr(self.mp_model(), 'game', None)
+        if isinstance(game, dict) and self.mp_converting_now(game.get('machine'), game.get('rom')):
+            return {'refused': True}                # its executable is about to be another one (the window's button waits too)
+        if self.mp_controller.picked is not None and self.mp_controller.repick(self.mp_controller.picked) in ('sent', 'refused'):
+            return {'refused': True}                # converted again a moment ago: the guests answer for the new one first
         return {'refused': bool(self.mp_controller.launch({}, need_ready=True, keep_open=bool(keep_open)))}
 
     def op_mp_let_in(self, guest):
@@ -414,8 +424,9 @@ class MultiplayerServices:
         return {}
 
     def op_mp_reconvert(self, standard=None, key=None, repick=False):
-        """Reconvert one export for the room: the host's pick (`key`, again picked once done) or a guest's own export of the
-        pick (its latest answer's), with `standard` (None: Auto) for this game only. {'started': False} when it cannot."""
+        """Reconvert one export for the room: the host's pick (`key`), with `standard` (None: Auto) for this game only, or a guest's own
+        export of the pick (its latest answer's), made as the host's: its core, and `standard` or the host's where the two differ.
+        {'started': False} when it cannot."""
         if key is not None:
             entry = self.mp_entry(key)
         else:
@@ -428,35 +439,17 @@ class MultiplayerServices:
         if stale:
             self.mp_stale_wait = (report, stamp, entry)
         else:
-            self.reconvert_standard = {**(getattr(self, 'reconvert_standard', None) or {}),
-                                       entry.identity: None if standard in (None, 'auto') else standard}
-            self.mp_reconverting = (report, stamp, entry if repick else None)
-        started = self.op_reconvert([entry.key]).get('started', False)
+            if key is None and standard is None:
+                standard = next((there or 'auto' for name, _, there in answer.get('differs') or () if name == 'standard'), 'same')
+            if standard != 'same':                  # what both have already is kept
+                self.reconvert_standard = {**(getattr(self, 'reconvert_standard', None) or {}),
+                                           entry.identity: None if standard in (None, 'auto') else standard}
+            self.mp_reconverting, self.mp_idle_looks = (report, stamp, entry), 0
+        core = core_wanted(answer, self.mp_model().game) if key is None else None
+        started = self.op_reconvert([entry.key], **({'core': core} if core else {})).get('started', False)
         if not started:
             self.mp_stale_wait = self.mp_reconverting = None
         return {'started': started}
-
-    def mp_watch_reconvert(self):
-        """The reconversion asked from the room ended (its report was written again): the host picks it again; a guest's
-        room checks the pick again; a stale game is no longer « to reconvert » and is picked."""
-        if self.converting or getattr(self, 'looking_up', False):
-            return
-        waiting = self.mp_reconverting
-        if waiting is not None and services.stamp_now(waiting[0]) not in (None, waiting[1]):
-            self.mp_reconverting = None
-            if waiting[2] is not None:
-                self.op_mp_pick(waiting[2].key)
-            else:
-                self.mp_call('recheck')
-            self.channel.event('mp_reconverted', key=getattr(waiting[2], 'key', ''))
-        stale = self.mp_stale_wait
-        if stale is not None and services.stamp_now(stale[0]) not in (None, stale[1]):
-            self.mp_stale_wait = None
-            with self.mp_lock:
-                self.mp_stale.discard(stale[2].executable)
-            if self.mp_role == 'host' and self.mp_controller is not None:
-                self.op_mp_pick(stale[2].key)
-            self.channel.event('mp_reconverted', key=stale[2].key, stale=True)
 
     # --- the room as it changes ----------------------------------------------------------------------------------------
     def mp_model(self):
@@ -494,7 +487,7 @@ class MultiplayerServices:
                         return
 
     def mp_poll_room(self):
-        self.mp_watch_reconvert()
+        self.mp_watch_games()
         controller = self.mp_controller
         if controller is None:
             return
@@ -624,7 +617,8 @@ class MultiplayerServices:
                 'refused': services.refused_setting(last.get('detail')) if last.get('outcome') == 'refused' else None,
                 'late': {'vacant': late['vacant'], 'watchers': late['watchers'], 'notes': sorted(late['notes'], key=str),
                          'free': late['free'], 'offered': offered, 'most_watchers': late_join.MAX_WATCHERS},
-                'own_entry': bool(own and own.get('entry') is not None), 'reconverting': self.mp_reconverting is not None,
+                'own_entry': bool(own and own.get('entry') is not None), 'reconverting': self.mp_reconverting is not None or bool(self.mp_game_state),
+                'converting': self.mp_game_state, 'mend': '' if host else mend(own, game),
                 'publish': self.publish_state(model)}
 
     def multiplayer_stop(self):

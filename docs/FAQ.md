@@ -1,6 +1,6 @@
 # Questions players ask
 
-Short answers, with a link to the page that says more. « I » is Arthur, who makes RetroRecomp. « Today » means 1.20.0. What I say is planned has no date, and a plan can change.
+Short answers, with a link to the page that says more. « I » is Arthur, who makes RetroRecomp. « Today » means 1.21.0. What I say is planned has no date, and a plan can change.
 
 <!-- People paste links to these questions (Discord, Reddit): keep a heading's words, or change every link to it. -->
 ## Questions
@@ -79,7 +79,7 @@ On most machines, no: the game's own code is [translated to C and compiled](ARCH
 the machine's chips (picture, sound...) are modelled in software. The machines with an asterisk in the
 [table](../README.md#machines) (PlayStation, Nintendo 64, Atari ST and the two Amigas) keep a [complete emulator
 core](ARCHITECTURE.md#machines-that-run-on-an-emulator-core) in the game, with native code for the main CPU only. The ScummVM
-adventures are emulated. What isn't native runs in an [interpreter](ARCHITECTURE.md#runtime-and-fallback), and the game's report
+adventures and the LCD handhelds are emulated. What isn't native runs in an [interpreter](ARCHITECTURE.md#runtime-and-fallback), and the game's report
 counts it.
 
 ### Is it just RetroArch?
@@ -103,9 +103,11 @@ contains the game, so keep it for yourself.
 
 ### Which machines work, and which come next?
 
-33 machines are statically recompiled, eight more are supported on an emulator core, and the ScummVM adventures come on top: the
+33 machines are statically recompiled, eight more are supported on an emulator core, and the ScummVM adventures and the LCD handhelds come on top: the
 [table](../README.md#machines) has them all. New in 1.20.0: Mitchell's arcade board (Pang and its family), the [Amiga CD32](AMIGA_CD32.md) and
 the [Commodore CDTV](AMIGA_CDTV.md).
+
+New in 1.21: the [LCD handhelds](GAME_AND_WATCH.md) (Game & Watch and others), from your own `.mgw` files, emulated.
 
 One more can be tried since 1.20.0, as an experimental machine: the [Saturn](SEGA_SATURN.md) (North American and Japanese discs, few of them tried so far). What may come next is in the [roadmap](ROADMAP.md#next-machines-order-of-1-december-2026).
 
@@ -188,7 +190,8 @@ waits on your PC (20 at most, for 30 days) and goes at a later start.
 ### Do I have to convert again after an update?
 
 Usually not everything: [it depends on what changed](UPGRADES.md#when-an-export-is-upgraded) for each machine, and many games only
-need a quick rebuild. 1.20.0 is an exception, as 1.15.0 was: yes, every game has to be converted again, once, to get what is new
+need a quick rebuild. 1.21.0 changes only a few arcade games and the PlayStation games made with PSXRecomp. 1.20.0 was an exception, as
+1.15.0 was: coming from an older version, every game has to be converted again, once, to get what is new
 ([what to do](UPGRADES.md#exports-of-1156-in-1200)). A game you leave as it is keeps working. You almost never [need the ROM any more](#do-i-need-my-rom-to-update-a-game). The game's own
 saves are kept. F8 quick saves often don't survive an update, so save inside the game first.
 

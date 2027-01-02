@@ -39,8 +39,9 @@ from retrorecomp.core import ConversionError, convert, dependencies, read_rom
 from retrorecomp.library import GameMemory, list_games, library_root
 from retrorecomp.paths import ROOT, save_game_language, games_root, load_preferences, console_options
 from retrorecomp.i18n import log_text
-from retrorecomp import conversion_counts
+from retrorecomp import conversion_counts, one_version
 from retrorecomp.batch import MEASURED, identify_all, convert_batch, system_output
+from retrorecomp.build_cleanup import hold_work_folders
 from retrorecomp.systems import MASTER_SYSTEM, UnsupportedConsoleError, available_profiles, get_profile, profile_for_path
 from retrorecomp.systems.registry import discover_games
 PROFILES = available_profiles()
@@ -854,21 +855,23 @@ def main() -> int:
                 kept = {} if explicit_language else game_languages(
                     {system_output(args.output, item.system) for item in items if item.system})
                 try:
-                    record = convert_batch(items, args.output, shared_paths=outcome['paths'],
-                        emit=lambda text: log_to(log_text(text, args.language)),
-                        jobs=args.jobs, prepare_shared=True, overwrite=not args.no_overwrite, force=args.force,
-                        passes=args.passes, frames=args.frames,
-                        backend=former_backend(args), language=args.language,
-                        boxart_dir=args.boxart_dir, online_cover=not args.no_online_cover, use_cover=not args.no_cover,
-                        icon_tags=not args.no_icon_tags, **switch_keywords(args),
-                        scan_level=args.scan_level, console_scan=load_preferences().get('console_scan'),
-                        **machine,
-                        standard_override=None if args.video_standard == 'auto' else args.video_standard)
+                    with hold_work_folders():
+                        record = convert_batch(items, args.output, shared_paths=outcome['paths'],
+                            emit=lambda text: log_to(log_text(text, args.language)),
+                            jobs=args.jobs, prepare_shared=True, overwrite=not args.no_overwrite, force=args.force,
+                            passes=args.passes, frames=args.frames,
+                            backend=former_backend(args), language=args.language,
+                            boxart_dir=args.boxart_dir, online_cover=not args.no_online_cover, use_cover=not args.no_cover,
+                            icon_tags=not args.no_icon_tags, **switch_keywords(args),
+                            scan_level=args.scan_level, console_scan=load_preferences().get('console_scan'),
+                            **machine,
+                            standard_override=None if args.video_standard == 'auto' else args.video_standard)
                 finally:
                     shared_batch.stop_source()
                     for game_output, language in kept.items():
                         save_game_language(game_output, language)
                 conversion_counts.after_run()
+                one_version.enlist_later(record['games'])
                 cli_commands.place_folder_icons(args, record['games'])
                 shared_batch.forget_rejected(outcome['paths'], record['games'])
                 for game_output in {system_output(args.output, game['system']) for game in record['games']
@@ -914,20 +917,22 @@ def main() -> int:
                 kept = {} if explicit_language or not items[0].system else game_languages(
                     [system_output(args.output or games_root(), items[0].system)])
                 try:
-                    record = convert_batch(items, args.output or games_root(), profile=args.profile,
-                        emit=lambda text: log_to(log_text(text, args.language)),
-                        prepare_shared=True,
-                        passes=args.passes, frames=args.frames, backend=former_backend(args), language=args.language,
-                        boxart_dir=args.boxart_dir, online_cover=not args.no_online_cover,
-                        use_cover=not args.no_cover, icon_tags=not args.no_icon_tags,
-                        **switch_keywords(args),
-                        scan_level=args.scan_level, console_scan=load_preferences().get('console_scan'),
-                        **with_default_cores({**machine_keywords(args), **asked}, args),
-                        standard_override=None if args.video_standard == 'auto' else args.video_standard)
+                    with hold_work_folders():
+                        record = convert_batch(items, args.output or games_root(), profile=args.profile,
+                            emit=lambda text: log_to(log_text(text, args.language)),
+                            prepare_shared=True,
+                            passes=args.passes, frames=args.frames, backend=former_backend(args), language=args.language,
+                            boxart_dir=args.boxart_dir, online_cover=not args.no_online_cover,
+                            use_cover=not args.no_cover, icon_tags=not args.no_icon_tags,
+                            **switch_keywords(args),
+                            scan_level=args.scan_level, console_scan=load_preferences().get('console_scan'),
+                            **with_default_cores({**machine_keywords(args), **asked}, args),
+                            standard_override=None if args.video_standard == 'auto' else args.video_standard)
                 finally:
                     for game_output, language in kept.items():
                         save_game_language(game_output, language)
                 conversion_counts.after_run()
+                one_version.enlist_later(record['games'])
                 cli_commands.place_folder_icons(args, record['games'])
                 results = record['games']
                 for result in results:

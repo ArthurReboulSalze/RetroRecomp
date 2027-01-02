@@ -120,9 +120,9 @@ class CoreDeclaration(unittest.TestCase):
         with patch.object(psxr_gate, 'PROVENANCE_CLEARED', psxr_engine.PSXRECOMP_REV):
             self.assertEqual(psxr_conversion.bars(), [])
 
-    def test_a_light_gun_game_is_the_other_core_s(self):
+    def test_only_a_game_of_the_justifier_alone_is_the_other_core_s(self):
         from retrorecomp import psx_guns
-        guns = {serial: bool(psx_guns.gun_port(serial)) and not psx_guns.choice(serial) for serial in psx_guns.GUNS}
+        guns = {serial: psx_guns.JUSTIFIER in psx_guns.devices(serial) and not psx_guns.choice(serial) for serial in psx_guns.GUNS}
         self.assertIn(True, guns.values())
         with patch('retrorecomp.disc_zip.disc_path', side_effect=lambda path: path), patch('retrorecomp.psx.playable', side_effect=lambda path: path):
             for serial, refused in {**guns, 'SLUS-00001': False}.items():
@@ -130,6 +130,31 @@ class CoreDeclaration(unittest.TestCase):
                     self.assertEqual(bool(psxr_conversion.refusal('psx', 'game.cue')), refused, serial)
             with patch('retrorecomp.psx_disc.describe', side_effect=OSError('another program holds it')):
                 self.assertEqual(psxr_conversion.refusal('psx', 'game.cue'), '')
+
+    def test_a_gun_game_s_ports_and_its_report(self):
+        """A GunCon where psx_guns.py has one; a game of the Justifier keeps the pad; a match is offered with pads (gun_modes.py)."""
+        from retrorecomp import psx_guns, psxr_report
+        from retrorecomp.netplay import gun_modes
+        for serial in psx_guns.GUNS:
+            (one, two), choice = psxr_conversion.guns_of(serial)
+            self.assertEqual((one, two), tuple(int(device == psx_guns.GUNCON) for device in psx_guns.devices(serial)))
+            self.assertEqual(choice, psx_guns.choice(serial) if one or two else 0)
+            said = psxr_report.light_guns(serial)
+            self.assertEqual(said is not None, bool(one or two), serial)
+            self.assertEqual(gun_modes.guns_of_report({'light_guns': said}), one + two)
+            self.assertEqual(gun_modes.of_report({'light_guns': said}, 'psx'), gun_modes.NONE)
+        self.assertEqual(psxr_conversion.guns_of('SLUS-01015'), ((0, 1), 1))        # Die Hard Trilogy 2: the pad in port 1, the gun in port 2
+        self.assertEqual(psxr_conversion.guns_of('SLUS-00119'), ((0, 0), 0))        # Die Hard Trilogy: the Justifier, or the pad
+        self.assertEqual((psxr_conversion.guns_of(None), psxr_report.light_guns(None)), (((0, 0), 0), None))
+
+    def test_the_gun_s_row_says_what_the_other_core_s_says(self):
+        """Two copies of ten words, for Beetle's host stamp not to move: the day it moves, they go in one file."""
+        native = psxr_window.ASSETS / 'native'
+        def words(name):
+            text = (native / name).read_text(encoding='utf-8')
+            return re.findall(r'(?s)label\[2\]\[5\] = (\{.*?\}\});', text), re.findall(r'const pad\[5\] = (\{.*?\});', text), re.findall(r'codes\[5\] = (\{.*?\});', text)
+        ours, theirs = ([re.sub(r'\s+', ' ', part) for part in sum(words(name), [])] for name in ('psxr_machine/psxr_gun.inc', 'hostkit/adapters/rrhk_psx.c'))
+        self.assertEqual((len(ours), ours), (3, theirs))
 
     def test_a_set_whose_disc_has_another_program_is_the_other_core_s(self):
         """Resident Evil 2, Driver 2, Grand Theft Auto: the second disc's program would be interpreted. Final Fantasy VII's three discs hold the same one, Abe's Exoddus one word of another."""
@@ -660,7 +685,9 @@ class OurWindow(unittest.TestCase):
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:        # its own: another suite may run in this checkout
             answer = selftest.check(Path(folder).resolve())
             matches = selftest.match(Path(folder).resolve())
+            guns = selftest.light_guns(Path(folder).resolve())
         self.assertEqual(matches, selftest.MATCHES)         # two of it in a match, on the host's card
+        self.assertEqual(guns, dict.fromkeys(guns, True))       # the GunCon: its buttons, its aim in each shape of the picture, its shot off the screen
         for name in ('whole', 'russian'):           # a keyboard with no Latin letter stops nothing
             self.assertIsInstance(answer[name], dict, answer[name])
             self.assertEqual([answer[name][part] for part in ('checked', 'with_a_key', 'skipped', 'focus_checked')], [34, 31, 0, False])
@@ -918,7 +945,7 @@ class WholeTrial(unittest.TestCase):
                                cache=lambda: Path('cache'), cmake_values=lambda cache: [], check_link_inputs=lambda *a: None, revision=lambda: 'pin'), \
                 patch.multiple(psxr_conversion, write_discs=lambda *a: [f'disc{n}.cue' for n in range(1, discs + 1)], hidden_game=change, boot_program=lambda path: ('SLUS_000.01', program([0])), \
                                translated=lambda *a: {}, overlay_code=lambda *a: (None, {}), introduction=lambda *a: {}, run_route=route, run_window=in_the_window,
-                               state_check=lambda game, folder, keys, at: {'player_start': {**psxr_conversion.ran(3360, 7, 3), 'and_further': psxr_conversion.ran(4460, 1, 1)}, 'same': True, 'saved_at_frame': at, 'route': keys.parent.name}, input_check=lambda game, folder: {'with_a_key': 31, 'skipped': 0, 'pressed_in': game.read_bytes().decode()}):
+                               state_check=lambda game, folder, keys, at: {'player_start': {**psxr_conversion.ran(3360, 7, 3), 'and_further': psxr_conversion.ran(4460, 1, 1)}, 'same': True, 'saved_at_frame': at, 'route': keys.parent.name}, input_check=lambda game, folder, guns: {'with_a_key': 31, 'skipped': 0, 'pressed_in': game.read_bytes().decode()}):
             self.said = []
             with patch.object(psxr_engine, 'unavailable', return_value=''):
                 return psxr_conversion.trial(Path('disc.cue'), scan_level=level, emit=self.said.append)
@@ -1090,12 +1117,17 @@ class Origin(unittest.TestCase):
 
 
 class CardsBetweenCores(unittest.TestCase):
-    """psxr_cards.carry: a player changes core and finds the saves again; no card is ever written over."""
-    def test_a_card_is_copied_where_there_is_none_and_never_over_another(self):
+    """psxr_cards.carry: a player changes core and the newest card that holds a save goes on; no card is ever lost (title_saves: the other cases are
+    in tests/test_one_version_safety.py)."""
+    def cards(self):
+        from tests.test_psx_cards import card_with, save
+        return [card_with(save('GAME', 1, number)) for number in (1, 2)]
+
+    def test_the_newest_card_goes_on_and_the_other_gets_a_dated_name(self):
         from retrorecomp import psx_cards, psxr_cards
         title, identity = 'A: "game" (USA)', 'ab' * 32
         name = psx_cards.card_file(Path(), title, identity).name
-        mine, other = psx_cards.blank(), bytes([*psx_cards.blank()[:-1], 7])
+        mine, other = self.cards()
         for core, back in (('psxrecomp', 'beetle'), ('beetle', 'psxrecomp')):
             with tempfile.TemporaryDirectory() as folder:
                 games = Path(folder)
@@ -1104,19 +1136,25 @@ class CardsBetweenCores(unittest.TestCase):
                 self.assertFalse(here.parent.exists())
                 there.parent.mkdir(parents=True)
                 there.write_bytes(other)
-                self.assertIn('was copied', psxr_cards.carry(games, title, identity, core))
+                os.utime(there, (1000, 1000))
+                self.assertIn('a copy of', psxr_cards.carry(games, title, identity, core))
                 self.assertEqual((here.read_bytes(), there.read_bytes(), [file.name for file in here.parent.iterdir()]), (other, other, [name]))
                 here.write_bytes(mine)
-                self.assertIn('each core keeps its own', psxr_cards.carry(games, title, identity, core))
+                os.utime(here, (2000, 2000))
+                self.assertIn('its newest save; the other stays in', psxr_cards.carry(games, title, identity, core))
                 self.assertEqual((here.read_bytes(), there.read_bytes()), (mine, other))
+                os.utime(there, (3000, 3000))
+                self.assertIn('the one that was there is now', psxr_cards.carry(games, title, identity, core))
+                aside, = [file for file in here.parent.iterdir() if file != here]
+                self.assertEqual((here.read_bytes(), there.read_bytes(), aside.read_bytes()), (other, other, mine))
                 here.unlink()
                 there.write_bytes(other[:-1])
-                self.assertIn('not a whole card', psxr_cards.carry(games, title, identity, core))
+                self.assertEqual(psxr_cards.carry(games, title, identity, core), '', 'not a whole card')
                 self.assertFalse(here.exists())
 
     def test_a_copy_that_does_not_end_is_no_card_and_one_that_appeared_is_kept(self):
         """As Windows does it (a rename refuses a file that is there), as Linux does (a link does), and on a disk without links."""
-        from retrorecomp import psx_cards, psxr_cards
+        from retrorecomp import psx_cards, psxr_cards, title_saves
 
         def windows(source, target):
             if Path(target).exists():
@@ -1126,7 +1164,7 @@ class CardsBetweenCores(unittest.TestCase):
         def without_links(source, target):
             raise PermissionError(source)
         name = psx_cards.card_file(Path(), 'Game', 'ab' * 32).name
-        other, newer = bytes([*psx_cards.blank()[:-1], 7]), psx_cards.blank()
+        other, newer = self.cards()
         for ways in ({'name': 'nt', 'rename': windows}, {'name': 'posix', 'link': os.link, 'rename': os.replace}, {'name': 'posix', 'link': without_links, 'rename': os.replace}):
             system = SimpleNamespace(path=os.path, **ways)
             for happens in ('nothing', 'a card appears', 'the disk is full'):
@@ -1141,11 +1179,11 @@ class CardsBetweenCores(unittest.TestCase):
                             here.write_bytes(newer)
                         elif happens == 'the disk is full':
                             raise OSError(28, 'No space left on device')
-                    with patch.object(psxr_cards.shutil, 'copystat', side_effect=meanwhile):
-                        if happens == 'the disk is full':
+                    with patch.object(title_saves.shutil, 'copystat', side_effect=meanwhile):
+                        if happens == 'nothing':
+                            self.assertIn('a copy of', psxr_cards.carry(games, 'Game', 'ab' * 32, 'psxrecomp'))
+                        else:                           # said by the batch, which looks again at the next conversion
                             self.assertRaises(OSError, psxr_cards.carry, games, 'Game', 'ab' * 32, 'psxrecomp')
-                        else:
-                            self.assertEqual('was copied' in psxr_cards.carry(games, 'Game', 'ab' * 32, 'psxrecomp'), happens == 'nothing')
                     self.assertEqual({file.name: file.read_bytes() for file in here.parent.iterdir()},
                                      {'nothing': {name: other}, 'a card appears': {name: newer}, 'the disk is full': {}}[happens])
                     self.assertEqual(there.read_bytes(), other)
@@ -1283,6 +1321,7 @@ class Corrections(unittest.TestCase):
                  'runtime/src/gte.cpp': '85c3ba08bf4bf4c030555eab570d9674b973e9ef8813d386c63abf9bbb7387f6',
                  'runtime/src/memcard.c': '6e2274051e91c71fb77a6d9902ab83c654206b230448a3f566be203b00409d63',
                  'runtime/src/pgxp.cpp': '91ac8015e4766c376d2604c38c757420bf1ef7b7b0fa7ae3aeccceb11e8045f5',
+                 'runtime/src/sio.c': '646b660acf896fb884a3f59f132dbf74e78c58e36dfe53a31ff8538930dc19cb',
                  'runtime/src/spu.c': 'c521e1433336b3356bd6d5e9e4fcd1c62669db23fbe72f4428a51d5bd7140548',
                  'runtime/src/traps.c': 'b30b5ad63642fb84f2ff459e2d3134609ac5889a0890f1fbbd3762b2af72f3e8'}
         self.assertEqual({name for name, _, _ in psxr_engine.FIXES}, set(tried))

@@ -129,6 +129,13 @@ def to_say(report: Report | None) -> tuple[str, str] | None:
     return str(problem[0]), problem[1]
 
 
+def taken_away(report: Report) -> str:
+    """The log line of the cleaning 1.21 does once (English, as the log is)."""
+    number = len(report.removed)
+    return (f'Folder icons are off since 1.21: taken away from {number:,} folder{"" if number == 1 else "s"}. '
+            'Options → General turns them on again.')
+
+
 def _is_top(root: Path) -> bool:
     """A drive's root or a share's root (pathlib sees it as its own parent): never marked itself, its machine folders are."""
     return root.parent == root
@@ -199,7 +206,7 @@ def _keep_cleanup(left: dict | None) -> None:
 def clean_pending(*, platform: str | None = None, generation: int | None = None) -> Report | None:
     """The cleaning still to do, tried at a start (the window's, or a command's). A chosen games folder that is not there is asked
     again next time, without a word; a folder that refuses is tried `CLEANUP_TRIES` times. Gives a report only when there is a line
-    to say: the first refusal."""
+    to say: what was taken away (`removed`, `taken_away`), and the first refusal (`stopped`, not said again at a later try)."""
     from .paths import games_root, load_preferences
     mine = _GENERATION[0] if generation is None else generation         # before the read: an « on » after it stops the pass
     preferences = load_preferences()
@@ -221,7 +228,9 @@ def clean_pending(*, platform: str | None = None, generation: int | None = None)
         return None
     tries = int(pending.get('tries') or 0) + 1
     _keep_cleanup({**pending, 'tries': tries} if report.stopped and tries < CLEANUP_TRIES else None)
-    return report if report.stopped and tries == 1 else None
+    if tries > 1:
+        report.stopped = None
+    return report if report.removed or report.stopped else None
 
 
 # ---- which folders ---------------------------------------------------------------------------------------------------------

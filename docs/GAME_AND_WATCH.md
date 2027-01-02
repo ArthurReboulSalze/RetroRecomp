@@ -1,6 +1,7 @@
 # LCD handhelds (Game & Watch)
 
-**In development, offered in no installation.** Target: 1.21. This page says what the converter does with a `.mgw` file today, and what it does not.
+**Supported from 1.21.** A `.mgw` file of yours becomes one executable: the little console, whole, on your desktop. What « supported » means for it is written
+[below](#what-supported-means-here), and so is what was not checked.
 
 **Purpose.** Each game is its own little console: drawn whole, in a window of its shape, with its buttons. It stands beside
 [Adventure (ScummVM)](SCUMMVM.md): **emulated, 0 % native code**, and it stays so (the owner's decision of 1 January 2027).
@@ -14,12 +15,16 @@ A simulation of the console written in Lua, with its pictures and sounds. Luca �
 consoles; Andre Leiradella converted them for his engine, gw-libretro. No program of the console is inside, so **nothing can be recompiled** and no
 processor or hardware fidelity is claimed. The files are the player's own: none is kept, published or downloaded by Retro-Recomp.
 
+**Credits.** The simulations are the work of **Luca « MADrigal » Antignano** ([madrigaldesign.it](https://www.madrigaldesign.it/sim/)). The engine,
+[gw-libretro](https://github.com/libretro/gw-libretro), is the work of **Andre Leiradella**, who converted them for it. The credits of the converter's window name both, and
+so does the notice every executable carries. Neither takes part in Retro-Recomp, nor answers for it.
+
 The author publishes his simulators' sources under the Creative Commons Attribution-NonCommercial-ShareAlike licence, calls the version for libretro an
 official one, and keeps the distribution of the games to his own site (madrigaldesign.it, read on 1 January 2027).
 
 ## What the converter does
 
-1. **It reads the file** (`retrorecomp/gamewatch_rom.py`), not in a ZIP yet (that comes with the opening): a bzip2 archive around a tar whose checksums are often wrong. Sizes and names
+1. **It reads the file** (`retrorecomp/gamewatch_rom.py`), alone or in a ZIP that holds no other game: a bzip2 archive around a tar whose checksums are often wrong. Sizes and names
    are checked; a damaged file is refused with the reason.
 2. **It builds the game**: the engine at its pin, our own player around it (`native/gamewatch_player`), and the file, unchanged, inside one executable.
 3. **It chooses the start script.** The files in circulation are older than the engine: some stop its clock, and the drawn cross and action buttons of most
@@ -28,14 +33,17 @@ official one, and keeps the distribution of the games to his own site (madrigald
    misspelt name in one of them), and one has older names than the rewritten start.
 4. **It plays the game without a window**, every button in turn for 30 seconds, then again in the delivered file: same pictures, same sound. A game that
    stops is refused. One whose script fails at a step and goes on is delivered: the log says so, and the report keeps the failure (`script_failure`).
+5. **It gives the game its cover**: a picture of the console itself, asked of libretro's collection by the file's name. Several consoles can have one title (three Donkey Kong
+   Jr.): a picture that names another console is never taken, and a game without its own gets the machine's icon. The 54 covers were looked at, each beside the console its game draws
+   (2 January 2027).
 
 ## The game
 
 | | |
 |---|---|
 | Move | hold the console's body and drag |
-| Buttons | click them, or use the keyboard or a controller (the Keys page lists them, with the names of your own keyboard) |
-| Keyboard | the arrows and Space; 1 Game A, 2 Game B, then the other buttons of the console. Two buttons for each hand (Egg's four corners, Mario Bros.): Q and A (A and Q on an AZERTY keyboard), then the up and down arrows |
+| Buttons | click them, or use the keyboard or a controller (the Keys page lists them) |
+| Keyboard | the arrows and Space; 1 Game A, 2 Game B, then the other buttons of the console. Two buttons for each hand (Egg's four corners, Mario Bros.): E and D, then the up and down arrows (or P and L). Every letter used is at the same place on AZERTY, QWERTY and QWERTZ keyboards |
 | Controller | the cross or the left stick, A; L1 Game A, R1 Game B. Two buttons for each hand: the cross up and down, then Y and A, or the two sticks |
 | Size | the mouse wheel, or the menu: 30 to 400 %, by 10 |
 | Menu | right click, Esc, F2, or Start on a controller: size, always on top, sound, keys, language, restart, quit. The game waits meanwhile |
@@ -43,14 +51,18 @@ official one, and keeps the distribution of the games to his own site (madrigald
 
 * The clear parts of the window are clear, and a click there reaches what is behind. A body drawn on white paper (one of the 54) has its corners cleared too.
 * After a start many consoles show all their segments at once, as the real ones do: press Time, or Game A once or twice. The table tops have a power switch, and some a Start.
+* In the consoles with two buttons for each hand, the button pressed last is the one that counts: one hand may press before the other has let go. The engine alone
+  lost that press (Egg, Mario Bros., the wide Mickey Mouse, Banana, Sleep Walker); ours is changed there.
 * The game goes on when another window has the focus: these consoles are clocks too, and read the PC's time.
 * When a screen is unplugged, or Windows moves the window itself, the console stays where it can be seen. An open console lets the PC's screen sleep; a
   controller in use keeps it on.
 * Place, size, sound and the game's scores are kept in `datas/games/<name>-<id>/console.ini`; the menu's language is the common one of
   `datas/Retro-Recomp.ini`.
-* No quick states, no picture effects, no multiplayer.
+* No quick states, no picture effects, no multiplayer, and no « Custom settings »: each game keeps its own already.
 
 ### On Linux
+
+**What was really seen there: hidden screens in WSL, no real Linux desktop** ([what was tried](#what-is-tested)).
 
 The same game and the same menu. The window depends on the desktop:
 
@@ -87,7 +99,7 @@ These are the faults that were looked for and found; nobody has proved that no o
 | Native code | 0 %, by nature |
 | CPU fidelity | not applicable: no processor of the console is in the file |
 | Hardware fidelity | not applicable: an imitation, by its author's eye |
-| Gameplay | the owner has played Donkey Kong; the other games were played by scripts only |
+| Gameplay | the owner tried them on Windows and says they work (2 January 2027); every button of every game was pressed by scripts only |
 | Physical latency | not measured |
 
 ## What is tested
@@ -102,20 +114,43 @@ These are the faults that were looked for and found; nobody has proved that no o
 These are runs by scripts: they say that the games do not stop, not that they play as the real consoles did. `tools/gamewatch_selftest.py` and
 `tests/test_gamewatch.py` need no game: they use a small one of their own.
 
-**On Linux** x86-64 (Debian 13 in WSL, 1 January 2027), on screens nobody sees:
+**On Linux** x86-64 (Debian 13 in WSL, 1 and 2 January 2027), on screens nobody sees. Proved there:
 
 * the 54 files convert, and each gives the same pictures and sound as on Windows in its check; Donkey Kong, Egg and Pac Man also over 20,000 frames of
   the same play, menu and sizes included;
 * Donkey Kong's window was driven by mouse under Xvfb: Openbox with a compositor (xcompmgr), without one, with no window manager, without the Composite
   extension, and in 16 bits: clear corners, Game A, drag, menu, always on top, size, place kept, a move by the desktop itself; Egg by keyboard, French layout;
-* under a Wayland compositor with no screen (Weston 14): the console's shape through XWayland, the black window without it. Neither was driven by mouse.
+* under a Wayland compositor with no screen (Weston 14): the console's shape through XWayland, the black window without it. Neither was driven by mouse;
+* on 2 January, with the keys of today: Donkey Kong, Egg and Pac Man converted again and the same 20,000 frames as on Windows; Donkey Kong's window by mouse under Openbox, with
+  and without a compositor, and shown by Weston both ways; Egg's E, D and arrows on a French layout.
 
-**No real Linux desktop was looked at**: not GNOME, KDE, Cinnamon nor Steam Deck, and no real graphics card. Dragging, several screens, screen scaling and the
-icon in the task bar are to be seen there.
+**A first conversion on a new installation**, 2 January 2027, with Egg: on Windows with an empty folder of tools, and on Linux with Retro-Anvil alone, every compiler of the
+system hidden. Both fetch the engine and Lua (« Downloading gw-libretro… », « Downloading lua… »), and the two games give the same pictures and sound.
 
-Not done: ARM and Android.
+**Not proved: no real Linux desktop was looked at.** Not GNOME, KDE, Cinnamon nor Steam Deck, no real graphics card, no sound heard, and nobody has played there.
+Dragging by hand, several screens, screen scaling and the icon in the task bar are to be seen there. If you try one, tell us which desktop, and whether it is X11 or Wayland.
+
+Not done: ARM Linux and Android ([what Android needs](ROADMAP.md#lcd-handhelds-game--watch)).
+
+## What "supported" means here
+
+[STANDARDS.md](STANDARDS.md) asks for written criteria for "supported". The matrix of [QUALIFICATION.md](QUALIFICATION.md) is made for recompiled machines and does not
+apply to an emulated category: as for [ScummVM](SCUMMVM.md#what-supported-means-here), these are the criteria of this one, each with what was seen.
+
+1. **A file is read or refused with its reason.** No game is named in the code but by the digest of its script, in the table of start scripts. Met.
+2. **Every file of the collection tried makes a game**, and in each game every button answers, by mouse, keyboard and controller, with no script error left. Met on 54 of
+   54, by scripts; a file outside these 54 was never tried.
+3. **The window is the console**: clear corners, drag, menu, size, always on top, place kept. Met on Windows and under X11, on screens nobody sees.
+4. **The owner has played them.** Met on Windows: he tried them, said on 2 January 2027 that they work, and opened the machine. Which games, and for how long, was not
+   written down. He could not try Linux.
+5. **Windows is built and Linux is witnessed.** Met, on hidden screens: the 54 convert on both and give the same pictures and sound. No real Linux desktop was looked at.
+6. **A stranger's script stays in its limits** ([above](#what-the-script-may-do)). Met for the attacks that were looked for.
+7. **The licences are kept**: every notice is in the executable, and no game file is hosted, linked or downloaded. Met.
+8. **The report says what it is**: emulated, 0 % native, no CPU; the five measures stay apart. Met.
+
+It does **not** mean that a game plays as the real console did, that every `.mgw` in circulation works, or that anything was measured on a real handheld.
 
 ## Licences
 
-gw-libretro and its retroluxury parts are under the zlib licence, Lua 5.3.6 under MIT, bzip2 under its own ([licenses/gw-libretro.md](../licenses/gw-libretro.md),
+gw-libretro and its retroluxury parts are under the zlib licence (its own `LICENSE` file at our pin, the same since its author added it on 7 April 2015; not the GPL), Lua 5.3.6 under MIT, bzip2 under its own ([licenses/gw-libretro.md](../licenses/gw-libretro.md),
 [UPSTREAMS.md](UPSTREAMS.md)). The player is ours, under MIT. An executable holds the player's own file: it is for that player, free, and is neither sold nor shared.

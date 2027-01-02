@@ -22,6 +22,7 @@ A ninth, [Mitchell's Kabuki board](MITCHELL.md), is supported from 1.20.0.
 | `retrorecomp/arcade_game.py` | the set's tables (`arcade_game.c`), the ROM pack, the resources, the CMake text |
 | `retrorecomp/arcade_conversion.py` | the loop and the report |
 | `tools/arcade_player_selftest.py` | the core with a made-up set and a small board, without a ROM |
+| `tools/arcade_start_selftest.py` | the pad's Start on a cabinet without a Start button, without a ROM |
 
 ## What a machine writes
 

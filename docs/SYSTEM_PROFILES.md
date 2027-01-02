@@ -66,7 +66,7 @@ firmware, and exports to `Games/Nintendo 64`. Its path section is `vr4300/n64` (
 The **Adventure (ScummVM)** profile (`scummvm`, supported since 1.7.1) takes the folder of a game, recognised by ScummVM's own detection, and exports to `Games/ScummVM`.
 It is emulated: it has no CPU, no path section and no feedback kind. See [ScummVM](SCUMMVM.md).
 
-The **LCD handhelds (Game & Watch)** profile (`gnw`, in development, offered in no installation) takes a player's own `.mgw` file (not in a ZIP yet), and exports to
+The **LCD handhelds (Game & Watch)** profile (`gnw`, supported from 1.21) takes a player's own `.mgw` file, or a ZIP that holds one, and exports to
 `Games/LCD handhelds`. It is emulated as ScummVM is, with a player of its own. See [LCD handhelds](GAME_AND_WATCH.md).
 
 The **Sony PlayStation** profile (`psx`, supported since 1.7.6, open in 1.7.1) converts discs (EBOOT, CUE/BIN, CloneCD, ISO)

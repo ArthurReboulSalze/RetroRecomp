@@ -5,6 +5,7 @@ Saved feedback remains bounded and every regeneration retains the normal gates.
 """
 from __future__ import annotations
 
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import asdict, dataclass
 import hashlib
 import json
@@ -22,6 +23,7 @@ from .systems import available_profiles, get_profile
 PROFILES = available_profiles()
 from .library import atomic_json
 from . import game_titles
+from .scan_progress import ScanProgress
 from .report_folders import MAX_REPORT, read_bounded
 from .report_schema import OTHER_ROLES
 from . import __version__
@@ -387,6 +389,7 @@ def default_roots(preferences):
 
 
 def _folders(roots, cancel, visited, errors):
+    """(folder, its files) under `roots`, each once."""
     seen = set()
     for root in roots:
         root = Path(root).resolve()
@@ -412,6 +415,12 @@ def _folders(roots, cancel, visited, errors):
             yield folder, files
 
 
+def folder_files(folder) -> list:
+    """The names of a folder's files, as `_folders` gives them."""
+    with os.scandir(folder) as entries:
+        return [entry.name for entry in entries if not entry.is_dir()]
+
+
 def _platform(path):
     with path.open('rb') as stream:
         head = stream.read(20)
@@ -422,7 +431,20 @@ def _platform(path):
     return ''
 
 
-def game_from_report(path, folder=None, *, source=''):
+def light_report(data) -> dict:
+    """A report as the list needs it, its replays' figures alone: one of the Nintendo 64 is 55 MB, all of it its checks' pictures of the run."""
+    def light(checks):
+        return [{key: value for key, value in check.items() if key == 'processors' or not isinstance(value, (dict, list))} if isinstance(check, dict) else check
+                for check in checks] if isinstance(checks, list) else checks
+    kept = {**data, 'final_checks': light(data['final_checks'])} if 'final_checks' in data else dict(data)
+    upgrade = data.get('upgrade')
+    discovery = upgrade.get('discovery') if isinstance(upgrade, dict) else None
+    if isinstance(discovery, dict) and 'final_checks' in discovery:
+        kept['upgrade'] = {**upgrade, 'discovery': {**discovery, 'final_checks': light(discovery['final_checks'])}}
+    return kept
+
+
+def game_from_report(path, folder=None, *, source='', keep=None):
     data = read_json(path)
     if data.get('tool') != 'Retro-Recomp':
         raise ValueError('Unrecognized conversion report.')
@@ -439,6 +461,8 @@ def game_from_report(path, folder=None, *, source=''):
     target = Path(folder) / name
     fallback, chip = report_fallbacks(data)
     title = data.get('title') or (Path(name).stem if name.lower().endswith('.exe') else name)
+    if keep is not None:
+        keep(data)
     known = game_titles.saved(system, identity)      # a title the player typed, or the name a cover search learned (R23)
     if known is not None:
         title = known.text
@@ -450,6 +474,19 @@ def game_from_report(path, folder=None, *, source=''):
                 level='' if data.get('rebuilt') else report_level(data), rebuilt=bool(data.get('rebuilt')),
                 missing_hardware=report_missing_hardware(data), no_session=bool(no_session(data)),
                 core=machine_cores.row_core(system, data))
+
+
+DAY = 86_400 * 10**9
+
+
+def report_sizes(data) -> set:
+    """The sizes a report gives its executable: packed, as it was before, or as an older converter wrote it."""
+    found = set()
+    for place, key in ((data or {}, 'executable_bytes'), *((((data or {}).get(name) or {}).get(part) or {}, 'bytes')
+                                                          for name in ('packing', 'packed') for part in ('published', 'unpacked'))):
+        if isinstance(place, dict) and isinstance(place.get(key), int):
+            found.add(place[key])
+    return found
 
 
 def report_missing_hardware(data) -> list | None:
@@ -538,11 +575,11 @@ def watch_signature(game):
     return '|'.join(parts)
 
 
-def refresh_changed(inventory, preferences=None, games=None, *, cancel=None, budget=None, systems=None):
+def refresh_changed(inventory, preferences=None, games=None, *, cancel=None, budget=None, systems=None, told=None):
     """Refresh only the rows whose files changed since they were last read;
     the full scan stays available for new folders and moved games. With a
     `budget` in seconds (closing), stop once it is spent; with `systems`, only
-    those machines' rows (the front-end's machine shown)."""
+    those machines' rows (the front-end's machine shown). `told`: a ScanProgress."""
     changed = 0
     deadline = time.monotonic() + budget if budget is not None else None
     unread = {system for system in inventory.cores_unread() if systems is None or system in systems}
@@ -556,6 +593,8 @@ def refresh_changed(inventory, preferences=None, games=None, *, cancel=None, bud
         # It runs in a worker beside Tk's thread: hand the interpreter back after each game, so that the window's callbacks
         # never wait the 5 ms switch interval behind it (the window was slow for 1-2 s after start, 27 November 2026).
         time.sleep(0)
+        if told is not None:
+            told.checked(game)
         if game.system in unread and game.report:
             game.core = report_core(game)
             if game.core == machine_cores.NOT_KNOWN:
@@ -599,15 +638,15 @@ def report_core(game) -> str:
     return machine_cores.row_core(game.system, report)
 
 
-def refresh(game, preferences=None, *, verify_binary=False):
-    """Check one exact binary and its saved hints; no ROM reads or processes."""
-    game = _refresh(game, preferences, verify_binary=verify_binary)
+def refresh(game, preferences=None, *, verify_binary=False, report=None):
+    """Check one exact binary and its saved hints; no ROM reads or processes. `report`: what its report says, when the caller just read it."""
+    game = _refresh(game, preferences, verify_binary=verify_binary, read=report)
     # After the check: merging feedback may have rewritten the bank file.
     game.watch = watch_signature(game)
     return game
 
 
-def _refresh(game, preferences=None, *, verify_binary=False):
+def _refresh(game, preferences=None, *, verify_binary=False, read=None):
     from .feedback import _load, encode, limit
     from . import core_records
     from .freshness import feedback, digest
@@ -624,7 +663,8 @@ def _refresh(game, preferences=None, *, verify_binary=False):
     report = {}
     if game.report:
         try:
-            candidate = read_json(game.report)
+            # (a report the scan just gave back to a renamed executable is not what was read any more)
+            candidate = read if read is not None and read.get('executable') == path.name else read_json(game.report)
             if candidate.get('rom', {}).get('sha256') == game.identity and candidate.get('executable') == path.name:
                 report = candidate
         except (OSError, ValueError, TypeError):
@@ -648,7 +688,10 @@ def _refresh(game, preferences=None, *, verify_binary=False):
         changed = bool(expected and expected != game.digest)
     elif different:
         game.digest = ''
-    game.size, game.modified = stat.st_size, stat.st_mtime_ns
+    # A bundle put by hand in this game's place is another thing under its name: the row keeps the figures of the file it knew, so that the scan and the
+    # search for bundles, which open no file the list knows as it is, look at this one.
+    if not (game.modified and different and is_bundle(path)):
+        game.size, game.modified = stat.st_size, stat.st_mtime_ns
     game.receipt_hash = expected
     game.target = platform
     old = feedback(report)
@@ -722,6 +765,47 @@ def _exe_facts(path):
     return digest.hexdigest(), versions.pop().decode('ascii') if len(versions) == 1 else ''
 
 
+class Stopped(Exception):
+    """The player stopped the scan in the middle of a large file."""
+
+
+class ExeRead:
+    """What one read of an executable gives besides its marker (batch._embedded_export_identity, `seen`): its SHA-256, its build label and whether it
+    carries our notice. A game put aside and copied back was read whole twice (2 January 2027)."""
+
+    def __init__(self, cancel=None):
+        self.cancel, self.sha, self.versions, self.carry, self.size, self.brand = cancel, hashlib.sha256(), set(), b'', 0, False
+        self.markers = 0
+        self.hashing, self.hasher = None, ThreadPoolExecutor(1)        # the hash of a piece beside the search in it: hashlib frees the interpreter
+
+    def __call__(self, data):
+        self.go_on()
+        if self.hashing is not None:
+            self.hashing.result()
+        self.hashing = self.hasher.submit(self.sha.update, data)
+        edge = self.carry + data[:64]                   # what two pieces share
+        if any(b'Retro-Recomp' in part for part in (edge, data)):
+            self.versions.update(match[1] for match in LABEL.finditer(self.carry + data))
+            self.brand = self.brand or b'[Retro-Recomp]' in edge or b'[Retro-Recomp]' in data
+        self.brand = self.brand or BRAND in edge or BRAND in data
+        self.carry, self.size = (self.carry + data)[-64:] if len(data) < 64 else data[-64:], self.size + len(data)
+
+    def go_on(self):
+        if self.cancel is not None and self.cancel.is_set():
+            raise Stopped
+
+    @property
+    def several(self) -> bool:
+        """Two games' markers were met, and the read ended there: that is an answer."""
+        return self.markers > 1
+
+    def facts(self):
+        """As `_exe_facts`."""
+        if self.hashing is not None:
+            self.hashing.result()
+        return self.sha.hexdigest(), self.versions.pop().decode('ascii') if len(self.versions) == 1 else ''
+
+
 def trailer_record(path):
     """The identity record the executable embeds at its very end (from 1.11.0: `[Retro-Recomp-identity]`, the multiplayer
     specialist's reader export_identity.read, which reads the last 64 KiB and never raises), or None: no record, a damaged
@@ -768,7 +852,7 @@ class IndexWrong(Exception):
     """The executable is another game than the index beside it said (ExeIndex.disproved): nothing was written."""
 
 
-def rebuild_report(path, system, identity, title, *, root=None, record=None, disproved=lambda: False):
+def rebuild_report(path, system, identity, title, *, root=None, record=None, disproved=lambda: False, facts=None):
     """Write the missing conversion report of the executable `path` (it embeds `identity`) beside it, from what the file
     says, and return its path; None when it cannot be written (read-only folder, a linked folder, outside `root`, or a
     report already there under that name: never overwritten).
@@ -780,6 +864,7 @@ def rebuild_report(path, system, identity, title, *, root=None, record=None, dis
     conversion measured (coverage, interpreter share, final checks, scan level, the five measures) is not there, so it
     reads as unknown, never as zero. The receipt has no schema and no request, game or host stamps, so freshness never
     takes the game as current or upgradable, and Delete game proves the exe by its marker, never by this receipt.
+    `facts`: what `_exe_facts` would say, when this scan read the file already (ExeIndex.whole).
     `disproved`: asked just before the write; true, the identity given is not the file's and IndexWrong is raised."""
     from .report_folders import name_for, reports_folder
     path = Path(path)
@@ -801,7 +886,7 @@ def rebuild_report(path, system, identity, title, *, root=None, record=None, dis
             return None
         if disproved():
             raise IndexWrong(path.name)
-        receipt, version = _exe_facts(path)
+        receipt, version = (facts() if facts else None) or _exe_facts(path)
         trailer = _trailer_fields(path, system, identity, record)
         report = {'tool': 'Retro-Recomp',
                   'rebuilt': {'schema': REBUILT_SCHEMA, 'from': 'executable+trailer' if trailer else 'executable',
@@ -857,7 +942,8 @@ class ExeIndex:
     atomically (temp file, then rename), once per folder, only when it changed and only by a scan that may write (`rebuild`), and a folder that cannot be written is not an
     error. It holds no title the player chose and no report data: a report, when present, still gives the row its details."""
 
-    def __init__(self, folder):
+    def __init__(self, folder, cancel=None):
+        self.cancel, self.seen = cancel, {}        # the files read whole by this object: {name: (what they were, `_exe_facts` of them)}
         self.path, self.dirty, self.entries = Path(folder) / 'datas' / INDEX_NAME, False, {}
         self.proved = set()             # the files read by this object, not taken from the index
         try:
@@ -869,13 +955,14 @@ class ExeIndex:
             self.entries = {key: value for key, value in data['exes'].items()
                             if isinstance(value, dict) and isinstance(value.get('stat'), list)}
 
+    def known(self, path, stat):
+        """The facts of `path` the index holds for this very file; None: it has to be read."""
+        entry = self.entries.get(Path(path).name)
+        return entry if entry is not None and entry.get('stat') == [stat.st_size, stat.st_mtime_ns, stat.st_ino] and self._sound(entry) else None
+
     def read(self, path, stat):
-        """The facts of `path` (a dict: platform, identity, record, branded: None until asked), from the index or one read."""
-        key, mark = Path(path).name, [stat.st_size, stat.st_mtime_ns, stat.st_ino]
-        entry = self.entries.get(key)
-        if entry is not None and entry.get('stat') == mark and self._sound(entry):
-            return entry
-        return self._from_file(path, mark)
+        """The facts of `path` (a dict: platform, identity, record, bundle, branded: None until asked), from the index or one read."""
+        return self.known(path, stat) or self._from_file(path, [stat.st_size, stat.st_mtime_ns, stat.st_ino])
 
     @staticmethod
     def _sound(entry) -> bool:
@@ -884,7 +971,9 @@ class ExeIndex:
         return platform == '' or (platform in PLATFORMS and isinstance(identity, str)
                                   and (not identity or bool(SHA.fullmatch(identity)))
                                   and ('record' not in entry or trailer_identity(entry['record']) is not None)
-                                  and entry.get('branded') in (None, True, False))
+                                  and entry.get('branded') in (None, True, False)
+                                  # « no game inside » counts once the file was read to its end: a read that failed was kept as that answer up to 1.20.0
+                                  and bool(identity or 'record' in entry or entry.get('bundle') or entry.get('whole')))
 
     def disproved(self, path, entry) -> bool:
         """The file itself says otherwise than `entry` did (it is read again unless this object already read it; `read` then
@@ -894,17 +983,38 @@ class ExeIndex:
         fresh = self._from_file(path, entry['stat'])
         return any(fresh.get(key) != entry.get(key) for key in ('platform', 'identity', 'record'))
 
+    def whole(self, path):
+        """`_exe_facts` of a file this object read to its end, if it is still that file; else None."""
+        mark, facts = self.seen.get(Path(path).name, (None, None))
+        try:
+            stat = Path(path).stat()
+        except OSError:
+            return None
+        return facts if mark == [stat.st_size, stat.st_mtime_ns, stat.st_ino] else None
+
     def _from_file(self, path, mark):
         from .batch import _embedded_export_identity
-        key = Path(path).name
+        key, seen = Path(path).name, ExeRead(self.cancel)
         entry = {'stat': mark, 'platform': _platform(path)}
-        if entry['platform']:
-            entry['identity'] = _embedded_export_identity(path) or ''
+        if entry['platform'] and is_bundle(path):
+            entry.update(identity='', bundle=True)      # several games (docs/BUNDLES.md): no identity of its own to look for
+        elif entry['platform']:
+            try:
+                entry['identity'] = _embedded_export_identity(path, seen) or ''
+            finally:
+                seen.hasher.shutdown()
+            if seen.size == mark[0]:
+                self.seen[key] = (mark, seen.facts())
+                if not entry['identity']:
+                    entry['branded'], entry['whole'] = seen.brand, True
+            elif not entry['identity'] and not seen.several:
+                raise OSError(f'{path} was not read to its end')
             record = None if entry['identity'] else trailer_record(path)
             if record is not None and trailer_identity(record) is not None:
                 entry['record'] = record
         self.proved.add(key)
-        if entry != {name: value for name, value in self.entries.get(key, {}).items() if name != 'branded'}:
+        known = {name: value for name, value in self.entries.get(key, {}).items() if name != 'branded' or 'branded' in entry}
+        if entry != known:
             self.entries[key], self.dirty = entry, True
         return self.entries[key]
 
@@ -987,6 +1097,15 @@ class FolderCache:
             return entry
         return None
 
+    def why(self, folder, signature, inventory_rows) -> str:
+        """Why `unchanged` says no (scan_progress.WHY)."""
+        entry = self.folders.get(os.path.normcase(str(folder)))
+        if entry is None:
+            return 'never'
+        if entry.get('layout') != FOLDERS_LAYOUT:
+            return 'earlier'
+        return 'waiting' if entry.get('waiting') else 'changed' if entry['signature'] != signature else 'list'
+
     @staticmethod
     def said(row) -> list:
         return [row.system, row.identity, os.path.normcase(row.report)]
@@ -1005,11 +1124,14 @@ class FolderCache:
         reports = (self.folders.get(os.path.normcase(str(folder))) or {}).get('reports')
         return reports if isinstance(reports, dict) else {}
 
-    def keep(self, folder, signature, rows, unidentified, reports=None):
+    def keep(self, folder, signature, rows, unidentified, reports=None, *, unknown=None, waiting=False):
+        """`unknown`: {file: why it is no game of the list}. `waiting`: games are there without a report, and this scan could not write one (a
+        conversion ran): the next one that can reads the folder again."""
         self.folders[os.path.normcase(str(folder))] = {'signature': signature, 'games': sorted(row.key for row in rows),
                                                        'rows': {row.key: self.said(row) for row in rows},
                                                        'unidentified': [str(path) for path in unidentified],
-                                                       'reports': reports or {}, 'layout': FOLDERS_LAYOUT}
+                                                       'reports': reports or {}, 'layout': FOLDERS_LAYOUT,
+                                                       **({'unknown': unknown} if unknown else {}), **({'waiting': True} if waiting else {})}
 
     def save(self):
         from .library import atomic_json
@@ -1031,7 +1153,7 @@ def folders_changed(inventory, systems, folders=None) -> bool:
     places.update(os.path.normcase(str(Path(game.executable).parent)) for game in inventory.snapshot() if game.system in systems)
     for place in places:
         entry = folders.folders.get(place)
-        if entry is None or entry['signature'] != folder_signature(place) or entry.get('layout') != FOLDERS_LAYOUT:
+        if entry is None or entry.get('waiting') or entry['signature'] != folder_signature(place) or entry.get('layout') != FOLDERS_LAYOUT:
             return True
     return False
 
@@ -1114,16 +1236,16 @@ def claim_rebuilt(folder, read, names, foreign=frozenset()) -> list:
     return result
 
 
-def claim_orphan(path, reports, *, identified=False):
+def claim_orphan(path, reports, *, identified=False, actual=None):
     """The real report (of `reports`, whose executable is gone, all of `path`'s game) of the conversion that built `path`, now
     named again after `path` (an executable the player renamed); None when none is. The one whose receipt is this very file
     first; with `identified` (the file embeds the game's identity: it is an export of this ROM whose bytes may have changed
-    since, a cover applied to it), else the newest."""
+    since, a cover applied to it), else the newest. `actual`: the file's SHA-256, when it is known."""
     if not reports:
         return None
     from .library import file_sha256
     try:
-        actual = file_sha256(Path(path))
+        actual = actual or file_sha256(Path(path))
     except OSError:
         return None
     candidates = []
@@ -1154,15 +1276,17 @@ NOT_GAMES = ('.json', '.png', '.jpg', '.desktop', '.ini', '.rrfb', '.cover-backu
 
 
 def scan(inventory, roots, preferences=None, *, cancel=None, progress=lambda n: None, unidentified=None, rebuilt=None,
-         rebuild=True, systems=None, folders=None):
+         rebuild=True, systems=None, folders=None, within=False, told=None, unknown=None, away=None):
     """Find the exports under `roots` and refresh the inventory; returns how many were listed. `unidentified`, a list, receives
     the executables that look like ours but could not be listed (no ROM identity, or no console folder for it); `rebuilt`
     those whose missing report this scan rebuilt (`rebuild`: False lists them « Report missing » and writes nothing).
     `systems`: only those machines (the front-end's machine shown; None: every one). A folder unchanged since the last scan
     (`folders`, a FolderCache; by default the data folder's) is not read again; in one read again, ExeIndex answers for its
-    executables and a report the last scan read, unchanged, gives its row as it is."""
+    executables and a report the last scan read, unchanged, gives its row as it is. `within`: the roots are all there is to look at (a folder the
+    player adds): no row outside them is checked. `told`, a ScanProgress, hears how far it is; `unknown`, a dictionary, receives {file: why} for what
+    is there and is no game of the list (gui/src/scan.rs, REASONS); `away`, a set, the folders that could not be read."""
     return Scan(inventory, roots, preferences, cancel or Event(), progress, unidentified, rebuilt, rebuild, systems,
-                folders if folders is not None else FolderCache(data_places.file(FOLDERS_FILE, inventory.directory))).run()
+                folders if folders is not None else FolderCache(data_places.file(FOLDERS_FILE, inventory.directory)), within, told, unknown, away).run()
 
 
 class Scan:
@@ -1170,11 +1294,15 @@ class Scan:
     executables no report claimed are named from what they embed (`recover_folder`), then the rows whose executable is gone
     leave (`drop_gone`)."""
 
-    def __init__(self, inventory, roots, preferences, cancel, progress, unidentified, rebuilt, rebuild, systems, folders):
+    def __init__(self, inventory, roots, preferences, cancel, progress, unidentified, rebuilt, rebuild, systems, folders, within=False, told=None,
+                 unknown=None, away=None):
         self.inventory, self.preferences, self.cancel, self.progress = inventory, preferences, cancel, progress
         self.unidentified = unidentified if unidentified is not None else []
         self.rebuilt = rebuilt if rebuilt is not None else []
         self.rebuild, self.systems, self.folders = rebuild, systems, folders
+        self.within, self.told = within, told if told is not None else ScanProgress()
+        self.unknown = unknown if unknown is not None else {}
+        self.away = away if away is not None else set()
         self.roots = list(dict.fromkeys(Path(p).resolve() for p in roots))
         self.sources = {}                       # (machine, identity) -> the source ROM the last batch of a root names
         # Indexes made once: the scan asked the whole list, copied, for every file (5,000 games: 25 million steps).
@@ -1190,6 +1318,7 @@ class Scan:
         # where a file could not be read: their signature is not kept, or a later scan would take the folder as already read and
         # miss them
         self.partial = set()
+        self.parsed = {}                        # the reports read by this scan, {path: light_report}: each is read once
 
     def run(self) -> int:
         if not self.cancel.is_set():
@@ -1197,12 +1326,31 @@ class Scan:
         for row in self.inventory.snapshot():
             self.track(row)
         self.read_sources()
+        # The folders first, listings only, so that the player is told how far it is out of a real total. Another machine's folder is left as the last
+        # scan found it; one inside it may be this machine's (MSX/MSX2, Mega Drive/Mega-CD).
+        places = []
         for folder, names in _folders(self.roots, self.cancel, self.visited, self.errors):
-            console = folder_system(folder)
-            if console is not None and not self.wanted(console):
-                continue                        # another machine's folder: left as the last scan found it
-            signature = folder_signature(folder)
-            if not self.keep_unchanged(folder, signature):
+            if self.looked_at(folder):
+                places.append((folder, names))
+                self.told.counting(len(places), folder)
+        self.told.counted(len(places), sum(len(names) for _, names in places))
+        for folder, names in places:
+            if self.cancel.is_set():
+                break
+            self.told.reading(folder, folder_system(folder) or '')
+            try:
+                signature, listed = self.look(folder)
+            except OSError:
+                if not gone(folder):            # (deleted since it was counted: its games leave like any other)
+                    self.errors.add(folder)
+                self.told.folder_done(len(names))
+                continue
+            self.told.more(len(listed) - len(names))
+            names = listed
+            if self.keep_unchanged(folder, signature):
+                self.told.folder_done(len(names))
+            else:
+                self.told.read_again(self.folders.why(folder, signature, self.by_path), len(names))
                 self.claim_folder(folder, names, signature)
         # Second pass, over the folders already walked (no second walk): every report is known first, so a copy without its
         # report is named by the row of the original whichever folder is walked first.
@@ -1210,8 +1358,11 @@ class Scan:
             if self.cancel.is_set():
                 break
             self.finish_folder(*entry)
+        self.told.after('the files of the games listed')
         self.drop_gone()
+        self.away.update(str(folder) for folder in self.errors if folder is not None and not (os.path.lexists(folder) and linked(folder)))
         from .compatibility import update
+        self.told.after('what this version of Retro-Recomp changed for each machine')
         update(self.inventory)
         self.inventory.save()
         self.folders.save()
@@ -1220,6 +1371,16 @@ class Scan:
     # --- what every step uses ---------------------------------------------------------------------------------------------
     def wanted(self, system) -> bool:
         return self.systems is None or system in self.systems
+
+    def looked_at(self, folder) -> bool:
+        console = folder_system(folder)
+        return console is None or self.wanted(console)
+
+    @staticmethod
+    def look(folder) -> tuple:
+        """(a folder's signature, its files), in that order: a file that comes between the two is in the names and not in the signature, so the next scan
+        reads the folder once more. The names taken first, at the count, missed for good a game copied in while the other folders were read."""
+        return folder_signature(folder), folder_files(folder)
 
     def root_of(self, folder):
         """The scanned root that holds `folder`, None outside them."""
@@ -1239,6 +1400,7 @@ class Scan:
         self.found.add(key)
         self.count += 1
         self.progress(self.count)
+        self.told.listed(key)
 
     def skip(self, folder):
         """What was left out of this folder is looked at again by the next scan."""
@@ -1256,8 +1418,11 @@ class Scan:
     def keep_unchanged(self, folder, signature) -> bool:
         """A folder as the last scan left it: its games are in the inventory already, nothing of it is read."""
         kept = self.folders.unchanged(folder, signature, self.by_path)
-        if kept is None:
+        if kept is None or kept.get('waiting') and self.rebuild:
             return False
+        said = kept.get('unknown')
+        self.unknown.update(said if isinstance(said, dict) else {})
+        self.told.kept(key for key in kept['games'] if self.wanted(self.by_path[key].system))         # (a folder no machine names holds several)
         self.found.update(kept['games'])
         self.count += len(kept['games'])
         self.unidentified.extend(Path(path) for path in kept['unidentified'])
@@ -1277,15 +1442,16 @@ class Scan:
             if moved:
                 reused -= {entry[3].key for entry in read if os.path.normcase(str(entry[0])) in moved}
                 read = [entry for entry in read if os.path.normcase(str(entry[0])) not in moved]
-                signature = folder_signature(folder)
+                signature, names = self.look(folder)
         claims, reports = {}, {}
+        bundles = (folder / 'datas' / 'bundles').is_dir()
         for report, info, name, game in read:
             if Path(game.executable).name not in names:
                 if not game.rebuilt:
                     self.orphans.setdefault((os.path.normcase(str(folder)), game.identity), []).append(report)
                     self.strays.setdefault(game.identity, game)
                 continue
-            if is_bundle(Path(game.executable)):       # a stale report naming a bundle's file never makes it that game (S4)
+            if self.may_be_bundle(game, info, bundles) and self.bundle(game.executable):       # a stale report naming a bundle's file never makes it that game (S4)
                 continue
             reports[name] = [info.st_size, info.st_mtime_ns, game.key]
             claims.setdefault(game.key, []).append(game)
@@ -1293,7 +1459,29 @@ class Scan:
             if self.cancel.is_set():
                 break
             self.list_claimed(folder, games, reused)
+        self.parsed.clear()                     # nothing reads them after their folder: 66 KB each
         self.deferred.append((folder, names, signature, reports))
+
+    def bundle(self, path) -> bool:
+        self.told.opening(path)
+        return is_bundle(Path(path))
+
+    def may_be_bundle(self, game, report, bundles) -> bool:
+        """Whether the executable a report names has to be opened to know that it is no bundle. The first opening of each file costs about a second on a
+        hard disk (an antivirus reads it whole): from 24 December 2026 every executable of a folder read again was opened for this, 47 s for 50 games.
+        So: not one listed already as it is, and else only where a bundle can be: beside `bundles` (datas/bundles: a bundle makes it, and makes it again
+        when it is played, bundle_files.Finder), a file put there after the report that names it, or one far older than it whose size the report does
+        not say (a bundle restored from a backup)."""
+        try:
+            stat = os.stat(game.executable)
+        except OSError:
+            return False
+        row = self.by_path.get(game.key)
+        if row is not None and row.modified and (row.size, row.modified) == (stat.st_size, stat.st_mtime_ns):
+            return False
+        if bundles or stat.st_mtime_ns > report.st_mtime_ns:
+            return True
+        return report.st_mtime_ns - stat.st_mtime_ns > DAY and stat.st_size not in report_sizes(self.parsed.get(os.path.normcase(game.report)))
 
     def read_reports(self, folder):
         """(the folder's reports: (report, its stat, its name, its Game); the keys of the rows taken as they are; the games a
@@ -1311,14 +1499,26 @@ class Scan:
                 row = self.row_of(folder, report, info, known.get(name))
                 if row is not None:
                     reused.add(row.key)
-                read.append((report, info, name, row if row is not None else game_from_report(report, folder)))
+                read.append((report, info, name, row if row is not None else self.read_report(report, folder)))
             except (OSError, ValueError, TypeError, KeyError) as exc:
                 if isinstance(exc, OSError):
                     self.skip(folder)           # not readable now
                 later = later_report(report)
                 if later:
                     foreign.add(later)          # a later converter's report: nothing of that game is moved
+                    self.later_game(folder, report)
         return read, reused, foreign
+
+    def read_report(self, report, folder, source=''):
+        return game_from_report(report, folder, source=source, keep=lambda data: self.parsed.update({os.path.normcase(str(report)): light_report(data)}))
+
+    def later_game(self, folder, report):
+        try:
+            name = read_json(report).get('executable')
+            if isinstance(name, str) and name and Path(name).name == name and (folder / name).is_file():
+                self.unknown[str(folder / name)] = 'later'
+        except (OSError, ValueError, TypeError, AttributeError):
+            pass
 
     def row_of(self, folder, report, info, last):
         """The inventory's row of a report unchanged since the last scan read it (`last`: size, date, key); None otherwise."""
@@ -1350,7 +1550,7 @@ class Scan:
         self.inventory.remember(game)
         self.track(game)
         try:
-            refresh(game, self.preferences)
+            refresh(game, self.preferences, report=self.parsed.get(os.path.normcase(game.report)))
         except (OSError, ValueError, TypeError, KeyError):
             game.status = 'unreadable'
         self.listed(game.key)
@@ -1358,13 +1558,18 @@ class Scan:
     # --- second pass: the executables no report claimed -------------------------------------------------------------------
     def finish_folder(self, folder, names, signature, reports):
         before = len(self.rebuilt)
+        self.told.reading(folder, folder_system(folder) or '')
         unnamed = self.recover_folder(folder, names)
+        self.told.folder_done(0)
+        for path in [path for path in self.unknown if os.path.normcase(path) in self.found]:
+            del self.unknown[path]              # listed all the same, without its report
         # kept for the next scan, unless it was cut short or wrote reports here (read once more, as written)
         here = os.path.normcase(str(folder))
         if (not self.cancel.is_set() and len(self.found) < MAX_GAMES and len(self.rebuilt) == before
                 and here not in self.partial):
             rows = [self.by_path[key] for key in self.found if os.path.dirname(key) == here]
-            self.folders.keep(folder, signature, rows, unnamed, reports)
+            self.folders.keep(folder, signature, rows, unnamed, reports, waiting=not self.rebuild and any(row.reportless for row in rows),
+                              unknown={path: why for path, why in self.unknown.items() if os.path.normcase(os.path.dirname(path)) == here})
 
     def recover_folder(self, folder, names) -> list:
         """List the folder's report-less executables; those that look like ours but cannot be named, returned.
@@ -1375,23 +1580,28 @@ class Scan:
         « Report missing » (Game.reportless). Without that identity nothing can name a game: an exe of a console folder that
         carries our notice is only counted, for the status line (`unidentified`)."""
         unnamed, console = [], folder_system(folder)
-        memo = ExeIndex(folder) if not self.cancel.is_set() else None
+        memo = ExeIndex(folder, self.cancel) if not self.cancel.is_set() else None
         waiting = list(reversed(names))
         while waiting:
             name = waiting.pop()
             if self.cancel.is_set() or len(self.found) >= MAX_GAMES:
                 break
             path = folder / name
-            if os.path.normcase(str(path)) in self.found or linked(path) or path.suffix.lower() in NOT_GAMES:
+            if os.path.normcase(str(path)) in self.found:
                 continue
-            if is_bundle(path):                         # a bundle (docs/BUNDLES.md): known, never « unidentified »
+            self.told.file(path)
+            if linked(path) or path.suffix.lower() in NOT_GAMES:
                 continue
             try:
                 if not self.recover(path, memo, console):
                     unnamed.append(path)
             except IndexWrong:
                 waiting.append(name)            # once more, with what the file itself says
+            except Stopped:
+                self.skip(folder)
+                break
             except OSError:
+                self.unknown[str(path)] = 'unreadable'
                 self.skip(folder)               # not readable now (in use, a NAS): looked at again next time
             except (ValueError, TypeError):
                 continue
@@ -1405,8 +1615,8 @@ class Scan:
     def recover(self, path, memo, console) -> bool:
         """List the game of one report-less executable; False when it looks like ours but nothing names its game."""
         facts = memo.read(path, path.stat())
-        if not facts['platform']:
-            return True
+        if not facts['platform'] or facts.get('bundle'):
+            return True                         # no program, or a bundle (docs/BUNDLES.md): known, never « unidentified »
         identity, record = facts['identity'], None
         if not identity and 'record' in facts:
             record = facts['record']
@@ -1414,10 +1624,15 @@ class Scan:
             if named is not None and (console is None or named[0] == console):
                 identity = named[1]
         if not identity:
-            return not (console and memo.branded(path, facts))
+            # (out of a machine's folder, only what this read said: no file is read again for it)
+            ours = memo.branded(path, facts) if console else facts.get('branded')
+            if ours is not None and (console or self.within):
+                self.unknown.setdefault(str(path), 'no_identity' if ours else 'not_ours')
+            return not (console and ours)
         old = self.by_identity.get(identity) or self.strays.get(identity)
         system = old.system if old is not None else console or (trailer_identity(record) or (None,))[0]
         if not system:
+            self.unknown[str(path)] = 'no_system'
             return False                        # ours (its marker), but no console folder names its machine
         if not self.wanted(system):
             self.skip(path.parent)
@@ -1453,11 +1668,11 @@ class Scan:
         if lost:
             if memo.disproved(path, facts):
                 raise IndexWrong(path.name)
-            report = claim_orphan(path, lost, identified=True)
+            report = claim_orphan(path, lost, identified=True, actual=(memo.whole(path) or (None,))[0])
             if report is not None:
                 return report
         report = rebuild_report(path, system, identity, title, record=record, root=self.root_of(folder),
-                                disproved=lambda: memo.disproved(path, facts))
+                                disproved=lambda: memo.disproved(path, facts), facts=lambda: memo.whole(path))
         if report is not None:
             self.rebuilt.append(path)
         return report
@@ -1469,9 +1684,9 @@ class Scan:
         if self.cancel.is_set() or None in self.errors or len(self.found) >= MAX_GAMES:
             return
         for game in self.inventory.snapshot():
-            if not self.wanted(game.system):
-                continue
             path = Path(game.executable)
+            if not self.wanted(game.system) or self.within and self.root_of(path.parent) is None:
+                continue
             try:
                 path.stat()
                 continue
@@ -1480,7 +1695,6 @@ class Scan:
             except OSError:
                 game.status = 'missing'
                 continue
-            if not self.visited or any(path.is_relative_to(root) for root in self.errors):
-                continue
-            if any(parent in self.visited for parent in path.parents) or gone(path):
+            # (asked of the disk now: that its folder was walked at the count says nothing of a drive unplugged since)
+            if not any(path.is_relative_to(root) for root in self.errors if root is not None) and gone(path):
                 self.inventory.leave(game)

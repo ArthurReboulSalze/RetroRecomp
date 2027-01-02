@@ -61,6 +61,17 @@ class GunDeclarationTests(unittest.TestCase):
                 self.assertRegex(text, r'\.page = [^,]*\?[^,]*(rrhk_pointer_page|&page)', path.name)
                 self.assertRegex(pointer.group(1), r'RR16_GUN|\?', path.name)          # RR16_GUN: 0 for a game without one (retro_gun_game.h)
 
+    def test_the_playstation_s_second_core_declares_its_gun_the_same_way(self):
+        """Its machine is not among the adapters (native/psxr_machine): the gun and its page together, only in a game with a gun, and never in a match."""
+        folder = ROOT / 'native/psxr_machine'
+        self.assertNotIn('pointer', (folder / 'psxr_main.c').read_text(encoding='utf-8').split('.driven = true')[1].split('gun_machine(&machine)')[0])
+        with_gun, without = (folder / 'psxr_gun.inc').read_text(encoding='utf-8').split('#else')
+        self.assertIn('#if RR_PSX_GUN1 || RR_PSX_GUN2', with_gun)
+        declared = with_gun.split('static void gun_machine(RrhkMachine *m) {')[1].split('\n}')[0]
+        for line in ('m->pointer = RRHK_POINTER_GUNCON;', 'm->page = &rrhk_pointer_page;'):
+            self.assertLess(declared.index('if (in_match()) return;'), declared.index(line))
+        self.assertNotIn('pointer', without)
+
 
 if __name__ == '__main__':
     unittest.main()

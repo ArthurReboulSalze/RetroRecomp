@@ -274,6 +274,8 @@ class Messages:
                 bridge.finished += 1
                 bridge.results[key] = value
                 bridge.channel.event('job_result', key=key, result=told(value, bridge.language))
+                if (item := bridge.items.get(key)) is not None:
+                    bridge.mp_conversion_ended(item.system, item.sha256, value.get('status'))
             bridge.counts()
         elif kind == 'prep_progress':
             self.preparation(*rest)
@@ -327,6 +329,7 @@ class QueueScan:
         self.pending = bridge.__dict__.setdefault('scan_pending', {})
         self.mine = set()                       # the places this scan put in `pending`
         self.again, self.logs, self.refused = [], [], set()
+        self.added, self.looked, self.began = 0, 0, time.monotonic()          # said in the log at the end
         self.batch, self.last_sent, self.last_saved = [], time.monotonic(), time.monotonic()
 
     @staticmethod
@@ -370,6 +373,7 @@ class QueueScan:
                     finally:
                         with QUEUE_LOCK:
                             self.pending.pop(self.place(path), None)
+                    self.looked = done
                     self.send(done == len(files))
                     self.progress(len(files), done, len(files))
                 self.logs.extend(bridge.tr_en(note, folder=name) for note, name, roms in suspects
@@ -468,6 +472,7 @@ class QueueScan:
             for row in rows:
                 row['item'].cover = row['item'].cover or bridge.reload_covers.pop(queue_key(row['item']), None)
             self.batch.extend(bridge.row(row) for row in rows)
+            self.added += len(rows)
         if not rows:
             self.again.append(str(path.resolve()))
 
@@ -489,6 +494,9 @@ class QueueScan:
         self.send(True)                         # what a stop or a failure left unsent: the converter holds these rows
         for line in self.logs:
             bridge.log(line)
+        if self.looked or self.paths and not self.restored and self.start_folder is None:       # (an empty ROMS folder says nothing at each start)
+            from .scan_progress import counted
+            bridge.log(f'Conversion list: {counted(self.looked, "file")} looked at, {counted(self.added, "game")} added ({time.monotonic() - self.began:.1f} s).')
         bridge.reload_covers = {}
         if not getattr(bridge, 'closing', False):
             with QUEUE_LOCK:                    # a scan the player stopped leaves the files it did not read out of the queue
@@ -577,6 +585,7 @@ class Bridge(RunHost, SharedBaseRun, OptionsServices, GamesServices, OnlineServi
         self.scan_cancel = threading.Event()
         self.base_notice_given = False
         self.cleaning = False              # Options removes folders: no run starts meanwhile
+        self.leftovers_lock = threading.Lock()      # held while the clean-up removes one folder (ui_bridge_options.py)
         self.games_setup()
         self.online_setup()
         self.front_end_setup()
@@ -822,6 +831,7 @@ class Bridge(RunHost, SharedBaseRun, OptionsServices, GamesServices, OnlineServi
         a share that does not answer takes its time. `epoch`: the queue it is of, for a « Clear list » meanwhile."""
         self.folder_icons_at_start()
         self.move_media_at_start()
+        self.leftovers_at_start()
         with QUEUE_LOCK:
             epoch = getattr(self, 'queue_epoch', 0)
             if self.saved.get('restore_queue_at_start', True) is False:
@@ -863,8 +873,12 @@ class Bridge(RunHost, SharedBaseRun, OptionsServices, GamesServices, OnlineServi
         if inventory is not None:
             with inventory.lock:
                 folders = list(dict.fromkeys(Path(game.executable).parent for game in inventory.games.values()))
-        threading.Thread(target=gamelist_xml.move_old_media, args=(list(roots), folders), daemon=True,
-                         name='retro-recomp-media').start()
+
+        def move():
+            run_priority.background_thread()            # every picture is read whole: the window and a game go first
+            gamelist_xml.move_old_media(list(roots), folders, say=self.log)
+        self.media_move = threading.Thread(target=move, daemon=True, name='retro-recomp-media')
+        self.media_move.start()
 
     # --- the queue kept between starts (F-V12) -------------------------------------------------------------------------------
     def queue_file(self) -> Path:
@@ -1565,6 +1579,7 @@ class Bridge(RunHost, SharedBaseRun, OptionsServices, GamesServices, OnlineServi
                 self.line.wake()
             self.resume()                       # after the Stop, as op_stop does: a game held between two steps starts no other
         self.scan_cancel.set()
+        self.games_cancel.set()
         self.lookup_cancel.set()
         if self.cover_retry is not None:
             self.cover_retry.cancel()

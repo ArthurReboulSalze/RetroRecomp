@@ -7,7 +7,7 @@ from pathlib import Path
 import threading
 import time
 
-from . import online, player_copies
+from . import one_version, online, player_copies
 from .batch import convert_batch
 from .gui_common import SENDING_AVAILABLE
 from .i18n import english_of, log_back, log_text
@@ -119,7 +119,7 @@ class RunHost:
         try:
             game = game_from_report(Path(result['report']),Path(result['executable']).parent,
                                     source=result.get('rom',''))
-            self.compiled_inventory.remember(refresh(game,preferences))
+            one_version.enlist(self.compiled_inventory, result, refresh(game,preferences), one_version.memory_of(self, result))
             player_copies.forget(self.compiled_inventory, result)
             self.compiled_inventory.save()
             self.messages.put(('collection_changed',))

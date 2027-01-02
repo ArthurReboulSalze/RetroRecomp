@@ -260,7 +260,7 @@ figures of these machines: the Windows copies delivered from the 1.10.0 release 
 published 1.10.0 Linux converter, timed the same night with the same method. On this PC the desktop's own compositor kept
 the total load at 6 to 7 % with nothing building or converting, so the quiet gate was 8 % for the Windows pass (before
 and after: 6 % and 4 %). Adventure (ScummVM) has no row: it is emulated by ScummVM's own engine and loop, which gives no
-host kit timing report, so a figure by this method does not exist and none would compare with the others.
+host kit timing report, so a figure by this method does not exist and none would compare with the others. The LCD handhelds have none for the same reason.
 
 The 1.12.1 and 1.15.0 rows (14 December 2026, Windows only) are the same game files converted that day by the published
 1.12.1 and by the 1.15.0 preview of main `55dcf05b`, and timed with the two sides interleaved, in two passes:

@@ -84,6 +84,12 @@ def pads_first(raw) -> bool:
     return isinstance(choice, dict) and choice.get('default') == 'Pad' and guns_of_report(raw) == 2
 
 
+def pads_in_a_match(raw) -> bool:
+    """Whether a game that reads a gun holds pads alone in a match (the PlayStation's PSXRecomp core: psxr_report.light_guns)."""
+    ports = raw.get('light_guns') if isinstance(raw, dict) else None
+    return isinstance(ports, dict) and ports.get('match') == 'DualShock'
+
+
 def gun_on_port2(raw) -> bool:
     """Whether a conversion report says its one gun is port 2's, port 1 holding a pad (the PlayStation's `light_guns`: Die Hard
     Trilogy 2, Gunfighter). The holder then plays the pad and the gun as one player does on the console, and port 2 has no pad
@@ -103,7 +109,7 @@ def of_report(raw, machine: str | None = None) -> int:
     """The mode a game is offered in, from its conversion report: NONE without a gun or when its two guns are only a choice, TWO_GUNS for two, else the reviewed table's
     for its dump when its machine can play it (`choices`), else TURNS."""
     guns = guns_of_report(raw)
-    if not guns or pads_first(raw):
+    if not guns or pads_first(raw) or pads_in_a_match(raw):
         return NONE
     if guns >= 2:
         return TWO_GUNS

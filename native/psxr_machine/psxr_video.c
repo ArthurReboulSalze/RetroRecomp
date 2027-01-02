@@ -228,6 +228,16 @@ static double shape_of(const int *place) {
     return 4.0 / 3.0 * clocks / 2800.0 * (place[PAL] && chosen[ASPECT] == 0 ? 288.0 : 240.0) / rows;
 }
 
+/* The console's own picture in the one shown, for a light gun: where it starts and its size, in the console's points. The television's edges around it (Overscan crop) are dark: no light there. */
+static struct { int left, above, width, height; } own = {0, 0, 320, 240};
+bool video_aim(int x, int y, double *across, double *down) {
+    const double shown = video_display_width(), at = (x + 0.5) / shown * width - own.left, row = y + 0.5 - own.above;
+    if (x < 0 || y < 0 || x >= shown || y >= height || at < 0 || at >= own.width || row < 0 || row >= own.height) return false;
+    *across = at / own.width;
+    *down = row / own.height;
+    return true;
+}
+
 static bool canvas_for(size_t points) {
     if (points <= room) return true;
     uint32_t *more = malloc(points * sizeof *more);
@@ -295,6 +305,7 @@ void video_frame(void) {
     drawn = 1;
     fields = h > 288 ? 2 : 1;
     shape = shape_of(place);
+    own.left = left; own.above = above; own.width = (int)d.width; own.height = d.depth24 ? h : (int)d.height;
     if (d.depth24) {        /* a film: the console's own points, whatever the row */
         gpu_depth24_stage_scanout(&d, canvas, d.width, 0);
         for (int y = h - 1; w != (int)d.width && y >= 0; --y) {

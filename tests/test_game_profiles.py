@@ -201,6 +201,17 @@ class Support(Fixture):
                             for p in __import__('retrorecomp.systems', fromlist=['ALL_PROFILES']).ALL_PROFILES
                             if p.id not in game_profiles.NOT_OFFERED))
 
+    def test_the_lcd_handhelds_are_offered_none_their_player_never_reads_the_variable(self):
+        game = self.game('1.21.0', system='gnw', custom_settings=True)
+        self.assertFalse(game_profiles.offered(game))
+        self.assertFalse(game_profiles.supported(game))
+        game_profiles.profile_path(game.executable).parent.mkdir(parents=True, exist_ok=True)
+        game_profiles.profile_path(game.executable).write_text('[Retro-Recomp.Profile]\nschema=1\n', encoding='utf-8')
+        self.assertNotIn(game_profiles.ENV, game_profiles.launch_environment(game, profile=True))
+        player = game_profiles.Path(__file__).resolve().parents[1] / 'native/gamewatch_player'
+        reads = any(game_profiles.ENV in path.read_text(encoding='utf-8') for path in player.iterdir())
+        self.assertEqual(reads, 'gnw' not in game_profiles.NOT_OFFERED)          # the day its player reads it, it is offered
+
 
 class Environment(Fixture):
     def test_the_variable_is_set_only_for_a_ticked_game_with_its_profile(self):

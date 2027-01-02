@@ -52,6 +52,7 @@ ScummVM adventures stay a category of their own). Release 1.15.0 adds eleven: th
 | Mega-CD | supported (13 December 2026) | known limits in [MEGACD.md](MEGACD.md#8-what-supported-means-here) |
 | Philips CD-i | supported (13 December 2026) | known limits in [CDI.md](CDI.md#what-supported-means-here) |
 | Adventure games (ScummVM) | supported (since 1.7.1), emulated and 0 % native | Ogg Vorbis, FLAC and MP3 decoders; more engine families witnessed on Linux |
+| LCD handhelds (Game & Watch) | supported (from 1.21), emulated and 0 % native | a real Linux desktop |
 
 Each machine's progress through the qualification list, with its bar and percentage, is in the [README](../README.md#machines) and in
 [QUALIFICATION.md](QUALIFICATION.md#progress-through-the-qualification-list): both are generated from the same matrix, so this table does not repeat the figures.
@@ -204,11 +205,9 @@ Supported since 1.7.1 as a category of its own, emulated and 0 % native by desig
 
 ### LCD handhelds (Game & Watch)
 
-In development since 1 January 2027, for 1.21: emulated and 0 % native by nature, beside the ScummVM adventures ([GAME_AND_WATCH.md](GAME_AND_WATCH.md)). The 54
-games of one collection run on Windows, each in its own window, and on Linux x86-64, on hidden screens only. Next: the owner's play, and a real Linux desktop.
-At the opening: its row and its own note in the credits (the strings `credits_gamewatch_engine` and `credits_gamewatch_status` are ready), its folder names in
-`assets/rom-folders.json`, its weight in `core_budget.LIGHT`, its limit in ZIPs (`archived_rom_limits`), and the player's warning « The game's script fails now
-and then » in the eight languages.
+Supported from 1.21 beside the ScummVM adventures: emulated and 0 % native by nature ([GAME_AND_WATCH.md](GAME_AND_WATCH.md)). Next: a look on a real Linux desktop (the
+window was tried on hidden screens only), then ARM Linux and Android, neither in 1.21. Android needs a full screen in the place of the small window, buttons for several fingers,
+the app's menu button, and a game played on a real phone.
 
 ## Planned after that
 

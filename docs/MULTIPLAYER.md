@@ -23,9 +23,14 @@ There is a [short video](https://retro-recomp.com/#video-multiplayer) on the web
   **Play … instead**. In the front-end, a game's menu has both: **Host this game…**, and **Multiplayer** for the rest (join, online games).
 - **Join:** **Multiplayer**, then **Join**, then paste the invitation. The room checks that you have the same game in the same
   version, and says « Same game » under your name. If yours differs, it names the reason (another converter version, another option, a
-  missing firmware). An option is named with both values, « Video standard: PAL here, NTSC on the host », and a video
-  standard has a one-click **Reconvert in NTSC** on your row: that game alone is converted again as the host's, and the
-  room checks it again by itself. When the host picks a game converted by an earlier version, the room offers to convert it again
+  missing firmware). An option is named with both values, « Video standard: PAL here, NTSC on the host ». **Reconvert** (or
+  **Reconvert in NTSC**) converts that game alone again as the host's. When only the host, or an update of your Retro-Recomp, can
+  make the two games the same, the room says so instead.
+- **A game converted again while the room is open is seen by itself**, within a second or two, since 1.21: from the room, from
+  Compiled Games, from Convert or by an update of all the games; the same when it is renamed, moved, added or deleted. Nobody leaves the
+  room. When it is the host's game, the room picks it again and every player's game is checked again; a host's game that was deleted leaves the room, and comes back with its files. During a match the change waits for its
+  end. The chat tells the others when the conversion starts, and whether it ended well. A player on 1.20.0 still has to leave the room and come back after converting.
+- When the host picks a game converted by an earlier version, the room offers to convert it again
   while it stays open. A host whose pick was converted with a forced standard is told so in the room.
 - To play on another PC, copy the game's executable **and** its `datas/reports/<game>` folder. The room tells your game from
   its conversion report. Since 1.20.0, two exports made by two versions of the converter are the same game when everything
@@ -132,6 +137,7 @@ match. On the PlayStation, a disc cannot be changed during a match.
 | Philips CD-i | advanced | shared, up to 4 | **one pointer for everyone**, moved together or in turns: nobody has a pointer of their own, so a two-player game that needs the second controller cannot be played by two. The host's mouse moves it too; the player's battery memory is the match's save; automatic runs on one PC only |
 | Sega Saturn | standard | 2 | the host's battery memory, with the console's clock and language, is the match's; both players need the same BIOS and their own disc; each keeps their own picture settings; automatic runs on two converted games, on one PC and between two; **a PC too slow for the game breaks the sound of both**: a laptop of 2012 needs 21 ms for each frame of a two-player race of Sega Rally Championship, where 16.7 are allowed, alone as in a match (31 December 2026) |
 | Adventure (ScummVM) | not offered | | one player |
+| LCD handhelds (Game & Watch) | not offered | | one player |
 
 ## Networks
 

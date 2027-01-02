@@ -25,7 +25,7 @@
  * The disc's images and the BIOS are in the program itself (psxr_pack.hpp, write_bios), or, for the checks, in the folder RR_PSXR_FILES
  * names (files_folder): the program holds no path of the PC that made it.
  *
- * What it does not do yet, and does not show: light guns. Port 2 has no card, as on the other core. A match: psxr_match.inc. */
+ * Port 2 has no card, as on the other core. A light gun: psxr_gun.inc. A match: psxr_match.inc. */
 #include <SDL.h>
 #include <SDL_syswm.h>
 #include <direct.h>
@@ -334,13 +334,15 @@ static bool post_key(SDL_Scancode key, bool down) {
     PostMessageW(info.info.win.window, down ? WM_KEYDOWN : WM_KEYUP, code & 0xFF, down ? where : where | (LPARAM)0xC0000000u);
     return true;
 }
+static bool port_of_pad(int player);     /* psxr_gun.inc: its port holds no gun */
+static int pads_checked(void) { return (port_of_pad(0) + port_of_pad(1)) * CONTROLS; }
 static void input_check(bool pressed) {
     enum { MODE_FRAMES = 3600 };         /* the engine changes a pad's mode when the game next reads its pads, which a start may take a while to do */
     static unsigned taken_before;
     static int mode_before, waited;
     static bool posted;
-    if (!check || check_at >= 2 * CONTROLS) return;
-    const int player = check_at / CONTROLS, a = check_at % CONTROLS;
+    if (!check || check_at >= pads_checked()) return;
+    const int player = port_of_pad(0) ? check_at / CONTROLS : 1, a = check_at % CONTROLS;
     const SDL_Scancode key = rrhk_ui()->keys[player][a];
     if (!pressed) {
         if (waited) return;
@@ -473,6 +475,7 @@ static void make_folders(const wchar_t *file) {      /* datas, datas/psxrecomp, 
     }
 }
 #include "psxr_match.inc"
+#include "psxr_gun.inc"
 void rr_psxr_cards(const char *folder, const MemcardSlotConfig slots[2]) {
     static char path[8192];
     wchar_t *const file = card_file;
@@ -660,6 +663,7 @@ const RrhkMachine *rrhk_adapter(void) {
             .native_caption = RRHK_CORE_CAPTION,
         };
         match_machine(&machine);
+        gun_machine(&machine);
         follow_frame_rate();
     }
     return &machine;
@@ -698,12 +702,14 @@ static void finish(int status) {
 static void end_frame(void) {
     sio_set_pad_connected(0, 1);
     sio_set_pad_connected(1, 1);
+    guns_plugged();
     if (!windowed) {
         ++frame;                            /* before the engine's work: a run with an end ends inside it */
         engine_frame();
         /* The engine's scripted pad pushes its left stick along with the cross once a game has asked for an analog pad (main.cpp, apply_input_override_to_sio: « not hardware
          * behaviour »); a console's does not, nor does ours (feed_pads). Legend of Mana reads both, and would have been checked with a press the player never makes. */
         sio_set_pad_sticks(0, 0x80, 0x80, 0x80, 0x80);
+        feed_guns();
         if (trace) video_frame();
         trace_frame();
         digests_log();
@@ -727,12 +733,13 @@ static void end_frame(void) {
     state_check();
     disc_check();
     input_check(false);
-    if (!rrhk_frame_done()) finish(check && (check_bad || check_at < 2 * CONTROLS) ? 5 : 0);
+    if (!rrhk_frame_done()) finish(check && (check_bad || check_at < pads_checked()) ? 5 : 0);
     video_settle();
     feed_pads();
+    feed_guns();
     follow_controls();
     input_check(true);
-    if (check && check_at == 2 * CONTROLS) finish(check_bad ? 5 : 0);
+    if (check && check_at == pads_checked()) { check_bad += gun_check(check); finish(check_bad ? 5 : 0); }
     rumble(false);
     if (!(frame % CARD_FRAMES)) memcard_flush_all();     /* writes a card that changed, nothing else */
 }

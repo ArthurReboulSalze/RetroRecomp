@@ -165,6 +165,20 @@ class MatchEndLine(unittest.TestCase):
             self.assertTrue((folder / 'room.log').read_text(encoding='utf-8').strip().endswith(
                 'match 2 over: ended, exit unknown'))
 
+    def test_a_game_that_keeps_no_save_is_not_said_to_have_lost_one(self):
+        with tempfile.TemporaryDirectory() as name:
+            folder = Path(name)
+            report, worker = folder / 'conversion-report.json', self.worker(folder)
+            for number, saves in enumerate(('{"supported": false}', '{"supported": true}', 'null'), 1):
+                game_log = folder / f'{number}.log'
+                game_log.write_text("[session] the host's save could not be written back\n", encoding='utf-8')
+                report.write_text('{"saves": %s}' % saves, encoding='utf-8')
+                worker._log_end(SimpleNamespace(match_id=number, session=SimpleNamespace(log_path=game_log), report=str(report),
+                                                driver=SimpleNamespace(outcome='ended', detail='')), {'exit_code': 0})
+            lines = (folder / 'room.log').read_text(encoding='utf-8').splitlines()
+            self.assertEqual(['keeps no save' in line for line in lines], [True, False, False])
+            self.assertEqual(['could not be written back' in line for line in lines], [False, True, True])
+
     def test_a_started_game_gets_its_log_in_the_games_folder(self):
         with tempfile.TemporaryDirectory() as name:
             folder = Path(name)
