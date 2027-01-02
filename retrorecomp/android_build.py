@@ -3,7 +3,8 @@
 A phone's game is a second product of the ordinary conversion: the same C, from the same dump, core, firmware and video standard as the game
 of the PC, compiled by the same tools for Android (android_kit). The conversion runs whole in a folder of its own, `.build/android/<game>`,
 and what it publishes stays there and goes: the PC's game, its report and its receipt are never written. « PC and Android » makes both from one
-conversion (`make_beside`). What is left is a folder with three files for the phone: the game, `card.json` (what the app shows and compares) and `cover.png`;
+conversion (`make_beside`). What is left is a folder with three files for the phone: the game, `card.json` (what the app shows and compares) and `cover.png`,
+and what the machine's profile adds (`phone_files`: an LCD handheld's `console.png`);
 android_copies keeps it.
 
 An interface module: no game of the PC is built with it, so it is in no stamp of theirs. A phone's game carries its own mark, `made`.
@@ -26,10 +27,10 @@ from pathlib import Path
 from . import android_kit
 from .paths import ASSETS, ROOT
 
-CONTRACT = 1                # what the app and a game ask of each other (start.c, rr_android.c): the app refuses a game of a later one
+CONTRACT = 1                # what the app and a game ask of each other (start.c, rr_android.c): the app refuses a game of a later one. A machine may ask for more (`contract`)
 HERE = ASSETS / 'assets/android'
 # The machines whose games were built and compared on a phone, one or more games each (arm64/README.md).
-MACHINES = ('sms', 'gg', 'sg1000', 'coleco', 'zxs', 'cpc', 'msx', 'msx2', 'gb', 'gbc', 'nes', 'pce')
+MACHINES = ('sms', 'gg', 'sg1000', 'coleco', 'zxs', 'cpc', 'msx', 'msx2', 'gb', 'gbc', 'nes', 'pce', 'gnw')
 _LINE = re.compile(r'^\s*(\d+)\s+RCDATA\s+"(.+)"\s*$')
 _INCLUDE = re.compile(r'^#include\s+"(.+)"\s*$')
 _SETTING = re.compile(r'^(?!CMAKE_|SDL2_|FETCHCONTENT_|BUILD_TESTING)([A-Za-z_][A-Za-z0-9_]*):(UNINITIALIZED|BOOL|STRING|FILEPATH|PATH)=(.*)$')
@@ -60,10 +61,16 @@ def file_name(executable) -> str:
     return name[:-4] if name.lower().endswith('.exe') else name
 
 
+def contract(system: str) -> int:
+    """What a game of this machine asks of the app: its profile's `phone_contract` when the apps already out would show it wrong, so that they alone refuse it."""
+    from .systems import get_profile
+    return getattr(get_profile(system), 'phone_contract', CONTRACT)
+
+
 def _of_the_machine(system: str, unit: str) -> str:
     """What every game of a machine has in its mark: its stamps, and what turns its C into a game of the app."""
     from .compilation_inputs import role_stamps
-    digest = hashlib.sha256(json.dumps([CONTRACT, android_kit.KIT, role_stamps(system, unit)], sort_keys=True).encode())
+    digest = hashlib.sha256(json.dumps([contract(system), android_kit.KIT, role_stamps(system, unit)], sort_keys=True).encode())
     for path in sorted(HERE.rglob('*')):
         if path.is_file():
             digest.update(path.relative_to(HERE).as_posix().encode() + b'\0' + path.read_bytes().replace(b'\r\n', b'\n') + b'\0')
@@ -179,7 +186,7 @@ def build(system: str, report: dict, folder: Path, emit=print, compiled=lambda d
 
 @dataclass
 class Made:
-    folder: Path            # holds the three files, and nothing else
+    folder: Path            # holds these files, and nothing else
     name: str
     size: int
     sha256: str
@@ -219,7 +226,7 @@ def card(game, report: dict, gun: bool, language: str = 'en') -> dict:
         details = {}
     year = str(details.get('release') or '')[:4]
     told = {'system': game.system, 'identity': game.identity, 'title': game.title, 'year': year if year.isdigit() else '', 'developer': str(details.get('developer') or ''),
-            'gun': bool(gun), 'contract': CONTRACT, 'made': made(game.system, report), 'simulation': report.get(REPORT_KEY)}
+            'gun': bool(gun), 'contract': contract(game.system), 'made': made(game.system, report), 'simulation': report.get(REPORT_KEY)}
     return {key: value for key, value in told.items() if value not in ('', None)}
 
 
@@ -291,8 +298,9 @@ class Progress:
 
 
 def _delivered(game, made_so: Path, finished: dict, title: str, gun: bool, language: str, out: Path, ours: dict | None = None) -> Made:
-    """The three files, in the empty folder `out`. `finished`: the report of the very conversion this game comes from; `title`: what it was converted under;
+    """The files of a phone's game, in the empty folder `out`. `finished`: the report of the very conversion this game comes from; `title`: what it was converted under;
     `ours`: the report of the PC's game, whose mark this one takes, when that was another conversion."""
+    from .systems import get_profile
     out.mkdir(parents=True)
     name = file_name(game.executable)
     shutil.move(made_so, out / name)
@@ -302,6 +310,8 @@ def _delivered(game, made_so: Path, finished: dict, title: str, gun: bool, langu
     (out / 'card.json').write_text(json.dumps(told, ensure_ascii=False), encoding='utf-8', newline='\n')
     if picture := cover(game):
         (out / 'cover.png').write_bytes(picture)
+    if extra := getattr(get_profile(game.system), 'phone_files', None):         # not in hooks.py, which is in every game's stamp
+        extra(game, out)
     return Made(out, name, (out / name).stat().st_size, digest)
 
 

@@ -14,10 +14,11 @@ UDP PORT  computer: ASK with its own version, 32 hexadecimal digits      phone, 
 TCP PORT  POST /pair {code, pc, rr}    {id, name, token, rr, app}, or 403
           every other call says who calls, X-Pc, and X-Proof: `<n> <HMAC-SHA256(word, nonce|n|method|path|SHA-256 of what is sent)>`; n grows with each call.
           401 {nonce, last, known}     the phone's nonce, another one each time it listens, and the last n it took: the call is made again with them. Not `known`: the word was forgotten there
-          POST /games {pc, games}      {wanted, listed, contract}: what the computer has (Copies.rows); what the player ticked, by console, file and identity; the games the app can start
+          POST /games {pc, games}      {wanted, listed, contract, parts}: what the computer has (Copies.rows); what the player ticked, by console, file and identity; the games the app can start;
+                                       the files it takes beyond the first three (an app that says none refuses them)
           GET  /wanted                 the same answer, asked every second; not `listed`: a page opened since, which asks for the games again
           POST /told {console, file, state, why, step, lines}      `making`, `failed`; while it is made: 0 converted, 1 checked, 2 built for Android, and the log's new lines
-          PUT  /file/<console>/<file>/<card|cover|game>      X-SHA256; 201 once the file is whole. The game comes last and puts the three in place.
+          PUT  /file/<console>/<file>/<card|cover|console|game>      `console`: an LCD handheld cut out, for the phone's home screen. X-SHA256; 201 once the file is whole. The game comes last and puts them in place.
                                        404: not ticked there (any more), 507: no room
 """
 from __future__ import annotations
@@ -289,13 +290,14 @@ class Transfer:
         self.stop, self.pause, self.lost_seconds = stop or threading.Event(), pause, lost_seconds
         self.find = find or (lambda: next((one.address for one in search([link.phone]) if one.id == link.phone.id and one.token), None))
         self.listing: list[dict] = []   # the rows last given
+        self.takes = ()                 # what the app takes beyond a card, a cover and a game: its own word (_offer)
         self.gone = False               # it went silent: nothing is said to its address before it has proved again that it is there
 
     def _offer(self):
         """The list as it stands, with the computer's colours when it has some."""
         worn = self.theme()
         answer = self.link.offer(self.listing, worn) if worn else self.link.offer(self.listing)
-        self.worn = worn
+        self.worn, self.takes = worn, answer.get('parts') or ()
         return answer
 
     def _ask(self, call):
@@ -365,7 +367,7 @@ class Transfer:
                     answer = {**self._patiently(self._offer), 'listed': True}
                     if opened:
                         failed = set()
-                        self.told('connected', contract=answer.get('contract'))
+                        self.told('connected', contract=answer.get('contract'), asked=max((row.get('contract', 1) for row in self.listing), default=1))
                 asked = []
                 for one in answer.get('wanted') or ():
                     console, file, row = one.get('console'), one.get('file'), rows.get((one.get('console'), one.get('identity')))
@@ -428,8 +430,8 @@ class Transfer:
         game = folder / json.loads((folder / 'card.json').read_text(encoding='utf-8'))['file']
         size = game.stat().st_size
         self.told('sending', row, done=0, size=size)
-        for part, path in (('card', folder / 'card.json'), ('cover', folder / 'cover.png'), ('game', game)):
-            if not path.is_file():
+        for part, path in (('card', folder / 'card.json'), ('cover', folder / 'cover.png'), ('console', folder / 'console.png'), ('game', game)):
+            if not path.is_file() or part == 'console' and part not in self.takes:
                 continue
             follow = (lambda done: self.told('sending', row, done=done, size=size)) if part == 'game' else None
             for _ in range(3):                  # a file that did not arrive whole goes again

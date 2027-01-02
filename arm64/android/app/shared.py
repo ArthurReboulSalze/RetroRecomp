@@ -38,6 +38,10 @@ OWN = {
     'none_text': ('Your PC converts your games, then sends them here.', 'Ton PC convertit tes jeux, puis les envoie ici.', 'Il tuo PC converte i giochi, poi li invia qui.',
                   'Tu PC convierte tus juegos y luego los envía aquí.', 'Dein PC konvertiert deine Spiele und sendet sie dann hierher.', '电脑转换你的游戏，然后发送到这里。',
                   'PCでゲームを変換し、ここに送ります。', 'Компьютер преобразует игры, затем отправляет их сюда.'),
+    'over_home': ('Play over the home screen', 'Jouer par-dessus l’accueil', 'Gioca sopra la schermata Home', 'Jugar sobre la pantalla de inicio', 'Über dem Startbildschirm spielen', '在主屏幕上方游玩',
+                  'ホーム画面の上で遊ぶ', 'Играть поверх главного экрана'),
+    'to_home': ('Add to the home screen', 'Ajouter à l’écran d’accueil', 'Aggiungi alla schermata Home', 'Añadir a la pantalla de inicio', 'Zum Startbildschirm hinzufügen', '添加到主屏幕',
+                'ホーム画面に追加', 'Добавить на главный экран'),
     'sort': ('Sort by', 'Trier par', 'Ordina per', 'Ordenar por', 'Sortieren nach', '排序方式', '並べ替え', 'Сортировка'),
     'delete_note': ('It leaves this phone. Its saves stay, for the day you send it again.', 'Il quitte ce téléphone. Ses sauvegardes restent, pour le jour où tu le renverras.',
                     'Lascia questo telefono. I salvataggi restano, per quando lo invierai di nuovo.', 'Se va de este teléfono. Sus partidas se quedan, para cuando lo envíes de nuevo.',
@@ -164,7 +168,7 @@ STAR = 'M12,3.6l2.6,5.4 5.9,0.8 -4.3,4.1 1.1,5.9L12,17l-5.3,2.8 1.1,-5.9L3.5,9.8
 # name: (path on a square of 24, filled or drawn as a line)
 LINES = {
     'search': (circle(10.5, 10.5, 6) + 'M15,15l5.5,5.5', False), 'menu': ('M4,7h16M4,12h16M4,17h16', False), 'star': (STAR, True), 'back': ('M14.5,5l-7,7 7,7', False),
-    'play': ('M7,4.5l12,7.5 -12,7.5z', True), 'trash': ('M4.5,7h15M9.5,7V4.5h5V7M6.5,7l1,13h9l1,-13M10,10.5v6M14,10.5v6', False),
+    'play': ('M7,4.5l12,7.5 -12,7.5z', True), 'over': ('M10,8V4h9.500v11h-3M4,11.500h12v8H4zM7.500,15.500h0.1M12.500,15.500h0.1', False), 'put': ('M4,4h6v6H4zM14,4h6v6h-6zM4,14h6v6H4zM17,14v6M14,17h6', False), 'trash': ('M4.5,7h15M9.5,7V4.5h5V7M6.5,7l1,13h9l1,-13M10,10.5v6M14,10.5v6', False),
     'sort': ('M7,5v14M4,16l3,3 3,-3M13,7h7M13,12h5M13,17h3', False), 'pen': ('M5,19l1,-4L16,5l3,3L9,18z', False),
     'picture': ('M4,5h16v14H4zM4,16l5,-5 4,4 2.5,-2.5L20,17M15,9h0.5', False), 'info': (circle(12, 12, 8.5) + 'M12,11v5.5M12,7.6v0.4', False),
     'globe': (circle(12, 12, 8.5) + 'M3.5,12h17M12,3.5c3.2,3 3.2,14 0,17M12,3.5c-3.2,3 -3.2,14 0,17', False),

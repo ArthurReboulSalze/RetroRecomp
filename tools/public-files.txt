@@ -70,12 +70,15 @@ arm64/android/app/check_screens.py
 arm64/android/app/shared.py
 arm64/android/app/src/Bars.java
 arm64/android/app/src/Calls.java
+arm64/android/app/src/Clear.java
 arm64/android/app/src/Console.java
+arm64/android/app/src/Consoles.java
 arm64/android/app/src/FromPc.java
 arm64/android/app/src/Games.java
 arm64/android/app/src/Keys.java
 arm64/android/app/src/Library.java
 arm64/android/app/src/Link.java
+arm64/android/app/src/Open.java
 arm64/android/app/src/Pad.java
 arm64/android/app/src/Play.java
 arm64/android/app/src/Saves.java
@@ -850,6 +853,7 @@ native/gamestate_checks.c
 native/gamewatch_player/gw_archive.c
 native/gamewatch_player/gw_engine.c
 native/gamewatch_player/gw_main.c
+native/gamewatch_player/gw_phone.inc
 native/gamewatch_player/gw_picture.c
 native/gamewatch_player/gw_player.h
 native/gamewatch_player/gw_window.c
@@ -1933,6 +1937,7 @@ retrorecomp/gameboy_runtime.py
 retrorecomp/gamelist_xml.py
 retrorecomp/gamewatch_build.py
 retrorecomp/gamewatch_conversion.py
+retrorecomp/gamewatch_phone.py
 retrorecomp/gamewatch_rom.py
 retrorecomp/gamewatch_start.py
 retrorecomp/gba.py
@@ -2714,6 +2719,7 @@ tests/test_gameboy_testroms.py
 tests/test_gameboy_unused_io.py
 tests/test_gamelist_xml.py
 tests/test_gamewatch.py
+tests/test_gamewatch_phone.py
 tests/test_gba_bios.py
 tests/test_gba_bogus_rows_audit.py
 tests/test_gba_bridge_selftest.py
@@ -3284,6 +3290,7 @@ tools/gameboy_tick_selftest.py
 tools/gameboy_wisdom_selftest.py
 tools/gameplay_feedback_selftest.py
 tools/gamestate_selftest.py
+tools/gamewatch_phone_selftest.py
 tools/gamewatch_selftest.py
 tools/gba_bogus_rows_audit.py
 tools/gba_bridge_selftest.py

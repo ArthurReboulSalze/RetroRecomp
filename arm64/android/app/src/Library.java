@@ -46,13 +46,16 @@ final class Library {
     }
 
     /** What the folder holds, read away from the screen's thread; take() then makes it the library. */
-    List<Game> scan() {
+    List<Game> scan() { return scan(root, null); }
+    /** One machine's games alone, by its folder's name; null: all. Nothing of the player's is read: another thread may be writing it. */
+    static List<Game> scan(File root, String only) {
         List<Game> out = new ArrayList<>();
         File[] consoles = new File(root, "Games").listFiles(File::isDirectory);
         if (consoles == null) return out;
         for (File console : consoles) {
+            if (only != null && !only.equals(console.getName())) continue;
             File[] found = console.listFiles(Library::isGame);
-            if (found != null) for (File file : found) out.add(read(console.getName(), file));
+            if (found != null) for (File file : found) out.add(read(root, console.getName(), file));
         }
         return out;
     }
@@ -67,7 +70,7 @@ final class Library {
         try (FileInputStream in = new FileInputStream(file)) { return in.read(start) == 4 && start[0] == 0x7F && start[1] == 'E' && start[2] == 'L' && start[3] == 'F'; }
         catch (IOException e) { return false; }
     }
-    private Game read(String console, File file) {
+    private static Game read(File root, String console, File file) {
         Game g = new Game();
         g.file = file; g.console = console; g.machine = Shared.machine(console); g.name = file.getName(); g.size = file.length(); g.converted = file.lastModified();
         g.card = new File(root, "Cards/" + console + "/" + file.getName());

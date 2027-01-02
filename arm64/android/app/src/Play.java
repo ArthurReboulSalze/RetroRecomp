@@ -23,7 +23,8 @@ import org.libsdl.app.SDLSurface;
 
 /** One game: SDL draws straight into this window, in a process of its own that ends with the game. The pad on the screen stands beside or under it while no real pad is there. */
 public class Play extends SDLActivity implements InputManager.InputDeviceListener {
-    private Pad pad;
+    static final String HANDHELDS = "LCD handhelds";        // the picture is the whole console, pressed where its buttons are drawn: no pad of ours
+    private Pad pad;                                        // null there
     private String game;
 
     @Override protected String[] getLibraries() { return new String[] {"SDL2", "rrstart"}; }
@@ -48,14 +49,17 @@ public class Play extends SDLActivity implements InputManager.InputDeviceListene
         nativeSetenv("TMPDIR", getCacheDir().getPath());
         nativeSetenv("RR_ANDROID_REFRESH_HZ", String.valueOf(getWindowManager().getDefaultDisplay().getRefreshRate()));      // the game follows the screen from its first picture
         String console = new File(game).getParentFile().getName();
-        for (String one : new String[] {"MSX", "MSX2", "MSX2+", "ZX Spectrum", "Amstrad CPC"})      // a computer takes the mouse at a click: a finger is none there
+        if (console.equals(HANDHELDS)) { Open.alone(this, game, !(this instanceof Clear)); Open.plays(this, game); }
+        for (String one : new String[] {"MSX", "MSX2", "MSX2+", "ZX Spectrum", "Amstrad CPC", HANDHELDS})      // a computer takes the mouse at a click, a handheld the fingers themselves: a finger is no mouse there
             if (one.equals(console)) nativeSetenv("SDL_TOUCH_MOUSE_EVENTS", "0");
         String[] set = getIntent().getStringArrayExtra("env");
         if (set != null) for (String one : set) { int at = one.indexOf('='); if (at > 0) nativeSetenv(one.substring(0, at), one.substring(at + 1)); }
         mSurface.setDefaultFocusHighlightEnabled(false);
-        pad = new Pad(this, console);
-        mLayout.addView(pad.thumb, new RelativeLayout.LayoutParams(pad.thumb.side, pad.thumb.side));      // under the pad, which takes the fingers
-        mLayout.addView(pad, new RelativeLayout.LayoutParams(-1, -1));
+        if (!console.equals(HANDHELDS)) {
+            pad = new Pad(this, console);
+            mLayout.addView(pad.thumb, new RelativeLayout.LayoutParams(pad.thumb.side, pad.thumb.side));      // under the pad, which takes the fingers
+            mLayout.addView(pad, new RelativeLayout.LayoutParams(-1, -1));
+        }
         mLayout.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> { if (r - l != or - ol || b - t != ob - ot) arrange(); });
         getSystemService(InputManager.class).registerInputDeviceListener(this, null);
         whole();
@@ -101,6 +105,7 @@ public class Play extends SDLActivity implements InputManager.InputDeviceListene
 
     /** Where the game's picture goes: the whole screen with a real pad, else the room the pad on the screen leaves. */
     private void arrange() {
+        if (pad == null) return;
         mLayout.removeCallbacks(place);
         boolean real = realPad();
         long now = SystemClock.uptimeMillis();
@@ -149,7 +154,7 @@ public class Play extends SDLActivity implements InputManager.InputDeviceListene
 
     /** The game is told the size of the whole screen: SDL gives it the size of the game's room, so it could not know a screen held upright (its own size of the picture there). */
     @Override protected SDLSurface createSDLSurface(Context context) {
-        return new SDLSurface(context) {
+        SDLSurface made = new SDLSurface(context) {
             @Override public void surfaceChanged(SurfaceHolder holder, int format, int w, int h) {
                 super.surfaceChanged(holder, format, w, h);
                 if (isFinishing()) return;
@@ -158,12 +163,16 @@ public class Play extends SDLActivity implements InputManager.InputDeviceListene
                 onNativeResize();
             }
         };
+        surface(made);
+        return made;
     }
 
     /** SDL asks for an orientation that fits its window: the phone's owner decides here. */
     @Override public void setOrientationBis(int w, int h, boolean resizable, String hint) { }
     @Override public void onWindowFocusChanged(boolean focus) { super.onWindowFocusChanged(focus); if (focus) whole(); }
-    private void whole() { Bars.set(getWindow(), false, false, false); }
+    void whole() { Bars.set(getWindow(), false, false, false); }
+    /** The surface SDL will draw into, before the phone makes it. */
+    void surface(SDLSurface s) { }
 
     /** A game that must start again another way (the Neo Geo's « Arcade -> Home ») says how: the list does it once this process is gone. */
     @Override public void finish() {

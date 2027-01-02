@@ -300,7 +300,7 @@ class Calls {
                 last = System.currentTimeMillis(); has = listed;
                 for (Offer o : wanted.values()) list.put(new JSONObject().put("console", o.console).put("file", o.file).put("identity", o.identity));
             }
-            say(200, new JSONObject().put("wanted", list).put("listed", has).put("contract", keeper.contract()));
+            say(200, new JSONObject().put("wanted", list).put("listed", has).put("contract", keeper.contract()).put("parts", new JSONArray().put("console")));
             keeper.changed();
         }
         private byte[] bytes(int length) throws IOException {
@@ -379,7 +379,7 @@ class Calls {
         private void put(String token, String console, String file, String part, long length, String digest) throws IOException, JSONException {
             String key = console + "/" + file;
             boolean game = part.equals("game"), asked;
-            if (!plain(console) || !plain(file) || !game && !part.equals("card") && !part.equals("cover")) { no(404, length); return; }
+            if (!plain(console) || !plain(file) || !game && !part.equals("card") && !part.equals("cover") && !part.equals("console")) { no(404, length); return; }
             Offer o;
             synchronized (Calls.this) { o = wanted.get(key); asked = o != null && owner.equals(token); }
             String place = o != null ? o.place : place(key);
@@ -414,7 +414,7 @@ class Calls {
             } catch (GeneralSecurityException e) { throw new IOException(e); } catch (IOException e) { made.delete(); if (!writing) throw e; full(left, key); return; }
             if (!got.equals(digest)) { made.delete(); no(422, 0); return; }
             if (!game) {
-                if (part.equals("card")) new File(card, "cover.new").delete();                                            // of another transfer, cut in the middle
+                if (part.equals("card")) for (String one : new String[] {"cover.new", "console.new"}) new File(card, one).delete();                                            // of another transfer, cut in the middle
                 if (!made.renameTo(new File(card, part + ".new"))) { made.delete(); no(500, 0); return; }
             } else {                                                    // whole: it takes its place, then its cover, then its card, which says which one it is
                 Offer wants = o;
@@ -429,10 +429,10 @@ class Calls {
                 try { saves(card, o, in); } catch (JSONException | IOException e) { keeper.note("the saves of " + key, e); if (!here[0]) in.getAsBoolean(); }
                 if (!here[0]) { made.delete(); o = null; }
                 if (o == null) { no(500, 0); return; }
-                for (String one : new String[] {"cover", "card"}) {
+                for (String one : new String[] {"cover", "console", "card"}) {
                     File p = new File(card, one + ".new");
                     if (one.equals("cover") && new File(card, OWN_COVER).exists()) p.delete();                            // the player chose another
-                    else if (p.isFile()) p.renameTo(new File(card, one.equals("cover") ? "cover.png" : "card.json"));
+                    else if (p.isFile()) p.renameTo(new File(card, one.equals("card") ? "card.json" : one + ".png"));
                 }
             }
             say(201, new JSONObject().put("sha256", got));

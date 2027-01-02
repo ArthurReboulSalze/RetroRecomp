@@ -1,4 +1,4 @@
-"""check_screens.py [folder for pictures]: the app's own screen (src/Games.java and what it opens) run on this computer, without a phone: fingers, Back, a pad's
+"""check_screens.py [folder for pictures, or ''] [names of tests]: the app's own screen (src/Games.java and what it opens) run on this computer, without a phone: fingers, Back, a pad's
 buttons, a phone that is turned, the eight languages; and drawn, when a folder is given. What it looks like on one real phone stays to be seen there.
 Needs what build_app.sh left in .build/arm64-android/app, a JDK, and Robolectric (MIT) from Maven Central:  RR_ROBOLECTRIC=<folder>  holding
 lib/ (org.robolectric:robolectric and what it asks for, junit:junit) and dl/ (org.robolectric:android-all-instrumented, one for each Android of SDKS); and RR_ANDROID_CLASSES, as build_app.sh."""
@@ -434,6 +434,56 @@ public class Screens {
         if (shown() != null) { tap(shown()); assertNotNull(sheet()); app.onBackPressed(); settle(); }
         assertNull(sheet());
     }
+    // ---- an LCD handheld on the home screen
+
+    /** What the widget says it is, drawn as the home screen does. */
+    String onHome(int widget) { View v = shadowOf(app.getSystemService(android.appwidget.AppWidgetManager.class)).getViewFor(widget); return String.valueOf(v.findViewById(R.id.console).getContentDescription()); }
+    void until(java.util.concurrent.Callable<Boolean> done) throws Exception { for (int i = 0; i < 250 && !done.call(); ++i) { Thread.sleep(20); shadowOf(Looper.getMainLooper()).idle(); } assertTrue(done.call()); }
+    void panel(String title) throws Exception { Rect wall = place(all(screen(), Wall.class).get(0)); touch(wall.left + 180, wall.top + 180, 900); assertTrue(said(), said().startsWith(title)); }
+    @Test public void aHandheldStandsOnTheHomeScreen() throws Exception {
+        android.appwidget.AppWidgetManager home = RuntimeEnvironment.getApplication().getSystemService(android.appwidget.AppWidgetManager.class);
+        for (boolean can : new boolean[] {true, false}) {
+            shadowOf(home).setRequestPinAppWidgetSupported(can);
+            start(UPRIGHT, "en", "gnw", "gnw 1", "nes 1");
+            panel("Game 1");
+            assertEquals(1, rowsSaying(Shared.say("over_home")).size()); assertEquals(can ? 1 : 0, rowsSaying(Shared.say("to_home")).size());
+            app.onBackPressed(); settle(); end(); made = null;
+        }
+        start(UPRIGHT, "en", "nes", "gnw 1", "nes 1");
+        panel("Game 1");
+        assertEquals(1, rowsSaying(Shared.say("play")).size()); assertEquals(0, rowsSaying(Shared.say("over_home")).size() + rowsSaying(Shared.say("to_home")).size());
+        int id = shadowOf(home).createWidget(Consoles.class, R.layout.console);
+        until(() -> onHome(id).equals("Retro-Recomp"));                                     // the home screen has not said yet which game it is
+        // the phone starts the app for the widget alone: nothing was read before
+        Shared.machines.clear(); for (String name : new String[] {"byFolder", "own"}) { java.lang.reflect.Field f = Shared.class.getDeclaredField(name); f.setAccessible(true); if (name.equals("own")) f.set(null, null); else ((java.util.Map<?, ?>)f.get(null)).clear(); }
+        android.content.Intent put = new android.content.Intent("com.retrorecomp.app.PUT").putExtra("key", "gnw:gnw1").putExtra(android.appwidget.AppWidgetManager.EXTRA_APPWIDGET_ID, id);
+        new Consoles().onReceive(app, put);
+        until(() -> onHome(id).equals("Game 1"));
+        assertEquals("gnw:gnw1", Consoles.game(app, id).key); assertNull(Consoles.game(app, id + 1));
+        // its touch: the widget's number and no more
+        shadowOf(home).getViewFor(id).findViewById(R.id.console).performClick();
+        android.content.Intent open = shadowOf(RuntimeEnvironment.getApplication()).getNextStartedActivity();
+        assertEquals(Open.class.getName(), open.getComponent().getClassName()); assertEquals(id, open.getIntExtra("widget", 0)); assertNull(open.getStringExtra("game"));
+        // a word that is not ours names no file
+        for (boolean here : new boolean[] {true, false}) {
+            if (!here) { assertTrue(new File(files(), "Games/" + Play.HANDHELDS + "/Game 1").delete()); Consoles.again(app); until(() -> onHome(id).equals("Retro-Recomp")); }
+            Open page = Robolectric.buildActivity(Open.class, new android.content.Intent(open).putExtra("game", files() + "/Games/Nintendo NES/Game 1")).create().get();
+            until(page::isFinishing);
+            android.content.Intent next = shadowOf(page).getNextStartedActivity();
+            assertEquals(here ? Clear.class.getName() : Games.class.getName(), next.getComponent().getClassName());
+            if (here) assertEquals(new File(files(), "Games/" + Play.HANDHELDS + "/Game 1"), new File(next.getStringExtra("game")));
+        }
+        // while the saves come back nothing is opened; then it is
+        Games.moving = true;
+        write(new File(files(), "Games/" + Play.HANDHELDS + "/Game 1"), "\u007fELF");
+        Open waits = Robolectric.buildActivity(Open.class, new android.content.Intent(open)).create().get();
+        for (int i = 0; i < 20; ++i) { Thread.sleep(20); shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(100)); }
+        assertFalse(waits.isFinishing()); assertNull(shadowOf(waits).getNextStartedActivity());
+        Games.moving = false;
+        for (int i = 0; i < 50 && !waits.isFinishing(); ++i) { Thread.sleep(20); shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(100)); }
+        assertEquals(Clear.class.getName(), shadowOf(waits).getNextStartedActivity().getComponent().getClassName());
+        new Consoles().onDeleted(app, new int[] {id}); assertNull(Consoles.game(app, id));
+    }
     @Test public void everyLanguageHasItsWordsWhole() throws Exception {
         for (String language : new String[] {"en", "fr", "it", "es", "de", "zh", "ja", "ru"}) for (String how : new String[] {SMALL, LYING}) {
             start(how, language, "gb", ALL);
@@ -452,7 +502,8 @@ public class Screens {
 SDKS = {29: '10-', 35: '15-'}
 
 
-def main(pictures):
+def main(pictures, only=()):
+    """`only`: the names of some tests, instead of all."""
     tools = Path(os.environ['RR_ROBOLECTRIC']).resolve()
     there = [level for level, name in SDKS.items() if list((tools / 'dl').glob(f'android-all-instrumented-{name}*.jar'))]
     if not there or not (BUILT / 'base.apk').is_file():
@@ -462,7 +513,7 @@ def main(pictures):
     with tempfile.TemporaryDirectory(prefix='rr-screens-', ignore_cleanup_errors=True) as made:
         made = Path(made)
         (made / 'com/android/tools').mkdir(parents=True)
-        (made / 'Screens.java').write_text(TEST.replace('@SDKS@', ', '.join(map(str, there))).replace('@DRAWN@', str(there[-1])), encoding='utf-8')
+        (made / 'Screens.java').write_text(re.sub(r'@Test (?=public void (\w+))', lambda one: one[0] if not only or one[1] in only else '', TEST).replace('@SDKS@', ', '.join(map(str, there))).replace('@DRAWN@', str(there[-1])), encoding='utf-8')
         # aapt2 left the manifest inside the application in its own form: Robolectric reads the text beside it, whose permissions and activities are enough
         shutil.copyfile(BUILT / 'AndroidManifest.xml', made / 'AndroidManifest.xml')
         shown = {'android_merged_manifest': made / 'AndroidManifest.xml', 'android_merged_assets': BUILT / 'assets', 'android_resource_apk': BUILT / 'base.apk', 'android_custom_package': 'com.retrorecomp.app'}
@@ -478,4 +529,4 @@ def main(pictures):
 
 
 if __name__ == '__main__':
-    sys.exit(main(sys.argv[1] if len(sys.argv) > 1 else ''))
+    sys.exit(main(sys.argv[1] if len(sys.argv) > 1 else '', sys.argv[2:]))

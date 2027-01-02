@@ -14,8 +14,19 @@
         android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|uiMode|density|fontScale">
       <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
     </activity>
-    <activity android:name=".Play" android:exported="false" android:process=":game" android:launchMode="singleTop" android:alwaysRetainTaskState="true" android:screenOrientation="fullUser"
+    <activity android:name=".Play" android:exported="@DEBUG@" android:process=":game" android:launchMode="singleTop" android:alwaysRetainTaskState="true" android:screenOrientation="fullUser"
         android:preferMinimalPostProcessing="true"
         android:configChanges="layoutDirection|locale|fontScale|orientation|uiMode|screenLayout|screenSize|smallestScreenSize|keyboard|keyboardHidden|navigation|density"/>
+    <activity android:name=".Clear" android:exported="@DEBUG@" android:process=":clear" android:launchMode="singleInstance" android:taskAffinity="" android:screenOrientation="behind" android:theme="@style/Clear"
+        android:configChanges="layoutDirection|locale|fontScale|orientation|uiMode|screenLayout|screenSize|smallestScreenSize|keyboard|keyboardHidden|navigation|density"/>
+    <activity android:name=".Open" android:exported="false" android:launchMode="singleInstance" android:taskAffinity="" android:excludeFromRecents="true" android:noHistory="true" android:theme="@style/Clear"/>
+    <receiver android:name=".Consoles" android:exported="false" android:label="Game &amp; Watch">
+      <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter>
+      <meta-data android:name="android.appwidget.provider" android:resource="@xml/console"/>
+    </receiver>
+    <receiver android:name=".Consoles$Tall" android:exported="false" android:label="Game &amp; Watch">
+      <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter>
+      <meta-data android:name="android.appwidget.provider" android:resource="@xml/console_tall"/>
+    </receiver>
   </application>
 </manifest>

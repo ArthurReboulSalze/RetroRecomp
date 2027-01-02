@@ -279,9 +279,10 @@ class LinkTests(unittest.TestCase):
         link = self.paired()
         self.asked(link, 'Duck Hunt')
         self.assertEqual([self.put(link, part='card', data=card('Duck Hunt')), self.put(link, part='cover', data=b'png')], [201, 201])
+        self.assertEqual((list(link.wanted()['parts']), self.put(link, part='console', data=b'clear'), self.put(link, part='poster', data=b'x')), (['console'], 201, 404))
         self.assertNotIn(f'Cards/{CONSOLE}/Duck Hunt/card.json', self.files())
         self.assertEqual(self.put(link), 201)
-        self.assertEqual(self.files(), [f'Cards/{CONSOLE}/Duck Hunt/card.json', f'Cards/{CONSOLE}/Duck Hunt/cover.png', f'Games/{CONSOLE}/Duck Hunt', 'player.json'])
+        self.assertEqual(self.files(), [f'Cards/{CONSOLE}/Duck Hunt/card.json', f'Cards/{CONSOLE}/Duck Hunt/console.png', f'Cards/{CONSOLE}/Duck Hunt/cover.png', f'Games/{CONSOLE}/Duck Hunt', 'player.json'])
         self.assertEqual((self.put(link), self.put(link, data=b'other')), (201, 404))        # its « yes » was lost: said again; anything else was not asked for
         link.offer([self.row(), self.row('Zelda')])
         self.assertEqual(self.state()['states'], ['Duck Hunt:same', 'Zelda:new'])

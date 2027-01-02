@@ -372,7 +372,7 @@ ANDROID_NDK = Upstream(
     'android-ndk', 'prebuilts/ndk', 'main', "Android's C and C++ libraries for the games of the Android app",
     'BSD, MIT, ISC, Apache-2.0; Apache-2.0 with LLVM exceptions; kernel headers GPL-2.0 WITH Linux-syscall-note',
     'headers, start files and libraries for 64-bit ARM, packed out of the public repositories at this tag',
-    _py('retrorecomp/android_kit.py', 'NDK_VERSION'), tag='ndk-r{}', shared_by=('sms', 'gg', 'sg1000', 'coleco', 'zxs', 'cpc', 'msx', 'msx2', 'gb', 'gbc', 'nes', 'pce'),
+    _py('retrorecomp/android_kit.py', 'NDK_VERSION'), tag='ndk-r{}', shared_by=('sms', 'gg', 'sg1000', 'coleco', 'zxs', 'cpc', 'msx', 'msx2', 'gb', 'gbc', 'nes', 'pce', 'gnw'),
     home='https://android.googlesource.com/platform/prebuilts/ndk')
 CMAKE = Upstream(
     'CMake', 'Kitware/CMake', 'master', 'build generator downloaded with the portable toolchain', 'BSD-3-Clause',

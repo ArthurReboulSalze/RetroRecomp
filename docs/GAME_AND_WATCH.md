@@ -130,7 +130,11 @@ system hidden. Both fetch the engine and Lua (« Downloading gw-libretro… », 
 **Not proved: no real Linux desktop was looked at.** Not GNOME, KDE, Cinnamon nor Steam Deck, no real graphics card, no sound heard, and nobody has played there.
 Dragging by hand, several screens, screen scaling and the icon in the task bar are to be seen there. If you try one, tell us which desktop, and whether it is X11 or Wayland.
 
-Not done: ARM Linux and Android ([what Android needs](ROADMAP.md#lcd-handhelds-game--watch)).
+**On Android** ([ANDROID.md](ANDROID.md)), 2 January 2027, on a Galaxy A70 with Android 15, by touches sent from the PC: Egg, Donkey Kong and Pac Man start, and give Windows' pictures and sound
+over 600 frames. The console fills the screen, upright or on its side; its drawn buttons take several fingers; a sign, or Back, opens the menu. Egg was played, two buttons held; Home and back. For
+Donkey Kong and Pac Man only the start of a game was seen. Not proved: a real finger, the sound heard, another phone. `tools/gamewatch_phone_selftest.py` plays that screen on a computer.
+
+Not done: ARM Linux.
 
 ## What "supported" means here
 

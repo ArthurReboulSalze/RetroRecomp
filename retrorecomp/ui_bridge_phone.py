@@ -652,7 +652,7 @@ class PhoneServices:
             elif state == 'connected':
                 self.phone_changed()
                 self.log_tr('phone_connected', name=phone.name)
-                if isinstance(values.get('contract'), int) and values['contract'] < android_build.CONTRACT:
+                if isinstance(values.get('contract'), int) and values['contract'] < values.get('asked', android_build.CONTRACT):
                     self.phone_say_older('phone_app_old', phone)            # it lists the games it can start; the others need a newer app
 
         def make(row):

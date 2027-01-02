@@ -37,6 +37,7 @@ class SavesHarness {
                 }
                 if (w[0].equals("check")) s.check(new File(w[2]));
                 if (w[0].equals("any")) said = s.any();
+                if (w[0].equals("speak")) s.speak(w[2], w[3]);
                 if (w[0].equals("follow")) said = s.follow(w[2], w[3], w[4], Arrays.asList(w[5].split(";")), () -> !w[6].equals("no"));
                 if (w[0].equals("open") || w[0].equals("bring")) {
                     File here = new File(w[1] + ".fetched");
@@ -90,7 +91,7 @@ class SavesTests(unittest.TestCase):
         for name in ('Saves', 'Calls'):
             source = (HERE / f'src/{name}.java').read_text(encoding='utf-8').replace('root.getUsableSpace()', 'SavesHarness.room(root)')
             if os.name == 'nt':                 # a phone renames over the file that is there; Java on Windows does not
-                source = source.replace('made.renameTo(what)', 'SavesHarness.over(made, what)')
+                source = source.replace('made.renameTo(what)', 'SavesHarness.over(made, what)').replace('part.renameTo(at)', 'SavesHarness.over(part, at)')
             (cls.built / f'{name}.java').write_text(source, encoding='utf-8')
         (cls.built / 'SavesHarness.java').write_text(HARNESS, encoding='utf-8')
         subprocess.run(['javac', '-encoding', 'UTF-8', '-cp', jar, '-d', str(cls.built), *(str(cls.built / f'{name}.java') for name in ('Saves', 'Calls', 'SavesHarness'))], check=True)
@@ -285,6 +286,39 @@ class SavesTests(unittest.TestCase):
         waiting = {json.loads(path.read_text())['identity'] for path in (other / 'Cards').rglob('former.json')}
         self.assertEqual(waiting, {ONE, TWO})
         self.assertEqual({v.split('|')[1] for v in self.do('open', other, self.zip)['games'].values()}, {'same'})
+
+    def test_the_language_of_the_app(self):
+        """Given to games that have none, once; it is no setting of the player's: nothing to copy, and a copy that comes back asks nothing because of it."""
+        root, ini = self.phone('first', {}), lambda top: (top / f'Games/{NES}/datas/Retro-Recomp.ini')
+        for language in ('en', 'ja'):
+            self.assertEqual((self.do('speak', root, NES, language), ini(root).exists()), ('ok', False))
+        self.do('speak', root, NES, 'fr')
+        self.do('speak', root, NES, 'de')
+        self.assertEqual(ini(root).read_bytes(), b'\n[Interface]\nlanguage=fr\n')
+        for was, now in ((b'[interface]\nx=1\n[NES]\na=\xe9\n', b'[interface]\nlanguage=fr\nx=1\n[NES]\na=\xe9\n'), (b'[NES]\nlanguage=2', b'[NES]\nlanguage=2\n\n[Interface]\nlanguage=fr\n'), (b'[Interface]\nLanguage=en\n',) * 2):
+            ini(root).write_bytes(was)
+            self.do('speak', root, NES, 'fr')
+            self.assertEqual(ini(root).read_bytes(), now)
+        card = {'Zelda': (NES, ONE, 'Zelda', ['Zelda', 'Zelda'], True)}
+        save = {f'{NES}/datas/games/Zelda-{ONE[:12]}.sav': 'save'}
+        full = {**save, f'{NES}/datas/Retro-Recomp.ini': '[NES]\nshader=2\n'}
+        self.copy(self.phone('full', full, **card))
+        other = self.phone('other', {}, **card)
+        self.do('speak', other, NES, 'fr')
+        said = self.do('open', other, self.zip)
+        plain = self.do('open', self.phone('plain', {}, **card), self.zip)
+        self.assertEqual({k: v for k, v in said.items()}, plain)
+        self.bring(other, (f'{NES}/{ONE[:12]}',))
+        self.assertIn('shader=2', ini(other).read_text())
+        twin = self.phone('twin', full, **card)
+        for language, asked in (('fr', []), ('de', [NES])):                 # a copy of before the app gave a language, then one that holds another
+            self.do('speak', twin, NES, 'fr')
+            self.assertEqual(self.do('open', twin, self.zip)['other'], asked)
+            self.copy(self.phone('german ' + language, {**full, f'{NES}/datas/Retro-Recomp.ini': '[NES]\nshader=2\n[Interface]\nlanguage=de\n'}, **card))
+        bare = self.phone('bare', save, **card)
+        self.do('speak', bare, NES, 'fr')
+        self.copy(bare)
+        self.assertNotIn(NES, str(json.loads(zipfile.ZipFile(self.zip).read('manifest.json'))['settings']))
 
     def test_the_settings_of_one_game(self):
         """The framing of a game that left no save comes back; two settings of one length are not the same."""

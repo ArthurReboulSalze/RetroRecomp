@@ -20,7 +20,7 @@ LUA_URL = 'https://github.com/lua/lua.git'
 LUA_REV = '75ea9ccbea7c4886f30da147fb67b693b2624c26'           # tag v5.3.6, the last 5.3
 
 PLAYER_SOURCES = ('gw_main.c', 'gw_engine.c', 'gw_archive.c', 'gw_picture.c', 'gw_window.c')
-PLAYER_FILES = (*PLAYER_SOURCES, 'gw_player.h')
+PLAYER_FILES = (*PLAYER_SOURCES, 'gw_player.h', 'gw_phone.inc')     # the .inc: the phone's screen, compiled for Android alone
 # What the player shares with the other machines' (native/): the menu's letters and icons, the languages, the files.
 SHARED_SOURCES = ('retro_menu.c', 'platform_io.c')
 SHARED_FILES = (*SHARED_SOURCES, 'retro_menu.h', 'font6x10.h', 'font10x20.h', 'runtime_i18n.h', 'runtime_catalog.inc', 'platform_io.h',
