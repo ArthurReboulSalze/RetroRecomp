@@ -187,6 +187,21 @@ true of these two cores (`machine_cores.change_words`). The game then keeps that
 machine takes it back at the next conversion. When the game's original cannot be read as the menu opens (a drive that sleeps), the row is there and the
 reconversion checks again: a core that cannot make the game leaves it as it is and says so.
 
+**One game, one version** (1.21). When you name a core, here, in Options or with `--core`, the new game replaces the version made with the former core, on every
+machine with several cores (`retrorecomp/one_version.py`):
+
+- it keeps that version's file name, the one you gave it included, and its custom settings, favourite, cover and saves;
+- copies of the same original made with the former core are removed without a question, renamed or not. Copies made with the same core are still asked about;
+- an Amiga game made from another archive of the same install counts as the same game. Its saves are then copied; its quick states, its last session and its
+  play record (F12) belong to the former file and stay behind;
+- nothing is removed before the new game is in place. A conversion that fails, is stopped or is refused leaves the former version as it was;
+- a version that is running stays, and the log says so: convert the game again once it is closed;
+- a game that differs by more than its core (PAL beside NTSC, CD32 pads) stays a game of its own, and so does a file that does not prove what it is: an exe
+  without its identity record, or an Amiga game from another archive whose report is missing;
+- removed exes go to the Recycle Bin or the trash where their drive has one. A copy in another folder is not looked for, and a bundle keeps the games it holds.
+
+« Automatic » changes nothing: a game already made keeps its core, and its copies stay.
+
 ## Finding a source again
 
 Options includes a ROM folder for each machine, on both Windows and Linux.

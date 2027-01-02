@@ -14,6 +14,9 @@ Until 1.15.6 a conversion deleted every other exe of the same ROM in its games f
 - the card's list is the run's (`Asked`): every copy it showed ends in one line of the log, removed or kept and why, whatever became of
   its game (`Asked.rest`).
 
+A copy made with another core than the one the player named for this conversion is not the card's: the new game replaces it without a question
+(one_version.py, which also removes it). The card keeps the copies made with that very core, and every copy on « Automatic ».
+
 It judges and it files; it puts nothing into a game.
 """
 from __future__ import annotations
@@ -228,6 +231,11 @@ class Folder:
                                lambda name: _end(self.folder / name, self.files[name]), self.deadline))
         return found
 
+    def options(self, name: str) -> dict | None:
+        """The run's options the end of this exe says; None when it says none."""
+        mark = self.files.get(name)
+        return None if mark is None else _end(self.folder / name, mark)[1]
+
     def other_build(self, name: str, own: str | None) -> str:
         """How the copy `name` was converted, where it is not as the game `own`: its core and its video standard, as the record at the
         end of each says; '' when they are the same or one of the two does not say. So a second build of a game (another core beside
@@ -259,7 +267,8 @@ def offered(items, output: Path, rows, *, options: dict | None = None, seconds: 
     """(the player's copies of the queued games `items`, the exes left unread): what the window asks about before a line of the queue.
     `rows`: the library's (compiled_games.Game). Each game's exe is chosen as its conversion will choose it (batch.kept_name).
     `options`: the run's; a game its conversion would find up to date is not asked about, since it removes nothing."""
-    from .batch import kept_name, system_output, _variant_titles
+    from .batch import NAME_KEPT, kept_name, system_output, _variant_titles
+    from .one_version import asked_about
     from . import report_folders
     from .core import executable_name
     usable = [item for item in items if item.system and item.sha256 and not (item.error or item.skipped or item.unknown)]
@@ -282,7 +291,12 @@ def offered(items, output: Path, rows, *, options: dict | None = None, seconds: 
             continue
         reports = report_folders.entries_of(folder.folder, identity, listing=folder.listing)
         kept = kept_name({*names, *(entry.executable for entry in reports)}, base, plain)
+        if kept not in names:                       # a name that is not its title's, which its report says it keeps (batch.NAME_KEPT)
+            kept = next((entry.executable for entry in reports if entry.executable in names
+                         and (report_folders.read_report(entry.report) or {}).get(NAME_KEPT) is True), kept)
         others = [name for name in names if name != kept and not former_export(name, reports, kept if kept in names else None)]
+        if options is not None and others:
+            others = asked_about(system, item, options, folder, others, kept)
         if not others:
             continue
         if kept is None and not _converts(folder.folder, item, names, reports):
@@ -342,13 +356,14 @@ def _converts(folder: Path, item, names, entries) -> bool:
     return any(same_source(item, name, sources.get(name.casefold())) for name in names)
 
 
-def beside(games, rows, *, seconds: float = READ_SECONDS, read: bool = True) -> tuple[dict, int]:
+def beside(games, rows, *, options: dict | None = None, seconds: float = READ_SECONDS, read: bool = True) -> tuple[dict, int]:
     """({game.key: the player's copies beside it}, the exes left unread) for games of the library (compiled_games.Game) about to be
     reconverted: each keeps the exe it has, so its copies are the others. Neither an exe reconverted too, nor one a real report names, nor
-    the game's plain title, is a copy. `read` False: from what is known, no folder is opened (the log after a conversion)."""
+    the game's plain title, is a copy; `options`, the run's: nor one the reconversion replaces (one_version). `read` False: from what is known, no folder is opened (the log after a conversion)."""
     from .batch import _foreign_binary
     from .core import executable_name
     from . import report_folders
+    from .one_version import asked_about
     chosen = {game.key for game in games}
     deadline, folders, found, copies = time.monotonic() + seconds, {}, {}, []
     listed, reported = defaultdict(list), defaultdict(list)
@@ -372,6 +387,8 @@ def beside(games, rows, *, seconds: float = READ_SECONDS, read: bool = True) -> 
         if others:
             reports = report_folders.entries_of(parent, game.identity, listing=folders[where].listing) if read else reported[known]
             others = [name for name in others if not former_export(name, reports, os.path.basename(game.executable))]
+        if read and others and options is not None:
+            others = asked_about(game.system, None, options, folders[where], others, os.path.basename(game.executable))
         if read:
             found[game.key] = []
             copies += [(folders[where], name, os.path.basename(game.executable), game.identity, game.title, game.key)
@@ -431,11 +448,11 @@ def game_running(paths) -> bool:
     return False
 
 
-def _remove(path: Path, system: str, identity: str, roots, in_use) -> str | None:
-    """The copy deleted for good; else why it stays (English, for the log). It is proved as « Delete game » proves an exe; and one whose
+def _remove(path: Path, system: str, identity: str, roots, in_use, *, trash: bool = False) -> str | None:
+    """The copy deleted, for good or to the Recycle Bin (`trash`: its drive has one); else why it stays (English, for the log). It is proved as « Delete game » proves an exe; and one whose
     end names another machine (or one unknown here) is another build of the ROM, not a copy of this game."""
     from .compiled_games import trailer_identity, trailer_record
-    from .game_removal import identity_of, inside
+    from .game_removal import identity_of, inside, to_trash
     if path.is_symlink() or not path.is_file():
         return 'it is a link' if path.is_symlink() else 'it is no longer there'
     if in_use is not None and in_use(path) or _running(path):
@@ -450,7 +467,10 @@ def _remove(path: Path, system: str, identity: str, roots, in_use) -> str | None
     try:
         with path.open('r+b'):                  # refused while something holds the file, or when it is protected
             pass
-        path.unlink()
+        if trash:
+            to_trash([path])
+        else:
+            path.unlink()
     except OSError as error:
         return f'it is running, locked or protected: {error.strerror or type(error).__name__}'
     try:

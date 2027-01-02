@@ -7,7 +7,7 @@ from pathlib import Path
 import threading
 
 from .batch import MEASURED, identify
-from . import player_copies, recovered, rom_from_export, take_back_marks
+from . import one_version, player_copies, recovered, rom_from_export, take_back_marks
 from .i18n import SaidError, english_of, log_text
 from .systems import get_profile
 
@@ -113,6 +113,7 @@ class ReconvertSide:
         self.window, self.line = window, line
         self.counts = {'success': 0, 'failed': 0}
         self.errors, self.results, self.shared = [], [], {}
+        self.replaced = set()                   # the games other ones of this run replaced (one_version), by their place
         self.copies = player_copies.Asked()     # the player's copies its cards showed, and the answers
         self.lock = threading.Lock()
 
@@ -133,6 +134,24 @@ class ReconvertSide:
                     from .player_copies import beside
                     copies.update(beside([game for game, _ in chosen], window.compiled_inventory.snapshot(), read=False)[0])
             return [copy['path'] for copy in copies.get(game.key, ())]
+
+        folders = {}        # a games folder -> its reports, read once: only for a machine that knows a game in another file
+
+        def version_of(game, item):
+            """What this reconversion replaces when the player named a core (one_version), and the other exes of the same dump."""
+            profile, folder = get_profile(item.system), Path(game.executable).parent
+            from . import report_folders, same_game
+            if one_version.named_core(profile.id, options) is None:
+                return {'version': None, 'others': ()}
+            version = one_version.of(profile, item, options, report_folders.entries_of(folder, item.sha256))
+            if same_game.has_reader(profile):
+                from .batch import _read_reports, read_source
+                with copies_once:
+                    if folder not in folders:
+                        folders[folder] = _read_reports(folder)
+                version.look(read_source(profile, item.path, item.variant), folder, folders[folder])
+            others = one_version.same_dump(window.compiled_inventory.snapshot(), game, {each.key for each, _ in chosen})
+            return {'version': version, 'others': [path for path in others if version.other(path) is not None]}
         prepared, once = {}, threading.Lock()
 
         def shared_paths():
@@ -159,6 +178,9 @@ class ReconvertSide:
             from .compiled_games import game_from_report, refresh, read_json
             game,source = pair
             if window.cancel.is_set():return None
+            if game.key in self.replaced:           # the same game from another file, made with the named core just now
+                window.messages.put(('log', f'{game.title}: another game of this reconversion replaced it: it is not made again.'))
+                return None
             # Made by a later converter (its machine unknown here): refused before its ROM is even read back.
             exe = Path(game.executable)
             if newer_export(exe.parent, game.identity, [exe]):
@@ -291,15 +313,19 @@ class ReconvertSide:
             games_at_once=console_jobs(jobs,per_console,game.system)
             if (also := getattr(window, 'android_also', None)) is not None:
                 also(item)                          # its Android version, when there is one, never falls behind it
+            replaceable = version_of(game, item)
             try:
                 result = _convert_in_budget(games_at_once,0,item,len(chosen),get_profile(item.system),target.parent,
                     folder,target,[],lambda text:window.messages.put(('log',text)),
                     {**(options if firmware_options is None else firmware_options),'gb_parallel_games':games_at_once,'ng_parallel_games':games_at_once,'shared_paths':shared},
-                    copies=copies_of(game), asked=self.copies, in_use=getattr(window, 'earlier_in_use', None))
+                    copies=list(dict.fromkeys([*copies_of(game), *map(str, replaceable['others'])])), asked=self.copies,
+                    in_use=getattr(window, 'earlier_in_use', None),
+                    **({'version': replaceable['version']} if replaceable['version'] is not None else {}))
             finally:
                 if scratch:             # published or not, no report keeps the scratch copy as the player's source
                     keep_original_source(folder/'conversion-report.json', kept_source, report.get('rom'), scratch=scratch)
             with self.lock:
+                self.replaced.update(player_copies.place(row['path']) for row in result.get('versions_replaced') or ())
                 self.results.append({**result,'system':item.system,'sha256':item.sha256})
             window.messages.put(('reconverted',game.system,game.identity,result['status'],result.get('message','')))
             if result['status'] in ('success','current'):
@@ -307,7 +333,7 @@ class ReconvertSide:
                     keep_original_source(Path(result['report']), kept_source, report.get('rom'))
                 retire_rebuilt(game, Path(result['report']))
                 game = game_from_report(Path(result['report']),target.parent,source=kept_source)
-                window.compiled_inventory.remember(refresh(game,{}))
+                one_version.enlist(window.compiled_inventory, result, refresh(game,{}), one_version.memory_of(window, result))
                 player_copies.forget(window.compiled_inventory, result)
                 window.note_conversion(result, game)
                 if window.saved.get('write_gamelist', True) is not False:

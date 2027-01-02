@@ -2174,6 +2174,7 @@ retrorecomp/netplay_recipe.py
 retrorecomp/notices.py
 retrorecomp/object_store.py
 retrorecomp/one_reading.py
+retrorecomp/one_version.py
 retrorecomp/online.py
 retrorecomp/online_account.py
 retrorecomp/online_base.py
@@ -2884,6 +2885,7 @@ tests/test_object_store.py
 tests/test_observed_index_contract.py
 tests/test_offered_hints.py
 tests/test_one_reading.py
+tests/test_one_version.py
 tests/test_online.py
 tests/test_options_restart.py
 tests/test_other_programs.py

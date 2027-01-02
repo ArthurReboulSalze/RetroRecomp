@@ -18,7 +18,8 @@ The key is what makes the exported game what it is, from both sides alike:
 - the icon's CUSTOM1..5 and DATA lines (the slave's options and its data folder);
 - the video the conversion gives the game (« NTSC » in the archive's name: amiga_conversion.ntsc_install);
 - the pads (a CD32 folder or the slave's own words give CD32 pads instead of joysticks: amiga_conversion.cd32_pad);
-- the core it is converted with (machine_cores: RR-Chips beside vAmiga);
+- the core it is converted with (machine_cores: RR-Chips, vAmiga). The same key but for the core is the same game made with another core:
+  when the player names a core, the version made with the other one is replaced by the new one (`same_game_exports`, one_version.py);
 and the machine, by the folder searched (the Amiga 500's or the Amiga 1200's).
 
 Strict on purpose: two installs that differ in one of these stay two games, and the batch converts the second as before. The worst
@@ -34,6 +35,7 @@ from __future__ import annotations
 
 import hashlib
 import posixpath
+import shutil
 import struct
 from pathlib import Path
 
@@ -106,19 +108,26 @@ def _tooltypes(blob: bytes, install) -> list[str]:
 
 
 def same_game_export(system: str, reading, machine_folder, reports, core: str = '') -> Path | None:
-    """The executable, in `machine_folder`, of the same game converted from another file, or None. `system`: the machine's id;
-    `reading`: the queued file as the machine reads it (amiga.AmigaInput); `reports`: the folder's reports as the batch read them,
-    [(path, content)]; `core`: '' for the machine's primary core, else the id of the one this conversion uses. The queued file's
-    own identity is never answered here (the batch's own export of it is found before)."""
+    """The first of `same_game_exports` made with this core, or None."""
+    return next((executable for _, executable, _, _ in same_game_exports(system, reading, machine_folder, reports, (core,))), None)
+
+
+def same_game_exports(system: str, reading, machine_folder, reports, cores) -> list[tuple[str, Path, Path, dict]]:
+    """[(core, executable, its report, what it says)] of the same game converted from other files with one of `cores`, in `machine_folder`.
+    `system`: the machine's id; `reading`: the queued file as the machine reads it (amiga.AmigaInput); `reports`: the folder's reports as
+    the batch read them, [(path, content)]; a core: '' for the machine's primary one, else its id. The queued file's own identity is never
+    answered here (the batch's own export of it is found before)."""
     from . import amiga_conversion, amiga_media, amiga_whdload
+    if not any(_slave_of(report) and report_core(system, report) in cores for _, report in reports):
+        return []               # no game made with these cores: the queued file is not read for it
     try:
         if amiga_conversion.is_floppy(reading):
-            return None
+            return []
         blob = reading.data()
         install = amiga_whdload.install(blob, choose=reading.slave_path)
         slave = amiga_media.extract(blob, next(m for m in amiga_media.members(blob) if m.name == install.slave_path))
     except UNREADABLE:
-        return None
+        return []
     slave_sha = hashlib.sha256(slave).hexdigest()
     from .platforms import target_id
     here = target_id()
@@ -132,21 +141,63 @@ def same_game_export(system: str, reading, machine_folder, reports, core: str = 
         if keyed is not None:
             candidates.append((str(path), report, keyed[1]))
     if not candidates:
-        return None             # no converted game has this slave: nothing more is read
+        return []               # no converted game has this slave: nothing more is read
     try:
         files = [(name, hashlib.sha256(amiga_media.extract(blob, member)).hexdigest())
                  for name, member in install.files.items() if not packaging(name)]
-        wanted = key(slave_sha, files, _tooltypes(blob, install), amiga_conversion.ntsc_install(reading),
-                     amiga_conversion.cd32_pad(reading, slave), core)
+        said = (slave_sha, files, _tooltypes(blob, install), amiga_conversion.ntsc_install(reading), amiga_conversion.cd32_pad(reading, slave))
+        wanted = {key(*said, core): core for core in cores}
     except UNREADABLE:
-        return None
-    for _, report, found in sorted(candidates, key=lambda entry: entry[0]):
+        return []
+    exports = []
+    for path, report, found in sorted(candidates, key=lambda entry: entry[0]):
         name = report.get('executable')
-        if found == wanted and isinstance(name, str) and name and Path(name).name == name:
+        if found in wanted and isinstance(name, str) and name and Path(name).name == name:
             executable = Path(machine_folder) / name
             if report_folders.is_there(executable) and _holds(executable, report['rom'].get('sha256')):
-                return executable
-    return None
+                exports.append((wanted[found], executable, Path(path), report))
+    return exports
+
+
+# What a game keeps in its own folder beside its saves, the same for both cores (amiga_player.c): the pad, the mouse port and the CPU's speed.
+OWN_SETTINGS = ('player.cfg', 'port1.cfg', 'cpu.cfg')
+
+
+def _own_folder(machine_folder, report: dict, saves: bool) -> Path:
+    """`datas/games/amiga-<identity>` of a report's game; `saves`: the one that holds the files it saves, its archive's for a game of several
+    (RR_AMIGA_SAVES_IDENTITY). ValueError for a report that names none."""
+    rom = report.get('rom') if isinstance(report.get('rom'), dict) else {}
+    identity = (saves and rom.get('archive_sha256')) or rom.get('sha256')
+    if not report_folders.valid(identity):
+        raise ValueError('a report names no ROM')
+    return Path(machine_folder) / 'datas' / 'games' / f'amiga-{identity}'
+
+
+def carry_saves(machine_folder, former: dict, report: dict) -> str:
+    """The files the former version of a game saved, and its settings, copied for the one made from another file (`former`, `report`: their
+    reports) where that one has none: both name them by the install's own files, which are the same. Quick states and last sessions are
+    not: they are their build's. Never over a file; a copy that stops half way has another name. The sentence for the log."""
+    source, wanted = (_own_folder(machine_folder, each, True) / 'saves' for each in (former, report))
+    before, own = (_own_folder(machine_folder, each, False) for each in (former, report))
+    for name in OWN_SETTINGS:
+        if (before / name).is_file() and not (own / name).exists():
+            own.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(before / name, own / name)
+    if source == wanted or not source.is_dir() or not any(source.iterdir()):
+        return ''
+    if wanted.is_dir() and any(wanted.iterdir()):
+        return f'it has saves of its own already; those of the former version stay in {source.relative_to(machine_folder).as_posix()}.'
+    wanted.parent.mkdir(parents=True, exist_ok=True)
+    part = wanted.with_name('saves.part')
+    shutil.rmtree(part, ignore_errors=True)
+    try:
+        shutil.copytree(source, part)
+        if wanted.is_dir():
+            wanted.rmdir()
+        part.rename(wanted)
+    finally:
+        shutil.rmtree(part, ignore_errors=True)
+    return f'the saves of the former version were copied for this one; the first stay in {source.relative_to(machine_folder).as_posix()}.'
 
 
 def _slave_of(report) -> str | None:

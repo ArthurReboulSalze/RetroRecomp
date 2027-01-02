@@ -39,7 +39,7 @@ from retrorecomp.core import ConversionError, convert, dependencies, read_rom
 from retrorecomp.library import GameMemory, list_games, library_root
 from retrorecomp.paths import ROOT, save_game_language, games_root, load_preferences, console_options
 from retrorecomp.i18n import log_text
-from retrorecomp import conversion_counts
+from retrorecomp import conversion_counts, one_version
 from retrorecomp.batch import MEASURED, identify_all, convert_batch, system_output
 from retrorecomp.systems import MASTER_SYSTEM, UnsupportedConsoleError, available_profiles, get_profile, profile_for_path
 from retrorecomp.systems.registry import discover_games
@@ -869,6 +869,7 @@ def main() -> int:
                     for game_output, language in kept.items():
                         save_game_language(game_output, language)
                 conversion_counts.after_run()
+                one_version.enlist_later(record['games'])
                 cli_commands.place_folder_icons(args, record['games'])
                 shared_batch.forget_rejected(outcome['paths'], record['games'])
                 for game_output in {system_output(args.output, game['system']) for game in record['games']
@@ -928,6 +929,7 @@ def main() -> int:
                     for game_output, language in kept.items():
                         save_game_language(game_output, language)
                 conversion_counts.after_run()
+                one_version.enlist_later(record['games'])
                 cli_commands.place_folder_icons(args, record['games'])
                 results = record['games']
                 for result in results:
