@@ -4,6 +4,7 @@
 #   RR_ANDROID_CLASSES  a jar of Android's own classes to compile against (an SDK's android.jar, or a phone's framework.jar)
 #   RR_ANDROID_ICONS    the machines' icons (the converter's datas/BoxArt/MachineIcons); without it a game without a cover shows the cartridge
 #   RR_ANDROID_BETA     which beta of the converter's version this is (1)
+#   RR_ANDROID_PACKAGE  another name for the phone: a trial app stands beside the player's, with files of its own
 #   RR_ANDROID_LIBS     the folder build_start.sh filled (lib/arm64-v8a and java), seen from here      RR_ANDROID_DEBUG=true: a trial build that can be looked into
 . "$(dirname "$(readlink -f "$0")")/android.sh"; set -e
 PY=${RR_PILLOW_PYTHON:-python3}; J=${RR_ANDROID_TOOLS:?}; X=$J/aapt2; [ -f "$X" ] || X=$J/aapt2.exe; L=${RR_ANDROID_LIBS:?}; C=${RR_ANDROID_CLASSES:?}; W=$TOP/.build/arm64-android/app
@@ -12,6 +13,7 @@ VERSION=$(sed -n 's/^__version__ = "\(.*\)"/\1/p' "$TOP/retrorecomp/__init__.py"
 CODE=${RR_ANDROID_CODE:-$(echo "$VERSION" | awk -F. -v b="$BETA" '{print $1 * 1000000 + $2 * 10000 + $3 * 100 + b}')}; VERSION=$VERSION-beta.$BETA
 rm -rf "$W"; mkdir -p "$W"/{src,classes,dex,res/mipmap-anydpi-v26,res/mipmap-xxxhdpi,res/values,lib/arm64-v8a,R}
 cp "$ARM64"/android/app/src/*.java "$W/src/"; cp -r "$L/java" "$W/sdl"; cp "$L"/lib/arm64-v8a/*.so "$W/lib/arm64-v8a/"; cp "$TOP/assets/Retro-Recomp-icon-256.png" "$W/icon.png"; cp "$PHONE/app/Sign.java" "$W/"
+MORE=(); [ -z "${RR_ANDROID_PACKAGE:-}" ] || MORE=(--rename-manifest-package "$RR_ANDROID_PACKAGE")
 sed -e "s/@CODE@/$CODE/; s/@VERSION@/$VERSION/; s/@LABEL@/${RR_ANDROID_LABEL:-Retro-Recomp Beta}/; s/@API@/$API/; s/@DEBUG@/${RR_ANDROID_DEBUG:-false}/" "$ARM64/android/app/AndroidManifest.xml" > "$W/AndroidManifest.xml"; cd "$W"
 $PY -I -c "
 from PIL import Image
@@ -30,7 +32,7 @@ start = text.index('boolean isDeviceSDLJoystick('); at = text.index(line, start)
 open(path, 'w', encoding='utf-8', newline='\n').write(text[:at] + '        if (device.isVirtual() || !com.retrorecomp.app.Play.isPad(device)) return false;     // Retro-Recomp: altered from SDL 2\n' + text[at:])
 P
 (cd "$TOP" && $PY -B "$ARM64/android/app/shared.py" "$W" "$RR_ANDROID_ICONS")
-"$X" compile --dir res -o res.zip; "$X" link -o base.apk -I "${RR_ANDROID_JAR:?}" --manifest AndroidManifest.xml --java R res.zip
+"$X" compile --dir res -o res.zip; "$X" link -o base.apk -I "${RR_ANDROID_JAR:?}" --manifest AndroidManifest.xml --java R "${MORE[@]}" res.zip
 javac --release 11 -nowarn -encoding UTF-8 -cp "$C" -d classes $(find sdl src R -name '*.java') > javac.log 2>&1 || { cat javac.log; exit 1; }
 java -cp "$J/r8.jar" com.android.tools.r8.D8 --release --min-api $API --classpath "$C" --output dex $(find classes -name '*.class') > d8.log 2>&1 || { cat d8.log; exit 1; }
 $PY -I -c "
