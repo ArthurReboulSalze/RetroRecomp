@@ -79,7 +79,7 @@ On most machines, no: the game's own code is [translated to C and compiled](ARCH
 the machine's chips (picture, sound...) are modelled in software. The machines with an asterisk in the
 [table](../README.md#machines) (PlayStation, Nintendo 64, Atari ST and the two Amigas) keep a [complete emulator
 core](ARCHITECTURE.md#machines-that-run-on-an-emulator-core) in the game, with native code for the main CPU only. The ScummVM
-adventures are emulated. What isn't native runs in an [interpreter](ARCHITECTURE.md#runtime-and-fallback), and the game's report
+adventures and the LCD handhelds are emulated. What isn't native runs in an [interpreter](ARCHITECTURE.md#runtime-and-fallback), and the game's report
 counts it.
 
 ### Is it just RetroArch?
@@ -103,9 +103,11 @@ contains the game, so keep it for yourself.
 
 ### Which machines work, and which come next?
 
-33 machines are statically recompiled, eight more are supported on an emulator core, and the ScummVM adventures come on top: the
+33 machines are statically recompiled, eight more are supported on an emulator core, and the ScummVM adventures and the LCD handhelds come on top: the
 [table](../README.md#machines) has them all. New in 1.20.0: Mitchell's arcade board (Pang and its family), the [Amiga CD32](AMIGA_CD32.md) and
 the [Commodore CDTV](AMIGA_CDTV.md).
+
+New in 1.21: the [LCD handhelds](GAME_AND_WATCH.md) (Game & Watch and others), from your own `.mgw` files, emulated.
 
 One more can be tried since 1.20.0, as an experimental machine: the [Saturn](SEGA_SATURN.md) (North American and Japanese discs, few of them tried so far). What may come next is in the [roadmap](ROADMAP.md#next-machines-order-of-1-december-2026).
 

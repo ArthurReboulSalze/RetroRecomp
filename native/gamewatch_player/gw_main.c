@@ -64,7 +64,7 @@ static int SDLCALL watch(void *nothing) {
     fprintf(stderr, "%s\n", text);
     FILE *out = report_file ? fopen(report_file, "w") : NULL;
     if (out) { fprintf(out, "{\"ok\": false, \"error\": \"%s\"}\n", text); fclose(out); }
-    if (!headless && !rr_home_test_run()) SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, GW_TITLE, "The game's script does not end. The game is closed.", NULL);
+    if (!headless && !rr_home_test_run()) SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, GW_TITLE, rr_tr("The game's script does not end. The game is closed."), NULL);
     _Exit(3);
     return 0;
 }
@@ -689,7 +689,7 @@ static int play(void) {
             if (!noted && gw_engine_error()[0]) { noted = 1; note_failure(); }
             if (!going) { complain(gw_engine_error()); quit = 1; code = 3; break; }
             if (going == 2 && !rr_home_test_run())
-                SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_WARNING, GW_TITLE, "The game's script fails now and then. The game goes on, but something in it may not work.", window);
+                SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_WARNING, GW_TITLE, rr_tr("The game's script fails now and then. The game goes on, but something in it may not work."), window);
         }
         if (pad_used && SDL_TICKS_PASSED(SDL_GetTicks(), pad_used + 5 * 60 * 1000)) { pad_used = 0; SDL_EnableScreenSaver(); }
         if (!changed || quit) continue;

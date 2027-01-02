@@ -1,6 +1,7 @@
 # LCD handhelds (Game & Watch)
 
-**In development, offered in no installation.** Target: 1.21. This page says what the converter does with a `.mgw` file today, and what it does not.
+**Supported from 1.21.** A `.mgw` file of yours becomes one executable: the little console, whole, on your desktop. What « supported » means for it is written
+[below](#what-supported-means-here), and so is what was not checked.
 
 **Purpose.** Each game is its own little console: drawn whole, in a window of its shape, with its buttons. It stands beside
 [Adventure (ScummVM)](SCUMMVM.md): **emulated, 0 % native code**, and it stays so (the owner's decision of 1 January 2027).
@@ -19,7 +20,7 @@ official one, and keeps the distribution of the games to his own site (madrigald
 
 ## What the converter does
 
-1. **It reads the file** (`retrorecomp/gamewatch_rom.py`), not in a ZIP yet (that comes with the opening): a bzip2 archive around a tar whose checksums are often wrong. Sizes and names
+1. **It reads the file** (`retrorecomp/gamewatch_rom.py`), alone or in a ZIP that holds no other game: a bzip2 archive around a tar whose checksums are often wrong. Sizes and names
    are checked; a damaged file is refused with the reason.
 2. **It builds the game**: the engine at its pin, our own player around it (`native/gamewatch_player`), and the file, unchanged, inside one executable.
 3. **It chooses the start script.** The files in circulation are older than the engine: some stop its clock, and the drawn cross and action buttons of most
@@ -28,6 +29,9 @@ official one, and keeps the distribution of the games to his own site (madrigald
    misspelt name in one of them), and one has older names than the rewritten start.
 4. **It plays the game without a window**, every button in turn for 30 seconds, then again in the delivered file: same pictures, same sound. A game that
    stops is refused. One whose script fails at a step and goes on is delivered: the log says so, and the report keeps the failure (`script_failure`).
+5. **It gives the game its cover**: a picture of the console itself, asked of libretro's collection by the file's name. Several consoles can have one title (three Donkey Kong
+   Jr.): a picture that names another console is never taken, and a game without its own gets the machine's icon. The 54 covers were looked at, each beside the console its game draws
+   (2 January 2027).
 
 ## The game
 
@@ -114,6 +118,23 @@ These are runs by scripts: they say that the games do not stop, not that they pl
 icon in the task bar are to be seen there.
 
 Not done: ARM and Android.
+
+## What "supported" means here
+
+[STANDARDS.md](STANDARDS.md) asks for written criteria for "supported". The matrix of [QUALIFICATION.md](QUALIFICATION.md) is made for recompiled machines and does not
+apply to an emulated category: as for [ScummVM](SCUMMVM.md#what-supported-means-here), these are the criteria of this one, each with what was seen.
+
+1. **A file is read or refused with its reason.** No game is named in the code but by the digest of its script, in the table of start scripts. Met.
+2. **Every file of the collection tried makes a game**, and in each game every button answers, by mouse, keyboard and controller, with no script error left. Met on 54 of
+   54, by scripts; a file outside these 54 was never tried.
+3. **The window is the console**: clear corners, drag, menu, size, always on top, place kept. Met on Windows and under X11, on screens nobody sees.
+4. **The owner has played them.** He played Donkey Kong on 1 January 2027; the others are his trial before the machine opens, and nothing is claimed beyond what he played.
+5. **Windows is built and Linux is witnessed.** Met: the 54 convert on both and give the same pictures and sound. No real Linux desktop was looked at.
+6. **A stranger's script stays in its limits** ([above](#what-the-script-may-do)). Met for the attacks that were looked for.
+7. **The licences are kept**: every notice is in the executable, and no game file is hosted, linked or downloaded. Met.
+8. **The report says what it is**: emulated, 0 % native, no CPU; the five measures stay apart. Met.
+
+It does **not** mean that a game plays as the real console did, that every `.mgw` in circulation works, or that anything was measured on a real handheld.
 
 ## Licences
 

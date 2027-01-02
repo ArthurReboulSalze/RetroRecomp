@@ -927,7 +927,9 @@
   },
   "runtime:gamewatch": {
     "Always on top": "常に手前に表示",
-    "Drag the console to move it": "本体をドラッグして移動"
+    "Drag the console to move it": "本体をドラッグして移動",
+    "The game's script does not end. The game is closed.": "ゲームのスクリプトが終わりません。ゲームを閉じます。",
+    "The game's script fails now and then. The game goes on, but something in it may not work.": "ゲームのスクリプトがときどき失敗します。ゲームは続きますが、一部が動かないことがあります。"
   },
   "runtime:gba": {
     "This quick state was made with another BIOS": "このクイックセーブは別の BIOS で作成されました"

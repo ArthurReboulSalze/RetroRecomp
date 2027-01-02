@@ -32,6 +32,7 @@ from retrorecomp.systems.registry import in_development  # noqa: E402
 from retrorecomp.systems import (ALL_PROFILES, ROM_CANDIDATE_EXTENSIONS, STATUSES, Cpu,  # noqa: E402
                                  SystemProfile, system_ids)
 import campaign  # noqa: E402
+from qualification_gauges import EMULATED_PAGES  # noqa: E402
 import release_check  # noqa: E402
 import status_lint  # noqa: E402
 import std_baseline  # noqa: E402
@@ -432,9 +433,9 @@ def registry_problems(profile: SystemProfile) -> list[str]:
             add('supported: the conversion must be witnessed on Linux (linux = "witnessed")')
         if emulated:
             # An emulated category has no path to share, no risk case and no matrix column: its criteria are written in its own page.
-            page = _text(f'docs/{profile.id.upper()}.md')
+            page = _text(f'docs/{EMULATED_PAGES[system]}')
             if '## What "supported" means here' not in page:
-                add('supported and emulated: docs/<MACHINE>.md must have a section \'What "supported" means here\'')
+                add('supported and emulated: its page (qualification_gauges.EMULATED_PAGES) must have a section \'What "supported" means here\'')
             return problems
         if system not in path_profiles.SHARED_SYSTEMS and system not in DECLINED['path_sharing']:
             add('supported: shared knowledge (gate G16) needs the console in path_profiles.SHARED_SYSTEMS '

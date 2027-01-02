@@ -927,7 +927,9 @@
   },
   "runtime:gamewatch": {
     "Always on top": "窗口总在最前",
-    "Drag the console to move it": "拖动主机可移动"
+    "Drag the console to move it": "拖动主机可移动",
+    "The game's script does not end. The game is closed.": "游戏的脚本没有结束。游戏已关闭。",
+    "The game's script fails now and then. The game goes on, but something in it may not work.": "游戏的脚本有时会失败。游戏会继续，但其中某些内容可能无法使用。"
   },
   "runtime:gba": {
     "This quick state was made with another BIOS": "此快速存档由另一个 BIOS 创建"

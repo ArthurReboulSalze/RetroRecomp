@@ -927,7 +927,9 @@
   },
   "runtime:gamewatch": {
     "Always on top": "Immer im Vordergrund",
-    "Drag the console to move it": "Konsole ziehen, um sie zu verschieben"
+    "Drag the console to move it": "Konsole ziehen, um sie zu verschieben",
+    "The game's script does not end. The game is closed.": "Das Skript des Spiels endet nicht. Das Spiel wird geschlossen.",
+    "The game's script fails now and then. The game goes on, but something in it may not work.": "Das Skript des Spiels schlägt ab und zu fehl. Das Spiel läuft weiter, aber etwas darin funktioniert vielleicht nicht."
   },
   "runtime:gba": {
     "This quick state was made with another BIOS": "Dieser Schnellstand wurde mit einem anderen BIOS erstellt"

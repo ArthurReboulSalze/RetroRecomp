@@ -927,7 +927,9 @@
   },
   "runtime:gamewatch": {
     "Always on top": "Поверх всех окон",
-    "Drag the console to move it": "Перетащи консоль, чтобы переместить"
+    "Drag the console to move it": "Перетащи консоль, чтобы переместить",
+    "The game's script does not end. The game is closed.": "Сценарий игры не завершается. Игра закрыта.",
+    "The game's script fails now and then. The game goes on, but something in it may not work.": "Сценарий игры иногда даёт сбой. Игра продолжается, но что-то в ней может не работать."
   },
   "runtime:gba": {
     "This quick state was made with another BIOS": "Это быстрое сохранение сделано с другим BIOS"
