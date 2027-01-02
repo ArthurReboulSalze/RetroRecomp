@@ -18,6 +18,9 @@ UNKNOWN = {'no_identity': 'no game identity inside', 'no_system': 'its folder na
            'later': 'made by a later version', 'unreadable': 'could not be read'}
 
 
+MOST = 50               # the files named under one folder for one change; a first scan of 2,000 games says how many more
+
+
 def counted(number: int, word: str) -> str:
     return f'{number:,} {word}' + ('' if number == 1 else 's')
 
@@ -187,15 +190,33 @@ class ScanProgress:
         moved = {key: places[now[key][0]].pop() for key in added if places.get(now[key][0])}
         # (a row of a version before sizes were kept has none: read now, not changed)
         replaced = sorted(key for key in now.keys() & before.keys() if now[key][:3] != before[key][:3] and tuple(before[key][1:3]) != (0, 0))
-        for key in added:
-            log(f'  moved: {before[moved[key]][3]} is now {now[key][3]}' if key in moved else f'  new: {now[key][3]}')
-        for key in replaced:
-            log(f'  replaced by another file: {now[key][3]}')
         removed = [key for key in gone if key not in moved.values()]
+        name, folder = os.path.basename, os.path.dirname
+        said = {}                               # {folder: {what happened: the files it happened to}}, each folder's under its own line
+
+        def say(path, what, words=None):
+            said.setdefault(folder(path), {}).setdefault(what, []).append(words or name(path))
+        for key in added:
+            path = now[key][3]
+            if key not in moved:
+                say(path, 'new')
+                continue
+            old = before[moved[key]][3]
+            same = os.path.normcase(folder(old)) == os.path.normcase(folder(path))
+            say(path, 'renamed' if same else 'moved', f'{name(old)} is now {name(path)}' if same else f'{name(path)}, from {folder(old)}')
+        for key in replaced:
+            say(now[key][3], 'replaced by another file')
         for key in removed:
-            log(f'  removed from the list, its file is gone: {before[key][3]}')
+            say(before[key][3], 'removed from the list, its file is gone')
         for path, why in unknown:
-            log(f'  not recognised: {path} ({UNKNOWN.get(why, why)})')
+            say(path, 'not recognised', f'{name(path)} ({UNKNOWN.get(why, why)})')
+        for place, changes in sorted(said.items()):
+            log(f'  In {place}:')
+            for what, files in changes.items():
+                for words in files[:MOST]:
+                    log(f'    {what}: {words}')
+                if len(files) > MOST:
+                    log(f'    {what}: and {len(files) - MOST:,} more')
         summary = {'added': len(added) - len(moved), 'moved': len(moved), 'same': len(now) - len(added) - len(replaced), 'updated': len(replaced),
                    'removed': len(removed), 'stopped': stopped, 'unknown': [{'name': os.path.basename(path), 'why': why} for path, why in unknown]}
         words = [f'{counted(summary["added"], "game")} added', f'{summary["same"]:,} unchanged', f'{summary["removed"]:,} removed',

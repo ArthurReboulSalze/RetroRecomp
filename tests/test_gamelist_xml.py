@@ -669,6 +669,7 @@ class SharedPictures(unittest.TestCase):
         class Window(ui_bridge_games.GamesServices):
             compiled_inventory = mock.Mock()
             channel = mock.Mock()
+            log = mock.Mock()
         window = Window.__new__(Window)
         window.delete_plans = [mock.Mock(game=a)]
         Path(a.executable).unlink()

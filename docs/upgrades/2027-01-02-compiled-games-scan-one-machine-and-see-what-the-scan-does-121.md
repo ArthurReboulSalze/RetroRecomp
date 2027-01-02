@@ -12,7 +12,8 @@
   went from 60 seconds to 1.5. A game copied back without its report was read whole two or three times; now once. A conversion no longer reads other games' executables whole
   when their reports are missing.
 - **The log speaks**: what is scanned, each folder with its games, its time and why it is read again, every new, moved, replaced, removed or unrecognised file, the total, and the file
-  it is at when a step is long. Convert, Reconvert, a rescan, a deletion, box art and the other long jobs say so in the log as soon as they are pressed.
+  it is at when a step is long. Past 50 files of a kind in one folder, it says how many more. The conversion list says how many files it looked at and how many games it added, at the
+  start too. Convert, Reconvert, a rescan, a deletion, box art and the other long jobs say so in the log as soon as they are pressed.
 - **A grey button says why**, in its tooltip. While a scan runs, its button shows how far it is and Stop stands beside it.
 - **Fixed:** a game without its report, found while a conversion ran, never got one afterwards. The next scan, or the next quiet refresh of its machine, now writes it.
 

@@ -355,7 +355,7 @@ class Bridge(Scratch):
         self.assertEqual((summary['added'], summary['moved'], summary['updated'], summary['same'], summary['removed']), (1, 1, 1, 0, 0))
         log = '\n'.join(self.lines)
         for said in ('3 folders, 4 files to look at', f'{folder}: changed since the last scan, read again', f'{folder}: 2 games, 1 new (', 'Mega Drive: 1 game, 1 new (',
-                     'Two.exe is now ', f'  new: {folder / "Three.exe"}', 'replaced by another file: ', f'not recognised: {folder / "Emulator.exe"} (not made by Retro-Recomp)' ):
+                     '    renamed: Two.exe is now Two again.exe', f'  In {folder}:\n    new: Three.exe\n    replaced by another file: One.exe', 'not recognised: Emulator.exe (not made by Retro-Recomp)'):
             if said.startswith('not recognised'):
                 self.assertNotIn(said, log, 'a scan of everything names what may be a game')
             else:
@@ -364,7 +364,7 @@ class Bridge(Scratch):
         self.lines.clear()
         self.asked(systems=['psx'])
         self.asked(systems=['psx'])
-        self.assertIn(f'  not recognised: {folder / "Emulator.exe"} (not made by Retro-Recomp)', self.lines)
+        self.assertIn('    not recognised: Emulator.exe (not made by Retro-Recomp)', self.lines)
         self.assertTrue(any(line.startswith(f'  {folder}: 2 games, nothing changed (') for line in self.lines), self.lines)
 
     def test_folders_last_read_by_an_earlier_version_say_so_in_the_log_and_in_the_progress(self):
@@ -380,6 +380,17 @@ class Bridge(Scratch):
             self.asked()
         self.assertTrue(any('last read by an earlier version, read again' in line for line in self.lines), self.lines)
         self.assertTrue(any(fields['again'] for fields in self.events('games_progress')))
+
+    def test_a_game_moved_says_from_where_and_many_new_ones_are_summed_up(self):
+        place = str(self.root / 'Games')
+        row = lambda number, folder='A': (f'{number:064}', 1, 2, os.path.join(place, folder, f'{number}.exe'))
+        before = {'moved': row(0)}
+        now = {'there': row(0, 'B'), **{f'new {number}': row(number) for number in range(1, 2001)}}
+        lines = []
+        summary = ScanProgress(None, before, log=lines.append).changes(now)
+        self.assertEqual((summary['added'], summary['moved'], summary['removed']), (2000, 1, 0))
+        self.assertIn(f'    moved: 0.exe, from {os.path.join(place, "A")}', lines)
+        self.assertEqual((len([line for line in lines if line.startswith('    new: ')]), lines[51]), (51, '    new: and 1,950 more'))
 
     def test_a_step_that_lasts_says_what_it_is_at(self):
         exe = marked(self.games / 'PlayStation/Three.exe', C, extra=bytes(3_000_000))

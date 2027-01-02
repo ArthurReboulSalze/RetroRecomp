@@ -492,7 +492,7 @@ class QueueScan:
         self.send(True)                         # what a stop or a failure left unsent: the converter holds these rows
         for line in self.logs:
             bridge.log(line)
-        if self.paths and not self.restored and self.start_folder is None:          # (the start's own reading of the saved list: nobody pressed for it)
+        if self.looked or self.paths and not self.restored and self.start_folder is None:       # (an empty ROMS folder says nothing at each start)
             from .scan_progress import counted
             bridge.log(f'Conversion list: {counted(self.looked, "file")} looked at, {counted(self.added, "game")} added ({time.monotonic() - self.began:.1f} s).')
         bridge.reload_covers = {}
