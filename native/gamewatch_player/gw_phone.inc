@@ -235,7 +235,10 @@ static void phone_prepare(void) {
     SDL_SetHint(SDL_HINT_RENDER_SCALE_QUALITY, "linear");
 }
 static SDL_Window *phone_window(void) {
-    if (see_through) SDL_GL_SetAttribute(SDL_GL_ALPHA_SIZE, 8);
+    if (see_through) {
+        SDL_SetHint(SDL_HINT_VIDEO_EGL_ALLOW_TRANSPARENCY, "1");        /* else SDL tells Android that nothing of it is clear */
+        SDL_GL_SetAttribute(SDL_GL_ALPHA_SIZE, 8);
+    }
 #ifdef __ANDROID__
     SDL_Window *made = SDL_CreateWindow(GW_TITLE, 0, 0, 1080, 1920, SDL_WINDOW_OPENGL | SDL_WINDOW_RESIZABLE);
 #else
@@ -245,6 +248,12 @@ static SDL_Window *phone_window(void) {
     SDL_Window *made = SDL_CreateWindow(GW_TITLE, 0, 0, w, h, SDL_WINDOW_BORDERLESS | SDL_WINDOW_HIDDEN);
 #endif
     if (!made || !(drawer = SDL_CreateRenderer(made, -1, 0))) return NULL;
+#ifdef __ANDROID__
+    SDL_RendererInfo how;
+    int alpha = -1;
+    SDL_GL_GetAttribute(SDL_GL_ALPHA_SIZE, &alpha);
+    fprintf(stderr, "[gamewatch] %s, clear background: %s, alpha bits: %d\n", SDL_GetRendererInfo(drawer, &how) ? "?" : how.name, see_through ? "asked" : "no", alpha);
+#endif
     size = 100;
     if (see_through) {
         size = SDL_clamp(settings_file[0] ? rr_ini_int(L"Phone", L"size", 60, settings_file) : 60, 20, 100);
