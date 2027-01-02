@@ -821,6 +821,7 @@ public class Games extends Activity {
         starting = false;
         if (closing()) { say("busy"); return; }                      // still there after three seconds: it is no game that closes, and two cannot share it
         launched = true;
+        try { saves.speak(new File(game).getParentFile().getName(), Shared.language); } catch (IOException e) { android.util.Log.w("Retro-Recomp", "the games' language", e); }      // it plays in English then
         startActivityForResult(new Intent(this, Play.class).putExtra("game", game).putExtra("args", args), GAME);
     }
     private boolean closing() {

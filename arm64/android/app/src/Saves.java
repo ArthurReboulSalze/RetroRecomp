@@ -120,6 +120,21 @@ final class Saves {
     private static byte[] bytes(File of, long most) throws IOException { if (!of.isFile()) return null; try (InputStream in = new FileInputStream(of)) { ByteArrayOutputStream b = new ByteArrayOutputStream(); pour(in, b, most); return b.toByteArray(); } }
     /** Settings, one letter for each byte: whatever they hold is written again as it was. Their keys are plain ASCII. */
     private static String ini(File of) throws IOException { byte[] all = bytes(of, 4 * MOST_INI); return all == null ? null : new String(all, StandardCharsets.ISO_8859_1); }
+    /** A game's menus speak the app's language until the player chooses there, as those of a game a PC converts do (save_game_language, retrorecomp/paths.py): five languages, and
+     *  English, their own, for the others. What is already chosen stays. */
+    void speak(String console, String language) throws IOException {
+        File at = new File(datas(console), INI), part = new File(datas(console), INI + ".part");
+        String now = at.isFile() ? ini(at) : "";
+        if (!SPOKEN.contains(language) || now.startsWith("\u00ff\u00fe")) return;               // two bytes a letter: no game of a phone writes that
+        for (String[] l : lines(now)) if (tongue(l)) return;
+        datas(console).mkdirs();
+        write(part, ini(with(now, "Interface", "language", language)));
+        if (!part.renameTo(at)) throw new IOException(at + " was not written");
+    }
+    private static final List<String> SPOKEN = Arrays.asList("fr", "it", "es", "de");
+    private static boolean tongue(String[] line) { return line[0].equalsIgnoreCase("Interface") && line[1].equalsIgnoreCase("language"); }
+    /** Nothing in it but the language the app gave: no settings of the player's. */
+    private static boolean bare(String ini) { for (String[] l : lines(ini)) if (!tongue(l)) return false; return true; }
     private static void write(File to, byte[] what) throws IOException { try (FileOutputStream out = new FileOutputStream(to)) { out.write(what); out.getFD().sync(); } }
     private static byte[] ini(String what) { return what.getBytes(StandardCharsets.ISO_8859_1); }
     private static void clear(File what) { if (what.isDirectory()) for (File in : list(what)) clear(in); what.delete(); }
@@ -344,7 +359,8 @@ final class Saves {
                             .put("saves", new JSONArray(k.names)).put("files", all).put("disk", disk));          // its quick states may hold that disk too
                         ++made.games;
                     }
-                    if (new File(datas(console), INI).isFile()) consoles.add(console);
+                    String own = ini(new File(datas(console), INI));
+                    if (own != null && !bare(own)) consoles.add(console);
                 }
                 for (String console : consoles) settings.put(entry(new File(datas(console), INI), files, sums, made).put("console", console));          // after the games', as they are read
                 if (made.games == 0) return null;
@@ -522,7 +538,7 @@ final class Saves {
         }
         for (Map.Entry<String, String> s : p.settings.entrySet()) {
             String mine = ini(new File(datas(s.getKey()), INI));
-            if (mine == null) p.newSettings.add(s.getKey()); else if (!meaning(mine).equals(meaning(s.getValue()))) p.otherSettings.add(s.getKey());
+            if (mine == null || bare(mine)) p.newSettings.add(s.getKey()); else if (!meaning(mine).equals(meaning(s.getValue()))) p.otherSettings.add(s.getKey());
         }
     }
     private int weigh(Kept k, Way w, String there) throws IOException {
@@ -601,7 +617,7 @@ final class Saves {
                 consoles.addAll(p.settings.keySet());
                 for (String console : consoles) {
                     String place = "Games/" + console + "/datas/" + INI, mine = ini(new File(root, place)), theirs = p.settings.get(console), now = mine == null ? "" : mine;
-                    if (theirs != null && (mine == null || p.otherSettings.contains(console) && settings.contains(console))) {
+                    if (theirs != null && (mine == null || bare(mine) || p.otherSettings.contains(console) && settings.contains(console))) {
                         ++back.settings;
                         now = common(theirs);
                         if (mine != null) for (String[] l : lines(mine)) if (ofOneGame(l[0], l[1])) now = with(now, l[0], l[1], l[2]);
