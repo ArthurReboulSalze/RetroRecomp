@@ -165,17 +165,18 @@ SHORT = {'aspect=2': ((149, 112, 'trigger', 'dfff 502 502'), (149, 0, '-', 'ffff
          'aspect=2,crop=2': ((160, 3, 'trigger', 'dfff 1 10'), (160, 120, '-', 'ffff 503 502'), (3, 120, '-', 'ffff 1 10'))}
 
 
-def aimed(game: Path, folder: Path, rows: str, aims, port: int, chosen: str = '', **environment) -> list[str]:
-    """What the gun's port was given, a line a change, for the mouse's places `aims`. `chosen`: what the file of the player's choice holds (datas/ports)."""
+def aimed(game: Path, folder: Path, rows: str, aims, port: int, chosen: str = '', pad=(), **environment) -> list[str]:
+    """What the gun's port was given, a line a change, for the mouse's places `aims`. `chosen`: what the file of the player's choice holds (datas/ports). `pad`: lines of the
+    test script for player 1's pad."""
     from retrorecomp import psxr_conversion
     shutil.rmtree(folder, ignore_errors=True)
     folder.mkdir()
     if chosen:
         (folder / 'datas' / 'ports').mkdir(parents=True)
         (folder / 'datas' / 'ports' / 'Controls-c0c0c0c0c0c0.cfg').write_text(chosen, encoding='ascii')
-    (folder / 'aims.txt').write_text(''.join(f'{10 + 10 * n} gun1 {x} {y} {buttons}\n' for n, (x, y, buttons, _) in enumerate(aims)), encoding='ascii')
+    (folder / 'aims.txt').write_text(''.join(line + '\n' for line in pad) + ''.join(f'{10 + 10 * n} gun1 {x} {y} {buttons}\n' for n, (x, y, buttons, _) in enumerate(aims)), encoding='ascii')
     psxr_conversion.hidden_game(game, folder, '--report', 'report.json', 60, 120, RR_PSXR_GFX=rows, RETRORECOMP_HOST_TEST_INPUT=str(folder / 'aims.txt'),
-                                RR_GUN_LOG=str(folder / 'gun.txt'), RR_PSXR_GUN_ROUTE='', **environment)
+                                RR_GUN_LOG=str(folder / 'gun.txt'), **{'RR_PSXR_GUN_ROUTE': '', **environment})
     log = folder / 'gun.txt'
     return [line[2:] for line in log.read_text().splitlines() if line.startswith(str(port))] if log.is_file() else []
 
@@ -208,6 +209,9 @@ def light_guns(out: Path) -> dict:
             folder = here / 'aim'
             given = aimed(game, folder, rows, aims, port, **short, **files)
             answer[f'{name}, {rows}{", 224 rows" if short else ""}'] = given[1:] == [wants for *_, wants in aims] or given
+        # a route of a conversion: the word of player 1's pad fires the gun, the first shot at the middle; nowhere between two shots
+        answer[f'{name}, a route'] = aimed(game, here / 'aim', 'aspect=2', (), port, pad=('10 1 0x4000', '14 1 0x0', '20 1 0x4000', '24 1 0x0'), RR_PSXR_GUN_ROUTE='1', **files)[1:] == [
+            'dfff 502 500', 'ffff 1 10', 'dfff 252 750', 'ffff 1 10']
         if choice:          # the pad chosen in Beetle PSX's game of the same disc, in its own file: this one reads it, and no gun is in the port
             answer[f"{name}, the other core's choice"] = aimed(game, here / 'aim', 'aspect=2', AIMS['aspect=2'], port, chosen=f'port{port}=pad\n', **files) == []
         if name != 'one':           # a match holds pads: no gun is announced, and both seats stay one console

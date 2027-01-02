@@ -38,7 +38,7 @@ static void route_aim(int port) {
     const unsigned word = (uint16_t)~sio_get_pad_buttons_slot(0), pressed = word & (RR_PSX_PAD_B | RR_PSX_PAD_START | RR_PSX_PAD_A);
     if (pressed && !before[port]) ++shots[port];
     before[port] = pressed;
-    const unsigned place = 4 + 2 * shots[port];        /* the middle first (the second shot), then around it */
+    const unsigned place = 2 + 2 * shots[port];        /* the first shot (1) at the middle, 4 of 0 to 8, then the eight others */
     gun_aim(port, !pressed ? -1 : (1 + place % 3) / 4.0, (1 + place / 3 % 3) / 4.0, (word & RR_PSX_PAD_B ? GUN_TRIGGER : 0u) | (word & RR_PSX_PAD_START ? GUN_A : 0u) | (word & RR_PSX_PAD_A ? GUN_B : 0u));
 }
 static void feed_guns(void) {

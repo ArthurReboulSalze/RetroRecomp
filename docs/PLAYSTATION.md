@@ -513,7 +513,8 @@ could be measured, and the four aimed at a board knocked it down. A gun in port 
 route of a conversion the word given to player 1's pad fires the gun too, at nine places in turn. Two things are not as on a console: this gun never looks at how bright the picture is, so a shot
 counts on a dark place too, and a match carries no gun of this core yet: every seat holds pads there, and the room offers the game as a pad game. The table's GunCon games can all be
 played with a pad, by what is published of them (psxdatacenter.com's « Compatible Controllers », Wikipedia; read on 2 January 2027, none tried here). The port's choice is kept in the
-other core's file (`datas/ports`), so it holds for both cores.
+other core's file (`datas/ports`), so it holds for both cores. A quick state does not bring its device back, as it does
+on Beetle PSX: the port keeps what is plugged, and the row shows it. A calibration made in the game on one core may not suit the other (not tried): calibrate again there.
 
 Its graphics rows (F2, Options, Graphics) are the other core's, with the same words and starting values (`native/psxr_machine/psxr_video.c`):
 Renderer (the graphics card, by the engine's OpenGL renderer, or the CPU), Internal resolution (1x to 8x; 4x at most on the CPU), Anti-aliasing (Supersampling: the
