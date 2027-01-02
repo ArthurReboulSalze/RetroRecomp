@@ -465,9 +465,11 @@ class OptionsServices:
         threading.Thread(target=self.clean_leftovers, args=(root,), daemon=True, name='retro-recomp-leftovers').start()
 
     def player_busy(self) -> bool:
-        """A conversion, a ROM lookup, a removal the player asked for, an update, a game, a program of « Other » or a room of the multiplayer."""
-        game = getattr(self, 'game_process', None)
+        """A conversion, a ROM lookup, a removal the player asked for, an update, a game, a program of « Other » or a room of the multiplayer;
+        and what else reads the player's disk at length: a scan of a list, the move of the covers at the first start."""
+        game, move = getattr(self, 'game_process', None), getattr(self, 'media_move', None)
         return bool(self.line is not None or self.converting or self.cleaning or getattr(self, 'looking_up', False)
+                    or getattr(self, 'games_running', False) or move is not None and move.is_alive()
                     or game is not None and game.poll() is None or getattr(self, 'program_running', None) is not None
                     or getattr(self, 'updating', False) or getattr(self, 'update_ready', None) is not None
                     or getattr(self, 'mp_role', None) is not None)
@@ -494,8 +496,9 @@ class OptionsServices:
                 raise PlayerBusy from None
 
     def clean_leftovers(self, root, data=None) -> None:
-        """One line in the log when it begins, one when it ends, and none when nothing was left. It waits for a conversion or a game
-        between two folders; a window closed meanwhile leaves the rest to the next start."""
+        """A line in the log when it begins to look (once a version, and only if something may be there: the measure can take
+        minutes), one when it begins to remove, one when it ends, and none when nothing was left. It waits while the player is busy
+        or the disk is (`player_busy`) between two folders; a window closed meanwhile leaves the rest to the next start."""
         from types import SimpleNamespace
         from . import __version__, leftovers
         from .game_logs import swallowed
@@ -509,6 +512,8 @@ class OptionsServices:
             while True:
                 if not self.wait_for_quiet():
                     return
+                if leftovers.may_be_there(root) and leftovers.first_look(__version__, data):
+                    self.log('Looking for what earlier versions left, in the background…')
                 with self.compiled_inventory.lock:
                     games, folders = list(self.compiled_inventory.games.values()), list(self.compiled_inventory.roots)
                 try:

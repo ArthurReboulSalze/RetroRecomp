@@ -581,8 +581,8 @@ ROM identity in the name); links are not followed, and a folder used within the
 last hour, or locked by a running CPS-1 or X68000 conversion, is kept.
 
 What earlier versions left also goes by itself (`retrorecomp/leftovers.py`, 1.21): once after an update, then every week, an
-installation's window removes, in the background and never during a conversion (the command line's too), an update, a game or a
-match:
+installation's window removes, in the background and never during a conversion (the command line's too), an update, a game, a
+match, a scan of a list or the first start's move of the covers:
 
 | What | When |
 |---|---|
@@ -594,7 +594,8 @@ match:
 | Four old copies of the converter's own lists, in `datas` | once what replaced them is there |
 
 Nothing else is looked at: saves, memory cards, quick states, settings, play records, reports, covers, firmware and the library
-have no rule. Links are not followed, and a work folder that holds a games folder stays, whole. The log says it in one line at the start and one at the end, and Disk space shows the last one.
+have no rule. Links are not followed, and a work folder that holds a games folder stays, whole. The log says when it begins to
+look (once a version), when it begins to remove and what it freed; Disk space shows the last of these.
 A source tree is never cleaned. A process that converts holds `.build/conversions.lock`, which the clean-up asks for before a folder goes.
 
 `--keep-build` on `convert` and `batch` (or `RETRO_RECOMP_KEEP_BUILD=1`) keeps

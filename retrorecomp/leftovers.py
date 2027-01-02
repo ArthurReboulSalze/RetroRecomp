@@ -211,6 +211,12 @@ def remove(piece: Piece, root: Path, *, gate=nullcontext) -> int | None:
 
 # --- when, and what was done --------------------------------------------------------------------------------------------
 
+def may_be_there(root: Path) -> bool:
+    """A quick look by the names alone, before the long one that measures: a work folder, or an engine of another version."""
+    build = build_cleanup.build_root(root)
+    return (any(build_cleanup.classify(parts) for parts in build_cleanup._candidates(build))
+            or any(build_cleanup.former_base_names(build)))
+
 def _state(data) -> dict:
     from .compiled_games import read_json
     try:
@@ -226,14 +232,30 @@ def due(version: str, data=None, now: float | None = None) -> bool:
     return state.get('version') != version or type(at) not in (int, float) or not 0 <= now - at < EVERY
 
 
+def first_look(version: str, data=None) -> bool:
+    """True once for each version: the window then says that it begins to look."""
+    from .library import atomic_json
+    state = _state(data)
+    if version in (state.get('version'), state.get('looked')):
+        return False
+    path = data_places.file(STATE, data)
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        atomic_json(path, {**state, 'schema': 1, 'looked': version})
+    except OSError:
+        pass                    # said again at the next start
+    return True
+
+
 def remember(version: str, done: dict | None, data=None) -> None:
     """This clean-up is over. `done` (`freed` and the count of each kind) is kept for Options > Disk space until a later one frees
     something."""
     from .library import atomic_json
-    path, now = data_places.file(STATE, data), time.time()
-    last = {**done, 'at': now} if done else _state(data).get('last')
+    path, now, state = data_places.file(STATE, data), time.time(), _state(data)
+    last, looked = {**done, 'at': now} if done else state.get('last'), state.get('looked')
     path.parent.mkdir(parents=True, exist_ok=True)
-    atomic_json(path, {'schema': 1, 'version': version, 'at': now, **({'last': last} if isinstance(last, dict) else {})})
+    atomic_json(path, {'schema': 1, 'version': version, 'at': now, **({'last': last} if isinstance(last, dict) else {}),
+                       **({'looked': looked} if isinstance(looked, str) else {})})
 
 
 def last(data=None) -> dict | None:

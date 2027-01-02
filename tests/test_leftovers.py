@@ -491,7 +491,7 @@ class WindowTests(Case):
     def setUp(self):
         super().setUp()
         self.bridge = bridge_host.bridge(
-            line=None, converting=False, cleaning=False, looking_up=False, updating=False, update_ready=None, game_process=None, program_running=None, mp_role=None,
+            line=None, converting=False, cleaning=False, looking_up=False, games_running=False, media_move=None, updating=False, update_ready=None, game_process=None, program_running=None, mp_role=None,
             stop_update=threading.Event(), leftovers_lock=threading.Lock(), start_deferred=lambda: None,
             compiled_inventory=SimpleNamespace(lock=threading.Lock(), roots=[], games={game.executable: game for game in self.here.games}))
         for patched in (patch.object(ui_bridge_options, 'LEFTOVERS_AFTER', 0), patch.object(ui_bridge_options, 'LEFTOVERS_LOOK', 0.01),
@@ -509,22 +509,58 @@ class WindowTests(Case):
         found.pop(self.data / 'settings/clean-up.json', None)
         return found
 
-    def test_one_line_at_the_start_and_one_at_the_end(self):
-        self.run_it()
+    LOOKING = 'Looking for what earlier versions left, in the background…'
+
+    def test_one_line_when_it_looks_one_at_the_start_and_one_at_the_end(self):
+        real, said_before = leftovers.plan, []
+
+        def plan(*args, **options):
+            said_before.append(list(self.bridge.lines))                     # said before the long measure, not after it
+            return real(*args, **options)
+        with patch.object(leftovers, 'plan', plan):
+            self.run_it()
+        self.assertEqual(said_before, [[self.LOOKING]])
         self.assertEqual(self.after(), {path: value for path, value in self.before.items() if path not in self.here.goes})
-        self.assertEqual(len(self.bridge.lines), 2)
-        self.assertIn('in the background', self.bridge.lines[0])
-        self.assertIn('work folders of finished conversions (3), work folders of failed or stopped conversions (1)', self.bridge.lines[1])
+        self.assertEqual(len(self.bridge.lines), 3)
+        self.assertIn('Removing', self.bridge.lines[1])
+        self.assertIn('work folders of finished conversions (3), work folders of failed or stopped conversions (1)', self.bridge.lines[2])
         self.bridge.lines.clear()
         self.run_it()                                                       # not due any more
         with patch.object(leftovers, 'due', return_value=True):
             self.run_it()                                                   # due, and nothing left: silent
-        self.assertEqual(self.bridge.lines, [])
+        self.assertEqual(self.bridge.lines, [])                             # it looked once for this version, and says no more
         with patch('retrorecomp.paths.data_directory', return_value=self.data):
             self.assertIn('(3)', self.bridge.leftovers_said())              # the page still shows it
 
+    def test_the_look_is_said_once_a_version_even_when_the_window_closed_during_it(self):
+        def closed(*args, **options):
+            self.bridge.stop_update.set()
+            raise InterruptedError
+        with patch.object(leftovers, 'plan', closed):
+            self.run_it()
+        self.assertEqual(self.bridge.lines, [self.LOOKING])
+        self.bridge.stop_update.clear()
+        self.bridge.lines.clear()
+        self.run_it()
+        self.assertNotIn(self.LOOKING, self.bridge.lines)
+        self.assertEqual(len(self.bridge.lines), 2)
+
+    def test_nothing_is_said_when_nothing_can_be_there(self):
+        shutil.rmtree(self.root / '.build')
+        self.run_it()
+        self.assertNotIn(self.LOOKING, self.bridge.lines)
+        self.assertFalse(leftovers.may_be_there(self.root))
+
+    def test_an_engine_of_another_version_alone_is_worth_a_look(self):
+        shutil.rmtree(self.root / '.build')
+        self.here.put(f'.build/amiga/win-llvm/{CURRENT}/reference/player.exe')
+        self.assertFalse(leftovers.may_be_there(self.root))                 # this version's own
+        self.here.put(f'.build/amiga/win-llvm/{FORMER}/reference/player.exe')
+        self.assertTrue(leftovers.may_be_there(self.root))
+
     def test_nothing_goes_while_a_conversion_or_a_game_runs_and_the_rest_follows(self):
         states = [{'line': object()}, {'converting': True}, {'cleaning': True}, {'looking_up': True}, {'mp_role': 'host'}, {'program_running': object()},
+                  {'games_running': True}, {'media_move': SimpleNamespace(is_alive=lambda: True)},     # a scan, the covers' move
                   {'updating': True}, {'update_ready': ('folder', 'token')},
                   {'game_process': SimpleNamespace(poll=lambda: None)}]
         for state in states:
@@ -600,7 +636,9 @@ class WindowTests(Case):
         from retrorecomp import __version__
         self.assertTrue(leftovers.due(__version__, self.data))
         self.bridge.stop_update.clear()
+        self.bridge.lines.clear()
         self.run_it()
+        self.assertNotIn(self.LOOKING, self.bridge.lines)                   # said already, for this version
         self.assertEqual(len(self.after()), len(self.before) - len(self.here.goes))
 
     def test_a_source_tree_and_keep_build_start_nothing(self):

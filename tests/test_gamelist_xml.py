@@ -1099,10 +1099,17 @@ class OldMediaMove(unittest.TestCase):
         lines = []
         window = types.SimpleNamespace(saved={'output': str(self.games), 'custom_output': True}, compiled_inventory=inventory,
                                        log=lines.append)
-        with mock.patch.object(gamelist_xml, 'move_old_media', move):
+        lowered = []
+
+        def background():
+            lowered.append((threading.current_thread().name, len(seen)))
+        with mock.patch.object(gamelist_xml, 'move_old_media', move), \
+                mock.patch('retrorecomp.run_priority.background_thread', background):
             Bridge.move_media_at_start(window)
             Bridge.move_media_at_start(window)
             self.assertTrue(done.wait(10))
+        window.media_move.join(10)
+        self.assertEqual(lowered, [('retro-recomp-media', 0)])              # at background priority, before it reads
         self.assertEqual((len(seen), lines), (1, ['said']))
         roots, folders, daemon = seen[0]
         self.assertEqual(roots, [self.games, self.program / 'Games'])
