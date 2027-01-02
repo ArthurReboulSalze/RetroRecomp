@@ -3271,6 +3271,7 @@ tools/gameboy_tick_selftest.py
 tools/gameboy_wisdom_selftest.py
 tools/gameplay_feedback_selftest.py
 tools/gamestate_selftest.py
+tools/gamewatch_phone_selftest.py
 tools/gamewatch_selftest.py
 tools/gba_bogus_rows_audit.py
 tools/gba_bridge_selftest.py
