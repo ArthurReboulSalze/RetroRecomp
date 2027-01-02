@@ -245,7 +245,7 @@ class Scan(Scratch):
         from retrorecomp import batch
         read = []
         real = batch._embedded_export_identity
-        with patch.object(batch, '_embedded_export_identity', side_effect=lambda path: read.append(Path(path)) or real(path)), \
+        with patch.object(batch, '_embedded_export_identity', side_effect=lambda path, seen=None: read.append(Path(path)) or real(path, seen)), \
                 patch.object(compiled_games, 'branded', side_effect=AssertionError('marked exes need no notice read')):
             scan(self.inventory, [self.games], {})
         self.assertEqual(read, [bare])

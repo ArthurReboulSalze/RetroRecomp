@@ -3,10 +3,10 @@
 
 use crate::app::{App, Drag, Pending, Ui};
 use crate::wall_app::WPending;
-use crate::games_app::GPending;
 use crate::json::{obj, Json};
 use crate::overlay::Overlay;
 use crate::wall::{WAct, KEYBOARD, SEARCH};
+use crate::scan::{Hit, What};
 use crate::view::Target;
 use crate::wall_draw::{Tool, WHit};
 use std::time::{Duration, Instant};
@@ -361,17 +361,13 @@ impl App {
                 Tool::Fewer => self.change_columns(-1),
                 Tool::More => self.change_columns(1),
                 Tool::Scan => {
-                    if !self.ui.games.working {
-                        self.ui.games.working = true;
-                        self.ui.games.note = Some(self.ui.tr("scanning_games"));
-                        // the machine shown only; every machine on « All machines » (Arthur, 17 Dec 2026)
-                        let systems = self.ui.wall.shown_machines().map_or(Json::Null, |machines| machines.into());
-                        self.games_request("games_scan", obj([("folder", Json::Null), ("systems", systems)]), GPending::Started);
-                    }
+                    // the machine shown only; every machine on « All machines » (Arthur, 17 Dec 2026)
+                    self.scan_games(self.ui.wall.shown_machines().map_or(What::All, What::Machines));
                 }
                 Tool::WorkStop if !right => self.strip_cancel(),
+                Tool::ScanStop if !right => self.scan_press(if self.ui.games.scan.as_ref().is_some_and(|scan| scan.on) { Hit::Stop } else { Hit::Close }),
                 Tool::WorkPhone if !right => self.phone_act(crate::phone_app::PAct::Open),
-                Tool::Count | Tool::Badge | Tool::Status | Tool::WorkStop | Tool::WorkPhone => {}
+                Tool::Count | Tool::Badge | Tool::Status | Tool::WorkStop | Tool::WorkPhone | Tool::ScanStop => {}
             },
             WHit::Tab(index) => {
                 // the console shown, or a right click on any of them, opens the list of them all (Arthur, 14 Dec 2026)

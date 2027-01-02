@@ -260,6 +260,8 @@ pub struct Games {
     pub note: Option<String>,
     /// A scan or a rescan runs.
     pub working: bool,
+    /// The scan the player asked: how far it is, then what it found, until it is closed or another starts.
+    pub scan: Option<crate::scan::Scan>,
     /// A reconversion's ROM lookup runs.
     pub looking_up: bool,
     /// Reconversions run on the line.
@@ -418,7 +420,9 @@ impl Games {
         if listed > 0 {
             parts.push(strings.f("reportless_listed", &[("count", listed.into()), ("folder", folder.as_str().into())]));
         }
-        if !self.unidentified.is_empty() {
+        // (the scan's own panel names them, with why)
+        let said = self.scan.as_ref().and_then(|scan| scan.end.as_ref()).is_some_and(|end| !end.unknown.is_empty());
+        if !self.unidentified.is_empty() && !said {
             let mut names = self.unidentified.iter().take(NAMED).cloned().collect::<Vec<_>>().join(", ");
             if self.unidentified.len() > NAMED {
                 names.push_str(", …");
@@ -527,6 +531,7 @@ pub struct GamesLayout {
     pub status_lines: Vec<String>,
     /// Which foot lines are the converter's own (drawn in the log's type).
     pub foot_mono: Vec<bool>,
+    pub scan: Option<crate::scan::Panel>,
     pub detail_y: i32,
 }
 
@@ -744,7 +749,8 @@ fn foot_lines(ui: &Ui) -> Vec<(String, bool)> {
 
 /// The status line's circle turns: a job of this page, or a line that converts.
 fn status_turns(ui: &Ui) -> bool {
-    ui.games.spinning() || ui.converting && !ui.held && !ui.queue_converting()
+    // (a scan turns in its own panel)
+    ui.games.spinning() && ui.games.scan.as_ref().is_none_or(|scan| !scan.on) || ui.converting && !ui.held && !ui.queue_converting()
 }
 
 /// `machines`: the side bar lists them (« Moderne »), no list of them is needed here.
@@ -832,7 +838,11 @@ pub fn layout(ui: &Ui, text: &mut Text, s: Scale, area: Rect, narrow: bool, mach
     let status_h = l.status_lines.len() as i32 * line;
     l.status = Rect::new(area.x, area.bottom() - status_h, area.w, status_h);
     l.detail_y = l.status.y;
-    let body_bottom = l.status.y - s.px(if status_h > 0 { 8.0 } else { 4.0 });
+    let mut body_bottom = l.status.y - s.px(if status_h > 0 { 8.0 } else { 4.0 });
+    l.scan = crate::scan::layout(ui, text, s, Rect::new(area.x, area.y, area.w, body_bottom - area.y));
+    if let Some(panel) = &l.scan {
+        body_bottom = panel.rect.y - s.px(8.0);
+    }
     // --- the list and the card side by side
     let top = area.y + filters_h + size(8.0, 12.0);
     let height = (body_bottom - top).max(s.px(80.0));
@@ -1013,6 +1023,9 @@ pub fn hit(ui: &Ui, l: &GamesLayout, x: i32, y: i32) -> Option<Target> {
         let index = ui.games.first + ((y - l.body.y) / l.row.max(1)) as usize;
         return Some(if index < ui.games.shown.len() { Target::GRow(index) } else { Target::GEmpty });
     }
+    if let Some(panel) = l.scan.as_ref().filter(|panel| panel.rect.contains(x, y)) {
+        return panel.buttons.iter().find(|(_, rect)| rect.contains(x, y)).map(|(hit, _)| Target::Scan(*hit));
+    }
     if l.multi_handle.contains(x, y) {
         return Some(Target::Grip(Grip::Multi));
     }
@@ -1078,6 +1091,9 @@ pub fn paint(ui: &mut Ui, l: &GamesLayout, p: &mut Paint) {
         crate::mp_pane::paint(ui, l.multi, p);
     }
     paint_card(ui, l, p);
+    if let Some(panel) = &l.scan {
+        crate::scan::paint(ui, panel, p);
+    }
     // the foot: two small lines at most; the circle turns before the first while this page works
     let small = small_style(p.s, modern);
     let mono = Style::mono(p.s.pt(8.0));

@@ -445,6 +445,7 @@ gui/src/phone_card.rs
 gui/src/phone_tests.rs
 gui/src/pictures.rs
 gui/src/png.rs
+gui/src/pressed.rs
 gui/src/preview.rs
 gui/src/process.rs
 gui/src/progress.rs
@@ -454,6 +455,8 @@ gui/src/qr_tests.rs
 gui/src/raster.rs
 gui/src/roms.rs
 gui/src/runtime.rs
+gui/src/scan.rs
+gui/src/scan_scenes.rs
 gui/src/sheet.rs
 gui/src/strip.rs
 gui/src/text.rs
@@ -2275,6 +2278,7 @@ retrorecomp/saturn_title.py
 retrorecomp/saturn_tracks.py
 retrorecomp/saturn_words.py
 retrorecomp/scan_levels.py
+retrorecomp/scan_progress.py
 retrorecomp/scummvm_build.py
 retrorecomp/scummvm_disc.py
 retrorecomp/scummvm_export.py
@@ -2979,6 +2983,7 @@ tests/test_saturn_routes.py
 tests/test_saturn_script.py
 tests/test_saturn_tracks.py
 tests/test_saturn_words.py
+tests/test_scan_games.py
 tests/test_scan_levels.py
 tests/test_scan_levels_read.py
 tests/test_schema3_modules.py

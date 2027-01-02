@@ -228,8 +228,9 @@ def _variant_titles(items: list[BatchItem]) -> dict[int, str]:
     return {index: f'{items[index].title} ({label})' for index, label in editions.labels(items).items()}
 
 
-def _embedded_export_identity(path: Path) -> str | None:
-    """Recover our exact cartridge marker, including from compacted EXEs."""
+def _embedded_export_identity(path: Path, seen=None) -> str | None:
+    """Recover our exact cartridge marker, including from compacted EXEs. `seen`: called with each piece of the file as the first pass reads it, for
+    a caller that wants more of the same read (compiled_games.ExeRead); it is then told of a read that fails (OSError) instead of « no marker »."""
     explicit = re.compile(re.escape(b'[Retro-Recomp]\x00') + rb'([0-9a-f]{64})\x00')
     legacy = re.compile(rb'(?<![0-9a-f])([0-9a-f]{64})\x00')
     branded = False
@@ -244,6 +245,10 @@ def _embedded_export_identity(path: Path) -> str | None:
                 stream.seek(0)
                 while chunk := stream.read(1024 * 1024):
                     data = carry + chunk
+                    if track_brand and seen is not None:
+                        seen(chunk)
+                    elif seen is not None:
+                        seen.go_on()                    # the second pass is as long as the first: Stop is heard in it too
                     if track_brand:
                         branded |= b'[Retro-Recomp]' in data
                     # Enough overlap for a full marker plus its lookbehind.
@@ -252,6 +257,8 @@ def _embedded_export_identity(path: Path) -> str | None:
                     for match in pattern.finditer(data):
                         if match.end() > len(carry):
                             found.add(match[1])
+                            if seen is not None:
+                                seen.markers = len(found)
                             if len(found) == 2:
                                 return found
                     carry = data[-96:]
@@ -263,6 +270,8 @@ def _embedded_export_identity(path: Path) -> str | None:
             # need it, even when the marker is at the very end of a large game.
             identities = scan(legacy) if branded else set()
     except OSError:
+        if seen is not None:
+            raise
         return None
     if not branded:
         return None
@@ -391,12 +400,25 @@ def _export_records(output: Path, *, identities: set[str] | None = None, cancel=
     # Reports can be deleted while games and the converter library remain.
     # Every generated runtime embeds its full null-terminated ROM SHA256.
     # Require our runtime marker and a unique identity; preserve unknown files.
+    index = None
     for path in (output.glob('*.exe') if os.name == 'nt' else output.iterdir()):
         if cancel and cancel.is_set():
             return
         if not path.is_file():
             continue
         if path.name.casefold() in reported:
+            continue
+        # The list's index of the folder (compiled_games.ExeIndex) says which game a file already read is: another game than this queue's is not
+        # read whole again at each conversion. One of this queue's is: what it proves decides what may be written over.
+        if index is None:
+            from .compiled_games import ExeIndex
+            index = ExeIndex(output)
+        try:
+            facts = index.known(path, path.stat())
+        except OSError:
+            continue
+        # (« no game inside » is not taken from it: the file says so itself, before anything is written over)
+        if facts is not None and (facts.get('bundle') or facts.get('identity') and identities is not None and facts['identity'] not in identities):
             continue
         if _foreign_binary(path):
             continue

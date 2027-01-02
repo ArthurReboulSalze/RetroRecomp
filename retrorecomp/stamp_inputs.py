@@ -143,7 +143,7 @@ INTERFACE_MODULES = frozenset(('__init__', 'i18n', 'interface_strings',
                                # The names the game list shows (« Rename », the automatic « (2P) » / « (4P) »): kept in the data
                                # folder, never in an export, a report or a request (1.15.2).
                                'game_names',
-                               'credits_music', 'compiled_games',
+                               'credits_music', 'compiled_games', 'scan_progress',
                                # « Delete game… » of Compiled Games (the exe, its report, the saves when asked).
                                'game_removal',
                                # Bundles (« Coffret », docs/BUNDLES.md): the file format and its assembly from games already published and

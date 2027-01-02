@@ -176,6 +176,9 @@ impl App {
         }
         let index = index % wall.shelves.len();
         let stays = keep_focus && index == wall.shelf;
+        if index != wall.shelf {
+            ui.games.scan.take_if(|scan| !scan.on);          // what it found was said of the shelf that leaves: a pad has no × to press
+        }
         let previous = if keep_focus { wall.focused().map(|game| game.key.clone()) } else { None };
         if slide && index != wall.shelf {
             let count = wall.shelves.len();

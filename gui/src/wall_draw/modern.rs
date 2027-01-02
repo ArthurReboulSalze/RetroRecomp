@@ -116,7 +116,7 @@ fn paint_tools(ui: &Ui, l: &WallLayout, z: &Sizes, p: &mut Paint) {
             }
             Tool::Badge => paint_badge(ui, p, rect.centre()),
             // the covers per row are drawn together, under; the switch and the line of what goes on elsewhere
-            Tool::Fewer | Tool::More | Tool::Count | Tool::Close | Tool::WorkStop | Tool::WorkPhone => {}
+            Tool::Fewer | Tool::More | Tool::Count | Tool::Close | Tool::WorkStop | Tool::WorkPhone | Tool::ScanStop => {}
         }
     }
     let of = |tool: Tool| l.tools.iter().find(|(found, _)| *found == tool).map(|(_, rect)| *rect);

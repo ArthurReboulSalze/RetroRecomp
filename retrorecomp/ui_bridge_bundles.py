@@ -53,8 +53,9 @@ class BundleServices:
 
     def _look_for_bundles(self) -> bool:
         before = {key: bundle_record(row) for key, row in self.bundles.items()}
-        folders = bundle_files.game_folders(self.compiled_inventory.snapshot(), self.output_folders())
-        self.bundles = self.bundle_finder.look(folders, self.bundles.values())
+        games = self.compiled_inventory.snapshot()
+        folders = bundle_files.game_folders(games, self.output_folders())
+        self.bundles = self.bundle_finder.look(folders, self.bundles.values(), games)
         self.bundles_looked = True
         return before != {key: bundle_record(row) for key, row in self.bundles.items()}
 
