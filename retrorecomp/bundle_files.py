@@ -80,13 +80,14 @@ class Finder:
     def __init__(self):
         self.read = {}                              # path -> ((size, date), its BundleFile or None)
 
-    def look(self, folders, known=()) -> dict:
-        """{key: BundleFile}. One of `known` that is not there now stays, « missing », while its drive cannot be read
+    def look(self, folders, known=(), games=()) -> dict:
+        """{key: BundleFile}. `games`: the list's rows, whose executables are not opened while they are the files it read. One of `known` that is not there now stays, « missing », while its drive cannot be read
         (compiled_games.gone: the games' own rule)."""
         from .compiled_games import gone
         found = {}
+        listed = {game.key: (game.size, game.modified) for game in games if game.modified}
         for folder in folders:
-            for bundle in self.folder(Path(folder)):
+            for bundle in self.folder(Path(folder), listed):
                 found.setdefault(bundle.key, bundle)
         for bundle in known:
             if bundle.key not in found and not gone(bundle.executable):
@@ -94,7 +95,7 @@ class Finder:
                 found[bundle.key] = bundle
         return found
 
-    def folder(self, folder: Path) -> list:
+    def folder(self, folder: Path, listed=None) -> list:
         from .compiled_games import NOT_GAMES
         try:
             if not (folder / 'datas' / 'bundles').is_dir():
@@ -107,6 +108,8 @@ class Finder:
         found = []
         for path, info in files:
             mark = (info.st_size, info.st_mtime_ns)
+            if listed and listed.get(os.path.normcase(os.path.abspath(path))) == mark:
+                continue
             kept = self.read.get(path)
             if kept is None or kept[0] != mark:
                 kept = self.read[path] = (mark, describe(path, info))

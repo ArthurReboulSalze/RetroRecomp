@@ -444,6 +444,7 @@ gui/src/phone_card.rs
 gui/src/phone_tests.rs
 gui/src/pictures.rs
 gui/src/png.rs
+gui/src/pressed.rs
 gui/src/preview.rs
 gui/src/process.rs
 gui/src/progress.rs
@@ -2275,6 +2276,7 @@ retrorecomp/saturn_title.py
 retrorecomp/saturn_tracks.py
 retrorecomp/saturn_words.py
 retrorecomp/scan_levels.py
+retrorecomp/scan_progress.py
 retrorecomp/scummvm_build.py
 retrorecomp/scummvm_disc.py
 retrorecomp/scummvm_export.py

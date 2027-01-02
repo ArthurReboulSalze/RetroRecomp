@@ -74,6 +74,7 @@ mod phone_card;
 #[cfg(test)]
 mod phone_tests;
 mod png;
+mod pressed;
 mod process;
 mod progress;
 mod prompt;

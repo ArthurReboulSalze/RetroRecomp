@@ -34,7 +34,7 @@ fn tools(ui: &Ui) -> Vec<Option<Btn>> {
     if ui.options_open {
         return vec![Some(Btn::RomFolders), Some(Btn::OpenFolder)];
     }
-    let mut tools = if ui.games.open && ui.scan_machine().is_some() { vec![Some(Btn::ScanGames), Some(Btn::ScanAll), Some(Btn::ScanFolder)] } else if ui.games.open { vec![Some(Btn::ScanGames), Some(Btn::ScanFolder)] } else { vec![Some(Btn::AddRoms), Some(Btn::AddFolder)] };
+    let mut tools = if ui.games.open { [Some(Btn::ScanGames), ui.beside_scan(), Some(Btn::ScanFolder)].into_iter().flatten().map(Some).collect() } else { vec![Some(Btn::AddRoms), Some(Btn::AddFolder)] };
     tools.extend(folders);
     // the front-end is the other view of the games made
     tools.extend([None, Some(if ui.games.open { Btn::FrontEnd } else { Btn::Clear })]);
@@ -55,6 +55,7 @@ fn face(btn: Btn) -> (Thin, &'static str) {
         Btn::AddFolder => (Thin::AddFolder, "add_folder_word"),
         Btn::ScanGames => (Thin::Scan, "scan_games"),
         Btn::ScanAll => (Thin::Scan, "scan_all_short"),
+        Btn::ScanStop => (Thin::Stop, "stop"),
         Btn::ScanFolder => (Thin::AddFolder, "scan_folder_word"),
         Btn::RomFolders => (Thin::RomFolder, "roms_title"),
         Btn::OpenFolder => (Thin::Folder, "output"),
@@ -79,7 +80,7 @@ fn short(btn: Btn) -> Option<&'static str> {
 
 /// What a button says: the scan's names the machine picked beside the list.
 fn said(ui: &Ui, btn: Btn, key: &str) -> String {
-    if btn == Btn::ScanGames && key == "scan_games" { ui.scan_name() } else { ui.strings.t(key).trim_end_matches('…').to_string() }
+    if btn == Btn::ScanGames && ui.games.scan.as_ref().is_some_and(|scan| scan.on) { ui.scan_state() } else if btn == Btn::ScanGames && key == "scan_games" { ui.scan_name() } else { ui.strings.t(key).trim_end_matches('…').to_string() }
 }
 
 /// How many games wait for paths found since they were made: the count on its button.
@@ -126,7 +127,9 @@ pub fn layout(ui: &Ui, text: &mut Text, s: Scale, l: &mut Layout, m: &mut Placed
         if btn == Btn::ScanAll {
             return (text.width(&said(ui, btn, key), plain(s, BODY)) + 2 * s.px(9.0)).max(side);           // its word alone
         }
-        button_width(text, s, &said(ui, btn, key), count.as_deref(), tight)
+        // (the button keeps its width while its state changes)
+        let words = if btn == Btn::ScanGames && ui.games.scan.as_ref().is_some_and(|scan| scan.on) { format!("{} 100 %", ui.tr("scan_word")) } else { said(ui, btn, key) };
+        button_width(text, s, &words, count.as_deref(), tight)
     };
     // (more room before the switch than between two tools: it is not one of them)
     let before_switch = |index: usize, tight: bool| if !tight && !l.narrow && tools.get(index + 1) == Some(&Some(Btn::FrontEnd)) { apart + s.px(10.0) } else { apart };

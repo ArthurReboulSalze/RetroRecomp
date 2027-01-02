@@ -20,7 +20,7 @@ import threading
 import time
 
 from . import box_art_cache, core_budget, game_names, game_presence, run_priority
-from .compiled_games import Game, base_key, default_roots, folder_system, folders_changed, gone, refresh, refresh_changed, scan, ScanProgress
+from .compiled_games import Game, base_key, default_roots, folder_system, folders_changed, gone, refresh, refresh_changed, scan
 from .cover_requests import CoverApplier, CoverRefused, CoverRequests, box_art_missing, image_bytes, read_cover, \
     saved_card_cover
 from .game_logs import append_bridge_log, swallowed
@@ -30,6 +30,7 @@ from .paths import data_directory
 from .platforms import target_id
 from .player_copies import Asked
 from .reconvert_run import ReconvertSide, reconvert_options
+from .scan_progress import ScanProgress
 from .systems import get_profile
 from .transfers import transfer
 from .ui_bridge_bundles import BundleServices, background
@@ -43,6 +44,7 @@ THUMBNAIL_BOUND = 512           # the card's picture and the box-art window's ar
 # the line calls back, `counts` included, reads `line` without it). It is never held together with QUEUE_LOCK.
 LINE_LOCK = threading.RLock()
 REFUSAL_WAIT = 0.6              # what the right-click menu waits for a game's original, to know the cores that can make it
+RESCANNED = {'missing': 'its file is gone', 'changed': 'its file is not the one the conversion made', 'unverified': 'not a program of this kind'}
 APPLY_RETRY = 1.5               # an image given while a line runs is looked at again after this (gui_covers.APPLY_RETRY_MS)
 
 
@@ -285,6 +287,8 @@ class GamesServices(BundleServices, CoverApplier):
         roots = [Path(path)] if folder else [*default_roots(preferences), *map(Path, self.compiled_inventory.roots)]
         chosen = None if folder else machines(systems)       # a folder the player added: every machine's games in it
         self.games_cancel.clear()
+        if self.games_running:
+            self.log('  The list is being refreshed: the scan starts right after it.')
         # pressed while a scan runs: it waits for it (the window shows that a search is under way meanwhile)
         return {'started': self.games_work(lambda: self.scan_asked(chosen, preferences, roots, bool(folder)), queue=True)}
 
@@ -298,7 +302,7 @@ class GamesServices(BundleServices, CoverApplier):
         if waiting:
             self.channel.event('games_done', games=self.games_records(), error=None, waiting=False, rebuilt=len(self.rebuilt_games),
                                unidentified=[Path(path).name for path in self.unidentified],
-                               summary={'added': 0, 'same': 0, 'updated': 0, 'removed': 0, 'stopped': True, 'unknown': []})
+                               summary={'added': 0, 'moved': 0, 'same': 0, 'updated': 0, 'removed': 0, 'stopped': True, 'unknown': []})
         return {}
 
     def scan_asked(self, chosen, preferences, roots, within=False) -> dict:
@@ -306,20 +310,16 @@ class GamesServices(BundleServices, CoverApplier):
         places = [os.path.normcase(str(root)) for root in roots]
 
         def listed():
-            return {game.key: (game.identity, game.size, game.modified) for game in self.compiled_inventory.snapshot()
+            return {game.key: (game.identity, game.size, game.modified, game.executable) for game in self.compiled_inventory.snapshot()
                     if (chosen is None or game.system in chosen)
                     and (not within or any(game.key.startswith(os.path.join(place, '')) for place in places))}
         before, unknown = listed(), {}
-        told = ScanProgress(lambda fields: self.channel.event('games_progress', **fields), before, len(before))
-        self.scan_machines(chosen, preferences, roots, told=told, unknown=unknown, within=within)
-        after = listed()
-        both = before.keys() & after.keys()
-        # (a row of a version before sizes were kept has none: read now, not changed)
-        updated = sum(1 for key in both if before[key] != after[key] and before[key][1:] != (0, 0))
+        told = ScanProgress(lambda fields: self.channel.event('games_progress', **fields), before, len(before), self.log)
+        with told:
+            self.scan_machines(chosen, preferences, roots, told=told, unknown=unknown, within=within)
         # a scan of everything names what may be a game: a program that is not ours, beside them, is said where the player looks for one
         said = [(path, why) for path, why in sorted(unknown.items()) if not (chosen is None and not within and why == 'not_ours')]
-        return {'added': len(after.keys() - before.keys()), 'same': len(both) - updated, 'updated': updated, 'removed': len(before.keys() - after.keys()),
-                'stopped': self.games_cancel.is_set(), 'unknown': [{'name': Path(path).name, 'why': why} for path, why in said]}
+        return told.changes(listed(), said, self.games_cancel.is_set())
 
     def scan_machines(self, chosen, preferences, roots=None, *, told=None, unknown=None, within=False):
         """Scan these machines' exports (None: every machine's); a folder unchanged since the last scan is not read again."""
@@ -348,13 +348,16 @@ class GamesServices(BundleServices, CoverApplier):
         games, preferences = self.chosen_games(keys), conversion_preferences(self.saved)
 
         def work():
-            for game in games:
+            began = time.monotonic()
+            for number, game in enumerate(games, 1):
                 fresh = refresh(Game(**asdict(game)), preferences, verify_binary=True)
                 if fresh.status == 'missing' and gone(fresh.executable):
                     self.compiled_inventory.leave(fresh)
                 else:
                     self.compiled_inventory.remember(fresh)
+                self.log(f'  {number} of {len(games)}: {game.title}, {RESCANNED.get(fresh.status, "checked")}')
             self.compiled_inventory.save()
+            self.log(f'Rescan done in {time.monotonic() - began:.1f} s.')
         return {'started': bool(games) and self.games_work(work)}
 
     def op_games_present(self, local=False):
@@ -651,8 +654,10 @@ class GamesServices(BundleServices, CoverApplier):
                 delete(item, bool(with_saves))
                 self.compiled_inventory.forget(item.game)
                 gone.append(item.game.executable)
+                self.log(f'  deleted: {item.game.title}')
             except (OSError, subprocess.SubprocessError) as error:
                 errors.append(f'{item.game.title}: {error}')
+                self.log(f'  not deleted: {item.game.title} ({error})')
         self.compiled_inventory.save()
         self.take_back_pictures(gone)
         return {'done': len(plans) - len(errors), 'errors': errors}

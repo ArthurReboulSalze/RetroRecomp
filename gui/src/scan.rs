@@ -9,7 +9,7 @@ use crate::i18n::Strings;
 use crate::json::Json;
 use crate::paint::{Look, Paint, Scale, State};
 use crate::text::{Style, Text};
-use crate::view::Target;
+use crate::view::{Btn, Target};
 use std::time::{Duration, Instant};
 
 /// A scan that ends sooner is not shown running: a panel that comes and goes says nothing.
@@ -51,6 +51,8 @@ pub struct Scan {
     pub place: String,
     /// The machine whose folder that is, where a folder is one machine's.
     pub machine: String,
+    /// That folder was last read by an earlier version: read again this once.
+    pub again: bool,
     pub folders: (usize, usize),
     /// Files looked at, of how many.
     pub files: (f64, f64),
@@ -66,6 +68,7 @@ pub struct End {
     pub added: usize,
     pub same: usize,
     pub updated: usize,
+    pub moved: usize,
     pub removed: usize,
     pub stopped: bool,
     pub failed: bool,
@@ -81,6 +84,7 @@ impl Scan {
     pub fn told(&mut self, event: &Json) {
         let count = |key: &str| event.get(key).num().max(0.0) as usize;
         self.counting = event.get("counting").bool().then(|| count("folders"));
+        self.again = event.get("again").bool();
         (self.place, self.machine) = (event.get("place").str().into(), event.get("machine").str().into());
         (self.folders, self.files) = ((count("folder"), count("folders")), (event.get("done").num(), event.get("total").num()));
         (self.games, self.new) = (count("count"), count("new"));
@@ -91,7 +95,7 @@ impl Scan {
         let count = |key: &str| said.get(key).num().max(0.0) as usize;
         (self.on, self.stopping) = (false, false);
         self.end = Some(End {
-            added: count("added"), same: count("same"), updated: count("updated"), removed: count("removed"), stopped: said.get("stopped").bool(),
+            added: count("added"), same: count("same"), updated: count("updated"), moved: count("moved"), removed: count("removed"), stopped: said.get("stopped").bool(),
             failed: event.get("error").opt_str().is_some(),
             unknown: said.get("unknown").arr().iter().map(|file| (file.get("name").str().into(), file.get("why").str().into())).collect(),
         });
@@ -146,11 +150,26 @@ impl Ui {
         self.scan_said(scan, &self.strings)
     }
 
-    /// The log's lines of a scan that ended, in English: its sentence, then every file it did not recognise.
-    pub fn scan_log(&self, scan: &Scan) -> Vec<String> {
-        let words = self.log_words();
-        let files = scan.end.iter().flat_map(|end| &end.unknown).map(|(name, why)| words.f("scan_unknown", &[("names", why_said(words, name, why).into())]));
-        std::iter::once(self.scan_said(scan, words).title).chain(files).collect()
+    /// « Scanning PlayStation », as the log says it.
+    pub fn scan_log_title(&self, what: &What) -> String {
+        self.scan_said(&Scan { what: what.clone(), ..Scan::default() }, self.log_words()).title
+    }
+
+    /// What stands beside the scan button: Stop while it runs, every machine while one is picked.
+    pub fn beside_scan(&self) -> Option<Btn> {
+        if self.games.scan.as_ref().is_some_and(|scan| scan.on) { Some(Btn::ScanStop) } else { self.scan_machine().map(|_| Btn::ScanAll) }
+    }
+
+    /// How far the scan is, in the button: « 63 % », « … » before it is known; None when none runs.
+    pub fn scan_share_words(&self) -> Option<String> {
+        let scan = self.games.scan.as_ref().filter(|scan| scan.on)?;
+        Some(scan.share().map_or("…".into(), |share| format!("{} %", (share * 100.0) as i32)))
+    }
+
+    /// The same with its word: « Scanning… 63 % ».
+    pub fn scan_state(&self) -> String {
+        let share = self.scan_share_words().filter(|share| share != "…").unwrap_or_default();
+        format!("{} {share}", self.tr("scan_word")).trim_end().to_string()
     }
 
     fn scan_said(&self, scan: &Scan, words: &Strings) -> Words {
@@ -166,15 +185,17 @@ impl Ui {
             // a scan of everything says which machine it is at
             let now = self.systems.get(&scan.machine).filter(|_| !matches!(&scan.what, What::Machines(ids) if ids.len() == 1)).map(|system| format!(" · {}", system.label));
             let title = if scan.what == What::All { words.t("scan_running_all") } else { words.f("scan_running", &[("system", of.into())]) };
-            return Words { title: format!("{title}{}", now.unwrap_or_default()), figures, place: scan.place.clone(),
+            return Words { title: format!("{title}{}", now.unwrap_or_default()), figures, place: if scan.again { format!("{} · {}", words.t("scan_again"), scan.place) } else { scan.place.clone() },
                            found: found.into_iter().flatten().collect::<Vec<_>>().join(" · ") };
         };
         if end.failed {
             return Words { title: words.t("scan_failed"), ..Words::default() };
         }
         let mut title = words.f("scan_done", &[("system", of.into()), ("count", end.added.into()), ("same", end.same.into()), ("removed", end.removed.into())]);
-        if end.updated > 0 {
-            title = format!("{title}, {}", words.f("scan_updated", &[("count", end.updated.into())]));
+        for (many, key) in [(end.moved, "scan_moved"), (end.updated, "scan_updated")] {
+            if many > 0 {
+                title = format!("{title}, {}", words.f(key, &[("count", many.into())]));
+            }
         }
         if end.stopped {
             title = format!("{title} · {}", words.t("scan_stopped"));
@@ -309,7 +330,6 @@ mod tests {
     use crate::app::App;
     use crate::games_app::GPending;
     use crate::theme::WindowStyle;
-    use crate::view::Btn;
 
     const RUNS: &str = r#"{"folder":1,"folders":2,"done":14,"total":20,"count":13,"new":1,"machine":"psx","place":"D:\\Games\\PlayStation\\Ridge Racer.exe"}"#;
     const ENDS: &str = r#"{"error":null,"waiting":false,"games":[],"unidentified":["b.exe"],"rebuilt":0,"summary":{"added":1,"same":19,"updated":0,"removed":0,"stopped":false,
@@ -347,6 +367,11 @@ mod tests {
         app.games_button(Btn::ScanGames);
         assert_eq!(asked(&app).last().unwrap().1.arr()[0].str(), "psx");
         assert!(!app.ui.enabled(Btn::ScanGames) && !app.ui.enabled(Btn::ScanAll));
+        // Stop takes the place of « All », and the button says how far it is
+        assert_eq!((app.ui.beside_scan(), app.ui.scan_state()), (Some(Btn::ScanStop), "Scanning…".into()));
+        event(&mut app, "games_progress", RUNS);
+        assert_eq!((app.ui.scan_state(), app.ui.enabled(Btn::ScanStop)), ("Scanning… 70 %".into(), true));
+        assert!(app.ui.tooltip_for(Target::Button(Btn::ScanGames)).unwrap().ends_with("Wait for it, or stop it."));
         app.games_button(Btn::ScanAll);
         assert_eq!(asked(&app).len(), 1, "one at a time");
         event(&mut app, "games_done", ENDS);
@@ -380,7 +405,7 @@ mod tests {
         assert_eq!(words(&app).place, "Not recognised: a.exe (not made by Retro-Recomp), b.exe (no game identity inside), c.exe, +1");
         assert!(!app.ui.games.status_text(&app.ui.strings).contains("b.exe"), "not said twice");
         let log = app.ui.log.lines.iter().cloned().collect::<Vec<_>>().join("\n");
-        assert!(log.contains("PlayStation: 1 game added, 19 unchanged, 0 removed") && log.contains("Not recognised: d.exe (made by a later version)"), "{log}");
+        assert!(log.ends_with("Scanning PlayStation…"), "said at once; the converter says the rest: {log}");
         event(&mut app, "games_progress", RUNS);
         assert!(app.ui.games.scan.as_ref().unwrap().end.is_some(), "a late figure changes nothing");
         app.scan_press(Hit::Close);
@@ -440,6 +465,12 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn its_colours_are_the_players_theme_s() {
+        assert!(!include_str!("scan.rs").split("mod tests").next().unwrap().contains("0x"), "no colour is written here");
+        assert_eq!((crate::theme::Palette::first().background, crate::theme::Palette::first().gold), crate::theme::CUSTOM_START);
     }
 
     #[test]

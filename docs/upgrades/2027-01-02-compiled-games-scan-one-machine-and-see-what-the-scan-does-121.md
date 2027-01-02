@@ -7,8 +7,13 @@
   counted first: no total is shown before it is known. The front-end says the same on its bottom line. Stop keeps what was found and removes nothing.
 - **At the end, a sentence stays**: « PlayStation: 1 game added, 19 unchanged, 0 removed », with the files not recognised and why (not made by Retro-Recomp, no game identity
   inside, made by a later version…). The log has it too, in English.
-- **Less reading.** When one game was added to a folder, every executable of that folder was opened again; now only the new one is. A game copied back without its report was read
-  whole two or three times; now once.
+- **Fast again.** Since bundles came, a scan opened every executable of a folder it read again, to see that it was no bundle: about a second each at its first opening on a hard
+  disk. None is opened now when the list, its report or the folder's index already names it with the same size and date. On a library of 2,091 games on such a disk, a folder of 33 games
+  went from 60 seconds to 1.5. A game copied back without its report was read whole two or three times; now once. A conversion no longer reads other games' executables whole
+  when their reports are missing.
+- **The log speaks**: what is scanned, each folder with its games, its time and why it is read again, every new, moved, replaced, removed or unrecognised file, the total, and the file
+  it is at when a step is long. Convert, Reconvert, a rescan, a deletion, box art and the other long jobs say so in the log as soon as they are pressed.
+- **A grey button says why**, in its tooltip. While a scan runs, its button shows how far it is and Stop stands beside it.
 - **Fixed:** a game without its report, found while a conversion ran, never got one afterwards. The next scan, or the next quiet refresh of its machine, now writes it.
 
 **What moves:** nothing: the window and its list only.

@@ -380,23 +380,14 @@ impl App {
                 // a Refresh the player pressed meanwhile runs next: still searching
                 games.working = event.get("waiting").bool();
                 games.note = None;
-                let mut over = false;
                 match games.scan.as_mut().filter(|scan| scan.on) {
                     // the one pressed meanwhile starts now
                     Some(scan) if games.working => *scan = crate::scan::Scan::begun(std::mem::take(&mut scan.what)),
-                    Some(scan) => {
-                        scan.ended(event);
-                        over = true;
-                    }
+                    Some(scan) => scan.ended(event),
                     None => games.note = event.get("error").opt_str().map(|_| self.ui.strings.t("scan_failed")),
                 }
                 games.unidentified = event.get("unidentified").arr().iter().map(|name| name.str().to_string()).collect();
                 games.rebuilt = event.get("rebuilt").num() as usize;
-                if let Some(scan) = self.ui.games.scan.as_ref().filter(|_| over) {
-                    for line in self.ui.scan_log(scan) {
-                        self.ui.log.push(&line);
-                    }
-                }
                 self.take_games(event.get("games").arr());
                 self.wall_list_changed(true);
             }
@@ -818,6 +809,9 @@ impl App {
         if self.ui.games.working {
             return;
         }
+        // (at once: the folders are counted next, and the converter says the rest as it goes: scan_progress.py)
+        let line = format!("{}…", self.ui.scan_log_title(&what));
+        self.ui.log.push(&line);
         let (folder, systems) = match &what {
             What::All => (Json::Null, Json::Null),
             What::Machines(ids) => (Json::Null, ids.clone().into()),
@@ -1244,6 +1238,7 @@ impl App {
             Btn::Play => self.play(),
             Btn::ScanGames => self.scan_games(self.scan_picked()),
             Btn::ScanAll => self.scan_games(What::All),
+            Btn::ScanStop => self.scan_press(Hit::Stop),
             Btn::ScanFolder => {
                 let title = self.ui.tr("scan_folder");
                 let start = self.home_dir.clone();

@@ -327,6 +327,7 @@ class QueueScan:
         self.pending = bridge.__dict__.setdefault('scan_pending', {})
         self.mine = set()                       # the places this scan put in `pending`
         self.again, self.logs, self.refused = [], [], set()
+        self.added, self.looked, self.began = 0, 0, time.monotonic()          # said in the log at the end
         self.batch, self.last_sent, self.last_saved = [], time.monotonic(), time.monotonic()
 
     @staticmethod
@@ -370,6 +371,7 @@ class QueueScan:
                     finally:
                         with QUEUE_LOCK:
                             self.pending.pop(self.place(path), None)
+                    self.looked = done
                     self.send(done == len(files))
                     self.progress(len(files), done, len(files))
                 self.logs.extend(bridge.tr_en(note, folder=name) for note, name, roms in suspects
@@ -468,6 +470,7 @@ class QueueScan:
             for row in rows:
                 row['item'].cover = row['item'].cover or bridge.reload_covers.pop(queue_key(row['item']), None)
             self.batch.extend(bridge.row(row) for row in rows)
+            self.added += len(rows)
         if not rows:
             self.again.append(str(path.resolve()))
 
@@ -489,6 +492,9 @@ class QueueScan:
         self.send(True)                         # what a stop or a failure left unsent: the converter holds these rows
         for line in self.logs:
             bridge.log(line)
+        if self.paths and not self.restored and self.start_folder is None:          # (the start's own reading of the saved list: nobody pressed for it)
+            from .scan_progress import counted
+            bridge.log(f'Conversion list: {counted(self.looked, "file")} looked at, {counted(self.added, "game")} added ({time.monotonic() - self.began:.1f} s).')
         bridge.reload_covers = {}
         if not getattr(bridge, 'closing', False):
             with QUEUE_LOCK:                    # a scan the player stopped leaves the files it did not read out of the queue

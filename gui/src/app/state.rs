@@ -369,6 +369,7 @@ impl Ui {
             Btn::AddRoms | Btn::AddFolder => !self.options_open,
             Btn::Play => self.games.chosen().len() == 1 && self.games.playing.is_none(),
             Btn::ScanGames | Btn::ScanAll | Btn::ScanFolder => !self.games.working,
+            Btn::ScanStop => self.games.scan.as_ref().is_some_and(|scan| scan.on && !scan.stopping),
             Btn::GamesStop => self.converting && !self.stopping,
             Btn::NewPaths => !self.converting && !self.options_open && !self.games.new_paths(&self.target).is_empty(),
             // at any time but during a conversion (or a clean-up): a scan or the start's restore is cancelled by it (bridge op_clear)
@@ -505,6 +506,9 @@ impl Ui {
             Target::TimeInfo => [self.clock_line(), &self.extras.estimate].into_iter().filter(|text| !text.is_empty()).collect::<Vec<_>>().join("\n\n"),
             _ => return None,
         };
+        // a grey button says why, whatever its words
+        let why = if let Target::Button(btn) = target { self.why_grey(btn) } else { None };
+        let text = why.map_or(text.clone(), |why| format!("{text}\n{why}"));
         (!text.trim().is_empty()).then_some(text)
     }
 }

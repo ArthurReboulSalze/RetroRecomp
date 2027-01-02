@@ -22,6 +22,8 @@ fn queue(ui: &mut Ui, made: usize, running: bool, failed: usize) {
     ui.table_first = 0;
 }
 
+/// In Retro-Recomp's own colours, anthracite and gold, as a new installation starts (Arthur, 2 January 2027: « pas vert »): another theme only where the theme is
+/// the picture's subject (RETRO_RECOMP_PREVIEW_THEME).
 pub(crate) fn modern(root: &std::path::Path, language: &str) -> Ui {
     let mut ui = Ui::new();
     ui.style = WindowStyle::Modern;
@@ -55,7 +57,7 @@ pub(crate) fn modern(root: &std::path::Path, language: &str) -> Ui {
     ui.names.frozen = Some(0.9);
     ui.tip = 3;
     // the mock-up's theme, « Ta menthe », or the one asked
-    ui.pal = std::env::var("RETRO_RECOMP_PREVIEW_THEME").map_or_else(|_| crate::theme::Palette::custom(0x1B2430, 0x5AD1C4), |name| crate::theme::Palette::named(&name));
+    ui.pal = std::env::var("RETRO_RECOMP_PREVIEW_THEME").map_or_else(|_| crate::theme::Palette::first(), |name| crate::theme::Palette::named(&name));
     ui
 }
 

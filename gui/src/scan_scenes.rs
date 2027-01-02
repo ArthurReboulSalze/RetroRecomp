@@ -57,7 +57,7 @@ fn scan_pictures() {
     for (style, retro) in [("modern", false), ("retro", true)] {
         let large = if retro { (1120, 940) } else { (1500, 950) };
         for (name, size) in [("1-button", large), ("2-running", large), ("3-end", large), ("3-end-unknown", large), ("2-running-all", large), ("2-counting", large), ("1-button-all-systems", large), ("2-running-1120", (1120, 940)),
-                             ("3-end-unknown-1120", (1120, 940)), ("2-running-560", (560, 940)), ("3-end-unknown-560", (560, 940)), ("2-running-least", (1060, 530)),
+                             ("3-end-unknown-1120", (1120, 940)), ("2-running-560", (560, 940)), ("5-stop-and-state", large), ("3-end-unknown-560", (560, 940)), ("2-running-least", (1060, 530)),
                              ("4-front-end-running", large), ("4-front-end-end", large), ("4-front-end-button", large)] {
             let mut ui = modern(&root, &language);
             let wall = name.starts_with('4');
@@ -80,10 +80,16 @@ fn scan_pictures() {
                 "2-running-all" => told(What::All, &[RUNS_ALL]),
                 "4-front-end-running" => told(sms(), &[&RUNS.replace("psx", "sms")]),
                 "4-front-end-end" => told(sms(), &[ENDS]),
-                _ if name.starts_with('2') => told(psx(), &[RUNS]),
+                _ if name.starts_with(['2', '5']) => told(psx(), &[RUNS]),
                 _ if name.contains("unknown") => told(psx(), &[ENDS_UNKNOWN]),
                 _ => told(psx(), &[ENDS]),
             };
+            if name == "5-stop-and-state" {
+                ui.games.working = true;
+                let l = crate::view::layout(&ui, &mut text, crate::paint::Scale(1.0), size);
+                let rect = l.buttons.iter().find(|(btn, _)| *btn == Btn::ScanGames).unwrap().1;
+                ui.tooltip = ui.tooltip_for(Target::Button(Btn::ScanGames)).map(|tip| (tip, (rect.x + rect.w / 2, rect.bottom() - 6)));
+            }
             ui.games.working = ui.games.scan.as_ref().is_some_and(|scan| scan.on);
             if wall {
                 front_laid(&mut ui, &mut text, size, 1.0);

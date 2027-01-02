@@ -15,7 +15,8 @@ import unittest
 from unittest.mock import Mock, patch
 
 from retrorecomp import batch, compiled_games
-from retrorecomp.compiled_games import ExeRead, ScanProgress, Stopped, _exe_facts, folders_changed, refresh_changed, scan
+from retrorecomp.compiled_games import ExeRead, FolderCache, Stopped, _exe_facts, folders_changed, refresh_changed, scan
+from retrorecomp.scan_progress import ScanProgress
 from tests.test_reportless_games import NOTICE, Scratch, marked, report_for, unmarked
 
 A, B, C, D = (letter * 64 for letter in 'abcd')
@@ -66,7 +67,53 @@ class Reads(Scratch):
         report_for(marked(self.folder / 'Three.exe', C), C, system='psx')
         with Opens() as seen:
             self.assertEqual(scan(self.inventory, [self.games], {}), 3)
+        self.assertEqual(seen.opened, [], 'its report names it: no file is opened at all')
+
+    def test_a_whole_library_read_again_opens_no_executable(self):
+        # from 24 December 2026 each executable of a folder read again was opened to see that it is no bundle: 47 s for 50 games on a hard disk
+        for name, prepare in (('the folders forgotten', lambda: None), ('nothing known, a first scan', self.inventory.games.clear)):
+            prepare()
+            folders = FolderCache(self.root / 'none.json')
+            with Opens() as seen:
+                self.assertEqual(scan(self.inventory, [self.games], {}, folders=folders), 2)
+            self.assertEqual(seen.opened, [], name)
+
+    def test_beside_a_bundle_only_what_the_list_does_not_know_is_opened(self):
+        (self.folder / 'datas/bundles/Pack').mkdir(parents=True)
+        report_for(marked(self.folder / 'Three.exe', C), C, system='psx')
+        with Opens() as seen:
+            scan(self.inventory, [self.games], {}, folders=FolderCache(self.root / 'none.json'))
         self.assertEqual(set(seen.opened), {'Three.exe'})
+        from retrorecomp.bundle_files import Finder
+        with Opens() as seen:
+            Finder().look([self.folder], games=self.inventory.snapshot())
+        self.assertEqual(seen.opened, [])
+
+    def test_a_conversion_reads_no_other_game_the_index_knows(self):
+        marked(self.folder / 'Three.exe', C)
+        scan(self.inventory, [self.games], {})
+        shutil.rmtree(self.folder / 'datas/reports')
+        with Opens() as seen:
+            self.assertEqual(list(batch._export_records(self.folder, identities={D})), [])
+        self.assertEqual(set(seen.opened), {'One.exe', 'Two.exe'}, 'never read by a scan: their reports named them')
+        with Opens() as seen:
+            self.assertEqual(list(batch._export_records(self.folder, identities={C})), [('Three.exe', C)])
+        self.assertIn('Three.exe', seen.opened, 'its own game is proved by the file')
+
+    def test_a_large_report_is_parsed_once(self):
+        report = report_for(marked(self.folder / 'Three.exe', C), C, system='psx')
+        data = json.loads(report.read_text(encoding='utf-8'))
+        data['final_checks'] = [{'interpreter_percent': 0, 'frames': [{'x': 1}] * 50, 'processors': [{'role': 'second', 'interpreted': 3}]}]
+        report.write_text(json.dumps(data), encoding='utf-8')
+        real, read = compiled_games.read_json, []
+        with patch.object(compiled_games, 'read_json', side_effect=lambda path, *a: read.append(Path(path)) or real(path, *a)):
+            scan(self.inventory, [self.games], {})
+        self.assertEqual(read.count(report), 1)
+        light = compiled_games.light_report(data)
+        self.assertEqual(light['final_checks'], [{'interpreter_percent': 0, 'processors': [{'role': 'second', 'interpreted': 3}]}])
+        for says in (compiled_games.report_fallbacks, compiled_games.report_level, compiled_games.report_missing_hardware):
+            self.assertEqual(says(light), says(data))
+        self.assertEqual(self.listed()['Games/PlayStation/Three.exe'].status, 'fallback')
 
     def test_one_that_was_replaced_is_looked_at_again(self):
         marked(self.folder / 'One.exe', A, extra=b'another build')
@@ -198,6 +245,13 @@ class Told(Scratch):
         told = self.run_scan(known={game.key for game in self.inventory.snapshot() if game.system == 'psx'}, systems={'psx'})
         self.assertEqual((len(told.games), told.new), (5, 0))
 
+    def test_a_folder_without_a_file_says_nothing(self):
+        lines = []
+        (self.games / 'Empty').mkdir()
+        scan(self.inventory, [self.games], {}, told=ScanProgress(log=lines.append))
+        self.assertFalse([line for line in lines if line.startswith((f'  {self.games}:', f'  {self.games / "Empty"}:'))], lines)
+        self.assertIn(f'  {self.games / "PlayStation"}: read in full', lines)
+
     def test_ten_lines_a_second_at_most(self):
         told = ScanProgress(self.said.append)
         told.counted(1, 10000)
@@ -257,9 +311,14 @@ class Bridge(Scratch):
         roots = patch('retrorecomp.ui_bridge_games.default_roots', return_value=[self.games])
         roots.start()
         self.addCleanup(roots.stop)
+        self.setUpLog()
 
     def events(self, name):
         return [call.kwargs for call in self.services.channel.event.call_args_list if call.args[0] == name]
+
+    def setUpLog(self):
+        self.lines = []
+        self.services.log = self.lines.append
 
     def asked(self, **fields):
         before = len(self.events('games_done'))
@@ -273,7 +332,7 @@ class Bridge(Scratch):
         return done['summary']
 
     def test_the_sentence_a_scan_leaves(self):
-        nothing = {'updated': 0, 'removed': 0, 'stopped': False, 'unknown': []}
+        nothing = {'moved': 0, 'updated': 0, 'removed': 0, 'stopped': False, 'unknown': []}
         self.assertEqual(self.asked(), {'added': 2, 'same': 0, **nothing})
         self.assertEqual(self.asked(), {'added': 0, 'same': 2, **nothing})
         marked(self.games / 'PlayStation/Three.exe', C)
@@ -282,6 +341,69 @@ class Bridge(Scratch):
         self.assertEqual(self.asked(systems=['psx']), {**nothing, 'added': 1, 'same': 1, 'unknown': [{'name': 'Emulator.exe', 'why': 'not_ours'}]})
         marked(self.games / 'PlayStation/One.exe', A, extra=b'another build')
         self.assertEqual(self.asked(), {**nothing, 'added': 0, 'same': 1, 'updated': 1, 'removed': 1})
+
+    def test_the_log_says_what_is_scanned_each_folder_each_change_and_the_total(self):
+        self.asked()
+        folder = self.games / 'PlayStation'
+        marked(folder / 'Three.exe', C)
+        unmarked(folder / 'Emulator.exe', notice=False)
+        marked(folder / 'One.exe', A, extra=b'another build')
+        (self.root / 'elsewhere').mkdir()
+        (self.games / 'Mega Drive/Two.exe').rename(self.games / 'Mega Drive/Two again.exe')
+        self.lines.clear()
+        summary = self.asked()
+        self.assertEqual((summary['added'], summary['moved'], summary['updated'], summary['same'], summary['removed']), (1, 1, 1, 0, 0))
+        log = '\n'.join(self.lines)
+        for said in ('3 folders, 4 files to look at', f'{folder}: changed since the last scan, read again', f'{folder}: 2 games, 1 new (', 'Mega Drive: 1 game, 1 new (',
+                     'Two.exe is now ', f'  new: {folder / "Three.exe"}', 'replaced by another file: ', f'not recognised: {folder / "Emulator.exe"} (not made by Retro-Recomp)' ):
+            if said.startswith('not recognised'):
+                self.assertNotIn(said, log, 'a scan of everything names what may be a game')
+            else:
+                self.assertIn(said, log)
+        self.assertRegex(self.lines[-1], r'^Scan done in \d+\.\d s: 1 game added, 0 unchanged, 0 removed, 1 moved, 1 replaced\.$')
+        self.lines.clear()
+        self.asked(systems=['psx'])
+        self.asked(systems=['psx'])
+        self.assertIn(f'  not recognised: {folder / "Emulator.exe"} (not made by Retro-Recomp)', self.lines)
+        self.assertTrue(any(line.startswith(f'  {folder}: 2 games, nothing changed (') for line in self.lines), self.lines)
+
+    def test_folders_last_read_by_an_earlier_version_say_so_in_the_log_and_in_the_progress(self):
+        self.asked()
+        path = self.inventory.directory / 'settings' / 'game-folders.json'
+        path = next(iter(self.root.rglob('game-folders.json')))
+        data = json.loads(path.read_text(encoding='utf-8'))
+        for entry in data['folders'].values():
+            entry['layout'] = 1
+        path.write_text(json.dumps(data), encoding='utf-8')
+        self.lines.clear()
+        with patch.object(ScanProgress, 'EVERY', 0):
+            self.asked()
+        self.assertTrue(any('last read by an earlier version, read again' in line for line in self.lines), self.lines)
+        self.assertTrue(any(fields['again'] for fields in self.events('games_progress')))
+
+    def test_a_step_that_lasts_says_what_it_is_at(self):
+        exe = marked(self.games / 'PlayStation/Three.exe', C, extra=bytes(3_000_000))
+        real = batch._embedded_export_identity
+
+        def slow(path, seen=None):
+            time.sleep(0.5)
+            return real(path, seen)
+        with patch.object(ScanProgress, 'SLOW', 0.15), patch.object(ScanProgress, 'BEAT', 0.02), patch.object(batch, '_embedded_export_identity', side_effect=slow):
+            self.asked()
+        said = [line for line in self.lines if f'still at {exe} (3 MB), for ' in line]
+        self.assertEqual(len(said), 1, self.lines)
+        self.assertIn(str(exe), [fields['place'] for fields in self.events('games_progress')], 'the panel names it while it is read')
+
+    def test_a_rescan_and_a_deletion_say_what_they_did(self):
+        self.asked()
+        self.lines.clear()
+        self.services.op_games_rescan([game.key for game in self.inventory.snapshot()])
+        for _ in range(500):
+            if not self.services.games_running:
+                break
+            time.sleep(0.01)
+        self.assertEqual(len([line for line in self.lines if ', checked' in line]), 2, self.lines)
+        self.assertTrue(self.lines[-1].startswith('Rescan done in '))
 
     def test_a_folder_added_is_kept_for_the_next_scans_and_looked_at_alone(self):
         self.asked()

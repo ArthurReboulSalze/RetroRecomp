@@ -561,6 +561,9 @@ impl App {
         #[cfg(test)]
         self.sent.push((op.to_string(), fields.clone()));
         self.ui.jobs.asked(op, &fields);
+        if let Some(line) = crate::pressed::line(op, &fields) {
+            self.ui.log.push(&line);
+        }
         if crate::local::serves(op) {
             // answered here, on a thread (a clipboard tool may take a moment), through the same path as the bridge's answers
             let number = self.local_next;

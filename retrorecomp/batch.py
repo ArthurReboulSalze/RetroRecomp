@@ -394,12 +394,24 @@ def _export_records(output: Path, *, identities: set[str] | None = None, cancel=
     # Reports can be deleted while games and the converter library remain.
     # Every generated runtime embeds its full null-terminated ROM SHA256.
     # Require our runtime marker and a unique identity; preserve unknown files.
+    index = None
     for path in (output.glob('*.exe') if os.name == 'nt' else output.iterdir()):
         if cancel and cancel.is_set():
             return
         if not path.is_file():
             continue
         if path.name.casefold() in reported:
+            continue
+        # The list's index of the folder (compiled_games.ExeIndex) says which game a file already read is: another game than this queue's is not
+        # read whole again at each conversion. One of this queue's is: what it proves decides what may be written over.
+        if index is None:
+            from .compiled_games import ExeIndex
+            index = ExeIndex(output)
+        try:
+            facts = index.known(path, path.stat())
+        except OSError:
+            continue
+        if facts is not None and 'record' not in facts and (not facts.get('identity') or identities is not None and facts['identity'] not in identities):
             continue
         if _foreign_binary(path):
             continue

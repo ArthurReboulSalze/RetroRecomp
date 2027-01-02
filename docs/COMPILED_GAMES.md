@@ -122,9 +122,13 @@ whose files changed are read again (about 0.2 s for 1,068 unchanged games).
 - **While it runs**, a panel under the list (the bottom line in the front-end) says which file it reads, how many folders are done of how many, the games found and
   the new ones. The folders are counted first, so the bar is a real share. **Stop** keeps what was found and removes nothing.
 - **At the end** it says what changed: « PlayStation: 1 game added, 19 unchanged, 0 removed », and the files it did not recognise, with why. The sentence stays
-  until its × or the next scan; in the front-end, also until another machine is shown. The log has it too.
+  until its × or the next scan; in the front-end, also until another machine is shown.
+- **The log says everything**, in English: what is scanned, each folder with its games and its time, and why it is read again, each new, moved, replaced, removed or unrecognised
+  file, and the total. A step longer than two seconds says which file it is at, and its size.
+- **The button shows how far it is** and Stop stands beside it. A grey button says why in its tooltip, here and in the conversion queue.
 
-A folder that did not change is not read again. In one that did, only the executables added or replaced are opened, and one that comes without its report is read whole, once.
+A folder that did not change is not read again. In one that did, no executable is opened that the list, a report or the folder's
+index already names with the same size and date: on a hard disk the first opening of each costs about a second. One that comes without its report is read whole, once.
 
 **New paths (N)**, one toolbar picture shared by both views (a red dot on it while some games have new paths, the
 count in its hover hint), opens the list of the games whose play found new paths since their last conversion, all
