@@ -242,8 +242,9 @@ recognises becomes one executable holding the whole game, with ScummVM as its ru
 nothing is recompiled and no native share is measured. A folder that matches several editions asks the player to choose; Ogg Vorbis,
 FLAC and MP3 are decoded, but no game of ours tried the last two, and a film in MPEG-2 or Theora does not play ([details](SCUMMVM.md#the-audio-decoders)).
 
-**LCD handhelds (Game & Watch)** (`gnw`) is experimental, in development and offered in no installation: a player's own `.mgw` file, a simulation of the console, becomes
-one executable that shows the whole console in a window of its shape. It is emulated, 0 % native by nature ([scope and limits](GAME_AND_WATCH.md)).
+**LCD handhelds (Game & Watch)** (`gnw`) are in the same category, supported from 1.21 ([what that means here](GAME_AND_WATCH.md#what-supported-means-here)): a player's own
+`.mgw` file (alone, or in a ZIP that holds only it), a simulation of the console, becomes one executable that shows the whole console in a window of its shape. It is emulated and 0 %
+native by nature. 54 files were tried, and all convert ([scope and limits](GAME_AND_WATCH.md)).
 
 The **PC Engine CD / TurboGrafx-CD** profile (`pcecd`) is supported since 1.10.0, on the owner's decision of 27 November 2026 after his play
 test ([status](PC_ENGINE_CD.md)): a CD-ROM² or Super CD-ROM² disc (a CHD of version 4 or 5, a CUE sheet with its BIN files, an ISO; the disc is

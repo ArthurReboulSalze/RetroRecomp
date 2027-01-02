@@ -927,7 +927,9 @@
   },
   "runtime:gamewatch": {
     "Always on top": "Sempre in primo piano",
-    "Drag the console to move it": "Trascina la console per spostarla"
+    "Drag the console to move it": "Trascina la console per spostarla",
+    "The game's script does not end. The game is closed.": "Lo script del gioco non finisce. Il gioco viene chiuso.",
+    "The game's script fails now and then. The game goes on, but something in it may not work.": "Lo script del gioco ogni tanto fallisce. Il gioco continua, ma qualcosa potrebbe non funzionare."
   },
   "runtime:gba": {
     "This quick state was made with another BIOS": "Questo stato rapido è stato fatto con un altro BIOS"
@@ -1367,6 +1369,7 @@
     "credits_fm_sound": "Audio FM (YM2151, YM3438) · Aaron Giles",
     "credits_game_names": "Nomi dei giochi: libretro-database, da No-Intro e Redump · CC BY-SA 4.0 · scaricati dal tuo convertitore, mai ridistribuiti",
     "credits_gamewatch_engine": "Motore di script · Andre Leiradella",
+    "credits_gamewatch_simulations": "Le simulazioni dei tuoi file .mgw · Luca \"MADrigal\" Antignano",
     "credits_gamewatch_status": "Emulato (0 % nativo)",
     "credits_gba_bios": "BIOS libero (LGPL) · coolbho3k, dal BIOS di Cult-of-GBA (DenSinH, fleroviux)",
     "credits_hardware": "Runtime hardware del sistema",

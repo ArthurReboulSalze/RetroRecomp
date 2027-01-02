@@ -132,6 +132,7 @@ match. On the PlayStation, a disc cannot be changed during a match.
 | Philips CD-i | advanced | shared, up to 4 | **one pointer for everyone**, moved together or in turns: nobody has a pointer of their own, so a two-player game that needs the second controller cannot be played by two. The host's mouse moves it too; the player's battery memory is the match's save; automatic runs on one PC only |
 | Sega Saturn | standard | 2 | the host's battery memory, with the console's clock and language, is the match's; both players need the same BIOS and their own disc; each keeps their own picture settings; automatic runs on two converted games, on one PC and between two; **a PC too slow for the game breaks the sound of both**: a laptop of 2012 needs 21 ms for each frame of a two-player race of Sega Rally Championship, where 16.7 are allowed, alone as in a match (31 December 2026) |
 | Adventure (ScummVM) | not offered | | one player |
+| LCD handhelds (Game & Watch) | not offered | | one player |
 
 ## Networks
 

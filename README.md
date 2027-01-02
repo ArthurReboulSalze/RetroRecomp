@@ -97,7 +97,7 @@ More help: [your first game](docs/INSTALLING.md#your-first-game), [Linux](docs/I
 
 33 machines are statically recompiled, eight more are supported on an emulator core (the asterisk: native code for their main CPU),
 and Adventure (ScummVM) comes beside them: point-and-click games, emulated, [a category of its own](docs/SCUMMVM.md).
-In development beside it: LCD handhelds (Game & Watch), emulated too, each in a window of its console's shape ([what it is](docs/GAME_AND_WATCH.md)).
+So do the LCD handhelds (Game & Watch), emulated too: each game is its little console, in a window of its shape ([what it is](docs/GAME_AND_WATCH.md)).
 Each name opens the machine's page: what it takes, and its limits. The table also has [a page of its own](docs/MACHINES.md).
 See too [what each version brought](docs/RELEASE_NOTES.md) and [what is planned](docs/ROADMAP.md#next-machines-order-of-1-december-2026).
 
@@ -174,6 +174,7 @@ See too [what each version brought](docs/RELEASE_NOTES.md) and [what is planned]
 <table>
 <tr><th width="196" align="left">Machine</th><th width="112" align="left">Status</th><th width="148" align="left">Qualification</th><th width="200" align="left">Multiplayer</th><th width="98" align="right">Windows</th><th width="84" align="right">Linux</th></tr>
 <tr><td><a href="docs/SCUMMVM.md">Adventure (ScummVM)</a></td><td><img src="MEDIAS/table/supported.svg" alt="supported"></td><td>emulated, 0&nbsp;% native&nbsp;code</td><td>–</td><td align="right">–</td><td align="right">–</td></tr>
+<tr><td><a href="docs/GAME_AND_WATCH.md">LCD handhelds (Game &amp; Watch)</a></td><td><img src="MEDIAS/table/supported.svg" alt="supported"></td><td>emulated, 0&nbsp;% native&nbsp;code</td><td>–</td><td align="right">–</td><td align="right">–</td></tr>
 </table>
 
 \* Runs on a complete emulator core, with native code for the main CPU only: it is not fully recompiled, and its native share is not comparable with the others' ([how to read it](docs/ARCHITECTURE.md#machines-that-run-on-an-emulator-core)). On the Commodore 64 the disk drive's processor is native too. On the Amiga 500 and 1200, a new game gets RR-Chips: our own chips in the place of that core's. On the PlayStation, PSXRecomp (by mstan), an experimental choice on Windows, translates the game's program ahead of time.
@@ -194,7 +195,7 @@ not been measured.
 
 ## Multiplayer
 
-Play with friends on every supported machine except ScummVM, the Amiga CD32 and the Commodore CDTV. One player hosts a room, the others join with an invitation, on a local network or over the Internet.
+Play with friends on every supported machine except ScummVM, the LCD handhelds, the Amiga CD32 and the Commodore CDTV. One player hosts a room, the others join with an invitation, on a local network or over the Internet.
 [Up to four players](docs/MULTIPLAYER.md#machines) on the machines that had four, two on the others. The Game Boy, Game Boy Color, Game Gear and Game Boy Advance have their link cable.
 Only the controllers travel between the PCs. [How to host and join](docs/MULTIPLAYER.md#hosting-and-joining).
 

@@ -132,7 +132,7 @@ does not overlay interpreter diagnostics on gameplay.
 ## Machines that run on an emulator core
 
 Most machines are recompiled: the converter translates the game's own code into C, and the game is that C plus a hardware runtime. Some work differently: the
-**Sony PlayStation**, the **Nintendo 64**, the **Atari ST**, the **Commodore 64**, the **Commodore Amiga**, the **Amiga 1200**, the **Amiga CD32** and the **Commodore CDTV** (the adventure games of ScummVM are emulated outright, with no native code at all). The game
+**Sony PlayStation**, the **Nintendo 64**, the **Atari ST**, the **Commodore 64**, the **Commodore Amiga**, the **Amiga 1200**, the **Amiga CD32** and the **Commodore CDTV** (the adventure games of ScummVM and the LCD handhelds are emulated outright, with no native code at all). The game
 executable holds a **complete emulator core**, with its machine, its chips and their timing: Beetle PSX; Mupen64Plus-Next with ParaLLEl-RSP and ParaLLEl-RDP; Hatari; VirtualC64; vAmiga with the
 Moira 68000. A new Amiga 500 or Amiga 1200 game gets RR-Chips instead of vAmiga, our own chips with that same Moira ([AMIGA.md](AMIGA.md#a-second-core-rr-chips)). The converter watches the game run on the core's interpreter and keeps the main CPU's instructions it saw executing. Each straight run of them becomes a "native" step or
 block: a piece of C in which every instruction is **the core's own handler** for that instruction (called directly, or on the PlayStation its body expanded in place), with the opcode fixed (decoded once, at conversion time), behind a guard.

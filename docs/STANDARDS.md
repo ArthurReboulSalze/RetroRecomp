@@ -1,8 +1,8 @@
 # Standards for adding to Retro-Recomp
 
 33 machines are statically recompiled, eight more are supported on an emulator core (the
-[table of the machines](../README.md#machines)), and adventure games run through ScummVM as a category
-of its own; more are planned. This page states the rules every change follows and the shape the code is converging to, so
+[table of the machines](../README.md#machines)), and two emulated categories stand beside them: adventure games,
+run through ScummVM, and the LCD handhelds (Game & Watch); more are planned. This page states the rules every change follows and the shape the code is converging to, so
 that a new machine costs a profile, a CPU core and a host adapter, not a copy of everything. The inventory behind it
 (27 October 2026) measured where the code is today; the target sections say "target" where the code does not follow them
 yet. How the pipeline works today is described in [ARCHITECTURE.md](ARCHITECTURE.md).

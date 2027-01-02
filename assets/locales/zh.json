@@ -927,7 +927,9 @@
   },
   "runtime:gamewatch": {
     "Always on top": "窗口总在最前",
-    "Drag the console to move it": "拖动主机可移动"
+    "Drag the console to move it": "拖动主机可移动",
+    "The game's script does not end. The game is closed.": "游戏的脚本没有结束。游戏已关闭。",
+    "The game's script fails now and then. The game goes on, but something in it may not work.": "游戏的脚本有时会失败。游戏会继续，但其中某些内容可能无法使用。"
   },
   "runtime:gba": {
     "This quick state was made with another BIOS": "此快速存档由另一个 BIOS 创建"
@@ -1367,6 +1369,7 @@
     "credits_fm_sound": "FM 声音 (YM2151, YM3438) · Aaron Giles",
     "credits_game_names": "游戏名称：libretro-database（来自 No-Intro 与 Redump）· CC BY-SA 4.0 · 由你的转换器获取，不会再分发",
     "credits_gamewatch_engine": "Lua 引擎 · Andre Leiradella",
+    "credits_gamewatch_simulations": "你的 .mgw 游戏的作者 · Luca \"MADrigal\" Antignano",
     "credits_gamewatch_status": "解释运行（原生 0 %）",
     "credits_gba_bios": "自由 BIOS（LGPL）· coolbho3k，基于 Cult-of-GBA（DenSinH、fleroviux）的 BIOS",
     "credits_hardware": "平台硬件运行库",

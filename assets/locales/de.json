@@ -927,7 +927,9 @@
   },
   "runtime:gamewatch": {
     "Always on top": "Immer im Vordergrund",
-    "Drag the console to move it": "Konsole ziehen, um sie zu verschieben"
+    "Drag the console to move it": "Konsole ziehen, um sie zu verschieben",
+    "The game's script does not end. The game is closed.": "Das Skript des Spiels endet nicht. Das Spiel wird geschlossen.",
+    "The game's script fails now and then. The game goes on, but something in it may not work.": "Das Skript des Spiels schlägt ab und zu fehl. Das Spiel läuft weiter, aber etwas darin funktioniert vielleicht nicht."
   },
   "runtime:gba": {
     "This quick state was made with another BIOS": "Dieser Schnellstand wurde mit einem anderen BIOS erstellt"
@@ -1367,6 +1369,7 @@
     "credits_fm_sound": "FM-Klang (YM2151, YM3438) · Aaron Giles",
     "credits_game_names": "Spielnamen: libretro-database, von No-Intro und Redump · CC BY-SA 4.0 · von deinem Konverter geladen, nie weitergegeben",
     "credits_gamewatch_engine": "Skript-Engine · Andre Leiradella",
+    "credits_gamewatch_simulations": "Die Simulationen in deinen .mgw-Dateien · Luca \"MADrigal\" Antignano",
     "credits_gamewatch_status": "Emuliert (0 % nativ)",
     "credits_gba_bios": "Freies BIOS (LGPL) · coolbho3k, auf Grundlage des BIOS von Cult-of-GBA (DenSinH, fleroviux)",
     "credits_hardware": "Laufzeit für Systemhardware",

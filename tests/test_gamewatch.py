@@ -3,7 +3,7 @@
 What needs a compiler, the pinned engine and SDL2 is tools/gamewatch_selftest.py."""
 import bz2
 import hashlib
-import os
+import json
 import re
 import sys
 import tempfile
@@ -14,7 +14,7 @@ from unittest import mock
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT), str(ROOT / 'tools')]
 from retrorecomp import gamewatch_build, gamewatch_conversion, gamewatch_rom, gamewatch_start  # noqa: E402
-from retrorecomp.systems import UnsupportedConsoleError, get_profile  # noqa: E402
+from retrorecomp.systems import PROFILES, ConsoleMismatchError, get_profile, profile_for_path  # noqa: E402
 import gamewatch_selftest as authored  # noqa: E402
 
 GAME = {'main.bs': b'start', 'unit1.bs': b'script', 'body.rle': b'picture', 'beep.pcm': b'sound'}
@@ -46,8 +46,9 @@ class Reader(unittest.TestCase):
         path = self.folder / 'game.zip'
         with zipfile.ZipFile(path, 'w') as package:
             package.writestr('Game.mgw', authored.archive(GAME))
-        with mock.patch.object(type(get_profile('gnw')), 'archived_rom_limits', (('.mgw', gamewatch_rom.MAX_FILE),)):       # as the day it opens
-            self.assertEqual(gamewatch_rom.read_simulation(path).pictures, 1)
+        self.assertEqual(gamewatch_rom.read_simulation(path).pictures, 1)
+        self.assertEqual(profile_for_path(path).id, 'gnw')
+        self.assertEqual(get_profile('gnw').archived_rom_limits, (('.mgw', gamewatch_rom.MAX_FILE),))
 
     def test_what_is_refused(self):
         whole = authored.archive(GAME)
@@ -64,42 +65,26 @@ class Reader(unittest.TestCase):
 
 
 class Profile(unittest.TestCase):
-    def test_it_is_emulated_and_offered_in_no_installation(self):
+    def test_it_is_emulated_and_offered_to_every_player(self):
         profile = get_profile('gnw')
-        with mock.patch.dict(os.environ):
-            os.environ.pop('RETRO_RECOMP_GAMEWATCH', None)
-            self.assertFalse(profile.available())
-            with self.assertRaises(UnsupportedConsoleError):
-                profile.identify_path(Path('Game.mgw'), '.mgw', None)
+        self.assertIn(profile, PROFILES)
+        self.assertTrue(profile.available())
         self.assertTrue(profile.emulated)
-        self.assertEqual((profile.status, profile.developer_only, profile.linux), ('experimental', True, 'witnessed'))
-        self.assertEqual(profile.cpus, ())
-        with mock.patch.dict(os.environ, RETRO_RECOMP_GAMEWATCH='1'):
-            self.assertIs(profile.identify_path(Path('Game.mgw'), '.mgw', None), profile)
-            self.assertIsNone(profile.identify_path(Path('Game.bin'), '.bin', None))
+        self.assertEqual((profile.status, profile.developer_only, profile.linux, profile.cpus), ('supported', False, 'witnessed', ()))
+        self.assertIs(profile_for_path(Path('Game.mgw')), profile)
+        with self.assertRaises(ConsoleMismatchError):
+            profile_for_path(Path('Game.mgw'), 'nes')
 
-    def test_a_cartridge_beside_a_simulation_is_read(self):
-        """The shared reader of ZIPs asks every registered machine what it may hold: this one adds nothing to it before it opens (the review of 1 January
-        2027), and its switch changes neither the answer nor the machine's stamp."""
+    def test_a_zip_of_two_games_is_refused_as_on_every_machine(self):
         import zipfile
-        from retrorecomp.compilation_inputs import profile_values
-        from retrorecomp.systems import archived_rom_limits, profile_for_path
         from tests.test_nes import cartridge
         with tempfile.TemporaryDirectory() as folder:
-            mixed, alone = Path(folder) / 'mixed.zip', Path(folder) / 'alone.zip'
-            for path, games in ((mixed, {'Game.nes': cartridge(), 'Other.mgw': authored.archive(GAME)}), (alone, {'Other.mgw': authored.archive(GAME)})):
-                with zipfile.ZipFile(path, 'w') as package:
-                    for name, data in games.items():
-                        package.writestr(name, data)
-            values = []          # what the stamp takes of the profile
-            for switch in ('0', '1'):
-                with mock.patch.dict(os.environ, RETRO_RECOMP_GAMEWATCH=switch):
-                    self.assertNotIn('.mgw', archived_rom_limits())
-                    self.assertEqual(profile_for_path(mixed).id, 'nes')
-                    with self.assertRaises(UnsupportedConsoleError):
-                        profile_for_path(alone)
-                    values.append(profile_values(get_profile('gnw')))
-            self.assertEqual(*values)
+            mixed = Path(folder) / 'mixed.zip'
+            with zipfile.ZipFile(mixed, 'w') as package:
+                package.writestr('Game.nes', cartridge())
+                package.writestr('Other.mgw', authored.archive(GAME))
+            with self.assertRaisesRegex(ValueError, 'exactly one'):
+                profile_for_path(mixed)
 
     def test_the_box_of_mattels_game_is_its_profiles_own(self):
         titles = get_profile('gnw').cover_titles
@@ -125,6 +110,82 @@ class Profile(unittest.TestCase):
         plain, edited = gamewatch_start.Start('game'), gamewatch_start.Start('game', edits=(('a', 'b'),))
         self.assertEqual(plain.identity(), 'game')
         self.assertEqual(len({plain.identity(), edited.identity(), gamewatch_start.Start('game', before='x = 1').identity()}), 3)
+
+
+class Cover(unittest.TestCase):
+    """The shared search may answer with a namesake's picture, once that one is among the covers downloaded before."""
+    NAME = 'Donkey Kong (Nintendo, Multi Screen)'
+
+    def test_which_picture_is_another_consoles(self):
+        other = gamewatch_conversion.other_console
+        for picture, name in (('Donkey Kong (Coleco).png', self.NAME), ('Donkey Kong Jr. (Coleco).png', 'Donkey Kong Jr. (Nintendo, Table Top)'),
+                              ('Hippo Teeth (VTech, Mini Time _ Fun).png', 'Hippo Teeth (VTech, Sporty Time and Fun)')):
+            self.assertTrue(other(picture, name), name)
+        for picture, name in ((self.NAME + '.png', self.NAME), ('Hippo Teeth (VTech, Mini Time _ Fun).png', 'Hippo Teeth (VTech Mini Time and Fun)'),
+                              ('Egg (Nintendo, Wide Screen).png', 'Egg'), ('Egg.png', 'Egg (Nintendo, Wide Screen)'), ('Egg (Nintendo, Wide Screen).png', 'Egg (Nintendo)')):
+            self.assertFalse(other(picture, name), name)
+
+    def answer(self, picture, online=True, download=None):
+        """What the game gets when the shared search first answers with `picture` and this console's own download gives `download`."""
+        from retrorecomp import artwork
+        with tempfile.TemporaryDirectory() as folder:
+            cache, rom = Path(folder), Path(folder) / (self.NAME + '.mgw')
+            rom.write_bytes(b'game')
+            def downloaded(*_a, **_k):
+                if download is None:
+                    raise artwork.ArtworkError('no such picture')
+                path = cache / 'Downloaded' / download
+                path.parent.mkdir(exist_ok=True)
+                path.write_bytes(b'picture')
+                return path, 'https://example.org/picture.png'
+            saved = cache / 'Saved' / (artwork._rom_key(rom) + '-front.json')
+            saved.parent.mkdir()
+            saved.write_text('{"image": "another"}', encoding='utf-8')
+            def prepare(enabled):
+                if not enabled:
+                    return {'image': None, 'source': 'disabled'}
+                return {'image': str(cache / json.loads(saved.read_text(encoding='utf-8'))['image']), 'source': 'libretro_cache', 'online_enabled': online}
+            first = {'image': str(cache / picture), 'source': 'libretro_cache', 'online_enabled': online}
+            with mock.patch.object(artwork, '_download', downloaded):
+                found = gamewatch_conversion.own_cover(first, rom, 'Donkey Kong', cache, prepare, emit=lambda line: None)
+            return Path(found['image']).name if found['image'] else None, saved.is_file()
+
+    def test_a_namesakes_picture_gives_way_to_the_consoles_own(self):
+        self.assertEqual(self.answer('Donkey Kong (Coleco).png', download=self.NAME + '.png'), (self.NAME + '.png', True))
+        self.assertEqual(self.answer(self.NAME + '.png'), (self.NAME + '.png', True))
+
+    def test_without_its_own_the_game_takes_no_other_consoles_picture(self):
+        self.assertEqual(self.answer('Donkey Kong (Coleco).png'), (None, False))
+        self.assertEqual(self.answer('Donkey Kong (Coleco).png', online=False, download=self.NAME + '.png'), (None, False))
+        self.assertEqual(self.answer('Donkey Kong (Coleco).png', download='Donkey Kong (Coleco).png'), (None, False))
+
+
+class Keys(unittest.TestCase):
+    SAME_PLACE = frozenset('ERTUIOPSDFGHJKLXCVBN')          # on AZERTY, QWERTY and QWERTZ keyboards
+    NO_LETTER = frozenset(('UP', 'DOWN', 'LEFT', 'RIGHT', 'SPACE', 'RETURN', 'ESCAPE', 'BACKSPACE', '1', '9', 'F1', 'F2'))
+
+    def test_no_key_has_a_letter_that_moves_between_keyboards(self):
+        """Arthur, 2 January 2027: A and Q were the keys of the left hand, and each is the other on half of the keyboards."""
+        source = (ROOT / 'native/gamewatch_player/gw_main.c').read_text(encoding='utf-8')
+        self.assertEqual(set(re.findall(r'SDL_SCANCODE_(\w+)', source)) - self.SAME_PLACE - self.NO_LETTER, set())
+        self.assertNotRegex(source, r'SDLK_')
+        tables = re.findall(r'static const KeyPlace (places_\w+)\[\] = \{(.*?)\};', source, re.S)
+        self.assertEqual([name for name, _ in tables], ['places_one', 'places_sides', 'places_pairs'])
+        for name, table in tables:
+            keys = re.findall(r'\{SDL_SCANCODE_(\w+), ([01]), GW_(\w+)\}', table)
+            self.assertEqual(len(keys), table.count('SDL_SCANCODE_'), name)
+            self.assertEqual(len({key for key, _, _ in keys}), len(keys), f'{name}: a key for two actions')
+        pairs = dict((action, key) for key, _, action in reversed(re.findall(r'\{SDL_SCANCODE_(\w+), ([01]), GW_(\w+)\}', tables[2][1])))
+        self.assertEqual(pairs, {'UP': 'E', 'DOWN': 'D', 'X': 'UP', 'B': 'DOWN'})
+
+
+class Words(unittest.TestCase):
+    def test_every_word_the_player_says_is_in_the_languages(self):
+        words = json.loads((ROOT / 'assets/locales/de.json').read_text(encoding='utf-8'))
+        known = set(words['runtime']) | set(words['runtime:gamewatch'])
+        said = set(re.findall(r'rr_tr\("((?:[^"\\]|\\.)*)"', (ROOT / 'native/gamewatch_player/gw_main.c').read_text(encoding='utf-8')))
+        self.assertIn("The game's script fails now and then. The game goes on, but something in it may not work.", said)
+        self.assertEqual(said - known, set())
 
 
 class Build(unittest.TestCase):
