@@ -97,8 +97,9 @@ A machine is offered only once one of its games was made by the PC and played on
 | ColecoVision | Bump 'n' Jump, with its keypad on the screen |
 | MSX, MSX2 | Nemesis; Vampire Killer |
 | ZX Spectrum, Amstrad CPC | Manic Miner; Bomb Jack, with a keyboard on the screen |
+| LCD handhelds (Game & Watch) | Egg, Donkey Kong, Pac Man, by touches sent from the PC: the console fills the screen, and its own drawn buttons are pressed |
 
-Tried means started and seen on a Samsung Galaxy A70 (2019) with Android 15 (LineageOS). The app also works on two ordinary phones, neither of them rooted: a Google Pixel 8
+Tried means started and seen on a Samsung Galaxy A70 (2019) with Android 15 (LineageOS). The LCD handhelds were seen there only, on 2 January 2027; nobody has held them in hand or heard them yet. The app also works on two ordinary phones, neither of them rooted: a Google Pixel 8
 with its latest Android (December 2026), where allowing the installation was all there was to do, and a Xiaomi Redmi Note 8 Pro with Android 10 (MIUI 12), where Sonic and
 Super Mario Bros. 3 were played, and games were received from the PC with the latest app. Two real controllers were played with on Android, a Mocute and a PS4 controller. No other phone, and no Android from 11 to 14, has been tried: if yours works, or does not, [tell me](#report-a-problem).
 

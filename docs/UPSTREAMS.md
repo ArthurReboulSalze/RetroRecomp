@@ -69,7 +69,7 @@ Machine ids: `sms` Master System, `gg` Game Gear, `gb` Game Boy, `gbc` Game Boy 
 | [ColinPitrat/caprice32](https://github.com/ColinPitrat/caprice32) (its `rom/` folder only) | cpc | `276658a` | `276658ae9a9e40fc899987e69c3f5653ece37693` | `cpc_roms.SOURCE_COMMIT` (also each ROM's size, Git blob SHA-1 and SHA-256 in `cpc_roms.FILES`) |
 | [libsdl-org/SDL](https://github.com/libsdl-org/SDL) | all | `5d24957` (release 2.32.10) | `5d249570393f7a37e037abf22cd6012a4cc56a71` | `core.SDL_REV` |
 | [mstorsjo/llvm-mingw](https://github.com/mstorsjo/llvm-mingw) | all (Windows build) | `20261006` | `20261006` | `toolchain.LLVM_MINGW_VERSION` |
-| [prebuilts/ndk](https://android.googlesource.com/platform/prebuilts/ndk) (Android) | sms, gg, sg1000, coleco, zxs, cpc, msx, msx2, gb, gbc, nes, pce (Android app) | `28c` (tag `ndk-r28c`) | `28c` | `android_kit.NDK_VERSION` (also each repository's commit in `arm64/android/fetch_kit.sh`) |
+| [prebuilts/ndk](https://android.googlesource.com/platform/prebuilts/ndk) (Android) | sms, gg, sg1000, coleco, zxs, cpc, msx, msx2, gb, gbc, nes, pce, gnw (Android app) | `28c` (tag `ndk-r28c`) | `28c` | `android_kit.NDK_VERSION` (also each repository's commit in `arm64/android/fetch_kit.sh`) |
 | [Kitware/CMake](https://github.com/Kitware/CMake) | all (Windows build) | `4.4.4` | `4.4.4` | `toolchain.CMAKE_VERSION` |
 | [ninja-build/ninja](https://github.com/ninja-build/ninja) | all (Windows build) | `1.13.2` | `1.13.2` | `toolchain.NINJA_VERSION` |
 | [ccache/ccache](https://github.com/ccache/ccache) | all (Windows build) | `4.14.3` | `4.14.3` | `object_store.CCACHE_VERSION` |

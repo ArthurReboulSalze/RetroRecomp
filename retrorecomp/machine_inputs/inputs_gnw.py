@@ -6,6 +6,7 @@ INPUTS = {
         'native/gamewatch_player/gw_archive.c',
         'native/gamewatch_player/gw_engine.c',
         'native/gamewatch_player/gw_main.c',
+        'native/gamewatch_player/gw_phone.inc',
         'native/gamewatch_player/gw_picture.c',
         'native/gamewatch_player/gw_player.h',
         'native/gamewatch_player/gw_window.c',
