@@ -165,9 +165,10 @@ class CardTests(TestCase):
 
     def test_elf_icon_recovery_is_portable_without_loading_binary(self):
         import struct
+        from retrorecomp.cover_apply import window_bitmap
         from retrorecomp.game_details import elf_icon
-        raw=BytesIO();Image.new('RGBA',(256,256),'blue').save(raw,format='BMP')
-        image=raw.getvalue()
+        raw=BytesIO();Image.new('RGBA',(256,256),'blue').save(raw,format='PNG')
+        image=window_bitmap(raw.getvalue())          # as the games before 1.20.0 hold it, whatever Pillow is here
         data=bytearray(256+len(image))
         data[:6]=b'\x7fELF\x02\x01'
         struct.pack_into('<Q',data,40,64)
