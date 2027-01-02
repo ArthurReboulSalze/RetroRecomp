@@ -71,7 +71,7 @@ EMULATED_PAGES = {'scummvm': 'SCUMMVM.md', 'gnw': 'GAME_AND_WATCH.md'}
 ADVANCED = 'Advanced rollback'
 STANDARD = 'Standard synchronised'
 MULTIPLAYER_NOTE = (
-    "**Multiplayer**: every supported machine but the ScummVM adventures, the Amiga CD32 and the Commodore CDTV plays with friends on a local network or over the Internet ([MULTIPLAYER.md](docs/MULTIPLAYER.md)). "
+    "**Multiplayer**: every supported machine but the ScummVM adventures, the LCD handhelds, the Amiga CD32 and the Commodore CDTV plays with friends on a local network or over the Internet ([MULTIPLAYER.md](docs/MULTIPLAYER.md)). "
     "Advanced: the game does not wait for the other players' buttons, it predicts them and corrects itself when they arrive, so a "
     "far player does not slow it down. Standard: the game waits one or two frames for every player's buttons.")
 # The number of machines the public pages give: the supported machines whose games are statically recompiled (Arthur, 4 December

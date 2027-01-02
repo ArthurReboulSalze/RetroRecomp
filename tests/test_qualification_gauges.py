@@ -1,4 +1,5 @@
 """The gauges and the symbol matrix of docs/QUALIFICATION.md are written from the matrix in letters, never by hand."""
+from html import escape
 import re
 import sys
 import unittest
@@ -101,7 +102,7 @@ class TableTests(unittest.TestCase):
         cls.rows = qg.table_rows(_page())
 
     def line(self, block, profile, docs):
-        return next(row for row in block.splitlines() if f'">{profile.name}</a>' in row and f'href="{docs}' in row)
+        return next(row for row in block.splitlines() if f'">{escape(profile.name)}</a>' in row and f'href="{docs}' in row)
 
     def test_both_pages_name_every_machine_with_its_status_and_its_page(self):
         shown = [profile for profile in ALL_PROFILES if not (profile.developer_only and profile.status == 'experimental')]

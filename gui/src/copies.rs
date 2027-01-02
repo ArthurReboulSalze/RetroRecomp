@@ -110,9 +110,10 @@ impl App {
     }
 
     fn look_for_copies(&mut self, waiting: Waiting) {
-        let (keys, kind) = match &waiting {
-            Waiting::Queue { keys, .. } => (keys.clone(), "queue"),
-            Waiting::Games { keys, .. } => (keys.clone(), "games"),
+        // the core of « Reconvert with… »: a copy made with another one is replaced, not asked about
+        let (keys, kind, core) = match &waiting {
+            Waiting::Queue { keys, .. } => (keys.clone(), "queue", None),
+            Waiting::Games { keys, core, .. } => (keys.clone(), "games", core.clone()),
         };
         // said at once: the look can take a moment (a network folder, many copies)
         match kind {
@@ -121,7 +122,7 @@ impl App {
         }
         let asked = &mut self.ui.extras.copies;
         (asked.waiting, asked.number, asked.looking) = (Some(waiting), 0.0, true);
-        self.request("copies", obj([("keys", keys.into()), ("kind", kind.into())]), Pending::Extra(XPending::Copies));
+        self.request("copies", obj([("keys", keys.into()), ("kind", kind.into()), ("core", core.into())]), Pending::Extra(XPending::Copies));
     }
 
     /// Whether the converter still looks for them: Convert and Reconvert wait for its answer.
@@ -284,6 +285,17 @@ mod tests {
                 press(&mut app, keys);
                 assert_eq!(sent(&app, op), [(7.0, remove)], "{op} {keys:?}");
             }
+        }
+    }
+
+    #[test]
+    fn the_question_says_the_core_of_reconvert_with() {
+        for core in [None, Some("chips".to_string())] {
+            let Some((mut app, _)) = window() else { return };
+            app.sent.clear();
+            app.reconvert_core(vec!["/g/s".into()], None, false, core.clone());
+            let (_, fields) = app.sent.iter().find(|(name, _)| name == "copies").expect("it asks");
+            assert_eq!((fields.get("kind").str(), fields.get("core").str()), ("games", core.as_deref().unwrap_or("")));
         }
     }
 

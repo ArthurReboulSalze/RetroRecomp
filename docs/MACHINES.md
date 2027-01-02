@@ -73,6 +73,7 @@
 <table>
 <tr><th width="196" align="left">Machine</th><th width="112" align="left">Status</th><th width="148" align="left">Qualification</th><th width="200" align="left">Multiplayer</th><th width="98" align="right">Windows</th><th width="84" align="right">Linux</th></tr>
 <tr><td><a href="SCUMMVM.md">Adventure (ScummVM)</a></td><td><img src="../MEDIAS/table/supported.svg" alt="supported"></td><td>emulated, 0&nbsp;% native&nbsp;code</td><td>–</td><td align="right">–</td><td align="right">–</td></tr>
+<tr><td><a href="GAME_AND_WATCH.md">LCD handhelds (Game &amp; Watch)</a></td><td><img src="../MEDIAS/table/supported.svg" alt="supported"></td><td>emulated, 0&nbsp;% native&nbsp;code</td><td>–</td><td align="right">–</td><td align="right">–</td></tr>
 </table>
 
 ## How to read it
@@ -86,6 +87,6 @@ matrix of [QUALIFICATION.md](QUALIFICATION.md#progress-through-the-qualification
 fidelity, hardware fidelity, gameplay validation, physical latency), and it never decides a status: leaving the experimental status is the owner's
 own decision.
 
-**Multiplayer**: every supported machine but the ScummVM adventures, the Amiga CD32 and the Commodore CDTV plays with friends on a local network or over the Internet ([MULTIPLAYER.md](MULTIPLAYER.md)). Advanced: the game does not wait for the other players' buttons, it predicts them and corrects itself when they arrive, so a far player does not slow it down. Standard: the game waits one or two frames for every player's buttons.
+**Multiplayer**: every supported machine but the ScummVM adventures, the LCD handhelds, the Amiga CD32 and the Commodore CDTV plays with friends on a local network or over the Internet ([MULTIPLAYER.md](MULTIPLAYER.md)). Advanced: the game does not wait for the other players' buttons, it predicts them and corrects itself when they arrive, so a far player does not slow it down. Standard: the game waits one or two frames for every player's buttons.
 
 **Windows, Linux**: the host's computing time for one frame of a game in solo on the reference PC ([PERFORMANCE.md](PERFORMANCE.md#the-figures)), not latency. Windows is Windows 11, Linux is WSL2 on the same PC. A 60 Hz frame lasts 16.7 ms, and other PCs differ. A dash: not measured. The changes from one version to the next are on that page.

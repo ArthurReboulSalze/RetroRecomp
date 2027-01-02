@@ -116,6 +116,48 @@ static bool setting_frame(void)
     rrhk_notice(text, 500);
     return true;
 }
+/* Start on a cabinet without a Start button (arcade_game.start_is_button1), where Button 1 joins, continues and plays: the pad's Start stands for Button 1, and must
+ * do nothing to a player already in the game (Discord, 2 January 2027: a turtle jumped). Made of the seat's own controls alone, so it reads no memory of a game and is the
+ * same on every PC of a match:
+ * - until the seat has put a coin in, Start is Button 1: a game on free play starts as it always did;
+ * - then a coin (the free credit of « Service » too) makes Start ready. What ends that: the player's own Button 1, which joins as well as Start does, or the first
+ *   direction or button that follows Start. Not Start itself: a Start the game was not ready for can be pressed again. Until the next coin Start presses nothing;
+ *   Button 1 is always the cabinet's own way.
+ * - a coin put in by a player who has joined before is for a continue screen or for more lives: any button but Start says he is playing and ends it. His directions
+ *   alone do not: a stick moved before Start, at the continue screen, would leave him without it.
+ * Several coins before one Start make it ready once, not once each: most of these games turn every coin into lives or time at once (MAME 0.289: tmnt, tmnt2, punkshot), and
+ * each coin too many would be a jump later. Sunset Riders and Laser Ghost keep credits: there the next ones are used with Button 1.
+ * The seats' places are in the snapshots and in the digest, never in a quick state (its format is the game's): after one is loaded Start is ready until the
+ * player's next direction or button, on free play too, where no coin makes it ready again. tools/arcade_start_selftest.py compiles the text between the two
+ * marks, then this whole file for what keeps the places. */
+/* arcade start: begin */
+enum { COIN_SEEN = 1, COIN_HELD = 2, START_READY = 4, START_USED = 8, SEAT_JOINED = 16, COIN_START_LOADED = COIN_SEEN | START_READY | START_USED };
+static uint16_t coin_start_word(uint8_t *seat, uint16_t pad)
+{
+    const uint16_t money = 1 << ARCADE_COIN | 1 << ARCADE_SERVICE, aside = (uint16_t)(money | 1 << ARCADE_START | 1 << ARCADE_TEST);
+    const uint16_t ways = 1 << ARCADE_UP | 1 << ARCADE_DOWN | 1 << ARCADE_LEFT | 1 << ARCADE_RIGHT, own = pad & (uint16_t)~aside;
+    unsigned now = *seat;
+    if (!(pad & money)) now &= ~(unsigned)COIN_HELD;
+    else if (!(now & COIN_HELD)) now = (now & SEAT_JOINED) | COIN_SEEN | COIN_HELD | START_READY;
+    const bool start = pad >> ARCADE_START & 1;
+    if (now & START_READY && (own & (now & SEAT_JOINED ? (uint16_t)~ways : 1 << ARCADE_B1) || (!start && now & START_USED && own)))
+        now = (now & ~(unsigned)(START_READY | START_USED)) | SEAT_JOINED;
+    if (start) {
+        if (now & START_READY) now |= START_USED;
+        if (now & START_READY || !(now & COIN_SEEN)) pad |= 1 << ARCADE_B1;
+    }
+    *seat = (uint8_t)now;
+    return pad;
+}
+/* arcade start: end */
+static uint8_t coin_start[RRHK_MAX_PLAYERS];
+static size_t coin_start_bytes(void) { return arcade_game.start_is_button1 ? sizeof coin_start : 0; }
+static bool state_file(const wchar_t *path, bool load)
+{
+    if (!rr16_state_file(path, load)) return false;
+    for (int seat = 0; load && seat < RRHK_MAX_PLAYERS; ++seat) coin_start[seat] = COIN_START_LOADED;
+    return true;
+}
 /* The words of players 3 and 4 are read here and not in a hook before the frame: a frame a session runs again calls run_frame only (hostkit_session.h). */
 static bool run_frame(uint16_t p1, uint16_t p2)
 {
@@ -126,8 +168,6 @@ static bool run_frame(uint16_t p1, uint16_t p2)
     const uint64_t frame = arcade_frame_index();
     held.pad[0] = p1; held.pad[1] = p2;
     for (int seat = 2; seat < players(); ++seat) held.pad[seat] = rrhk_pad_word(seat, frame);
-    if (arcade_game.start_is_button1)
-        for (int seat = 0; seat < players(); ++seat) if (held.pad[seat] >> ARCADE_START & 1) held.pad[seat] |= 1 << ARCADE_B1;
     held.live = true;
     /* In a session the kit gives every seat the same sticks, so the positions stay equal on every PC. */
     if (arcade_game.analog_count) for (int seat = 0; seat < players(); ++seat) rrhk_pad_axes(seat, frame, held.axis[seat]);
@@ -135,6 +175,8 @@ static bool run_frame(uint16_t p1, uint16_t p2)
         held.gun[gun] = aim[gun];
         held.pad[gun] |= trigger[gun];
     }
+    if (arcade_game.start_is_button1)                                    /* after the guns: a trigger is a button, and a gun may have a Start of its own */
+        for (int seat = 0; seat < players(); ++seat) held.pad[seat] = coin_start_word(&coin_start[seat], held.pad[seat]);
     arcade_hints_frame();
     arcade_step(&held);
     if (!rrhk_session_silent()) { if (!half_set) arcade_saves_frame(SDL_GetTicks64()); toggle_notices(); }
@@ -149,6 +191,7 @@ static uint64_t input_frame(void) { return arcade_frame_index(); }
 static void reset(void)
 {
     arcade_restart();
+    memset(coin_start, 0, sizeof coin_start);
     if (setting) setting_begin();                                       /* the adjustment from its first row again */
     arcade_window_discontinuity();
 }
@@ -276,18 +319,27 @@ static size_t session_options(char *out, size_t capacity)
 static bool session_option(const char *key, const char *value) { return !strcmp(key, "dips") && arcade_dips_parse(value); }
 
 /* ------------------------------------------------------------------ multiplayer */
+static size_t snap_bytes(void) { return arcade_snap_bytes() + coin_start_bytes(); }
 static size_t snap_save(void *buffer, size_t capacity)
 {
-    const size_t bytes = arcade_snap_bytes();
+    const size_t bytes = snap_bytes();
     if (!buffer || capacity < bytes) return 0;
     arcade_snap_save(buffer);
+    memcpy((uint8_t *)buffer + arcade_snap_bytes(), coin_start, coin_start_bytes());
     return bytes;
 }
 static bool snap_load(const void *buffer, size_t size)
 {
-    if (!arcade_snap_load(buffer, size)) return false;
+    if (size != snap_bytes() || !arcade_snap_load(buffer, arcade_snap_bytes())) return false;
+    memcpy(coin_start, (const uint8_t *)buffer + arcade_snap_bytes(), coin_start_bytes());
     sound_waits = false;
     return true;
+}
+static uint64_t digest(void)
+{
+    uint64_t hash = arcade_digest();
+    for (size_t n = 0; n < coin_start_bytes(); ++n) hash = (hash ^ coin_start[n]) * 1099511628211ull;
+    return hash;
 }
 
 /* A cabinet driven with a wheel or with pedals: its catalogue's controls (D46). */
@@ -316,8 +368,8 @@ const RrhkMachine *rrhk_adapter(void)
             .max_width = turned_side, .max_height = turned_side, .frame_seconds = seconds, .reset = reset, .run_frame = run_frame, .pause = pause_sound,
             .pixels = pixels, .visible_width = visible_width, .visible_height = visible_height, .raster_height = visible_height, .display_width = display_width,
             .audio = audio, .interpreted = interpreted, .audio_interpreted = sound_interpreted, .state_path = rr16_state_path, .state_ready = state_ready,
-            .state_file = rr16_state_file, .resume = true, .input_frame = input_frame, .settings_loaded = settings_loaded, .help_rows = help_rows,
-            .snap_bound = arcade_snap_bytes, .snap_save = snap_save, .snap_load = snap_load, .digest = arcade_digest,
+            .state_file = state_file, .resume = true, .input_frame = input_frame, .settings_loaded = settings_loaded, .help_rows = help_rows,
+            .snap_bound = snap_bytes, .snap_save = snap_save, .snap_load = snap_load, .digest = digest,
             /* the two sticks move the analogue controls; the left one then no longer stands for the four directions */
             .analog_sticks = arcade_game.analog_count ? 2 : 0, .stick_deadzone = arcade_game.analog_count ? 15 : 0, .pedals = arcade_has_pedals(),
             .pointer = arcade_game.guns ? RRHK_POINTER_GUNCON : RRHK_POINTER_NONE, .pointer_input = arcade_game.guns ? pointer_input : NULL, .pointer_players = guns(),

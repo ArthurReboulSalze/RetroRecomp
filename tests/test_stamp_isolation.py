@@ -426,7 +426,8 @@ class NativeOwnershipTests(unittest.TestCase):
         # player shell, derived from the builds (compiles_the_shell), not from a profile flag.
         shell = {profile.id for profile in ALL_PROFILES if compiles_the_shell(profile.id, reached(profile.id, self.listed))}
         self.assertEqual(set(stamp_inputs.SHELL_FAMILY) - NO_BUILD_YET, shell)
-        self.assertEqual(self.owners['native/platform_io.c'] - NO_BUILD_YET, shell)
+        # the LCD handhelds' own player opens its files through it, without the shell
+        self.assertEqual(self.owners['native/platform_io.c'] - NO_BUILD_YET, shell | {'gnw'})
         self.assertNotIn('scummvm', shell)
         self.assertEqual(self.owners['native/banked_runtime.inc'], set(stamp_inputs.sharing('z80_main')))
         for name in ('native/CMakeLists.txt', 'native/launcher.c', 'native/lightphaser.c', 'native/learning.c'):
@@ -718,7 +719,7 @@ class JudgeModuleTests(unittest.TestCase):
         # data_places (29 December 2026): the place of each loose file of the converter's own data folder; it moves whole files and reads none
         # (tests/test_data_places.py).
         self.assertEqual(stamp_inputs.JUDGE_MODULES, {'one_reading', 'freshness', 'batch', 'scan_levels', 'random_routes', 'paths', 'data_places',
-                                                     'imported_store', 'route_verdict', 'format_routing', 'recovered', 'editions', 'amiga_edition', 'same_game', 'amiga_same_game',
+                                                     'imported_store', 'route_verdict', 'format_routing', 'recovered', 'editions', 'amiga_edition', 'one_version', 'title_saves', 'same_game', 'amiga_same_game',
                                                      'machine_icon_pins', 'request_rows', 'disc_digests', 'neogeo_homebrew', 'neogeo_neofree', 'gba_emibios', 'bundled_file',
                                                      'report_folders'})
         # The identity trailer is bytes of the published file: a host input of every machine, beside publishing.

@@ -569,21 +569,23 @@ IDENT_FLAGS = ('title_checked', 'unknown', 'skipped')
 #   `.hdf` are read again.
 # 14 (1.20.0): the discs of the Sega Saturn are read: a `.bin` image without its sheet, refused until now, is read again (the other
 #   containers that gave no game always are: ANSWERED_AGAIN). 11 was this change alone, in developer builds; no build carried 12.
-READING_REVISION = 14
+# 15 (1.21): a .mgw file is an LCD handheld's, refused until now: only `.mgw` is read again (a ZIP that gave no game always is: ANSWERED_AGAIN).
+READING_REVISION = 15
 # An older revision whose difference touches a few kinds of file only: {number: the suffixes read again}. The other readings stay
 # good, so a large library on a network drive is not read whole for it. A revision that is not here is dropped whole.
-READ_AGAIN_SINCE = {1: ('.bin', '.rom', '.m3u', '.zip', '.hdf', '.adf', '.adz', '.dms', '.lha', '.lzh'),
-                    2: ('.bin', '.m3u', '.zip', '.hdf', '.adf', '.adz', '.dms', '.lha', '.lzh'),
-                    3: ('.bin', '.m3u', '.zip', '.hdf', '.adf', '.adz', '.dms', '.lha', '.lzh'),
-                    4: ('.bin', '.m3u', '.zip', '.hdf', '.adf', '.adz', '.dms', '.lha', '.lzh'),
-                    5: ('.bin', '.m3u', '.zip', '.adf', '.adz', '.dms', '.lha', '.lzh', '.hdf'),
-                    6: ('.bin', '.m3u', '.zip', '.adf', '.adz', '.dms', '.lha', '.lzh', '.hdf'),
-                    7: ('.bin', '.m3u', '.zip', '.adf', '.adz', '.dms', '.lha', '.lzh', '.hdf'),
-                    8: ('.bin', '.m3u', '.lha', '.lzh', '.hdf'),
-                    9: ('.bin', '.lha', '.lzh', '.hdf'),
-                    10: ('.bin', '.lha', '.lzh', '.hdf'),
-                    11: ('.lha', '.lzh', '.hdf'),
-                    13: ('.bin',)}
+READ_AGAIN_SINCE = {1: ('.bin', '.rom', '.m3u', '.zip', '.hdf', '.adf', '.adz', '.dms', '.lha', '.lzh', '.mgw'),
+                    2: ('.bin', '.m3u', '.zip', '.hdf', '.adf', '.adz', '.dms', '.lha', '.lzh', '.mgw'),
+                    3: ('.bin', '.m3u', '.zip', '.hdf', '.adf', '.adz', '.dms', '.lha', '.lzh', '.mgw'),
+                    4: ('.bin', '.m3u', '.zip', '.hdf', '.adf', '.adz', '.dms', '.lha', '.lzh', '.mgw'),
+                    5: ('.bin', '.m3u', '.zip', '.adf', '.adz', '.dms', '.lha', '.lzh', '.hdf', '.mgw'),
+                    6: ('.bin', '.m3u', '.zip', '.adf', '.adz', '.dms', '.lha', '.lzh', '.hdf', '.mgw'),
+                    7: ('.bin', '.m3u', '.zip', '.adf', '.adz', '.dms', '.lha', '.lzh', '.hdf', '.mgw'),
+                    8: ('.bin', '.m3u', '.lha', '.lzh', '.hdf', '.mgw'),
+                    9: ('.bin', '.lha', '.lzh', '.hdf', '.mgw'),
+                    10: ('.bin', '.lha', '.lzh', '.hdf', '.mgw'),
+                    11: ('.lha', '.lzh', '.hdf', '.mgw'),
+                    13: ('.bin', '.mgw'),
+                    14: ('.mgw',)}
 # Written by a converter that saved its version in place of this number: the readings it made are those of revision 1.
 READING_OF_VERSION = {'1.15.6': 1}
 # Why such a file gives no game may change without it: it names other files (a playlist's discs, a sheet's tracks), or a tool that

@@ -2,6 +2,8 @@
 static const char *const rr_words_gamewatch[][5] = {
     {"Always on top","Toujours visible","Sempre in primo piano","Siempre visible","Immer im Vordergrund"},
     {"Drag the console to move it","Fais glisser la console pour la deplacer","Trascina la console per spostarla","Arrastra la consola para moverla","Konsole ziehen, um sie zu verschieben"},
+    {"The game's script does not end. The game is closed.","Le script du jeu ne se termine pas. Le jeu est ferme.","Lo script del gioco non finisce. Il gioco viene chiuso.","El script del juego no termina. El juego se cierra.","Das Skript des Spiels endet nicht. Das Spiel wird geschlossen."},
+    {"The game's script fails now and then. The game goes on, but something in it may not work.","Le script du jeu echoue de temps en temps. Le jeu continue, mais quelque chose peut ne pas marcher.","Lo script del gioco ogni tanto fallisce. Il gioco continua, ma qualcosa potrebbe non funzionare.","El script del juego falla de vez en cuando. El juego sigue, pero algo puede no funcionar.","Das Skript des Spiels schlaegt ab und zu fehl. Das Spiel laeuft weiter, aber etwas darin funktioniert vielleicht nicht."},
 };
 #define RR_WORDS_GAMEWATCH_ROWS (&rr_words_gamewatch[0][0])
 #define RR_WORDS_GAMEWATCH_COUNT (sizeof(rr_words_gamewatch)/sizeof(rr_words_gamewatch[0]))

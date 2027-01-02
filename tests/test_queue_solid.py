@@ -19,6 +19,7 @@ from retrorecomp import conversion_run, queue_state, ui_bridge
 from retrorecomp.batch import BatchItem
 from retrorecomp.platforms import target_id
 from tests import test_bridge_line as running
+from tests.bridge_host import timeless
 
 WAIT = 60
 
@@ -529,7 +530,8 @@ class SavedFile(Solid):
                                                          encoding='utf-8')
         host = self.start()
         self.assertEqual([item.title for item in self.opened(host)], ['One'])
-        self.assertEqual(host.channel.lines(), ['2 rows of the saved queue could not be read and were left out.'])
+        self.assertEqual(sorted(timeless(host.channel.lines())), ['2 rows of the saved queue could not be read and were left out.',
+                                                                  'Conversion list: 1 file looked at, 1 game added (time).'])
 
     def test_a_window_closed_before_its_start_ended_leaves_the_queue_as_it_was(self):
         """A second window is sent back to the first and closes at once: it wrote an empty queue over the saved one."""
@@ -649,7 +651,7 @@ class Restored(Solid):
         self.assertEqual([item.title for item in self.opened(host)], ['One'])
         host.close()
         self.assertEqual(len(self.saved()), 3)
-        lines = host.channel.lines()
+        lines = [line for line in host.channel.lines() if not line.startswith('Conversion list: ')]
         self.assertEqual(len(lines), 1)
         self.assertTrue(lines[0].startswith('2 games of the queue are not shown'), lines)
         here.unlink()
@@ -723,7 +725,9 @@ class RomsFolder(Solid):
         dropped, lines = self.rows([str(self.root / 'ROMS')])
         self.assertEqual([Path(path).name for path, _, _ in dropped], ['Adventure', 'One.sms', 'Two.sms', 'Disc.cue'][:1] + ['Two.sms', 'Disc.cue', 'One.sms'])
         self.assertTrue(lines, 'the files of a format no machine reads are said')
-        self.assertEqual(self.rows(), (dropped, lines))
+        again, said = self.rows()
+        self.assertEqual((again, timeless(said)), (dropped, timeless(lines)))
+        self.assertEqual(timeless(said)[-1], 'Conversion list: 4 files looked at, 4 games added (time).')
 
     def test_an_empty_folder_says_nothing_at_start(self):
         self.assertEqual(self.rows(), ([], []))

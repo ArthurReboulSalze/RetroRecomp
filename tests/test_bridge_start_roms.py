@@ -11,7 +11,7 @@ from unittest.mock import patch
 
 from retrorecomp import ui_bridge
 from retrorecomp.batch import BatchItem
-from tests.bridge_host import bridge
+from tests.bridge_host import bridge, timeless
 
 
 class StartRoms(unittest.TestCase):
@@ -56,13 +56,13 @@ class StartRoms(unittest.TestCase):
                           SimpleNamespace(source=str(gone), executable=str(self.root / 'Deleted.exe'), system='sms',
                                           identity='2' * 64)])              # its exe is gone: queued
         self.assertEqual(self.start(host), ['gone.sms', 'new.sms'])
-        self.assertEqual(host.lines, ['1 games in ROMS already converted, not queued'])
+        self.assertEqual(timeless(host.lines), ['1 games in ROMS already converted, not queued', 'Conversion list: 2 files looked at, 2 games added (time).'])
 
-    def test_nothing_converted_says_nothing(self):
+    def test_nothing_converted_says_only_what_was_read(self):
         self.rom('new.sms')
         host = self.host()
         self.assertEqual(self.start(host), ['new.sms'])
-        self.assertEqual(host.lines, [])
+        self.assertEqual(timeless(host.lines), ['Conversion list: 1 file looked at, 1 game added (time).'])
 
     def test_option_off_queues_nothing_and_on_by_default(self):
         self.rom('new.sms')

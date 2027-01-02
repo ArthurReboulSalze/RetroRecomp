@@ -22,6 +22,8 @@ fn queue(ui: &mut Ui, made: usize, running: bool, failed: usize) {
     ui.table_first = 0;
 }
 
+/// In Retro-Recomp's own colours, anthracite and gold, as a new installation starts (Arthur, 2 January 2027: « pas vert »): another theme only where the theme is
+/// the picture's subject (RETRO_RECOMP_PREVIEW_THEME).
 pub(crate) fn modern(root: &std::path::Path, language: &str) -> Ui {
     let mut ui = Ui::new();
     ui.style = WindowStyle::Modern;
@@ -55,7 +57,7 @@ pub(crate) fn modern(root: &std::path::Path, language: &str) -> Ui {
     ui.names.frozen = Some(0.9);
     ui.tip = 3;
     // the mock-up's theme, « Ta menthe », or the one asked
-    ui.pal = std::env::var("RETRO_RECOMP_PREVIEW_THEME").map_or_else(|_| crate::theme::Palette::custom(0x1B2430, 0x5AD1C4), |name| crate::theme::Palette::named(&name));
+    ui.pal = std::env::var("RETRO_RECOMP_PREVIEW_THEME").map_or_else(|_| crate::theme::Palette::first(), |name| crate::theme::Palette::named(&name));
     ui
 }
 
@@ -206,7 +208,7 @@ fn modern_pictures() {
 
 /// The front-end on a collection of several machines, covers of every colour, some games without: `name` is one of preview.rs's wall scenes, or
 /// « wall-phone » (a game made for the phone), « wall-line » (a line of conversions too), « wall-turning » (the machine shown read again).
-fn front(ui: &mut Ui, root: &std::path::Path, name: &str) {
+pub(crate) fn front(ui: &mut Ui, root: &std::path::Path, name: &str) {
     games(ui, root);
     let model = ui.games.list[0].clone();
     for (system, count) in [("gb", 60), ("gba", 15), ("gg", 50), ("md", 61), ("nes", 8), ("snes", 9)] {
@@ -259,7 +261,7 @@ fn front(ui: &mut Ui, root: &std::path::Path, name: &str) {
 }
 
 /// Its layout at this size, its covers scaled for it as the decoder does.
-fn front_laid(ui: &mut Ui, text: &mut Text, size: (i32, i32), scale: f32) -> view::Layout {
+pub(crate) fn front_laid(ui: &mut Ui, text: &mut Text, size: (i32, i32), scale: f32) -> view::Layout {
     let layout = view::layout(ui, text, Scale(scale), size);
     let wall = layout.wall.as_ref().unwrap();
     fit_covers(ui, &wall.grid);

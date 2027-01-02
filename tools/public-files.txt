@@ -445,6 +445,7 @@ gui/src/phone_card.rs
 gui/src/phone_tests.rs
 gui/src/pictures.rs
 gui/src/png.rs
+gui/src/pressed.rs
 gui/src/preview.rs
 gui/src/process.rs
 gui/src/progress.rs
@@ -454,6 +455,8 @@ gui/src/qr_tests.rs
 gui/src/raster.rs
 gui/src/roms.rs
 gui/src/runtime.rs
+gui/src/scan.rs
+gui/src/scan_scenes.rs
 gui/src/sheet.rs
 gui/src/strip.rs
 gui/src/text.rs
@@ -1322,6 +1325,7 @@ native/psxr_machine/clean/psxr_voice.h
 native/psxr_machine/psxr_break.h
 native/psxr_machine/psxr_card.h
 native/psxr_machine/psxr_display.h
+native/psxr_machine/psxr_gun.inc
 native/psxr_machine/psxr_main.c
 native/psxr_machine/psxr_match.inc
 native/psxr_machine/psxr_pack.cpp
@@ -2174,6 +2178,7 @@ retrorecomp/netplay_recipe.py
 retrorecomp/notices.py
 retrorecomp/object_store.py
 retrorecomp/one_reading.py
+retrorecomp/one_version.py
 retrorecomp/online.py
 retrorecomp/online_account.py
 retrorecomp/online_base.py
@@ -2274,6 +2279,7 @@ retrorecomp/saturn_title.py
 retrorecomp/saturn_tracks.py
 retrorecomp/saturn_words.py
 retrorecomp/scan_levels.py
+retrorecomp/scan_progress.py
 retrorecomp/scummvm_build.py
 retrorecomp/scummvm_disc.py
 retrorecomp/scummvm_export.py
@@ -2382,6 +2388,7 @@ retrorecomp/taken_keys.py
 retrorecomp/throttle.py
 retrorecomp/time_estimates.py
 retrorecomp/timings.py
+retrorecomp/title_saves.py
 retrorecomp/tls_roots.py
 retrorecomp/toolchain.py
 retrorecomp/transfers.py
@@ -2885,6 +2892,8 @@ tests/test_object_store.py
 tests/test_observed_index_contract.py
 tests/test_offered_hints.py
 tests/test_one_reading.py
+tests/test_one_version.py
+tests/test_one_version_safety.py
 tests/test_online.py
 tests/test_options_restart.py
 tests/test_other_programs.py
@@ -2979,6 +2988,7 @@ tests/test_saturn_routes.py
 tests/test_saturn_script.py
 tests/test_saturn_tracks.py
 tests/test_saturn_words.py
+tests/test_scan_games.py
 tests/test_scan_levels.py
 tests/test_scan_levels_read.py
 tests/test_schema3_modules.py
@@ -3148,6 +3158,7 @@ tools/amiga_saves_check.py
 tools/amiga_vector_selftest.py
 tools/arcade_player_selftest.py
 tools/arcade_saves_selftest.py
+tools/arcade_start_selftest.py
 tools/arcade_states_check.py
 tools/atarist_display_rate_check.py
 tools/atarist_hardware_asm.py

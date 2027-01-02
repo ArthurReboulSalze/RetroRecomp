@@ -69,6 +69,10 @@ pub enum Btn {
     // Compiled Games' toolbar
     Play,
     ScanGames,
+    /// Beside it while one machine is picked: every machine, in one press.
+    ScanAll,
+    /// In its place while a scan runs.
+    ScanStop,
     ScanFolder,
     GamesStop,
     // the header's account corner
@@ -129,6 +133,8 @@ impl Btn {
             Btn::Retry => (Some("retry"), "tip_retry"),
             Btn::Play => (Some("play"), "tip_play"),
             Btn::ScanGames => (Some("scan_games"), "tip_scan_games"),
+            Btn::ScanAll => (Some("scan_all"), "tip_scan_games"),
+            Btn::ScanStop => (Some("stop"), "tip_scan_stop"),
             Btn::ScanFolder => (Some("scan_folder"), "tip_scan_folder"),
             Btn::GamesStop => (Some("stop"), "tip_stop"),
             Btn::Board => (None, "tip_leaderboard"),
@@ -168,8 +174,8 @@ impl Btn {
             Btn::Play => Icon::Play,
             Btn::ScanGames => Icon::Refresh,
             Btn::ScanFolder => Icon::AddExeFolder,
-            Btn::GamesStop => Icon::Stop,
-            Btn::Board | Btn::Sign | Btn::Fold | Btn::More | Btn::Columns | Btn::LogCopy | Btn::Account | Btn::Reconvert | Btn::MpHost | Btn::MpJoin => return None,
+            Btn::GamesStop | Btn::ScanStop => Icon::Stop,
+            Btn::ScanAll | Btn::Board | Btn::Sign | Btn::Fold | Btn::More | Btn::Columns | Btn::LogCopy | Btn::Account | Btn::Reconvert | Btn::MpHost | Btn::MpJoin => return None,
             Btn::Queue | Btn::Library | Btn::FrontEnd | Btn::Multiplayer | Btn::Visible | Btn::Phone | Btn::PhoneServe => return None, // the band's own drawings
         })
     }
@@ -240,6 +246,8 @@ pub enum Target {
     GBar,
     Card(crate::games::CardBtn),
     CardInfo,
+    /// The panel of a scan, at the foot of the list.
+    Scan(crate::scan::Hit),
     /// The card's line « Core: … », where there is something to say of it.
     CardCore,
     /// The multiplayer pane, whose own buttons are mp.rs's.
@@ -438,6 +446,11 @@ pub fn layout(ui: &Ui, text: &mut Text, s: Scale, size: (i32, i32)) -> Layout {
         // Compiled Games' own buttons: Play, Scan games, Add a games folder, and Stop while a line runs
         place(&mut l, Btn::Play, &mut x, s.px(40.0), 0);
         place(&mut l, Btn::ScanGames, &mut x, square, gap);
+        // (an upright window while a line runs has no room for it beside Stop)
+        if let Some(btn) = ui.beside_scan().filter(|_| !(l.narrow && ui.converting)) {
+            let w = if btn == Btn::ScanStop { square } else { (text.width(&ui.tr("scan_all_short"), Style::ui(s.pt(9.0))) + s.px(12.0)).max(square) };
+            place(&mut l, btn, &mut x, w, s.px(2.0));
+        }
         place(&mut l, Btn::ScanFolder, &mut x, square, gap);
         if ui.converting {
             place(&mut l, Btn::GamesStop, &mut x, square, gap);
@@ -943,6 +956,12 @@ fn paint_button(ui: &Ui, p: &mut Paint, btn: Btn, rect: Rect) {
             p.c.image(&picture, cx - w / 2, cy - h / 2);
         }
         return;
+    }
+    if btn == Btn::ScanAll {
+        return p.text_centred(rect, &ui.tr("scan_all_short"), p.ui(9.0), colour);
+    }
+    if let Some(share) = Some(btn).filter(|btn| *btn == Btn::ScanGames).and_then(|_| ui.scan_share_words()) {
+        return p.text_centred(rect, &share, p.ui(8.0), pal.gold);          // how far it is, where its picture was
     }
     let Some(icon) = btn.icon(ui.paused) else { return };
     let (cx, cy) = rect.centre();

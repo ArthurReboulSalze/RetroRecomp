@@ -22,7 +22,7 @@ when a pin or a repository is missing from this page.
 Machine ids: `sms` Master System, `gg` Game Gear, `gb` Game Boy, `gbc` Game Boy Color, `nes` NES, `md` Mega Drive, `snes` Super Nintendo,
 `ng` Neo Geo, `cps1` Capcom CPS-1, `cps2` Capcom CPS-2, `x68` Sharp X68000, `pce` PC Engine, `gba` Game Boy Advance, `amiga` Commodore Amiga, `a1200` Amiga 1200, `atarist` Atari ST, `psx` PlayStation, `n64` Nintendo 64, `msx`, `msx2` and `msx2plus` the MSX family, `zxs` ZX Spectrum, `cpc` Amstrad CPC,
 `sg1000` SG-1000, `coleco` ColecoVision, `pcecd` PC Engine CD, `megacd` Mega-CD, `s32x` Sega 32X, `cdi` Philips CD-i, `sys16` Sega System 16, `sys18` Sega System 18, `sys24` Sega System 24, `sys32` Sega System 32,
-`xboard` and `yboard` Sega X Board and Y Board, `konami` Konami 68000, `gx400` Konami GX400, `mitchell` Mitchell, `scummvm` adventures, `gnw` LCD handhelds (in development), `saturn` Sega Saturn (experimental).
+`xboard` and `yboard` Sega X Board and Y Board, `konami` Konami 68000, `gx400` Konami GX400, `mitchell` Mitchell, `scummvm` adventures, `gnw` LCD handhelds, `saturn` Sega Saturn (experimental).
 
 <!-- The README and the index link to this heading: keep its words, or change the links with it (check_doc_links.py). -->
 ## The pins
@@ -684,6 +684,7 @@ engine's text; at a pin where that file changed, the build stops.
   triangles. Tekken 3: 2 digests of 42 differed, none now; `tools/psxr_card_selftest.py`. To offer upstream; nothing is sent.
 - **A hidden run held at its first frame** (`runtime/src/debug_server.c`, 29 December 2026): one line, for the value `1h` of the engine's own `PSX_X_DEBUG_PAUSE`; in the build of
   the checks alone. Asked over the network, the pause came some frames later, more on a busy PC. Not for upstream unless it wants it.
+- **What a port answers** (`runtime/src/sio.c`, 1 January 2027): one function at its end, for the conversion's check of a light gun, which no function of the engine gives back. Not for upstream.
 - **A memory card that is not written** (`runtime/src/memcard.c`, 29 December 2026): three lines, for a match, where the card is the host's. Not for upstream, which has its own way.
 - **MSAA** (`native/psxr_machine/psxr_card.h`, 28 December 2026): a few lines let our window give the engine's surface several samples a point, and have the part
   that is read resolved first; a point whose corner a triangle does not cover takes its texture from a covered place (since 29 December 2026: before,
